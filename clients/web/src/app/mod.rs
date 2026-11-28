@@ -38,6 +38,7 @@ use crate::app::missing::MissingPage;
 use crate::app::trash::{TrashPage, TrashPageProps};
 use crate::app::workspace::{WorkspacePage, WorkspacePageProps};
 use crate::feedback::followed::FollowedFeedback;
+use crate::members::person::PersonPage;
 use crate::members::roles::Roles;
 use crate::projects::open_project::OpenProject;
 use crate::projects::overlays::Overlays;
@@ -97,6 +98,7 @@ fn work(overlays: Overlays, session: CurrentSession) -> impl IntoView {
             <Route path=path!("/invitation") view=InvitationPage />
             <Route path=path!("/setup") view=SetUpPage />
             <Route path=path!("/account") view=YourAccountPage />
+            <Route path=path!("/people/:account") view=PersonPage />
             <Route path=path!("/account/security") view={Lazy::<SecurityRoute>::new()} />
             <Route path=path!("/account/storage") view={Lazy::<StorageRoute>::new()} />
             <Route path=path!("/instance") view={Lazy::<InstanceRoute>::new()} />

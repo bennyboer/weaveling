@@ -3,6 +3,7 @@ pub mod composer;
 pub mod followed;
 pub mod inspected;
 pub mod marks;
+pub mod mentioning;
 pub mod model;
 pub mod page;
 pub mod pending;

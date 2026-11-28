@@ -199,6 +199,13 @@ pub fn comment_of(blocks: Vec<CommentBlockDTO>) -> Vec<CommentBlock> {
 
 fn comment_run_of(run: CommentRunDTO) -> CommentRun {
     match run {
+        // TODO: a mention is kept as the text it shows until the core knows mentions (M18 mentions, M2).
+        CommentRunDTO::Mention { name, .. } => CommentRun::Text {
+            text: format!("@{}", name.unwrap_or_default()),
+            emphasis: false,
+            strong: false,
+            link: None,
+        },
         CommentRunDTO::Text {
             text,
             emphasis,

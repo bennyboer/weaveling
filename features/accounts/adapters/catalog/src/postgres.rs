@@ -100,6 +100,21 @@ const FORGET_OLD_GONE: &str = "
     )
 ";
 
+/// Whether two accounts are both in a project, neither disbanded nor in the trash.
+const SHARE_A_PROJECT: &str = "
+    SELECT EXISTS (
+        SELECT 1
+        FROM project_holdings mine
+        JOIN project_holdings theirs ON theirs.project = mine.project
+        WHERE mine.account = $1 AND theirs.account = $2
+          AND mine.held IS NOT NULL AND theirs.held IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM disbanded_projects gone WHERE gone.project = mine.project)
+          AND NOT EXISTS (
+              SELECT 1 FROM trashed_projects t WHERE t.project = mine.project AND t.in_the_trash
+          )
+    )
+";
+
 const PROJECTS_TO_HAND_OVER: &str = "
     SELECT mine.project
     FROM project_holdings mine
@@ -390,6 +405,19 @@ impl AccountCatalog for PostgresAccountCatalog {
         sqlx::query_scalar(PROJECTS_TO_HAND_OVER)
             .bind(account.to_string())
             .fetch_all(&self.pool)
+            .await
+            .map_err(unreachable)
+    }
+
+    async fn share_a_project(
+        &self,
+        one: &AccountId,
+        other: &AccountId,
+    ) -> Result<bool, CatalogError> {
+        sqlx::query_scalar(SHARE_A_PROJECT)
+            .bind(one.to_string())
+            .bind(other.to_string())
+            .fetch_one(&self.pool)
             .await
             .map_err(unreachable)
     }

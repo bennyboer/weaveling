@@ -66,6 +66,11 @@ pub enum CommentBlock {
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum CommentRun {
+    /// Someone mentioned, by their account, with the name they go by, none once their account is deleted.
+    Mention {
+        account: String,
+        name: Option<String>,
+    },
     Text {
         text: String,
         emphasis: bool,
@@ -336,6 +341,7 @@ impl From<CommentBlockDTO> for CommentBlock {
 impl From<CommentRunDTO> for CommentRun {
     fn from(dto: CommentRunDTO) -> Self {
         match dto {
+            CommentRunDTO::Mention { account, name } => Self::Mention { account, name },
             CommentRunDTO::Text {
                 text,
                 emphasis,
@@ -375,6 +381,10 @@ impl From<&CommentBlock> for CommentBlockDTO {
 impl From<&CommentRun> for CommentRunDTO {
     fn from(run: &CommentRun) -> Self {
         match run {
+            CommentRun::Mention { account, name } => Self::Mention {
+                account: account.clone(),
+                name: name.clone(),
+            },
             CommentRun::Text {
                 text,
                 emphasis,

@@ -58,6 +58,8 @@ mod operators_api;
 mod password_reset;
 
 #[cfg(test)]
+mod profiles;
+#[cfg(test)]
 mod projects_to_hand_over;
 #[cfg(test)]
 mod run_out_forgetting;

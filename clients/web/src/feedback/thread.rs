@@ -288,8 +288,9 @@ fn quoted(reply: &Reply) -> Vec<CommentBlock> {
         .map(|runs| {
             runs.iter()
                 .map(|run| match run {
-                    CommentRun::Text { text, .. } => text.as_str(),
-                    CommentRun::Break => " ",
+                    CommentRun::Text { text, .. } => text.clone(),
+                    CommentRun::Break => " ".to_owned(),
+                    CommentRun::Mention { name, .. } => column::mentioned(name.as_deref()),
                 })
                 .collect::<String>()
         })

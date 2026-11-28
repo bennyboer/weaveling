@@ -821,6 +821,54 @@ pub async fn a_deleted_account_is_forgotten_whole_and_no_other(
     assert!(to_hand_over(catalog.uncommitted(), &grace).await.is_empty());
 }
 
+async fn share(catalog: &impl AccountCatalog, one: &AccountId, other: &AccountId) -> bool {
+    catalog
+        .share_a_project(one, other)
+        .await
+        .expect("asking should succeed")
+}
+
+pub async fn two_accounts_share_a_project_while_both_are_in_it_and_it_is_neither_disbanded_nor_in_the_trash(
+    catalog: &Committing<'_, impl AccountCatalog>,
+) {
+    // given: ada and grace in one project, ada and hedy in one hedy left, ada and zed in one in the trash,
+    // ada and bo in one disbanded, and kai in a project of her own
+    let ada = an_account_signed_up_at(1_000);
+    let grace = an_account_signed_up_at(2_000);
+    let hedy = an_account_signed_up_at(3_000);
+    let zed = an_account_signed_up_at(4_000);
+    let bo = an_account_signed_up_at(5_000);
+    let kai = an_account_signed_up_at(6_000);
+    for (project, other) in [
+        ("project_shared", &grace),
+        ("project_left", &hedy),
+        ("project_trashed", &zed),
+        ("project_disbanded", &bo),
+    ] {
+        catalog
+            .holding(project, &ada, 1, Some(InProject::Owner))
+            .await;
+        catalog
+            .holding(project, other, 2, Some(InProject::Member))
+            .await;
+    }
+    catalog.holding("project_left", &hedy, 3, None).await;
+    catalog.trash("project_trashed", 1, true).await;
+    catalog.disbanded("project_disbanded", 3).await;
+    catalog
+        .holding("project_of_kai", &kai, 1, Some(InProject::Owner))
+        .await;
+    let catalog = catalog.uncommitted();
+
+    // expect: ada and grace share a project, either way round
+    assert!(share(catalog, &ada, &grace).await);
+    assert!(share(catalog, &grace, &ada).await);
+    // and: ada shares none with whoever left, nor in the trash, nor disbanded, nor in no project of hers
+    for other in [&hedy, &zed, &bo, &kai] {
+        assert!(!share(catalog, &ada, other).await, "{other}");
+    }
+}
+
 #[macro_export]
 macro_rules! catalog_conformance_case {
     ($workbench:ty, $case:ident) => {
@@ -857,6 +905,10 @@ macro_rules! conformance_tests {
         $crate::catalog_conformance_case!(
             $workbench,
             only_projects_others_are_in_that_the_account_alone_owns_are_to_hand_over
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
+            two_accounts_share_a_project_while_both_are_in_it_and_it_is_neither_disbanded_nor_in_the_trash
         );
         $crate::catalog_conformance_case!(
             $workbench,

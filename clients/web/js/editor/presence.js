@@ -70,10 +70,28 @@ export class Presence {
     return { name: person?.name ?? "", color };
   }
 
+  /// Whether a cursor is someone's the editor knows: another's, held by an account among the members.
+  /// A cursor told with no account, as by an editor that began before its session was known, is not drawn.
+  knows(client, other, state) {
+    return (
+      client !== other &&
+      typeof state?.account === "string" &&
+      this.connection.personOf(state.account) !== undefined
+    );
+  }
+
   cursors() {
     return yCursorPlugin(this.awareness, {
-      cursorBuilder: (_, client) =>
-        defaultCursorBuilder(asTold(this.whoIs(client)), client),
+      awarenessStateFilter: (client, other, state) => this.knows(client, other, state),
+      cursorBuilder: (_, client) => {
+        const cursor = defaultCursorBuilder(asTold(this.whoIs(client)), client);
+        const label = cursor.querySelector("div");
+        if (label && label.textContent === "") {
+          label.remove();
+        }
+
+        return cursor;
+      },
       selectionBuilder: (_, client) =>
         defaultSelectionBuilder(asTold(this.whoIs(client)), client),
     });

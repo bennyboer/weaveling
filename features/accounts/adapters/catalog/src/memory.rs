@@ -289,6 +289,34 @@ impl AccountCatalog for InMemoryAccountCatalog {
             .map(|((project, _), _)| project.clone())
             .collect())
     }
+
+    async fn share_a_project(
+        &self,
+        one: &AccountId,
+        other: &AccountId,
+    ) -> Result<bool, CatalogError> {
+        let holdings = self.holdings.read().expect("account catalog lock poisoned");
+        let disbanded = self
+            .disbanded
+            .read()
+            .expect("account catalog lock poisoned");
+        let trash = self.trash.read().expect("account catalog lock poisoned");
+        let in_project = |account: &AccountId, project: &String| {
+            holdings
+                .get(&(project.clone(), account.to_string()))
+                .is_some_and(|(_, held, _)| held.is_some())
+        };
+
+        Ok(holdings.keys().any(|(project, by)| {
+            *by == one.to_string()
+                && in_project(one, project)
+                && in_project(other, project)
+                && !disbanded.contains_key(project)
+                && !trash
+                    .get(project)
+                    .is_some_and(|(_, in_the_trash)| *in_the_trash)
+        }))
+    }
 }
 
 #[cfg(test)]

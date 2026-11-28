@@ -28,30 +28,41 @@ pub struct Presence {
 }
 
 impl Presence {
-    /// Knows nobody yet, and asks for the project's members if an account is signed in.
+    /// Knows nobody yet, and asks for the project's members once an account is signed in,
+    /// as the session may be known only after the writing view began.
     /// Without accounts there is nobody else, so nothing is asked.
     pub fn of(project: &ProjectId) -> Self {
-        let own = match untrack(|| expect_context::<CurrentSession>().state()) {
-            SignInState::SignedIn(signed_in) => signed_in.account,
-            _ => String::new(),
-        };
         let presence = Self {
             project: StoredValue::new(project.to_string()),
-            own: StoredValue::new(own),
+            own: StoredValue::new(String::new()),
             people: RwSignal::new(HashMap::new()),
             here: RwSignal::new(HashMap::new()),
             asking: StoredValue::new(false),
         };
-        if !presence.own().is_empty() {
-            presence.ask_for_people();
-        }
+        let session = expect_context::<CurrentSession>();
+        Effect::new(move |_| {
+            if let SignInState::SignedIn(signed_in) = session.state()
+                && presence.own.get_value() != signed_in.account
+            {
+                presence.own.set_value(signed_in.account);
+                presence.ask_for_people();
+            }
+        });
 
         presence
     }
 
-    /// The account viewing, or nothing without accounts.
+    /// The account viewing, as the session tells it now, or nothing without accounts.
     pub fn own(self) -> String {
-        self.own.get_value()
+        let known = self.own.get_value();
+        if !known.is_empty() {
+            return known;
+        }
+
+        match untrack(|| expect_context::<CurrentSession>().state()) {
+            SignInState::SignedIn(signed_in) => signed_in.account,
+            _ => String::new(),
+        }
     }
 
     /// Takes in who has their cursor in a scene now, as its editor tells it.

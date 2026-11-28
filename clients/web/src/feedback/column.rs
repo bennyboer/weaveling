@@ -932,7 +932,7 @@ pub(crate) fn piece_links(page: String, opening: bool) -> impl IntoView + use<> 
             })
             .child((
                 move || match copied.get() {
-                    Some(true) => check().into_any(),
+                    Some(true) => icons::mark(Icon::Copied).into_any(),
                     _ => icons::mark(Icon::Link).into_any(),
                 },
                 html::span()
@@ -1226,6 +1226,14 @@ pub(crate) fn shortened(quote: &str) -> String {
     format!("{start} \u{2026} {end}")
 }
 
+/// Someone mentioned, as a comment shows them: by the name they go by, or as a former member.
+pub(crate) fn mentioned(name: Option<&str>) -> String {
+    format!(
+        "@{}",
+        name.map_or_else(|| speech::say("feedback-by-a-former-member"), str::to_owned)
+    )
+}
+
 /// What a comment says, drawn as a reading copy's text is: never as markup it brought along.
 pub fn comment(blocks: &[CommentBlock]) -> Vec<AnyView> {
     blocks
@@ -1276,6 +1284,11 @@ fn runs_of(runs: &[CommentRun]) -> Vec<AnyView> {
                 }
             }
             CommentRun::Break => html::br().into_any(),
+            CommentRun::Mention { account, name } => html::a()
+                .class("mention")
+                .href(route::person(account))
+                .child(mentioned(name.as_deref()))
+                .into_any(),
         })
         .collect()
 }

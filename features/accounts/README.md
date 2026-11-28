@@ -245,6 +245,12 @@ Members uses them to freeze the account's roles, and later to sweep it.
 - The events are `PictureChanged { picture, previous, drop_previous }` and `PictureRemoved { picture, drop }`, published as `account.picture.changed` and `account.picture.removed`. The assets feature deletes the image named by `previous` or `picture` when `drop_previous` or `drop` is set and nothing else uses it.
 - `GET /sessions/current` reports the picture as `picture`. A deleted account shows none.
 
+**Someone's profile** (*M18, 2026-11-29*).
+
+- `GET /accounts/{account}/profile` answers `{ account, name, picture }` (`ProfileDTO`): the name the account signed up with and the picture it shows, never its address. The client shows it at `/people/{account}`, where a mention leads.
+- Only the account itself and whoever shares a project with it see it, a project neither disbanded nor in the trash (`AccountCatalog::share_a_project`, over the holdings this feature already hears of from the members for handing projects over). To anyone else, and for an id that is none, it answers `404 account-not-found`.
+- It is to grow, with what other features know of the person answered by them: the projects one shares with them and their role in each from the members, what they gave feedback on from the feedback.
+
 **Core owns each write's transaction.**
 `AccountsCore` begins every transaction from the feature's `Transactions`.
 

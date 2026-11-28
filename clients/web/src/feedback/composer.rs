@@ -7,6 +7,7 @@ use wasm_bindgen::closure::Closure;
 use wasm_bindgen::prelude::wasm_bindgen;
 use web_sys::HtmlElement;
 
+use crate::feedback::mentioning::{Mentionable, Someone};
 use crate::feedback::model::CommentBlock;
 use crate::icons;
 use crate::icons::Icon;
@@ -25,7 +26,12 @@ extern "C" {
         held: &str,
         changed: &Closure<dyn Fn(bool)>,
         save: &Closure<dyn Fn()>,
+        mentioning: &Closure<dyn Fn(Option<String>)>,
+        mention_key: &Closure<dyn Fn(String) -> bool>,
     ) -> CommentEditor;
+
+    #[wasm_bindgen(method)]
+    pub fn mention(this: &CommentEditor, account: &str, name: &str);
 
     #[wasm_bindgen(method)]
     pub fn written(this: &CommentEditor) -> String;
@@ -57,10 +63,13 @@ struct Held {
     editor: CommentEditor,
     _changed: Closure<dyn Fn(bool)>,
     _save: Closure<dyn Fn()>,
+    _mentioning: Closure<dyn Fn(Option<String>)>,
+    _mention_key: Closure<dyn Fn(String) -> bool>,
 }
 
 /// Where a comment is written: the editor of the reading view's own, fetched the first time a comment is begun,
 /// with a toolbar for bold, italics and a link, and a field for a link's address.
+/// Typing "@" offers the project's members to mention, where they are known here.
 /// What is written is handed over as blocks, never as markup.
 pub fn composer(
     held: Vec<CommentBlock>,
@@ -74,6 +83,20 @@ pub fn composer(
     let ready = RwSignal::new(false);
     let blank = RwSignal::new(true);
     let linking = RwSignal::new(false);
+    let asked = RwSignal::new(None::<String>);
+    let highlighted = RwSignal::new(0_usize);
+    let mentionable = use_context::<Mentionable>();
+    let offered = Memo::new(move |_| match (asked.get(), mentionable) {
+        (Some(typed), Some(mentionable)) => mentionable.matching(&typed),
+        _ => Vec::new(),
+    });
+    let chosen = move |someone: &Someone| {
+        editor.with_value(|held| {
+            if let Some(held) = held {
+                held.editor.mention(&someone.account, &someone.name);
+            }
+        });
+    };
     let held = serde_json::to_string(&held.iter().map(CommentBlockDTO::from).collect::<Vec<_>>())
         .unwrap_or_else(|_| "[]".to_owned());
     let saved = move || {
@@ -99,13 +122,23 @@ pub fn composer(
             let changed: Closure<dyn Fn(bool)> =
                 Closure::new(move |nothing: bool| _ = blank.try_set(nothing));
             let save: Closure<dyn Fn()> = Closure::new(saved);
-            let made = CommentEditor::new(&host, &held, &changed, &save);
+            let mentioning: Closure<dyn Fn(Option<String>)> =
+                Closure::new(move |typed: Option<String>| {
+                    _ = highlighted.try_set(0);
+                    _ = asked.try_set(typed);
+                });
+            let mention_key: Closure<dyn Fn(String) -> bool> = Closure::new(move |key: String| {
+                offered_by_key(&key, offered, highlighted, asked, chosen)
+            });
+            let made = CommentEditor::new(&host, &held, &changed, &save, &mentioning, &mention_key);
             blank.set(made.says_nothing());
             made.focus();
             editor.set_value(Some(Held {
                 editor: made,
                 _changed: changed,
                 _save: save,
+                _mentioning: mentioning,
+                _mention_key: mention_key,
             }));
             ready.set(true);
         });
@@ -147,6 +180,7 @@ pub fn composer(
                     speech::said("feedback-your-comment-placeholder"),
                 )
                 .attr("data-blank", move || blank.get().to_string()),
+            move || offering(offered.get(), highlighted, chosen),
             html::div().class("composer-actions").child((
                 html::button()
                     .r#type("button")
@@ -160,6 +194,64 @@ pub fn composer(
                     .child(speech::said("cancel")),
             )),
         ))
+}
+
+/// Moves through whom an "@" offers, chooses one, or puts the offer away, as a key asks;
+/// whether the key was taken, so the editor leaves it alone. With nobody offered, no key is taken.
+fn offered_by_key(
+    key: &str,
+    offered: Memo<Vec<Someone>>,
+    highlighted: RwSignal<usize>,
+    asked: RwSignal<Option<String>>,
+    chosen: impl Fn(&Someone),
+) -> bool {
+    let offered = offered.get_untracked();
+    if offered.is_empty() {
+        return false;
+    }
+    let last = offered.len() - 1;
+    match key {
+        "ArrowDown" => highlighted.update(|at| *at = if *at >= last { 0 } else { *at + 1 }),
+        "ArrowUp" => highlighted.update(|at| *at = if *at == 0 { last } else { *at - 1 }),
+        "Enter" | "Tab" => chosen(&offered[highlighted.get_untracked().min(last)]),
+        "Escape" => asked.set(None),
+        _ => return false,
+    }
+
+    true
+}
+
+/// Whom an "@" offers to mention, under the field, the one keys would choose marked.
+fn offering(
+    offered: Vec<Someone>,
+    highlighted: RwSignal<usize>,
+    chosen: impl Fn(&Someone) + Copy + 'static,
+) -> Option<impl IntoView> {
+    (!offered.is_empty()).then(|| {
+        html::ul()
+            .class("mentioning")
+            .role("listbox")
+            .attr("aria-label", speech::said("feedback-mention-someone"))
+            .child(
+                offered
+                    .into_iter()
+                    .enumerate()
+                    .map(|(at, someone)| {
+                        let named = format!("@{}", someone.name);
+
+                        html::li()
+                            .role("option")
+                            .class(("highlighted", move || highlighted.get() == at))
+                            .attr("aria-selected", move || {
+                                (highlighted.get() == at).to_string()
+                            })
+                            .on(ev::pointerdown, |event| event.prevent_default())
+                            .on(ev::click, move |_| chosen(&someone))
+                            .child(named)
+                    })
+                    .collect::<Vec<_>>(),
+            )
+    })
 }
 
 fn toolbar(

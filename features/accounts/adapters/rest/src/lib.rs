@@ -1,13 +1,16 @@
 mod transformer;
 
+use std::str::FromStr;
+
 use accounts_contract::{
     AccountPageDTO, AddKeyRequest, AddedKeyDTO, BecomeOperatorRequest, DeclineInvitationRequest,
     DeletionDTO, KeyAnswerRequest, KeyChallengeDTO, KeyChallengeRequest, KeyDTO, LockRequest,
     NewPasswordRequest, PasskeyChallengeDTO, PasskeySignInRequest, PasswordRequest,
-    PasswordResetRequest, PictureRequest, PreferredWayRequest, PromoteKeyRequest, RecoveryCodesDTO,
-    RenameKeyRequest, SESSION_COOKIE, SecondFactorDTO, SendCodeRequest, SettingUpTotpDTO,
-    SignInRequest, SignUpByInvitationRequest, SignUpRequest, SignedInDTO, TakeUpInvitationRequest,
-    TotpCodeRequest, VerifyEmailRequest, WaysInDTO, key_role, refused, second_step_way, stage,
+    PasswordResetRequest, PictureRequest, PreferredWayRequest, ProfileDTO, PromoteKeyRequest,
+    RecoveryCodesDTO, RenameKeyRequest, SESSION_COOKIE, SecondFactorDTO, SendCodeRequest,
+    SettingUpTotpDTO, SignInRequest, SignUpByInvitationRequest, SignUpRequest, SignedInDTO,
+    TakeUpInvitationRequest, TotpCodeRequest, VerifyEmailRequest, WaysInDTO, key_role, refused,
+    second_step_way, stage,
 };
 use accounts_core::{
     AccountError, AccountId, AccountsCore, AccountsError, AddedKey, InvalidAccountName,
@@ -72,6 +75,7 @@ pub fn router(accounts: AccountsCore) -> Router {
 
 pub fn guarded_router(accounts: AccountsCore) -> Router {
     Router::new()
+        .route("/accounts/{account}/profile", routing::get(profile))
         .route("/operators", routing::post(become_operator))
         .route(
             "/accounts/current/invitations/accept",
@@ -991,6 +995,26 @@ async fn choose_preferred_way(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Someone's profile, for themselves and whoever shares a project with them.
+async fn profile(
+    State(accounts): State<AccountsCore>,
+    Extension(asking): Extension<AccountId>,
+    Path(account): Path<String>,
+) -> Result<Json<ProfileDTO>, Problem> {
+    let account =
+        AccountId::from_str(&account).map_err(|_| problem_of(AccountsError::ProfileNotThere))?;
+    let profile = accounts
+        .profile(&account, &asking)
+        .await
+        .map_err(problem_of)?;
+
+    Ok(Json(ProfileDTO {
+        account: profile.account.to_string(),
+        name: profile.name,
+        picture: profile.picture,
+    }))
+}
+
 async fn change_picture(
     State(accounts): State<AccountsCore>,
     Extension(account): Extension<AccountId>,
@@ -1128,6 +1152,7 @@ fn problem_of(refusal: AccountsError) -> Problem {
         AccountsError::Events(ServiceError::NotFound { .. }) => {
             Problem::not_found(refused::ACCOUNT_NOT_FOUND, "there is no such account")
         }
+        AccountsError::ProfileNotThere => Problem::not_found(refused::ACCOUNT_NOT_FOUND, refusal),
         AccountsError::Events(ServiceError::Store(StoreError::Outdated { ref kind, .. })) => {
             Problem::outdated(kind)
         }

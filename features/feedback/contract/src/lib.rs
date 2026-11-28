@@ -292,6 +292,12 @@ pub enum CommentRunDTO {
         link: Option<String>,
     },
     Break,
+    /// Someone mentioned, by their account; answered with the name they go by now, none once their account is deleted.
+    Mention {
+        account: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+    },
 }
 
 fn is_unset(set: &bool) -> bool {

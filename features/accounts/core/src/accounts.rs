@@ -5,6 +5,7 @@ mod keys;
 mod operating;
 mod passkeys;
 mod pictures;
+mod profiles;
 mod second_step;
 mod sessions;
 mod sign_ups;
@@ -40,6 +41,7 @@ use email::EmailAddress;
 
 pub use keys::AddedKey;
 pub use operating::WaysIn;
+pub use profiles::Profile;
 pub use sessions::SignedIn;
 pub use totp::SettingUpTotp;
 

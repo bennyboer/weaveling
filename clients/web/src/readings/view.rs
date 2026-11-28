@@ -15,6 +15,7 @@ use crate::feedback::column as feedback;
 use crate::feedback::column::Allowed;
 use crate::feedback::column::Commenting;
 use crate::feedback::marks as feedback_marks;
+use crate::feedback::mentioning::Mentionable;
 use crate::feedback::model::ReadingCopyPlace;
 use crate::http::ApiError;
 use crate::icons;
@@ -81,6 +82,7 @@ pub fn reading_view(
         drawer::keep_apart(rail, said);
     }
     let project = route::project_id(&slug);
+    Mentionable::provided_for(&project);
     let book = RwSignal::new(None::<Book>);
     let failed = RwSignal::new(None::<ApiError>);
     let chosen = RwSignal::new(None::<ListedReadingCopy>);

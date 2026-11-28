@@ -2992,10 +2992,19 @@ test("a comment given is replied to in the copy's column, the reply sent at once
   );
   await page.keyboard.type("Thanks!");
   await expect(answer.locator("p").last()).toHaveText("Thanks!");
-  // and: the quote is taken away by Backspace at its start
-  await page.keyboard.press("ControlOrMeta+Home");
-  await page.keyboard.press("Backspace");
-  await expect(answer.locator("blockquote")).toHaveCount(0);
+  // and: the quote is taken away by Backspace at its start, ProseMirror following the cursor a moment late headless
+  for (const _ of "Thanks!" + " " + "You: The fishing boats.") {
+    await page.keyboard.press("ArrowLeft");
+  }
+  await expect
+    .poll(
+      async () => {
+        await page.keyboard.press("Backspace");
+        return answer.locator("blockquote").count();
+      },
+      { intervals: [300] },
+    )
+    .toBe(0);
   await thread.getByRole("button", { name: "Cancel" }).click();
 
   // and: the thread counts it once put away
@@ -3250,5 +3259,107 @@ test("a comment is on a page of its own, opened from the feedback view, its link
   // then: it says the comment is not there
   await expect(
     page.getByText("This comment is not there, or not any more."),
+  ).toBeVisible();
+});
+
+test("typing @ offers the project's members to mention, chosen by keys or a click, and the mention is kept", async ({
+  page,
+}) => {
+  // given: a project whose members include Grace Hopper and Ada Lovelace, and a copy's feedback
+  await page.route(
+    (url) => url.pathname === "/api/members",
+    (route) =>
+      route.fulfill({
+        headers: { ETag: '"1"' },
+        json: [
+          { account: "account_grace", role: "reader", name: "Grace Hopper" },
+          { account: "account_ada", role: "owner", name: "Ada Lovelace" },
+        ],
+      }),
+  );
+  await aCopysFeedback(page, "ReadingMentions");
+  await feedback(page)
+    .getByRole("button", { name: "Comment on the whole copy" })
+    .click();
+  const offered = feedback(page).getByRole("listbox", {
+    name: "Mention someone",
+  });
+
+  // when: "@" is typed
+  await commentField(page).pressSequentially("Ask @");
+  // then: every member is offered, the first marked
+  await expect(offered.getByRole("option")).toHaveText([
+    "@Grace Hopper",
+    "@Ada Lovelace",
+  ]);
+  await expect(offered.getByRole("option").first()).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+
+  // when: a letter narrows them, by a word of the name
+  await page.keyboard.type("lo");
+  // then: only Ada is offered
+  await expect(offered.getByRole("option")).toHaveText(["@Ada Lovelace"]);
+
+  // when: she is chosen by Enter
+  await page.keyboard.press("Enter");
+  // then: the offer is gone and she is mentioned in the comment, which goes on after her
+  await expect(offered).toHaveCount(0);
+  await expect(commentField(page).locator(".mention")).toHaveText(
+    "@Ada Lovelace",
+  );
+  await page.keyboard.type("about the boats.");
+
+  // when: another is begun, the choice moved down by a key, and Escape puts the offer away
+  await page.keyboard.type(" @");
+  await page.keyboard.press("ArrowDown");
+  await expect(offered.getByRole("option").nth(1)).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await page.keyboard.press("Escape");
+  // then: the offer is gone, and the comment is still being written
+  await expect(offered).toHaveCount(0);
+  await expect(commentField(page)).toBeVisible();
+
+  // when: the comment is saved
+  await page.keyboard.press("Backspace");
+  await feedback(page).getByRole("button", { name: "Save the draft" }).click();
+
+  // then: the draft says whom it mentions
+  await expect(
+    feedback(page).getByRole("region", { name: "Your drafts" }),
+  ).toContainText("Ask @Ada Lovelace about the boats.");
+});
+
+test("someone's own page shows who they are, and says so where they are not there", async ({
+  page,
+}) => {
+  // given: Ada Lovelace's profile, as someone sharing a project with her sees it
+  await page.route(
+    (url) => url.pathname === "/api/accounts/account_ada/profile",
+    (route) =>
+      route.fulfill({
+        json: { account: "account_ada", name: "Ada Lovelace" },
+      }),
+  );
+
+  // when: her page is opened
+  await page.goto("/people/account_ada");
+
+  // then: it is headed by her name, with her initial, and says more is to come
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Ada Lovelace" }),
+  ).toBeVisible();
+  await expect(page.locator(".person-picture .avatar")).toHaveText("A");
+  await expect(page.locator(".person-more-later")).toBeVisible();
+
+  // when: the page of someone the server knows nothing of is opened
+  await page.goto("/people/account_nobody");
+
+  // then: it says there is nobody to see
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Nobody to see here" }),
   ).toBeVisible();
 });

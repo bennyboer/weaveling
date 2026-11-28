@@ -16,7 +16,7 @@ const ADA: &str = "ada@example.com";
 const GRACE: &str = "grace@example.com";
 const PROJECT: &str = "project_shared";
 
-async fn a_verified_account(wired: &Wired, email: &str) -> AccountId {
+pub(crate) async fn a_verified_account(wired: &Wired, email: &str) -> AccountId {
     wired
         .accounts
         .sign_up(email, "Someone", HER_PASSWORD)
@@ -64,7 +64,7 @@ async fn hear(listener: &Inboxed<RememberProjectMembersListener>, message: Messa
 }
 
 /// Ada founds a project, and grace joins it as an author.
-async fn ada_alone_owning_a_project_grace_is_in(
+pub(crate) async fn ada_alone_owning_a_project_grace_is_in(
     wired: &Wired,
 ) -> (
     AccountId,

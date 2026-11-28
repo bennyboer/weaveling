@@ -7,6 +7,7 @@ use leptos_router::hooks;
 use crate::feedback::column;
 use crate::feedback::column::Allowed;
 use crate::feedback::followed::FollowedFeedback;
+use crate::feedback::mentioning::Mentionable;
 use crate::feedback::model::{Feedback, FeedbackId};
 use crate::feedback::service;
 use crate::feedback::thread;
@@ -31,6 +32,7 @@ enum Held {
 pub fn feedback_piece(project: String, piece: FeedbackId) -> impl IntoView {
     provide_context(thread::Threads::here());
     let id = route::project_id(&project);
+    Mentionable::provided_for(&id);
     let held = RwSignal::new(Held::Asking);
     let copies = view::copies_listed(&id);
     let book = RwSignal::new(None::<Book>);

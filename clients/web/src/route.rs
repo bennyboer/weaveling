@@ -75,6 +75,11 @@ pub fn loose_scene_at_asset(project: &str, scene: &SceneId, asset: &str) -> Stri
     format!("/projects/{project}/write/loose?scene={scene}&asset={asset}")
 }
 
+/// Someone's own page, as whoever knows them sees them.
+pub fn person(account: &str) -> String {
+    format!("/people/{account}")
+}
+
 pub fn members(project: &str) -> String {
     format!("/projects/{project}/members")
 }

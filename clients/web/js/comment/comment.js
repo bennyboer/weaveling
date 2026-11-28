@@ -10,7 +10,7 @@ import { history, redo, undo } from "prosemirror-history";
 import { InputRule, inputRules } from "prosemirror-inputrules";
 import { keymap } from "prosemirror-keymap";
 import { Schema } from "prosemirror-model";
-import { EditorState, Selection, TextSelection } from "prosemirror-state";
+import { EditorState, Plugin, Selection, TextSelection } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 
 import { linkTyped, safeLink } from "../editor/schema.js";
@@ -52,6 +52,27 @@ export const schema = new Schema({
       toDOM: () => ["blockquote", 0],
     },
     text: { group: "inline" },
+    mention: {
+      inline: true,
+      group: "inline",
+      atom: true,
+      selectable: false,
+      attrs: { account: {}, name: {} },
+      parseDOM: [
+        {
+          tag: "span[data-mention]",
+          getAttrs: (dom) => ({
+            account: dom.getAttribute("data-mention"),
+            name: dom.textContent.replace(/^@/, ""),
+          }),
+        },
+      ],
+      toDOM: (node) => [
+        "span",
+        { class: "mention", "data-mention": node.attrs.account },
+        `@${node.attrs.name}`,
+      ],
+    },
     hard_break: {
       inline: true,
       group: "inline",
@@ -103,6 +124,10 @@ function runsOf(line) {
       runs.push({ kind: "break" });
       return;
     }
+    if (child.type === schema.nodes.mention) {
+      runs.push({ kind: "mention", account: child.attrs.account, name: child.attrs.name });
+      return;
+    }
     const run = { kind: "text", text: child.text };
     for (const mark of child.marks) {
       if (mark.type === schema.marks.strong) {
@@ -148,6 +173,9 @@ function lineOf(runs) {
     if (run.kind === "break") {
       return [schema.nodes.hard_break.create()];
     }
+    if (run.kind === "mention") {
+      return [schema.nodes.mention.create({ account: run.account, name: run.name ?? "" })];
+    }
     if (!run.text) {
       return [];
     }
@@ -191,8 +219,68 @@ export function docOf(blocks) {
   );
 }
 
+/// Whether a comment says nothing: no text, and nobody mentioned.
 function saidNothing(doc) {
-  return doc.textContent.trim() === "";
+  let mentions = false;
+  doc.descendants((node) => {
+    mentions ||= node.type === schema.nodes.mention;
+  });
+
+  return !mentions && doc.textContent.trim() === "";
+}
+
+/// Someone being mentioned: an "@" at the start of a word just before the cursor, and what is typed after it,
+/// as where it lies, to be replaced by whoever is chosen.
+function mentionAsked(state) {
+  const { $from, empty } = state.selection;
+  if (!empty || !$from.parent.isTextblock) {
+    return null;
+  }
+  const before = $from.parent.textBetween(
+    Math.max(0, $from.parentOffset - 40),
+    $from.parentOffset,
+    null,
+    "\ufffc",
+  );
+  const asked = /(^|\s)@([^\s@\ufffc]{0,30})$/.exec(before);
+
+  return asked
+    ? { typed: asked[2], from: $from.pos - asked[2].length - 1, to: $from.pos }
+    : null;
+}
+
+/// Tells whoever offers people to mention what is typed after an "@", or that nothing is any more,
+/// and while it is, hands it the keys that move through what it offers and choose from it.
+function offeringMentions(mentioning, mentionKey) {
+  let told = null;
+
+  return new Plugin({
+    view: () => ({
+      update: (view) => {
+        const asked = mentionAsked(view.state);
+        const typed = asked ? asked.typed : null;
+        if (typed !== told) {
+          told = typed;
+          mentioning(typed);
+        }
+      },
+      destroy: () => mentioning(null),
+    }),
+    props: {
+      handleKeyDown: (view, event) => {
+        if (told === null || !["ArrowDown", "ArrowUp", "Enter", "Tab", "Escape"].includes(event.key)) {
+          return false;
+        }
+        const taken = mentionKey(event.key);
+        if (taken) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+
+        return taken;
+      },
+    },
+  });
 }
 
 /// A line typed as "- " or "1. " at the start of a paragraph becomes a list.
@@ -304,7 +392,7 @@ const hardBreak = chainCommands(exitCode, (state, dispatch) => {
 /// The field a comment is written in, with bold, italics, links and lists, and undo.
 /// It hands back what is written as the comment's blocks, as JSON.
 export class CommentEditor {
-  constructor(host, held, changed, save) {
+  constructor(host, held, changed, save, mentioning, mentionKey) {
     this.changed = changed;
     const doc = docOf(JSON.parse(held || "[]"));
     this.view = new EditorView(host, {
@@ -320,6 +408,7 @@ export class CommentEditor {
               quoting,
             ],
           }),
+          offeringMentions(mentioning, mentionKey),
           keymap({
             "Mod-z": undo,
             "Mod-y": redo,
@@ -389,6 +478,20 @@ export class CommentEditor {
     );
 
     return true;
+  }
+
+  /// Mentions whoever was chosen in place of the "@" typed and what follows it, and goes on after them.
+  mention(account, name) {
+    const asked = mentionAsked(this.view.state);
+    if (!asked) {
+      return;
+    }
+    this.view.dispatch(
+      this.view.state.tr
+        .replaceWith(asked.from, asked.to, schema.nodes.mention.create({ account, name }))
+        .insertText(" "),
+    );
+    this.view.focus();
   }
 
   focus() {

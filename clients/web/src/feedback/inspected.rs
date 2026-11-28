@@ -5,6 +5,7 @@ use crate::feedback::column;
 use crate::feedback::column::Allowed;
 use crate::feedback::followed;
 use crate::feedback::followed::FollowedFeedback;
+use crate::feedback::mentioning::Mentionable;
 use crate::feedback::model::{About, Feedback, ReadingCopyPlace};
 use crate::feedback::pending::PendingHere;
 use crate::feedback::service;
@@ -56,6 +57,7 @@ pub fn on_section(section: SectionId, project: String) -> impl IntoView {
 /// Only what is not done yet is counted and shown; what is done is put away, and shown again when asked for.
 fn given_in(inspected: Inspected, project: String) -> impl IntoView {
     provide_context(thread::Threads::here());
+    Mentionable::provided_for(&route::project_id(&project));
     let given = RwSignal::new(Vec::<Feedback>::new());
     {
         let asked = match &inspected {

@@ -2,9 +2,9 @@ use accounts_contract::{
     AccountPageDTO, AddKeyRequest, AddedKeyDTO, BecomeOperatorRequest, DeclineInvitationRequest,
     KeyAnswerRequest, KeyChallengeDTO, KeyChallengeRequest, KeyDTO, LockRequest,
     NewPasswordRequest, PasskeyChallengeDTO, PasskeySignInRequest, PasswordRequest,
-    PasswordResetRequest, PictureRequest, PreferredWayRequest, PromoteKeyRequest, RecoveryCodesDTO,
-    RenameKeyRequest, SendCodeRequest, ServiceModeDTO, SettingUpTotpDTO, SignInRequest,
-    SignUpByInvitationRequest, SignUpRequest, SignedInDTO, TakeUpInvitationRequest,
+    PasswordResetRequest, PictureRequest, PreferredWayRequest, ProfileDTO, PromoteKeyRequest,
+    RecoveryCodesDTO, RenameKeyRequest, SendCodeRequest, ServiceModeDTO, SettingUpTotpDTO,
+    SignInRequest, SignUpByInvitationRequest, SignUpRequest, SignedInDTO, TakeUpInvitationRequest,
     TotpCodeRequest, VerifyEmailRequest, WaysInDTO, deletion_asked_by, key_role, refused,
     second_step_way, stage,
 };
@@ -18,6 +18,7 @@ use crate::accounts::{
 use crate::asking;
 use crate::http;
 use crate::http::ApiError;
+use crate::members::person::Profile;
 
 const MODE: &str = "/api/service/mode";
 const ACCOUNTS: &str = "/api/accounts";
@@ -49,6 +50,22 @@ const ANSWERED_BY_TOTP: &str = "/api/sessions/current/totp";
 const ANSWERED_BY_RECOVERY_CODE: &str = "/api/sessions/current/recovery-code";
 const TOTP_SETUP_FINISH: &str = "/api/accounts/current/totp/setup/finish";
 const SUBJECT: &str = "session";
+
+/// Someone as whoever asks knows them: their name and their picture;
+/// not there for anyone sharing no project with them.
+pub async fn profile(account: &str) -> Result<Profile, ApiError> {
+    let told: ProfileDTO = http::parsed(
+        http::sent(Request::get(&format!("{ACCOUNTS}/{account}/profile"))).await?,
+        "account",
+    )
+    .await?;
+
+    Ok(Profile {
+        account: told.account,
+        name: told.name,
+        picture: told.picture,
+    })
+}
 const ACCOUNT: &str = "account";
 
 pub async fn current() -> Result<(SignInState, ServiceModeDTO), ApiError> {

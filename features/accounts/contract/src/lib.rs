@@ -97,6 +97,16 @@ pub struct AccountPageDTO {
     pub next: Option<String>,
 }
 
+/// Someone as others who know them see them, as `GET /accounts/{account}/profile` answers:
+/// the name they signed up with, and the picture they show if any; never their address.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct ProfileDTO {
+    pub account: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct SignedInDTO {
     pub account: String,

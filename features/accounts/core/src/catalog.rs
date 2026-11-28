@@ -123,6 +123,13 @@ pub trait AccountCatalog: Send + Sync {
     /// They are ordered by project.
     async fn projects_to_hand_over(&self, account: &AccountId)
     -> Result<Vec<String>, CatalogError>;
+
+    /// Whether two accounts are both in at least one project, neither disbanded nor in the trash.
+    async fn share_a_project(
+        &self,
+        one: &AccountId,
+        other: &AccountId,
+    ) -> Result<bool, CatalogError>;
 }
 
 impl AccountSummary {

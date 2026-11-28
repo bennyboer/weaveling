@@ -762,3 +762,23 @@
     }
   }
 }
+
+/* Someone's own page: their picture large, and what is still to come about them. */
+.page.person {
+  .person-card {
+    display: flex;
+    align-items: center;
+    gap: 1.25rem;
+  }
+
+  .person-picture .avatar {
+    width: 6rem;
+    height: 6rem;
+    font-size: 2.5rem;
+  }
+
+  .person-more-later {
+    margin: 0;
+    color: var(--muted);
+  }
+}

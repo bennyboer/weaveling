@@ -122,6 +122,7 @@ fn crumbs_of(pathname: &str) -> Vec<Crumb> {
         ["invitation"] => vec![said("path-invitation", None)],
         ["setup"] => vec![said("set-up-heading", None)],
         ["account"] => vec![said("path-account", None)],
+        ["people", _] => vec![said("path-person", None)],
         ["account", "security"] => vec![
             said("path-account", Some(route::ACCOUNT.to_owned())),
             said("security-heading", None),

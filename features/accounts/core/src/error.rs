@@ -18,6 +18,8 @@ use email::InvalidEmailAddress;
 
 #[derive(Debug, Error)]
 pub enum AccountsError {
+    #[error("there is nobody of this account to be seen")]
+    ProfileNotThere,
     #[error(transparent)]
     InvalidEmail(#[from] InvalidEmailAddress),
     #[error(transparent)]
