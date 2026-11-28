@@ -504,6 +504,12 @@ feedback-mark-not-done-title = Marcar como pendiente
 feedback-change-comment = Cambiar este comentario
 feedback-delete-comment = Borrar este comentario
 feedback-delete-yours-asked = ¿Borrar para siempre tu comentario?
+feedback-piece = Comentario
+feedback-all = Todos los comentarios
+feedback-piece-not-there = Este comentario no existe, o ya no.
+feedback-on-its-page = Este comentario en una página propia, para enlazarlo
+feedback-open-page = Abrir en una página propia
+feedback-copy-link = Copiar enlace
 feedback-replies-named = Respuestas
 feedback-replies = { $count ->
         [one] 1 respuesta

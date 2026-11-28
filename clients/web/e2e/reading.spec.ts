@@ -2992,6 +2992,10 @@ test("a comment given is replied to in the copy's column, the reply sent at once
   );
   await page.keyboard.type("Thanks!");
   await expect(answer.locator("p").last()).toHaveText("Thanks!");
+  // and: the quote is taken away by Backspace at its start
+  await page.keyboard.press("ControlOrMeta+Home");
+  await page.keyboard.press("Backspace");
+  await expect(answer.locator("blockquote")).toHaveCount(0);
   await thread.getByRole("button", { name: "Cancel" }).click();
 
   // and: the thread counts it once put away
@@ -3176,4 +3180,75 @@ test("replies given elsewhere show in a comment's thread as they come, open or n
   expect(deleted.ok(), await deleted.text()).toBe(true);
   // then: it goes from the thread
   await expect(thread.locator(".reply")).toHaveCount(1);
+});
+
+test("a comment is on a page of its own, opened from the feedback view, its link copied there, its thread open, and gone once deleted there", async ({
+  page,
+}) => {
+  // given: a copy with a comment given and replied to
+  await aCopyOfABookWritten(page, "FeedbackPiecePage");
+  const copy = new URL(page.url()).pathname.split("/").pop()!;
+  await aDraftOn(page, { kind: "whole" }, "Which boats?");
+  const submitted = await page.request.post(
+    `${API}/feedback/submitted?subjects=reading_copy:${copy}`,
+  );
+  expect(submitted.ok(), await submitted.text()).toBe(true);
+  const [root] = (await submitted.json()) as { id: string }[];
+  const replied = await page.request.post(`${API}/feedback`, {
+    data: {
+      about: { kind: "feedback", feedback: root.id },
+      comment: [
+        {
+          kind: "paragraph",
+          runs: [{ kind: "text", text: "The fishing boats." }],
+        },
+      ],
+    },
+  });
+  expect(replied.ok(), await replied.text()).toBe(true);
+
+  // when: the feedback view is opened, and the comment's time followed
+  await views(page)
+    .getByRole("link", { name: /^Feedback/ })
+    .click();
+  const listed = feedbackView(page).locator(".note").first();
+  await listed.getByRole("link", { name: "Open on a page of its own" }).click();
+
+  // then: the comment is on its own page, its thread open with the reply
+  await expect(page).toHaveURL(new RegExp(`/feedback/${root.id}$`));
+  const piece = page.locator(".feedback-piece .note");
+  await expect(piece).toHaveCount(1);
+  await expect(piece).toContainText("Which boats?");
+  await expect(
+    piece.getByRole("region", { name: "Replies" }).locator(".reply"),
+  ).toContainText("The fishing boats.");
+  // when: its link is copied there
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await piece.getByRole("button", { name: "Copy link" }).click();
+  // then: the clipboard holds the page's whole address
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe(page.url());
+  // and: the way back leads to all the feedback
+  await expect(
+    page.getByRole("link", { name: "All feedback" }),
+  ).toHaveAttribute("href", /\/feedback$/);
+
+  // when: it is deleted there, once asked
+  await piece.getByRole("button", { name: "Delete this comment" }).click();
+  await page
+    .getByRole("dialog", { name: "Delete your comment for good?" })
+    .getByRole("button", { name: "Delete for good" })
+    .click();
+
+  // then: all the feedback is shown again, the comment gone from it
+  await expect(page).toHaveURL(/\/feedback$/);
+  await expect(feedbackView(page).locator(".note")).toHaveCount(0);
+
+  // when: the comment's page is opened again
+  await page.goto(page.url() + `/${root.id}`);
+  // then: it says the comment is not there
+  await expect(
+    page.getByText("This comment is not there, or not any more."),
+  ).toBeVisible();
 });

@@ -29,7 +29,7 @@ use crate::accounts::unreachable::UnreachablePage;
 use crate::accounts::your_account::YourAccountPage;
 use crate::accounts::{CurrentSession, Screen, SignInState};
 use crate::app::lazy::{
-    BoardRoute, FeedbackRoute, IdeaRoute, IdeasRoute, InstanceAccountsRoute,
+    BoardRoute, FeedbackPieceRoute, FeedbackRoute, IdeaRoute, IdeasRoute, InstanceAccountsRoute,
     InstanceInvitationsRoute, InstanceRoute, InstanceStorageRoute, LooseScenesRoute,
     MembersInvitedRoute, MembersRoute, OutlineRoute, ProjectRoute, ReadRoute, SecurityRoute,
     StorageRoute, WriteRoute,
@@ -108,6 +108,7 @@ fn work(overlays: Overlays, session: CurrentSession) -> impl IntoView {
             <Route path=path!("/projects/:project/outline") view={Lazy::<OutlineRoute>::new()} />
             <Route path=path!("/projects/:project/ideas") view={Lazy::<IdeasRoute>::new()} />
             <Route path=path!("/projects/:project/feedback") view={Lazy::<FeedbackRoute>::new()} />
+            <Route path=path!("/projects/:project/feedback/:piece") view={Lazy::<FeedbackPieceRoute>::new()} />
             <Route path=path!("/projects/:project/members") view={Lazy::<MembersRoute>::new()} />
             <Route path=path!("/projects/:project/members/invited") view={Lazy::<MembersInvitedRoute>::new()} />
             <Route path=path!("/projects/:project/write") view={Lazy::<WriteRoute>::new()} />

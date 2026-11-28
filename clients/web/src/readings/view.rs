@@ -115,7 +115,7 @@ pub fn reading_view(
             let bar = switcher::reading_bar(slug.clone(), copy.clone(), copies, chosen);
             let feedback = copy.clone().map(|copy| {
                 (
-                    feedback::on_reading_copy(copy, commenting, said, book, allowed),
+                    feedback::on_reading_copy(copy, commenting, said, book, allowed, slug.clone()),
                     said,
                 )
             });

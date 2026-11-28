@@ -4,6 +4,7 @@ pub mod followed;
 pub mod inspected;
 pub mod marks;
 pub mod model;
+pub mod page;
 pub mod pending;
 pub mod service;
 pub mod thread;

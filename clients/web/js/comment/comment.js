@@ -2,6 +2,7 @@ import {
   baseKeymap,
   chainCommands,
   exitCode,
+  setBlockType,
   splitBlock,
   toggleMark,
 } from "prosemirror-commands";
@@ -125,7 +126,9 @@ export function blocksOf(doc) {
     if (block.type === schema.nodes.paragraph) {
       blocks.push({ kind: "paragraph", runs: runsOf(block) });
     } else if (block.type === schema.nodes.quote) {
-      blocks.push({ kind: "quote", runs: runsOf(block) });
+      if (block.textContent.trim() !== "") {
+        blocks.push({ kind: "quote", runs: runsOf(block) });
+      }
     } else {
       const items = [];
       block.forEach((item) => items.push(runsOf(item)));
@@ -248,6 +251,16 @@ function leavingTheQuote(state, dispatch) {
   return true;
 }
 
+/// Backspace at the start of a quote makes it a plain paragraph again, so a quote, even an empty one, can be taken away.
+function unquoting(state, dispatch) {
+  const { $from, empty } = state.selection;
+  if (!empty || $from.parent.type !== schema.nodes.quote || $from.parentOffset > 0) {
+    return false;
+  }
+
+  return setBlockType(schema.nodes.paragraph)(state, dispatch);
+}
+
 /// Enter on an empty last item leaves the list for a new paragraph after it.
 function leavingTheList(state, dispatch) {
   const { $from, empty } = state.selection;
@@ -319,6 +332,7 @@ export class CommentEditor {
             },
             "Shift-Enter": hardBreak,
             Enter: chainCommands(leavingTheQuote, leavingTheList, splitBlock),
+            Backspace: unquoting,
           }),
           keymap(baseKeymap),
         ],

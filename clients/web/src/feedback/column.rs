@@ -32,6 +32,7 @@ use crate::readings;
 use crate::readings::model::Book;
 use crate::readings::reading_copies::ReadingCopyId;
 use crate::readings::view::safe_link;
+use crate::route;
 use crate::scenes::model::SceneId;
 use crate::speech;
 
@@ -177,6 +178,8 @@ struct Column {
     book: RwSignal<Option<Book>>,
     drawer: Drawer,
     allowed: Allowed,
+    /// The project, as its pages are addressed, so a piece leads to its own page.
+    project: StoredValue<String>,
 }
 
 /// What you may do with the feedback others gave in a project:
@@ -208,6 +211,7 @@ pub fn on_reading_copy(
     drawer: Drawer,
     book: RwSignal<Option<Book>>,
     allowed: Allowed,
+    project: String,
 ) -> impl IntoView {
     provide_context(thread::Threads::here());
     let column = Column {
@@ -217,6 +221,7 @@ pub fn on_reading_copy(
         book,
         drawer,
         allowed,
+        project: StoredValue::new(project),
     };
     Effect::new(move |_| {
         if column.writing.with(Option::is_some) {
@@ -838,6 +843,7 @@ fn a_note(piece: Feedback, column: Column) -> impl IntoView {
                 false => {
                     let id = id.clone();
                     let asked = asked.clone();
+                    let page = route::feedback_piece(&column.project.get_value(), &id);
 
                     (
                         html::div().class("comment").child(comment(&held)),
@@ -877,6 +883,7 @@ fn a_note(piece: Feedback, column: Column) -> impl IntoView {
                                     ))
                                 })
                             }),
+                            given.then(|| piece_links(page, true)),
                             given.then(|| {
                                 done_mark(done, shown_done, marking_done, column.allowed.marking)
                             }),
@@ -887,6 +894,57 @@ fn a_note(piece: Feedback, column: Column) -> impl IntoView {
             },
             given.then(|| thread::thread(root.clone(), replies)),
         ))
+}
+
+/// How long a link copied says so, its icon a check.
+const COPIED_FOR: Duration = Duration::from_secs(2);
+
+/// What leads to a piece's own page: an icon opening it, where it is not open already,
+/// and one copying its address to share it, a check for a moment once copied.
+pub(crate) fn piece_links(page: String, opening: bool) -> impl IntoView + use<> {
+    let copied = RwSignal::new(None::<bool>);
+    let address = format!("{}{page}", window().location().origin().unwrap_or_default());
+
+    html::span().class("piece-links").child((
+        opening.then(|| {
+            html::a()
+                .class("piece-link")
+                .href(page)
+                .attr("aria-label", speech::said("feedback-open-page"))
+                .attr("title", speech::said("feedback-open-page"))
+                .child(icons::mark(Icon::OpenPage))
+        }),
+        html::button()
+            .r#type("button")
+            .class("piece-link")
+            .class(("copied", move || copied.get() == Some(true)))
+            .attr("aria-label", speech::said("feedback-copy-link"))
+            .attr("title", speech::said("feedback-copy-link"))
+            .on(ev::click, move |_| {
+                let address = address.clone();
+                leptos::task::spawn_local(async move {
+                    let written = window().navigator().clipboard().write_text(&address);
+                    copied.set(Some(
+                        wasm_bindgen_futures::JsFuture::from(written).await.is_ok(),
+                    ));
+                    _ = set_timeout(move || _ = copied.try_set(None), COPIED_FOR);
+                });
+            })
+            .child((
+                move || match copied.get() {
+                    Some(true) => check().into_any(),
+                    _ => icons::mark(Icon::Link).into_any(),
+                },
+                html::span()
+                    .class("visually-hidden")
+                    .attr("aria-live", "polite")
+                    .child(move || match copied.get() {
+                        Some(true) => speech::say("copy-done"),
+                        Some(false) => speech::say("copy-refused"),
+                        None => String::new(),
+                    }),
+            )),
+    ))
 }
 
 /// What is asked before a piece of feedback given is deleted: whether yours goes for good,
@@ -1023,13 +1081,37 @@ pub(crate) fn who(piece: &Feedback) -> impl IntoView + use<> {
         writer_of(piece),
         piece.submitted_at.unwrap_or(piece.written_at),
         piece.edited,
+        None,
     )
 }
 
-/// Who wrote something and when, and whether it was edited since.
-pub(crate) fn who_wrote(writer: String, at: OffsetDateTime, edited: bool) -> impl IntoView + use<> {
+/// Who gave a piece of feedback and when, the time leading to the piece's own page, so it can be linked to.
+pub(crate) fn who_leading_to(piece: &Feedback, page: String) -> impl IntoView + use<> {
+    who_wrote(
+        writer_of(piece),
+        piece.submitted_at.unwrap_or(piece.written_at),
+        piece.edited,
+        Some(page),
+    )
+}
+
+/// Who wrote something and when, and whether it was edited since; the time leads to a page of its own where there is one.
+pub(crate) fn who_wrote(
+    writer: String,
+    at: OffsetDateTime,
+    edited: bool,
+    page: Option<String>,
+) -> impl IntoView + use<> {
     let initial = writer.chars().next().map(String::from).unwrap_or_default();
-    let when = moment::human_time(at);
+    let when = match page {
+        Some(page) => html::a()
+            .class("on-its-page")
+            .href(page)
+            .attr("title", speech::said("feedback-on-its-page"))
+            .child(moment::human_time(at))
+            .into_any(),
+        None => moment::human_time(at).into_any(),
+    };
 
     html::div().class("who").child((
         html::span()

@@ -504,6 +504,12 @@ feedback-mark-not-done-title = Als offen markieren
 feedback-change-comment = Diesen Kommentar ändern
 feedback-delete-comment = Diesen Kommentar löschen
 feedback-delete-yours-asked = Deinen Kommentar endgültig löschen?
+feedback-piece = Kommentar
+feedback-all = Alles Feedback
+feedback-piece-not-there = Diesen Kommentar gibt es nicht, oder nicht mehr.
+feedback-on-its-page = Dieser Kommentar auf einer eigenen Seite, zum Verlinken
+feedback-open-page = Auf eigener Seite öffnen
+feedback-copy-link = Link kopieren
 feedback-replies-named = Antworten
 feedback-replies = { $count ->
         [one] 1 Antwort

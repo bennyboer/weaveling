@@ -261,30 +261,8 @@ pub fn feedback_view(project: String) -> impl IntoView {
             });
         });
     });
-    let copies = LocalResource::new({
-        let id = id.clone();
-
-        move || {
-            let id = id.clone();
-
-            async move {
-                readings::copies(&id)
-                    .await
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(|copy| (copy.id.clone(), copy))
-                    .collect::<HashMap<ReadingCopyId, ListedReadingCopy>>()
-            }
-        }
-    });
-    {
-        let id = id.clone();
-        leptos::task::spawn_local(async move {
-            if let Ok(read) = readings::live_book(&id).await {
-                _ = book.try_set(Some(read));
-            }
-        });
-    }
+    let copies = copies_listed(&id);
+    read_into(&id, book);
     let slug = project.clone();
     let allowed = Allowed::in_project(&project);
     let pending = LocalResource::new({
@@ -617,15 +595,17 @@ fn a_piece(
         .class("note")
         .class(("leaving", move || leaving.get()))
         .child((
-            html::div()
-                .class("meta")
-                .child((column::who(&piece), about)),
+            html::div().class("meta").child((
+                column::who_leading_to(&piece, route::feedback_piece(&project, &piece.id)),
+                about,
+            )),
             said_on,
             html::div()
                 .class("comment")
                 .child(column::comment(&piece.comment)),
             html::div().class("note-foot").child((
                 opened,
+                column::piece_links(route::feedback_piece(&project, &piece.id), true),
                 move || {
                     (yours || allowed.deleting.get()).then(|| {
                         column::deleting_given(&asked, "feedback-delete-comment", deleting)
@@ -637,9 +617,39 @@ fn a_piece(
         ))
 }
 
+/// The project's reading copies, by their ids, to tell which copy a piece was given in.
+pub(crate) fn copies_listed(
+    project: &ProjectId,
+) -> LocalResource<HashMap<ReadingCopyId, ListedReadingCopy>> {
+    let project = project.clone();
+
+    LocalResource::new(move || {
+        let project = project.clone();
+
+        async move {
+            readings::copies(&project)
+                .await
+                .unwrap_or_default()
+                .into_iter()
+                .map(|copy| (copy.id.clone(), copy))
+                .collect()
+        }
+    })
+}
+
+/// Reads the project's live book into what is held, to name the sections and scenes feedback is on.
+pub(crate) fn read_into(project: &ProjectId, book: RwSignal<Option<Book>>) {
+    let project = project.clone();
+    leptos::task::spawn_local(async move {
+        if let Ok(read) = readings::live_book(&project).await {
+            _ = book.try_set(Some(read));
+        }
+    });
+}
+
 /// What a piece is about, told as every kind of subject tells it, so the view itself knows none of them:
 /// the line naming the kind, the thing and where in it; what in it was said on, as a quote of the text; and where it opens.
-fn told_of(
+pub(crate) fn told_of(
     piece: &Feedback,
     project: &str,
     copies: LocalResource<HashMap<ReadingCopyId, ListedReadingCopy>>,

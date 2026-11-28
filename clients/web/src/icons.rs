@@ -45,6 +45,8 @@ pub enum Icon {
     Link,
     Comment,
     Reply,
+    OpenPage,
+    Back,
 }
 
 pub fn mark(icon: Icon) -> impl IntoView {
@@ -99,6 +101,10 @@ pub fn mark(icon: Icon) -> impl IntoView {
         }
         Icon::Comment => "M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z",
         Icon::Reply => "m9 17-5-5 5-5M20 18v-2a4 4 0 0 0-4-4H4",
+        Icon::Back => "m15 18-6-6 6-6",
+        Icon::OpenPage => {
+            "M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"
+        }
         Icon::SignOut => "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9",
         Icon::UnfoldAll => "m7 15 5 5 5-5M7 9l5-5 5 5",
         Icon::FoldAll => "m7 20 5-5 5 5M7 4l5 5 5-5",

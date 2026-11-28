@@ -161,7 +161,18 @@ impl Thread {
 /// The replies on a piece given, under it: how many there are, opened to read them, and a reply written there.
 /// A reply is sent at once; yours may be changed, and deleted once asked. What others reply is taken in as it is heard.
 pub fn thread(root: FeedbackId, counted: u32) -> impl IntoView {
+    shown(expect_context::<Threads>().of(root, counted))
+}
+
+/// The replies on a piece given, open from the start, as where the piece is shown on its own.
+pub fn thread_opened(root: FeedbackId, counted: u32) -> impl IntoView {
     let thread = expect_context::<Threads>().of(root, counted);
+    thread.open.set(true);
+
+    shown(thread)
+}
+
+fn shown(thread: Thread) -> impl IntoView {
     Effect::new(move |_| {
         if thread.open.get() && !thread.asked.get_untracked() {
             thread.asked_anew();
@@ -370,6 +381,7 @@ fn a_reply(reply: Reply, thread: Thread) -> impl IntoView {
                 column::named(reply.by_you, reply.written_by.as_ref()),
                 reply.written_at,
                 reply.edited,
+                None,
             ),
             move || match being_changed.get() {
                 true => composer::composer(

@@ -3,7 +3,7 @@ use leptos_router::{LazyRoute, lazy_route};
 
 use crate::accounts::security::SecurityPage;
 use crate::app::board::BoardPage;
-use crate::app::feedback::FeedbackPage;
+use crate::app::feedback::{FeedbackPage, FeedbackPiecePage};
 use crate::app::idea::IdeaPage;
 use crate::app::ideas::IdeasPage;
 use crate::app::members::{MembersInvitedPage, MembersPage};
@@ -125,6 +125,20 @@ impl LazyRoute for FeedbackRoute {
 
     fn view(_: Self) -> AnyView {
         FeedbackPage().into_any()
+    }
+}
+
+/// A piece of feedback on a page of its own.
+pub struct FeedbackPieceRoute;
+
+#[lazy_route]
+impl LazyRoute for FeedbackPieceRoute {
+    fn data() -> Self {
+        Self
+    }
+
+    fn view(_: Self) -> AnyView {
+        FeedbackPiecePage().into_any()
     }
 }
 

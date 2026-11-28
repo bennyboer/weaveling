@@ -248,8 +248,9 @@ fn in_copy(
                 .key(Clone::clone)
                 .children(move |piece| {
                     let at = format!("{opened}?feedback={}", piece.id);
+                    let page = route::feedback_piece(&project, &piece.id);
 
-                    a_piece(piece, given, showing_done, at, on_the_whole, allowed)
+                    a_piece(piece, given, showing_done, at, page, on_the_whole, allowed)
                 })
                 .build()),
         ))
@@ -261,6 +262,7 @@ fn a_piece(
     given: RwSignal<Vec<Feedback>>,
     showing_done: RwSignal<bool>,
     opened: String,
+    page: String,
     on_the_whole: &'static str,
     allowed: Allowed,
 ) -> impl IntoView {
@@ -352,6 +354,7 @@ fn a_piece(
                     .class("open-in-copy")
                     .href(opened)
                     .child(speech::said("feedback-open-in-copy")),
+                column::piece_links(page, true),
                 move || {
                     (yours || allowed.deleting.get()).then(|| {
                         column::deleting_given(&asked, "feedback-delete-comment", deleting)

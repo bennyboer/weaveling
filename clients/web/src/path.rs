@@ -166,6 +166,11 @@ fn crumbs_of(pathname: &str) -> Vec<Crumb> {
                 ["outline"] => vec![named, view("view-outline", None)],
                 ["ideas"] => vec![named, view("view-ideas", None)],
                 ["feedback"] => vec![named, view("view-feedback", None)],
+                ["feedback", _] => vec![
+                    named,
+                    view("view-feedback", Some(route::feedback(project))),
+                    said("feedback-piece", None),
+                ],
                 ["ideas", idea] => vec![
                     named,
                     view("view-ideas", Some(route::pool(project))),
@@ -198,6 +203,30 @@ mod tests {
             .into_iter()
             .map(|crumb| crumb.label)
             .collect()
+    }
+
+    #[test]
+    fn a_piece_of_feedback_on_its_own_page_is_under_the_feedback_view() {
+        // given: a piece of feedback's own page
+        let crumbs = crumbs_of("/projects/the-loom~project_1/feedback/feedback_1");
+
+        // expect: the project, the feedback view leading back to all of it, and the comment
+        assert_eq!(
+            crumbs
+                .iter()
+                .map(|crumb| crumb.label.clone())
+                .collect::<Vec<_>>(),
+            vec![
+                Label::Home,
+                Label::Project("the-loom~project_1".to_owned()),
+                Label::View("view-feedback"),
+                Label::Said("feedback-piece"),
+            ]
+        );
+        assert_eq!(
+            crumbs[2].leads_to.as_deref(),
+            Some("/projects/the-loom~project_1/feedback")
+        );
     }
 
     #[test]

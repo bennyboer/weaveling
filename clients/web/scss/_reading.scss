@@ -841,6 +841,50 @@
     }
   }
 
+  /* A piece's own page, opened or its address copied, quiet icons at the start of what stands on the right. */
+  .piece-links {
+    display: inline-flex;
+    gap: 0.125rem;
+  }
+
+  .piece-link {
+    display: inline-grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+
+    svg {
+      width: 1rem;
+      height: 1rem;
+    }
+
+    &:hover,
+    &:focus-visible {
+      background: color-mix(in srgb, var(--muted) 14%, transparent);
+      color: var(--ink);
+    }
+
+    &.copied {
+      color: var(--accent);
+    }
+  }
+
+  .note-foot > .piece-links {
+    margin-left: auto;
+
+    ~ .delete-given,
+    ~ .done-toggle,
+    ~ .done-mark {
+      margin-left: 0;
+    }
+  }
+
   .note-foot > .delete-given {
     margin-left: auto;
 
@@ -1787,6 +1831,48 @@ body.focused {
     &:hover,
     &:focus-visible {
       color: var(--ink);
+    }
+  }
+
+  /* A piece's time, leading to the piece on a page of its own. */
+  .on-its-page {
+    color: inherit;
+    text-decoration: none;
+
+    &:hover,
+    &:focus-visible {
+      color: var(--ink);
+      text-decoration: underline;
+    }
+  }
+
+  /* A piece on a page of its own, under the way back to all of the project's feedback. */
+  &.feedback-piece {
+    gap: 1rem;
+
+    /* The way back, as a phone draws it: a chevron and where it leads, together in the accent. */
+    .back {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.125rem;
+      align-self: flex-start;
+      margin-left: -0.375rem;
+      padding: 0.25rem 0.5rem 0.25rem 0.125rem;
+      border-radius: 0.375rem;
+      font: 500 0.9rem/1.4 var(--reading);
+      color: var(--accent);
+      text-decoration: none;
+
+      svg {
+        width: 1.25rem;
+        height: 1.25rem;
+        stroke-width: 2.25;
+      }
+
+      &:hover,
+      &:focus-visible {
+        background: color-mix(in srgb, var(--accent) 12%, transparent);
+      }
     }
   }
 

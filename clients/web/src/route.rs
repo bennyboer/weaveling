@@ -1,3 +1,4 @@
+use crate::feedback::model::FeedbackId;
 use crate::ideas::model::IdeaId;
 use crate::projects::model::ProjectId;
 use crate::scenes::model::SceneId;
@@ -84,6 +85,11 @@ pub fn members_invited(project: &str) -> String {
 
 pub fn feedback(project: &str) -> String {
     format!("/projects/{project}/feedback")
+}
+
+/// A piece of feedback on a page of its own, so it can be linked to.
+pub fn feedback_piece(project: &str, piece: &FeedbackId) -> String {
+    format!("/projects/{project}/feedback/{piece}")
 }
 
 pub fn pool(project: &str) -> String {
