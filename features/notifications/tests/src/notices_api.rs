@@ -9,7 +9,7 @@ use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
 use notifications_catalog::InMemoryNoticeCatalog;
 use notifications_contract::{AboutDTO, NoticeDTO};
 use notifications_core::{
-    About, NoticeId, NotificationsCore, Person, ProjectLink, ProjectName, Role,
+    About, FeedbackLink, NoticeId, NotificationsCore, Person, ProjectLink, ProjectName, Role,
 };
 use serde_json::Value;
 use time::OffsetDateTime;
@@ -148,6 +148,53 @@ async fn one_s_own_open_notices_are_listed_with_what_they_are_about() {
     ] {
         assert!(listed(&nobody).await.is_empty());
     }
+}
+
+#[tokio::test]
+async fn a_mention_is_listed_with_the_comment_and_who_wrote_it_by_name() {
+    // given: bo mentioned by ada in a comment in project 1, ada known by name
+    let served = a_workbench();
+    let notice = served
+        .notifications
+        .note(
+            None,
+            AccountId::from("account_bo"),
+            About::Mentioned {
+                project: ProjectLink::from("project_1"),
+                feedback: FeedbackLink::from("feedback_1"),
+                by: AccountId::from("account_ada"),
+            },
+        )
+        .await
+        .expect("noting should succeed")
+        .expect("its project is not deleted");
+    served.catalogued(&notice).await;
+    served
+        .notifications
+        .remember_person(
+            None,
+            &Person {
+                account: AccountId::from("account_ada"),
+                name: "Ada Lovelace".to_owned(),
+            },
+        )
+        .await
+        .expect("remembering should succeed");
+
+    // then: bo's list holds it with the comment and ada's name
+    let listed = listed(&served.as_account("account_bo")).await;
+    assert_eq!(
+        listed[0].about,
+        AboutDTO::Mentioned {
+            project: "project_1".to_owned(),
+            feedback: "feedback_1".to_owned(),
+            by: "account_ada".to_owned(),
+        }
+    );
+    assert_eq!(
+        listed[0].names,
+        BTreeMap::from([("account_ada".to_owned(), "Ada Lovelace".to_owned())])
+    );
 }
 
 #[tokio::test]

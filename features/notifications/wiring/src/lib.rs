@@ -9,8 +9,8 @@ use live::Broadcaster;
 use notifications_catalog::InMemoryNoticeCatalog;
 use notifications_core::{NoticeCatalog, NoticeEvent, NotificationsCore};
 use notifications_messaging::{
-    CatalogueNoticeListener, ForgetNoticesOfDeletedAccountListener, NoteRoleChangedListener,
-    RememberProjectNamesListener, RememberWhoSignedUpListener,
+    CatalogueNoticeListener, ForgetNoticesOfDeletedAccountListener, NoteMentionedListener,
+    NoteRoleChangedListener, RememberProjectNamesListener, RememberWhoSignedUpListener,
 };
 use notifications_rest::{NotificationsTopic, TellingNotices};
 use outbox::Outbox;
@@ -53,6 +53,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
         .followed_live(vec![Arc::new(NotificationsTopic::new(broadcaster))])
         .listening(vec![
             Arc::new(hearing.inboxed(NoteRoleChangedListener::new(notifications.clone()))),
+            Arc::new(hearing.inboxed(NoteMentionedListener::new(notifications.clone()))),
             Arc::new(hearing.inboxed(CatalogueNoticeListener::new(notifications.clone()))),
             Arc::new(hearing.inboxed(RememberWhoSignedUpListener::new(notifications.clone()))),
             Arc::new(hearing.inboxed(RememberProjectNamesListener::new(notifications.clone()))),
@@ -211,6 +212,7 @@ mod tests {
             named,
             [
                 "note-role-changed",
+                "note-mentioned",
                 "catalogue-notice",
                 "notifications-remember-who-signed-up",
                 "notifications-remember-project-names",

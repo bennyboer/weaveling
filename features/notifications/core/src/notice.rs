@@ -24,6 +24,10 @@ const SNAPSHOTTED: EventName = EventName::of("SNAPSHOTTED");
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ProjectLink(String);
 
+/// A piece of feedback, as the feedback feature names it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct FeedbackLink(String);
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {
     Owner,
@@ -37,6 +41,12 @@ pub enum About {
         project: ProjectLink,
         role: Role,
         by: Option<AccountId>,
+    },
+    /// Someone mentioned the account in a piece of feedback, given or replied.
+    Mentioned {
+        project: ProjectLink,
+        feedback: FeedbackLink,
+        by: AccountId,
     },
 }
 
@@ -95,16 +105,35 @@ impl Display for ProjectLink {
     }
 }
 
+impl FeedbackLink {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl From<&str> for FeedbackLink {
+    fn from(given: &str) -> Self {
+        Self(given.to_owned())
+    }
+}
+
+impl Display for FeedbackLink {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        Display::fmt(&self.0, f)
+    }
+}
+
 impl About {
     pub fn project(&self) -> Option<&ProjectLink> {
         match self {
-            Self::RoleChanged { project, .. } => Some(project),
+            Self::RoleChanged { project, .. } | Self::Mentioned { project, .. } => Some(project),
         }
     }
 
     pub fn accounts(&self) -> Vec<&AccountId> {
         match self {
             Self::RoleChanged { by, .. } => by.iter().collect(),
+            Self::Mentioned { by, .. } => vec![by],
         }
     }
 }

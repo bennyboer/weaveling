@@ -6,7 +6,7 @@ use messaging::{Failure, Message};
 use notifications_core::{About, NotificationsCore, ProjectLink, Role};
 use transacting::Transaction;
 
-const AN_ACCOUNT: &str = "account";
+pub(crate) const AN_ACCOUNT: &str = "account";
 
 pub struct NoteRoleChangedListener {
     notifications: NotificationsCore,

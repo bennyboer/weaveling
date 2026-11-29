@@ -5,8 +5,8 @@ use transacting::{Transaction, Transactions, Tried};
 
 use eventsourcing::{AccountId, Version};
 use notifications_core::{
-    About, CatalogError, NoticeCatalog, NoticeId, NoticeSummary, Person, ProjectLink, ProjectName,
-    Role,
+    About, CatalogError, FeedbackLink, NoticeCatalog, NoticeId, NoticeSummary, Person, ProjectLink,
+    ProjectName, Role,
 };
 use time::OffsetDateTime;
 
@@ -299,6 +299,22 @@ pub async fn every_role_and_who_changed_it_read_back_as_they_were_kept(
 
     // then: they read back as they were kept
     assert_eq!(open_for(catalog, "account_bo").await, kept);
+}
+
+pub async fn a_mention_reads_back_as_it_was_kept(catalog: &Committing<'_, impl NoticeCatalog>) {
+    // given: a notice of bo mentioned by ada
+    let summary = NoticeSummary {
+        about: About::Mentioned {
+            project: ProjectLink::from("project_1"),
+            feedback: FeedbackLink::from("feedback_1"),
+            by: AccountId::from("account_ada"),
+        },
+        ..a_summary("account_bo", 1_000, 1, false)
+    };
+    remembered(catalog, &summary).await;
+
+    // then: it reads back as it was kept
+    assert_eq!(open_for(catalog, "account_bo").await, vec![summary]);
 }
 
 pub async fn a_person_is_named_as_last_told_and_nobody_unknown_is_named(
@@ -898,6 +914,7 @@ macro_rules! conformance_tests {
             $workbench,
             every_role_and_who_changed_it_read_back_as_they_were_kept
         );
+        $crate::catalog_conformance_case!($workbench, a_mention_reads_back_as_it_was_kept);
         $crate::catalog_conformance_case!(
             $workbench,
             a_person_is_named_as_last_told_and_nobody_unknown_is_named

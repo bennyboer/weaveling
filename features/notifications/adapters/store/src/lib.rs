@@ -1,5 +1,5 @@
 use eventsourcing::{AccountId, Codec};
-use notifications_core::{About, NoticeEvent, ProjectLink, Role};
+use notifications_core::{About, FeedbackLink, NoticeEvent, ProjectLink, Role};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 
@@ -26,6 +26,11 @@ enum StoredAbout {
         project: String,
         role: StoredRole,
         by: Option<String>,
+    },
+    Mentioned {
+        project: String,
+        feedback: String,
+        by: String,
     },
 }
 
@@ -104,6 +109,15 @@ impl From<&About> for StoredAbout {
                 role: StoredRole::from(*role),
                 by: by.as_ref().map(ToString::to_string),
             },
+            About::Mentioned {
+                project,
+                feedback,
+                by,
+            } => Self::Mentioned {
+                project: project.to_string(),
+                feedback: feedback.to_string(),
+                by: by.to_string(),
+            },
         }
     }
 }
@@ -115,6 +129,15 @@ impl From<StoredAbout> for About {
                 project: ProjectLink::from(project.as_str()),
                 role: Role::from(role),
                 by: by.map(AccountId::from),
+            },
+            StoredAbout::Mentioned {
+                project,
+                feedback,
+                by,
+            } => Self::Mentioned {
+                project: ProjectLink::from(project.as_str()),
+                feedback: FeedbackLink::from(feedback.as_str()),
+                by: AccountId::from(by),
             },
         }
     }
@@ -169,6 +192,14 @@ mod tests {
             NoticeEvent::Noted {
                 account: AccountId::from("account_bo"),
                 about: a_role_changed(Role::Author, None),
+            },
+            NoticeEvent::Noted {
+                account: AccountId::from("account_bo"),
+                about: About::Mentioned {
+                    project: ProjectLink::from("project_1"),
+                    feedback: FeedbackLink::from("feedback_1"),
+                    by: AccountId::from("account_ada"),
+                },
             },
             NoticeEvent::Dismissed,
             NoticeEvent::Snapshotted {

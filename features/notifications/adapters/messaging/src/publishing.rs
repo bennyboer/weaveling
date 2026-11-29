@@ -25,6 +25,15 @@ pub(crate) fn about_dto(about: &About) -> AboutDTO {
             role: named(*role).to_owned(),
             by: by.as_ref().map(ToString::to_string),
         },
+        About::Mentioned {
+            project,
+            feedback,
+            by,
+        } => AboutDTO::Mentioned {
+            project: project.to_string(),
+            feedback: feedback.to_string(),
+            by: by.to_string(),
+        },
     }
 }
 
