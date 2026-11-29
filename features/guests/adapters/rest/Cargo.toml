@@ -1,0 +1,18 @@
+[package]
+name = "weaveling-guests-rest"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+axum = { workspace = true }
+serde = { workspace = true }
+
+clock = { version = "0.1.0", path = "../../../../libraries/clock", package = "weaveling-clock" }
+serving = { version = "0.1.0", path = "../../../../libraries/serving", package = "weaveling-serving" }
+
+guests-contract = { version = "0.1.0", path = "../../contract", package = "weaveling-guests-contract" }
+
+[dev-dependencies]
+axum-test = { workspace = true }
+time = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt"] }

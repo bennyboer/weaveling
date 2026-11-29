@@ -58,10 +58,20 @@ pub fn reading_bar(
     let changed_from = slug.clone();
     let may_change =
         Memo::new(move |_| chosen.with(|held| held.as_ref().is_some_and(|copy| copy.may_change)));
+    let roles = expect_context::<Roles>();
+    let linked_from = slug.clone();
+    let shares_by_link =
+        Memo::new(move |_| chosen.with(Option::is_some) && roles.may_share_by_link(&linked_from));
     let tools = move || {
-        may_change
-            .get()
-            .then(|| copy_tools::copy_tools(changed_from.clone(), chosen, copies))
+        (may_change.get() || shares_by_link.get()).then(|| {
+            copy_tools::copy_tools(
+                changed_from.clone(),
+                chosen,
+                copies,
+                may_change.into(),
+                shares_by_link.into(),
+            )
+        })
     };
 
     html::div().class("reading-bar").child((

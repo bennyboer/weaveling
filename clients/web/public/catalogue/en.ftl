@@ -1251,3 +1251,36 @@ your-account-security-off = No second step is set up yet
 your-account-codes-left = { $left } of 10 recovery codes left
 your-account-security-manage = Manage security
 your-account-storage-link = Your media
+links-open = Share…
+links-title = Links to “{ $copy }”
+links-intro = Whoever follows a link reads this copy and comments on it, and nothing else of the project. Their comments stay when a link is withdrawn.
+links-new = New link
+links-none = No links yet. Make one to share this copy with people outside the project.
+links-joined = { $joined } joined
+links-joined-of = { $joined } of { $at_most } joined
+links-password = asks a password
+links-made = made { $day }
+links-withdrawn-on = withdrawn { $day }
+links-copy = Copy link
+links-withdraw = Withdraw
+links-withdraw-asked = Nobody joins through it any more, and whoever did can’t come back. Their comments stay.
+links-withdraw-confirm = Withdraw for good
+links-keep = Keep it
+links-show-all = { $withdrawn ->
+        [0] Show all { $count } links
+       *[other] Show all { $count } links, { $withdrawn } of them withdrawn
+    }
+links-close = Close
+links-new-title = A new link
+links-purpose = What it is for
+links-purpose-hint = Only you and the other authors see this, to tell links apart.
+links-how-many = How many may join
+links-anyone = Anyone with it
+links-at-most = At most
+links-at-most-count = At most this many
+links-counted = Counted as people join, not as they come back.
+links-ask-password = Ask for a password
+links-password-field = The password
+links-password-once = Pass it on now: it isn’t shown again.
+links-until = The link works until the copy closes, or until you withdraw it.
+links-make = Make the link

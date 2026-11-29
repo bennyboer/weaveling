@@ -1248,3 +1248,36 @@ your-account-security-off = Aucune deuxième étape n'est encore configurée
 your-account-codes-left = { $left } codes de récupération sur 10 restants
 your-account-security-manage = Gérer la sécurité
 your-account-storage-link = Vos médias
+links-open = Partager…
+links-title = Liens vers « { $copy } »
+links-intro = Qui suit un lien lit cette copie et la commente, et rien d’autre du projet. Ses commentaires restent quand un lien est retiré.
+links-new = Nouveau lien
+links-none = Pas encore de lien. Créez-en un pour partager cette copie avec des personnes hors du projet.
+links-joined = { $joined } ont rejoint
+links-joined-of = { $joined } sur { $at_most } ont rejoint
+links-password = demande un mot de passe
+links-made = créé { $day }
+links-withdrawn-on = retiré { $day }
+links-copy = Copier le lien
+links-withdraw = Retirer
+links-withdraw-asked = Plus personne ne rejoint par ce lien, et qui l’a fait ne peut plus revenir. Les commentaires restent.
+links-withdraw-confirm = Retirer pour de bon
+links-keep = Le garder
+links-show-all = { $withdrawn ->
+        [0] Afficher les { $count } liens
+       *[other] Afficher les { $count } liens, dont { $withdrawn } retirés
+    }
+links-close = Fermer
+links-new-title = Un nouveau lien
+links-purpose = À quoi il sert
+links-purpose-hint = Seuls vous et les autres auteurs le voyez, pour distinguer les liens.
+links-how-many = Combien peuvent rejoindre
+links-anyone = Quiconque l’a
+links-at-most = Au plus
+links-at-most-count = Au plus ce nombre
+links-counted = On compte qui rejoint, pas qui revient.
+links-ask-password = Demander un mot de passe
+links-password-field = Le mot de passe
+links-password-once = Transmettez-le maintenant : il n’est plus affiché ensuite.
+links-until = Le lien fonctionne jusqu’à la fermeture de la copie, ou jusqu’à ce que vous le retiriez.
+links-make = Créer le lien

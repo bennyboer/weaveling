@@ -96,6 +96,15 @@ impl Roles {
         }
     }
 
+    /// Whether one may share the project's reading copies by links: only an owner or an author, signed in,
+    /// as nobody follows a link to a server without accounts.
+    pub fn may_share_by_link(self, project: &str) -> bool {
+        matches!(
+            self.role_in(project),
+            Some(Some(Role::Owner | Role::Author))
+        )
+    }
+
     pub fn owns(self, project: &str) -> bool {
         match self.role_in(project) {
             None => true,

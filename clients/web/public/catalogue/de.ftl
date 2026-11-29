@@ -1248,3 +1248,36 @@ your-account-security-off = Noch kein zweiter Schritt eingerichtet
 your-account-codes-left = { $left } von 10 Wiederherstellungscodes übrig
 your-account-security-manage = Sicherheit verwalten
 your-account-storage-link = Deine Medien
+links-open = Teilen…
+links-title = Links zu „{ $copy }“
+links-intro = Wer einem Link folgt, liest diese Kopie und kommentiert sie, sonst nichts vom Projekt. Die Kommentare bleiben, wenn ein Link zurückgezogen wird.
+links-new = Neuer Link
+links-none = Noch keine Links. Erstelle einen, um diese Kopie mit Leuten außerhalb des Projekts zu teilen.
+links-joined = { $joined } beigetreten
+links-joined-of = { $joined } von { $at_most } beigetreten
+links-password = fragt nach einem Passwort
+links-made = erstellt { $day }
+links-withdrawn-on = zurückgezogen { $day }
+links-copy = Link kopieren
+links-withdraw = Zurückziehen
+links-withdraw-asked = Niemand tritt mehr darüber bei, und wer beigetreten ist, kommt nicht mehr hinein. Die Kommentare bleiben.
+links-withdraw-confirm = Endgültig zurückziehen
+links-keep = Behalten
+links-show-all = { $withdrawn ->
+        [0] Alle { $count } Links zeigen
+       *[other] Alle { $count } Links zeigen, davon { $withdrawn } zurückgezogen
+    }
+links-close = Schließen
+links-new-title = Ein neuer Link
+links-purpose = Wofür er ist
+links-purpose-hint = Nur du und die anderen Autor:innen sehen das, um Links auseinanderzuhalten.
+links-how-many = Wie viele beitreten dürfen
+links-anyone = Alle mit dem Link
+links-at-most = Höchstens
+links-at-most-count = Höchstens so viele
+links-counted = Gezählt wird, wer beitritt, nicht wer wiederkommt.
+links-ask-password = Nach einem Passwort fragen
+links-password-field = Das Passwort
+links-password-once = Gib es jetzt weiter: Es wird nicht noch einmal gezeigt.
+links-until = Der Link funktioniert, bis die Kopie schließt oder du ihn zurückziehst.
+links-make = Link erstellen

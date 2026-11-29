@@ -5566,6 +5566,7 @@ dependencies = [
  "weaveling-assets-contract",
  "weaveling-boards-contract",
  "weaveling-feedback-contract",
+ "weaveling-guests-contract",
  "weaveling-ideas-contract",
  "weaveling-invitations-contract",
  "weaveling-live-contract",
@@ -5771,6 +5772,37 @@ dependencies = [
  "weaveling-live",
  "weaveling-outbox",
  "weaveling-transacting",
+ "weaveling-wiring",
+]
+
+[[package]]
+name = "weaveling-guests-contract"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "weaveling-guests-rest"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "axum-test",
+ "serde",
+ "time",
+ "tokio",
+ "weaveling-clock",
+ "weaveling-guests-contract",
+ "weaveling-serving",
+]
+
+[[package]]
+name = "weaveling-guests-wiring"
+version = "0.1.0"
+dependencies = [
+ "sqlx",
+ "weaveling-guests-rest",
+ "weaveling-outbox",
  "weaveling-wiring",
 ]
 
@@ -7164,6 +7196,7 @@ dependencies = [
  "weaveling-ending",
  "weaveling-eventsourcing",
  "weaveling-feedback-wiring",
+ "weaveling-guests-wiring",
  "weaveling-ideas-wiring",
  "weaveling-invitations-core",
  "weaveling-invitations-wiring",

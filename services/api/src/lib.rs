@@ -25,6 +25,7 @@ use boards_wiring::BoardFeature;
 use clock::Clock;
 use eventsourcing::Agent;
 use feedback_wiring::FeedbackFeature;
+use guests_wiring::GuestsFeature;
 use ideas_wiring::IdeaFeature;
 use live::{Broadcaster, Topics};
 use mailing::{LoggingMailer, Mailer};
@@ -166,6 +167,7 @@ impl Adapters {
                     .await?,
                 );
                 features.push(wiring::assemble::<NotificationsFeature>(&storage, &context).await?);
+                features.push(wiring::assemble::<GuestsFeature>(&storage, &context).await?);
                 Some(accounts)
             }
             Accounts::Off => None,

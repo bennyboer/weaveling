@@ -11,6 +11,7 @@ mod copy_button;
 mod dialog;
 mod drawer;
 mod feedback;
+mod guests;
 mod http;
 mod icons;
 mod ideas;

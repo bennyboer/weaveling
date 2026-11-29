@@ -75,6 +75,11 @@ pub fn loose_scene_at_asset(project: &str, scene: &SceneId, asset: &str) -> Stri
     format!("/projects/{project}/write/loose?scene={scene}&asset={asset}")
 }
 
+/// Where a link to a reading copy leads whoever follows it.
+pub fn guest_link(token: &str) -> String {
+    format!("/r/{token}")
+}
+
 /// Someone's own page, as whoever knows them sees them.
 pub fn person(account: &str) -> String {
     format!("/people/{account}")

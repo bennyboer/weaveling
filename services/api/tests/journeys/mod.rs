@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use time::OffsetDateTime;
 use weaveling_service_api::{Accounts, Adapters, MailCaps, Mailing, Relays, Storage};
 
-pub const DATABASES: [&str; 15] = [
+pub const DATABASES: [&str; 16] = [
     "messaging",
     "accounts",
     "invitations",
@@ -31,6 +31,7 @@ pub const DATABASES: [&str; 15] = [
     "assets",
     "readings",
     "feedback",
+    "guests",
 ];
 
 #[async_trait]

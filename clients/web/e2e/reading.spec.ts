@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 
+import { ADA, HER_PASSWORD, aServerWithAccounts, signIn } from "./support/accounts";
 import { aBookShaped, aBookWithScenes } from "./support/book";
 import { followedOn, routingLive } from "./support/live";
 import {
@@ -482,6 +483,166 @@ async function aReadingView(page: Page, named: string) {
 
   return title;
 }
+
+type Link = {
+  id: string;
+  purpose: string;
+  token?: string;
+  joined: number;
+  at_most?: number;
+  asks_password: boolean;
+  made_at: string;
+  withdrawn_at?: string;
+};
+
+/// Answers the guests' links in the test, as the suite's server has no accounts and so no guests;
+/// a link is made as asked, the newest first, and withdrawn ones listed last without their token.
+async function linksAnswered(page: Page, links: Link[]) {
+  const made: object[] = [];
+  await page.route(
+    (url) => url.pathname === "/api/guests/links",
+    async (route) => {
+      if (route.request().method() === "POST") {
+        const asked = route.request().postDataJSON();
+        made.push(asked);
+        const link: Link = {
+          id: `link_${links.length + 1}`,
+          purpose: asked.purpose,
+          token: `token-${links.length + 1}`,
+          joined: 0,
+          at_most: asked.at_most,
+          asks_password: Boolean(asked.password),
+          made_at: new Date().toISOString(),
+        };
+        links.unshift(link);
+        return route.fulfill({ status: 201, json: link });
+      }
+      const working = links.filter((link) => !link.withdrawn_at);
+      const withdrawn = links.filter((link) => link.withdrawn_at);
+      return route.fulfill({ json: [...working, ...withdrawn] });
+    },
+  );
+  await page.route(
+    (url) => /^\/api\/guests\/links\/[^/]+\/withdrawn$/.test(url.pathname),
+    (route) => {
+      const id = new URL(route.request().url()).pathname.split("/")[4];
+      const link = links.find((known) => known.id === id)!;
+      link.withdrawn_at = new Date().toISOString();
+      delete link.token;
+      return route.fulfill({ status: 204 });
+    },
+  );
+
+  return made;
+}
+
+const aLink = (n: number, at_most?: number): Link => ({
+  id: `link_${n}`,
+  purpose: `Reader ${n}`,
+  token: `token-${n}`,
+  joined: at_most ?? 2,
+  at_most,
+  asks_password: false,
+  made_at: new Date(Date.now() - n * DAY).toISOString(),
+});
+
+/// A signed-in member's reading view, a copy of the work chosen, with the role given in the project.
+async function aCopyReadAs(page: Page, named: string, role: string) {
+  const server = await aServerWithAccounts(page);
+  await page.goto("/");
+  await signIn(page, ADA.email, HER_PASSWORD);
+  await aReadingView(page, named);
+  server.memberships = [{ project: projectOf(page), role }];
+  await page.reload();
+  await switcher(page).click();
+  await whatToRead(page).getByRole("link", { name: /Draft for Lena/ }).click();
+  await expect(switcher(page)).toContainText("Draft for Lena");
+}
+
+const linksDialog = (page: Page) =>
+  page.getByRole("dialog", { name: "Links to “Draft for Lena”" });
+
+test("an owner makes a link to a copy, for some and with a password, copies it, and withdraws one once asked", async ({
+  page,
+}) => {
+  // given: an owner reading a copy that has five links, one of them withdrawn
+  const links = [1, 2, 3, 4].map((n) => aLink(n, n === 1 ? 1 : undefined));
+  links.push({ ...aLink(5), token: undefined, withdrawn_at: new Date().toISOString() });
+  const made = await linksAnswered(page, links);
+  await aCopyReadAs(page, "ReadingLinks", "owner");
+
+  // when: the copy's links are opened
+  await page.locator(".reading-bar").getByRole("button", { name: "More about this copy" }).click();
+  await page.getByRole("menuitem", { name: "Share…" }).click();
+
+  // then: the four newest that work are listed, the rest folded away
+  const listed = linksDialog(page).locator(".link");
+  await expect(listed.locator("b")).toHaveText(["Reader 1", "Reader 2", "Reader 3", "Reader 4"]);
+  await expect(listed.first()).toContainText("1 of 1 joined");
+  await expect(listed.nth(1)).toContainText("2 joined");
+  // when: all are shown
+  await linksDialog(page)
+    .getByRole("button", { name: "Show all 5 links, 1 of them withdrawn" })
+    .click();
+  // then: the withdrawn one is last, with nothing to copy
+  await expect(listed).toHaveCount(5);
+  await expect(listed.last()).toContainText("withdrawn");
+  await expect(listed.last().getByRole("button")).toHaveCount(0);
+
+  // when: a new link is made for at most three, asking a password
+  await linksDialog(page).getByRole("button", { name: "New link" }).click();
+  const making = page.getByRole("dialog", { name: "A new link" });
+  await making.getByLabel("What it is for").fill("Beta readers");
+  await making.getByRole("button", { name: "At most" }).click();
+  await making.getByLabel("At most this many").fill("3");
+  await making.getByLabel("Ask for a password").check();
+  await making.getByLabel("The password").fill("weft");
+  await making.getByRole("button", { name: "Make the link" }).click();
+
+  // then: it is asked for as given, and listed first
+  expect(made).toEqual([
+    {
+      subject: expect.stringMatching(/^reading_copy:/),
+      purpose: "Beta readers",
+      at_most: 3,
+      password: "weft",
+    },
+  ]);
+  await expect(listed.first()).toContainText("Beta readers");
+  await expect(listed.first()).toContainText("0 of 3 joined");
+  await expect(listed.first()).toContainText("asks a password");
+
+  // when: its link is copied
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await listed.first().getByRole("button", { name: "Copy link" }).click();
+  // then: the clipboard holds the address it leads to
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe(new URL("/r/token-6", page.url()).toString());
+
+  // when: another is withdrawn, once asked
+  const second = listed.filter({ hasText: "Reader 2" });
+  await second.getByRole("button", { name: "Withdraw" }).click();
+  await expect(second).toContainText("Nobody joins through it any more");
+  await second.getByRole("button", { name: "Withdraw for good" }).click();
+
+  // then: it is withdrawn, with nothing left to copy
+  await expect(second).toContainText("withdrawn");
+  await expect(second.getByRole("button")).toHaveCount(0);
+});
+
+test("only an owner or an author shares a copy by links", async ({ page }) => {
+  // given: a reader of the project reading a copy
+  await linksAnswered(page, []);
+  await aCopyReadAs(page, "ReadingNoLinks", "reader");
+
+  // when: what may be done with the copy is opened
+  await page.locator(".reading-bar").getByRole("button", { name: "More about this copy" }).click();
+
+  // then: no links are offered among it
+  await expect(page.getByRole("menuitem", { name: "Rename…" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Share…" })).toHaveCount(0);
+});
 
 test("the switcher lists the live work and every reading copy, with when each closes and is deleted", async ({
   page,
@@ -1459,12 +1620,12 @@ test("a section or a scene of a copy is commented on from the text, the feedback
   expect(kept.map((draft) => draft.about)).toEqual([
     {
       kind: "reading_copy",
-      reading_copy: expect.any(String),
+      subject: expect.stringMatching(/^reading_copy:/),
       place: { kind: "section", section: expect.any(String) },
     },
     {
       kind: "reading_copy",
-      reading_copy: expect.any(String),
+      subject: expect.stringMatching(/^reading_copy:/),
       place: { kind: "scene", scene: expect.any(String) },
     },
   ]);
