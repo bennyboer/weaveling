@@ -465,3 +465,108 @@ fn the_system_deletes_drafts_and_feedback_given_alike() {
         assert!(deleted.is_deleted(), "a draft: {}", feedback.is_draft());
     }
 }
+
+/// A comment mentioning each account given, in that order, then saying a few words.
+fn mentioning(accounts: &[&str]) -> Comment {
+    let mut runs: Vec<CommentRun> = accounts
+        .iter()
+        .map(|account| CommentRun::Mention {
+            account: AccountId::from(*account),
+        })
+        .collect();
+    runs.push(CommentRun::Text {
+        text: " look here.".to_owned(),
+        emphasis: false,
+        strong: false,
+        link: None,
+    });
+
+    Comment::new(vec![CommentBlock::Paragraph(runs)]).expect("a comment mentioning people is fine")
+}
+
+fn mentioned(accounts: &[&str]) -> FeedbackEvent {
+    FeedbackEvent::Mentioned(
+        accounts
+            .iter()
+            .map(|account| AccountId::from(*account))
+            .collect(),
+    )
+}
+
+#[test]
+fn a_draft_tells_of_nobody_it_mentions_until_it_is_submitted_and_never_of_its_writer() {
+    // given: ada's draft, changed to mention bea and herself
+    let changing = a_draft().decide(
+        FeedbackCommand::Reword(mentioning(&["account_bea", "account_ada"])),
+        &ada(),
+    );
+
+    // then: the change tells of nobody, a draft being only hers to see
+    let changing = changing.expect("changing should succeed");
+    assert_eq!(changing.len(), 1);
+    assert!(matches!(changing[0], FeedbackEvent::Reworded(_)));
+
+    // when: it is submitted
+    let changed = decided(
+        &a_draft(),
+        FeedbackCommand::Reword(mentioning(&["account_bea", "account_ada"])),
+        &ada(),
+    )
+    .expect("changing should succeed");
+    let submitting = changed
+        .decide(FeedbackCommand::Submit, &ada())
+        .expect("submitting should succeed");
+
+    // then: it tells of bea, not of ada who wrote it
+    assert_eq!(
+        submitting,
+        vec![FeedbackEvent::Submitted, mentioned(&["account_bea"])]
+    );
+}
+
+#[test]
+fn feedback_given_and_changed_tells_only_of_whom_the_change_mentions_anew() {
+    // when: ada's feedback given is changed to mention bea
+    let first = given()
+        .decide(
+            FeedbackCommand::Reword(mentioning(&["account_bea"])),
+            &ada(),
+        )
+        .expect("changing should succeed");
+    // then: it tells of bea
+    assert_eq!(first.last(), Some(&mentioned(&["account_bea"])));
+
+    // when: it is changed again to mention bea and otto
+    let mentioning_bea = decided(
+        &given(),
+        FeedbackCommand::Reword(mentioning(&["account_bea"])),
+        &ada(),
+    )
+    .expect("changing should succeed");
+    let second = mentioning_bea
+        .decide(
+            FeedbackCommand::Reword(mentioning(&["account_bea", "account_otto"])),
+            &ada(),
+        )
+        .expect("changing should succeed");
+
+    // then: it tells of otto alone
+    assert_eq!(second.last(), Some(&mentioned(&["account_otto"])));
+}
+
+#[test]
+fn a_reply_tells_of_whom_it_mentions_at_once_and_never_of_its_writer() {
+    // when: bea replies to the root, mentioning otto and herself
+    let replying = Feedback::begin(
+        FeedbackCommand::Reply {
+            project: ProjectLink::from("project_loom"),
+            to: the_root(),
+            comment: mentioning(&["account_otto", "account_bea"]),
+        },
+        &bea(),
+    )
+    .expect("replying should succeed");
+
+    // then: sent at once, it tells of otto
+    assert_eq!(replying.last(), Some(&mentioned(&["account_otto"])));
+}

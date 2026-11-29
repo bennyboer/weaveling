@@ -25,6 +25,9 @@ enum StoredFeedbackEvent {
     MarkedDone,
     MarkedNotDone,
     Deleted,
+    Mentioned {
+        accounts: Vec<String>,
+    },
     /// Once the piece is deleted, it holds neither what it was about nor what it said.
     Snapshotted {
         project: String,
@@ -333,6 +336,9 @@ impl From<&FeedbackEvent> for StoredFeedbackEvent {
             FeedbackEvent::MarkedDone => Self::MarkedDone,
             FeedbackEvent::MarkedNotDone => Self::MarkedNotDone,
             FeedbackEvent::Deleted => Self::Deleted,
+            FeedbackEvent::Mentioned(accounts) => Self::Mentioned {
+                accounts: accounts.iter().map(ToString::to_string).collect(),
+            },
             FeedbackEvent::Snapshotted {
                 project,
                 about,
@@ -377,6 +383,12 @@ impl TryFrom<StoredFeedbackEvent> for FeedbackEvent {
             StoredFeedbackEvent::MarkedDone => Self::MarkedDone,
             StoredFeedbackEvent::MarkedNotDone => Self::MarkedNotDone,
             StoredFeedbackEvent::Deleted => Self::Deleted,
+            StoredFeedbackEvent::Mentioned { accounts } => Self::Mentioned(
+                accounts
+                    .iter()
+                    .map(|account| AccountId::from(account.as_str()))
+                    .collect(),
+            ),
             StoredFeedbackEvent::Snapshotted {
                 project,
                 about,
@@ -470,6 +482,10 @@ mod tests {
             FeedbackEvent::MarkedDone,
             FeedbackEvent::MarkedNotDone,
             FeedbackEvent::Deleted,
+            FeedbackEvent::Mentioned(vec![
+                AccountId::from("account_bea"),
+                AccountId::from("account_otto"),
+            ]),
         ];
         for place in [
             ReadingCopyPlace::Passage {

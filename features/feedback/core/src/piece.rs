@@ -1,6 +1,6 @@
 use eventsourcing::{
-    Agent, Aggregate, AggregateContext, AggregateId, AggregateType, Event, EventMetadata,
-    EventName, Version,
+    AccountId, Agent, Aggregate, AggregateContext, AggregateId, AggregateType, Event,
+    EventMetadata, EventName, Version,
 };
 use projects_contract::context;
 use thiserror::Error;
@@ -25,6 +25,7 @@ const SUBMITTED: EventName = EventName::of("SUBMITTED");
 const MARKED_DONE: EventName = EventName::of("MARKED_DONE");
 const MARKED_NOT_DONE: EventName = EventName::of("MARKED_NOT_DONE");
 const DELETED: EventName = EventName::of("DELETED");
+const MENTIONED: EventName = EventName::of("MENTIONED");
 const SNAPSHOTTED: EventName = EventName::of("SNAPSHOTTED");
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -70,6 +71,9 @@ pub enum FeedbackEvent {
     MarkedDone,
     MarkedNotDone,
     Deleted,
+    /// Whom the piece newly mentions now that others see it: everyone it mentions once it is submitted or sent,
+    /// and whoever a change of it mentions anew; never whoever wrote it.
+    Mentioned(Vec<AccountId>),
     /// The piece as it stands. Once it is deleted, it holds neither what it was about nor what it said.
     Snapshotted {
         project: ProjectLink,
@@ -211,6 +215,16 @@ impl Feedback {
     }
 }
 
+/// Whom a piece tells of being mentioned, leaving out whoever wrote it; nothing where nobody is left.
+fn told_of(mentioned: Vec<AccountId>, writer: &Agent) -> Option<FeedbackEvent> {
+    let told: Vec<AccountId> = mentioned
+        .into_iter()
+        .filter(|account| !matches!(writer, Agent::Account(wrote) if wrote == account))
+        .collect();
+
+    (!told.is_empty()).then_some(FeedbackEvent::Mentioned(told))
+}
+
 impl Event for FeedbackEvent {
     fn name(&self) -> EventName {
         match self {
@@ -220,6 +234,7 @@ impl Event for FeedbackEvent {
             Self::MarkedDone => MARKED_DONE,
             Self::MarkedNotDone => MARKED_NOT_DONE,
             Self::Deleted => DELETED,
+            Self::Mentioned(_) => MENTIONED,
             Self::Snapshotted { .. } => SNAPSHOTTED,
         }
     }
@@ -246,7 +261,7 @@ impl Aggregate for Feedback {
 
     fn begin(
         command: FeedbackCommand,
-        _agent: &Agent,
+        agent: &Agent,
     ) -> Result<Vec<FeedbackEvent>, FeedbackRefused> {
         match command {
             FeedbackCommand::Draft {
@@ -271,14 +286,21 @@ impl Aggregate for Feedback {
                 project,
                 to,
                 comment,
-            } => Ok(vec![
-                FeedbackEvent::Drafted {
-                    project,
-                    about: About::Feedback { feedback: to },
-                    comment,
-                },
-                FeedbackEvent::Submitted,
-            ]),
+            } => {
+                let mentioned = told_of(comment.mentioned(), agent);
+
+                Ok([
+                    FeedbackEvent::Drafted {
+                        project,
+                        about: About::Feedback { feedback: to },
+                        comment,
+                    },
+                    FeedbackEvent::Submitted,
+                ]
+                .into_iter()
+                .chain(mentioned)
+                .collect())
+            }
             _ => Err(FeedbackRefused::NotDraftedYet),
         }
     }
@@ -344,16 +366,29 @@ impl Aggregate for Feedback {
                 if self.comment() == Some(&to) {
                     return Ok(vec![]);
                 }
+                let mentioned = match (self.is_draft(), self.comment()) {
+                    (false, Some(before)) => told_of(to.newly_mentioned(before), &self.written_by),
+                    _ => None,
+                };
 
-                Ok(vec![FeedbackEvent::Reworded(to)])
+                Ok([FeedbackEvent::Reworded(to)]
+                    .into_iter()
+                    .chain(mentioned)
+                    .collect())
             }
             FeedbackCommand::Submit => {
                 self.by_its_writer(agent)?;
                 if !self.is_draft() {
                     return Ok(vec![]);
                 }
+                let mentioned = self
+                    .comment()
+                    .and_then(|comment| told_of(comment.mentioned(), &self.written_by));
 
-                Ok(vec![FeedbackEvent::Submitted])
+                Ok([FeedbackEvent::Submitted]
+                    .into_iter()
+                    .chain(mentioned)
+                    .collect())
             }
             FeedbackCommand::MarkDone => {
                 self.not_a_reply()?;
@@ -401,6 +436,7 @@ impl Aggregate for Feedback {
                 self.deleted = true;
                 self.words = None;
             }
+            FeedbackEvent::Mentioned(_) => {}
             FeedbackEvent::Snapshotted {
                 project,
                 about,

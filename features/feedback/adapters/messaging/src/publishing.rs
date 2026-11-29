@@ -18,6 +18,9 @@ fn body(event: &FeedbackEvent) -> Option<FeedbackEventDTO> {
         FeedbackEvent::MarkedDone => FeedbackEventDTO::MarkedDone,
         FeedbackEvent::MarkedNotDone => FeedbackEventDTO::MarkedNotDone,
         FeedbackEvent::Deleted => FeedbackEventDTO::Deleted,
+        FeedbackEvent::Mentioned(accounts) => FeedbackEventDTO::Mentioned {
+            accounts: accounts.iter().map(ToString::to_string).collect(),
+        },
         FeedbackEvent::Snapshotted { .. } => return None,
     })
 }

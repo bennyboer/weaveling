@@ -25,6 +25,8 @@ pub const SUBMITTED: &str = "feedback.submitted";
 pub const MARKED_DONE: &str = "feedback.marked.done";
 pub const MARKED_NOT_DONE: &str = "feedback.marked.not.done";
 pub const DELETED: &str = "feedback.deleted";
+/// Whom a piece newly mentions now that others see it, never whoever wrote it.
+pub const MENTIONED: &str = "feedback.mentioned";
 pub const EVERY_FEEDBACK: &str = "feedback.#";
 
 /// What happened to a piece of feedback, as other features hear it. Its project is in the message's context.
@@ -45,6 +47,9 @@ pub enum FeedbackEventDTO {
     MarkedNotDone,
     #[serde(rename = "DELETED")]
     Deleted,
+    /// Whom the piece newly mentions now that others see it, by their accounts; never whoever wrote it.
+    #[serde(rename = "MENTIONED")]
+    Mentioned { accounts: Vec<String> },
 }
 
 /// What whoever follows a project's feedback live under `feedback`, about `{ project }`, is told of a piece given there,
