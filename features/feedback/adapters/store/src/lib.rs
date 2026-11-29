@@ -83,6 +83,9 @@ enum StoredRun {
         link: Option<String>,
     },
     Break,
+    Mention {
+        account: String,
+    },
 }
 
 #[derive(Serialize, Deserialize)]
@@ -262,6 +265,9 @@ impl From<&CommentRun> for StoredRun {
                 link: link.clone(),
             },
             CommentRun::Break => Self::Break,
+            CommentRun::Mention { account } => Self::Mention {
+                account: account.to_string(),
+            },
         }
     }
 }
@@ -281,6 +287,9 @@ impl From<StoredRun> for CommentRun {
                 link,
             },
             StoredRun::Break => Self::Break,
+            StoredRun::Mention { account } => Self::Mention {
+                account: AccountId::from(account.as_str()),
+            },
         }
     }
 }
@@ -412,6 +421,12 @@ mod tests {
             };
 
         Comment::new(vec![
+            CommentBlock::Paragraph(vec![
+                CommentRun::Mention {
+                    account: AccountId::from("account_bea"),
+                },
+                said(" thinks so too.", false, false, None),
+            ]),
             CommentBlock::Quote(vec![
                 said("Bea: ", false, true, None),
                 said("Lovely.", true, false, None),

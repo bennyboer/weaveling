@@ -1,6 +1,8 @@
 use std::error::Error;
 use std::fmt::{self, Display, Formatter};
 
+use eventsourcing::AccountId;
+
 /// What someone says in a piece of feedback: paragraphs, lists and quotes of text,
 /// in italics, in bold or linked, drawn as a reading copy's text is.
 /// What is quoted says nothing of its own, so a comment must say something besides.
@@ -29,6 +31,10 @@ pub enum CommentRun {
         link: Option<String>,
     },
     Break,
+    /// Someone mentioned, by their account.
+    Mention {
+        account: AccountId,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -59,11 +65,13 @@ impl Comment {
             .collect();
         let texts = runs.iter().filter_map(|(run, own)| match run {
             CommentRun::Text { text, link, .. } => Some((text, link, *own)),
-            CommentRun::Break => None,
+            CommentRun::Break | CommentRun::Mention { .. } => None,
         });
 
         let mut said = 0;
-        let mut anything = false;
+        let mut anything = runs
+            .iter()
+            .any(|(run, own)| *own && matches!(run, CommentRun::Mention { .. }));
         for (text, link, own) in texts {
             if text.chars().any(char::is_control) {
                 return Err(InvalidComment::ControlCharacter);
@@ -92,6 +100,20 @@ impl Comment {
 
     pub fn blocks(&self) -> &[CommentBlock] {
         &self.0
+    }
+
+    /// Whoever it mentions, each once, in the order first mentioned.
+    pub fn mentioned(&self) -> Vec<AccountId> {
+        let mut mentioned: Vec<AccountId> = Vec::new();
+        for run in self.0.iter().flat_map(CommentBlock::runs) {
+            if let CommentRun::Mention { account } = run
+                && !mentioned.contains(account)
+            {
+                mentioned.push(account.clone());
+            }
+        }
+
+        mentioned
     }
 }
 
@@ -205,14 +227,19 @@ mod tests {
             }]),
             Err(InvalidComment::Blank)
         );
-        // and: a quote alone says nothing of its own
+        // and: a quote alone says nothing of its own, even mentioning someone
+        let bea = || CommentRun::Mention {
+            account: AccountId::from("account_bea"),
+        };
         assert_eq!(
             Comment::new(vec![
-                CommentBlock::Quote(vec![plain("Which boats?")]),
+                CommentBlock::Quote(vec![bea(), plain("Which boats?")]),
                 CommentBlock::Paragraph(vec![plain(" ")]),
             ]),
             Err(InvalidComment::Blank)
         );
+        // and: mentioning someone of one's own does say something
+        assert!(Comment::new(vec![CommentBlock::Paragraph(vec![bea()])]).is_ok());
         // and: more than ten thousand characters, counted over every run, are too many
         assert_eq!(
             saying(vec![plain(&"a".repeat(6_000)), plain(&"b".repeat(4_001))]),
@@ -260,5 +287,34 @@ mod tests {
                 "{unsafe_link}"
             );
         }
+    }
+
+    #[test]
+    fn whoever_is_mentioned_is_named_once_in_the_order_first_mentioned() {
+        // given: a comment mentioning bea, then otto, then bea again in a list
+        let mention = |account: &str| CommentRun::Mention {
+            account: AccountId::from(account),
+        };
+        let comment = Comment::new(vec![
+            CommentBlock::Paragraph(vec![
+                mention("account_bea"),
+                plain(" and "),
+                mention("account_otto"),
+            ]),
+            CommentBlock::List {
+                ordered: false,
+                items: vec![vec![mention("account_bea")]],
+            },
+        ])
+        .expect("a comment mentioning people is fine");
+
+        // expect: bea and otto, each once
+        assert_eq!(
+            comment.mentioned(),
+            vec![
+                AccountId::from("account_bea"),
+                AccountId::from("account_otto")
+            ]
+        );
     }
 }

@@ -39,6 +39,8 @@ pub struct ListedFeedback {
     pub written_at: OffsetDateTime,
     /// How many replies are given on it.
     pub replies: usize,
+    /// The names of whoever it mentions, as they go by now; one whose account is gone has none.
+    pub mentioned_names: HashMap<AccountId, String>,
 }
 
 impl ListedFeedback {
@@ -51,7 +53,15 @@ impl ListedFeedback {
         names: &HashMap<AccountId, String>,
         replies: &HashMap<FeedbackId, usize>,
     ) -> Self {
+        let mentioned_names = piece
+            .comment
+            .mentioned()
+            .into_iter()
+            .filter_map(|account| names.get(&account).map(|name| (account, name.clone())))
+            .collect();
+
         Self {
+            mentioned_names,
             written_by_name: name_in(names, &piece.written_by),
             replies: replies.get(&piece.id).copied().unwrap_or(0),
             id: piece.id,
@@ -387,8 +397,18 @@ impl FeedbackCore {
         &self,
         pieces: Vec<CataloguedFeedback>,
     ) -> Result<Vec<ListedFeedback>, FeedbackError> {
+        let mentioned: Vec<Agent> = pieces
+            .iter()
+            .flat_map(|piece| piece.comment.mentioned())
+            .map(Agent::Account)
+            .collect();
         let names = self
-            .names_of(pieces.iter().map(|piece| &piece.written_by))
+            .names_of(
+                pieces
+                    .iter()
+                    .map(|piece| &piece.written_by)
+                    .chain(mentioned.iter()),
+            )
             .await?;
         let given_on: Vec<Subject> = pieces
             .iter()
@@ -602,6 +622,26 @@ impl FeedbackCore {
         Ok(root)
     }
 
+    /// Refuses a comment mentioning anyone who may not read the project,
+    /// as only those in it are named in it, and no name is told to whoever merely knows an account's id.
+    async fn mentioning_only_readers(
+        &self,
+        comment: &Comment,
+        project: &ProjectLink,
+    ) -> Result<(), FeedbackError> {
+        for account in comment.mentioned() {
+            if !self
+                .authorizer
+                .may(&Agent::Account(account), Act::Read, project.as_str())
+                .await?
+            {
+                return Err(FeedbackError::MentionUnknown);
+            }
+        }
+
+        Ok(())
+    }
+
     /// Refuses once the reading copy a piece lies in is closed, or not heard of; a piece on anything else is always open.
     async fn still_open_for_feedback(&self, about: &About) -> Result<(), FeedbackError> {
         match reading_copy_of(about) {
@@ -806,6 +846,7 @@ impl FeedbackCore {
             .ok_or(FeedbackError::ReadingCopyUnknown)?;
         self.allowed(agent, Act::Read, &project, FeedbackError::ProjectNotThere)
             .await?;
+        self.mentioning_only_readers(&comment, &project).await?;
         let piece = FeedbackId::generate(self.clock.now());
 
         let drafted = transacting::retrying!(&*self.transactions, |transaction| {
@@ -840,6 +881,8 @@ impl FeedbackCore {
         let comment = Comment::new(comment)?;
         let root = self.thread_root(to, agent).await?;
         self.still_open_for_feedback(&root.about).await?;
+        self.mentioning_only_readers(&comment, &root.project)
+            .await?;
         let piece = FeedbackId::generate(self.clock.now());
 
         let replied = transacting::retrying!(&*self.transactions, |transaction| {
@@ -872,6 +915,8 @@ impl FeedbackCore {
     ) -> Result<ListedFeedback, FeedbackError> {
         let comment = Comment::new(comment)?;
         let piece = self.found(feedback, agent).await?;
+        self.mentioning_only_readers(&comment, &piece.project)
+            .await?;
         let rewritten = self
             .carried_out(piece.id, FeedbackCommand::Reword(comment), agent)
             .await?;

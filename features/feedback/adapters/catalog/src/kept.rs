@@ -54,6 +54,9 @@ enum KeptRun {
         link: Option<String>,
     },
     Break,
+    Mention {
+        account: String,
+    },
 }
 
 fn unreadable(failure: impl std::error::Error + Send + Sync + 'static) -> CatalogError {
@@ -156,6 +159,9 @@ fn kept_run(run: &CommentRun) -> KeptRun {
             link: link.clone(),
         },
         CommentRun::Break => KeptRun::Break,
+        CommentRun::Mention { account } => KeptRun::Mention {
+            account: account.to_string(),
+        },
     }
 }
 
@@ -173,6 +179,9 @@ fn run_of(kept: KeptRun) -> CommentRun {
             link,
         },
         KeptRun::Break => CommentRun::Break,
+        KeptRun::Mention { account } => CommentRun::Mention {
+            account: AccountId::from(account.as_str()),
+        },
     }
 }
 
@@ -294,6 +303,12 @@ mod tests {
         // given: a comment quoting a reply, then saying something and listing two things
         let comment = Comment::new(vec![
             CommentBlock::Quote(vec![said("Bea", true), said(": Lovely.", false)]),
+            CommentBlock::Paragraph(vec![
+                CommentRun::Mention {
+                    account: AccountId::from("account_bea"),
+                },
+                said(" agrees.", false),
+            ]),
             CommentBlock::Paragraph(vec![said("Thanks!", false), CommentRun::Break]),
             CommentBlock::List {
                 ordered: true,

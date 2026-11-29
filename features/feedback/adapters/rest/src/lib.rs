@@ -464,6 +464,7 @@ pub(crate) fn problem_of(refusal: FeedbackError) -> Problem {
         FeedbackError::ReadingCopyClosed => Problem::refused(refused::READING_COPY_CLOSED, refusal),
         FeedbackError::ReplyNotMarked => Problem::refused(refused::REPLY_NOT_MARKED, refusal),
         FeedbackError::RepliesSentAtOnce => Problem::rejected(refused::SUBJECT_UNKNOWN, refusal),
+        FeedbackError::MentionUnknown => Problem::rejected(refused::MENTION_UNKNOWN, refusal),
         FeedbackError::ReadingCopyUnknown => {
             Problem::refused(refused::READING_COPY_UNKNOWN, refusal)
         }

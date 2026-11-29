@@ -36,6 +36,8 @@ pub enum FeedbackError {
     ReplyNotMarked,
     #[error("a reply is sent at once, never drafted")]
     RepliesSentAtOnce,
+    #[error("only someone who may read the project is mentioned in its feedback")]
+    MentionUnknown,
     #[error(transparent)]
     Authorizer(#[from] AuthorizerError),
     #[error(transparent)]

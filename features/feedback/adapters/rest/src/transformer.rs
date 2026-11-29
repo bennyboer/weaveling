@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::str::FromStr;
 
 use eventsourcing::{AccountId, Agent};
@@ -46,7 +47,7 @@ pub fn to_dto(feedback: &ListedFeedback, asking: &Agent) -> FeedbackDTO {
     FeedbackDTO {
         id: feedback.id.to_string(),
         about: to_about_dto(&feedback.about),
-        comment: to_comment_dto(&feedback.comment),
+        comment: to_comment_dto(&feedback.comment, &feedback.mentioned_names),
         draft: feedback.is_draft(),
         by_you: &feedback.written_by == asking,
         written_by: feedback.written_by_name.clone(),
@@ -58,8 +59,16 @@ pub fn to_dto(feedback: &ListedFeedback, asking: &Agent) -> FeedbackDTO {
     }
 }
 
-pub fn to_comment_dto(comment: &Comment) -> Vec<CommentBlockDTO> {
-    comment.blocks().iter().map(to_comment_block_dto).collect()
+/// What a comment says, each mention answered with the name it goes by now, none once the account is gone.
+pub fn to_comment_dto(
+    comment: &Comment,
+    names: &HashMap<AccountId, String>,
+) -> Vec<CommentBlockDTO> {
+    comment
+        .blocks()
+        .iter()
+        .map(|block| to_comment_block_dto(block, names))
+        .collect()
 }
 
 fn to_about_dto(about: &About) -> AboutDTO {
@@ -141,26 +150,32 @@ fn reading_copy_place_of(place: ReadingCopyPlaceDTO) -> ReadingCopyPlace {
     }
 }
 
-fn to_comment_block_dto(block: &CommentBlock) -> CommentBlockDTO {
+fn to_comment_block_dto(
+    block: &CommentBlock,
+    names: &HashMap<AccountId, String>,
+) -> CommentBlockDTO {
+    let runs = |runs: &[CommentRun]| {
+        runs.iter()
+            .map(|run| to_comment_run_dto(run, names))
+            .collect()
+    };
+
     match block {
-        CommentBlock::Paragraph(runs) => CommentBlockDTO::Paragraph {
-            runs: runs.iter().map(to_comment_run_dto).collect(),
-        },
+        CommentBlock::Paragraph(said) => CommentBlockDTO::Paragraph { runs: runs(said) },
         CommentBlock::List { ordered, items } => CommentBlockDTO::List {
             ordered: *ordered,
-            items: items
-                .iter()
-                .map(|item| item.iter().map(to_comment_run_dto).collect())
-                .collect(),
+            items: items.iter().map(|item| runs(item)).collect(),
         },
-        CommentBlock::Quote(runs) => CommentBlockDTO::Quote {
-            runs: runs.iter().map(to_comment_run_dto).collect(),
-        },
+        CommentBlock::Quote(said) => CommentBlockDTO::Quote { runs: runs(said) },
     }
 }
 
-fn to_comment_run_dto(run: &CommentRun) -> CommentRunDTO {
+fn to_comment_run_dto(run: &CommentRun, names: &HashMap<AccountId, String>) -> CommentRunDTO {
     match run {
+        CommentRun::Mention { account } => CommentRunDTO::Mention {
+            account: account.to_string(),
+            name: names.get(account).cloned(),
+        },
         CommentRun::Text {
             text,
             emphasis,
@@ -199,12 +214,8 @@ pub fn comment_of(blocks: Vec<CommentBlockDTO>) -> Vec<CommentBlock> {
 
 fn comment_run_of(run: CommentRunDTO) -> CommentRun {
     match run {
-        // TODO: a mention is kept as the text it shows until the core knows mentions (M18 mentions, M2).
-        CommentRunDTO::Mention { name, .. } => CommentRun::Text {
-            text: format!("@{}", name.unwrap_or_default()),
-            emphasis: false,
-            strong: false,
-            link: None,
+        CommentRunDTO::Mention { account, .. } => CommentRun::Mention {
+            account: AccountId::from(account.as_str()),
         },
         CommentRunDTO::Text {
             text,

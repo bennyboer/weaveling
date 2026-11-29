@@ -391,8 +391,10 @@ pub mod refused {
     pub const MARKED_BY_AUTHORS: &str = "feedback-marked-by-authors";
     /// Being done stays with the comment a reply answers; the reply itself is never marked.
     pub const REPLY_NOT_MARKED: &str = "feedback-reply-not-marked";
+    /// Someone mentioned who may not read the project.
+    pub const MENTION_UNKNOWN: &str = "feedback-mention-unknown";
 
-    pub const EVERY: [&str; 17] = [
+    pub const EVERY: [&str; 18] = [
         COMMENT_BLANK,
         COMMENT_CONTROL_CHARACTER,
         COMMENT_TOO_LONG,
@@ -410,5 +412,6 @@ pub mod refused {
         READING_COPY_UNKNOWN,
         MARKED_BY_AUTHORS,
         REPLY_NOT_MARKED,
+        MENTION_UNKNOWN,
     ];
 }

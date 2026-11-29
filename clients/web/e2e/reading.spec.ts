@@ -3327,10 +3327,13 @@ test("typing @ offers the project's members to mention, chosen by keys or a clic
   await page.keyboard.press("Backspace");
   await feedback(page).getByRole("button", { name: "Save the draft" }).click();
 
-  // then: the draft says whom it mentions
-  await expect(
-    feedback(page).getByRole("region", { name: "Your drafts" }),
-  ).toContainText("Ask @Ada Lovelace about the boats.");
+  // then: the draft keeps whom it mentions, leading to their page
+  const drafts = feedback(page).getByRole("region", { name: "Your drafts" });
+  await expect(drafts).toContainText("about the boats.");
+  await expect(drafts.locator("a.mention")).toHaveAttribute(
+    "href",
+    "/people/account_ada",
+  );
 });
 
 test("someone's own page shows who they are, and says so where they are not there", async ({
