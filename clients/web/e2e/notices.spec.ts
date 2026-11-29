@@ -24,6 +24,19 @@ const MADE_A_READER: Noticed = {
   about: { kind: "role-changed", project: "project_2", role: "reader" },
 };
 
+const MENTIONED_BY_ADA: Noticed = {
+  id: "notice_3",
+  noted_at: "2026-10-31T09:00:00Z",
+  about: { kind: "mentioned", project: "project_1", feedback: "feedback_1", by: "account_ada" },
+  names: { account_ada: "Ada Lovelace", project_1: "Shared" },
+};
+
+const MENTIONED_BY_SOMEONE_GONE: Noticed = {
+  id: "notice_4",
+  noted_at: "2026-10-30T08:00:00Z",
+  about: { kind: "mentioned", project: "project_2", feedback: "feedback_2", by: "account_gone" },
+};
+
 const bell = (page: Page) => page.locator(".masthead .bell-button");
 const notifications = (page: Page) => page.getByRole("dialog", { name: "Notifications" });
 
@@ -54,6 +67,66 @@ test("a role changed while one was away is in the bell, saying who changed it an
     /Ada Lovelace made you an author of Shared\./,
     /You are now a reader of a project\./,
   ]);
+});
+
+test("a mention is in the bell, saying who mentioned one and where, leading to the comment", async ({
+  page,
+}) => {
+  // given: two mentions while the author was away, and a role changed
+  const server = await signedInNoticed(page, [
+    MENTIONED_BY_ADA,
+    MENTIONED_BY_SOMEONE_GONE,
+    MADE_AN_AUTHOR,
+  ]);
+
+  // when: the bell is opened
+  await bell(page).click();
+
+  // then: the mentions are a group of their own, before the roles
+  await expect(notifications(page).getByRole("heading", { level: 3 })).toHaveText([
+    "Mentions",
+    "Roles",
+  ]);
+  // and: each says who mentioned one and where, when known
+  const mentions = notifications(page).locator("section", { hasText: "Mentions" });
+  await expect(mentions.getByRole("listitem")).toHaveText([
+    /Ada Lovelace mentioned you in a comment in Shared\./,
+    /A comment in a project mentions you\./,
+  ]);
+
+  // when: the first is followed
+  await mentions.getByRole("link", { name: /Ada Lovelace mentioned you/ }).click();
+
+  // then: it leads to the comment's own page
+  await expect(page).toHaveURL(/\/projects\/project_1\/feedback\/feedback_1$/);
+  // and: the bell is closed and the mention put away
+  await expect(notifications(page)).toHaveCount(0);
+  await expect.poll(() => server.dismissed).toEqual(["notice_3"]);
+  await expect(bell(page)).toHaveAccessibleName("Notifications: 2 new");
+});
+
+test("a mention is told in the reader's language", async ({ browser }) => {
+  // given: a reader in german, mentioned twice
+  const context = await browser.newContext({ locale: "de-DE" });
+  const page = await context.newPage();
+  const server = await aServerWithAccounts(page);
+  server.notices = [MENTIONED_BY_ADA, MENTIONED_BY_SOMEONE_GONE];
+  await page.goto("/");
+  await page.getByLabel("E-Mail-Adresse").fill(ADA.email);
+  await page.getByLabel("Passwort").fill(HER_PASSWORD);
+  await page.getByRole("button", { name: "Anmelden", exact: true }).click();
+
+  // when: the bell is opened
+  await page.locator(".masthead .bell-button").click();
+
+  // then: the mentions are told in german
+  const told = page.getByRole("dialog", { name: "Benachrichtigungen" });
+  await expect(told.getByRole("heading", { name: "Erwähnungen" })).toBeVisible();
+  await expect(told.getByRole("listitem")).toHaveText([
+    /Ada Lovelace hat dich in einem Kommentar in Shared erwähnt\./,
+    /Ein Kommentar in einem Projekt erwähnt dich\./,
+  ]);
+  await context.close();
 });
 
 test.describe("in UTC", () => {

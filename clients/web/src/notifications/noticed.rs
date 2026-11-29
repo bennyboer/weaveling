@@ -7,8 +7,9 @@ use time::format_description::well_known::Rfc3339;
 use crate::http::ApiError;
 use crate::live::Subscription;
 use crate::moment;
-use crate::notifications::notice::{Notice, RoleChange};
+use crate::notifications::notice::{News, Notice, Told};
 use crate::notifications::service;
+use crate::route;
 use crate::speech;
 use crate::speech::Speech;
 use crate::working_copy;
@@ -21,7 +22,7 @@ enum Intent {
 
 #[derive(Clone, Copy)]
 pub struct Noticed {
-    open: WorkingCopies<String, RoleChange, Intent>,
+    open: WorkingCopies<String, News, Intent>,
     refused: RwSignal<Option<ApiError>>,
 }
 
@@ -29,7 +30,7 @@ impl Noticed {
     pub fn following() -> Self {
         let refused = RwSignal::new(None);
         let open = WorkingCopies::new(
-            move |id: String, on: RoleChange, intent: Intent| async move {
+            move |id: String, on: News, intent: Intent| async move {
                 match intent {
                     Intent::Dismiss => match service::dismiss(&id, on.version).await {
                         Ok(()) | Err(ApiError::NotFound(_)) => {}
@@ -43,8 +44,8 @@ impl Noticed {
                 service::open()
                     .await?
                     .into_iter()
-                    .find(|change| change.id == id)
-                    .map(|change| held(change).1)
+                    .find(|news| news.id == id)
+                    .map(|news| held(news).1)
                     .ok_or(ApiError::NotFound("notice"))
             },
             move |failure| _ = refused.try_set(Some(failure)),
@@ -70,11 +71,7 @@ impl Noticed {
     }
 
     pub fn notices(self) -> Vec<Notice> {
-        self.open
-            .shown()
-            .into_iter()
-            .map(Notice::RoleChanged)
-            .collect()
+        self.open.shown().into_iter().map(Notice::News).collect()
     }
 
     pub fn refused(self) -> Option<ApiError> {
@@ -94,53 +91,55 @@ impl Noticed {
     }
 }
 
-impl Versioned for RoleChange {
+impl Versioned for News {
     fn version(&self) -> u64 {
         self.version
     }
 }
 
-impl working_copy::Intent<RoleChange> for Intent {
-    fn lay_over(&self, _: &mut RoleChange) {}
+impl working_copy::Intent<News> for Intent {
+    fn lay_over(&self, _: &mut News) {}
 
     fn merged_after(&self, earlier: &Self) -> Option<Self> {
         (self == earlier).then(|| self.clone())
     }
 }
 
-fn held(change: RoleChange) -> (String, RoleChange) {
-    (change.id.clone(), change)
+fn held(news: News) -> (String, News) {
+    (news.id.clone(), news)
 }
 
-pub fn row(noticed: Noticed, change: RoleChange) -> impl IntoView {
+/// A notice in the bell, with its Dismiss; one that leads somewhere is put away once it is followed,
+/// and the bell closed with `leaving`.
+pub fn row(noticed: Noticed, news: News, leaving: impl Fn() + Clone + 'static) -> impl IntoView {
     let speech = expect_context::<Speech>();
     let told = {
-        let change = change.clone();
-        move || {
-            let mut told = FluentArgs::new();
-            told.set("role", change.role.named());
-            told.set(
-                "project",
-                change
-                    .project_name
-                    .clone()
-                    .unwrap_or_else(|| speech.say("notice-role-unnamed-project")),
-            );
-            match &change.by_name {
-                Some(by) => {
-                    told.set("by", by.clone());
-                    speech.say_with("notice-role-changed-by", &told)
-                }
-                None => speech.say_with("notice-role-changed", &told),
-            }
+        let news = news.clone();
+        move || said(speech, &news)
+    };
+    let noted_at = news.noted_at;
+    let (dismissed, busy) = (news.id.clone(), news.id.clone());
+    let told = match &news.told {
+        Told::RoleChanged { .. } => html::p().child(told).into_any(),
+        Told::Mentioned { project, feedback } => {
+            let followed = news.id.clone();
+            html::p()
+                .child(
+                    html::a()
+                        .href(route::feedback_piece(project, feedback))
+                        .on(ev::click, move |_| {
+                            noticed.dismiss(followed.clone());
+                            leaving();
+                        })
+                        .child(told),
+                )
+                .into_any()
         }
     };
-    let noted_at = change.noted_at;
-    let (dismissed, busy) = (change.id.clone(), change.id);
 
-    html::li().class("role-changed").child((
+    html::li().class("news").child((
         html::div().class("told").child((
-            html::p().child(told),
+            told,
             html::time()
                 .class("when")
                 .attr("datetime", noted_at.format(&Rfc3339).unwrap_or_default())
@@ -157,6 +156,34 @@ pub fn row(noticed: Noticed, change: RoleChange) -> impl IntoView {
     ))
 }
 
+/// What a notice says, naming whoever and wherever it can.
+fn said(speech: Speech, news: &News) -> String {
+    let mut told = FluentArgs::new();
+    told.set(
+        "project",
+        news.project_name
+            .clone()
+            .unwrap_or_else(|| speech.say("notice-unnamed-project")),
+    );
+    if let Some(by) = &news.by_name {
+        told.set("by", by.clone());
+    }
+    let message = match (&news.told, news.by_name.is_some()) {
+        (Told::RoleChanged { role }, by) => {
+            told.set("role", role.named());
+            if by {
+                "notice-role-changed-by"
+            } else {
+                "notice-role-changed"
+            }
+        }
+        (Told::Mentioned { .. }, true) => "notice-mentioned-by",
+        (Told::Mentioned { .. }, false) => "notice-mentioned",
+    };
+
+    speech.say_with(message, &told)
+}
+
 #[cfg(test)]
 mod tests {
     use time::macros::datetime;
@@ -165,14 +192,14 @@ mod tests {
     use crate::members::listed::Role;
     use crate::working_copy::Intent as _;
 
-    fn a_role_changed() -> RoleChange {
-        held(RoleChange {
+    fn a_role_changed() -> News {
+        held(News {
             id: "notice_1".to_owned(),
             version: 1,
             noted_at: datetime!(2026-10-30 09:00 UTC),
-            role: Role::Author,
             project_name: Some("Shared".to_owned()),
             by_name: Some("Ada Lovelace".to_owned()),
+            told: Told::RoleChanged { role: Role::Author },
         })
         .1
     }

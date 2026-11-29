@@ -777,8 +777,11 @@ notice-invitation-join = Unirme
 notice-invitation-decline = Rechazar
 notice-invitation-joined = Te uniste a { $project }. Aparecerá en tu lista en un momento.
 notice-invitation-declined = Rechazaste la invitación a { $project }.
+notifications-mentions = Menciones
+notice-mentioned-by = { $by } te mencionó en un comentario en { $project }.
+notice-mentioned = Un comentario en { $project } te menciona.
 notifications-roles = Roles
-notice-role-unnamed-project = un proyecto
+notice-unnamed-project = un proyecto
 notice-role-changed-by = { $by } cambió tu rol en { $project } a { $role ->
         [owner] propietario/a
         [author] autor/a

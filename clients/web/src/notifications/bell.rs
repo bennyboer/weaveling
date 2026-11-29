@@ -93,7 +93,7 @@ fn bell() -> impl IntoView {
                                     }),
                                     Group::ALL
                                         .into_iter()
-                                        .map(|group| grouped(group, &held, invited, noticed))
+                                        .map(|group| grouped(group, &held, invited, noticed, open))
                                         .collect::<Vec<_>>(),
                                 )
                             },
@@ -108,6 +108,7 @@ fn grouped(
     held: &[Notice],
     invited: Invited,
     noticed: Noticed,
+    open: RwSignal<bool>,
 ) -> impl IntoView + use<> {
     let in_group: Vec<Notice> = held
         .iter()
@@ -125,7 +126,9 @@ fn grouped(
                         Notice::Invitation(invitation) => {
                             invited::row(invited, invitation).into_any()
                         }
-                        Notice::RoleChanged(change) => noticed::row(noticed, change).into_any(),
+                        Notice::News(news) => {
+                            noticed::row(noticed, news, move || open.set(false)).into_any()
+                        }
                     })
                     .collect::<Vec<_>>(),
             ),

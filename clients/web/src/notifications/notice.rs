@@ -1,36 +1,54 @@
 use time::OffsetDateTime;
 
+use crate::feedback::model::FeedbackId;
 use crate::invitations::to_you::InvitationToYou;
 use crate::members::listed::Role;
 
+/// News for the account, kept by the notifications feature until it is put away.
+/// Unlike an invitation, it asks for no answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RoleChange {
+pub struct News {
     pub id: String,
     pub version: u64,
     pub noted_at: OffsetDateTime,
-    pub role: Role,
     pub project_name: Option<String>,
     pub by_name: Option<String>,
+    pub told: Told,
+}
+
+/// What a notice tells.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Told {
+    RoleChanged {
+        role: Role,
+    },
+    /// Someone mentioned the account in a piece of feedback, which can be opened on its own page.
+    Mentioned {
+        project: String,
+        feedback: FeedbackId,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Notice {
     Invitation(InvitationToYou),
-    RoleChanged(RoleChange),
+    News(News),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Group {
     Invitations,
+    Mentions,
     Roles,
 }
 
 impl Group {
-    pub const ALL: [Group; 2] = [Group::Invitations, Group::Roles];
+    pub const ALL: [Group; 3] = [Group::Invitations, Group::Mentions, Group::Roles];
 
     pub fn message(self) -> &'static str {
         match self {
             Self::Invitations => "notifications-invitations",
+            Self::Mentions => "notifications-mentions",
             Self::Roles => "notifications-roles",
         }
     }
@@ -40,7 +58,14 @@ impl Notice {
     pub fn group(&self) -> Group {
         match self {
             Self::Invitation(_) => Group::Invitations,
-            Self::RoleChanged(_) => Group::Roles,
+            Self::News(News {
+                told: Told::RoleChanged { .. },
+                ..
+            }) => Group::Roles,
+            Self::News(News {
+                told: Told::Mentioned { .. },
+                ..
+            }) => Group::Mentions,
         }
     }
 }

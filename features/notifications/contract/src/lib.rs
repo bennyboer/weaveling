@@ -35,6 +35,12 @@ pub enum AboutDTO {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         by: Option<String>,
     },
+    /// Someone mentioned the account in a piece of feedback, given or replied, in a project.
+    Mentioned {
+        project: String,
+        feedback: String,
+        by: String,
+    },
 }
 
 pub mod role {

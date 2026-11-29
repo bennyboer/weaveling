@@ -195,7 +195,9 @@ export type HeldKey = {
 export type Noticed = {
   id: string;
   noted_at: string;
-  about: { kind: "role-changed"; project: string; role: string; by?: string };
+  about:
+    | { kind: "role-changed"; project: string; role: string; by?: string }
+    | { kind: "mentioned"; project: string; feedback: string; by: string };
   names?: Record<string, string>;
 };
 

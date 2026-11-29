@@ -777,8 +777,11 @@ notice-invitation-join = Join
 notice-invitation-decline = Decline
 notice-invitation-joined = You joined { $project }. It will appear in your list in a moment.
 notice-invitation-declined = You turned down the invitation to { $project }.
+notifications-mentions = Mentions
+notice-mentioned-by = { $by } mentioned you in a comment in { $project }.
+notice-mentioned = A comment in { $project } mentions you.
 notifications-roles = Roles
-notice-role-unnamed-project = a project
+notice-unnamed-project = a project
 notice-role-changed-by = { $by } made you { $role ->
         [owner] an owner
         [author] an author
