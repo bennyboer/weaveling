@@ -14,6 +14,7 @@ use crate::http::ApiError;
 use crate::icons;
 use crate::icons::Icon;
 use crate::problem;
+use crate::readings;
 use crate::speech;
 
 /// The threads shown in one place, the column, the feedback view or an inspector, each kept by the piece it is on.
@@ -71,6 +72,8 @@ struct Thread {
     quoting: RwSignal<Vec<CommentBlock>>,
     changing: RwSignal<Option<FeedbackId>>,
     failed: RwSignal<Option<ApiError>>,
+    /// The reply to bring into sight and point out once it is drawn, as its own page asks.
+    pointed_out: RwSignal<Option<FeedbackId>>,
 }
 
 impl Thread {
@@ -85,6 +88,7 @@ impl Thread {
             quoting: RwSignal::new(Vec::new()),
             changing: RwSignal::new(None),
             failed: RwSignal::new(None),
+            pointed_out: RwSignal::new(None),
         }
     }
 
@@ -164,10 +168,16 @@ pub fn thread(root: FeedbackId, counted: u32) -> impl IntoView {
     shown(expect_context::<Threads>().of(root, counted))
 }
 
-/// The replies on a piece given, open from the start, as where the piece is shown on its own.
-pub fn thread_opened(root: FeedbackId, counted: u32) -> impl IntoView {
+/// The replies on a piece given, open from the start, as where the piece is shown on its own;
+/// the reply asked for, if any, brought into sight and pointed out once it is drawn.
+pub fn thread_opened(
+    root: FeedbackId,
+    counted: u32,
+    pointed_out: Option<FeedbackId>,
+) -> impl IntoView {
     let thread = expect_context::<Threads>().of(root, counted);
     thread.open.set(true);
+    thread.pointed_out.set(pointed_out);
 
     shown(thread)
 }
@@ -373,8 +383,22 @@ fn a_reply(reply: Reply, thread: Thread) -> impl IntoView {
     let held = reply.comment.clone();
     let yours = reply.by_you;
     let quoting = quoted(&reply);
+    let drawn = NodeRef::<html::Article>::new();
+    Effect::new({
+        let id = id.clone();
+
+        move |_| {
+            if let Some(element) = drawn.get()
+                && thread.pointed_out.get().as_ref() == Some(&id)
+            {
+                thread.pointed_out.set(None);
+                readings::pointing::pulse(element.into());
+            }
+        }
+    });
 
     html::article()
+        .node_ref(drawn)
         .class("reply")
         .attr("data-feedback", id.to_string())
         .child((

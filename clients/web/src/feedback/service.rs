@@ -183,6 +183,26 @@ pub async fn pieces(ids: &[FeedbackId]) -> Result<Vec<Feedback>, ApiError> {
     Ok(found)
 }
 
+/// A piece as its own page shows it, none where it is not there for you: a comment as it is,
+/// and a reply as the comment its thread began with, along with the reply, so the page can point it out.
+pub async fn on_its_page(
+    id: &FeedbackId,
+) -> Result<Option<(Feedback, Option<FeedbackId>)>, ApiError> {
+    let response = http::sent(Request::get(&format!("{FEEDBACK}/pieces?ids={id}"))).await?;
+    let told: Vec<FeedbackDTO> = http::parsed(response, SUBJECT).await?;
+    let Some(found) = told.into_iter().next() else {
+        return Ok(None);
+    };
+    match found.about {
+        AboutDTO::Feedback { feedback: root } => {
+            let root = pieces(&[FeedbackId::from(root)]).await?.into_iter().next();
+
+            Ok(root.map(|root| (root, Some(id.clone()))))
+        }
+        AboutDTO::ReadingCopy { .. } => Ok(Some((Feedback::try_from(found)?, None))),
+    }
+}
+
 /// Your own drafts where asked, oldest first, which only you see until you submit them.
 pub async fn drafts(asked: &Asked) -> Result<Vec<Feedback>, ApiError> {
     listed("drafts", asked, "").await

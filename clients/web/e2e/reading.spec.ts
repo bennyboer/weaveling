@@ -3262,6 +3262,51 @@ test("a comment is on a page of its own, opened from the feedback view, its link
   ).toBeVisible();
 });
 
+test("a reply's link opens its thread on the page of the comment it answers, the reply pointed out", async ({
+  page,
+}) => {
+  // given: a copy with a comment given and replied to
+  await aCopyOfABookWritten(page, "FeedbackReplyPage");
+  const copy = new URL(page.url()).pathname.split("/").pop()!;
+  await aDraftOn(page, { kind: "whole" }, "Which boats?");
+  const submitted = await page.request.post(
+    `${API}/feedback/submitted?subjects=reading_copy:${copy}`,
+  );
+  expect(submitted.ok(), await submitted.text()).toBe(true);
+  const [root] = (await submitted.json()) as { id: string }[];
+  const replied = await page.request.post(`${API}/feedback`, {
+    data: {
+      about: { kind: "feedback", feedback: root.id },
+      comment: [
+        {
+          kind: "paragraph",
+          runs: [{ kind: "text", text: "The fishing boats." }],
+        },
+      ],
+    },
+  });
+  expect(replied.ok(), await replied.text()).toBe(true);
+  const reply = (await replied.json()) as { id: string };
+  await views(page)
+    .getByRole("link", { name: /^Feedback/ })
+    .click();
+  await expect(feedbackView(page).locator(".note")).toHaveCount(1);
+
+  // when: the reply's own link is opened
+  await page.goto(page.url() + `/${reply.id}`);
+
+  // then: the comment it answers is shown, its thread open
+  const piece = page.locator(".feedback-piece .note");
+  await expect(piece).toHaveCount(1);
+  await expect(piece).toContainText("Which boats?");
+  // and: the reply is pointed out in it
+  const pointed = piece
+    .getByRole("region", { name: "Replies" })
+    .locator(`.reply[data-feedback="${reply.id}"]`);
+  await expect(pointed).toContainText("The fishing boats.");
+  await expect(pointed).toHaveClass(/pointed-at/);
+});
+
 test("typing @ offers the project's members to mention, chosen by keys or a click, and the mention is kept", async ({
   page,
 }) => {

@@ -91,11 +91,14 @@ test("a mention is in the bell, saying who mentioned one and where, leading to t
   const mentions = notifications(page).locator("section", { hasText: "Mentions" });
   await expect(mentions.getByRole("listitem")).toHaveText([
     /Ada Lovelace mentioned you in a comment in Shared\./,
-    /A comment in a project mentions you\./,
+    /You were mentioned in a comment in a project\./,
   ]);
 
+  // and: only the words naming the comment lead to it
+  await expect(mentions.getByRole("link")).toHaveText(["in a comment", "in a comment"]);
+
   // when: the first is followed
-  await mentions.getByRole("link", { name: /Ada Lovelace mentioned you/ }).click();
+  await mentions.getByRole("link").first().click();
 
   // then: it leads to the comment's own page
   await expect(page).toHaveURL(/\/projects\/project_1\/feedback\/feedback_1$/);
@@ -124,7 +127,7 @@ test("a mention is told in the reader's language", async ({ browser }) => {
   await expect(told.getByRole("heading", { name: "Erwähnungen" })).toBeVisible();
   await expect(told.getByRole("listitem")).toHaveText([
     /Ada Lovelace hat dich in einem Kommentar in Shared erwähnt\./,
-    /Ein Kommentar in einem Projekt erwähnt dich\./,
+    /Du wurdest in einem Kommentar in einem Projekt erwähnt\./,
   ]);
   await context.close();
 });

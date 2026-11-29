@@ -113,26 +113,31 @@ fn held(news: News) -> (String, News) {
 /// and the bell closed with `leaving`.
 pub fn row(noticed: Noticed, news: News, leaving: impl Fn() + Clone + 'static) -> impl IntoView {
     let speech = expect_context::<Speech>();
-    let told = {
-        let news = news.clone();
-        move || said(speech, &news)
-    };
     let noted_at = news.noted_at;
     let (dismissed, busy) = (news.id.clone(), news.id.clone());
     let told = match &news.told {
-        Told::RoleChanged { .. } => html::p().child(told).into_any(),
+        Told::RoleChanged { .. } => {
+            let news = news.clone();
+            html::p().child(move || said(speech, &news)).into_any()
+        }
         Told::Mentioned { project, feedback } => {
             let followed = news.id.clone();
+            let part = |which: fn((String, String, String)) -> String| {
+                let news = news.clone();
+                move || which(said_around_the_comment(speech, &news))
+            };
             html::p()
-                .child(
+                .child((
+                    part(|(before, _, _)| before),
                     html::a()
                         .href(route::feedback_piece(project, feedback))
                         .on(ev::click, move |_| {
                             noticed.dismiss(followed.clone());
                             leaving();
                         })
-                        .child(told),
-                )
+                        .child(part(|(_, comment, _)| comment)),
+                    part(|(_, _, after)| after),
+                ))
                 .into_any()
         }
     };
@@ -156,6 +161,21 @@ pub fn row(noticed: Noticed, news: News, leaving: impl Fn() + Clone + 'static) -
     ))
 }
 
+/// Stands where the words naming the comment go, so they can be drawn as the link to it.
+const THE_COMMENT: &str = "\u{E000}";
+
+/// What a mention says, in three: the words before those naming the comment, those words, and the words after.
+fn said_around_the_comment(speech: Speech, news: &News) -> (String, String, String) {
+    let said = said(speech, news);
+    let (before, after) = said.split_once(THE_COMMENT).unwrap_or((&said, ""));
+
+    (
+        before.to_owned(),
+        speech.say("notice-mentioned-comment"),
+        after.to_owned(),
+    )
+}
+
 /// What a notice says, naming whoever and wherever it can.
 fn said(speech: Speech, news: &News) -> String {
     let mut told = FluentArgs::new();
@@ -168,6 +188,7 @@ fn said(speech: Speech, news: &News) -> String {
     if let Some(by) = &news.by_name {
         told.set("by", by.clone());
     }
+    told.set("comment", THE_COMMENT);
     let message = match (&news.told, news.by_name.is_some()) {
         (Told::RoleChanged { role }, by) => {
             told.set("role", role.named());

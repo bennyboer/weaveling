@@ -29,17 +29,19 @@ enum Held {
 
 /// One piece of feedback on a page of its own, so it can be linked to and shared:
 /// shown as the feedback view shows it, with its thread open, and kept as it changes for as long as it is open.
+/// A reply is shown in its thread, under the comment the thread began with, and pointed out there.
 pub fn feedback_piece(project: String, piece: FeedbackId) -> impl IntoView {
     provide_context(thread::Threads::here());
     let id = route::project_id(&project);
     Mentionable::provided_for(&id);
     let held = RwSignal::new(Held::Asking);
+    let pointed_out = StoredValue::new(None::<FeedbackId>);
     let copies = view::copies_listed(&id);
     let book = RwSignal::new(None::<Book>);
     view::read_into(&id, book);
     let allowed = Allowed::in_project(&project);
-    asked_for(piece.clone(), held);
-    followed_as_it_changes(piece, held);
+    asked_for(piece.clone(), held, pointed_out);
+    followed_as_it_changes(piece, held, pointed_out);
 
     html::div()
         .class("column feedback-view feedback-piece")
@@ -57,36 +59,62 @@ pub fn feedback_piece(project: String, piece: FeedbackId) -> impl IntoView {
                     .class("nothing-yet")
                     .child(speech::said("feedback-piece-not-there"))
                     .into_any(),
-                Held::Shown(piece) => {
-                    the_piece(*piece, held, copies, book, allowed, project.clone()).into_any()
-                }
+                Held::Shown(piece) => the_piece(
+                    *piece,
+                    held,
+                    pointed_out.get_value(),
+                    copies,
+                    book,
+                    allowed,
+                    project.clone(),
+                )
+                .into_any(),
             },
         ))
 }
 
-/// Asks for the piece as whoever looks finds it; one not there for them, or not any more, says so.
-fn asked_for(piece: FeedbackId, held: RwSignal<Held>) {
+/// Asks for the piece as whoever looks finds it, a reply in its thread; one not there for them, or not any more, says so.
+fn asked_for(
+    piece: FeedbackId,
+    held: RwSignal<Held>,
+    pointed_out: StoredValue<Option<FeedbackId>>,
+) {
     leptos::task::spawn_local(async move {
-        let found = service::pieces(std::slice::from_ref(&piece)).await;
-        _ = held.try_set(match found.map(|found| found.into_iter().next()) {
-            Ok(Some(piece)) => Held::Shown(Box::new(piece)),
+        let found = service::on_its_page(&piece).await;
+        if let Ok(Some((_, reply))) = &found {
+            pointed_out.set_value(reply.clone());
+        }
+        _ = held.try_set(match found {
+            Ok(Some((shown, _))) => Held::Shown(Box::new(shown)),
             _ => Held::NotThere,
         });
     });
 }
 
-/// Asks for the piece again when it is heard to change, and says it is not there once it is heard to go.
-fn followed_as_it_changes(piece: FeedbackId, held: RwSignal<Held>) {
+/// Asks for the piece again when it, or the comment its thread began with, is heard to change,
+/// and says it is not there once either is heard to go.
+fn followed_as_it_changes(
+    piece: FeedbackId,
+    held: RwSignal<Held>,
+    pointed_out: StoredValue<Option<FeedbackId>>,
+) {
     let followed = expect_context::<FollowedFeedback>();
     Effect::new(move |heard_before: Option<()>| {
         let heard = followed.heard();
         if heard_before.is_none() {
             return;
         }
-        if heard.is_gone(&piece) {
+        let shown = held.with_untracked(|held| match held {
+            Held::Shown(shown) => Some(shown.id.clone()),
+            _ => None,
+        });
+        let followed = [Some(&piece), shown.as_ref()];
+        if followed.into_iter().flatten().any(|one| heard.is_gone(one)) {
             held.set(Held::NotThere);
-        } else if heard.missed || heard.changed_on_the_work().contains(&piece) {
-            asked_for(piece.clone(), held);
+        } else if heard.missed
+            || shown.is_some_and(|root| heard.changed_on_the_work().contains(&root))
+        {
+            asked_for(piece.clone(), held, pointed_out);
         }
     });
 }
@@ -96,6 +124,7 @@ fn followed_as_it_changes(piece: FeedbackId, held: RwSignal<Held>) {
 fn the_piece(
     piece: Feedback,
     held: RwSignal<Held>,
+    pointed_out: Option<FeedbackId>,
     copies: LocalResource<HashMap<ReadingCopyId, ListedReadingCopy>>,
     book: RwSignal<Option<Book>>,
     allowed: Allowed,
@@ -159,7 +188,7 @@ fn the_piece(
                 },
                 column::done_mark(done, shown_done, marking_done, allowed.marking),
             )),
-            thread::thread_opened(piece.id.clone(), piece.replies),
+            thread::thread_opened(piece.id.clone(), piece.replies, pointed_out),
         )),
     )
 }
