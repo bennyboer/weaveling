@@ -102,6 +102,16 @@ impl Comment {
         &self.0
     }
 
+    /// Whoever it mentions that what it said before did not.
+    pub fn newly_mentioned(&self, before: &Comment) -> Vec<AccountId> {
+        let already = before.mentioned();
+
+        self.mentioned()
+            .into_iter()
+            .filter(|account| !already.contains(account))
+            .collect()
+    }
+
     /// Whoever it mentions, each once, in the order first mentioned.
     pub fn mentioned(&self) -> Vec<AccountId> {
         let mut mentioned: Vec<AccountId> = Vec::new();

@@ -292,11 +292,14 @@ pub enum CommentRunDTO {
         link: Option<String>,
     },
     Break,
-    /// Someone mentioned, by their account; answered with the name they go by now, none once their account is deleted.
+    /// Someone mentioned, by their account; answered with the name they go by now, none once their account is deleted,
+    /// and whether they are still in the project, so whoever reads it may find them there.
     Mention {
         account: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         name: Option<String>,
+        #[serde(default, skip_serializing_if = "is_unset")]
+        in_project: bool,
     },
 }
 

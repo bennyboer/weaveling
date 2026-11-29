@@ -1284,9 +1284,17 @@ fn runs_of(runs: &[CommentRun]) -> Vec<AnyView> {
                 }
             }
             CommentRun::Break => html::br().into_any(),
-            CommentRun::Mention { account, name } => html::a()
+            CommentRun::Mention {
+                account,
+                name,
+                in_project: true,
+            } => html::a()
                 .class("mention")
                 .href(route::person(account))
+                .child(mentioned(name.as_deref()))
+                .into_any(),
+            CommentRun::Mention { name, .. } => html::span()
+                .class("mention")
                 .child(mentioned(name.as_deref()))
                 .into_any(),
         })

@@ -8,8 +8,8 @@ use feedback_contract::{
 };
 use feedback_core::{
     About, Asked, BlockPath, Comment, CommentBlock, CommentRun, Counted, FeedbackId, Giver,
-    ListedFeedback, Pending, Places, ReadingCopyLink, ReadingCopyPlace, SceneLink, SectionLink,
-    Subject,
+    ListedFeedback, Mentioned, Pending, Places, ReadingCopyLink, ReadingCopyPlace, SceneLink,
+    SectionLink, Subject,
 };
 use serving::Problem;
 
@@ -47,7 +47,7 @@ pub fn to_dto(feedback: &ListedFeedback, asking: &Agent) -> FeedbackDTO {
     FeedbackDTO {
         id: feedback.id.to_string(),
         about: to_about_dto(&feedback.about),
-        comment: to_comment_dto(&feedback.comment, &feedback.mentioned_names),
+        comment: to_comment_dto(&feedback.comment, &feedback.mentioned),
         draft: feedback.is_draft(),
         by_you: &feedback.written_by == asking,
         written_by: feedback.written_by_name.clone(),
@@ -59,15 +59,15 @@ pub fn to_dto(feedback: &ListedFeedback, asking: &Agent) -> FeedbackDTO {
     }
 }
 
-/// What a comment says, each mention answered with the name it goes by now, none once the account is gone.
+/// What a comment says, each mention answered as the person is now.
 pub fn to_comment_dto(
     comment: &Comment,
-    names: &HashMap<AccountId, String>,
+    mentioned: &HashMap<AccountId, Mentioned>,
 ) -> Vec<CommentBlockDTO> {
     comment
         .blocks()
         .iter()
-        .map(|block| to_comment_block_dto(block, names))
+        .map(|block| to_comment_block_dto(block, mentioned))
         .collect()
 }
 
@@ -152,11 +152,11 @@ fn reading_copy_place_of(place: ReadingCopyPlaceDTO) -> ReadingCopyPlace {
 
 fn to_comment_block_dto(
     block: &CommentBlock,
-    names: &HashMap<AccountId, String>,
+    mentioned: &HashMap<AccountId, Mentioned>,
 ) -> CommentBlockDTO {
     let runs = |runs: &[CommentRun]| {
         runs.iter()
-            .map(|run| to_comment_run_dto(run, names))
+            .map(|run| to_comment_run_dto(run, mentioned))
             .collect()
     };
 
@@ -170,11 +170,15 @@ fn to_comment_block_dto(
     }
 }
 
-fn to_comment_run_dto(run: &CommentRun, names: &HashMap<AccountId, String>) -> CommentRunDTO {
+fn to_comment_run_dto(
+    run: &CommentRun,
+    mentioned: &HashMap<AccountId, Mentioned>,
+) -> CommentRunDTO {
     match run {
         CommentRun::Mention { account } => CommentRunDTO::Mention {
             account: account.to_string(),
-            name: names.get(account).cloned(),
+            name: mentioned.get(account).and_then(|found| found.name.clone()),
+            in_project: mentioned.get(account).is_some_and(|found| found.in_project),
         },
         CommentRun::Text {
             text,

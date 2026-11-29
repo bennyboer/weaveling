@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::str::FromStr;
 use std::sync::Arc;
 
@@ -39,8 +39,16 @@ pub struct ListedFeedback {
     pub written_at: OffsetDateTime,
     /// How many replies are given on it.
     pub replies: usize,
-    /// The names of whoever it mentions, as they go by now; one whose account is gone has none.
-    pub mentioned_names: HashMap<AccountId, String>,
+    /// Whoever it mentions, as they are now.
+    pub mentioned: HashMap<AccountId, Mentioned>,
+}
+
+/// Someone a piece mentions, as they are now: the name they go by, none once their account is gone,
+/// and whether they are still in the project, so whoever reads it may find them there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Mentioned {
+    pub name: Option<String>,
+    pub in_project: bool,
 }
 
 impl ListedFeedback {
@@ -52,16 +60,24 @@ impl ListedFeedback {
         piece: CataloguedFeedback,
         names: &HashMap<AccountId, String>,
         replies: &HashMap<FeedbackId, usize>,
+        in_projects: &HashSet<(ProjectLink, AccountId)>,
     ) -> Self {
-        let mentioned_names = piece
+        let mentioned = piece
             .comment
             .mentioned()
             .into_iter()
-            .filter_map(|account| names.get(&account).map(|name| (account, name.clone())))
+            .map(|account| {
+                let found = Mentioned {
+                    name: names.get(&account).cloned(),
+                    in_project: in_projects.contains(&(piece.project.clone(), account.clone())),
+                };
+
+                (account, found)
+            })
             .collect();
 
         Self {
-            mentioned_names,
+            mentioned,
             written_by_name: name_in(names, &piece.written_by),
             replies: replies.get(&piece.id).copied().unwrap_or(0),
             id: piece.id,
@@ -429,10 +445,39 @@ impl FeedbackCore {
                 .collect(),
         };
 
+        let in_projects = self.mentioned_in_their_projects(&pieces).await?;
+
         Ok(pieces
             .into_iter()
-            .map(|piece| ListedFeedback::of(piece, &names, &replies))
+            .map(|piece| ListedFeedback::of(piece, &names, &replies, &in_projects))
             .collect())
+    }
+
+    /// Whom the pieces mention who are still in the project each is given in, by project and account,
+    /// each asked of once.
+    async fn mentioned_in_their_projects(
+        &self,
+        pieces: &[CataloguedFeedback],
+    ) -> Result<HashSet<(ProjectLink, AccountId)>, FeedbackError> {
+        let mut asked: HashSet<(ProjectLink, AccountId)> = HashSet::new();
+        let mut in_projects = HashSet::new();
+        for piece in pieces {
+            for account in piece.comment.mentioned() {
+                let pair = (piece.project.clone(), account.clone());
+                if !asked.insert(pair.clone()) {
+                    continue;
+                }
+                if self
+                    .authorizer
+                    .may(&Agent::Account(account), Act::Read, piece.project.as_str())
+                    .await?
+                {
+                    in_projects.insert(pair);
+                }
+            }
+        }
+
+        Ok(in_projects)
     }
 
     async fn listed_one(&self, piece: CataloguedFeedback) -> Result<ListedFeedback, FeedbackError> {
@@ -622,14 +667,14 @@ impl FeedbackCore {
         Ok(root)
     }
 
-    /// Refuses a comment mentioning anyone who may not read the project,
+    /// Refuses mentioning anyone who may not read the project,
     /// as only those in it are named in it, and no name is told to whoever merely knows an account's id.
     async fn mentioning_only_readers(
         &self,
-        comment: &Comment,
+        mentioned: Vec<AccountId>,
         project: &ProjectLink,
     ) -> Result<(), FeedbackError> {
-        for account in comment.mentioned() {
+        for account in mentioned {
             if !self
                 .authorizer
                 .may(&Agent::Account(account), Act::Read, project.as_str())
@@ -846,7 +891,8 @@ impl FeedbackCore {
             .ok_or(FeedbackError::ReadingCopyUnknown)?;
         self.allowed(agent, Act::Read, &project, FeedbackError::ProjectNotThere)
             .await?;
-        self.mentioning_only_readers(&comment, &project).await?;
+        self.mentioning_only_readers(comment.mentioned(), &project)
+            .await?;
         let piece = FeedbackId::generate(self.clock.now());
 
         let drafted = transacting::retrying!(&*self.transactions, |transaction| {
@@ -881,7 +927,7 @@ impl FeedbackCore {
         let comment = Comment::new(comment)?;
         let root = self.thread_root(to, agent).await?;
         self.still_open_for_feedback(&root.about).await?;
-        self.mentioning_only_readers(&comment, &root.project)
+        self.mentioning_only_readers(comment.mentioned(), &root.project)
             .await?;
         let piece = FeedbackId::generate(self.clock.now());
 
@@ -915,7 +961,7 @@ impl FeedbackCore {
     ) -> Result<ListedFeedback, FeedbackError> {
         let comment = Comment::new(comment)?;
         let piece = self.found(feedback, agent).await?;
-        self.mentioning_only_readers(&comment, &piece.project)
+        self.mentioning_only_readers(comment.newly_mentioned(&piece.comment), &piece.project)
             .await?;
         let rewritten = self
             .carried_out(piece.id, FeedbackCommand::Reword(comment), agent)

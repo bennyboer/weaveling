@@ -66,10 +66,12 @@ pub enum CommentBlock {
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum CommentRun {
-    /// Someone mentioned, by their account, with the name they go by, none once their account is deleted.
+    /// Someone mentioned, by their account, with the name they go by, none once their account is deleted,
+    /// and whether they are still in the project, so their page may be opened.
     Mention {
         account: String,
         name: Option<String>,
+        in_project: bool,
     },
     Text {
         text: String,
@@ -341,7 +343,15 @@ impl From<CommentBlockDTO> for CommentBlock {
 impl From<CommentRunDTO> for CommentRun {
     fn from(dto: CommentRunDTO) -> Self {
         match dto {
-            CommentRunDTO::Mention { account, name } => Self::Mention { account, name },
+            CommentRunDTO::Mention {
+                account,
+                name,
+                in_project,
+            } => Self::Mention {
+                account,
+                name,
+                in_project,
+            },
             CommentRunDTO::Text {
                 text,
                 emphasis,
@@ -381,9 +391,14 @@ impl From<&CommentBlock> for CommentBlockDTO {
 impl From<&CommentRun> for CommentRunDTO {
     fn from(run: &CommentRun) -> Self {
         match run {
-            CommentRun::Mention { account, name } => Self::Mention {
+            CommentRun::Mention {
+                account,
+                name,
+                in_project,
+            } => Self::Mention {
                 account: account.clone(),
                 name: name.clone(),
+                in_project: *in_project,
             },
             CommentRun::Text {
                 text,

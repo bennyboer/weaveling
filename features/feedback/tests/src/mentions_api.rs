@@ -1,6 +1,7 @@
+use access::HearsAccess;
 use axum::http::StatusCode;
 use axum_test::{TestResponse, TestServer};
-use eventsourcing::AccountId;
+use eventsourcing::{AccountId, Version};
 use feedback_contract::{
     AboutDTO, CommentBlockDTO, CommentRunDTO, DraftFeedbackRequest, FeedbackDTO,
     RewriteFeedbackRequest, refused,
@@ -15,6 +16,7 @@ fn mentioning(account: &str, then: &str) -> Vec<CommentBlockDTO> {
             CommentRunDTO::Mention {
                 account: account.to_owned(),
                 name: None,
+                in_project: false,
             },
             CommentRunDTO::Text {
                 text: then.to_owned(),
@@ -60,6 +62,7 @@ async fn someone_in_the_project_is_mentioned_and_named_as_they_go_by_now() {
         CommentRunDTO::Mention {
             account: "account_bea".to_owned(),
             name: Some("Bea".to_owned()),
+            in_project: true,
         }
     );
     // and: so it is read back
@@ -72,6 +75,7 @@ async fn someone_in_the_project_is_mentioned_and_named_as_they_go_by_now() {
         CommentRunDTO::Mention {
             account: "account_bea".to_owned(),
             name: Some("Bea".to_owned()),
+            in_project: true,
         }
     );
 }
@@ -136,6 +140,60 @@ async fn someone_mentioned_whose_account_is_gone_is_named_no_more() {
         CommentRunDTO::Mention {
             account: "account_bea".to_owned(),
             name: None,
+            in_project: true,
         }
     );
+}
+
+#[tokio::test]
+async fn someone_mentioned_who_left_the_project_is_still_named_and_the_comment_still_changed_but_not_mentioned_anew()
+ {
+    // given: ada's draft mentioning bea
+    let feedback = feedback().await;
+    let ada = as_(&feedback, "account_ada");
+    let draft = drafting(&ada, mentioning("account_bea", " which boats?"))
+        .await
+        .json::<FeedbackDTO>();
+
+    // when: bea leaves the loom
+    feedback
+        .remember_role(
+            None,
+            "project_loom",
+            &AccountId::from("account_bea"),
+            Version::of(10),
+            None,
+        )
+        .await
+        .expect("hearing bea leave should succeed");
+
+    // then: the mention still names her, as no longer in the project
+    let drafts = ada
+        .get("/feedback/drafts?subjects=reading_copy:copy_loom")
+        .await
+        .json::<Vec<FeedbackDTO>>();
+    assert_eq!(
+        first_run(&drafts[0]),
+        CommentRunDTO::Mention {
+            account: "account_bea".to_owned(),
+            name: Some("Bea".to_owned()),
+            in_project: false,
+        }
+    );
+
+    // when: ada changes the draft, still mentioning bea
+    let changed = ada
+        .put(&format!("/feedback/{}/comment", draft.id))
+        .json(&RewriteFeedbackRequest {
+            comment: mentioning("account_bea", " which ships?"),
+        })
+        .await;
+    // then: it is changed, as bea was mentioned before
+    changed.assert_status_ok();
+
+    // when: ada mentions bea in a new draft
+    let anew = drafting(&ada, mentioning("account_bea", " look.")).await;
+    // then: it is refused, as bea is in the project no more
+    anew.assert_status(StatusCode::BAD_REQUEST);
+    assert_eq!(refusal(&anew), refused::MENTION_UNKNOWN);
 }
