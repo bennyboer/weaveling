@@ -3,6 +3,8 @@ CREATE TABLE notices (
     version          BIGINT           NOT NULL,
     account          TEXT COLLATE "C" NOT NULL,
     project          TEXT COLLATE "C",
+    subject_kind     TEXT COLLATE "C",
+    subject_id       TEXT COLLATE "C",
     about            JSONB            NOT NULL,
     noted_at         TIMESTAMPTZ      NOT NULL,
     dismissed_at     TIMESTAMPTZ
@@ -10,6 +12,9 @@ CREATE TABLE notices (
 
 CREATE INDEX notices_open_by_account ON notices (account, noted_at DESC, notice DESC)
     WHERE dismissed_at IS NULL;
+
+CREATE INDEX notices_by_subject ON notices (subject_kind, subject_id)
+    WHERE subject_id IS NOT NULL;
 
 
 CREATE TABLE people (

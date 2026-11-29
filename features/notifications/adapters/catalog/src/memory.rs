@@ -5,7 +5,7 @@ use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use async_trait::async_trait;
 use eventsourcing::AccountId;
 use notifications_core::{
-    CatalogError, NoticeCatalog, NoticeId, NoticeSummary, Person, ProjectLink, ProjectName,
+    CatalogError, NoticeCatalog, NoticeId, NoticeSummary, Person, ProjectLink, ProjectName, Subject,
 };
 use time::OffsetDateTime;
 use transacting::{Failure, Transaction};
@@ -189,6 +189,18 @@ impl NoticeCatalog for InMemoryNoticeCatalog {
         theirs.sort();
 
         Ok(theirs)
+    }
+
+    async fn notices_about(&self, subject: &Subject) -> Result<Vec<NoticeId>, CatalogError> {
+        let mut about: Vec<NoticeId> = self
+            .read()
+            .values()
+            .filter(|summary| summary.about.subject().as_ref() == Some(subject))
+            .map(|summary| summary.id)
+            .collect();
+        about.sort();
+
+        Ok(about)
     }
 
     async fn remember_project_name(

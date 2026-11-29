@@ -7,7 +7,7 @@ use time::OffsetDateTime;
 use transacting::Transaction;
 
 use crate::id::NoticeId;
-use crate::notice::{About, Notice, ProjectLink};
+use crate::notice::{About, Notice, ProjectLink, Subject};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NoticeSummary {
@@ -65,6 +65,9 @@ pub trait NoticeCatalog: Send + Sync {
 
     /// Returns every notice listed for an account, dismissed or not.
     async fn notices_of(&self, account: &AccountId) -> Result<Vec<NoticeId>, CatalogError>;
+
+    /// Returns every notice listed about a subject, for whomever, dismissed or not.
+    async fn notices_about(&self, subject: &Subject) -> Result<Vec<NoticeId>, CatalogError>;
 
     async fn remember_project_name(
         &self,

@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use clock::text;
 use eventsourcing::{AccountId, Version};
 use notifications_core::{
-    CatalogError, NoticeCatalog, NoticeId, NoticeSummary, Person, ProjectLink, ProjectName,
+    CatalogError, NoticeCatalog, NoticeId, NoticeSummary, Person, ProjectLink, ProjectName, Subject,
 };
 use sqlx::migrate::Migrator;
 use sqlx::sqlite::SqliteRow;
@@ -17,13 +17,17 @@ use crate::kept::KeptAbout;
 use crate::kept::{unreachable, unreadable};
 
 const REMEMBER: &str = "
-    INSERT INTO notices (notice, version, account, project, about, noted_at, dismissed_at)
-    SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7
+    INSERT INTO notices (
+        notice, version, account, project, subject_kind, subject_id, about, noted_at, dismissed_at
+    )
+    SELECT ?1, ?2, ?3, ?4, ?8, ?9, ?5, ?6, ?7
     WHERE NOT EXISTS (SELECT 1 FROM notice_tombstones WHERE notice = ?1)
     ON CONFLICT (notice) DO UPDATE
     SET version   = excluded.version,
         account   = excluded.account,
         project   = excluded.project,
+        subject_kind = excluded.subject_kind,
+        subject_id   = excluded.subject_id,
         about     = excluded.about,
         noted_at  = excluded.noted_at,
         dismissed_at = excluded.dismissed_at
@@ -31,7 +35,8 @@ const REMEMBER: &str = "
 ";
 
 const OPEN_FOR: &str = "
-    SELECT notice, version, account, project, about, noted_at, dismissed_at
+    SELECT notice, version, account, project, subject_kind, subject_id, about, noted_at,
+        dismissed_at
     FROM notices
     WHERE account = ?1 AND dismissed_at IS NULL
       AND (project IS NULL OR project NOT IN (SELECT project FROM project_tombstones))
@@ -55,6 +60,10 @@ const PEOPLE: &str = "
 const FORGET_PERSON: &str = "DELETE FROM people WHERE account = ?1";
 
 const NOTICES_OF: &str = "SELECT notice FROM notices WHERE account = ?1 ORDER BY notice";
+
+const NOTICES_ABOUT: &str = "
+    SELECT notice FROM notices WHERE subject_kind = ?1 AND subject_id = ?2 ORDER BY notice
+";
 
 const REMEMBER_PROJECT_NAME: &str = "
     INSERT INTO project_names (project, version, name)
@@ -153,6 +162,10 @@ fn summary_of(row: &SqliteRow) -> Result<NoticeSummary, CatalogError> {
         account: AccountId::from(row.try_get::<String, _>("account").map_err(unreachable)?),
         about: kept::read(
             row.try_get("project").map_err(unreachable)?,
+            (
+                row.try_get("subject_kind").map_err(unreachable)?,
+                row.try_get("subject_id").map_err(unreachable)?,
+            ),
             row.try_get::<Json<KeptAbout>, _>("about")
                 .map_err(unreachable)?
                 .0,
@@ -176,6 +189,7 @@ impl NoticeCatalog for SqliteNoticeCatalog {
         transaction: &mut Transaction,
         summary: &NoticeSummary,
     ) -> Result<(), CatalogError> {
+        let subject = kept::subject_of(&summary.about);
         sqlx::query(REMEMBER)
             .bind(summary.id.to_string())
             .bind(i64::try_from(summary.version.count()).map_err(unreachable)?)
@@ -184,6 +198,8 @@ impl NoticeCatalog for SqliteNoticeCatalog {
             .bind(Json(kept::kept_as(&summary.about)))
             .bind(text::written(summary.noted_at))
             .bind(summary.dismissed_at.map(text::written))
+            .bind(subject.0)
+            .bind(subject.1)
             .execute(connection(transaction).map_err(unreachable)?)
             .await
             .map_err(unreachable)?;
@@ -254,6 +270,22 @@ impl NoticeCatalog for SqliteNoticeCatalog {
     async fn notices_of(&self, account: &AccountId) -> Result<Vec<NoticeId>, CatalogError> {
         sqlx::query_scalar::<_, String>(NOTICES_OF)
             .bind(account.to_string())
+            .fetch_all(&self.pool)
+            .await
+            .map_err(unreachable)?
+            .into_iter()
+            .map(|id| {
+                id.parse::<NoticeId>()
+                    .map_err(|_| unreadable(format!("{id:?} is no notice")))
+            })
+            .collect()
+    }
+
+    async fn notices_about(&self, subject: &Subject) -> Result<Vec<NoticeId>, CatalogError> {
+        let (kind, id) = kept::subject_columns(subject);
+        sqlx::query_scalar::<_, String>(NOTICES_ABOUT)
+            .bind(kind)
+            .bind(id)
             .fetch_all(&self.pool)
             .await
             .map_err(unreachable)?

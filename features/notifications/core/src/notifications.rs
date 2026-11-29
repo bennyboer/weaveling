@@ -12,7 +12,7 @@ use transacting::{Transaction, Transactions};
 use crate::catalog::{NoticeCatalog, NoticeSummary, Person, ProjectName};
 use crate::error::NotificationsError;
 use crate::id::NoticeId;
-use crate::notice::{About, KIND, Notice, NoticeCommand, NoticeEvent, ProjectLink};
+use crate::notice::{About, KIND, Notice, NoticeCommand, NoticeEvent, ProjectLink, Subject};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Names {
@@ -239,6 +239,29 @@ impl NotificationsCore {
                 self.catalog.forget(transaction, notice, now).await?;
             }
             self.catalog.forget_person(transaction, account).await?;
+
+            Ok(())
+        })
+    }
+
+    /// Forgets every notice about a subject that is gone completely, the same way an old notice is forgotten,
+    /// so no notice leads to what is not there any more.
+    pub async fn forget_notices_about(
+        &self,
+        within: Option<&mut Transaction>,
+        subject: &Subject,
+    ) -> Result<(), NotificationsError> {
+        let notices = self.catalog.notices_about(subject).await?;
+        let now = self.clock.now();
+
+        transacting::joining!(&*self.transactions, within, |transaction| {
+            for notice in &notices {
+                self.store
+                    .forget(transaction, &AggregateId::from(notice), KIND)
+                    .await
+                    .map_err(ServiceError::Store)?;
+                self.catalog.forget(transaction, notice, now).await?;
+            }
 
             Ok(())
         })

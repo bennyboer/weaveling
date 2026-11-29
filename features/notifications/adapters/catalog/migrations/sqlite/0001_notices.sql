@@ -3,6 +3,8 @@ CREATE TABLE notices (
     version          INTEGER NOT NULL,
     account          TEXT    NOT NULL,
     project          TEXT,
+    subject_kind     TEXT,
+    subject_id       TEXT,
     about            TEXT    NOT NULL,
     noted_at         TEXT    NOT NULL,
     dismissed_at     TEXT
@@ -10,6 +12,9 @@ CREATE TABLE notices (
 
 CREATE INDEX notices_open_by_account ON notices (account, noted_at DESC, notice DESC)
     WHERE dismissed_at IS NULL;
+
+CREATE INDEX notices_by_subject ON notices (subject_kind, subject_id)
+    WHERE subject_id IS NOT NULL;
 
 
 CREATE TABLE people (

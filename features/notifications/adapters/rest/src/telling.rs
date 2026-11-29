@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use eventsourcing::AccountId;
 use live::{Broadcaster, Teller};
 use notifications_core::{
-    CatalogError, NoticeCatalog, NoticeId, NoticeSummary, Person, ProjectLink, ProjectName,
+    CatalogError, NoticeCatalog, NoticeId, NoticeSummary, Person, ProjectLink, ProjectName, Subject,
 };
 use time::OffsetDateTime;
 use transacting::Transaction;
@@ -71,6 +71,10 @@ impl NoticeCatalog for TellingNotices {
 
     async fn notices_of(&self, account: &AccountId) -> Result<Vec<NoticeId>, CatalogError> {
         self.kept.notices_of(account).await
+    }
+
+    async fn notices_about(&self, subject: &Subject) -> Result<Vec<NoticeId>, CatalogError> {
+        self.kept.notices_about(subject).await
     }
 
     async fn remember_project_name(

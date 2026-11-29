@@ -9,5 +9,6 @@ pub use error::NotificationsError;
 pub use id::NoticeId;
 pub use notice::{
     About, FeedbackLink, KIND, Notice, NoticeCommand, NoticeError, NoticeEvent, ProjectLink, Role,
+    Subject,
 };
 pub use notifications::{DISMISSED_KEPT_FOR, Names, NotificationsCore, UNDISMISSED_KEPT_FOR};

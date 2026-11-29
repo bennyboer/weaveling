@@ -28,6 +28,12 @@ pub struct ProjectLink(String);
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct FeedbackLink(String);
 
+/// What a notice leads to, besides its project. Once the subject is gone, so are the notices about it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum Subject {
+    Feedback(FeedbackLink),
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {
     Owner,
@@ -127,6 +133,14 @@ impl About {
     pub fn project(&self) -> Option<&ProjectLink> {
         match self {
             Self::RoleChanged { project, .. } | Self::Mentioned { project, .. } => Some(project),
+        }
+    }
+
+    /// What it leads to besides its project, if anything.
+    pub fn subject(&self) -> Option<Subject> {
+        match self {
+            Self::RoleChanged { .. } => None,
+            Self::Mentioned { feedback, .. } => Some(Subject::Feedback(feedback.clone())),
         }
     }
 

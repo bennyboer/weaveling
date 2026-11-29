@@ -1,7 +1,7 @@
 use std::error::Error;
 
 use eventsourcing::AccountId;
-use notifications_core::{About, CatalogError, FeedbackLink, ProjectLink, Role};
+use notifications_core::{About, CatalogError, FeedbackLink, ProjectLink, Role, Subject};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -13,7 +13,6 @@ pub enum KeptAbout {
         by: Option<String>,
     },
     Mentioned {
-        feedback: String,
         by: String,
     },
 }
@@ -42,20 +41,52 @@ pub fn project_of(about: &About) -> Option<&str> {
     }
 }
 
+const A_FEEDBACK: &str = "feedback";
+
+/// A subject as its two columns: its kind and its id.
+pub fn subject_columns(subject: &Subject) -> (&'static str, &str) {
+    match subject {
+        Subject::Feedback(feedback) => (A_FEEDBACK, feedback.as_str()),
+    }
+}
+
+/// A notice's subject as its two columns, both none where it has none.
+pub fn subject_of(about: &About) -> (Option<&'static str>, Option<String>) {
+    match about.subject() {
+        Some(subject) => {
+            let (kind, id) = subject_columns(&subject);
+            (Some(kind), Some(id.to_owned()))
+        }
+        None => (None, None),
+    }
+}
+
+fn read_subject(kind: Option<String>, id: Option<String>) -> Result<Option<Subject>, CatalogError> {
+    match (kind.as_deref(), id) {
+        (None, None) => Ok(None),
+        (Some(A_FEEDBACK), Some(id)) => {
+            Ok(Some(Subject::Feedback(FeedbackLink::from(id.as_str()))))
+        }
+        (kind, id) => Err(unreadable(format!("{kind:?} {id:?} is no subject"))),
+    }
+}
+
 pub fn kept_as(about: &About) -> KeptAbout {
     match about {
         About::RoleChanged { role, by, .. } => KeptAbout::RoleChanged {
             role: KeptRole::from(*role),
             by: by.as_ref().map(ToString::to_string),
         },
-        About::Mentioned { feedback, by, .. } => KeptAbout::Mentioned {
-            feedback: feedback.to_string(),
-            by: by.to_string(),
-        },
+        About::Mentioned { by, .. } => KeptAbout::Mentioned { by: by.to_string() },
     }
 }
 
-pub fn read(project: Option<String>, kept: KeptAbout) -> Result<About, CatalogError> {
+pub fn read(
+    project: Option<String>,
+    subject: (Option<String>, Option<String>),
+    kept: KeptAbout,
+) -> Result<About, CatalogError> {
+    let subject = read_subject(subject.0, subject.1)?;
     let project = project
         .map(|project| ProjectLink::from(project.as_str()))
         .ok_or_else(|| unreadable("a notice names no project".to_owned()))?;
@@ -66,9 +97,12 @@ pub fn read(project: Option<String>, kept: KeptAbout) -> Result<About, CatalogEr
             role: Role::from(role),
             by: by.map(AccountId::from),
         }),
-        KeptAbout::Mentioned { feedback, by } => Ok(About::Mentioned {
+        KeptAbout::Mentioned { by } => Ok(About::Mentioned {
             project,
-            feedback: FeedbackLink::from(feedback.as_str()),
+            feedback: match subject {
+                Some(Subject::Feedback(feedback)) => feedback,
+                None => return Err(unreadable("a mention names no feedback".to_owned())),
+            },
             by: AccountId::from(by),
         }),
     }

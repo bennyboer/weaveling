@@ -6,7 +6,7 @@ use transacting::{Transaction, Transactions, Tried};
 use eventsourcing::{AccountId, Version};
 use notifications_core::{
     About, CatalogError, FeedbackLink, NoticeCatalog, NoticeId, NoticeSummary, Person, ProjectLink,
-    ProjectName, Role,
+    ProjectName, Role, Subject,
 };
 use time::OffsetDateTime;
 
@@ -315,6 +315,45 @@ pub async fn a_mention_reads_back_as_it_was_kept(catalog: &Committing<'_, impl N
 
     // then: it reads back as it was kept
     assert_eq!(open_for(catalog, "account_bo").await, vec![summary]);
+}
+
+pub async fn the_notices_about_a_subject_are_found_for_whomever_dismissed_or_not(
+    catalog: &Committing<'_, impl NoticeCatalog>,
+) {
+    // given: bo and cy mentioned in feedback 1, bo's notice dismissed
+    let mention = |feedback: &str| About::Mentioned {
+        project: ProjectLink::from("project_1"),
+        feedback: FeedbackLink::from(feedback),
+        by: AccountId::from("account_ada"),
+    };
+    let for_bo = NoticeSummary {
+        about: mention("feedback_1"),
+        ..a_summary("account_bo", 1_000, 2, true)
+    };
+    let for_cy = NoticeSummary {
+        about: mention("feedback_1"),
+        ..a_summary("account_cy", 2_000, 1, false)
+    };
+    // and: cy mentioned in feedback 2, and a role changed
+    let elsewhere = NoticeSummary {
+        about: mention("feedback_2"),
+        ..a_summary("account_cy", 3_000, 1, false)
+    };
+    let a_role = a_summary("account_bo", 4_000, 1, false);
+    for summary in [&for_bo, &for_cy, &elsewhere, &a_role] {
+        remembered(catalog, summary).await;
+    }
+
+    // when: the notices about feedback 1 are asked for
+    let found = catalog
+        .notices_about(&Subject::Feedback(FeedbackLink::from("feedback_1")))
+        .await
+        .expect("finding should succeed");
+
+    // then: bo's and cy's are found, and nothing else
+    let mut expected = vec![for_bo.id, for_cy.id];
+    expected.sort();
+    assert_eq!(found, expected);
 }
 
 pub async fn a_person_is_named_as_last_told_and_nobody_unknown_is_named(
@@ -915,6 +954,10 @@ macro_rules! conformance_tests {
             every_role_and_who_changed_it_read_back_as_they_were_kept
         );
         $crate::catalog_conformance_case!($workbench, a_mention_reads_back_as_it_was_kept);
+        $crate::catalog_conformance_case!(
+            $workbench,
+            the_notices_about_a_subject_are_found_for_whomever_dismissed_or_not
+        );
         $crate::catalog_conformance_case!(
             $workbench,
             a_person_is_named_as_last_told_and_nobody_unknown_is_named
