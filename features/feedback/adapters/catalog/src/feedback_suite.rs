@@ -575,7 +575,7 @@ pub async fn a_subject_s_pieces_are_found_in_batches_drafts_and_all(
         async move {
             catalog
                 .uncommitted()
-                .pieces_on(&loom, at_most)
+                .pieces_on(&loom, None, at_most)
                 .await
                 .expect("asking should succeed")
         }
@@ -583,12 +583,20 @@ pub async fn a_subject_s_pieces_are_found_in_batches_drafts_and_all(
 
     // expect: no more than asked at once
     assert_eq!(found(2).await.len(), 2);
-    // and: all of the loom copy's, the draft among them, and none of the weft copy's
-    let mut all = found(10).await;
-    all.sort();
+    // and: all of the loom copy's in the order of their ids, the draft among them, and none of the weft copy's
+    let all = found(10).await;
     let mut expected: Vec<FeedbackId> = in_the_loom.iter().map(|piece| piece.id).collect();
     expected.sort();
     assert_eq!(all, expected);
+    // and: going on after the first, the rest
+    assert_eq!(
+        catalog
+            .uncommitted()
+            .pieces_on(&loom, Some(&expected[0]), 10)
+            .await
+            .expect("asking should succeed"),
+        expected[1..]
+    );
 }
 
 pub async fn a_subject_s_drafts_by_anyone_are_found_and_nothing_given(
@@ -611,7 +619,7 @@ pub async fn a_subject_s_drafts_by_anyone_are_found_and_nothing_given(
     // when: the loom copy's drafts are asked for
     let mut found = catalog
         .uncommitted()
-        .drafts_on(&loom, 10)
+        .drafts_on(&loom, None, 10)
         .await
         .expect("asking should succeed");
     found.sort();
@@ -624,7 +632,7 @@ pub async fn a_subject_s_drafts_by_anyone_are_found_and_nothing_given(
     assert_eq!(
         catalog
             .uncommitted()
-            .drafts_on(&loom, 1)
+            .drafts_on(&loom, None, 1)
             .await
             .expect("asking should succeed")
             .len(),
@@ -865,7 +873,7 @@ pub async fn replies_are_left_out_where_no_subject_is_named_and_of_whoever_gave_
     let pieces_on = |subject: Subject| async move {
         catalog
             .uncommitted()
-            .pieces_on(&subject, 10)
+            .pieces_on(&subject, None, 10)
             .await
             .expect("asking should succeed")
     };

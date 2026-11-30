@@ -153,29 +153,39 @@ impl FeedbackCatalog for InMemoryFeedbackCatalog {
     async fn drafts_on(
         &self,
         subject: &Subject,
+        after: Option<&FeedbackId>,
         at_most: usize,
     ) -> Result<Vec<FeedbackId>, CatalogError> {
-        Ok(self
+        let mut found: Vec<FeedbackId> = self
             .read()
             .iter()
             .filter(|piece| piece.is_draft() && &piece.about.subject() == subject)
-            .take(at_most)
             .map(|piece| piece.id)
-            .collect())
+            .filter(|id| after.is_none_or(|after| id > after))
+            .collect();
+        found.sort();
+        found.truncate(at_most);
+
+        Ok(found)
     }
 
     async fn pieces_on(
         &self,
         subject: &Subject,
+        after: Option<&FeedbackId>,
         at_most: usize,
     ) -> Result<Vec<FeedbackId>, CatalogError> {
-        Ok(self
+        let mut found: Vec<FeedbackId> = self
             .read()
             .iter()
             .filter(|piece| &piece.about.subject() == subject)
-            .take(at_most)
             .map(|piece| piece.id)
-            .collect())
+            .filter(|id| after.is_none_or(|after| id > after))
+            .collect();
+        found.sort();
+        found.truncate(at_most);
+
+        Ok(found)
     }
 
     async fn givers_in(&self, project: &ProjectLink) -> Result<Vec<Agent>, CatalogError> {

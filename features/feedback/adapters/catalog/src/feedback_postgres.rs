@@ -61,9 +61,9 @@ const FIND_GIVER: &str = "
     LIMIT 1
 ";
 
-const DRAFTS_ON: &str = "SELECT feedback FROM feedback WHERE subject_kind = $1 AND subject_id = $2 AND submitted_at IS NULL ORDER BY feedback LIMIT $3";
+const DRAFTS_ON: &str = "SELECT feedback FROM feedback WHERE subject_kind = $1 AND subject_id = $2 AND submitted_at IS NULL AND ($3::TEXT IS NULL OR feedback > $3) ORDER BY feedback LIMIT $4";
 
-const PIECES_ON: &str = "SELECT feedback FROM feedback WHERE subject_kind = $1 AND subject_id = $2 ORDER BY feedback LIMIT $3";
+const PIECES_ON: &str = "SELECT feedback FROM feedback WHERE subject_kind = $1 AND subject_id = $2 AND ($3::TEXT IS NULL OR feedback > $3) ORDER BY feedback LIMIT $4";
 
 const COUNTED_ON: &str = "
     SELECT subject_kind, subject_id,
@@ -329,6 +329,7 @@ impl FeedbackCatalog for PostgresFeedbackCatalog {
     async fn drafts_on(
         &self,
         subject: &Subject,
+        after: Option<&FeedbackId>,
         at_most: usize,
     ) -> Result<Vec<FeedbackId>, CatalogError> {
         let (kind, id) = kept::subject_columns(subject);
@@ -336,6 +337,7 @@ impl FeedbackCatalog for PostgresFeedbackCatalog {
         sqlx::query(DRAFTS_ON)
             .bind(kind)
             .bind(id)
+            .bind(after.map(ToString::to_string))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
             .fetch_all(&self.pool)
             .await
@@ -352,6 +354,7 @@ impl FeedbackCatalog for PostgresFeedbackCatalog {
     async fn pieces_on(
         &self,
         subject: &Subject,
+        after: Option<&FeedbackId>,
         at_most: usize,
     ) -> Result<Vec<FeedbackId>, CatalogError> {
         let (kind, id) = kept::subject_columns(subject);
@@ -359,6 +362,7 @@ impl FeedbackCatalog for PostgresFeedbackCatalog {
         sqlx::query(PIECES_ON)
             .bind(kind)
             .bind(id)
+            .bind(after.map(ToString::to_string))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
             .fetch_all(&self.pool)
             .await

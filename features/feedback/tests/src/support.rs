@@ -1,8 +1,12 @@
+use std::ops::Deref;
 use std::sync::{Arc, Mutex};
 
 use access::{HearsAccess, InMemoryAccess, KeptAccess, Role};
-use axum::Extension;
+use axum::extract::Request;
 use axum::http::StatusCode;
+use axum::middleware::{self, Next};
+use axum::response::Response;
+use axum::{Extension, Router};
 use axum_test::{TestResponse, TestServer};
 use clock::Clock;
 use eventsourcing::{AccountId, Agent};
@@ -19,7 +23,10 @@ use feedback_core::{
     ReadingCopyLink,
 };
 use feedback_rest::{GivenFeedbackChanges, TellingFollowers};
+use inbox::{InMemoryInbox, Inboxed};
 use live::{Broadcaster, Topics};
+use messaging::{DeliveryConsumer, InMemoryDeliveries, InProcessDispatcher, Listener};
+use outbox::{InMemoryOutbox, Outbox};
 use serde_json::Value;
 use time::{Duration, OffsetDateTime};
 use transacting::InMemoryTransactions;
@@ -61,8 +68,61 @@ impl Clock for TickingClock {
     }
 }
 
+/// The feedback feature as it runs: its events published, and its catalog kept by its listener
+/// once a request lets what was published settle, before and after each one.
+#[derive(Clone)]
+pub struct Fed {
+    core: FeedbackCore,
+    outbox: Arc<InMemoryOutbox>,
+    consuming: Arc<DeliveryConsumer>,
+}
+
+impl Deref for Fed {
+    type Target = FeedbackCore;
+
+    fn deref(&self) -> &FeedbackCore {
+        &self.core
+    }
+}
+
+impl Fed {
+    /// Delivers what was published, and what that leads to, until nothing is left.
+    pub async fn settle(&self) {
+        loop {
+            let published = self
+                .outbox
+                .deliver(128)
+                .await
+                .expect("delivering should succeed")
+                .published;
+            let taken = self.consuming.drain(128).await;
+
+            if published == 0 && taken == 0 {
+                break;
+            }
+        }
+    }
+
+    /// Routes that let the feature settle before a request reads and after it writes, as a client a moment later would find it.
+    fn settling(&self, routes: Router) -> Router {
+        routes.layer(middleware::from_fn_with_state(self.clone(), settled_around))
+    }
+}
+
+async fn settled_around(
+    axum::extract::State(fed): axum::extract::State<Fed>,
+    request: Request,
+    next: Next,
+) -> Response {
+    fed.settle().await;
+    let response = next.run(request).await;
+    fed.settle().await;
+
+    response
+}
+
 /// The feedback feature from `NOW` on.
-pub async fn feedback() -> FeedbackCore {
+pub async fn feedback() -> Fed {
     feedback_on(Arc::new(TickingClock::at(clock::at(NOW)))).await
 }
 
@@ -70,21 +130,14 @@ pub async fn feedback() -> FeedbackCore {
 /// were made of the loom project, the closing one open for a day, and the shuttle copy of another;
 /// that ada and bea signed up as Ada and Bea; that ada owns the loom project, otto and hedy write it,
 /// and bea reads it; and that ada owns the shuttle project, of which bea is no member.
-pub async fn feedback_on(clock: Arc<TickingClock>) -> FeedbackCore {
-    feedback_keeping(
-        clock,
-        Arc::new(InMemoryEventStore::new()),
-        Arc::new(NobodyFollows),
-    )
-    .await
+pub async fn feedback_on(clock: Arc<TickingClock>) -> Fed {
+    feedback_keeping(clock, Arc::new(NobodyFollows)).await
 }
 
 /// The feedback feature at `NOW` with the event store it keeps its pieces in, for a test to look into.
-pub async fn feedback_with_events() -> (FeedbackCore, Arc<InMemoryEventStore<FeedbackEvent>>) {
-    let events = Arc::new(InMemoryEventStore::new());
-    let feedback = feedback_keeping(
+pub async fn feedback_with_events() -> (Fed, Arc<InMemoryEventStore<FeedbackEvent>>) {
+    let (feedback, events) = feedback_publishing(
         Arc::new(TickingClock::at(clock::at(NOW))),
-        events.clone(),
         Arc::new(NobodyFollows),
     )
     .await;
@@ -93,11 +146,10 @@ pub async fn feedback_with_events() -> (FeedbackCore, Arc<InMemoryEventStore<Fee
 }
 
 /// The feedback, telling whoever follows its projects live on the broadcaster it answers with.
-pub async fn feedback_followed() -> (FeedbackCore, Broadcaster<GivenFeedbackChanges>) {
+pub async fn feedback_followed() -> (Fed, Broadcaster<GivenFeedbackChanges>) {
     let broadcaster = Broadcaster::new();
     let feedback = feedback_keeping(
         Arc::new(TickingClock::at(clock::at(NOW))),
-        Arc::new(InMemoryEventStore::new()),
         Arc::new(TellingFollowers::new(broadcaster.clone())),
     )
     .await;
@@ -107,36 +159,67 @@ pub async fn feedback_followed() -> (FeedbackCore, Broadcaster<GivenFeedbackChan
 
 /// The live socket an account follows the feedback on.
 pub fn socket_as(
-    feedback: &FeedbackCore,
+    feedback: &Fed,
     broadcaster: &Broadcaster<GivenFeedbackChanges>,
     account: &str,
 ) -> TestServer {
     TestServer::builder().http_transport().build(
-        live::live_socket(Topics::of(vec![feedback_rest::topic(
-            feedback.clone(),
-            broadcaster.clone(),
-        )]))
-        .layer(Extension(Agent::Account(AccountId::from(account)))),
+        feedback
+            .settling(live::live_socket(Topics::of(vec![feedback_rest::topic(
+                feedback.core.clone(),
+                broadcaster.clone(),
+            )])))
+            .layer(Extension(Agent::Account(AccountId::from(account)))),
     )
 }
 
-async fn feedback_keeping(
+async fn feedback_keeping(clock: Arc<TickingClock>, followers: Arc<dyn FeedbackFollowers>) -> Fed {
+    feedback_publishing(clock, followers).await.0
+}
+
+/// The feature publishing its events to its catalog's listener, and the store it keeps them in.
+async fn feedback_publishing(
     clock: Arc<TickingClock>,
-    events: Arc<InMemoryEventStore<FeedbackEvent>>,
     followers: Arc<dyn FeedbackFollowers>,
-) -> FeedbackCore {
+) -> (Fed, Arc<InMemoryEventStore<FeedbackEvent>>) {
+    let deliveries = Arc::new(InMemoryDeliveries::new());
+    let dispatcher = Arc::new(InProcessDispatcher::queueing_to(deliveries.clone()));
+    let outbox = Arc::new(InMemoryOutbox::new(dispatcher.clone(), clock.clone()));
+    let events = Arc::new(InMemoryEventStore::enqueuing_to(
+        outbox.clone(),
+        feedback_messaging::message_for,
+    ));
+    let transactions = Arc::new(InMemoryTransactions::new());
     let access = KeptAccess::new(Arc::new(InMemoryAccess::new()));
-    let feedback = FeedbackCore::new(
-        events,
+    let core = FeedbackCore::new(
+        events.clone(),
         Arc::new(InMemoryFeedbackCatalog::new()),
         Arc::new(InMemoryReadingCopyCatalog::new()),
         Arc::new(InMemoryAccountNameCatalog::new()),
         followers,
-        Arc::new(InMemoryTransactions::new()),
+        transactions.clone(),
         access.clone(),
         Arc::new(access),
-        clock,
+        clock.clone(),
     );
+    let cataloguing: Arc<dyn Listener> = Arc::new(Inboxed::new(
+        feedback_messaging::CatalogueFeedbackListener::new(
+            core.clone(),
+            outbox.clone(),
+            clock.clone(),
+        ),
+        transactions,
+        Arc::new(InMemoryInbox::new(clock.clone())),
+    ));
+    dispatcher.listen(cataloguing);
+    dispatcher.listen(Arc::new(
+        feedback_messaging::EraseOrphanedFeedbackListener::new(core.clone()),
+    ));
+    let feedback = Fed {
+        core,
+        outbox,
+        consuming: Arc::new(DeliveryConsumer::new(dispatcher, deliveries, clock)),
+    };
     for (version, project, account, role) in [
         (1, "project_loom", "account_ada", Role::Owner),
         (2, "project_loom", "account_bea", Role::Reader),
@@ -174,7 +257,7 @@ async fn feedback_keeping(
         heard_of(&feedback, copy, project, open_until).await;
     }
 
-    feedback
+    (feedback, events)
 }
 
 async fn heard_of(
@@ -197,9 +280,18 @@ async fn heard_of(
         .expect("hearing of a copy should succeed");
 }
 
-pub fn as_(feedback: &FeedbackCore, account: &str) -> TestServer {
+/// The routes as an account calls them, letting nothing settle: what is written is not yet in the catalog.
+pub fn unsettled_as(feedback: &Fed, account: &str) -> TestServer {
     TestServer::new(
-        feedback_rest::router(feedback.clone())
+        feedback_rest::router(feedback.core.clone())
+            .layer(Extension(Agent::Account(AccountId::from(account)))),
+    )
+}
+
+pub fn as_(feedback: &Fed, account: &str) -> TestServer {
+    TestServer::new(
+        feedback
+            .settling(feedback_rest::router(feedback.core.clone()))
             .layer(Extension(Agent::Account(AccountId::from(account)))),
     )
 }

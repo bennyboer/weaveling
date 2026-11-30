@@ -187,17 +187,23 @@ pub trait FeedbackCatalog: Send + Sync {
     /// How much feedback submitted where asked is pending, not done yet: on each scene and section, and in all.
     async fn pending(&self, asked: &Asked) -> Result<Pending, CatalogError>;
 
-    /// Some of the drafts on a subject, by anyone, no more than asked, to be dropped as the subject closes.
+    /// The drafts on a subject, by anyone, in the order of their ids, after the one given if any, no more than asked,
+    /// to be dropped as the subject closes. Going on after the last one found walks them all once,
+    /// however soon the catalog shows them dropped.
     async fn drafts_on(
         &self,
         subject: &Subject,
+        after: Option<&FeedbackId>,
         at_most: usize,
     ) -> Result<Vec<FeedbackId>, CatalogError>;
 
-    /// Some of the pieces given or drafted on a subject, no more than asked, to be swept as the subject goes.
+    /// The pieces given or drafted on a subject, in the order of their ids, after the one given if any, no more than asked,
+    /// to be swept as the subject goes. Going on after the last one found walks them all once,
+    /// however soon the catalog shows them swept.
     async fn pieces_on(
         &self,
         subject: &Subject,
+        after: Option<&FeedbackId>,
         at_most: usize,
     ) -> Result<Vec<FeedbackId>, CatalogError>;
 

@@ -1425,13 +1425,17 @@ pub async fn a_draft_in_a_reading_copy_is_kept_in_the_feedback_database_and_eras
     // when: a draft is begun in it
     let piece = journey.drafted_in(&copy, "Lovely.").await;
 
-    // then: the feedback database keeps the piece and its event
-    assert_eq!(
-        journey
-            .backend
-            .count("feedback", "SELECT count(*) FROM feedback")
-            .await,
-        1
+    // then: the feedback database keeps the piece, once its catalog heard of it, and its event
+    assert!(
+        until(|| async {
+            journey
+                .backend
+                .count("feedback", "SELECT count(*) FROM feedback")
+                .await
+                == 1
+        })
+        .await,
+        "the catalog should hear of the draft"
     );
     assert_eq!(
         journey
@@ -1457,13 +1461,17 @@ pub async fn a_draft_in_a_reading_copy_is_kept_in_the_feedback_database_and_eras
         .await
         .assert_status(StatusCode::NO_CONTENT);
 
-    // then: the feedback database keeps no word of it, only the snapshot that it was deleted
-    assert_eq!(
-        journey
-            .backend
-            .count("feedback", "SELECT count(*) FROM feedback")
-            .await,
-        0
+    // then: the feedback database keeps no word of it, only the snapshot that it was deleted, once its catalog heard
+    assert!(
+        until(|| async {
+            journey
+                .backend
+                .count("feedback", "SELECT count(*) FROM feedback")
+                .await
+                == 0
+        })
+        .await,
+        "the catalog should hear the draft was deleted"
     );
     assert_eq!(
         journey

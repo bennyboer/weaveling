@@ -14,9 +14,9 @@ use feedback_core::{
     AccountNameCatalog, FeedbackCatalog, FeedbackCore, FeedbackEvent, ReadingCopyCatalog,
 };
 use feedback_messaging::{
-    DropDraftsOfDeletedAccountListener, RememberAccountNamesListener,
-    RememberReadingCopiesListener, RememberRolesListener, RememberStandingListener,
-    SweepFeedbackOfDeletedReadingCopyListener,
+    CatalogueFeedbackListener, DropDraftsOfDeletedAccountListener, EraseOrphanedFeedbackListener,
+    RememberAccountNamesListener, RememberReadingCopiesListener, RememberRolesListener,
+    RememberStandingListener, SweepFeedbackOfDeletedReadingCopyListener,
 };
 use inbox::{Hearing, InMemoryInbox, Inbox};
 use live::Broadcaster;
@@ -92,6 +92,12 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
     Wired::serving(feedback_rest::router(feedback.clone()))
         .followed_live(vec![feedback_rest::topic(feedback.clone(), broadcaster)])
         .listening(vec![
+            Arc::new(hearing.inboxed(CatalogueFeedbackListener::new(
+                feedback.clone(),
+                ports.outbox.clone(),
+                context.clock.clone(),
+            ))),
+            Arc::new(EraseOrphanedFeedbackListener::new(feedback.clone())),
             Arc::new(hearing.inboxed(RememberReadingCopiesListener::new(
                 feedback.clone(),
                 ports.outbox.clone(),

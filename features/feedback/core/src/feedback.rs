@@ -5,7 +5,9 @@ use std::sync::Arc;
 use ::access::KeptAccess;
 use authorizing::{AccessWatch, Act, Authorizer};
 use clock::Clock;
-use eventsourcing::{AccountId, Agent, AggregateId, EventSourcingService, EventStore};
+use eventsourcing::{
+    AccountId, Agent, AggregateId, EventSourcingService, EventStore, ServiceError,
+};
 use time::OffsetDateTime;
 use transacting::{Transaction, Transactions};
 
@@ -259,6 +261,13 @@ pub const COUNTED_AT_ONCE: usize = 100;
 
 /// How many pieces of a deleted reading copy are found at once to be swept.
 const SWEPT_AT_ONCE: usize = 100;
+
+/// What cataloguing a piece found: kept as it stands, or about something gone, to be erased.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Catalogued {
+    Kept,
+    Orphaned,
+}
 
 /// What of a reading copy's feedback is swept: all of it as the copy is deleted, or the drafts left as it closes.
 #[derive(Clone, Copy)]
@@ -586,9 +595,99 @@ impl FeedbackCore {
         Ok(known)
     }
 
-    /// Keeps a piece in the catalog as its events now leave it, or forgets it once it is deleted.
-    /// Whoever follows its project live is told once it is committed, where it was given and not a draft.
-    async fn catalogue(
+    /// Keeps a piece in the catalog as its events now leave it, or forgets it once it is deleted;
+    /// the listener of its events calls this, apart from the transaction the piece changed in.
+    /// Whoever follows its project live is told once it is committed, where it was given and not a draft,
+    /// so they ask again only once the catalog shows the change; a piece kept already as it stands changes nothing
+    /// and is told to nobody, as several events of one change are each heard.
+    pub async fn catalogue(
+        &self,
+        within: Option<&mut Transaction>,
+        piece: &FeedbackId,
+    ) -> Result<Catalogued, FeedbackError> {
+        transacting::joining!(&*self.transactions, within, |transaction| {
+            let standing = match self
+                .events
+                .latest_within(transaction, &AggregateId::from(piece))
+                .await
+            {
+                Ok(standing) => standing,
+                Err(ServiceError::NotFound { .. }) => return Ok(Catalogued::Kept),
+                Err(failure) => return Err(failure.into()),
+            };
+            let orphaned = !standing.state.is_deleted()
+                && match standing.state.about() {
+                    Some(about) => self.what_it_is_about_is_gone(about).await?,
+                    None => false,
+                };
+            let Some(catalogued) = CataloguedFeedback::of(*piece, &standing.state)
+                .filter(|_| !standing.state.is_deleted() && !orphaned)
+            else {
+                let forgotten = self.feedback.forget(transaction, piece).await?;
+                if !standing.state.is_draft()
+                    && let Some(subject) = forgotten
+                {
+                    self.followers.given_gone(
+                        transaction,
+                        standing.state.project(),
+                        piece,
+                        &subject,
+                    );
+                }
+
+                return Ok(if orphaned {
+                    Catalogued::Orphaned
+                } else {
+                    Catalogued::Kept
+                });
+            };
+            if self.feedback.piece(piece).await?.as_ref() == Some(&catalogued) {
+                return Ok(Catalogued::Kept);
+            }
+            self.feedback.keep(transaction, &catalogued).await?;
+            if !catalogued.is_draft() {
+                self.followers.given_changed(
+                    transaction,
+                    &catalogued.project,
+                    &catalogued.id,
+                    &catalogued.about.subject(),
+                );
+            }
+
+            Ok(Catalogued::Kept)
+        })
+    }
+
+    /// Whether what a piece is about is gone: its reading copy deleted, or the comment it replies to deleted.
+    /// A piece heard of only after that was swept would be left behind, so it is erased once found so.
+    async fn what_it_is_about_is_gone(&self, about: &About) -> Result<bool, FeedbackError> {
+        if let Some(copy) = reading_copy_of(about) {
+            return Ok(!self
+                .copies
+                .known(std::slice::from_ref(&copy))
+                .await?
+                .contains_key(&copy));
+        }
+        match about.replying_to() {
+            Some(root) => match self.events.latest(&AggregateId::from(root)).await {
+                Ok(standing) => Ok(standing.state.is_deleted()),
+                Err(ServiceError::NotFound { .. }) => Ok(true),
+                Err(failure) => Err(failure.into()),
+            },
+            None => Ok(false),
+        }
+    }
+
+    /// Erases, as the system, a piece found about something gone, words and all.
+    pub async fn erase_orphan(&self, piece: &FeedbackId) -> Result<(), FeedbackError> {
+        match self.erased(*piece, Deleter::System, &Agent::System).await {
+            Ok(()) | Err(FeedbackError::FeedbackNotThere) => Ok(()),
+            Err(failure) => Err(failure),
+        }
+    }
+
+    /// A piece as its events leave it within a transaction, as a change answers with it; none once it is deleted.
+    async fn as_it_stands(
         &self,
         transaction: &mut Transaction,
         piece: FeedbackId,
@@ -597,30 +696,8 @@ impl FeedbackCore {
             .events
             .latest_within(transaction, &AggregateId::from(&piece))
             .await?;
-        let Some(catalogued) =
-            CataloguedFeedback::of(piece, &standing.state).filter(|_| !standing.state.is_deleted())
-        else {
-            let forgotten = self.feedback.forget(transaction, &piece).await?;
-            if !standing.state.is_draft()
-                && let Some(subject) = forgotten
-            {
-                self.followers
-                    .given_gone(transaction, standing.state.project(), &piece, &subject);
-            }
 
-            return Ok(None);
-        };
-        self.feedback.keep(transaction, &catalogued).await?;
-        if !catalogued.is_draft() {
-            self.followers.given_changed(
-                transaction,
-                &catalogued.project,
-                &catalogued.id,
-                &catalogued.about.subject(),
-            );
-        }
-
-        Ok(Some(catalogued))
+        Ok(CataloguedFeedback::of(piece, &standing.state).filter(|_| !standing.state.is_deleted()))
     }
 
     /// A piece as the agent may find it: a draft only by whoever wrote it, feedback submitted by anyone.
@@ -718,7 +795,7 @@ impl FeedbackCore {
         }
     }
 
-    /// Carries out a command on a piece and keeps it in the catalog as it then stands, in one transaction.
+    /// Carries out a command on a piece, answering with it as it then stands; the catalog follows from its events.
     async fn carried_out(
         &self,
         piece: FeedbackId,
@@ -735,7 +812,7 @@ impl FeedbackCore {
                 )
                 .await?;
 
-            self.catalogue(transaction, piece).await
+            self.as_it_stands(transaction, piece).await
         })
     }
 
@@ -880,7 +957,7 @@ impl FeedbackCore {
                         agent,
                     )
                     .await?;
-                submitted.extend(self.catalogue(transaction, draft.id).await?);
+                submitted.extend(self.as_it_stands(transaction, draft.id).await?);
             }
 
             Ok::<_, FeedbackError>(submitted)
@@ -929,7 +1006,7 @@ impl FeedbackCore {
                 )
                 .await?;
 
-            self.catalogue(transaction, piece).await
+            self.as_it_stands(transaction, piece).await
         })?;
 
         self.listed_one(drafted.ok_or(FeedbackError::FeedbackNotThere)?)
@@ -965,7 +1042,7 @@ impl FeedbackCore {
                 )
                 .await?;
 
-            self.catalogue(transaction, piece).await
+            self.as_it_stands(transaction, piece).await
         })?;
 
         self.listed_one(replied.ok_or(FeedbackError::FeedbackNotThere)?)
@@ -1062,40 +1139,48 @@ impl FeedbackCore {
     /// What it submitted stays, as the authors' to keep, naming nobody. Asked again, it carries on where it was.
     pub async fn drop_drafts_of(&self, account: &AccountId) -> Result<(), FeedbackError> {
         let writer = Agent::Account(account.clone());
-        loop {
-            let drafts = self.feedback.drafts_of(&Asked::default(), &writer).await?;
-            if drafts.is_empty() {
-                return Ok(());
-            }
-            for draft in drafts {
-                match self.erased(draft.id, Deleter::System, &Agent::System).await {
-                    Ok(()) | Err(FeedbackError::FeedbackNotThere) => {}
-                    Err(failure) => return Err(failure),
-                }
+        let drafts = self.feedback.drafts_of(&Asked::default(), &writer).await?;
+        for draft in drafts {
+            match self.erased(draft.id, Deleter::System, &Agent::System).await {
+                Ok(()) | Err(FeedbackError::FeedbackNotThere) => {}
+                Err(failure) => return Err(failure),
             }
         }
+
+        Ok(())
     }
 
-    /// Erases a copy's pieces as the system, a batch at a time, until none of those swept is left.
+    /// Erases a subject's pieces as the system, a batch at a time, walking them once in the order of their ids,
+    /// so it ends however soon the catalog shows them erased.
     async fn erased_in_batches(
         &self,
         subject: &Subject,
         swept: Swept,
     ) -> Result<(), FeedbackError> {
+        let mut after: Option<FeedbackId> = None;
         loop {
             let batch = match swept {
-                Swept::Everything => self.feedback.pieces_on(subject, SWEPT_AT_ONCE).await?,
-                Swept::Drafts => self.feedback.drafts_on(subject, SWEPT_AT_ONCE).await?,
+                Swept::Everything => {
+                    self.feedback
+                        .pieces_on(subject, after.as_ref(), SWEPT_AT_ONCE)
+                        .await?
+                }
+                Swept::Drafts => {
+                    self.feedback
+                        .drafts_on(subject, after.as_ref(), SWEPT_AT_ONCE)
+                        .await?
+                }
             };
-            if batch.is_empty() {
+            let Some(last) = batch.last().copied() else {
                 return Ok(());
-            }
+            };
             for piece in batch {
                 match self.erased(piece, Deleter::System, &Agent::System).await {
                     Ok(()) | Err(FeedbackError::FeedbackNotThere) => {}
                     Err(failure) => return Err(failure),
                 }
             }
+            after = Some(last);
         }
     }
 
@@ -1121,7 +1206,6 @@ impl FeedbackCore {
                     agent,
                 )
                 .await?;
-            self.catalogue(transaction, piece).await?;
             self.events.compact(transaction, &aggregate, agent).await?;
             self.events
                 .forget_published(transaction, &aggregate)

@@ -5748,8 +5748,12 @@ dependencies = [
  "weaveling-feedback-catalog",
  "weaveling-feedback-contract",
  "weaveling-feedback-core",
+ "weaveling-feedback-messaging",
  "weaveling-feedback-rest",
+ "weaveling-inbox",
  "weaveling-live",
+ "weaveling-messaging",
+ "weaveling-outbox",
  "weaveling-transacting",
 ]
 

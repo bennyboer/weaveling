@@ -4,7 +4,7 @@ use feedback_contract::{
     AboutDTO, DraftFeedbackRequest, FeedbackDTO, ReadingCopyPlaceDTO, refused,
 };
 
-use eventsourcing::{AggregateId, EventStore, Version};
+use eventsourcing::{AccountId, Agent, AggregateId, EventStore, Version};
 use feedback_core::{FeedbackEvent, KIND, ReadingCopyLink};
 
 use crate::support::{
@@ -230,4 +230,46 @@ async fn a_deleted_reading_copy_takes_its_feedback_with_it_drafts_and_all() {
         .sweep_reading_copy(&ReadingCopyLink::from(READING_COPY))
         .await
         .expect("sweeping again should succeed");
+}
+
+#[tokio::test]
+async fn a_reply_heard_of_only_once_its_comment_was_deleted_is_erased_all_the_same() {
+    // given: ada's feedback given on a passage
+    let (feedback, events) = feedback_with_events().await;
+    let ada = as_(&feedback, "account_ada");
+    drafted(&ada, a_passage(), saying("Which boats?")).await;
+    let boats = given(&ada).await.remove(0);
+    // and: bea's reply to it, written but not yet in the catalog
+    let reply = crate::support::unsettled_as(&feedback, "account_bea")
+        .post("/feedback")
+        .json(&feedback_contract::DraftFeedbackRequest {
+            about: AboutDTO::Feedback {
+                feedback: boats.id.clone(),
+            },
+            comment: saying("The fishing boats."),
+        })
+        .await
+        .json::<FeedbackDTO>();
+
+    // when: ada deletes the comment before the reply reaches the catalog, and what was published then settles
+    feedback
+        .delete(&boats.id, &Agent::Account(AccountId::from("account_ada")))
+        .await
+        .expect("deleting should succeed");
+    feedback.settle().await;
+
+    // then: the reply is erased too, no word of it kept
+    let kept = events
+        .read_from(&AggregateId::from(reply.id.as_str()), KIND, Version::ZERO)
+        .await
+        .expect("reading the stream should succeed");
+    assert_eq!(kept.len(), 1, "only the snapshot of the erased reply stays");
+    assert!(matches!(
+        &kept[0].event,
+        FeedbackEvent::Snapshotted {
+            comment: None,
+            deleted: true,
+            ..
+        }
+    ));
 }

@@ -1,9 +1,14 @@
 mod access;
+mod cataloguing;
 mod names;
 mod publishing;
 mod reading_copies;
 
 pub use access::{RememberRolesListener, RememberStandingListener};
+pub use cataloguing::{
+    CatalogueFeedbackListener, ERASE_ORPHANED_FEEDBACK, EraseOrphanedFeedbackDTO,
+    EraseOrphanedFeedbackListener,
+};
 pub use names::{
     DROP_ACCOUNT_DRAFTS, DropAccountDraftsDTO, DropDraftsOfDeletedAccountListener,
     RememberAccountNamesListener,
