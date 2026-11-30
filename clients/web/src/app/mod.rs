@@ -20,7 +20,7 @@ mod write;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, view};
 use leptos_router::components::{Route, Router, Routes};
-use leptos_router::{Lazy, path};
+use leptos_router::{Lazy, hooks, path};
 
 use crate::accounts::deletion_pending::DeletionPendingPage;
 use crate::accounts::invitation::InvitationPage;
@@ -38,6 +38,7 @@ use crate::app::missing::MissingPage;
 use crate::app::trash::{TrashPage, TrashPageProps};
 use crate::app::workspace::{WorkspacePage, WorkspacePageProps};
 use crate::feedback::followed::FollowedFeedback;
+use crate::guests;
 use crate::members::person::PersonPage;
 use crate::members::roles::Roles;
 use crate::projects::open_project::OpenProject;
@@ -70,17 +71,32 @@ pub fn App() -> impl IntoView {
 
     view! {
         <Router>
-            {move || match screen.get() {
-                Screen::Blank => ().into_any(),
-                Screen::Unreachable => view! { <UnreachablePage /> }.into_any(),
-                Screen::SignIn => view! { <SignInPage /> }.into_any(),
-                Screen::DeletionPending => view! { <DeletionPendingPage /> }.into_any(),
-                Screen::Work => work(overlays, session).into_any(),
-            }}
+            <Screens overlays session screen />
             {shell::status_bar()}
             {quiet_note::quiet_note()}
             {crate::accounts::recovery_note()}
         </Router>
+    }
+}
+
+/// What fills the window: the page a link to a reading copy leads to, signed in or not,
+/// else as the session stands, sign-in, work and the rest.
+#[component]
+fn Screens(overlays: Overlays, session: CurrentSession, screen: Memo<Screen>) -> impl IntoView {
+    let location = hooks::use_location();
+    let invited = Memo::new(move |_| {
+        location
+            .pathname
+            .with(|path| path.strip_prefix("/shared/").map(str::to_owned))
+    });
+
+    move || match (screen.get(), invited.get()) {
+        (Screen::Blank, _) => ().into_any(),
+        (Screen::Unreachable, _) => view! { <UnreachablePage /> }.into_any(),
+        (_, Some(token)) => guests::joining::invited_page(token).into_any(),
+        (Screen::SignIn, None) => view! { <SignInPage /> }.into_any(),
+        (Screen::DeletionPending, None) => view! { <DeletionPendingPage /> }.into_any(),
+        (Screen::Work, None) => work(overlays, session).into_any(),
     }
 }
 

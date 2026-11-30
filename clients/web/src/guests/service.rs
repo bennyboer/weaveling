@@ -1,7 +1,10 @@
 use gloo_net::http::Request;
-use guests_contract::{GuestInvitationDTO, MakeGuestInvitationRequest, SubjectDTO};
+use guests_contract::{
+    GuestInvitationDTO, InvitedToDTO, JoinAsAccountRequest, JoinAsGuestRequest, JoinedDTO,
+    MakeGuestInvitationRequest, SubjectDTO,
+};
 
-use crate::guests::model::GuestInvitation;
+use crate::guests::model::{GuestInvitation, InvitedTo, Joined};
 use crate::http;
 use crate::http::ApiError;
 use crate::readings::reading_copies::ReadingCopyId;
@@ -44,4 +47,50 @@ pub async fn withdraw(invitation: &str) -> Result<(), ApiError> {
     .await?;
 
     http::checked(response, INVITATION).await.map(|_| ())
+}
+
+const INVITED: &str = "/api/guests/invited";
+const JOINED: &str = "/api/guests/joined";
+const LINK: &str = "link";
+
+/// What a link leads to; none where it leads nowhere, withdrawn or never made.
+pub async fn invited_to(token: &str) -> Result<Option<InvitedTo>, ApiError> {
+    let response = http::sent(Request::get(&format!("{INVITED}/{token}"))).await?;
+    match http::parsed::<InvitedToDTO>(response, LINK).await {
+        Ok(told) => InvitedTo::try_from(told).map(Some),
+        Err(ApiError::NotFound(_)) => Ok(None),
+        Err(failure) => Err(failure),
+    }
+}
+
+/// Joins through a link as a guest, under a name, perhaps leaving an address for their own link.
+pub async fn join_as_guest(
+    token: &str,
+    name: &str,
+    email: Option<String>,
+    password: Option<String>,
+) -> Result<Joined, ApiError> {
+    let payload = JoinAsGuestRequest {
+        token: token.to_owned(),
+        name: name.to_owned(),
+        email,
+        password,
+    };
+    let response = http::sent_with(Request::post(JOINED), &payload).await?;
+    let joined: JoinedDTO = http::parsed(response, LINK).await?;
+
+    Ok(Joined::from(joined))
+}
+
+/// Joins through a link as the account signed in.
+pub async fn join_as_account(token: &str, password: Option<String>) -> Result<Joined, ApiError> {
+    let payload = JoinAsAccountRequest {
+        token: token.to_owned(),
+        password,
+    };
+    let response =
+        http::sent_with(Request::post(&format!("{JOINED}/as-account")), &payload).await?;
+    let joined: JoinedDTO = http::parsed(response, LINK).await?;
+
+    Ok(Joined::from(joined))
 }

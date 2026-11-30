@@ -76,8 +76,13 @@ pub fn loose_scene_at_asset(project: &str, scene: &SceneId, asset: &str) -> Stri
 }
 
 /// Where a link to a reading copy leads whoever follows it.
-pub fn guest_link(token: &str) -> String {
-    format!("/r/{token}")
+pub fn shared_link(token: &str) -> String {
+    format!("/shared/{token}")
+}
+
+/// Where a guest's own link leads them back, as themselves.
+pub fn personal_link(token: &str) -> String {
+    format!("/guest/{token}")
 }
 
 /// Someone's own page, as whoever knows them sees them.

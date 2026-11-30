@@ -631,7 +631,7 @@ test("an owner makes a link to a copy, for some and with a password, copies it, 
   // then: the clipboard holds the address it leads to
   await expect
     .poll(() => page.evaluate(() => navigator.clipboard.readText()))
-    .toBe(new URL("/r/token-6", page.url()).toString());
+    .toBe(new URL("/shared/token-6", page.url()).toString());
 
   // when: another is withdrawn, once asked
   const second = listed.filter({ hasText: "Reader 2" });

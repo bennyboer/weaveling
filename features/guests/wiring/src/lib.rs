@@ -48,6 +48,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
     let guests = core(ports, context);
 
     Wired::serving(guests_rest::router(guests.clone()))
+        .serving_anyone(guests_rest::router_for_anyone())
         .listening(vec![
             Arc::new(hearing.inboxed(CatalogueGuestInvitationListener::new(guests.clone()))),
             Arc::new(hearing.inboxed(RememberReadingCopiesListener::new(guests.clone()))),

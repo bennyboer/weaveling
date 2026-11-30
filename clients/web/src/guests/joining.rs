@@ -1,0 +1,291 @@
+use fluent_bundle::FluentArgs;
+use leptos::prelude::*;
+use leptos::{IntoView, ev, html, task};
+
+use crate::accounts::{CurrentSession, SignInState};
+use crate::copy_button::copy_button;
+use crate::guests::model::{InvitedTo, Joined};
+use crate::guests::service;
+use crate::http::ApiError;
+use crate::moment;
+use crate::problem;
+use crate::route;
+use crate::shell;
+use crate::speech;
+
+/// What the page holds of the link: nothing yet, what it leads to, or that it leads nowhere.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Asked {
+    Asking,
+    Told(InvitedTo),
+    Nowhere,
+    Failed(ApiError),
+}
+
+/// How whoever follows the link joins: as a guest, or as the account signed in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Joining {
+    AsGuest,
+    AsAccount,
+}
+
+/// The page a link to a reading copy leads to, signed in or not: what it leads to and who shares it,
+/// joining as a guest, under a name, or as oneself; or, where the link lets nobody in, only that.
+pub fn invited_page(token: String) -> impl IntoView {
+    let asked = RwSignal::new(Asked::Asking);
+    let joined = RwSignal::new(None::<Joined>);
+    {
+        let token = token.clone();
+        task::spawn_local(async move {
+            _ = asked.try_set(match service::invited_to(&token).await {
+                Ok(Some(told)) => Asked::Told(told),
+                Ok(None) => Asked::Nowhere,
+                Err(failure) => Asked::Failed(failure),
+            });
+        });
+    }
+
+    (
+        shell::masthead(None),
+        html::main()
+            .class("signing-in guest-invited")
+            .child(move || {
+                if let Some(joined) = joined.get() {
+                    return joined_card(joined).into_any();
+                }
+                match asked.get() {
+                    Asked::Asking => ().into_any(),
+                    Asked::Failed(failure) => problem::problem(failure).into_any(),
+                    Asked::Nowhere => {
+                        nobody_let_in("guest-nowhere-title", "guest-nowhere").into_any()
+                    }
+                    Asked::Told(InvitedTo::Full) => {
+                        nobody_let_in("guest-full-title", "guest-full").into_any()
+                    }
+                    Asked::Told(InvitedTo::Closed) => {
+                        nobody_let_in("guest-closed-title", "guest-closed").into_any()
+                    }
+                    Asked::Told(InvitedTo::Open {
+                        shared_by,
+                        subject_name,
+                        open_until,
+                        asks_password,
+                    }) => (
+                        shared(shared_by, subject_name, open_until),
+                        joining_form(token.clone(), asks_password, joined),
+                    )
+                        .into_any(),
+                }
+            }),
+    )
+}
+
+/// Who shares it and what, and until when it is open.
+fn shared(
+    shared_by: Option<String>,
+    subject_name: String,
+    open_until: Option<time::OffsetDateTime>,
+) -> impl IntoView {
+    let from = move || match &shared_by {
+        Some(by) => {
+            let mut told = FluentArgs::new();
+            told.set("by", by.clone());
+            speech::say_with("guest-shared-by", &told)
+        }
+        None => speech::say("guest-shared"),
+    };
+    let open = move || match open_until {
+        Some(until) => {
+            let mut told = FluentArgs::new();
+            told.set("day", moment::human_day(until));
+            speech::say_with("guest-open-until", &told)
+        }
+        None => speech::say("guest-open"),
+    };
+
+    html::div().class("shared").child((
+        html::p().class("hint").child(from),
+        html::h1().child(subject_name),
+        html::p().class("chip open").child(open),
+    ))
+}
+
+/// Joining: a password where the link asks one; then a name and perhaps an address, as a guest,
+/// or, for an account signed in, as itself, unless it would rather join as a guest.
+fn joining_form(
+    token: String,
+    asks_password: bool,
+    joined: RwSignal<Option<Joined>>,
+) -> impl IntoView {
+    let session = expect_context::<CurrentSession>();
+    let signed_in_as = move || match session.state() {
+        SignInState::SignedIn(account) => Some(account.name),
+        _ => None,
+    };
+    let joining = RwSignal::new(if signed_in_as().is_some() {
+        Joining::AsAccount
+    } else {
+        Joining::AsGuest
+    });
+    let password = RwSignal::new(String::new());
+    let name = RwSignal::new(String::new());
+    let email = RwSignal::new(String::new());
+    let refused = RwSignal::new(None::<ApiError>);
+    let joining_now = Action::new_local(move |as_whom: &Joining| {
+        let token = token.clone();
+        let as_whom = *as_whom;
+        let password = asks_password.then(|| password.get_untracked());
+        let (named, address) = (name.get_untracked(), email.get_untracked());
+        refused.set(None);
+
+        async move {
+            let answered = match as_whom {
+                Joining::AsGuest => {
+                    let address = Some(address.trim().to_owned()).filter(|given| !given.is_empty());
+                    service::join_as_guest(&token, named.trim(), address, password).await
+                }
+                Joining::AsAccount => service::join_as_account(&token, password).await,
+            };
+            match answered {
+                Ok(answer) => _ = joined.try_set(Some(answer)),
+                Err(failure) => _ = refused.try_set(Some(failure)),
+            }
+        }
+    });
+    let submit = move || _ = joining_now.dispatch(joining.get_untracked());
+
+    html::form()
+        .class("joining")
+        .on(ev::submit, move |event| {
+            event.prevent_default();
+            submit();
+        })
+        .child((
+            asks_password.then(|| {
+                field(
+                    "guest-password",
+                    Some("guest-password-hint"),
+                    "password",
+                    "off",
+                    password,
+                )
+            }),
+            move || match (joining.get(), signed_in_as()) {
+                (Joining::AsAccount, Some(account_name)) => {
+                    let mut told = FluentArgs::new();
+                    told.set("name", account_name);
+                    (
+                        html::button()
+                            .r#type("submit")
+                            .class("primary")
+                            .attr("aria-busy", move || {
+                                joining_now.pending().get().then_some("true")
+                            })
+                            .child(speech::say_with("guest-as-yourself", &told)),
+                        html::p()
+                            .class("hint")
+                            .child(speech::said("guest-as-yourself-hint")),
+                        html::button()
+                            .r#type("button")
+                            .class("quiet")
+                            .on(ev::click, move |_| joining.set(Joining::AsGuest))
+                            .child(speech::said("guest-as-guest-instead")),
+                    )
+                        .into_any()
+                }
+                _ => (
+                    field("guest-name", Some("guest-name-hint"), "text", "name", name),
+                    field(
+                        "guest-email",
+                        Some("guest-email-hint"),
+                        "email",
+                        "email",
+                        email,
+                    ),
+                    html::button()
+                        .r#type("submit")
+                        .class("primary")
+                        .disabled(move || name.with(|named| named.trim().is_empty()))
+                        .attr("aria-busy", move || {
+                            joining_now.pending().get().then_some("true")
+                        })
+                        .child(speech::said("guest-start")),
+                )
+                    .into_any(),
+            },
+            move || refused.get().map(problem::problem),
+        ))
+}
+
+/// A field of the form, its label and, below it, a hint.
+fn field(
+    label: &'static str,
+    hint: Option<&'static str>,
+    kind: &'static str,
+    autocomplete: &'static str,
+    value: RwSignal<String>,
+) -> impl IntoView {
+    html::label().class("field").child((
+        html::span().child(speech::said(label)),
+        html::input()
+            .r#type(kind)
+            .attr("autocomplete", autocomplete)
+            .prop("value", move || value.get())
+            .on(ev::input, move |event| {
+                value.set(event_target_value(&event))
+            }),
+        hint.map(|hint| html::span().class("hint").child(speech::said(hint))),
+    ))
+}
+
+/// Once joined: a guest's own link, to keep, and whether it was mailed too; an account is simply in.
+// TODO G5: Start reading leads into the copy, as the guest's view opens it; G7 for an account.
+fn joined_card(joined: Joined) -> impl IntoView {
+    match joined.personal_link {
+        Some(token) => {
+            let address = format!(
+                "{}{}",
+                window().location().origin().unwrap_or_default(),
+                route::personal_link(&token)
+            );
+            (
+                html::h1().child(speech::said("guest-own-link-title")),
+                html::p()
+                    .class("hint")
+                    .child(speech::said("guest-own-link")),
+                html::div().class("own-link").child((
+                    html::input()
+                        .r#type("text")
+                        .attr("readonly", "")
+                        .attr("aria-label", speech::said("guest-own-link-label"))
+                        .prop("value", address.clone()),
+                    copy_button("guest-copy-own-link", address),
+                )),
+                joined.mailed.then(|| {
+                    html::p()
+                        .class("notice")
+                        .role("status")
+                        .child(speech::said("guest-own-link-mailed"))
+                }),
+            )
+                .into_any()
+        }
+        None => {
+            let mut told = FluentArgs::new();
+            told.set("subject", joined.subject_name);
+            html::p()
+                .class("notice")
+                .role("status")
+                .child(speech::say_with("guest-joined-as-yourself", &told))
+                .into_any()
+        }
+    }
+}
+
+/// A link that lets nobody in, telling neither who shared it nor what, as a link may have been passed on.
+fn nobody_let_in(title: &'static str, told: &'static str) -> impl IntoView {
+    (
+        html::h1().child(speech::said(title)),
+        html::p().class("hint").child(speech::said(told)),
+    )
+}

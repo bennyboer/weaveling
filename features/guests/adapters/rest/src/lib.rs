@@ -1,3 +1,5 @@
+mod joining;
+
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::routing;
@@ -12,6 +14,8 @@ use guests_core::{
 };
 use serving::Problem;
 
+pub use joining::router_for_anyone;
+
 pub fn router(guests: GuestsCore) -> Router {
     Router::new()
         .route(
@@ -23,6 +27,7 @@ pub fn router(guests: GuestsCore) -> Router {
             routing::post(withdraw),
         )
         .with_state(guests)
+        .merge(joining::router_for_accounts())
 }
 
 async fn invitations_on(

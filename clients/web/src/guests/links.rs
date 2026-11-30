@@ -218,7 +218,7 @@ fn a_link(link: GuestInvitation, links: Links) -> impl IntoView {
         format!(
             "{}{}",
             window().location().origin().unwrap_or_default(),
-            route::guest_link(token)
+            route::shared_link(token)
         )
     });
     let id = link.id.clone();

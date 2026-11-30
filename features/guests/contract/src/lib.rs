@@ -139,6 +139,62 @@ mod tests {
     }
 }
 
+/// What a link leads to, as whoever follows it is told before joining. Who shared it and what is shared are told
+/// only where the link lets someone in: whoever is not let in learns neither, as a link may have been passed on.
+/// A link that leads nowhere, withdrawn or never made, answers 404.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum InvitedToDTO {
+    Open {
+        /// The name of whoever issued the invitation; none once their account is gone.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        shared_by: Option<String>,
+        /// The name of what is shared, as the reading copy is named.
+        subject_name: String,
+        /// Until when it is open for feedback, in RFC 3339; none for no end.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        open_until: Option<String>,
+        asks_password: bool,
+    },
+    /// Everyone the link was made for has joined.
+    Full,
+    /// What it leads to is closed.
+    Closed,
+}
+
+/// Joining through a link as a guest, without an account.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct JoinAsGuestRequest {
+    pub token: String,
+    /// The name the authors see with the guest's comments.
+    pub name: String,
+    /// Where the guest's own link is sent, if they like; it also lets the authors mention them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password: Option<String>,
+}
+
+/// Joining through a link as the account signed in, which is no member of the project.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct JoinAsAccountRequest {
+    pub token: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password: Option<String>,
+}
+
+/// What joining led to: the subject now open to whoever joined and, for a guest,
+/// the token of their own link, told this once, and whether it was mailed to them.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct JoinedDTO {
+    pub subject: SubjectDTO,
+    pub subject_name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub personal_link: Option<String>,
+    #[serde(default)]
+    pub mailed: bool,
+}
+
 /// The kinds of problem the guests feature answers with, each worded by the client.
 pub mod refused {
     pub const PURPOSE_BLANK: &str = "guests-purpose-blank";
@@ -149,9 +205,14 @@ pub mod refused {
     pub const NOBODY_MAY_JOIN: &str = "guests-nobody-may-join";
     pub const SUBJECT_CLOSED: &str = "guests-subject-closed";
     pub const INVITATIONS_FOR_AUTHORS: &str = "guests-invitations-for-authors";
+    pub const NAME_BLANK: &str = "guests-name-blank";
+    pub const EMAIL_INVALID: &str = "guests-email-invalid";
+    pub const PASSWORD_WRONG: &str = "guests-password-wrong";
+    pub const TRIES_HELD_BACK: &str = "guests-tries-held-back";
+    pub const INVITATION_FULL: &str = "guests-invitation-full";
 
     /// Every kind, so the client is sure to word each one.
-    pub const EVERY: [&str; 8] = [
+    pub const EVERY: [&str; 13] = [
         PURPOSE_BLANK,
         PURPOSE_TOO_LONG,
         PURPOSE_CONTROL_CHARACTER,
@@ -160,5 +221,10 @@ pub mod refused {
         NOBODY_MAY_JOIN,
         SUBJECT_CLOSED,
         INVITATIONS_FOR_AUTHORS,
+        NAME_BLANK,
+        EMAIL_INVALID,
+        PASSWORD_WRONG,
+        TRIES_HELD_BACK,
+        INVITATION_FULL,
     ];
 }

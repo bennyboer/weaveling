@@ -1,4 +1,4 @@
-use guests_contract::GuestInvitationDTO;
+use guests_contract::{GuestInvitationDTO, InvitedToDTO, JoinedDTO};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
@@ -48,6 +48,59 @@ impl TryFrom<GuestInvitationDTO> for GuestInvitation {
 
 fn moment(written: &str) -> Result<OffsetDateTime, ApiError> {
     OffsetDateTime::parse(written, &Rfc3339).map_err(|_| ApiError::Unexpected)
+}
+
+/// What a link leads to, as whoever follows it is told before joining.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum InvitedTo {
+    Open {
+        shared_by: Option<String>,
+        subject_name: String,
+        open_until: Option<OffsetDateTime>,
+        asks_password: bool,
+    },
+    Full,
+    Closed,
+}
+
+/// What joining led to: what is now open to whoever joined, and a guest's own link, told this once.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Joined {
+    pub subject_name: String,
+    pub personal_link: Option<String>,
+    pub mailed: bool,
+}
+
+impl TryFrom<InvitedToDTO> for InvitedTo {
+    type Error = ApiError;
+
+    fn try_from(dto: InvitedToDTO) -> Result<Self, ApiError> {
+        Ok(match dto {
+            InvitedToDTO::Open {
+                shared_by,
+                subject_name,
+                open_until,
+                asks_password,
+            } => Self::Open {
+                shared_by,
+                subject_name,
+                open_until: open_until.as_deref().map(moment).transpose()?,
+                asks_password,
+            },
+            InvitedToDTO::Full => Self::Full,
+            InvitedToDTO::Closed => Self::Closed,
+        })
+    }
+}
+
+impl From<JoinedDTO> for Joined {
+    fn from(dto: JoinedDTO) -> Self {
+        Self {
+            subject_name: dto.subject_name,
+            personal_link: dto.personal_link,
+            mailed: dto.mailed,
+        }
+    }
 }
 
 #[cfg(test)]
