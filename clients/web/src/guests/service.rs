@@ -1,7 +1,7 @@
 use gloo_net::http::Request;
 use guests_contract::{
-    GuestInvitationDTO, InvitedToDTO, JoinAsAccountRequest, JoinAsGuestRequest, JoinedDTO,
-    MakeGuestInvitationRequest, SubjectDTO,
+    CameBackDTO, ComeBackRequest, GuestInvitationDTO, InvitedToDTO, JoinAsAccountRequest,
+    JoinAsGuestRequest, JoinedDTO, MakeGuestInvitationRequest, SendOwnLinkAgainRequest, SubjectDTO,
 };
 
 use crate::guests::model::{GuestInvitation, InvitedTo, Joined};
@@ -93,4 +93,26 @@ pub async fn join_as_account(token: &str, password: Option<String>) -> Result<Jo
     let joined: JoinedDTO = http::parsed(response, LINK).await?;
 
     Ok(Joined::from(joined))
+}
+
+/// Comes back through a guest's own link, as that guest: who they are, and what they read.
+pub async fn come_back(token: &str) -> Result<CameBackDTO, ApiError> {
+    let payload = ComeBackRequest {
+        token: token.to_owned(),
+    };
+    let response = http::sent_with(Request::post("/api/guests/back"), &payload).await?;
+
+    http::parsed(response, LINK).await
+}
+
+/// Asks for a guest's own link to be sent again, to the address they joined with through this link.
+/// The answer is the same whether the address is known or not.
+pub async fn send_own_link_again(token: &str, email: &str) -> Result<(), ApiError> {
+    let payload = SendOwnLinkAgainRequest {
+        token: token.to_owned(),
+        email: email.to_owned(),
+    };
+    let response = http::sent_with(Request::post("/api/guests/own-link/sent"), &payload).await?;
+
+    http::checked(response, LINK).await.map(|_| ())
 }

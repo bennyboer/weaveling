@@ -73,6 +73,7 @@ pub fn invited_page(token: String) -> impl IntoView {
                     }) => (
                         shared(shared_by, subject_name, open_until),
                         joining_form(token.clone(), asks_password, joined),
+                        own_link_again(token.clone()),
                     )
                         .into_any(),
                 }
@@ -215,6 +216,65 @@ fn joining_form(
             },
             move || refused.get().map(problem::problem),
         ))
+}
+
+/// For a guest who joined on another device: their own link sent again to the address they joined with.
+/// It answers alike whether the address is known or not, so nobody learns who joined.
+fn own_link_again(token: String) -> impl IntoView {
+    let asking = RwSignal::new(false);
+    let email = RwSignal::new(String::new());
+    let sent = RwSignal::new(false);
+    let refused = RwSignal::new(None::<ApiError>);
+    let sending = Action::new_local(move |_: &()| {
+        let (token, address) = (token.clone(), email.get_untracked());
+        refused.set(None);
+
+        async move {
+            match service::send_own_link_again(&token, address.trim()).await {
+                Ok(()) => _ = sent.try_set(true),
+                Err(failure) => _ = refused.try_set(Some(failure)),
+            }
+        }
+    });
+
+    html::section()
+        .class("own-link-again")
+        .child(move || match (asking.get(), sent.get()) {
+            (false, _) => html::button()
+                .r#type("button")
+                .class("quiet")
+                .on(ev::click, move |_| asking.set(true))
+                .child(speech::said("guest-own-link-again"))
+                .into_any(),
+            (true, true) => html::p()
+                .class("notice")
+                .role("status")
+                .child(speech::said("guest-own-link-on-its-way"))
+                .into_any(),
+            (true, false) => html::form()
+                .on(ev::submit, move |event| {
+                    event.prevent_default();
+                    _ = sending.dispatch(());
+                })
+                .child((
+                    field(
+                        "guest-own-link-again-email",
+                        Some("guest-own-link-again-hint"),
+                        "email",
+                        "email",
+                        email,
+                    ),
+                    html::button()
+                        .r#type("submit")
+                        .disabled(move || email.with(|given| given.trim().is_empty()))
+                        .attr("aria-busy", move || {
+                            sending.pending().get().then_some("true")
+                        })
+                        .child(speech::said("guest-own-link-send")),
+                    move || refused.get().map(problem::problem),
+                ))
+                .into_any(),
+        })
 }
 
 /// A field of the form, its label and, below it, a hint.

@@ -1522,16 +1522,19 @@ pub async fn a_deleted_reading_copy_takes_its_feedback_with_it<B: Backend>() {
         .await,
         "the copy's deletion should reach the feedback, which sweeps what was given in it"
     );
-    assert_eq!(
-        journey
-            .backend
-            .count(
-                "feedback",
-                "SELECT count(*) FROM events WHERE CAST(body AS TEXT) LIKE '%Lovely%' OR CAST(body AS TEXT) LIKE '%thinking%'"
-            )
-            .await,
-        0,
-        "the words of a deleted copy's feedback are erased with it"
+    assert!(
+        until(|| async {
+            journey
+                .backend
+                .count(
+                    "feedback",
+                    "SELECT count(*) FROM events WHERE CAST(body AS TEXT) LIKE '%Lovely%' OR CAST(body AS TEXT) LIKE '%thinking%'"
+                )
+                .await
+                == 0
+        })
+        .await,
+        "the words of a deleted copy's feedback are erased with it, a draft heard of only once its copy was gone erased by a follow-up"
     );
     journey.end().await;
 }
@@ -1564,16 +1567,19 @@ pub async fn a_deleted_project_takes_the_feedback_in_its_copies_with_it<B: Backe
         "the project's deletion should reach the readings, whose copy's deletion reaches the feedback"
     );
     // and: no word of it is kept
-    assert_eq!(
-        journey
-            .backend
-            .count(
-                "feedback",
-                "SELECT count(*) FROM events WHERE CAST(body AS TEXT) LIKE '%Lovely%' OR CAST(body AS TEXT) LIKE '%thinking%'"
-            )
-            .await,
-        0,
-        "the words of a deleted project's feedback are erased with it"
+    assert!(
+        until(|| async {
+            journey
+                .backend
+                .count(
+                    "feedback",
+                    "SELECT count(*) FROM events WHERE CAST(body AS TEXT) LIKE '%Lovely%' OR CAST(body AS TEXT) LIKE '%thinking%'"
+                )
+                .await
+                == 0
+        })
+        .await,
+        "the words of a deleted project's feedback are erased with it, a draft heard of only once its copy was gone erased by a follow-up"
     );
     journey.end().await;
 }

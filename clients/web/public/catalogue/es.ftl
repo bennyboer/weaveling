@@ -180,6 +180,7 @@ refused-guests-email-invalid = Eso no parece una dirección de correo.
 refused-guests-password-wrong = Esa contraseña no es correcta.
 refused-guests-tries-held-back = Demasiados intentos. Vuelve a intentarlo en unos minutos.
 refused-guests-invitation-full = Ya se unieron todos para quienes era este enlace.
+refused-guests-shut-out = Los autores te lo cerraron.
 refused-board-id-invalid = Eso no es un ID de tablero válido.
 refused-idea-already-pinned = Esta idea ya está en el tablero.
 refused-idea-not-pinned = Esta idea no está en el tablero.
@@ -1323,3 +1324,16 @@ guest-full-title = Este enlace ya no deja entrar a nadie más
 guest-full = Ya se unieron todos para quienes era. Si esperabas leer aquí, pide a quien te envió el enlace uno propio.
 guest-closed-title = Está cerrado
 guest-closed = Ya no se puede leer ni comentar. Si esperabas leer aquí, pregunta a quien te envió el enlace.
+guest-welcome-back = Hola de nuevo, { $name }
+guest-reading = Estás leyendo «{ $subject }».{ $drafts ->
+        [0] {""}
+        [one] {" "}Tu borrador te espera.
+       *[other] {" "}Tus { $drafts } borradores te esperan.
+    }
+guest-shut-out-title = Ya no puedes leer esto
+guest-shut-out = Los autores lo cerraron para ti. Lo que les enviaste se queda con ellos.
+guest-own-link-again = ¿Te uniste en otro dispositivo? Pide que te envíen tu propio enlace de nuevo
+guest-own-link-again-email = El correo con el que te uniste
+guest-own-link-again-hint = Se envía un enlace nuevo, y el anterior deja de funcionar.
+guest-own-link-send = Enviar
+guest-own-link-on-its-way = Si te uniste con esa dirección, un enlace nuevo va en camino.

@@ -180,6 +180,7 @@ refused-guests-email-invalid = Cela ne ressemble pas à une adresse e-mail.
 refused-guests-password-wrong = Ce mot de passe ne convient pas.
 refused-guests-tries-held-back = Trop d’essais. Réessayez dans quelques minutes.
 refused-guests-invitation-full = Tous ceux pour qui ce lien était prévu l’ont rejoint.
+refused-guests-shut-out = Les auteurs vous l’ont fermé.
 refused-board-id-invalid = Ce n’est pas un identifiant de tableau valide.
 refused-idea-already-pinned = Cette idée est déjà sur le tableau.
 refused-idea-not-pinned = Cette idée n’est pas sur le tableau.
@@ -1320,3 +1321,16 @@ guest-full-title = Ce lien ne laisse plus entrer personne
 guest-full = Tous ceux pour qui il était prévu l’ont rejoint. Si vous pensiez lire ici, demandez à qui vous a envoyé le lien de vous en donner un.
 guest-closed-title = C’est fermé
 guest-closed = Il ne peut plus être lu ni commenté. Si vous pensiez lire ici, demandez à qui vous a envoyé le lien.
+guest-welcome-back = Bon retour, { $name }
+guest-reading = Vous lisez « { $subject } ».{ $drafts ->
+        [0] {""}
+        [one] {" "}Votre brouillon vous attend.
+       *[other] {" "}Vos { $drafts } brouillons vous attendent.
+    }
+guest-shut-out-title = Vous ne pouvez plus lire ceci
+guest-shut-out = Les auteurs vous l’ont fermé. Ce que vous leur avez envoyé reste avec eux.
+guest-own-link-again = Rejoint sur un autre appareil ? Recevez à nouveau votre propre lien
+guest-own-link-again-email = L’e-mail avec lequel vous avez rejoint
+guest-own-link-again-hint = Un nouveau lien y est envoyé, et l’ancien ne fonctionne plus.
+guest-own-link-send = Envoyer
+guest-own-link-on-its-way = Si vous avez rejoint avec cette adresse, un nouveau lien est en route.

@@ -180,6 +180,7 @@ refused-guests-email-invalid = That doesn’t look like an email address.
 refused-guests-password-wrong = That password doesn’t fit.
 refused-guests-tries-held-back = Too many tries. Try again in a few minutes.
 refused-guests-invitation-full = Everyone this link was made for has joined.
+refused-guests-shut-out = The authors closed this to you.
 refused-board-id-invalid = That is not a valid board ID.
 refused-idea-already-pinned = This idea is already on the board.
 refused-idea-not-pinned = This idea is not on the board.
@@ -1323,3 +1324,16 @@ guest-full-title = This link lets nobody else in
 guest-full = Everyone it was made for has joined. If you expected to read here, ask whoever sent you the link for one of your own.
 guest-closed-title = This is closed
 guest-closed = It can’t be read or commented on any more. If you expected to read here, ask whoever sent you the link.
+guest-welcome-back = Welcome back, { $name }
+guest-reading = You are reading “{ $subject }”.{ $drafts ->
+        [0] {""}
+        [one] {" "}Your draft is waiting for you.
+       *[other] {" "}Your { $drafts } drafts are waiting for you.
+    }
+guest-shut-out-title = You can’t read this any more
+guest-shut-out = The authors closed it to you. What you sent them stays with them.
+guest-own-link-again = Joined on another device? Have your own link sent again
+guest-own-link-again-email = The email you joined with
+guest-own-link-again-hint = A new link goes to it, and the old one stops working.
+guest-own-link-send = Send
+guest-own-link-on-its-way = If you joined with that address, a new link is on its way.

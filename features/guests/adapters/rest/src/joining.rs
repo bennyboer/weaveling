@@ -3,7 +3,8 @@ use axum::http::StatusCode;
 use axum::routing;
 use axum::{Json, Router};
 use guests_contract::{
-    InvitedToDTO, JoinAsAccountRequest, JoinAsGuestRequest, JoinedDTO, SubjectDTO, refused,
+    CameBackDTO, ComeBackRequest, InvitedToDTO, JoinAsAccountRequest, JoinAsGuestRequest,
+    JoinedDTO, SendOwnLinkAgainRequest, SubjectDTO, refused,
 };
 use serving::Problem;
 
@@ -15,6 +16,8 @@ pub fn router_for_anyone() -> Router {
     Router::new()
         .route("/guests/invited/{token}", routing::get(invited_to))
         .route("/guests/joined", routing::post(join_as_guest))
+        .route("/guests/back", routing::post(come_back))
+        .route("/guests/own-link/sent", routing::post(send_own_link_again))
 }
 
 /// The route for an account signed in: joining a link as itself.
@@ -89,4 +92,29 @@ fn password_fits(token: &str, given: Option<&str>) -> Result<(), Problem> {
     }
 
     Ok(())
+}
+
+/// A guest's own link stands for each case by what its token says: `nowhere`, `shut-out`, and otherwise Priya's.
+async fn come_back(Json(asked): Json<ComeBackRequest>) -> Result<Json<CameBackDTO>, Problem> {
+    match asked.token.as_str() {
+        "nowhere" => Err(Problem::not_found(
+            serving::NOT_FOUND,
+            "the link leads nowhere",
+        )),
+        "shut-out" => Err(Problem::forbidden(
+            refused::SHUT_OUT,
+            "the guest was shut out",
+        )),
+        _ => Ok(Json(CameBackDTO {
+            name: "Priya".to_owned(),
+            subject: SubjectDTO::ReadingCopy("copy_stubbed".to_owned()),
+            subject_name: "Chapters 1–3".to_owned(),
+            drafts: 2,
+        })),
+    }
+}
+
+/// Answers alike whatever the address, so nobody learns who joined.
+async fn send_own_link_again(Json(_asked): Json<SendOwnLinkAgainRequest>) -> StatusCode {
+    StatusCode::ACCEPTED
 }

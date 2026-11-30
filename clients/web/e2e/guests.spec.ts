@@ -174,3 +174,99 @@ test("someone signed in joins as themselves, or as a guest instead", async ({ pa
   expect(joined).toEqual([{ as: "account", asked: { token: "lena-link" } }]);
   await expect(page.getByRole("status")).toHaveText("You joined “Chapters 1–3”.");
 });
+
+/// Answers a guest's own link as the guests feature would: Priya's, one that leads nowhere, one shut out.
+async function ownLinksAnswered(page: Page) {
+  const resent: Record<string, unknown>[] = [];
+  await page.route(
+    (url) => url.pathname === "/api/guests/back",
+    (route) => {
+      const { token } = route.request().postDataJSON();
+      if (token === "nowhere") {
+        return route.fulfill({ status: 404, json: { type: "not-found" } });
+      }
+      if (token === "shut-out") {
+        return route.fulfill({
+          status: 403,
+          contentType: "application/problem+json",
+          body: JSON.stringify({ type: "guests-shut-out", detail: "the guest was shut out" }),
+        });
+      }
+      return route.fulfill({
+        json: {
+          name: "Priya",
+          subject: "reading_copy:copy_lena",
+          subject_name: "Chapters 1–3",
+          drafts: 2,
+        },
+      });
+    },
+  );
+  await page.route(
+    (url) => url.pathname === "/api/guests/own-link/sent",
+    (route) => {
+      resent.push(route.request().postDataJSON());
+      return route.fulfill({ status: 202 });
+    },
+  );
+
+  return resent;
+}
+
+test("a guest's own link brings them back as themselves, with their drafts waiting", async ({
+  page,
+}) => {
+  // given: Priya's own link, opened on another device, signed out
+  await aServerWithAccounts(page);
+  await ownLinksAnswered(page);
+
+  // when: it is followed
+  await page.goto("/guest/priyas-own-token");
+
+  // then: she is welcomed back, told what she reads and that her drafts wait
+  await expect(page.getByRole("heading", { name: "Welcome back, Priya" })).toBeVisible();
+  await expect(
+    page.getByText("You are reading “Chapters 1–3”. Your 2 drafts are waiting for you."),
+  ).toBeVisible();
+});
+
+for (const [token, heading] of [
+  ["nowhere", "This link doesn’t lead to anything"],
+  ["shut-out", "You can’t read this any more"],
+] as const) {
+  test(`a guest's own link that lets them in no more says so: ${token}`, async ({ page }) => {
+    // given: a guest's own link that lets them in no more
+    await aServerWithAccounts(page);
+    await ownLinksAnswered(page);
+
+    // when: it is followed
+    await page.goto(`/guest/${token}`);
+
+    // then: it says so
+    await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+  });
+}
+
+test("a guest who joined elsewhere has their own link sent again, told alike whether the address is known", async ({
+  page,
+}) => {
+  // given: the link Priya joined by, on a device she never joined on
+  await aServerWithAccounts(page);
+  await linksAnswered(page, { "lena-link": OPEN });
+  const resent = await ownLinksAnswered(page);
+  await page.goto("/shared/lena-link");
+
+  // when: she asks for her own link again, giving her address
+  await page
+    .getByRole("button", { name: "Joined on another device? Have your own link sent again" })
+    .click();
+  await page.getByLabel("The email you joined with").fill("priya@example.org");
+  await page.getByRole("button", { name: "Send" }).click();
+
+  // then: it is asked for through the link she joined by
+  expect(resent).toEqual([{ token: "lena-link", email: "priya@example.org" }]);
+  // and: she is told as anyone would be, whether the address is known or not
+  await expect(page.getByRole("status")).toHaveText(
+    "If you joined with that address, a new link is on its way.",
+  );
+});

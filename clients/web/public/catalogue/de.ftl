@@ -180,6 +180,7 @@ refused-guests-email-invalid = Das sieht nicht nach einer E-Mail-Adresse aus.
 refused-guests-password-wrong = Dieses Passwort passt nicht.
 refused-guests-tries-held-back = Zu viele Versuche. Versuch es in ein paar Minuten noch einmal.
 refused-guests-invitation-full = Alle, für die dieser Link gedacht war, sind beigetreten.
+refused-guests-shut-out = Die Autor:innen haben das für dich geschlossen.
 refused-board-id-invalid = Das ist keine gültige Pinnwand-ID.
 refused-idea-already-pinned = Diese Idee hängt schon an der Pinnwand.
 refused-idea-not-pinned = Diese Idee hängt nicht an der Pinnwand.
@@ -1320,3 +1321,16 @@ guest-full-title = Über diesen Link kommt niemand mehr hinein
 guest-full = Alle, für die er gedacht war, sind beigetreten. Wenn du hier lesen wolltest, bitte die Person, die dir den Link geschickt hat, um einen eigenen.
 guest-closed-title = Das ist geschlossen
 guest-closed = Es kann nicht mehr gelesen oder kommentiert werden. Wenn du hier lesen wolltest, frag die Person, die dir den Link geschickt hat.
+guest-welcome-back = Willkommen zurück, { $name }
+guest-reading = Du liest „{ $subject }“.{ $drafts ->
+        [0] {""}
+        [one] {" "}Dein Entwurf wartet auf dich.
+       *[other] {" "}Deine { $drafts } Entwürfe warten auf dich.
+    }
+guest-shut-out-title = Du kannst das nicht mehr lesen
+guest-shut-out = Die Autor:innen haben es für dich geschlossen. Was du ihnen geschickt hast, bleibt bei ihnen.
+guest-own-link-again = Auf einem anderen Gerät beigetreten? Lass dir deinen eigenen Link noch einmal schicken
+guest-own-link-again-email = Die E-Mail, mit der du beigetreten bist
+guest-own-link-again-hint = Ein neuer Link geht dorthin, und der alte funktioniert nicht mehr.
+guest-own-link-send = Schicken
+guest-own-link-on-its-way = Wenn du mit dieser Adresse beigetreten bist, ist ein neuer Link unterwegs.

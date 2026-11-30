@@ -195,6 +195,32 @@ pub struct JoinedDTO {
     pub mailed: bool,
 }
 
+/// A guest's own link, followed to come back as themselves, perhaps on another device.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct ComeBackRequest {
+    pub token: String,
+}
+
+/// Who came back, and to what.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct CameBackDTO {
+    /// The name the guest gave.
+    pub name: String,
+    pub subject: SubjectDTO,
+    pub subject_name: String,
+    /// How many drafts of theirs wait to be sent.
+    #[serde(default)]
+    pub drafts: u32,
+}
+
+/// A guest's own link asked for again, to the address they joined with, through the link they joined by.
+/// The answer is the same whether the address is known or not.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct SendOwnLinkAgainRequest {
+    pub token: String,
+    pub email: String,
+}
+
 /// The kinds of problem the guests feature answers with, each worded by the client.
 pub mod refused {
     pub const PURPOSE_BLANK: &str = "guests-purpose-blank";
@@ -210,9 +236,10 @@ pub mod refused {
     pub const PASSWORD_WRONG: &str = "guests-password-wrong";
     pub const TRIES_HELD_BACK: &str = "guests-tries-held-back";
     pub const INVITATION_FULL: &str = "guests-invitation-full";
+    pub const SHUT_OUT: &str = "guests-shut-out";
 
     /// Every kind, so the client is sure to word each one.
-    pub const EVERY: [&str; 13] = [
+    pub const EVERY: [&str; 14] = [
         PURPOSE_BLANK,
         PURPOSE_TOO_LONG,
         PURPOSE_CONTROL_CHARACTER,
@@ -226,5 +253,6 @@ pub mod refused {
         PASSWORD_WRONG,
         TRIES_HELD_BACK,
         INVITATION_FULL,
+        SHUT_OUT,
     ];
 }

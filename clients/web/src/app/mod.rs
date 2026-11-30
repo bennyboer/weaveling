@@ -79,21 +79,36 @@ pub fn App() -> impl IntoView {
     }
 }
 
-/// What fills the window: the page a link to a reading copy leads to, signed in or not,
+/// A link followed that leads to a page of the guests, whatever the session: a shared one, or a guest's own.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Following {
+    Shared(String),
+    OwnLink(String),
+}
+
+/// What fills the window: the page a link to a reading copy, or a guest's own link, leads to, signed in or not,
 /// else as the session stands, sign-in, work and the rest.
 #[component]
 fn Screens(overlays: Overlays, session: CurrentSession, screen: Memo<Screen>) -> impl IntoView {
     let location = hooks::use_location();
-    let invited = Memo::new(move |_| {
-        location
-            .pathname
-            .with(|path| path.strip_prefix("/shared/").map(str::to_owned))
+    let following = Memo::new(move |_| {
+        location.pathname.with(|path| {
+            path.strip_prefix("/shared/")
+                .map(|token| Following::Shared(token.to_owned()))
+                .or_else(|| {
+                    path.strip_prefix("/guest/")
+                        .map(|token| Following::OwnLink(token.to_owned()))
+                })
+        })
     });
 
-    move || match (screen.get(), invited.get()) {
+    move || match (screen.get(), following.get()) {
         (Screen::Blank, _) => ().into_any(),
         (Screen::Unreachable, _) => view! { <UnreachablePage /> }.into_any(),
-        (_, Some(token)) => guests::joining::invited_page(token).into_any(),
+        (_, Some(Following::Shared(token))) => guests::joining::invited_page(token).into_any(),
+        (_, Some(Following::OwnLink(token))) => {
+            guests::coming_back::came_back_page(token).into_any()
+        }
         (Screen::SignIn, None) => view! { <SignInPage /> }.into_any(),
         (Screen::DeletionPending, None) => view! { <DeletionPendingPage /> }.into_any(),
         (Screen::Work, None) => work(overlays, session).into_any(),
