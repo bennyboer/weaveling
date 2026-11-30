@@ -1,0 +1,349 @@
+use std::sync::Arc;
+
+use access::KeptAccess;
+use authorizing::{Act, Authorizer};
+use clock::Clock;
+use eventsourcing::{Agent, AggregateId, EventSourcingService, EventStore, ServiceError, Standing};
+use time::{Duration, OffsetDateTime};
+use transacting::{Transaction, Transactions};
+
+use crate::catalog::{GuestInvitationCatalog, GuestInvitationSummary, SubjectCatalog};
+use crate::error::GuestsError;
+use crate::id::GuestInvitationId;
+use crate::invitation::{
+    GuestInvitation, GuestInvitationCommand, GuestInvitationEvent, Issuing, KIND, Purpose,
+};
+use crate::secrets::{InvitationPassword, LinkToken};
+use crate::subject::{KnownSubject, ProjectLink, Subject};
+
+/// How long an invitation that ended, withdrawn or its subject closed, is kept before it is deleted.
+pub const ENDED_KEPT_FOR: Duration = Duration::days(30);
+
+/// How long an invitation deleted is kept before it is forgotten whole.
+pub const DELETED_KEPT_FOR: Duration = Duration::days(30);
+
+/// An invitation as it is asked for: what it is for, how many may join through it at most, and the password it asks, if any.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InvitationAsked {
+    pub purpose: String,
+    pub at_most: Option<u32>,
+    pub password: Option<String>,
+}
+
+#[derive(Clone)]
+pub struct GuestsCore {
+    pub(crate) store: Arc<dyn EventStore<GuestInvitationEvent>>,
+    pub(crate) events: Arc<EventSourcingService<GuestInvitation>>,
+    pub(crate) invitations: Arc<dyn GuestInvitationCatalog>,
+    pub(crate) subjects: Arc<dyn SubjectCatalog>,
+    pub(crate) transactions: Arc<dyn Transactions>,
+    pub(crate) access: KeptAccess,
+    pub(crate) authorizer: Arc<dyn Authorizer>,
+    pub(crate) clock: Arc<dyn Clock>,
+}
+
+impl GuestsCore {
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        store: Arc<dyn EventStore<GuestInvitationEvent>>,
+        invitations: Arc<dyn GuestInvitationCatalog>,
+        subjects: Arc<dyn SubjectCatalog>,
+        transactions: Arc<dyn Transactions>,
+        access: KeptAccess,
+        authorizer: Arc<dyn Authorizer>,
+        clock: Arc<dyn Clock>,
+    ) -> Self {
+        Self {
+            events: Arc::new(EventSourcingService::new(store.clone(), clock.clone())),
+            store,
+            invitations,
+            subjects,
+            transactions,
+            access,
+            authorizer,
+            clock,
+        }
+    }
+
+    /// The invitations to a subject, for an owner or an author of its project, the newest first, those withdrawn last.
+    pub async fn invitations_on(
+        &self,
+        subject: &Subject,
+        agent: &Agent,
+    ) -> Result<Vec<GuestInvitationSummary>, GuestsError> {
+        let known = self.known_subject(subject).await?;
+        self.assert_owner_or_author_of_project(agent, &known.project, GuestsError::SubjectNotThere)
+            .await?;
+
+        Ok(self.invitations.invitations_on(subject).await?)
+    }
+
+    /// Issues an invitation to a subject that is still open, for an owner or an author of its project;
+    /// its link's token is drawn, and its password kept only as a digest.
+    pub async fn issue(
+        &self,
+        subject: &Subject,
+        asked: InvitationAsked,
+        agent: &Agent,
+    ) -> Result<GuestInvitationSummary, GuestsError> {
+        let purpose = Purpose::new(&asked.purpose)?;
+        assert_someone_may_join(asked.at_most)?;
+        let password = asked
+            .password
+            .as_deref()
+            .map(InvitationPassword::new)
+            .transpose()?;
+        let known = self.known_subject(subject).await?;
+        self.assert_owner_or_author_of_project(agent, &known.project, GuestsError::SubjectNotThere)
+            .await?;
+        self.assert_still_open(&known)?;
+        let password = match password {
+            Some(password) => Some(password.digested().await),
+            None => None,
+        };
+        let id = GuestInvitationId::generate(self.clock.now());
+        let issuing = Issuing {
+            subject: subject.clone(),
+            project: known.project,
+            purpose,
+            token: LinkToken::drawn(),
+            at_most: asked.at_most,
+            password,
+        };
+
+        let issued = transacting::retrying!(&*self.transactions, |transaction| {
+            let key = AggregateId::from(&id);
+            self.events
+                .begin(
+                    transaction,
+                    &key,
+                    GuestInvitationCommand::Issue(issuing.clone()),
+                    agent,
+                )
+                .await?;
+
+            Ok::<_, GuestsError>(self.events.latest_within(transaction, &key).await?)
+        })?;
+
+        Ok(GuestInvitationSummary::of(
+            id,
+            issued.version,
+            &issued.state,
+        ))
+    }
+
+    /// Withdraws an invitation for good, for an owner or an author of its project; withdrawn already, nothing changes.
+    pub async fn withdraw(&self, invitation: &str, agent: &Agent) -> Result<(), GuestsError> {
+        let id: GuestInvitationId = invitation
+            .parse()
+            .map_err(|_| GuestsError::InvitationNotThere)?;
+        let key = AggregateId::from(&id);
+        let found = self.existing_invitation(&key).await?;
+        self.assert_owner_or_author_of_project(
+            agent,
+            &found.state.issued().project,
+            GuestsError::InvitationNotThere,
+        )
+        .await?;
+
+        transacting::retrying!(&*self.transactions, |transaction| {
+            self.events
+                .execute(transaction, &key, GuestInvitationCommand::Withdraw, agent)
+                .await?;
+
+            Ok::<_, GuestsError>(())
+        })
+    }
+
+    /// Keeps a subject as its own feature told it at a version: its project, and until when it is open.
+    pub async fn subject_heard(
+        &self,
+        within: Option<&mut Transaction>,
+        subject: &Subject,
+        known: &KnownSubject,
+        version: u64,
+    ) -> Result<(), GuestsError> {
+        transacting::joining!(&*self.transactions, within, |transaction| {
+            self.subjects
+                .keep(transaction, subject, known, version)
+                .await?;
+
+            Ok(())
+        })
+    }
+
+    /// Forgets a subject that is gone, and deletes the invitations to it, as the system: their links lead nowhere any more.
+    /// They are forgotten whole once they were deleted long enough ago.
+    pub async fn subject_gone(
+        &self,
+        within: Option<&mut Transaction>,
+        subject: &Subject,
+        at: OffsetDateTime,
+    ) -> Result<(), GuestsError> {
+        let invitations = self.invitations.invitations_on(subject).await?;
+
+        transacting::joining!(&*self.transactions, within, |transaction| {
+            for invitation in &invitations {
+                self.events
+                    .execute(
+                        transaction,
+                        &AggregateId::from(&invitation.id),
+                        GuestInvitationCommand::Delete,
+                        &Agent::System,
+                    )
+                    .await?;
+            }
+            self.subjects.forget(transaction, subject, at).await?;
+
+            Ok(())
+        })
+    }
+
+    /// Deletes, as the system, no more invitations than asked that ended long enough ago:
+    /// withdrawn, or to a subject that closed. It answers how many it deleted.
+    pub async fn delete_ended(&self, at_most: usize) -> Result<usize, GuestsError> {
+        let before = self.clock.now() - ENDED_KEPT_FOR;
+        let mut ended = self.invitations.withdrawn_before(before, at_most).await?;
+        for subject in self.subjects.closed_before(before).await? {
+            if ended.len() >= at_most {
+                break;
+            }
+            ended.extend(
+                self.invitations
+                    .invitations_on(&subject)
+                    .await?
+                    .into_iter()
+                    .map(|invitation| invitation.id),
+            );
+        }
+        ended.truncate(at_most);
+        for invitation in &ended {
+            transacting::retrying!(&*self.transactions, |transaction| {
+                self.events
+                    .execute(
+                        transaction,
+                        &AggregateId::from(invitation),
+                        GuestInvitationCommand::Delete,
+                        &Agent::System,
+                    )
+                    .await?;
+
+                Ok::<_, GuestsError>(())
+            })?;
+        }
+
+        Ok(ended.len())
+    }
+
+    /// Forgets whole, events and list alike, no more invitations than asked that were deleted long enough ago.
+    /// It answers how many it forgot.
+    pub async fn forget_deleted(&self, at_most: usize) -> Result<usize, GuestsError> {
+        let due = self
+            .invitations
+            .deleted_before(self.clock.now() - DELETED_KEPT_FOR, at_most)
+            .await?;
+        for invitation in &due {
+            transacting::retrying!(&*self.transactions, |transaction| {
+                self.store
+                    .forget(transaction, &AggregateId::from(invitation), KIND)
+                    .await
+                    .map_err(ServiceError::Store)?;
+                self.invitations.forget(transaction, invitation).await?;
+
+                Ok::<_, GuestsError>(())
+            })?;
+        }
+
+        Ok(due.len())
+    }
+
+    /// An invitation as it stands; one never issued, or deleted, is not there.
+    async fn existing_invitation(
+        &self,
+        key: &AggregateId,
+    ) -> Result<Standing<GuestInvitation>, GuestsError> {
+        let found = self.events.latest(key).await?;
+        if found.state.is_deleted() {
+            return Err(GuestsError::InvitationNotThere);
+        }
+
+        Ok(found)
+    }
+
+    /// What is known of a subject; one never heard of, or gone, is not there.
+    async fn known_subject(&self, subject: &Subject) -> Result<KnownSubject, GuestsError> {
+        self.subjects
+            .known(subject)
+            .await?
+            .ok_or(GuestsError::SubjectNotThere)
+    }
+
+    /// Ensures the agent is an owner or an author of the project, who alone invite guests to its subjects.
+    /// Whoever may not even read the project is told what `not_there` says, so nothing is learnt of it.
+    async fn assert_owner_or_author_of_project(
+        &self,
+        agent: &Agent,
+        project: &ProjectLink,
+        not_there: GuestsError,
+    ) -> Result<(), GuestsError> {
+        if !self
+            .authorizer
+            .may(agent, Act::Read, project.as_str())
+            .await?
+        {
+            return Err(not_there);
+        }
+        if !self
+            .authorizer
+            .may(agent, Act::Write, project.as_str())
+            .await?
+        {
+            return Err(GuestsError::InvitationsForAuthors);
+        }
+
+        Ok(())
+    }
+
+    /// Ensures the subject is still open, as nobody would join it through a new invitation otherwise.
+    fn assert_still_open(&self, known: &KnownSubject) -> Result<(), GuestsError> {
+        if !known.is_open_at(self.clock.now()) {
+            return Err(GuestsError::SubjectClosed);
+        }
+
+        Ok(())
+    }
+
+    /// Keeps an invitation in the list of the invitations to its subject, read back as it stands now;
+    /// one forgotten already is not brought back.
+    pub async fn catalogue(
+        &self,
+        within: Option<&mut Transaction>,
+        id: &GuestInvitationId,
+    ) -> Result<(), GuestsError> {
+        let standing = match self.events.latest(&AggregateId::from(id)).await {
+            Ok(standing) => standing,
+            Err(ServiceError::NotFound { .. }) => return Ok(()),
+            Err(failure) => return Err(failure.into()),
+        };
+
+        transacting::joining!(&*self.transactions, within, |transaction| {
+            self.invitations
+                .remember(
+                    transaction,
+                    &GuestInvitationSummary::of(*id, standing.version, &standing.state),
+                )
+                .await?;
+
+            Ok(())
+        })
+    }
+}
+
+/// Ensures a limit lets someone join: at least one, or none for anyone.
+fn assert_someone_may_join(at_most: Option<u32>) -> Result<(), GuestsError> {
+    if at_most == Some(0) {
+        return Err(GuestsError::NobodyMayJoin);
+    }
+
+    Ok(())
+}

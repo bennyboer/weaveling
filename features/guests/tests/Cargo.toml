@@ -1,0 +1,28 @@
+[package]
+name = "weaveling-guests-tests"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dev-dependencies]
+axum = { workspace = true }
+axum-test = { workspace = true }
+serde_json = { workspace = true }
+time = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }
+
+access = { version = "0.1.0", path = "../../../libraries/access", package = "weaveling-access" }
+clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weaveling-clock" }
+eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
+inbox = { version = "0.1.0", path = "../../../libraries/inbox", package = "weaveling-inbox" }
+messaging = { version = "0.1.0", path = "../../../libraries/messaging", package = "weaveling-messaging" }
+outbox = { version = "0.1.0", path = "../../../libraries/outbox", package = "weaveling-outbox" }
+wiring = { version = "0.1.0", path = "../../../libraries/wiring", package = "weaveling-wiring" }
+transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
+
+guests-catalog = { version = "0.1.0", path = "../adapters/catalog", package = "weaveling-guests-catalog" }
+guests-contract = { version = "0.1.0", path = "../contract", package = "weaveling-guests-contract" }
+guests-core = { version = "0.1.0", path = "../core", package = "weaveling-guests-core" }
+guests-messaging = { version = "0.1.0", path = "../adapters/messaging", package = "weaveling-guests-messaging" }
+guests-wiring = { version = "0.1.0", path = "../wiring", package = "weaveling-guests-wiring" }
+guests-rest = { version = "0.1.0", path = "../adapters/rest", package = "weaveling-guests-rest" }

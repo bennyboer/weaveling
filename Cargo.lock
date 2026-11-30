@@ -5776,6 +5776,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "weaveling-guests-catalog"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "time",
+ "weaveling-guests-core",
+ "weaveling-transacting",
+]
+
+[[package]]
 name = "weaveling-guests-contract"
 version = "0.1.0"
 dependencies = [
@@ -5783,26 +5793,104 @@ dependencies = [
 ]
 
 [[package]]
+name = "weaveling-guests-core"
+version = "0.1.0"
+dependencies = [
+ "argon2 0.6.0",
+ "async-trait",
+ "getrandom 0.4.3",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+ "weaveling-access",
+ "weaveling-authorizing",
+ "weaveling-clock",
+ "weaveling-eventsourcing",
+ "weaveling-ids",
+ "weaveling-projects-contract",
+ "weaveling-transacting",
+]
+
+[[package]]
+name = "weaveling-guests-messaging"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "serde_json",
+ "time",
+ "tokio",
+ "weaveling-access",
+ "weaveling-clock",
+ "weaveling-eventpublishing",
+ "weaveling-eventsourcing",
+ "weaveling-guests-catalog",
+ "weaveling-guests-contract",
+ "weaveling-guests-core",
+ "weaveling-inbox",
+ "weaveling-members-contract",
+ "weaveling-messaging",
+ "weaveling-projects-contract",
+ "weaveling-readings-contract",
+ "weaveling-transacting",
+]
+
+[[package]]
 name = "weaveling-guests-rest"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "weaveling-clock",
+ "weaveling-eventsourcing",
+ "weaveling-guests-contract",
+ "weaveling-guests-core",
+ "weaveling-serving",
+]
+
+[[package]]
+name = "weaveling-guests-tests"
+version = "0.1.0"
+dependencies = [
+ "axum",
  "axum-test",
- "serde",
+ "serde_json",
  "time",
  "tokio",
+ "weaveling-access",
  "weaveling-clock",
+ "weaveling-eventsourcing",
+ "weaveling-guests-catalog",
  "weaveling-guests-contract",
- "weaveling-serving",
+ "weaveling-guests-core",
+ "weaveling-guests-messaging",
+ "weaveling-guests-rest",
+ "weaveling-guests-wiring",
+ "weaveling-inbox",
+ "weaveling-messaging",
+ "weaveling-outbox",
+ "weaveling-transacting",
+ "weaveling-wiring",
 ]
 
 [[package]]
 name = "weaveling-guests-wiring"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "sqlx",
+ "time",
+ "weaveling-access",
+ "weaveling-authorizing",
+ "weaveling-chores",
+ "weaveling-clock",
+ "weaveling-eventsourcing",
+ "weaveling-guests-catalog",
+ "weaveling-guests-core",
+ "weaveling-guests-messaging",
  "weaveling-guests-rest",
+ "weaveling-inbox",
+ "weaveling-messaging",
  "weaveling-outbox",
+ "weaveling-transacting",
  "weaveling-wiring",
 ]
 

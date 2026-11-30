@@ -491,7 +491,7 @@ type Link = {
   joined: number;
   at_most?: number;
   asks_password: boolean;
-  made_at: string;
+  issued_at: string;
   withdrawn_at?: string;
 };
 
@@ -500,7 +500,7 @@ type Link = {
 async function linksAnswered(page: Page, links: Link[]) {
   const made: object[] = [];
   await page.route(
-    (url) => url.pathname === "/api/guests/links",
+    (url) => url.pathname === "/api/guests/invitations",
     async (route) => {
       if (route.request().method() === "POST") {
         const asked = route.request().postDataJSON();
@@ -512,7 +512,7 @@ async function linksAnswered(page: Page, links: Link[]) {
           joined: 0,
           at_most: asked.at_most,
           asks_password: Boolean(asked.password),
-          made_at: new Date().toISOString(),
+          issued_at: new Date().toISOString(),
         };
         links.unshift(link);
         return route.fulfill({ status: 201, json: link });
@@ -523,7 +523,7 @@ async function linksAnswered(page: Page, links: Link[]) {
     },
   );
   await page.route(
-    (url) => /^\/api\/guests\/links\/[^/]+\/withdrawn$/.test(url.pathname),
+    (url) => /^\/api\/guests\/invitations\/[^/]+\/withdrawn$/.test(url.pathname),
     (route) => {
       const id = new URL(route.request().url()).pathname.split("/")[4];
       const link = links.find((known) => known.id === id)!;
@@ -543,7 +543,7 @@ const aLink = (n: number, at_most?: number): Link => ({
   joined: at_most ?? 2,
   at_most,
   asks_password: false,
-  made_at: new Date(Date.now() - n * DAY).toISOString(),
+  issued_at: new Date(Date.now() - n * DAY).toISOString(),
 });
 
 /// A signed-in member's reading view, a copy of the work chosen, with the role given in the project.

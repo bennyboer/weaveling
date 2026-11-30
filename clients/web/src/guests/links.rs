@@ -4,7 +4,7 @@ use leptos::{IntoView, ev, html, task};
 
 use crate::copy_button::copy_button;
 use crate::dialog;
-use crate::guests::model::Link;
+use crate::guests::model::GuestInvitation;
 use crate::guests::service;
 use crate::http::ApiError;
 use crate::icons;
@@ -23,7 +23,7 @@ const SHOWN_AT_FIRST: usize = 4;
 #[derive(Clone, Copy)]
 struct Links {
     copy: StoredValue<ReadingCopyId>,
-    listed: RwSignal<Option<Vec<Link>>>,
+    listed: RwSignal<Option<Vec<GuestInvitation>>>,
     showing_all: RwSignal<bool>,
     making: RwSignal<bool>,
     withdrawing: RwSignal<Option<String>>,
@@ -48,7 +48,7 @@ impl Links {
     fn asked(self) {
         let copy = self.copy.get_value();
         task::spawn_local(async move {
-            match service::links_of(&copy).await {
+            match service::invitations_to(&copy).await {
                 Ok(listed) => _ = self.listed.try_set(Some(listed)),
                 Err(failure) => _ = self.failed.try_set(Some(failure)),
             }
@@ -56,14 +56,14 @@ impl Links {
     }
 
     /// The links shown: the newest few that work, or all of them once unfolded.
-    fn shown(self) -> Vec<Link> {
+    fn shown(self) -> Vec<GuestInvitation> {
         let all = self.listed.get().unwrap_or_default();
         if self.showing_all.get() {
             return all;
         }
 
         all.into_iter()
-            .filter(Link::works)
+            .filter(GuestInvitation::works)
             .take(SHOWN_AT_FIRST)
             .collect()
     }
@@ -79,19 +79,31 @@ impl Links {
         (all.len() > self.shown().len()).then_some((all.len(), withdrawn))
     }
 
-    fn made(self, link: Link) {
+    /// Puts a link just made on top of the list held here, as the server's list catches up only a moment later.
+    fn made(self, link: GuestInvitation) {
         self.listed
             .update(|listed| listed.get_or_insert_with(Vec::new).insert(0, link));
         self.making.set(false);
     }
 
+    /// Withdraws a link, and marks it so in the list held here, as the server's list catches up only a moment later.
     fn withdraw(self, link: String) {
         self.failed.set(None);
         task::spawn_local(async move {
             match service::withdraw(&link).await {
                 Ok(()) => {
                     _ = self.withdrawing.try_set(None);
-                    self.asked();
+                    _ = self.listed.try_update(|listed| {
+                        if let Some(withdrawn) =
+                            listed.iter_mut().flatten().find(|held| held.id == link)
+                        {
+                            withdrawn.withdrawn_at = Some(moment::now());
+                            withdrawn.token = None;
+                        }
+                        if let Some(listed) = listed {
+                            listed.sort_by_key(|held| !held.works());
+                        }
+                    });
                 }
                 Err(failure) => _ = self.failed.try_set(Some(failure)),
             }
@@ -185,7 +197,7 @@ fn listed(links: Links, close: impl Fn() + Copy + Send + Sync + 'static) -> impl
 
 /// One link: what it is for, how many joined, whether it asks a password and when it was made;
 /// while it works, its address copied and its withdrawal, asked about first.
-fn a_link(link: Link, links: Links) -> impl IntoView {
+fn a_link(link: GuestInvitation, links: Links) -> impl IntoView {
     let joined = {
         let mut told = FluentArgs::new();
         told.set("joined", link.joined);
@@ -235,7 +247,7 @@ fn a_link(link: Link, links: Links) -> impl IntoView {
                             .child(day("links-withdrawn-on", at)),
                         None => html::span()
                             .class("chip")
-                            .child(day("links-made", link.made_at)),
+                            .child(day("links-made", link.issued_at)),
                     },
                 )),
             )),
@@ -305,7 +317,7 @@ fn new_link(links: Links) -> impl IntoView {
             .then(|| password.get_untracked());
 
         async move {
-            match service::make_link(&copy, purpose.trim(), at_most, password).await {
+            match service::issue_invitation(&copy, purpose.trim(), at_most, password).await {
                 Ok(made) => links.made(made),
                 Err(failure) => links.failed.set(Some(failure)),
             }

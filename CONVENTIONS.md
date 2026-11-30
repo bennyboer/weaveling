@@ -85,6 +85,10 @@ Use `<thing>_in(<source>)` when a value is taken out of a message or an envelope
 
 Participles belong in predicates and states, not in conversions: `is_deleted`, `is_snapshot`, `is_publishable`, `Delivery::Kept`. A participle answers *what is true of this*. It never answers *what does this return*.
 
+### An assertion starts with `assert_`
+
+A check that refuses an act goes into a method of its own, and its name starts with `assert_`, followed by what must hold: `assert_still_open(&known)`, `assert_owner_or_author_of_project(agent, &project, …)`, `assert_someone_may_join(at_most)`. It answers `Result<(), …>` and nothing else, so a public method reads as a list of what must be true before it acts. A method that looks something up and refuses when it is not there is not an assertion: it is named for what it hands back, as `known_subject(subject)` is. *Agreed with the user 2026-11-30, in the guests feature; the older guards, such as feedback's `still_open_for_feedback` and `mentioning_only_readers`, are renamed with the sweep of inline checks noted for the review round.*
+
 ### Name the mechanism, not the feeling
 
 This is the same trap in a different shape. Here, a word is chosen because it evokes the right *idea*, not because it names what happens. Such a word reads well the first time. The second time, it tells a reader nothing.

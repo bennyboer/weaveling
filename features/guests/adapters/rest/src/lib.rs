@@ -1,158 +1,131 @@
-use std::sync::{Arc, Mutex};
-
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::routing;
-use axum::{Json, Router};
-use clock::Clock;
-use guests_contract::{LinkDTO, LinksOnQuery, MakeLinkRequest, SubjectDTO};
+use axum::{Extension, Json, Router};
+use eventsourcing::Agent;
+use guests_contract::{
+    GuestInvitationDTO, InvitationsOnQuery, MakeGuestInvitationRequest, SubjectDTO, refused,
+};
+use guests_core::{
+    GuestInvitationSummary, GuestsCore, GuestsError, InvalidPassword, InvalidPurpose,
+    InvitationAsked, ReadingCopyLink, Subject,
+};
 use serving::Problem;
 
-/// The links made so far, by the subject each leads to, kept in memory while nothing keeps them for good.
-// TODO G2: the routes answer from `Link`, its store and its list, for owners and authors only.
-#[derive(Clone)]
-struct Stubbed {
-    links: Arc<Mutex<Vec<(SubjectDTO, LinkDTO)>>>,
-    clock: Arc<dyn Clock>,
-}
-
-pub fn router(clock: Arc<dyn Clock>) -> Router {
+pub fn router(guests: GuestsCore) -> Router {
     Router::new()
-        .route("/guests/links", routing::get(links_of).post(make))
-        .route("/guests/links/{link}/withdrawn", routing::post(withdraw))
-        .with_state(Stubbed {
-            links: Arc::new(Mutex::new(Vec::new())),
-            clock,
-        })
+        .route(
+            "/guests/invitations",
+            routing::get(invitations_on).post(issue),
+        )
+        .route(
+            "/guests/invitations/{invitation}/withdrawn",
+            routing::post(withdraw),
+        )
+        .with_state(guests)
 }
 
-/// A subject's links, the newest first, those withdrawn after all that still work.
-async fn links_of(
-    State(stubbed): State<Stubbed>,
-    Query(asked): Query<LinksOnQuery>,
-) -> Json<Vec<LinkDTO>> {
-    let mut listed: Vec<LinkDTO> = stubbed
-        .links
-        .lock()
-        .expect("the stubbed links are never poisoned")
-        .iter()
-        .filter(|(subject, _)| *subject == asked.subject)
-        .map(|(_, link)| link.clone())
-        .collect();
-    listed.reverse();
-    listed.sort_by_key(|link| link.withdrawn_at.is_some());
+async fn invitations_on(
+    State(guests): State<GuestsCore>,
+    Extension(agent): Extension<Agent>,
+    Query(asked): Query<InvitationsOnQuery>,
+) -> Result<Json<Vec<GuestInvitationDTO>>, Problem> {
+    let listed = guests
+        .invitations_on(&subject_of(asked.subject), &agent)
+        .await
+        .map_err(problem_of)?;
 
-    Json(listed)
+    Ok(Json(listed.iter().map(to_dto).collect()))
 }
 
-async fn make(
-    State(stubbed): State<Stubbed>,
-    Json(asked): Json<MakeLinkRequest>,
-) -> (StatusCode, Json<LinkDTO>) {
-    let mut links = stubbed
-        .links
-        .lock()
-        .expect("the stubbed links are never poisoned");
-    let made = LinkDTO {
-        id: format!("link_{}", links.len() + 1),
-        purpose: asked.purpose.trim().to_owned(),
-        token: Some(format!("stubbed-token-{}", links.len() + 1)),
-        joined: 0,
-        at_most: asked.at_most,
-        asks_password: asked.password.is_some(),
-        made_at: clock::text::serialize(stubbed.clock.now()),
-        withdrawn_at: None,
-    };
-    links.push((asked.subject, made.clone()));
+async fn issue(
+    State(guests): State<GuestsCore>,
+    Extension(agent): Extension<Agent>,
+    Json(asked): Json<MakeGuestInvitationRequest>,
+) -> Result<(StatusCode, Json<GuestInvitationDTO>), Problem> {
+    let issued = guests
+        .issue(
+            &subject_of(asked.subject),
+            InvitationAsked {
+                purpose: asked.purpose,
+                at_most: asked.at_most,
+                password: asked.password,
+            },
+            &agent,
+        )
+        .await
+        .map_err(problem_of)?;
 
-    (StatusCode::CREATED, Json(made))
+    Ok((StatusCode::CREATED, Json(to_dto(&issued))))
 }
 
 async fn withdraw(
-    State(stubbed): State<Stubbed>,
-    Path(link): Path<String>,
+    State(guests): State<GuestsCore>,
+    Extension(agent): Extension<Agent>,
+    Path(invitation): Path<String>,
 ) -> Result<StatusCode, Problem> {
-    let mut links = stubbed
-        .links
-        .lock()
-        .expect("the stubbed links are never poisoned");
-    let (_, found) = links
-        .iter_mut()
-        .find(|(_, known)| known.id == link)
-        .ok_or_else(|| Problem::not_found(serving::NOT_FOUND, "there is no such link"))?;
-    if found.withdrawn_at.is_none() {
-        found.withdrawn_at = Some(clock::text::serialize(stubbed.clock.now()));
-        found.token = None;
-    }
+    guests
+        .withdraw(&invitation, &agent)
+        .await
+        .map_err(problem_of)?;
 
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[cfg(test)]
-mod tests {
-    use axum_test::TestServer;
-    use clock::FixedClock;
-    use time::OffsetDateTime;
-
-    use super::*;
-
-    fn served() -> TestServer {
-        TestServer::new(router(Arc::new(FixedClock::new(
-            OffsetDateTime::UNIX_EPOCH,
-        ))))
+fn subject_of(subject: SubjectDTO) -> Subject {
+    match subject {
+        SubjectDTO::ReadingCopy(copy) => Subject::ReadingCopy(ReadingCopyLink::from(copy.as_str())),
     }
+}
 
-    fn for_lena(copy: &str, purpose: &str) -> MakeLinkRequest {
-        MakeLinkRequest {
-            subject: SubjectDTO::ReadingCopy(copy.to_owned()),
-            purpose: purpose.to_owned(),
-            at_most: Some(1),
-            password: None,
+fn to_dto(invitation: &GuestInvitationSummary) -> GuestInvitationDTO {
+    GuestInvitationDTO {
+        id: invitation.id.to_string(),
+        purpose: invitation.purpose.as_str().to_owned(),
+        token: invitation
+            .works()
+            .then(|| invitation.token.as_str().to_owned()),
+        joined: invitation.joined,
+        at_most: invitation.at_most,
+        asks_password: invitation.asks_password,
+        issued_at: clock::text::serialize(invitation.issued_at),
+        withdrawn_at: invitation.withdrawn_at.map(clock::text::serialize),
+    }
+}
+
+fn problem_of(refusal: GuestsError) -> Problem {
+    match refusal {
+        GuestsError::InvalidPurpose(reason) => match reason {
+            InvalidPurpose::Blank => Problem::rejected(refused::PURPOSE_BLANK, reason),
+            InvalidPurpose::ControlCharacter => {
+                Problem::rejected(refused::PURPOSE_CONTROL_CHARACTER, reason)
+            }
+            InvalidPurpose::TooLong { max, actual } => {
+                Problem::rejected(refused::PURPOSE_TOO_LONG, reason)
+                    .with("max", max)
+                    .with("actual", actual)
+            }
+        },
+        GuestsError::InvalidPassword(reason) => match reason {
+            InvalidPassword::Blank => Problem::rejected(refused::PASSWORD_BLANK, reason),
+            InvalidPassword::TooLong { max, actual } => {
+                Problem::rejected(refused::PASSWORD_TOO_LONG, reason)
+                    .with("max", max)
+                    .with("actual", actual)
+            }
+        },
+        GuestsError::NobodyMayJoin => Problem::rejected(refused::NOBODY_MAY_JOIN, refusal),
+        GuestsError::SubjectClosed => Problem::refused(refused::SUBJECT_CLOSED, refusal),
+        GuestsError::InvitationsForAuthors => {
+            Problem::forbidden(refused::INVITATIONS_FOR_AUTHORS, refusal)
         }
-    }
-
-    #[tokio::test]
-    async fn a_copy_s_links_are_listed_newest_first_and_withdrawn_ones_last_without_a_token() {
-        // given: two links to a copy and one to another
-        let server = served();
-        for (copy, purpose) in [
-            ("copy_1", "For Lena"),
-            ("copy_1", "Writing group"),
-            ("copy_2", "Elsewhere"),
-        ] {
-            server
-                .post("/guests/links")
-                .json(&for_lena(copy, purpose))
-                .await
-                .assert_status(StatusCode::CREATED);
+        GuestsError::SubjectNotThere | GuestsError::InvitationNotThere => {
+            Problem::not_found(serving::NOT_FOUND, refusal)
         }
-
-        // when: the first is withdrawn
-        server
-            .post("/guests/links/link_1/withdrawn")
-            .await
-            .assert_status(StatusCode::NO_CONTENT);
-
-        // then: the copy's links are listed, the one still working first
-        let listed = server
-            .get("/guests/links?subject=reading_copy:copy_1")
-            .await
-            .json::<Vec<LinkDTO>>();
-        assert_eq!(
-            listed
-                .iter()
-                .map(|link| (link.purpose.as_str(), link.token.is_some()))
-                .collect::<Vec<_>>(),
-            [("Writing group", true), ("For Lena", false)]
-        );
-    }
-
-    #[tokio::test]
-    async fn withdrawing_a_link_that_is_not_there_is_not_found() {
-        // expect: an unknown link is not found
-        served()
-            .post("/guests/links/link_9/withdrawn")
-            .await
-            .assert_status(StatusCode::NOT_FOUND);
+        GuestsError::Authorizer(_)
+        | GuestsError::Access(_)
+        | GuestsError::Catalog(_)
+        | GuestsError::Transaction(_)
+        | GuestsError::Events(_) => Problem::unexpected(refusal),
     }
 }

@@ -1,0 +1,127 @@
+use std::error::Error;
+
+use async_trait::async_trait;
+use eventsourcing::Version;
+use thiserror::Error;
+use time::OffsetDateTime;
+use transacting::Transaction;
+
+use crate::id::GuestInvitationId;
+use crate::invitation::{GuestInvitation, Purpose};
+use crate::secrets::LinkToken;
+use crate::subject::{KnownSubject, ProjectLink, Subject};
+
+/// An invitation as the invitations to its subject are listed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuestInvitationSummary {
+    pub id: GuestInvitationId,
+    pub version: Version,
+    pub subject: Subject,
+    pub project: ProjectLink,
+    pub purpose: Purpose,
+    pub token: LinkToken,
+    /// How many joined through it.
+    // TODO G4: counted as guests join.
+    pub joined: u32,
+    pub at_most: Option<u32>,
+    pub asks_password: bool,
+    pub issued_at: OffsetDateTime,
+    pub withdrawn_at: Option<OffsetDateTime>,
+    /// When it was deleted, with what it invites to; it is not listed then, and forgotten whole a while later.
+    pub deleted_at: Option<OffsetDateTime>,
+}
+
+#[derive(Debug, Error)]
+pub enum CatalogError {
+    #[error("the guests' lists could not be reached")]
+    Backend(#[source] Box<dyn Error + Send + Sync>),
+}
+
+/// The invitations to each subject, kept as their events leave them.
+#[async_trait]
+pub trait GuestInvitationCatalog: Send + Sync {
+    /// Keeps an invitation as it stands at a version, unless a newer version is kept already.
+    async fn remember(
+        &self,
+        transaction: &mut Transaction,
+        summary: &GuestInvitationSummary,
+    ) -> Result<(), CatalogError>;
+
+    /// The invitations to a subject not deleted, the newest first, those withdrawn after all that still work.
+    async fn invitations_on(
+        &self,
+        subject: &Subject,
+    ) -> Result<Vec<GuestInvitationSummary>, CatalogError>;
+
+    /// Some of the invitations withdrawn before a time and not deleted yet, no more than asked, to be deleted.
+    async fn withdrawn_before(
+        &self,
+        before: OffsetDateTime,
+        at_most: usize,
+    ) -> Result<Vec<GuestInvitationId>, CatalogError>;
+
+    /// Some of the invitations deleted before a time, no more than asked, to be forgotten whole.
+    async fn deleted_before(
+        &self,
+        before: OffsetDateTime,
+        at_most: usize,
+    ) -> Result<Vec<GuestInvitationId>, CatalogError>;
+
+    /// Forgets an invitation deleted long enough ago; it is not listed again, however late it is told.
+    async fn forget(
+        &self,
+        transaction: &mut Transaction,
+        id: &GuestInvitationId,
+    ) -> Result<(), CatalogError>;
+}
+
+/// What the guests feature knows of the subjects it heard of: each one's project, and until when it is open.
+#[async_trait]
+pub trait SubjectCatalog: Send + Sync {
+    /// Keeps a subject as a message told it at a version, unless a newer one was kept or it is gone.
+    async fn keep(
+        &self,
+        transaction: &mut Transaction,
+        subject: &Subject,
+        known: &KnownSubject,
+        version: u64,
+    ) -> Result<(), CatalogError>;
+
+    /// Forgets a subject that is gone, so a late message does not bring it back.
+    async fn forget(
+        &self,
+        transaction: &mut Transaction,
+        subject: &Subject,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError>;
+
+    async fn known(&self, subject: &Subject) -> Result<Option<KnownSubject>, CatalogError>;
+
+    /// The subjects known to have closed before a time, so the invitations to them have ended.
+    async fn closed_before(&self, before: OffsetDateTime) -> Result<Vec<Subject>, CatalogError>;
+}
+
+impl GuestInvitationSummary {
+    pub fn of(id: GuestInvitationId, version: Version, invitation: &GuestInvitation) -> Self {
+        let issued = invitation.issued();
+
+        Self {
+            id,
+            version,
+            subject: issued.subject.clone(),
+            project: issued.project.clone(),
+            purpose: issued.purpose.clone(),
+            token: issued.token.clone(),
+            joined: 0,
+            at_most: issued.at_most,
+            asks_password: issued.password.is_some(),
+            issued_at: invitation.issued_at(),
+            withdrawn_at: invitation.withdrawn_at(),
+            deleted_at: invitation.deleted_at(),
+        }
+    }
+
+    pub fn works(&self) -> bool {
+        self.withdrawn_at.is_none()
+    }
+}

@@ -4,13 +4,29 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+async-trait = { workspace = true }
 sqlx = { workspace = true, optional = true }
 
+chores = { version = "0.1.0", path = "../../../libraries/chores", package = "weaveling-chores" }
+
+access = { version = "0.1.0", path = "../../../libraries/access", package = "weaveling-access" }
+authorizing = { version = "0.1.0", path = "../../../libraries/authorizing", package = "weaveling-authorizing" }
+eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
+inbox = { version = "0.1.0", path = "../../../libraries/inbox", package = "weaveling-inbox" }
 outbox = { version = "0.1.0", path = "../../../libraries/outbox", package = "weaveling-outbox" }
+transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
 wiring = { version = "0.1.0", path = "../../../libraries/wiring", package = "weaveling-wiring" }
 
+guests-catalog = { version = "0.1.0", path = "../adapters/catalog", package = "weaveling-guests-catalog" }
+guests-core = { version = "0.1.0", path = "../core", package = "weaveling-guests-core" }
+guests-messaging = { version = "0.1.0", path = "../adapters/messaging", package = "weaveling-guests-messaging" }
 guests-rest = { version = "0.1.0", path = "../adapters/rest", package = "weaveling-guests-rest" }
 
 [features]
 postgres = ["dep:sqlx", "wiring/postgres"]
 sqlite = ["dep:sqlx", "wiring/sqlite"]
+
+[dev-dependencies]
+clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weaveling-clock" }
+messaging = { version = "0.1.0", path = "../../../libraries/messaging", package = "weaveling-messaging" }
+time = { workspace = true }

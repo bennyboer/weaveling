@@ -1,0 +1,184 @@
+use std::sync::Arc;
+
+use access::{HearsAccess, InMemoryAccess, KeptAccess, Role};
+use axum::{Extension, Router};
+use axum_test::{TestResponse, TestServer};
+use clock::FixedClock;
+use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
+use guests_catalog::{InMemoryGuestInvitationCatalog, InMemorySubjectCatalog};
+use guests_contract::{MakeGuestInvitationRequest, SubjectDTO};
+use guests_core::{GuestsCore, KnownSubject, ProjectLink, ReadingCopyLink, Subject};
+use inbox::InMemoryInbox;
+use messaging::{DeliveryConsumer, InMemoryDeliveries, InProcessDispatcher};
+use outbox::{InMemoryOutbox, Outbox};
+use serde_json::Value;
+use time::OffsetDateTime;
+use transacting::InMemoryTransactions;
+use wiring::Context;
+
+/// When the tests' clock stands.
+pub const NOW: i64 = 1_700_000_000;
+
+/// The guests feature wired as it runs, its messages delivered to its own listeners once a test lets them settle.
+pub struct Guests {
+    pub core: GuestsCore,
+    pub clock: Arc<FixedClock>,
+    routes: Router,
+    outbox: Arc<InMemoryOutbox>,
+    consuming: DeliveryConsumer,
+}
+
+impl Guests {
+    /// Its routes, as an account calls them.
+    pub fn as_(&self, account: &str) -> TestServer {
+        TestServer::new(
+            self.routes
+                .clone()
+                .layer(Extension(Agent::Account(AccountId::from(account)))),
+        )
+    }
+
+    /// Delivers what was published, and what that leads to, until nothing is left, as the list is kept by a listener.
+    pub async fn settle(&self) {
+        loop {
+            let published = self
+                .outbox
+                .deliver(128)
+                .await
+                .expect("delivering should succeed")
+                .published;
+            let taken = self.consuming.drain(128).await;
+
+            if published == 0 && taken == 0 {
+                break;
+            }
+        }
+    }
+}
+
+/// The guests feature at `NOW`, having heard that ada owns the loom project, otto writes it and bea reads it,
+/// and that ada owns the shuttle project too; and of three copies: the loom, open, the closed one of the loom project,
+/// closed an hour before `NOW`, and the shuttle, of the shuttle project.
+pub async fn guests() -> Guests {
+    let clock = Arc::new(FixedClock::new(clock::at(NOW)));
+    let deliveries = Arc::new(InMemoryDeliveries::new());
+    let dispatcher = Arc::new(InProcessDispatcher::queueing_to(deliveries.clone()));
+    let outbox = Arc::new(InMemoryOutbox::new(dispatcher.clone(), clock.clone()));
+    let ports = guests_wiring::Ports {
+        invitations: Arc::new(InMemoryGuestInvitationCatalog::new()),
+        subjects: Arc::new(InMemorySubjectCatalog::new()),
+        events: Arc::new(InMemoryEventStore::enqueuing_to(
+            outbox.clone(),
+            guests_messaging::message_for,
+        )),
+        transactions: Arc::new(InMemoryTransactions::new()),
+        access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
+        inbox: Arc::new(InMemoryInbox::new(clock.clone())),
+        outbox: outbox.clone(),
+    };
+    let context = Context {
+        with_accounts: true,
+        clock: clock.clone(),
+        publisher: dispatcher.clone(),
+    };
+    let wired = guests_wiring::wire(&ports, &context);
+    for listener in &wired.listeners {
+        dispatcher.listen(listener.clone());
+    }
+    let guests = Guests {
+        core: guests_wiring::core(&ports, &context),
+        clock: clock.clone(),
+        routes: wired.routes,
+        outbox,
+        consuming: DeliveryConsumer::new(dispatcher, deliveries, clock),
+    };
+    for (version, project, account, role) in [
+        (1, "project_loom", "account_ada", Role::Owner),
+        (2, "project_loom", "account_otto", Role::Author),
+        (3, "project_loom", "account_bea", Role::Reader),
+        (1, "project_shuttle", "account_ada", Role::Owner),
+    ] {
+        guests
+            .core
+            .remember_role(
+                None,
+                project,
+                &AccountId::from(account),
+                Version::of(version),
+                Some(role),
+            )
+            .await
+            .expect("hearing a role should succeed");
+    }
+    for (copy, project, open_until) in [
+        ("copy_loom", "project_loom", None),
+        (
+            "copy_closed",
+            "project_loom",
+            Some(clock::at(NOW - 60 * 60)),
+        ),
+        ("copy_shuttle", "project_shuttle", None),
+    ] {
+        heard_of(&guests.core, copy, project, open_until).await;
+    }
+
+    guests
+}
+
+pub async fn heard_of(
+    guests: &GuestsCore,
+    copy: &str,
+    project: &str,
+    open_until: Option<OffsetDateTime>,
+) {
+    guests
+        .subject_heard(
+            None,
+            &Subject::ReadingCopy(ReadingCopyLink::from(copy)),
+            &KnownSubject {
+                project: ProjectLink::from(project),
+                open_until,
+            },
+            1,
+        )
+        .await
+        .expect("hearing of a copy should succeed");
+}
+
+pub fn on(copy: &str) -> SubjectDTO {
+    SubjectDTO::ReadingCopy(copy.to_owned())
+}
+
+/// An invitation to a copy, for what it is for, letting anyone join and asking no password.
+pub fn an_invitation(copy: &str, purpose: &str) -> MakeGuestInvitationRequest {
+    MakeGuestInvitationRequest {
+        subject: on(copy),
+        purpose: purpose.to_owned(),
+        at_most: None,
+        password: None,
+    }
+}
+
+/// The kind of problem a response tells.
+pub fn refusal(response: &TestResponse) -> String {
+    response.json::<Value>()["type"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// Hears that a copy of the loom project was extended, at a version later than it was heard of.
+pub async fn extended(guests: &GuestsCore, copy: &str, open_until: OffsetDateTime, version: u64) {
+    guests
+        .subject_heard(
+            None,
+            &Subject::ReadingCopy(ReadingCopyLink::from(copy)),
+            &KnownSubject {
+                project: ProjectLink::from("project_loom"),
+                open_until: Some(open_until),
+            },
+            version,
+        )
+        .await
+        .expect("hearing a copy extended should succeed");
+}

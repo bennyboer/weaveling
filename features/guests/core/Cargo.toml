@@ -1,0 +1,24 @@
+[package]
+name = "weaveling-guests-core"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+argon2 = { workspace = true }
+async-trait = { workspace = true }
+getrandom = { workspace = true }
+thiserror = { workspace = true }
+time = { workspace = true }
+tokio = { workspace = true, features = ["rt", "sync"] }
+
+access = { version = "0.1.0", path = "../../../libraries/access", package = "weaveling-access" }
+authorizing = { version = "0.1.0", path = "../../../libraries/authorizing", package = "weaveling-authorizing" }
+clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weaveling-clock" }
+eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
+ids = { version = "0.1.0", path = "../../../libraries/ids", package = "weaveling-ids" }
+transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
+
+projects-contract = { version = "0.1.0", path = "../../projects/contract", package = "weaveling-projects-contract" }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt"] }

@@ -1,0 +1,12 @@
+[package]
+name = "weaveling-guests-catalog"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+async-trait = { workspace = true }
+time = { workspace = true }
+
+transacting = { version = "0.1.0", path = "../../../../libraries/transacting", package = "weaveling-transacting" }
+
+guests-core = { version = "0.1.0", path = "../../core", package = "weaveling-guests-core" }

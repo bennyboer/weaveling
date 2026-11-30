@@ -1,4 +1,4 @@
-use guests_contract::LinkDTO;
+use guests_contract::GuestInvitationDTO;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
@@ -6,7 +6,7 @@ use crate::http::ApiError;
 
 /// A link to a reading copy, as owners and authors find it listed.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Link {
+pub struct GuestInvitation {
     pub id: String,
     pub purpose: String,
     /// What the link's address ends with; none once it is withdrawn, as it leads nowhere any more.
@@ -14,11 +14,11 @@ pub struct Link {
     pub joined: u32,
     pub at_most: Option<u32>,
     pub asks_password: bool,
-    pub made_at: OffsetDateTime,
+    pub issued_at: OffsetDateTime,
     pub withdrawn_at: Option<OffsetDateTime>,
 }
 
-impl Link {
+impl GuestInvitation {
     pub fn works(&self) -> bool {
         self.withdrawn_at.is_none()
     }
@@ -29,10 +29,10 @@ impl Link {
     }
 }
 
-impl TryFrom<LinkDTO> for Link {
+impl TryFrom<GuestInvitationDTO> for GuestInvitation {
     type Error = ApiError;
 
-    fn try_from(dto: LinkDTO) -> Result<Self, ApiError> {
+    fn try_from(dto: GuestInvitationDTO) -> Result<Self, ApiError> {
         Ok(Self {
             id: dto.id,
             purpose: dto.purpose,
@@ -40,7 +40,7 @@ impl TryFrom<LinkDTO> for Link {
             joined: dto.joined,
             at_most: dto.at_most,
             asks_password: dto.asks_password,
-            made_at: moment(&dto.made_at)?,
+            issued_at: moment(&dto.issued_at)?,
             withdrawn_at: dto.withdrawn_at.as_deref().map(moment).transpose()?,
         })
     }
@@ -54,15 +54,15 @@ fn moment(written: &str) -> Result<OffsetDateTime, ApiError> {
 mod tests {
     use super::*;
 
-    fn a_link(joined: u32, at_most: Option<u32>) -> Link {
-        Link {
+    fn a_link(joined: u32, at_most: Option<u32>) -> GuestInvitation {
+        GuestInvitation {
             id: "link_1".to_owned(),
             purpose: "For Lena".to_owned(),
             token: Some("token".to_owned()),
             joined,
             at_most,
             asks_password: false,
-            made_at: OffsetDateTime::UNIX_EPOCH,
+            issued_at: OffsetDateTime::UNIX_EPOCH,
             withdrawn_at: None,
         }
     }

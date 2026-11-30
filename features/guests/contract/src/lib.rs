@@ -3,7 +3,33 @@ use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 
-/// What a link lets whoever follows it read and comment on: for now a reading copy.
+/// An invitation issued, and one withdrawn, published for whoever needs to hear of it.
+pub const ISSUED: &str = "guest-invitation.issued";
+pub const WITHDRAWN: &str = "guest-invitation.withdrawn";
+pub const DELETED: &str = "guest-invitation.deleted";
+pub const EVERY_GUEST_INVITATION: &str = "guest-invitation.#";
+
+/// What happened to an invitation, as it is published. Neither the token its link ends with nor its password goes out:
+/// both stay with the invitation.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(tag = "name")]
+pub enum GuestInvitationEventDTO {
+    #[serde(rename = "ISSUED")]
+    Issued {
+        subject: SubjectDTO,
+        purpose: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at_most: Option<u32>,
+        asks_password: bool,
+    },
+    #[serde(rename = "WITHDRAWN")]
+    Withdrawn,
+    /// Deleted with what it invited to.
+    #[serde(rename = "DELETED")]
+    Deleted,
+}
+
+/// What an invitation lets guests read and comment on: for now a reading copy.
 /// Written as its kind and its id, `reading_copy:{id}`.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(try_from = "String", into = "String")]
@@ -15,13 +41,13 @@ pub enum SubjectDTO {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnknownSubject(pub String);
 
-/// A link to a subject, as owners and authors of its project find it listed.
+/// An invitation for guests to a subject, as owners and authors of its project find it listed.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
-pub struct LinkDTO {
+pub struct GuestInvitationDTO {
     pub id: String,
-    /// What the link is for, in the words of whoever made it, so links are told apart.
+    /// What the invitation is for, in the words of whoever issued it, so invitations are told apart.
     pub purpose: String,
-    /// The token the link's address ends with, kept so it can be copied again; none once it is withdrawn.
+    /// The token its link ends with, kept so the link can be copied again; none once it is withdrawn.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub token: Option<String>,
     /// How many joined through it.
@@ -31,27 +57,27 @@ pub struct LinkDTO {
     pub at_most: Option<u32>,
     pub asks_password: bool,
     /// When it was made, in RFC 3339.
-    pub made_at: String,
+    pub issued_at: String,
     /// When it was withdrawn, in RFC 3339; none while it works.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub withdrawn_at: Option<String>,
 }
 
-/// A new link to a subject.
+/// A new invitation for guests to a subject.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
-pub struct MakeLinkRequest {
+pub struct MakeGuestInvitationRequest {
     pub subject: SubjectDTO,
     pub purpose: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at_most: Option<u32>,
-    /// The password whoever follows the link is asked for; none where it asks none.
+    /// The password whoever follows its link is asked for; none where it asks none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub password: Option<String>,
 }
 
-/// The subject whose links are listed, as `?subject=` names it.
+/// The subject whose invitations are listed, as `?subject=` names it.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
-pub struct LinksOnQuery {
+pub struct InvitationsOnQuery {
     pub subject: SubjectDTO,
 }
 
@@ -111,4 +137,28 @@ mod tests {
             );
         }
     }
+}
+
+/// The kinds of problem the guests feature answers with, each worded by the client.
+pub mod refused {
+    pub const PURPOSE_BLANK: &str = "guests-purpose-blank";
+    pub const PURPOSE_TOO_LONG: &str = "guests-purpose-too-long";
+    pub const PURPOSE_CONTROL_CHARACTER: &str = "guests-purpose-control-character";
+    pub const PASSWORD_BLANK: &str = "guests-password-blank";
+    pub const PASSWORD_TOO_LONG: &str = "guests-password-too-long";
+    pub const NOBODY_MAY_JOIN: &str = "guests-nobody-may-join";
+    pub const SUBJECT_CLOSED: &str = "guests-subject-closed";
+    pub const INVITATIONS_FOR_AUTHORS: &str = "guests-invitations-for-authors";
+
+    /// Every kind, so the client is sure to word each one.
+    pub const EVERY: [&str; 8] = [
+        PURPOSE_BLANK,
+        PURPOSE_TOO_LONG,
+        PURPOSE_CONTROL_CHARACTER,
+        PASSWORD_BLANK,
+        PASSWORD_TOO_LONG,
+        NOBODY_MAY_JOIN,
+        SUBJECT_CLOSED,
+        INVITATIONS_FOR_AUTHORS,
+    ];
 }
