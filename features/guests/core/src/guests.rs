@@ -248,13 +248,36 @@ impl GuestsCore {
                     .forget(transaction, &AggregateId::from(invitation), KIND)
                     .await
                     .map_err(ServiceError::Store)?;
-                self.invitations.forget(transaction, invitation).await?;
+                self.invitations
+                    .forget(transaction, invitation, self.clock.now())
+                    .await?;
 
                 Ok::<_, GuestsError>(())
             })?;
         }
 
         Ok(due.len())
+    }
+
+    /// Forgets, in batches, the tombstones laid long enough ago that no message about them can still arrive:
+    /// those of invitations forgotten and of subjects gone. It answers how many it forgot.
+    pub async fn forget_tombstones_laid_before(
+        &self,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, GuestsError> {
+        transacting::retrying!(&*self.transactions, |transaction| {
+            let invitations = self
+                .invitations
+                .forget_tombstones_laid_before(transaction, before, at_most)
+                .await?;
+            let subjects = self
+                .subjects
+                .forget_tombstones_laid_before(transaction, before, at_most)
+                .await?;
+
+            Ok::<_, GuestsError>(invitations + subjects)
+        })
     }
 
     /// An invitation as it stands; one never issued, or deleted, is not there.

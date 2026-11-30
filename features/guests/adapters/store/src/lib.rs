@@ -1,0 +1,187 @@
+use eventsourcing::Codec;
+use guests_core::{
+    GuestInvitationEvent, Issuing, LinkToken, PasswordDigest, ProjectLink, Purpose,
+    ReadingCopyLink, Subject,
+};
+use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
+
+#[derive(Serialize, Deserialize)]
+enum StoredGuestInvitationEvent {
+    Issued(StoredIssuing),
+    Withdrawn,
+    Deleted,
+    Snapshotted {
+        issued: StoredIssuing,
+        #[serde(with = "time::serde::rfc3339")]
+        issued_at: OffsetDateTime,
+        #[serde(default, with = "time::serde::rfc3339::option")]
+        withdrawn_at: Option<OffsetDateTime>,
+        #[serde(default, with = "time::serde::rfc3339::option")]
+        deleted_at: Option<OffsetDateTime>,
+    },
+}
+
+#[derive(Serialize, Deserialize)]
+struct StoredIssuing {
+    subject: StoredSubject,
+    project: String,
+    purpose: String,
+    token: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    at_most: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    password: Option<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+enum StoredSubject {
+    ReadingCopy(String),
+}
+
+pub fn codec() -> Codec<GuestInvitationEvent> {
+    Codec {
+        body: |event| {
+            serde_json::to_value(StoredGuestInvitationEvent::from(event))
+                .expect("a stored invitation event is plain data and cannot fail to serialize")
+        },
+        event: |body| {
+            serde_json::from_value::<StoredGuestInvitationEvent>(body)
+                .ok()
+                .map(GuestInvitationEvent::from)
+        },
+    }
+}
+
+impl From<&GuestInvitationEvent> for StoredGuestInvitationEvent {
+    fn from(event: &GuestInvitationEvent) -> Self {
+        match event {
+            GuestInvitationEvent::Issued(issued) => Self::Issued(StoredIssuing::from(issued)),
+            GuestInvitationEvent::Withdrawn => Self::Withdrawn,
+            GuestInvitationEvent::Deleted => Self::Deleted,
+            GuestInvitationEvent::Snapshotted {
+                issued,
+                issued_at,
+                withdrawn_at,
+                deleted_at,
+            } => Self::Snapshotted {
+                issued: StoredIssuing::from(issued),
+                issued_at: *issued_at,
+                withdrawn_at: *withdrawn_at,
+                deleted_at: *deleted_at,
+            },
+        }
+    }
+}
+
+impl From<StoredGuestInvitationEvent> for GuestInvitationEvent {
+    fn from(stored: StoredGuestInvitationEvent) -> Self {
+        match stored {
+            StoredGuestInvitationEvent::Issued(issued) => Self::Issued(Issuing::from(issued)),
+            StoredGuestInvitationEvent::Withdrawn => Self::Withdrawn,
+            StoredGuestInvitationEvent::Deleted => Self::Deleted,
+            StoredGuestInvitationEvent::Snapshotted {
+                issued,
+                issued_at,
+                withdrawn_at,
+                deleted_at,
+            } => Self::Snapshotted {
+                issued: Issuing::from(issued),
+                issued_at,
+                withdrawn_at,
+                deleted_at,
+            },
+        }
+    }
+}
+
+impl From<&Issuing> for StoredIssuing {
+    fn from(issued: &Issuing) -> Self {
+        Self {
+            subject: match &issued.subject {
+                Subject::ReadingCopy(copy) => StoredSubject::ReadingCopy(copy.to_string()),
+            },
+            project: issued.project.to_string(),
+            purpose: issued.purpose.as_str().to_owned(),
+            token: issued.token.as_str().to_owned(),
+            at_most: issued.at_most,
+            password: issued
+                .password
+                .as_ref()
+                .map(|digest| digest.as_str().to_owned()),
+        }
+    }
+}
+
+impl From<StoredIssuing> for Issuing {
+    fn from(stored: StoredIssuing) -> Self {
+        Self {
+            subject: match stored.subject {
+                StoredSubject::ReadingCopy(copy) => {
+                    Subject::ReadingCopy(ReadingCopyLink::from(copy.as_str()))
+                }
+            },
+            project: ProjectLink::from(stored.project.as_str()),
+            purpose: Purpose::kept(stored.purpose),
+            token: LinkToken::kept(stored.token),
+            at_most: stored.at_most,
+            password: stored.password.map(PasswordDigest::kept),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn round_trip(event: GuestInvitationEvent) -> Option<GuestInvitationEvent> {
+        let codec = codec();
+
+        (codec.event)((codec.body)(&event))
+    }
+
+    fn issuing(password: Option<&str>) -> Issuing {
+        Issuing {
+            subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
+            project: ProjectLink::from("project_loom"),
+            purpose: Purpose::new("Beta readers").expect("a purpose is fine"),
+            token: LinkToken::kept("token".to_owned()),
+            at_most: Some(5),
+            password: password.map(|digest| PasswordDigest::kept(digest.to_owned())),
+        }
+    }
+
+    #[test]
+    fn every_invitation_event_reads_back_as_it_was_written() {
+        // given: every invitation event
+        let at =
+            |seconds| OffsetDateTime::from_unix_timestamp(seconds).expect("a plausible moment");
+        for event in [
+            GuestInvitationEvent::Issued(issuing(Some("$argon2id$digest"))),
+            GuestInvitationEvent::Issued(Issuing {
+                at_most: None,
+                ..issuing(None)
+            }),
+            GuestInvitationEvent::Withdrawn,
+            GuestInvitationEvent::Deleted,
+            GuestInvitationEvent::Snapshotted {
+                issued: issuing(None),
+                issued_at: at(1_700_000_000),
+                withdrawn_at: Some(at(1_700_000_600)),
+                deleted_at: Some(at(1_700_001_200)),
+            },
+        ] {
+            // then: it reads back as it was written
+            assert_eq!(round_trip(event.clone()), Some(event));
+        }
+    }
+
+    #[test]
+    fn what_is_no_invitation_event_reads_as_nothing() {
+        // expect: nothing
+        assert_eq!(
+            (codec().event)(serde_json::json!({ "Forgotten": {} })),
+            None
+        );
+    }
+}

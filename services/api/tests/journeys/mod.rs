@@ -1578,6 +1578,71 @@ pub async fn a_deleted_project_takes_the_feedback_in_its_copies_with_it<B: Backe
     journey.end().await;
 }
 
+pub async fn an_invitation_for_guests_to_a_reading_copy_is_kept_in_the_guests_database_and_listed<
+    B: Backend,
+>() {
+    // given: a signed in owner's project and a reading copy of it
+    let journey = Journey::<B>::signed_in("inviting").await;
+    let project = journey.project("Shared by link").await;
+    let copy = journey.reading_copy(&project).await;
+
+    // when: she invites guests to the copy, once the guests heard of it and of her role
+    let asked = json!({
+        "subject": format!("reading_copy:{copy}"),
+        "purpose": "Beta readers",
+        "at_most": 5,
+        "password": "weft",
+    });
+    let mut issued = None;
+    for _ in 0..1_000 {
+        let response = journey
+            .server
+            .post("/api/guests/invitations")
+            .json(&asked)
+            .await;
+        if response.status_code() == StatusCode::CREATED {
+            issued = Some(response.json::<Value>());
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let issued = issued.expect("the guests should hear of the copy and of her role, and issue it");
+
+    // then: the guests database keeps it once its list heard of it, the password only as a digest
+    assert!(
+        until(|| async {
+            journey
+                .backend
+                .count("guests", "SELECT count(*) FROM guest_invitations")
+                .await
+                == 1
+        })
+        .await,
+        "the list should hear of the invitation"
+    );
+    assert_eq!(
+        journey
+            .backend
+            .count(
+                "guests",
+                "SELECT count(*) FROM events WHERE CAST(body AS TEXT) LIKE '%\"weft\"%'"
+            )
+            .await,
+        0,
+        "the password is kept only as a digest"
+    );
+    // and: it is listed on the copy as issued
+    let listed = journey
+        .read(&format!(
+            "/api/guests/invitations?subject=reading_copy:{copy}"
+        ))
+        .await;
+    assert_eq!(listed[0]["id"], issued["id"]);
+    assert_eq!(listed[0]["purpose"], "Beta readers");
+    assert_eq!(listed[0]["asks_password"], true);
+    journey.end().await;
+}
+
 #[macro_export]
 macro_rules! journeys {
     ($backend:ty) => {
@@ -1608,6 +1673,7 @@ macro_rules! journeys {
             a_draft_in_a_reading_copy_is_kept_in_the_feedback_database_and_erased_once_deleted,
             a_deleted_reading_copy_takes_its_feedback_with_it,
             a_deleted_project_takes_the_feedback_in_its_copies_with_it,
+            an_invitation_for_guests_to_a_reading_copy_is_kept_in_the_guests_database_and_listed,
         );
     };
     ($backend:ty: $($journey:ident),+ $(,)?) => {

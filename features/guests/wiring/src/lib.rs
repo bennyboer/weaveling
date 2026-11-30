@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use access::{InMemoryAccess, KeptAccess};
 use authorizing::Authorizer;
+use chores::ForgetOldTombstones;
 use eventsourcing::EventStore;
 use guests_catalog::{InMemoryGuestInvitationCatalog, InMemorySubjectCatalog};
 use guests_core::{GuestInvitationCatalog, GuestInvitationEvent, GuestsCore, SubjectCatalog};
@@ -55,12 +56,20 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
         ])
         .doing_chores(vec![
             Arc::new(DeleteEndedGuestInvitations::new(guests.clone())),
-            Arc::new(ForgetDeletedGuestInvitations::new(guests)),
+            Arc::new(ForgetDeletedGuestInvitations::new(guests.clone())),
+            Arc::new(ForgetOldTombstones::new(
+                "forget-old-guests-tombstones",
+                chores::tombstones_by(move |before, at_most| {
+                    let guests = guests.clone();
+                    async move { guests.forget_tombstones_laid_before(before, at_most).await }
+                }),
+                context.clock.clone(),
+            )),
+            Arc::new(hearing.forgetting("forget-old-guests-hearings", context.clock.clone())),
         ])
 }
 
 /// What the guests feature keeps, in memory.
-// TODO G2b: on PostgreSQL and SQLite, the event store, the lists, the access, the inbox and the outbox kept there.
 fn kept_in_memory(context: &Context) -> Ports {
     let EventSourced {
         events,
@@ -91,13 +100,77 @@ impl Feature for GuestsFeature {
     }
 
     #[cfg(feature = "postgres")]
-    fn on_postgres(_pool: sqlx::PgPool, context: &Context) -> Result<Ports, wiring::Unprepared> {
-        Ok(kept_in_memory(context))
+    fn on_postgres(pool: sqlx::PgPool, context: &Context) -> Result<Ports, wiring::Unprepared> {
+        let EventSourced {
+            events,
+            transactions,
+            outbox,
+        } = EventSourced::on_postgres(
+            &pool,
+            guests_store::codec(),
+            guests_messaging::message_for,
+            context,
+        );
+
+        Ok(Ports {
+            invitations: Arc::new(guests_catalog::PostgresGuestInvitationCatalog::new(
+                pool.clone(),
+            )),
+            subjects: Arc::new(guests_catalog::PostgresSubjectCatalog::new(pool.clone())),
+            events,
+            transactions,
+            access: KeptAccess::new(Arc::new(access::PostgresAccess::new(pool))),
+            inbox: Arc::new(inbox::PostgresInbox::new(context.clock.clone())),
+            outbox,
+        })
+    }
+
+    #[cfg(feature = "postgres")]
+    fn postgres_schema() -> Vec<sqlx::migrate::Migrator> {
+        vec![
+            eventsourcing::postgres::migrations(),
+            outbox::postgres::migrations(),
+            guests_catalog::postgres::migrations(),
+            inbox::postgres::migrations(),
+            access::postgres::migrations(),
+        ]
     }
 
     #[cfg(feature = "sqlite")]
-    fn on_sqlite(_pool: sqlx::SqlitePool, context: &Context) -> Result<Ports, wiring::Unprepared> {
-        Ok(kept_in_memory(context))
+    fn on_sqlite(pool: sqlx::SqlitePool, context: &Context) -> Result<Ports, wiring::Unprepared> {
+        let EventSourced {
+            events,
+            transactions,
+            outbox,
+        } = EventSourced::on_sqlite(
+            &pool,
+            guests_store::codec(),
+            guests_messaging::message_for,
+            context,
+        );
+
+        Ok(Ports {
+            invitations: Arc::new(guests_catalog::SqliteGuestInvitationCatalog::new(
+                pool.clone(),
+            )),
+            subjects: Arc::new(guests_catalog::SqliteSubjectCatalog::new(pool.clone())),
+            events,
+            transactions,
+            access: KeptAccess::new(Arc::new(access::SqliteAccess::new(pool))),
+            inbox: Arc::new(inbox::SqliteInbox::new(context.clock.clone())),
+            outbox,
+        })
+    }
+
+    #[cfg(feature = "sqlite")]
+    fn sqlite_schema() -> Vec<sqlx::migrate::Migrator> {
+        vec![
+            eventsourcing::sqlite::migrations(),
+            outbox::sqlite::migrations(),
+            guests_catalog::sqlite::migrations(),
+            inbox::sqlite::migrations(),
+            access::sqlite::migrations(),
+        ]
     }
 
     fn outbox(ports: &Ports) -> Option<Arc<dyn Outbox>> {
@@ -153,7 +226,9 @@ mod tests {
                 .collect::<Vec<_>>(),
             [
                 "delete-ended-guest-invitations",
-                "forget-deleted-guest-invitations"
+                "forget-deleted-guest-invitations",
+                "forget-old-guests-tombstones",
+                "forget-old-guests-hearings"
             ]
         );
     }

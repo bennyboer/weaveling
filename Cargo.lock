@@ -5784,8 +5784,13 @@ name = "weaveling-guests-catalog"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "sqlx",
  "time",
+ "tokio",
+ "weaveling-clock",
+ "weaveling-eventsourcing",
  "weaveling-guests-core",
+ "weaveling-test-harness",
  "weaveling-transacting",
 ]
 
@@ -5851,6 +5856,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "weaveling-guests-store"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "time",
+ "weaveling-eventsourcing",
+ "weaveling-guests-core",
+]
+
+[[package]]
 name = "weaveling-guests-tests"
 version = "0.1.0"
 dependencies = [
@@ -5891,6 +5907,7 @@ dependencies = [
  "weaveling-guests-core",
  "weaveling-guests-messaging",
  "weaveling-guests-rest",
+ "weaveling-guests-store",
  "weaveling-inbox",
  "weaveling-messaging",
  "weaveling-outbox",

@@ -1,0 +1,53 @@
+CREATE TABLE guest_invitations (
+    invitation       TEXT COLLATE "C" PRIMARY KEY,
+    version          BIGINT           NOT NULL,
+    subject_kind     TEXT COLLATE "C" NOT NULL,
+    subject_id       TEXT COLLATE "C" NOT NULL,
+    project          TEXT COLLATE "C" NOT NULL,
+    purpose          TEXT             NOT NULL,
+    token            TEXT COLLATE "C" NOT NULL,
+    joined           INTEGER          NOT NULL,
+    at_most          INTEGER,
+    asks_password    BOOLEAN          NOT NULL,
+    issued_at        TIMESTAMPTZ      NOT NULL,
+    withdrawn_at     TIMESTAMPTZ,
+    deleted_at       TIMESTAMPTZ
+);
+
+CREATE UNIQUE INDEX guest_invitations_by_token ON guest_invitations (token);
+
+CREATE INDEX guest_invitations_by_subject ON guest_invitations (subject_kind, subject_id)
+    WHERE deleted_at IS NULL;
+
+CREATE INDEX guest_invitations_withdrawn ON guest_invitations (withdrawn_at)
+    WHERE withdrawn_at IS NOT NULL AND deleted_at IS NULL;
+
+CREATE INDEX guest_invitations_deleted ON guest_invitations (deleted_at)
+    WHERE deleted_at IS NOT NULL;
+
+CREATE TABLE guest_invitation_tombstones (
+    invitation       TEXT COLLATE "C" PRIMARY KEY,
+    laid_at          TIMESTAMPTZ      NOT NULL
+);
+
+CREATE INDEX guest_invitation_tombstones_by_laid_at ON guest_invitation_tombstones (laid_at);
+
+CREATE TABLE subjects (
+    subject_kind     TEXT COLLATE "C" NOT NULL,
+    subject_id       TEXT COLLATE "C" NOT NULL,
+    project          TEXT COLLATE "C" NOT NULL,
+    open_until       TIMESTAMPTZ,
+    version          BIGINT           NOT NULL,
+    PRIMARY KEY (subject_kind, subject_id)
+);
+
+CREATE INDEX subjects_closing ON subjects (open_until) WHERE open_until IS NOT NULL;
+
+CREATE TABLE subject_tombstones (
+    subject_kind     TEXT COLLATE "C" NOT NULL,
+    subject_id       TEXT COLLATE "C" NOT NULL,
+    laid_at          TIMESTAMPTZ      NOT NULL,
+    PRIMARY KEY (subject_kind, subject_id)
+);
+
+CREATE INDEX subject_tombstones_by_laid_at ON subject_tombstones (laid_at);

@@ -67,12 +67,22 @@ pub trait GuestInvitationCatalog: Send + Sync {
         at_most: usize,
     ) -> Result<Vec<GuestInvitationId>, CatalogError>;
 
-    /// Forgets an invitation deleted long enough ago; it is not listed again, however late it is told.
+    /// Forgets an invitation deleted long enough ago, laying a tombstone at a time,
+    /// so it is not listed again, however late it is told.
     async fn forget(
         &self,
         transaction: &mut Transaction,
         id: &GuestInvitationId,
+        at: OffsetDateTime,
     ) -> Result<(), CatalogError>;
+
+    /// Forgets the tombstones laid before a time, the oldest first and no more than asked; it answers how many.
+    async fn forget_tombstones_laid_before(
+        &self,
+        transaction: &mut Transaction,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, CatalogError>;
 }
 
 /// What the guests feature knows of the subjects it heard of: each one's project, and until when it is open.
@@ -99,6 +109,14 @@ pub trait SubjectCatalog: Send + Sync {
 
     /// The subjects known to have closed before a time, so the invitations to them have ended.
     async fn closed_before(&self, before: OffsetDateTime) -> Result<Vec<Subject>, CatalogError>;
+
+    /// Forgets the tombstones of subjects gone before a time, the oldest first and no more than asked; it answers how many.
+    async fn forget_tombstones_laid_before(
+        &self,
+        transaction: &mut Transaction,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, CatalogError>;
 }
 
 impl GuestInvitationSummary {

@@ -20,11 +20,12 @@ wiring = { version = "0.1.0", path = "../../../libraries/wiring", package = "wea
 guests-catalog = { version = "0.1.0", path = "../adapters/catalog", package = "weaveling-guests-catalog" }
 guests-core = { version = "0.1.0", path = "../core", package = "weaveling-guests-core" }
 guests-messaging = { version = "0.1.0", path = "../adapters/messaging", package = "weaveling-guests-messaging" }
+guests-store = { version = "0.1.0", path = "../adapters/store", package = "weaveling-guests-store" }
 guests-rest = { version = "0.1.0", path = "../adapters/rest", package = "weaveling-guests-rest" }
 
 [features]
-postgres = ["dep:sqlx", "wiring/postgres"]
-sqlite = ["dep:sqlx", "wiring/sqlite"]
+postgres = ["dep:sqlx", "wiring/postgres", "eventsourcing/postgres", "outbox/postgres", "guests-catalog/postgres", "transacting/postgres", "inbox/postgres", "access/postgres"]
+sqlite = ["dep:sqlx", "wiring/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "guests-catalog/sqlite", "transacting/sqlite", "inbox/sqlite", "access/sqlite"]
 
 [dev-dependencies]
 clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weaveling-clock" }

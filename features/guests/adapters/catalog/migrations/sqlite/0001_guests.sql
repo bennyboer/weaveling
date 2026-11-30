@@ -1,0 +1,53 @@
+CREATE TABLE guest_invitations (
+    invitation       TEXT    PRIMARY KEY,
+    version          INTEGER NOT NULL,
+    subject_kind     TEXT    NOT NULL,
+    subject_id       TEXT    NOT NULL,
+    project          TEXT    NOT NULL,
+    purpose          TEXT    NOT NULL,
+    token            TEXT    NOT NULL,
+    joined           INTEGER NOT NULL,
+    at_most          INTEGER,
+    asks_password    INTEGER NOT NULL,
+    issued_at        TEXT    NOT NULL,
+    withdrawn_at     TEXT,
+    deleted_at       TEXT
+);
+
+CREATE UNIQUE INDEX guest_invitations_by_token ON guest_invitations (token);
+
+CREATE INDEX guest_invitations_by_subject ON guest_invitations (subject_kind, subject_id)
+    WHERE deleted_at IS NULL;
+
+CREATE INDEX guest_invitations_withdrawn ON guest_invitations (withdrawn_at)
+    WHERE withdrawn_at IS NOT NULL AND deleted_at IS NULL;
+
+CREATE INDEX guest_invitations_deleted ON guest_invitations (deleted_at)
+    WHERE deleted_at IS NOT NULL;
+
+CREATE TABLE guest_invitation_tombstones (
+    invitation       TEXT    PRIMARY KEY,
+    laid_at          TEXT    NOT NULL
+);
+
+CREATE INDEX guest_invitation_tombstones_by_laid_at ON guest_invitation_tombstones (laid_at);
+
+CREATE TABLE subjects (
+    subject_kind     TEXT    NOT NULL,
+    subject_id       TEXT    NOT NULL,
+    project          TEXT    NOT NULL,
+    open_until       TEXT,
+    version          INTEGER NOT NULL,
+    PRIMARY KEY (subject_kind, subject_id)
+);
+
+CREATE INDEX subjects_closing ON subjects (open_until) WHERE open_until IS NOT NULL;
+
+CREATE TABLE subject_tombstones (
+    subject_kind     TEXT    NOT NULL,
+    subject_id       TEXT    NOT NULL,
+    laid_at          TEXT    NOT NULL,
+    PRIMARY KEY (subject_kind, subject_id)
+);
+
+CREATE INDEX subject_tombstones_by_laid_at ON subject_tombstones (laid_at);
