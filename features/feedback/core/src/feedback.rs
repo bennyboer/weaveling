@@ -626,12 +626,12 @@ impl FeedbackCore {
     /// A piece as the agent may find it: a draft only by whoever wrote it, feedback submitted by anyone.
     /// Someone else's draft is not there for them at all.
     /// To anyone who may not read its project, it is not there either.
+    /// It is read from its own events, not from the catalog, so a piece just written is found at once.
     async fn found(&self, piece: &str, agent: &Agent) -> Result<CataloguedFeedback, FeedbackError> {
         let id = FeedbackId::from_str(piece).map_err(|_| FeedbackError::FeedbackNotThere)?;
-        let found = self
-            .feedback
-            .piece(&id)
-            .await?
+        let standing = self.events.latest(&AggregateId::from(&id)).await?;
+        let found = CataloguedFeedback::of(id, &standing.state)
+            .filter(|_| !standing.state.is_deleted())
             .ok_or(FeedbackError::FeedbackNotThere)?;
         if found.is_draft() && &found.written_by != agent {
             return Err(FeedbackError::FeedbackNotThere);
@@ -646,6 +646,26 @@ impl FeedbackCore {
         .map_err(|_| FeedbackError::FeedbackNotThere)?;
 
         Ok(found)
+    }
+
+    /// The agent's own drafts among the pieces named, oldest first; any other piece named is passed over.
+    async fn own_drafts(
+        &self,
+        named: &[String],
+        agent: &Agent,
+    ) -> Result<Vec<CataloguedFeedback>, FeedbackError> {
+        let mut drafts = Vec::new();
+        for piece in named {
+            match self.found(piece, agent).await {
+                Ok(found) if found.is_draft() => drafts.push(found),
+                Ok(_) | Err(FeedbackError::FeedbackNotThere) => {}
+                Err(failure) => return Err(failure),
+            }
+        }
+        drafts.sort_by_key(|draft| (draft.written_at, draft.id));
+        drafts.dedup_by_key(|draft| draft.id);
+
+        Ok(drafts)
     }
 
     /// The piece given a reply goes to, as the replier finds it: the piece named,
@@ -828,19 +848,19 @@ impl FeedbackCore {
         Ok(self.feedback.pending(asked).await?)
     }
 
-    /// Submits the agent's drafts where asked together, so everyone who may see the subject's feedback sees them.
-    /// It answers with what was submitted, oldest first; with no drafts, nothing.
-    /// Drafts on a copy closed by now are refused, all of them together.
+    /// Submits the drafts named together, so everyone who may see their subject's feedback sees them:
+    /// those the client shows, so one saved a moment before is not left out.
+    /// Only the agent's own drafts are submitted; a piece submitted already, deleted, or someone else's is passed over.
+    /// It answers with what was submitted, oldest first. Drafts on a copy closed by now are refused, all of them together.
     pub async fn submit(
         &self,
-        asked: &Asked,
+        named: &[String],
         agent: &Agent,
     ) -> Result<Vec<ListedFeedback>, FeedbackError> {
-        if asked.looked_on() > COUNTED_AT_ONCE {
+        if named.len() > COUNTED_AT_ONCE {
             return Err(FeedbackError::TooManyCounted);
         }
-        self.readable(asked, agent).await?;
-        let drafts = self.feedback.drafts_of(asked, agent).await?;
+        let drafts = self.own_drafts(named, agent).await?;
         let mut copies: Vec<ReadingCopyLink> = drafts
             .iter()
             .filter_map(|draft| reading_copy_of(&draft.about))

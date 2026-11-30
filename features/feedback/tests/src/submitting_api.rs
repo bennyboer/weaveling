@@ -17,9 +17,7 @@ use crate::support::{
 };
 
 async fn submitted(server: &TestServer) -> Vec<FeedbackDTO> {
-    let response = server
-        .post("/feedback/submitted?subjects=reading_copy:copy_loom")
-        .await;
+    let response = crate::support::submitting_on(server, "copy_loom").await;
     response.assert_status_ok();
 
     response.json::<Vec<FeedbackDTO>>()
@@ -257,7 +255,7 @@ async fn a_scene_s_feedback_is_found_in_every_copy_on_it_and_on_passages_in_it_b
     )
     .await;
     submitted(&ada).await;
-    ada.post("/feedback/submitted?subjects=reading_copy:copy_weft")
+    crate::support::submitting_on(&ada, "copy_weft")
         .await
         .assert_status_ok();
     // and: a draft on the scene still
@@ -425,7 +423,7 @@ async fn a_project_copies_and_places_in_the_text_narrow_the_feedback_together() 
     let in_weft = drafted(&ada, on_the_harbour("copy_weft"), saying("Still slow.")).await;
     drafted(&ada, on_the_harbour("copy_shuttle"), saying("Elsewhere.")).await;
     for copy in ["copy_loom", "copy_weft", "copy_shuttle"] {
-        ada.post(&format!("/feedback/submitted?subjects=reading_copy:{copy}"))
+        crate::support::submitting_on(&ada, copy)
             .await
             .assert_status_ok();
     }
@@ -469,7 +467,7 @@ async fn a_project_s_feedback_given_is_found_in_every_copy_of_it_but_no_draft() 
     )
     .await;
     submitted(&ada).await;
-    ada.post("/feedback/submitted?subjects=reading_copy:copy_weft")
+    crate::support::submitting_on(&ada, "copy_weft")
         .await
         .assert_status_ok();
     drafted(&ada, a_passage(), saying("Still thinking.")).await;
@@ -482,7 +480,7 @@ async fn a_project_s_feedback_given_is_found_in_every_copy_of_it_but_no_draft() 
         saying("Elsewhere."),
     )
     .await;
-    ada.post("/feedback/submitted?subjects=reading_copy:copy_shuttle")
+    crate::support::submitting_on(&ada, "copy_shuttle")
         .await
         .assert_status_ok();
 
@@ -708,11 +706,7 @@ async fn feedback_is_drafted_and_submitted_only_while_its_copy_is_open() {
 
     // when: two days pass, and the draft is submitted
     clock.set(clock::at(NOW + 2 * 24 * 60 * 60));
-    let submitting = ada
-        .post(&format!(
-            "/feedback/submitted?subjects=reading_copy:{CLOSING_COPY}"
-        ))
-        .await;
+    let submitting = crate::support::submitting_on(&ada, CLOSING_COPY).await;
 
     // then: it is refused, as the copy is closed
     submitting.assert_status(StatusCode::CONFLICT);
@@ -810,11 +804,9 @@ async fn drafts_left_in_a_copy_once_it_closes_are_dropped_and_feedback_given_sta
         place: ReadingCopyPlaceDTO::Whole,
     };
     drafted(&ada, in_the_closing_copy(), saying("Lovely.")).await;
-    ada.post(&format!(
-        "/feedback/submitted?subjects=reading_copy:{CLOSING_COPY}"
-    ))
-    .await
-    .assert_status_ok();
+    crate::support::submitting_on(&ada, CLOSING_COPY)
+        .await
+        .assert_status_ok();
     drafted(&ada, in_the_closing_copy(), saying("And then?")).await;
     drafted(&bea, in_the_closing_copy(), saying("Hm.")).await;
     let open = drafted(&ada, a_passage(), saying("Which boats?")).await;
@@ -914,4 +906,66 @@ async fn a_deleted_account_s_drafts_go_and_what_it_gave_stays_naming_nobody() {
     let given = given.json::<Vec<FeedbackDTO>>();
     assert_eq!(given.len(), 1);
     assert_eq!(given[0].written_by, None);
+}
+
+#[tokio::test]
+async fn only_the_drafts_named_are_submitted_and_someone_else_s_or_one_given_already_is_passed_over()
+ {
+    // given: two drafts of ada's, one of hedy's, and a comment of ada's given already
+    let feedback = feedback().await;
+    let (ada, hedy) = (
+        as_(&feedback, "account_ada"),
+        as_(&feedback, "account_hedy"),
+    );
+    let given = drafted(&ada, a_passage(), saying("Given already.")).await;
+    crate::support::submitting_on(&ada, READING_COPY)
+        .await
+        .assert_status_ok();
+    let shown = drafted(&ada, a_passage(), saying("Which boats?")).await;
+    let later = drafted(&ada, a_passage(), saying("Saved a moment later.")).await;
+    let hedys = drafted(&hedy, a_passage(), saying("Mine.")).await;
+
+    // when: ada submits the draft she was shown, naming hedy's and the one given too
+    let response = ada
+        .post("/feedback/submitted")
+        .json(&feedback_contract::SubmitDraftsRequest {
+            drafts: vec![shown.id.clone(), hedys.id.clone(), given.id.clone()],
+        })
+        .await;
+
+    // then: only her draft named is submitted
+    response.assert_status_ok();
+    let submitted = response.json::<Vec<FeedbackDTO>>();
+    assert_eq!(
+        submitted
+            .iter()
+            .map(|piece| piece.id.as_str())
+            .collect::<Vec<_>>(),
+        [shown.id.as_str()]
+    );
+    // and: the draft saved later stays a draft, and so does hedy's
+    let drafts_of = |server: &TestServer| {
+        server.get(&format!(
+            "/feedback/drafts?subjects=reading_copy:{READING_COPY}"
+        ))
+    };
+    let ada_s = drafts_of(&ada).await.json::<Vec<FeedbackDTO>>();
+    assert_eq!(
+        ada_s
+            .iter()
+            .map(|piece| piece.id.as_str())
+            .collect::<Vec<_>>(),
+        [later.id.as_str()]
+    );
+    assert_eq!(drafts_of(&hedy).await.json::<Vec<FeedbackDTO>>().len(), 1);
+
+    // when: more drafts are named than are counted at once
+    let too_many = ada
+        .post("/feedback/submitted")
+        .json(&feedback_contract::SubmitDraftsRequest {
+            drafts: vec![later.id.clone(); feedback_contract::COUNTED_AT_ONCE + 1],
+        })
+        .await;
+    // then: it is refused
+    too_many.assert_status(StatusCode::BAD_REQUEST);
 }

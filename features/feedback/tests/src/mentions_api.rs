@@ -86,7 +86,7 @@ async fn nobody_outside_the_project_is_mentioned_in_a_draft_a_change_or_a_reply(
     let feedback = feedback().await;
     let ada = as_(&feedback, "account_ada");
     let given = drafted(&ada, a_passage(), saying("Which boats?")).await;
-    ada.post("/feedback/submitted?subjects=reading_copy:copy_loom")
+    crate::support::submitting_on(&ada, "copy_loom")
         .await
         .assert_status_ok();
 

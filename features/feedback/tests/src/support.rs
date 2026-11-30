@@ -265,3 +265,18 @@ pub async fn on_the_copy(server: &TestServer) -> Vec<FeedbackDTO> {
 pub fn refusal(response: &TestResponse) -> Value {
     response.json::<Value>()["type"].clone()
 }
+
+/// Submits one's drafts on a copy together, as the client does: by the ids of the drafts it shows.
+pub async fn submitting_on(server: &TestServer, copy: &str) -> TestResponse {
+    let drafts = server
+        .get(&format!("/feedback/drafts?subjects=reading_copy:{copy}"))
+        .await
+        .json::<Vec<FeedbackDTO>>();
+
+    server
+        .post("/feedback/submitted")
+        .json(&feedback_contract::SubmitDraftsRequest {
+            drafts: drafts.into_iter().map(|draft| draft.id).collect(),
+        })
+        .await
+}

@@ -13,11 +13,7 @@ use crate::support::{
 
 /// One's drafts in the loom copy, submitted together.
 async fn given(server: &TestServer) -> Vec<FeedbackDTO> {
-    let response = server
-        .post(&format!(
-            "/feedback/submitted?subjects=reading_copy:{READING_COPY}"
-        ))
-        .await;
+    let response = crate::support::submitting_on(server, READING_COPY).await;
     response.assert_status_ok();
 
     response.json::<Vec<FeedbackDTO>>()
@@ -188,7 +184,7 @@ async fn a_deleted_reading_copy_takes_its_feedback_with_it_drafts_and_all() {
         saying("Lovely."),
     )
     .await;
-    ada.post("/feedback/submitted?subjects=reading_copy:copy_weft")
+    crate::support::submitting_on(&ada, "copy_weft")
         .await
         .assert_status_ok();
 

@@ -295,13 +295,12 @@ pub fn on_reading_copy(
         })
     });
     let submitting = Action::new_local({
-        let copy = copy.clone();
-
         move |_: &()| {
-            let copy = copy.clone();
+            let shown: Vec<FeedbackId> = drafts
+                .with_untracked(|drafts| drafts.iter().map(|draft| draft.id.clone()).collect());
 
             async move {
-                match service::submit_on_reading_copy(&copy).await {
+                match service::submit(&shown).await {
                     Ok(submitted) => column.feedback.update(|feedback| {
                         for sent in submitted {
                             if let Some(held) =

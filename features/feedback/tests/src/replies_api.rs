@@ -15,11 +15,7 @@ use crate::support::{
 
 async fn given(server: &TestServer, comment: &str) -> FeedbackDTO {
     drafted(server, a_passage(), saying(comment)).await;
-    let response = server
-        .post(&format!(
-            "/feedback/submitted?subjects=reading_copy:{READING_COPY}"
-        ))
-        .await;
+    let response = crate::support::submitting_on(server, READING_COPY).await;
     response.assert_status_ok();
 
     response.json::<Vec<FeedbackDTO>>().remove(0)
@@ -313,10 +309,7 @@ async fn nobody_replies_once_the_copy_the_comment_was_given_in_closed() {
         saying("Lovely."),
     )
     .await;
-    let root = ada
-        .post(&format!(
-            "/feedback/submitted?subjects=reading_copy:{CLOSING_COPY}"
-        ))
+    let root = crate::support::submitting_on(&ada, CLOSING_COPY)
         .await
         .json::<Vec<FeedbackDTO>>()
         .remove(0);

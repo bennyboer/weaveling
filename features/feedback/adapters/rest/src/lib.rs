@@ -16,8 +16,8 @@ use axum::{Extension, Json, Router};
 use eventsourcing::Agent;
 use feedback_contract::{
     AboutDTO, AskedDTO, DraftFeedbackRequest, FeedbackCountDTO, FeedbackDTO, GiverDTO,
-    ListedGiverDTO, PendingDTO, PlaceDTO, RewriteFeedbackRequest, SubjectDTO, UnknownKind, order,
-    refused, status,
+    ListedGiverDTO, PendingDTO, PlaceDTO, RewriteFeedbackRequest, SubjectDTO, SubmitDraftsRequest,
+    UnknownKind, order, refused, status,
 };
 use feedback_core::{
     Asked, FeedbackCore, FeedbackError, InvalidComment, Order, Page, ProjectLink, Status,
@@ -342,10 +342,10 @@ async fn drafts_on(
 async fn submit_on(
     State(feedback): State<FeedbackCore>,
     Extension(agent): Extension<Agent>,
-    Query(asked_for): Query<AskedFor>,
+    Json(asked): Json<SubmitDraftsRequest>,
 ) -> Result<Json<Vec<FeedbackDTO>>, Problem> {
     let submitted = feedback
-        .submit(&asked_for.drafts_asked()?, &agent)
+        .submit(&asked.drafts, &agent)
         .await
         .map_err(problem_of)?;
 

@@ -411,6 +411,15 @@ impl<B: Backend> Journey<B> {
         )
     }
 
+    /// Submits the drafts named together, as the client does: by their ids.
+    pub async fn submitted(&self, drafts: &[&str]) {
+        self.server
+            .post("/api/feedback/submitted")
+            .json(&json!({ "drafts": drafts }))
+            .await
+            .assert_status_ok();
+    }
+
     pub async fn read(&self, path: &str) -> Value {
         self.server.get(path).await.json()
     }
@@ -1482,14 +1491,8 @@ pub async fn a_deleted_reading_copy_takes_its_feedback_with_it<B: Backend>() {
     let journey = Journey::<B>::relayed().await;
     let project = journey.project("Swept feedback").await;
     let copy = journey.reading_copy(&project).await;
-    journey.drafted_in(&copy, "Lovely.").await;
-    journey
-        .server
-        .post(&format!(
-            "/api/feedback/submitted?subjects=reading_copy:{copy}"
-        ))
-        .await
-        .assert_status_ok();
+    let lovely = journey.drafted_in(&copy, "Lovely.").await;
+    journey.submitted(&[&lovely]).await;
     journey.drafted_in(&copy, "Still thinking.").await;
 
     // when: the copy is deleted
@@ -1530,14 +1533,8 @@ pub async fn a_deleted_project_takes_the_feedback_in_its_copies_with_it<B: Backe
     let journey = Journey::<B>::relayed().await;
     let project = journey.project("Doomed feedback").await;
     let copy = journey.reading_copy(&project).await;
-    journey.drafted_in(&copy, "Lovely.").await;
-    journey
-        .server
-        .post(&format!(
-            "/api/feedback/submitted?subjects=reading_copy:{copy}"
-        ))
-        .await
-        .assert_status_ok();
+    let lovely = journey.drafted_in(&copy, "Lovely.").await;
+    journey.submitted(&[&lovely]).await;
     journey.drafted_in(&copy, "Still thinking.").await;
 
     // when: the project is deleted long ago and the trash purged

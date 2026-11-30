@@ -14,9 +14,7 @@ use crate::support::{
 const THE_LOOM: &str = "project_loom";
 
 async fn submitted_in(server: &TestServer, copy: &str) -> Vec<FeedbackDTO> {
-    let response = server
-        .post(&format!("/feedback/submitted?subjects=reading_copy:{copy}"))
-        .await;
+    let response = crate::support::submitting_on(server, copy).await;
     response.assert_status_ok();
 
     response.json::<Vec<FeedbackDTO>>()

@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use feedback_contract::{
     AboutDTO, AskedDTO, COUNTED_AT_ONCE, CommentBlockDTO, DraftFeedbackRequest, FeedbackCountDTO,
     FeedbackDTO, GiverDTO, ListedGiverDTO, PendingDTO, PlaceDTO, RewriteFeedbackRequest,
-    SubjectDTO, refused,
+    SubjectDTO, SubmitDraftsRequest, refused,
 };
 use gloo_net::http::Request;
 
@@ -20,13 +20,13 @@ use crate::scenes::model::SceneId;
 const FEEDBACK: &str = "/api/feedback";
 const SUBJECT: &str = "comment";
 
-/// Submits your drafts on a reading copy together, so everyone in its project sees them; answers with what was submitted.
-pub async fn submit_on_reading_copy(copy: &ReadingCopyId) -> Result<Vec<Feedback>, ApiError> {
-    let response = http::sent(Request::post(&format!(
-        "{FEEDBACK}/submitted?{}",
-        Asked::in_copy(copy).query()
-    )))
-    .await?;
+/// Submits the drafts shown together, so everyone in their project sees them; answers with what was submitted.
+pub async fn submit(drafts: &[FeedbackId]) -> Result<Vec<Feedback>, ApiError> {
+    let payload = SubmitDraftsRequest {
+        drafts: drafts.iter().map(ToString::to_string).collect(),
+    };
+    let response =
+        http::sent_with(Request::post(&format!("{FEEDBACK}/submitted")), &payload).await?;
     let submitted: Vec<FeedbackDTO> = http::parsed(response, SUBJECT).await?;
 
     submitted.into_iter().map(Feedback::try_from).collect()

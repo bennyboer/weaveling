@@ -374,6 +374,12 @@ pub struct DraftFeedbackRequest {
     pub comment: Vec<CommentBlockDTO>,
 }
 
+/// The drafts to submit together, by their ids, as the client shows them; at most `COUNTED_AT_ONCE`.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct SubmitDraftsRequest {
+    pub drafts: Vec<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct RewriteFeedbackRequest {
     pub comment: Vec<CommentBlockDTO>,

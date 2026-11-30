@@ -423,6 +423,19 @@ const DAY = 86_400_000;
 const daysFromNow = (days: number) =>
   new Date(Date.now() + days * DAY).toISOString();
 
+/// Submits one's drafts on a copy together, as the client does: by the ids of the drafts it shows.
+async function draftsSubmitted(page: Page, copy: string) {
+  const drafts = await page.request.get(
+    `${API}/feedback/drafts?subjects=reading_copy:${copy}`,
+  );
+  expect(drafts.ok(), await drafts.text()).toBe(true);
+  const shown = (await drafts.json()) as { id: string }[];
+
+  return page.request.post(`${API}/feedback/submitted`, {
+    data: { drafts: shown.map((draft) => draft.id) },
+  });
+}
+
 /// Makes a reading copy of the project, once the readings know as much of the work as it holds.
 async function aCopyMade(
   page: Page,
@@ -1620,12 +1633,12 @@ test("a section or a scene of a copy is commented on from the text, the feedback
   expect(kept.map((draft) => draft.about)).toEqual([
     {
       kind: "reading_copy",
-      subject: expect.stringMatching(/^reading_copy:/),
+      reading_copy: expect.any(String),
       place: { kind: "section", section: expect.any(String) },
     },
     {
       kind: "reading_copy",
-      subject: expect.stringMatching(/^reading_copy:/),
+      reading_copy: expect.any(String),
       place: { kind: "scene", scene: expect.any(String) },
     },
   ]);
@@ -2245,9 +2258,7 @@ test("feedback given is marked in the text with a line of its own, and counted i
     "Slow start.",
   );
   const copy = new URL(page.url()).pathname.split("/").pop()!;
-  const submitted = await page.request.post(
-    `${API}/feedback/submitted?subjects=reading_copy:${copy}`,
-  );
+  const submitted = await draftsSubmitted(page, copy);
   expect(submitted.ok(), await submitted.text()).toBe(true);
   await aDraftOn(
     page,
@@ -2305,9 +2316,7 @@ test("the switcher shows how much of each copy's feedback is not done, and your 
     "Slow start.",
   );
   const copy = new URL(page.url()).pathname.split("/").pop()!;
-  const submitted = await page.request.post(
-    `${API}/feedback/submitted?subjects=reading_copy:${copy}`,
-  );
+  const submitted = await draftsSubmitted(page, copy);
   expect(submitted.ok(), await submitted.text()).toBe(true);
   await aDraftOn(page, { kind: "whole" }, "One more thought.");
 
@@ -2349,9 +2358,7 @@ test("feedback given is marked done and not done again, its mark in the text and
     "Which boats?",
   );
   const copy = new URL(page.url()).pathname.split("/").pop()!;
-  const submitted = await page.request.post(
-    `${API}/feedback/submitted?subjects=reading_copy:${copy}`,
-  );
+  const submitted = await draftsSubmitted(page, copy);
   expect(submitted.ok(), await submitted.text()).toBe(true);
   await page.reload();
   if ((await feedbackTab(page).getAttribute("aria-expanded")) === "false") {
@@ -2431,9 +2438,7 @@ test("a scene's feedback is in its inspector in the writing view, grouped by cop
   );
   await aDraftOn(page, { kind: "scene", scene: placed.harbour }, "Slow start.");
   const copy = new URL(page.url()).pathname.split("/").pop()!;
-  const submitted = await page.request.post(
-    `${API}/feedback/submitted?subjects=reading_copy:${copy}`,
-  );
+  const submitted = await draftsSubmitted(page, copy);
   expect(submitted.ok(), await submitted.text()).toBe(true);
 
   // when: the writing view is opened
@@ -2557,9 +2562,7 @@ test("a section's own feedback is in its inspector, and the writing view's conte
   );
   await aDraftOn(page, { kind: "scene", scene: placed.harbour }, "Lovely.");
   const copy = new URL(page.url()).pathname.split("/").pop()!;
-  const submitted = await page.request.post(
-    `${API}/feedback/submitted?subjects=reading_copy:${copy}`,
-  );
+  const submitted = await draftsSubmitted(page, copy);
   expect(submitted.ok(), await submitted.text()).toBe(true);
 
   // when: the writing view is opened, its contents shown
@@ -2641,9 +2644,7 @@ test("feedback pending is marked in the writing view's text by its words, which 
     "Which boats?",
   );
   const copy = new URL(page.url()).pathname.split("/").pop()!;
-  const submitted = await page.request.post(
-    `${API}/feedback/submitted?subjects=reading_copy:${copy}`,
-  );
+  const submitted = await draftsSubmitted(page, copy);
   expect(submitted.ok(), await submitted.text()).toBe(true);
 
   // when: the writing view is opened
@@ -2775,9 +2776,7 @@ test("the feedback view lists what is pending newest first, each told by its kin
     );
   const copy = new URL(page.url()).pathname.split("/").pop()!;
   const submit = async () => {
-    const submitted = await page.request.post(
-      `${API}/feedback/submitted?subjects=reading_copy:${copy}`,
-    );
+    const submitted = await draftsSubmitted(page, copy);
     expect(submitted.ok(), await submitted.text()).toBe(true);
   };
   await aDraftOn(
@@ -2883,9 +2882,7 @@ test("the feedback view narrows to what is about one scene, one section with eve
     "Which boats?",
   );
   await aDraftOn(page, { kind: "whole" }, "Lovely.");
-  const submitted = await page.request.post(
-    `${API}/feedback/submitted?subjects=reading_copy:${copy}`,
-  );
+  const submitted = await draftsSubmitted(page, copy);
   expect(submitted.ok(), await submitted.text()).toBe(true);
   // and: the feedback view open on everything
   await views(page)
@@ -2964,9 +2961,7 @@ test("feedback given is deleted once asked, an owner's of anyone, in the copy an
   await aCopyOfABookWritten(page, "ReadingOwnerDeletes");
   const copy = new URL(page.url()).pathname.split("/").pop()!;
   const submit = async () => {
-    const submitted = await page.request.post(
-      `${API}/feedback/submitted?subjects=reading_copy:${copy}`,
-    );
+    const submitted = await draftsSubmitted(page, copy);
     expect(submitted.ok(), await submitted.text()).toBe(true);
   };
   await aDraftOn(page, { kind: "whole" }, "Grace says: lovely.");
@@ -3055,9 +3050,7 @@ test("feedback given elsewhere shows without reading again in the copy's column 
 
   // when: feedback is given in the copy elsewhere
   await aDraftOn(page, { kind: "whole" }, "Lovely.");
-  const submitted = await page.request.post(
-    `${API}/feedback/submitted?subjects=reading_copy:${copy}`,
-  );
+  const submitted = await draftsSubmitted(page, copy);
   expect(submitted.ok(), await submitted.text()).toBe(true);
   const [lovely] = (await submitted.json()) as { id: string }[];
 
@@ -3094,9 +3087,7 @@ test("feedback given elsewhere shows without reading again in the copy's column 
     },
   });
   expect(drafted.ok(), await drafted.text()).toBe(true);
-  const more = await page.request.post(
-    `${API}/feedback/submitted?subjects=reading_copy:${copy}`,
-  );
+  const more = await draftsSubmitted(page, copy);
   expect(more.ok(), await more.text()).toBe(true);
 
   // then: the list stays as it is, and says something new was given
@@ -3121,9 +3112,7 @@ test("a comment given is replied to in the copy's column, the reply sent at once
   await aCopyOfABookWritten(page, "ReadingReplies");
   const copy = new URL(page.url()).pathname.split("/").pop()!;
   await aDraftOn(page, { kind: "whole" }, "Which boats?");
-  const submitted = await page.request.post(
-    `${API}/feedback/submitted?subjects=reading_copy:${copy}`,
-  );
+  const submitted = await draftsSubmitted(page, copy);
   expect(submitted.ok(), await submitted.text()).toBe(true);
   await page.reload();
   if ((await feedbackTab(page).getAttribute("aria-expanded")) === "false") {
@@ -3228,9 +3217,7 @@ test("a comment's thread is read and replied to in the feedback view, and read i
   await expect(switcher(page)).toContainText("As written");
   await aDraftOn(page, { kind: "scene", scene: placed.harbour }, "Slow start.");
   const copy = new URL(page.url()).pathname.split("/").pop()!;
-  const submitted = await page.request.post(
-    `${API}/feedback/submitted?subjects=reading_copy:${copy}`,
-  );
+  const submitted = await draftsSubmitted(page, copy);
   expect(submitted.ok(), await submitted.text()).toBe(true);
   const [root] = (await submitted.json()) as { id: string }[];
   const replied = await page.request.post(`${API}/feedback`, {
@@ -3295,9 +3282,7 @@ test("replies given elsewhere show in a comment's thread as they come, open or n
   await aCopyOfABookWritten(page, "ThreadsLive");
   const copy = new URL(page.url()).pathname.split("/").pop()!;
   await aDraftOn(page, { kind: "whole" }, "Which boats?");
-  const submitted = await page.request.post(
-    `${API}/feedback/submitted?subjects=reading_copy:${copy}`,
-  );
+  const submitted = await draftsSubmitted(page, copy);
   expect(submitted.ok(), await submitted.text()).toBe(true);
   const [root] = (await submitted.json()) as { id: string }[];
   await page.reload();
@@ -3359,9 +3344,7 @@ test("a comment is on a page of its own, opened from the feedback view, its link
   await aCopyOfABookWritten(page, "FeedbackPiecePage");
   const copy = new URL(page.url()).pathname.split("/").pop()!;
   await aDraftOn(page, { kind: "whole" }, "Which boats?");
-  const submitted = await page.request.post(
-    `${API}/feedback/submitted?subjects=reading_copy:${copy}`,
-  );
+  const submitted = await draftsSubmitted(page, copy);
   expect(submitted.ok(), await submitted.text()).toBe(true);
   const [root] = (await submitted.json()) as { id: string }[];
   const replied = await page.request.post(`${API}/feedback`, {
@@ -3430,9 +3413,7 @@ test("a reply's link opens its thread on the page of the comment it answers, the
   await aCopyOfABookWritten(page, "FeedbackReplyPage");
   const copy = new URL(page.url()).pathname.split("/").pop()!;
   await aDraftOn(page, { kind: "whole" }, "Which boats?");
-  const submitted = await page.request.post(
-    `${API}/feedback/submitted?subjects=reading_copy:${copy}`,
-  );
+  const submitted = await draftsSubmitted(page, copy);
   expect(submitted.ok(), await submitted.text()).toBe(true);
   const [root] = (await submitted.json()) as { id: string }[];
   const replied = await page.request.post(`${API}/feedback`, {
