@@ -3452,17 +3452,22 @@ test("a reply's link opens its thread on the page of the comment it answers, the
 test("typing @ offers the project's members to mention, chosen by keys or a click, and the mention is kept", async ({
   page,
 }) => {
-  // given: a project whose members include Grace Hopper and Ada Lovelace, and a copy's feedback
+  // given: a project whose members are told as Grace Hopper and Ada Lovelace, and a copy's feedback;
+  // Ada is the owner signed in, the one real member, as the server lets only members be mentioned
+  let ada = "";
   await page.route(
     (url) => url.pathname === "/api/members",
-    (route) =>
-      route.fulfill({
+    async (route) => {
+      const members: { account: string }[] = await (await route.fetch()).json();
+      ada = members[0].account;
+      await route.fulfill({
         headers: { ETag: '"1"' },
         json: [
           { account: "account_grace", role: "reader", name: "Grace Hopper" },
-          { account: "account_ada", role: "owner", name: "Ada Lovelace" },
+          { account: ada, role: "owner", name: "Ada Lovelace" },
         ],
-      }),
+      });
+    },
   );
   await aCopysFeedback(page, "ReadingMentions");
   await feedback(page)
@@ -3519,7 +3524,7 @@ test("typing @ offers the project's members to mention, chosen by keys or a clic
   await expect(drafts).toContainText("about the boats.");
   await expect(drafts.locator("a.mention")).toHaveAttribute(
     "href",
-    "/people/account_ada",
+    `/people/${ada}`,
   );
 });
 

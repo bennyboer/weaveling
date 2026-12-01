@@ -21,6 +21,7 @@ use crate::speech;
 #[derive(Clone, Copy)]
 pub struct Presence {
     project: StoredValue<String>,
+    session: CurrentSession,
     own: StoredValue<String>,
     people: RwSignal<HashMap<String, Member>>,
     here: RwSignal<HashMap<SceneId, Vec<String>>>,
@@ -34,14 +35,14 @@ impl Presence {
     pub fn of(project: &ProjectId) -> Self {
         let presence = Self {
             project: StoredValue::new(project.to_string()),
+            session: expect_context::<CurrentSession>(),
             own: StoredValue::new(String::new()),
             people: RwSignal::new(HashMap::new()),
             here: RwSignal::new(HashMap::new()),
             asking: StoredValue::new(false),
         };
-        let session = expect_context::<CurrentSession>();
         Effect::new(move |_| {
-            if let SignInState::SignedIn(signed_in) = session.state()
+            if let SignInState::SignedIn(signed_in) = presence.session.state()
                 && presence.own.get_value() != signed_in.account
             {
                 presence.own.set_value(signed_in.account);
@@ -53,13 +54,14 @@ impl Presence {
     }
 
     /// The account viewing, as the session tells it now, or nothing without accounts.
+    /// The editor asks it from outside any reactive owner, so the session is held rather than looked up.
     pub fn own(self) -> String {
         let known = self.own.get_value();
         if !known.is_empty() {
             return known;
         }
 
-        match untrack(|| expect_context::<CurrentSession>().state()) {
+        match untrack(|| self.session.state()) {
             SignInState::SignedIn(signed_in) => signed_in.account,
             _ => String::new(),
         }
