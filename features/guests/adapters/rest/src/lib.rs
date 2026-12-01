@@ -147,9 +147,9 @@ fn problem_of(refusal: GuestsError) -> Problem {
         GuestsError::InvitationsForAuthors => {
             Problem::forbidden(refused::INVITATIONS_FOR_AUTHORS, refusal)
         }
-        GuestsError::SubjectNotThere | GuestsError::InvitationNotThere => {
-            Problem::not_found(serving::NOT_FOUND, refusal)
-        }
+        GuestsError::SubjectNotThere
+        | GuestsError::InvitationNotThere
+        | GuestsError::GuestNotThere => Problem::not_found(serving::NOT_FOUND, refusal),
         GuestsError::Authorizer(_)
         | GuestsError::Access(_)
         | GuestsError::Catalog(_)

@@ -6,12 +6,12 @@ use guests_contract::{
     CameBackDTO, ComeBackRequest, InvitedToDTO, JoinAsAccountRequest, JoinAsGuestRequest,
     JoinedDTO, SendOwnLinkAgainRequest, SubjectDTO, refused,
 };
-use guests_core::{GuestsCore, InvitedTo, JoinAsked};
+use guests_core::{CameBack, GuestsCore, InvitedTo, JoinAsked};
 use serving::Problem;
 
 use crate::problem_of;
 
-// TODO G4c: coming back through a guest's own link. TODO G4d: the own link mailed, and sent again.
+// TODO G4c: coming back begins the guest's session. TODO G4d: the own link mailed, and sent again.
 // TODO G7: an account joining as itself.
 
 /// The routes anyone may call, signed in or not: what a link leads to, and joining it as a guest.
@@ -19,8 +19,8 @@ pub fn router_for_anyone(guests: GuestsCore) -> Router {
     Router::new()
         .route("/guests/invitations/{invitation}", routing::get(invited_to))
         .route("/guests/join", routing::post(join_as_guest))
-        .with_state(guests)
         .route("/guests/sessions", routing::post(come_back))
+        .with_state(guests)
         .route("/guests/links/resend", routing::post(send_own_link_again))
 }
 
@@ -108,23 +108,22 @@ fn password_fits(token: &str, given: Option<&str>) -> Result<(), Problem> {
 }
 
 /// A guest's own link stands for each case by what its token says: `nowhere`, `shut-out`, and otherwise Priya's.
-async fn come_back(Json(asked): Json<ComeBackRequest>) -> Result<Json<CameBackDTO>, Problem> {
-    match asked.token.as_str() {
-        "nowhere" => Err(Problem::not_found(
-            serving::NOT_FOUND,
-            "the link leads nowhere",
-        )),
-        "shut-out" => Err(Problem::forbidden(
-            refused::SHUT_OUT,
-            "the guest was shut out",
-        )),
-        _ => Ok(Json(CameBackDTO {
-            name: "Priya".to_owned(),
-            subject: SubjectDTO::ReadingCopy("copy_stubbed".to_owned()),
-            subject_name: "Chapters 1–3".to_owned(),
-            drafts: 2,
-        })),
-    }
+async fn come_back(
+    State(guests): State<GuestsCore>,
+    Json(asked): Json<ComeBackRequest>,
+) -> Result<Json<CameBackDTO>, Problem> {
+    let CameBack {
+        guest,
+        subject_name,
+    } = guests.come_back(&asked.token).await.map_err(problem_of)?;
+
+    Ok(Json(CameBackDTO {
+        name: guest.name.as_str().to_owned(),
+        subject: crate::subject_dto(&guest.subject),
+        subject_name,
+        // TODO G6: the drafts waiting for the guest, as feedback counts them.
+        drafts: 0,
+    }))
 }
 
 /// Answers alike whatever the address, so nobody learns who joined.

@@ -29,6 +29,8 @@ pub enum GuestsError {
     InvitationsForAuthors,
     #[error("there is no such invitation")]
     InvitationNotThere,
+    #[error("no guest was given that link")]
+    GuestNotThere,
     #[error(transparent)]
     InvalidName(#[from] InvalidGuestName),
     #[error(transparent)]

@@ -1,5 +1,6 @@
 mod access;
 mod catalog;
+mod coming_back;
 mod error;
 mod guest;
 mod guest_name;
@@ -16,6 +17,7 @@ pub use catalog::{
     AccountNameCatalog, CatalogError, GuestCatalog, GuestInvitationCatalog, GuestInvitationSummary,
     GuestSummary, SubjectCatalog,
 };
+pub use coming_back::CameBack;
 pub use error::GuestsError;
 pub use guest::{GUEST_KIND, Guest, GuestCommand, GuestEvent, GuestRefused, Joining};
 pub use guest_name::{GuestName, InvalidGuestName};
