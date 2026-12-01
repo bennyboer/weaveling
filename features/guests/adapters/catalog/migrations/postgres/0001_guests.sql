@@ -87,3 +87,12 @@ CREATE TABLE guests (
 );
 
 CREATE UNIQUE INDEX guests_by_access_token ON guests (access_token);
+
+CREATE TABLE guest_sessions (
+    digest           TEXT COLLATE "C" PRIMARY KEY,
+    guest            TEXT COLLATE "C" NOT NULL,
+    begun_at         TIMESTAMPTZ      NOT NULL,
+    runs_until       TIMESTAMPTZ      NOT NULL
+);
+
+CREATE INDEX guest_sessions_by_runs_until ON guest_sessions (runs_until);
