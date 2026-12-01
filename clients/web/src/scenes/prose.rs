@@ -20,6 +20,9 @@ extern "C" {
     #[wasm_bindgen(method, js_name = setPeople)]
     pub fn set_people(this: &SyncConnection, told: &str);
 
+    #[wasm_bindgen(method, js_name = setWithoutAccounts)]
+    pub fn set_without_accounts(this: &SyncConnection, without: bool);
+
     pub type ProseEditor;
 
     #[wasm_bindgen(constructor)]

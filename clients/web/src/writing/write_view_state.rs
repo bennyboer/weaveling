@@ -118,6 +118,12 @@ impl WriteViewState {
                 .connection
                 .with_value(|connection| connection.set_people(&told));
         });
+        Effect::new(move |_| {
+            let without = state.presence.without_accounts();
+            state
+                .connection
+                .with_value(|connection| connection.set_without_accounts(without));
+        });
         let listing = project.clone();
         let counting = project.clone();
 

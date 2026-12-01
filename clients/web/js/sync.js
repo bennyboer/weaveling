@@ -98,6 +98,11 @@ export class SyncConnection {
   personOf(account) {
     return this.people?.get(account);
   }
+
+  /// Whether the instance runs without accounts, so there are no members to tell cursors apart by.
+  setWithoutAccounts(without) {
+    this.withoutAccounts = without;
+  }
 }
 
 export class SceneSync {

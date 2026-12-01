@@ -72,9 +72,16 @@ export class Presence {
 
   /// Whether a cursor is someone's the editor knows: another's, held by an account among the members.
   /// A cursor told with no account, as by an editor that began before its session was known, is not drawn.
+  /// Without accounts there are no members to tell apart, so every other window's cursor is drawn, unnamed.
   knows(client, other, state) {
+    if (client === other) {
+      return false;
+    }
+    if (this.connection.withoutAccounts) {
+      return true;
+    }
+
     return (
-      client !== other &&
       typeof state?.account === "string" &&
       this.connection.personOf(state.account) !== undefined
     );

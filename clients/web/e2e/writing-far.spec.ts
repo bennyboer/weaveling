@@ -291,13 +291,12 @@ test("another author's cursor shows in the scene they are writing in", async ({
   await expect(
     flow(page).locator(`[data-scene="${first}"] .ProseMirror-yjs-cursor`),
   ).toHaveCount(0);
-  // and: the name above it floats over the text
+  // and: without accounts it has no name, so no empty label is drawn above it
   await expect(
     flow(page).locator(
       `[data-scene="${second}"] .ProseMirror-yjs-cursor > div`,
     ),
-    "the name above another author's cursor floats over the text rather than pushing it apart",
-  ).toHaveCSS("position", "absolute");
+  ).toHaveCount(0);
   await other.close();
 });
 

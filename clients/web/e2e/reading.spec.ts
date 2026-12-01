@@ -3453,13 +3453,15 @@ test("typing @ offers the project's members to mention, chosen by keys or a clic
   page,
 }) => {
   // given: a project whose members are told as Grace Hopper and Ada Lovelace, and a copy's feedback;
-  // Ada is the owner signed in, the one real member, as the server lets only members be mentioned
-  let ada = "";
+  // with accounts Ada is the owner signed in, the one real member, as the server lets only members be mentioned;
+  // without accounts the server tells no members, and lets anyone be mentioned
+  let ada = "account_ada";
   await page.route(
     (url) => url.pathname === "/api/members",
     async (route) => {
-      const members: { account: string }[] = await (await route.fetch()).json();
-      ada = members[0].account;
+      const told = await (await route.fetch()).text();
+      const members: { account: string }[] = told ? JSON.parse(told) : [];
+      ada = members[0]?.account ?? ada;
       await route.fulfill({
         headers: { ETag: '"1"' },
         json: [

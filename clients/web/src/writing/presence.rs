@@ -123,6 +123,11 @@ impl Presence {
         shown
     }
 
+    /// Whether the instance runs without accounts, so there are no members to tell others' cursors apart by.
+    pub fn without_accounts(self) -> bool {
+        matches!(self.session.state(), SignInState::NoAccounts)
+    }
+
     /// The members as the editors need them for the names and colours of others' cursors, as JSON.
     /// Each account is told with its name and the tint its initial is drawn in.
     pub fn people_told(self) -> String {

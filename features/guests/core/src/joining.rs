@@ -1,5 +1,5 @@
 use email::EmailAddress;
-use eventsourcing::{Agent, AggregateId};
+use eventsourcing::AggregateId;
 use throttling::Rule;
 use time::OffsetDateTime;
 
@@ -182,14 +182,15 @@ impl GuestsCore {
         guest: GuestId,
         joining: Joining,
     ) -> Result<GuestSessionToken, GuestsError> {
-        // TODO G4c: the guest acts as themselves, Agent::Guest, rather than as the system.
+        let acting = guest.acting();
+
         transacting::retrying!(&*self.transactions, |transaction| {
             self.invitation_events
                 .execute(
                     transaction,
                     &AggregateId::from(invitation),
                     GuestInvitationCommand::Admit(guest),
-                    &Agent::System,
+                    &acting,
                 )
                 .await?;
             self.guest_events
@@ -197,7 +198,7 @@ impl GuestsCore {
                     transaction,
                     &AggregateId::from(&guest),
                     GuestCommand::Join(joining.clone()),
-                    &Agent::System,
+                    &acting,
                 )
                 .await?;
 

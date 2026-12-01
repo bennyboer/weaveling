@@ -1682,7 +1682,19 @@ pub async fn a_guest_joins_through_an_invitation_kept_in_the_guests_database<B: 
 
     // then: she is told her own link, which the guests database keeps only as a digest
     joined.assert_status(StatusCode::CREATED);
-    // and: a session is begun on this device, kept by its digest
+    // and: she joined as herself, the invitation counting her and her own joining both done as the guest
+    assert_eq!(
+        journey
+            .backend
+            .count(
+                "guests",
+                "SELECT count(*) FROM events WHERE agent LIKE 'guest:guest_%' AND name IN ('GUEST_JOINED', 'JOINED')"
+            )
+            .await,
+        2,
+        "a guest joining acts as themselves"
+    );
+    // and: a session is begun for her, kept by its digest
     assert_eq!(
         journey
             .backend
