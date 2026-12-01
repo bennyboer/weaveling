@@ -1,5 +1,5 @@
 use eventsourcing::Recorded;
-use guests_contract::{GuestInvitationEventDTO, SubjectDTO};
+use guests_contract::{GuestEventDTO, GuestInvitationEventDTO, SubjectDTO};
 use guests_core::{GuestEvent, GuestInvitationEvent, Subject};
 use messaging::Message;
 
@@ -8,10 +8,20 @@ pub fn message_for(happened: &Recorded<GuestInvitationEvent>) -> Option<Message>
     eventpublishing::message_for(happened, body)
 }
 
-/// The message a guest's event goes out as.
-// TODO G4c: a guest joined goes out, so the list of who joined is kept.
-pub fn guest_message_for(_happened: &Recorded<GuestEvent>) -> Option<Message> {
-    None
+/// The message a guest's event goes out as; a snapshot goes out as none.
+pub fn guest_message_for(happened: &Recorded<GuestEvent>) -> Option<Message> {
+    eventpublishing::message_for(happened, guest_body)
+}
+
+fn guest_body(event: &GuestEvent) -> Option<GuestEventDTO> {
+    match event {
+        GuestEvent::Joined(joined) => Some(GuestEventDTO::Joined {
+            invitation: joined.invitation.to_string(),
+            subject: subject_dto(&joined.subject),
+            name: joined.name.as_str().to_owned(),
+        }),
+        GuestEvent::Snapshotted { .. } => None,
+    }
 }
 
 fn body(event: &GuestInvitationEvent) -> Option<GuestInvitationEventDTO> {
@@ -39,9 +49,11 @@ fn subject_dto(subject: &Subject) -> SubjectDTO {
 
 #[cfg(test)]
 mod tests {
+    use email::EmailAddress;
     use eventsourcing::{AccountId, Agent, AggregateContext, AggregateId, EventMetadata, Version};
     use guests_core::{
-        Issuing, KIND, LinkToken, PasswordDigest, ProjectLink, Purpose, ReadingCopyLink,
+        AccessToken, GUEST_KIND, GuestInvitationId, GuestName, Issuing, Joining, KIND, LinkToken,
+        PasswordDigest, ProjectLink, Purpose, ReadingCopyLink,
     };
     use time::OffsetDateTime;
 
@@ -96,5 +108,55 @@ mod tests {
         let told = message.payload.to_string();
         assert!(!told.contains("the-secret-token"));
         assert!(!told.contains("argon2"));
+    }
+
+    #[test]
+    fn a_guest_joined_is_published_with_their_name_without_their_address_or_access_token() {
+        // given: priya joined, leaving her address
+        let token = AccessToken::given("priyas-access-token");
+        let invitation = GuestInvitationId::generate(OffsetDateTime::UNIX_EPOCH);
+        let joined = GuestEvent::Joined(Joining {
+            invitation,
+            subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
+            project: ProjectLink::from("project_loom"),
+            through: Purpose::new("Writing group").expect("a purpose is fine"),
+            name: GuestName::new("Priya").expect("a name is fine"),
+            email: Some(EmailAddress::new("priya@example.org").expect("an address is fine")),
+            access_token: token.digest(),
+        });
+        let happened = Recorded {
+            event: joined,
+            metadata: EventMetadata {
+                aggregate: AggregateId::from("guest_1".to_owned()),
+                kind: GUEST_KIND,
+                version: Version::of(1),
+                occurred_at: OffsetDateTime::UNIX_EPOCH,
+                agent: Agent::System,
+                context: AggregateContext::default(),
+                is_snapshot: false,
+            },
+        };
+
+        // when: it is published
+        let message = guest_message_for(&happened).expect("a guest joined is published");
+
+        // then: it lands on the joined key, telling through what they joined, to what, and their name
+        assert_eq!(message.routing.to_string(), guests_contract::JOINED);
+        assert_eq!(
+            eventpublishing::published_in::<GuestEventDTO>(&message)
+                .expect("the body reads back")
+                .event
+                .body,
+            GuestEventDTO::Joined {
+                invitation: invitation.to_string(),
+                subject: SubjectDTO::ReadingCopy("copy_loom".to_owned()),
+                name: "Priya".to_owned(),
+            }
+        );
+        // and: neither their address nor their access token goes out, as it is or digested
+        let told = message.payload.to_string();
+        assert!(!told.contains("priya@example.org"));
+        assert!(!told.contains("priyas-access-token"));
+        assert!(!told.contains(token.digest().as_str()));
     }
 }

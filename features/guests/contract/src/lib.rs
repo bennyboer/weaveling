@@ -10,6 +10,23 @@ pub const WITHDRAWN: &str = "guest-invitation.withdrawn";
 pub const DELETED: &str = "guest-invitation.deleted";
 pub const EVERY_GUEST_INVITATION: &str = "guest-invitation.#";
 
+/// A guest joined, published for whoever needs to hear of it.
+pub const JOINED: &str = "guest.joined";
+
+/// What happened to a guest, as it is published: through which invitation they joined, to what, under which name.
+/// Their address and their access token stay with the guest.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(tag = "name")]
+pub enum GuestEventDTO {
+    #[serde(rename = "JOINED")]
+    Joined {
+        invitation: String,
+        subject: SubjectDTO,
+        #[serde(rename = "guest_name")]
+        name: String,
+    },
+}
+
 /// What happened to an invitation, as it is published. Neither the token its link ends with nor its password goes out:
 /// both stay with the invitation.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
