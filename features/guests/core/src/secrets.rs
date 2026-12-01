@@ -26,6 +26,13 @@ pub struct AccessToken(String);
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct AccessTokenDigest(String);
 
+/// The token a guest's session on one device is held by, drawn when it begins and kept in their browser.
+pub struct GuestSessionToken(String);
+
+/// What is kept of a guest's session token: its SHA-256 digest, by which the session is found.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct GuestSessionDigest(String);
+
 /// The password an invitation asks for, as whoever issued it gave it, before it is digested.
 pub struct InvitationPassword(String);
 
@@ -102,6 +109,41 @@ impl Debug for AccessToken {
 }
 
 impl AccessTokenDigest {
+    pub fn kept(digest: String) -> Self {
+        Self(digest)
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl GuestSessionToken {
+    pub fn drawn() -> Self {
+        Self(drawn_token())
+    }
+
+    /// A session token as a browser presented it.
+    pub fn presented(token: &str) -> Self {
+        Self(token.to_owned())
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    pub fn digest(&self) -> GuestSessionDigest {
+        GuestSessionDigest(hex(&Sha256::digest(self.0.as_bytes())))
+    }
+}
+
+impl Debug for GuestSessionToken {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.write_str("GuestSessionToken(…)")
+    }
+}
+
+impl GuestSessionDigest {
     pub fn kept(digest: String) -> Self {
         Self(digest)
     }

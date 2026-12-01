@@ -4,6 +4,7 @@ mod coming_back;
 mod error;
 mod guest;
 mod guest_name;
+mod guest_session;
 #[cfg(test)]
 mod guest_tests;
 mod guests;
@@ -21,6 +22,7 @@ pub use coming_back::CameBack;
 pub use error::GuestsError;
 pub use guest::{GUEST_KIND, Guest, GuestCommand, GuestEvent, GuestRefused, Joining};
 pub use guest_name::{GuestName, InvalidGuestName};
+pub use guest_session::{GuestSession, GuestSessions};
 pub use guests::{DELETED_KEPT_FOR, ENDED_KEPT_FOR, GuestsCore, InvitationAsked};
 pub use id::{GuestId, GuestInvitationId};
 pub use invitation::{
@@ -29,6 +31,7 @@ pub use invitation::{
 };
 pub use joining::{InvitedTo, JoinAsked, Joined, PASSWORD_TRIES};
 pub use secrets::{
-    AccessToken, AccessTokenDigest, InvalidPassword, InvitationPassword, LinkToken, PasswordDigest,
+    AccessToken, AccessTokenDigest, GuestSessionDigest, GuestSessionToken, InvalidPassword,
+    InvitationPassword, LinkToken, PasswordDigest,
 };
 pub use subject::{KnownSubject, ProjectLink, ReadingCopyLink, Subject};
