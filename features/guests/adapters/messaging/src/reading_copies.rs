@@ -2,11 +2,11 @@ use guests_core::{GuestsCore, KnownSubject, ProjectLink, ReadingCopyLink, Subjec
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use projects_contract::context::PROJECT;
-use readings_contract::{DELETED, EXTENDED, MADE, ReadingCopyEventDTO};
+use readings_contract::{DELETED, EXTENDED, MADE, RENAMED, ReadingCopyEventDTO};
 use transacting::Transaction;
 
-/// Hears each reading copy made, extended and deleted, so the guests feature knows the project a copy is of
-/// and until when it is open; once a copy is deleted, its links are forgotten with it.
+/// Hears each reading copy made, renamed, extended and deleted, so the guests feature knows the project a copy is of,
+/// its name and until when it is open; once a copy is deleted, its invitations are deleted with it.
 pub struct RememberReadingCopiesListener {
     guests: GuestsCore,
 }
@@ -20,8 +20,8 @@ impl RememberReadingCopiesListener {
 #[async_trait::async_trait]
 impl KeptHandler for RememberReadingCopiesListener {
     const NAME: &'static str = "guests-remember-reading-copies";
-    const LISTENS_TO: &'static [&'static str] = &[MADE, EXTENDED, DELETED];
-    const WHEN_REFUSED: &'static str = "A reading copy made, extended or deleted did not reach the guests feature. It may not be shared by links, may be after it closed, or a deleted copy's links may be left behind.";
+    const LISTENS_TO: &'static [&'static str] = &[MADE, RENAMED, EXTENDED, DELETED];
+    const WHEN_REFUSED: &'static str = "A reading copy made, renamed, extended or deleted did not reach the guests feature. It may not be shared by links, be shared under an old name or after it closed, or a deleted copy's links may be left behind.";
 
     async fn take_in(
         &self,
@@ -30,17 +30,28 @@ impl KeptHandler for RememberReadingCopiesListener {
     ) -> Result<(), Failure> {
         let told = eventpublishing::published_in::<ReadingCopyEventDTO>(message)?;
         let subject = Subject::ReadingCopy(ReadingCopyLink::from(told.aggregate.id.as_str()));
+        let version = told.aggregate.version;
         let open_until = match told.event.body {
-            ReadingCopyEventDTO::Made { open_until, .. }
-            | ReadingCopyEventDTO::Extended { open_until, .. } => open_until,
+            ReadingCopyEventDTO::Made {
+                name, open_until, ..
+            } => {
+                self.guests
+                    .subject_name_heard(Some(transaction), &subject, &name, version)
+                    .await?;
+                open_until
+            }
+            ReadingCopyEventDTO::Extended { open_until, .. } => open_until,
+            ReadingCopyEventDTO::Renamed { name } => {
+                return Ok(self
+                    .guests
+                    .subject_name_heard(Some(transaction), &subject, &name, version)
+                    .await?);
+            }
             ReadingCopyEventDTO::Deleted => {
                 return Ok(self
                     .guests
                     .subject_gone(Some(transaction), &subject, message.occurred_at)
                     .await?);
-            }
-            ReadingCopyEventDTO::Renamed { .. } => {
-                return Err("a copy renamed tells the guests nothing".into());
             }
         };
         let project = told
@@ -63,7 +74,7 @@ impl KeptHandler for RememberReadingCopiesListener {
                     project: ProjectLink::from(project.as_str()),
                     open_until,
                 },
-                told.aggregate.version,
+                version,
             )
             .await?)
     }
@@ -76,7 +87,9 @@ mod tests {
     use access::{InMemoryAccess, KeptAccess};
     use clock::FixedClock;
     use eventsourcing::InMemoryEventStore;
-    use guests_catalog::{InMemoryGuestInvitationCatalog, InMemorySubjectCatalog};
+    use guests_catalog::{
+        InMemoryAccountNameCatalog, InMemoryGuestInvitationCatalog, InMemorySubjectCatalog,
+    };
     use guests_core::SubjectCatalog;
     use inbox::{InMemoryInbox, Inboxed};
     use messaging::{Listener, RoutingKey};
@@ -100,6 +113,7 @@ mod tests {
             Arc::new(InMemoryEventStore::new()),
             Arc::new(InMemoryGuestInvitationCatalog::new()),
             subjects.clone(),
+            Arc::new(InMemoryAccountNameCatalog::new()),
             transactions.clone(),
             access.clone(),
             Arc::new(access),
@@ -135,11 +149,12 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_copy_made_and_extended_is_known_with_its_project_until_it_is_deleted() {
+    async fn a_copy_made_renamed_and_extended_is_known_with_its_project_and_name_until_it_is_deleted()
+     {
         // given: the listener remembering reading copies
         let bench = a_workbench();
 
-        // when: a copy is made, open with no end, then extended to close in 2023
+        // when: a copy is made as Draft, open with no end, renamed, then extended to close in 2023
         for message in [
             told(
                 MADE,
@@ -147,9 +162,14 @@ mod tests {
                 1,
             ),
             told(
+                RENAMED,
+                json!({ "version": 0, "name": "RENAMED", "copy_name": "Chapters 1–3" }),
+                2,
+            ),
+            told(
                 EXTENDED,
                 json!({ "version": 0, "name": "EXTENDED", "open_until": "2023-01-01T00:00:00Z", "deleted_on": null }),
-                2,
+                3,
             ),
         ] {
             bench
@@ -171,6 +191,16 @@ mod tests {
                 open_until: clock::text::read("2023-01-01T00:00:00Z"),
             })
         );
+        // and: named as last renamed
+        assert_eq!(
+            bench
+                .subjects
+                .name_of(&the_loom())
+                .await
+                .expect("the list answers")
+                .as_deref(),
+            Some("Chapters 1–3")
+        );
 
         // when: it is deleted
         bench
@@ -178,7 +208,7 @@ mod tests {
             .handle(&told(
                 DELETED,
                 json!({ "version": 0, "name": "DELETED" }),
-                3,
+                4,
             ))
             .await
             .expect("hearing a copy deleted should succeed");
@@ -191,17 +221,6 @@ mod tests {
                 .await
                 .expect("the list answers"),
             None
-        );
-    }
-
-    #[tokio::test]
-    async fn a_copy_renamed_is_not_heard() {
-        // expect: only a copy made, extended or deleted is heard
-        let listener = a_workbench().listener;
-        assert!(listener.hears(&RoutingKey::parse(MADE).expect("a declared key")));
-        assert!(
-            !listener
-                .hears(&RoutingKey::parse(readings_contract::RENAMED).expect("a declared key"))
         );
     }
 }

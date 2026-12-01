@@ -1,4 +1,4 @@
-use eventsourcing::Codec;
+use eventsourcing::{AccountId, Codec};
 use guests_core::{
     GuestInvitationEvent, Issuing, LinkToken, PasswordDigest, ProjectLink, Purpose,
     ReadingCopyLink, Subject,
@@ -26,6 +26,8 @@ enum StoredGuestInvitationEvent {
 struct StoredIssuing {
     subject: StoredSubject,
     project: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    issued_by: Option<String>,
     purpose: String,
     token: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -102,6 +104,7 @@ impl From<&Issuing> for StoredIssuing {
                 Subject::ReadingCopy(copy) => StoredSubject::ReadingCopy(copy.to_string()),
             },
             project: issued.project.to_string(),
+            issued_by: issued.issued_by.as_ref().map(ToString::to_string),
             purpose: issued.purpose.as_str().to_owned(),
             token: issued.token.as_str().to_owned(),
             at_most: issued.at_most,
@@ -122,6 +125,7 @@ impl From<StoredIssuing> for Issuing {
                 }
             },
             project: ProjectLink::from(stored.project.as_str()),
+            issued_by: stored.issued_by.map(AccountId::from),
             purpose: Purpose::kept(stored.purpose),
             token: LinkToken::kept(stored.token),
             at_most: stored.at_most,
@@ -144,6 +148,7 @@ mod tests {
         Issuing {
             subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
             project: ProjectLink::from("project_loom"),
+            issued_by: Some(AccountId::from("account_ada")),
             purpose: Purpose::new("Beta readers").expect("a purpose is fine"),
             token: LinkToken::kept("token".to_owned()),
             at_most: Some(5),
@@ -160,6 +165,7 @@ mod tests {
             GuestInvitationEvent::Issued(issuing(Some("$argon2id$digest"))),
             GuestInvitationEvent::Issued(Issuing {
                 at_most: None,
+                issued_by: None,
                 ..issuing(None)
             }),
             GuestInvitationEvent::Withdrawn,

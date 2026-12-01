@@ -1,4 +1,4 @@
-use axum::extract::Path;
+use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing;
 use axum::{Json, Router};
@@ -6,15 +6,20 @@ use guests_contract::{
     CameBackDTO, ComeBackRequest, InvitedToDTO, JoinAsAccountRequest, JoinAsGuestRequest,
     JoinedDTO, SendOwnLinkAgainRequest, SubjectDTO, refused,
 };
+use guests_core::{GuestsCore, InvitedTo};
 use serving::Problem;
 
-// TODO G4: what a link leads to, and joining through it, answered from the invitation, its subject and the guest,
-// with the password checked, the tries held back, the limit kept and the guest's own link drawn and mailed.
+use crate::problem_of;
+
+// TODO G4b: joining through a link, answered from the invitation and the guest,
+// with the password checked, the tries held back, the limit kept and the guest's own link drawn.
+// TODO G4c: coming back through a guest's own link. TODO G4d: the own link mailed, and sent again.
 
 /// The routes anyone may call, signed in or not: what a link leads to, and joining it as a guest.
-pub fn router_for_anyone() -> Router {
+pub fn router_for_anyone(guests: GuestsCore) -> Router {
     Router::new()
         .route("/guests/invited/{token}", routing::get(invited_to))
+        .with_state(guests)
         .route("/guests/joined", routing::post(join_as_guest))
         .route("/guests/back", routing::post(come_back))
         .route("/guests/own-link/sent", routing::post(send_own_link_again))
@@ -25,23 +30,27 @@ pub fn router_for_accounts() -> Router {
     Router::new().route("/guests/joined/as-account", routing::post(join_as_account))
 }
 
-/// A link stands for each case by what its token says: `full`, `closed`, `nowhere`,
-/// asking a password where it holds `password`, and otherwise open.
-async fn invited_to(Path(token): Path<String>) -> Result<Json<InvitedToDTO>, Problem> {
-    match token.as_str() {
-        "full" => Ok(Json(InvitedToDTO::Full)),
-        "closed" => Ok(Json(InvitedToDTO::Closed)),
-        "nowhere" => Err(Problem::not_found(
-            serving::NOT_FOUND,
-            "the link leads nowhere",
-        )),
-        _ => Ok(Json(InvitedToDTO::Open {
-            shared_by: Some("Ada Lindqvist".to_owned()),
-            subject_name: "Chapters 1–3".to_owned(),
-            open_until: None,
-            asks_password: token.contains("password"),
-        })),
-    }
+async fn invited_to(
+    State(guests): State<GuestsCore>,
+    Path(token): Path<String>,
+) -> Result<Json<InvitedToDTO>, Problem> {
+    Ok(Json(
+        match guests.invited_to(&token).await.map_err(problem_of)? {
+            InvitedTo::Open {
+                shared_by,
+                subject_name,
+                open_until,
+                asks_password,
+            } => InvitedToDTO::Open {
+                shared_by,
+                subject_name,
+                open_until: open_until.map(clock::text::serialize),
+                asks_password,
+            },
+            InvitedTo::Full => InvitedToDTO::Full,
+            InvitedTo::Closed => InvitedToDTO::Closed,
+        },
+    ))
 }
 
 async fn join_as_guest(

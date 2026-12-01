@@ -1,7 +1,7 @@
 use std::error::Error;
 
 use async_trait::async_trait;
-use eventsourcing::Version;
+use eventsourcing::{AccountId, Version};
 use thiserror::Error;
 use time::OffsetDateTime;
 use transacting::Transaction;
@@ -18,6 +18,7 @@ pub struct GuestInvitationSummary {
     pub version: Version,
     pub subject: Subject,
     pub project: ProjectLink,
+    pub issued_by: Option<AccountId>,
     pub purpose: Purpose,
     pub token: LinkToken,
     /// How many joined through it.
@@ -52,6 +53,12 @@ pub trait GuestInvitationCatalog: Send + Sync {
         &self,
         subject: &Subject,
     ) -> Result<Vec<GuestInvitationSummary>, CatalogError>;
+
+    /// The invitation whose link ends with the token, whatever became of it.
+    async fn with_token(
+        &self,
+        token: &LinkToken,
+    ) -> Result<Option<GuestInvitationSummary>, CatalogError>;
 
     /// Some of the invitations withdrawn before a time and not deleted yet, no more than asked, to be deleted.
     async fn withdrawn_before(
@@ -107,6 +114,19 @@ pub trait SubjectCatalog: Send + Sync {
 
     async fn known(&self, subject: &Subject) -> Result<Option<KnownSubject>, CatalogError>;
 
+    /// Keeps the name a subject was given at a version, unless a newer name was kept or it is gone.
+    /// Its name is told apart from when it is open, as each may be told late without the other.
+    async fn keep_name(
+        &self,
+        transaction: &mut Transaction,
+        subject: &Subject,
+        name: &str,
+        version: u64,
+    ) -> Result<(), CatalogError>;
+
+    /// The name a subject was last given; none if it was never heard of, or is gone.
+    async fn name_of(&self, subject: &Subject) -> Result<Option<String>, CatalogError>;
+
     /// The subjects known to have closed before a time, so the invitations to them have ended.
     async fn closed_before(&self, before: OffsetDateTime) -> Result<Vec<Subject>, CatalogError>;
 
@@ -119,6 +139,38 @@ pub trait SubjectCatalog: Send + Sync {
     ) -> Result<u64, CatalogError>;
 }
 
+/// The names accounts signed up with, as the accounts told them, so whoever follows a link is told who shares it.
+/// A deleted account's name is forgotten.
+#[async_trait]
+pub trait AccountNameCatalog: Send + Sync {
+    /// Keeps the name an account signed up with, unless the account is deleted.
+    async fn remember_name(
+        &self,
+        transaction: &mut Transaction,
+        account: &AccountId,
+        name: &str,
+    ) -> Result<(), CatalogError>;
+
+    /// Forgets a deleted account's name, and lays a tombstone so a late sign-up does not bring it back.
+    async fn forget_name(
+        &self,
+        transaction: &mut Transaction,
+        account: &AccountId,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError>;
+
+    /// Forgets the tombstones laid before a time, the oldest first and no more than asked; it answers how many.
+    async fn forget_tombstones_laid_before(
+        &self,
+        transaction: &mut Transaction,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, CatalogError>;
+
+    /// The name the account signed up with; none if it is not kept.
+    async fn name_of(&self, account: &AccountId) -> Result<Option<String>, CatalogError>;
+}
+
 impl GuestInvitationSummary {
     pub fn of(id: GuestInvitationId, version: Version, invitation: &GuestInvitation) -> Self {
         let issued = invitation.issued();
@@ -128,6 +180,7 @@ impl GuestInvitationSummary {
             version,
             subject: issued.subject.clone(),
             project: issued.project.clone(),
+            issued_by: issued.issued_by.clone(),
             purpose: issued.purpose.clone(),
             token: issued.token.clone(),
             joined: 0,

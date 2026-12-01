@@ -17,9 +17,13 @@ mod sqlite_tests;
 #[cfg(test)]
 mod memory_tests;
 
-pub use memory::{InMemoryGuestInvitationCatalog, InMemorySubjectCatalog};
+pub use memory::{
+    InMemoryAccountNameCatalog, InMemoryGuestInvitationCatalog, InMemorySubjectCatalog,
+};
 
 #[cfg(feature = "postgres")]
-pub use postgres::{PostgresGuestInvitationCatalog, PostgresSubjectCatalog};
+pub use postgres::{
+    PostgresAccountNameCatalog, PostgresGuestInvitationCatalog, PostgresSubjectCatalog,
+};
 #[cfg(feature = "sqlite")]
-pub use sqlite::{SqliteGuestInvitationCatalog, SqliteSubjectCatalog};
+pub use sqlite::{SqliteAccountNameCatalog, SqliteGuestInvitationCatalog, SqliteSubjectCatalog};

@@ -3,7 +3,7 @@ use test_harness::SqliteFixture;
 use transacting::{SqliteTransactions, Transactions};
 
 use crate::sqlite;
-use crate::sqlite::{SqliteGuestInvitationCatalog, SqliteSubjectCatalog};
+use crate::sqlite::{SqliteAccountNameCatalog, SqliteGuestInvitationCatalog, SqliteSubjectCatalog};
 use crate::suite::Workbench;
 
 struct OnSqlite {
@@ -11,12 +11,14 @@ struct OnSqlite {
     transactions: SqliteTransactions,
     invitations: SqliteGuestInvitationCatalog,
     subjects: SqliteSubjectCatalog,
+    names: SqliteAccountNameCatalog,
 }
 
 #[async_trait]
 impl Workbench for OnSqlite {
     type Invitations = SqliteGuestInvitationCatalog;
     type Subjects = SqliteSubjectCatalog;
+    type Names = SqliteAccountNameCatalog;
 
     async fn setup() -> Self {
         let fixture = SqliteFixture::setup();
@@ -30,6 +32,7 @@ impl Workbench for OnSqlite {
             fixture,
             transactions: SqliteTransactions::new(pool.clone()),
             invitations: SqliteGuestInvitationCatalog::new(pool.clone()),
+            names: SqliteAccountNameCatalog::new(pool.clone()),
             subjects: SqliteSubjectCatalog::new(pool),
         }
     }
@@ -40,6 +43,10 @@ impl Workbench for OnSqlite {
 
     fn subjects(&self) -> &Self::Subjects {
         &self.subjects
+    }
+
+    fn names(&self) -> &Self::Names {
+        &self.names
     }
 
     fn transactions(&self) -> &dyn Transactions {

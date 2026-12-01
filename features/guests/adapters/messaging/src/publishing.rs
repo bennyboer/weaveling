@@ -59,6 +59,7 @@ mod tests {
         let issued = recorded(GuestInvitationEvent::Issued(Issuing {
             subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
             project: ProjectLink::from("project_loom"),
+            issued_by: Some(AccountId::from("account_ada")),
             purpose: Purpose::new("Beta readers").expect("a purpose is fine"),
             token: LinkToken::kept("the-secret-token".to_owned()),
             at_most: Some(5),

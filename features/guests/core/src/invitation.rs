@@ -1,6 +1,6 @@
 use eventsourcing::{
-    Agent, Aggregate, AggregateContext, AggregateId, AggregateType, Event, EventMetadata,
-    EventName, Version,
+    AccountId, Agent, Aggregate, AggregateContext, AggregateId, AggregateType, Event,
+    EventMetadata, EventName, Version,
 };
 use projects_contract::context;
 use thiserror::Error;
@@ -37,12 +37,15 @@ pub enum InvalidPurpose {
     ControlCharacter,
 }
 
-/// An invitation issued: what it lets guests read, in which project, what it is for, the token its link ends with,
-/// how many may join through it at most, none for anyone, and the digest of the password it asks, if any.
+/// An invitation issued: what it lets guests read, in which project, who issued it, what it is for,
+/// the token its link ends with, how many may join through it at most, none for anyone,
+/// and the digest of the password it asks, if any.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Issuing {
     pub subject: Subject,
     pub project: ProjectLink,
+    /// The account that issued it, so whoever follows its link is told who shares it.
+    pub issued_by: Option<AccountId>,
     pub purpose: Purpose,
     pub token: LinkToken,
     pub at_most: Option<u32>,
@@ -264,13 +267,14 @@ mod tests {
     use crate::subject::ReadingCopyLink;
 
     fn ada() -> Agent {
-        Agent::Account(eventsourcing::AccountId::from("account_ada"))
+        Agent::Account(AccountId::from("account_ada"))
     }
 
     fn issuing() -> Issuing {
         Issuing {
             subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
             project: ProjectLink::from("project_loom"),
+            issued_by: Some(AccountId::from("account_ada")),
             purpose: Purpose::new("For Lena").expect("a purpose is fine"),
             token: LinkToken::kept("token".to_owned()),
             at_most: Some(1),

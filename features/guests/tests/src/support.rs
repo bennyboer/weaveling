@@ -5,7 +5,9 @@ use axum::{Extension, Router};
 use axum_test::{TestResponse, TestServer};
 use clock::FixedClock;
 use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
-use guests_catalog::{InMemoryGuestInvitationCatalog, InMemorySubjectCatalog};
+use guests_catalog::{
+    InMemoryAccountNameCatalog, InMemoryGuestInvitationCatalog, InMemorySubjectCatalog,
+};
 use guests_contract::{MakeGuestInvitationRequest, SubjectDTO};
 use guests_core::{GuestsCore, KnownSubject, ProjectLink, ReadingCopyLink, Subject};
 use inbox::InMemoryInbox;
@@ -24,6 +26,7 @@ pub struct Guests {
     pub core: GuestsCore,
     pub clock: Arc<FixedClock>,
     routes: Router,
+    open_routes: Router,
     outbox: Arc<InMemoryOutbox>,
     consuming: DeliveryConsumer,
 }
@@ -36,6 +39,11 @@ impl Guests {
                 .clone()
                 .layer(Extension(Agent::Account(AccountId::from(account)))),
         )
+    }
+
+    /// Its routes open to anyone, as someone signed out calls them.
+    pub fn anyone(&self) -> TestServer {
+        TestServer::new(self.open_routes.clone())
     }
 
     /// Delivers what was published, and what that leads to, until nothing is left, as the list is kept by a listener.
@@ -67,6 +75,7 @@ pub async fn guests() -> Guests {
     let ports = guests_wiring::Ports {
         invitations: Arc::new(InMemoryGuestInvitationCatalog::new()),
         subjects: Arc::new(InMemorySubjectCatalog::new()),
+        names: Arc::new(InMemoryAccountNameCatalog::new()),
         events: Arc::new(InMemoryEventStore::enqueuing_to(
             outbox.clone(),
             guests_messaging::message_for,
@@ -89,6 +98,7 @@ pub async fn guests() -> Guests {
         core: guests_wiring::core(&ports, &context),
         clock: clock.clone(),
         routes: wired.routes,
+        open_routes: wired.open_routes,
         outbox,
         consuming: DeliveryConsumer::new(dispatcher, deliveries, clock),
     };
@@ -181,4 +191,25 @@ pub async fn extended(guests: &GuestsCore, copy: &str, open_until: OffsetDateTim
         )
         .await
         .expect("hearing a copy extended should succeed");
+}
+
+/// Hears the name a copy was given, at a version later than it was heard of.
+pub async fn named(guests: &GuestsCore, copy: &str, name: &str) {
+    guests
+        .subject_name_heard(
+            None,
+            &Subject::ReadingCopy(ReadingCopyLink::from(copy)),
+            name,
+            2,
+        )
+        .await
+        .expect("hearing a copy named should succeed");
+}
+
+/// Hears that an account signed up under a name.
+pub async fn signed_up(guests: &GuestsCore, account: &str, name: &str) {
+    guests
+        .account_name_heard(None, &AccountId::from(account), name)
+        .await
+        .expect("hearing a sign-up should succeed");
 }

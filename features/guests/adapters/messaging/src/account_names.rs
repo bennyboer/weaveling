@@ -1,0 +1,144 @@
+use accounts_contract::{AccountEventDTO, DELETED, SIGNED_UP, SIGNED_UP_BY_INVITATION};
+use eventsourcing::AccountId;
+use guests_core::GuestsCore;
+use inbox::KeptHandler;
+use messaging::{Failure, Message};
+use transacting::Transaction;
+
+/// Hears the names accounts sign up with, so whoever follows a link is told who shares it;
+/// once an account is deleted, its name is forgotten.
+pub struct RememberAccountNamesListener {
+    guests: GuestsCore,
+}
+
+impl RememberAccountNamesListener {
+    pub fn new(guests: GuestsCore) -> Self {
+        Self { guests }
+    }
+}
+
+#[async_trait::async_trait]
+impl KeptHandler for RememberAccountNamesListener {
+    const NAME: &'static str = "guests-remember-account-names";
+    const LISTENS_TO: &'static [&'static str] = &[SIGNED_UP, SIGNED_UP_BY_INVITATION, DELETED];
+    const WHEN_REFUSED: &'static str = "An account's sign-up or deletion did not reach the guests feature. Its links may tell nobody as who shares them, or still name a deleted account.";
+
+    async fn take_in(
+        &self,
+        transaction: &mut Transaction,
+        message: &Message,
+    ) -> Result<(), Failure> {
+        let told = eventpublishing::published_in::<AccountEventDTO>(message)?;
+        let account = AccountId::from(told.aggregate.id);
+
+        match told.event.body {
+            AccountEventDTO::SignedUp { personal }
+            | AccountEventDTO::SignedUpByInvitation { personal } => Ok(self
+                .guests
+                .account_name_heard(Some(transaction), &account, &personal.name)
+                .await?),
+            AccountEventDTO::Deleted => Ok(self
+                .guests
+                .account_gone(Some(transaction), &account, message.occurred_at)
+                .await?),
+            _ => Err("this tells neither a sign-up nor an account deleted".into()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use access::{InMemoryAccess, KeptAccess};
+    use clock::FixedClock;
+    use eventsourcing::InMemoryEventStore;
+    use guests_catalog::{
+        InMemoryAccountNameCatalog, InMemoryGuestInvitationCatalog, InMemorySubjectCatalog,
+    };
+    use guests_core::AccountNameCatalog;
+    use inbox::{InMemoryInbox, Inboxed};
+    use messaging::{Listener, RoutingKey};
+    use serde_json::{Value, json};
+    use time::OffsetDateTime;
+    use transacting::InMemoryTransactions;
+
+    use super::*;
+
+    fn told(key: &str, body: Value, version: u64) -> Message {
+        Message::opening(
+            RoutingKey::parse(key).expect("a declared key"),
+            json!({
+                "event": body,
+                "aggregate": { "id": "account_ada", "kind": "account", "version": version },
+                "agent": { "kind": "system" },
+                "occurred_at": "1970-01-01T00:00:00Z",
+                "context": {},
+            }),
+            OffsetDateTime::UNIX_EPOCH,
+        )
+    }
+
+    #[tokio::test]
+    async fn an_account_s_name_is_kept_once_it_signs_up_and_forgotten_once_it_is_deleted() {
+        // given: the listener remembering account names
+        let clock = Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH));
+        let transactions = Arc::new(InMemoryTransactions::new());
+        let names = Arc::new(InMemoryAccountNameCatalog::new());
+        let access = KeptAccess::new(Arc::new(InMemoryAccess::new()));
+        let listener = Inboxed::new(
+            RememberAccountNamesListener::new(GuestsCore::new(
+                Arc::new(InMemoryEventStore::new()),
+                Arc::new(InMemoryGuestInvitationCatalog::new()),
+                Arc::new(InMemorySubjectCatalog::new()),
+                names.clone(),
+                transactions.clone(),
+                access.clone(),
+                Arc::new(access),
+                clock.clone(),
+            )),
+            transactions,
+            Arc::new(InMemoryInbox::new(clock)),
+        );
+        let ada = AccountId::from("account_ada");
+
+        // when: ada signs up
+        listener
+            .handle(&told(
+                SIGNED_UP,
+                json!({ "version": 0, "name": "SIGNED_UP", "personal": { "name": "Ada Lovelace", "email": "ada@example.org" } }),
+                1,
+            ))
+            .await
+            .expect("hearing a sign-up should succeed");
+
+        // then: her name is kept
+        assert_eq!(
+            names
+                .name_of(&ada)
+                .await
+                .expect("the list answers")
+                .as_deref(),
+            Some("Ada Lovelace")
+        );
+
+        // when: her account is deleted
+        listener
+            .handle(&told(
+                DELETED,
+                json!({ "version": 0, "name": "DELETED" }),
+                2,
+            ))
+            .await
+            .expect("hearing an account deleted should succeed");
+
+        // then: her name is forgotten
+        assert_eq!(names.name_of(&ada).await.expect("the list answers"), None);
+        // and: nothing else of an account is heard
+        assert!(
+            !listener.hears(
+                &RoutingKey::parse(accounts_contract::EMAIL_VERIFIED).expect("a declared key")
+            )
+        );
+    }
+}

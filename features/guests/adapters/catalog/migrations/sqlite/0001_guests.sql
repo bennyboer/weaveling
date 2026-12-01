@@ -4,6 +4,7 @@ CREATE TABLE guest_invitations (
     subject_kind     TEXT    NOT NULL,
     subject_id       TEXT    NOT NULL,
     project          TEXT    NOT NULL,
+    issued_by        TEXT,
     purpose          TEXT    NOT NULL,
     token            TEXT    NOT NULL,
     joined           INTEGER NOT NULL,
@@ -51,3 +52,23 @@ CREATE TABLE subject_tombstones (
 );
 
 CREATE INDEX subject_tombstones_by_laid_at ON subject_tombstones (laid_at);
+
+CREATE TABLE subject_names (
+    subject_kind     TEXT    NOT NULL,
+    subject_id       TEXT    NOT NULL,
+    name             TEXT    NOT NULL,
+    version          INTEGER NOT NULL,
+    PRIMARY KEY (subject_kind, subject_id)
+);
+
+CREATE TABLE account_names (
+    account          TEXT    PRIMARY KEY,
+    name             TEXT    NOT NULL
+);
+
+CREATE TABLE account_name_tombstones (
+    account          TEXT    PRIMARY KEY,
+    laid_at          TEXT    NOT NULL
+);
+
+CREATE INDEX account_name_tombstones_by_laid_at ON account_name_tombstones (laid_at);

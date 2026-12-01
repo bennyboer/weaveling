@@ -6,11 +6,15 @@ use access::{InMemoryAccess, KeptAccess};
 use authorizing::Authorizer;
 use chores::ForgetOldTombstones;
 use eventsourcing::EventStore;
-use guests_catalog::{InMemoryGuestInvitationCatalog, InMemorySubjectCatalog};
-use guests_core::{GuestInvitationCatalog, GuestInvitationEvent, GuestsCore, SubjectCatalog};
+use guests_catalog::{
+    InMemoryAccountNameCatalog, InMemoryGuestInvitationCatalog, InMemorySubjectCatalog,
+};
+use guests_core::{
+    AccountNameCatalog, GuestInvitationCatalog, GuestInvitationEvent, GuestsCore, SubjectCatalog,
+};
 use guests_messaging::{
-    CatalogueGuestInvitationListener, RememberReadingCopiesListener, RememberRolesListener,
-    RememberStandingListener,
+    CatalogueGuestInvitationListener, RememberAccountNamesListener, RememberReadingCopiesListener,
+    RememberRolesListener, RememberStandingListener,
 };
 use inbox::{Hearing, InMemoryInbox, Inbox};
 use outbox::Outbox;
@@ -22,6 +26,7 @@ use crate::forgetting::{DeleteEndedGuestInvitations, ForgetDeletedGuestInvitatio
 pub struct Ports {
     pub invitations: Arc<dyn GuestInvitationCatalog>,
     pub subjects: Arc<dyn SubjectCatalog>,
+    pub names: Arc<dyn AccountNameCatalog>,
     pub events: Arc<dyn EventStore<GuestInvitationEvent>>,
     pub transactions: Arc<dyn Transactions>,
     pub access: KeptAccess,
@@ -36,6 +41,7 @@ pub fn core(ports: &Ports, context: &Context) -> GuestsCore {
         ports.events.clone(),
         ports.invitations.clone(),
         ports.subjects.clone(),
+        ports.names.clone(),
         ports.transactions.clone(),
         ports.access.clone(),
         authorizer,
@@ -48,10 +54,11 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
     let guests = core(ports, context);
 
     Wired::serving(guests_rest::router(guests.clone()))
-        .serving_anyone(guests_rest::router_for_anyone())
+        .serving_anyone(guests_rest::router_for_anyone(guests.clone()))
         .listening(vec![
             Arc::new(hearing.inboxed(CatalogueGuestInvitationListener::new(guests.clone()))),
             Arc::new(hearing.inboxed(RememberReadingCopiesListener::new(guests.clone()))),
+            Arc::new(hearing.inboxed(RememberAccountNamesListener::new(guests.clone()))),
             Arc::new(hearing.inboxed(RememberRolesListener::new(guests.clone()))),
             Arc::new(hearing.inboxed(RememberStandingListener::new(guests.clone()))),
         ])
@@ -81,6 +88,7 @@ fn kept_in_memory(context: &Context) -> Ports {
     Ports {
         invitations: Arc::new(InMemoryGuestInvitationCatalog::new()),
         subjects: Arc::new(InMemorySubjectCatalog::new()),
+        names: Arc::new(InMemoryAccountNameCatalog::new()),
         events,
         transactions,
         access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
@@ -118,6 +126,9 @@ impl Feature for GuestsFeature {
                 pool.clone(),
             )),
             subjects: Arc::new(guests_catalog::PostgresSubjectCatalog::new(pool.clone())),
+            names: Arc::new(guests_catalog::PostgresAccountNameCatalog::new(
+                pool.clone(),
+            )),
             events,
             transactions,
             access: KeptAccess::new(Arc::new(access::PostgresAccess::new(pool))),
@@ -155,6 +166,7 @@ impl Feature for GuestsFeature {
                 pool.clone(),
             )),
             subjects: Arc::new(guests_catalog::SqliteSubjectCatalog::new(pool.clone())),
+            names: Arc::new(guests_catalog::SqliteAccountNameCatalog::new(pool.clone())),
             events,
             transactions,
             access: KeptAccess::new(Arc::new(access::SqliteAccess::new(pool))),
@@ -192,7 +204,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_feature_lists_invitations_and_hears_reading_copies_and_who_may_invite_guests() {
+    fn the_feature_lists_invitations_and_hears_reading_copies_names_and_who_may_invite_guests() {
         // given: what the feature is wired with
         let context = Context {
             with_accounts: true,
@@ -203,7 +215,7 @@ mod tests {
         // when: it is wired
         let wired = GuestsFeature::wire(&GuestsFeature::in_memory(&context), &context);
 
-        // then: it hears the reading copies, the roles and the projects' standing
+        // then: it hears the reading copies, the accounts' names, the roles and the projects' standing
         let named: Vec<String> = wired
             .listeners
             .iter()
@@ -214,6 +226,7 @@ mod tests {
             [
                 "catalogue-guest-invitation",
                 "guests-remember-reading-copies",
+                "guests-remember-account-names",
                 "guests-remember-roles",
                 "guests-remember-standing",
             ]

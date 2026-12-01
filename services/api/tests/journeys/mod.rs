@@ -1584,7 +1584,7 @@ pub async fn a_deleted_project_takes_the_feedback_in_its_copies_with_it<B: Backe
     journey.end().await;
 }
 
-pub async fn an_invitation_for_guests_to_a_reading_copy_is_kept_in_the_guests_database_and_listed<
+pub async fn an_invitation_for_guests_to_a_reading_copy_is_kept_in_the_guests_database_listed_and_followed<
     B: Backend,
 >() {
     // given: a signed in owner's project and a reading copy of it
@@ -1646,6 +1646,33 @@ pub async fn an_invitation_for_guests_to_a_reading_copy_is_kept_in_the_guests_da
     assert_eq!(listed[0]["id"], issued["id"]);
     assert_eq!(listed[0]["purpose"], "Beta readers");
     assert_eq!(listed[0]["asks_password"], true);
+
+    // when: someone signed out follows its link
+    let token = issued["token"].as_str().expect("a link made has a token");
+    let mut invited = Value::Null;
+    for _ in 0..1_000 {
+        invited = journey
+            .server
+            .get(&format!("/api/guests/invited/{token}"))
+            .clear_cookies()
+            .await
+            .json::<Value>();
+        if invited["shared_by"].is_string() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+
+    // then: they are told who shares what, once the guests heard her name, and that it asks a password
+    assert_eq!(
+        invited,
+        json!({
+            "kind": "open",
+            "shared_by": "Ada",
+            "subject_name": "For Lena",
+            "asks_password": true,
+        })
+    );
     journey.end().await;
 }
 
@@ -1679,7 +1706,7 @@ macro_rules! journeys {
             a_draft_in_a_reading_copy_is_kept_in_the_feedback_database_and_erased_once_deleted,
             a_deleted_reading_copy_takes_its_feedback_with_it,
             a_deleted_project_takes_the_feedback_in_its_copies_with_it,
-            an_invitation_for_guests_to_a_reading_copy_is_kept_in_the_guests_database_and_listed,
+            an_invitation_for_guests_to_a_reading_copy_is_kept_in_the_guests_database_listed_and_followed,
         );
     };
     ($backend:ty: $($journey:ident),+ $(,)?) => {

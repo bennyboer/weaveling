@@ -1,9 +1,11 @@
 mod access;
+mod account_names;
 mod cataloguing;
 mod publishing;
 mod reading_copies;
 
 pub use access::{RememberRolesListener, RememberStandingListener};
+pub use account_names::RememberAccountNamesListener;
 pub use cataloguing::CatalogueGuestInvitationListener;
 pub use publishing::message_for;
 pub use reading_copies::RememberReadingCopiesListener;

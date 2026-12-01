@@ -1,16 +1,16 @@
 use std::cmp::Reverse;
 use std::collections::HashMap;
+use std::hash::Hash;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use async_trait::async_trait;
+use eventsourcing::AccountId;
 use guests_core::{
-    CatalogError, GuestInvitationCatalog, GuestInvitationId, GuestInvitationSummary, KnownSubject,
-    Subject, SubjectCatalog,
+    AccountNameCatalog, CatalogError, GuestInvitationCatalog, GuestInvitationId,
+    GuestInvitationSummary, KnownSubject, LinkToken, Subject, SubjectCatalog,
 };
 use time::OffsetDateTime;
 use transacting::{Failure, Transaction};
-
-// TODO G2b: the same lists on PostgreSQL and SQLite, with a conformance suite every list runs.
 
 /// The invitations to each subject, in memory, with a tombstone for each one forgotten.
 #[derive(Default, Clone)]
@@ -33,11 +33,24 @@ pub struct InMemorySubjectCatalog {
 #[derive(Default, Clone)]
 struct Subjects {
     known: HashMap<Subject, (KnownSubject, u64)>,
+    names: HashMap<Subject, (String, u64)>,
     gone: HashMap<Subject, OffsetDateTime>,
 }
 
+/// The names accounts signed up with, in memory, with a tombstone for each account deleted.
+#[derive(Default, Clone)]
+pub struct InMemoryAccountNameCatalog {
+    kept: Arc<Mutex<AccountNames>>,
+}
+
+#[derive(Default, Clone)]
+struct AccountNames {
+    kept: HashMap<AccountId, String>,
+    gone: HashMap<AccountId, OffsetDateTime>,
+}
+
 /// Takes out the tombstones laid before a time, the oldest first and no more than asked, answering how many.
-fn oldest_forgotten<K: Clone + Ord + std::hash::Hash>(
+fn oldest_forgotten<K: Clone + Eq + Hash>(
     tombstones: &mut HashMap<K, OffsetDateTime>,
     before: OffsetDateTime,
     at_most: u64,
@@ -47,7 +60,7 @@ fn oldest_forgotten<K: Clone + Ord + std::hash::Hash>(
         .filter(|(_, laid_at)| **laid_at < before)
         .map(|(key, laid_at)| (*laid_at, key.clone()))
         .collect();
-    due.sort();
+    due.sort_by_key(|(laid_at, _)| *laid_at);
     due.truncate(usize::try_from(at_most).unwrap_or(usize::MAX));
     for (_, key) in &due {
         tombstones.remove(key);
@@ -94,6 +107,16 @@ impl InMemorySubjectCatalog {
     }
 }
 
+impl InMemoryAccountNameCatalog {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    fn held(&self) -> MutexGuard<'_, AccountNames> {
+        self.kept.lock().expect("a guests list lock poisoned")
+    }
+}
+
 #[async_trait]
 impl GuestInvitationCatalog for InMemoryGuestInvitationCatalog {
     async fn remember(
@@ -105,6 +128,15 @@ impl GuestInvitationCatalog for InMemoryGuestInvitationCatalog {
         let mut kept = self.held();
         if kept.forgotten.contains_key(&summary.id) {
             return Ok(());
+        }
+        if kept
+            .listed
+            .values()
+            .any(|other| other.token == summary.token && other.id != summary.id)
+        {
+            return Err(CatalogError::Backend(
+                "another invitation's link ends with the same token".into(),
+            ));
         }
         if kept
             .listed
@@ -131,6 +163,18 @@ impl GuestInvitationCatalog for InMemoryGuestInvitationCatalog {
         on.sort_by_key(|summary| (!summary.works(), Reverse((summary.issued_at, summary.id))));
 
         Ok(on)
+    }
+
+    async fn with_token(
+        &self,
+        token: &LinkToken,
+    ) -> Result<Option<GuestInvitationSummary>, CatalogError> {
+        Ok(self
+            .held()
+            .listed
+            .values()
+            .find(|summary| summary.token == *token)
+            .cloned())
     }
 
     async fn withdrawn_before(
@@ -239,6 +283,7 @@ impl SubjectCatalog for InMemorySubjectCatalog {
         undo_on_rollback(transaction, &self.kept)?;
         let mut kept = self.held();
         kept.known.remove(subject);
+        kept.names.remove(subject);
         kept.gone.entry(subject.clone()).or_insert(at);
 
         Ok(())
@@ -250,6 +295,34 @@ impl SubjectCatalog for InMemorySubjectCatalog {
             .known
             .get(subject)
             .map(|(known, _)| known.clone()))
+    }
+
+    async fn keep_name(
+        &self,
+        transaction: &mut Transaction,
+        subject: &Subject,
+        name: &str,
+        version: u64,
+    ) -> Result<(), CatalogError> {
+        undo_on_rollback(transaction, &self.kept)?;
+        let mut kept = self.held();
+        if kept.gone.contains_key(subject) {
+            return Ok(());
+        }
+        if kept
+            .names
+            .get(subject)
+            .is_none_or(|(_, heard)| *heard < version)
+        {
+            kept.names
+                .insert(subject.clone(), (name.to_owned(), version));
+        }
+
+        Ok(())
+    }
+
+    async fn name_of(&self, subject: &Subject) -> Result<Option<String>, CatalogError> {
+        Ok(self.held().names.get(subject).map(|(name, _)| name.clone()))
     }
 
     async fn forget_tombstones_laid_before(
@@ -275,5 +348,53 @@ impl SubjectCatalog for InMemorySubjectCatalog {
         closed.sort();
 
         Ok(closed)
+    }
+}
+
+#[async_trait]
+impl AccountNameCatalog for InMemoryAccountNameCatalog {
+    async fn remember_name(
+        &self,
+        transaction: &mut Transaction,
+        account: &AccountId,
+        name: &str,
+    ) -> Result<(), CatalogError> {
+        undo_on_rollback(transaction, &self.kept)?;
+        let mut kept = self.held();
+        if !kept.gone.contains_key(account) {
+            kept.kept.insert(account.clone(), name.to_owned());
+        }
+
+        Ok(())
+    }
+
+    async fn forget_name(
+        &self,
+        transaction: &mut Transaction,
+        account: &AccountId,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError> {
+        undo_on_rollback(transaction, &self.kept)?;
+        let mut kept = self.held();
+        kept.kept.remove(account);
+        kept.gone.entry(account.clone()).or_insert(at);
+
+        Ok(())
+    }
+
+    async fn forget_tombstones_laid_before(
+        &self,
+        transaction: &mut Transaction,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, CatalogError> {
+        undo_on_rollback(transaction, &self.kept)?;
+        let mut kept = self.held();
+
+        Ok(oldest_forgotten(&mut kept.gone, before, at_most))
+    }
+
+    async fn name_of(&self, account: &AccountId) -> Result<Option<String>, CatalogError> {
+        Ok(self.held().kept.get(account).cloned())
     }
 }

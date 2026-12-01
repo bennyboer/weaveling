@@ -1,9 +1,9 @@
 use async_trait::async_trait;
 use clock::text;
-use eventsourcing::Version;
+use eventsourcing::{AccountId, Version};
 use guests_core::{
-    CatalogError, GuestInvitationCatalog, GuestInvitationId, GuestInvitationSummary, KnownSubject,
-    LinkToken, ProjectLink, Purpose, Subject, SubjectCatalog,
+    AccountNameCatalog, CatalogError, GuestInvitationCatalog, GuestInvitationId,
+    GuestInvitationSummary, KnownSubject, LinkToken, ProjectLink, Purpose, Subject, SubjectCatalog,
 };
 use sqlx::migrate::Migrator;
 use sqlx::sqlite::SqliteRow;
@@ -17,10 +17,10 @@ use crate::kept::{unreachable, unreadable};
 
 const REMEMBER: &str = "
     INSERT INTO guest_invitations (
-        invitation, version, subject_kind, subject_id, project, purpose, token, joined, at_most,
-        asks_password, issued_at, withdrawn_at, deleted_at
+        invitation, version, subject_kind, subject_id, project, issued_by, purpose, token, joined,
+        at_most, asks_password, issued_at, withdrawn_at, deleted_at
     )
-    SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13
+    SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14
     WHERE NOT EXISTS (SELECT 1 FROM guest_invitation_tombstones WHERE invitation = ?1)
     ON CONFLICT (invitation) DO UPDATE
     SET version       = excluded.version,
@@ -34,11 +34,18 @@ const REMEMBER: &str = "
 ";
 
 const INVITATIONS_ON: &str = "
-    SELECT invitation, version, subject_kind, subject_id, project, purpose, token, joined, at_most,
-           asks_password, issued_at, withdrawn_at, deleted_at
+    SELECT invitation, version, subject_kind, subject_id, project, issued_by, purpose, token, joined,
+           at_most, asks_password, issued_at, withdrawn_at, deleted_at
     FROM guest_invitations
     WHERE subject_kind = ?1 AND subject_id = ?2 AND deleted_at IS NULL
     ORDER BY withdrawn_at IS NOT NULL, issued_at DESC, invitation DESC
+";
+
+const WITH_TOKEN: &str = "
+    SELECT invitation, version, subject_kind, subject_id, project, issued_by, purpose, token, joined,
+           at_most, asks_password, issued_at, withdrawn_at, deleted_at
+    FROM guest_invitations
+    WHERE token = ?1
 ";
 
 const WITHDRAWN_BEFORE: &str = "
@@ -91,6 +98,49 @@ const LAY_SUBJECT_TOMBSTONE: &str = "
     ON CONFLICT DO NOTHING
 ";
 
+const FORGET_SUBJECT_NAME: &str =
+    "DELETE FROM subject_names WHERE subject_kind = ?1 AND subject_id = ?2";
+
+const KEEP_SUBJECT_NAME: &str = "
+    INSERT INTO subject_names (subject_kind, subject_id, name, version)
+    SELECT ?1, ?2, ?3, ?4
+    WHERE NOT EXISTS (
+        SELECT 1 FROM subject_tombstones WHERE subject_kind = ?1 AND subject_id = ?2
+    )
+    ON CONFLICT (subject_kind, subject_id) DO UPDATE
+    SET name    = excluded.name,
+        version = excluded.version
+    WHERE subject_names.version < excluded.version
+";
+
+const SUBJECT_NAME: &str =
+    "SELECT name FROM subject_names WHERE subject_kind = ?1 AND subject_id = ?2";
+
+const REMEMBER_ACCOUNT_NAME: &str = "
+    INSERT INTO account_names (account, name)
+    SELECT ?1, ?2
+    WHERE NOT EXISTS (SELECT 1 FROM account_name_tombstones WHERE account = ?1)
+    ON CONFLICT (account) DO UPDATE SET name = excluded.name
+";
+
+const FORGET_ACCOUNT_NAME: &str = "DELETE FROM account_names WHERE account = ?1";
+
+const LAY_ACCOUNT_NAME_TOMBSTONE: &str = "
+    INSERT INTO account_name_tombstones (account, laid_at) VALUES (?1, ?2)
+    ON CONFLICT DO NOTHING
+";
+
+const FORGET_OLD_ACCOUNT_NAME_TOMBSTONES: &str = "
+    DELETE FROM account_name_tombstones WHERE account IN (
+        SELECT account FROM account_name_tombstones
+        WHERE laid_at < ?1
+        ORDER BY laid_at, account
+        LIMIT ?2
+    )
+";
+
+const ACCOUNT_NAME: &str = "SELECT name FROM account_names WHERE account = ?1";
+
 const KNOWN_SUBJECT: &str =
     "SELECT project, open_until FROM subjects WHERE subject_kind = ?1 AND subject_id = ?2";
 
@@ -128,6 +178,17 @@ pub struct SqliteSubjectCatalog {
     pool: SqlitePool,
 }
 
+/// The names accounts signed up with, on SQLite, with a tombstone for each account deleted.
+pub struct SqliteAccountNameCatalog {
+    pool: SqlitePool,
+}
+
+impl SqliteAccountNameCatalog {
+    pub fn new(pool: SqlitePool) -> Self {
+        Self { pool }
+    }
+}
+
 impl SqliteGuestInvitationCatalog {
     pub fn new(pool: SqlitePool) -> Self {
         Self { pool }
@@ -146,6 +207,7 @@ fn summary_of(row: &SqliteRow) -> Result<GuestInvitationSummary, CatalogError> {
     let kind: String = row.try_get("subject_kind").map_err(unreachable)?;
     let subject: String = row.try_get("subject_id").map_err(unreachable)?;
     let project: String = row.try_get("project").map_err(unreachable)?;
+    let issued_by: Option<String> = row.try_get("issued_by").map_err(unreachable)?;
 
     Ok(GuestInvitationSummary {
         id: id
@@ -154,6 +216,7 @@ fn summary_of(row: &SqliteRow) -> Result<GuestInvitationSummary, CatalogError> {
         version: Version::of(u64::try_from(version).map_err(unreachable)?),
         subject: kept::subject_read(&kind, &subject)?,
         project: ProjectLink::from(project.as_str()),
+        issued_by: issued_by.map(AccountId::from),
         purpose: Purpose::kept(row.try_get("purpose").map_err(unreachable)?),
         token: LinkToken::kept(row.try_get("token").map_err(unreachable)?),
         joined: kept::counted(row.try_get("joined").map_err(unreachable)?)?,
@@ -200,6 +263,7 @@ impl GuestInvitationCatalog for SqliteGuestInvitationCatalog {
             .bind(kind)
             .bind(subject)
             .bind(summary.project.as_str())
+            .bind(summary.issued_by.as_ref().map(AccountId::as_str))
             .bind(summary.purpose.as_str())
             .bind(summary.token.as_str())
             .bind(kept::stored(summary.joined)?)
@@ -230,6 +294,20 @@ impl GuestInvitationCatalog for SqliteGuestInvitationCatalog {
             .iter()
             .map(summary_of)
             .collect()
+    }
+
+    async fn with_token(
+        &self,
+        token: &LinkToken,
+    ) -> Result<Option<GuestInvitationSummary>, CatalogError> {
+        sqlx::query(WITH_TOKEN)
+            .bind(token.as_str())
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(unreachable)?
+            .as_ref()
+            .map(summary_of)
+            .transpose()
     }
 
     async fn withdrawn_before(
@@ -331,12 +409,14 @@ impl SubjectCatalog for SqliteSubjectCatalog {
     ) -> Result<(), CatalogError> {
         let (kind, id) = kept::subject_columns(subject);
         let connection = connection(transaction).map_err(unreachable)?;
-        sqlx::query(FORGET_SUBJECT)
-            .bind(kind)
-            .bind(id)
-            .execute(&mut *connection)
-            .await
-            .map_err(unreachable)?;
+        for forgetting in [FORGET_SUBJECT, FORGET_SUBJECT_NAME] {
+            sqlx::query(forgetting)
+                .bind(kind)
+                .bind(id)
+                .execute(&mut *connection)
+                .await
+                .map_err(unreachable)?;
+        }
         sqlx::query(LAY_SUBJECT_TOMBSTONE)
             .bind(kind)
             .bind(id)
@@ -368,6 +448,37 @@ impl SubjectCatalog for SqliteSubjectCatalog {
             .transpose()
     }
 
+    async fn keep_name(
+        &self,
+        transaction: &mut Transaction,
+        subject: &Subject,
+        name: &str,
+        version: u64,
+    ) -> Result<(), CatalogError> {
+        let (kind, id) = kept::subject_columns(subject);
+        sqlx::query(KEEP_SUBJECT_NAME)
+            .bind(kind)
+            .bind(id)
+            .bind(name)
+            .bind(i64::try_from(version).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?;
+
+        Ok(())
+    }
+
+    async fn name_of(&self, subject: &Subject) -> Result<Option<String>, CatalogError> {
+        let (kind, id) = kept::subject_columns(subject);
+
+        sqlx::query_scalar::<_, String>(SUBJECT_NAME)
+            .bind(kind)
+            .bind(id)
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(unreachable)
+    }
+
     async fn closed_before(&self, before: OffsetDateTime) -> Result<Vec<Subject>, CatalogError> {
         sqlx::query(CLOSED_BEFORE)
             .bind(text::written(before))
@@ -397,5 +508,69 @@ impl SubjectCatalog for SqliteSubjectCatalog {
             .await
             .map_err(unreachable)?
             .rows_affected())
+    }
+}
+
+#[async_trait]
+impl AccountNameCatalog for SqliteAccountNameCatalog {
+    async fn remember_name(
+        &self,
+        transaction: &mut Transaction,
+        account: &AccountId,
+        name: &str,
+    ) -> Result<(), CatalogError> {
+        sqlx::query(REMEMBER_ACCOUNT_NAME)
+            .bind(account.as_str())
+            .bind(name)
+            .execute(connection(transaction).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?;
+
+        Ok(())
+    }
+
+    async fn forget_name(
+        &self,
+        transaction: &mut Transaction,
+        account: &AccountId,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError> {
+        let connection = connection(transaction).map_err(unreachable)?;
+        sqlx::query(FORGET_ACCOUNT_NAME)
+            .bind(account.as_str())
+            .execute(&mut *connection)
+            .await
+            .map_err(unreachable)?;
+        sqlx::query(LAY_ACCOUNT_NAME_TOMBSTONE)
+            .bind(account.as_str())
+            .bind(text::written(at))
+            .execute(&mut *connection)
+            .await
+            .map_err(unreachable)?;
+
+        Ok(())
+    }
+
+    async fn forget_tombstones_laid_before(
+        &self,
+        transaction: &mut Transaction,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, CatalogError> {
+        Ok(sqlx::query(FORGET_OLD_ACCOUNT_NAME_TOMBSTONES)
+            .bind(text::written(before))
+            .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
+            .execute(connection(transaction).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?
+            .rows_affected())
+    }
+
+    async fn name_of(&self, account: &AccountId) -> Result<Option<String>, CatalogError> {
+        sqlx::query_scalar::<_, String>(ACCOUNT_NAME)
+            .bind(account.as_str())
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(unreachable)
     }
 }

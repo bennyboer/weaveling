@@ -3,7 +3,9 @@ use test_harness::PostgresFixture;
 use transacting::{PostgresTransactions, Transactions};
 
 use crate::postgres;
-use crate::postgres::{PostgresGuestInvitationCatalog, PostgresSubjectCatalog};
+use crate::postgres::{
+    PostgresAccountNameCatalog, PostgresGuestInvitationCatalog, PostgresSubjectCatalog,
+};
 use crate::suite::Workbench;
 
 struct OnPostgres {
@@ -11,12 +13,14 @@ struct OnPostgres {
     transactions: PostgresTransactions,
     invitations: PostgresGuestInvitationCatalog,
     subjects: PostgresSubjectCatalog,
+    names: PostgresAccountNameCatalog,
 }
 
 #[async_trait]
 impl Workbench for OnPostgres {
     type Invitations = PostgresGuestInvitationCatalog;
     type Subjects = PostgresSubjectCatalog;
+    type Names = PostgresAccountNameCatalog;
 
     async fn setup() -> Self {
         let fixture = PostgresFixture::setup().await;
@@ -30,6 +34,7 @@ impl Workbench for OnPostgres {
             fixture,
             transactions: PostgresTransactions::new(pool.clone()),
             invitations: PostgresGuestInvitationCatalog::new(pool.clone()),
+            names: PostgresAccountNameCatalog::new(pool.clone()),
             subjects: PostgresSubjectCatalog::new(pool),
         }
     }
@@ -40,6 +45,10 @@ impl Workbench for OnPostgres {
 
     fn subjects(&self) -> &Self::Subjects {
         &self.subjects
+    }
+
+    fn names(&self) -> &Self::Names {
+        &self.names
     }
 
     fn transactions(&self) -> &dyn Transactions {

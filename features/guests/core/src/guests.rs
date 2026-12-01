@@ -3,11 +3,15 @@ use std::sync::Arc;
 use access::KeptAccess;
 use authorizing::{Act, Authorizer};
 use clock::Clock;
-use eventsourcing::{Agent, AggregateId, EventSourcingService, EventStore, ServiceError, Standing};
+use eventsourcing::{
+    AccountId, Agent, AggregateId, EventSourcingService, EventStore, ServiceError, Standing,
+};
 use time::{Duration, OffsetDateTime};
 use transacting::{Transaction, Transactions};
 
-use crate::catalog::{GuestInvitationCatalog, GuestInvitationSummary, SubjectCatalog};
+use crate::catalog::{
+    AccountNameCatalog, GuestInvitationCatalog, GuestInvitationSummary, SubjectCatalog,
+};
 use crate::error::GuestsError;
 use crate::id::GuestInvitationId;
 use crate::invitation::{
@@ -36,6 +40,7 @@ pub struct GuestsCore {
     pub(crate) events: Arc<EventSourcingService<GuestInvitation>>,
     pub(crate) invitations: Arc<dyn GuestInvitationCatalog>,
     pub(crate) subjects: Arc<dyn SubjectCatalog>,
+    pub(crate) names: Arc<dyn AccountNameCatalog>,
     pub(crate) transactions: Arc<dyn Transactions>,
     pub(crate) access: KeptAccess,
     pub(crate) authorizer: Arc<dyn Authorizer>,
@@ -48,6 +53,7 @@ impl GuestsCore {
         store: Arc<dyn EventStore<GuestInvitationEvent>>,
         invitations: Arc<dyn GuestInvitationCatalog>,
         subjects: Arc<dyn SubjectCatalog>,
+        names: Arc<dyn AccountNameCatalog>,
         transactions: Arc<dyn Transactions>,
         access: KeptAccess,
         authorizer: Arc<dyn Authorizer>,
@@ -58,6 +64,7 @@ impl GuestsCore {
             store,
             invitations,
             subjects,
+            names,
             transactions,
             access,
             authorizer,
@@ -105,6 +112,10 @@ impl GuestsCore {
         let issuing = Issuing {
             subject: subject.clone(),
             project: known.project,
+            issued_by: match agent {
+                Agent::Account(account) => Some(account.clone()),
+                Agent::Local | Agent::System => None,
+            },
             purpose,
             token: LinkToken::drawn(),
             at_most: asked.at_most,
@@ -167,6 +178,51 @@ impl GuestsCore {
             self.subjects
                 .keep(transaction, subject, known, version)
                 .await?;
+
+            Ok(())
+        })
+    }
+
+    /// Keeps the name a subject was given at a version, as its own feature told it.
+    pub async fn subject_name_heard(
+        &self,
+        within: Option<&mut Transaction>,
+        subject: &Subject,
+        name: &str,
+        version: u64,
+    ) -> Result<(), GuestsError> {
+        transacting::joining!(&*self.transactions, within, |transaction| {
+            self.subjects
+                .keep_name(transaction, subject, name, version)
+                .await?;
+
+            Ok(())
+        })
+    }
+
+    /// Keeps the name an account signed up with, so whoever follows a link it shared is told who shares it.
+    pub async fn account_name_heard(
+        &self,
+        within: Option<&mut Transaction>,
+        account: &AccountId,
+        name: &str,
+    ) -> Result<(), GuestsError> {
+        transacting::joining!(&*self.transactions, within, |transaction| {
+            self.names.remember_name(transaction, account, name).await?;
+
+            Ok(())
+        })
+    }
+
+    /// Forgets the name of an account that is gone; its links then tell nobody as who shares them.
+    pub async fn account_gone(
+        &self,
+        within: Option<&mut Transaction>,
+        account: &AccountId,
+        at: OffsetDateTime,
+    ) -> Result<(), GuestsError> {
+        transacting::joining!(&*self.transactions, within, |transaction| {
+            self.names.forget_name(transaction, account, at).await?;
 
             Ok(())
         })
@@ -260,7 +316,7 @@ impl GuestsCore {
     }
 
     /// Forgets, in batches, the tombstones laid long enough ago that no message about them can still arrive:
-    /// those of invitations forgotten and of subjects gone. It answers how many it forgot.
+    /// those of invitations forgotten, of subjects gone and of accounts deleted. It answers how many it forgot.
     pub async fn forget_tombstones_laid_before(
         &self,
         before: OffsetDateTime,
@@ -276,7 +332,12 @@ impl GuestsCore {
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
 
-            Ok::<_, GuestsError>(invitations + subjects)
+            let names = self
+                .names
+                .forget_tombstones_laid_before(transaction, before, at_most)
+                .await?;
+
+            Ok::<_, GuestsError>(invitations + subjects + names)
         })
     }
 
