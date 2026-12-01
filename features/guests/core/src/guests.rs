@@ -16,6 +16,7 @@ use crate::catalog::{
 };
 use crate::error::GuestsError;
 use crate::guest::{Guest, GuestEvent};
+use crate::guest_session::GuestSessions;
 use crate::id::{GuestId, GuestInvitationId};
 use crate::invitation::{
     GuestInvitation, GuestInvitationCommand, GuestInvitationEvent, GuestInvitationRefused, Issuing,
@@ -47,6 +48,7 @@ pub struct GuestsCore {
     pub(crate) subjects: Arc<dyn SubjectCatalog>,
     pub(crate) names: Arc<dyn AccountNameCatalog>,
     pub(crate) guests: Arc<dyn GuestCatalog>,
+    pub(crate) sessions: Arc<dyn GuestSessions>,
     pub(crate) transactions: Arc<dyn Transactions>,
     pub(crate) access: KeptAccess,
     pub(crate) authorizer: Arc<dyn Authorizer>,
@@ -63,6 +65,7 @@ impl GuestsCore {
         subjects: Arc<dyn SubjectCatalog>,
         names: Arc<dyn AccountNameCatalog>,
         guests: Arc<dyn GuestCatalog>,
+        sessions: Arc<dyn GuestSessions>,
         transactions: Arc<dyn Transactions>,
         access: KeptAccess,
         authorizer: Arc<dyn Authorizer>,
@@ -80,6 +83,7 @@ impl GuestsCore {
             subjects,
             names,
             guests,
+            sessions,
             transactions,
             access,
             authorizer,

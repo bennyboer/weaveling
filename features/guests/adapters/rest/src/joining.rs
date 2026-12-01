@@ -1,17 +1,19 @@
 use axum::extract::{Path, State};
+use axum::http::HeaderName;
 use axum::http::StatusCode;
+use axum::http::header::SET_COOKIE;
 use axum::routing;
 use axum::{Json, Router};
 use guests_contract::{
-    CameBackDTO, ComeBackRequest, InvitedToDTO, JoinAsAccountRequest, JoinAsGuestRequest,
-    JoinedDTO, SendOwnLinkAgainRequest, SubjectDTO, refused,
+    CameBackDTO, ComeBackRequest, GUEST_SESSION_COOKIE, InvitedToDTO, JoinAsAccountRequest,
+    JoinAsGuestRequest, JoinedDTO, SendOwnLinkAgainRequest, SubjectDTO, refused,
 };
-use guests_core::{CameBack, GuestsCore, InvitedTo, JoinAsked};
+use guests_core::{CameBack, GuestSession, GuestSessionToken, GuestsCore, InvitedTo, JoinAsked};
 use serving::Problem;
 
 use crate::problem_of;
 
-// TODO G4c: coming back begins the guest's session. TODO G4d: the own link mailed, and sent again.
+// TODO G4c: guarded routes admit the guest's session. TODO G4d: the own link mailed, and sent again.
 // TODO G7: an account joining as itself.
 
 /// The routes anyone may call, signed in or not: what a link leads to, and joining it as a guest.
@@ -55,7 +57,7 @@ async fn invited_to(
 async fn join_as_guest(
     State(guests): State<GuestsCore>,
     Json(asked): Json<JoinAsGuestRequest>,
-) -> Result<(StatusCode, Json<JoinedDTO>), Problem> {
+) -> Result<(StatusCode, [(HeaderName, String); 1], Json<JoinedDTO>), Problem> {
     let joined = guests
         .join_as_guest(
             &asked.token,
@@ -70,6 +72,7 @@ async fn join_as_guest(
 
     Ok((
         StatusCode::CREATED,
+        [(SET_COOKIE, holding(&joined.session))],
         Json(JoinedDTO {
             subject: crate::subject_dto(&joined.subject),
             subject_name: joined.subject_name,
@@ -111,19 +114,32 @@ fn password_fits(token: &str, given: Option<&str>) -> Result<(), Problem> {
 async fn come_back(
     State(guests): State<GuestsCore>,
     Json(asked): Json<ComeBackRequest>,
-) -> Result<Json<CameBackDTO>, Problem> {
+) -> Result<([(HeaderName, String); 1], Json<CameBackDTO>), Problem> {
     let CameBack {
         guest,
         subject_name,
+        session,
     } = guests.come_back(&asked.token).await.map_err(problem_of)?;
 
-    Ok(Json(CameBackDTO {
-        name: guest.name.as_str().to_owned(),
-        subject: crate::subject_dto(&guest.subject),
-        subject_name,
-        // TODO G6: the drafts waiting for the guest, as feedback counts them.
-        drafts: 0,
-    }))
+    Ok((
+        [(SET_COOKIE, holding(&session))],
+        Json(CameBackDTO {
+            name: guest.name.as_str().to_owned(),
+            subject: crate::subject_dto(&guest.subject),
+            subject_name,
+            // TODO G6: the drafts waiting for the guest, as feedback counts them.
+            drafts: 0,
+        }),
+    ))
+}
+
+/// The cookie that holds a guest's session on this device, for as long as the session lasts.
+fn holding(session: &GuestSessionToken) -> String {
+    format!(
+        "{GUEST_SESSION_COOKIE}={}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age={}",
+        session.as_str(),
+        GuestSession::LASTS.whole_seconds()
+    )
 }
 
 /// Answers alike whatever the address, so nobody learns who joined.

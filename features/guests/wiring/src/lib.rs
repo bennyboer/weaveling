@@ -8,11 +8,11 @@ use chores::ForgetOldTombstones;
 use eventsourcing::{EventStore, InMemoryEventStore};
 use guests_catalog::{
     InMemoryAccountNameCatalog, InMemoryGuestCatalog, InMemoryGuestInvitationCatalog,
-    InMemorySubjectCatalog,
+    InMemoryGuestSessions, InMemorySubjectCatalog,
 };
 use guests_core::{
     AccountNameCatalog, GuestCatalog, GuestEvent, GuestInvitationCatalog, GuestInvitationEvent,
-    GuestsCore, SubjectCatalog,
+    GuestSessions, GuestsCore, SubjectCatalog,
 };
 use guests_messaging::{
     CatalogueGuestInvitationListener, CatalogueGuestListener, RememberAccountNamesListener,
@@ -26,13 +26,16 @@ use transacting::{InMemoryTransactions, Transactions};
 use wiring::EventSourced;
 use wiring::{Context, Feature, Wired};
 
-use crate::forgetting::{DeleteEndedGuestInvitations, ForgetDeletedGuestInvitations};
+use crate::forgetting::{
+    DeleteEndedGuestInvitations, ForgetDeletedGuestInvitations, ForgetRunOutGuestSessions,
+};
 
 pub struct Ports {
     pub invitations: Arc<dyn GuestInvitationCatalog>,
     pub subjects: Arc<dyn SubjectCatalog>,
     pub names: Arc<dyn AccountNameCatalog>,
     pub guests: Arc<dyn GuestCatalog>,
+    pub sessions: Arc<dyn GuestSessions>,
     pub invitation_events: Arc<dyn EventStore<GuestInvitationEvent>>,
     pub guest_events: Arc<dyn EventStore<GuestEvent>>,
     pub throttles: Arc<dyn Throttles>,
@@ -52,6 +55,7 @@ pub fn core(ports: &Ports, context: &Context) -> GuestsCore {
         ports.subjects.clone(),
         ports.names.clone(),
         ports.guests.clone(),
+        ports.sessions.clone(),
         ports.transactions.clone(),
         ports.access.clone(),
         authorizer,
@@ -77,6 +81,10 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
         .doing_chores(vec![
             Arc::new(DeleteEndedGuestInvitations::new(guests.clone())),
             Arc::new(ForgetDeletedGuestInvitations::new(guests.clone())),
+            Arc::new(ForgetRunOutGuestSessions::new(
+                guests.clone(),
+                context.clock.clone(),
+            )),
             Arc::new(ForgetOldTries::new(
                 "forget-old-guests-tries",
                 ports.throttles.clone(),
@@ -106,6 +114,7 @@ fn kept_in_memory(context: &Context) -> Ports {
         subjects: Arc::new(InMemorySubjectCatalog::new()),
         names: Arc::new(InMemoryAccountNameCatalog::new()),
         guests: Arc::new(InMemoryGuestCatalog::new()),
+        sessions: Arc::new(InMemoryGuestSessions::new()),
         invitation_events: Arc::new(InMemoryEventStore::enqueuing_to(
             outbox.clone(),
             guests_messaging::message_for,
@@ -155,6 +164,7 @@ impl Feature for GuestsFeature {
                 pool.clone(),
             )),
             guests: Arc::new(guests_catalog::PostgresGuestCatalog::new(pool.clone())),
+            sessions: Arc::new(guests_catalog::PostgresGuestSessions::new(pool.clone())),
             invitation_events: events,
             guest_events: Arc::new(eventsourcing::PostgresEventStore::new(
                 pool.clone(),
@@ -201,6 +211,7 @@ impl Feature for GuestsFeature {
             subjects: Arc::new(guests_catalog::SqliteSubjectCatalog::new(pool.clone())),
             names: Arc::new(guests_catalog::SqliteAccountNameCatalog::new(pool.clone())),
             guests: Arc::new(guests_catalog::SqliteGuestCatalog::new(pool.clone())),
+            sessions: Arc::new(guests_catalog::SqliteGuestSessions::new(pool.clone())),
             invitation_events: events,
             guest_events: Arc::new(eventsourcing::SqliteEventStore::new(
                 pool.clone(),
@@ -283,6 +294,7 @@ mod tests {
             [
                 "delete-ended-guest-invitations",
                 "forget-deleted-guest-invitations",
+                "forget-run-out-guest-sessions",
                 "forget-old-guests-tries",
                 "forget-old-guests-tombstones",
                 "forget-old-guests-hearings"

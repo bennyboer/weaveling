@@ -3,7 +3,7 @@ use guests_contract::{
     CameBackDTO, ComeBackRequest, GuestInvitationDTO, JoinAsGuestRequest, JoinedDTO, SubjectDTO,
 };
 
-use crate::support::{an_invitation, guests, named};
+use crate::support::{an_invitation, guest_session_set, guests, named};
 
 #[tokio::test]
 async fn a_guest_comes_back_through_their_own_link_as_themselves() {
@@ -38,11 +38,13 @@ async fn a_guest_comes_back_through_their_own_link_as_themselves() {
     let came_back = guests
         .anyone()
         .post("/guests/sessions")
-        .json(&ComeBackRequest { token: own })
+        .json(&ComeBackRequest { token: own.clone() })
         .await;
 
-    // then: she is welcomed back by name, to what she reads
+    // then: she is welcomed back by name, to what she reads, a session begun on that device
     came_back.assert_status_ok();
+    let session = guest_session_set(&came_back).expect("coming back begins a session");
+    assert!(!session.contains(&own));
     assert_eq!(
         came_back.json::<CameBackDTO>(),
         CameBackDTO {
@@ -68,6 +70,7 @@ async fn a_link_nobody_was_given_leads_nowhere() {
         })
         .await;
 
-    // then: it leads nowhere
+    // then: it leads nowhere, and begins no session
     came_back.assert_status(StatusCode::NOT_FOUND);
+    assert_eq!(guest_session_set(&came_back), None);
 }

@@ -1682,6 +1682,15 @@ pub async fn a_guest_joins_through_an_invitation_kept_in_the_guests_database<B: 
 
     // then: she is told her own link, which the guests database keeps only as a digest
     joined.assert_status(StatusCode::CREATED);
+    // and: a session is begun on this device, kept by its digest
+    assert_eq!(
+        journey
+            .backend
+            .count("guests", "SELECT count(*) FROM guest_sessions")
+            .await,
+        1,
+        "joining begins a session"
+    );
     let own = joined.json::<Value>()["personal_link"]
         .as_str()
         .expect("a guest is told their own link")

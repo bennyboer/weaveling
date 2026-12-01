@@ -5907,6 +5907,7 @@ dependencies = [
  "async-trait",
  "sqlx",
  "time",
+ "tokio",
  "weaveling-access",
  "weaveling-authorizing",
  "weaveling-chores",

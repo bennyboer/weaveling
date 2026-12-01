@@ -10,6 +10,10 @@ pub const WITHDRAWN: &str = "guest-invitation.withdrawn";
 pub const DELETED: &str = "guest-invitation.deleted";
 pub const EVERY_GUEST_INVITATION: &str = "guest-invitation.#";
 
+/// The cookie a guest's session on one device is held in. The `__Host-` prefix makes browsers take it
+/// only from this host, over https, for every path, so no sibling subdomain can set one in its place.
+pub const GUEST_SESSION_COOKIE: &str = "__Host-weaveling_guest";
+
 /// A guest joined, published for whoever needs to hear of it.
 pub const JOINED: &str = "guest.joined";
 

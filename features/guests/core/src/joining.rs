@@ -9,7 +9,7 @@ use crate::guest_name::GuestName;
 use crate::guests::GuestsCore;
 use crate::id::{GuestId, GuestInvitationId};
 use crate::invitation::{GuestInvitation, GuestInvitationCommand};
-use crate::secrets::{AccessToken, LinkToken, PasswordDigest};
+use crate::secrets::{AccessToken, GuestSessionToken, LinkToken, PasswordDigest};
 use crate::subject::Subject;
 
 /// How many wrong passwords a link forgives before each further try waits, doubling up to an hour.
@@ -27,13 +27,15 @@ pub struct JoinAsked {
     pub password: Option<String>,
 }
 
-/// A guest who joined: what is open to them now, and their access token, told them this once as their own link.
+/// A guest who joined: what is open to them now, their access token, told them this once as their own link,
+/// and the token of the session begun on this device.
 #[derive(Debug)]
 pub struct Joined {
     pub guest: GuestId,
     pub subject: Subject,
     pub subject_name: String,
     pub access_token: AccessToken,
+    pub session: GuestSessionToken,
 }
 
 /// What a link leads to, as whoever follows it is told before joining.
@@ -110,20 +112,21 @@ impl GuestsCore {
         }
         let guest = GuestId::generate(self.clock.now());
         let access_token = AccessToken::drawn();
-        self.let_join(
-            &id,
-            guest,
-            Joining {
-                invitation: id,
-                subject: issued.subject.clone(),
-                project: issued.project.clone(),
-                through: issued.purpose.clone(),
-                name,
-                email,
-                access_token: access_token.digest(),
-            },
-        )
-        .await?;
+        let session = self
+            .let_join(
+                &id,
+                guest,
+                Joining {
+                    invitation: id,
+                    subject: issued.subject.clone(),
+                    project: issued.project.clone(),
+                    through: issued.purpose.clone(),
+                    name,
+                    email,
+                    access_token: access_token.digest(),
+                },
+            )
+            .await?;
 
         Ok(Joined {
             guest,
@@ -134,6 +137,7 @@ impl GuestsCore {
                 .await?
                 .unwrap_or_default(),
             access_token,
+            session,
         })
     }
 
@@ -170,13 +174,14 @@ impl GuestsCore {
         Ok((listed_invitation.id, invitation))
     }
 
-    /// Counts the guest on the invitation and begins them, in one transaction, so no more join than it lets in.
+    /// Counts the guest on the invitation, begins them, and begins their session on this device,
+    /// in one transaction, so no more join than it lets in; it answers the session's token.
     async fn let_join(
         &self,
         invitation: &GuestInvitationId,
         guest: GuestId,
         joining: Joining,
-    ) -> Result<(), GuestsError> {
+    ) -> Result<GuestSessionToken, GuestsError> {
         // TODO G4c: the guest acts as themselves, Agent::Guest, rather than as the system.
         transacting::retrying!(&*self.transactions, |transaction| {
             self.invitation_events
@@ -196,7 +201,7 @@ impl GuestsCore {
                 )
                 .await?;
 
-            Ok::<_, GuestsError>(())
+            self.session_begun(transaction, guest).await
         })
     }
 

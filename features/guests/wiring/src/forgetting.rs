@@ -1,8 +1,10 @@
 use std::error::Error;
+use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
 use chores::Chore;
+use clock::Clock;
 use guests_core::GuestsCore;
 
 /// How many invitations are forgotten at once, before the chore asks for more.
@@ -61,5 +63,128 @@ impl Chore for ForgetDeletedGuestInvitations {
         let forgotten = self.guests.forget_deleted(AT_MOST_EACH_ROUND).await?;
 
         Ok(u64::try_from(forgotten)?)
+    }
+}
+
+/// How many sessions are forgotten in each transaction, as the accounts forget theirs.
+const SESSIONS_EACH_BATCH: u64 = 500;
+
+/// How long a session is kept after it ran out, as an account's is.
+/// So a guest whose session ran out a little ago is told so, rather than that it does not exist.
+const KEPT_AFTER_RUNNING_OUT: time::Duration = time::Duration::days(1);
+
+/// Every hour, forgets the guests' sessions that ran out a day ago or more, a batch at a time until none is left.
+/// Nothing else ever deletes them.
+pub struct ForgetRunOutGuestSessions {
+    guests: GuestsCore,
+    clock: Arc<dyn Clock>,
+}
+
+impl ForgetRunOutGuestSessions {
+    pub fn new(guests: GuestsCore, clock: Arc<dyn Clock>) -> Self {
+        Self { guests, clock }
+    }
+}
+
+#[async_trait]
+impl Chore for ForgetRunOutGuestSessions {
+    fn named(&self) -> &'static str {
+        "forget-run-out-guest-sessions"
+    }
+
+    fn every(&self) -> Duration {
+        Duration::from_secs(60 * 60)
+    }
+
+    async fn carry_out(&self) -> Result<u64, Box<dyn Error + Send + Sync>> {
+        let before = self.clock.now() - KEPT_AFTER_RUNNING_OUT;
+        let mut forgotten = 0;
+
+        loop {
+            let batch = self
+                .guests
+                .forget_sessions_run_out_before(before, SESSIONS_EACH_BATCH)
+                .await?;
+            forgotten += batch;
+            if batch < SESSIONS_EACH_BATCH {
+                return Ok(forgotten);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use clock::FixedClock;
+    use guests_core::{GuestId, GuestSession, GuestSessionToken};
+    use messaging::FakePublisher;
+    use wiring::{Context, Feature};
+
+    use super::*;
+    use crate::GuestsFeature;
+
+    #[tokio::test]
+    async fn every_session_run_out_a_day_ago_is_forgotten_in_one_round_and_a_later_one_kept() {
+        // given: 1,200 sessions that ran out more than a day ago, and one that ran out an hour ago
+        let now = clock::at(100 * 24 * 60 * 60);
+        let clock = Arc::new(FixedClock::new(now));
+        let context = Context {
+            with_accounts: true,
+            clock: clock.clone(),
+            publisher: Arc::new(FakePublisher::default()),
+        };
+        let ports = GuestsFeature::in_memory(&context);
+        let begun_for_running_out_at = |at| GuestSession {
+            guest: GuestId::generate(now),
+            begun: at - GuestSession::LASTS,
+            until: at,
+        };
+        let mut transaction = ports
+            .transactions
+            .begin()
+            .await
+            .expect("beginning should succeed");
+        for _ in 0..1_200 {
+            ports
+                .sessions
+                .open(
+                    &mut transaction,
+                    &GuestSessionToken::drawn().digest(),
+                    &begun_for_running_out_at(now - time::Duration::days(2)),
+                )
+                .await
+                .expect("opening should succeed");
+        }
+        let lately = GuestSessionToken::drawn();
+        ports
+            .sessions
+            .open(
+                &mut transaction,
+                &lately.digest(),
+                &begun_for_running_out_at(now - time::Duration::hours(1)),
+            )
+            .await
+            .expect("opening should succeed");
+        transaction
+            .finish()
+            .await
+            .expect("finishing should succeed");
+
+        // when: the chore is done once
+        let forgotten = ForgetRunOutGuestSessions::new(crate::core(&ports, &context), clock)
+            .carry_out()
+            .await
+            .expect("the chore should succeed");
+
+        // then: all 1,200 are forgotten, more than one batch, and the one run out lately is kept a while
+        assert_eq!(forgotten, 1_200);
+        assert!(
+            ports
+                .sessions
+                .find(&lately.digest())
+                .await
+                .expect("finding should succeed")
+                .is_some()
+        );
     }
 }

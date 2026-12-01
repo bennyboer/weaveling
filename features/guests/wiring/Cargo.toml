@@ -6,11 +6,13 @@ edition.workspace = true
 [dependencies]
 async-trait = { workspace = true }
 sqlx = { workspace = true, optional = true }
+time = { workspace = true }
 
 chores = { version = "0.1.0", path = "../../../libraries/chores", package = "weaveling-chores" }
 
 access = { version = "0.1.0", path = "../../../libraries/access", package = "weaveling-access" }
 authorizing = { version = "0.1.0", path = "../../../libraries/authorizing", package = "weaveling-authorizing" }
+clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weaveling-clock" }
 eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 inbox = { version = "0.1.0", path = "../../../libraries/inbox", package = "weaveling-inbox" }
 outbox = { version = "0.1.0", path = "../../../libraries/outbox", package = "weaveling-outbox" }
@@ -29,6 +31,5 @@ postgres = ["dep:sqlx", "wiring/postgres", "eventsourcing/postgres", "outbox/pos
 sqlite = ["dep:sqlx", "wiring/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "guests-catalog/sqlite", "transacting/sqlite", "inbox/sqlite", "access/sqlite", "throttling/sqlite"]
 
 [dev-dependencies]
-clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weaveling-clock" }
 messaging = { version = "0.1.0", path = "../../../libraries/messaging", package = "weaveling-messaging" }
-time = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt"] }

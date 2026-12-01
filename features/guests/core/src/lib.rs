@@ -12,6 +12,7 @@ mod id;
 mod invitation;
 mod joining;
 mod secrets;
+mod sessions;
 mod subject;
 
 pub use catalog::{

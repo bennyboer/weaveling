@@ -6,7 +6,9 @@ use guests_contract::{
 };
 use serde_json::Value;
 
-use crate::support::{Guests, NOW, an_invitation, extended, guests, named, refusal};
+use crate::support::{
+    Guests, NOW, an_invitation, extended, guest_session_set, guests, named, refusal,
+};
 
 /// The guests feature having heard of the loom's name, and the token of a link ada made to the loom as asked.
 async fn a_link(asked: MakeGuestInvitationRequest) -> (Guests, String) {
@@ -70,9 +72,12 @@ async fn someone_joins_through_a_link_as_a_guest_and_is_told_their_own_link_once
         })
         .await;
 
-    // then: she joined the loom, and is told her own link, which is no other link's
+    // then: she joined the loom, a session begun on this device, held in a cookie scripts cannot read
     joined.assert_status(StatusCode::CREATED);
+    let session = guest_session_set(&joined).expect("joining begins a session");
+    assert!(session.contains("; HttpOnly; Secure; SameSite=Strict; Path=/;"));
     let joined = joined.json::<JoinedDTO>();
+    // and: she is told her own link, which is no other link's, and not her session's
     assert_eq!(
         joined.subject,
         SubjectDTO::ReadingCopy("copy_loom".to_owned())
@@ -83,6 +88,7 @@ async fn someone_joins_through_a_link_as_a_guest_and_is_told_their_own_link_once
         .expect("a guest is told their own link");
     assert_eq!(own.len(), 48);
     assert_ne!(own, token);
+    assert!(!session.contains(&own));
     // and: nothing was mailed yet
     assert!(!joined.mailed);
     // and: the link counts her

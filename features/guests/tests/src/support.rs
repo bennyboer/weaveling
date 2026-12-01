@@ -1,15 +1,16 @@
 use std::sync::Arc;
 
 use access::{HearsAccess, InMemoryAccess, KeptAccess, Role};
+use axum::http::header::SET_COOKIE;
 use axum::{Extension, Router};
 use axum_test::{TestResponse, TestServer};
 use clock::FixedClock;
 use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
 use guests_catalog::{
     InMemoryAccountNameCatalog, InMemoryGuestCatalog, InMemoryGuestInvitationCatalog,
-    InMemorySubjectCatalog,
+    InMemoryGuestSessions, InMemorySubjectCatalog,
 };
-use guests_contract::{MakeGuestInvitationRequest, SubjectDTO};
+use guests_contract::{GUEST_SESSION_COOKIE, MakeGuestInvitationRequest, SubjectDTO};
 use guests_core::{GuestsCore, KnownSubject, ProjectLink, ReadingCopyLink, Subject};
 use inbox::InMemoryInbox;
 use messaging::{DeliveryConsumer, InMemoryDeliveries, InProcessDispatcher};
@@ -79,6 +80,7 @@ pub async fn guests() -> Guests {
         subjects: Arc::new(InMemorySubjectCatalog::new()),
         names: Arc::new(InMemoryAccountNameCatalog::new()),
         guests: Arc::new(InMemoryGuestCatalog::new()),
+        sessions: Arc::new(InMemoryGuestSessions::new()),
         invitation_events: Arc::new(InMemoryEventStore::enqueuing_to(
             outbox.clone(),
             guests_messaging::message_for,
@@ -220,4 +222,15 @@ pub async fn signed_up(guests: &GuestsCore, account: &str, name: &str) {
         .account_name_heard(None, &AccountId::from(account), name)
         .await
         .expect("hearing a sign-up should succeed");
+}
+
+/// The session a response begins on this device, as the cookie it sets holds it; none if it sets none.
+pub fn guest_session_set(response: &TestResponse) -> Option<String> {
+    response
+        .headers()
+        .get_all(SET_COOKIE)
+        .iter()
+        .filter_map(|set| set.to_str().ok())
+        .find(|set| set.starts_with(&format!("{GUEST_SESSION_COOKIE}=")))
+        .map(str::to_owned)
 }
