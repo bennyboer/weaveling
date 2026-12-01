@@ -3,8 +3,9 @@ use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 
-/// An invitation issued, and one withdrawn, published for whoever needs to hear of it.
+/// An invitation issued, a guest joined through it, and one withdrawn or deleted, published for whoever needs to hear of it.
 pub const ISSUED: &str = "guest-invitation.issued";
+pub const GUEST_JOINED: &str = "guest-invitation.guest.joined";
 pub const WITHDRAWN: &str = "guest-invitation.withdrawn";
 pub const DELETED: &str = "guest-invitation.deleted";
 pub const EVERY_GUEST_INVITATION: &str = "guest-invitation.#";
@@ -22,6 +23,9 @@ pub enum GuestInvitationEventDTO {
         at_most: Option<u32>,
         asks_password: bool,
     },
+    /// A guest joined through it; who they are stays with the guest.
+    #[serde(rename = "GUEST_JOINED")]
+    GuestJoined { guest: String },
     #[serde(rename = "WITHDRAWN")]
     Withdrawn,
     /// Deleted with what it invited to.
@@ -232,6 +236,8 @@ pub mod refused {
     pub const SUBJECT_CLOSED: &str = "guests-subject-closed";
     pub const INVITATIONS_FOR_AUTHORS: &str = "guests-invitations-for-authors";
     pub const NAME_BLANK: &str = "guests-name-blank";
+    pub const NAME_TOO_LONG: &str = "guests-name-too-long";
+    pub const NAME_CONTROL_CHARACTER: &str = "guests-name-control-character";
     pub const EMAIL_INVALID: &str = "guests-email-invalid";
     pub const PASSWORD_WRONG: &str = "guests-password-wrong";
     pub const TRIES_HELD_BACK: &str = "guests-tries-held-back";
@@ -239,7 +245,7 @@ pub mod refused {
     pub const SHUT_OUT: &str = "guests-shut-out";
 
     /// Every kind, so the client is sure to word each one.
-    pub const EVERY: [&str; 14] = [
+    pub const EVERY: [&str; 16] = [
         PURPOSE_BLANK,
         PURPOSE_TOO_LONG,
         PURPOSE_CONTROL_CHARACTER,
@@ -249,6 +255,8 @@ pub mod refused {
         SUBJECT_CLOSED,
         INVITATIONS_FOR_AUTHORS,
         NAME_BLANK,
+        NAME_TOO_LONG,
+        NAME_CONTROL_CHARACTER,
         EMAIL_INVALID,
         PASSWORD_WRONG,
         TRIES_HELD_BACK,

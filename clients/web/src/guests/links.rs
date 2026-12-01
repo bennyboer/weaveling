@@ -63,7 +63,7 @@ impl Links {
         }
 
         all.into_iter()
-            .filter(GuestInvitation::works)
+            .filter(GuestInvitation::stands)
             .take(SHOWN_AT_FIRST)
             .collect()
     }
@@ -74,7 +74,7 @@ impl Links {
             return None;
         }
         let all = self.listed.get().unwrap_or_default();
-        let withdrawn = all.iter().filter(|link| !link.works()).count();
+        let withdrawn = all.iter().filter(|link| !link.stands()).count();
 
         (all.len() > self.shown().len()).then_some((all.len(), withdrawn))
     }
@@ -101,7 +101,7 @@ impl Links {
                             withdrawn.token = None;
                         }
                         if let Some(listed) = listed {
-                            listed.sort_by_key(|held| !held.works());
+                            listed.sort_by_key(|held| !held.stands());
                         }
                     });
                 }
@@ -227,7 +227,7 @@ fn a_link(link: GuestInvitation, links: Links) -> impl IntoView {
 
     html::li()
         .class("link")
-        .class(("withdrawn", !link.works()))
+        .class(("withdrawn", !link.stands()))
         .child((
             html::div().class("what").child((
                 html::b().child(link.purpose.clone()),

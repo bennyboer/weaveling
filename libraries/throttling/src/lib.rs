@@ -33,6 +33,15 @@ pub trait Throttles: Send + Sync {
         at: OffsetDateTime,
     ) -> Result<Admission, ThrottlesError>;
 
+    /// Counts one try without asking whether it may be made. It is for guards that count only what failed,
+    /// and ask with `tries` before trying, so whoever succeeds is never counted.
+    async fn count_try(
+        &self,
+        guarded: &str,
+        about: &str,
+        at: OffsetDateTime,
+    ) -> Result<(), ThrottlesError>;
+
     async fn clear(&self, guarded: &str, about: &str) -> Result<(), ThrottlesError>;
 
     /// Forgets at most `at_most` counts whose last try was before `before`, the oldest first.

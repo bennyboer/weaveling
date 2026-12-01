@@ -34,7 +34,7 @@ async fn a_link_followed_tells_anyone_who_shares_what_and_whether_it_asks_a_pass
     // when: someone signed out follows it
     let invited = guests
         .anyone()
-        .get(&format!("/guests/invited/{token}"))
+        .get(&format!("/guests/invitations/{token}"))
         .await;
 
     // then: they are told ada shares the loom, open without end, asking a password
@@ -63,7 +63,7 @@ async fn a_link_whose_sharer_is_gone_tells_nobody_as_who_shares_it() {
     // when: it is followed
     let invited = guests
         .anyone()
-        .get(&format!("/guests/invited/{token}"))
+        .get(&format!("/guests/invitations/{token}"))
         .await;
 
     // then: it still leads to the loom, shared by nobody named
@@ -82,7 +82,7 @@ async fn a_link_to_a_copy_closed_since_says_only_that() {
     // when: it is followed
     let invited = guests
         .anyone()
-        .get(&format!("/guests/invited/{token}"))
+        .get(&format!("/guests/invitations/{token}"))
         .await;
 
     // then: it tells it is closed, and neither who shares it nor what
@@ -107,9 +107,9 @@ async fn a_link_withdrawn_or_never_made_leads_nowhere() {
     // when: it is followed, and so is a link never made
     let withdrawn = guests
         .anyone()
-        .get(&format!("/guests/invited/{token}"))
+        .get(&format!("/guests/invitations/{token}"))
         .await;
-    let never_made = guests.anyone().get("/guests/invited/nowhere").await;
+    let never_made = guests.anyone().get("/guests/invitations/nowhere").await;
 
     // then: both lead nowhere
     withdrawn.assert_status(StatusCode::NOT_FOUND);

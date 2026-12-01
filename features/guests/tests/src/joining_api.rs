@@ -1,0 +1,235 @@
+use axum::http::StatusCode;
+use axum_test::TestResponse;
+use guests_contract::{
+    GuestInvitationDTO, InvitedToDTO, JoinAsGuestRequest, JoinedDTO, MakeGuestInvitationRequest,
+    SubjectDTO, refused,
+};
+use serde_json::Value;
+
+use crate::support::{Guests, NOW, an_invitation, extended, guests, named, refusal};
+
+/// The guests feature having heard of the loom's name, and the token of a link ada made to the loom as asked.
+async fn a_link(asked: MakeGuestInvitationRequest) -> (Guests, String) {
+    let guests = guests().await;
+    named(&guests.core, "copy_loom", "Chapters 1–3").await;
+    let token = guests
+        .as_("account_ada")
+        .post("/guests/invitations")
+        .json(&asked)
+        .await
+        .json::<GuestInvitationDTO>()
+        .token
+        .expect("a link made has a token");
+    guests.settle().await;
+
+    (guests, token)
+}
+
+/// Someone signed out joining through a link under a name, without an address, with the password given.
+async fn joins(guests: &Guests, token: &str, name: &str, password: Option<&str>) -> TestResponse {
+    guests
+        .anyone()
+        .post("/guests/join")
+        .json(&JoinAsGuestRequest {
+            token: token.to_owned(),
+            name: name.to_owned(),
+            email: None,
+            password: password.map(str::to_owned),
+        })
+        .await
+}
+
+/// How many joined through the loom's links, as its list tells it once told.
+async fn joined_on_the_loom(guests: &Guests) -> Vec<u32> {
+    guests.settle().await;
+
+    guests
+        .as_("account_ada")
+        .get("/guests/invitations?subject=reading_copy:copy_loom")
+        .await
+        .json::<Vec<GuestInvitationDTO>>()
+        .iter()
+        .map(|invitation| invitation.joined)
+        .collect()
+}
+
+#[tokio::test]
+async fn someone_joins_through_a_link_as_a_guest_and_is_told_their_own_link_once() {
+    // given: a link ada made to the loom
+    let (guests, token) = a_link(an_invitation("copy_loom", "Writing group")).await;
+
+    // when: priya joins through it under her name, leaving her address
+    let joined = guests
+        .anyone()
+        .post("/guests/join")
+        .json(&JoinAsGuestRequest {
+            token: token.clone(),
+            name: "  Priya ".to_owned(),
+            email: Some("priya@example.org".to_owned()),
+            password: None,
+        })
+        .await;
+
+    // then: she joined the loom, and is told her own link, which is no other link's
+    joined.assert_status(StatusCode::CREATED);
+    let joined = joined.json::<JoinedDTO>();
+    assert_eq!(
+        joined.subject,
+        SubjectDTO::ReadingCopy("copy_loom".to_owned())
+    );
+    assert_eq!(joined.subject_name, "Chapters 1–3");
+    let own = joined
+        .personal_link
+        .expect("a guest is told their own link");
+    assert_eq!(own.len(), 48);
+    assert_ne!(own, token);
+    // and: nothing was mailed yet
+    assert!(!joined.mailed);
+    // and: the link counts her
+    assert_eq!(joined_on_the_loom(&guests).await, [1]);
+}
+
+#[tokio::test]
+async fn a_link_lets_no_more_join_than_it_was_made_for() {
+    // given: a link for one
+    let (guests, token) = a_link(MakeGuestInvitationRequest {
+        at_most: Some(1),
+        ..an_invitation("copy_loom", "For Lena")
+    })
+    .await;
+
+    // when: lena joins, then jonas tries
+    joins(&guests, &token, "Lena", None)
+        .await
+        .assert_status(StatusCode::CREATED);
+    let jonas = joins(&guests, &token, "Jonas", None).await;
+
+    // then: jonas is told it is full, and it counts lena alone
+    jonas.assert_status(StatusCode::CONFLICT);
+    assert_eq!(refusal(&jonas), refused::INVITATION_FULL);
+    assert_eq!(joined_on_the_loom(&guests).await, [1]);
+    // and: whoever follows it is told it is full
+    assert_eq!(
+        guests
+            .anyone()
+            .get(&format!("/guests/invitations/{token}"))
+            .await
+            .json::<InvitedToDTO>(),
+        InvitedToDTO::Full
+    );
+}
+
+#[tokio::test]
+async fn a_link_asking_a_password_lets_in_only_whoever_gives_it_and_holds_back_too_many_wrong_tries()
+ {
+    // given: a link asking a password
+    let (guests, token) = a_link(MakeGuestInvitationRequest {
+        password: Some("weft".to_owned()),
+        ..an_invitation("copy_loom", "Writing group")
+    })
+    .await;
+
+    // when: one joins with none, one with a wrong one, and one with the right one
+    let without = joins(&guests, &token, "Jonas", None).await;
+    let wrong = joins(&guests, &token, "Jonas", Some("warp")).await;
+    let right = joins(&guests, &token, "Priya", Some("weft")).await;
+
+    // then: only the right one is let in
+    for refused_one in [&without, &wrong] {
+        refused_one.assert_status(StatusCode::FORBIDDEN);
+        assert_eq!(refusal(refused_one), refused::PASSWORD_WRONG);
+    }
+    right.assert_status(StatusCode::CREATED);
+
+    // when: wrong passwords are tried until they are held back
+    for _ in 2..guests_core::PASSWORD_TRIES.free {
+        joins(&guests, &token, "Mallory", Some("guess"))
+            .await
+            .assert_status(StatusCode::FORBIDDEN);
+    }
+    let held_back = joins(&guests, &token, "Mallory", Some("weft")).await;
+
+    // then: even the right one waits, told for how long
+    held_back.assert_status(StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(refusal(&held_back), refused::TRIES_HELD_BACK);
+    assert!(held_back.json::<Value>()["minutes"].as_u64() >= Some(1));
+
+    // when: the wait is over
+    guests.clock.set(clock::at(NOW + 60 * 60));
+
+    // then: the right one is let in again
+    joins(&guests, &token, "Lena", Some("weft"))
+        .await
+        .assert_status(StatusCode::CREATED);
+    assert_eq!(joined_on_the_loom(&guests).await, [2]);
+}
+
+#[tokio::test]
+async fn a_name_or_an_address_that_will_not_do_lets_nobody_in() {
+    // given: a link to the loom
+    let (guests, token) = a_link(an_invitation("copy_loom", "Writing group")).await;
+    let joining = |name: &str, email: Option<&str>| JoinAsGuestRequest {
+        token: token.clone(),
+        name: name.to_owned(),
+        email: email.map(str::to_owned),
+        password: None,
+    };
+
+    // when: someone joins blank, broken, too long, or with no address
+    for (asked, kind) in [
+        (joining(" ", None), refused::NAME_BLANK),
+        (joining("Pri\nya", None), refused::NAME_CONTROL_CHARACTER),
+        (joining(&"a".repeat(81), None), refused::NAME_TOO_LONG),
+        (joining("Priya", Some("priya")), refused::EMAIL_INVALID),
+    ] {
+        let refused_one = guests.anyone().post("/guests/join").json(&asked).await;
+
+        // then: each is refused for what it is
+        refused_one.assert_status(StatusCode::BAD_REQUEST);
+        assert_eq!(refusal(&refused_one), kind);
+    }
+    // and: an address left blank is no address
+    guests
+        .anyone()
+        .post("/guests/join")
+        .json(&joining("Priya", Some(" ")))
+        .await
+        .assert_status(StatusCode::CREATED);
+    assert_eq!(joined_on_the_loom(&guests).await, [1]);
+}
+
+#[tokio::test]
+async fn nobody_joins_a_copy_closed_since_or_a_link_withdrawn() {
+    // given: a link to the loom, and one to the loom withdrawn
+    let (guests, token) = a_link(an_invitation("copy_loom", "Writing group")).await;
+    let ada = guests.as_("account_ada");
+    let withdrawn = ada
+        .post("/guests/invitations")
+        .json(&an_invitation("copy_loom", "For Lena"))
+        .await
+        .json::<GuestInvitationDTO>();
+    ada.post(&format!("/guests/invitations/{}/withdrawn", withdrawn.id))
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+    guests.settle().await;
+
+    // when: someone joins through the withdrawn one
+    let through_withdrawn = joins(
+        &guests,
+        withdrawn.token.as_deref().expect("a link made has a token"),
+        "Priya",
+        None,
+    )
+    .await;
+
+    // then: it leads nowhere
+    through_withdrawn.assert_status(StatusCode::NOT_FOUND);
+
+    // when: the loom closed an hour ago, and someone joins through the other
+    extended(&guests.core, "copy_loom", clock::at(NOW - 60 * 60), 3).await;
+    let closed = joins(&guests, &token, "Priya", None).await;
+
+    // then: it is closed
+    closed.assert_status(StatusCode::CONFLICT);
+    assert_eq!(refusal(&closed), refused::SUBJECT_CLOSED);
+}

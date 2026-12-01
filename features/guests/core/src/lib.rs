@@ -1,6 +1,10 @@
 mod access;
 mod catalog;
 mod error;
+mod guest;
+mod guest_name;
+#[cfg(test)]
+mod guest_tests;
 mod guests;
 mod id;
 mod invitation;
@@ -13,12 +17,16 @@ pub use catalog::{
     SubjectCatalog,
 };
 pub use error::GuestsError;
+pub use guest::{GUEST_KIND, Guest, GuestCommand, GuestEvent, GuestRefused, Joining};
+pub use guest_name::{GuestName, InvalidGuestName};
 pub use guests::{DELETED_KEPT_FOR, ENDED_KEPT_FOR, GuestsCore, InvitationAsked};
-pub use id::GuestInvitationId;
+pub use id::{GuestId, GuestInvitationId};
 pub use invitation::{
     GuestInvitation, GuestInvitationCommand, GuestInvitationEvent, GuestInvitationRefused,
     InvalidPurpose, Issuing, KIND, Purpose,
 };
-pub use joining::InvitedTo;
-pub use secrets::{InvalidPassword, InvitationPassword, LinkToken, PasswordDigest};
+pub use joining::{InvitedTo, JoinAsked, Joined, PASSWORD_TRIES};
+pub use secrets::{
+    AccessToken, AccessTokenDigest, InvalidPassword, InvitationPassword, LinkToken, PasswordDigest,
+};
 pub use subject::{KnownSubject, ProjectLink, ReadingCopyLink, Subject};

@@ -3,6 +3,7 @@ use std::fmt::{self, Debug, Formatter};
 use argon2::Argon2;
 use argon2::password_hash::phc::PasswordHash as Phc;
 use argon2::password_hash::{PasswordHasher, PasswordVerifier};
+use sha2::{Digest, Sha256};
 use thiserror::Error;
 use tokio::sync::Semaphore;
 
@@ -15,6 +16,15 @@ static HASHING: Semaphore = Semaphore::const_new(HASHES_AT_ONCE);
 /// whoever reads the database reads the copies' text anyway.
 #[derive(Clone, PartialEq, Eq)]
 pub struct LinkToken(String);
+
+/// The token a guest gets in to their subject with, on any device: drawn when they join and told them once,
+/// as the end of their own link. It acts as them, so only its digest is kept.
+pub struct AccessToken(String);
+
+/// What is kept of a guest's access token: its SHA-256 digest, so the guest is found again by it
+/// without the token being kept. The token is drawn at random, so a fast digest suffices.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct AccessTokenDigest(String);
 
 /// The password an invitation asks for, as whoever issued it gave it, before it is digested.
 pub struct InvitationPassword(String);
@@ -31,15 +41,24 @@ pub enum InvalidPassword {
     TooLong { max: usize, actual: usize },
 }
 
+/// Bytes drawn for a token, so it cannot be guessed.
+const TOKEN_BYTES: usize = 24;
+
+/// A token drawn at random, written as hex.
+fn drawn_token() -> String {
+    let mut drawn = [0_u8; TOKEN_BYTES];
+    getrandom::fill(&mut drawn).expect("the system draws random bytes");
+
+    hex(&drawn)
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
 impl LinkToken {
-    /// Bytes drawn for a token, so it cannot be guessed.
-    const BYTES: usize = 24;
-
     pub fn drawn() -> Self {
-        let mut drawn = [0_u8; Self::BYTES];
-        getrandom::fill(&mut drawn).expect("the system draws random bytes");
-
-        Self(drawn.iter().map(|byte| format!("{byte:02x}")).collect())
+        Self(drawn_token())
     }
 
     pub fn kept(token: String) -> Self {
@@ -54,6 +73,41 @@ impl LinkToken {
 impl Debug for LinkToken {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         f.write_str("LinkToken(…)")
+    }
+}
+
+impl AccessToken {
+    pub fn drawn() -> Self {
+        Self(drawn_token())
+    }
+
+    /// An access token as someone gave it, following their own link.
+    pub fn given(token: &str) -> Self {
+        Self(token.to_owned())
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    pub fn digest(&self) -> AccessTokenDigest {
+        AccessTokenDigest(hex(&Sha256::digest(self.0.as_bytes())))
+    }
+}
+
+impl Debug for AccessToken {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.write_str("AccessToken(…)")
+    }
+}
+
+impl AccessTokenDigest {
+    pub fn kept(digest: String) -> Self {
+        Self(digest)
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
     }
 }
 
@@ -116,6 +170,19 @@ impl PasswordDigest {
             .verify_password(tried.as_bytes(), self.0.as_str())
             .is_ok()
     }
+
+    /// Whether the tried password is the one digested, checked outside the async runtime, waiting its turn.
+    pub async fn admits_aside(&self, tried: &str) -> bool {
+        let _turn = HASHING
+            .acquire()
+            .await
+            .expect("the hashing's turns are never closed");
+        let (digest, tried) = (self.clone(), tried.to_owned());
+
+        tokio::task::spawn_blocking(move || digest.admits(&tried))
+            .await
+            .expect("checking a password never panics")
+    }
 }
 
 #[cfg(test)]
@@ -144,6 +211,18 @@ mod tests {
         assert!(!digest.as_str().contains("weft"));
         assert!(digest.admits("weft"));
         assert!(!digest.admits("warp"));
+    }
+
+    #[test]
+    fn an_access_token_is_kept_as_a_digest_that_only_it_leads_to() {
+        // given: an access token drawn
+        let own = AccessToken::drawn();
+
+        // then: its digest is not its token, and the same token followed again leads to the same digest alone
+        assert_ne!(own.digest().as_str(), own.as_str());
+        assert_eq!(AccessToken::given(own.as_str()).digest(), own.digest());
+        assert_ne!(AccessToken::drawn().digest(), own.digest());
+        assert_eq!(format!("{own:?}"), "AccessToken(…)");
     }
 
     #[test]

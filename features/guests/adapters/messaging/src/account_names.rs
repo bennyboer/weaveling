@@ -60,6 +60,7 @@ mod tests {
     use inbox::{InMemoryInbox, Inboxed};
     use messaging::{Listener, RoutingKey};
     use serde_json::{Value, json};
+    use throttling::InMemoryThrottles;
     use time::OffsetDateTime;
     use transacting::InMemoryTransactions;
 
@@ -89,12 +90,14 @@ mod tests {
         let listener = Inboxed::new(
             RememberAccountNamesListener::new(GuestsCore::new(
                 Arc::new(InMemoryEventStore::new()),
+                Arc::new(InMemoryEventStore::new()),
                 Arc::new(InMemoryGuestInvitationCatalog::new()),
                 Arc::new(InMemorySubjectCatalog::new()),
                 names.clone(),
                 transactions.clone(),
                 access.clone(),
                 Arc::new(access),
+                Arc::new(InMemoryThrottles::default()),
                 clock.clone(),
             )),
             transactions,

@@ -24,6 +24,7 @@ projects-contract = { version = "0.1.0", path = "../../../projects/contract", pa
 readings-contract = { version = "0.1.0", path = "../../../readings/contract", package = "weaveling-readings-contract" }
 
 [dev-dependencies]
+throttling = { version = "0.1.0", path = "../../../../libraries/throttling", package = "weaveling-throttling" }
 guests-catalog = { version = "0.1.0", path = "../catalog", package = "weaveling-guests-catalog" }
 serde_json = { workspace = true }
 time = { workspace = true }

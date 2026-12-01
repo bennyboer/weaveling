@@ -5,7 +5,7 @@ use clock::text;
 use sqlx::migrate::Migrator;
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqlitePool};
-use time::OffsetDateTime;
+use time::{Duration, OffsetDateTime};
 
 use crate::{Admission, Rule, Throttles, ThrottlesError, Tries};
 
@@ -51,6 +51,45 @@ impl SqliteThrottles {
     pub fn new(pool: SqlitePool) -> Self {
         Self { pool }
     }
+
+    /// Writes the tries that follow the ones counted, unless they say to wait. It reads them again and tries anew
+    /// while another try is counted in between, so tries sent at once are each counted.
+    async fn counted_next(
+        &self,
+        guarded: &str,
+        about: &str,
+        next_after: impl Fn(Option<Tries>) -> Result<Tries, Duration>,
+    ) -> Result<Admission, ThrottlesError> {
+        loop {
+            let before = self.tries(guarded, about).await?;
+            let next = match next_after(before) {
+                Ok(next) => next,
+                Err(wait) => return Ok(Admission::Wait(wait)),
+            };
+            let counted = i64::from(next.counted);
+            let written = match before {
+                None => sqlx::query(FIRST)
+                    .bind(guarded)
+                    .bind(about)
+                    .bind(counted)
+                    .bind(text::written(next.last)),
+                Some(before) => sqlx::query(NEXT)
+                    .bind(guarded)
+                    .bind(about)
+                    .bind(counted)
+                    .bind(text::written(next.last))
+                    .bind(i64::from(before.counted))
+                    .bind(text::written(before.last)),
+            }
+            .execute(&self.pool)
+            .await
+            .map_err(unreachable)?;
+
+            if written.rows_affected() == 1 {
+                return Ok(Admission::Admitted);
+            }
+        }
+    }
 }
 
 fn unreachable(failure: impl Error + Send + Sync + 'static) -> ThrottlesError {
@@ -91,35 +130,20 @@ impl Throttles for SqliteThrottles {
         rule: Rule,
         at: OffsetDateTime,
     ) -> Result<Admission, ThrottlesError> {
-        loop {
-            let before = self.tries(guarded, about).await?;
-            let next = match Tries::admitted(before, rule, at) {
-                Ok(next) => next,
-                Err(wait) => return Ok(Admission::Wait(wait)),
-            };
-            let counted = i64::from(next.counted);
-            let written = match before {
-                None => sqlx::query(FIRST)
-                    .bind(guarded)
-                    .bind(about)
-                    .bind(counted)
-                    .bind(text::written(next.last)),
-                Some(before) => sqlx::query(NEXT)
-                    .bind(guarded)
-                    .bind(about)
-                    .bind(counted)
-                    .bind(text::written(next.last))
-                    .bind(i64::from(before.counted))
-                    .bind(text::written(before.last)),
-            }
-            .execute(&self.pool)
+        self.counted_next(guarded, about, |before| Tries::admitted(before, rule, at))
             .await
-            .map_err(unreachable)?;
+    }
 
-            if written.rows_affected() == 1 {
-                return Ok(Admission::Admitted);
-            }
-        }
+    async fn count_try(
+        &self,
+        guarded: &str,
+        about: &str,
+        at: OffsetDateTime,
+    ) -> Result<(), ThrottlesError> {
+        self.counted_next(guarded, about, |before| Ok(Tries::counted(before, at)))
+            .await?;
+
+        Ok(())
     }
 
     async fn clear(&self, guarded: &str, about: &str) -> Result<(), ThrottlesError> {

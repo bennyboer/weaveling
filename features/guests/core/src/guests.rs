@@ -6,6 +6,7 @@ use clock::Clock;
 use eventsourcing::{
     AccountId, Agent, AggregateId, EventSourcingService, EventStore, ServiceError, Standing,
 };
+use throttling::Throttles;
 use time::{Duration, OffsetDateTime};
 use transacting::{Transaction, Transactions};
 
@@ -13,9 +14,11 @@ use crate::catalog::{
     AccountNameCatalog, GuestInvitationCatalog, GuestInvitationSummary, SubjectCatalog,
 };
 use crate::error::GuestsError;
+use crate::guest::{Guest, GuestEvent};
 use crate::id::GuestInvitationId;
 use crate::invitation::{
-    GuestInvitation, GuestInvitationCommand, GuestInvitationEvent, Issuing, KIND, Purpose,
+    GuestInvitation, GuestInvitationCommand, GuestInvitationEvent, GuestInvitationRefused, Issuing,
+    KIND, Purpose,
 };
 use crate::secrets::{InvitationPassword, LinkToken};
 use crate::subject::{KnownSubject, ProjectLink, Subject};
@@ -36,38 +39,47 @@ pub struct InvitationAsked {
 
 #[derive(Clone)]
 pub struct GuestsCore {
-    pub(crate) store: Arc<dyn EventStore<GuestInvitationEvent>>,
-    pub(crate) events: Arc<EventSourcingService<GuestInvitation>>,
+    pub(crate) invitation_store: Arc<dyn EventStore<GuestInvitationEvent>>,
+    pub(crate) invitation_events: Arc<EventSourcingService<GuestInvitation>>,
+    pub(crate) guest_events: Arc<EventSourcingService<Guest>>,
     pub(crate) invitations: Arc<dyn GuestInvitationCatalog>,
     pub(crate) subjects: Arc<dyn SubjectCatalog>,
     pub(crate) names: Arc<dyn AccountNameCatalog>,
     pub(crate) transactions: Arc<dyn Transactions>,
     pub(crate) access: KeptAccess,
     pub(crate) authorizer: Arc<dyn Authorizer>,
+    pub(crate) throttles: Arc<dyn Throttles>,
     pub(crate) clock: Arc<dyn Clock>,
 }
 
 impl GuestsCore {
     #[allow(clippy::too_many_arguments)]
     pub fn new(
-        store: Arc<dyn EventStore<GuestInvitationEvent>>,
+        invitation_store: Arc<dyn EventStore<GuestInvitationEvent>>,
+        guest_store: Arc<dyn EventStore<GuestEvent>>,
         invitations: Arc<dyn GuestInvitationCatalog>,
         subjects: Arc<dyn SubjectCatalog>,
         names: Arc<dyn AccountNameCatalog>,
         transactions: Arc<dyn Transactions>,
         access: KeptAccess,
         authorizer: Arc<dyn Authorizer>,
+        throttles: Arc<dyn Throttles>,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
-            events: Arc::new(EventSourcingService::new(store.clone(), clock.clone())),
-            store,
+            invitation_events: Arc::new(EventSourcingService::new(
+                invitation_store.clone(),
+                clock.clone(),
+            )),
+            guest_events: Arc::new(EventSourcingService::new(guest_store, clock.clone())),
+            invitation_store,
             invitations,
             subjects,
             names,
             transactions,
             access,
             authorizer,
+            throttles,
             clock,
         }
     }
@@ -124,7 +136,7 @@ impl GuestsCore {
 
         let issued = transacting::retrying!(&*self.transactions, |transaction| {
             let key = AggregateId::from(&id);
-            self.events
+            self.invitation_events
                 .begin(
                     transaction,
                     &key,
@@ -133,7 +145,11 @@ impl GuestsCore {
                 )
                 .await?;
 
-            Ok::<_, GuestsError>(self.events.latest_within(transaction, &key).await?)
+            Ok::<_, GuestsError>(
+                self.invitation_events
+                    .latest_within(transaction, &key)
+                    .await?,
+            )
         })?;
 
         Ok(GuestInvitationSummary::of(
@@ -158,7 +174,7 @@ impl GuestsCore {
         .await?;
 
         transacting::retrying!(&*self.transactions, |transaction| {
-            self.events
+            self.invitation_events
                 .execute(transaction, &key, GuestInvitationCommand::Withdraw, agent)
                 .await?;
 
@@ -240,7 +256,7 @@ impl GuestsCore {
 
         transacting::joining!(&*self.transactions, within, |transaction| {
             for invitation in &invitations {
-                self.events
+                self.invitation_events
                     .execute(
                         transaction,
                         &AggregateId::from(&invitation.id),
@@ -275,7 +291,7 @@ impl GuestsCore {
         ended.truncate(at_most);
         for invitation in &ended {
             transacting::retrying!(&*self.transactions, |transaction| {
-                self.events
+                self.invitation_events
                     .execute(
                         transaction,
                         &AggregateId::from(invitation),
@@ -300,10 +316,10 @@ impl GuestsCore {
             .await?;
         for invitation in &due {
             transacting::retrying!(&*self.transactions, |transaction| {
-                self.store
+                self.invitation_store
                     .forget(transaction, &AggregateId::from(invitation), KIND)
                     .await
-                    .map_err(ServiceError::Store)?;
+                    .map_err(ServiceError::<GuestInvitationRefused>::Store)?;
                 self.invitations
                     .forget(transaction, invitation, self.clock.now())
                     .await?;
@@ -342,11 +358,11 @@ impl GuestsCore {
     }
 
     /// An invitation as it stands; one never issued, or deleted, is not there.
-    async fn existing_invitation(
+    pub(crate) async fn existing_invitation(
         &self,
         key: &AggregateId,
     ) -> Result<Standing<GuestInvitation>, GuestsError> {
-        let found = self.events.latest(key).await?;
+        let found = self.invitation_events.latest(key).await?;
         if found.state.is_deleted() {
             return Err(GuestsError::InvitationNotThere);
         }
@@ -404,7 +420,7 @@ impl GuestsCore {
         within: Option<&mut Transaction>,
         id: &GuestInvitationId,
     ) -> Result<(), GuestsError> {
-        let standing = match self.events.latest(&AggregateId::from(id)).await {
+        let standing = match self.invitation_events.latest(&AggregateId::from(id)).await {
             Ok(standing) => standing,
             Err(ServiceError::NotFound { .. }) => return Ok(()),
             Err(failure) => return Err(failure.into()),

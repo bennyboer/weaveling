@@ -6,28 +6,27 @@ use guests_contract::{
     CameBackDTO, ComeBackRequest, InvitedToDTO, JoinAsAccountRequest, JoinAsGuestRequest,
     JoinedDTO, SendOwnLinkAgainRequest, SubjectDTO, refused,
 };
-use guests_core::{GuestsCore, InvitedTo};
+use guests_core::{GuestsCore, InvitedTo, JoinAsked};
 use serving::Problem;
 
 use crate::problem_of;
 
-// TODO G4b: joining through a link, answered from the invitation and the guest,
-// with the password checked, the tries held back, the limit kept and the guest's own link drawn.
 // TODO G4c: coming back through a guest's own link. TODO G4d: the own link mailed, and sent again.
+// TODO G7: an account joining as itself.
 
 /// The routes anyone may call, signed in or not: what a link leads to, and joining it as a guest.
 pub fn router_for_anyone(guests: GuestsCore) -> Router {
     Router::new()
-        .route("/guests/invited/{token}", routing::get(invited_to))
+        .route("/guests/invitations/{invitation}", routing::get(invited_to))
+        .route("/guests/join", routing::post(join_as_guest))
         .with_state(guests)
-        .route("/guests/joined", routing::post(join_as_guest))
-        .route("/guests/back", routing::post(come_back))
-        .route("/guests/own-link/sent", routing::post(send_own_link_again))
+        .route("/guests/sessions", routing::post(come_back))
+        .route("/guests/links/resend", routing::post(send_own_link_again))
 }
 
 /// The route for an account signed in: joining a link as itself.
 pub fn router_for_accounts() -> Router {
-    Router::new().route("/guests/joined/as-account", routing::post(join_as_account))
+    Router::new().route("/guests/join/as-account", routing::post(join_as_account))
 }
 
 async fn invited_to(
@@ -54,23 +53,28 @@ async fn invited_to(
 }
 
 async fn join_as_guest(
+    State(guests): State<GuestsCore>,
     Json(asked): Json<JoinAsGuestRequest>,
 ) -> Result<(StatusCode, Json<JoinedDTO>), Problem> {
-    if asked.name.trim().is_empty() {
-        return Err(Problem::rejected(
-            refused::NAME_BLANK,
-            "a guest gives a name",
-        ));
-    }
-    password_fits(&asked.token, asked.password.as_deref())?;
+    let joined = guests
+        .join_as_guest(
+            &asked.token,
+            JoinAsked {
+                name: asked.name,
+                email: asked.email,
+                password: asked.password,
+            },
+        )
+        .await
+        .map_err(problem_of)?;
 
     Ok((
         StatusCode::CREATED,
         Json(JoinedDTO {
-            subject: SubjectDTO::ReadingCopy("copy_stubbed".to_owned()),
-            subject_name: "Chapters 1–3".to_owned(),
-            personal_link: Some("stubbed-personal-link".to_owned()),
-            mailed: asked.email.is_some(),
+            subject: crate::subject_dto(&joined.subject),
+            subject_name: joined.subject_name,
+            personal_link: Some(joined.access_token.as_str().to_owned()),
+            mailed: false,
         }),
     ))
 }

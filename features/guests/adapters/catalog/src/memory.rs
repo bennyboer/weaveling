@@ -160,7 +160,7 @@ impl GuestInvitationCatalog for InMemoryGuestInvitationCatalog {
             .filter(|summary| summary.subject == *subject && summary.deleted_at.is_none())
             .cloned()
             .collect();
-        on.sort_by_key(|summary| (!summary.works(), Reverse((summary.issued_at, summary.id))));
+        on.sort_by_key(|summary| (!summary.stands(), Reverse((summary.issued_at, summary.id))));
 
         Ok(on)
     }

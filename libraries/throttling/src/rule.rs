@@ -76,20 +76,25 @@ impl Tries {
         rule: Rule,
         now: OffsetDateTime,
     ) -> Result<Tries, Duration> {
-        let Some(before) = before.filter(|tries| !tries.is_forgotten(now)) else {
-            return Ok(Tries {
-                counted: 1,
-                last: now,
-            });
-        };
-        if let Some(wait) = before.wait_before_next(rule, now) {
+        if let Some(wait) = before.and_then(|tries| tries.wait_before_next(rule, now)) {
             return Err(wait);
         }
 
-        Ok(Tries {
-            counted: before.counted.saturating_add(1),
-            last: now,
-        })
+        Ok(Self::counted(before, now))
+    }
+
+    /// The tries with one more counted at the moment given, whatever the rule; a count forgotten starts over.
+    pub fn counted(before: Option<Tries>, now: OffsetDateTime) -> Tries {
+        match before.filter(|tries| !tries.is_forgotten(now)) {
+            Some(before) => Tries {
+                counted: before.counted.saturating_add(1),
+                last: now,
+            },
+            None => Tries {
+                counted: 1,
+                last: now,
+            },
+        }
     }
 
     pub fn wait_before_next(&self, rule: Rule, now: OffsetDateTime) -> Option<Duration> {

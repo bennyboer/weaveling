@@ -14,6 +14,7 @@ use inbox::InMemoryInbox;
 use messaging::{DeliveryConsumer, InMemoryDeliveries, InProcessDispatcher};
 use outbox::{InMemoryOutbox, Outbox};
 use serde_json::Value;
+use throttling::InMemoryThrottles;
 use time::OffsetDateTime;
 use transacting::InMemoryTransactions;
 use wiring::Context;
@@ -76,10 +77,15 @@ pub async fn guests() -> Guests {
         invitations: Arc::new(InMemoryGuestInvitationCatalog::new()),
         subjects: Arc::new(InMemorySubjectCatalog::new()),
         names: Arc::new(InMemoryAccountNameCatalog::new()),
-        events: Arc::new(InMemoryEventStore::enqueuing_to(
+        invitation_events: Arc::new(InMemoryEventStore::enqueuing_to(
             outbox.clone(),
             guests_messaging::message_for,
         )),
+        guest_events: Arc::new(InMemoryEventStore::enqueuing_to(
+            outbox.clone(),
+            guests_messaging::guest_message_for,
+        )),
+        throttles: Arc::new(InMemoryThrottles::default()),
         transactions: Arc::new(InMemoryTransactions::new()),
         access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
         inbox: Arc::new(InMemoryInbox::new(clock.clone())),

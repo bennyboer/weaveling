@@ -6,7 +6,7 @@ use projects_contract::context;
 use thiserror::Error;
 use time::OffsetDateTime;
 
-use crate::id::GuestInvitationId;
+use crate::id::{GuestId, GuestInvitationId};
 use crate::secrets::{LinkToken, PasswordDigest};
 use crate::subject::{ProjectLink, Subject};
 
@@ -15,6 +15,7 @@ pub const KIND: AggregateType = AggregateType::of("guest-invitation");
 const ISSUED: EventName = EventName::of("ISSUED");
 const WITHDRAWN: EventName = EventName::of("WITHDRAWN");
 const DELETED: EventName = EventName::of("DELETED");
+const GUEST_JOINED: EventName = EventName::of("GUEST_JOINED");
 const SNAPSHOTTED: EventName = EventName::of("SNAPSHOTTED");
 
 impl From<&GuestInvitationId> for AggregateId {
@@ -55,6 +56,8 @@ pub struct Issuing {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GuestInvitationCommand {
     Issue(Issuing),
+    /// Lets a guest join through it, while it works and is not full.
+    Admit(GuestId),
     Withdraw,
     /// Deletes it, once what it invites to is gone; it is forgotten whole a while later.
     Delete,
@@ -63,11 +66,13 @@ pub enum GuestInvitationCommand {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GuestInvitationEvent {
     Issued(Issuing),
+    GuestJoined(GuestId),
     Withdrawn,
     Deleted,
     Snapshotted {
         issued: Issuing,
         issued_at: OffsetDateTime,
+        joined: u32,
         withdrawn_at: Option<OffsetDateTime>,
         deleted_at: Option<OffsetDateTime>,
     },
@@ -79,6 +84,7 @@ pub enum GuestInvitationEvent {
 pub struct GuestInvitation {
     issued: Issuing,
     issued_at: OffsetDateTime,
+    joined: u32,
     withdrawn_at: Option<OffsetDateTime>,
     deleted_at: Option<OffsetDateTime>,
 }
@@ -89,6 +95,10 @@ pub enum GuestInvitationRefused {
     AlreadyIssued,
     #[error("an invitation is issued before it is withdrawn")]
     NotIssuedYet,
+    #[error("an invitation withdrawn or deleted lets nobody join")]
+    Ended,
+    #[error("as many joined through the invitation as it lets in")]
+    Full,
 }
 
 impl Purpose {
@@ -131,6 +141,18 @@ impl GuestInvitation {
         self.issued_at
     }
 
+    /// How many joined through it.
+    pub fn joined(&self) -> u32 {
+        self.joined
+    }
+
+    /// Whether as many joined through it as it lets in.
+    pub fn is_full(&self) -> bool {
+        self.issued
+            .at_most
+            .is_some_and(|at_most| self.joined >= at_most)
+    }
+
     pub fn withdrawn_at(&self) -> Option<OffsetDateTime> {
         self.withdrawn_at
     }
@@ -143,8 +165,9 @@ impl GuestInvitation {
         self.deleted_at.is_some()
     }
 
-    /// Whether its link still lets anyone join: neither withdrawn nor deleted.
-    pub fn works(&self) -> bool {
+    /// Whether the invitation still stands: neither withdrawn nor deleted.
+    /// One that stands may still be full, or invite to a subject that closed.
+    pub fn stands(&self) -> bool {
         self.withdrawn_at.is_none() && !self.is_deleted()
     }
 }
@@ -153,6 +176,7 @@ impl Event for GuestInvitationEvent {
     fn name(&self) -> EventName {
         match self {
             Self::Issued(_) => ISSUED,
+            Self::GuestJoined(_) => GUEST_JOINED,
             Self::Withdrawn => WITHDRAWN,
             Self::Deleted => DELETED,
             Self::Snapshotted { .. } => SNAPSHOTTED,
@@ -183,9 +207,9 @@ impl Aggregate for GuestInvitation {
             GuestInvitationCommand::Issue(issuing) => {
                 Ok(vec![GuestInvitationEvent::Issued(issuing)])
             }
-            GuestInvitationCommand::Withdraw | GuestInvitationCommand::Delete => {
-                Err(GuestInvitationRefused::NotIssuedYet)
-            }
+            GuestInvitationCommand::Admit(_)
+            | GuestInvitationCommand::Withdraw
+            | GuestInvitationCommand::Delete => Err(GuestInvitationRefused::NotIssuedYet),
         }
     }
 
@@ -194,21 +218,26 @@ impl Aggregate for GuestInvitation {
             GuestInvitationEvent::Issued(issued) => Some(Self {
                 issued: issued.clone(),
                 issued_at: metadata.occurred_at,
+                joined: 0,
                 withdrawn_at: None,
                 deleted_at: None,
             }),
             GuestInvitationEvent::Snapshotted {
                 issued,
                 issued_at,
+                joined,
                 withdrawn_at,
                 deleted_at,
             } => Some(Self {
                 issued: issued.clone(),
                 issued_at: *issued_at,
+                joined: *joined,
                 withdrawn_at: *withdrawn_at,
                 deleted_at: *deleted_at,
             }),
-            GuestInvitationEvent::Withdrawn | GuestInvitationEvent::Deleted => None,
+            GuestInvitationEvent::GuestJoined(_)
+            | GuestInvitationEvent::Withdrawn
+            | GuestInvitationEvent::Deleted => None,
         }
     }
 
@@ -219,7 +248,14 @@ impl Aggregate for GuestInvitation {
     ) -> Result<Vec<GuestInvitationEvent>, GuestInvitationRefused> {
         match command {
             GuestInvitationCommand::Issue(_) => Err(GuestInvitationRefused::AlreadyIssued),
-            GuestInvitationCommand::Withdraw if !self.works() => Ok(Vec::new()),
+            GuestInvitationCommand::Admit(_) if !self.stands() => {
+                Err(GuestInvitationRefused::Ended)
+            }
+            GuestInvitationCommand::Admit(_) if self.is_full() => Err(GuestInvitationRefused::Full),
+            GuestInvitationCommand::Admit(guest) => {
+                Ok(vec![GuestInvitationEvent::GuestJoined(guest)])
+            }
+            GuestInvitationCommand::Withdraw if !self.stands() => Ok(Vec::new()),
             GuestInvitationCommand::Withdraw => Ok(vec![GuestInvitationEvent::Withdrawn]),
             GuestInvitationCommand::Delete if self.is_deleted() => Ok(Vec::new()),
             GuestInvitationCommand::Delete => Ok(vec![GuestInvitationEvent::Deleted]),
@@ -229,16 +265,19 @@ impl Aggregate for GuestInvitation {
     fn apply(&mut self, event: &GuestInvitationEvent, metadata: &EventMetadata) {
         match event {
             GuestInvitationEvent::Issued(_) => {}
+            GuestInvitationEvent::GuestJoined(_) => self.joined += 1,
             GuestInvitationEvent::Withdrawn => self.withdrawn_at = Some(metadata.occurred_at),
             GuestInvitationEvent::Deleted => self.deleted_at = Some(metadata.occurred_at),
             GuestInvitationEvent::Snapshotted {
                 issued,
                 issued_at,
+                joined,
                 withdrawn_at,
                 deleted_at,
             } => {
                 self.issued = issued.clone();
                 self.issued_at = *issued_at;
+                self.joined = *joined;
                 self.withdrawn_at = *withdrawn_at;
                 self.deleted_at = *deleted_at;
             }
@@ -249,6 +288,7 @@ impl Aggregate for GuestInvitation {
         GuestInvitationEvent::Snapshotted {
             issued: self.issued.clone(),
             issued_at: self.issued_at,
+            joined: self.joined,
             withdrawn_at: self.withdrawn_at,
             deleted_at: self.deleted_at,
         }
@@ -321,11 +361,45 @@ mod tests {
         invitation.apply(&GuestInvitationEvent::Withdrawn, &at(2_000));
 
         // then: it works no more, and withdrawing it again changes nothing
-        assert!(!invitation.works());
+        assert!(!invitation.stands());
         assert_eq!(invitation.withdrawn_at(), Some(clock::at(2_000)));
         assert_eq!(
             invitation.decide(GuestInvitationCommand::Withdraw, &ada()),
             Ok(vec![])
+        );
+    }
+
+    #[test]
+    fn guests_join_an_invitation_until_it_is_full_and_none_once_it_is_withdrawn() {
+        // given: an invitation letting one join
+        let mut invitation = an_invitation();
+        let (priya, jonas) = (
+            GuestId::generate(clock::at(1_100)),
+            GuestId::generate(clock::at(1_200)),
+        );
+
+        // when: priya joins
+        assert_eq!(
+            invitation.decide(GuestInvitationCommand::Admit(priya), &Agent::System),
+            Ok(vec![GuestInvitationEvent::GuestJoined(priya)])
+        );
+        invitation.apply(&GuestInvitationEvent::GuestJoined(priya), &at(1_100));
+
+        // then: one joined, and it is full, so jonas does not
+        assert_eq!(invitation.joined(), 1);
+        assert!(invitation.is_full());
+        assert_eq!(
+            invitation.decide(GuestInvitationCommand::Admit(jonas), &Agent::System),
+            Err(GuestInvitationRefused::Full)
+        );
+
+        // when: it is withdrawn
+        invitation.apply(&GuestInvitationEvent::Withdrawn, &at(2_000));
+
+        // then: nobody joins it any more
+        assert_eq!(
+            invitation.decide(GuestInvitationCommand::Admit(jonas), &Agent::System),
+            Err(GuestInvitationRefused::Ended)
         );
     }
 
@@ -343,7 +417,7 @@ mod tests {
 
         // then: its link works no more, and deleting or withdrawing it again changes nothing
         assert!(invitation.is_deleted());
-        assert!(!invitation.works());
+        assert!(!invitation.stands());
         for command in [
             GuestInvitationCommand::Delete,
             GuestInvitationCommand::Withdraw,
@@ -354,8 +428,12 @@ mod tests {
 
     #[test]
     fn an_invitation_is_rebuilt_from_its_snapshot_as_it_was() {
-        // given: an invitation withdrawn, then deleted
+        // given: an invitation one joined, withdrawn, then deleted
         let mut invitation = an_invitation();
+        invitation.apply(
+            &GuestInvitationEvent::GuestJoined(GuestId::generate(clock::at(1_500))),
+            &at(1_500),
+        );
         invitation.apply(&GuestInvitationEvent::Withdrawn, &at(2_000));
         invitation.apply(&GuestInvitationEvent::Deleted, &at(2_500));
 

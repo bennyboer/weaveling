@@ -19,7 +19,8 @@ pub struct GuestInvitation {
 }
 
 impl GuestInvitation {
-    pub fn works(&self) -> bool {
+    /// Whether the invitation still stands: not withdrawn.
+    pub fn stands(&self) -> bool {
         self.withdrawn_at.is_none()
     }
 

@@ -49,13 +49,12 @@ pub async fn withdraw(invitation: &str) -> Result<(), ApiError> {
     http::checked(response, INVITATION).await.map(|_| ())
 }
 
-const INVITED: &str = "/api/guests/invited";
-const JOINED: &str = "/api/guests/joined";
+const JOIN: &str = "/api/guests/join";
 const LINK: &str = "link";
 
 /// What a link leads to; none where it leads nowhere, withdrawn or never made.
 pub async fn invited_to(token: &str) -> Result<Option<InvitedTo>, ApiError> {
-    let response = http::sent(Request::get(&format!("{INVITED}/{token}"))).await?;
+    let response = http::sent(Request::get(&format!("{INVITATIONS}/{token}"))).await?;
     match http::parsed::<InvitedToDTO>(response, LINK).await {
         Ok(told) => InvitedTo::try_from(told).map(Some),
         Err(ApiError::NotFound(_)) => Ok(None),
@@ -76,7 +75,7 @@ pub async fn join_as_guest(
         email,
         password,
     };
-    let response = http::sent_with(Request::post(JOINED), &payload).await?;
+    let response = http::sent_with(Request::post(JOIN), &payload).await?;
     let joined: JoinedDTO = http::parsed(response, LINK).await?;
 
     Ok(Joined::from(joined))
@@ -88,8 +87,7 @@ pub async fn join_as_account(token: &str, password: Option<String>) -> Result<Jo
         token: token.to_owned(),
         password,
     };
-    let response =
-        http::sent_with(Request::post(&format!("{JOINED}/as-account")), &payload).await?;
+    let response = http::sent_with(Request::post(&format!("{JOIN}/as-account")), &payload).await?;
     let joined: JoinedDTO = http::parsed(response, LINK).await?;
 
     Ok(Joined::from(joined))
@@ -100,7 +98,7 @@ pub async fn come_back(token: &str) -> Result<CameBackDTO, ApiError> {
     let payload = ComeBackRequest {
         token: token.to_owned(),
     };
-    let response = http::sent_with(Request::post("/api/guests/back"), &payload).await?;
+    let response = http::sent_with(Request::post("/api/guests/sessions"), &payload).await?;
 
     http::parsed(response, LINK).await
 }
@@ -112,7 +110,7 @@ pub async fn send_own_link_again(token: &str, email: &str) -> Result<(), ApiErro
         token: token.to_owned(),
         email: email.to_owned(),
     };
-    let response = http::sent_with(Request::post("/api/guests/own-link/sent"), &payload).await?;
+    let response = http::sent_with(Request::post("/api/guests/links/resend"), &payload).await?;
 
     http::checked(response, LINK).await.map(|_| ())
 }

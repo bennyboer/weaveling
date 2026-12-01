@@ -14,6 +14,7 @@ authorizing = { version = "0.1.0", path = "../../../libraries/authorizing", pack
 eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 inbox = { version = "0.1.0", path = "../../../libraries/inbox", package = "weaveling-inbox" }
 outbox = { version = "0.1.0", path = "../../../libraries/outbox", package = "weaveling-outbox" }
+throttling = { version = "0.1.0", path = "../../../libraries/throttling", package = "weaveling-throttling" }
 transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
 wiring = { version = "0.1.0", path = "../../../libraries/wiring", package = "weaveling-wiring" }
 
@@ -24,8 +25,8 @@ guests-store = { version = "0.1.0", path = "../adapters/store", package = "weave
 guests-rest = { version = "0.1.0", path = "../adapters/rest", package = "weaveling-guests-rest" }
 
 [features]
-postgres = ["dep:sqlx", "wiring/postgres", "eventsourcing/postgres", "outbox/postgres", "guests-catalog/postgres", "transacting/postgres", "inbox/postgres", "access/postgres"]
-sqlite = ["dep:sqlx", "wiring/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "guests-catalog/sqlite", "transacting/sqlite", "inbox/sqlite", "access/sqlite"]
+postgres = ["dep:sqlx", "wiring/postgres", "eventsourcing/postgres", "outbox/postgres", "guests-catalog/postgres", "transacting/postgres", "inbox/postgres", "access/postgres", "throttling/postgres"]
+sqlite = ["dep:sqlx", "wiring/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "guests-catalog/sqlite", "transacting/sqlite", "inbox/sqlite", "access/sqlite", "throttling/sqlite"]
 
 [dev-dependencies]
 clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weaveling-clock" }

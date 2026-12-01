@@ -271,6 +271,77 @@ pub async fn tries_sent_at_once_are_admitted_no_more_than_the_rule_lets<S: Throt
     );
 }
 
+pub async fn a_try_counted_alone_is_counted_even_while_tries_are_held_back<S: Throttles>(
+    throttles: &S,
+) {
+    // given: as many tries counted as are free, so the next is held back
+    for second in 1_000..1_005 {
+        throttles
+            .count_try(SIGNING_IN, ADA, clock::at(second))
+            .await
+            .expect("counting should succeed");
+    }
+    assert!(matches!(
+        admitted(throttles, SIGNING_IN, ADA, 1_005).await,
+        Admission::Wait(_)
+    ));
+
+    // when: one more is counted alone
+    throttles
+        .count_try(SIGNING_IN, ADA, clock::at(1_006))
+        .await
+        .expect("counting should succeed");
+
+    // then: it is counted all the same, as of its moment
+    assert_eq!(
+        throttles
+            .tries(SIGNING_IN, ADA)
+            .await
+            .expect("reading should succeed"),
+        Some(Tries {
+            counted: 6,
+            last: clock::at(1_006),
+        })
+    );
+
+    // when: the next is counted a day later
+    throttles
+        .count_try(SIGNING_IN, ADA, clock::at(1_006) + Tries::FORGOTTEN_AFTER)
+        .await
+        .expect("counting should succeed");
+
+    // then: the count starts over
+    assert_eq!(
+        throttles
+            .tries(SIGNING_IN, ADA)
+            .await
+            .expect("reading should succeed")
+            .map(|tries| tries.counted),
+        Some(1)
+    );
+}
+
+pub async fn tries_counted_at_once_are_each_counted<S: Throttles>(throttles: &S) {
+    // when: twenty tries are counted at once
+    for counted in
+        future::join_all((0..20).map(|_| throttles.count_try(SENDING_CODES, BEA, clock::at(1_000))))
+            .await
+    {
+        counted.expect("counting should succeed");
+    }
+
+    // then: each is counted
+    assert_eq!(
+        throttles
+            .tries(SENDING_CODES, BEA)
+            .await
+            .expect("reading should succeed")
+            .map(|tries| tries.counted),
+        Some(20),
+        "tries counted together must not overwrite each other's count"
+    );
+}
+
 #[macro_export]
 macro_rules! throttles_conformance_case {
     ($workbench:ty, $case:ident) => {
@@ -315,5 +386,10 @@ macro_rules! conformance_tests {
             $workbench,
             tries_sent_at_once_are_admitted_no_more_than_the_rule_lets
         );
+        $crate::throttles_conformance_case!(
+            $workbench,
+            a_try_counted_alone_is_counted_even_while_tries_are_held_back
+        );
+        $crate::throttles_conformance_case!($workbench, tries_counted_at_once_are_each_counted);
     };
 }

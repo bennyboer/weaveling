@@ -1584,9 +1584,7 @@ pub async fn a_deleted_project_takes_the_feedback_in_its_copies_with_it<B: Backe
     journey.end().await;
 }
 
-pub async fn an_invitation_for_guests_to_a_reading_copy_is_kept_in_the_guests_database_listed_and_followed<
-    B: Backend,
->() {
+pub async fn a_guest_joins_through_an_invitation_kept_in_the_guests_database<B: Backend>() {
     // given: a signed in owner's project and a reading copy of it
     let journey = Journey::<B>::signed_in("inviting").await;
     let project = journey.project("Shared by link").await;
@@ -1653,7 +1651,7 @@ pub async fn an_invitation_for_guests_to_a_reading_copy_is_kept_in_the_guests_da
     for _ in 0..1_000 {
         invited = journey
             .server
-            .get(&format!("/api/guests/invited/{token}"))
+            .get(&format!("/api/guests/invitations/{token}"))
             .clear_cookies()
             .await
             .json::<Value>();
@@ -1672,6 +1670,50 @@ pub async fn an_invitation_for_guests_to_a_reading_copy_is_kept_in_the_guests_da
             "subject_name": "For Lena",
             "asks_password": true,
         })
+    );
+
+    // when: priya joins through it as a guest, with the password
+    let joined = journey
+        .server
+        .post("/api/guests/join")
+        .clear_cookies()
+        .json(&json!({ "token": token, "name": "Priya", "password": "weft" }))
+        .await;
+
+    // then: she is told her own link, which the guests database keeps only as a digest
+    joined.assert_status(StatusCode::CREATED);
+    let own = joined.json::<Value>()["personal_link"]
+        .as_str()
+        .expect("a guest is told their own link")
+        .to_owned();
+    assert_eq!(
+        journey
+            .backend
+            .count(
+                "guests",
+                Box::leak(
+                    format!("SELECT count(*) FROM events WHERE CAST(body AS TEXT) LIKE '%{own}%'")
+                        .into_boxed_str()
+                )
+            )
+            .await,
+        0,
+        "a guest's own link is kept only as a digest"
+    );
+    // and: the link counts her, once its list heard of it
+    assert!(
+        until(|| async {
+            journey
+                .backend
+                .count(
+                    "guests",
+                    "SELECT count(*) FROM guest_invitations WHERE joined = 1",
+                )
+                .await
+                == 1
+        })
+        .await,
+        "the list should count who joined"
     );
     journey.end().await;
 }
@@ -1706,7 +1748,7 @@ macro_rules! journeys {
             a_draft_in_a_reading_copy_is_kept_in_the_feedback_database_and_erased_once_deleted,
             a_deleted_reading_copy_takes_its_feedback_with_it,
             a_deleted_project_takes_the_feedback_in_its_copies_with_it,
-            an_invitation_for_guests_to_a_reading_copy_is_kept_in_the_guests_database_listed_and_followed,
+            a_guest_joins_through_an_invitation_kept_in_the_guests_database,
         );
     };
     ($backend:ty: $($journey:ident),+ $(,)?) => {

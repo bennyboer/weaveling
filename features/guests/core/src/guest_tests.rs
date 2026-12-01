@@ -1,0 +1,62 @@
+use email::EmailAddress;
+use eventsourcing::{Agent, Aggregate, AggregateContext, AggregateId, EventMetadata, Version};
+use projects_contract::context;
+
+use crate::guest::*;
+use crate::guest_name::GuestName;
+use crate::id::GuestInvitationId;
+use crate::invitation::Purpose;
+use crate::secrets::AccessToken;
+use crate::subject::{ProjectLink, ReadingCopyLink, Subject};
+
+fn joining() -> Joining {
+    Joining {
+        invitation: GuestInvitationId::generate(clock::at(1_000)),
+        subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
+        project: ProjectLink::from("project_loom"),
+        through: Purpose::new("Writing group").expect("a purpose is fine"),
+        name: GuestName::new("Priya").expect("a name is fine"),
+        email: Some(EmailAddress::new("priya@example.org").expect("an address is fine")),
+        access_token: AccessToken::drawn().digest(),
+    }
+}
+
+fn at(seconds: i64) -> EventMetadata {
+    EventMetadata {
+        aggregate: AggregateId::from("guest_1".to_owned()),
+        kind: GUEST_KIND,
+        version: Version::of(1),
+        occurred_at: clock::at(seconds),
+        agent: Agent::System,
+        context: AggregateContext::default(),
+        is_snapshot: false,
+    }
+}
+
+#[test]
+fn a_guest_joins_once_and_is_rebuilt_from_its_snapshot_in_its_project() {
+    // expect: joining joins
+    let priya = joining();
+    assert_eq!(
+        Guest::begin(GuestCommand::Join(priya.clone()), &Agent::System),
+        Ok(vec![GuestEvent::Joined(priya.clone())])
+    );
+
+    // given: a guest who joined
+    let guest = Guest::from_first(&GuestEvent::Joined(priya.clone()), &at(2_000))
+        .expect("a guest begins when they join");
+
+    // then: they do not join again
+    assert_eq!(
+        guest.decide(GuestCommand::Join(priya), &Agent::System),
+        Err(GuestRefused::AlreadyJoined)
+    );
+    // and: rebuilt from a snapshot they are as they were, in their project
+    let rebuilt = Guest::from_first(&guest.snapshot(), &at(3_000)).expect("a snapshot begins it");
+    assert_eq!(rebuilt, guest);
+    assert_eq!(rebuilt.joined_at(), clock::at(2_000));
+    assert_eq!(
+        rebuilt.context().get(context::PROJECT),
+        Some("project_loom")
+    );
+}

@@ -22,7 +22,6 @@ pub struct GuestInvitationSummary {
     pub purpose: Purpose,
     pub token: LinkToken,
     /// How many joined through it.
-    // TODO G4: counted as guests join.
     pub joined: u32,
     pub at_most: Option<u32>,
     pub asks_password: bool,
@@ -183,7 +182,7 @@ impl GuestInvitationSummary {
             issued_by: issued.issued_by.clone(),
             purpose: issued.purpose.clone(),
             token: issued.token.clone(),
-            joined: 0,
+            joined: invitation.joined(),
             at_most: issued.at_most,
             asks_password: issued.password.is_some(),
             issued_at: invitation.issued_at(),
@@ -192,7 +191,8 @@ impl GuestInvitationSummary {
         }
     }
 
-    pub fn works(&self) -> bool {
+    /// Whether the invitation still stands: not withdrawn. One deleted is no longer listed.
+    pub fn stands(&self) -> bool {
         self.withdrawn_at.is_none()
     }
 }

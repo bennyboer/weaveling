@@ -1,10 +1,15 @@
 use access::AccessError;
 use authorizing::AuthorizerError;
+use email::InvalidEmailAddress;
 use eventsourcing::ServiceError;
 use thiserror::Error;
+use throttling::ThrottlesError;
+use time::Duration;
 use transacting::{Failure, LostRace};
 
 use crate::catalog::CatalogError;
+use crate::guest::GuestRefused;
+use crate::guest_name::InvalidGuestName;
 use crate::invitation::{GuestInvitationRefused, InvalidPurpose};
 use crate::secrets::InvalidPassword;
 
@@ -25,6 +30,18 @@ pub enum GuestsError {
     #[error("there is no such invitation")]
     InvitationNotThere,
     #[error(transparent)]
+    InvalidName(#[from] InvalidGuestName),
+    #[error(transparent)]
+    InvalidEmail(#[from] InvalidEmailAddress),
+    #[error("the password does not fit")]
+    PasswordWrong,
+    #[error("too many wrong passwords were tried; the next try waits")]
+    TriesHeldBack { wait: Duration },
+    #[error("as many joined through the invitation as it lets in")]
+    InvitationFull,
+    #[error(transparent)]
+    Throttles(#[from] ThrottlesError),
+    #[error(transparent)]
     Authorizer(#[from] AuthorizerError),
     #[error(transparent)]
     Access(#[from] AccessError),
@@ -34,16 +51,19 @@ pub enum GuestsError {
     Transaction(#[from] Failure),
     #[error(transparent)]
     Events(ServiceError<GuestInvitationRefused>),
+    #[error(transparent)]
+    GuestEvents(#[from] ServiceError<GuestRefused>),
 }
 
-/// An invitation not issued yet, or gone, is not there.
+/// An invitation not issued yet, gone, or ended is not there; one full is full.
 impl From<ServiceError<GuestInvitationRefused>> for GuestsError {
     fn from(failure: ServiceError<GuestInvitationRefused>) -> Self {
         match failure {
             ServiceError::NotFound { .. }
-            | ServiceError::Refused(GuestInvitationRefused::NotIssuedYet) => {
-                GuestsError::InvitationNotThere
-            }
+            | ServiceError::Refused(
+                GuestInvitationRefused::NotIssuedYet | GuestInvitationRefused::Ended,
+            ) => GuestsError::InvitationNotThere,
+            ServiceError::Refused(GuestInvitationRefused::Full) => GuestsError::InvitationFull,
             failure => GuestsError::Events(failure),
         }
     }
@@ -51,6 +71,10 @@ impl From<ServiceError<GuestInvitationRefused>> for GuestsError {
 
 impl LostRace for GuestsError {
     fn lost_race(&self) -> bool {
-        matches!(self, GuestsError::Events(failure) if failure.lost_race())
+        match self {
+            GuestsError::Events(failure) => failure.lost_race(),
+            GuestsError::GuestEvents(failure) => failure.lost_race(),
+            _ => false,
+        }
     }
 }

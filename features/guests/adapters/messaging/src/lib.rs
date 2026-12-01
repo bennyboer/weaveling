@@ -7,5 +7,5 @@ mod reading_copies;
 pub use access::{RememberRolesListener, RememberStandingListener};
 pub use account_names::RememberAccountNamesListener;
 pub use cataloguing::CatalogueGuestInvitationListener;
-pub use publishing::message_for;
+pub use publishing::{guest_message_for, message_for};
 pub use reading_copies::RememberReadingCopiesListener;

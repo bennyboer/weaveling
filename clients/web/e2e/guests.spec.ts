@@ -18,7 +18,7 @@ type Invited =
 async function linksAnswered(page: Page, links: Record<string, Invited>) {
   const joined: { as: string; asked: Record<string, unknown> }[] = [];
   await page.route(
-    (url) => url.pathname.startsWith("/api/guests/invited/"),
+    (url) => url.pathname.startsWith("/api/guests/invitations/"),
     (route) => {
       const token = new URL(route.request().url()).pathname.split("/").pop()!;
       const invited = links[token];
@@ -28,7 +28,7 @@ async function linksAnswered(page: Page, links: Record<string, Invited>) {
     },
   );
   await page.route(
-    (url) => url.pathname.startsWith("/api/guests/joined"),
+    (url) => url.pathname.startsWith("/api/guests/join"),
     (route) => {
       const asked = route.request().postDataJSON();
       const asAccount = new URL(route.request().url()).pathname.endsWith("/as-account");
@@ -179,7 +179,7 @@ test("someone signed in joins as themselves, or as a guest instead", async ({ pa
 async function ownLinksAnswered(page: Page) {
   const resent: Record<string, unknown>[] = [];
   await page.route(
-    (url) => url.pathname === "/api/guests/back",
+    (url) => url.pathname === "/api/guests/sessions",
     (route) => {
       const { token } = route.request().postDataJSON();
       if (token === "nowhere") {
@@ -203,7 +203,7 @@ async function ownLinksAnswered(page: Page) {
     },
   );
   await page.route(
-    (url) => url.pathname === "/api/guests/own-link/sent",
+    (url) => url.pathname === "/api/guests/links/resend",
     (route) => {
       resent.push(route.request().postDataJSON());
       return route.fulfill({ status: 202 });

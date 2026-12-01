@@ -1,11 +1,17 @@
 use eventsourcing::Recorded;
 use guests_contract::{GuestInvitationEventDTO, SubjectDTO};
-use guests_core::{GuestInvitationEvent, Subject};
+use guests_core::{GuestEvent, GuestInvitationEvent, Subject};
 use messaging::Message;
 
 /// The message an invitation's event goes out as; a snapshot goes out as none.
 pub fn message_for(happened: &Recorded<GuestInvitationEvent>) -> Option<Message> {
     eventpublishing::message_for(happened, body)
+}
+
+/// The message a guest's event goes out as.
+// TODO G4c: a guest joined goes out, so the list of who joined is kept.
+pub fn guest_message_for(_happened: &Recorded<GuestEvent>) -> Option<Message> {
+    None
 }
 
 fn body(event: &GuestInvitationEvent) -> Option<GuestInvitationEventDTO> {
@@ -15,6 +21,9 @@ fn body(event: &GuestInvitationEvent) -> Option<GuestInvitationEventDTO> {
             purpose: issued.purpose.as_str().to_owned(),
             at_most: issued.at_most,
             asks_password: issued.password.is_some(),
+        },
+        GuestInvitationEvent::GuestJoined(guest) => GuestInvitationEventDTO::GuestJoined {
+            guest: guest.to_string(),
         },
         GuestInvitationEvent::Withdrawn => GuestInvitationEventDTO::Withdrawn,
         GuestInvitationEvent::Deleted => GuestInvitationEventDTO::Deleted,

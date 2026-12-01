@@ -9,8 +9,8 @@ use guests_contract::{
     GuestInvitationDTO, InvitationsOnQuery, MakeGuestInvitationRequest, SubjectDTO, refused,
 };
 use guests_core::{
-    GuestInvitationSummary, GuestsCore, GuestsError, InvalidPassword, InvalidPurpose,
-    InvitationAsked, ReadingCopyLink, Subject,
+    GuestInvitationSummary, GuestsCore, GuestsError, InvalidGuestName, InvalidPassword,
+    InvalidPurpose, InvitationAsked, ReadingCopyLink, Subject,
 };
 use serving::Problem;
 
@@ -83,12 +83,18 @@ fn subject_of(subject: SubjectDTO) -> Subject {
     }
 }
 
+fn subject_dto(subject: &Subject) -> SubjectDTO {
+    match subject {
+        Subject::ReadingCopy(copy) => SubjectDTO::ReadingCopy(copy.to_string()),
+    }
+}
+
 fn to_dto(invitation: &GuestInvitationSummary) -> GuestInvitationDTO {
     GuestInvitationDTO {
         id: invitation.id.to_string(),
         purpose: invitation.purpose.as_str().to_owned(),
         token: invitation
-            .works()
+            .stands()
             .then(|| invitation.token.as_str().to_owned()),
         joined: invitation.joined,
         at_most: invitation.at_most,
@@ -119,6 +125,23 @@ fn problem_of(refusal: GuestsError) -> Problem {
                     .with("actual", actual)
             }
         },
+        GuestsError::InvalidName(reason) => match reason {
+            InvalidGuestName::Blank => Problem::rejected(refused::NAME_BLANK, reason),
+            InvalidGuestName::ControlCharacter => {
+                Problem::rejected(refused::NAME_CONTROL_CHARACTER, reason)
+            }
+            InvalidGuestName::TooLong { max, actual } => {
+                Problem::rejected(refused::NAME_TOO_LONG, reason)
+                    .with("max", max)
+                    .with("actual", actual)
+            }
+        },
+        GuestsError::InvalidEmail(reason) => Problem::rejected(refused::EMAIL_INVALID, reason),
+        GuestsError::PasswordWrong => Problem::forbidden(refused::PASSWORD_WRONG, refusal),
+        GuestsError::TriesHeldBack { wait } => {
+            Problem::waiting(refused::TRIES_HELD_BACK, refusal, wait)
+        }
+        GuestsError::InvitationFull => Problem::refused(refused::INVITATION_FULL, refusal),
         GuestsError::NobodyMayJoin => Problem::rejected(refused::NOBODY_MAY_JOIN, refusal),
         GuestsError::SubjectClosed => Problem::refused(refused::SUBJECT_CLOSED, refusal),
         GuestsError::InvitationsForAuthors => {
@@ -131,6 +154,8 @@ fn problem_of(refusal: GuestsError) -> Problem {
         | GuestsError::Access(_)
         | GuestsError::Catalog(_)
         | GuestsError::Transaction(_)
-        | GuestsError::Events(_) => Problem::unexpected(refusal),
+        | GuestsError::Throttles(_)
+        | GuestsError::Events(_)
+        | GuestsError::GuestEvents(_) => Problem::unexpected(refusal),
     }
 }

@@ -47,6 +47,20 @@ impl Throttles for InMemoryThrottles {
         }
     }
 
+    async fn count_try(
+        &self,
+        guarded: &str,
+        about: &str,
+        at: OffsetDateTime,
+    ) -> Result<(), ThrottlesError> {
+        let mut counted = self.counted();
+        let key = (guarded.to_owned(), about.to_owned());
+        let tries = Tries::counted(counted.get(&key).copied(), at);
+        counted.insert(key, tries);
+
+        Ok(())
+    }
+
     async fn clear(&self, guarded: &str, about: &str) -> Result<(), ThrottlesError> {
         self.counted()
             .remove(&(guarded.to_owned(), about.to_owned()));

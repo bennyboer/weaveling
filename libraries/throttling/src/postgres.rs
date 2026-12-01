@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use sqlx::migrate::Migrator;
 use sqlx::postgres::PgRow;
 use sqlx::{PgPool, Row};
-use time::OffsetDateTime;
+use time::{Duration, OffsetDateTime};
 
 use crate::{Admission, Rule, Throttles, ThrottlesError, Tries};
 
@@ -50,6 +50,51 @@ impl PostgresThrottles {
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
     }
+
+    /// Writes the tries that follow the ones counted, unless they say to wait. It reads them again and tries anew
+    /// while another try is counted in between, so tries sent at once are each counted.
+    async fn counted_next(
+        &self,
+        guarded: &str,
+        about: &str,
+        next_after: impl Fn(Option<Tries>) -> Result<Tries, Duration>,
+    ) -> Result<Admission, ThrottlesError> {
+        loop {
+            let before = self.tries(guarded, about).await?;
+            let next = match next_after(before) {
+                Ok(next) => next,
+                Err(wait) => return Ok(Admission::Wait(wait)),
+            };
+            let counted = i32::try_from(next.counted).map_err(unreachable)?;
+            let counted_before = before
+                .map(|before| i32::try_from(before.counted))
+                .transpose()
+                .map_err(unreachable)?;
+            let written = transacting::postgres::retried(|| {
+                match (before, counted_before) {
+                    (Some(before), Some(counted_before)) => sqlx::query(NEXT)
+                        .bind(guarded)
+                        .bind(about)
+                        .bind(counted)
+                        .bind(next.last)
+                        .bind(counted_before)
+                        .bind(before.last),
+                    _ => sqlx::query(FIRST)
+                        .bind(guarded)
+                        .bind(about)
+                        .bind(counted)
+                        .bind(next.last),
+                }
+                .execute(&self.pool)
+            })
+            .await
+            .map_err(unreachable)?;
+
+            if written.rows_affected() == 1 {
+                return Ok(Admission::Admitted);
+            }
+        }
+    }
 }
 
 fn unreachable(failure: impl Error + Send + Sync + 'static) -> ThrottlesError {
@@ -87,41 +132,20 @@ impl Throttles for PostgresThrottles {
         rule: Rule,
         at: OffsetDateTime,
     ) -> Result<Admission, ThrottlesError> {
-        loop {
-            let before = self.tries(guarded, about).await?;
-            let next = match Tries::admitted(before, rule, at) {
-                Ok(next) => next,
-                Err(wait) => return Ok(Admission::Wait(wait)),
-            };
-            let counted = i32::try_from(next.counted).map_err(unreachable)?;
-            let counted_before = before
-                .map(|before| i32::try_from(before.counted))
-                .transpose()
-                .map_err(unreachable)?;
-            let written = transacting::postgres::retried(|| {
-                match (before, counted_before) {
-                    (Some(before), Some(counted_before)) => sqlx::query(NEXT)
-                        .bind(guarded)
-                        .bind(about)
-                        .bind(counted)
-                        .bind(next.last)
-                        .bind(counted_before)
-                        .bind(before.last),
-                    _ => sqlx::query(FIRST)
-                        .bind(guarded)
-                        .bind(about)
-                        .bind(counted)
-                        .bind(next.last),
-                }
-                .execute(&self.pool)
-            })
+        self.counted_next(guarded, about, |before| Tries::admitted(before, rule, at))
             .await
-            .map_err(unreachable)?;
+    }
 
-            if written.rows_affected() == 1 {
-                return Ok(Admission::Admitted);
-            }
-        }
+    async fn count_try(
+        &self,
+        guarded: &str,
+        about: &str,
+        at: OffsetDateTime,
+    ) -> Result<(), ThrottlesError> {
+        self.counted_next(guarded, about, |before| Ok(Tries::counted(before, at)))
+            .await?;
+
+        Ok(())
     }
 
     async fn clear(&self, guarded: &str, about: &str) -> Result<(), ThrottlesError> {

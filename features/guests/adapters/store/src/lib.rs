@@ -1,6 +1,8 @@
+mod guest;
+
 use eventsourcing::{AccountId, Codec};
 use guests_core::{
-    GuestInvitationEvent, Issuing, LinkToken, PasswordDigest, ProjectLink, Purpose,
+    GuestId, GuestInvitationEvent, Issuing, LinkToken, PasswordDigest, ProjectLink, Purpose,
     ReadingCopyLink, Subject,
 };
 use serde::{Deserialize, Serialize};
@@ -9,12 +11,15 @@ use time::OffsetDateTime;
 #[derive(Serialize, Deserialize)]
 enum StoredGuestInvitationEvent {
     Issued(StoredIssuing),
+    GuestJoined(String),
     Withdrawn,
     Deleted,
     Snapshotted {
         issued: StoredIssuing,
         #[serde(with = "time::serde::rfc3339")]
         issued_at: OffsetDateTime,
+        #[serde(default)]
+        joined: u32,
         #[serde(default, with = "time::serde::rfc3339::option")]
         withdrawn_at: Option<OffsetDateTime>,
         #[serde(default, with = "time::serde::rfc3339::option")]
@@ -37,9 +42,11 @@ struct StoredIssuing {
 }
 
 #[derive(Serialize, Deserialize)]
-enum StoredSubject {
+pub(crate) enum StoredSubject {
     ReadingCopy(String),
 }
+
+pub use guest::guest_codec;
 
 pub fn codec() -> Codec<GuestInvitationEvent> {
     Codec {
@@ -50,7 +57,7 @@ pub fn codec() -> Codec<GuestInvitationEvent> {
         event: |body| {
             serde_json::from_value::<StoredGuestInvitationEvent>(body)
                 .ok()
-                .map(GuestInvitationEvent::from)
+                .and_then(|stored| GuestInvitationEvent::try_from(stored).ok())
         },
     }
 }
@@ -59,16 +66,19 @@ impl From<&GuestInvitationEvent> for StoredGuestInvitationEvent {
     fn from(event: &GuestInvitationEvent) -> Self {
         match event {
             GuestInvitationEvent::Issued(issued) => Self::Issued(StoredIssuing::from(issued)),
+            GuestInvitationEvent::GuestJoined(guest) => Self::GuestJoined(guest.to_string()),
             GuestInvitationEvent::Withdrawn => Self::Withdrawn,
             GuestInvitationEvent::Deleted => Self::Deleted,
             GuestInvitationEvent::Snapshotted {
                 issued,
                 issued_at,
+                joined,
                 withdrawn_at,
                 deleted_at,
             } => Self::Snapshotted {
                 issued: StoredIssuing::from(issued),
                 issued_at: *issued_at,
+                joined: *joined,
                 withdrawn_at: *withdrawn_at,
                 deleted_at: *deleted_at,
             },
@@ -76,24 +86,32 @@ impl From<&GuestInvitationEvent> for StoredGuestInvitationEvent {
     }
 }
 
-impl From<StoredGuestInvitationEvent> for GuestInvitationEvent {
-    fn from(stored: StoredGuestInvitationEvent) -> Self {
-        match stored {
+/// An event read back; one naming no guest that could be is no event.
+impl TryFrom<StoredGuestInvitationEvent> for GuestInvitationEvent {
+    type Error = ();
+
+    fn try_from(stored: StoredGuestInvitationEvent) -> Result<Self, ()> {
+        Ok(match stored {
             StoredGuestInvitationEvent::Issued(issued) => Self::Issued(Issuing::from(issued)),
+            StoredGuestInvitationEvent::GuestJoined(guest) => {
+                Self::GuestJoined(guest.parse::<GuestId>().map_err(|_| ())?)
+            }
             StoredGuestInvitationEvent::Withdrawn => Self::Withdrawn,
             StoredGuestInvitationEvent::Deleted => Self::Deleted,
             StoredGuestInvitationEvent::Snapshotted {
                 issued,
                 issued_at,
+                joined,
                 withdrawn_at,
                 deleted_at,
             } => Self::Snapshotted {
                 issued: Issuing::from(issued),
                 issued_at,
+                joined,
                 withdrawn_at,
                 deleted_at,
             },
-        }
+        })
     }
 }
 
@@ -168,11 +186,13 @@ mod tests {
                 issued_by: None,
                 ..issuing(None)
             }),
+            GuestInvitationEvent::GuestJoined(GuestId::generate(at(1_700_000_100))),
             GuestInvitationEvent::Withdrawn,
             GuestInvitationEvent::Deleted,
             GuestInvitationEvent::Snapshotted {
                 issued: issuing(None),
                 issued_at: at(1_700_000_000),
+                joined: 3,
                 withdrawn_at: Some(at(1_700_000_600)),
                 deleted_at: Some(at(1_700_001_200)),
             },

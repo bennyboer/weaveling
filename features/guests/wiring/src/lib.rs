@@ -5,21 +5,25 @@ use std::sync::Arc;
 use access::{InMemoryAccess, KeptAccess};
 use authorizing::Authorizer;
 use chores::ForgetOldTombstones;
-use eventsourcing::EventStore;
+use eventsourcing::{EventStore, InMemoryEventStore};
 use guests_catalog::{
     InMemoryAccountNameCatalog, InMemoryGuestInvitationCatalog, InMemorySubjectCatalog,
 };
 use guests_core::{
-    AccountNameCatalog, GuestInvitationCatalog, GuestInvitationEvent, GuestsCore, SubjectCatalog,
+    AccountNameCatalog, GuestEvent, GuestInvitationCatalog, GuestInvitationEvent, GuestsCore,
+    SubjectCatalog,
 };
 use guests_messaging::{
     CatalogueGuestInvitationListener, RememberAccountNamesListener, RememberReadingCopiesListener,
     RememberRolesListener, RememberStandingListener,
 };
 use inbox::{Hearing, InMemoryInbox, Inbox};
-use outbox::Outbox;
-use transacting::Transactions;
-use wiring::{Context, EventSourced, Feature, Wired};
+use outbox::{InMemoryOutbox, Outbox};
+use throttling::{ForgetOldTries, InMemoryThrottles, Throttles};
+use transacting::{InMemoryTransactions, Transactions};
+#[cfg(any(feature = "postgres", feature = "sqlite"))]
+use wiring::EventSourced;
+use wiring::{Context, Feature, Wired};
 
 use crate::forgetting::{DeleteEndedGuestInvitations, ForgetDeletedGuestInvitations};
 
@@ -27,7 +31,9 @@ pub struct Ports {
     pub invitations: Arc<dyn GuestInvitationCatalog>,
     pub subjects: Arc<dyn SubjectCatalog>,
     pub names: Arc<dyn AccountNameCatalog>,
-    pub events: Arc<dyn EventStore<GuestInvitationEvent>>,
+    pub invitation_events: Arc<dyn EventStore<GuestInvitationEvent>>,
+    pub guest_events: Arc<dyn EventStore<GuestEvent>>,
+    pub throttles: Arc<dyn Throttles>,
     pub transactions: Arc<dyn Transactions>,
     pub access: KeptAccess,
     pub inbox: Arc<dyn Inbox>,
@@ -38,13 +44,15 @@ pub fn core(ports: &Ports, context: &Context) -> GuestsCore {
     let authorizer: Arc<dyn Authorizer> = Arc::new(ports.access.clone());
 
     GuestsCore::new(
-        ports.events.clone(),
+        ports.invitation_events.clone(),
+        ports.guest_events.clone(),
         ports.invitations.clone(),
         ports.subjects.clone(),
         ports.names.clone(),
         ports.transactions.clone(),
         ports.access.clone(),
         authorizer,
+        ports.throttles.clone(),
         context.clock.clone(),
     )
 }
@@ -65,6 +73,11 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
         .doing_chores(vec![
             Arc::new(DeleteEndedGuestInvitations::new(guests.clone())),
             Arc::new(ForgetDeletedGuestInvitations::new(guests.clone())),
+            Arc::new(ForgetOldTries::new(
+                "forget-old-guests-tries",
+                ports.throttles.clone(),
+                context.clock.clone(),
+            )),
             Arc::new(ForgetOldTombstones::new(
                 "forget-old-guests-tombstones",
                 chores::tombstones_by(move |before, at_most| {
@@ -77,20 +90,27 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
         ])
 }
 
-/// What the guests feature keeps, in memory.
+/// What the guests feature keeps, in memory: the invitations' events and the guests', through one outbox.
 fn kept_in_memory(context: &Context) -> Ports {
-    let EventSourced {
-        events,
-        transactions,
-        outbox,
-    } = EventSourced::in_memory(guests_messaging::message_for, context);
+    let outbox = Arc::new(InMemoryOutbox::new(
+        context.publisher.clone(),
+        context.clock.clone(),
+    ));
 
     Ports {
         invitations: Arc::new(InMemoryGuestInvitationCatalog::new()),
         subjects: Arc::new(InMemorySubjectCatalog::new()),
         names: Arc::new(InMemoryAccountNameCatalog::new()),
-        events,
-        transactions,
+        invitation_events: Arc::new(InMemoryEventStore::enqueuing_to(
+            outbox.clone(),
+            guests_messaging::message_for,
+        )),
+        guest_events: Arc::new(InMemoryEventStore::enqueuing_to(
+            outbox.clone(),
+            guests_messaging::guest_message_for,
+        )),
+        throttles: Arc::new(InMemoryThrottles::default()),
+        transactions: Arc::new(InMemoryTransactions::new()),
         access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
         inbox: Arc::new(InMemoryInbox::new(context.clock.clone())),
         outbox,
@@ -129,7 +149,13 @@ impl Feature for GuestsFeature {
             names: Arc::new(guests_catalog::PostgresAccountNameCatalog::new(
                 pool.clone(),
             )),
-            events,
+            invitation_events: events,
+            guest_events: Arc::new(eventsourcing::PostgresEventStore::new(
+                pool.clone(),
+                guests_store::guest_codec(),
+                guests_messaging::guest_message_for,
+            )),
+            throttles: Arc::new(throttling::PostgresThrottles::new(pool.clone())),
             transactions,
             access: KeptAccess::new(Arc::new(access::PostgresAccess::new(pool))),
             inbox: Arc::new(inbox::PostgresInbox::new(context.clock.clone())),
@@ -144,6 +170,7 @@ impl Feature for GuestsFeature {
             outbox::postgres::migrations(),
             guests_catalog::postgres::migrations(),
             inbox::postgres::migrations(),
+            throttling::postgres::migrations(),
             access::postgres::migrations(),
         ]
     }
@@ -167,7 +194,13 @@ impl Feature for GuestsFeature {
             )),
             subjects: Arc::new(guests_catalog::SqliteSubjectCatalog::new(pool.clone())),
             names: Arc::new(guests_catalog::SqliteAccountNameCatalog::new(pool.clone())),
-            events,
+            invitation_events: events,
+            guest_events: Arc::new(eventsourcing::SqliteEventStore::new(
+                pool.clone(),
+                guests_store::guest_codec(),
+                guests_messaging::guest_message_for,
+            )),
+            throttles: Arc::new(throttling::SqliteThrottles::new(pool.clone())),
             transactions,
             access: KeptAccess::new(Arc::new(access::SqliteAccess::new(pool))),
             inbox: Arc::new(inbox::SqliteInbox::new(context.clock.clone())),
@@ -182,6 +215,7 @@ impl Feature for GuestsFeature {
             outbox::sqlite::migrations(),
             guests_catalog::sqlite::migrations(),
             inbox::sqlite::migrations(),
+            throttling::sqlite::migrations(),
             access::sqlite::migrations(),
         ]
     }
@@ -241,6 +275,7 @@ mod tests {
             [
                 "delete-ended-guest-invitations",
                 "forget-deleted-guest-invitations",
+                "forget-old-guests-tries",
                 "forget-old-guests-tombstones",
                 "forget-old-guests-hearings"
             ]
