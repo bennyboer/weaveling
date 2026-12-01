@@ -183,6 +183,7 @@ refused-guests-password-wrong = Ce mot de passe ne convient pas.
 refused-guests-tries-held-back = Trop d’essais. Réessayez dans quelques minutes.
 refused-guests-invitation-full = Tous ceux pour qui ce lien était prévu l’ont rejoint.
 refused-guests-shut-out = Les auteurs vous l’ont fermé.
+refused-guests-no-session = Suivez votre propre lien pour revenir.
 refused-board-id-invalid = Ce n’est pas un identifiant de tableau valide.
 refused-idea-already-pinned = Cette idée est déjà sur le tableau.
 refused-idea-not-pinned = Cette idée n’est pas sur le tableau.

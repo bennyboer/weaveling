@@ -39,7 +39,8 @@ impl SessionToken {
         Self(hex(&drawn))
     }
 
-    pub fn presented(raw: &str) -> Self {
+    /// A session token as the browser sends it back in its cookie.
+    pub fn sent_back(raw: &str) -> Self {
         Self(raw.to_owned())
     }
 
@@ -125,15 +126,15 @@ mod tests {
 
     #[test]
     fn only_a_digest_of_the_token_is_kept_and_it_is_the_same_each_time() {
-        // given: a presented token
-        let token = SessionToken::presented("a token the browser sent");
+        // given: a token the browser sent back
+        let token = SessionToken::sent_back("a token the browser sent");
 
         // then: its digest is the same each time
         assert_eq!(token.digest(), token.digest());
         // and: another token's digest is another
         assert_ne!(
             token.digest(),
-            SessionToken::presented("another token").digest()
+            SessionToken::sent_back("another token").digest()
         );
         // and: the digest is not the token
         assert_ne!(
@@ -147,15 +148,15 @@ mod tests {
     fn a_digest_is_sha_256_in_hex() {
         // expect: the digest of a token is its sha 256 in hex
         assert_eq!(
-            SessionToken::presented("abc").digest().as_str(),
+            SessionToken::sent_back("abc").digest().as_str(),
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         );
     }
 
     #[test]
     fn a_token_never_shows_itself_in_a_log() {
-        // given: a presented token
-        let token = SessionToken::presented("a token the browser sent");
+        // given: a token the browser sent back
+        let token = SessionToken::sent_back("a token the browser sent");
 
         // expect: its debug form does not hold it
         assert!(!format!("{token:?}").contains("browser"));

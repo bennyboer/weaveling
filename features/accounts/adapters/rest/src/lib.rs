@@ -162,7 +162,7 @@ pub fn admitting_only_the_signed_in(accounts: AccountsCore, routes: Router) -> R
 }
 
 async fn admit(State(accounts): State<AccountsCore>, mut request: Request, next: Next) -> Response {
-    let Some(token) = presented(request.headers()) else {
+    let Some(token) = session_token_in_cookie(request.headers()) else {
         return not_signed_in().into_response();
     };
 
@@ -374,7 +374,7 @@ async fn finish_setting_up_totp(
     headers: HeaderMap,
     Json(request): Json<TotpCodeRequest>,
 ) -> Result<Response, Problem> {
-    let Some(session) = presented(&headers) else {
+    let Some(session) = session_token_in_cookie(&headers) else {
         return Err(not_signed_in());
     };
     let (token, codes) = accounts
@@ -397,7 +397,7 @@ async fn turn_off_totp(
     headers: HeaderMap,
     Json(request): Json<PasswordRequest>,
 ) -> Result<Response, Problem> {
-    let Some(session) = presented(&headers) else {
+    let Some(session) = session_token_in_cookie(&headers) else {
         return Err(not_signed_in());
     };
     let token = accounts
@@ -506,7 +506,7 @@ async fn finish_adding_key(
     headers: HeaderMap,
     Json(request): Json<AddKeyRequest>,
 ) -> Result<Response, Problem> {
-    let Some(session) = presented(&headers) else {
+    let Some(session) = session_token_in_cookie(&headers) else {
         return Err(not_signed_in());
     };
     let added = accounts
@@ -534,7 +534,7 @@ async fn promote_key(
     headers: HeaderMap,
     Json(request): Json<PromoteKeyRequest>,
 ) -> Result<Response, Problem> {
-    let Some(session) = presented(&headers) else {
+    let Some(session) = session_token_in_cookie(&headers) else {
         return Err(not_signed_in());
     };
     let promoted = accounts
@@ -558,7 +558,7 @@ async fn demote_key(
     headers: HeaderMap,
     Json(request): Json<PasswordRequest>,
 ) -> Result<Response, Problem> {
-    let Some(session) = presented(&headers) else {
+    let Some(session) = session_token_in_cookie(&headers) else {
         return Err(not_signed_in());
     };
     let demoted = accounts
@@ -604,7 +604,7 @@ async fn remove_key(
     headers: HeaderMap,
     Json(request): Json<PasswordRequest>,
 ) -> Result<Response, Problem> {
-    let Some(session) = presented(&headers) else {
+    let Some(session) = session_token_in_cookie(&headers) else {
         return Err(not_signed_in());
     };
     let token = accounts
@@ -663,7 +663,7 @@ async fn begin_answering_with_key(
     State(accounts): State<AccountsCore>,
     headers: HeaderMap,
 ) -> Result<Json<KeyChallengeDTO>, Problem> {
-    let Some(owing) = presented(&headers) else {
+    let Some(owing) = session_token_in_cookie(&headers) else {
         return Err(not_signed_in());
     };
     let options = accounts
@@ -679,7 +679,7 @@ async fn answer_with_key(
     headers: HeaderMap,
     Json(request): Json<KeyAnswerRequest>,
 ) -> Result<Response, Problem> {
-    let Some(owing) = presented(&headers) else {
+    let Some(owing) = session_token_in_cookie(&headers) else {
         return Err(not_signed_in());
     };
     let (token, signed_in) = accounts
@@ -699,7 +699,7 @@ async fn answer_with_totp(
     headers: HeaderMap,
     Json(request): Json<TotpCodeRequest>,
 ) -> Result<Response, Problem> {
-    let Some(owing) = presented(&headers) else {
+    let Some(owing) = session_token_in_cookie(&headers) else {
         return Err(not_signed_in());
     };
     let (token, signed_in) = accounts
@@ -719,7 +719,7 @@ async fn answer_with_recovery_code(
     headers: HeaderMap,
     Json(request): Json<TotpCodeRequest>,
 ) -> Result<Response, Problem> {
-    let Some(owing) = presented(&headers) else {
+    let Some(owing) = session_token_in_cookie(&headers) else {
         return Err(not_signed_in());
     };
     let (token, signed_in) = accounts
@@ -868,7 +868,7 @@ async fn current(
     State(accounts): State<AccountsCore>,
     headers: HeaderMap,
 ) -> Result<Json<SignedInDTO>, Problem> {
-    let Some(token) = presented(&headers) else {
+    let Some(token) = session_token_in_cookie(&headers) else {
         return Err(not_signed_in());
     };
 
@@ -885,7 +885,7 @@ async fn end_session(
     State(accounts): State<AccountsCore>,
     headers: HeaderMap,
 ) -> Result<Response, Problem> {
-    if let Some(token) = presented(&headers) {
+    if let Some(token) = session_token_in_cookie(&headers) {
         accounts.end_session(&token).await.map_err(problem_of)?;
     }
 
@@ -952,7 +952,7 @@ async fn keep_account(
     State(accounts): State<AccountsCore>,
     headers: HeaderMap,
 ) -> Result<Response, Problem> {
-    let Some(pending) = presented(&headers) else {
+    let Some(pending) = session_token_in_cookie(&headers) else {
         return Err(not_signed_in());
     };
     let (token, signed_in) = accounts.keep_account(&pending).await.map_err(problem_of)?;
@@ -1059,7 +1059,7 @@ fn letting_go() -> String {
     format!("{SESSION_COOKIE}=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0")
 }
 
-fn presented(headers: &HeaderMap) -> Option<SessionToken> {
+fn session_token_in_cookie(headers: &HeaderMap) -> Option<SessionToken> {
     headers
         .get_all(COOKIE)
         .iter()
@@ -1067,7 +1067,7 @@ fn presented(headers: &HeaderMap) -> Option<SessionToken> {
         .flat_map(|sent| sent.split(';'))
         .filter_map(|pair| pair.trim().split_once('='))
         .find(|(name, _)| *name == SESSION_COOKIE)
-        .map(|(_, token)| SessionToken::presented(token))
+        .map(|(_, token)| SessionToken::sent_back(token))
 }
 
 fn not_signed_in() -> Problem {

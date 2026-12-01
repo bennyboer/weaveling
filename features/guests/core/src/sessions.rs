@@ -1,14 +1,31 @@
+use eventsourcing::{Agent, AggregateId, ServiceError};
 use time::OffsetDateTime;
 use transacting::Transaction;
 
 use crate::error::GuestsError;
+use crate::guest::Joining;
 use crate::guest_session::GuestSession;
 use crate::guests::GuestsCore;
 use crate::id::GuestId;
 use crate::secrets::GuestSessionToken;
+use crate::subject::Subject;
+
+/// The guest a session holds while it runs: who they are, and how they joined.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SignedInGuest {
+    pub guest: GuestId,
+    pub joined: Joining,
+}
+
+impl GuestId {
+    /// The guest as the agent of what they do.
+    pub fn acting(&self) -> Agent {
+        Agent::Guest(self.to_string().into())
+    }
+}
 
 impl GuestsCore {
-    /// Begins a session for the guest on this device, within the transaction; its token is told this once.
+    /// Begins a session for the guest, within the transaction; its token is told this once.
     pub(crate) async fn session_begun(
         &self,
         transaction: &mut Transaction,
@@ -24,6 +41,48 @@ impl GuestsCore {
             .await?;
 
         Ok(token)
+    }
+
+    /// The guest signed in through the session the token holds, while it runs.
+    /// A session that ran out, ended, or was never begun lets nobody act.
+    pub async fn signed_in_guest(
+        &self,
+        token: &GuestSessionToken,
+    ) -> Result<SignedInGuest, GuestsError> {
+        let session = self
+            .sessions
+            .find(&token.digest())
+            .await?
+            .filter(|session| !session.is_over(self.clock.now()))
+            .ok_or(GuestsError::NoSession)?;
+        let guest = match self
+            .guest_events
+            .latest(&AggregateId::from(&session.guest))
+            .await
+        {
+            Ok(standing) => standing.state,
+            Err(ServiceError::NotFound { .. }) => return Err(GuestsError::NoSession),
+            Err(failure) => return Err(failure.into()),
+        };
+
+        Ok(SignedInGuest {
+            guest: session.guest,
+            joined: guest.joined().clone(),
+        })
+    }
+
+    /// The name of what a guest reads, as last heard; empty while it was never named.
+    pub async fn subject_name(&self, subject: &Subject) -> Result<String, GuestsError> {
+        Ok(self.subjects.name_of(subject).await?.unwrap_or_default())
+    }
+
+    /// Ends the session the token holds, the guest's others left as they are; the token lets nobody act any more.
+    pub async fn end_session(&self, token: &GuestSessionToken) -> Result<(), GuestsError> {
+        transacting::retrying!(&*self.transactions, |transaction| {
+            self.sessions.end(transaction, &token.digest()).await?;
+
+            Ok::<_, GuestsError>(())
+        })
     }
 
     /// Forgets no more than asked of the sessions that ran out before a time, the oldest first; it answers how many.

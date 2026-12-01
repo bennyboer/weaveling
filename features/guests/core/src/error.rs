@@ -31,6 +31,8 @@ pub enum GuestsError {
     InvitationNotThere,
     #[error("no guest was given that link")]
     GuestNotThere,
+    #[error("no guest's session runs with that token")]
+    NoSession,
     #[error(transparent)]
     InvalidName(#[from] InvalidGuestName),
     #[error(transparent)]

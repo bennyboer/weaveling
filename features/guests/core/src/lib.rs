@@ -35,4 +35,5 @@ pub use secrets::{
     AccessToken, AccessTokenDigest, GuestSessionDigest, GuestSessionToken, InvalidPassword,
     InvitationPassword, LinkToken, PasswordDigest,
 };
+pub use sessions::SignedInGuest;
 pub use subject::{KnownSubject, ProjectLink, ReadingCopyLink, Subject};

@@ -1,6 +1,8 @@
 #[cfg(test)]
 mod coming_back_api;
 #[cfg(test)]
+mod guest_sessions_api;
+#[cfg(test)]
 mod invitations_api;
 #[cfg(test)]
 mod invited_api;

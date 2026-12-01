@@ -6,7 +6,7 @@ use crate::catalog::CatalogError;
 use crate::id::GuestId;
 use crate::secrets::GuestSessionDigest;
 
-/// A guest's session on one device: begun when they joined or came back through their own link,
+/// A guest's session: begun when they joined or came back through their own link,
 /// it lets them act as themselves until it runs out.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuestSession {

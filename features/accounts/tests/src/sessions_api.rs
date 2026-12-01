@@ -303,7 +303,7 @@ async fn a_session_is_over_after_thirty_days_and_ended_once_found_so() {
     assert_eq!(
         wired
             .secrets
-            .find(&SessionToken::presented(&token).digest())
+            .find(&SessionToken::sent_back(&token).digest())
             .await
             .expect("finding should succeed"),
         None,

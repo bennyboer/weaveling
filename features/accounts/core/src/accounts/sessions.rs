@@ -132,7 +132,7 @@ impl AccountsCore {
     }
 
     pub fn session_end(&self, token: &SessionToken, until: OffsetDateTime) -> SessionEnd {
-        session_end::of(self.clone(), SessionToken::presented(token.as_str()), until)
+        session_end::of(self.clone(), SessionToken::sent_back(token.as_str()), until)
     }
 
     pub(crate) fn session_checks(&self) -> watch::Receiver<u64> {

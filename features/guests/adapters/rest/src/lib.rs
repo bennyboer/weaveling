@@ -1,7 +1,9 @@
+mod guest_sessions;
 mod joining;
 
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
+use axum::middleware;
 use axum::routing;
 use axum::{Extension, Json, Router};
 use eventsourcing::Agent;
@@ -14,8 +16,7 @@ use guests_core::{
 };
 use serving::Problem;
 
-pub use joining::router_for_anyone;
-
+/// The routes for an account signed in: the invitations to a subject, and joining a link as itself.
 pub fn router(guests: GuestsCore) -> Router {
     Router::new()
         .route(
@@ -26,8 +27,43 @@ pub fn router(guests: GuestsCore) -> Router {
             "/guests/invitations/{invitation}/withdrawn",
             routing::post(withdraw),
         )
+        .route(
+            "/guests/join/as-account",
+            routing::post(joining::join_as_account),
+        )
         .with_state(guests)
-        .merge(joining::router_for_accounts())
+}
+
+/// The routes anyone may call, signed in or not: what a link leads to, joining it as a guest,
+/// coming back, and having one's own link sent again; and those for a guest signed in through a session.
+pub fn router_for_anyone(guests: GuestsCore) -> Router {
+    Router::new()
+        .route(
+            "/guests/invitations/{invitation}",
+            routing::get(joining::invited_to),
+        )
+        .route("/guests/join", routing::post(joining::join_as_guest))
+        .route("/guests/sessions", routing::post(joining::come_back))
+        .route(
+            "/guests/links/resend",
+            routing::post(joining::send_own_link_again),
+        )
+        .with_state(guests.clone())
+        .merge(router_for_guests(guests))
+}
+
+/// The routes for a guest signed in through a session: who is signed in, and ending the session.
+fn router_for_guests(guests: GuestsCore) -> Router {
+    Router::new()
+        .route(
+            "/guests/sessions/current",
+            routing::get(guest_sessions::signed_in_guest).delete(guest_sessions::end_session),
+        )
+        .with_state(guests.clone())
+        .layer(middleware::from_fn_with_state(
+            guests,
+            guest_sessions::admitting_only_guests,
+        ))
 }
 
 async fn invitations_on(
@@ -142,6 +178,7 @@ fn problem_of(refusal: GuestsError) -> Problem {
             Problem::waiting(refused::TRIES_HELD_BACK, refusal, wait)
         }
         GuestsError::InvitationFull => Problem::refused(refused::INVITATION_FULL, refusal),
+        GuestsError::NoSession => Problem::unauthorized(refused::NO_SESSION, refusal),
         GuestsError::NobodyMayJoin => Problem::rejected(refused::NOBODY_MAY_JOIN, refusal),
         GuestsError::SubjectClosed => Problem::refused(refused::SUBJECT_CLOSED, refusal),
         GuestsError::InvitationsForAuthors => {

@@ -28,7 +28,7 @@ pub struct JoinAsked {
 }
 
 /// A guest who joined: what is open to them now, their access token, told them this once as their own link,
-/// and the token of the session begun on this device.
+/// and the token of the session begun for them.
 #[derive(Debug)]
 pub struct Joined {
     pub guest: GuestId,
@@ -174,7 +174,7 @@ impl GuestsCore {
         Ok((listed_invitation.id, invitation))
     }
 
-    /// Counts the guest on the invitation, begins them, and begins their session on this device,
+    /// Counts the guest on the invitation, begins them, and begins a session for them,
     /// in one transaction, so no more join than it lets in; it answers the session's token.
     async fn let_join(
         &self,

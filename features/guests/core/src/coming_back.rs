@@ -4,7 +4,7 @@ use crate::guests::GuestsCore;
 use crate::secrets::{AccessToken, GuestSessionToken};
 
 /// A guest who came back through their own link: who they are, as listed, the name of what they read,
-/// and the token of the session begun on this device.
+/// and the token of the session begun for them.
 #[derive(Debug)]
 pub struct CameBack {
     pub guest: GuestSummary,

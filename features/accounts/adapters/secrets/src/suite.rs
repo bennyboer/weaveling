@@ -852,10 +852,10 @@ pub async fn an_opened_session_is_found_by_its_tokens_digest_until_it_ends<S: Se
         .await
         .expect("opening should succeed");
 
-    // then: the token presented finds it
+    // then: the token sent back finds it
     assert_eq!(
         secrets
-            .find(&SessionToken::presented(token.as_str()).digest())
+            .find(&SessionToken::sent_back(token.as_str()).digest())
             .await
             .expect("finding should succeed"),
         Some(session)

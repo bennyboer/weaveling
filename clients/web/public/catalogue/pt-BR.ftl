@@ -183,6 +183,7 @@ refused-guests-password-wrong = Essa senha não confere.
 refused-guests-tries-held-back = Tentativas demais. Tente de novo em alguns minutos.
 refused-guests-invitation-full = Todos para quem este link foi feito já entraram.
 refused-guests-shut-out = Os autores fecharam isto para você.
+refused-guests-no-session = Siga seu próprio link para entrar de novo.
 refused-board-id-invalid = Isso não é um ID de quadro válido.
 refused-idea-already-pinned = Esta ideia já está no quadro.
 refused-idea-not-pinned = Esta ideia não está no quadro.

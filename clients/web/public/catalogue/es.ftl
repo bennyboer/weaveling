@@ -183,6 +183,7 @@ refused-guests-password-wrong = Esa contraseña no es correcta.
 refused-guests-tries-held-back = Demasiados intentos. Vuelve a intentarlo en unos minutos.
 refused-guests-invitation-full = Ya se unieron todos para quienes era este enlace.
 refused-guests-shut-out = Los autores te lo cerraron.
+refused-guests-no-session = Sigue tu propio enlace para volver a entrar.
 refused-board-id-invalid = Eso no es un ID de tablero válido.
 refused-idea-already-pinned = Esta idea ya está en el tablero.
 refused-idea-not-pinned = Esta idea no está en el tablero.

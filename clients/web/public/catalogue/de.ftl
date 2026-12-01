@@ -183,6 +183,7 @@ refused-guests-password-wrong = Dieses Passwort passt nicht.
 refused-guests-tries-held-back = Zu viele Versuche. Versuch es in ein paar Minuten noch einmal.
 refused-guests-invitation-full = Alle, für die dieser Link gedacht war, sind beigetreten.
 refused-guests-shut-out = Die Autor:innen haben das für dich geschlossen.
+refused-guests-no-session = Folge deinem eigenen Link, um wieder hereinzukommen.
 refused-board-id-invalid = Das ist keine gültige Pinnwand-ID.
 refused-idea-already-pinned = Diese Idee hängt schon an der Pinnwand.
 refused-idea-not-pinned = Diese Idee hängt nicht an der Pinnwand.

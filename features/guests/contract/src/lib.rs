@@ -10,7 +10,7 @@ pub const WITHDRAWN: &str = "guest-invitation.withdrawn";
 pub const DELETED: &str = "guest-invitation.deleted";
 pub const EVERY_GUEST_INVITATION: &str = "guest-invitation.#";
 
-/// The cookie a guest's session on one device is held in. The `__Host-` prefix makes browsers take it
+/// The cookie a guest's session is held in. The `__Host-` prefix makes browsers take it
 /// only from this host, over https, for every path, so no sibling subdomain can set one in its place.
 pub const GUEST_SESSION_COOKIE: &str = "__Host-weaveling_guest";
 
@@ -238,6 +238,14 @@ pub struct CameBackDTO {
     pub drafts: u32,
 }
 
+/// The guest signed in through the session: the name they joined under, and what they read.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct SignedInGuestDTO {
+    pub name: String,
+    pub subject: SubjectDTO,
+    pub subject_name: String,
+}
+
 /// A guest's own link asked for again, to the address they joined with, through the link they joined by.
 /// The answer is the same whether the address is known or not.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
@@ -264,9 +272,10 @@ pub mod refused {
     pub const TRIES_HELD_BACK: &str = "guests-tries-held-back";
     pub const INVITATION_FULL: &str = "guests-invitation-full";
     pub const SHUT_OUT: &str = "guests-shut-out";
+    pub const NO_SESSION: &str = "guests-no-session";
 
     /// Every kind, so the client is sure to word each one.
-    pub const EVERY: [&str; 16] = [
+    pub const EVERY: [&str; 17] = [
         PURPOSE_BLANK,
         PURPOSE_TOO_LONG,
         PURPOSE_CONTROL_CHARACTER,
@@ -283,5 +292,6 @@ pub mod refused {
         TRIES_HELD_BACK,
         INVITATION_FULL,
         SHUT_OUT,
+        NO_SESSION,
     ];
 }

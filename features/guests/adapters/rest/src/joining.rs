@@ -1,37 +1,22 @@
+use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::HeaderName;
 use axum::http::StatusCode;
 use axum::http::header::SET_COOKIE;
-use axum::routing;
-use axum::{Json, Router};
 use guests_contract::{
-    CameBackDTO, ComeBackRequest, GUEST_SESSION_COOKIE, InvitedToDTO, JoinAsAccountRequest,
-    JoinAsGuestRequest, JoinedDTO, SendOwnLinkAgainRequest, SubjectDTO, refused,
+    CameBackDTO, ComeBackRequest, InvitedToDTO, JoinAsAccountRequest, JoinAsGuestRequest,
+    JoinedDTO, SendOwnLinkAgainRequest, SubjectDTO, refused,
 };
-use guests_core::{CameBack, GuestSession, GuestSessionToken, GuestsCore, InvitedTo, JoinAsked};
+use guests_core::{CameBack, GuestsCore, InvitedTo, JoinAsked};
 use serving::Problem;
 
+use crate::guest_sessions::holding;
 use crate::problem_of;
 
-// TODO G4c: guarded routes admit the guest's session. TODO G4d: the own link mailed, and sent again.
+// TODO G4d: the own link mailed, and sent again.
 // TODO G7: an account joining as itself.
 
-/// The routes anyone may call, signed in or not: what a link leads to, and joining it as a guest.
-pub fn router_for_anyone(guests: GuestsCore) -> Router {
-    Router::new()
-        .route("/guests/invitations/{invitation}", routing::get(invited_to))
-        .route("/guests/join", routing::post(join_as_guest))
-        .route("/guests/sessions", routing::post(come_back))
-        .with_state(guests)
-        .route("/guests/links/resend", routing::post(send_own_link_again))
-}
-
-/// The route for an account signed in: joining a link as itself.
-pub fn router_for_accounts() -> Router {
-    Router::new().route("/guests/join/as-account", routing::post(join_as_account))
-}
-
-async fn invited_to(
+pub(crate) async fn invited_to(
     State(guests): State<GuestsCore>,
     Path(token): Path<String>,
 ) -> Result<Json<InvitedToDTO>, Problem> {
@@ -54,7 +39,7 @@ async fn invited_to(
     ))
 }
 
-async fn join_as_guest(
+pub(crate) async fn join_as_guest(
     State(guests): State<GuestsCore>,
     Json(asked): Json<JoinAsGuestRequest>,
 ) -> Result<(StatusCode, [(HeaderName, String); 1], Json<JoinedDTO>), Problem> {
@@ -82,7 +67,7 @@ async fn join_as_guest(
     ))
 }
 
-async fn join_as_account(
+pub(crate) async fn join_as_account(
     Json(asked): Json<JoinAsAccountRequest>,
 ) -> Result<(StatusCode, Json<JoinedDTO>), Problem> {
     password_fits(&asked.token, asked.password.as_deref())?;
@@ -111,7 +96,7 @@ fn password_fits(token: &str, given: Option<&str>) -> Result<(), Problem> {
 }
 
 /// A guest's own link stands for each case by what its token says: `nowhere`, `shut-out`, and otherwise Priya's.
-async fn come_back(
+pub(crate) async fn come_back(
     State(guests): State<GuestsCore>,
     Json(asked): Json<ComeBackRequest>,
 ) -> Result<([(HeaderName, String); 1], Json<CameBackDTO>), Problem> {
@@ -133,16 +118,7 @@ async fn come_back(
     ))
 }
 
-/// The cookie that holds a guest's session on this device, for as long as the session lasts.
-fn holding(session: &GuestSessionToken) -> String {
-    format!(
-        "{GUEST_SESSION_COOKIE}={}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age={}",
-        session.as_str(),
-        GuestSession::LASTS.whole_seconds()
-    )
-}
-
 /// Answers alike whatever the address, so nobody learns who joined.
-async fn send_own_link_again(Json(_asked): Json<SendOwnLinkAgainRequest>) -> StatusCode {
+pub(crate) async fn send_own_link_again(Json(_asked): Json<SendOwnLinkAgainRequest>) -> StatusCode {
     StatusCode::ACCEPTED
 }

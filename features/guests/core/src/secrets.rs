@@ -26,7 +26,7 @@ pub struct AccessToken(String);
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct AccessTokenDigest(String);
 
-/// The token a guest's session on one device is held by, drawn when it begins and kept in their browser.
+/// The token a guest's session is held by, drawn when it begins and kept in their browser's cookie.
 pub struct GuestSessionToken(String);
 
 /// What is kept of a guest's session token: its SHA-256 digest, by which the session is found.
@@ -123,8 +123,8 @@ impl GuestSessionToken {
         Self(drawn_token())
     }
 
-    /// A session token as a browser presented it.
-    pub fn presented(token: &str) -> Self {
+    /// A session token as the browser sends it back in its cookie.
+    pub fn sent_back(token: &str) -> Self {
         Self(token.to_owned())
     }
 

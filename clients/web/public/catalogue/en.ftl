@@ -183,6 +183,7 @@ refused-guests-password-wrong = That password doesn’t fit.
 refused-guests-tries-held-back = Too many tries. Try again in a few minutes.
 refused-guests-invitation-full = Everyone this link was made for has joined.
 refused-guests-shut-out = The authors closed this to you.
+refused-guests-no-session = Follow your own link to come back in.
 refused-board-id-invalid = That is not a valid board ID.
 refused-idea-already-pinned = This idea is already on the board.
 refused-idea-not-pinned = This idea is not on the board.

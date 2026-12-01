@@ -45,7 +45,7 @@ impl<S: GuestSessions> Committing<'_, S> {
             self.sessions
                 .open(
                     transaction,
-                    &GuestSessionToken::presented(token).digest(),
+                    &GuestSessionToken::sent_back(token).digest(),
                     session,
                 )
                 .await
@@ -60,7 +60,7 @@ impl<S: GuestSessions> Committing<'_, S> {
     async fn end(&self, token: &str) {
         transacting::retrying!(self.transactions, |transaction| {
             self.sessions
-                .end(transaction, &GuestSessionToken::presented(token).digest())
+                .end(transaction, &GuestSessionToken::sent_back(token).digest())
                 .await
                 .map_err(Tried::Refused)?;
 
@@ -83,7 +83,7 @@ impl<S: GuestSessions> Committing<'_, S> {
 
     async fn find(&self, token: &str) -> Option<GuestSession> {
         self.sessions
-            .find(&GuestSessionToken::presented(token).digest())
+            .find(&GuestSessionToken::sent_back(token).digest())
             .await
             .expect("finding should succeed")
     }
@@ -161,7 +161,7 @@ pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
         .sessions
         .open(
             &mut transaction,
-            &GuestSessionToken::presented("phone-token").digest(),
+            &GuestSessionToken::sent_back("phone-token").digest(),
             &a_session(1_000, 2_000),
         )
         .await
