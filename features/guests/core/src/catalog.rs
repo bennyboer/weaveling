@@ -108,6 +108,8 @@ pub trait GuestInvitationCatalog: Send + Sync {
     ) -> Result<u64, CatalogError>;
 }
 
+// TODO G8: guests forgotten with the invitation they joined through, once it is forgotten whole:
+// their events and their row here, with a tombstone so a late message does not list them again.
 /// The guests who joined, kept as their events leave them.
 #[async_trait]
 pub trait GuestCatalog: Send + Sync {

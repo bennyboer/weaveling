@@ -72,3 +72,18 @@ CREATE TABLE account_name_tombstones (
 );
 
 CREATE INDEX account_name_tombstones_by_laid_at ON account_name_tombstones (laid_at);
+
+CREATE TABLE guests (
+    guest            TEXT COLLATE "C" PRIMARY KEY,
+    version          BIGINT           NOT NULL,
+    invitation       TEXT COLLATE "C" NOT NULL,
+    subject_kind     TEXT COLLATE "C" NOT NULL,
+    subject_id       TEXT COLLATE "C" NOT NULL,
+    project          TEXT COLLATE "C" NOT NULL,
+    name             TEXT             NOT NULL,
+    through          TEXT             NOT NULL,
+    access_token     TEXT COLLATE "C" NOT NULL,
+    joined_at        TIMESTAMPTZ      NOT NULL
+);
+
+CREATE UNIQUE INDEX guests_by_access_token ON guests (access_token);
