@@ -13,8 +13,8 @@ mod secrets;
 mod subject;
 
 pub use catalog::{
-    AccountNameCatalog, CatalogError, GuestInvitationCatalog, GuestInvitationSummary,
-    SubjectCatalog,
+    AccountNameCatalog, CatalogError, GuestCatalog, GuestInvitationCatalog, GuestInvitationSummary,
+    GuestSummary, SubjectCatalog,
 };
 pub use error::GuestsError;
 pub use guest::{GUEST_KIND, Guest, GuestCommand, GuestEvent, GuestRefused, Joining};

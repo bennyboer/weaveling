@@ -1,0 +1,104 @@
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, MutexGuard};
+
+use async_trait::async_trait;
+use guests_core::{AccessTokenDigest, CatalogError, GuestCatalog, GuestId, GuestSummary};
+use transacting::{Failure, Transaction};
+
+/// The guests who joined, in memory.
+#[derive(Default, Clone)]
+pub struct InMemoryGuestCatalog {
+    kept: Arc<Mutex<HashMap<GuestId, GuestSummary>>>,
+}
+
+impl InMemoryGuestCatalog {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    fn held(&self) -> MutexGuard<'_, HashMap<GuestId, GuestSummary>> {
+        self.kept.lock().expect("the guests list lock poisoned")
+    }
+
+    /// Puts back what the list held, should the transaction be rolled back.
+    fn undo_on_rollback(&self, transaction: &mut Transaction) -> Result<(), CatalogError> {
+        let held = self.held().clone();
+        let into = self.kept.clone();
+
+        transacting::memory::undo_on_rollback(transaction, move || {
+            *into.lock().expect("the guests list lock poisoned") = held;
+        })
+        .map_err(|failure: Failure| CatalogError::Backend(Box::new(failure)))
+    }
+}
+
+#[async_trait]
+impl GuestCatalog for InMemoryGuestCatalog {
+    async fn remember(
+        &self,
+        transaction: &mut Transaction,
+        summary: &GuestSummary,
+    ) -> Result<(), CatalogError> {
+        self.undo_on_rollback(transaction)?;
+        let mut kept = self.held();
+        if kept
+            .values()
+            .any(|other| other.access_token == summary.access_token && other.id != summary.id)
+        {
+            return Err(CatalogError::Backend(
+                "another guest has the same access token".into(),
+            ));
+        }
+        if kept
+            .get(&summary.id)
+            .is_none_or(|known| known.version < summary.version)
+        {
+            kept.insert(summary.id, summary.clone());
+        }
+
+        Ok(())
+    }
+
+    async fn with_access_token(
+        &self,
+        digest: &AccessTokenDigest,
+    ) -> Result<Option<GuestSummary>, CatalogError> {
+        Ok(self
+            .held()
+            .values()
+            .find(|summary| summary.access_token == *digest)
+            .cloned())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use async_trait::async_trait;
+    use transacting::{InMemoryTransactions, Transactions};
+
+    use super::InMemoryGuestCatalog;
+    use crate::guests_suite::Workbench;
+
+    struct InMemory(InMemoryGuestCatalog, InMemoryTransactions);
+
+    #[async_trait]
+    impl Workbench for InMemory {
+        type Catalog = InMemoryGuestCatalog;
+
+        async fn setup() -> Self {
+            Self(InMemoryGuestCatalog::new(), InMemoryTransactions::new())
+        }
+
+        fn catalog(&self) -> &Self::Catalog {
+            &self.0
+        }
+
+        fn transactions(&self) -> &dyn Transactions {
+            &self.1
+        }
+
+        async fn cleanup(self) {}
+    }
+
+    crate::guests_suite::guests_conformance_tests!(InMemory);
+}

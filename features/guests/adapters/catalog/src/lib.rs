@@ -1,3 +1,6 @@
+mod guests_memory;
+#[cfg(test)]
+mod guests_suite;
 mod memory;
 pub mod suite;
 
@@ -17,6 +20,7 @@ mod sqlite_tests;
 #[cfg(test)]
 mod memory_tests;
 
+pub use guests_memory::InMemoryGuestCatalog;
 pub use memory::{
     InMemoryAccountNameCatalog, InMemoryGuestInvitationCatalog, InMemorySubjectCatalog,
 };

@@ -6,9 +6,11 @@ use thiserror::Error;
 use time::OffsetDateTime;
 use transacting::Transaction;
 
-use crate::id::GuestInvitationId;
+use crate::guest::Guest;
+use crate::guest_name::GuestName;
+use crate::id::{GuestId, GuestInvitationId};
 use crate::invitation::{GuestInvitation, Purpose};
-use crate::secrets::LinkToken;
+use crate::secrets::{AccessTokenDigest, LinkToken};
 use crate::subject::{KnownSubject, ProjectLink, Subject};
 
 /// An invitation as the invitations to its subject are listed.
@@ -29,6 +31,21 @@ pub struct GuestInvitationSummary {
     pub withdrawn_at: Option<OffsetDateTime>,
     /// When it was deleted, with what it invites to; it is not listed then, and forgotten whole a while later.
     pub deleted_at: Option<OffsetDateTime>,
+}
+
+/// A guest as the guests who joined are listed: through which invitation, to what, under which name,
+/// and the digest of their access token, by which they are found when they come back.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuestSummary {
+    pub id: GuestId,
+    pub version: Version,
+    pub invitation: GuestInvitationId,
+    pub subject: Subject,
+    pub project: ProjectLink,
+    pub name: GuestName,
+    pub through: Purpose,
+    pub access_token: AccessTokenDigest,
+    pub joined_at: OffsetDateTime,
 }
 
 #[derive(Debug, Error)]
@@ -89,6 +106,24 @@ pub trait GuestInvitationCatalog: Send + Sync {
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, CatalogError>;
+}
+
+/// The guests who joined, kept as their events leave them.
+#[async_trait]
+pub trait GuestCatalog: Send + Sync {
+    /// Keeps a guest as they stand at a version, unless a newer version is kept already.
+    /// No two guests are kept with the same access token.
+    async fn remember(
+        &self,
+        transaction: &mut Transaction,
+        summary: &GuestSummary,
+    ) -> Result<(), CatalogError>;
+
+    /// The guest whose access token has the digest; none if nobody's has.
+    async fn with_access_token(
+        &self,
+        digest: &AccessTokenDigest,
+    ) -> Result<Option<GuestSummary>, CatalogError>;
 }
 
 /// What the guests feature knows of the subjects it heard of: each one's project, and until when it is open.
@@ -194,5 +229,23 @@ impl GuestInvitationSummary {
     /// Whether the invitation still stands: not withdrawn. One deleted is no longer listed.
     pub fn stands(&self) -> bool {
         self.withdrawn_at.is_none()
+    }
+}
+
+impl GuestSummary {
+    pub fn of(id: GuestId, version: Version, guest: &Guest) -> Self {
+        let joined = guest.joined();
+
+        Self {
+            id,
+            version,
+            invitation: joined.invitation,
+            subject: joined.subject.clone(),
+            project: joined.project.clone(),
+            name: joined.name.clone(),
+            through: joined.through.clone(),
+            access_token: joined.access_token.clone(),
+            joined_at: guest.joined_at(),
+        }
     }
 }
