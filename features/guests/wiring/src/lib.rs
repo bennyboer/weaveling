@@ -7,15 +7,16 @@ use authorizing::Authorizer;
 use chores::ForgetOldTombstones;
 use eventsourcing::{EventStore, InMemoryEventStore};
 use guests_catalog::{
-    InMemoryAccountNameCatalog, InMemoryGuestInvitationCatalog, InMemorySubjectCatalog,
+    InMemoryAccountNameCatalog, InMemoryGuestCatalog, InMemoryGuestInvitationCatalog,
+    InMemorySubjectCatalog,
 };
 use guests_core::{
-    AccountNameCatalog, GuestEvent, GuestInvitationCatalog, GuestInvitationEvent, GuestsCore,
-    SubjectCatalog,
+    AccountNameCatalog, GuestCatalog, GuestEvent, GuestInvitationCatalog, GuestInvitationEvent,
+    GuestsCore, SubjectCatalog,
 };
 use guests_messaging::{
-    CatalogueGuestInvitationListener, RememberAccountNamesListener, RememberReadingCopiesListener,
-    RememberRolesListener, RememberStandingListener,
+    CatalogueGuestInvitationListener, CatalogueGuestListener, RememberAccountNamesListener,
+    RememberReadingCopiesListener, RememberRolesListener, RememberStandingListener,
 };
 use inbox::{Hearing, InMemoryInbox, Inbox};
 use outbox::{InMemoryOutbox, Outbox};
@@ -31,6 +32,7 @@ pub struct Ports {
     pub invitations: Arc<dyn GuestInvitationCatalog>,
     pub subjects: Arc<dyn SubjectCatalog>,
     pub names: Arc<dyn AccountNameCatalog>,
+    pub guests: Arc<dyn GuestCatalog>,
     pub invitation_events: Arc<dyn EventStore<GuestInvitationEvent>>,
     pub guest_events: Arc<dyn EventStore<GuestEvent>>,
     pub throttles: Arc<dyn Throttles>,
@@ -49,6 +51,7 @@ pub fn core(ports: &Ports, context: &Context) -> GuestsCore {
         ports.invitations.clone(),
         ports.subjects.clone(),
         ports.names.clone(),
+        ports.guests.clone(),
         ports.transactions.clone(),
         ports.access.clone(),
         authorizer,
@@ -65,6 +68,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
         .serving_anyone(guests_rest::router_for_anyone(guests.clone()))
         .listening(vec![
             Arc::new(hearing.inboxed(CatalogueGuestInvitationListener::new(guests.clone()))),
+            Arc::new(hearing.inboxed(CatalogueGuestListener::new(guests.clone()))),
             Arc::new(hearing.inboxed(RememberReadingCopiesListener::new(guests.clone()))),
             Arc::new(hearing.inboxed(RememberAccountNamesListener::new(guests.clone()))),
             Arc::new(hearing.inboxed(RememberRolesListener::new(guests.clone()))),
@@ -101,6 +105,7 @@ fn kept_in_memory(context: &Context) -> Ports {
         invitations: Arc::new(InMemoryGuestInvitationCatalog::new()),
         subjects: Arc::new(InMemorySubjectCatalog::new()),
         names: Arc::new(InMemoryAccountNameCatalog::new()),
+        guests: Arc::new(InMemoryGuestCatalog::new()),
         invitation_events: Arc::new(InMemoryEventStore::enqueuing_to(
             outbox.clone(),
             guests_messaging::message_for,
@@ -149,6 +154,7 @@ impl Feature for GuestsFeature {
             names: Arc::new(guests_catalog::PostgresAccountNameCatalog::new(
                 pool.clone(),
             )),
+            guests: Arc::new(guests_catalog::PostgresGuestCatalog::new(pool.clone())),
             invitation_events: events,
             guest_events: Arc::new(eventsourcing::PostgresEventStore::new(
                 pool.clone(),
@@ -194,6 +200,7 @@ impl Feature for GuestsFeature {
             )),
             subjects: Arc::new(guests_catalog::SqliteSubjectCatalog::new(pool.clone())),
             names: Arc::new(guests_catalog::SqliteAccountNameCatalog::new(pool.clone())),
+            guests: Arc::new(guests_catalog::SqliteGuestCatalog::new(pool.clone())),
             invitation_events: events,
             guest_events: Arc::new(eventsourcing::SqliteEventStore::new(
                 pool.clone(),
@@ -259,6 +266,7 @@ mod tests {
             named,
             [
                 "catalogue-guest-invitation",
+                "catalogue-guest",
                 "guests-remember-reading-copies",
                 "guests-remember-account-names",
                 "guests-remember-roles",

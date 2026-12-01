@@ -11,11 +11,12 @@ use time::{Duration, OffsetDateTime};
 use transacting::{Transaction, Transactions};
 
 use crate::catalog::{
-    AccountNameCatalog, GuestInvitationCatalog, GuestInvitationSummary, SubjectCatalog,
+    AccountNameCatalog, GuestCatalog, GuestInvitationCatalog, GuestInvitationSummary, GuestSummary,
+    SubjectCatalog,
 };
 use crate::error::GuestsError;
 use crate::guest::{Guest, GuestEvent};
-use crate::id::GuestInvitationId;
+use crate::id::{GuestId, GuestInvitationId};
 use crate::invitation::{
     GuestInvitation, GuestInvitationCommand, GuestInvitationEvent, GuestInvitationRefused, Issuing,
     KIND, Purpose,
@@ -45,6 +46,7 @@ pub struct GuestsCore {
     pub(crate) invitations: Arc<dyn GuestInvitationCatalog>,
     pub(crate) subjects: Arc<dyn SubjectCatalog>,
     pub(crate) names: Arc<dyn AccountNameCatalog>,
+    pub(crate) guests: Arc<dyn GuestCatalog>,
     pub(crate) transactions: Arc<dyn Transactions>,
     pub(crate) access: KeptAccess,
     pub(crate) authorizer: Arc<dyn Authorizer>,
@@ -60,6 +62,7 @@ impl GuestsCore {
         invitations: Arc<dyn GuestInvitationCatalog>,
         subjects: Arc<dyn SubjectCatalog>,
         names: Arc<dyn AccountNameCatalog>,
+        guests: Arc<dyn GuestCatalog>,
         transactions: Arc<dyn Transactions>,
         access: KeptAccess,
         authorizer: Arc<dyn Authorizer>,
@@ -76,6 +79,7 @@ impl GuestsCore {
             invitations,
             subjects,
             names,
+            guests,
             transactions,
             access,
             authorizer,
@@ -431,6 +435,31 @@ impl GuestsCore {
                 .remember(
                     transaction,
                     &GuestInvitationSummary::of(*id, standing.version, &standing.state),
+                )
+                .await?;
+
+            Ok(())
+        })
+    }
+
+    /// Keeps a guest in the list of the guests who joined, read back as they stand now,
+    /// so they are found when they come back; one forgotten already is not brought back.
+    pub async fn catalogue_guest(
+        &self,
+        within: Option<&mut Transaction>,
+        id: &GuestId,
+    ) -> Result<(), GuestsError> {
+        let standing = match self.guest_events.latest(&AggregateId::from(id)).await {
+            Ok(standing) => standing,
+            Err(ServiceError::NotFound { .. }) => return Ok(()),
+            Err(failure) => return Err(failure.into()),
+        };
+
+        transacting::joining!(&*self.transactions, within, |transaction| {
+            self.guests
+                .remember(
+                    transaction,
+                    &GuestSummary::of(*id, standing.version, &standing.state),
                 )
                 .await?;
 

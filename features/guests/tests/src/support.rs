@@ -6,7 +6,8 @@ use axum_test::{TestResponse, TestServer};
 use clock::FixedClock;
 use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
 use guests_catalog::{
-    InMemoryAccountNameCatalog, InMemoryGuestInvitationCatalog, InMemorySubjectCatalog,
+    InMemoryAccountNameCatalog, InMemoryGuestCatalog, InMemoryGuestInvitationCatalog,
+    InMemorySubjectCatalog,
 };
 use guests_contract::{MakeGuestInvitationRequest, SubjectDTO};
 use guests_core::{GuestsCore, KnownSubject, ProjectLink, ReadingCopyLink, Subject};
@@ -77,6 +78,7 @@ pub async fn guests() -> Guests {
         invitations: Arc::new(InMemoryGuestInvitationCatalog::new()),
         subjects: Arc::new(InMemorySubjectCatalog::new()),
         names: Arc::new(InMemoryAccountNameCatalog::new()),
+        guests: Arc::new(InMemoryGuestCatalog::new()),
         invitation_events: Arc::new(InMemoryEventStore::enqueuing_to(
             outbox.clone(),
             guests_messaging::message_for,

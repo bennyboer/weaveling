@@ -1715,6 +1715,18 @@ pub async fn a_guest_joins_through_an_invitation_kept_in_the_guests_database<B: 
         .await,
         "the list should count who joined"
     );
+    // and: she is listed among the guests who joined, to be found when she comes back
+    assert!(
+        until(|| async {
+            journey
+                .backend
+                .count("guests", "SELECT count(*) FROM guests")
+                .await
+                == 1
+        })
+        .await,
+        "the list of guests should hear she joined"
+    );
     journey.end().await;
 }
 

@@ -1,6 +1,8 @@
 use async_trait::async_trait;
-use guests_contract::{DELETED, GUEST_JOINED, GuestInvitationEventDTO, ISSUED, WITHDRAWN};
-use guests_core::{GuestInvitationId, GuestsCore};
+use guests_contract::{
+    DELETED, GUEST_JOINED, GuestEventDTO, GuestInvitationEventDTO, ISSUED, JOINED, WITHDRAWN,
+};
+use guests_core::{GuestId, GuestInvitationId, GuestsCore};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use transacting::Transaction;
@@ -39,5 +41,149 @@ impl KeptHandler for CatalogueGuestInvitationListener {
             .guests
             .catalogue(Some(transaction), &invitation)
             .await?)
+    }
+}
+
+/// Keeps each guest in the list of the guests who joined, read back as they stand,
+/// so they are found by their access token when they come back.
+pub struct CatalogueGuestListener {
+    guests: GuestsCore,
+}
+
+impl CatalogueGuestListener {
+    pub fn new(guests: GuestsCore) -> Self {
+        Self { guests }
+    }
+}
+
+#[async_trait]
+impl KeptHandler for CatalogueGuestListener {
+    const NAME: &'static str = "catalogue-guest";
+    const LISTENS_TO: &'static [&'static str] = &[JOINED];
+    const WHEN_REFUSED: &'static str = "A guest joined, but the list of the guests who joined does not show them. They may not get in again through their own link.";
+
+    async fn take_in(
+        &self,
+        transaction: &mut Transaction,
+        message: &Message,
+    ) -> Result<(), Failure> {
+        let told = eventpublishing::published_in::<GuestEventDTO>(message)?;
+        let guest: GuestId = told
+            .aggregate
+            .id
+            .parse()
+            .map_err(|_| "the message names no guest")?;
+
+        Ok(self
+            .guests
+            .catalogue_guest(Some(transaction), &guest)
+            .await?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use access::{InMemoryAccess, KeptAccess};
+    use clock::FixedClock;
+    use email::EmailAddress;
+    use eventsourcing::{Agent, AggregateId, EventSourcingService, InMemoryEventStore};
+    use guests_catalog::{
+        InMemoryAccountNameCatalog, InMemoryGuestCatalog, InMemoryGuestInvitationCatalog,
+        InMemorySubjectCatalog,
+    };
+    use guests_core::{
+        AccessToken, Guest, GuestCatalog, GuestCommand, GuestEvent, GuestName, Joining,
+        ProjectLink, Purpose, ReadingCopyLink, Subject,
+    };
+    use inbox::{InMemoryInbox, Inboxed};
+    use messaging::{Listener, RoutingKey};
+    use serde_json::json;
+    use throttling::InMemoryThrottles;
+    use time::OffsetDateTime;
+    use transacting::{InMemoryTransactions, Transactions};
+
+    use super::*;
+
+    #[tokio::test]
+    async fn a_guest_who_joined_is_listed_and_found_by_their_access_token() {
+        // given: the listener keeping the list of guests, and priya, who joined
+        let clock = Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH));
+        let transactions = Arc::new(InMemoryTransactions::new());
+        let guest_store = Arc::new(InMemoryEventStore::<GuestEvent>::new());
+        let listed = Arc::new(InMemoryGuestCatalog::new());
+        let access = KeptAccess::new(Arc::new(InMemoryAccess::new()));
+        let listener = Inboxed::new(
+            CatalogueGuestListener::new(GuestsCore::new(
+                Arc::new(InMemoryEventStore::new()),
+                guest_store.clone(),
+                Arc::new(InMemoryGuestInvitationCatalog::new()),
+                Arc::new(InMemorySubjectCatalog::new()),
+                Arc::new(InMemoryAccountNameCatalog::new()),
+                listed.clone(),
+                transactions.clone(),
+                access.clone(),
+                Arc::new(access),
+                Arc::new(InMemoryThrottles::default()),
+                clock.clone(),
+            )),
+            transactions.clone(),
+            Arc::new(InMemoryInbox::new(clock.clone())),
+        );
+        let priya = GuestId::generate(OffsetDateTime::UNIX_EPOCH);
+        let token = AccessToken::given("priyas-access-token");
+        let mut transaction = transactions
+            .begin()
+            .await
+            .expect("beginning should succeed");
+        EventSourcingService::<Guest>::new(guest_store, clock)
+            .begin(
+                &mut transaction,
+                &AggregateId::from(&priya),
+                GuestCommand::Join(Joining {
+                    invitation: GuestInvitationId::generate(OffsetDateTime::UNIX_EPOCH),
+                    subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
+                    project: ProjectLink::from("project_loom"),
+                    through: Purpose::new("Writing group").expect("a purpose is fine"),
+                    name: GuestName::new("Priya").expect("a name is fine"),
+                    email: Some(
+                        EmailAddress::new("priya@example.org").expect("an address is fine"),
+                    ),
+                    access_token: token.digest(),
+                }),
+                &Agent::System,
+            )
+            .await
+            .expect("joining should succeed");
+        transaction
+            .finish()
+            .await
+            .expect("finishing should succeed");
+
+        // when: her joining is heard
+        listener
+            .handle(&Message::opening(
+                RoutingKey::parse(JOINED).expect("a declared key"),
+                json!({
+                    "event": { "version": 0, "name": "JOINED", "invitation": "guest_invitation_1", "subject": "reading_copy:copy_loom", "guest_name": "Priya" },
+                    "aggregate": { "id": priya.to_string(), "kind": "guest", "version": 1 },
+                    "agent": { "kind": "system" },
+                    "occurred_at": "1970-01-01T00:00:00Z",
+                    "context": { "project": "project_loom" },
+                }),
+                OffsetDateTime::UNIX_EPOCH,
+            ))
+            .await
+            .expect("hearing a guest joined should succeed");
+
+        // then: she is listed, found by her access token
+        let found = listed
+            .with_access_token(&token.digest())
+            .await
+            .expect("the list answers")
+            .expect("priya is listed");
+        assert_eq!(found.id, priya);
+        assert_eq!(found.name.as_str(), "Priya");
     }
 }
