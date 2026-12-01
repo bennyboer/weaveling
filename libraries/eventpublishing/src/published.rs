@@ -58,6 +58,10 @@ impl PublishedAgent {
                 kind: "account".to_owned(),
                 id: Some(id.to_string()),
             },
+            Agent::Guest(id) => Self {
+                kind: "guest".to_owned(),
+                id: Some(id.to_string()),
+            },
         }
     }
 }

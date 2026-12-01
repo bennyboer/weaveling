@@ -27,7 +27,7 @@ mod testing;
 
 #[cfg(any(test, feature = "testing"))]
 pub use agent::an_author;
-pub use agent::{AccountId, Agent};
+pub use agent::{AccountId, Agent, GuestId};
 pub use aggregate::{Aggregate, AggregateId, AggregateType};
 pub use codec::Codec;
 pub use context::AggregateContext;

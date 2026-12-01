@@ -1,6 +1,6 @@
 //! What a piece is about and what it says, and who wrote it, as the catalog's tables keep them, in their own form.
 
-use eventsourcing::{AccountId, Agent};
+use eventsourcing::{AccountId, Agent, GuestId};
 use std::str::FromStr;
 
 use feedback_core::{
@@ -258,10 +258,11 @@ pub(crate) fn place_columns(about: &About) -> (Option<String>, Option<String>) {
     }
 }
 
-/// Whoever wrote a piece, as one column keeps them: `account:<id>`, `local` or `system`.
+/// Whoever wrote a piece, as one column keeps them: `account:<id>`, `guest:<id>`, `local` or `system`.
 pub(crate) fn agent_to_text(agent: &Agent) -> String {
     match agent {
         Agent::Account(account) => format!("account:{account}"),
+        Agent::Guest(guest) => format!("guest:{guest}"),
         Agent::Local => "local".to_owned(),
         Agent::System => "system".to_owned(),
     }
@@ -270,6 +271,7 @@ pub(crate) fn agent_to_text(agent: &Agent) -> String {
 pub(crate) fn agent_from_text(text: &str) -> Result<Agent, CatalogError> {
     match text.split_once(':') {
         Some(("account", account)) => Ok(Agent::Account(AccountId::from(account))),
+        Some(("guest", guest)) => Ok(Agent::Guest(GuestId::from(guest))),
         None if text == "local" => Ok(Agent::Local),
         None if text == "system" => Ok(Agent::System),
         _ => Err(unreadable(NoLongerReadable("a writer"))),
@@ -288,6 +290,20 @@ pub(crate) fn from_microseconds(micros: i64) -> Result<OffsetDateTime, CatalogEr
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn whoever_wrote_a_piece_reads_back_as_kept_whatever_kind_of_agent() {
+        // given: every kind of agent
+        for agent in [
+            Agent::Local,
+            Agent::System,
+            Agent::Account(AccountId::from("account_ada")),
+            Agent::Guest(GuestId::from("guest_priya")),
+        ] {
+            // then: it reads back as it was kept
+            assert_eq!(agent_from_text(&agent_to_text(&agent)).ok(), Some(agent));
+        }
+    }
 
     fn said(text: &str, strong: bool) -> CommentRun {
         CommentRun::Text {

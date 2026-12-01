@@ -241,10 +241,11 @@ impl Status {
     }
 }
 
+// TODO G6: a guest is named by the name they joined with, as the guests feature tells it.
 fn name_in(names: &HashMap<AccountId, String>, agent: &Agent) -> Option<String> {
     match agent {
         Agent::Account(account) => names.get(account).cloned(),
-        Agent::Local | Agent::System => None,
+        Agent::Local | Agent::System | Agent::Guest(_) => None,
     }
 }
 
@@ -408,7 +409,7 @@ impl FeedbackCore {
         let mut accounts: Vec<AccountId> = agents
             .filter_map(|agent| match agent {
                 Agent::Account(account) => Some(account.clone()),
-                Agent::Local | Agent::System => None,
+                Agent::Local | Agent::System | Agent::Guest(_) => None,
             })
             .collect();
         accounts.sort_by_key(ToString::to_string);

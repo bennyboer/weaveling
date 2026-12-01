@@ -1,5 +1,5 @@
 use clock::text;
-use eventsourcing::{AccountId, Agent, Codec};
+use eventsourcing::{AccountId, Agent, Codec, GuestId};
 use readings_core::{Extent, ProjectLink, ReadingCopyEvent, ReadingCopyName, Times};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -50,6 +50,7 @@ enum StoredAgent {
     System,
     Local,
     Account(String),
+    Guest(String),
 }
 
 pub fn codec() -> Codec<ReadingCopyEvent> {
@@ -128,6 +129,7 @@ impl From<&Agent> for StoredAgent {
             Agent::System => Self::System,
             Agent::Local => Self::Local,
             Agent::Account(account) => Self::Account(account.to_string()),
+            Agent::Guest(guest) => Self::Guest(guest.to_string()),
         }
     }
 }
@@ -138,6 +140,7 @@ impl From<StoredAgent> for Agent {
             StoredAgent::System => Self::System,
             StoredAgent::Local => Self::Local,
             StoredAgent::Account(account) => Self::Account(AccountId::from(account)),
+            StoredAgent::Guest(guest) => Self::Guest(GuestId::from(guest)),
         }
     }
 }

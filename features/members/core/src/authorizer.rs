@@ -41,7 +41,7 @@ impl Authorizer for MembersAuthorizer {
     async fn may(&self, agent: &Agent, act: Act, project: &str) -> Result<bool, AuthorizerError> {
         match agent {
             Agent::System => Ok(true),
-            Agent::Local => Ok(false),
+            Agent::Local | Agent::Guest(_) => Ok(false),
             Agent::Account(account) => {
                 let project = ProjectLink::from(project);
                 let permitted = self
@@ -66,7 +66,7 @@ impl Authorizer for MembersAuthorizer {
     async fn readable_by(&self, agent: &Agent) -> Result<Readable, AuthorizerError> {
         match agent {
             Agent::System => Ok(Readable::Everything),
-            Agent::Local => Ok(Readable::Only(BTreeSet::new())),
+            Agent::Local | Agent::Guest(_) => Ok(Readable::Only(BTreeSet::new())),
             Agent::Account(account) => {
                 let mut readable = BTreeSet::new();
                 for membership in self

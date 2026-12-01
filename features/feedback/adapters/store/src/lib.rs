@@ -1,5 +1,5 @@
 use clock::text;
-use eventsourcing::{AccountId, Agent, Codec};
+use eventsourcing::{AccountId, Agent, Codec, GuestId};
 use std::str::FromStr;
 
 use feedback_core::{
@@ -96,6 +96,7 @@ enum StoredAgent {
     System,
     Local,
     Account(String),
+    Guest(String),
 }
 
 pub fn codec() -> Codec<FeedbackEvent> {
@@ -303,6 +304,7 @@ impl From<&Agent> for StoredAgent {
             Agent::System => Self::System,
             Agent::Local => Self::Local,
             Agent::Account(account) => Self::Account(account.to_string()),
+            Agent::Guest(guest) => Self::Guest(guest.to_string()),
         }
     }
 }
@@ -313,6 +315,7 @@ impl From<StoredAgent> for Agent {
             StoredAgent::System => Self::System,
             StoredAgent::Local => Self::Local,
             StoredAgent::Account(account) => Self::Account(AccountId::from(account)),
+            StoredAgent::Guest(guest) => Self::Guest(GuestId::from(guest)),
         }
     }
 }
@@ -509,6 +512,7 @@ mod tests {
             (Agent::System, None),
             (Agent::Local, Some(AT + Duration::minutes(5))),
             (Agent::Account(AccountId::from("account_ada")), Some(AT)),
+            (Agent::Guest(GuestId::from("guest_priya")), Some(AT)),
         ] {
             every.push(FeedbackEvent::Snapshotted {
                 project: ProjectLink::from("project_loom"),

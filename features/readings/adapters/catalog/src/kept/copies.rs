@@ -1,10 +1,11 @@
-use eventsourcing::{AccountId, Agent};
+use eventsourcing::{AccountId, Agent, GuestId};
 use readings_core::{
     CatalogError, Extent, ProjectLink, ReadingCopyId, ReadingCopyName, ReadingCopySummary, Times,
 };
 use time::OffsetDateTime;
 
 const ACCOUNT: &str = "account";
+const GUEST: &str = "guest";
 const LOCAL: &str = "local";
 const SYSTEM: &str = "system";
 
@@ -30,6 +31,7 @@ pub(crate) struct KeptReadingCopySummary {
 pub(crate) fn maker_written(agent: &Agent) -> (&'static str, Option<&str>) {
     match agent {
         Agent::Account(account) => (ACCOUNT, Some(account.as_str())),
+        Agent::Guest(guest) => (GUEST, Some(guest.as_str())),
         Agent::Local => (LOCAL, None),
         Agent::System => (SYSTEM, None),
     }
@@ -68,6 +70,7 @@ impl KeptReadingCopySummary {
 fn maker_read(kind: &str, account: Option<String>) -> Result<Agent, CatalogError> {
     match (kind, account) {
         (ACCOUNT, Some(account)) => Ok(Agent::Account(AccountId::from(account))),
+        (GUEST, Some(guest)) => Ok(Agent::Guest(GuestId::from(guest))),
         (LOCAL, None) => Ok(Agent::Local),
         (SYSTEM, None) => Ok(Agent::System),
         (kind, account) => Err(unreadable(format!("{kind} {account:?} is no copy's maker"))),

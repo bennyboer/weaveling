@@ -130,7 +130,7 @@ impl GuestsCore {
             project: known.project,
             issued_by: match agent {
                 Agent::Account(account) => Some(account.clone()),
-                Agent::Local | Agent::System => None,
+                Agent::Local | Agent::System | Agent::Guest(_) => None,
             },
             purpose,
             token: LinkToken::drawn(),

@@ -3,11 +3,16 @@ use std::fmt::{self, Display, Formatter};
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct AccountId(String);
 
+/// A guest who joined through an invitation, without an account, as the guests feature names them.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct GuestId(String);
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Agent {
     Local,
     System,
     Account(AccountId),
+    Guest(GuestId),
 }
 
 /// The one author a test acts as, when it does not matter who acted.
@@ -40,12 +45,37 @@ impl Display for AccountId {
     }
 }
 
+impl GuestId {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl From<String> for GuestId {
+    fn from(given: String) -> Self {
+        Self(given)
+    }
+}
+
+impl From<&str> for GuestId {
+    fn from(given: &str) -> Self {
+        Self(given.to_owned())
+    }
+}
+
+impl Display for GuestId {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        Display::fmt(&self.0, f)
+    }
+}
+
 impl Display for Agent {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match self {
             Self::Local => f.write_str("local"),
             Self::System => f.write_str("system"),
             Self::Account(id) => write!(f, "account {id}"),
+            Self::Guest(id) => write!(f, "guest {id}"),
         }
     }
 }
@@ -80,6 +110,10 @@ mod tests {
         assert_eq!(
             Agent::Account(AccountId::from("author-7")).to_string(),
             "account author-7"
+        );
+        assert_eq!(
+            Agent::Guest(GuestId::from("guest_priya")).to_string(),
+            "guest guest_priya"
         );
     }
 }

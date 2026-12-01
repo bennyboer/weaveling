@@ -1,24 +1,31 @@
-use crate::agent::{AccountId, Agent};
+use crate::agent::{AccountId, Agent, GuestId};
 
 const LOCAL: &str = "local";
 const SYSTEM: &str = "system";
 const ACCOUNT_PREFIX: &str = "account:";
+const GUEST_PREFIX: &str = "guest:";
 
 pub(crate) fn encode(agent: &Agent) -> String {
     match agent {
         Agent::Local => LOCAL.to_owned(),
         Agent::System => SYSTEM.to_owned(),
         Agent::Account(id) => format!("{ACCOUNT_PREFIX}{id}"),
+        Agent::Guest(id) => format!("{GUEST_PREFIX}{id}"),
     }
 }
 
 pub(crate) fn decode(stored: &str) -> Agent {
     match stored {
         SYSTEM => Agent::System,
-        other => match other.strip_prefix(ACCOUNT_PREFIX) {
-            Some(id) => Agent::Account(AccountId::from(id)),
-            None => Agent::Local,
-        },
+        other => {
+            if let Some(id) = other.strip_prefix(ACCOUNT_PREFIX) {
+                Agent::Account(AccountId::from(id))
+            } else if let Some(id) = other.strip_prefix(GUEST_PREFIX) {
+                Agent::Guest(GuestId::from(id))
+            } else {
+                Agent::Local
+            }
+        }
     }
 }
 
@@ -39,6 +46,10 @@ mod tests {
             round_trip(Agent::Account(AccountId::from("author-7"))),
             Agent::Account(AccountId::from("author-7"))
         );
+        assert_eq!(
+            round_trip(Agent::Guest(GuestId::from("guest_priya"))),
+            Agent::Guest(GuestId::from("guest_priya"))
+        );
     }
 
     #[test]
@@ -49,6 +60,10 @@ mod tests {
         assert_eq!(
             encode(&Agent::Account(AccountId::from("author-7"))),
             "account:author-7"
+        );
+        assert_eq!(
+            encode(&Agent::Guest(GuestId::from("guest_priya"))),
+            "guest:guest_priya"
         );
     }
 

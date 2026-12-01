@@ -151,6 +151,7 @@ impl Authorizer for KeptAccess {
     async fn may(&self, agent: &Agent, act: Act, project: &str) -> Result<bool, AuthorizerError> {
         let permitted = match agent {
             Agent::System => return Ok(true),
+            Agent::Guest(_) => return Ok(false),
             _ if self.without_accounts => self
                 .catalog
                 .is_heard_of(project)
@@ -171,6 +172,7 @@ impl Authorizer for KeptAccess {
     async fn readable_by(&self, agent: &Agent) -> Result<Readable, AuthorizerError> {
         match agent {
             Agent::System => Ok(Readable::Everything),
+            Agent::Guest(_) => Ok(Readable::Only(Default::default())),
             _ if self.without_accounts => Ok(Readable::Everything),
             Agent::Local => Ok(Readable::Only(Default::default())),
             Agent::Account(account) => Ok(Readable::Only(
@@ -187,6 +189,7 @@ impl Authorizer for KeptAccess {
     async fn operates(&self, agent: &Agent) -> Result<bool, AuthorizerError> {
         match agent {
             Agent::System => Ok(true),
+            Agent::Guest(_) => Ok(false),
             _ if self.without_accounts => Ok(true),
             Agent::Local => Ok(false),
             Agent::Account(account) => self.catalog.operates(account).await.map_err(unreachable),
@@ -207,6 +210,7 @@ mod tests {
     use std::collections::BTreeSet;
     use std::time::Duration;
 
+    use eventsourcing::GuestId;
     use transacting::{InMemoryTransactions, Transactions};
 
     use super::*;
@@ -458,6 +462,40 @@ mod tests {
                 .await
                 .expect("asking should succeed")
         );
+    }
+
+    #[tokio::test]
+    async fn a_guest_may_do_nothing_in_a_project_and_runs_nothing_with_accounts_or_without() {
+        // given: Ada owning the loom, and an instance without accounts where the loom was started
+        let with_accounts = Kept::new();
+        with_accounts
+            .role(THE_LOOM, ada(), 1, Some(Role::Owner))
+            .await;
+        let without_accounts = Kept::without_accounts();
+        without_accounts.trash(THE_LOOM, 1, false).await;
+        let priya = Agent::Guest(GuestId::from("guest_priya"));
+
+        for kept in [&with_accounts, &without_accounts] {
+            // expect: a guest may do nothing in the project, as no member of it
+            for act in [Act::Read, Act::Write, Act::Manage, Act::Restore] {
+                assert!(!kept.may(&priya, act, THE_LOOM).await, "{act:?}");
+            }
+            // and: reads nothing and runs nothing
+            assert_eq!(
+                kept.access
+                    .readable_by(&priya)
+                    .await
+                    .expect("asking should succeed"),
+                Readable::Only(BTreeSet::new())
+            );
+            assert!(
+                !kept
+                    .access
+                    .operates(&priya)
+                    .await
+                    .expect("asking should succeed")
+            );
+        }
     }
 
     #[tokio::test]
