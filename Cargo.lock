@@ -5064,6 +5064,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "weaveling-admitting"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "axum-test",
+ "serde_json",
+ "tokio",
+ "weaveling-eventsourcing",
+ "weaveling-serving",
+]
+
+[[package]]
 name = "weaveling-appearances-catalog"
 version = "0.1.0"
 dependencies = [

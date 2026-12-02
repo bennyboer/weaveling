@@ -1,0 +1,151 @@
+use axum::extract::Request;
+use axum::http::StatusCode;
+use axum::middleware;
+use axum::middleware::Next;
+use axum::response::Response;
+use axum::routing::{delete, get};
+use axum::{Extension, Router};
+use axum_test::{TestResponse, TestServer};
+use eventsourcing::{AccountId, Agent, GuestId};
+use serde_json::Value;
+
+use crate::Caller::{Anyone, Guest, SignedIn};
+use crate::{NO_GUEST_SESSION, NOT_SIGNED_IN, Recognised, Routes};
+
+const AS: &str = "x-calling-as";
+
+/// Recognises the caller as the header says, as the service would from its cookies.
+async fn recognising(mut request: Request, next: Next) -> Response {
+    let calling = request
+        .headers()
+        .get(AS)
+        .and_then(|told| told.to_str().ok())
+        .map(str::to_owned);
+    match calling.as_deref() {
+        Some("ada") => crate::recognise(
+            &mut request,
+            Recognised::SignedIn,
+            Agent::Account(AccountId::from("account_ada")),
+        ),
+        Some("priya") => crate::recognise(
+            &mut request,
+            Recognised::Guest,
+            Agent::Guest(GuestId::from("guest_priya")),
+        ),
+        _ => {}
+    }
+
+    next.run(request).await
+}
+
+async fn acting(agent: Option<Extension<Agent>>) -> String {
+    match agent {
+        Some(Extension(Agent::Account(account))) => account.as_str().to_owned(),
+        Some(Extension(Agent::Guest(guest))) => guest.as_str().to_owned(),
+        Some(Extension(_)) => "someone".to_owned(),
+        None => "nobody".to_owned(),
+    }
+}
+
+fn served(routes: Routes) -> TestServer {
+    TestServer::new(
+        Router::new()
+            .merge(routes.served())
+            .layer(middleware::from_fn(recognising)),
+    )
+}
+
+async fn get_as(server: &TestServer, path: &str, caller: Option<&str>) -> TestResponse {
+    match caller {
+        Some(caller) => server.get(path).add_header(AS, caller).await,
+        None => server.get(path).await,
+    }
+}
+
+fn refusal(response: &TestResponse) -> String {
+    response.json::<Value>()["type"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned()
+}
+
+#[tokio::test]
+async fn a_route_admits_only_callers_signed_in_unless_it_says_otherwise() {
+    // given: a route that says nothing of whom it admits
+    let server = served(Routes::new().route("/copies", get(acting)));
+
+    // when: ada, signed in, priya, a guest, and nobody call it
+    let ada = get_as(&server, "/copies", Some("ada")).await;
+    let priya = get_as(&server, "/copies", Some("priya")).await;
+    let nobody = get_as(&server, "/copies", None).await;
+
+    // then: ada alone gets through, acting as herself
+    ada.assert_status_ok();
+    ada.assert_text("account_ada");
+    // and: the guest and nobody are told to sign in
+    for refused in [priya, nobody] {
+        refused.assert_status(StatusCode::UNAUTHORIZED);
+        assert_eq!(refusal(&refused), NOT_SIGNED_IN);
+    }
+}
+
+#[tokio::test]
+async fn a_route_with_custom_admission_admits_whom_it_lists() {
+    // given: a route for callers signed in and guests, one for guests alone, one for anyone
+    let server = served(
+        Routes::new()
+            .route_with_custom_admission("/read", get(acting), &[SignedIn, Guest])
+            .route_with_custom_admission("/guest", get(acting), &[Guest])
+            .route_with_custom_admission("/open", get(acting), &[Anyone]),
+    );
+
+    // when: each is called by ada, priya and nobody
+    // then: the first lets ada and priya through, each as themselves, and tells nobody to sign in
+    get_as(&server, "/read", Some("ada"))
+        .await
+        .assert_text("account_ada");
+    get_as(&server, "/read", Some("priya"))
+        .await
+        .assert_text("guest_priya");
+    let nobody = get_as(&server, "/read", None).await;
+    nobody.assert_status(StatusCode::UNAUTHORIZED);
+    assert_eq!(refusal(&nobody), NOT_SIGNED_IN);
+    // and: the second lets priya alone through, telling anyone else they hold no guest's session
+    get_as(&server, "/guest", Some("priya"))
+        .await
+        .assert_status_ok();
+    for caller in [Some("ada"), None] {
+        let refused = get_as(&server, "/guest", caller).await;
+        refused.assert_status(StatusCode::UNAUTHORIZED);
+        assert_eq!(refusal(&refused), NO_GUEST_SESSION);
+    }
+    // and: the third lets nobody through as well, acting as nobody
+    get_as(&server, "/open", None).await.assert_text("nobody");
+}
+
+#[tokio::test]
+async fn one_path_admits_each_of_its_methods_as_it_says() {
+    // given: a copy read by guests too, and deleted by callers signed in alone
+    let server = served(
+        Routes::new()
+            .route("/copies/{copy}", delete(acting))
+            .route_with_custom_admission("/copies/{copy}", get(acting), &[SignedIn, Guest]),
+    );
+
+    // when: priya, a guest, reads it and deletes it
+    let read = get_as(&server, "/copies/copy_loom", Some("priya")).await;
+    let deleted = server
+        .delete("/copies/copy_loom")
+        .add_header(AS, "priya")
+        .await;
+
+    // then: she reads it, and may not delete it
+    read.assert_status_ok();
+    deleted.assert_status(StatusCode::UNAUTHORIZED);
+    // and: ada may delete it
+    server
+        .delete("/copies/copy_loom")
+        .add_header(AS, "ada")
+        .await
+        .assert_status_ok();
+}

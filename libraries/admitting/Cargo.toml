@@ -1,0 +1,15 @@
+[package]
+name = "weaveling-admitting"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+axum = { workspace = true }
+
+eventsourcing = { version = "0.1.0", path = "../eventsourcing", package = "weaveling-eventsourcing" }
+serving = { version = "0.1.0", path = "../serving", package = "weaveling-serving" }
+
+[dev-dependencies]
+axum-test = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["rt", "macros"] }
