@@ -1,6 +1,7 @@
 use std::error::Error;
 
 use async_trait::async_trait;
+use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use thiserror::Error;
 use time::OffsetDateTime;
@@ -43,6 +44,8 @@ pub struct GuestSummary {
     pub subject: Subject,
     pub project: ProjectLink,
     pub name: GuestName,
+    /// The address they joined with, if they left one, by which their own link is sent again.
+    pub email: Option<EmailAddress>,
     pub through: Purpose,
     pub access_token: AccessTokenDigest,
     pub joined_at: OffsetDateTime,
@@ -125,6 +128,14 @@ pub trait GuestCatalog: Send + Sync {
     async fn with_access_token(
         &self,
         digest: &AccessTokenDigest,
+    ) -> Result<Option<GuestSummary>, CatalogError>;
+
+    /// The guest who joined through the invitation with the address, the latest to join if several did;
+    /// none if nobody did.
+    async fn joined_with(
+        &self,
+        invitation: &GuestInvitationId,
+        email: &EmailAddress,
     ) -> Result<Option<GuestSummary>, CatalogError>;
 }
 
@@ -245,6 +256,7 @@ impl GuestSummary {
             subject: joined.subject.clone(),
             project: joined.project.clone(),
             name: joined.name.clone(),
+            email: joined.email.clone(),
             through: joined.through.clone(),
             access_token: guest.access_token().clone(),
             joined_at: guest.joined_at(),

@@ -8,6 +8,7 @@ async-trait = { workspace = true }
 sqlx = { workspace = true, optional = true }
 time = { workspace = true }
 
+email = { version = "0.1.0", path = "../../../../libraries/email", package = "weaveling-email" }
 clock = { version = "0.1.0", path = "../../../../libraries/clock", package = "weaveling-clock" }
 eventsourcing = { version = "0.1.0", path = "../../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 transacting = { version = "0.1.0", path = "../../../../libraries/transacting", package = "weaveling-transacting" }

@@ -1,4 +1,5 @@
 use async_trait::async_trait;
+use email::EmailAddress;
 use eventsourcing::Version;
 use guests_core::{
     AccessTokenDigest, CatalogError, GuestCatalog, GuestId, GuestInvitationId, GuestName,
@@ -14,10 +15,10 @@ use crate::kept::{unreachable, unreadable};
 
 const REMEMBER: &str = "
     INSERT INTO guests (
-        guest, version, invitation, subject_kind, subject_id, project, name, through, access_token,
-        joined_at
+        guest, version, invitation, subject_kind, subject_id, project, name, email, through,
+        access_token, joined_at
     )
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
     ON CONFLICT (guest) DO UPDATE
     SET version = EXCLUDED.version,
         name    = EXCLUDED.name
@@ -25,10 +26,19 @@ const REMEMBER: &str = "
 ";
 
 const WITH_ACCESS_TOKEN: &str = "
-    SELECT guest, version, invitation, subject_kind, subject_id, project, name, through,
+    SELECT guest, version, invitation, subject_kind, subject_id, project, name, email, through,
            access_token, joined_at
     FROM guests
     WHERE access_token = $1
+";
+
+const JOINED_WITH: &str = "
+    SELECT guest, version, invitation, subject_kind, subject_id, project, name, email, through,
+           access_token, joined_at
+    FROM guests
+    WHERE invitation = $1 AND email = $2
+    ORDER BY joined_at DESC, guest DESC
+    LIMIT 1
 ";
 
 /// The guests who joined, on PostgreSQL.
@@ -49,6 +59,7 @@ fn summary_of(row: &PgRow) -> Result<GuestSummary, CatalogError> {
     let kind: String = row.try_get("subject_kind").map_err(unreachable)?;
     let subject: String = row.try_get("subject_id").map_err(unreachable)?;
     let project: String = row.try_get("project").map_err(unreachable)?;
+    let email: Option<String> = row.try_get("email").map_err(unreachable)?;
 
     Ok(GuestSummary {
         id: id
@@ -61,6 +72,11 @@ fn summary_of(row: &PgRow) -> Result<GuestSummary, CatalogError> {
         subject: kept::subject_read(&kind, &subject)?,
         project: ProjectLink::from(project.as_str()),
         name: GuestName::kept(row.try_get("name").map_err(unreachable)?),
+        email: email
+            .as_deref()
+            .map(EmailAddress::new)
+            .transpose()
+            .map_err(|_| unreadable("a guest's address is no address".to_owned()))?,
         through: Purpose::kept(row.try_get("through").map_err(unreachable)?),
         access_token: AccessTokenDigest::kept(row.try_get("access_token").map_err(unreachable)?),
         joined_at: row.try_get("joined_at").map_err(unreachable)?,
@@ -83,6 +99,7 @@ impl GuestCatalog for PostgresGuestCatalog {
             .bind(subject)
             .bind(summary.project.as_str())
             .bind(summary.name.as_str())
+            .bind(summary.email.as_ref().map(EmailAddress::as_str))
             .bind(summary.through.as_str())
             .bind(summary.access_token.as_str())
             .bind(summary.joined_at)
@@ -99,6 +116,22 @@ impl GuestCatalog for PostgresGuestCatalog {
     ) -> Result<Option<GuestSummary>, CatalogError> {
         sqlx::query(WITH_ACCESS_TOKEN)
             .bind(digest.as_str())
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(unreachable)?
+            .as_ref()
+            .map(summary_of)
+            .transpose()
+    }
+
+    async fn joined_with(
+        &self,
+        invitation: &GuestInvitationId,
+        email: &EmailAddress,
+    ) -> Result<Option<GuestSummary>, CatalogError> {
+        sqlx::query(JOINED_WITH)
+            .bind(invitation.to_string())
+            .bind(email.as_str())
             .fetch_optional(&self.pool)
             .await
             .map_err(unreachable)?

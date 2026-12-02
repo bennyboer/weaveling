@@ -2,7 +2,10 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use async_trait::async_trait;
-use guests_core::{AccessTokenDigest, CatalogError, GuestCatalog, GuestId, GuestSummary};
+use email::EmailAddress;
+use guests_core::{
+    AccessTokenDigest, CatalogError, GuestCatalog, GuestId, GuestInvitationId, GuestSummary,
+};
 use transacting::{Failure, Transaction};
 
 /// The guests who joined, in memory.
@@ -67,6 +70,21 @@ impl GuestCatalog for InMemoryGuestCatalog {
             .held()
             .values()
             .find(|summary| summary.access_token == *digest)
+            .cloned())
+    }
+
+    async fn joined_with(
+        &self,
+        invitation: &GuestInvitationId,
+        email: &EmailAddress,
+    ) -> Result<Option<GuestSummary>, CatalogError> {
+        Ok(self
+            .held()
+            .values()
+            .filter(|summary| {
+                summary.invitation == *invitation && summary.email.as_ref() == Some(email)
+            })
+            .max_by_key(|summary| (summary.joined_at, summary.id))
             .cloned())
     }
 }

@@ -1,3 +1,4 @@
+use email::EmailAddress;
 use eventsourcing::Version;
 use guests_core::{
     AccessToken, CatalogError, GuestCatalog, GuestId, GuestInvitationId, GuestName, GuestSummary,
@@ -69,7 +70,12 @@ impl<C: GuestCatalog> Committing<'_, C> {
     }
 }
 
-/// A guest who joined at a time under a name, at a version, with an access token of their own.
+fn an_address(name: &str) -> EmailAddress {
+    EmailAddress::new(&format!("{name}@example.org")).expect("an address is fine")
+}
+
+/// A guest who joined at a time under a name, at a version, with an access token of their own,
+/// and an address named for them.
 fn a_guest(name: &str, joined_at: i64, version: u64) -> GuestSummary {
     GuestSummary {
         id: GuestId::generate(clock::at(joined_at)),
@@ -78,6 +84,7 @@ fn a_guest(name: &str, joined_at: i64, version: u64) -> GuestSummary {
         subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
         project: ProjectLink::from("project_loom"),
         name: GuestName::new(name).expect("a name is fine"),
+        email: Some(an_address(name)),
         through: Purpose::new("Writing group").expect("a purpose is fine"),
         access_token: AccessToken::given(&format!("token-of-{name}")).digest(),
         joined_at: clock::at(joined_at),
@@ -167,6 +174,56 @@ pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
     assert_eq!(catalog.with_access_token("token-of-Priya").await, None);
 }
 
+pub async fn a_guest_is_found_by_the_invitation_and_address_they_joined_with_the_latest_if_several(
+    catalog: &Committing<'_, impl GuestCatalog>,
+) {
+    // given: priya joined one invitation twice with her address, and another once; jonas left no address
+    let first = a_guest("Priya", 2_000, 1);
+    let again = GuestSummary {
+        id: GuestId::generate(clock::at(3_000)),
+        access_token: AccessToken::given("priya's second").digest(),
+        joined_at: clock::at(3_000),
+        ..first.clone()
+    };
+    let elsewhere = GuestSummary {
+        id: GuestId::generate(clock::at(4_000)),
+        invitation: GuestInvitationId::generate(clock::at(1_500)),
+        access_token: AccessToken::given("priya's elsewhere").digest(),
+        joined_at: clock::at(4_000),
+        ..first.clone()
+    };
+    let jonas = GuestSummary {
+        email: None,
+        ..a_guest("Jonas", 5_000, 1)
+    };
+    for guest in [&first, &again, &elsewhere, &jonas] {
+        catalog.remember(guest).await;
+    }
+    let joined_with = |invitation: GuestInvitationId, email: EmailAddress| async move {
+        catalog
+            .catalog
+            .joined_with(&invitation, &email)
+            .await
+            .expect("asking should succeed")
+    };
+
+    // then: through the first invitation with her address, the latest of her two is found
+    assert_eq!(
+        joined_with(first.invitation, an_address("Priya")).await,
+        Some(again)
+    );
+    // and: through the other, the one who joined there
+    assert_eq!(
+        joined_with(elsewhere.invitation, an_address("Priya")).await,
+        Some(elsewhere)
+    );
+    // and: an address nobody joined with finds nobody, nor does one who left none
+    assert_eq!(
+        joined_with(first.invitation, an_address("Jonas")).await,
+        None
+    );
+}
+
 macro_rules! guests_conformance_case {
     ($workbench:ty, $case:ident) => {
         #[tokio::test]
@@ -197,6 +254,10 @@ macro_rules! guests_conformance_tests {
         $crate::guests_suite::guests_conformance_case!(
             $workbench,
             what_was_written_in_a_transaction_that_is_dropped_is_gone
+        );
+        $crate::guests_suite::guests_conformance_case!(
+            $workbench,
+            a_guest_is_found_by_the_invitation_and_address_they_joined_with_the_latest_if_several
         );
     };
 }

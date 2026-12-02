@@ -424,16 +424,48 @@ const daysFromNow = (days: number) =>
   new Date(Date.now() + days * DAY).toISOString();
 
 /// Submits one's drafts on a copy together, as the client does: by the ids of the drafts it shows.
-async function draftsSubmitted(page: Page, copy: string) {
-  const drafts = await page.request.get(
-    `${API}/feedback/drafts?subjects=reading_copy:${copy}`,
-  );
-  expect(drafts.ok(), await drafts.text()).toBe(true);
-  const shown = (await drafts.json()) as { id: string }[];
+/// The drafts each page made through the API, so they are submitted once the drafts' list shows every one:
+/// the list is kept by a listener, and catches up a moment after a draft is made.
+const draftsMade = new WeakMap<Page, string[]>();
 
-  return page.request.post(`${API}/feedback/submitted`, {
+async function draftsSubmitted(page: Page, copy: string) {
+  const made = draftsMade.get(page) ?? [];
+  let shown: { id: string }[] = [];
+  await expect
+    .poll(
+      async () => {
+        const drafts = await page.request.get(
+          `${API}/feedback/drafts?subjects=reading_copy:${copy}`,
+        );
+        expect(drafts.ok(), await drafts.text()).toBe(true);
+        shown = await drafts.json();
+
+        return made.filter((id) => !shown.some((draft) => draft.id === id));
+      },
+      { message: "every draft made is listed before they are submitted" },
+    )
+    .toEqual([]);
+  draftsMade.set(page, []);
+  const submitted = await page.request.post(`${API}/feedback/submitted`, {
     data: { drafts: shown.map((draft) => draft.id) },
   });
+  if (submitted.ok()) {
+    await expect
+      .poll(
+        async () => {
+          const given = await page.request.get(
+            `${API}/feedback/on?subjects=reading_copy:${copy}`,
+          );
+          const listed: { id: string }[] = given.ok() ? await given.json() : [];
+
+          return shown.filter((draft) => !listed.some((piece) => piece.id === draft.id));
+        },
+        { message: "every draft submitted is listed as given" },
+      )
+      .toEqual([]);
+  }
+
+  return submitted;
 }
 
 /// Makes a reading copy of the project, once the readings know as much of the work as it holds.
@@ -1201,6 +1233,12 @@ async function aDraftOn(page: Page, place: object, saying: string) {
           },
         });
         answered = await drafted.text();
+        if (drafted.status() === 201) {
+          draftsMade.set(page, [
+            ...(draftsMade.get(page) ?? []),
+            JSON.parse(answered).id,
+          ]);
+        }
         return drafted.status() === 409 &&
           answered.includes("feedback-reading-copy-unknown")
           ? "not heard of yet"
@@ -3087,6 +3125,7 @@ test("feedback given elsewhere shows without reading again in the copy's column 
     },
   });
   expect(drafted.ok(), await drafted.text()).toBe(true);
+  draftsMade.set(page, [(await drafted.json()).id]);
   const more = await draftsSubmitted(page, copy);
   expect(more.ok(), await more.text()).toBe(true);
 

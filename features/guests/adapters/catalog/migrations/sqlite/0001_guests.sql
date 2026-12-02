@@ -81,12 +81,15 @@ CREATE TABLE guests (
     subject_id       TEXT    NOT NULL,
     project          TEXT    NOT NULL,
     name             TEXT    NOT NULL,
+    email            TEXT,
     through          TEXT    NOT NULL,
     access_token     TEXT    NOT NULL,
     joined_at        TEXT    NOT NULL
 );
 
 CREATE UNIQUE INDEX guests_by_access_token ON guests (access_token);
+
+CREATE INDEX guests_by_invitation_and_email ON guests (invitation, email) WHERE email IS NOT NULL;
 
 CREATE TABLE guest_sessions (
     digest           TEXT    PRIMARY KEY,

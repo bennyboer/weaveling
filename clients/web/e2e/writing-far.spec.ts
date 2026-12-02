@@ -2,6 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 
 import { aBookWithScenes } from "./support/book";
 import { aNewProject, API, openView, views } from "./support/shell";
+import { withAccounts } from "./support/signed-in";
 import {
   backToWhereILeftOff,
   cataloguedOpening,
@@ -291,12 +292,18 @@ test("another author's cursor shows in the scene they are writing in", async ({
   await expect(
     flow(page).locator(`[data-scene="${first}"] .ProseMirror-yjs-cursor`),
   ).toHaveCount(0);
-  // and: without accounts it has no name, so no empty label is drawn above it
-  await expect(
-    flow(page).locator(
-      `[data-scene="${second}"] .ProseMirror-yjs-cursor > div`,
-    ),
-  ).toHaveCount(0);
+  // and: with accounts its name floats over the text above it; without, it has none, and no empty label is drawn
+  const named = flow(page).locator(
+    `[data-scene="${second}"] .ProseMirror-yjs-cursor > div`,
+  );
+  if (withAccounts) {
+    await expect(
+      named,
+      "the name above another author's cursor floats over the text rather than pushing it apart",
+    ).toHaveCSS("position", "absolute");
+  } else {
+    await expect(named).toHaveCount(0);
+  }
   await other.close();
 });
 

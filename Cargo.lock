@@ -5788,6 +5788,7 @@ dependencies = [
  "time",
  "tokio",
  "weaveling-clock",
+ "weaveling-email",
  "weaveling-eventsourcing",
  "weaveling-guests-core",
  "weaveling-test-harness",
