@@ -15,6 +15,7 @@ access = { version = "0.1.0", path = "../../../libraries/access", package = "wea
 clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weaveling-clock" }
 eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 inbox = { version = "0.1.0", path = "../../../libraries/inbox", package = "weaveling-inbox" }
+mailing = { version = "0.1.0", path = "../../../libraries/mailing", package = "weaveling-mailing" }
 messaging = { version = "0.1.0", path = "../../../libraries/messaging", package = "weaveling-messaging" }
 outbox = { version = "0.1.0", path = "../../../libraries/outbox", package = "weaveling-outbox" }
 throttling = { version = "0.1.0", path = "../../../libraries/throttling", package = "weaveling-throttling" }

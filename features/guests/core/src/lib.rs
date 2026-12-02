@@ -11,6 +11,7 @@ mod guests;
 mod id;
 mod invitation;
 mod joining;
+mod mailing;
 mod secrets;
 mod sessions;
 mod subject;
@@ -31,6 +32,7 @@ pub use invitation::{
     InvalidPurpose, Issuing, KIND, Purpose,
 };
 pub use joining::{InvitedTo, JoinAsked, Joined, PASSWORD_TRIES};
+pub use mailing::GuestMailing;
 pub use secrets::{
     AccessToken, AccessTokenDigest, GuestSessionDigest, GuestSessionToken, InvalidPassword,
     InvitationPassword, LinkToken, PasswordDigest,

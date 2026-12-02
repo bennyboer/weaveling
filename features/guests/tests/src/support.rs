@@ -11,8 +11,9 @@ use guests_catalog::{
     InMemoryGuestSessions, InMemorySubjectCatalog,
 };
 use guests_contract::{GUEST_SESSION_COOKIE, MakeGuestInvitationRequest, SubjectDTO};
-use guests_core::{GuestsCore, KnownSubject, ProjectLink, ReadingCopyLink, Subject};
+use guests_core::{GuestMailing, GuestsCore, KnownSubject, ProjectLink, ReadingCopyLink, Subject};
 use inbox::InMemoryInbox;
+use mailing::FakeMailbox;
 use messaging::{DeliveryConsumer, InMemoryDeliveries, InProcessDispatcher};
 use outbox::{InMemoryOutbox, Outbox};
 use serde_json::Value;
@@ -24,10 +25,15 @@ use wiring::Context;
 /// When the tests' clock stands.
 pub const NOW: i64 = 1_700_000_000;
 
+/// Where the tests' instance is served, as its configuration tells it.
+pub const SERVED_AT: &str = "https://weaveling.example.com";
+
 /// The guests feature wired as it runs, its messages delivered to its own listeners once a test lets them settle.
 pub struct Guests {
     pub core: GuestsCore,
     pub clock: Arc<FixedClock>,
+    /// What was mailed, as the instance's mailer would have sent it.
+    pub mailbox: Arc<FakeMailbox>,
     routes: Router,
     open_routes: Router,
     outbox: Arc<InMemoryOutbox>,
@@ -75,6 +81,7 @@ pub async fn guests() -> Guests {
     let deliveries = Arc::new(InMemoryDeliveries::new());
     let dispatcher = Arc::new(InProcessDispatcher::queueing_to(deliveries.clone()));
     let outbox = Arc::new(InMemoryOutbox::new(dispatcher.clone(), clock.clone()));
+    let mailbox = Arc::new(FakeMailbox::default());
     let ports = guests_wiring::Ports {
         invitations: Arc::new(InMemoryGuestInvitationCatalog::new()),
         subjects: Arc::new(InMemorySubjectCatalog::new()),
@@ -90,6 +97,7 @@ pub async fn guests() -> Guests {
             guests_messaging::guest_message_for,
         )),
         throttles: Arc::new(InMemoryThrottles::default()),
+        mailing: Some(GuestMailing::through(mailbox.clone(), SERVED_AT)),
         transactions: Arc::new(InMemoryTransactions::new()),
         access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
         inbox: Arc::new(InMemoryInbox::new(clock.clone())),
@@ -107,6 +115,7 @@ pub async fn guests() -> Guests {
     let guests = Guests {
         core: guests_wiring::core(&ports, &context),
         clock: clock.clone(),
+        mailbox,
         routes: wired.routes,
         open_routes: wired.open_routes,
         outbox,

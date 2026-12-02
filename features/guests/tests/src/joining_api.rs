@@ -7,7 +7,7 @@ use guests_contract::{
 use serde_json::Value;
 
 use crate::support::{
-    Guests, NOW, an_invitation, extended, guest_session_set, guests, named, refusal,
+    Guests, NOW, SERVED_AT, an_invitation, extended, guest_session_set, guests, named, refusal,
 };
 
 /// The guests feature having heard of the loom's name, and the token of a link ada made to the loom as asked.
@@ -89,10 +89,29 @@ async fn someone_joins_through_a_link_as_a_guest_and_is_told_their_own_link_once
     assert_eq!(own.len(), 48);
     assert_ne!(own, token);
     assert!(!session.contains(&own));
-    // and: nothing was mailed yet
-    assert!(!joined.mailed);
+    // and: it was mailed to her as well, leading to where the instance is served
+    assert!(joined.mailed);
+    let mailed = guests.mailbox.sent_to("priya@example.org");
+    assert_eq!(mailed.len(), 1);
+    assert!(mailed[0].body.contains(&format!("{SERVED_AT}/guest/{own}")));
+    assert!(mailed[0].body.contains("“Chapters 1–3”"));
     // and: the link counts her
     assert_eq!(joined_on_the_loom(&guests).await, [1]);
+}
+
+#[tokio::test]
+async fn someone_joining_without_an_address_is_mailed_nothing() {
+    // given: a link ada made to the loom
+    let (guests, token) = a_link(an_invitation("copy_loom", "Writing group")).await;
+
+    // when: jonas joins through it, leaving no address
+    let joined = joins(&guests, &token, "Jonas", None).await;
+
+    // then: he is told his own link, and it is not said to be mailed
+    joined.assert_status(StatusCode::CREATED);
+    let joined = joined.json::<JoinedDTO>();
+    assert!(joined.personal_link.is_some());
+    assert!(!joined.mailed);
 }
 
 #[tokio::test]

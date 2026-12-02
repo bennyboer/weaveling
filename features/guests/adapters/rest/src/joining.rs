@@ -13,7 +13,7 @@ use serving::Problem;
 use crate::guest_sessions::holding;
 use crate::problem_of;
 
-// TODO G4d: the own link mailed, and sent again.
+// TODO G4d: the own link sent again.
 // TODO G7: an account joining as itself.
 
 pub(crate) async fn invited_to(
@@ -62,7 +62,7 @@ pub(crate) async fn join_as_guest(
             subject: crate::subject_dto(&joined.subject),
             subject_name: joined.subject_name,
             personal_link: Some(joined.access_token.as_str().to_owned()),
-            mailed: false,
+            mailed: joined.mailed,
         }),
     ))
 }

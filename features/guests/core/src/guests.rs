@@ -22,6 +22,7 @@ use crate::invitation::{
     GuestInvitation, GuestInvitationCommand, GuestInvitationEvent, GuestInvitationRefused, Issuing,
     KIND, Purpose,
 };
+use crate::mailing::GuestMailing;
 use crate::secrets::{InvitationPassword, LinkToken};
 use crate::subject::{KnownSubject, ProjectLink, Subject};
 
@@ -53,6 +54,7 @@ pub struct GuestsCore {
     pub(crate) access: KeptAccess,
     pub(crate) authorizer: Arc<dyn Authorizer>,
     pub(crate) throttles: Arc<dyn Throttles>,
+    pub(crate) mailing: Option<GuestMailing>,
     pub(crate) clock: Arc<dyn Clock>,
 }
 
@@ -88,6 +90,7 @@ impl GuestsCore {
             access,
             authorizer,
             throttles,
+            mailing: None,
             clock,
         }
     }

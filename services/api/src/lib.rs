@@ -25,7 +25,6 @@ use boards_wiring::BoardFeature;
 use clock::Clock;
 use eventsourcing::Agent;
 use feedback_wiring::FeedbackFeature;
-use guests_wiring::GuestsFeature;
 use ideas_wiring::IdeaFeature;
 use live::{Broadcaster, Topics};
 use mailing::{LoggingMailer, Mailer};
@@ -159,15 +158,24 @@ impl Adapters {
                     invitations_wiring::assembled_invitations(
                         &storage,
                         &context,
-                        mailer,
-                        links_to,
+                        mailer.clone(),
+                        links_to.clone(),
                         caps.invitations_each_hour,
                         accounts.core.mail_cap(),
                     )
                     .await?,
                 );
                 features.push(wiring::assemble::<NotificationsFeature>(&storage, &context).await?);
-                features.push(wiring::assemble::<GuestsFeature>(&storage, &context).await?);
+                features.push(
+                    guests_wiring::assembled_guests(
+                        &storage,
+                        &context,
+                        mailer,
+                        links_to,
+                        accounts.core.mail_cap(),
+                    )
+                    .await?,
+                );
                 Some(accounts)
             }
             Accounts::Off => None,

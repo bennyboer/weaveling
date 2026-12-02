@@ -28,13 +28,14 @@ pub struct JoinAsked {
 }
 
 /// A guest who joined: what is open to them now, their access token, told them this once as their own link,
-/// and the token of the session begun for them.
+/// whether it was mailed to them as well, and the token of the session begun for them.
 #[derive(Debug)]
 pub struct Joined {
     pub guest: GuestId,
     pub subject: Subject,
     pub subject_name: String,
     pub access_token: AccessToken,
+    pub mailed: bool,
     pub session: GuestSessionToken,
 }
 
@@ -122,21 +123,27 @@ impl GuestsCore {
                     project: issued.project.clone(),
                     through: issued.purpose.clone(),
                     name,
-                    email,
+                    email: email.clone(),
                     access_token: access_token.digest(),
                 },
             )
             .await?;
+        let subject_name = self
+            .subjects
+            .name_of(&issued.subject)
+            .await?
+            .unwrap_or_default();
+        let mailed = match &email {
+            Some(to) => self.own_link_mailed(to, &access_token, &subject_name).await,
+            None => false,
+        };
 
         Ok(Joined {
             guest,
             subject: issued.subject.clone(),
-            subject_name: self
-                .subjects
-                .name_of(&issued.subject)
-                .await?
-                .unwrap_or_default(),
+            subject_name,
             access_token,
+            mailed,
             session,
         })
     }

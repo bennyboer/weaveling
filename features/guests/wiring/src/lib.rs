@@ -12,19 +12,20 @@ use guests_catalog::{
 };
 use guests_core::{
     AccountNameCatalog, GuestCatalog, GuestEvent, GuestInvitationCatalog, GuestInvitationEvent,
-    GuestSessions, GuestsCore, SubjectCatalog,
+    GuestMailing, GuestSessions, GuestsCore, SubjectCatalog,
 };
 use guests_messaging::{
     CatalogueGuestInvitationListener, CatalogueGuestListener, RememberAccountNamesListener,
     RememberReadingCopiesListener, RememberRolesListener, RememberStandingListener,
 };
 use inbox::{Hearing, InMemoryInbox, Inbox};
+use mailing::Mailer;
 use outbox::{InMemoryOutbox, Outbox};
-use throttling::{ForgetOldTries, InMemoryThrottles, Throttles};
+use throttling::{ForgetOldTries, HourlyCap, InMemoryThrottles, Throttles};
 use transacting::{InMemoryTransactions, Transactions};
 #[cfg(any(feature = "postgres", feature = "sqlite"))]
 use wiring::EventSourced;
-use wiring::{Context, Feature, Wired};
+use wiring::{Assembled, Context, Feature, Storage, Unprepared, Wired};
 
 use crate::forgetting::{
     DeleteEndedGuestInvitations, ForgetDeletedGuestInvitations, ForgetRunOutGuestSessions,
@@ -39,6 +40,8 @@ pub struct Ports {
     pub invitation_events: Arc<dyn EventStore<GuestInvitationEvent>>,
     pub guest_events: Arc<dyn EventStore<GuestEvent>>,
     pub throttles: Arc<dyn Throttles>,
+    /// How guests are mailed; none where the instance mails nothing to guests.
+    pub mailing: Option<GuestMailing>,
     pub transactions: Arc<dyn Transactions>,
     pub access: KeptAccess,
     pub inbox: Arc<dyn Inbox>,
@@ -48,7 +51,7 @@ pub struct Ports {
 pub fn core(ports: &Ports, context: &Context) -> GuestsCore {
     let authorizer: Arc<dyn Authorizer> = Arc::new(ports.access.clone());
 
-    GuestsCore::new(
+    let guests = GuestsCore::new(
         ports.invitation_events.clone(),
         ports.guest_events.clone(),
         ports.invitations.clone(),
@@ -61,7 +64,12 @@ pub fn core(ports: &Ports, context: &Context) -> GuestsCore {
         authorizer,
         ports.throttles.clone(),
         context.clock.clone(),
-    )
+    );
+
+    match &ports.mailing {
+        Some(mailing) => guests.mailing_guests(mailing.clone()),
+        None => guests,
+    }
 }
 
 pub fn wire(ports: &Ports, context: &Context) -> Wired {
@@ -124,11 +132,39 @@ fn kept_in_memory(context: &Context) -> Ports {
             guests_messaging::guest_message_for,
         )),
         throttles: Arc::new(InMemoryThrottles::default()),
+        mailing: None,
         transactions: Arc::new(InMemoryTransactions::new()),
         access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
         inbox: Arc::new(InMemoryInbox::new(context.clock.clone())),
         outbox,
     }
+}
+
+/// The guests feature, assembled to mail guests their own links through the instance's mailer,
+/// leading to the address the instance is served at, if it knows it, and counted in its hourly cap on mail to anyone.
+pub async fn assembled_guests(
+    storage: &Storage,
+    context: &Context,
+    mailer: Arc<dyn Mailer>,
+    links_to: Option<String>,
+    mail_cap: HourlyCap,
+) -> Result<Assembled, Unprepared> {
+    let ports = Ports {
+        mailing: links_to
+            .map(|public_url| GuestMailing::through(mailer, &public_url).counted_in(mail_cap)),
+        ..wiring::ports::<GuestsFeature>(storage, context).await?
+    };
+    let wired = GuestsFeature::wire(&ports, context);
+
+    Ok(Assembled {
+        outbox: Some(ports.outbox.clone()),
+        routes: wired.routes,
+        open_routes: wired.open_routes,
+        topics: wired.topics,
+        listeners: wired.listeners,
+        settling: wired.settling,
+        chores: wired.chores,
+    })
 }
 
 pub struct GuestsFeature;
@@ -172,6 +208,7 @@ impl Feature for GuestsFeature {
                 guests_messaging::guest_message_for,
             )),
             throttles: Arc::new(throttling::PostgresThrottles::new(pool.clone())),
+            mailing: None,
             transactions,
             access: KeptAccess::new(Arc::new(access::PostgresAccess::new(pool))),
             inbox: Arc::new(inbox::PostgresInbox::new(context.clock.clone())),
@@ -219,6 +256,7 @@ impl Feature for GuestsFeature {
                 guests_messaging::guest_message_for,
             )),
             throttles: Arc::new(throttling::SqliteThrottles::new(pool.clone())),
+            mailing: None,
             transactions,
             access: KeptAccess::new(Arc::new(access::SqliteAccess::new(pool))),
             inbox: Arc::new(inbox::SqliteInbox::new(context.clock.clone())),
