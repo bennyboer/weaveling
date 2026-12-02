@@ -1,12 +1,9 @@
-use axum::Extension;
 use axum_test::TestServer;
 use eventsourcing::Agent;
 use readings_contract::{BlockDTO, ContentsDTO, MarksDTO, PartDTO, RunDTO};
 
 fn server() -> TestServer {
-    TestServer::new(
-        readings_rest::router(crate::allowing::everyone()).layer(Extension(Agent::Local)),
-    )
+    TestServer::new(readings_rest::router(crate::allowing::everyone()).served_as(Agent::Local))
 }
 
 #[tokio::test]

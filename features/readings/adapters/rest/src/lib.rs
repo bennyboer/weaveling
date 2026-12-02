@@ -7,12 +7,14 @@ use std::error::Error;
 use std::fmt::{self, Display, Formatter};
 use std::sync::Arc;
 
+use admitting::Caller::{Guest, SignedIn};
+use admitting::Routes;
 use async_trait::async_trait;
 use axum::extract::Path;
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::routing;
-use axum::{Extension, Json, Router};
+use axum::{Extension, Json};
 use eventsourcing::Agent;
 use live::{About, AccessWatch, Broadcaster, Gate, GatedTopic, Topic};
 use readings_contract::{
@@ -69,26 +71,35 @@ pub fn topic(readings: ReadingsCore, broadcaster: Broadcaster<BookChanges>) -> A
     ))
 }
 
-/// Every route of the readings.
-pub fn router(readings: ReadingsCore) -> Router {
-    router_for_accounts(readings.clone()).merge(router_for_guests_too(readings))
-}
-
-/// The routes for an account signed in alone: the live book, and the copies listed, made and changed.
-pub fn router_for_accounts(readings: ReadingsCore) -> Router {
-    Router::new()
-        .route("/readings/live", routing::get(live_book))
-        .route("/readings/copies", routing::get(copies).post(make_copy))
-        .route("/readings/copies/{copy}", routing::delete(delete_copy))
-        .route("/readings/copies/{copy}/name", routing::put(rename_copy))
-        .route("/readings/copies/{copy}/times", routing::put(extend_copy))
-        .with_state(readings)
-}
-
-/// The routes for a guest signed in too: a reading copy read, which for a guest is the one they joined.
-pub fn router_for_guests_too(readings: ReadingsCore) -> Router {
-    Router::new()
-        .route("/readings/copies/{copy}", routing::get(reading_copy))
+/// The readings' routes, for callers signed in; a reading copy is read by a guest too, the one they joined.
+pub fn router(readings: ReadingsCore) -> Routes {
+    Routes::new()
+        .route("/readings/live", routing::get(live_book), &[SignedIn])
+        .route(
+            "/readings/copies",
+            routing::get(copies).post(make_copy),
+            &[SignedIn],
+        )
+        .route(
+            "/readings/copies/{copy}",
+            routing::delete(delete_copy),
+            &[SignedIn],
+        )
+        .route(
+            "/readings/copies/{copy}",
+            routing::get(reading_copy),
+            &[SignedIn, Guest],
+        )
+        .route(
+            "/readings/copies/{copy}/name",
+            routing::put(rename_copy),
+            &[SignedIn],
+        )
+        .route(
+            "/readings/copies/{copy}/times",
+            routing::put(extend_copy),
+            &[SignedIn],
+        )
         .with_state(readings)
 }
 

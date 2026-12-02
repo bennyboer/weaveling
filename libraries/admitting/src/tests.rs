@@ -70,9 +70,9 @@ fn refusal(response: &TestResponse) -> String {
 }
 
 #[tokio::test]
-async fn a_route_admits_only_callers_signed_in_unless_it_says_otherwise() {
-    // given: a route that says nothing of whom it admits
-    let server = served(Routes::new().route("/copies", get(acting)));
+async fn a_route_for_callers_signed_in_admits_them_alone() {
+    // given: a route for callers signed in
+    let server = served(Routes::new().route("/copies", get(acting), &[SignedIn]));
 
     // when: ada, signed in, priya, a guest, and nobody call it
     let ada = get_as(&server, "/copies", Some("ada")).await;
@@ -90,13 +90,13 @@ async fn a_route_admits_only_callers_signed_in_unless_it_says_otherwise() {
 }
 
 #[tokio::test]
-async fn a_route_with_custom_admission_admits_whom_it_lists() {
+async fn a_route_admits_whom_it_lists() {
     // given: a route for callers signed in and guests, one for guests alone, one for anyone
     let server = served(
         Routes::new()
-            .route_with_custom_admission("/read", get(acting), &[SignedIn, Guest])
-            .route_with_custom_admission("/guest", get(acting), &[Guest])
-            .route_with_custom_admission("/open", get(acting), &[Anyone]),
+            .route("/read", get(acting), &[SignedIn, Guest])
+            .route("/guest", get(acting), &[Guest])
+            .route("/open", get(acting), &[Anyone]),
     );
 
     // when: each is called by ada, priya and nobody
@@ -128,8 +128,8 @@ async fn one_path_admits_each_of_its_methods_as_it_says() {
     // given: a copy read by guests too, and deleted by callers signed in alone
     let server = served(
         Routes::new()
-            .route("/copies/{copy}", delete(acting))
-            .route_with_custom_admission("/copies/{copy}", get(acting), &[SignedIn, Guest]),
+            .route("/copies/{copy}", delete(acting), &[SignedIn])
+            .route("/copies/{copy}", get(acting), &[SignedIn, Guest]),
     );
 
     // when: priya, a guest, reads it and deletes it
@@ -148,4 +148,24 @@ async fn one_path_admits_each_of_its_methods_as_it_says() {
         .add_header(AS, "ada")
         .await
         .assert_status_ok();
+}
+
+#[tokio::test]
+async fn routes_served_as_an_agent_recognise_a_guest_as_a_guest_and_anyone_else_as_signed_in() {
+    // given: a route for callers signed in, served as priya, a guest, and as ada
+    let routes = Routes::new().route("/copies", get(acting), &[SignedIn]);
+    let as_priya = TestServer::new(
+        routes
+            .clone()
+            .served_as(Agent::Guest(GuestId::from("guest_priya"))),
+    );
+    let as_ada = TestServer::new(routes.served_as(Agent::Account(AccountId::from("account_ada"))));
+
+    // when: each calls it
+    let priya = as_priya.get("/copies").await;
+    let ada = as_ada.get("/copies").await;
+
+    // then: the guest is refused, and ada gets through as herself
+    priya.assert_status(StatusCode::UNAUTHORIZED);
+    ada.assert_text("account_ada");
 }

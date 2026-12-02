@@ -4,7 +4,6 @@ use std::sync::Arc;
 use access::{InMemoryAccess, KeptAccess};
 use async_trait::async_trait;
 use authorizing::{Act, Authorizer, AuthorizerError, Readable};
-use axum::Extension;
 use axum::http::StatusCode;
 use axum_test::{TestResponse, TestServer};
 use clock::FixedClock;
@@ -70,9 +69,7 @@ fn account(named: &str) -> Agent {
 
 impl Readings {
     fn as_(&self, agent: Agent) -> TestServer {
-        TestServer::new(
-            readings_rest::router(self.copying.readings.clone()).layer(Extension(agent)),
-        )
+        TestServer::new(readings_rest::router(self.copying.readings.clone()).served_as(agent))
     }
 
     fn hedy(&self) -> TestServer {
@@ -675,15 +672,20 @@ async fn a_guest_reads_the_copy_they_joined_and_nothing_else() {
     assert_eq!(read.copy.name, "For the writing group");
     assert!(!read.copy.may_change);
     assert_eq!(read.contents.title, "The Loom");
-    // and: the other copy, and the project's copies, are not there for her
+    // and: the other copy is not there for her
     priya
         .get(&format!("/readings/copies/{}", other.id))
         .await
         .assert_status(StatusCode::NOT_FOUND);
+    // and: nothing else of the readings admits her, the project's copies listed, nor the copy deleted
     priya
         .get(&format!("/readings/copies?project={LOOM}"))
         .await
-        .assert_status(StatusCode::NOT_FOUND);
+        .assert_status(StatusCode::UNAUTHORIZED);
+    priya
+        .delete(&format!("/readings/copies/{}", joined.id))
+        .await
+        .assert_status(StatusCode::UNAUTHORIZED);
     // and: a guest who joined nothing finds nothing
     readings
         .as_(Agent::Guest(GuestId::from("guest_mallory")))

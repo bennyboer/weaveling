@@ -176,7 +176,7 @@ async fn a_project_only_ada_may_read() -> Guarded {
         TestServer::new(
             routes
                 .clone()
-                .layer(Extension(Agent::Account(AccountId::from(account)))),
+                .served_as(Agent::Account(AccountId::from(account))),
         )
     };
 
@@ -310,7 +310,7 @@ async fn a_copy_is_changed_by_whoever_made_it_or_an_owner_and_by_no_other_member
         .expect("remembering should succeed");
     let otto = TestServer::new(
         readings_rest::router(guarded.readings.clone())
-            .layer(Extension(Agent::Account(AccountId::from("account_otto")))),
+            .served_as(Agent::Account(AccountId::from("account_otto"))),
     );
     // and: a copy each of them made
     let hers = copy_made_by(&guarded.ada, "Ada's copy").await;

@@ -2,7 +2,6 @@ use std::sync::Arc;
 
 use accounts_contract::{DELETED, SIGNED_UP, SIGNED_UP_BY_INVITATION};
 use authorizing::AllowingEverything;
-use axum::Extension;
 use axum_test::TestServer;
 use clock::FixedClock;
 use eventsourcing::{AccountId, Agent};
@@ -56,7 +55,7 @@ async fn a_copy_by_ada() -> (Copying, TestServer) {
     let as_ = |account: &str| {
         TestServer::new(
             readings_rest::router(copying.readings.clone())
-                .layer(Extension(Agent::Account(AccountId::from(account)))),
+                .served_as(Agent::Account(AccountId::from(account))),
         )
     };
     as_(ADA)

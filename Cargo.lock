@@ -7027,6 +7027,7 @@ dependencies = [
  "axum",
  "serde",
  "time",
+ "weaveling-admitting",
  "weaveling-clock",
  "weaveling-eventsourcing",
  "weaveling-live",
