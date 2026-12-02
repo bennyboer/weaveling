@@ -177,3 +177,33 @@ mod contents {
 
     crate::contents_suite::contents_conformance_tests!(OnSqlite<SqliteReadingCopyContents>);
 }
+
+mod guest_readers {
+    use super::*;
+    use crate::guest_readers_sqlite::SqliteGuestReaderCatalog;
+
+    #[async_trait]
+    impl Workbench for OnSqlite<SqliteGuestReaderCatalog> {
+        type Catalog = SqliteGuestReaderCatalog;
+
+        async fn setup() -> Self {
+            OnSqlite::over(SqliteGuestReaderCatalog::new).await
+        }
+
+        fn catalog(&self) -> &Self::Catalog {
+            &self.catalog
+        }
+
+        fn transactions(&self) -> &dyn Transactions {
+            OnSqlite::transactions(self)
+        }
+
+        async fn cleanup(self) {
+            OnSqlite::cleanup(self).await;
+        }
+    }
+
+    crate::guest_readers_suite::guest_readers_conformance_tests!(
+        OnSqlite<SqliteGuestReaderCatalog>
+    );
+}

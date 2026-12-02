@@ -55,7 +55,7 @@ impl GuestReaderCatalog for InMemoryGuestReaderCatalog {
         copy: &ReadingCopyId,
     ) -> Result<(), CatalogError> {
         self.undo_on_rollback(transaction)?;
-        self.write().insert(guest.clone(), *copy);
+        self.write().entry(guest.clone()).or_insert(*copy);
 
         Ok(())
     }
@@ -63,4 +63,39 @@ impl GuestReaderCatalog for InMemoryGuestReaderCatalog {
     async fn readable_by(&self, guest: &GuestId) -> Result<Option<ReadingCopyId>, CatalogError> {
         Ok(self.read().get(guest).copied())
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use async_trait::async_trait;
+    use transacting::{InMemoryTransactions, Transactions};
+
+    use super::*;
+    use crate::suite::Workbench;
+
+    struct InMemory(InMemoryGuestReaderCatalog, InMemoryTransactions);
+
+    #[async_trait]
+    impl Workbench for InMemory {
+        type Catalog = InMemoryGuestReaderCatalog;
+
+        async fn setup() -> Self {
+            Self(
+                InMemoryGuestReaderCatalog::new(),
+                InMemoryTransactions::new(),
+            )
+        }
+
+        fn catalog(&self) -> &Self::Catalog {
+            &self.0
+        }
+
+        fn transactions(&self) -> &dyn Transactions {
+            &self.1
+        }
+
+        async fn cleanup(self) {}
+    }
+
+    crate::guest_readers_suite::guest_readers_conformance_tests!(InMemory);
 }

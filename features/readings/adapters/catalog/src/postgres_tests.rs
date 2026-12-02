@@ -177,3 +177,33 @@ mod contents {
 
     crate::contents_suite::contents_conformance_tests!(OnPostgres<PostgresReadingCopyContents>);
 }
+
+mod guest_readers {
+    use super::*;
+    use crate::guest_readers_postgres::PostgresGuestReaderCatalog;
+
+    #[async_trait]
+    impl Workbench for OnPostgres<PostgresGuestReaderCatalog> {
+        type Catalog = PostgresGuestReaderCatalog;
+
+        async fn setup() -> Self {
+            OnPostgres::over(PostgresGuestReaderCatalog::new).await
+        }
+
+        fn catalog(&self) -> &Self::Catalog {
+            &self.catalog
+        }
+
+        fn transactions(&self) -> &dyn Transactions {
+            OnPostgres::transactions(self)
+        }
+
+        async fn cleanup(self) {
+            OnPostgres::cleanup(self).await;
+        }
+    }
+
+    crate::guest_readers_suite::guest_readers_conformance_tests!(
+        OnPostgres<PostgresGuestReaderCatalog>
+    );
+}

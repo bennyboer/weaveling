@@ -193,8 +193,9 @@ impl Feature for ReadingsFeature {
             names: Arc::new(readings_catalog::PostgresAccountNameCatalog::new(
                 pool.clone(),
             )),
-            // TODO G5d: the guests who may read kept on PostgreSQL.
-            guest_readers: Arc::new(InMemoryGuestReaderCatalog::new()),
+            guest_readers: Arc::new(readings_catalog::PostgresGuestReaderCatalog::new(
+                pool.clone(),
+            )),
             reading_copy_contents: Arc::new(readings_catalog::PostgresReadingCopyContents::new(
                 pool.clone(),
             )),
@@ -239,8 +240,9 @@ impl Feature for ReadingsFeature {
             names: Arc::new(readings_catalog::SqliteAccountNameCatalog::new(
                 pool.clone(),
             )),
-            // TODO G5d: the guests who may read kept on SQLite.
-            guest_readers: Arc::new(InMemoryGuestReaderCatalog::new()),
+            guest_readers: Arc::new(readings_catalog::SqliteGuestReaderCatalog::new(
+                pool.clone(),
+            )),
             reading_copy_contents: Arc::new(readings_catalog::SqliteReadingCopyContents::new(
                 pool.clone(),
             )),

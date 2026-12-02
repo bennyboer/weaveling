@@ -61,3 +61,8 @@ CREATE TABLE reading_copy_contents (
 );
 
 CREATE INDEX reading_copy_contents_by_project ON reading_copy_contents (project);
+
+CREATE TABLE guest_readers (
+    guest  TEXT    PRIMARY KEY,
+    copy   TEXT    NOT NULL
+);
