@@ -3,6 +3,7 @@ use guests_contract::{CameBackDTO, refused};
 use leptos::prelude::*;
 use leptos::{IntoView, html, task};
 
+use crate::guests::reading;
 use crate::guests::service;
 use crate::http::ApiError;
 use crate::problem;
@@ -60,7 +61,7 @@ pub fn came_back_page(token: String) -> impl IntoView {
     )
 }
 
-// TODO G5: Go on reading opens the copy in the guest's view, and Not you? leaves on this device.
+// TODO G5b: Not you? leaves on this device.
 fn welcome(came_back: CameBackDTO) -> impl IntoView {
     let mut named = FluentArgs::new();
     named.set("name", came_back.name.clone());
@@ -71,5 +72,6 @@ fn welcome(came_back: CameBackDTO) -> impl IntoView {
     (
         html::h1().child(speech::say_with("guest-welcome-back", &named)),
         html::p().child(speech::say_with("guest-reading", &reading)),
+        reading::into_reading("guest-go-on-reading"),
     )
 }

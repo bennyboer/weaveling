@@ -46,6 +46,7 @@ use crate::projects::overlays::Overlays;
 use crate::projects::workspace::Workspace;
 use crate::quiet_note;
 use crate::quiet_note::QuietNote;
+use crate::route;
 use crate::setup::SetUpPage;
 use crate::shell;
 use crate::speech::Speech;
@@ -79,20 +80,25 @@ pub fn App() -> impl IntoView {
     }
 }
 
-/// A link followed that leads to a page of the guests, whatever the session: a shared one, or a guest's own.
+/// A link followed that leads to a page of the guests, whatever the session: a shared one, a guest's own,
+/// or the guest's view.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Following {
     Shared(String),
     OwnLink(String),
+    GuestReading,
 }
 
-/// What fills the window: the page a link to a reading copy, or a guest's own link, leads to, signed in or not,
-/// else as the session stands, sign-in, work and the rest.
+/// What fills the window: the page a link to a reading copy, or a guest's own link, leads to, or the guest's view,
+/// signed in or not; else as the session stands, sign-in, work and the rest.
 #[component]
 fn Screens(overlays: Overlays, session: CurrentSession, screen: Memo<Screen>) -> impl IntoView {
     let location = hooks::use_location();
     let following = Memo::new(move |_| {
         location.pathname.with(|path| {
+            if path == route::GUEST_READING {
+                return Some(Following::GuestReading);
+            }
             path.strip_prefix("/shared/")
                 .map(|token| Following::Shared(token.to_owned()))
                 .or_else(|| {
@@ -109,6 +115,7 @@ fn Screens(overlays: Overlays, session: CurrentSession, screen: Memo<Screen>) ->
         (_, Some(Following::OwnLink(token))) => {
             guests::coming_back::came_back_page(token).into_any()
         }
+        (_, Some(Following::GuestReading)) => guests::reading::guest_reading_page().into_any(),
         (Screen::SignIn, None) => view! { <SignInPage /> }.into_any(),
         (Screen::DeletionPending, None) => view! { <DeletionPendingPage /> }.into_any(),
         (Screen::Work, None) => work(overlays, session).into_any(),

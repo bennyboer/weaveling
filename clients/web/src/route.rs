@@ -80,6 +80,9 @@ pub fn shared_link(token: &str) -> String {
     format!("/shared/{token}")
 }
 
+/// The guest's view, of the one reading copy the guest signed in on this device joined.
+pub const GUEST_READING: &str = "/guest/reading";
+
 /// Where a guest's own link leads them back, as themselves.
 pub fn personal_link(token: &str) -> String {
     format!("/guest/{token}")

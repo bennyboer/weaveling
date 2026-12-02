@@ -1,7 +1,8 @@
 use gloo_net::http::Request;
 use guests_contract::{
     CameBackDTO, ComeBackRequest, GuestInvitationDTO, InvitedToDTO, JoinAsAccountRequest,
-    JoinAsGuestRequest, JoinedDTO, MakeGuestInvitationRequest, SendOwnLinkAgainRequest, SubjectDTO,
+    JoinAsGuestRequest, JoinedDTO, MakeGuestInvitationRequest, SendOwnLinkAgainRequest,
+    SignedInGuestDTO, SubjectDTO,
 };
 
 use crate::guests::model::{GuestInvitation, InvitedTo, Joined};
@@ -102,6 +103,15 @@ pub async fn come_back(token: &str) -> Result<CameBackDTO, ApiError> {
 
     http::parsed(response, LINK).await
 }
+
+/// The guest signed in on this device, and what they read; refused where no guest's session is held.
+pub async fn signed_in_guest() -> Result<SignedInGuestDTO, ApiError> {
+    let response = http::sent(Request::get("/api/guests/sessions/current")).await?;
+
+    http::parsed(response, SESSION).await
+}
+
+const SESSION: &str = "session";
 
 /// Asks for a guest's own link to be sent again, to the address they joined with through this link.
 /// The answer is the same whether the address is known or not.

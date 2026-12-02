@@ -143,6 +143,38 @@ pub fn reading_view(
     }
 }
 
+/// The guest's view of the one reading copy they joined: its name above the text, and the contents,
+/// with nothing of the project around it.
+// TODO G6: the guest's feedback on it.
+pub fn guest_reading_view(copy: String, copy_gone: RwSignal<bool>) -> impl IntoView {
+    let beside_the_text = !lying_over_the_text();
+    let rail = Drawer::as_last_left("weaveling.reading-contents", beside_the_text);
+    let book = RwSignal::new(None::<Book>);
+    let failed = RwSignal::new(None::<ApiError>);
+    let chosen = RwSignal::new(None::<ListedReadingCopy>);
+    reading_a_copy(ReadingCopyId::from(copy), book, chosen, failed, copy_gone);
+    let has_book = Memo::new(move |_| book.with(Option::is_some));
+
+    move || {
+        if let Some(failure) = failed.get() {
+            Some(problem::problem(failure).into_any())
+        } else if has_book.get() {
+            let bar =
+                html::div()
+                    .class("reading-bar")
+                    .child(html::div().class("what-is-read").child(
+                        html::p().class("copy-name").child(move || {
+                            chosen.with(|held| held.as_ref().map(|copy| copy.name.clone()))
+                        }),
+                    ));
+
+            Some(read(book, rail, bar.into_any(), None::<((), Drawer)>, None).into_any())
+        } else {
+            None
+        }
+    }
+}
+
 /// Follows the live book as it is written: each change told swaps in the piece that changed.
 fn following_live(
     project: ProjectId,

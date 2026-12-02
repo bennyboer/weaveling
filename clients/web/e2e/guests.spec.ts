@@ -270,3 +270,126 @@ test("a guest who joined elsewhere has their own link sent again, told alike whe
     "If you joined with that address, a new link is on its way.",
   );
 });
+
+/// Answers the guest's view as the guests and the readings would: Priya signed in as a guest, reading Lena's copy;
+/// or, with nobody signed in as a guest, no session.
+async function guestReadingAnswered(page: Page, signedIn = true) {
+  await page.route(
+    (url) => url.pathname === "/api/guests/sessions/current",
+    (route) =>
+      signedIn
+        ? route.fulfill({
+            json: {
+              name: "Priya",
+              subject: "reading_copy:copy_lena",
+              subject_name: "Chapters 1–3",
+            },
+          })
+        : route.fulfill({
+            status: 401,
+            contentType: "application/problem+json",
+            body: JSON.stringify({ type: "guests-no-session", detail: "no guest's session" }),
+          }),
+  );
+  await page.route(
+    (url) => url.pathname === "/api/readings/copies/copy_lena",
+    (route) =>
+      route.fulfill({
+        json: {
+          copy: {
+            id: "copy_lena",
+            name: "Chapters 1–3",
+            maker: "Ada Lindqvist",
+            made_by_you: false,
+            made_at: "2026-11-20T10:00:00Z",
+            extent: { kind: "book" },
+            open_until: null,
+            deleted_on: null,
+            open: true,
+            may_change: false,
+          },
+          contents: {
+            project: "project_loom",
+            title: "The Loom",
+            parts: [
+              { kind: "section", section: "section_warp", depth: 0, title: "Warp" },
+              {
+                kind: "scene",
+                scene: "scene_shuttle",
+                blocks: [
+                  {
+                    kind: "paragraph",
+                    runs: [
+                      {
+                        kind: "text",
+                        text: "The shuttle flew across the loom.",
+                        marks: { emphasis: false, strong: false, code: false, link: null },
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      }),
+  );
+}
+
+test("a guest goes on reading the one copy they joined, with nothing else of the project", async ({
+  page,
+}) => {
+  // given: Priya's own link, followed on another device
+  await aServerWithAccounts(page);
+  await ownLinksAnswered(page);
+  await guestReadingAnswered(page);
+  await page.goto("/guest/priyas-own-token");
+
+  // when: she goes on reading
+  await page.getByRole("link", { name: "Go on reading" }).click();
+
+  // then: the copy she joined opens in the guest's view, under her name
+  await expect(page).toHaveURL(/\/guest\/reading$/);
+  await expect(page.getByRole("heading", { name: "The Loom" })).toBeVisible();
+  await expect(page.getByText("The shuttle flew across the loom.")).toBeVisible();
+  await expect(page.locator(".copy-name")).toHaveText("Chapters 1–3");
+  await expect(page.locator(".masthead .guest-name")).toHaveText("Priya");
+  // and: nothing of the project is offered, neither its views, other copies, sharing nor feedback
+  await expect(page.getByRole("link", { name: "Weaveling" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Write" })).toHaveCount(0);
+  await expect(page.locator(".switcher")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Share…" })).toHaveCount(0);
+  await expect(page.locator(".comment-here")).toHaveCount(0);
+});
+
+test("a guest who just joined starts reading in the guest's view", async ({ page }) => {
+  // given: Priya, who just joined through a link
+  await aServerWithAccounts(page);
+  await linksAnswered(page, { "lena-link": OPEN });
+  await guestReadingAnswered(page);
+  await page.goto("/shared/lena-link");
+  await page.getByLabel("Your name").fill("Priya");
+  await page.getByRole("button", { name: "Start reading" }).click();
+  await expect(page.getByRole("heading", { name: "Your own link" })).toBeVisible();
+
+  // when: she starts reading
+  await page.getByRole("link", { name: "Start reading" }).click();
+
+  // then: the copy opens in the guest's view
+  await expect(page).toHaveURL(/\/guest\/reading$/);
+  await expect(page.getByText("The shuttle flew across the loom.")).toBeVisible();
+});
+
+test("the guest's view without a guest's session says how to come back", async ({ page }) => {
+  // given: nobody signed in as a guest on this device
+  await aServerWithAccounts(page);
+  await guestReadingAnswered(page, false);
+
+  // when: the guest's view is opened
+  await page.goto("/guest/reading");
+
+  // then: it says to follow one's own link
+  await expect(
+    page.getByRole("heading", { name: "You aren’t reading as a guest here" }),
+  ).toBeVisible();
+});

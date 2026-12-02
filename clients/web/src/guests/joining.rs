@@ -5,6 +5,7 @@ use leptos::{IntoView, ev, html, task};
 use crate::accounts::{CurrentSession, SignInState};
 use crate::copy_button::copy_button;
 use crate::guests::model::{InvitedTo, Joined};
+use crate::guests::reading;
 use crate::guests::service;
 use crate::http::ApiError;
 use crate::moment;
@@ -298,8 +299,9 @@ fn field(
     ))
 }
 
-/// Once joined: a guest's own link, to keep, and whether it was mailed too; an account is simply in.
-// TODO G5: Start reading leads into the copy, as the guest's view opens it; G7 for an account.
+/// Once joined: a guest's own link, to keep, and whether it was mailed too, and the way into what they read;
+/// an account is simply in.
+// TODO G7: an account reads as itself.
 fn joined_card(joined: Joined) -> impl IntoView {
     match joined.personal_link {
         Some(token) => {
@@ -327,6 +329,7 @@ fn joined_card(joined: Joined) -> impl IntoView {
                         .role("status")
                         .child(speech::said("guest-own-link-mailed"))
                 }),
+                reading::into_reading("guest-start"),
             )
                 .into_any()
         }

@@ -1333,6 +1333,9 @@ guest-reading = You are reading “{ $subject }”.{ $drafts ->
         [one] {" "}Your draft is waiting for you.
        *[other] {" "}Your { $drafts } drafts are waiting for you.
     }
+guest-go-on-reading = Go on reading
+guest-no-session-title = You aren’t reading as a guest here
+guest-no-session = Follow your own link to come back to what you read, on this device or any other.
 guest-shut-out-title = You can’t read this any more
 guest-shut-out = The authors closed it to you. What you sent them stays with them.
 guest-own-link-again = Joined on another device? Have your own link sent again
