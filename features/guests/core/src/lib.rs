@@ -12,6 +12,7 @@ mod id;
 mod invitation;
 mod joining;
 mod mailing;
+mod own_link_again;
 mod secrets;
 mod sessions;
 mod subject;

@@ -54,30 +54,62 @@ impl GuestsCore {
         access_token: &AccessToken,
         subject_name: &str,
     ) -> bool {
-        let Some(mailing) = &self.mailing else {
-            return false;
-        };
+        match self.mailing_admitted().await {
+            Some(mailing) => {
+                mailing
+                    .own_link_sent(to, access_token, subject_name, OwnLink::Joined)
+                    .await
+            }
+            None => false,
+        }
+    }
+
+    /// How guests are mailed, if a mail may go out now: the instance mails guests,
+    /// and the hour's cap on mail to anyone is not used up; the mail is counted in it.
+    pub(crate) async fn mailing_admitted(&self) -> Option<&GuestMailing> {
+        let mailing = self.mailing.as_ref()?;
         if let Some(mail_cap) = &mailing.mail_cap {
             match mail_cap.admit(self.clock.now()).await {
                 Ok(Admission::Admitted) => {}
                 Ok(Admission::Wait(_)) => {
-                    tracing::warn!("a guest's own link was not mailed: the hour's mail is used up");
-                    return false;
+                    tracing::warn!("a guest was not mailed: the hour's mail is used up");
+                    return None;
                 }
                 Err(failure) => {
-                    tracing::warn!(%failure, "a guest's own link was not mailed: the cap could not be asked");
-                    return false;
+                    tracing::warn!(%failure, "a guest was not mailed: the cap could not be asked");
+                    return None;
                 }
             }
         }
 
-        match mailing
+        Some(mailing)
+    }
+}
+
+/// Why a guest's own link is mailed: they just joined, or asked for it again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OwnLink {
+    Joined,
+    SentAgain,
+}
+
+impl GuestMailing {
+    /// Sends a guest their own link, admitted already, and answers whether it went out; a failure is logged.
+    pub(crate) async fn own_link_sent(
+        &self,
+        to: &EmailAddress,
+        access_token: &AccessToken,
+        subject_name: &str,
+        why: OwnLink,
+    ) -> bool {
+        match self
             .mailer
             .send(own_link_mail(
                 to,
-                &mailing.links_to,
+                &self.links_to,
                 access_token,
                 subject_name,
+                why,
             ))
             .await
         {
@@ -95,13 +127,27 @@ fn own_link_mail(
     origin: &str,
     access_token: &AccessToken,
     subject_name: &str,
+    why: OwnLink,
 ) -> Mail {
+    let link = format!("{origin}/guest/{}", access_token.as_str());
+    let (subject, told) = match why {
+        OwnLink::Joined => (
+            "Your own link on Weaveling",
+            format!(
+                "You joined \u{201c}{subject_name}\u{201d} on the Weaveling instance at {origin}. Follow your own link to come back to it, on any device: {link}"
+            ),
+        ),
+        OwnLink::SentAgain => (
+            "Your own link on Weaveling, again",
+            format!(
+                "Your own link to \u{201c}{subject_name}\u{201d} on the Weaveling instance at {origin}, as you asked for it again: {link}\n\nThe one before lets nobody in any more."
+            ),
+        ),
+    };
+
     Mail {
         to: to.to_string(),
-        subject: "Your own link on Weaveling".to_owned(),
-        body: format!(
-            "You joined \u{201c}{subject_name}\u{201d} on the Weaveling instance at {origin}. Follow your own link to come back to it, on any device: {origin}/guest/{}\n\nKeep it to yourself: whoever has it gets in as you.",
-            access_token.as_str()
-        ),
+        subject: subject.to_owned(),
+        body: format!("{told}\n\nKeep it to yourself: whoever has it gets in as you."),
     }
 }

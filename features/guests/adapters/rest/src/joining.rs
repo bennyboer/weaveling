@@ -13,7 +13,6 @@ use serving::Problem;
 use crate::guest_sessions::holding;
 use crate::problem_of;
 
-// TODO G4d: the own link sent again.
 // TODO G7: an account joining as itself.
 
 pub(crate) async fn invited_to(
@@ -119,6 +118,14 @@ pub(crate) async fn come_back(
 }
 
 /// Answers alike whatever the address, so nobody learns who joined.
-pub(crate) async fn send_own_link_again(Json(_asked): Json<SendOwnLinkAgainRequest>) -> StatusCode {
-    StatusCode::ACCEPTED
+pub(crate) async fn send_own_link_again(
+    State(guests): State<GuestsCore>,
+    Json(asked): Json<SendOwnLinkAgainRequest>,
+) -> Result<StatusCode, Problem> {
+    guests
+        .send_own_link_again(&asked.token, &asked.email)
+        .await
+        .map_err(problem_of)?;
+
+    Ok(StatusCode::ACCEPTED)
 }
