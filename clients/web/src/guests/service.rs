@@ -1,8 +1,8 @@
 use gloo_net::http::Request;
 use guests_contract::{
     CameBackDTO, ComeBackRequest, GuestInvitationDTO, InvitedToDTO, JoinAsAccountRequest,
-    JoinAsGuestRequest, JoinedDTO, MakeGuestInvitationRequest, SendOwnLinkAgainRequest,
-    SignedInGuestDTO, SubjectDTO,
+    JoinAsGuestRequest, JoinedDTO, MakeGuestInvitationRequest, RenameGuestRequest,
+    SendOwnLinkAgainRequest, SignedInGuestDTO, SubjectDTO,
 };
 
 use crate::guests::model::{GuestInvitation, InvitedTo, Joined};
@@ -112,6 +112,30 @@ pub async fn signed_in_guest() -> Result<SignedInGuestDTO, ApiError> {
 }
 
 const SESSION: &str = "session";
+
+/// The guest signed in goes by another name from now on.
+pub async fn rename(name: &str) -> Result<(), ApiError> {
+    let payload = RenameGuestRequest {
+        name: name.to_owned(),
+    };
+    let response = http::sent_with(Request::put("/api/guests/current/name"), &payload).await?;
+
+    http::checked(response, SESSION).await.map(|_| ())
+}
+
+/// Has the guest signed in sent their own link again, to the address they joined with.
+pub async fn send_own_link() -> Result<(), ApiError> {
+    let response = http::sent(Request::post("/api/guests/current/link")).await?;
+
+    http::checked(response, SESSION).await.map(|_| ())
+}
+
+/// Ends the guest's session on this device, their others left as they are.
+pub async fn leave() -> Result<(), ApiError> {
+    let response = http::sent(Request::delete("/api/guests/sessions/current")).await?;
+
+    http::checked(response, SESSION).await.map(|_| ())
+}
 
 /// Asks for a guest's own link to be sent again, to the address they joined with through this link.
 /// The answer is the same whether the address is known or not.

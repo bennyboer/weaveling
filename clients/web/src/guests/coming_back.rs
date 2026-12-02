@@ -1,12 +1,14 @@
 use fluent_bundle::FluentArgs;
 use guests_contract::{CameBackDTO, refused};
 use leptos::prelude::*;
-use leptos::{IntoView, html, task};
+use leptos::{IntoView, ev, html, task};
 
+use crate::guests::menu;
 use crate::guests::reading;
 use crate::guests::service;
 use crate::http::ApiError;
 use crate::problem;
+use crate::quiet_note::QuietNote;
 use crate::shell;
 use crate::speech;
 
@@ -61,8 +63,10 @@ pub fn came_back_page(token: String) -> impl IntoView {
     )
 }
 
-// TODO G5b: Not you? leaves on this device.
+/// Welcomes a guest back, with the way into what they read; and, for whoever followed a link not theirs,
+/// a way to leave on this device.
 fn welcome(came_back: CameBackDTO) -> impl IntoView {
+    let note = expect_context::<QuietNote>();
     let mut named = FluentArgs::new();
     named.set("name", came_back.name.clone());
     let mut reading = FluentArgs::new();
@@ -72,6 +76,13 @@ fn welcome(came_back: CameBackDTO) -> impl IntoView {
     (
         html::h1().child(speech::say_with("guest-welcome-back", &named)),
         html::p().child(speech::say_with("guest-reading", &reading)),
-        reading::into_reading("guest-go-on-reading"),
+        html::div().class("welcome-actions").child((
+            reading::into_reading("guest-go-on-reading"),
+            html::button()
+                .r#type("button")
+                .class("quiet")
+                .on(ev::click, move |_| menu::leave(note))
+                .child(speech::said("guest-not-you")),
+        )),
     )
 }

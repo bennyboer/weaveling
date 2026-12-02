@@ -1,3 +1,4 @@
+mod as_guest;
 mod guest_sessions;
 mod joining;
 
@@ -52,12 +53,18 @@ pub fn router_for_anyone(guests: GuestsCore) -> Router {
         .merge(router_for_guests(guests))
 }
 
-/// The routes for a guest signed in through a session: who is signed in, and ending the session.
+/// The routes for a guest signed in through a session: who is signed in, ending the session,
+/// the name they go by, and their own link sent to them again.
 fn router_for_guests(guests: GuestsCore) -> Router {
     Router::new()
         .route(
             "/guests/sessions/current",
             routing::get(guest_sessions::signed_in_guest).delete(guest_sessions::end_session),
+        )
+        .route("/guests/current/name", routing::put(as_guest::rename))
+        .route(
+            "/guests/current/link",
+            routing::post(as_guest::send_own_link),
         )
         .with_state(guests.clone())
         .layer(middleware::from_fn_with_state(

@@ -41,6 +41,7 @@ pub(crate) async fn signed_in_guest(
             .subject_name(&guest.joined.subject)
             .await
             .map_err(problem_of)?,
+        left_email: guest.joined.email.is_some(),
     }))
 }
 

@@ -2,6 +2,7 @@ use guests_contract::{SignedInGuestDTO, SubjectDTO, refused};
 use leptos::prelude::*;
 use leptos::{IntoView, html, task};
 
+use crate::guests::menu;
 use crate::guests::service;
 use crate::http::ApiError;
 use crate::problem;
@@ -62,18 +63,21 @@ fn as_guest(guest: SignedInGuestDTO) -> impl IntoView {
     let SubjectDTO::ReadingCopy(copy) = guest.subject;
     let copy_gone = RwSignal::new(false);
 
-    (guest_masthead(guest.name), move || match copy_gone.get() {
-        true => html::main()
-            .class("signing-in")
-            .child((
-                html::h1().child(speech::said("guest-nowhere-title")),
-                html::p().class("hint").child(speech::said("guest-nowhere")),
-            ))
-            .into_any(),
-        false => html::main()
-            .child(view::guest_reading_view(copy.clone(), copy_gone))
-            .into_any(),
-    })
+    (
+        guest_masthead(guest.name, guest.left_email),
+        move || match copy_gone.get() {
+            true => html::main()
+                .class("signing-in")
+                .child((
+                    html::h1().child(speech::said("guest-nowhere-title")),
+                    html::p().class("hint").child(speech::said("guest-nowhere")),
+                ))
+                .into_any(),
+            false => html::main()
+                .child(view::guest_reading_view(copy.clone(), copy_gone))
+                .into_any(),
+        },
+    )
 }
 
 /// The way into the guest's view, named as the page it stands on asks.
@@ -87,13 +91,12 @@ pub(crate) fn into_reading(named: &'static str) -> impl IntoView {
 }
 
 /// The masthead a guest sees: the wordmark, leading nowhere, as the rest of the instance is not theirs,
-/// and their name.
-// TODO G5b: the guest's name opens their menu.
-fn guest_masthead(name: String) -> impl IntoView {
+/// and their name, opening their menu.
+fn guest_masthead(name: String, left_email: bool) -> impl IntoView {
     html::header().class("masthead guest").child((
         html::span()
             .class("wordmark")
             .child((shell::mark(), html::span().child("Weaveling"))),
-        html::span().class("guest-name").child(name),
+        menu::guest_menu(name, left_email),
     ))
 }

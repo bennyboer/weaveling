@@ -33,12 +33,17 @@
     }
   }
 
-  &.guest .guest-name {
-    display: flex;
-    align-items: center;
+  &.guest .guest-menu {
     margin-left: auto;
     min-width: 0;
-    color: var(--muted);
+  }
+
+  &.guest .guest-name {
+    max-width: 14rem;
+    padding: 0.4rem 0.6rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .whose-row,

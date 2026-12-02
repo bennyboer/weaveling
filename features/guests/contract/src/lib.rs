@@ -242,12 +242,20 @@ pub struct CameBackDTO {
     pub drafts: u32,
 }
 
-/// The guest signed in through the session: the name they joined under, and what they read.
+/// The guest signed in through the session: the name they go by, what they read,
+/// and whether they left an address, so their own link can be sent to them again.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct SignedInGuestDTO {
     pub name: String,
     pub subject: SubjectDTO,
     pub subject_name: String,
+    pub left_email: bool,
+}
+
+/// The name a guest signed in asks to go by from now on.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct RenameGuestRequest {
+    pub name: String,
 }
 
 /// A guest's own link asked for again, to the address they joined with, through the link they joined by.

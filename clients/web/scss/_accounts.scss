@@ -1135,6 +1135,14 @@
     }
   }
 
+  .welcome-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem;
+    margin-top: 1rem;
+  }
+
   .own-link {
     display: flex;
     gap: 0.5rem;

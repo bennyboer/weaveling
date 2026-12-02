@@ -2,7 +2,7 @@ use axum::http::StatusCode;
 use axum::http::header::COOKIE;
 use guests_contract::{
     ComeBackRequest, GUEST_SESSION_COOKIE, GuestInvitationDTO, JoinAsGuestRequest, JoinedDTO,
-    SignedInGuestDTO, SubjectDTO, refused,
+    RenameGuestRequest, SignedInGuestDTO, SubjectDTO, refused,
 };
 
 use crate::support::{Guests, NOW, an_invitation, guest_session_set, guests, named, refusal};
@@ -75,6 +75,7 @@ async fn a_guest_is_here_through_their_session_and_leaves_on_one_device_alone() 
             name: "Priya".to_owned(),
             subject: SubjectDTO::ReadingCopy("copy_loom".to_owned()),
             subject_name: "Chapters 1–3".to_owned(),
+            left_email: false,
         }
     );
 
@@ -141,4 +142,53 @@ async fn no_session_a_session_never_begun_or_one_run_out_lets_nobody_in() {
         .await;
     run_out.assert_status(StatusCode::UNAUTHORIZED);
     assert_eq!(refusal(&run_out), refused::NO_SESSION);
+}
+
+#[tokio::test]
+async fn a_guest_signed_in_asks_for_another_name_and_their_own_link_again() {
+    // given: priya on her phone
+    let (guests, phone, _) = priya_on_two_devices().await;
+
+    // when: she asks to go by another name, then by a blank one, and for her own link again
+    let renamed = guests
+        .anyone()
+        .put("/guests/current/name")
+        .add_header(COOKIE, phone.as_str())
+        .json(&RenameGuestRequest {
+            name: "Priya R.".to_owned(),
+        })
+        .await;
+    let blank = guests
+        .anyone()
+        .put("/guests/current/name")
+        .add_header(COOKIE, phone.as_str())
+        .json(&RenameGuestRequest {
+            name: " ".to_owned(),
+        })
+        .await;
+    let sent = guests
+        .anyone()
+        .post("/guests/current/link")
+        .add_header(COOKIE, phone.as_str())
+        .await;
+
+    // then: the name is taken, the blank one refused, and the link asked for
+    renamed.assert_status(StatusCode::NO_CONTENT);
+    blank.assert_status(StatusCode::BAD_REQUEST);
+    assert_eq!(refusal(&blank), refused::NAME_BLANK);
+    sent.assert_status(StatusCode::ACCEPTED);
+
+    // when: someone without a session asks the same
+    let unnamed = guests
+        .anyone()
+        .put("/guests/current/name")
+        .json(&RenameGuestRequest {
+            name: "Mallory".to_owned(),
+        })
+        .await;
+    let unsent = guests.anyone().post("/guests/current/link").await;
+
+    // then: neither is let through
+    unnamed.assert_status(StatusCode::UNAUTHORIZED);
+    unsent.assert_status(StatusCode::UNAUTHORIZED);
 }
