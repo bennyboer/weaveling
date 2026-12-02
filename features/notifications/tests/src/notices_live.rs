@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use axum::Extension;
 use axum_test::TestServer;
 use clock::FixedClock;
 use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
@@ -42,7 +41,7 @@ impl Told {
             live::live_socket(live::Topics::of(vec![Arc::new(NotificationsTopic::new(
                 self.broadcaster.clone(),
             ))]))
-            .layer(Extension(agent)),
+            .served_as(agent),
         );
         let mut socket = Subscriber::on(&server).await;
         socket.subscribe("bell", "notifications", about).await;

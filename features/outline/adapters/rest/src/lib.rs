@@ -3,10 +3,11 @@ mod transformer;
 use std::error::Error;
 use std::sync::Arc;
 
+use admitting::Caller::SignedIn;
+use admitting::Routes;
 use async_trait::async_trait;
 use axum::Extension;
 use axum::Json;
-use axum::Router;
 use axum::extract::{Path, State};
 use axum::http::header::ETAG;
 use axum::http::{HeaderMap, StatusCode};
@@ -24,31 +25,44 @@ use outline_core::{
 };
 use serving::Problem;
 
-pub fn router(outlines: OutlinesCore) -> Router {
-    Router::new()
-        .route("/outlines", routing::post(open))
-        .route("/outlines/{outline}", routing::get(find))
-        .route("/outlines/{outline}/sections", routing::post(add))
+pub fn router(outlines: OutlinesCore) -> Routes {
+    Routes::new()
+        .route("/outlines", routing::post(open), &[SignedIn])
+        .route("/outlines/{outline}", routing::get(find), &[SignedIn])
+        .route(
+            "/outlines/{outline}/sections",
+            routing::post(add),
+            &[SignedIn],
+        )
         .route(
             "/outlines/{outline}/sections/{section}",
             routing::delete(remove).patch(retitle),
+            &[SignedIn],
         )
         .route(
             "/outlines/{outline}/sections/{section}/place",
             routing::put(place),
+            &[SignedIn],
         )
         .route(
             "/outlines/{outline}/sections/{section}/promote",
             routing::post(promote),
+            &[SignedIn],
         )
         .route(
             "/outlines/{outline}/sections/{section}/demote",
             routing::post(demote),
+            &[SignedIn],
         )
-        .route("/outlines/{outline}/attachments", routing::post(attach))
+        .route(
+            "/outlines/{outline}/attachments",
+            routing::post(attach),
+            &[SignedIn],
+        )
         .route(
             "/outlines/{outline}/attachments/{kind}/{attached}",
             routing::delete(detach),
+            &[SignedIn],
         )
         .with_state(outlines)
 }

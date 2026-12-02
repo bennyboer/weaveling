@@ -79,7 +79,6 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
     let guests = core(ports, context);
 
     Wired::serving(guests_rest::router(guests.clone()))
-        .serving_anyone(guests_rest::router_for_anyone(guests.clone()))
         .listening(vec![
             Arc::new(hearing.inboxed(CatalogueGuestInvitationListener::new(guests.clone()))),
             Arc::new(hearing.inboxed(CatalogueGuestListener::new(guests.clone()))),
@@ -168,10 +167,7 @@ pub async fn assembled_guests(
     Ok(AssembledGuests {
         assembled: Assembled {
             outbox: Some(ports.outbox.clone()),
-            admitting: wired.admitting,
             routes: wired.routes,
-            guest_routes: wired.guest_routes,
-            open_routes: wired.open_routes,
             topics: wired.topics,
             listeners: wired.listeners,
             settling: wired.settling,

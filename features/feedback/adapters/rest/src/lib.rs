@@ -7,12 +7,14 @@ use std::error::Error;
 use std::fmt::{self, Display, Formatter};
 use std::sync::Arc;
 
+use admitting::Caller::SignedIn;
+use admitting::Routes;
 use async_trait::async_trait;
 
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::routing;
-use axum::{Extension, Json, Router};
+use axum::{Extension, Json};
 use eventsourcing::Agent;
 use feedback_contract::{
     AboutDTO, AskedDTO, DraftFeedbackRequest, FeedbackCountDTO, FeedbackDTO, GiverDTO,
@@ -72,21 +74,26 @@ pub fn topic(
     ))
 }
 
-pub fn router(feedback: FeedbackCore) -> Router {
-    Router::new()
-        .route("/feedback", routing::post(draft))
-        .route("/feedback/drafts", routing::get(drafts_on))
-        .route("/feedback/submitted", routing::post(submit_on))
-        .route("/feedback/counts", routing::get(counted_on))
-        .route("/feedback/on", routing::get(submitted_on))
-        .route("/feedback/pending", routing::get(pending))
-        .route("/feedback/givers", routing::get(givers_in))
-        .route("/feedback/pieces", routing::get(pieces))
-        .route("/feedback/{feedback}", routing::delete(delete))
-        .route("/feedback/{feedback}/comment", routing::put(rewrite))
+pub fn router(feedback: FeedbackCore) -> Routes {
+    Routes::new()
+        .route("/feedback", routing::post(draft), &[SignedIn])
+        .route("/feedback/drafts", routing::get(drafts_on), &[SignedIn])
+        .route("/feedback/submitted", routing::post(submit_on), &[SignedIn])
+        .route("/feedback/counts", routing::get(counted_on), &[SignedIn])
+        .route("/feedback/on", routing::get(submitted_on), &[SignedIn])
+        .route("/feedback/pending", routing::get(pending), &[SignedIn])
+        .route("/feedback/givers", routing::get(givers_in), &[SignedIn])
+        .route("/feedback/pieces", routing::get(pieces), &[SignedIn])
+        .route("/feedback/{feedback}", routing::delete(delete), &[SignedIn])
+        .route(
+            "/feedback/{feedback}/comment",
+            routing::put(rewrite),
+            &[SignedIn],
+        )
         .route(
             "/feedback/{feedback}/done",
             routing::put(marked_done).delete(marked_not_done),
+            &[SignedIn],
         )
         .with_state(feedback)
 }

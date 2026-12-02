@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use access::{HearsAccess, Role};
-use axum::Extension;
 use axum::http::StatusCode;
 use axum_test::TestServer;
 use clock::FixedClock;
@@ -31,7 +30,7 @@ fn guarded() -> Guarded {
         wiring::a_workbench_with_accounts(Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)));
     let server = TestServer::builder()
         .http_transport()
-        .build(wired.routes.clone().layer(Extension(ada())));
+        .build(wired.routes.clone().served_as(ada()));
 
     Guarded { wired, server }
 }

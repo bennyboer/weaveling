@@ -1,7 +1,6 @@
 use access::{HearsAccess, Role};
 use assets_contract::{OwnerDTO, UploadsDTO, refused};
 use assets_core::{AssetId, AssetsError, ProjectLink, UploadsSorted};
-use axum::Extension;
 use axum::http::StatusCode;
 use axum_test::TestServer;
 use eventsourcing::{AccountId, Agent, Version};
@@ -49,7 +48,7 @@ async fn ada_only_reads_the_loom(wired: &Wired) {
 }
 
 fn serving(wired: &Wired, acting: Agent) -> TestServer {
-    TestServer::new(assets_rest::router(wired.assets.clone()).layer(Extension(acting)))
+    TestServer::new(assets_rest::router(wired.assets.clone()).served_as(acting))
 }
 
 #[tokio::test]

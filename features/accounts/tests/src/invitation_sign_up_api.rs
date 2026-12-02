@@ -148,7 +148,7 @@ async fn a_sign_up_with_the_operator_code_is_let_in_and_a_wrong_code_refused_by_
         .expect("drawing should succeed")
         .expect("with nobody appointed a code is drawn");
     // and: signing up by invitation only
-    let server = TestServer::new(accounts_rest::router(
+    let server = TestServer::new(crate::wiring::served(
         wired.accounts.clone().signing_up(SigningUp::ByInvitation),
     ));
     let signing_up = |code: &str| SignUpRequest {
@@ -179,7 +179,7 @@ async fn a_sign_up_with_the_operator_code_is_let_in_and_a_wrong_code_refused_by_
 async fn a_plain_sign_up_where_signing_up_is_by_invitation_only_is_refused_by_its_kind() {
     // given: signing up by invitation only
     let wired = wiring::a_workbench();
-    let server = TestServer::new(accounts_rest::router(
+    let server = TestServer::new(crate::wiring::served(
         wired.accounts.clone().signing_up(SigningUp::ByInvitation),
     ));
 
@@ -219,7 +219,7 @@ async fn an_owner_s_invitation_where_signing_up_is_by_invitation_only_is_refused
         .await
         .expect("keeping should succeed");
     // and: signing up by invitation only
-    let server = TestServer::new(accounts_rest::router(
+    let server = TestServer::new(crate::wiring::served(
         wired.accounts.clone().signing_up(SigningUp::ByInvitation),
     ));
 

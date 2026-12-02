@@ -1,7 +1,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::Extension;
 use axum_test::TestServer;
 use eventsourcing::Agent;
 use live::Broadcaster;
@@ -33,7 +32,7 @@ async fn counts_followed(project: &str) -> CountsFollowed {
             ),
             broadcaster,
         )]))
-        .layer(Extension(Agent::Local)),
+        .served_as(Agent::Local),
     );
     let mut socket = Subscriber::on(&server).await;
     socket

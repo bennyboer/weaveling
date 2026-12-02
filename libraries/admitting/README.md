@@ -27,3 +27,5 @@ Routes::new()
 ```
 
 The service serves them with `served()`, under its middleware that recognises the caller.
+
+**In a feature's tests**, `served_as(agent)` serves the routes with every call recognised as that agent, a guest as a guest and anyone else as signed in, so the routes admit as they would in the service. Tests that send real session cookies serve them through `accounts_rest::recognising` or `guests_rest::recognising`, which recognise the caller by their session as the service does.

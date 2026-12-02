@@ -1,10 +1,11 @@
 use accounts_contract::{SESSION_COOKIE, SignInRequest, refused};
 use accounts_core::{AccountId, Session, SessionToken, Stage};
 use acting::Acting;
+use admitting::{Caller, Routes};
+use axum::Extension;
 use axum::http::StatusCode;
 use axum::http::header::{COOKIE, SET_COOKIE};
 use axum::routing;
-use axum::{Extension, Router};
 use axum_test::{TestResponse, TestServer};
 use clock::Clock;
 use eventsourcing::Agent;
@@ -33,11 +34,11 @@ async fn behind_the_gate() -> (Wired, TestServer, TestServer) {
         .verify(ADA, &wired.last_code_sent_to(ADA))
         .await
         .expect("the code sent should verify");
-    let work = accounts_rest::admitting_only_the_signed_in(
+    let work = accounts_rest::recognising(
         wired.accounts.clone(),
-        Router::new()
-            .route("/work", routing::get(who_acts))
-            .route("/acting", routing::get(how_it_acts)),
+        Routes::new()
+            .route("/work", routing::get(who_acts), &[Caller::SignedIn])
+            .route("/acting", routing::get(how_it_acts), &[Caller::SignedIn]),
     );
 
     let accounts = TestServer::new(wired.routes.clone());

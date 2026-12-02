@@ -2,7 +2,6 @@ use std::sync::Arc;
 
 use access::{InMemoryAccess, KeptAccess};
 use authorizing::AllowingEverything;
-use axum::Extension;
 use axum_test::TestServer;
 use clock::FixedClock;
 use eventsourcing::{Agent, AggregateContext, InMemoryEventStore};
@@ -58,7 +57,7 @@ async fn a_book_followed() -> Followed {
             readings.clone(),
             broadcaster,
         )]))
-        .layer(Extension(Agent::Local)),
+        .served_as(Agent::Local),
     );
     let mut reader = Subscriber::on(&server).await;
     reader

@@ -12,6 +12,7 @@ serde_json = { workspace = true }
 tokio = { workspace = true, features = ["sync", "macros", "rt"] }
 axum-test = { workspace = true, features = ["ws"], optional = true }
 
+admitting = { version = "0.1.0", path = "../admitting", package = "weaveling-admitting" }
 authorizing = { version = "0.1.0", path = "../authorizing", package = "weaveling-authorizing" }
 eventpublishing = { version = "0.1.0", path = "../eventpublishing", package = "weaveling-eventpublishing" }
 eventsourcing = { version = "0.1.0", path = "../eventsourcing", package = "weaveling-eventsourcing" }

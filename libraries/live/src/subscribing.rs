@@ -3,10 +3,12 @@ use std::error::Error;
 use std::future;
 use std::sync::Arc;
 
+use admitting::Caller::SignedIn;
+use admitting::Routes;
 use async_trait::async_trait;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::response::Response;
-use axum::{Extension, Router, routing};
+use axum::{Extension, routing};
 use ending::Ends;
 use eventsourcing::Agent;
 use live_contract::{ACCESS_CHANGED, AskedDTO, FrameDTO, ToldDTO, ended};
@@ -126,8 +128,8 @@ impl Topics {
 
 /// Serves `/live`, the one socket a client uses to subscribe to every topic.
 /// It closes when its request's `Ends` say so.
-pub fn live_socket(topics: Topics) -> Router {
-    Router::new().route(
+pub fn live_socket(topics: Topics) -> Routes {
+    Routes::new().route(
         "/live",
         routing::get(
             move |upgrade: WebSocketUpgrade,
@@ -141,6 +143,7 @@ pub fn live_socket(topics: Topics) -> Router {
                 answer
             },
         ),
+        &[SignedIn],
     )
 }
 

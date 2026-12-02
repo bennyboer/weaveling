@@ -2,7 +2,6 @@ use std::sync::Arc;
 
 use accounts_contract::{DELETED, PICTURE_CHANGED};
 use authorizing::AllowingEverything;
-use axum::Extension;
 use axum::http::StatusCode;
 use axum::http::header::ETAG;
 use axum_test::{TestResponse, TestServer};
@@ -42,7 +41,7 @@ impl Members {
     fn as_account(&self, account: &str) -> TestServer {
         TestServer::new(
             members_rest::router(self.core.clone())
-                .layer(Extension(Agent::Account(AccountId::from(account)))),
+                .served_as(Agent::Account(AccountId::from(account))),
         )
     }
 

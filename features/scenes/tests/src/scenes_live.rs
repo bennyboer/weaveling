@@ -2,7 +2,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use authorizing::AllowingEverything;
-use axum::Extension;
 use axum_test::TestServer;
 use belonging::InMemoryBelongings;
 use clock::FixedClock;
@@ -43,7 +42,7 @@ async fn scenes_followed(project: &str) -> ScenesFollowed {
             scenes,
             broadcaster,
         )]))
-        .layer(Extension(Agent::Local)),
+        .served_as(Agent::Local),
     );
     let mut socket = Subscriber::on(&server).await;
     socket

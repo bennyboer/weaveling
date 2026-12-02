@@ -3,7 +3,6 @@ use std::sync::Arc;
 use access::{InMemoryAccess, KeptAccess};
 use acting::Acting;
 use authorizing::AllowingEverything;
-use axum::Extension;
 use axum_test::TestServer;
 use clock::FixedClock;
 use email::EmailAddress;
@@ -86,7 +85,7 @@ fn on_one_socket(told: &Told, agent: Agent) -> TestServer {
                 told.broadcaster.clone(),
             ),
         )]))
-        .layer(Extension(agent)),
+        .served_as(agent),
     )
 }
 

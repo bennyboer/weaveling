@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use access::Role;
-use axum::Extension;
 use axum::http::StatusCode;
 use axum_test::TestServer;
 use clock::FixedClock;
@@ -23,7 +22,7 @@ fn as_account(wired: &Wired, account: &str) -> TestServer {
         wired
             .routes
             .clone()
-            .layer(Extension(Agent::Account(AccountId::from(account)))),
+            .served_as(Agent::Account(AccountId::from(account))),
     )
 }
 

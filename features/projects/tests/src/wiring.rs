@@ -2,8 +2,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use access::{AccessCatalog, AccessError, HearsAccess, InMemoryAccess, KeptAccess, Role};
+use admitting::Routes;
 use async_trait::async_trait;
-use axum::Router;
 use chores::Chore;
 use clock::Clock;
 use eventsourcing::{AccountId, InMemoryEventStore, Version};
@@ -24,7 +24,7 @@ const ABANDONING: &str = "delete-abandoned-project";
 
 pub struct Wired {
     pub projects: ProjectsCore,
-    pub routes: Router,
+    pub routes: Routes,
     pub topics: Vec<Arc<dyn Topic>>,
     pub outbox: Arc<InMemoryOutbox>,
     pub consuming: DeliveryConsumer,

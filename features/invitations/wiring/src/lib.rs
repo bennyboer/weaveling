@@ -99,10 +99,7 @@ pub async fn assembled_invitations(
 
     Ok(Assembled {
         outbox: Some(ports.outbox.clone()),
-        admitting: wired.admitting,
         routes: wired.routes,
-        guest_routes: wired.guest_routes,
-        open_routes: wired.open_routes,
         topics: wired.topics,
         listeners: wired.listeners,
         settling: wired.settling,
@@ -250,7 +247,6 @@ impl Feature for InvitationFeature {
         let invitations = crate::limited(invitations, ports);
 
         Wired::serving(invitations_rest::router(invitations.clone()))
-            .serving_anyone(invitations_rest::router_for_anyone(invitations.clone()))
             .followed_live(vec![Arc::new(InvitationsTopic::new(
                 invitations.clone(),
                 broadcaster,

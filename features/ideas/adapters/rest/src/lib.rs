@@ -4,10 +4,11 @@ use std::error::Error;
 use std::fmt::{self, Display, Formatter};
 use std::sync::Arc;
 
+use admitting::Caller::SignedIn;
+use admitting::Routes;
 use async_trait::async_trait;
 use axum::Extension;
 use axum::Json;
-use axum::Router;
 use axum::extract::{Path, Query, State};
 use axum::http::header::ETAG;
 use axum::http::{HeaderMap, StatusCode};
@@ -61,12 +62,13 @@ pub fn topic(ideas: IdeasCore, broadcaster: Broadcaster<IdeaChanges>) -> Arc<dyn
     ))
 }
 
-pub fn router(ideas: IdeasCore) -> Router {
-    Router::new()
-        .route("/ideas", routing::get(list).post(capture))
+pub fn router(ideas: IdeasCore) -> Routes {
+    Routes::new()
+        .route("/ideas", routing::get(list).post(capture), &[SignedIn])
         .route(
             "/ideas/{id}",
             routing::get(find).patch(retitle).delete(discard),
+            &[SignedIn],
         )
         .with_state(ideas)
 }

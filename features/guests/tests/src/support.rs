@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use access::{HearsAccess, InMemoryAccess, KeptAccess, Role};
+use admitting::Routes;
 use axum::http::header::SET_COOKIE;
-use axum::{Extension, Router};
 use axum_test::{TestResponse, TestServer};
 use clock::FixedClock;
 use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
@@ -34,8 +34,7 @@ pub struct Guests {
     pub clock: Arc<FixedClock>,
     /// What was mailed, as the instance's mailer would have sent it.
     pub mailbox: Arc<FakeMailbox>,
-    routes: Router,
-    open_routes: Router,
+    routes: Routes,
     outbox: Arc<InMemoryOutbox>,
     consuming: DeliveryConsumer,
 }
@@ -46,13 +45,16 @@ impl Guests {
         TestServer::new(
             self.routes
                 .clone()
-                .layer(Extension(Agent::Account(AccountId::from(account)))),
+                .served_as(Agent::Account(AccountId::from(account))),
         )
     }
 
     /// Its routes open to anyone, as someone signed out calls them.
     pub fn anyone(&self) -> TestServer {
-        TestServer::new(self.open_routes.clone())
+        TestServer::new(guests_rest::recognising(
+            self.core.clone(),
+            self.routes.clone(),
+        ))
     }
 
     /// Delivers what was published, and what that leads to, until nothing is left, as the list is kept by a listener.
@@ -117,7 +119,6 @@ pub async fn guests() -> Guests {
         clock: clock.clone(),
         mailbox,
         routes: wired.routes,
-        open_routes: wired.open_routes,
         outbox,
         consuming: DeliveryConsumer::new(dispatcher, deliveries, clock),
     };

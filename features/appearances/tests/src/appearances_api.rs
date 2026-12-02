@@ -3,7 +3,6 @@ use std::sync::Arc;
 use appearances_catalog::InMemoryAppearanceCatalog;
 use appearances_contract::PlaceDTO;
 use appearances_core::{AssetLink, IdeaLink, Place, ProjectLink, SceneLink, SectionLink, Subject};
-use axum::Extension;
 use axum_test::TestServer;
 use eventsourcing::Agent;
 use transacting::InMemoryTransactions;
@@ -20,7 +19,7 @@ fn served(catalog: Arc<InMemoryAppearanceCatalog>) -> TestServer {
             Arc::new(InMemoryTransactions::new()),
             catalog,
         ))
-        .layer(Extension(Agent::Local)),
+        .served_as(Agent::Local),
     )
 }
 

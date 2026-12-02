@@ -4,7 +4,6 @@ use accounts_contract::{BECAME_OPERATOR, DELETED, STOPPED_BEING_OPERATOR};
 use assets_contract::{AccountLimitRequest, refused};
 use assets_core::{AssetsError, Bound, Limit, Limits, MOST_COUNTED};
 use assets_messaging::RememberOperatorsListener;
-use axum::Extension;
 use axum::http::StatusCode;
 use axum_test::TestServer;
 use clock::FixedClock;
@@ -232,7 +231,7 @@ async fn the_operator_gives_and_takes_back_an_account_s_limit() {
     // given: Ada running the instance, and the routes for her and for Bo
     let wired = ada_running_the_instance().await;
     let serving = |acting: Agent| {
-        TestServer::new(assets_rest::router(wired.assets.clone()).layer(Extension(acting)))
+        TestServer::new(assets_rest::router(wired.assets.clone()).served_as(acting))
     };
     let (hers, his) = (serving(wiring::ada()), serving(wiring::bo()));
     let at = format!("/assets/accounts/{BO}/limit");

@@ -19,7 +19,6 @@ use std::sync::Arc;
 
 use admitting::Routes;
 use async_trait::async_trait;
-use axum::Router;
 use chores::Chore;
 use clock::Clock;
 use live::Topic;
@@ -41,13 +40,7 @@ pub trait Settling: Send + Sync {
 
 pub struct Wired {
     /// The feature's routes, each admitting whom it says.
-    pub admitting: Routes,
-    // TODO G5c: `routes`, `guest_routes` and `open_routes` gone once every feature builds `Routes`,
-    // and `admitting` renamed `routes` again, here and in `Assembled`, as `Wired::admitting` `Wired::serving`.
-    pub routes: Router,
-    /// The routes a guest signed in may call too, beside an account signed in.
-    pub guest_routes: Router,
-    pub open_routes: Router,
+    pub routes: Routes,
     pub topics: Vec<Arc<dyn Topic>>,
     pub listeners: Vec<Arc<dyn Listener>>,
     pub settling: Vec<Arc<dyn Settling>>,
@@ -56,34 +49,14 @@ pub struct Wired {
 
 impl Wired {
     /// A feature serving its routes, each admitting whom it says.
-    pub fn admitting(routes: Routes) -> Self {
+    pub fn serving(routes: Routes) -> Self {
         Self {
-            admitting: routes,
-            ..Self::serving(Router::new())
-        }
-    }
-
-    pub fn serving(routes: Router) -> Self {
-        Self {
-            admitting: Routes::new(),
             routes,
-            guest_routes: Router::new(),
-            open_routes: Router::new(),
             topics: Vec::new(),
             listeners: Vec::new(),
             settling: Vec::new(),
             chores: Vec::new(),
         }
-    }
-
-    pub fn serving_guests_too(mut self, guest_routes: Router) -> Self {
-        self.guest_routes = guest_routes;
-        self
-    }
-
-    pub fn serving_anyone(mut self, open_routes: Router) -> Self {
-        self.open_routes = open_routes;
-        self
     }
 
     pub fn followed_live(mut self, topics: Vec<Arc<dyn Topic>>) -> Self {

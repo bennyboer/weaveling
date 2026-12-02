@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use axum::Extension;
 use axum::http::StatusCode;
 use axum::http::header::{CONTENT_TYPE, ETAG};
 use axum_test::{TestResponse, TestServer};
@@ -44,7 +43,7 @@ fn a_server() -> Serving {
 
 fn a_server_on(clock: Arc<FixedClock>) -> Serving {
     let wired = wiring::a_workbench(clock);
-    let server = TestServer::new(wired.routes.clone().layer(Extension(Agent::Local)));
+    let server = TestServer::new(wired.routes.clone().served_as(Agent::Local));
 
     Serving { server, wired }
 }

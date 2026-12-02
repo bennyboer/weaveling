@@ -90,9 +90,11 @@ pub fn a_workbench() -> Wired {
         dispatcher.listen(listener.clone());
     }
 
+    let accounts = accounts_wiring::core(&ports, &context);
+
     Wired {
-        accounts: accounts_wiring::core(&ports, &context),
-        routes: wired.routes,
+        accounts: accounts.clone(),
+        routes: accounts_rest::recognising(accounts, wired.routes),
         store,
         secrets,
         throttles,
@@ -330,4 +332,9 @@ impl Sessions for RefusesOpening {
     ) -> Result<u64, SecretsError> {
         self.0.forget_sessions_run_out_before(before, at_most).await
     }
+}
+
+/// The accounts' routes over the core given, each call recognised as an account signed in where it holds one's session.
+pub fn served(accounts: AccountsCore) -> Router {
+    accounts_rest::recognising(accounts.clone(), accounts_rest::router(accounts))
 }

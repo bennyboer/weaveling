@@ -1,8 +1,10 @@
+use admitting::Caller::SignedIn;
+use admitting::Routes;
+use axum::Extension;
 use axum::extract::State;
 use axum::extract::ws::{Message as Frame, WebSocket, WebSocketUpgrade};
 use axum::response::Response;
 use axum::routing;
-use axum::{Extension, Router};
 use ending::Ends;
 use eventsourcing::Agent;
 use tokio::sync::mpsc;
@@ -15,9 +17,9 @@ use crate::live_scenes::LiveScenes;
 /// That is many times a novel's chapter, but still no single message can fill the server's memory.
 pub const LARGEST_SENT: usize = 8 * 1024 * 1024;
 
-pub fn router(live: LiveScenes) -> Router {
-    Router::new()
-        .route("/scenes/sync", routing::get(attach))
+pub fn router(live: LiveScenes) -> Routes {
+    Routes::new()
+        .route("/scenes/sync", routing::get(attach), &[SignedIn])
         .with_state(live)
 }
 

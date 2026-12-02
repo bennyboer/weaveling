@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+admitting = { version = "0.1.0", path = "../../../../libraries/admitting", package = "weaveling-admitting" }
 axum = { workspace = true }
 serde = { workspace = true }
 time = { workspace = true }

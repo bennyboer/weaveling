@@ -1,7 +1,6 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use axum::Extension;
 use axum::http::StatusCode;
 use axum_test::TestServer;
 use clock::FixedClock;
@@ -21,9 +20,7 @@ struct Served {
 
 impl Served {
     fn as_agent(&self, agent: Agent) -> TestServer {
-        TestServer::new(
-            notifications_rest::router(self.notifications.clone()).layer(Extension(agent)),
-        )
+        TestServer::new(notifications_rest::router(self.notifications.clone()).served_as(agent))
     }
 
     fn as_account(&self, account: &str) -> TestServer {

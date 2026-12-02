@@ -18,7 +18,9 @@ use accounts_core::{
     PreferredWay, SecondStepWay, Session, SessionToken, SignedIn, SigningIn, Stage,
 };
 use acting::Acting;
+use admitting::Caller;
 use admitting::Recognised;
+use admitting::Routes;
 use axum::Router;
 use axum::extract::{Path, Query, Request, State};
 use axum::http::header::{COOKIE, SET_COOKIE};
@@ -33,133 +35,209 @@ use eventsourcing::{ServiceError, StoreError};
 use serde::Deserialize;
 use serving::Problem;
 
-pub fn router(accounts: AccountsCore) -> Router {
-    Router::new()
-        .route("/accounts", routing::post(sign_up))
+pub fn router(accounts: AccountsCore) -> Routes {
+    Routes::new()
+        .route("/accounts", routing::post(sign_up), &[Caller::Anyone])
         .route(
             "/accounts/by-invitation",
             routing::post(sign_up_by_invitation),
+            &[Caller::Anyone],
         )
-        .route("/accounts/verification", routing::post(verify))
+        .route(
+            "/accounts/verification",
+            routing::post(verify),
+            &[Caller::Anyone],
+        )
         .route(
             "/accounts/verification/code",
             routing::post(send_code_again),
+            &[Caller::Anyone],
         )
         .route(
             "/accounts/password-reset",
             routing::post(ask_to_reset_password),
+            &[Caller::Anyone],
         )
-        .route("/accounts/password", routing::post(reset_password))
-        .route("/sessions", routing::post(begin_session))
+        .route(
+            "/accounts/password",
+            routing::post(reset_password),
+            &[Caller::Anyone],
+        )
+        .route("/sessions", routing::post(begin_session), &[Caller::Anyone])
         .route(
             "/sessions/current",
             routing::get(current).delete(end_session),
+            &[Caller::Anyone],
         )
-        .route("/sessions/current/totp", routing::post(answer_with_totp))
-        .route("/sessions/current/key", routing::post(answer_with_key))
+        .route(
+            "/sessions/current/totp",
+            routing::post(answer_with_totp),
+            &[Caller::Anyone],
+        )
+        .route(
+            "/sessions/current/key",
+            routing::post(answer_with_key),
+            &[Caller::Anyone],
+        )
         .route(
             "/sessions/passkey/challenge",
             routing::post(begin_signing_in_with_passkey),
+            &[Caller::Anyone],
         )
-        .route("/sessions/passkey", routing::post(sign_in_with_passkey))
-        .route("/accounts/current/deletion", routing::delete(keep_account))
+        .route(
+            "/sessions/passkey",
+            routing::post(sign_in_with_passkey),
+            &[Caller::Anyone],
+        )
+        .route(
+            "/accounts/current/deletion",
+            routing::delete(keep_account),
+            &[Caller::Anyone],
+        )
         .route(
             "/sessions/current/key/challenge",
             routing::post(begin_answering_with_key),
+            &[Caller::Anyone],
         )
         .route(
             "/sessions/current/recovery-code",
             routing::post(answer_with_recovery_code),
+            &[Caller::Anyone],
         )
-        .with_state(accounts)
-}
-
-pub fn guarded_router(accounts: AccountsCore) -> Router {
-    Router::new()
-        .route("/accounts/{account}/profile", routing::get(profile))
-        .route("/operators", routing::post(become_operator))
+        .route(
+            "/accounts/{account}/profile",
+            routing::get(profile),
+            &[Caller::SignedIn],
+        )
+        .route(
+            "/operators",
+            routing::post(become_operator),
+            &[Caller::SignedIn],
+        )
         .route(
             "/accounts/current/invitations/accept",
             routing::post(take_up_invitation),
+            &[Caller::SignedIn],
         )
         .route(
             "/accounts/current/invitations/{invitation}/accept",
             routing::post(take_up_invitation_by_id),
+            &[Caller::SignedIn],
         )
         .route(
             "/accounts/current/invitations/decline",
             routing::post(decline_invitation),
+            &[Caller::SignedIn],
         )
         .route(
             "/accounts/current/invitations/{invitation}/decline",
             routing::post(decline_invitation_by_id),
+            &[Caller::SignedIn],
         )
-        .route("/accounts/current/deletion", routing::post(ask_deletion))
-        .route("/accounts/current/totp", routing::delete(turn_off_totp))
+        .route(
+            "/accounts/current/deletion",
+            routing::post(ask_deletion),
+            &[Caller::SignedIn],
+        )
+        .route(
+            "/accounts/current/totp",
+            routing::delete(turn_off_totp),
+            &[Caller::SignedIn],
+        )
         .route(
             "/accounts/current/totp/setup",
             routing::post(begin_setting_up_totp),
+            &[Caller::SignedIn],
         )
         .route(
             "/accounts/current/totp/setup/finish",
             routing::post(finish_setting_up_totp),
+            &[Caller::SignedIn],
         )
         .route(
             "/accounts/current/recovery-codes",
             routing::post(draw_recovery_codes),
+            &[Caller::SignedIn],
         )
         .route(
             "/accounts/current/keys",
             routing::get(list_keys).post(finish_adding_key),
+            &[Caller::SignedIn],
         )
         .route(
             "/accounts/current/second-step/preferred",
             routing::put(choose_preferred_way),
+            &[Caller::SignedIn],
         )
         .route(
             "/accounts/current/picture",
             routing::put(change_picture).delete(remove_picture),
+            &[Caller::SignedIn],
         )
         .route(
             "/accounts/current/keys/challenge",
             routing::post(begin_adding_key),
+            &[Caller::SignedIn],
         )
         .route(
             "/accounts/current/keys/{key}",
             routing::patch(rename_key).delete(remove_key),
+            &[Caller::SignedIn],
         )
         .route(
             "/accounts/current/keys/{key}/promote",
             routing::post(promote_key),
+            &[Caller::SignedIn],
         )
         .route(
             "/accounts/current/keys/{key}/demote",
             routing::post(demote_key),
+            &[Caller::SignedIn],
         )
-        .route("/accounts", routing::get(list_accounts))
-        .route("/accounts/{account}/totp", routing::delete(remove_totp))
-        .route("/accounts/{account}/ways-in", routing::get(ways_in))
+        .route(
+            "/accounts",
+            routing::get(list_accounts),
+            &[Caller::SignedIn],
+        )
+        .route(
+            "/accounts/{account}/totp",
+            routing::delete(remove_totp),
+            &[Caller::SignedIn],
+        )
+        .route(
+            "/accounts/{account}/ways-in",
+            routing::get(ways_in),
+            &[Caller::SignedIn],
+        )
         .route(
             "/accounts/{account}/keys/{key}",
             routing::delete(remove_key_of),
+            &[Caller::SignedIn],
         )
         .route(
             "/accounts/{account}/lock",
             routing::put(lock).delete(unlock),
+            &[Caller::SignedIn],
         )
         .route(
             "/accounts/{account}/operator",
             routing::put(appoint_operator).delete(dismiss_operator),
+            &[Caller::SignedIn],
         )
         .route(
             "/accounts/{account}/deletion",
             routing::put(mark_for_deletion).delete(keep_account_of),
+            &[Caller::SignedIn],
         )
         .with_state(accounts)
 }
 
-pub fn admitting_only_the_signed_in(accounts: AccountsCore, routes: Router) -> Router {
-    routes.layer(middleware::from_fn_with_state(accounts, admit))
+/// The routes, each call recognised as an account signed in where it holds one's session, as the service recognises callers;
+/// for the accounts' own tests, and wherever routes are served with accounts alone.
+pub fn recognising(accounts: AccountsCore, routes: Routes) -> Router {
+    routes
+        .served()
+        .layer(middleware::from_fn_with_state(accounts, recognise))
 }
 
 /// Recognises an account signed in by its session's cookie, acting as it, and answers whether it did.
@@ -188,10 +266,13 @@ pub async fn recognised(accounts: &AccountsCore, request: &mut Request) -> Resul
     }
 }
 
-async fn admit(State(accounts): State<AccountsCore>, mut request: Request, next: Next) -> Response {
+async fn recognise(
+    State(accounts): State<AccountsCore>,
+    mut request: Request,
+    next: Next,
+) -> Response {
     match recognised(&accounts, &mut request).await {
-        Ok(true) => next.run(request).await,
-        Ok(false) => not_signed_in().into_response(),
+        Ok(_) => next.run(request).await,
         Err(problem) => problem.into_response(),
     }
 }

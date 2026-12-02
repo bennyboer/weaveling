@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use axum::Extension;
 use axum::http::StatusCode;
 use axum::http::header::CONTENT_TYPE;
 use axum_test::{TestResponse, TestServer};
@@ -55,7 +54,7 @@ fn a_server() -> Serving {
 
 fn a_server_acting_as(acting: Agent) -> Serving {
     let wired = wiring::a_workbench(Arc::new(FixedClock::new(clock::at(1_700_000_000))));
-    let server = TestServer::new(wired.routes.clone().layer(Extension(acting)));
+    let server = TestServer::new(wired.routes.clone().served_as(acting));
 
     Serving { server, wired }
 }
@@ -120,17 +119,18 @@ async fn an_idea_is_captured_by_whoever_the_request_says_acts() {
 }
 
 #[tokio::test]
-async fn a_request_nobody_is_said_to_act_in_is_not_served() {
-    // given: a server whose requests say nobody acts
+async fn a_request_from_nobody_signed_in_is_refused() {
+    // given: a server whose requests come from nobody signed in
     let wired = wiring::a_workbench(Arc::new(FixedClock::new(clock::at(1_700_000_000))));
-    let server = TestServer::new(wired.routes.clone());
+    let server = TestServer::new(wired.routes.clone().served());
 
-    // expect: capturing an idea is not served
-    server
-        .post("/ideas")
-        .json(&a_capture("The Loom"))
-        .await
-        .assert_status(StatusCode::INTERNAL_SERVER_ERROR);
+    // expect: capturing an idea is refused, as nobody signed in
+    let refused = server.post("/ideas").json(&a_capture("The Loom")).await;
+    refused.assert_status(StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        refused.json::<serde_json::Value>()["type"],
+        admitting::NOT_SIGNED_IN
+    );
 }
 
 #[tokio::test]

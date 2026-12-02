@@ -3,6 +3,8 @@ mod transformer;
 use std::error::Error;
 use std::sync::Arc;
 
+use admitting::Caller::SignedIn;
+use admitting::Routes;
 use async_trait::async_trait;
 use authorizing::AccessWatch;
 use axum::extract::{Path, Query, State};
@@ -10,7 +12,7 @@ use axum::http::header::ETAG;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing;
-use axum::{Extension, Json, Router};
+use axum::{Extension, Json};
 use eventsourcing::{Agent, ServiceError, Standing, StoreError};
 use live::{About, Broadcaster, Gate, Refused, Sieve, Subscribed, Topic};
 use live_contract::FrameDTO;
@@ -22,13 +24,14 @@ use serving::Problem;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MembershipChanges;
 
-pub fn router(members: MembersCore) -> Router {
-    Router::new()
-        .route("/members", routing::get(list))
-        .route("/members/mine", routing::get(mine))
+pub fn router(members: MembersCore) -> Routes {
+    Routes::new()
+        .route("/members", routing::get(list), &[SignedIn])
+        .route("/members/mine", routing::get(mine), &[SignedIn])
         .route(
             "/members/{project}/accounts/{account}",
             routing::patch(change_role).delete(remove),
+            &[SignedIn],
         )
         .with_state(members)
 }
@@ -275,7 +278,7 @@ mod tests {
                 members,
                 broadcaster.clone(),
             ))]))
-            .layer(Extension(agent)),
+            .served_as(agent),
         )
     }
 

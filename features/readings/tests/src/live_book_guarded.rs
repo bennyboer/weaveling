@@ -4,7 +4,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use crate::copying::Copying;
 use access::{AccessCatalog, AccessError, HearsAccess, InMemoryAccess, KeptAccess, Role};
 use async_trait::async_trait;
-use axum::Extension;
 use axum::http::StatusCode;
 use axum_test::TestServer;
 use clock::FixedClock;
@@ -196,7 +195,7 @@ fn socket_of(readings: &ReadingsCore, account: &str) -> TestServer {
             readings.clone(),
             Broadcaster::new(),
         )]))
-        .layer(Extension(Agent::Account(AccountId::from(account)))),
+        .served_as(Agent::Account(AccountId::from(account))),
     )
 }
 

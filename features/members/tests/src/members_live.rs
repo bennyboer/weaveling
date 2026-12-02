@@ -2,7 +2,6 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use authorizing::{AccessWatch, Act, Authorizer, AuthorizerError, Readable};
-use axum::Extension;
 use axum_test::TestServer;
 use clock::FixedClock;
 use eventsourcing::{AccountId, Agent, InMemoryEventStore};
@@ -46,7 +45,7 @@ fn served(
             core.clone(),
             broadcaster.clone(),
         ))]))
-        .layer(Extension(Agent::Account(AccountId::from(account)))),
+        .served_as(Agent::Account(AccountId::from(account))),
     )
 }
 

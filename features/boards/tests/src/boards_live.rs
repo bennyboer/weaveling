@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use axum::Extension;
 use axum::http::StatusCode;
 use axum_test::TestServer;
 use boards_contract::{BoardDTO, OpenBoardRequest, PinIdeaRequest, SizeDTO, SpotDTO};
@@ -17,7 +16,7 @@ fn served() -> (Wired, TestServer) {
     let wired = wiring::a_workbench(Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)));
     let server = TestServer::builder()
         .http_transport()
-        .build(wired.routes.clone().layer(Extension(Agent::Local)));
+        .build(wired.routes.clone().served_as(Agent::Local));
 
     (wired, server)
 }
@@ -131,9 +130,9 @@ async fn whoever_follows_a_board_is_first_told_the_version_it_stands_at() {
 }
 
 async fn on_one_socket(wired: &Wired) -> (TestServer, Subscriber) {
-    let live = TestServer::builder().http_transport().build(
-        live::live_socket(live::Topics::of(wired.topics.clone())).layer(Extension(Agent::Local)),
-    );
+    let live = TestServer::builder()
+        .http_transport()
+        .build(live::live_socket(live::Topics::of(wired.topics.clone())).served_as(Agent::Local));
     let socket = Subscriber::on(&live).await;
 
     (live, socket)

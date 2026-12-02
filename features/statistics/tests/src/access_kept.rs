@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use access::{InMemoryAccess, KeptAccess};
-use axum::Extension;
 use axum_test::TestServer;
 use eventsourcing::{AccountId, Agent};
 use inbox::{InMemoryInbox, Inboxed, KeptHandler};
@@ -245,7 +244,7 @@ async fn a_follower_whose_leaving_is_heard_is_closed_out() {
             heard.statistics.clone(),
             Broadcaster::new(),
         )]))
-        .layer(Extension(Agent::Account(AccountId::from("account_bo")))),
+        .served_as(Agent::Account(AccountId::from("account_bo"))),
     );
     let mut socket = Subscriber::on(&server).await;
     socket

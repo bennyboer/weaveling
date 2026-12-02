@@ -35,12 +35,7 @@ async fn served_with_ada_invited() -> (Wired, TestServer) {
         )
         .await
         .expect("keeping should succeed");
-    let server = TestServer::new(wired.routes.clone().merge(
-        accounts_rest::admitting_only_the_signed_in(
-            wired.accounts.clone(),
-            accounts_rest::guarded_router(wired.accounts.clone()),
-        ),
-    ));
+    let server = TestServer::new(wired.routes.clone());
 
     (wired, server)
 }

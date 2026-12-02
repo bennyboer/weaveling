@@ -103,7 +103,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
         context.clock.clone(),
     );
 
-    Wired::admitting(readings_rest::router(readings.clone()))
+    Wired::serving(readings_rest::router(readings.clone()))
         .followed_live(vec![readings_rest::topic(readings.clone(), broadcaster)])
         .listening(vec![
             Arc::new(hearing.inboxed(RememberRolesListener::new(readings.clone()))),

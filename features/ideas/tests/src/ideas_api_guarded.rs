@@ -3,7 +3,6 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use access::{AccessCatalog, AccessError, HearsAccess, InMemoryAccess, Role};
 use async_trait::async_trait;
-use axum::Extension;
 use axum::http::StatusCode;
 use axum_test::TestServer;
 use clock::FixedClock;
@@ -175,7 +174,7 @@ fn as_account(wired: &Wired, account: &str) -> TestServer {
         wired
             .routes
             .clone()
-            .layer(Extension(Agent::Account(AccountId::from(account)))),
+            .served_as(Agent::Account(AccountId::from(account))),
     )
 }
 

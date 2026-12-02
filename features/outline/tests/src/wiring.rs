@@ -2,8 +2,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use access::{AccessCatalog, AccessError, HearsAccess, InMemoryAccess, KeptAccess, Role};
+use admitting::Routes;
 use async_trait::async_trait;
-use axum::Router;
 use belonging::InMemoryBelongings;
 use clock::Clock;
 use eventsourcing::{AccountId, InMemoryEventStore, Version};
@@ -214,7 +214,7 @@ impl Handler for StatesTold {
 pub struct Wired {
     pub outlines: OutlinesCore,
     pub reopened: Box<dyn Fn() -> OutlinesCore + Send + Sync>,
-    pub routes: Router,
+    pub routes: Routes,
     pub topics: Vec<Arc<dyn Topic>>,
     pub store: Arc<InMemoryEventStore<OutlineEvent>>,
     pub outbox: Arc<InMemoryOutbox>,

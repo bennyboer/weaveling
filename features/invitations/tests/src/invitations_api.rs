@@ -16,6 +16,7 @@ const ADA: &str = "ada@example.com";
 fn served_to(wired: &Wired, acting: Acting) -> TestServer {
     TestServer::new(
         invitations_rest::router(wired.invitations.clone().linking_to(INSTANCE))
+            .served_as(acting.agent.clone())
             .layer(Extension(acting)),
     )
 }
@@ -336,7 +337,9 @@ async fn an_instance_not_told_where_it_is_served_invites_nobody() {
     // given: an operator, on an instance not told where it is served
     let wired = wiring::a_workbench();
     let server = TestServer::new(
-        invitations_rest::router(wired.invitations.clone()).layer(Extension(wiring::an_operator())),
+        invitations_rest::router(wired.invitations.clone())
+            .served_as(wiring::an_operator().agent.clone())
+            .layer(Extension(wiring::an_operator())),
     );
 
     // when: an invitation is asked for

@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use axum::Extension;
 use axum::http::StatusCode;
 use axum_test::TestServer;
 use clock::FixedClock;
@@ -66,19 +65,21 @@ impl Refused {
         ));
         let dispatcher = Arc::new(InProcessDispatcher::queueing_to(deliveries.clone()));
         dispatcher.listen(Arc::new(Cataloguing));
-        let server = TestServer::builder()
-            .http_transport()
-            .build(refusals::router(
+        let server = TestServer::builder().http_transport().build(
+            refusals::router(
                 deliveries.clone(),
                 dispatcher,
                 Arc::new(FixedClock::new(ASKED)),
-            ));
+                None,
+            )
+            .served_as(Agent::Local),
+        );
         let live = TestServer::builder().http_transport().build(
             live::live_socket(live::Topics::of(vec![Arc::new(RefusalsTopic {
                 broadcaster,
                 operators: None,
             })]))
-            .layer(Extension(Agent::Local)),
+            .served_as(Agent::Local),
         );
 
         Self {

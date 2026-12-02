@@ -172,9 +172,7 @@ async fn anyone_turns_an_invitation_down_by_its_link_without_signing_in() {
     // given: a mailed invitation
     let wired = wiring::a_workbench();
     let id = a_mailed_invitation(&wired).await;
-    let server = TestServer::new(invitations_rest::router_for_anyone(
-        wired.invitations.clone(),
-    ));
+    let server = TestServer::new(invitations_rest::router(wired.invitations.clone()).served());
 
     // when: it is turned down by its link without signing in
     declines(&server, &the_token(&wired).await)
@@ -198,9 +196,7 @@ async fn a_link_run_out_is_refused_by_its_kind() {
     wired
         .clock
         .set(clock::at(1_700_000_000) + Duration::days(8));
-    let server = TestServer::new(invitations_rest::router_for_anyone(
-        wired.invitations.clone(),
-    ));
+    let server = TestServer::new(invitations_rest::router(wired.invitations.clone()).served());
 
     // when: it is turned down by its link
     let refused = declines(&server, &the_token(&wired).await).await;

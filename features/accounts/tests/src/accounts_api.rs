@@ -306,7 +306,7 @@ async fn asking_for_a_code_while_the_mail_cannot_be_sent_is_accepted_as_any_othe
         .await
         .assert_status(StatusCode::ACCEPTED);
     // and: a server whose mail cannot be sent
-    let failing = TestServer::new(accounts_rest::router(wired.failing_to_mail()));
+    let failing = TestServer::new(crate::wiring::served(wired.failing_to_mail()));
 
     // when: a code is asked for again for its address
     let again = failing

@@ -4,10 +4,12 @@ use std::error::Error;
 use std::fmt::{self, Display, Formatter};
 use std::sync::Arc;
 
+use admitting::Caller::SignedIn;
+use admitting::Routes;
 use async_trait::async_trait;
 use axum::extract::{Query, State};
 use axum::routing;
-use axum::{Extension, Json, Router};
+use axum::{Extension, Json};
 use eventsourcing::Agent;
 use live::{About, AccessWatch, Broadcaster, Gate, GatedTopic, Teller, Topic};
 use serde::Deserialize;
@@ -20,9 +22,13 @@ use statistics_core::{
 use time::OffsetDateTime;
 use transacting::Transaction;
 
-pub fn router(statistics: StatisticsCore) -> Router {
-    Router::new()
-        .route("/statistics/word-counts", routing::get(word_counts))
+pub fn router(statistics: StatisticsCore) -> Routes {
+    Routes::new()
+        .route(
+            "/statistics/word-counts",
+            routing::get(word_counts),
+            &[SignedIn],
+        )
         .with_state(statistics)
 }
 

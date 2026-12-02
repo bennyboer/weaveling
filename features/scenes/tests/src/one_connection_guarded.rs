@@ -160,7 +160,7 @@ async fn everything(heard: &mut UnboundedReceiver<Vec<u8>>) -> Vec<Message> {
 async fn joined_on_the_socket_as(guarded: &Guarded, name: &str) -> Envelope {
     let server = TestServer::builder()
         .http_transport()
-        .build(scenes_sync::router(guarded.live.clone()).layer(Extension(account(name))));
+        .build(scenes_sync::router(guarded.live.clone()).served_as(account(name)));
     let mut socket = server
         .get_websocket("/scenes/sync")
         .await
@@ -527,7 +527,7 @@ async fn the_socket_asks_again_when_the_members_change() {
     let guarded = a_guarded_scene().await;
     let server = TestServer::builder()
         .http_transport()
-        .build(scenes_sync::router(guarded.live.clone()).layer(Extension(account("account_bo"))));
+        .build(scenes_sync::router(guarded.live.clone()).served_as(account("account_bo")));
     let mut socket = server
         .get_websocket("/scenes/sync")
         .await
@@ -571,7 +571,7 @@ async fn the_socket_is_closed_as_such_when_its_session_ends() {
     let signing = Arc::new(Signing(Notify::new()));
     let server = TestServer::builder().http_transport().build(
         scenes_sync::router(guarded.live.clone())
-            .layer(Extension(account("account_bo")))
+            .served_as(account("account_bo"))
             .layer(Extension(SessionEnd::of(signing.clone()))),
     );
     let mut socket = server
@@ -597,7 +597,7 @@ async fn the_socket_stops_taking_edits_when_the_server_closes_and_is_waited_for_
     let shutdown = ending::Shutdown::new();
     let server = TestServer::builder().http_transport().build(
         scenes_sync::router(guarded.live.clone())
-            .layer(Extension(account("account_bo")))
+            .served_as(account("account_bo"))
             .layer(Extension(shutdown.clone())),
     );
     let mut socket = server
@@ -633,7 +633,7 @@ async fn a_message_larger_than_any_scene_sent_ends_the_socket() {
     let guarded = a_guarded_scene().await;
     let server = TestServer::builder()
         .http_transport()
-        .build(scenes_sync::router(guarded.live.clone()).layer(Extension(account("account_ada"))));
+        .build(scenes_sync::router(guarded.live.clone()).served_as(account("account_ada")));
     let mut socket = server
         .get_websocket("/scenes/sync")
         .await

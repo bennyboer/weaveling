@@ -79,12 +79,7 @@ async fn an_instance_with_ada_and_grace_its_operator() -> Instance {
         .await
         .expect("the code drawn makes an operator");
     wired.settle().await;
-    let server = TestServer::new(wired.routes.clone().merge(
-        accounts_rest::admitting_only_the_signed_in(
-            wired.accounts.clone(),
-            accounts_rest::guarded_router(wired.accounts.clone()),
-        ),
-    ));
+    let server = TestServer::new(wired.routes.clone());
     let ada_signed_in = a_session_cookie(&server, ADA).await;
     let grace_signed_in = a_session_cookie(&server, GRACE).await;
 

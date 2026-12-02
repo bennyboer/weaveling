@@ -2,11 +2,11 @@ use std::ops::Deref;
 use std::sync::{Arc, Mutex};
 
 use access::{HearsAccess, InMemoryAccess, KeptAccess, Role};
+use axum::Router;
 use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::middleware::{self, Next};
 use axum::response::Response;
-use axum::{Extension, Router};
 use axum_test::{TestResponse, TestServer};
 use clock::Clock;
 use eventsourcing::{AccountId, Agent};
@@ -164,12 +164,13 @@ pub fn socket_as(
     account: &str,
 ) -> TestServer {
     TestServer::builder().http_transport().build(
-        feedback
-            .settling(live::live_socket(Topics::of(vec![feedback_rest::topic(
+        feedback.settling(
+            live::live_socket(Topics::of(vec![feedback_rest::topic(
                 feedback.core.clone(),
                 broadcaster.clone(),
-            )])))
-            .layer(Extension(Agent::Account(AccountId::from(account)))),
+            )]))
+            .served_as(Agent::Account(AccountId::from(account))),
+        ),
     )
 }
 
@@ -284,15 +285,16 @@ async fn heard_of(
 pub fn unsettled_as(feedback: &Fed, account: &str) -> TestServer {
     TestServer::new(
         feedback_rest::router(feedback.core.clone())
-            .layer(Extension(Agent::Account(AccountId::from(account)))),
+            .served_as(Agent::Account(AccountId::from(account))),
     )
 }
 
 pub fn as_(feedback: &Fed, account: &str) -> TestServer {
     TestServer::new(
-        feedback
-            .settling(feedback_rest::router(feedback.core.clone()))
-            .layer(Extension(Agent::Account(AccountId::from(account)))),
+        feedback.settling(
+            feedback_rest::router(feedback.core.clone())
+                .served_as(Agent::Account(AccountId::from(account))),
+        ),
     )
 }
 

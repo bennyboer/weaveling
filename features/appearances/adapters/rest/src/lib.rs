@@ -2,6 +2,8 @@ mod transformer;
 
 use std::sync::Arc;
 
+use admitting::Caller::SignedIn;
+use admitting::Routes;
 use appearances_contract::{IdeaPlacesDTO, PlaceDTO};
 use appearances_core::{
     AppearanceCatalog, AppearancesCore, AppearancesError, AssetLink, CatalogError, Place,
@@ -10,7 +12,7 @@ use appearances_core::{
 use async_trait::async_trait;
 use axum::extract::{Query, State};
 use axum::routing;
-use axum::{Extension, Json, Router};
+use axum::{Extension, Json};
 use eventsourcing::Agent;
 use live::{About, Broadcaster, Refused, Subscribed, Teller, Topic};
 
@@ -22,9 +24,9 @@ use transacting::Transaction;
 
 mod guarding;
 
-pub fn router(appearances: AppearancesCore) -> Router {
-    Router::new()
-        .route("/appearances", routing::get(places_of))
+pub fn router(appearances: AppearancesCore) -> Routes {
+    Routes::new()
+        .route("/appearances", routing::get(places_of), &[SignedIn])
         .with_state(appearances)
 }
 

@@ -10,7 +10,7 @@ A feature implements **`Feature`**. It provides:
 - its outbox, if it has one,
 - how to `wire` itself into a **`Wired`**: its routes, and the listeners it wants subscribed.
 
-**`assemble::<F>(storage, context)`** does the rest, the same way for every feature. It picks the ports, prepares the database and creates the schema. It returns an **`Assembled { outbox, routes, open_routes, topics, listeners, settling, chores }`**. So the service names a feature once, and reads everything else from that list.
+**`assemble::<F>(storage, context)`** does the rest, the same way for every feature. It picks the ports, prepares the database and creates the schema. It returns an **`Assembled { outbox, routes, topics, listeners, settling, chores }`**. So the service names a feature once, and reads everything else from that list.
 
 A feature receives a **`Context`**. It holds the clock, the publisher and the [`Authorizer`](../authorizing). These are the things every feature needs and no feature should construct itself. The server builds the members feature first, since it has nobody to ask. Then it hands the members' `Authorizer` to every other feature. Without accounts, the `Authorizer` is `AllowingEverything`.
 
@@ -70,4 +70,4 @@ Synchronous mode stays at SQLite's default, full, because these files hold an au
 
 **What may be followed live** is handed over as [`live`](../live) `Topic`s, through `Wired::followed_live`. The server serves all of them on its one socket, `/api/live`.
 
-**Routes for anyone**, signed in or not, are handed over separately, through `Wired::serving_anyone`. The server serves them next to its own open routes, outside the sign-in guard that protects every other route. So far there is only one such route: the link in an invitation to decline it.
+**Every route names whom it admits.** A feature's routes are [`admitting::Routes`](../admitting/README.md), each route listing its callers: callers signed in, guests, or anyone. The server serves them all together, after recognising who calls; a route open to anyone, such as the link in an invitation to decline it, says so with `&[Anyone]`, and nothing is open that does not say so.

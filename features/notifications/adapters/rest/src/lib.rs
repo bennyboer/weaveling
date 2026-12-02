@@ -2,10 +2,12 @@ mod telling;
 mod topic;
 mod transformer;
 
+use admitting::Caller::SignedIn;
+use admitting::Routes;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing;
-use axum::{Extension, Json, Router};
+use axum::{Extension, Json};
 use eventsourcing::{AccountId, Agent, ServiceError, StoreError};
 use notifications_contract::NoticeDTO;
 use notifications_core::{NotificationsCore, NotificationsError};
@@ -17,10 +19,14 @@ pub use topic::NotificationsTopic;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NoticeChanges(pub AccountId);
 
-pub fn router(notifications: NotificationsCore) -> Router {
-    Router::new()
-        .route("/notifications", routing::get(open))
-        .route("/notifications/{notice}/dismissed", routing::post(dismiss))
+pub fn router(notifications: NotificationsCore) -> Routes {
+    Routes::new()
+        .route("/notifications", routing::get(open), &[SignedIn])
+        .route(
+            "/notifications/{notice}/dismissed",
+            routing::post(dismiss),
+            &[SignedIn],
+        )
         .with_state(notifications)
 }
 

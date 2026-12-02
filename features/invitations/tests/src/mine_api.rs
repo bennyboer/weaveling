@@ -72,7 +72,9 @@ fn a_moment_later(wired: &Wired, seconds: i64) {
 
 async fn mine(wired: &Wired, acting: Acting) -> Vec<InvitationToYouDTO> {
     let asked = TestServer::new(
-        invitations_rest::router(wired.invitations.clone()).layer(Extension(acting)),
+        invitations_rest::router(wired.invitations.clone())
+            .served_as(acting.agent.clone())
+            .layer(Extension(acting)),
     )
     .get("/invitations/mine")
     .await;

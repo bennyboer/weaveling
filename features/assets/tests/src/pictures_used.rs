@@ -2,7 +2,6 @@ use accounts_contract::{PICTURE_CHANGED, PICTURE_REMOVED};
 use assets_contract::{AssetDTO, AssetUseDTO, HolderDTO, purpose, refused};
 use assets_core::{AssetId, AssetUse, AssetsError, Holder, Purpose, UploadsSorted};
 use assets_messaging::RememberPicturesListener;
-use axum::Extension;
 use axum::http::StatusCode;
 use axum_test::TestServer;
 use eventsourcing::{AccountId, Agent};
@@ -133,8 +132,7 @@ async fn the_routes_tell_an_asset_s_uses_and_refuse_deleting_one_in_use() {
     let wired = wiring::a_workbench().await;
     let picture = adas_own(&wired).await;
     heard(&wired, changed(2, &picture, None, false)).await;
-    let hers =
-        TestServer::new(assets_rest::router(wired.assets.clone()).layer(Extension(wiring::ada())));
+    let hers = TestServer::new(assets_rest::router(wired.assets.clone()).served_as(wiring::ada()));
 
     // when: she asks for the asset
     let told: AssetDTO = hers.get(&format!("/assets/{picture}")).await.json();

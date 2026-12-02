@@ -1,5 +1,7 @@
 mod transformer;
 
+use admitting::Caller::SignedIn;
+use admitting::Routes;
 use assets_contract::{
     AccountLimitRequest, AccountStorageDTO, AccountsStorageDTO, AssetDTO, InstanceStorageDTO,
     ProjectAssetDTO, ProjectAssetsDTO, ProjectOwnerDTO, ProjectStorageDTO, ProjectsStorageDTO,
@@ -16,7 +18,7 @@ use axum::http::StatusCode;
 use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, ETAG};
 use axum::response::{IntoResponse, Response};
 use axum::routing;
-use axum::{Extension, Json, Router};
+use axum::{Extension, Json};
 use eventsourcing::{Agent, Standing};
 use serde::Deserialize;
 use serving::Problem;
@@ -25,26 +27,51 @@ use time::OffsetDateTime;
 const KEPT_FOR_GOOD: &str = "private, max-age=31536000, immutable";
 const A_PAGE: u64 = 50;
 
-pub fn router(assets: AssetsCore) -> Router {
+pub fn router(assets: AssetsCore) -> Routes {
     let taken = match assets.limits().on_the_upload() {
         Some(limit) => DefaultBodyLimit::max(usize::try_from(limit.most).unwrap_or(usize::MAX)),
         None => DefaultBodyLimit::disable(),
     };
 
-    Router::new()
-        .route("/assets", routing::post(upload).layer(taken).get(uploads))
-        .route("/assets/usage", routing::get(usage))
-        .route("/assets/limits", routing::get(upload_limits))
-        .route("/assets/storage", routing::get(instance_storage))
-        .route("/assets/storage/accounts", routing::get(accounts_storage))
-        .route("/assets/storage/projects", routing::get(projects_storage))
-        .route("/assets/{id}", routing::get(asset).delete(delete))
-        .route("/assets/{id}/content", routing::get(content))
-        .route("/assets/{id}/copies", routing::post(copy))
-        .route("/assets/projects/{project}", routing::get(assets_in))
+    Routes::new()
+        .route(
+            "/assets",
+            routing::post(upload).layer(taken).get(uploads),
+            &[SignedIn],
+        )
+        .route("/assets/usage", routing::get(usage), &[SignedIn])
+        .route("/assets/limits", routing::get(upload_limits), &[SignedIn])
+        .route(
+            "/assets/storage",
+            routing::get(instance_storage),
+            &[SignedIn],
+        )
+        .route(
+            "/assets/storage/accounts",
+            routing::get(accounts_storage),
+            &[SignedIn],
+        )
+        .route(
+            "/assets/storage/projects",
+            routing::get(projects_storage),
+            &[SignedIn],
+        )
+        .route(
+            "/assets/{id}",
+            routing::get(asset).delete(delete),
+            &[SignedIn],
+        )
+        .route("/assets/{id}/content", routing::get(content), &[SignedIn])
+        .route("/assets/{id}/copies", routing::post(copy), &[SignedIn])
+        .route(
+            "/assets/projects/{project}",
+            routing::get(assets_in),
+            &[SignedIn],
+        )
         .route(
             "/assets/accounts/{account}/limit",
             routing::put(give_account_limit).delete(take_back_account_limit),
+            &[SignedIn],
         )
         .with_state(assets)
 }

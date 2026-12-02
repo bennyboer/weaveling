@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use access::{AccessCatalog, InMemoryAccess, KeptAccess};
-use axum::Router;
+use admitting::Routes;
 use clock::Clock;
 use eventsourcing::InMemoryEventStore;
 use ideas_catalog::InMemoryIdeaCatalog;
@@ -16,7 +16,7 @@ const CATALOGUING: &str = "catalogue-idea";
 
 pub struct Wired {
     pub ideas: IdeasCore,
-    pub routes: Router,
+    pub routes: Routes,
     pub store: Arc<InMemoryEventStore<IdeaEvent>>,
     pub outbox: Arc<InMemoryOutbox>,
     pub consuming: DeliveryConsumer,

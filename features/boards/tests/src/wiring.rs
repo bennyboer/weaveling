@@ -2,8 +2,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use access::{AccessCatalog, AccessError, HearsAccess, InMemoryAccess, KeptAccess, Role};
+use admitting::Routes;
 use async_trait::async_trait;
-use axum::Router;
 use belonging::InMemoryBelongings;
 use boards_catalog::InMemoryBoardCatalog;
 use boards_core::{BoardEvent, BoardsCore};
@@ -27,7 +27,7 @@ const REMEMBERING_PROJECTS_OF_IDEAS: &str = "boards-remember-projects-of-ideas";
 
 pub struct Wired {
     pub boards: BoardsCore,
-    pub routes: Router,
+    pub routes: Routes,
     pub topics: Vec<Arc<dyn Topic>>,
     pub store: Arc<InMemoryEventStore<BoardEvent>>,
     pub outbox: Arc<InMemoryOutbox>,

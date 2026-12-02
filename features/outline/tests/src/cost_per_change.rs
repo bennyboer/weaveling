@@ -1,7 +1,6 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use axum::Extension;
 use axum_test::TestServer;
 use clock::{Clock, SystemClock};
 use eventsourcing::{Agent, AggregateId, EventStore};
@@ -88,7 +87,7 @@ impl Bench {
             .section;
 
         Self {
-            server: TestServer::new(wired.routes.layer(Extension(Agent::Local))),
+            server: TestServer::new(wired.routes.served_as(Agent::Local)),
             outlines,
             events: ports.events.clone(),
             catalog: ports.catalog.clone(),

@@ -9,7 +9,6 @@ use appearances_core::{
 };
 use appearances_rest::TellingAppearances;
 use async_trait::async_trait;
-use axum::Extension;
 use axum::http::StatusCode;
 use axum_test::TestServer;
 use clock::FixedClock;
@@ -188,7 +187,7 @@ async fn guarded() -> Guarded {
             .merge(live::live_socket(live::Topics::of(vec![Arc::new(
                 appearances_rest::AppearancesTopic::new(appearances, broadcaster.clone()),
             )])))
-            .layer(Extension(Agent::Account(AccountId::from("account_ada")))),
+            .served_as(Agent::Account(AccountId::from("account_ada"))),
     );
     for (idea, project, scene) in [
         ("idea_ada", READABLE, "scene_1"),

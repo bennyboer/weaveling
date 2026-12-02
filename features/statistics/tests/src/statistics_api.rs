@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use axum::Extension;
 use axum_test::TestServer;
 use eventsourcing::Agent;
 use statistics_catalog::InMemoryWordCountCatalog;
@@ -17,7 +16,7 @@ async fn a_project_nobody_counted_answers_with_nothing() {
             Arc::new(InMemoryTransactions::new()),
             Arc::new(InMemoryWordCountCatalog::new()),
         ))
-        .layer(Extension(Agent::Local)),
+        .served_as(Agent::Local),
     );
 
     // when: a project's counts are asked for
@@ -63,7 +62,7 @@ async fn a_project_answers_with_the_count_of_each_of_its_scenes() {
             Arc::new(InMemoryTransactions::new()),
             catalog,
         ))
-        .layer(Extension(Agent::Local)),
+        .served_as(Agent::Local),
     );
 
     // when: one project's counts are asked for
@@ -96,7 +95,7 @@ async fn asking_without_a_project_is_a_bad_request() {
             Arc::new(InMemoryTransactions::new()),
             Arc::new(InMemoryWordCountCatalog::new()),
         ))
-        .layer(Extension(Agent::Local)),
+        .served_as(Agent::Local),
     );
 
     // when: counts are asked for without a project

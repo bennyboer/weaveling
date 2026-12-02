@@ -2,15 +2,17 @@ use std::sync::Arc;
 
 use accounts_contract::refused as accounts_refused;
 use accounts_core::AccountsCore;
+use admitting::Caller::SignedIn;
+use admitting::Routes;
 use async_trait::async_trait;
 use axum::Extension;
 use axum::Json;
-use axum::Router;
 use axum::extract::{Path, Request, State};
 use axum::http::StatusCode;
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing;
+use axum::routing::MethodRouter;
 use clock::Clock;
 use clock::text;
 use eventsourcing::Agent;
@@ -63,12 +65,6 @@ impl Topic for RefusalsTopic {
     }
 }
 
-/// Lets only an operator reach the refusals, when there are accounts.
-/// The refusals show what went wrong inside, and acknowledging or retrying them is the operator's job.
-pub fn for_operators(refusals: Router, accounts: AccountsCore) -> Router {
-    refusals.route_layer(middleware::from_fn_with_state(accounts, operators_only))
-}
-
 async fn operators_only(
     State(accounts): State<AccountsCore>,
     Extension(agent): Extension<Agent>,
@@ -86,15 +82,34 @@ async fn operators_only(
     }
 }
 
+/// The refusals, for callers signed in; when there are accounts, only for an operator.
+/// The refusals show what went wrong inside, and acknowledging or retrying them is the operator's job.
 pub fn router(
     deliveries: Arc<dyn Deliveries>,
     dispatcher: Arc<InProcessDispatcher>,
     clock: Arc<dyn Clock>,
-) -> Router {
-    Router::new()
-        .route("/refusals", routing::get(list))
-        .route("/refusals/{id}/acknowledge", routing::post(acknowledge))
-        .route("/refusals/{id}/retry", routing::post(retry))
+    operators: Option<AccountsCore>,
+) -> Routes {
+    let for_operators = |method_router: MethodRouter<Refusals>| match &operators {
+        Some(accounts) => method_router.layer(middleware::from_fn_with_state(
+            accounts.clone(),
+            operators_only,
+        )),
+        None => method_router,
+    };
+
+    Routes::new()
+        .route("/refusals", for_operators(routing::get(list)), &[SignedIn])
+        .route(
+            "/refusals/{id}/acknowledge",
+            for_operators(routing::post(acknowledge)),
+            &[SignedIn],
+        )
+        .route(
+            "/refusals/{id}/retry",
+            for_operators(routing::post(retry)),
+            &[SignedIn],
+        )
         .with_state(Refusals {
             deliveries,
             dispatcher,

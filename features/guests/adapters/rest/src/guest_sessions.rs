@@ -1,7 +1,9 @@
-use admitting::Recognised;
+use admitting::{Recognised, Routes};
+use axum::Router;
 use axum::extract::{Request, State};
 use axum::http::header::{COOKIE, SET_COOKIE};
 use axum::http::{HeaderMap, HeaderName, StatusCode};
+use axum::middleware;
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
@@ -26,6 +28,21 @@ impl RecognisingGuests {
     }
 }
 
+/// The routes, each call recognised as a guest where it holds their session, as the service recognises callers;
+/// for the guests' own tests.
+pub fn recognising(guests: GuestsCore, routes: Routes) -> Router {
+    routes
+        .served()
+        .layer(middleware::from_fn_with_state(guests, recognise))
+}
+
+async fn recognise(State(guests): State<GuestsCore>, mut request: Request, next: Next) -> Response {
+    match recognised(&guests, &mut request).await {
+        Ok(_) => next.run(request).await,
+        Err(problem) => problem.into_response(),
+    }
+}
+
 async fn recognised(guests: &GuestsCore, request: &mut Request) -> Result<bool, Problem> {
     let Some(token) = session_token_in_cookie(request.headers()) else {
         return Ok(false);
@@ -39,20 +56,6 @@ async fn recognised(guests: &GuestsCore, request: &mut Request) -> Result<bool, 
         }
         Err(GuestsError::NoSession) => Ok(false),
         Err(refusal) => Err(problem_of(refusal)),
-    }
-}
-
-/// Lets a request through only with the cookie of a guest's session that still runs, acting as that guest.
-// TODO G5c: gone once the guests' routes admit guests themselves.
-pub(crate) async fn admitting_only_guests(
-    State(guests): State<GuestsCore>,
-    mut request: Request,
-    next: Next,
-) -> Response {
-    match recognised(&guests, &mut request).await {
-        Ok(true) => next.run(request).await,
-        Ok(false) => problem_of(GuestsError::NoSession).into_response(),
-        Err(problem) => problem.into_response(),
     }
 }
 

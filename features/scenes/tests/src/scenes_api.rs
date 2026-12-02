@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use authorizing::AllowingEverything;
-use axum::Extension;
 use axum::http::StatusCode;
 use axum::http::header::{CONTENT_TYPE, ETAG};
 use axum_test::{TestResponse, TestServer};
@@ -71,7 +70,7 @@ fn a_core() -> ScenesCore {
 }
 
 fn a_server(scenes: ScenesCore) -> TestServer {
-    TestServer::new(scenes_rest::router(scenes).layer(Extension(Agent::Local)))
+    TestServer::new(scenes_rest::router(scenes).served_as(Agent::Local))
 }
 
 fn a_paragraph(saying: &str) -> Vec<u8> {
@@ -479,7 +478,7 @@ async fn asking_how_far_restyled(
             Arc::new(InMemorySceneCatalog::new()),
             Arc::new(tasks),
         ))
-        .layer(Extension(Agent::Local)),
+        .served_as(Agent::Local),
     )
     .get(&format!("/scenes/quotation-restylings/{A_PROJECT}"))
     .await
@@ -507,7 +506,7 @@ async fn a_restyling_followed(project: &str) -> RestylingFollowed {
             scenes,
             broadcaster,
         )]))
-        .layer(Extension(Agent::Local)),
+        .served_as(Agent::Local),
     );
     let mut socket = Subscriber::on(&server).await;
     socket

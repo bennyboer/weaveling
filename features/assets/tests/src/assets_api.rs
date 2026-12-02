@@ -2,7 +2,6 @@ use assets_contract::{
     AssetDTO, OwnerDTO, ProjectAssetsDTO, UploadLimitsDTO, UploadsDTO, UsageDTO, refused,
 };
 use assets_core::{ImageRefused, Limits};
-use axum::Extension;
 use axum::http::StatusCode;
 use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, ETAG};
 use axum_test::{TestResponse, TestServer};
@@ -14,7 +13,7 @@ use crate::wiring::{self, THE_LOOM, THE_WEFT, Wired};
 const UNKNOWN_ID: &str = "asset_031VkO0hnpeQZUiAB7nDma";
 
 fn serving(wired: &Wired, acting: Agent) -> TestServer {
-    TestServer::new(assets_rest::router(wired.assets.clone()).layer(Extension(acting)))
+    TestServer::new(assets_rest::router(wired.assets.clone()).served_as(acting))
 }
 
 fn refused_as(response: TestResponse, status: StatusCode, kind: &str) -> Value {

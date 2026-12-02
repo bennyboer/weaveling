@@ -2,7 +2,6 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use access::Role;
-use axum::Extension;
 use axum::http::StatusCode;
 use axum_test::{TestResponse, TestServer};
 use belonging::InMemoryBelongings;
@@ -53,7 +52,7 @@ async fn a_workbench() -> Wired {
         TestServer::builder().http_transport().build(
             routes
                 .clone()
-                .layer(Extension(Agent::Account(AccountId::from(account)))),
+                .served_as(Agent::Account(AccountId::from(account))),
         )
     };
     let ada = as_account("account_ada");

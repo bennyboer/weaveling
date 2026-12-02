@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use axum::Extension;
 use axum::http::StatusCode;
 use axum::http::header::CONTENT_TYPE;
 use axum_test::{TestResponse, TestServer};
@@ -37,7 +36,7 @@ fn a_server_and_its_outlines() -> (TestServer, OutlinesCore) {
     let wired = wiring::a_workbench(Arc::new(FixedClock::new(clock::at(1_700_000_000))));
 
     (
-        TestServer::new(wired.routes.layer(Extension(Agent::Local))),
+        TestServer::new(wired.routes.served_as(Agent::Local)),
         wired.outlines,
     )
 }

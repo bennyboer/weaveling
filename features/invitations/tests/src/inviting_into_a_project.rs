@@ -46,6 +46,7 @@ fn ada() -> Acting {
 fn served_to(guarded: &Guarded, acting: Acting) -> TestServer {
     TestServer::new(
         invitations_rest::router(guarded.wired.invitations.clone().linking_to(INSTANCE))
+            .served_as(acting.agent.clone())
             .layer(Extension(acting)),
     )
 }

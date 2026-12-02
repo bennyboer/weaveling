@@ -1,6 +1,5 @@
 use assets_contract::{AccountsStorageDTO, InstanceStorageDTO, ProjectsStorageDTO, refused};
 use assets_core::{AssetsError, Limits, Person, ProjectLink, ProjectOwner, Sorted};
-use axum::Extension;
 use axum::http::StatusCode;
 use axum_test::TestServer;
 use eventsourcing::{AccountId, Agent, Version};
@@ -68,7 +67,7 @@ async fn an_instance_holding_some() -> (Wired, u64) {
 }
 
 fn serving(wired: &Wired, acting: Agent) -> TestServer {
-    TestServer::new(assets_rest::router(wired.assets.clone()).layer(Extension(acting)))
+    TestServer::new(assets_rest::router(wired.assets.clone()).served_as(acting))
 }
 
 #[tokio::test]

@@ -19,12 +19,7 @@ async fn served_with_ada_signed_in() -> (Wired, TestServer, String) {
         .verify(ADA, &wired.last_code_sent_to(ADA))
         .await
         .expect("the code sent should verify");
-    let server = TestServer::new(wired.routes.clone().merge(
-        accounts_rest::admitting_only_the_signed_in(
-            wired.accounts.clone(),
-            accounts_rest::guarded_router(wired.accounts.clone()),
-        ),
-    ));
+    let server = TestServer::new(wired.routes.clone());
 
     let signed_in = server
         .post("/sessions")

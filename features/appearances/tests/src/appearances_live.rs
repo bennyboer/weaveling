@@ -7,7 +7,6 @@ use appearances_core::{
     AppearanceCatalog, IdeaLink, Place, ProjectLink, SceneLink, SectionLink, Subject,
 };
 use appearances_rest::TellingAppearances;
-use axum::Extension;
 use axum_test::TestServer;
 use eventsourcing::Agent;
 use live::Broadcaster;
@@ -53,7 +52,7 @@ async fn followed(ideas: &[&str]) -> Followed {
                 broadcaster,
             ),
         )]))
-        .layer(Extension(Agent::Local)),
+        .served_as(Agent::Local),
     );
     let mut sockets = Vec::new();
     for idea in ideas {

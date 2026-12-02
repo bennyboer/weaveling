@@ -3,9 +3,11 @@ mod topic;
 mod transformer;
 
 use acting::Acting;
+use admitting::Caller::{Anyone, SignedIn};
+use admitting::Routes;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
-use axum::{Extension, Json, Router, routing};
+use axum::{Extension, Json, routing};
 use email::{EmailAddress, InvalidEmailAddress};
 use eventsourcing::{ServiceError, StoreError};
 use invitations_contract::{
@@ -24,17 +26,20 @@ pub use topic::InvitationsTopic;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InvitationChanges(pub EmailAddress);
 
-pub fn router(invitations: InvitationsCore) -> Router {
-    Router::new()
-        .route("/invitations", routing::post(invite).get(list))
-        .route("/invitations/mine", routing::get(mine))
-        .route("/invitations/{invitation}", routing::delete(withdraw))
-        .with_state(invitations)
-}
-
-pub fn router_for_anyone(invitations: InvitationsCore) -> Router {
-    Router::new()
-        .route("/invitations/decline", routing::post(decline_by_token))
+pub fn router(invitations: InvitationsCore) -> Routes {
+    Routes::new()
+        .route("/invitations", routing::post(invite).get(list), &[SignedIn])
+        .route("/invitations/mine", routing::get(mine), &[SignedIn])
+        .route(
+            "/invitations/{invitation}",
+            routing::delete(withdraw),
+            &[SignedIn],
+        )
+        .route(
+            "/invitations/decline",
+            routing::post(decline_by_token),
+            &[Anyone],
+        )
         .with_state(invitations)
 }
 

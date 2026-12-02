@@ -18,7 +18,11 @@ use crate::wiring;
 use crate::wiring::Wired;
 
 fn served_to(wired: &Wired, acting: Acting) -> TestServer {
-    TestServer::new(invitations_rest::router(wired.invitations.clone()).layer(Extension(acting)))
+    TestServer::new(
+        invitations_rest::router(wired.invitations.clone())
+            .served_as(acting.agent.clone())
+            .layer(Extension(acting)),
+    )
 }
 
 fn a_summary(seconds: i64, to: &str, outcome: Outcome) -> InvitationSummary {

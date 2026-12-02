@@ -180,7 +180,7 @@ fn served_with(broadcaster: Broadcaster<String>) -> Live {
         gate,
         server: TestServer::builder()
             .http_transport()
-            .build(live_socket(topics).layer(Extension(Agent::Local))),
+            .build(live_socket(topics).served_as(Agent::Local)),
     }
 }
 
@@ -546,7 +546,7 @@ async fn a_socket_whose_session_ends_is_closed_as_such_and_its_subscriptions_wit
     let signing = Arc::new(Signing(Notify::new()));
     let server = TestServer::builder().http_transport().build(
         live_socket(Topics::of(vec![Arc::new(Open(broadcaster.clone()))]))
-            .layer(Extension(Agent::Local))
+            .served_as(Agent::Local)
             .layer(Extension(SessionEnd::of(signing.clone()))),
     );
     let mut socket = Subscriber::on(&server).await;
@@ -618,7 +618,7 @@ async fn a_socket_is_closed_when_the_server_closes_and_is_waited_for_until_it_ha
     let shutdown = ending::Shutdown::new();
     let server = TestServer::builder().http_transport().build(
         live_socket(Topics::of(vec![Arc::new(Open(broadcaster.clone()))]))
-            .layer(Extension(Agent::Local))
+            .served_as(Agent::Local)
             .layer(Extension(shutdown.clone())),
     );
     let mut socket = Subscriber::on(&server).await;

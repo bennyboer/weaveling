@@ -80,6 +80,13 @@ impl<S: Clone + Send + Sync + 'static> Routes<S> {
         }
     }
 
+    /// Other routes under a path, each admitting whom it says.
+    pub fn nest(self, path: &str, other: Routes<S>) -> Self {
+        Self {
+            router: self.router.nest(path, other.router),
+        }
+    }
+
     pub fn merge(self, other: Routes<S>) -> Self {
         Self {
             router: self.router.merge(other.router),
@@ -114,18 +121,6 @@ impl Routes {
             },
         ))
     }
-}
-
-/// Every route of a router built before `Routes`, admitting the callers listed alike.
-// TODO G5c: gone once every feature builds its routes as `Routes`.
-pub fn admitting_every_route(router: Router, admitted: &'static [Caller]) -> Router {
-    if !router.has_routes() {
-        return router;
-    }
-
-    router.route_layer(middleware::from_fn(move |request, next| {
-        admit(admitted, request, next)
-    }))
 }
 
 async fn admit(admitted: &'static [Caller], request: Request, next: Next) -> Response {

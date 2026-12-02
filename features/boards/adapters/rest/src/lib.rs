@@ -3,10 +3,11 @@ mod transformer;
 use std::error::Error;
 use std::sync::Arc;
 
+use admitting::Caller::SignedIn;
+use admitting::Routes;
 use async_trait::async_trait;
 use axum::Extension;
 use axum::Json;
-use axum::Router;
 use axum::extract::{Path, State};
 use axum::http::header::ETAG;
 use axum::http::{HeaderMap, StatusCode};
@@ -97,14 +98,15 @@ impl Gate for BoardsGate {
     }
 }
 
-pub fn router(boards: BoardsCore) -> Router {
-    Router::new()
-        .route("/boards", routing::post(open))
-        .route("/boards/{board}", routing::get(find))
-        .route("/boards/{board}/ideas", routing::post(pin))
+pub fn router(boards: BoardsCore) -> Routes {
+    Routes::new()
+        .route("/boards", routing::post(open), &[SignedIn])
+        .route("/boards/{board}", routing::get(find), &[SignedIn])
+        .route("/boards/{board}/ideas", routing::post(pin), &[SignedIn])
         .route(
             "/boards/{board}/ideas/{idea}",
             routing::delete(unpin).patch(reshape),
+            &[SignedIn],
         )
         .with_state(boards)
 }

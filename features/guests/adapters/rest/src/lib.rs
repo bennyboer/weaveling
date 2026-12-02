@@ -2,13 +2,14 @@ mod as_guest;
 mod guest_sessions;
 mod joining;
 
-pub use guest_sessions::RecognisingGuests;
+pub use guest_sessions::{RecognisingGuests, recognising};
 
+use admitting::Caller::{Anyone, Guest, SignedIn};
+use admitting::Routes;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use axum::middleware;
 use axum::routing;
-use axum::{Extension, Json, Router};
+use axum::{Extension, Json};
 use eventsourcing::Agent;
 use guests_contract::{
     GuestInvitationDTO, InvitationsOnQuery, MakeGuestInvitationRequest, SubjectDTO, refused,
@@ -19,60 +20,61 @@ use guests_core::{
 };
 use serving::Problem;
 
-/// The routes for an account signed in: the invitations to a subject, and joining a link as itself.
-pub fn router(guests: GuestsCore) -> Router {
-    Router::new()
+/// The guests' routes: the invitations to a subject for an account signed in, joining a link for anyone,
+/// and a guest's own session for the guest.
+pub fn router(guests: GuestsCore) -> Routes {
+    Routes::new()
         .route(
             "/guests/invitations",
             routing::get(invitations_on).post(issue),
+            &[SignedIn],
         )
         .route(
             "/guests/invitations/{invitation}/withdrawn",
             routing::post(withdraw),
+            &[SignedIn],
         )
         .route(
             "/guests/join/as-account",
             routing::post(joining::join_as_account),
+            &[SignedIn],
         )
-        .with_state(guests)
-}
-
-/// The routes anyone may call, signed in or not: what a link leads to, joining it as a guest,
-/// coming back, and having one's own link sent again; and those for a guest signed in through a session.
-pub fn router_for_anyone(guests: GuestsCore) -> Router {
-    Router::new()
         .route(
             "/guests/invitations/{invitation}",
             routing::get(joining::invited_to),
+            &[Anyone],
         )
-        .route("/guests/join", routing::post(joining::join_as_guest))
-        .route("/guests/sessions", routing::post(joining::come_back))
+        .route(
+            "/guests/join",
+            routing::post(joining::join_as_guest),
+            &[Anyone],
+        )
+        .route(
+            "/guests/sessions",
+            routing::post(joining::come_back),
+            &[Anyone],
+        )
         .route(
             "/guests/links/resend",
             routing::post(joining::send_own_link_again),
+            &[Anyone],
         )
-        .with_state(guests.clone())
-        .merge(router_for_guests(guests))
-}
-
-/// The routes for a guest signed in through a session: who is signed in, ending the session,
-/// the name they go by, and their own link sent to them again.
-fn router_for_guests(guests: GuestsCore) -> Router {
-    Router::new()
         .route(
             "/guests/sessions/current",
             routing::get(guest_sessions::signed_in_guest).delete(guest_sessions::end_session),
+            &[Guest],
         )
-        .route("/guests/current/name", routing::put(as_guest::rename))
+        .route(
+            "/guests/current/name",
+            routing::put(as_guest::rename),
+            &[Guest],
+        )
         .route(
             "/guests/current/link",
             routing::post(as_guest::send_own_link),
+            &[Guest],
         )
-        .with_state(guests.clone())
-        .layer(middleware::from_fn_with_state(
-            guests,
-            guest_sessions::admitting_only_guests,
-        ))
+        .with_state(guests)
 }
 
 async fn invitations_on(

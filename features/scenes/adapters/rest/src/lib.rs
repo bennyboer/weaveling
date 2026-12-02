@@ -4,11 +4,12 @@ use std::error::Error;
 use std::fmt::{self, Display, Formatter};
 use std::sync::Arc;
 
+use admitting::Caller::SignedIn;
+use admitting::Routes;
 use async_trait::async_trait;
 
 use axum::Extension;
 use axum::Json;
-use axum::Router;
 use axum::extract::{Path, Query, State};
 use axum::http::header::ETAG;
 use axum::http::{HeaderMap, StatusCode};
@@ -233,23 +234,29 @@ impl SceneCatalog for TellingScenes {
     }
 }
 
-pub fn router(scenes: ScenesCore) -> Router {
-    Router::new()
-        .route("/scenes", routing::get(list).post(create))
+pub fn router(scenes: ScenesCore) -> Routes {
+    Routes::new()
+        .route("/scenes", routing::get(list).post(create), &[SignedIn])
         .route(
             "/scenes/{id}",
             routing::get(find).patch(retitle).delete(remove),
+            &[SignedIn],
         )
-        .route("/scenes/{id}/ideas", routing::post(link))
-        .route("/scenes/{id}/ideas/{idea}", routing::delete(unlink))
+        .route("/scenes/{id}/ideas", routing::post(link), &[SignedIn])
+        .route(
+            "/scenes/{id}/ideas/{idea}",
+            routing::delete(unlink),
+            &[SignedIn],
+        )
         .with_state(scenes)
 }
 
-pub fn quotation_restylings(scenes: ScenesCore) -> Router {
-    Router::new()
+pub fn quotation_restylings(scenes: ScenesCore) -> Routes {
+    Routes::new()
         .route(
             "/scenes/quotation-restylings/{project}",
             routing::get(progress),
+            &[SignedIn],
         )
         .with_state(scenes)
 }

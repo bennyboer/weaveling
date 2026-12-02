@@ -1,8 +1,9 @@
 mod transformer;
 
+use admitting::Caller::SignedIn;
+use admitting::Routes;
 use axum::Extension;
 use axum::Json;
-use axum::Router;
 use axum::extract::{Path, State};
 use axum::http::header::ETAG;
 use axum::http::{HeaderMap, StatusCode};
@@ -24,16 +25,25 @@ mod following;
 
 pub use following::{ProjectChanges, ProjectsTopic};
 
-pub fn router(projects: ProjectsCore) -> Router {
-    Router::new()
-        .route("/projects", routing::get(list).post(create))
-        .route("/projects/trash", routing::get(trash_list))
-        .route("/projects/{id}/restore", routing::post(restore))
+pub fn router(projects: ProjectsCore) -> Routes {
+    Routes::new()
+        .route("/projects", routing::get(list).post(create), &[SignedIn])
+        .route("/projects/trash", routing::get(trash_list), &[SignedIn])
+        .route(
+            "/projects/{id}/restore",
+            routing::post(restore),
+            &[SignedIn],
+        )
         .route(
             "/projects/{id}",
             routing::get(find).patch(rename).delete(remove),
+            &[SignedIn],
         )
-        .route("/projects/{id}/details", routing::put(change_details))
+        .route(
+            "/projects/{id}/details",
+            routing::put(change_details),
+            &[SignedIn],
+        )
         .with_state(projects)
 }
 

@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+admitting = { version = "0.1.0", path = "../../../../libraries/admitting", package = "weaveling-admitting" }
 live-contract = { version = "0.1.0", path = "../../../../libraries/live-contract", package = "weaveling-live-contract" }
 ending = { version = "0.1.0", path = "../../../../libraries/ending", package = "weaveling-ending" }
 async-trait = { workspace = true }

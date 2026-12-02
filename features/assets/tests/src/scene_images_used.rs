@@ -2,7 +2,6 @@ use access::{HearsAccess, Role};
 use assets_contract::{AssetDTO, AssetUseDTO, HolderDTO, purpose};
 use assets_core::{AssetId, AssetUse, AssetsError, Holder, Purpose, SceneLink};
 use assets_messaging::RememberSceneImagesListener;
-use axum::Extension;
 use axum_test::TestServer;
 use eventsourcing::{AccountId, Version};
 use messaging::{Listener, Message, RoutingKey};
@@ -119,8 +118,7 @@ async fn the_route_tells_that_a_scene_holds_an_image() {
     let wired = wiring::a_workbench().await;
     let photo = a_photo_in(&wired, THE_LOOM).await;
     heard(&wired, images_of_dawn(THE_LOOM, &[&photo], 2)).await;
-    let hers =
-        TestServer::new(assets_rest::router(wired.assets.clone()).layer(Extension(wiring::ada())));
+    let hers = TestServer::new(assets_rest::router(wired.assets.clone()).served_as(wiring::ada()));
 
     // when: she asks for the asset
     let told: AssetDTO = hers.get(&format!("/assets/{photo}")).await.json();

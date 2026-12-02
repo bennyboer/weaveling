@@ -39,12 +39,7 @@ pub async fn served(accounts: impl Fn(&Wired) -> AccountsCore) -> Served {
         .expect("reading should succeed")
         .expect("the address should be held");
     let core = accounts(&wired);
-    let server = TestServer::new(accounts_rest::router(core.clone()).merge(
-        accounts_rest::admitting_only_the_signed_in(
-            core.clone(),
-            accounts_rest::guarded_router(core),
-        ),
-    ));
+    let server = TestServer::new(crate::wiring::served(core));
 
     Served { wired, server, ada }
 }

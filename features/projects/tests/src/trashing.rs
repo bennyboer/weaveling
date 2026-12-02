@@ -2,7 +2,6 @@ use std::sync::Arc;
 
 use access::{InMemoryAccess, KeptAccess, Role};
 use authorizing::AllowingEverything;
-use axum::Extension;
 use axum::http::StatusCode;
 use axum_test::TestServer;
 use clock::FixedClock;
@@ -467,7 +466,7 @@ async fn an_owner_changing_a_project_in_the_trash_hears_it_is_there_and_others_t
 }
 
 fn server_of(wired: &Wired) -> TestServer {
-    TestServer::new(wired.routes.clone().layer(Extension(local())))
+    TestServer::new(wired.routes.clone().served_as(local()))
 }
 
 #[tokio::test]

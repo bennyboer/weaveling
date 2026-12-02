@@ -15,7 +15,7 @@ use std::sync::Arc;
 use accounts_contract::{AccountsModeDTO, ServiceModeDTO};
 use accounts_core::{AccountsCore, AccountsError, KeyCeremonies, OperatorCode, TotpKey};
 use accounts_wiring::AssembledAccounts;
-use admitting::Caller::{Guest, SignedIn};
+use admitting::Caller::Anyone;
 use admitting::{Recognised, Routes};
 use appearances_wiring::AppearanceFeature;
 use assets_wiring::Keeping;
@@ -328,23 +328,24 @@ pub fn app(adapters: Adapters) -> Router {
             can_add_keys: accounts.core.keeps_keys(),
         }),
     };
-    let service = Router::new()
-        .route("/health", routing::get(health))
-        .route("/mode", routing::get(move || mode(told.clone())));
-    let refusals = refusals::router(
-        adapters.deliveries.clone(),
-        adapters.dispatcher.clone(),
-        adapters.clock.clone(),
-    );
-    let mut open_routes = Router::new().nest("/service", service);
+    let service = Routes::new()
+        .route("/health", routing::get(health), &[Anyone])
+        .route("/mode", routing::get(move || mode(told.clone())), &[Anyone])
+        .merge(refusals::router(
+            adapters.deliveries.clone(),
+            adapters.dispatcher.clone(),
+            adapters.clock.clone(),
+            adapters
+                .accounts
+                .as_ref()
+                .map(|accounts| accounts.core.clone()),
+        ));
+    let mut routes = Routes::new().nest("/service", service);
 
     let accounts_listeners = adapters
         .accounts
         .iter()
         .flat_map(|accounts| accounts.listeners.clone());
-    let mut admitting = Routes::new();
-    let mut guarded_routes = Router::new();
-    let mut guest_routes = Router::new();
     let mut listeners = Vec::new();
     let mut topics: Vec<Arc<dyn live::Topic>> = vec![Arc::new(refusals::RefusalsTopic {
         broadcaster: adapters.refusals.clone(),
@@ -354,10 +355,7 @@ pub fn app(adapters: Adapters) -> Router {
             .map(|accounts| accounts.core.clone()),
     })];
     for feature in adapters.features {
-        admitting = admitting.merge(feature.admitting);
-        guarded_routes = guarded_routes.merge(feature.routes);
-        guest_routes = guest_routes.merge(feature.guest_routes);
-        open_routes = open_routes.merge(feature.open_routes);
+        routes = routes.merge(feature.routes);
         topics.extend(feature.topics);
         listeners.extend(feature.listeners);
     }
@@ -368,7 +366,7 @@ pub fn app(adapters: Adapters) -> Router {
         });
     }
 
-    let guarded_routes = guarded_routes.merge(live::live_socket(Topics::of(topics)));
+    let routes = routes.merge(live::live_socket(Topics::of(topics)));
 
     let recognising = Recognising {
         accounts: adapters
@@ -377,30 +375,14 @@ pub fn app(adapters: Adapters) -> Router {
             .map(|accounts| accounts.core.clone()),
         guests: adapters.recognising_guests,
     };
-    let (refusals, guarded_routes) = match adapters.accounts {
-        Some(accounts) => {
-            open_routes = open_routes.merge(accounts.open_routes);
-            (
-                refusals::for_operators(refusals, accounts.core),
-                guarded_routes.merge(accounts.guarded_routes),
-            )
-        }
-        None => (refusals, guarded_routes),
+    let routes = match adapters.accounts {
+        Some(accounts) => routes.merge(accounts.routes),
+        None => routes,
     };
-    let api = open_routes
-        .merge(admitting::admitting_every_route(
-            guarded_routes.nest("/service", refusals),
-            &[SignedIn],
-        ))
-        .merge(admitting::admitting_every_route(
-            guest_routes,
-            &[SignedIn, Guest],
-        ))
-        .merge(admitting.served())
-        .layer(middleware::from_fn_with_state(
-            recognising,
-            recognising_callers,
-        ));
+    let api = routes.served().layer(middleware::from_fn_with_state(
+        recognising,
+        recognising_callers,
+    ));
 
     Router::new()
         .nest("/api", api.fallback(no_such_route))

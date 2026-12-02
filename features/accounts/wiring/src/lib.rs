@@ -14,7 +14,7 @@ use accounts_messaging::{
     RememberTrashedProjectsListener,
 };
 use accounts_secrets::InMemorySecrets;
-use axum::Router;
+use admitting::Routes;
 use chores::{Chore, ForgetOldTombstones};
 use eventsourcing::EventStore;
 use inbox::{Hearing, InMemoryInbox, Inbox};
@@ -103,8 +103,8 @@ fn chores(ports: &Ports, context: &Context) -> Vec<Arc<dyn Chore>> {
 }
 
 pub struct AssembledAccounts {
-    pub open_routes: Router,
-    pub guarded_routes: Router,
+    /// The accounts' routes, each admitting whom it says.
+    pub routes: Routes,
     pub core: AccountsCore,
     pub outbox: Arc<dyn Outbox>,
     pub listeners: Vec<Arc<dyn Listener>>,
@@ -137,8 +137,7 @@ impl AssembledAccounts {
         chores: Vec<Arc<dyn Chore>>,
     ) -> Self {
         Self {
-            open_routes: accounts_rest::router(core.clone()),
-            guarded_routes: accounts_rest::guarded_router(core.clone()),
+            routes: accounts_rest::router(core.clone()),
             core,
             outbox,
             listeners,
