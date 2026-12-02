@@ -20,6 +20,7 @@ fn guest_body(event: &GuestEvent) -> Option<GuestEventDTO> {
             subject: subject_dto(&joined.subject),
             name: joined.name.as_str().to_owned(),
         }),
+        GuestEvent::AccessTokenRenewed(_) => Some(GuestEventDTO::AccessTokenRenewed),
         GuestEvent::Snapshotted { .. } => None,
     }
 }

@@ -1,6 +1,7 @@
 use async_trait::async_trait;
 use guests_contract::{
-    DELETED, GUEST_JOINED, GuestEventDTO, GuestInvitationEventDTO, ISSUED, JOINED, WITHDRAWN,
+    ACCESS_TOKEN_RENEWED, DELETED, GUEST_JOINED, GuestEventDTO, GuestInvitationEventDTO, ISSUED,
+    JOINED, WITHDRAWN,
 };
 use guests_core::{GuestId, GuestInvitationId, GuestsCore};
 use inbox::KeptHandler;
@@ -59,8 +60,8 @@ impl CatalogueGuestListener {
 #[async_trait]
 impl KeptHandler for CatalogueGuestListener {
     const NAME: &'static str = "catalogue-guest";
-    const LISTENS_TO: &'static [&'static str] = &[JOINED];
-    const WHEN_REFUSED: &'static str = "A guest joined, but the list of the guests who joined does not show them. They may not get in again through their own link.";
+    const LISTENS_TO: &'static [&'static str] = &[JOINED, ACCESS_TOKEN_RENEWED];
+    const WHEN_REFUSED: &'static str = "A guest joined, or their own link was sent again, but the list of the guests who joined does not show it. They may not get in through their own link, or the old one still lets them in.";
 
     async fn take_in(
         &self,

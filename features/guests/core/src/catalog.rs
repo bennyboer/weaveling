@@ -246,7 +246,7 @@ impl GuestSummary {
             project: joined.project.clone(),
             name: joined.name.clone(),
             through: joined.through.clone(),
-            access_token: joined.access_token.clone(),
+            access_token: guest.access_token().clone(),
             joined_at: guest.joined_at(),
         }
     }

@@ -14,8 +14,9 @@ pub const EVERY_GUEST_INVITATION: &str = "guest-invitation.#";
 /// only from this host, over https, for every path, so no sibling subdomain can set one in its place.
 pub const GUEST_SESSION_COOKIE: &str = "__Host-weaveling_guest";
 
-/// A guest joined, published for whoever needs to hear of it.
+/// A guest joined, and a guest's access token renewed, published for whoever needs to hear of it.
 pub const JOINED: &str = "guest.joined";
+pub const ACCESS_TOKEN_RENEWED: &str = "guest.access.token.renewed";
 
 /// What happened to a guest, as it is published: through which invitation they joined, to what, under which name.
 /// Their address and their access token stay with the guest.
@@ -29,6 +30,9 @@ pub enum GuestEventDTO {
         #[serde(rename = "guest_name")]
         name: String,
     },
+    /// The guest's own link was sent again; the new token stays with the guest.
+    #[serde(rename = "ACCESS_TOKEN_RENEWED")]
+    AccessTokenRenewed,
 }
 
 /// What happened to an invitation, as it is published. Neither the token its link ends with nor its password goes out:

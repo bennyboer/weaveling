@@ -16,6 +16,7 @@ use crate::subject::{ProjectLink, Subject};
 pub const GUEST_KIND: AggregateType = AggregateType::of("guest");
 
 const JOINED: EventName = EventName::of("JOINED");
+const ACCESS_TOKEN_RENEWED: EventName = EventName::of("ACCESS_TOKEN_RENEWED");
 const SNAPSHOTTED: EventName = EventName::of("SNAPSHOTTED");
 
 impl From<&GuestId> for AggregateId {
@@ -41,14 +42,18 @@ pub struct Joining {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GuestCommand {
     Join(Joining),
+    /// Gives the guest a new access token, as their own link is sent again; the one before lets nobody in any more.
+    RenewAccessToken(AccessTokenDigest),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GuestEvent {
     Joined(Joining),
+    AccessTokenRenewed(AccessTokenDigest),
     Snapshotted {
         joined: Joining,
         joined_at: OffsetDateTime,
+        access_token: AccessTokenDigest,
     },
 }
 
@@ -57,12 +62,15 @@ pub enum GuestEvent {
 pub struct Guest {
     joined: Joining,
     joined_at: OffsetDateTime,
+    access_token: AccessTokenDigest,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum GuestRefused {
     #[error("a guest joins once")]
     AlreadyJoined,
+    #[error("a guest joins before their access token is renewed")]
+    NotJoinedYet,
 }
 
 impl Guest {
@@ -73,12 +81,18 @@ impl Guest {
     pub fn joined_at(&self) -> OffsetDateTime {
         self.joined_at
     }
+
+    /// The digest of the access token that lets the guest in now: the one they joined with, or the last renewed.
+    pub fn access_token(&self) -> &AccessTokenDigest {
+        &self.access_token
+    }
 }
 
 impl Event for GuestEvent {
     fn name(&self) -> EventName {
         match self {
             Self::Joined(_) => JOINED,
+            Self::AccessTokenRenewed(_) => ACCESS_TOKEN_RENEWED,
             Self::Snapshotted { .. } => SNAPSHOTTED,
         }
     }
@@ -102,6 +116,7 @@ impl Aggregate for Guest {
     fn begin(command: GuestCommand, _agent: &Agent) -> Result<Vec<GuestEvent>, GuestRefused> {
         match command {
             GuestCommand::Join(joining) => Ok(vec![GuestEvent::Joined(joining)]),
+            GuestCommand::RenewAccessToken(_) => Err(GuestRefused::NotJoinedYet),
         }
     }
 
@@ -110,11 +125,18 @@ impl Aggregate for Guest {
             GuestEvent::Joined(joined) => Some(Self {
                 joined: joined.clone(),
                 joined_at: metadata.occurred_at,
+                access_token: joined.access_token.clone(),
             }),
-            GuestEvent::Snapshotted { joined, joined_at } => Some(Self {
+            GuestEvent::Snapshotted {
+                joined,
+                joined_at,
+                access_token,
+            } => Some(Self {
                 joined: joined.clone(),
                 joined_at: *joined_at,
+                access_token: access_token.clone(),
             }),
+            GuestEvent::AccessTokenRenewed(_) => None,
         }
     }
 
@@ -125,15 +147,26 @@ impl Aggregate for Guest {
     ) -> Result<Vec<GuestEvent>, GuestRefused> {
         match command {
             GuestCommand::Join(_) => Err(GuestRefused::AlreadyJoined),
+            GuestCommand::RenewAccessToken(access_token) => {
+                Ok(vec![GuestEvent::AccessTokenRenewed(access_token)])
+            }
         }
     }
 
     fn apply(&mut self, event: &GuestEvent, _metadata: &EventMetadata) {
         match event {
             GuestEvent::Joined(_) => {}
-            GuestEvent::Snapshotted { joined, joined_at } => {
+            GuestEvent::AccessTokenRenewed(access_token) => {
+                self.access_token = access_token.clone();
+            }
+            GuestEvent::Snapshotted {
+                joined,
+                joined_at,
+                access_token,
+            } => {
                 self.joined = joined.clone();
                 self.joined_at = *joined_at;
+                self.access_token = access_token.clone();
             }
         }
     }
@@ -142,6 +175,7 @@ impl Aggregate for Guest {
         GuestEvent::Snapshotted {
             joined: self.joined.clone(),
             joined_at: self.joined_at,
+            access_token: self.access_token.clone(),
         }
     }
 

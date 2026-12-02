@@ -12,10 +12,12 @@ use crate::StoredSubject;
 #[derive(Serialize, Deserialize)]
 enum StoredGuestEvent {
     Joined(StoredJoining),
+    AccessTokenRenewed(String),
     Snapshotted {
         joined: StoredJoining,
         #[serde(with = "time::serde::rfc3339")]
         joined_at: OffsetDateTime,
+        access_token: String,
     },
 }
 
@@ -50,9 +52,17 @@ impl From<&GuestEvent> for StoredGuestEvent {
     fn from(event: &GuestEvent) -> Self {
         match event {
             GuestEvent::Joined(joined) => Self::Joined(StoredJoining::from(joined)),
-            GuestEvent::Snapshotted { joined, joined_at } => Self::Snapshotted {
+            GuestEvent::AccessTokenRenewed(access_token) => {
+                Self::AccessTokenRenewed(access_token.as_str().to_owned())
+            }
+            GuestEvent::Snapshotted {
+                joined,
+                joined_at,
+                access_token,
+            } => Self::Snapshotted {
                 joined: StoredJoining::from(joined),
                 joined_at: *joined_at,
+                access_token: access_token.as_str().to_owned(),
             },
         }
     }
@@ -65,9 +75,17 @@ impl TryFrom<StoredGuestEvent> for GuestEvent {
     fn try_from(stored: StoredGuestEvent) -> Result<Self, ()> {
         Ok(match stored {
             StoredGuestEvent::Joined(joined) => Self::Joined(Joining::try_from(joined)?),
-            StoredGuestEvent::Snapshotted { joined, joined_at } => Self::Snapshotted {
+            StoredGuestEvent::AccessTokenRenewed(access_token) => {
+                Self::AccessTokenRenewed(AccessTokenDigest::kept(access_token))
+            }
+            StoredGuestEvent::Snapshotted {
+                joined,
+                joined_at,
+                access_token,
+            } => Self::Snapshotted {
                 joined: Joining::try_from(joined)?,
                 joined_at,
+                access_token: AccessTokenDigest::kept(access_token),
             },
         })
     }
@@ -147,9 +165,11 @@ mod tests {
         for event in [
             GuestEvent::Joined(joining(Some("priya@example.org"))),
             GuestEvent::Joined(joining(None)),
+            GuestEvent::AccessTokenRenewed(AccessToken::given("priyas-access-token").digest()),
             GuestEvent::Snapshotted {
                 joined: joining(None),
                 joined_at: clock::at(1_700_000_600),
+                access_token: AccessToken::given("priyas-access-token").digest(),
             },
         ] {
             // then: it reads back as it was written

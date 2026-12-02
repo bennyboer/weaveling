@@ -60,3 +60,35 @@ fn a_guest_joins_once_and_is_rebuilt_from_its_snapshot_in_its_project() {
         Some("project_loom")
     );
 }
+
+#[test]
+fn a_guest_s_access_token_renewed_lets_in_alone_and_is_kept_through_a_snapshot() {
+    // given: a guest who joined
+    let priya = joining();
+    let mut guest = Guest::from_first(&GuestEvent::Joined(priya.clone()), &at(2_000))
+        .expect("a guest begins when they join");
+    assert_eq!(guest.access_token(), &priya.access_token);
+
+    // when: their access token is renewed
+    let renewed = AccessToken::drawn().digest();
+    assert_eq!(
+        guest.decide(
+            GuestCommand::RenewAccessToken(renewed.clone()),
+            &Agent::System
+        ),
+        Ok(vec![GuestEvent::AccessTokenRenewed(renewed.clone())])
+    );
+    guest.apply(&GuestEvent::AccessTokenRenewed(renewed.clone()), &at(3_000));
+
+    // then: the new one is theirs, and the one they joined with no more
+    assert_eq!(guest.access_token(), &renewed);
+    assert_ne!(guest.access_token(), &priya.access_token);
+    // and: rebuilt from a snapshot, it is still the new one
+    let rebuilt = Guest::from_first(&guest.snapshot(), &at(4_000)).expect("a snapshot begins it");
+    assert_eq!(rebuilt.access_token(), &renewed);
+    // and: no token is renewed for a guest who never joined
+    assert_eq!(
+        Guest::begin(GuestCommand::RenewAccessToken(renewed), &Agent::System),
+        Err(GuestRefused::NotJoinedYet)
+    );
+}
