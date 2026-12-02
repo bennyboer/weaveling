@@ -10,6 +10,22 @@ use serving::Problem;
 
 use crate::problem_of;
 
+/// Lets requests through to other features' routes for a guest signed in, acting as that guest.
+#[derive(Clone)]
+pub struct AdmittingGuests(GuestsCore);
+
+impl AdmittingGuests {
+    pub fn new(guests: GuestsCore) -> Self {
+        Self(guests)
+    }
+
+    /// Lets the request through with the cookie of a guest's session that still runs, acting as that guest;
+    /// refuses it otherwise as holding no session.
+    pub async fn admitted(&self, request: Request, next: Next) -> Response {
+        admitting_only_guests(State(self.0.clone()), request, next).await
+    }
+}
+
 /// Lets a request through only with the cookie of a guest's session that still runs, acting as that guest.
 pub(crate) async fn admitting_only_guests(
     State(guests): State<GuestsCore>,

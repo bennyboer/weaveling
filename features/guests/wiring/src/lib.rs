@@ -25,6 +25,8 @@ use throttling::{ForgetOldTries, HourlyCap, InMemoryThrottles, Throttles};
 use transacting::{InMemoryTransactions, Transactions};
 #[cfg(any(feature = "postgres", feature = "sqlite"))]
 use wiring::EventSourced;
+
+pub use guests_rest::AdmittingGuests;
 use wiring::{Assembled, Context, Feature, Storage, Unprepared, Wired};
 
 use crate::forgetting::{
@@ -140,6 +142,12 @@ fn kept_in_memory(context: &Context) -> Ports {
     }
 }
 
+/// The guests feature, assembled, and what lets a guest signed in through to other features' routes.
+pub struct AssembledGuests {
+    pub assembled: Assembled,
+    pub admitting: AdmittingGuests,
+}
+
 /// The guests feature, assembled to mail guests their own links through the instance's mailer,
 /// leading to the address the instance is served at, if it knows it, and counted in its hourly cap on mail to anyone.
 pub async fn assembled_guests(
@@ -148,22 +156,27 @@ pub async fn assembled_guests(
     mailer: Arc<dyn Mailer>,
     links_to: Option<String>,
     mail_cap: HourlyCap,
-) -> Result<Assembled, Unprepared> {
+) -> Result<AssembledGuests, Unprepared> {
     let ports = Ports {
         mailing: links_to
             .map(|public_url| GuestMailing::through(mailer, &public_url).counted_in(mail_cap)),
         ..wiring::ports::<GuestsFeature>(storage, context).await?
     };
     let wired = GuestsFeature::wire(&ports, context);
+    let admitting = AdmittingGuests::new(core(&ports, context));
 
-    Ok(Assembled {
-        outbox: Some(ports.outbox.clone()),
-        routes: wired.routes,
-        open_routes: wired.open_routes,
-        topics: wired.topics,
-        listeners: wired.listeners,
-        settling: wired.settling,
-        chores: wired.chores,
+    Ok(AssembledGuests {
+        assembled: Assembled {
+            outbox: Some(ports.outbox.clone()),
+            routes: wired.routes,
+            guest_routes: wired.guest_routes,
+            open_routes: wired.open_routes,
+            topics: wired.topics,
+            listeners: wired.listeners,
+            settling: wired.settling,
+            chores: wired.chores,
+        },
+        admitting,
     })
 }
 

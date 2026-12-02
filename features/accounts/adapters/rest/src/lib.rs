@@ -161,6 +161,16 @@ pub fn admitting_only_the_signed_in(accounts: AccountsCore, routes: Router) -> R
     routes.layer(middleware::from_fn_with_state(accounts, admit))
 }
 
+/// Whether a request holds the cookie of an account's session, running or not.
+pub fn holds_session(headers: &HeaderMap) -> bool {
+    session_token_in_cookie(headers).is_some()
+}
+
+/// Lets a request through for an account signed in, acting as it; refuses it otherwise as not signed in.
+pub async fn admitted(accounts: AccountsCore, request: Request, next: Next) -> Response {
+    admit(State(accounts), request, next).await
+}
+
 async fn admit(State(accounts): State<AccountsCore>, mut request: Request, next: Next) -> Response {
     let Some(token) = session_token_in_cookie(request.headers()) else {
         return not_signed_in().into_response();

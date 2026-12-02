@@ -62,6 +62,8 @@ pub enum Storage {
 pub struct Assembled {
     pub outbox: Option<Arc<dyn Outbox>>,
     pub routes: Router,
+    /// The routes a guest signed in may call too, beside an account signed in.
+    pub guest_routes: Router,
     pub open_routes: Router,
     pub topics: Vec<Arc<dyn Topic>>,
     pub listeners: Vec<Arc<dyn Listener>>,
@@ -79,6 +81,7 @@ pub async fn assemble<F: Feature>(
     Ok(Assembled {
         outbox: F::outbox(&ports),
         routes: wired.routes,
+        guest_routes: wired.guest_routes,
         open_routes: wired.open_routes,
         topics: wired.topics,
         listeners: wired.listeners,

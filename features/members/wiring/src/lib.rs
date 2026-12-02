@@ -64,6 +64,7 @@ pub async fn assembled_members(
         assembled: Assembled {
             outbox: Some(ports.outbox.clone()),
             routes: wired.routes,
+            guest_routes: wired.guest_routes,
             open_routes: wired.open_routes,
             topics: wired.topics,
             listeners: wired.listeners,

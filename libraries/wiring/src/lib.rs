@@ -40,6 +40,8 @@ pub trait Settling: Send + Sync {
 
 pub struct Wired {
     pub routes: Router,
+    /// The routes a guest signed in may call too, beside an account signed in.
+    pub guest_routes: Router,
     pub open_routes: Router,
     pub topics: Vec<Arc<dyn Topic>>,
     pub listeners: Vec<Arc<dyn Listener>>,
@@ -51,12 +53,18 @@ impl Wired {
     pub fn serving(routes: Router) -> Self {
         Self {
             routes,
+            guest_routes: Router::new(),
             open_routes: Router::new(),
             topics: Vec::new(),
             listeners: Vec::new(),
             settling: Vec::new(),
             chores: Vec::new(),
         }
+    }
+
+    pub fn serving_guests_too(mut self, guest_routes: Router) -> Self {
+        self.guest_routes = guest_routes;
+        self
     }
 
     pub fn serving_anyone(mut self, open_routes: Router) -> Self {

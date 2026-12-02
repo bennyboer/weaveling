@@ -2,6 +2,8 @@ mod as_guest;
 mod guest_sessions;
 mod joining;
 
+pub use guest_sessions::AdmittingGuests;
+
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::middleware;

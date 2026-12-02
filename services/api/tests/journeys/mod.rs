@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use axum::http::StatusCode;
+use axum::http::header::{COOKIE, SET_COOKIE};
 use axum_test::TestServer;
 use chores::Chore;
 use clock::Clock;
@@ -1748,6 +1749,49 @@ pub async fn a_guest_joins_through_an_invitation_kept_in_the_guests_database<B: 
         .await,
         "the list of guests should hear she joined"
     );
+
+    // when: she reads the copy she joined, through her session alone
+    let session = joined
+        .headers()
+        .get_all(SET_COOKIE)
+        .iter()
+        .filter_map(|set| set.to_str().ok())
+        .find(|set| set.starts_with("__Host-weaveling_guest="))
+        .and_then(|set| set.split(';').next())
+        .expect("joining begins a session held in a cookie")
+        .to_owned();
+    let as_priya = || async {
+        journey
+            .server
+            .get(&format!("/api/readings/copies/{copy}"))
+            .clear_cookies()
+            .add_header(COOKIE, session.as_str())
+            .await
+    };
+
+    // then: it is there for her, once the readings heard she joined
+    assert!(
+        until(|| async { as_priya().await.status_code() == StatusCode::OK }).await,
+        "the readings should hear she joined, and let her read the copy"
+    );
+    assert_eq!(as_priya().await.json::<Value>()["copy"]["may_change"], false);
+    // and: nothing a guest may not call lets her through, deleting the copy or listing the project's copies
+    for refused in [
+        journey
+            .server
+            .delete(&format!("/api/readings/copies/{copy}"))
+            .clear_cookies()
+            .add_header(COOKIE, session.as_str())
+            .await,
+        journey
+            .server
+            .get(&format!("/api/readings/copies?project={project}"))
+            .clear_cookies()
+            .add_header(COOKIE, session.as_str())
+            .await,
+    ] {
+        refused.assert_status(StatusCode::UNAUTHORIZED);
+    }
     journey.end().await;
 }
 
