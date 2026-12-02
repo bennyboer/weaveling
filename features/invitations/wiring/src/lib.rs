@@ -99,6 +99,7 @@ pub async fn assembled_invitations(
 
     Ok(Assembled {
         outbox: Some(ports.outbox.clone()),
+        admitting: wired.admitting,
         routes: wired.routes,
         guest_routes: wired.guest_routes,
         open_routes: wired.open_routes,

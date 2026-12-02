@@ -7,6 +7,7 @@ edition.workspace = true
 axum = { workspace = true }
 
 clock = { version = "0.1.0", path = "../../../../libraries/clock", package = "weaveling-clock" }
+admitting = { version = "0.1.0", path = "../../../../libraries/admitting", package = "weaveling-admitting" }
 eventsourcing = { version = "0.1.0", path = "../../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 serving = { version = "0.1.0", path = "../../../../libraries/serving", package = "weaveling-serving" }
 

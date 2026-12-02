@@ -4957,6 +4957,7 @@ dependencies = [
  "weaveling-accounts-contract",
  "weaveling-accounts-core",
  "weaveling-acting",
+ "weaveling-admitting",
  "weaveling-clock",
  "weaveling-eventsourcing",
  "weaveling-serving",
@@ -5869,6 +5870,7 @@ name = "weaveling-guests-rest"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "weaveling-admitting",
  "weaveling-clock",
  "weaveling-eventsourcing",
  "weaveling-guests-contract",
@@ -7326,6 +7328,7 @@ dependencies = [
  "weaveling-accounts-core",
  "weaveling-accounts-rest",
  "weaveling-accounts-wiring",
+ "weaveling-admitting",
  "weaveling-appearances-wiring",
  "weaveling-assets-wiring",
  "weaveling-authorizing",
@@ -7566,6 +7569,7 @@ dependencies = [
  "tokio",
  "tracing",
  "uuid",
+ "weaveling-admitting",
  "weaveling-authorizing",
  "weaveling-chores",
  "weaveling-clock",

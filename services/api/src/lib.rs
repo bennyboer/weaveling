@@ -15,20 +15,22 @@ use std::sync::Arc;
 use accounts_contract::{AccountsModeDTO, ServiceModeDTO};
 use accounts_core::{AccountsCore, AccountsError, KeyCeremonies, OperatorCode, TotpKey};
 use accounts_wiring::AssembledAccounts;
+use admitting::Caller::{Guest, SignedIn};
+use admitting::{Recognised, Routes};
 use appearances_wiring::AppearanceFeature;
 use assets_wiring::Keeping;
 use authorizing::{AllowingEverything, Authorizer};
 use axum::extract::{Request, State};
 use axum::http::StatusCode;
 use axum::middleware::Next;
-use axum::response::Response;
-use axum::{Extension, Json, Router};
+use axum::response::{IntoResponse, Response};
+use axum::{Json, Router};
 use axum::{middleware, routing};
 use boards_wiring::BoardFeature;
 use clock::Clock;
 use eventsourcing::Agent;
 use feedback_wiring::FeedbackFeature;
-use guests_wiring::AdmittingGuests;
+use guests_wiring::RecognisingGuests;
 use ideas_wiring::IdeaFeature;
 use live::{Broadcaster, Topics};
 use mailing::{LoggingMailer, Mailer};
@@ -77,7 +79,7 @@ pub struct Adapters {
     refusals: Broadcaster<RefusalChanges>,
     features: Vec<Assembled>,
     accounts: Option<AssembledAccounts>,
-    admitting_guests: Option<AdmittingGuests>,
+    recognising_guests: Option<RecognisingGuests>,
     authorizer: Arc<dyn Authorizer>,
     flakiness: Option<Flakiness>,
     sign_up: SignUp,
@@ -153,7 +155,7 @@ impl Adapters {
         if let Some(members) = members {
             features.push(members.assembled);
         }
-        let (accounts, admitting_guests) = match accounts {
+        let (accounts, recognising_guests) = match accounts {
             Accounts::On => {
                 let accounts =
                     accounts_wiring::assembled_accounts(&storage, &context, mailer.clone())
@@ -180,7 +182,7 @@ impl Adapters {
                 )
                 .await?;
                 features.push(guests.assembled);
-                (Some(accounts), Some(guests.admitting))
+                (Some(accounts), Some(guests.recognising))
             }
             Accounts::Off => (None, None),
         };
@@ -192,7 +194,7 @@ impl Adapters {
             refusals,
             features,
             accounts,
-            admitting_guests,
+            recognising_guests,
             authorizer,
             flakiness: None,
             sign_up: SignUp::Open,
@@ -340,6 +342,7 @@ pub fn app(adapters: Adapters) -> Router {
         .accounts
         .iter()
         .flat_map(|accounts| accounts.listeners.clone());
+    let mut admitting = Routes::new();
     let mut guarded_routes = Router::new();
     let mut guest_routes = Router::new();
     let mut listeners = Vec::new();
@@ -351,6 +354,7 @@ pub fn app(adapters: Adapters) -> Router {
             .map(|accounts| accounts.core.clone()),
     })];
     for feature in adapters.features {
+        admitting = admitting.merge(feature.admitting);
         guarded_routes = guarded_routes.merge(feature.routes);
         guest_routes = guest_routes.merge(feature.guest_routes);
         open_routes = open_routes.merge(feature.open_routes);
@@ -366,64 +370,72 @@ pub fn app(adapters: Adapters) -> Router {
 
     let guarded_routes = guarded_routes.merge(live::live_socket(Topics::of(topics)));
 
-    let api = match adapters.accounts {
-        Some(accounts) => {
-            let refusals = refusals::for_operators(refusals, accounts.core.clone());
-            let guest_routes = match adapters.admitting_guests {
-                Some(guests) => guest_routes.layer(middleware::from_fn_with_state(
-                    AccountsOrGuests {
-                        accounts: accounts.core.clone(),
-                        guests,
-                    },
-                    admitting_accounts_or_guests,
-                )),
-                None => {
-                    accounts_rest::admitting_only_the_signed_in(accounts.core.clone(), guest_routes)
-                }
-            };
-            let guarded_routes = accounts_rest::admitting_only_the_signed_in(
-                accounts.core,
-                guarded_routes
-                    .merge(accounts.guarded_routes)
-                    .nest("/service", refusals),
-            );
-
-            open_routes
-                .merge(accounts.open_routes)
-                .merge(guarded_routes)
-                .merge(guest_routes)
-        }
-        None => open_routes.merge(
-            guarded_routes
-                .merge(guest_routes)
-                .nest("/service", refusals)
-                .layer(Extension(Agent::Local)),
-        ),
+    let recognising = Recognising {
+        accounts: adapters
+            .accounts
+            .as_ref()
+            .map(|accounts| accounts.core.clone()),
+        guests: adapters.recognising_guests,
     };
+    let (refusals, guarded_routes) = match adapters.accounts {
+        Some(accounts) => {
+            open_routes = open_routes.merge(accounts.open_routes);
+            (
+                refusals::for_operators(refusals, accounts.core),
+                guarded_routes.merge(accounts.guarded_routes),
+            )
+        }
+        None => (refusals, guarded_routes),
+    };
+    let api = open_routes
+        .merge(admitting::admitting_every_route(
+            guarded_routes.nest("/service", refusals),
+            &[SignedIn],
+        ))
+        .merge(admitting::admitting_every_route(
+            guest_routes,
+            &[SignedIn, Guest],
+        ))
+        .merge(admitting.served())
+        .layer(middleware::from_fn_with_state(
+            recognising,
+            recognising_callers,
+        ));
 
     Router::new()
         .nest("/api", api.fallback(no_such_route))
         .layer(TraceLayer::new_for_http())
 }
 
-/// What lets a request through to the routes a guest may call too.
+/// What recognises who calls: the accounts, if the instance runs with them, and the guests.
 #[derive(Clone)]
-struct AccountsOrGuests {
-    accounts: AccountsCore,
-    guests: AdmittingGuests,
+struct Recognising {
+    accounts: Option<AccountsCore>,
+    guests: Option<RecognisingGuests>,
 }
 
-/// Lets a request through for an account signed in, or else for a guest signed in, acting as either.
-/// A request holding an account's cookie is the account's, as someone signed in reads as themselves.
-async fn admitting_accounts_or_guests(
-    State(admitting): State<AccountsOrGuests>,
-    request: Request,
+/// Recognises who calls, once, before routing, and refuses nobody: an account signed in before a guest,
+/// each acting as themselves; without accounts, everyone acts locally. Each route then admits whom it says.
+async fn recognising_callers(
+    State(recognising): State<Recognising>,
+    mut request: Request,
     next: Next,
 ) -> Response {
-    if accounts_rest::holds_session(request.headers()) {
-        accounts_rest::admitted(admitting.accounts, request, next).await
-    } else {
-        admitting.guests.admitted(request, next).await
+    let Some(accounts) = &recognising.accounts else {
+        admitting::recognise(&mut request, Recognised::SignedIn, Agent::Local);
+        return next.run(request).await;
+    };
+    let recognised = match accounts_rest::recognised(accounts, &mut request).await {
+        Ok(false) => match &recognising.guests {
+            Some(guests) => guests.recognised(&mut request).await,
+            None => Ok(false),
+        },
+        told => told,
+    };
+
+    match recognised {
+        Ok(_) => next.run(request).await,
+        Err(problem) => problem.into_response(),
     }
 }
 

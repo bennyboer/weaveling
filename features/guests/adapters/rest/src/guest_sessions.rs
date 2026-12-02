@@ -1,3 +1,4 @@
+use admitting::Recognised;
 use axum::extract::{Request, State};
 use axum::http::header::{COOKIE, SET_COOKIE};
 use axum::http::{HeaderMap, HeaderName, StatusCode};
@@ -10,39 +11,48 @@ use serving::Problem;
 
 use crate::problem_of;
 
-/// Lets requests through to other features' routes for a guest signed in, acting as that guest.
+/// Recognises a guest signed in, for the service to know who calls.
 #[derive(Clone)]
-pub struct AdmittingGuests(GuestsCore);
+pub struct RecognisingGuests(GuestsCore);
 
-impl AdmittingGuests {
+impl RecognisingGuests {
     pub fn new(guests: GuestsCore) -> Self {
         Self(guests)
     }
 
-    /// Lets the request through with the cookie of a guest's session that still runs, acting as that guest;
-    /// refuses it otherwise as holding no session.
-    pub async fn admitted(&self, request: Request, next: Next) -> Response {
-        admitting_only_guests(State(self.0.clone()), request, next).await
+    /// Recognises a guest by the cookie of their session that still runs, acting as them, and answers whether it did.
+    pub async fn recognised(&self, request: &mut Request) -> Result<bool, Problem> {
+        recognised(&self.0, request).await
+    }
+}
+
+async fn recognised(guests: &GuestsCore, request: &mut Request) -> Result<bool, Problem> {
+    let Some(token) = session_token_in_cookie(request.headers()) else {
+        return Ok(false);
+    };
+
+    match guests.signed_in_guest(&token).await {
+        Ok(here) => {
+            admitting::recognise(request, Recognised::Guest, here.guest.acting());
+            request.extensions_mut().insert(here);
+            Ok(true)
+        }
+        Err(GuestsError::NoSession) => Ok(false),
+        Err(refusal) => Err(problem_of(refusal)),
     }
 }
 
 /// Lets a request through only with the cookie of a guest's session that still runs, acting as that guest.
+// TODO G5c: gone once the guests' routes admit guests themselves.
 pub(crate) async fn admitting_only_guests(
     State(guests): State<GuestsCore>,
     mut request: Request,
     next: Next,
 ) -> Response {
-    let Some(token) = session_token_in_cookie(request.headers()) else {
-        return problem_of(GuestsError::NoSession).into_response();
-    };
-
-    match guests.signed_in_guest(&token).await {
-        Ok(here) => {
-            request.extensions_mut().insert(here.guest.acting());
-            request.extensions_mut().insert(here);
-            next.run(request).await
-        }
-        Err(refusal) => problem_of(refusal).into_response(),
+    match recognised(&guests, &mut request).await {
+        Ok(true) => next.run(request).await,
+        Ok(false) => problem_of(GuestsError::NoSession).into_response(),
+        Err(problem) => problem.into_response(),
     }
 }
 

@@ -104,6 +104,14 @@ impl Routes {
     }
 }
 
+/// Every route of a router built before `Routes`, admitting the callers listed alike.
+// TODO G5c: gone once every feature builds its routes as `Routes`.
+pub fn admitting_every_route(router: Router, admitted: &'static [Caller]) -> Router {
+    router.route_layer(middleware::from_fn(move |request, next| {
+        admit(admitted, request, next)
+    }))
+}
+
 async fn admit(admitted: &'static [Caller], request: Request, next: Next) -> Response {
     let recognised = request.extensions().get::<Recognised>().copied();
     let admits = admitted.contains(&Caller::Anyone)

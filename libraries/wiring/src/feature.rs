@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use admitting::Routes;
 use axum::Router;
 use live::Topic;
 use messaging::Listener;
@@ -61,6 +62,8 @@ pub enum Storage {
 
 pub struct Assembled {
     pub outbox: Option<Arc<dyn Outbox>>,
+    /// The feature's routes, each admitting whom it says.
+    pub admitting: Routes,
     pub routes: Router,
     /// The routes a guest signed in may call too, beside an account signed in.
     pub guest_routes: Router,
@@ -80,6 +83,7 @@ pub async fn assemble<F: Feature>(
 
     Ok(Assembled {
         outbox: F::outbox(&ports),
+        admitting: wired.admitting,
         routes: wired.routes,
         guest_routes: wired.guest_routes,
         open_routes: wired.open_routes,

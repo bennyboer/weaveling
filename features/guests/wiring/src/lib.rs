@@ -26,7 +26,7 @@ use transacting::{InMemoryTransactions, Transactions};
 #[cfg(any(feature = "postgres", feature = "sqlite"))]
 use wiring::EventSourced;
 
-pub use guests_rest::AdmittingGuests;
+pub use guests_rest::RecognisingGuests;
 use wiring::{Assembled, Context, Feature, Storage, Unprepared, Wired};
 
 use crate::forgetting::{
@@ -142,10 +142,10 @@ fn kept_in_memory(context: &Context) -> Ports {
     }
 }
 
-/// The guests feature, assembled, and what lets a guest signed in through to other features' routes.
+/// The guests feature, assembled, and what recognises a guest signed in, for the service to know who calls.
 pub struct AssembledGuests {
     pub assembled: Assembled,
-    pub admitting: AdmittingGuests,
+    pub recognising: RecognisingGuests,
 }
 
 /// The guests feature, assembled to mail guests their own links through the instance's mailer,
@@ -163,11 +163,12 @@ pub async fn assembled_guests(
         ..wiring::ports::<GuestsFeature>(storage, context).await?
     };
     let wired = GuestsFeature::wire(&ports, context);
-    let admitting = AdmittingGuests::new(core(&ports, context));
+    let recognising = RecognisingGuests::new(core(&ports, context));
 
     Ok(AssembledGuests {
         assembled: Assembled {
             outbox: Some(ports.outbox.clone()),
+            admitting: wired.admitting,
             routes: wired.routes,
             guest_routes: wired.guest_routes,
             open_routes: wired.open_routes,
@@ -176,7 +177,7 @@ pub async fn assembled_guests(
             settling: wired.settling,
             chores: wired.chores,
         },
-        admitting,
+        recognising,
     })
 }
 

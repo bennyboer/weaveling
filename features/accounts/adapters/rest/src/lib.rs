@@ -18,6 +18,7 @@ use accounts_core::{
     PreferredWay, SecondStepWay, Session, SessionToken, SignedIn, SigningIn, Stage,
 };
 use acting::Acting;
+use admitting::Recognised;
 use axum::Router;
 use axum::extract::{Path, Query, Request, State};
 use axum::http::header::{COOKIE, SET_COOKIE};
@@ -161,19 +162,11 @@ pub fn admitting_only_the_signed_in(accounts: AccountsCore, routes: Router) -> R
     routes.layer(middleware::from_fn_with_state(accounts, admit))
 }
 
-/// Whether a request holds the cookie of an account's session, running or not.
-pub fn holds_session(headers: &HeaderMap) -> bool {
-    session_token_in_cookie(headers).is_some()
-}
-
-/// Lets a request through for an account signed in, acting as it; refuses it otherwise as not signed in.
-pub async fn admitted(accounts: AccountsCore, request: Request, next: Next) -> Response {
-    admit(State(accounts), request, next).await
-}
-
-async fn admit(State(accounts): State<AccountsCore>, mut request: Request, next: Next) -> Response {
+/// Recognises an account signed in by its session's cookie, acting as it, and answers whether it did.
+/// A session not there, run out, or not yet let act recognises nobody.
+pub async fn recognised(accounts: &AccountsCore, request: &mut Request) -> Result<bool, Problem> {
     let Some(token) = session_token_in_cookie(request.headers()) else {
-        return not_signed_in().into_response();
+        return Ok(false);
     };
 
     match accounts.signed_in(&token).await {
@@ -186,12 +179,20 @@ async fn admit(State(accounts): State<AccountsCore>, mut request: Request, next:
                 agent: account.acting(),
                 operator: signed_in.account.is_operator(),
             });
-            request.extensions_mut().insert(account.acting());
+            admitting::recognise(request, Recognised::SignedIn, account.acting());
             request.extensions_mut().insert(account);
-            next.run(request).await
+            Ok(true)
         }
-        Ok(_) => not_signed_in().into_response(),
-        Err(failed) => problem_of(failed).into_response(),
+        Ok(_) => Ok(false),
+        Err(failed) => Err(problem_of(failed)),
+    }
+}
+
+async fn admit(State(accounts): State<AccountsCore>, mut request: Request, next: Next) -> Response {
+    match recognised(&accounts, &mut request).await {
+        Ok(true) => next.run(request).await,
+        Ok(false) => not_signed_in().into_response(),
+        Err(problem) => problem.into_response(),
     }
 }
 

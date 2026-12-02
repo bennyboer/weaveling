@@ -17,6 +17,7 @@ pub use postgres::{Databases, ServerDatabases};
 
 use std::sync::Arc;
 
+use admitting::Routes;
 use async_trait::async_trait;
 use axum::Router;
 use chores::Chore;
@@ -39,6 +40,10 @@ pub trait Settling: Send + Sync {
 }
 
 pub struct Wired {
+    /// The feature's routes, each admitting whom it says.
+    pub admitting: Routes,
+    // TODO G5c: `routes`, `guest_routes` and `open_routes` gone once every feature builds `Routes`,
+    // and `admitting` renamed `routes` again, here and in `Assembled`, as `Wired::admitting` `Wired::serving`.
     pub routes: Router,
     /// The routes a guest signed in may call too, beside an account signed in.
     pub guest_routes: Router,
@@ -50,8 +55,17 @@ pub struct Wired {
 }
 
 impl Wired {
+    /// A feature serving its routes, each admitting whom it says.
+    pub fn admitting(routes: Routes) -> Self {
+        Self {
+            admitting: routes,
+            ..Self::serving(Router::new())
+        }
+    }
+
     pub fn serving(routes: Router) -> Self {
         Self {
+            admitting: Routes::new(),
             routes,
             guest_routes: Router::new(),
             open_routes: Router::new(),

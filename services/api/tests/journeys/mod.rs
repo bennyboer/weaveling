@@ -1774,7 +1774,10 @@ pub async fn a_guest_joins_through_an_invitation_kept_in_the_guests_database<B: 
         until(|| async { as_priya().await.status_code() == StatusCode::OK }).await,
         "the readings should hear she joined, and let her read the copy"
     );
-    assert_eq!(as_priya().await.json::<Value>()["copy"]["may_change"], false);
+    assert_eq!(
+        as_priya().await.json::<Value>()["copy"]["may_change"],
+        false
+    );
     // and: nothing a guest may not call lets her through, deleting the copy or listing the project's copies
     for refused in [
         journey
