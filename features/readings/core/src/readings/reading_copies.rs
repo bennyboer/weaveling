@@ -232,8 +232,7 @@ impl ReadingsCore {
         };
         if standing.is_deleted()
             || !self
-                .authorizer
-                .may(agent, Act::Read, standing.project().as_str())
+                .may_read(agent, &id, standing.project().as_str())
                 .await?
         {
             return Err(ReadingsError::ReadingCopyNotThere);
@@ -243,6 +242,19 @@ impl ReadingsCore {
             .await?;
 
         Ok((id, listed))
+    }
+
+    /// Whether the agent may read a copy: a guest only the one they joined, anyone else as its project allows.
+    async fn may_read(
+        &self,
+        agent: &Agent,
+        copy: &ReadingCopyId,
+        project: &str,
+    ) -> Result<bool, ReadingsError> {
+        match agent {
+            Agent::Guest(guest) => Ok(self.guest_readers.readable_by(guest).await? == Some(*copy)),
+            _ => Ok(self.authorizer.may(agent, Act::Read, project).await?),
+        }
     }
 
     /// The copy, for an agent who may change it; a member who may not is refused.

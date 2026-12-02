@@ -9,7 +9,8 @@ use messaging::{Listener, Message, RoutingKey};
 use outline_contract::{AttachmentDTO, OutlineStateDTO, STATE_CHANGED, SectionStateDTO};
 use projects_contract::{DELETED, RENAMED, STARTED};
 use readings_catalog::{
-    InMemoryAccountNameCatalog, InMemoryReadingCopyCatalog, InMemoryReadingCopyContents,
+    InMemoryAccountNameCatalog, InMemoryGuestReaderCatalog, InMemoryReadingCopyCatalog,
+    InMemoryReadingCopyContents,
 };
 use readings_catalog::{InMemoryOutlineCatalog, InMemorySceneTextCatalog};
 use readings_core::{
@@ -45,6 +46,7 @@ async fn a_workbench() -> Wired {
         Arc::new(InMemorySceneTextCatalog::new()),
         Arc::new(InMemoryReadingCopyCatalog::new()),
         Arc::new(InMemoryAccountNameCatalog::new()),
+        Arc::new(InMemoryGuestReaderCatalog::new()),
         Arc::new(InMemoryReadingCopyContents::new()),
         Arc::new(InMemoryEventStore::new()),
         Arc::new(NobodyFollows),

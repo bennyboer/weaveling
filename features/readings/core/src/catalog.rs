@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::error::Error;
 
 use async_trait::async_trait;
-use eventsourcing::{AccountId, Agent};
+use eventsourcing::{AccountId, Agent, GuestId};
 use thiserror::Error;
 use time::OffsetDateTime;
 use transacting::Transaction;
@@ -231,4 +231,19 @@ pub trait ReadingCopyContents: Send + Sync {
         transaction: &mut Transaction,
         copy: &ReadingCopyId,
     ) -> Result<(), CatalogError>;
+}
+
+/// Which reading copy each guest may read: the one they joined, as the guests tell it.
+#[async_trait]
+pub trait GuestReaderCatalog: Send + Sync {
+    /// Lets a guest read the reading copy they joined.
+    async fn let_read(
+        &self,
+        transaction: &mut Transaction,
+        guest: &GuestId,
+        copy: &ReadingCopyId,
+    ) -> Result<(), CatalogError>;
+
+    /// The reading copy a guest may read; none for a guest never heard of.
+    async fn readable_by(&self, guest: &GuestId) -> Result<Option<ReadingCopyId>, CatalogError>;
 }

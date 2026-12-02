@@ -8,7 +8,9 @@ use axum::Extension;
 use axum::http::StatusCode;
 use axum_test::{TestResponse, TestServer};
 use clock::FixedClock;
-use eventsourcing::{AccountId, Agent};
+use eventsourcing::{AccountId, Agent, GuestId};
+use guests_contract::JOINED;
+use messaging::Message;
 use readings_contract::{
     ExtentDTO, ListedReadingCopyDTO, MakeReadingCopyRequest, PartDTO, ReadingCopyDTO, SharedDTO,
     refused,
@@ -631,4 +633,61 @@ async fn every_copy_of_a_deleted_project_is_deleted_with_what_it_holds() {
             .assert_status(StatusCode::NOT_FOUND);
     }
     assert_eq!(readings.listed(&readings.hedy()).await, vec![]);
+}
+
+/// The guests telling that a guest joined a copy.
+fn guest_joined(guest: &str, copy: &str) -> Message {
+    eventpublishing::published(
+        JOINED,
+        "guest",
+        guest,
+        1,
+        json!({
+            "version": 1,
+            "name": "JOINED",
+            "invitation": "guest_invitation_1",
+            "subject": format!("reading_copy:{copy}"),
+            "guest_name": "Priya",
+        }),
+        &Agent::Guest(GuestId::from(guest)),
+        started(),
+    )
+}
+
+#[tokio::test]
+async fn a_guest_reads_the_copy_they_joined_and_nothing_else() {
+    // given: two copies of the loom, and priya, who joined the first
+    let readings = readings();
+    let joined = made(&readings.hedy(), "For the writing group").await;
+    let other = made(&readings.hedy(), "For Lena").await;
+    readings
+        .copying
+        .told(guest_joined("guest_priya", &joined.id))
+        .await;
+    let priya = readings.as_(Agent::Guest(GuestId::from("guest_priya")));
+
+    // when: she asks for the copy she joined
+    let read = priya.get(&format!("/readings/copies/{}", joined.id)).await;
+
+    // then: it answers with what it holds, hers to read and not to change
+    read.assert_status_ok();
+    let read = read.json::<ReadingCopyDTO>();
+    assert_eq!(read.copy.name, "For the writing group");
+    assert!(!read.copy.may_change);
+    assert_eq!(read.contents.title, "The Loom");
+    // and: the other copy, and the project's copies, are not there for her
+    priya
+        .get(&format!("/readings/copies/{}", other.id))
+        .await
+        .assert_status(StatusCode::NOT_FOUND);
+    priya
+        .get(&format!("/readings/copies?project={LOOM}"))
+        .await
+        .assert_status(StatusCode::NOT_FOUND);
+    // and: a guest who joined nothing finds nothing
+    readings
+        .as_(Agent::Guest(GuestId::from("guest_mallory")))
+        .get(&format!("/readings/copies/{}", joined.id))
+        .await
+        .assert_status(StatusCode::NOT_FOUND);
 }

@@ -8,7 +8,8 @@ use inbox::{InMemoryInbox, Inboxed};
 use messaging::{Listener, Message, RoutingKey};
 use readings_catalog::InMemorySceneTextCatalog;
 use readings_catalog::{
-    InMemoryAccountNameCatalog, InMemoryReadingCopyCatalog, InMemoryReadingCopyContents,
+    InMemoryAccountNameCatalog, InMemoryGuestReaderCatalog, InMemoryReadingCopyCatalog,
+    InMemoryReadingCopyContents,
 };
 use readings_core::{Block, NobodyFollows, Part, ReadingsCore, Run};
 use readings_messaging::KeepSceneTextsListener;
@@ -32,6 +33,7 @@ fn a_workbench() -> Wired {
         Arc::new(InMemorySceneTextCatalog::new()),
         Arc::new(InMemoryReadingCopyCatalog::new()),
         Arc::new(InMemoryAccountNameCatalog::new()),
+        Arc::new(InMemoryGuestReaderCatalog::new()),
         Arc::new(InMemoryReadingCopyContents::new()),
         Arc::new(InMemoryEventStore::new()),
         Arc::new(NobodyFollows),

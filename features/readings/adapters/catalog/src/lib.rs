@@ -4,6 +4,7 @@ mod contents_suite;
 mod copies_memory;
 #[cfg(test)]
 mod copies_suite;
+mod guest_readers_memory;
 #[cfg(any(feature = "postgres", feature = "sqlite"))]
 mod kept;
 mod memory;
@@ -44,6 +45,7 @@ mod sqlite_tests;
 
 pub use contents_memory::InMemoryReadingCopyContents;
 pub use copies_memory::InMemoryReadingCopyCatalog;
+pub use guest_readers_memory::InMemoryGuestReaderCatalog;
 pub use memory::InMemorySceneTextCatalog;
 pub use names_memory::InMemoryAccountNameCatalog;
 pub use outline_memory::InMemoryOutlineCatalog;

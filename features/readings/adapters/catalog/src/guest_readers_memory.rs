@@ -1,0 +1,66 @@
+use std::collections::HashMap;
+use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
+
+use async_trait::async_trait;
+use eventsourcing::GuestId;
+use readings_core::{CatalogError, GuestReaderCatalog, ReadingCopyId};
+use transacting::{Failure, Transaction};
+
+/// Which reading copy each guest may read, in memory.
+#[derive(Debug, Default)]
+pub struct InMemoryGuestReaderCatalog {
+    readers: Arc<RwLock<HashMap<GuestId, ReadingCopyId>>>,
+}
+
+impl InMemoryGuestReaderCatalog {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    fn read(&self) -> RwLockReadGuard<'_, HashMap<GuestId, ReadingCopyId>> {
+        self.readers
+            .read()
+            .expect("guest reader catalog lock poisoned")
+    }
+
+    fn write(&self) -> RwLockWriteGuard<'_, HashMap<GuestId, ReadingCopyId>> {
+        self.readers
+            .write()
+            .expect("guest reader catalog lock poisoned")
+    }
+
+    fn undo_on_rollback(&self, transaction: &mut Transaction) -> Result<(), CatalogError> {
+        let readers = self.read().clone();
+        let into_readers = self.readers.clone();
+
+        transacting::memory::undo_on_rollback(transaction, move || {
+            *into_readers
+                .write()
+                .expect("guest reader catalog lock poisoned") = readers;
+        })
+        .map_err(unreachable)
+    }
+}
+
+fn unreachable(failure: Failure) -> CatalogError {
+    CatalogError::Backend(Box::new(failure))
+}
+
+#[async_trait]
+impl GuestReaderCatalog for InMemoryGuestReaderCatalog {
+    async fn let_read(
+        &self,
+        transaction: &mut Transaction,
+        guest: &GuestId,
+        copy: &ReadingCopyId,
+    ) -> Result<(), CatalogError> {
+        self.undo_on_rollback(transaction)?;
+        self.write().insert(guest.clone(), *copy);
+
+        Ok(())
+    }
+
+    async fn readable_by(&self, guest: &GuestId) -> Result<Option<ReadingCopyId>, CatalogError> {
+        Ok(self.read().get(guest).copied())
+    }
+}

@@ -9,8 +9,8 @@ use time::OffsetDateTime;
 use transacting::Transactions;
 
 use crate::catalog::{
-    AccountNameCatalog, BookOutline, OutlineCatalog, ReadingCopyCatalog, ReadingCopyContents,
-    SceneTextCatalog,
+    AccountNameCatalog, BookOutline, GuestReaderCatalog, OutlineCatalog, ReadingCopyCatalog,
+    ReadingCopyContents, SceneTextCatalog,
 };
 use crate::contents::{Block, Contents, Part};
 use crate::error::ReadingsError;
@@ -19,6 +19,7 @@ use crate::link::{ProjectLink, SceneLink};
 use crate::reading_copy::{ReadingCopy, ReadingCopyEvent};
 
 mod access;
+mod guests;
 mod names;
 mod outlines;
 mod reading_copies;
@@ -33,6 +34,7 @@ pub struct ReadingsCore {
     texts: Arc<dyn SceneTextCatalog>,
     copies: Arc<dyn ReadingCopyCatalog>,
     names: Arc<dyn AccountNameCatalog>,
+    guest_readers: Arc<dyn GuestReaderCatalog>,
     reading_copy_contents: Arc<dyn ReadingCopyContents>,
     events: Arc<EventSourcingService<ReadingCopy>>,
     followers: Arc<dyn BookFollowers>,
@@ -49,6 +51,7 @@ impl ReadingsCore {
         texts: Arc<dyn SceneTextCatalog>,
         copies: Arc<dyn ReadingCopyCatalog>,
         names: Arc<dyn AccountNameCatalog>,
+        guest_readers: Arc<dyn GuestReaderCatalog>,
         reading_copy_contents: Arc<dyn ReadingCopyContents>,
         events: Arc<dyn EventStore<ReadingCopyEvent>>,
         followers: Arc<dyn BookFollowers>,
@@ -62,6 +65,7 @@ impl ReadingsCore {
             texts,
             copies,
             names,
+            guest_readers,
             reading_copy_contents,
             events: Arc::new(EventSourcingService::new(events, clock.clone())),
             followers,

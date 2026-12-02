@@ -8,11 +8,12 @@ use inbox::{InMemoryInbox, Inboxed};
 use messaging::{DeliveryConsumer, InMemoryDeliveries, InProcessDispatcher, Message, Publisher};
 use outbox::{InMemoryOutbox, Outbox};
 use readings_catalog::{
-    InMemoryAccountNameCatalog, InMemoryReadingCopyCatalog, InMemoryReadingCopyContents,
+    InMemoryAccountNameCatalog, InMemoryGuestReaderCatalog, InMemoryReadingCopyCatalog,
+    InMemoryReadingCopyContents,
 };
 use readings_core::{NobodyFollows, ReadingsCore};
 use readings_messaging::{
-    CatalogueReadingCopiesListener, DeleteCopiesOfDeletedProjectListener,
+    CatalogueReadingCopiesListener, DeleteCopiesOfDeletedProjectListener, LetGuestsReadListener,
     SweepCopiesOfDeletedProjectListener,
 };
 use transacting::InMemoryTransactions;
@@ -20,7 +21,7 @@ use transacting::InMemoryTransactions;
 use crate::sample::SampleBook;
 
 /// The core around the sample book, whose copies' events reach the list of copies once they are settled,
-/// and which sweeps the copies of a project it is told was deleted.
+/// which sweeps the copies of a project it is told was deleted, and lets a guest who joined a copy read it.
 pub struct Copying {
     pub readings: ReadingsCore,
     pub contents: Arc<InMemoryReadingCopyContents>,
@@ -44,6 +45,7 @@ pub fn a_workbench(
         Arc::new(SampleBook),
         Arc::new(InMemoryReadingCopyCatalog::new()),
         Arc::new(InMemoryAccountNameCatalog::new()),
+        Arc::new(InMemoryGuestReaderCatalog::new()),
         contents.clone(),
         Arc::new(InMemoryEventStore::enqueuing_to(
             outbox.clone(),
@@ -58,6 +60,11 @@ pub fn a_workbench(
     let inbox = Arc::new(InMemoryInbox::new(clock.clone()));
     dispatcher.listen(Arc::new(Inboxed::new(
         CatalogueReadingCopiesListener::new(readings.clone()),
+        transactions.clone(),
+        inbox.clone(),
+    )));
+    dispatcher.listen(Arc::new(Inboxed::new(
+        LetGuestsReadListener::new(readings.clone()),
         transactions.clone(),
         inbox.clone(),
     )));
