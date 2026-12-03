@@ -66,7 +66,7 @@ impl Chore for ForgetDeletedGuestInvitations {
     }
 }
 
-/// How many sessions are forgotten in each transaction, as the accounts forget theirs.
+/// How many sessions are forgotten in each transaction.
 const SESSIONS_EACH_BATCH: u64 = 500;
 
 /// How long a session is kept after it ran out, as an account's is.

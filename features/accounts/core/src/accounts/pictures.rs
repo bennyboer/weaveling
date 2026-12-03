@@ -7,8 +7,7 @@ use crate::picture::PictureId;
 impl AccountsCore {
     /// Shows another image as the account's picture.
     ///
-    /// `drop_previous` asks for the image shown before to be deleted, where nothing else uses it.
-    /// The assets feature does the deleting when it hears of the change.
+    /// `drop_previous` tells that the image shown before is not wanted any more.
     pub async fn change_picture(
         &self,
         account: &AccountId,
@@ -34,7 +33,7 @@ impl AccountsCore {
 
     /// Shows no picture any more.
     ///
-    /// `drop` asks for the image to be deleted, where nothing else uses it.
+    /// `drop` tells that the image is not wanted any more.
     /// Removing a picture the account does not show changes nothing.
     pub async fn remove_picture(
         &self,

@@ -381,7 +381,7 @@ mod tests {
                     .event
                     .body,
                 told,
-                "members show whom they list by name, and which invitation was taken up is told once, as taken up"
+                "the name it signed up with goes out, and the invitation taken up is told once, as taken up"
             );
         }
     }
@@ -409,7 +409,7 @@ mod tests {
                     invitation: "invitation_1".to_owned(),
                     reason: why.to_owned(),
                 },
-                "invitations hear from it which invitation it was and why, and nothing personal"
+                "which invitation it was and why is told, and nothing personal"
             );
         }
     }
@@ -431,7 +431,7 @@ mod tests {
             AccountEventDTO::InvitationTakenUp {
                 invitation: "invitation_1".to_owned()
             },
-            "invitations hear from it that the invitation was accepted, and the account is the agent"
+            "that the invitation was taken up is told, with the account as the agent"
         );
     }
 

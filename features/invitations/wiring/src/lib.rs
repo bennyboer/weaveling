@@ -39,7 +39,7 @@ pub struct Ports {
     pub outbox: Arc<dyn Outbox>,
     pub links_to: Option<String>,
     pub invitations_each_hour: u32,
-    /// The cap on mail across the whole instance, shared with the accounts.
+    /// The cap on mail across the whole instance, as it is handed in.
     /// Without it, invitations are capped only by address and by who invites.
     pub mail_cap: Option<HourlyCap>,
 }

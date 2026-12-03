@@ -488,7 +488,7 @@ fn an_acceptance_tells_the_scope_it_was_into() {
         Ok(vec![InvitationEvent::Accepted {
             scope: into_a_project
         }]),
-        "members hear from the acceptance alone where to let the account join"
+        "the acceptance alone tells where the account was invited into"
     );
 }
 

@@ -38,7 +38,7 @@ pub struct ListedReadingCopy {
     pub extent: Extent,
     /// Until when its readers may read it and give feedback; none for no end.
     pub open_until: Option<OffsetDateTime>,
-    /// When it is deleted for good, with its feedback; none to keep it.
+    /// When it is deleted for good; none to keep it.
     pub deleted_on: Option<OffsetDateTime>,
     pub open: bool,
     /// Whether the agent it was listed for may rename, extend or delete it: whoever made it, or an owner of the project.

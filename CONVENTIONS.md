@@ -128,7 +128,7 @@ The ROADMAP says the same in its notes. But a note in the ROADMAP is not read wh
 
 ## A feature speaks only of itself
 
-**A feature never knows what another feature does with what it publishes.** Its code, its doc comments, its names, its tests and its README say what the feature itself does, and what it publishes as a fact of its own domain. They never say who listens, or what a listener does with it. Another feature may listen to it today, or stop tomorrow, without the publishing feature changing a word.
+**A feature's code never assumes what it cannot enforce.** Its doc comments, its names, its tests and their assertion messages say what the feature itself does and guarantees, and what it publishes as a fact of its own domain. They never say who listens, or what a listener does with it: another feature may listen to it today, or stop tomorrow, without the publishing feature changing a word, and a comment saying otherwise would quietly turn false.
 
 ```rust
 /// The assets its contents show.
@@ -142,7 +142,7 @@ not
 assets: BTreeSet<AssetLink>,
 ```
 
-Naming where something comes *from* is fine: a feature listens to another feature's contract, so its listener may say what it hears, and what it does with it. Only the other direction is closed: nothing says where something goes. The system as a whole, who listens to whom and why, is told in the ROADMAP and in ARCHITECTURE, not in a feature.
+Naming where something comes *from* is fine: a feature listens to another feature's contract, so its listener may say what it hears, and what it does with it. Only the other direction is closed in code: nothing says where something goes. Prose may tell how the features fit together: a feature's README, the ROADMAP and ARCHITECTURE, and the client, which is built on all of them.
 
 ## Tests
 

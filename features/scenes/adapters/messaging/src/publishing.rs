@@ -310,7 +310,7 @@ mod tests {
                 project: "project_1".to_owned(),
                 words: 42,
             },
-            "statistics are kept per project, so the count names its project rather than              making a listener ask scenes for it"
+            "the count names its project, so it tells on its own where it was counted"
         );
     }
 

@@ -69,7 +69,7 @@ pub struct ListedReadingCopyDTO {
     pub extent: ExtentDTO,
     /// Until when it is open for reading and feedback; none for no end.
     pub open_until: Option<String>,
-    /// When it is deleted for good, with its feedback; none to keep it.
+    /// When it is deleted for good; none to keep it.
     pub deleted_on: Option<String>,
     pub open: bool,
     /// Whether whoever asked may rename, extend or delete it: its maker, or an owner of the project.
@@ -93,7 +93,7 @@ pub struct MakeReadingCopyRequest {
     pub shared: SharedDTO,
     /// Until when it is open for reading and feedback; none for no end.
     pub open_until: Option<String>,
-    /// When it is deleted for good, with its feedback; none to keep it.
+    /// When it is deleted for good; none to keep it.
     pub deleted_on: Option<String>,
 }
 

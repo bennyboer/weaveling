@@ -4,9 +4,8 @@ use thiserror::Error;
 
 /// The id of the image an account shows as its picture.
 ///
-/// The image is an asset, kept by the assets feature, which this feature does not know.
+/// The image is kept elsewhere, as an asset this feature does not know.
 /// So the id is only checked to look like an id: letters, digits and underscores, at most 64 of them.
-/// Whether such an asset exists, and is the account's own, is for the assets feature to tell.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PictureId(String);
 
@@ -48,7 +47,7 @@ mod tests {
 
     #[test]
     fn an_asset_s_id_names_a_picture() {
-        // expect: an id as the assets feature makes them is taken
+        // expect: an id shaped as an asset's is taken
         assert!(PictureId::new("asset_0F8vXk2cQ9rTzL1mN4pB7a").is_ok());
     }
 

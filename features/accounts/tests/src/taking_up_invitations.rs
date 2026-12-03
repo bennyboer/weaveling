@@ -65,7 +65,7 @@ async fn invitations_taken_up_by(wired: &Wired, account: &AccountId) -> Vec<Stri
                 assert_eq!(
                     recorded.metadata.agent,
                     account.acting(),
-                    "the account takes it up itself, so invitations know who accepted"
+                    "the account takes it up itself, so its taking up names who accepted"
                 );
                 Some(invitation)
             }

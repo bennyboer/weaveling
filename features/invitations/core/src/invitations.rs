@@ -78,7 +78,7 @@ impl InvitationsCore {
     }
 
     /// Counts every invitation mailed toward the cap on mail across the whole instance.
-    /// The accounts count their codes in the same cap, so together they send no more than it allows each hour.
+    /// Whatever else counts in the same cap shares what it allows each hour.
     pub fn counting_mail_in(self, mail_cap: HourlyCap) -> Self {
         Self {
             service: self.service.counting_mail_in(mail_cap),

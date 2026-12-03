@@ -128,7 +128,7 @@ impl AccountsCore {
     }
 
     /// Limits the mails that anyone may make the instance send to `mail_each_hour` per hour, across the whole instance.
-    /// This covers codes, notices that an address already has an account, and invitations handed this cap.
+    /// This covers codes, notices that an address already has an account, and whatever counts its mail in `mail_cap`.
     /// It stops anyone from using the instance to mail strangers in bulk.
     pub fn capping_mail(self, mail_each_hour: u32) -> Self {
         Self {
@@ -138,7 +138,7 @@ impl AccountsCore {
     }
 
     /// The cap on mail that anyone may make the instance send, counted across the whole instance.
-    /// Other features that mail strangers, such as invitations, count their mail in it too.
+    /// Whatever it is handed to counts its mail in it too.
     pub fn mail_cap(&self) -> HourlyCap {
         self.mailing_anyone.clone()
     }

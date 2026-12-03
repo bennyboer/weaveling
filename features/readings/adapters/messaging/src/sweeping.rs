@@ -20,9 +20,7 @@ pub struct SweepProjectDTO {
 /// Asks, once a project is deleted, for its reading copies to be swept.
 /// The sweep follows on its own, and deletes each copy in a transaction of its own.
 /// It is not strictly needed here: the copies live in the feature's own database, so this listener could delete them all in its own transaction.
-/// It is kept like this for two reasons.
-/// The other features sweep a deleted project's pieces the same way.
-/// And a project with a great many copies does not make one transaction that large.
+/// It is kept like this so a project with a great many copies does not make one transaction that large.
 pub struct SweepCopiesOfDeletedProjectListener {
     outbox: Arc<dyn Outbox>,
     clock: Arc<dyn Clock>,

@@ -1462,7 +1462,7 @@ pub async fn deleting_a_scene_enqueues_a_message(bench: &impl Workbench) {
             "scene.deleted".to_owned(),
             json!({ "scene": id.to_string(), "project": "project_1" })
         )],
-        "a scene leaving takes its links with it, and whoever indexed them has to hear so"
+        "a scene leaving takes its links with it, and tells so"
     );
 }
 
@@ -1503,7 +1503,7 @@ pub async fn writing_enqueues_nothing(bench: &impl Workbench) {
     // then: nothing is told
     assert!(
         told_after_creating(bench.enqueued().await).is_empty(),
-        "every keystroke is an edit, so text is announced by what is counted from it, not edit          by edit; and unlinking a discarded idea everywhere is answered by whoever heard the          discard itself"
+        "every keystroke is an edit, so text is announced by what is counted from it, not edit          by edit; and unlinking a discarded idea tells nothing, as the discard was told already"
     );
 }
 

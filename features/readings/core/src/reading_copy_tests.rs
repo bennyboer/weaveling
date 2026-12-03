@@ -97,7 +97,7 @@ fn a_copy_is_made_of_a_project_under_a_name_by_whoever_made_it() {
     assert_eq!(copy.made_by(), &hedy());
     assert_eq!(copy.made_at(), MADE_AT);
     assert!(!copy.is_deleted());
-    // and: its events carry its project, as the other features find a copy's project by them
+    // and: its events carry its project
     assert_eq!(copy.context().get(PROJECT), Some("project_loom"));
 }
 

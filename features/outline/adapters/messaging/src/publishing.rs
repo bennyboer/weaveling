@@ -425,7 +425,7 @@ mod notes {
         assert_eq!(
             from,
             left.to_string(),
-            "a listener keyed by section has nothing else to forget the note by"
+            "the note is told with the section it left, as nothing else names where it was"
         );
     }
 }

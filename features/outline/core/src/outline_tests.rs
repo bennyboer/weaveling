@@ -950,8 +950,7 @@ fn moving_an_attachment_says_it_left_before_it_says_where_it_went() {
                 after: None,
             },
         ],
-        "an attachment names only where it goes, so a listener keeping its own record of where \
-         things sit learns of the old place from the detach or not at all"
+        "an attachment names only where it goes; the old place is told by the detach"
     );
     // and: the first holds nothing
     assert_eq!(

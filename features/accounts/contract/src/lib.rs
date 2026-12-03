@@ -124,7 +124,7 @@ pub struct SignedInDTO {
 }
 
 /// Shows another image as the signed-in account's picture.
-/// `drop_previous` asks for the image shown before to be deleted, where nothing else uses it.
+/// `drop_previous` tells that the image shown before is not wanted any more.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct PictureRequest {
     pub picture: String,

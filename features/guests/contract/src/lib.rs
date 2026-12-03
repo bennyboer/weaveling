@@ -202,9 +202,9 @@ pub enum InvitedToDTO {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct JoinAsGuestRequest {
     pub token: String,
-    /// The name the authors see with the guest's comments.
+    /// The name the guest goes by.
     pub name: String,
-    /// Where the guest's own link is sent, if they like; it also lets the authors mention them.
+    /// Where the guest's own link is sent, if they like.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub email: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

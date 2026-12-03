@@ -162,7 +162,6 @@ impl Members {
     }
 
     /// Whether nobody is left in the project, because the last member left with their deleted account.
-    /// Such a project is to be deleted.
     fn is_abandoned(&self) -> bool {
         self.roles.is_empty() && !self.disbanded
     }

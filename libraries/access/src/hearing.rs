@@ -8,7 +8,7 @@ use crate::Role;
 
 /// The access updates a feature's core receives: who may do what in its projects.
 ///
-/// The listeners laid out by the members' and the projects' contracts call these methods.
+/// The listeners laid out by the contracts that tell of access call these methods.
 /// This way every feature receives the updates in the same way, and the compiler checks that each core handles them.
 #[async_trait]
 pub trait HearsAccess: Send + Sync {

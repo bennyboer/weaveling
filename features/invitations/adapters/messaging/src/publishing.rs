@@ -162,7 +162,7 @@ mod tests {
                 scope: ScopeDTO::Instance,
                 by_an_operator: true,
             },
-            "accounts keep their tickets from it, the token's digest being harmless and the address judged so"
+            "an invitation issued tells its token only as a digest, which is harmless, and its address, judged so"
         );
         // and: nothing else published tells the address
         for event in [
@@ -207,7 +207,7 @@ mod tests {
                     role: "author".to_owned(),
                 },
             },
-            "members let whoever accepted join from it alone, the account being its agent"
+            "an acceptance tells where the account was invited into and for which role, the account being its agent"
         );
     }
 

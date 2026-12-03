@@ -347,7 +347,7 @@ async fn where_anyone_may_sign_up_a_project_s_invitation_signs_its_address_up_an
             &told[1].event,
             AccountEvent::InvitationTakenUp { invitation } if invitation == "invitation_1"
         ),
-        "invitations accept it and members let her join from that"
+        "signing up by invitation tells the invitation taken up"
     );
     // and: its ticket is gone
     assert_eq!(still_there(&wired).await, None);
