@@ -179,7 +179,8 @@ struct Column {
     drawer: Drawer,
     allowed: Allowed,
     /// The project, as its pages are addressed, so a piece leads to its own page.
-    project: StoredValue<String>,
+    /// The project a piece's own page lies in; none where the column leads into no project.
+    project: StoredValue<Option<String>>,
 }
 
 /// What you may do with the feedback others gave in a project:
@@ -188,6 +189,8 @@ struct Column {
 pub struct Allowed {
     pub marking: Signal<bool>,
     pub deleting: Signal<bool>,
+    /// Whether a piece shows the replies to it.
+    pub following_threads: bool,
 }
 
 impl Allowed {
@@ -199,6 +202,17 @@ impl Allowed {
         Self {
             marking: Signal::derive(move || roles.may_write(&writing)),
             deleting: Signal::derive(move || roles.owns(&owning)),
+            following_threads: true,
+        }
+    }
+
+    /// What a guest may do: give feedback of their own, and nothing that leads into the project.
+    // TODO G6d: a guest follows the replies to their feedback.
+    pub fn as_a_guest() -> Self {
+        Self {
+            marking: Signal::stored(false),
+            deleting: Signal::stored(false),
+            following_threads: false,
         }
     }
 }
@@ -211,7 +225,7 @@ pub fn on_reading_copy(
     drawer: Drawer,
     book: RwSignal<Option<Book>>,
     allowed: Allowed,
-    project: String,
+    project: Option<String>,
 ) -> impl IntoView {
     provide_context(thread::Threads::here());
     let column = Column {
@@ -333,7 +347,9 @@ pub fn on_reading_copy(
             head: html::p().class("tally").child(speech::said("feedback")),
             body: (
                 move || match column.writing.get() {
-                    Some(Writing::New(about)) => a_new_draft(about, column).into_any(),
+                    Some(Writing::New(about)) => {
+                        untrack(|| a_new_draft(about, column)).into_any()
+                    }
                     _ => {
                         let whole = whole.clone();
 
@@ -842,7 +858,10 @@ fn a_note(piece: Feedback, column: Column) -> impl IntoView {
                 false => {
                     let id = id.clone();
                     let asked = asked.clone();
-                    let page = route::feedback_piece(&column.project.get_value(), &id);
+                    let page = column
+                        .project
+                        .get_value()
+                        .map(|project| route::feedback_piece(&project, &id));
 
                     (
                         html::div().class("comment").child(comment(&held)),
@@ -882,7 +901,7 @@ fn a_note(piece: Feedback, column: Column) -> impl IntoView {
                                     ))
                                 })
                             }),
-                            given.then(|| piece_links(page, true)),
+                            page.filter(|_| given).map(|page| piece_links(page, true)),
                             given.then(|| {
                                 done_mark(done, shown_done, marking_done, column.allowed.marking)
                             }),
@@ -891,7 +910,8 @@ fn a_note(piece: Feedback, column: Column) -> impl IntoView {
                         .into_any()
                 }
             },
-            given.then(|| thread::thread(root.clone(), replies)),
+            (given && column.allowed.following_threads)
+                .then(|| thread::thread(root.clone(), replies)),
         ))
 }
 

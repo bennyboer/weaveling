@@ -388,6 +388,94 @@ async function guestReadingAnswered(
 const A_DOT =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
 
+/// Answers the feedback on Lena's copy as the feedback would to Priya: her own drafts, and what she submitted.
+/// Tells what was submitted.
+async function feedbackAnswered(page: Page) {
+  const pieces: Record<string, unknown>[] = [];
+  const asked = { submitted: [] as string[] };
+  await page.route(
+    (url) => url.pathname === "/api/feedback",
+    (route) => {
+      const { about, comment } = route.request().postDataJSON();
+      const piece = {
+        id: `feedback_${pieces.length + 1}`,
+        about,
+        comment,
+        draft: true,
+        by_you: true,
+        written_by: "Priya",
+        written_at: "2026-12-03T10:00:00Z",
+      };
+      pieces.push(piece);
+      return route.fulfill({ status: 201, json: piece });
+    },
+  );
+  await page.route(
+    (url) => url.pathname === "/api/feedback/drafts",
+    (route) => route.fulfill({ json: pieces.filter((piece) => piece.draft) }),
+  );
+  await page.route(
+    (url) => url.pathname === "/api/feedback/on",
+    (route) => route.fulfill({ json: pieces.filter((piece) => !piece.draft) }),
+  );
+  await page.route(
+    (url) => url.pathname === "/api/feedback/submitted",
+    (route) => {
+      const { drafts } = route.request().postDataJSON();
+      asked.submitted.push(...drafts);
+      const sent = pieces
+        .filter((piece) => drafts.includes(piece.id))
+        .map((piece) =>
+          Object.assign(piece, { draft: false, submitted_at: "2026-12-03T10:05:00Z" }),
+        );
+      return route.fulfill({ json: sent });
+    },
+  );
+
+  return asked;
+}
+
+test("a guest comments on a scene, keeps it as a draft and submits it", async ({ page }) => {
+  // given: Priya reading in the guest's view
+  await aServerWithAccounts(page);
+  await guestReadingAnswered(page);
+  const asked = await feedbackAnswered(page);
+  await page.goto("/guest/reading");
+  await expect(page.getByText("The shuttle flew across the loom.")).toBeVisible();
+
+  // when: she comments on the scene
+  const scene = page.locator(".book .scene").first();
+  await scene.hover();
+  await scene.getByRole("button", { name: "Comment on this scene" }).click();
+  const column = page.getByRole("complementary", { name: "Feedback" });
+  await expect(
+    column.getByRole("textbox", { name: "Your comment" }),
+    "typed before the field took the focus, a space would press the button again",
+  ).toBeFocused();
+  await page.keyboard.type("Lovely loom.");
+  await page.keyboard.press("ControlOrMeta+Enter");
+
+  // then: it is her draft
+  const drafts = column.getByRole("region", { name: "Your drafts" });
+  await expect(drafts.locator(".note")).toHaveCount(1);
+
+  // when: she submits it
+  await drafts.getByRole("button", { name: "Submit 1 comment" }).click();
+  await page
+    .getByRole("dialog", { name: "Submit your feedback?" })
+    .getByRole("button", { name: "Submit 1 comment" })
+    .click();
+
+  // then: it is given, as she asked
+  await expect(drafts).toHaveCount(0);
+  await expect(column.getByRole("region", { name: "Feedback given" })).toContainText(
+    "Lovely loom.",
+  );
+  expect(asked.submitted).toEqual(["feedback_1"]);
+  // and: nothing of it leads into the project
+  await expect(column.locator(".piece-links")).toHaveCount(0);
+});
+
 test("a guest sees the figures of the copy they read", async ({ page }) => {
   // given: Priya reading in the guest's view, her copy showing a map
   await aServerWithAccounts(page);
@@ -423,12 +511,11 @@ test("a guest goes on reading the one copy they joined, with nothing else of the
   await expect(page.getByText("The shuttle flew across the loom.")).toBeVisible();
   await expect(page.locator(".copy-name")).toHaveText("Chapters 1–3");
   await expect(page.locator(".masthead .guest-name")).toHaveText("Priya");
-  // and: nothing of the project is offered, neither its views, other copies, sharing nor feedback
+  // and: nothing of the project is offered, neither its views, other copies nor sharing
   await expect(page.getByRole("link", { name: "Weaveling" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Write" })).toHaveCount(0);
   await expect(page.locator(".switcher")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Share…" })).toHaveCount(0);
-  await expect(page.locator(".comment-here")).toHaveCount(0);
 });
 
 test("a guest who just joined starts reading in the guest's view", async ({ page }) => {

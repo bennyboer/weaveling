@@ -38,7 +38,7 @@ pub fn guest_reading_page() -> impl IntoView {
 
     move || match reading.get() {
         Reading::Asking => ().into_any(),
-        Reading::AsGuest(guest) => as_guest(guest).into_any(),
+        Reading::AsGuest(guest) => untrack(|| as_guest(guest)).into_any(),
         Reading::NoSession => (
             shell::masthead(None),
             html::main().class("signing-in guest-page").child((
@@ -74,7 +74,7 @@ fn as_guest(guest: SignedInGuestDTO) -> impl IntoView {
                 ))
                 .into_any(),
             false => html::main()
-                .child(view::guest_reading_view(copy.clone(), copy_gone))
+                .child(untrack(|| view::guest_reading_view(copy.clone(), copy_gone)))
                 .into_any(),
         },
     )

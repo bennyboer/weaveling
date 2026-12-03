@@ -117,7 +117,14 @@ pub fn reading_view(
             let bar = switcher::reading_bar(slug.clone(), copy.clone(), copies, chosen);
             let feedback = copy.clone().map(|copy| {
                 (
-                    feedback::on_reading_copy(copy, commenting, said, book, allowed, slug.clone()),
+                    feedback::on_reading_copy(
+                        copy,
+                        commenting,
+                        said,
+                        book,
+                        allowed,
+                        Some(slug.clone()),
+                    ),
                     said,
                 )
             });
@@ -143,17 +150,26 @@ pub fn reading_view(
     }
 }
 
-/// The guest's view of the one reading copy they joined: its name above the text, and the contents,
-/// with nothing of the project around it.
-// TODO G6: the guest's feedback on it.
+/// The guest's view of the one reading copy they joined: its name above the text, the contents,
+/// and their own feedback on it, with nothing of the project around it.
 pub fn guest_reading_view(copy: String, copy_gone: RwSignal<bool>) -> impl IntoView {
     let beside_the_text = !lying_over_the_text();
+    let room_for_both = window()
+        .match_media(ROOM_FOR_BOTH)
+        .ok()
+        .flatten()
+        .is_some_and(|query| query.matches());
     let rail = Drawer::as_last_left("weaveling.reading-contents", beside_the_text);
+    let said = Drawer::as_last_left(FEEDBACK_KEPT, room_for_both);
+    drawer::keep_apart(rail, said);
     let book = RwSignal::new(None::<Book>);
     let failed = RwSignal::new(None::<ApiError>);
     let chosen = RwSignal::new(None::<ListedReadingCopy>);
-    reading_a_copy(ReadingCopyId::from(copy), book, chosen, failed, copy_gone);
+    let copy = ReadingCopyId::from(copy);
+    reading_a_copy(copy.clone(), book, chosen, failed, copy_gone);
     let has_book = Memo::new(move |_| book.with(Option::is_some));
+    let marks = feedback_marks::marks_shown(feedback_marks::KEPT_WHILE_READING);
+    let commenting = Commenting::in_copy(copy.clone(), said);
 
     move || {
         if let Some(failure) = failed.get() {
@@ -168,7 +184,30 @@ pub fn guest_reading_view(copy: String, copy_gone: RwSignal<bool>) -> impl IntoV
                         }),
                     ));
 
-            Some(read(book, rail, bar.into_any(), None::<((), Drawer)>, None).into_any())
+            let feedback = feedback::on_reading_copy(
+                copy.clone(),
+                commenting,
+                said,
+                book,
+                Allowed::as_a_guest(),
+                None,
+            );
+
+            Some(
+                (
+                    read(
+                        book,
+                        rail,
+                        bar.into_any(),
+                        Some((feedback, said)),
+                        Some(commenting),
+                    ),
+                    html::div()
+                        .class("status-note")
+                        .child(feedback_marks::marks_switch(marks)),
+                )
+                    .into_any(),
+            )
         } else {
             None
         }
