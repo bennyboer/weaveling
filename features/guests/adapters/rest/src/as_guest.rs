@@ -21,8 +21,15 @@ pub(crate) async fn rename(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// The guest's own link sent to them again, to the address they joined with.
-// TODO G5e: a new access token drawn and mailed, the one before letting nobody in.
-pub(crate) async fn send_own_link() -> StatusCode {
-    StatusCode::ACCEPTED
+/// The guest's own link sent to them again, to the address they joined with; nothing mailed where they left none.
+pub(crate) async fn send_own_link(
+    State(guests): State<GuestsCore>,
+    Extension(here): Extension<SignedInGuest>,
+) -> Result<StatusCode, Problem> {
+    guests
+        .send_own_link_to(&here.guest)
+        .await
+        .map_err(problem_of)?;
+
+    Ok(StatusCode::ACCEPTED)
 }

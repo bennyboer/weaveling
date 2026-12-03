@@ -1,13 +1,15 @@
 use axum::http::StatusCode;
+use axum::http::header::COOKIE;
 use guests_contract::{
     ComeBackRequest, GuestInvitationDTO, JoinAsGuestRequest, JoinedDTO, SendOwnLinkAgainRequest,
     refused,
 };
 
-use crate::support::{Guests, SERVED_AT, an_invitation, guests, named, refusal};
+use crate::support::{Guests, SERVED_AT, an_invitation, guest_session_set, guests, named, refusal};
 
-/// Priya, joined the loom through ada's link with her address: the link's token, and her own link's.
-async fn priya_joined() -> (Guests, String, String) {
+/// Priya, joined the loom through ada's link with her address: the link's token, her own link's,
+/// and the cookie of the session begun on the device she joined on.
+async fn priya_joined() -> (Guests, String, String, String) {
     let guests = guests().await;
     named(&guests.core, "copy_loom", "Chapters 1–3").await;
     let token = guests
@@ -19,7 +21,7 @@ async fn priya_joined() -> (Guests, String, String) {
         .token
         .expect("a link made has a token");
     guests.settle().await;
-    let own = guests
+    let joined = guests
         .anyone()
         .post("/guests/join")
         .json(&JoinAsGuestRequest {
@@ -28,13 +30,33 @@ async fn priya_joined() -> (Guests, String, String) {
             email: Some("priya@example.org".to_owned()),
             password: None,
         })
-        .await
+        .await;
+    let session = guest_session_set(&joined)
+        .expect("joining begins a session")
+        .split(';')
+        .next()
+        .expect("a cookie set has a name and a value")
+        .to_owned();
+    let own = joined
         .json::<JoinedDTO>()
         .personal_link
         .expect("a guest is told their own link");
     guests.settle().await;
 
-    (guests, token, own)
+    (guests, token, own, session)
+}
+
+/// The own link in the last mail sent to priya.
+fn last_own_link_mailed(guests: &Guests) -> String {
+    let mailed = guests.mailbox.sent_to("priya@example.org");
+    let last = mailed.last().expect("priya was mailed");
+    let at = last
+        .body
+        .find(&format!("{SERVED_AT}/guest/"))
+        .expect("the mail holds her own link")
+        + format!("{SERVED_AT}/guest/").len();
+
+    last.body[at..at + 48].to_owned()
 }
 
 async fn sent_again(guests: &Guests, token: &str, email: &str) -> axum_test::TestResponse {
@@ -62,7 +84,7 @@ async fn comes_back(guests: &Guests, own: &str) -> StatusCode {
 #[tokio::test]
 async fn a_guest_has_their_own_link_sent_again_and_the_one_before_lets_nobody_in() {
     // given: priya, who joined with her address
-    let (guests, token, before) = priya_joined().await;
+    let (guests, token, before, _) = priya_joined().await;
 
     // when: she asks for her own link again, on a device she never joined on
     sent_again(&guests, &token, " Priya@Example.org ")
@@ -73,14 +95,8 @@ async fn a_guest_has_their_own_link_sent_again_and_the_one_before_lets_nobody_in
     // then: a new link is mailed to her, saying it is sent again
     let mailed = guests.mailbox.sent_to("priya@example.org");
     assert_eq!(mailed.len(), 2, "her own link when she joined, and again");
-    let again = &mailed[1];
-    assert!(again.subject.contains("again"));
-    let at = again
-        .body
-        .find(&format!("{SERVED_AT}/guest/"))
-        .expect("the mail holds her own link")
-        + format!("{SERVED_AT}/guest/").len();
-    let renewed = again.body[at..at + 48].to_owned();
+    assert!(mailed[1].subject.contains("again"));
+    let renewed = last_own_link_mailed(&guests);
     assert_ne!(renewed, before);
     // and: the link before lets her in no more, the new one does
     assert_eq!(comes_back(&guests, &before).await, StatusCode::NOT_FOUND);
@@ -90,7 +106,7 @@ async fn a_guest_has_their_own_link_sent_again_and_the_one_before_lets_nobody_in
 #[tokio::test]
 async fn an_address_nobody_joined_with_is_told_alike_and_mailed_nothing() {
     // given: priya, who joined with her address
-    let (guests, token, _) = priya_joined().await;
+    let (guests, token, _, _) = priya_joined().await;
 
     // when: someone asks for an own link to an address nobody joined with
     let asked = sent_again(&guests, &token, "mallory@example.org").await;
@@ -113,7 +129,7 @@ async fn an_address_nobody_joined_with_is_told_alike_and_mailed_nothing() {
 #[tokio::test]
 async fn asking_for_one_s_own_link_again_too_often_is_held_back() {
     // given: priya, who joined with her address
-    let (guests, token, _) = priya_joined().await;
+    let (guests, token, _, _) = priya_joined().await;
 
     // when: her own link is asked for again three times, then once more
     for _ in 0..3 {
@@ -126,4 +142,29 @@ async fn asking_for_one_s_own_link_again_too_often_is_held_back() {
     // then: the fourth waits, told for how long
     held_back.assert_status(StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(refusal(&held_back), refused::TRIES_HELD_BACK);
+}
+
+#[tokio::test]
+async fn a_guest_has_their_own_link_sent_again_from_their_menu_and_the_one_before_lets_nobody_in() {
+    // given: priya, signed in on the device she joined on
+    let (guests, _, before, session) = priya_joined().await;
+
+    // when: she has her own link sent again from her menu
+    guests
+        .anyone()
+        .post("/guests/current/link")
+        .add_header(COOKIE, session.as_str())
+        .await
+        .assert_status(StatusCode::ACCEPTED);
+    guests.settle().await;
+
+    // then: a new link is mailed to her, saying it is sent again
+    let mailed = guests.mailbox.sent_to("priya@example.org");
+    assert_eq!(mailed.len(), 2, "her own link when she joined, and again");
+    assert!(mailed[1].subject.contains("again"));
+    let renewed = last_own_link_mailed(&guests);
+    assert_ne!(renewed, before);
+    // and: the link before lets her in no more, the new one does
+    assert_eq!(comes_back(&guests, &before).await, StatusCode::NOT_FOUND);
+    assert_eq!(comes_back(&guests, &renewed).await, StatusCode::OK);
 }
