@@ -358,6 +358,12 @@ async function guestReadingAnswered(
                       },
                     ],
                   },
+                  {
+                    kind: "figure",
+                    asset: "asset_map",
+                    size: "medium",
+                    caption: "The harbour map",
+                  },
                 ],
               },
             ],
@@ -366,8 +372,38 @@ async function guestReadingAnswered(
       }),
   );
 
+  await page.route(
+    (url) => url.pathname === "/api/assets/asset_map/content",
+    (route) =>
+      route.fulfill({
+        contentType: "image/png",
+        body: Buffer.from(A_DOT, "base64"),
+      }),
+  );
+
   return asked;
 }
+
+/// A picture one pixel wide, as small as an image can be.
+const A_DOT =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+
+test("a guest sees the figures of the copy they read", async ({ page }) => {
+  // given: Priya reading in the guest's view, her copy showing a map
+  await aServerWithAccounts(page);
+  await guestReadingAnswered(page);
+
+  // when: she opens the guest's view
+  await page.goto("/guest/reading");
+
+  // then: the map is shown, its picture loaded
+  const map = page.getByRole("img", { name: "The harbour map" });
+  await expect(map).toBeVisible();
+  await expect
+    .poll(() => map.evaluate((shown: HTMLImageElement) => shown.naturalWidth))
+    .toBeGreaterThan(0);
+  await expect(page.locator("figcaption")).toHaveText("The harbour map");
+});
 
 test("a guest goes on reading the one copy they joined, with nothing else of the project", async ({
   page,
