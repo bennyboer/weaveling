@@ -1,6 +1,6 @@
 mod transformer;
 
-use admitting::Caller::SignedIn;
+use admitting::Caller::{Guest, SignedIn};
 use admitting::Routes;
 use assets_contract::{
     AccountLimitRequest, AccountStorageDTO, AccountsStorageDTO, AssetDTO, InstanceStorageDTO,
@@ -61,7 +61,11 @@ pub fn router(assets: AssetsCore) -> Routes {
             routing::get(asset).delete(delete),
             &[SignedIn],
         )
-        .route("/assets/{id}/content", routing::get(content), &[SignedIn])
+        .route(
+            "/assets/{id}/content",
+            routing::get(content),
+            &[SignedIn, Guest],
+        )
         .route("/assets/{id}/copies", routing::post(copy), &[SignedIn])
         .route(
             "/assets/projects/{project}",

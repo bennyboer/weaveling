@@ -1,9 +1,10 @@
 use access::{HearsAccess, Role};
 use assets_contract::{AssetDTO, AssetUseDTO, HolderDTO, purpose};
 use assets_core::{AssetId, AssetUse, AssetsError, Holder, Purpose, ReadingCopyLink};
-use assets_messaging::RememberReadingCopyImagesListener;
+use assets_messaging::{RememberGuestReadersListener, RememberReadingCopyImagesListener};
+use axum::http::StatusCode;
 use axum_test::TestServer;
-use eventsourcing::{AccountId, Version};
+use eventsourcing::{AccountId, Agent, GuestId, Version};
 use messaging::{Listener, Message, RoutingKey};
 use readings_contract::{DELETED, MADE};
 use serde_json::{Value, json};
@@ -182,4 +183,74 @@ async fn a_reading_copy_keeps_only_images_of_its_own_project() {
         used_as(&wired, &in_the_weft).await.is_empty(),
         "a copy may not keep another project's image from being deleted"
     );
+}
+
+/// The guests telling that a guest joined the copy for lena.
+fn joined_for_lena(guest: &str) -> Message {
+    Message::opening(
+        RoutingKey::parse(guests_contract::JOINED).expect("a declared key"),
+        json!({
+            "event": {
+                "version": 0,
+                "name": "JOINED",
+                "invitation": "guest_invitation_1",
+                "subject": format!("reading_copy:{FOR_LENA}"),
+                "guest_name": "Priya",
+            },
+            "aggregate": { "id": guest, "kind": "guest", "version": 1 },
+            "agent": { "kind": "guest", "id": guest },
+            "occurred_at": "2023-11-14T22:13:20Z",
+            "context": { "project": THE_LOOM },
+        }),
+        clock::at(1_700_000_000),
+    )
+}
+
+fn as_guest(wired: &Wired, guest: &str) -> TestServer {
+    TestServer::new(
+        assets_rest::router(wired.assets.clone()).served_as(Agent::Guest(GuestId::from(guest))),
+    )
+}
+
+#[tokio::test]
+async fn a_guest_sees_the_images_their_copy_shows_and_nothing_else() {
+    // given: two photos in the loom, the copy for lena showing one of them, and priya, who joined it
+    let wired = wiring::a_workbench().await;
+    let (shown, not_shown) = (
+        a_photo_in(&wired, THE_LOOM).await,
+        a_photo_in(&wired, THE_LOOM).await,
+    );
+    heard(&wired, made_showing(THE_LOOM, &[&shown])).await;
+    inboxed(RememberGuestReadersListener::new(wired.assets.clone()))
+        .handle(&joined_for_lena("guest_priya"))
+        .await
+        .expect("a guest who joined is taken in");
+    let priya = as_guest(&wired, "guest_priya");
+
+    // when: she asks for each photo
+    let seen = priya.get(&format!("/assets/{shown}/content")).await;
+    let unseen = priya.get(&format!("/assets/{not_shown}/content")).await;
+
+    // then: she gets the one her copy shows, and finds the other not there
+    seen.assert_status_ok();
+    unseen.assert_status(StatusCode::NOT_FOUND);
+    // and: a guest who joined nothing finds neither
+    as_guest(&wired, "guest_mallory")
+        .get(&format!("/assets/{shown}/content"))
+        .await
+        .assert_status(StatusCode::NOT_FOUND);
+    // and: nothing else of the assets admits her, not even what the photo she sees is
+    priya
+        .get(&format!("/assets/{shown}"))
+        .await
+        .assert_status(StatusCode::UNAUTHORIZED);
+
+    // when: the copy is deleted
+    heard(&wired, deleted()).await;
+
+    // then: she sees the photo no more
+    priya
+        .get(&format!("/assets/{shown}/content"))
+        .await
+        .assert_status(StatusCode::NOT_FOUND);
 }

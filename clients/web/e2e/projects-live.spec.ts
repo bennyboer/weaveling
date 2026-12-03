@@ -317,13 +317,20 @@ test("with accounts a project one starts is told on the page's one socket, under
   });
   const project = (await made.json()).id;
 
-  // then: its founding is told on that socket
+  // then: its founding is told on that socket, whatever else is told of it around it
   await expect
-    .poll(() =>
-      told
-        .map((said) => JSON.parse(said))
-        .find((said) => said.told === "frame" && said.frame.of === project),
+    .poll(
+      () =>
+        told
+          .map((said) => JSON.parse(said))
+          .some(
+            (said) =>
+              said.told === "frame" &&
+              said.frame.of === project &&
+              said.frame.event?.name === "FOUNDED",
+          ),
+      { message: "the project's founding is told, its details may be told before it" },
     )
-    .toMatchObject({ frame: { event: { name: "FOUNDED" } } });
+    .toBe(true);
 });
 

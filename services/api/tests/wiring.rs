@@ -993,17 +993,29 @@ async fn an_invitation_is_listed_open_until_whoever_was_invited_signs_up() {
     assert_eq!(open["invitations"][0]["email"], "grace@example.com");
     assert_eq!(open["invitations"][0]["status"], "open");
 
-    // when: its link is followed to sign up
+    // when: its link is followed to sign up, once the accounts heard of the invitation
     let token = mail_drop::invitation_token_mailed_to(&signed_in.drop, "grace@example.com")
         .await
         .expect("the link should have been mailed");
-    signed_in
-        .server
-        .post("/api/accounts/by-invitation")
-        .do_not_save_cookies()
-        .json(&json!({ "token": token, "name": "Grace", "password": "another long password" }))
-        .await
-        .assert_status(StatusCode::CREATED);
+    let mut signed_up = StatusCode::UNPROCESSABLE_ENTITY;
+    for _ in 0..1_000 {
+        signed_up = signed_in
+            .server
+            .post("/api/accounts/by-invitation")
+            .do_not_save_cookies()
+            .json(&json!({ "token": token, "name": "Grace", "password": "another long password" }))
+            .await
+            .status_code();
+        if signed_up != StatusCode::UNPROCESSABLE_ENTITY {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(
+        signed_up,
+        StatusCode::CREATED,
+        "the invitation is listed by the invitations, the ticket kept by the accounts, each catching up on its own"
+    );
 
     // then: it is listed no more
     let taken_up = listed_once(&signed_in.server, |listed| {

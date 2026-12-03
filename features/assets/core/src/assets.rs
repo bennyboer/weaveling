@@ -13,7 +13,8 @@ use access::KeptAccess;
 use authorizing::{Act, Authorizer};
 use clock::Clock;
 use eventsourcing::{
-    AccountId, Agent, AggregateId, EventSourcingService, EventStore, ServiceError, Standing,
+    AccountId, Agent, AggregateId, EventSourcingService, EventStore, GuestId, ServiceError,
+    Standing,
 };
 use transacting::{Transaction, Transactions};
 
@@ -26,7 +27,7 @@ use crate::guest_readers::GuestReaders;
 use crate::id::AssetId;
 use crate::images::Images;
 use crate::limits::Limits;
-use crate::uses::AssetUses;
+use crate::uses::{AssetUses, Holder};
 
 pub use deleting::SWEPT_AT_ONCE;
 pub use own_uploads::OwnUsage;
@@ -143,7 +144,7 @@ impl AssetsCore {
     /// Otherwise the asset is not found, so nobody learns of an asset they may not see.
     async fn seen_by(&self, id: &AssetId, agent: &Agent) -> Result<Standing<Asset>, AssetsError> {
         let standing = self.standing(id).await?;
-        if standing.state.is_deleted() || !self.may_see(agent, standing.state.owner()).await? {
+        if standing.state.is_deleted() || !self.may_see(agent, id, standing.state.owner()).await? {
             return Err(not_found(id));
         }
 
@@ -151,10 +152,17 @@ impl AssetsCore {
     }
 
     /// Whether the agent may see an asset.
+    /// A guest may see an image the reading copy they joined shows, and nothing else.
     /// A project's asset may be seen by whoever may read the project.
     /// An account's asset may be seen by the account itself and by those who share a project with it.
-    async fn may_see(&self, agent: &Agent, owner: &Owner) -> Result<bool, AssetsError> {
+    async fn may_see(
+        &self,
+        agent: &Agent,
+        id: &AssetId,
+        owner: &Owner,
+    ) -> Result<bool, AssetsError> {
         match (owner, agent) {
+            (_, Agent::Guest(guest)) => self.shown_to_guest(guest, id).await,
             (Owner::Project(project), _) => Ok(self
                 .authorizer
                 .may(agent, Act::Read, project.as_str())
@@ -165,6 +173,23 @@ impl AssetsCore {
             }
             (Owner::Account(_), _) => Ok(false),
         }
+    }
+
+    /// Whether the reading copy a guest joined shows the asset.
+    async fn shown_to_guest(&self, guest: &GuestId, id: &AssetId) -> Result<bool, AssetsError> {
+        transacting::retrying!(&*self.transactions, |transaction| {
+            let Some(copy) = self.guest_readers.copy_of(transaction, guest).await? else {
+                return Ok::<_, AssetsError>(false);
+            };
+            let shown_by = Holder::ReadingCopy(copy);
+
+            Ok(self
+                .uses
+                .uses_of(transaction, &[*id])
+                .await?
+                .into_iter()
+                .any(|(_, used)| used.by == shown_by))
+        })
     }
 
     async fn may_change(
