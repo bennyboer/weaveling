@@ -9,7 +9,7 @@ use axum::middleware::{self, Next};
 use axum::response::Response;
 use axum_test::{TestResponse, TestServer};
 use clock::Clock;
-use eventsourcing::{AccountId, Agent};
+use eventsourcing::{AccountId, Agent, GuestId};
 use eventsourcing::{InMemoryEventStore, Version};
 use feedback_catalog::{
     InMemoryAccountNameCatalog, InMemoryFeedbackCatalog, InMemoryGuestCatalog,
@@ -298,6 +298,13 @@ pub fn as_(feedback: &Fed, account: &str) -> TestServer {
                 .served_as(Agent::Account(AccountId::from(account))),
         ),
     )
+}
+
+/// The routes as a guest calls them, letting the feature settle, as `as_` does for an account.
+pub fn as_guest(feedback: &Fed, guest: &str) -> TestServer {
+    TestServer::new(feedback.settling(
+        feedback_rest::router(feedback.core.clone()).served_as(Agent::Guest(GuestId::from(guest))),
+    ))
 }
 
 pub fn in_the_copy(place: ReadingCopyPlaceDTO) -> AboutDTO {

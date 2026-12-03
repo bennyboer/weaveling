@@ -7,7 +7,7 @@ use std::error::Error;
 use std::fmt::{self, Display, Formatter};
 use std::sync::Arc;
 
-use admitting::Caller::SignedIn;
+use admitting::Caller::{Guest, SignedIn};
 use admitting::Routes;
 use async_trait::async_trait;
 
@@ -76,19 +76,35 @@ pub fn topic(
 
 pub fn router(feedback: FeedbackCore) -> Routes {
     Routes::new()
-        .route("/feedback", routing::post(draft), &[SignedIn])
-        .route("/feedback/drafts", routing::get(drafts_on), &[SignedIn])
-        .route("/feedback/submitted", routing::post(submit_on), &[SignedIn])
+        .route("/feedback", routing::post(draft), &[SignedIn, Guest])
+        .route(
+            "/feedback/drafts",
+            routing::get(drafts_on),
+            &[SignedIn, Guest],
+        )
+        .route(
+            "/feedback/submitted",
+            routing::post(submit_on),
+            &[SignedIn, Guest],
+        )
         .route("/feedback/counts", routing::get(counted_on), &[SignedIn])
-        .route("/feedback/on", routing::get(submitted_on), &[SignedIn])
+        .route(
+            "/feedback/on",
+            routing::get(submitted_on),
+            &[SignedIn, Guest],
+        )
         .route("/feedback/pending", routing::get(pending), &[SignedIn])
         .route("/feedback/givers", routing::get(givers_in), &[SignedIn])
-        .route("/feedback/pieces", routing::get(pieces), &[SignedIn])
-        .route("/feedback/{feedback}", routing::delete(delete), &[SignedIn])
+        .route("/feedback/pieces", routing::get(pieces), &[SignedIn, Guest])
+        .route(
+            "/feedback/{feedback}",
+            routing::delete(delete),
+            &[SignedIn, Guest],
+        )
         .route(
             "/feedback/{feedback}/comment",
             routing::put(rewrite),
-            &[SignedIn],
+            &[SignedIn, Guest],
         )
         .route(
             "/feedback/{feedback}/done",

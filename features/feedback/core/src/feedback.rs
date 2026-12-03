@@ -356,6 +356,9 @@ impl FeedbackCore {
     /// the project named, or those the named reading copies were made of. A copy not heard of yet holds no feedback.
     /// Feedback asked for in neither could lie in any project, and is refused.
     async fn readable(&self, asked: &Asked, agent: &Agent) -> Result<(), FeedbackError> {
+        if let Agent::Guest(guest) = agent {
+            return self.assert_asked_of_the_subject_joined(asked, guest).await;
+        }
         let projects: Vec<ProjectLink> = match (&asked.project, &asked.subjects) {
             (Some(project), _) => vec![ProjectLink::from(project.as_str())],
             (None, Some(subjects)) => self.projects_of(subjects).await?,
@@ -367,6 +370,53 @@ impl FeedbackCore {
         }
 
         Ok(())
+    }
+
+    /// Refuses unless a guest asks of the subject they joined alone; anything else is not there for them.
+    async fn assert_asked_of_the_subject_joined(
+        &self,
+        asked: &Asked,
+        guest: &GuestId,
+    ) -> Result<(), FeedbackError> {
+        let joined = self.subject_joined_by(guest).await?;
+        match (&asked.project, &asked.subjects, joined) {
+            (None, Some(subjects), Some(joined))
+                if !subjects.is_empty() && subjects.iter().all(|subject| subject == &joined) =>
+            {
+                Ok(())
+            }
+            _ => Err(FeedbackError::ProjectNotThere),
+        }
+    }
+
+    /// The subject a guest joined, as the guests told of it; none for a guest never heard of.
+    async fn subject_joined_by(&self, guest: &GuestId) -> Result<Option<Subject>, FeedbackError> {
+        Ok(self
+            .guests
+            .guests(std::slice::from_ref(guest))
+            .await?
+            .remove(guest)
+            .map(|joined| joined.subject))
+    }
+
+    /// Refuses unless the agent may give feedback on a reading copy:
+    /// a guest on the copy they joined alone, anyone else as the copy's project lets them read it.
+    async fn assert_may_give_on(
+        &self,
+        agent: &Agent,
+        copy: &ReadingCopyLink,
+        project: &ProjectLink,
+    ) -> Result<(), FeedbackError> {
+        match agent {
+            Agent::Guest(guest) => match self.subject_joined_by(guest).await? {
+                Some(Subject::ReadingCopy(joined)) if &joined == copy => Ok(()),
+                _ => Err(FeedbackError::ProjectNotThere),
+            },
+            _ => {
+                self.allowed(agent, Act::Read, project, FeedbackError::ProjectNotThere)
+                    .await
+            }
+        }
     }
 
     /// The projects the subjects lie in, as far as the feedback heard of them.
@@ -759,14 +809,25 @@ impl FeedbackCore {
         if found.is_draft() && &found.written_by != agent {
             return Err(FeedbackError::FeedbackNotThere);
         }
-        self.allowed(
-            agent,
-            Act::Read,
-            &found.project,
-            FeedbackError::FeedbackNotThere,
-        )
-        .await
-        .map_err(|_| FeedbackError::FeedbackNotThere)?;
+        match agent {
+            Agent::Guest(guest) => {
+                let theirs = &found.written_by == agent
+                    && reading_copy_of(&found.about).map(Subject::ReadingCopy)
+                        == self.subject_joined_by(guest).await?;
+                if !theirs {
+                    return Err(FeedbackError::FeedbackNotThere);
+                }
+            }
+            _ => self
+                .allowed(
+                    agent,
+                    Act::Read,
+                    &found.project,
+                    FeedbackError::FeedbackNotThere,
+                )
+                .await
+                .map_err(|_| FeedbackError::FeedbackNotThere)?,
+        }
 
         Ok(found)
     }
@@ -814,9 +875,13 @@ impl FeedbackCore {
     /// as only those in it are named in it, and no name is told to whoever merely knows an account's id.
     async fn mentioning_only_readers(
         &self,
+        agent: &Agent,
         mentioned: Vec<AccountId>,
         project: &ProjectLink,
     ) -> Result<(), FeedbackError> {
+        if matches!(agent, Agent::Guest(_)) && !mentioned.is_empty() {
+            return Err(FeedbackError::MentionUnknown);
+        }
         for account in mentioned {
             if !self
                 .authorizer
@@ -895,7 +960,8 @@ impl FeedbackCore {
         Ok(self.feedback.counted_on(&subjects, agent).await?)
     }
 
-    /// The feedback submitted where asked, in every copy, oldest first, and if asked only what is pending or done.
+    /// The feedback submitted where asked, in every copy, oldest first, and if asked only what is pending or done;
+    /// a guest finds their own alone.
     /// Drafts are left out, as only their writers see them. At most `COUNTED_AT_ONCE` subjects and places are looked on at once,
     /// so the writing view asks only for those in sight.
     pub async fn submitted(
@@ -911,8 +977,15 @@ impl FeedbackCore {
             return Err(FeedbackError::TooManyCounted);
         }
         self.readable(asked, agent).await?;
+        let asked = match agent {
+            Agent::Guest(_) => Asked {
+                given_by: Some(vec![agent.clone()]),
+                ..asked.clone()
+            },
+            _ => asked.clone(),
+        };
 
-        self.listed(self.feedback.submitted(asked, status, page).await?)
+        self.listed(self.feedback.submitted(&asked, status, page).await?)
             .await
     }
 
@@ -1032,9 +1105,8 @@ impl FeedbackCore {
             .get(&copy)
             .map(|copy| copy.project.clone())
             .ok_or(FeedbackError::ReadingCopyUnknown)?;
-        self.allowed(agent, Act::Read, &project, FeedbackError::ProjectNotThere)
-            .await?;
-        self.mentioning_only_readers(comment.mentioned(), &project)
+        self.assert_may_give_on(agent, &copy, &project).await?;
+        self.mentioning_only_readers(agent, comment.mentioned(), &project)
             .await?;
         let piece = FeedbackId::generate(self.clock.now());
 
@@ -1070,7 +1142,7 @@ impl FeedbackCore {
         let comment = Comment::new(comment)?;
         let root = self.thread_root(to, agent).await?;
         self.still_open_for_feedback(&root.about).await?;
-        self.mentioning_only_readers(comment.mentioned(), &root.project)
+        self.mentioning_only_readers(agent, comment.mentioned(), &root.project)
             .await?;
         let piece = FeedbackId::generate(self.clock.now());
 
@@ -1104,8 +1176,12 @@ impl FeedbackCore {
     ) -> Result<ListedFeedback, FeedbackError> {
         let comment = Comment::new(comment)?;
         let piece = self.found(feedback, agent).await?;
-        self.mentioning_only_readers(comment.newly_mentioned(&piece.comment), &piece.project)
-            .await?;
+        self.mentioning_only_readers(
+            agent,
+            comment.newly_mentioned(&piece.comment),
+            &piece.project,
+        )
+        .await?;
         let rewritten = self
             .carried_out(piece.id, FeedbackCommand::Reword(comment), agent)
             .await?;
