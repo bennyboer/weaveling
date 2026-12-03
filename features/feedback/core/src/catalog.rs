@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::error::Error;
 
 use async_trait::async_trait;
-use eventsourcing::{AccountId, Agent};
+use eventsourcing::{AccountId, Agent, GuestId};
 use thiserror::Error;
 use time::OffsetDateTime;
 use transacting::Transaction;
@@ -118,6 +118,63 @@ pub trait AccountNameCatalog: Send + Sync {
         &self,
         accounts: &[AccountId],
     ) -> Result<HashMap<AccountId, String>, CatalogError>;
+}
+
+/// A guest as the guests told of them: the subject they joined, for now a reading copy, and the name they go by.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JoinedGuest {
+    pub subject: Subject,
+    pub name: String,
+}
+
+/// The guests who joined a subject, as the guests told of them,
+/// so feedback knows where a guest may give it and names them by the name they go by.
+///
+/// A name told at an older version of the guest than the one kept changes nothing, whatever the order the messages come in.
+/// A subject gone forgets its guests and lays a tombstone, so a guest heard of only after it was gone is kept nowhere.
+// TODO G8: a guest forgotten too once the guests forget them, with a tombstone of their own.
+#[async_trait]
+pub trait GuestCatalog: Send + Sync {
+    /// Keeps a guest who joined a subject under a name, at a version of the guest.
+    /// A guest kept already keeps the subject first heard, and a guest of a subject gone is kept nowhere.
+    async fn joined(
+        &self,
+        transaction: &mut Transaction,
+        guest: &GuestId,
+        joined: &JoinedGuest,
+        version: u64,
+    ) -> Result<(), CatalogError>;
+
+    /// Keeps the name a guest goes by from a version of the guest on.
+    async fn renamed(
+        &self,
+        transaction: &mut Transaction,
+        guest: &GuestId,
+        name: &str,
+        version: u64,
+    ) -> Result<(), CatalogError>;
+
+    /// Forgets the guests of a subject gone, and lays a tombstone at `at`.
+    async fn subject_gone(
+        &self,
+        transaction: &mut Transaction,
+        subject: &Subject,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError>;
+
+    /// Forgets the tombstones laid before a time, the oldest first and no more than asked; it answers how many.
+    async fn forget_tombstones_laid_before(
+        &self,
+        transaction: &mut Transaction,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, CatalogError>;
+
+    /// The guests asked for who are known to have joined a subject.
+    async fn guests(
+        &self,
+        guests: &[GuestId],
+    ) -> Result<HashMap<GuestId, JoinedGuest>, CatalogError>;
 }
 
 /// A piece of feedback as the catalog keeps it, to be found and counted:

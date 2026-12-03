@@ -1,5 +1,6 @@
 mod access;
 mod cataloguing;
+mod guests;
 mod names;
 mod publishing;
 mod reading_copies;
@@ -9,6 +10,7 @@ pub use cataloguing::{
     CatalogueFeedbackListener, ERASE_ORPHANED_FEEDBACK, EraseOrphanedFeedbackDTO,
     EraseOrphanedFeedbackListener,
 };
+pub use guests::RememberGuestsListener;
 pub use names::{
     DROP_ACCOUNT_DRAFTS, DropAccountDraftsDTO, DropDraftsOfDeletedAccountListener,
     RememberAccountNamesListener,

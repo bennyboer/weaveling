@@ -6,14 +6,15 @@ use ::access::KeptAccess;
 use authorizing::{AccessWatch, Act, Authorizer};
 use clock::Clock;
 use eventsourcing::{
-    AccountId, Agent, AggregateId, EventSourcingService, EventStore, ServiceError,
+    AccountId, Agent, AggregateId, EventSourcingService, EventStore, GuestId, ServiceError,
 };
 use time::OffsetDateTime;
 use transacting::{Transaction, Transactions};
 
 use crate::about::{About, Subject};
 use crate::catalog::{
-    AccountNameCatalog, CataloguedFeedback, FeedbackCatalog, KnownReadingCopy, ReadingCopyCatalog,
+    AccountNameCatalog, CataloguedFeedback, FeedbackCatalog, GuestCatalog, JoinedGuest,
+    KnownReadingCopy, ReadingCopyCatalog,
 };
 use crate::comment::{Comment, CommentBlock};
 use crate::error::FeedbackError;
@@ -284,6 +285,7 @@ pub struct FeedbackCore {
     feedback: Arc<dyn FeedbackCatalog>,
     copies: Arc<dyn ReadingCopyCatalog>,
     names: Arc<dyn AccountNameCatalog>,
+    guests: Arc<dyn GuestCatalog>,
     followers: Arc<dyn FeedbackFollowers>,
     pub(crate) transactions: Arc<dyn Transactions>,
     pub(crate) access: KeptAccess,
@@ -298,6 +300,7 @@ impl FeedbackCore {
         feedback: Arc<dyn FeedbackCatalog>,
         copies: Arc<dyn ReadingCopyCatalog>,
         names: Arc<dyn AccountNameCatalog>,
+        guests: Arc<dyn GuestCatalog>,
         followers: Arc<dyn FeedbackFollowers>,
         transactions: Arc<dyn Transactions>,
         access: KeptAccess,
@@ -309,6 +312,7 @@ impl FeedbackCore {
             feedback,
             copies,
             names,
+            guests,
             followers,
             transactions,
             access,
@@ -524,6 +528,40 @@ impl FeedbackCore {
         })
     }
 
+    /// Keeps a guest who joined a subject under a name, as the guests told it at a version of the guest.
+    pub async fn guest_joined(
+        &self,
+        within: Option<&mut Transaction>,
+        guest: &GuestId,
+        joined: &JoinedGuest,
+        version: u64,
+    ) -> Result<(), FeedbackError> {
+        transacting::joining!(&*self.transactions, within, |transaction| {
+            self.guests
+                .joined(transaction, guest, joined, version)
+                .await?;
+
+            Ok(())
+        })
+    }
+
+    /// Keeps the name a guest goes by, as the guests told it at a version of the guest.
+    pub async fn guest_renamed(
+        &self,
+        within: Option<&mut Transaction>,
+        guest: &GuestId,
+        name: &str,
+        version: u64,
+    ) -> Result<(), FeedbackError> {
+        transacting::joining!(&*self.transactions, within, |transaction| {
+            self.guests
+                .renamed(transaction, guest, name, version)
+                .await?;
+
+            Ok(())
+        })
+    }
+
     /// Keeps a reading copy as the readings told it at a version of it: its project, and until when it is open.
     pub async fn reading_copy_heard(
         &self,
@@ -539,7 +577,7 @@ impl FeedbackCore {
         })
     }
 
-    /// Forgets a deleted reading copy, so a late message about it does not bring it back.
+    /// Forgets a deleted reading copy, and its guests, so a late message about either does not bring them back.
     pub async fn reading_copy_deleted(
         &self,
         within: Option<&mut Transaction>,
@@ -548,13 +586,16 @@ impl FeedbackCore {
     ) -> Result<(), FeedbackError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
             self.copies.forget(transaction, copy, at).await?;
+            self.guests
+                .subject_gone(transaction, &Subject::ReadingCopy(copy.clone()), at)
+                .await?;
 
             Ok(())
         })
     }
 
     /// Forgets, in batches, the tombstones laid long enough ago that no message about them can still arrive:
-    /// those of deleted reading copies, of deleted accounts' names, and of accounts that left a project.
+    /// those of deleted reading copies, their guests', of deleted accounts' names, and of accounts that left a project.
     pub async fn forget_tombstones_laid_before(
         &self,
         before: OffsetDateTime,
@@ -573,8 +614,12 @@ impl FeedbackCore {
                 .access
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
+            let guests = self
+                .guests
+                .forget_tombstones_laid_before(transaction, before, at_most)
+                .await?;
 
-            Ok(reading_copies + names + access)
+            Ok(reading_copies + names + access + guests)
         })
     }
 

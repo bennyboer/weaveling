@@ -76,3 +76,8 @@ on_sqlite!(
     crate::SqliteAccountNameCatalog,
     crate::names_suite::names_conformance_tests
 );
+on_sqlite!(
+    guests,
+    crate::SqliteGuestCatalog,
+    crate::guests_suite::guests_conformance_tests
+);

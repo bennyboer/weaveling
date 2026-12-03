@@ -8,15 +8,17 @@ use authorizing::Authorizer;
 use chores::{Chore, ForgetOldTombstones};
 use eventsourcing::EventStore;
 use feedback_catalog::{
-    InMemoryAccountNameCatalog, InMemoryFeedbackCatalog, InMemoryReadingCopyCatalog,
+    InMemoryAccountNameCatalog, InMemoryFeedbackCatalog, InMemoryGuestCatalog,
+    InMemoryReadingCopyCatalog,
 };
 use feedback_core::{
-    AccountNameCatalog, FeedbackCatalog, FeedbackCore, FeedbackEvent, ReadingCopyCatalog,
+    AccountNameCatalog, FeedbackCatalog, FeedbackCore, FeedbackEvent, GuestCatalog,
+    ReadingCopyCatalog,
 };
 use feedback_messaging::{
     CatalogueFeedbackListener, DropDraftsOfDeletedAccountListener, EraseOrphanedFeedbackListener,
-    RememberAccountNamesListener, RememberReadingCopiesListener, RememberRolesListener,
-    RememberStandingListener, SweepFeedbackOfDeletedReadingCopyListener,
+    RememberAccountNamesListener, RememberGuestsListener, RememberReadingCopiesListener,
+    RememberRolesListener, RememberStandingListener, SweepFeedbackOfDeletedReadingCopyListener,
 };
 use inbox::{Hearing, InMemoryInbox, Inbox};
 use live::Broadcaster;
@@ -62,6 +64,7 @@ pub struct Ports {
     pub feedback: Arc<dyn FeedbackCatalog>,
     pub copies: Arc<dyn ReadingCopyCatalog>,
     pub names: Arc<dyn AccountNameCatalog>,
+    pub guests: Arc<dyn GuestCatalog>,
     pub events: Arc<dyn EventStore<FeedbackEvent>>,
     pub transactions: Arc<dyn Transactions>,
     pub access: KeptAccess,
@@ -82,6 +85,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
         ports.feedback.clone(),
         ports.copies.clone(),
         ports.names.clone(),
+        ports.guests.clone(),
         Arc::new(feedback_rest::TellingFollowers::new(broadcaster.clone())),
         ports.transactions.clone(),
         ports.access.clone(),
@@ -111,6 +115,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
                 ports.outbox.clone(),
                 context.clock.clone(),
             ))),
+            Arc::new(hearing.inboxed(RememberGuestsListener::new(feedback.clone()))),
             Arc::new(DropDraftsOfDeletedAccountListener::new(feedback.clone())),
             Arc::new(hearing.inboxed(RememberRolesListener::new(feedback.clone()))),
             Arc::new(hearing.inboxed(RememberStandingListener::new(feedback.clone()))),
@@ -147,6 +152,7 @@ fn kept_in_memory(context: &Context) -> Ports {
         feedback: Arc::new(InMemoryFeedbackCatalog::new()),
         copies: Arc::new(InMemoryReadingCopyCatalog::new()),
         names: Arc::new(InMemoryAccountNameCatalog::new()),
+        guests: Arc::new(InMemoryGuestCatalog::new()),
         events,
         transactions,
         access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
@@ -187,6 +193,7 @@ impl Feature for FeedbackFeature {
             names: Arc::new(feedback_catalog::PostgresAccountNameCatalog::new(
                 pool.clone(),
             )),
+            guests: Arc::new(feedback_catalog::PostgresGuestCatalog::new(pool.clone())),
             events,
             transactions,
             access: KeptAccess::new(Arc::new(access::PostgresAccess::new(pool))),
@@ -227,6 +234,7 @@ impl Feature for FeedbackFeature {
             names: Arc::new(feedback_catalog::SqliteAccountNameCatalog::new(
                 pool.clone(),
             )),
+            guests: Arc::new(feedback_catalog::SqliteGuestCatalog::new(pool.clone())),
             events,
             transactions,
             access: KeptAccess::new(Arc::new(access::SqliteAccess::new(pool))),

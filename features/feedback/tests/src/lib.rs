@@ -5,6 +5,8 @@ mod drafts_api;
 #[cfg(test)]
 mod followed_live;
 #[cfg(test)]
+mod guests_heard;
+#[cfg(test)]
 mod mentions_api;
 #[cfg(test)]
 mod replies_api;

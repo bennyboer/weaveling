@@ -5,6 +5,13 @@ mod feedback_postgres;
 mod feedback_sqlite;
 #[cfg(test)]
 mod feedback_suite;
+mod guests_memory;
+#[cfg(feature = "postgres")]
+mod guests_postgres;
+#[cfg(feature = "sqlite")]
+mod guests_sqlite;
+#[cfg(test)]
+mod guests_suite;
 #[cfg(any(feature = "postgres", feature = "sqlite"))]
 mod kept;
 mod names_memory;
@@ -33,6 +40,11 @@ mod sqlite_tests;
 mod suite;
 
 pub use feedback_memory::InMemoryFeedbackCatalog;
+pub use guests_memory::InMemoryGuestCatalog;
+#[cfg(feature = "postgres")]
+pub use guests_postgres::PostgresGuestCatalog;
+#[cfg(feature = "sqlite")]
+pub use guests_sqlite::SqliteGuestCatalog;
 pub use names_memory::InMemoryAccountNameCatalog;
 pub use reading_copies_memory::InMemoryReadingCopyCatalog;
 

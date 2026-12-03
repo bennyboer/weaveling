@@ -12,7 +12,8 @@ use clock::Clock;
 use eventsourcing::{AccountId, Agent};
 use eventsourcing::{InMemoryEventStore, Version};
 use feedback_catalog::{
-    InMemoryAccountNameCatalog, InMemoryFeedbackCatalog, InMemoryReadingCopyCatalog,
+    InMemoryAccountNameCatalog, InMemoryFeedbackCatalog, InMemoryGuestCatalog,
+    InMemoryReadingCopyCatalog,
 };
 use feedback_contract::{
     AboutDTO, CommentBlockDTO, CommentRunDTO, DraftFeedbackRequest, FeedbackDTO,
@@ -197,6 +198,7 @@ async fn feedback_publishing(
         Arc::new(InMemoryFeedbackCatalog::new()),
         Arc::new(InMemoryReadingCopyCatalog::new()),
         Arc::new(InMemoryAccountNameCatalog::new()),
+        Arc::new(InMemoryGuestCatalog::new()),
         followers,
         transactions.clone(),
         access.clone(),

@@ -74,7 +74,9 @@ fn as_guest(guest: SignedInGuestDTO) -> impl IntoView {
                 ))
                 .into_any(),
             false => html::main()
-                .child(untrack(|| view::guest_reading_view(copy.clone(), copy_gone)))
+                .child(untrack(|| {
+                    view::guest_reading_view(copy.clone(), copy_gone)
+                }))
                 .into_any(),
         },
     )

@@ -347,9 +347,7 @@ pub fn on_reading_copy(
             head: html::p().class("tally").child(speech::said("feedback")),
             body: (
                 move || match column.writing.get() {
-                    Some(Writing::New(about)) => {
-                        untrack(|| a_new_draft(about, column)).into_any()
-                    }
+                    Some(Writing::New(about)) => untrack(|| a_new_draft(about, column)).into_any(),
                     _ => {
                         let whole = whole.clone();
 
