@@ -17,6 +17,7 @@ pub const GUEST_KIND: AggregateType = AggregateType::of("guest");
 
 const JOINED: EventName = EventName::of("JOINED");
 const ACCESS_TOKEN_RENEWED: EventName = EventName::of("ACCESS_TOKEN_RENEWED");
+const RENAMED: EventName = EventName::of("RENAMED");
 const SNAPSHOTTED: EventName = EventName::of("SNAPSHOTTED");
 
 impl From<&GuestId> for AggregateId {
@@ -44,12 +45,15 @@ pub enum GuestCommand {
     Join(Joining),
     /// Gives the guest a new access token, as their own link is sent again; the one before lets nobody in any more.
     RenewAccessToken(AccessTokenDigest),
+    /// The guest goes by another name from now on; the name they already go by changes nothing.
+    Rename(GuestName),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GuestEvent {
     Joined(Joining),
     AccessTokenRenewed(AccessTokenDigest),
+    Renamed(GuestName),
     Snapshotted {
         joined: Joining,
         joined_at: OffsetDateTime,
@@ -69,7 +73,7 @@ pub struct Guest {
 pub enum GuestRefused {
     #[error("a guest joins once")]
     AlreadyJoined,
-    #[error("a guest joins before their access token is renewed")]
+    #[error("a guest joins before anything else is done as them")]
     NotJoinedYet,
 }
 
@@ -93,6 +97,7 @@ impl Event for GuestEvent {
         match self {
             Self::Joined(_) => JOINED,
             Self::AccessTokenRenewed(_) => ACCESS_TOKEN_RENEWED,
+            Self::Renamed(_) => RENAMED,
             Self::Snapshotted { .. } => SNAPSHOTTED,
         }
     }
@@ -116,7 +121,9 @@ impl Aggregate for Guest {
     fn begin(command: GuestCommand, _agent: &Agent) -> Result<Vec<GuestEvent>, GuestRefused> {
         match command {
             GuestCommand::Join(joining) => Ok(vec![GuestEvent::Joined(joining)]),
-            GuestCommand::RenewAccessToken(_) => Err(GuestRefused::NotJoinedYet),
+            GuestCommand::RenewAccessToken(_) | GuestCommand::Rename(_) => {
+                Err(GuestRefused::NotJoinedYet)
+            }
         }
     }
 
@@ -136,7 +143,7 @@ impl Aggregate for Guest {
                 joined_at: *joined_at,
                 access_token: access_token.clone(),
             }),
-            GuestEvent::AccessTokenRenewed(_) => None,
+            GuestEvent::AccessTokenRenewed(_) | GuestEvent::Renamed(_) => None,
         }
     }
 
@@ -150,6 +157,8 @@ impl Aggregate for Guest {
             GuestCommand::RenewAccessToken(access_token) => {
                 Ok(vec![GuestEvent::AccessTokenRenewed(access_token)])
             }
+            GuestCommand::Rename(name) if name == self.joined.name => Ok(vec![]),
+            GuestCommand::Rename(name) => Ok(vec![GuestEvent::Renamed(name)]),
         }
     }
 
@@ -158,6 +167,9 @@ impl Aggregate for Guest {
             GuestEvent::Joined(_) => {}
             GuestEvent::AccessTokenRenewed(access_token) => {
                 self.access_token = access_token.clone();
+            }
+            GuestEvent::Renamed(name) => {
+                self.joined.name = name.clone();
             }
             GuestEvent::Snapshotted {
                 joined,

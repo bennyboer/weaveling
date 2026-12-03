@@ -13,6 +13,7 @@ use crate::StoredSubject;
 enum StoredGuestEvent {
     Joined(StoredJoining),
     AccessTokenRenewed(String),
+    Renamed(String),
     Snapshotted {
         joined: StoredJoining,
         #[serde(with = "time::serde::rfc3339")]
@@ -55,6 +56,7 @@ impl From<&GuestEvent> for StoredGuestEvent {
             GuestEvent::AccessTokenRenewed(access_token) => {
                 Self::AccessTokenRenewed(access_token.as_str().to_owned())
             }
+            GuestEvent::Renamed(name) => Self::Renamed(name.as_str().to_owned()),
             GuestEvent::Snapshotted {
                 joined,
                 joined_at,
@@ -78,6 +80,7 @@ impl TryFrom<StoredGuestEvent> for GuestEvent {
             StoredGuestEvent::AccessTokenRenewed(access_token) => {
                 Self::AccessTokenRenewed(AccessTokenDigest::kept(access_token))
             }
+            StoredGuestEvent::Renamed(name) => Self::Renamed(GuestName::kept(name)),
             StoredGuestEvent::Snapshotted {
                 joined,
                 joined_at,
@@ -166,6 +169,7 @@ mod tests {
             GuestEvent::Joined(joining(Some("priya@example.org"))),
             GuestEvent::Joined(joining(None)),
             GuestEvent::AccessTokenRenewed(AccessToken::given("priyas-access-token").digest()),
+            GuestEvent::Renamed(GuestName::new("Priya R.").expect("a name is fine")),
             GuestEvent::Snapshotted {
                 joined: joining(None),
                 joined_at: clock::at(1_700_000_600),

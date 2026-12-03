@@ -177,6 +177,14 @@ async fn a_guest_signed_in_asks_for_another_name_and_their_own_link_again() {
     blank.assert_status(StatusCode::BAD_REQUEST);
     assert_eq!(refusal(&blank), refused::NAME_BLANK);
     sent.assert_status(StatusCode::ACCEPTED);
+    // and: she goes by the name taken from now on
+    let here = guests
+        .anyone()
+        .get("/guests/sessions/current")
+        .add_header(COOKIE, phone.as_str())
+        .await
+        .json::<SignedInGuestDTO>();
+    assert_eq!(here.name, "Priya R.");
 
     // when: someone without a session asks the same
     let unnamed = guests

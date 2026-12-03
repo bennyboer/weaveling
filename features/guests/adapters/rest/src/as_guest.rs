@@ -1,16 +1,21 @@
-use axum::Json;
+use axum::extract::State;
 use axum::http::StatusCode;
+use axum::{Extension, Json};
 use guests_contract::RenameGuestRequest;
-use guests_core::{GuestName, GuestsError};
+use guests_core::{GuestsCore, SignedInGuest};
 use serving::Problem;
 
 use crate::problem_of;
 
 /// The guest goes by another name from now on; a name that is none is refused as on joining.
-// TODO G5e: the name kept, on the guest and in the list.
-pub(crate) async fn rename(Json(asked): Json<RenameGuestRequest>) -> Result<StatusCode, Problem> {
-    GuestName::new(&asked.name)
-        .map_err(GuestsError::from)
+pub(crate) async fn rename(
+    State(guests): State<GuestsCore>,
+    Extension(here): Extension<SignedInGuest>,
+    Json(asked): Json<RenameGuestRequest>,
+) -> Result<StatusCode, Problem> {
+    guests
+        .rename_guest(&here.guest, &asked.name)
+        .await
         .map_err(problem_of)?;
 
     Ok(StatusCode::NO_CONTENT)

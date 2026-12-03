@@ -92,3 +92,39 @@ fn a_guest_s_access_token_renewed_lets_in_alone_and_is_kept_through_a_snapshot()
         Err(GuestRefused::NotJoinedYet)
     );
 }
+
+#[test]
+fn a_guest_goes_by_another_name_kept_through_a_snapshot_and_the_same_name_changes_nothing() {
+    // given: a guest who joined as priya
+    let mut guest = Guest::from_first(&GuestEvent::Joined(joining()), &at(2_000))
+        .expect("a guest begins when they join");
+    let renamed = GuestName::new("Priya R.").expect("a name is fine");
+
+    // when: she asks to go by another name
+    let decided = guest.decide(GuestCommand::Rename(renamed.clone()), &Agent::System);
+
+    // then: she is renamed
+    assert_eq!(decided, Ok(vec![GuestEvent::Renamed(renamed.clone())]));
+    guest.apply(&GuestEvent::Renamed(renamed.clone()), &at(3_000));
+    assert_eq!(guest.joined().name, renamed);
+    // and: the name is kept through a snapshot
+    let rebuilt = Guest::from_first(&guest.snapshot(), &at(4_000)).expect("a snapshot begins it");
+    assert_eq!(rebuilt.joined().name, renamed);
+    // and: asking for the name she already goes by changes nothing
+    assert_eq!(
+        guest.decide(GuestCommand::Rename(renamed), &Agent::System),
+        Ok(vec![])
+    );
+}
+
+#[test]
+fn nobody_is_renamed_before_they_joined() {
+    // expect: a rename that begins a guest is refused
+    assert_eq!(
+        Guest::begin(
+            GuestCommand::Rename(GuestName::new("Priya").expect("a name is fine")),
+            &Agent::System
+        ),
+        Err(GuestRefused::NotJoinedYet)
+    );
+}

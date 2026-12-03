@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use guests_contract::{
     ACCESS_TOKEN_RENEWED, DELETED, GUEST_JOINED, GuestEventDTO, GuestInvitationEventDTO, ISSUED,
-    JOINED, WITHDRAWN,
+    JOINED, RENAMED, WITHDRAWN,
 };
 use guests_core::{GuestId, GuestInvitationId, GuestsCore};
 use inbox::KeptHandler;
@@ -60,8 +60,8 @@ impl CatalogueGuestListener {
 #[async_trait]
 impl KeptHandler for CatalogueGuestListener {
     const NAME: &'static str = "catalogue-guest";
-    const LISTENS_TO: &'static [&'static str] = &[JOINED, ACCESS_TOKEN_RENEWED];
-    const WHEN_REFUSED: &'static str = "A guest joined, or their own link was sent again, but the list of the guests who joined does not show it. They may not get in through their own link, or the old one still lets them in.";
+    const LISTENS_TO: &'static [&'static str] = &[JOINED, ACCESS_TOKEN_RENEWED, RENAMED];
+    const WHEN_REFUSED: &'static str = "A guest joined, their own link was sent again, or they were renamed, but the list of the guests who joined does not show it. They may not get in through their own link, the old one may still let them in, or they are listed under the name before.";
 
     async fn take_in(
         &self,
@@ -139,7 +139,8 @@ mod tests {
             .begin()
             .await
             .expect("beginning should succeed");
-        EventSourcingService::<Guest>::new(guest_store, clock)
+        let guests = EventSourcingService::<Guest>::new(guest_store, clock);
+        guests
             .begin(
                 &mut transaction,
                 &AggregateId::from(&priya),
@@ -187,5 +188,46 @@ mod tests {
             .expect("priya is listed");
         assert_eq!(found.id, priya);
         assert_eq!(found.name.as_str(), "Priya");
+
+        // when: she goes by another name, and that is heard
+        let mut transaction = transactions
+            .begin()
+            .await
+            .expect("beginning should succeed");
+        guests
+            .execute(
+                &mut transaction,
+                &AggregateId::from(&priya),
+                GuestCommand::Rename(GuestName::new("Priya R.").expect("a name is fine")),
+                &Agent::System,
+            )
+            .await
+            .expect("renaming should succeed");
+        transaction
+            .finish()
+            .await
+            .expect("finishing should succeed");
+        listener
+            .handle(&Message::opening(
+                RoutingKey::parse(RENAMED).expect("a declared key"),
+                json!({
+                    "event": { "version": 1, "name": "RENAMED", "guest_name": "Priya R." },
+                    "aggregate": { "id": priya.to_string(), "kind": "guest", "version": 2 },
+                    "agent": { "kind": "system" },
+                    "occurred_at": "1970-01-01T00:00:00Z",
+                    "context": { "project": "project_loom" },
+                }),
+                OffsetDateTime::UNIX_EPOCH,
+            ))
+            .await
+            .expect("hearing a guest renamed should succeed");
+
+        // then: she is listed under it
+        let found = listed
+            .with_access_token(&token.digest())
+            .await
+            .expect("the list answers")
+            .expect("priya is listed");
+        assert_eq!(found.name.as_str(), "Priya R.");
     }
 }

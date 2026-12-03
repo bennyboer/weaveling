@@ -13,6 +13,7 @@ mod invitation;
 mod joining;
 mod mailing;
 mod own_link_again;
+mod renaming;
 mod secrets;
 mod sessions;
 mod subject;
