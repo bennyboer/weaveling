@@ -1096,6 +1096,7 @@ fn check() -> impl IntoView {
 pub(crate) fn who(piece: &Feedback) -> impl IntoView + use<> {
     who_wrote(
         writer_of(piece),
+        piece.by_a_guest && !piece.by_you,
         piece.submitted_at.unwrap_or(piece.written_at),
         piece.edited,
         None,
@@ -1106,15 +1107,18 @@ pub(crate) fn who(piece: &Feedback) -> impl IntoView + use<> {
 pub(crate) fn who_leading_to(piece: &Feedback, page: String) -> impl IntoView + use<> {
     who_wrote(
         writer_of(piece),
+        piece.by_a_guest && !piece.by_you,
         piece.submitted_at.unwrap_or(piece.written_at),
         piece.edited,
         Some(page),
     )
 }
 
-/// Who wrote something and when, and whether it was edited since; the time leads to a page of its own where there is one.
+/// Who wrote something, marked where they are a guest, and when, and whether it was edited since;
+/// the time leads to a page of its own where there is one.
 pub(crate) fn who_wrote(
     writer: String,
+    a_guest: bool,
     at: OffsetDateTime,
     edited: bool,
     page: Option<String>,
@@ -1136,6 +1140,11 @@ pub(crate) fn who_wrote(
             .attr("aria-hidden", "true")
             .child(initial),
         html::b().child(writer),
+        a_guest.then(|| {
+            html::span()
+                .class("guest-mark")
+                .child(speech::said("feedback-guest"))
+        }),
         html::small().child((
             when,
             edited.then(|| (" \u{b7} ", speech::said("feedback-edited"))),

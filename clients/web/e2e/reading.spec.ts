@@ -1631,6 +1631,55 @@ async function aCopyOfABookWritten(page: Page, named: string) {
   await expect(switcher(page)).toContainText("As written");
 }
 
+test("feedback a guest gave is marked as a guest's", async ({ page }) => {
+  // given: a copy of a written book
+  await aCopyOfABookWritten(page, "ReadingGuestMarked");
+  const copy = new URL(page.url()).pathname.split("/").pop();
+  // and: Priya's feedback given on it, as a guest, and the reader's own
+  await page.route(
+    (url) => url.pathname === "/api/feedback/on",
+    (route) =>
+      route.fulfill({
+        json: [
+          {
+            id: "feedback_priya",
+            about: { kind: "reading_copy", reading_copy: copy, place: { kind: "whole" } },
+            comment: [{ kind: "paragraph", runs: [{ kind: "text", text: "Lovely boats." }] }],
+            draft: false,
+            by_you: false,
+            written_by: "Priya",
+            by_a_guest: true,
+            written_at: "2026-12-03T10:00:00Z",
+            submitted_at: "2026-12-03T10:05:00Z",
+          },
+          {
+            id: "feedback_yours",
+            about: { kind: "reading_copy", reading_copy: copy, place: { kind: "whole" } },
+            comment: [{ kind: "paragraph", runs: [{ kind: "text", text: "Mine." }] }],
+            draft: false,
+            by_you: true,
+            written_at: "2026-12-03T10:00:00Z",
+            submitted_at: "2026-12-03T10:05:00Z",
+          },
+        ],
+      }),
+  );
+
+  // when: the copy's feedback is read
+  await page.reload();
+  if ((await feedbackTab(page).getAttribute("aria-expanded")) === "false") {
+    await feedbackTab(page).click();
+  }
+
+  // then: Priya's piece is marked as a guest's, and the reader's own is not
+  const priyas = feedback(page).locator('.note[data-feedback="feedback_priya"]');
+  await expect(priyas.locator(".who b")).toHaveText("Priya");
+  await expect(priyas.locator(".guest-mark")).toHaveText("Guest");
+  await expect(
+    feedback(page).locator('.note[data-feedback="feedback_yours"] .guest-mark'),
+  ).toHaveCount(0);
+});
+
 test("a section or a scene of a copy is commented on from the text, the feedback opening for it", async ({
   page,
 }) => {

@@ -386,6 +386,7 @@ mod tests {
             draft: false,
             by_you: false,
             written_by: None,
+            by_a_guest: false,
             written_at: OffsetDateTime::UNIX_EPOCH,
             submitted_at: Some(OffsetDateTime::UNIX_EPOCH),
             edited: false,

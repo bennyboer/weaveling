@@ -89,11 +89,14 @@ pub struct Giver {
     pub giver: String,
     pub by_you: bool,
     pub name: Option<String>,
+    /// Whether the giver is a guest, rather than an account.
+    pub a_guest: bool,
 }
 
 impl From<ListedGiverDTO> for Giver {
     fn from(dto: ListedGiverDTO) -> Self {
         Self {
+            a_guest: dto.giver.starts_with("guest:"),
             giver: dto.giver,
             by_you: dto.by_you,
             name: dto.name,
@@ -175,6 +178,8 @@ pub struct Feedback {
     pub by_you: bool,
     /// Who wrote it, by name, where that is known.
     pub written_by: Option<String>,
+    /// Whether whoever wrote it is a guest.
+    pub by_a_guest: bool,
     pub written_at: OffsetDateTime,
     pub submitted_at: Option<OffsetDateTime>,
     /// Whether what it says was changed after it was submitted.
@@ -194,6 +199,8 @@ pub struct Reply {
     pub by_you: bool,
     /// Who wrote it, by name, where that is known.
     pub written_by: Option<String>,
+    /// Whether whoever wrote it is a guest.
+    pub by_a_guest: bool,
     pub written_at: OffsetDateTime,
     /// Whether what it says was changed after it was sent.
     pub edited: bool,
@@ -214,6 +221,7 @@ impl TryFrom<FeedbackDTO> for Reply {
             comment: dto.comment.into_iter().map(CommentBlock::from).collect(),
             by_you: dto.by_you,
             written_by: dto.written_by,
+            by_a_guest: dto.by_a_guest,
             written_at: moment(&dto.written_at)?,
             edited: dto.edited,
         })
@@ -235,6 +243,7 @@ impl TryFrom<FeedbackDTO> for Feedback {
             draft: dto.draft,
             by_you: dto.by_you,
             written_by: dto.written_by,
+            by_a_guest: dto.by_a_guest,
             written_at: moment(&dto.written_at)?,
             submitted_at: dto.submitted_at.as_deref().map(moment).transpose()?,
             edited: dto.edited,

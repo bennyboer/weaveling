@@ -211,6 +211,7 @@ async fn the_authors_find_a_guest_s_feedback_under_the_name_they_go_by_and_among
         .find(|piece| piece.id == given.id)
         .expect("ada finds priya's feedback");
     assert_eq!(hers.written_by.as_deref(), Some("Priya"));
+    assert!(hers.by_a_guest, "the authors see she is a guest");
     // and: priya is among the givers, as a guest, by her name
     assert!(givers.contains(&ListedGiverDTO {
         giver: "guest:guest_priya".to_owned(),

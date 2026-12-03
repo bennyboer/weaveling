@@ -404,6 +404,7 @@ fn a_reply(reply: Reply, thread: Thread) -> impl IntoView {
         .child((
             column::who_wrote(
                 column::named(reply.by_you, reply.written_by.as_ref()),
+                reply.by_a_guest && !reply.by_you,
                 reply.written_at,
                 reply.edited,
                 None,

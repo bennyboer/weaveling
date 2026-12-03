@@ -490,17 +490,18 @@ fn giver_picker(by: RwSignal<Option<String>>, givers: LocalResource<Vec<Giver>>)
     ))
 }
 
-/// A giver as the picker names them: you, or by the name they signed up with;
+/// A giver as the picker names them: you, a guest by the name they go by, marked as one, or by the name they signed up with;
 /// one who has none any more deleted their account, and is a former member.
 fn giver_named(giver: &Giver) -> String {
     if giver.by_you {
         return speech::say("feedback-you");
     }
 
-    giver
-        .name
-        .clone()
-        .unwrap_or_else(|| speech::say("feedback-by-a-former-member"))
+    match (&giver.name, giver.a_guest) {
+        (Some(name), true) => speech::say_about("feedback-giver-guest", "name", name),
+        (Some(name), false) => name.clone(),
+        (None, _) => speech::say("feedback-by-a-former-member"),
+    }
 }
 
 /// What the view says when it shows nothing: none given at all yet, and how to get some; or nothing left to do; or nothing done yet.

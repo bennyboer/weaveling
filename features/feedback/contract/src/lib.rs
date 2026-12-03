@@ -327,6 +327,9 @@ pub struct FeedbackDTO {
     /// Who wrote it, by name, where that is known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub written_by: Option<String>,
+    /// Whether whoever wrote it is a guest, rather than an account.
+    #[serde(default, skip_serializing_if = "is_unset")]
+    pub by_a_guest: bool,
     pub written_at: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub submitted_at: Option<String>,

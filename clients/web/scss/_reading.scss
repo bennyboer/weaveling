@@ -2280,3 +2280,11 @@ body.focused {
     }
   }
 }
+
+.who .guest-mark {
+  padding: 0.1rem 0.45rem;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  color: var(--muted);
+  font: 400 0.7rem/1.2 var(--reading);
+}
