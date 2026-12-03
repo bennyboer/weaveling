@@ -1311,7 +1311,7 @@ guest-shared = Shared with you
 guest-open-until = open for your feedback until { $day }
 guest-open = open for your feedback
 guest-password = Password
-guest-password-hint = Whoever shared it asked for one with this link.
+guest-password-hint = Access requires a password.
 guest-name = Your name
 guest-name-hint = The authors see it with your comments.
 guest-email = Your email, if you like
@@ -1327,20 +1327,20 @@ guest-copy-own-link = Copy
 guest-own-link-mailed = We sent it to your email as well.
 guest-joined-as-yourself = You joined “{ $subject }”.
 guest-nowhere-title = This link doesn’t lead to anything
-guest-nowhere = It may have been withdrawn, or what it led to deleted. If you expected to read something here, ask whoever sent you the link.
+guest-nowhere = It may have been withdrawn or deleted. Ask whoever sent it to you.
 guest-full-title = This link lets nobody else in
-guest-full = Everyone it was made for has joined. If you expected to read here, ask whoever sent you the link for one of your own.
+guest-full = Everyone it was made for has joined. Ask whoever sent it to you for one of your own.
 guest-closed-title = This is closed
-guest-closed = It can’t be read or commented on any more. If you expected to read here, ask whoever sent you the link.
+guest-closed = It can’t be read or commented on any more.
 guest-welcome-back = Welcome back, { $name }
-guest-reading = You are reading “{ $subject }”.{ $drafts ->
-        [0] {""}
-        [one] {" "}Your draft is waiting for you.
-       *[other] {" "}Your { $drafts } drafts are waiting for you.
+guest-reading-now = You are reading
+guest-drafts-waiting = { $drafts ->
+        [one] Your draft is waiting for you.
+       *[other] Your { $drafts } drafts are waiting for you.
     }
 guest-go-on-reading = Go on reading
 guest-no-session-title = You aren’t reading as a guest here
-guest-no-session = Follow your own link to come back to what you read, on this device or any other.
+guest-no-session = Open your own link to go on reading.
 guest-menu = Menu for { $name }
 guest-rename = Change your name
 guest-rename-save = Save

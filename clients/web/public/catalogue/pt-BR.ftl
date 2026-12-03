@@ -1311,7 +1311,7 @@ guest-shared = Compartilhado com você
 guest-open-until = aberto aos seus comentários até { $day }
 guest-open = aberto aos seus comentários
 guest-password = Senha
-guest-password-hint = Quem compartilhou pediu uma para este link.
+guest-password-hint = O acesso exige uma senha.
 guest-name = Seu nome
 guest-name-hint = Os autores o veem junto aos seus comentários.
 guest-email = Seu e-mail, se quiser
@@ -1327,20 +1327,20 @@ guest-copy-own-link = Copiar
 guest-own-link-mailed = Também o enviamos para o seu e-mail.
 guest-joined-as-yourself = Você entrou em “{ $subject }”.
 guest-nowhere-title = Este link não leva a lugar nenhum
-guest-nowhere = Ele pode ter sido retirado, ou o que ele mostrava, excluído. Se você esperava ler algo aqui, pergunte a quem lhe enviou o link.
+guest-nowhere = Talvez tenha sido retirado ou excluído. Pergunte a quem o enviou para você.
 guest-full-title = Este link não deixa mais ninguém entrar
-guest-full = Todos para quem ele foi feito já entraram. Se você esperava ler aqui, peça a quem lhe enviou o link um só seu.
+guest-full = Todos para quem ele foi feito já entraram. Peça um só seu a quem o enviou para você.
 guest-closed-title = Isto está fechado
-guest-closed = Não pode mais ser lido nem comentado. Se você esperava ler aqui, pergunte a quem lhe enviou o link.
+guest-closed = Não pode mais ser lido nem comentado.
 guest-welcome-back = Olá de novo, { $name }
-guest-reading = Você está lendo “{ $subject }”.{ $drafts ->
-        [0] {""}
-        [one] {" "}Seu rascunho espera por você.
-       *[other] {" "}Seus { $drafts } rascunhos esperam por você.
+guest-reading-now = Você está lendo
+guest-drafts-waiting = { $drafts ->
+        [one] Seu rascunho espera por você.
+       *[other] Seus { $drafts } rascunhos esperam por você.
     }
 guest-go-on-reading = Continuar lendo
 guest-no-session-title = Você não está lendo aqui como convidado
-guest-no-session = Siga seu próprio link para voltar ao que você lê, neste dispositivo ou em qualquer outro.
+guest-no-session = Abra seu próprio link para continuar lendo.
 guest-menu = Menu de { $name }
 guest-rename = Mudar seu nome
 guest-rename-save = Salvar

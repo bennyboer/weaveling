@@ -547,7 +547,8 @@
   }
 }
 
-.dialog.copy-rename {
+.dialog.copy-rename,
+.dialog.guest-rename {
   width: 100%;
   max-width: 28rem;
   box-sizing: border-box;

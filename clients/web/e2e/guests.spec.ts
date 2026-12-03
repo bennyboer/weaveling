@@ -225,9 +225,9 @@ test("a guest's own link brings them back as themselves, with their drafts waiti
 
   // then: she is welcomed back, told what she reads and that her drafts wait
   await expect(page.getByRole("heading", { name: "Welcome back, Priya" })).toBeVisible();
-  await expect(
-    page.getByText("You are reading “Chapters 1–3”. Your 2 drafts are waiting for you."),
-  ).toBeVisible();
+  await expect(page.getByText("You are reading")).toBeVisible();
+  await expect(page.getByText("Chapters 1–3", { exact: true })).toBeVisible();
+  await expect(page.getByText("Your 2 drafts are waiting for you.")).toBeVisible();
 });
 
 for (const [token, heading] of [

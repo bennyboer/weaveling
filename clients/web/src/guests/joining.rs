@@ -49,7 +49,7 @@ pub fn invited_page(token: String) -> impl IntoView {
     (
         shell::masthead(None),
         html::main()
-            .class("signing-in guest-invited")
+            .class("signing-in guest-page guest-invited")
             .child(move || {
                 if let Some(joined) = joined.get() {
                     return joined_card(joined).into_any();

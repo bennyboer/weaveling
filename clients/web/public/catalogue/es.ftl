@@ -1311,7 +1311,7 @@ guest-shared = Compartido contigo
 guest-open-until = abierto a tus comentarios hasta { $day }
 guest-open = abierto a tus comentarios
 guest-password = Contraseña
-guest-password-hint = Quien lo compartió pidió una para este enlace.
+guest-password-hint = El acceso requiere una contraseña.
 guest-name = Tu nombre
 guest-name-hint = Los autores lo ven junto a tus comentarios.
 guest-email = Tu correo, si quieres
@@ -1327,20 +1327,20 @@ guest-copy-own-link = Copiar
 guest-own-link-mailed = También lo enviamos a tu correo.
 guest-joined-as-yourself = Te uniste a «{ $subject }».
 guest-nowhere-title = Este enlace no lleva a ninguna parte
-guest-nowhere = Puede que lo hayan retirado o que lo que mostraba se haya borrado. Si esperabas leer algo aquí, pregunta a quien te envió el enlace.
+guest-nowhere = Puede que se haya retirado o borrado. Pregunta a quien te lo envió.
 guest-full-title = Este enlace ya no deja entrar a nadie más
-guest-full = Ya se unieron todos para quienes era. Si esperabas leer aquí, pide a quien te envió el enlace uno propio.
+guest-full = Ya se unieron todos para quienes era. Pide uno propio a quien te lo envió.
 guest-closed-title = Está cerrado
-guest-closed = Ya no se puede leer ni comentar. Si esperabas leer aquí, pregunta a quien te envió el enlace.
+guest-closed = Ya no se puede leer ni comentar.
 guest-welcome-back = Hola de nuevo, { $name }
-guest-reading = Estás leyendo «{ $subject }».{ $drafts ->
-        [0] {""}
-        [one] {" "}Tu borrador te espera.
-       *[other] {" "}Tus { $drafts } borradores te esperan.
+guest-reading-now = Estás leyendo
+guest-drafts-waiting = { $drafts ->
+        [one] Tu borrador te espera.
+       *[other] Tus { $drafts } borradores te esperan.
     }
 guest-go-on-reading = Seguir leyendo
 guest-no-session-title = Aquí no estás leyendo como invitado
-guest-no-session = Sigue tu propio enlace para volver a lo que lees, en este dispositivo o en cualquier otro.
+guest-no-session = Abre tu propio enlace para seguir leyendo.
 guest-menu = Menú de { $name }
 guest-rename = Cambiar tu nombre
 guest-rename-save = Guardar

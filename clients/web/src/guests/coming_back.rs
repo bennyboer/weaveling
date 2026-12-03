@@ -42,7 +42,7 @@ pub fn came_back_page(token: String) -> impl IntoView {
     (
         shell::masthead(None),
         html::main()
-            .class("signing-in guest-back")
+            .class("signing-in guest-page guest-back")
             .child(move || match back.get() {
                 Back::Asking => ().into_any(),
                 Back::Failed(failure) => problem::problem(failure).into_any(),
@@ -69,13 +69,23 @@ fn welcome(came_back: CameBackDTO) -> impl IntoView {
     let note = expect_context::<QuietNote>();
     let mut named = FluentArgs::new();
     named.set("name", came_back.name.clone());
-    let mut reading = FluentArgs::new();
-    reading.set("subject", came_back.subject_name.clone());
-    reading.set("drafts", came_back.drafts);
+    let mut waiting = FluentArgs::new();
+    waiting.set("drafts", came_back.drafts);
 
     (
         html::h1().child(speech::say_with("guest-welcome-back", &named)),
-        html::p().child(speech::say_with("guest-reading", &reading)),
+        html::div().class("reading-now").child((
+            html::p()
+                .class("label")
+                .child(speech::said("guest-reading-now")),
+            html::p().class("subject").child(came_back.subject_name),
+            (came_back.drafts > 0).then(|| {
+                html::p()
+                    .class("drafts")
+                    .child(speech::say_with("guest-drafts-waiting", &waiting))
+            }),
+        )),
+        html::hr(),
         html::div().class("welcome-actions").child((
             reading::into_reading("guest-go-on-reading"),
             html::button()

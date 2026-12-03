@@ -401,6 +401,7 @@
 .status-bar {
   position: sticky;
   bottom: 0;
+  margin-top: auto;
   z-index: 5;
   display: flex;
   align-items: center;

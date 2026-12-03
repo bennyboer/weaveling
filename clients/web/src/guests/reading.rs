@@ -41,7 +41,7 @@ pub fn guest_reading_page() -> impl IntoView {
         Reading::AsGuest(guest) => as_guest(guest).into_any(),
         Reading::NoSession => (
             shell::masthead(None),
-            html::main().class("signing-in").child((
+            html::main().class("signing-in guest-page").child((
                 html::h1().child(speech::said("guest-no-session-title")),
                 html::p()
                     .class("hint")
@@ -52,7 +52,7 @@ pub fn guest_reading_page() -> impl IntoView {
         Reading::Failed(failure) => (
             shell::masthead(None),
             html::main()
-                .class("signing-in")
+                .class("signing-in guest-page")
                 .child(problem::problem(failure)),
         )
             .into_any(),
@@ -67,7 +67,7 @@ fn as_guest(guest: SignedInGuestDTO) -> impl IntoView {
         guest_masthead(guest.name, guest.left_email),
         move || match copy_gone.get() {
             true => html::main()
-                .class("signing-in")
+                .class("signing-in guest-page")
                 .child((
                     html::h1().child(speech::said("guest-nowhere-title")),
                     html::p().class("hint").child(speech::said("guest-nowhere")),

@@ -1308,7 +1308,7 @@ guest-shared = Mit dir geteilt
 guest-open-until = offen für dein Feedback bis { $day }
 guest-open = offen für dein Feedback
 guest-password = Passwort
-guest-password-hint = Wer es geteilt hat, hat für diesen Link eins festgelegt.
+guest-password-hint = Der Zugriff erfordert ein Passwort.
 guest-name = Dein Name
 guest-name-hint = Die Autor:innen sehen ihn bei deinen Kommentaren.
 guest-email = Deine E-Mail, wenn du magst
@@ -1324,20 +1324,20 @@ guest-copy-own-link = Kopieren
 guest-own-link-mailed = Wir haben ihn auch an deine E-Mail geschickt.
 guest-joined-as-yourself = Du bist „{ $subject }“ beigetreten.
 guest-nowhere-title = Dieser Link führt nirgendwohin
-guest-nowhere = Er wurde vielleicht zurückgezogen, oder das, wohin er führte, gelöscht. Wenn du hier etwas lesen wolltest, frag die Person, die dir den Link geschickt hat.
+guest-nowhere = Vielleicht wurde er zurückgezogen oder gelöscht. Frag die Person, die ihn dir geschickt hat.
 guest-full-title = Über diesen Link kommt niemand mehr hinein
-guest-full = Alle, für die er gedacht war, sind beigetreten. Wenn du hier lesen wolltest, bitte die Person, die dir den Link geschickt hat, um einen eigenen.
+guest-full = Alle, für die er gedacht war, sind schon beigetreten. Bitte die Person, die ihn dir geschickt hat, um einen eigenen.
 guest-closed-title = Das ist geschlossen
-guest-closed = Es kann nicht mehr gelesen oder kommentiert werden. Wenn du hier lesen wolltest, frag die Person, die dir den Link geschickt hat.
+guest-closed = Es kann nicht mehr gelesen oder kommentiert werden.
 guest-welcome-back = Willkommen zurück, { $name }
-guest-reading = Du liest „{ $subject }“.{ $drafts ->
-        [0] {""}
-        [one] {" "}Dein Entwurf wartet auf dich.
-       *[other] {" "}Deine { $drafts } Entwürfe warten auf dich.
+guest-reading-now = Du liest
+guest-drafts-waiting = { $drafts ->
+        [one] Dein Entwurf wartet auf dich.
+       *[other] Deine { $drafts } Entwürfe warten auf dich.
     }
 guest-go-on-reading = Weiterlesen
 guest-no-session-title = Du liest hier nicht als Gast
-guest-no-session = Folge deinem eigenen Link, um zu dem zurückzukommen, was du liest, auf diesem oder einem anderen Gerät.
+guest-no-session = Öffne deinen eigenen Link, um weiterzulesen.
 guest-menu = Menü für { $name }
 guest-rename = Namen ändern
 guest-rename-save = Speichern
