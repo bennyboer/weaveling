@@ -5287,6 +5287,7 @@ dependencies = [
  "weaveling-messaging",
  "weaveling-outbox",
  "weaveling-projects-contract",
+ "weaveling-readings-contract",
  "weaveling-scenes-contract",
  "weaveling-transacting",
 ]
@@ -5344,6 +5345,7 @@ dependencies = [
  "weaveling-messaging",
  "weaveling-outbox",
  "weaveling-projects-contract",
+ "weaveling-readings-contract",
  "weaveling-scenes-contract",
  "weaveling-serving",
  "weaveling-transacting",

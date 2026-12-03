@@ -16,6 +16,8 @@ pub enum Purpose {
     AccountPicture,
     /// As an image in a scene. The holder is that scene.
     SceneImage,
+    /// As an image in a reading copy. The holder is that reading copy.
+    ReadingCopyImage,
 }
 
 /// A scene, as the scenes feature names it.
@@ -40,11 +42,34 @@ impl Display for SceneLink {
     }
 }
 
+/// A reading copy, as the readings feature names it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ReadingCopyLink(String);
+
+impl ReadingCopyLink {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl From<&str> for ReadingCopyLink {
+    fn from(given: &str) -> Self {
+        Self(given.to_owned())
+    }
+}
+
+impl Display for ReadingCopyLink {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        Display::fmt(&self.0, f)
+    }
+}
+
 /// What uses an asset.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Holder {
     Account(AccountId),
     Scene(SceneLink),
+    ReadingCopy(ReadingCopyLink),
 }
 
 /// One use of an asset: what it is used for, and by what.

@@ -8,7 +8,7 @@ use crate::asset::{Owner, ProjectLink};
 use crate::assets::AssetsCore;
 use crate::error::AssetsError;
 use crate::id::AssetId;
-use crate::uses::{Holder, LAST_VERSION, Purpose, SceneLink};
+use crate::uses::{Holder, LAST_VERSION, Purpose, ReadingCopyLink, SceneLink};
 
 impl AssetsCore {
     /// Records an account's new picture, as the accounts feature reported it at a version.
@@ -141,6 +141,66 @@ impl AssetsCore {
                     transaction,
                     Purpose::SceneImage,
                     &Holder::Scene(scene.clone()),
+                    &BTreeSet::new(),
+                    LAST_VERSION,
+                    at,
+                )
+                .await?;
+
+            Ok::<_, AssetsError>(())
+        })
+    }
+
+    /// Records which images a reading copy shows, as the readings feature reported it when the copy was made.
+    /// A copy never changes what it shows, so this is told once.
+    ///
+    /// Only the images of the copy's own project are kept as its uses, as for a scene.
+    pub async fn reading_copy_made(
+        &self,
+        within: Option<&mut Transaction>,
+        copy: &ReadingCopyLink,
+        project: &ProjectLink,
+        assets: &[String],
+        version: Version,
+    ) -> Result<(), AssetsError> {
+        let owner = Owner::Project(project.clone());
+        let mut shown = BTreeSet::new();
+        for asset in assets {
+            if let Some(image) = self.image_of(&owner, asset).await? {
+                shown.insert(image);
+            }
+        }
+
+        transacting::joining!(&*self.transactions, within, |transaction| {
+            self.uses
+                .used_for(
+                    transaction,
+                    Purpose::ReadingCopyImage,
+                    &Holder::ReadingCopy(copy.clone()),
+                    &shown,
+                    version,
+                    self.clock.now(),
+                )
+                .await?;
+
+            Ok::<_, AssetsError>(())
+        })
+    }
+
+    /// Ends the uses of a deleted reading copy's images for good.
+    /// The tombstone laid at `at` keeps a late report of the copy made from bringing them back.
+    pub async fn reading_copy_deleted(
+        &self,
+        within: Option<&mut Transaction>,
+        copy: &ReadingCopyLink,
+        at: OffsetDateTime,
+    ) -> Result<(), AssetsError> {
+        transacting::joining!(&*self.transactions, within, |transaction| {
+            self.uses
+                .used_for(
+                    transaction,
+                    Purpose::ReadingCopyImage,
+                    &Holder::ReadingCopy(copy.clone()),
                     &BTreeSet::new(),
                     LAST_VERSION,
                     at,

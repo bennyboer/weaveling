@@ -62,6 +62,10 @@ fn use_shown(
         Holder::Account(_) => html::span()
             .child(speech::said("storage-use-other"))
             .into_any(),
+        // TODO G5f: a reading copy named, with when it is deleted.
+        Holder::ReadingCopy(_) => html::span()
+            .child(speech::said("storage-use-other"))
+            .into_any(),
         Holder::Scene(scene) => (move || {
             scene_used(
                 &scene,

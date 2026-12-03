@@ -50,6 +50,7 @@ pub struct AssetDTO {
 pub enum HolderDTO {
     Account(String),
     Scene(String),
+    ReadingCopy(String),
 }
 
 /// One use of an asset: what it is used for, and by what.
@@ -63,6 +64,7 @@ pub struct AssetUseDTO {
 pub mod purpose {
     pub const ACCOUNT_PICTURE: &str = "account-picture";
     pub const SCENE_IMAGE: &str = "scene-image";
+    pub const READING_COPY_IMAGE: &str = "reading-copy-image";
 }
 
 /// One of the signed-in account's uploads.

@@ -33,3 +33,4 @@ accounts-contract = { version = "0.1.0", path = "../../accounts/contract", packa
 members-contract = { version = "0.1.0", path = "../../members/contract", package = "weaveling-members-contract" }
 projects-contract = { version = "0.1.0", path = "../../projects/contract", package = "weaveling-projects-contract" }
 scenes-contract = { version = "0.1.0", path = "../../scenes/contract", package = "weaveling-scenes-contract" }
+readings-contract = { version = "0.1.0", path = "../../readings/contract", package = "weaveling-readings-contract" }

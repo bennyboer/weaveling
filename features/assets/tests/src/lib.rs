@@ -17,6 +17,8 @@ mod owners_swept;
 #[cfg(test)]
 mod pictures_used;
 #[cfg(test)]
+mod reading_copy_images_used;
+#[cfg(test)]
 mod scene_images_used;
 #[cfg(test)]
 mod storage_overview;

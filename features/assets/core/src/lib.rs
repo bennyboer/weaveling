@@ -32,4 +32,4 @@ pub use preparing::PREPARED_AT_ONCE;
 pub use storage::{
     AccountStorage, InstanceStorage, Listed, OwnUpload, ProjectOwner, ProjectStorage,
 };
-pub use uses::{AssetUse, AssetUses, Holder, LAST_VERSION, Purpose, SceneLink};
+pub use uses::{AssetUse, AssetUses, Holder, LAST_VERSION, Purpose, ReadingCopyLink, SceneLink};

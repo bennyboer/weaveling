@@ -1,6 +1,8 @@
 use std::collections::{BTreeSet, HashSet};
 
-use assets_core::{AssetId, AssetUse, AssetUses, Holder, LAST_VERSION, Purpose, SceneLink};
+use assets_core::{
+    AssetId, AssetUse, AssetUses, Holder, LAST_VERSION, Purpose, ReadingCopyLink, SceneLink,
+};
 use eventsourcing::{AccountId, Version};
 use time::OffsetDateTime;
 use transacting::{Transaction, Transactions};
@@ -312,6 +314,37 @@ pub async fn one_asset_used_by_several_holders_is_told_for_each<W: Workbench>(be
     );
 }
 
+pub async fn an_image_a_reading_copy_shows_is_told_as_the_copy_s<W: Workbench>(bench: &W) {
+    // given: an image a reading copy shows, and a scene too
+    let image = an_asset(1);
+    let for_lena = Holder::ReadingCopy(ReadingCopyLink::from("copy_for_lena"));
+    told(
+        bench,
+        Purpose::ReadingCopyImage,
+        &for_lena,
+        &[image],
+        Version::of(1),
+        0,
+    )
+    .await;
+    held_in(bench, "scene_dawn", &[image], 2).await;
+
+    // then: both uses are told, the copy's as the copy's
+    assert_eq!(
+        uses(bench, &[image]).await,
+        HashSet::from([
+            (
+                image,
+                AssetUse {
+                    purpose: Purpose::ReadingCopyImage,
+                    by: for_lena,
+                }
+            ),
+            (image, image_in("scene_dawn")),
+        ])
+    );
+}
+
 pub async fn a_newer_set_replaces_the_older_and_an_older_or_the_same_version_changes_nothing<
     W: Workbench,
 >(
@@ -452,6 +485,10 @@ macro_rules! uses_conformance_tests {
         $crate::uses_conformance_case!(
             $workbench,
             a_holder_emptied_at_the_last_version_is_never_used_again
+        );
+        $crate::uses_conformance_case!(
+            $workbench,
+            an_image_a_reading_copy_shows_is_told_as_the_copy_s
         );
     };
 }

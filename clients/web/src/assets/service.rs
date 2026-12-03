@@ -70,6 +70,7 @@ impl Purpose {
 pub enum Holder {
     Account(String),
     Scene(SceneId),
+    ReadingCopy(String),
 }
 
 /// One use of an upload: what it is used for, and what uses it.
@@ -262,6 +263,7 @@ fn use_read(used: AssetUseDTO) -> Use {
         by: match used.by {
             HolderDTO::Account(account) => Holder::Account(account),
             HolderDTO::Scene(scene) => Holder::Scene(SceneId::from(scene)),
+            HolderDTO::ReadingCopy(copy) => Holder::ReadingCopy(copy),
         },
     }
 }

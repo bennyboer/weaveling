@@ -1,6 +1,6 @@
 use assets_core::{
     AssetType, CatalogError, Format, HeldMark, Holder, Holders, Owner, ProjectLink, Purpose,
-    SceneLink, Sorted, UploadsOf, UploadsSorted, Usage,
+    ReadingCopyLink, SceneLink, Sorted, UploadsOf, UploadsSorted, Usage,
 };
 use eventsourcing::AccountId;
 
@@ -8,9 +8,11 @@ pub(crate) const PROJECT: &str = "project";
 pub(crate) const ACCOUNT: &str = "account";
 pub(crate) const INSTANCE: &str = "instance";
 const SCENE: &str = "scene";
+const READING_COPY: &str = "reading_copy";
 
 const ACCOUNT_PICTURE: &str = "account-picture";
 const SCENE_IMAGE: &str = "scene-image";
+const READING_COPY_IMAGE: &str = "reading-copy-image";
 
 pub(crate) fn unreachable(failure: impl std::error::Error + Send + Sync + 'static) -> CatalogError {
     CatalogError::Backend(Box::new(failure))
@@ -53,6 +55,7 @@ pub(crate) fn holder_written(holder: &Holder) -> (&'static str, String) {
     match holder {
         Holder::Account(account) => (ACCOUNT, account.to_string()),
         Holder::Scene(scene) => (SCENE, scene.to_string()),
+        Holder::ReadingCopy(copy) => (READING_COPY, copy.to_string()),
     }
 }
 
@@ -61,6 +64,7 @@ pub(crate) fn holder_read(kind: &str, holder: &str) -> Result<Holder, CatalogErr
     match kind {
         ACCOUNT => Ok(Holder::Account(AccountId::from(holder))),
         SCENE => Ok(Holder::Scene(SceneLink::from(holder))),
+        READING_COPY => Ok(Holder::ReadingCopy(ReadingCopyLink::from(holder))),
         unknown => Err(unreadable(format!("no holder is of the kind {unknown}"))),
     }
 }
@@ -69,6 +73,7 @@ pub(crate) fn purpose_written(purpose: Purpose) -> &'static str {
     match purpose {
         Purpose::AccountPicture => ACCOUNT_PICTURE,
         Purpose::SceneImage => SCENE_IMAGE,
+        Purpose::ReadingCopyImage => READING_COPY_IMAGE,
     }
 }
 
@@ -77,6 +82,7 @@ pub(crate) fn purpose_read(purpose: &str) -> Result<Purpose, CatalogError> {
     match purpose {
         ACCOUNT_PICTURE => Ok(Purpose::AccountPicture),
         SCENE_IMAGE => Ok(Purpose::SceneImage),
+        READING_COPY_IMAGE => Ok(Purpose::ReadingCopyImage),
         unknown => Err(unreadable(format!("no asset is used for {unknown}"))),
     }
 }
