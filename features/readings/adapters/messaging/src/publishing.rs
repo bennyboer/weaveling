@@ -15,12 +15,14 @@ fn body(event: &ReadingCopyEvent) -> Option<ReadingCopyEventDTO> {
             name,
             extent,
             times,
+            assets,
             ..
         } => ReadingCopyEventDTO::Made {
             name: name.to_string(),
             extent: to_extent_dto(*extent),
             open_until: times.open_until.map(text::serialize),
             deleted_on: times.deleted_on.map(text::serialize),
+            assets: assets.iter().map(ToString::to_string).collect(),
         },
         ReadingCopyEvent::Renamed(name) => ReadingCopyEventDTO::Renamed {
             name: name.to_string(),
@@ -48,7 +50,9 @@ mod tests {
         AccountId, Agent, AggregateContext, AggregateId, Event, EventMetadata, Version,
     };
     use readings_contract::{DELETED, EVERY_READING_COPY, EXTENDED, MADE, RENAMED};
-    use readings_core::{KIND, ProjectLink, ReadingCopyId, ReadingCopyName, Times};
+    use std::collections::BTreeSet;
+
+    use readings_core::{AssetLink, KIND, ProjectLink, ReadingCopyId, ReadingCopyName, Times};
     use time::{Duration, OffsetDateTime};
 
     use super::*;
@@ -97,6 +101,7 @@ mod tests {
                     name: a_name("For Lena"),
                     extent: Extent::Sections(3),
                     times: times(),
+                    assets: BTreeSet::from(["asset_map", "asset_letter"].map(AssetLink::from)),
                 },
                 MADE,
             ),
@@ -138,14 +143,14 @@ mod tests {
     }
 
     #[test]
-    fn a_made_copy_carries_its_name_what_it_holds_and_its_times() {
+    fn a_made_copy_carries_its_name_what_it_holds_its_times_and_the_assets_it_shows() {
         // when: a copy made is published
         let told = eventpublishing::published_in::<ReadingCopyEventDTO>(&published(
             everything_worth_publishing().remove(0).0,
         ))
         .expect("what we wrote must be readable");
 
-        // then: it says what it is called, holds, and how long it is open and kept
+        // then: it says what it is called, holds, how long it is open and kept, and which assets it shows
         assert_eq!(
             told.event.body,
             ReadingCopyEventDTO::Made {
@@ -153,6 +158,7 @@ mod tests {
                 extent: ExtentDTO::Sections { count: 3 },
                 open_until: Some("1970-01-31T00:00:00Z".to_owned()),
                 deleted_on: None,
+                assets: vec!["asset_letter".to_owned(), "asset_map".to_owned()],
             }
         );
     }

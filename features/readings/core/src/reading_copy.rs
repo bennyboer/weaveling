@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use eventsourcing::{
     Agent, Aggregate, AggregateContext, AggregateId, AggregateType, Event, EventMetadata,
     EventName, Version,
@@ -7,7 +9,7 @@ use thiserror::Error;
 use time::OffsetDateTime;
 
 use crate::id::ReadingCopyId;
-use crate::link::ProjectLink;
+use crate::link::{AssetLink, ProjectLink};
 use crate::reading_copies::Extent;
 use crate::reading_copy_name::ReadingCopyName;
 
@@ -39,6 +41,8 @@ pub enum ReadingCopyCommand {
         name: ReadingCopyName,
         extent: Extent,
         times: Times,
+        /// The assets its contents show.
+        assets: BTreeSet<AssetLink>,
     },
     Rename(ReadingCopyName),
     Extend(Times),
@@ -52,6 +56,7 @@ pub enum ReadingCopyEvent {
         name: ReadingCopyName,
         extent: Extent,
         times: Times,
+        assets: BTreeSet<AssetLink>,
     },
     Renamed(ReadingCopyName),
     Extended(Times),
@@ -189,6 +194,7 @@ impl Aggregate for ReadingCopy {
                 name,
                 extent,
                 times,
+                assets,
             } => {
                 if !times.hold_together() {
                     return Err(ReadingCopyError::OpenBeyondDeletion);
@@ -199,6 +205,7 @@ impl Aggregate for ReadingCopy {
                     name,
                     extent,
                     times,
+                    assets,
                 }])
             }
             _ => Err(ReadingCopyError::NotMadeYet),
@@ -212,6 +219,7 @@ impl Aggregate for ReadingCopy {
                 name,
                 extent,
                 times,
+                ..
             } => Some(Self {
                 project: project.clone(),
                 name: name.clone(),

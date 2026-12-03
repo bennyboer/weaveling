@@ -126,6 +126,24 @@ The ROADMAP says the same in its notes. But a note in the ROADMAP is not read wh
 
 **The third exception is a test's steps**, as in Spock. See [Tests](#tests).
 
+## A feature speaks only of itself
+
+**A feature never knows what another feature does with what it publishes.** Its code, its doc comments, its names, its tests and its README say what the feature itself does, and what it publishes as a fact of its own domain. They never say who listens, or what a listener does with it. Another feature may listen to it today, or stop tomorrow, without the publishing feature changing a word.
+
+```rust
+/// The assets its contents show.
+assets: BTreeSet<AssetLink>,
+```
+
+not
+
+```rust
+/// The assets its contents show, so whatever keeps assets keeps them while the copy shows them.
+assets: BTreeSet<AssetLink>,
+```
+
+Naming where something comes *from* is fine: a feature listens to another feature's contract, so its listener may say what it hears, and what it does with it. Only the other direction is closed: nothing says where something goes. The system as a whole, who listens to whom and why, is told in the ROADMAP and in ARCHITECTURE, not in a feature.
+
 ## Tests
 
 - The test name is the claim, written as a sentence: `a_deleted_project_refuses_everything`, `a_batch_that_collides_halfway_writes_none_of_itself`.

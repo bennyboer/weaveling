@@ -1,8 +1,10 @@
+use std::collections::BTreeSet;
+
 use eventsourcing::{Agent, Aggregate, AggregateContext, AggregateId, EventMetadata, Version};
 use projects_contract::context::PROJECT;
 use time::{Duration, OffsetDateTime};
 
-use crate::link::ProjectLink;
+use crate::link::{AssetLink, ProjectLink};
 use crate::reading_copies::Extent;
 use crate::reading_copy::*;
 use crate::reading_copy_name::ReadingCopyName;
@@ -46,6 +48,7 @@ fn a_making(of: Times) -> ReadingCopyCommand {
         name: a_name("For Lena"),
         extent: Extent::Sections(3),
         times: of,
+        assets: BTreeSet::from([AssetLink::from("asset_map")]),
     }
 }
 

@@ -1,6 +1,6 @@
 use clock::text;
 use eventsourcing::{AccountId, Agent, Codec, GuestId};
-use readings_core::{Extent, ProjectLink, ReadingCopyEvent, ReadingCopyName, Times};
+use readings_core::{AssetLink, Extent, ProjectLink, ReadingCopyEvent, ReadingCopyName, Times};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 
@@ -13,6 +13,8 @@ enum StoredReadingCopyEvent {
         name: String,
         extent: StoredExtent,
         times: StoredTimes,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        assets: Vec<String>,
     },
     Renamed {
         name: String,
@@ -153,11 +155,13 @@ impl From<&ReadingCopyEvent> for StoredReadingCopyEvent {
                 name,
                 extent,
                 times,
+                assets,
             } => Self::Made {
                 project: project.to_string(),
                 name: name.to_string(),
                 extent: StoredExtent::from(*extent),
                 times: StoredTimes::from(*times),
+                assets: assets.iter().map(ToString::to_string).collect(),
             },
             ReadingCopyEvent::Renamed(name) => Self::Renamed {
                 name: name.to_string(),
@@ -197,11 +201,16 @@ impl TryFrom<StoredReadingCopyEvent> for ReadingCopyEvent {
                 name,
                 extent,
                 times,
+                assets,
             } => Self::Made {
                 project: ProjectLink::from(project),
                 name: named(&name)?,
                 extent: Extent::from(extent),
                 times: Times::try_from(times)?,
+                assets: assets
+                    .iter()
+                    .map(|asset| AssetLink::from(asset.as_str()))
+                    .collect(),
             },
             StoredReadingCopyEvent::Renamed { name } => Self::Renamed(named(&name)?),
             StoredReadingCopyEvent::Extended { times } => Self::Extended(Times::try_from(times)?),
@@ -229,6 +238,8 @@ impl TryFrom<StoredReadingCopyEvent> for ReadingCopyEvent {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use time::Duration;
 
     use super::*;
@@ -261,6 +272,7 @@ mod tests {
                 name: a_name("For Lena"),
                 extent: Extent::Sections(3),
                 times: times(),
+                assets: BTreeSet::from([AssetLink::from("asset_map")]),
             },
             ReadingCopyEvent::Renamed(a_name("For Lena, again")),
             ReadingCopyEvent::Extended(times()),

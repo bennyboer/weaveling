@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use crate::link::{AssetLink, ProjectLink, SceneLink, SectionLink};
 
 /// The text of a book as a reader sees it, in reading order.
@@ -7,6 +9,37 @@ pub struct Contents {
     pub project: ProjectLink,
     pub title: String,
     pub parts: Vec<Part>,
+}
+
+impl Contents {
+    /// The assets its scenes show in figures, those in quotes and lists too.
+    pub fn assets(&self) -> BTreeSet<AssetLink> {
+        let mut shown = BTreeSet::new();
+        for part in &self.parts {
+            if let Part::Scene { blocks, .. } = part {
+                figures_in(blocks, &mut shown);
+            }
+        }
+
+        shown
+    }
+}
+
+fn figures_in(blocks: &[Block], shown: &mut BTreeSet<AssetLink>) {
+    for block in blocks {
+        match block {
+            Block::Figure { asset, .. } => {
+                shown.insert(asset.clone());
+            }
+            Block::Quote(inside) => figures_in(inside, shown),
+            Block::List { items, .. } => {
+                for item in items {
+                    figures_in(item, shown);
+                }
+            }
+            Block::Paragraph(_) | Block::Heading { .. } | Block::Code(_) | Block::Rule => {}
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,4 +104,51 @@ pub struct Marks {
     pub strong: bool,
     pub code: bool,
     pub link: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn a_figure(asset: &str) -> Block {
+        Block::Figure {
+            asset: AssetLink::from(asset),
+            size: FigureSize::Medium,
+            caption: String::new(),
+        }
+    }
+
+    #[test]
+    fn a_book_s_assets_are_those_its_figures_show_nested_ones_too_each_once() {
+        // given: two scenes showing assets, one in a quote and one in a list, and one shown twice
+        let contents = Contents {
+            project: ProjectLink::from("project_loom"),
+            title: "The Loom".to_owned(),
+            parts: vec![
+                Part::Scene {
+                    scene: SceneLink::from("scene_harbour"),
+                    blocks: vec![
+                        a_figure("asset_map"),
+                        Block::Quote(vec![a_figure("asset_letter")]),
+                    ],
+                },
+                Part::Scene {
+                    scene: SceneLink::from("scene_market"),
+                    blocks: vec![
+                        Block::List {
+                            ordered: false,
+                            items: vec![vec![a_figure("asset_stall")]],
+                        },
+                        a_figure("asset_map"),
+                    ],
+                },
+            ],
+        };
+
+        // expect: each figure once
+        assert_eq!(
+            contents.assets(),
+            BTreeSet::from(["asset_letter", "asset_map", "asset_stall"].map(AssetLink::from))
+        );
+    }
 }

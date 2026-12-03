@@ -67,6 +67,7 @@ impl ReadingsCore {
                         name: name.clone(),
                         extent,
                         times,
+                        assets: contents.assets(),
                     },
                     agent,
                 )

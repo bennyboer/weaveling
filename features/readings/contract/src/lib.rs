@@ -39,6 +39,9 @@ pub enum ReadingCopyEventDTO {
         extent: ExtentDTO,
         open_until: Option<String>,
         deleted_on: Option<String>,
+        /// The assets it shows.
+        #[serde(default)]
+        assets: Vec<String>,
     },
     #[serde(rename = "RENAMED")]
     Renamed {
