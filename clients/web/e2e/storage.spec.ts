@@ -350,6 +350,55 @@ test("an upload in scenes names each, a link to it with the upload chosen", asyn
   expect(asked).toEqual(["?project=project_loom"]);
 });
 
+test("an upload a reading copy shows names the copy and when it is deleted, a link to it", async ({
+  page,
+}) => {
+  // given: Ada's map, shown by a reading copy of the loom and by one she cannot open
+  await aShelf(page, [
+    {
+      ...THE_MAP,
+      deletable: false,
+      uses: [
+        { purpose: "reading-copy-image", by: { kind: "reading-copy", id: "copy_lena" } },
+        { purpose: "reading-copy-image", by: { kind: "reading-copy", id: "copy_hidden" } },
+      ],
+    },
+  ]);
+  await page.route(
+    (url) => url.pathname === "/api/readings/copies",
+    (route) =>
+      route.fulfill({
+        json: [
+          {
+            id: "copy_lena",
+            name: "For Lena",
+            maker: "Ada Lovelace",
+            made_by_you: true,
+            made_at: "2026-11-20T10:00:00Z",
+            extent: { kind: "book" },
+            open_until: "2026-12-20T00:00:00Z",
+            deleted_on: "2027-02-14T00:00:00Z",
+            open: true,
+            may_change: true,
+          },
+        ],
+      }),
+  );
+  await signedIn(page);
+  await page.goto("/account/storage");
+
+  // when: she presses its mark
+  await uploads(page).nth(0).getByRole("button", { name: "in use" }).click();
+
+  // then: the copy she can open is named with when it is deleted, a link that opens it
+  const viewing = page.getByRole("dialog", { name: "In The Loom" });
+  const forLena = viewing.getByRole("link", { name: /^Reading copy “For Lena”, deleted on / });
+  await expect(forLena).toHaveAttribute("href", "/projects/project_loom/read/copy_lena");
+  // and: the other is named as one she cannot open, without a link
+  await expect(viewing.getByText("A reading copy you cannot open")).toBeVisible();
+  await expect(viewing.getByRole("link")).toHaveCount(1);
+});
+
 for (const width of [1280, 320]) {
   test(`the storage fits a ${width}px window, its marks beside the row or below its detail`, async ({
     page,

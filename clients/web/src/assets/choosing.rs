@@ -12,7 +12,7 @@ use crate::accounts::{CurrentSession, SignInState};
 use crate::act::{Act, Here};
 use crate::assets::paged::Paged;
 use crate::assets::service;
-use crate::assets::service::{AssetType, UploadsSorted, Use};
+use crate::assets::service::{AssetType, Holder, UploadsSorted, Use};
 use crate::assets::uses;
 use crate::blocks;
 use crate::dialog;
@@ -361,12 +361,21 @@ pub fn dialog(
                 state.in_use.get().map(|asset| {
                     let followed =
                         (asset.project.as_deref() == Some(here.as_str())).then_some(follow);
+                    let in_a_copy = asset
+                        .uses
+                        .iter()
+                        .any(|used| matches!(used.by, Holder::ReadingCopy(_)));
                     html::div().class("in-use").role("alert").child((
                         html::p().child(move || speech.say("image-choice-in-use")),
                         uses::listed(asset.id, asset.project, asset.uses, followed),
                         html::p()
                             .class("hint")
                             .child(move || speech.say("image-choice-in-use-hint")),
+                        in_a_copy.then(|| {
+                            html::p()
+                                .class("hint")
+                                .child(move || speech.say("image-choice-in-copy-hint"))
+                        }),
                         html::button()
                             .r#type("button")
                             .class("dismiss")
