@@ -107,6 +107,7 @@ pub enum PlaceDTO {
 pub enum GiverDTO {
     Local,
     Account(String),
+    Guest(String),
 }
 
 /// Whoever gave feedback in a project, as `GET /feedback/givers?project=` lists them, in the order they first submitted any:
@@ -146,6 +147,7 @@ impl fmt::Display for GiverDTO {
         match self {
             Self::Local => f.write_str("local"),
             Self::Account(id) => write!(f, "account:{id}"),
+            Self::Guest(id) => write!(f, "guest:{id}"),
         }
     }
 }
@@ -159,6 +161,7 @@ impl GiverDTO {
             .map(|one| match one.split_once(':') {
                 None if one == "local" => Ok(Self::Local),
                 Some(("account", id)) => Ok(Self::Account(id.to_owned())),
+                Some(("guest", id)) => Ok(Self::Guest(id.to_owned())),
                 _ => Err(UnknownKind(one.to_owned())),
             })
             .collect()

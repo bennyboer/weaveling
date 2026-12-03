@@ -1,8 +1,8 @@
 use axum::http::StatusCode;
 use eventsourcing::GuestId;
 use feedback_contract::{
-    AboutDTO, CommentBlockDTO, CommentRunDTO, DraftFeedbackRequest, ReadingCopyPlaceDTO,
-    RewriteFeedbackRequest, refused,
+    AboutDTO, CommentBlockDTO, CommentRunDTO, DraftFeedbackRequest, FeedbackDTO, ListedGiverDTO,
+    ReadingCopyPlaceDTO, RewriteFeedbackRequest, refused,
 };
 use feedback_core::{JoinedGuest, ReadingCopyLink, Subject};
 
@@ -187,4 +187,59 @@ async fn what_the_authors_do_with_feedback_does_not_admit_a_guest() {
     for refused in [marked, givers, pending] {
         refused.assert_status(StatusCode::UNAUTHORIZED);
     }
+}
+
+#[tokio::test]
+async fn the_authors_find_a_guest_s_feedback_under_the_name_they_go_by_and_among_the_givers() {
+    // given: priya's feedback given on the loom's copy
+    let feedback = priya_joined().await;
+    let priya = as_guest(&feedback, "guest_priya");
+    let given = drafted(&priya, a_passage(), saying("This stopped me.")).await;
+    submitting_on(&priya, READING_COPY).await.assert_status_ok();
+    let ada = as_(&feedback, "account_ada");
+
+    // when: ada, an owner, reads the copy's feedback and asks who gave feedback in the project
+    let seen = on_the_copy(&ada).await;
+    let givers = ada
+        .get("/feedback/givers?project=project_loom")
+        .await
+        .json::<Vec<ListedGiverDTO>>();
+
+    // then: the piece is named by the name priya goes by
+    let hers = seen
+        .iter()
+        .find(|piece| piece.id == given.id)
+        .expect("ada finds priya's feedback");
+    assert_eq!(hers.written_by.as_deref(), Some("Priya"));
+    // and: priya is among the givers, as a guest, by her name
+    assert!(givers.contains(&ListedGiverDTO {
+        giver: "guest:guest_priya".to_owned(),
+        by_you: false,
+        name: Some("Priya".to_owned()),
+    }));
+    // and: what she gave is found by her alone
+    let hers_alone = ada
+        .get("/feedback/on?project=project_loom&given_by=guest:guest_priya")
+        .await
+        .json::<Vec<FeedbackDTO>>();
+    assert_eq!(
+        hers_alone.iter().map(|piece| &piece.id).collect::<Vec<_>>(),
+        vec![&given.id]
+    );
+
+    // when: priya goes by another name
+    feedback
+        .guest_renamed(None, &GuestId::from("guest_priya"), "Priya R.", 2)
+        .await
+        .expect("hearing a guest renamed should succeed");
+
+    // then: her feedback is named by it
+    let renamed = on_the_copy(&ada).await;
+    assert_eq!(
+        renamed
+            .iter()
+            .find(|piece| piece.id == given.id)
+            .and_then(|piece| piece.written_by.as_deref()),
+        Some("Priya R.")
+    );
 }

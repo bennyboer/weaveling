@@ -687,7 +687,7 @@ async fn whoever_gave_feedback_in_a_project_is_listed_as_a_giver_and_their_feedb
     assert_eq!(pending_by_ada.json::<PendingDTO>().total, 2);
 
     // and: a giver of no known kind is refused
-    let unknown = bea.get("/feedback/on?given_by=guest:someone").await;
+    let unknown = bea.get("/feedback/on?given_by=robot:someone").await;
     unknown.assert_status(StatusCode::BAD_REQUEST);
     assert_eq!(refusal(&unknown), refused::GIVER_UNKNOWN);
 }

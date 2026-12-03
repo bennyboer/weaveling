@@ -61,7 +61,7 @@ impl ListedFeedback {
 
     fn of(
         piece: CataloguedFeedback,
-        names: &HashMap<AccountId, String>,
+        names: &Names,
         replies: &HashMap<FeedbackId, usize>,
         in_projects: &HashSet<(ProjectLink, AccountId)>,
     ) -> Self {
@@ -71,7 +71,7 @@ impl ListedFeedback {
             .into_iter()
             .map(|account| {
                 let found = Mentioned {
-                    name: names.get(&account).cloned(),
+                    name: names.accounts.get(&account).cloned(),
                     in_project: in_projects.contains(&(piece.project.clone(), account.clone())),
                 };
 
@@ -81,7 +81,7 @@ impl ListedFeedback {
 
         Self {
             mentioned,
-            written_by_name: name_in(names, &piece.written_by),
+            written_by_name: names.of(&piece.written_by),
             replies: replies.get(&piece.id).copied().unwrap_or(0),
             id: piece.id,
             project: piece.project,
@@ -242,11 +242,20 @@ impl Status {
     }
 }
 
-// TODO G6: a guest is named by the name they joined with, as the guests feature tells it.
-fn name_in(names: &HashMap<AccountId, String>, agent: &Agent) -> Option<String> {
-    match agent {
-        Agent::Account(account) => names.get(account).cloned(),
-        Agent::Local | Agent::System | Agent::Guest(_) => None,
+/// The names agents go by, where they are known: an account's it signed up with, a guest's they go by.
+#[derive(Debug, Default)]
+struct Names {
+    accounts: HashMap<AccountId, String>,
+    guests: HashMap<GuestId, String>,
+}
+
+impl Names {
+    fn of(&self, agent: &Agent) -> Option<String> {
+        match agent {
+            Agent::Account(account) => self.accounts.get(account).cloned(),
+            Agent::Guest(guest) => self.guests.get(guest).cloned(),
+            Agent::Local | Agent::System => None,
+        }
     }
 }
 
@@ -452,24 +461,41 @@ impl FeedbackCore {
     pub async fn name_of(&self, agent: &Agent) -> Result<Option<String>, FeedbackError> {
         let names = self.names_of(std::iter::once(agent)).await?;
 
-        Ok(name_in(&names, agent))
+        Ok(names.of(agent))
     }
 
-    /// The names of the accounts among these agents, where they are known.
+    /// The names of the accounts and the guests among these agents, where they are known.
     async fn names_of<'a>(
         &self,
         agents: impl Iterator<Item = &'a Agent>,
-    ) -> Result<HashMap<AccountId, String>, FeedbackError> {
-        let mut accounts: Vec<AccountId> = agents
-            .filter_map(|agent| match agent {
-                Agent::Account(account) => Some(account.clone()),
-                Agent::Local | Agent::System | Agent::Guest(_) => None,
-            })
-            .collect();
+    ) -> Result<Names, FeedbackError> {
+        let mut accounts: Vec<AccountId> = Vec::new();
+        let mut guests: Vec<GuestId> = Vec::new();
+        for agent in agents {
+            match agent {
+                Agent::Account(account) => accounts.push(account.clone()),
+                Agent::Guest(guest) => guests.push(guest.clone()),
+                Agent::Local | Agent::System => {}
+            }
+        }
         accounts.sort_by_key(ToString::to_string);
         accounts.dedup();
+        guests.sort_by_key(ToString::to_string);
+        guests.dedup();
 
-        Ok(self.names.names_of(&accounts).await?)
+        Ok(Names {
+            accounts: self.names.names_of(&accounts).await?,
+            guests: match guests.is_empty() {
+                true => HashMap::new(),
+                false => self
+                    .guests
+                    .guests(&guests)
+                    .await?
+                    .into_iter()
+                    .map(|(guest, joined)| (guest, joined.name))
+                    .collect(),
+            },
+        })
     }
 
     /// The pieces as listed, each with its writer's name where it is known, and the comments given with how many replies they have.
@@ -1028,7 +1054,7 @@ impl FeedbackCore {
         Ok(givers
             .into_iter()
             .map(|agent| Giver {
-                name: name_in(&names, &agent),
+                name: names.of(&agent),
                 agent,
             })
             .collect())

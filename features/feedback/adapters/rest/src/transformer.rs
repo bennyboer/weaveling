@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::str::FromStr;
 
-use eventsourcing::{AccountId, Agent};
+use eventsourcing::{AccountId, Agent, GuestId};
 use feedback_contract::{
     AboutDTO, AskedDTO, CommentBlockDTO, CommentRunDTO, FeedbackCountDTO, FeedbackDTO, GiverDTO,
     ListedGiverDTO, PendingDTO, PlaceDTO, ReadingCopyPlaceDTO, SubjectDTO, refused,
@@ -262,16 +262,17 @@ fn agent_of(giver: GiverDTO) -> Agent {
     match giver {
         GiverDTO::Local => Agent::Local,
         GiverDTO::Account(account) => Agent::Account(AccountId::from(account.as_str())),
+        GiverDTO::Guest(guest) => Agent::Guest(GuestId::from(guest.as_str())),
     }
 }
 
 /// How `given_by=` names whoever gave feedback; the system gives none.
-// TODO G6: a guest is named as a giver too.
 fn to_giver_dto(giver: &Agent) -> Option<GiverDTO> {
     match giver {
         Agent::Local => Some(GiverDTO::Local),
         Agent::Account(account) => Some(GiverDTO::Account(account.to_string())),
-        Agent::System | Agent::Guest(_) => None,
+        Agent::Guest(guest) => Some(GiverDTO::Guest(guest.to_string())),
+        Agent::System => None,
     }
 }
 
