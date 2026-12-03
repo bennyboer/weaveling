@@ -66,3 +66,5 @@ CREATE TABLE guest_readers (
     guest  TEXT    PRIMARY KEY,
     copy   TEXT    NOT NULL
 );
+
+CREATE INDEX guest_readers_by_copy ON guest_readers (copy);

@@ -63,6 +63,17 @@ impl GuestReaderCatalog for InMemoryGuestReaderCatalog {
     async fn readable_by(&self, guest: &GuestId) -> Result<Option<ReadingCopyId>, CatalogError> {
         Ok(self.read().get(guest).copied())
     }
+
+    async fn forget_readers_of(
+        &self,
+        transaction: &mut Transaction,
+        copy: &ReadingCopyId,
+    ) -> Result<(), CatalogError> {
+        self.undo_on_rollback(transaction)?;
+        self.write().retain(|_, joined| joined != copy);
+
+        Ok(())
+    }
 }
 
 #[cfg(test)]

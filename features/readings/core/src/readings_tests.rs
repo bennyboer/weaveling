@@ -114,6 +114,14 @@ impl GuestReaderCatalog for NoGuestReaders {
     async fn readable_by(&self, _guest: &GuestId) -> Result<Option<ReadingCopyId>, CatalogError> {
         Ok(None)
     }
+
+    async fn forget_readers_of(
+        &self,
+        _transaction: &mut Transaction,
+        _copy: &ReadingCopyId,
+    ) -> Result<(), CatalogError> {
+        Ok(())
+    }
 }
 
 /// No reading copies' contents, as these cases are about the live book.

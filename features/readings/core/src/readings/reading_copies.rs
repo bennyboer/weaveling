@@ -93,6 +93,9 @@ impl ReadingsCore {
         transacting::joining!(&*self.transactions, within, |transaction| {
             if standing.state.is_deleted() {
                 self.copies.forget(transaction, copy).await?;
+                self.guest_readers
+                    .forget_readers_of(transaction, copy)
+                    .await?;
             } else {
                 self.copies
                     .remember(transaction, &ReadingCopySummary::of(*copy, &standing.state))

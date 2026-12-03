@@ -20,6 +20,18 @@ impl<C: GuestReaderCatalog> Committing<'_, C> {
         })
         .map_err(|tried: Tried<_>| tried.answered(crate::suite::unreachable))
     }
+
+    pub async fn forget_readers_of(&self, copy: &ReadingCopyId) -> Result<(), CatalogError> {
+        transacting::retrying!(self.transactions, |transaction| {
+            self.catalog
+                .forget_readers_of(transaction, copy)
+                .await
+                .map_err(Tried::Refused)?;
+
+            Ok(())
+        })
+        .map_err(|tried: Tried<_>| tried.answered(crate::suite::unreachable))
+    }
 }
 
 fn a_copy(made_at: i64) -> ReadingCopyId {
@@ -77,6 +89,28 @@ pub async fn a_guest_heard_again_keeps_the_copy_they_joined(
     assert_eq!(readable_by(catalog, "guest_priya").await, Some(loom));
 }
 
+pub async fn a_deleted_copy_s_guests_are_forgotten_and_others_kept(
+    catalog: &Committing<'_, impl GuestReaderCatalog>,
+) {
+    // given: priya and jonas joined one copy, and lena another
+    let (loom, weft) = (a_copy(1_000), a_copy(2_000));
+    for guest in ["guest_priya", "guest_jonas"] {
+        let_read(catalog, guest, &loom).await;
+    }
+    let_read(catalog, "guest_lena", &weft).await;
+
+    // when: the first copy's guests are forgotten, as it is deleted
+    catalog
+        .forget_readers_of(&loom)
+        .await
+        .expect("forgetting should succeed");
+
+    // then: priya and jonas read nothing, and lena still reads hers
+    assert_eq!(readable_by(catalog, "guest_priya").await, None);
+    assert_eq!(readable_by(catalog, "guest_jonas").await, None);
+    assert_eq!(readable_by(catalog, "guest_lena").await, Some(weft));
+}
+
 pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
     catalog: &Committing<'_, impl GuestReaderCatalog>,
 ) {
@@ -121,6 +155,10 @@ macro_rules! guest_readers_conformance_tests {
         $crate::guest_readers_suite::guest_readers_conformance_case!(
             $workbench,
             a_guest_heard_again_keeps_the_copy_they_joined
+        );
+        $crate::guest_readers_suite::guest_readers_conformance_case!(
+            $workbench,
+            a_deleted_copy_s_guests_are_forgotten_and_others_kept
         );
         $crate::guest_readers_suite::guest_readers_conformance_case!(
             $workbench,

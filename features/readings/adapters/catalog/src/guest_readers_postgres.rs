@@ -12,6 +12,8 @@ const LET_READ: &str = "
     ON CONFLICT (guest) DO NOTHING
 ";
 
+const FORGET_READERS_OF: &str = "DELETE FROM guest_readers WHERE copy = $1";
+
 const READABLE_BY: &str = "SELECT copy FROM guest_readers WHERE guest = $1";
 
 /// Which reading copy each guest may read, on PostgreSQL.
@@ -57,5 +59,19 @@ impl GuestReaderCatalog for PostgresGuestReaderCatalog {
         copy.parse::<ReadingCopyId>()
             .map(Some)
             .map_err(|_| CatalogError::Backend(format!("{copy:?} is no reading copy").into()))
+    }
+
+    async fn forget_readers_of(
+        &self,
+        transaction: &mut Transaction,
+        copy: &ReadingCopyId,
+    ) -> Result<(), CatalogError> {
+        sqlx::query(FORGET_READERS_OF)
+            .bind(copy.to_string())
+            .execute(connection(transaction).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?;
+
+        Ok(())
     }
 }

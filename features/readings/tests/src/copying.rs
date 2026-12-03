@@ -25,6 +25,7 @@ use crate::sample::SampleBook;
 pub struct Copying {
     pub readings: ReadingsCore,
     pub contents: Arc<InMemoryReadingCopyContents>,
+    pub guest_readers: Arc<InMemoryGuestReaderCatalog>,
     outbox: Arc<InMemoryOutbox>,
     dispatcher: Arc<InProcessDispatcher>,
     consuming: DeliveryConsumer,
@@ -40,12 +41,13 @@ pub fn a_workbench(
     let outbox = Arc::new(InMemoryOutbox::new(dispatcher.clone(), clock.clone()));
     let transactions = Arc::new(InMemoryTransactions::new());
     let contents = Arc::new(InMemoryReadingCopyContents::new());
+    let guest_readers = Arc::new(InMemoryGuestReaderCatalog::new());
     let readings = ReadingsCore::new(
         Arc::new(SampleBook),
         Arc::new(SampleBook),
         Arc::new(InMemoryReadingCopyCatalog::new()),
         Arc::new(InMemoryAccountNameCatalog::new()),
-        Arc::new(InMemoryGuestReaderCatalog::new()),
+        guest_readers.clone(),
         contents.clone(),
         Arc::new(InMemoryEventStore::enqueuing_to(
             outbox.clone(),
@@ -80,6 +82,7 @@ pub fn a_workbench(
     Copying {
         readings,
         contents,
+        guest_readers,
         outbox,
         dispatcher: dispatcher.clone(),
         consuming: DeliveryConsumer::new(dispatcher, deliveries, clock),

@@ -234,6 +234,9 @@ pub trait ReadingCopyContents: Send + Sync {
 }
 
 /// Which reading copy each guest may read: the one they joined, as the guests tell it.
+/// The guests of a copy are forgotten with it, once it is deleted.
+// TODO G8: a guest forgotten here too, once the guests forget them with their invitation,
+// with a tombstone, so a late `guest.joined` does not bring them back.
 #[async_trait]
 pub trait GuestReaderCatalog: Send + Sync {
     /// Lets a guest read the reading copy they joined.
@@ -246,4 +249,11 @@ pub trait GuestReaderCatalog: Send + Sync {
 
     /// The reading copy a guest may read; none for a guest never heard of.
     async fn readable_by(&self, guest: &GuestId) -> Result<Option<ReadingCopyId>, CatalogError>;
+
+    /// Forgets every guest who joined a reading copy, once it is deleted.
+    async fn forget_readers_of(
+        &self,
+        transaction: &mut Transaction,
+        copy: &ReadingCopyId,
+    ) -> Result<(), CatalogError>;
 }

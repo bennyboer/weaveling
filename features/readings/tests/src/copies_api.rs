@@ -14,7 +14,7 @@ use readings_contract::{
     ExtentDTO, ListedReadingCopyDTO, MakeReadingCopyRequest, PartDTO, ReadingCopyDTO, SharedDTO,
     refused,
 };
-use readings_core::{ReadingCopyContents, ReadingCopyId};
+use readings_core::{GuestReaderCatalog, ReadingCopyContents, ReadingCopyId};
 use serde_json::{Value, json};
 use time::{Duration, OffsetDateTime};
 
@@ -692,4 +692,58 @@ async fn a_guest_reads_the_copy_they_joined_and_nothing_else() {
         .get(&format!("/readings/copies/{}", joined.id))
         .await
         .assert_status(StatusCode::NOT_FOUND);
+}
+
+async fn readable_by(readings: &Readings, guest: &str) -> Option<ReadingCopyId> {
+    readings
+        .copying
+        .guest_readers
+        .readable_by(&GuestId::from(guest))
+        .await
+        .expect("asking should succeed")
+}
+
+#[tokio::test]
+async fn a_deleted_copy_s_guests_are_forgotten_with_it() {
+    // given: a copy priya joined
+    let readings = readings();
+    let joined = made(&readings.hedy(), "For the writing group").await;
+    readings
+        .copying
+        .told(guest_joined("guest_priya", &joined.id))
+        .await;
+    assert!(readable_by(&readings, "guest_priya").await.is_some());
+
+    // when: the copy is deleted
+    readings
+        .hedy()
+        .delete(&format!("/readings/copies/{}", joined.id))
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+    readings.copying.settle().await;
+
+    // then: nothing is kept of her reading it
+    assert_eq!(readable_by(&readings, "guest_priya").await, None);
+}
+
+#[tokio::test]
+async fn a_guest_heard_of_only_once_the_copy_is_deleted_is_kept_nowhere() {
+    // given: a copy deleted
+    let readings = readings();
+    let deleted = made(&readings.hedy(), "For the writing group").await;
+    readings
+        .hedy()
+        .delete(&format!("/readings/copies/{}", deleted.id))
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+    readings.copying.settle().await;
+
+    // when: a guest who joined it is heard of only now
+    readings
+        .copying
+        .told(guest_joined("guest_priya", &deleted.id))
+        .await;
+
+    // then: nothing is kept of her, as the copy's deletion would no longer forget it
+    assert_eq!(readable_by(&readings, "guest_priya").await, None);
 }
