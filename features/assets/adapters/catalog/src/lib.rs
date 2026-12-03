@@ -5,6 +5,13 @@ mod account_limits_postgres;
 mod account_limits_sqlite;
 #[cfg(test)]
 mod account_limits_suite;
+mod guest_readers_memory;
+#[cfg(feature = "postgres")]
+mod guest_readers_postgres;
+#[cfg(feature = "sqlite")]
+mod guest_readers_sqlite;
+#[cfg(test)]
+mod guest_readers_suite;
 mod memory;
 #[cfg(test)]
 mod suite;
@@ -31,6 +38,11 @@ pub use account_limits_memory::InMemoryAccountLimits;
 pub use account_limits_postgres::PostgresAccountLimits;
 #[cfg(feature = "sqlite")]
 pub use account_limits_sqlite::SqliteAccountLimits;
+pub use guest_readers_memory::InMemoryGuestReaders;
+#[cfg(feature = "postgres")]
+pub use guest_readers_postgres::PostgresGuestReaders;
+#[cfg(feature = "sqlite")]
+pub use guest_readers_sqlite::SqliteGuestReaders;
 pub use memory::InMemoryAssetCatalog;
 pub use uses_memory::InMemoryAssetUses;
 #[cfg(feature = "postgres")]

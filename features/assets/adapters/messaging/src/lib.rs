@@ -1,4 +1,5 @@
 mod access;
+mod guest_readers;
 mod naming;
 mod pictures;
 mod publishing;
@@ -7,6 +8,7 @@ mod scene_images;
 mod sweeping;
 
 pub use access::{RememberOperatorsListener, RememberRolesListener, RememberStandingListener};
+pub use guest_readers::RememberGuestReadersListener;
 pub use naming::{RememberPeopleListener, RememberProjectNamesListener};
 pub use pictures::RememberPicturesListener;
 pub use publishing::message_for;

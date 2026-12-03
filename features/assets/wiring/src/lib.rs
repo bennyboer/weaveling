@@ -4,14 +4,19 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use access::{InMemoryAccess, KeptAccess};
-use assets_catalog::{InMemoryAccountLimits, InMemoryAssetCatalog, InMemoryAssetUses};
+use assets_catalog::{
+    InMemoryAccountLimits, InMemoryAssetCatalog, InMemoryAssetUses, InMemoryGuestReaders,
+};
 use assets_contents::{FolderContents, InMemoryContents};
-use assets_core::{AccountLimits, AssetCatalog, AssetEvent, AssetUses, AssetsCore, Contents};
+use assets_core::{
+    AccountLimits, AssetCatalog, AssetEvent, AssetUses, AssetsCore, Contents, GuestReaders,
+};
 use assets_images::WebpImages;
 use assets_messaging::{
-    RememberOperatorsListener, RememberPeopleListener, RememberPicturesListener,
-    RememberProjectNamesListener, RememberReadingCopyImagesListener, RememberRolesListener,
-    RememberSceneImagesListener, RememberStandingListener, SweepAssetsOfDeletedOwnerListener,
+    RememberGuestReadersListener, RememberOperatorsListener, RememberPeopleListener,
+    RememberPicturesListener, RememberProjectNamesListener, RememberReadingCopyImagesListener,
+    RememberRolesListener, RememberSceneImagesListener, RememberStandingListener,
+    SweepAssetsOfDeletedOwnerListener,
 };
 use async_trait::async_trait;
 use authorizing::Authorizer;
@@ -62,6 +67,7 @@ pub struct Ports {
     pub access: KeptAccess,
     pub account_limits: Arc<dyn AccountLimits>,
     pub uses: Arc<dyn AssetUses>,
+    pub guest_readers: Arc<dyn GuestReaders>,
     pub contents: Arc<dyn Contents>,
     pub inbox: Arc<dyn Inbox>,
     pub outbox: Arc<dyn Outbox>,
@@ -94,6 +100,7 @@ pub fn core(ports: &Ports, context: &Context) -> AssetsCore {
         Arc::new(WebpImages),
         authorizer,
         ports.uses.clone(),
+        ports.guest_readers.clone(),
         context.clock.clone(),
     )
     .limited(ports.limits)
@@ -122,6 +129,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             Arc::new(hearing.inboxed(RememberPicturesListener::new(assets.clone()))),
             Arc::new(hearing.inboxed(RememberSceneImagesListener::new(assets.clone()))),
             Arc::new(hearing.inboxed(RememberReadingCopyImagesListener::new(assets.clone()))),
+            Arc::new(hearing.inboxed(RememberGuestReadersListener::new(assets.clone()))),
         ])
         .doing_chores(vec![
             Arc::new(ForgetStrayContents {
@@ -196,6 +204,7 @@ impl Feature for AssetFeature {
             access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
             account_limits: Arc::new(InMemoryAccountLimits::new()),
             uses: Arc::new(InMemoryAssetUses::new()),
+            guest_readers: Arc::new(InMemoryGuestReaders::new()),
             contents: Arc::new(InMemoryContents::new()),
             inbox: Arc::new(InMemoryInbox::new(context.clock.clone())),
             outbox,
@@ -223,6 +232,7 @@ impl Feature for AssetFeature {
             access: KeptAccess::new(Arc::new(access::PostgresAccess::new(pool.clone()))),
             account_limits: Arc::new(assets_catalog::PostgresAccountLimits::new()),
             uses: Arc::new(assets_catalog::PostgresAssetUses::new()),
+            guest_readers: Arc::new(assets_catalog::PostgresGuestReaders::new()),
             contents: Arc::new(assets_contents::PostgresContents::new(pool)),
             inbox: Arc::new(inbox::PostgresInbox::new(context.clock.clone())),
             outbox,
@@ -263,6 +273,7 @@ impl Feature for AssetFeature {
             access: KeptAccess::new(Arc::new(access::SqliteAccess::new(pool.clone()))),
             account_limits: Arc::new(assets_catalog::SqliteAccountLimits::new()),
             uses: Arc::new(assets_catalog::SqliteAssetUses::new()),
+            guest_readers: Arc::new(assets_catalog::SqliteGuestReaders::new()),
             contents: Arc::new(FolderContents::new(folder)),
             inbox: Arc::new(inbox::SqliteInbox::new(context.clock.clone())),
             outbox,

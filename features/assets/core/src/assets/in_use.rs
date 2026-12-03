@@ -187,8 +187,8 @@ impl AssetsCore {
         })
     }
 
-    /// Ends the uses of a deleted reading copy's images for good.
-    /// The tombstone laid at `at` keeps a late report of the copy made from bringing them back.
+    /// Ends the uses of a deleted reading copy's images for good, and forgets its guests.
+    /// The tombstones laid at `at` keep a late report of the copy made, or of a guest joining it, from bringing them back.
     pub async fn reading_copy_deleted(
         &self,
         within: Option<&mut Transaction>,
@@ -205,6 +205,9 @@ impl AssetsCore {
                     LAST_VERSION,
                     at,
                 )
+                .await?;
+            self.guest_readers
+                .copy_deleted(transaction, copy, at)
                 .await?;
 
             Ok::<_, AssetsError>(())

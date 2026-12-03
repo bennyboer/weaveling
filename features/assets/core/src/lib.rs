@@ -6,6 +6,7 @@ mod assets;
 mod catalog;
 mod contents;
 mod error;
+mod guest_readers;
 mod id;
 mod images;
 mod limits;
@@ -25,6 +26,7 @@ pub use catalog::{
 };
 pub use contents::{Contents, ContentsError, Piece};
 pub use error::AssetsError;
+pub use guest_readers::GuestReaders;
 pub use id::AssetId;
 pub use images::{ImageRefused, Images, Prepared, WIDTHS, widths_for};
 pub use limits::{Bound, Counted, Limit, Limits, MOST_COUNTED, Usage};

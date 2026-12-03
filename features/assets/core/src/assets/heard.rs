@@ -112,8 +112,12 @@ impl AssetsCore {
                 .uses
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
+            let copies = self
+                .guest_readers
+                .forget_tombstones_laid_before(transaction, before, at_most)
+                .await?;
 
-            Ok::<_, AssetsError>(access + names + uses)
+            Ok::<_, AssetsError>(access + names + uses + copies)
         })
     }
 }

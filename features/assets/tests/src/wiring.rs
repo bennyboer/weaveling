@@ -2,7 +2,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use access::{HearsAccess, HearsOperators, InMemoryAccess, KeptAccess, Role};
-use assets_catalog::{InMemoryAccountLimits, InMemoryAssetCatalog, InMemoryAssetUses};
+use assets_catalog::{
+    InMemoryAccountLimits, InMemoryAssetCatalog, InMemoryAssetUses, InMemoryGuestReaders,
+};
 use assets_contents::InMemoryContents;
 use assets_core::{
     AccountLimits, AssetCatalog, AssetId, AssetsCore, Contents, ContentsError, Format, Held,
@@ -102,6 +104,7 @@ pub struct Wired {
     pub images: Arc<FakeImages>,
     pub contents: Arc<WatchedContents>,
     pub catalog: Arc<InMemoryAssetCatalog>,
+    pub guest_readers: Arc<InMemoryGuestReaders>,
     pub clock: Arc<FixedClock>,
     pub outbox: Arc<InMemoryOutbox>,
     published: Arc<FakePublisher>,
@@ -166,6 +169,7 @@ async fn a_workbench_of(
     let access = KeptAccess::new(Arc::new(InMemoryAccess::new()));
     let account_limits = Arc::new(InMemoryAccountLimits::new());
     let uses = Arc::new(InMemoryAssetUses::new());
+    let guest_readers = Arc::new(InMemoryGuestReaders::new());
     let authorizer: Arc<dyn Authorizer> = match instance {
         Instance::WithAccounts => Arc::new(access.clone()),
         Instance::WithoutAccounts => Arc::new(AllowingEverything),
@@ -184,12 +188,14 @@ async fn a_workbench_of(
             images.clone(),
             authorizer,
             uses,
+            guest_readers.clone(),
             clock.clone(),
         )
         .limited(limits),
         images,
         contents,
         catalog,
+        guest_readers,
         clock: clock.clone(),
         outbox: Arc::new(InMemoryOutbox::new(published.clone(), clock)),
         published,

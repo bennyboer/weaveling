@@ -21,6 +21,7 @@ transacting = { version = "0.1.0", path = "../../../../libraries/transacting", p
 # for a `contract` crate and nothing else — never its `core`, never its adapters.
 accounts-contract = { version = "0.1.0", path = "../../../accounts/contract", package = "weaveling-accounts-contract" }
 members-contract = { version = "0.1.0", path = "../../../members/contract", package = "weaveling-members-contract" }
+guests-contract = { version = "0.1.0", path = "../../../guests/contract", package = "weaveling-guests-contract" }
 readings-contract = { version = "0.1.0", path = "../../../readings/contract", package = "weaveling-readings-contract" }
 projects-contract = { version = "0.1.0", path = "../../../projects/contract", package = "weaveling-projects-contract" }
 scenes-contract = { version = "0.1.0", path = "../../../scenes/contract", package = "weaveling-scenes-contract" }

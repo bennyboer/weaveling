@@ -1,4 +1,5 @@
 mod deleting;
+mod guests;
 mod heard;
 mod in_use;
 mod operating;
@@ -21,6 +22,7 @@ use crate::asset::{Asset, AssetCommand, AssetEvent, KIND, Owner, ProjectLink};
 use crate::catalog::AssetCatalog;
 use crate::contents::Contents;
 use crate::error::AssetsError;
+use crate::guest_readers::GuestReaders;
 use crate::id::AssetId;
 use crate::images::Images;
 use crate::limits::Limits;
@@ -44,6 +46,7 @@ pub struct AssetsCore {
     images: Arc<dyn Images>,
     authorizer: Arc<dyn Authorizer>,
     uses: Arc<dyn AssetUses>,
+    guest_readers: Arc<dyn GuestReaders>,
     clock: Arc<dyn Clock>,
     limits: Limits,
 }
@@ -60,6 +63,7 @@ impl AssetsCore {
         images: Arc<dyn Images>,
         authorizer: Arc<dyn Authorizer>,
         uses: Arc<dyn AssetUses>,
+        guest_readers: Arc<dyn GuestReaders>,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
@@ -72,6 +76,7 @@ impl AssetsCore {
             images,
             authorizer,
             uses,
+            guest_readers,
             clock,
             limits: Limits::default(),
         }
