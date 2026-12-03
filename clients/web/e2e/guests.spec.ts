@@ -197,7 +197,6 @@ async function ownLinksAnswered(page: Page) {
           name: "Priya",
           subject: "reading_copy:copy_lena",
           subject_name: "Chapters 1–3",
-          drafts: 2,
         },
       });
     },
@@ -219,6 +218,25 @@ test("a guest's own link brings them back as themselves, with their drafts waiti
   // given: Priya's own link, opened on another device, signed out
   await aServerWithAccounts(page);
   await ownLinksAnswered(page);
+  // and: two drafts of hers on the copy, as the feedback answers her
+  await page.route(
+    (url) => url.pathname === "/api/feedback/drafts",
+    (route) =>
+      route.fulfill({
+        json: ["feedback_1", "feedback_2"].map((id) => ({
+          id,
+          about: {
+            kind: "reading_copy",
+            reading_copy: "copy_lena",
+            place: { kind: "whole" },
+          },
+          comment: [],
+          draft: true,
+          by_you: true,
+          written_at: "2026-12-03T10:00:00Z",
+        })),
+      }),
+  );
 
   // when: it is followed
   await page.goto("/guest/priyas-own-token");

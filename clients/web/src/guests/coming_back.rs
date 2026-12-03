@@ -1,14 +1,17 @@
 use fluent_bundle::FluentArgs;
-use guests_contract::{CameBackDTO, refused};
+use guests_contract::{CameBackDTO, SubjectDTO, refused};
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html, task};
 
+use crate::feedback::service as feedback;
+use crate::feedback::service::Asked;
 use crate::guests::menu;
 use crate::guests::reading;
 use crate::guests::service;
 use crate::http::ApiError;
 use crate::problem;
 use crate::quiet_note::QuietNote;
+use crate::readings::reading_copies::ReadingCopyId;
 use crate::shell;
 use crate::speech;
 
@@ -63,14 +66,20 @@ pub fn came_back_page(token: String) -> impl IntoView {
     )
 }
 
-/// Welcomes a guest back, with the way into what they read; and, for whoever followed a link not theirs,
-/// a way to leave on this device.
+/// Welcomes a guest back, with the way into what they read and the drafts of theirs waiting there, as the feedback counts them;
+/// and, for whoever followed a link not theirs, a way to leave on this device.
 fn welcome(came_back: CameBackDTO) -> impl IntoView {
     let note = expect_context::<QuietNote>();
     let mut named = FluentArgs::new();
     named.set("name", came_back.name.clone());
-    let mut waiting = FluentArgs::new();
-    waiting.set("drafts", came_back.drafts);
+    let waiting = RwSignal::new(0_usize);
+    let SubjectDTO::ReadingCopy(copy) = came_back.subject;
+    task::spawn_local(async move {
+        let asked = Asked::in_copy(&ReadingCopyId::from(copy));
+        if let Ok(drafts) = feedback::drafts(&asked).await {
+            _ = waiting.try_set(drafts.len());
+        }
+    });
 
     (
         html::h1().child(speech::say_with("guest-welcome-back", &named)),
@@ -79,11 +88,16 @@ fn welcome(came_back: CameBackDTO) -> impl IntoView {
                 .class("label")
                 .child(speech::said("guest-reading-now")),
             html::p().class("subject").child(came_back.subject_name),
-            (came_back.drafts > 0).then(|| {
-                html::p()
-                    .class("drafts")
-                    .child(speech::say_with("guest-drafts-waiting", &waiting))
-            }),
+            move || {
+                let drafts = waiting.get();
+                (drafts > 0).then(|| {
+                    let mut told = FluentArgs::new();
+                    told.set("drafts", drafts);
+                    html::p()
+                        .class("drafts")
+                        .child(speech::say_with("guest-drafts-waiting", &told))
+                })
+            },
         )),
         html::hr(),
         html::div().class("welcome-actions").child((

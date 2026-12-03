@@ -244,9 +244,6 @@ pub struct CameBackDTO {
     pub name: String,
     pub subject: SubjectDTO,
     pub subject_name: String,
-    /// How many drafts of theirs wait to be sent.
-    #[serde(default)]
-    pub drafts: u32,
 }
 
 /// The guest signed in through the session: the name they go by, what they read,

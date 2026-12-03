@@ -111,8 +111,6 @@ pub(crate) async fn come_back(
             name: guest.name.as_str().to_owned(),
             subject: crate::subject_dto(&guest.subject),
             subject_name,
-            // TODO G6: the drafts waiting for the guest, as feedback counts them.
-            drafts: 0,
         }),
     ))
 }
