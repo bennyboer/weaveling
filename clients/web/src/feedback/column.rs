@@ -189,6 +189,8 @@ struct Column {
 pub struct Allowed {
     pub marking: Signal<bool>,
     pub deleting: Signal<bool>,
+    /// Whether the column holds others' feedback too, so it is offered by whoever gave it.
+    pub seeing_others: bool,
 }
 
 impl Allowed {
@@ -200,14 +202,17 @@ impl Allowed {
         Self {
             marking: Signal::derive(move || roles.may_write(&writing)),
             deleting: Signal::derive(move || roles.owns(&owning)),
+            seeing_others: true,
         }
     }
 
-    /// What a guest may do: give feedback of their own and follow the replies to it, and nothing that leads into the project.
+    /// What a guest may do: give feedback of their own and follow the replies to it, and nothing that leads into the project;
+    /// as they see no one else's, there is nobody to read it by.
     pub fn as_a_guest() -> Self {
         Self {
             marking: Signal::stored(false),
             deleting: Signal::stored(false),
+            seeing_others: false,
         }
     }
 }
@@ -562,10 +567,12 @@ fn given_feedback(given: Memo<Vec<Feedback>>, column: Column) -> impl IntoView {
                         Showing::Done,
                         Signal::derive(move || counted("feedback-done", done.get())),
                     ),
-                    choice(
-                        Showing::ByReader,
-                        Signal::derive(|| speech::say("feedback-by-reader")),
-                    ),
+                    column.allowed.seeing_others.then(|| {
+                        choice(
+                            Showing::ByReader,
+                            Signal::derive(|| speech::say("feedback-by-reader")),
+                        )
+                    }),
                 )),
             move || match showing.get() {
                 Showing::ByReader => by_reader(given, column).into_any(),

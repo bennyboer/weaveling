@@ -490,8 +490,9 @@ test("a guest comments on a scene, keeps it as a draft and submits it", async ({
     "Lovely loom.",
   );
   expect(asked.submitted).toEqual(["feedback_1"]);
-  // and: nothing of it leads into the project
+  // and: nothing of it leads into the project, nor is it offered by whoever gave it, as it is hers alone
   await expect(column.locator(".piece-links")).toHaveCount(0);
+  await expect(column.getByRole("button", { name: "By reader" })).toHaveCount(0);
 });
 
 test("a guest sees the figures of the copy they read", async ({ page }) => {
