@@ -1336,7 +1336,6 @@ shared-reading-copy = Cópia de leitura
 shared-reading-copy-by = Cópia de leitura · compartilhada por { $by }
 shared-closed-on = fechada para opiniões em { $day }
 shared-joined = você entrou em { $day }
-shared-with-you-go = Ir para Compartilhado com você
 guest-joined-as-yourself-hint = Seus comentários levam seu nome. Você encontra esta cópia de novo em Compartilhado com você.
 guest-nowhere-title = Este link não leva a lugar nenhum
 guest-nowhere = Talvez tenha sido retirado ou excluído. Pergunte a quem o enviou para você.

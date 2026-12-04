@@ -1333,7 +1333,6 @@ shared-reading-copy = Leseexemplar
 shared-reading-copy-by = Leseexemplar · geteilt von { $by }
 shared-closed-on = für Feedback geschlossen am { $day }
 shared-joined = beigetreten am { $day }
-shared-with-you-go = Zu „Mit dir geteilt“
 guest-joined-as-yourself-hint = Deine Kommentare tragen deinen Namen. Du findest dieses Exemplar unter „Mit dir geteilt“ wieder.
 guest-nowhere-title = Dieser Link führt nirgendwohin
 guest-nowhere = Vielleicht wurde er zurückgezogen oder gelöscht. Frag die Person, die ihn dir geschickt hat.

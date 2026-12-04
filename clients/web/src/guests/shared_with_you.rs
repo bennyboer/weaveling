@@ -168,8 +168,14 @@ fn shared_row(joined: JoinedSubject) -> impl IntoView {
             .child(icons::mark(Icon::Book)),
         html::div().class("what").child((
             html::span().class("kind").child(kind),
-            // TODO G7a2: the name leads to the copy, read as oneself.
-            html::span().class("name").child(named),
+            {
+                let href = route::shared_subject(joined.subject.kind(), joined.subject.id());
+                view! {
+                    <A href=href attr:class="name">
+                        {named}
+                    </A>
+                }
+            },
             html::div()
                 .class("chips")
                 .child(open_for_feedback(joined.open_until, closed)),

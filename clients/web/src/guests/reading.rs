@@ -1,8 +1,10 @@
 use guests_contract::{SignedInGuestDTO, SubjectDTO, refused};
 use leptos::prelude::*;
 use leptos::{IntoView, html, task};
+use leptos_router::hooks;
 
 use crate::guests::menu;
+use crate::guests::model::Subject;
 use crate::guests::service;
 use crate::http::ApiError;
 use crate::problem;
@@ -61,25 +63,55 @@ pub fn guest_reading_page() -> impl IntoView {
 
 fn as_guest(guest: SignedInGuestDTO) -> impl IntoView {
     let SubjectDTO::ReadingCopy(copy) = guest.subject;
-    let copy_gone = RwSignal::new(false);
 
     (
         guest_masthead(guest.name, guest.left_email),
-        move || match copy_gone.get() {
-            true => html::main()
-                .class("signing-in guest-page")
-                .child((
-                    html::h1().child(speech::said("guest-nowhere-title")),
-                    html::p().class("hint").child(speech::said("guest-nowhere")),
-                ))
-                .into_any(),
-            false => html::main()
-                .child(untrack(|| {
-                    view::guest_reading_view(copy.clone(), copy_gone)
-                }))
-                .into_any(),
+        reading_from_outside(copy),
+    )
+}
+
+/// A subject shared with the account signed in, named by its kind and its id, read as itself under its own masthead:
+/// a reading copy in the guest's view; a kind not known leads nowhere.
+#[component]
+pub fn SharedSubjectPage() -> impl IntoView {
+    let params = hooks::use_params_map();
+    let subject = untrack(|| {
+        let params = params.read();
+        Subject::addressed(
+            &params.get("kind").unwrap_or_default(),
+            params.get("id").unwrap_or_default(),
+        )
+    });
+
+    (
+        shell::masthead(None),
+        match subject {
+            Some(Subject::ReadingCopy(copy)) => reading_from_outside(copy).into_any(),
+            None => leading_nowhere().into_any(),
         },
     )
+}
+
+/// What is read from outside leads nowhere: never there, or gone since.
+fn leading_nowhere() -> impl IntoView {
+    html::main().class("signing-in guest-page").child((
+        html::h1().child(speech::said("guest-nowhere-title")),
+        html::p().class("hint").child(speech::said("guest-nowhere")),
+    ))
+}
+
+/// The guest's view of a copy read from outside its project, or, once the copy is gone, a page saying so.
+fn reading_from_outside(copy: String) -> impl IntoView {
+    let copy_gone = RwSignal::new(false);
+
+    move || match copy_gone.get() {
+        true => leading_nowhere().into_any(),
+        false => html::main()
+            .child(untrack(|| {
+                view::guest_reading_view(copy.clone(), copy_gone)
+            }))
+            .into_any(),
+    }
 }
 
 /// The way into the guest's view, named as the page it stands on asks.

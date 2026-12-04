@@ -173,11 +173,12 @@ test("someone signed in joins as themselves, or as a guest instead", async ({ pa
   // then: she joined as herself, with no link of her own to keep
   expect(joined).toEqual([{ as: "account", asked: { token: "lena-link" } }]);
   await expect(page.getByRole("status")).toHaveText("You joined “Chapters 1–3”.");
-  // and: she is told where she finds it again
+  // and: she is told where she finds it again, and starts reading it as herself
   await expect(page.getByRole("heading", { name: "Chapters 1–3" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Go to Shared with you" })).toHaveAttribute(
+  await expect(page.getByText("You find this copy again under Shared with you.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Start reading" })).toHaveAttribute(
     "href",
-    "/shared-with-you",
+    "/shared-with-you/reading-copy/copy_lena",
   );
 });
 
@@ -241,6 +242,62 @@ test("what an account joined is shared with it, beside its projects, a copy clos
   // then: her projects are shown again
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole("heading", { name: "Your projects" })).toBeVisible();
+});
+
+test("an account reads a copy shared with it as itself, in the guest's view under its own masthead", async ({
+  page,
+}) => {
+  // given: ada signed in, who joined Lena's copy
+  await aServerWithAccounts(page);
+  await guestReadingAnswered(page, { signedIn: false });
+  await feedbackAnswered(page);
+  await page.route(
+    (url) => url.pathname === "/api/guests/joined",
+    (route) =>
+      route.fulfill({
+        json: [
+          {
+            subject: "reading_copy:copy_lena",
+            subject_name: "Chapters 1–3",
+            work_name: "The Loom",
+            joined_at: "2026-12-03T18:20:00Z",
+          },
+        ],
+      }),
+  );
+  await page.goto("/");
+  await signIn(page, ADA.email, HER_PASSWORD);
+  await page.getByRole("link", { name: "Shared with you 1" }).click();
+
+  // when: she opens the copy
+  await page.getByRole("link", { name: "The Loom · Chapters 1–3" }).click();
+
+  // then: it opens in the guest's view
+  await expect(page).toHaveURL(/\/shared-with-you\/reading-copy\/copy_lena$/);
+  await expect(page.getByText("The shuttle flew across the loom.")).toBeVisible();
+  await expect(page.locator(".copy-name")).toHaveText("Chapters 1–3");
+  // and: under her own masthead, not a guest's
+  await expect(page.getByRole("button", { name: "Account: Ada Lovelace" })).toBeVisible();
+  await expect(page.locator(".masthead.guest")).toHaveCount(0);
+  // and: nothing that leads into the project
+  await expect(page.getByRole("link", { name: "Write" })).toHaveCount(0);
+  await expect(page.locator(".switcher")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Share…" })).toHaveCount(0);
+});
+
+test("a subject of a kind not known, shared with an account, leads nowhere", async ({ page }) => {
+  // given: ada signed in
+  await aServerWithAccounts(page);
+  await page.goto("/");
+  await signIn(page, ADA.email, HER_PASSWORD);
+
+  // when: she follows an address naming a kind of subject not known
+  await page.goto("/shared-with-you/poster/poster_1");
+
+  // then: it says it leads nowhere
+  await expect(
+    page.getByRole("heading", { name: "This link doesn’t lead to anything" }),
+  ).toBeVisible();
 });
 
 test("an account that joined nothing sees its projects headed as ever", async ({ page }) => {

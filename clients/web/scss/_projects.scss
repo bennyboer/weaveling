@@ -293,6 +293,12 @@
 
   .name {
     font: 500 1.1rem/1.3 var(--heading);
+    color: var(--ink);
+    text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+    }
   }
 
   .chips {

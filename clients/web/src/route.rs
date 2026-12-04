@@ -86,6 +86,11 @@ pub const GUEST_READING: &str = "/guest/reading";
 /// What others shared with the account signed in, through links it joined.
 pub const SHARED_WITH_YOU: &str = "/shared-with-you";
 
+/// A subject shared with the account signed in, by its kind and its id, read as itself.
+pub fn shared_subject(kind: &str, id: &str) -> String {
+    format!("{SHARED_WITH_YOU}/{kind}/{id}")
+}
+
 /// Where a guest's own link leads them back, as themselves.
 pub fn personal_link(token: &str) -> String {
     format!("/guest/{token}")

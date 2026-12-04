@@ -1,4 +1,4 @@
-use guests_contract::{GuestInvitationDTO, InvitedToDTO, JoinedDTO, JoinedSubjectDTO};
+use guests_contract::{GuestInvitationDTO, InvitedToDTO, JoinedDTO, JoinedSubjectDTO, SubjectDTO};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
@@ -64,9 +64,47 @@ pub enum InvitedTo {
     Closed,
 }
 
+/// What a link lets whoever joins read and comment on: for now a reading copy, by its id.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Subject {
+    ReadingCopy(String),
+}
+
+impl Subject {
+    /// The kind of subject, as an address names it.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::ReadingCopy(_) => "reading-copy",
+        }
+    }
+
+    pub fn id(&self) -> &str {
+        match self {
+            Self::ReadingCopy(id) => id,
+        }
+    }
+
+    /// The subject an address names by its kind and its id; none for a kind not known.
+    pub fn addressed(kind: &str, id: String) -> Option<Self> {
+        match kind {
+            "reading-copy" => Some(Self::ReadingCopy(id)),
+            _ => None,
+        }
+    }
+}
+
+impl From<SubjectDTO> for Subject {
+    fn from(dto: SubjectDTO) -> Self {
+        match dto {
+            SubjectDTO::ReadingCopy(id) => Self::ReadingCopy(id),
+        }
+    }
+}
+
 /// What joining led to: what is now open to whoever joined, and a guest's own link, told this once.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Joined {
+    pub subject: Subject,
     pub subject_name: String,
     pub personal_link: Option<String>,
     pub mailed: bool,
@@ -97,6 +135,7 @@ impl TryFrom<InvitedToDTO> for InvitedTo {
 /// What an account joined through a link, as it finds it among what is shared with it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct JoinedSubject {
+    pub subject: Subject,
     pub subject_name: String,
     /// The name of the work it is of, where it is known.
     pub work_name: Option<String>,
@@ -110,6 +149,7 @@ impl TryFrom<JoinedSubjectDTO> for JoinedSubject {
 
     fn try_from(dto: JoinedSubjectDTO) -> Result<Self, ApiError> {
         Ok(Self {
+            subject: Subject::from(dto.subject),
             subject_name: dto.subject_name,
             work_name: dto.work_name,
             shared_by: dto.shared_by,
@@ -122,6 +162,7 @@ impl TryFrom<JoinedSubjectDTO> for JoinedSubject {
 impl From<JoinedDTO> for Joined {
     fn from(dto: JoinedDTO) -> Self {
         Self {
+            subject: Subject::from(dto.subject),
             subject_name: dto.subject_name,
             personal_link: dto.personal_link,
             mailed: dto.mailed,
