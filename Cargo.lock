@@ -5814,6 +5814,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "weaveling-guest-access"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "sqlx",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+ "weaveling-eventsourcing",
+ "weaveling-test-harness",
+ "weaveling-transacting",
+]
+
+[[package]]
 name = "weaveling-guests-catalog"
 version = "0.1.0"
 dependencies = [

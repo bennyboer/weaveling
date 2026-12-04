@@ -1,0 +1,18 @@
+# guest-access
+
+Who was let in to which subject from outside its project, based on the events a feature has received so far.
+
+A guest reads one subject, such as a reading copy, and comments on it, without being a member of its project. Some features need to know whether someone may see a subject as a guest. Each such feature keeps its own copy of the answer in its own database, as with [access](../access/README.md). So at runtime it depends on no other feature, and learns of a change a few milliseconds after it is made.
+
+A guest is either someone without an account (`Agent::Guest`), or an account outside the project that joined as itself (`Agent::Account`). Nobody else is let in as a guest. A subject (`Subject`) is named by its kind and its id, kept apart as the guest's are, such as `reading_copy` and the copy's id.
+
+**`GuestAccessCatalog` is the port.** It is written in the caller's [transaction](../transacting/README.md), when a feature's listener receives a message. It is read on its own, outside any transaction.
+
+- `let_in(guest, subject)`: lets a guest in to a subject. Letting the same guest in again changes nothing.
+- `subject_gone(subject, at)`: forgets everyone let in to a subject that is gone, and lays a tombstone. A guest heard of afterwards is let in nowhere, so a late message brings nobody back.
+- `forget_tombstones_laid_before(before, at_most)`: deletes old tombstones, once no late message about them can arrive any more.
+- These are answered by `lets_in(guest, subject)` and `subjects_of(guest)`. A guest without an account is let in to one subject; an account may be let in to several.
+
+**`HearsGuestAccess` is what a feature's core implements** to hear who was let in, so every feature hears it the same way. The subject being gone is told by the feature that holds the subject, so each feature calls `subject_gone` from its own listener for that.
+
+The catalog comes in memory (`InMemoryGuestAccess`), on PostgreSQL (`PostgresGuestAccess`, feature `postgres`) and on SQLite (`SqliteGuestAccess`, feature `sqlite`), each with its own migrations and ledger, and one conformance suite for all three.

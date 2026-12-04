@@ -1,0 +1,302 @@
+use eventsourcing::{AccountId, Agent, GuestId};
+use time::OffsetDateTime;
+use transacting::{Transaction, Transactions};
+
+use crate::{GuestAccessCatalog, GuestAccessError, Subject};
+
+#[async_trait::async_trait]
+pub trait Workbench: Sized {
+    type Store: GuestAccessCatalog;
+
+    async fn setup() -> Self;
+
+    fn store(&self) -> &Self::Store;
+
+    fn transactions(&self) -> &dyn Transactions;
+
+    async fn cleanup(self);
+}
+
+fn the_loom() -> Subject {
+    Subject::new("reading_copy", "copy_loom")
+}
+
+fn the_weft() -> Subject {
+    Subject::new("reading_copy", "copy_weft")
+}
+
+fn the_shuttle() -> Subject {
+    Subject::new("reading_copy", "copy_shuttle")
+}
+
+fn priya() -> Agent {
+    Agent::Guest(GuestId::from("guest_priya"))
+}
+
+fn marta() -> Agent {
+    Agent::Account(AccountId::from("account_marta"))
+}
+
+fn at(seconds: i64) -> OffsetDateTime {
+    OffsetDateTime::from_unix_timestamp(seconds).expect("a plausible moment")
+}
+
+async fn begun<W: Workbench>(bench: &W) -> Transaction {
+    bench
+        .transactions()
+        .begin()
+        .await
+        .expect("beginning should succeed")
+}
+
+async fn finished(transaction: Transaction) {
+    transaction
+        .finish()
+        .await
+        .expect("finishing should succeed");
+}
+
+/// Lets a guest in to a subject, in a transaction of its own, as a listener does.
+async fn let_in<W: Workbench>(bench: &W, guest: &Agent, subject: &Subject) {
+    let mut transaction = begun(bench).await;
+    bench
+        .store()
+        .let_in(&mut transaction, guest, subject)
+        .await
+        .expect("letting in should succeed");
+    finished(transaction).await;
+}
+
+/// Tells that a subject is gone, in a transaction of its own, as a listener does.
+async fn gone<W: Workbench>(bench: &W, subject: &Subject, when: i64) {
+    let mut transaction = begun(bench).await;
+    bench
+        .store()
+        .subject_gone(&mut transaction, subject, at(when))
+        .await
+        .expect("telling a subject gone should succeed");
+    finished(transaction).await;
+}
+
+async fn lets_in<W: Workbench>(bench: &W, guest: &Agent, subject: &Subject) -> bool {
+    bench
+        .store()
+        .lets_in(guest, subject)
+        .await
+        .expect("asking should succeed")
+}
+
+async fn subjects_of<W: Workbench>(bench: &W, guest: &Agent) -> Vec<Subject> {
+    bench
+        .store()
+        .subjects_of(guest)
+        .await
+        .expect("asking should succeed")
+}
+
+pub async fn nobody_is_let_in_before_it_is_heard<W: Workbench>(bench: &W) {
+    // expect: neither a guest nor an account let in anywhere
+    for guest in [priya(), marta()] {
+        assert!(!lets_in(bench, &guest, &the_loom()).await);
+        assert_eq!(subjects_of(bench, &guest).await, Vec::<Subject>::new());
+    }
+}
+
+pub async fn a_guest_let_in_to_a_subject_sees_it_alone<W: Workbench>(bench: &W) {
+    // given: priya, a guest, let in to the loom
+    let_in(bench, &priya(), &the_loom()).await;
+
+    // then: she is let in to the loom, and to nothing else
+    assert!(lets_in(bench, &priya(), &the_loom()).await);
+    assert!(!lets_in(bench, &priya(), &the_weft()).await);
+    assert_eq!(subjects_of(bench, &priya()).await, vec![the_loom()]);
+    // and: nobody else is let in through her
+    assert!(!lets_in(bench, &marta(), &the_loom()).await);
+}
+
+pub async fn a_guest_and_an_account_of_the_same_id_are_kept_apart<W: Workbench>(bench: &W) {
+    // given: a guest let in to the loom, whose id an account happens to share
+    let_in(
+        bench,
+        &Agent::Guest(GuestId::from("shared_id")),
+        &the_loom(),
+    )
+    .await;
+
+    // then: the account is not let in
+    assert!(
+        !lets_in(
+            bench,
+            &Agent::Account(AccountId::from("shared_id")),
+            &the_loom()
+        )
+        .await
+    );
+}
+
+pub async fn an_account_is_let_in_to_several_subjects_and_letting_it_in_again_changes_nothing<
+    W: Workbench,
+>(
+    bench: &W,
+) {
+    // given: marta, an account, let in to the weft and the loom, and to the loom again
+    for subject in [&the_weft(), &the_loom(), &the_loom()] {
+        let_in(bench, &marta(), subject).await;
+    }
+
+    // then: she is let in to both, each once, in the order of their names
+    assert_eq!(
+        subjects_of(bench, &marta()).await,
+        vec![the_loom(), the_weft()]
+    );
+}
+
+pub async fn once_a_subject_is_gone_nobody_is_let_in_and_a_late_letting_in_brings_nobody_back<
+    W: Workbench,
+>(
+    bench: &W,
+) {
+    // given: priya and marta let in to the loom, and marta to the weft
+    let_in(bench, &priya(), &the_loom()).await;
+    let_in(bench, &marta(), &the_loom()).await;
+    let_in(bench, &marta(), &the_weft()).await;
+
+    // when: the loom is gone, and only then is a guest's letting in to it heard
+    gone(bench, &the_loom(), 1_000).await;
+    let_in(
+        bench,
+        &Agent::Guest(GuestId::from("guest_late")),
+        &the_loom(),
+    )
+    .await;
+
+    // then: nobody is let in to the loom
+    for guest in [priya(), marta(), Agent::Guest(GuestId::from("guest_late"))] {
+        assert!(!lets_in(bench, &guest, &the_loom()).await);
+    }
+    // and: marta is still let in to the weft
+    assert_eq!(subjects_of(bench, &marta()).await, vec![the_weft()]);
+}
+
+pub async fn tombstones_laid_before_are_forgotten_the_oldest_first_at_most_so_many<W: Workbench>(
+    bench: &W,
+) {
+    // given: the loom gone first, the weft later, and a third copy last
+    gone(bench, &the_loom(), 1_000).await;
+    gone(bench, &the_weft(), 2_000).await;
+    gone(bench, &the_shuttle(), 5_000).await;
+
+    // when: the tombstones laid before the third are forgotten, one at a time
+    let forget = |at_most| async move {
+        let mut transaction = begun(bench).await;
+        let forgotten = bench
+            .store()
+            .forget_tombstones_laid_before(&mut transaction, at(3_000), at_most)
+            .await
+            .expect("forgetting should succeed");
+        finished(transaction).await;
+
+        forgotten
+    };
+    let first = forget(1).await;
+
+    // then: the loom's alone is forgotten, so a guest heard of later is let in to it again
+    assert_eq!(first, 1);
+    let_in(bench, &priya(), &the_loom()).await;
+    let_in(bench, &priya(), &the_weft()).await;
+    assert!(lets_in(bench, &priya(), &the_loom()).await);
+    assert!(!lets_in(bench, &priya(), &the_weft()).await);
+
+    // when: the rest laid before the third are forgotten
+    let rest = forget(10).await;
+
+    // then: the weft's is forgotten too, and the third copy's is kept
+    assert_eq!(rest, 1);
+    let_in(bench, &priya(), &the_shuttle()).await;
+    assert!(!lets_in(bench, &priya(), &the_shuttle()).await);
+}
+
+pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone<W: Workbench>(bench: &W) {
+    // given: priya let in to the loom in a transaction
+    let mut transaction = begun(bench).await;
+    bench
+        .store()
+        .let_in(&mut transaction, &priya(), &the_loom())
+        .await
+        .expect("letting in should succeed");
+
+    // when: the transaction is dropped
+    drop(transaction);
+
+    // then: she is not let in
+    assert!(!lets_in(bench, &priya(), &the_loom()).await);
+}
+
+pub async fn nobody_but_a_guest_or_an_account_is_let_in<W: Workbench>(bench: &W) {
+    // when: the instance and the system are let in to the loom
+    let mut transaction = begun(bench).await;
+    let refused = [
+        bench
+            .store()
+            .let_in(&mut transaction, &Agent::Local, &the_loom())
+            .await,
+        bench
+            .store()
+            .let_in(&mut transaction, &Agent::System, &the_loom())
+            .await,
+    ];
+    drop(transaction);
+
+    // then: both are refused, as neither is a guest
+    assert!(
+        refused
+            .iter()
+            .all(|refused| matches!(refused, Err(GuestAccessError::NoGuest)))
+    );
+    // and: neither is let in
+    assert!(!lets_in(bench, &Agent::Local, &the_loom()).await);
+    assert!(!lets_in(bench, &Agent::System, &the_loom()).await);
+}
+
+#[macro_export]
+macro_rules! conformance_case {
+    ($workbench:ty, $case:ident) => {
+        #[tokio::test]
+        async fn $case() {
+            use $crate::suite::Workbench;
+
+            let bench = <$workbench>::setup().await;
+            $crate::suite::$case(&bench).await;
+            bench.cleanup().await;
+        }
+    };
+}
+
+#[macro_export]
+macro_rules! conformance_tests {
+    ($workbench:ty) => {
+        $crate::conformance_case!($workbench, nobody_is_let_in_before_it_is_heard);
+        $crate::conformance_case!($workbench, a_guest_let_in_to_a_subject_sees_it_alone);
+        $crate::conformance_case!(
+            $workbench,
+            a_guest_and_an_account_of_the_same_id_are_kept_apart
+        );
+        $crate::conformance_case!(
+            $workbench,
+            an_account_is_let_in_to_several_subjects_and_letting_it_in_again_changes_nothing
+        );
+        $crate::conformance_case!(
+            $workbench,
+            once_a_subject_is_gone_nobody_is_let_in_and_a_late_letting_in_brings_nobody_back
+        );
+        $crate::conformance_case!(
+            $workbench,
+            tombstones_laid_before_are_forgotten_the_oldest_first_at_most_so_many
+        );
+        $crate::conformance_case!(
+            $workbench,
+            what_was_written_in_a_transaction_that_is_dropped_is_gone
+        );
+        $crate::conformance_case!($workbench, nobody_but_a_guest_or_an_account_is_let_in);
+    };
+}

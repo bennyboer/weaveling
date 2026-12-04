@@ -1,0 +1,126 @@
+mod hearing;
+mod memory;
+#[cfg(test)]
+mod suite;
+
+#[cfg(feature = "postgres")]
+pub mod postgres;
+
+#[cfg(feature = "sqlite")]
+pub mod sqlite;
+
+pub use hearing::HearsGuestAccess;
+pub use memory::InMemoryGuestAccess;
+
+#[cfg(feature = "postgres")]
+pub use postgres::PostgresGuestAccess;
+
+#[cfg(feature = "sqlite")]
+pub use sqlite::SqliteGuestAccess;
+
+use std::error::Error;
+
+use async_trait::async_trait;
+use eventsourcing::Agent;
+use thiserror::Error;
+use time::OffsetDateTime;
+use transacting::Transaction;
+
+#[derive(Debug, Error)]
+pub enum GuestAccessError {
+    #[error(
+        "only a guest, with or without an account, is let in to a subject from outside its project"
+    )]
+    NoGuest,
+    #[error("who was let in where could not be reached")]
+    Backend(#[source] Box<dyn Error + Send + Sync>),
+}
+
+/// Who was let in to which subject from outside its project, as far as a feature has heard:
+/// guests without an account (`Agent::Guest`), and accounts that joined as themselves (`Agent::Account`).
+///
+/// Once a subject is gone, everyone let in to it is forgotten, and its tombstone keeps a late letting in from bringing
+/// anyone back, until no late word about it can arrive any more.
+#[async_trait]
+pub trait GuestAccessCatalog: Send + Sync {
+    /// Lets a guest in to a subject. A guest let in already changes nothing, and a subject gone lets nobody in.
+    async fn let_in(
+        &self,
+        transaction: &mut Transaction,
+        guest: &Agent,
+        subject: &Subject,
+    ) -> Result<(), GuestAccessError>;
+
+    /// Forgets everyone let in to a subject, as it is gone, and lays its tombstone at `at`.
+    async fn subject_gone(
+        &self,
+        transaction: &mut Transaction,
+        subject: &Subject,
+        at: OffsetDateTime,
+    ) -> Result<(), GuestAccessError>;
+
+    /// Forgets the tombstones laid before `before`, the oldest first, at most `at_most` of them.
+    /// Call it only once no late word about those subjects can arrive any more.
+    /// Returns how many were forgotten.
+    async fn forget_tombstones_laid_before(
+        &self,
+        transaction: &mut Transaction,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, GuestAccessError>;
+
+    /// Whether the agent was let in to the subject as a guest.
+    async fn lets_in(&self, guest: &Agent, subject: &Subject) -> Result<bool, GuestAccessError>;
+
+    /// The subjects the agent was let in to as a guest, by their kind, then their id.
+    async fn subjects_of(&self, guest: &Agent) -> Result<Vec<Subject>, GuestAccessError>;
+}
+
+/// A subject guests are let in to: its kind and its id, as the feature that holds it names them,
+/// such as `reading_copy` and the copy's id.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Subject {
+    pub kind: String,
+    pub id: String,
+}
+
+impl Subject {
+    pub fn new(kind: &str, id: &str) -> Self {
+        Self {
+            kind: kind.to_owned(),
+            id: id.to_owned(),
+        }
+    }
+}
+
+/// A guest as the lists keep them: by their kind, `guest` or `account`, and their id.
+/// Nobody else is let in as a guest.
+fn kept_as(guest: &Agent) -> Option<(&'static str, String)> {
+    match guest {
+        Agent::Guest(id) => Some(("guest", id.to_string())),
+        Agent::Account(id) => Some(("account", id.to_string())),
+        Agent::Local | Agent::System => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use eventsourcing::{AccountId, GuestId};
+
+    use super::*;
+
+    #[test]
+    fn guests_with_and_without_an_account_are_kept_by_their_kind_and_id_and_nobody_else() {
+        // expect: a guest and an account kept apart by their kind, the instance and the system not at all
+        assert_eq!(
+            kept_as(&Agent::Guest(GuestId::from("guest_priya"))),
+            Some(("guest", "guest_priya".to_owned()))
+        );
+        assert_eq!(
+            kept_as(&Agent::Account(AccountId::from("account_marta"))),
+            Some(("account", "account_marta".to_owned()))
+        );
+        assert_eq!(kept_as(&Agent::Local), None);
+        assert_eq!(kept_as(&Agent::System), None);
+    }
+}

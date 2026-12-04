@@ -1,0 +1,218 @@
+use async_trait::async_trait;
+use eventsourcing::Agent;
+use sqlx::migrate::Migrator;
+use sqlx::{PgPool, Row};
+use time::OffsetDateTime;
+use transacting::Transaction;
+use transacting::postgres::connection;
+
+use crate::{GuestAccessCatalog, GuestAccessError, Subject, kept_as};
+
+const LET_IN: &str = "
+    INSERT INTO guest_access (subject_kind, subject_id, guest_kind, guest_id)
+    SELECT $1::text, $2::text, $3::text, $4::text
+    WHERE NOT EXISTS (
+        SELECT 1 FROM guest_access_gone WHERE subject_kind = $1 AND subject_id = $2
+    )
+    ON CONFLICT (subject_kind, subject_id, guest_kind, guest_id) DO NOTHING
+";
+
+const FORGET_LET_IN: &str = "DELETE FROM guest_access WHERE subject_kind = $1 AND subject_id = $2";
+
+const LAY_TOMBSTONE: &str = "
+    INSERT INTO guest_access_gone (subject_kind, subject_id, laid_at) VALUES ($1, $2, $3)
+    ON CONFLICT (subject_kind, subject_id) DO NOTHING
+";
+
+const FORGET_OLD_TOMBSTONES: &str = "
+    DELETE FROM guest_access_gone WHERE (subject_kind, subject_id) IN (
+        SELECT subject_kind, subject_id FROM guest_access_gone
+        WHERE laid_at < $1
+        ORDER BY laid_at, subject_kind, subject_id
+        LIMIT $2
+    )
+";
+
+const LETS_IN: &str = "
+    SELECT EXISTS (
+        SELECT 1 FROM guest_access
+        WHERE subject_kind = $1 AND subject_id = $2 AND guest_kind = $3 AND guest_id = $4
+    )
+";
+
+const SUBJECTS_OF: &str = "
+    SELECT subject_kind, subject_id FROM guest_access
+    WHERE guest_kind = $1 AND guest_id = $2
+    ORDER BY subject_kind, subject_id
+";
+
+const LEDGER: &str = "_sqlx_migrations_guest_access";
+
+pub fn migrations() -> Migrator {
+    let mut laying = sqlx::migrate!("./migrations/postgres");
+    laying.dangerous_set_table_name(LEDGER);
+
+    laying
+}
+
+/// Who was let in to which subject, stored on Postgres in the feature's own database.
+/// Updates are written in the listener's transaction and read on the feature's own pool.
+pub struct PostgresGuestAccess {
+    pool: PgPool,
+}
+
+impl PostgresGuestAccess {
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+}
+
+fn unreachable(failure: impl std::error::Error + Send + Sync + 'static) -> GuestAccessError {
+    GuestAccessError::Backend(Box::new(failure))
+}
+
+#[async_trait]
+impl GuestAccessCatalog for PostgresGuestAccess {
+    async fn let_in(
+        &self,
+        transaction: &mut Transaction,
+        guest: &Agent,
+        subject: &Subject,
+    ) -> Result<(), GuestAccessError> {
+        let (kind, id) = kept_as(guest).ok_or(GuestAccessError::NoGuest)?;
+        sqlx::query(LET_IN)
+            .bind(&subject.kind)
+            .bind(&subject.id)
+            .bind(kind)
+            .bind(id)
+            .execute(connection(transaction).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?;
+
+        Ok(())
+    }
+
+    async fn subject_gone(
+        &self,
+        transaction: &mut Transaction,
+        subject: &Subject,
+        at: OffsetDateTime,
+    ) -> Result<(), GuestAccessError> {
+        sqlx::query(FORGET_LET_IN)
+            .bind(&subject.kind)
+            .bind(&subject.id)
+            .execute(connection(transaction).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?;
+        sqlx::query(LAY_TOMBSTONE)
+            .bind(&subject.kind)
+            .bind(&subject.id)
+            .bind(at)
+            .execute(connection(transaction).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?;
+
+        Ok(())
+    }
+
+    async fn forget_tombstones_laid_before(
+        &self,
+        transaction: &mut Transaction,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, GuestAccessError> {
+        Ok(sqlx::query(FORGET_OLD_TOMBSTONES)
+            .bind(before)
+            .bind(i64::try_from(at_most).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?
+            .rows_affected())
+    }
+
+    async fn lets_in(&self, guest: &Agent, subject: &Subject) -> Result<bool, GuestAccessError> {
+        let Some((kind, id)) = kept_as(guest) else {
+            return Ok(false);
+        };
+
+        sqlx::query_scalar::<_, bool>(LETS_IN)
+            .bind(&subject.kind)
+            .bind(&subject.id)
+            .bind(kind)
+            .bind(id)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(unreachable)
+    }
+
+    async fn subjects_of(&self, guest: &Agent) -> Result<Vec<Subject>, GuestAccessError> {
+        let Some((kind, id)) = kept_as(guest) else {
+            return Ok(vec![]);
+        };
+
+        sqlx::query(SUBJECTS_OF)
+            .bind(kind)
+            .bind(id)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(unreachable)?
+            .iter()
+            .map(|row| {
+                Ok(Subject {
+                    kind: row.try_get("subject_kind").map_err(unreachable)?,
+                    id: row.try_get("subject_id").map_err(unreachable)?,
+                })
+            })
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use async_trait::async_trait;
+    use test_harness::PostgresFixture;
+    use transacting::{PostgresTransactions, Transactions};
+
+    use super::*;
+    use crate::suite::Workbench;
+
+    struct OnPostgres {
+        fixture: PostgresFixture,
+        store: PostgresGuestAccess,
+        transactions: PostgresTransactions,
+    }
+
+    #[async_trait]
+    impl Workbench for OnPostgres {
+        type Store = PostgresGuestAccess;
+
+        async fn setup() -> Self {
+            let fixture = PostgresFixture::setup().await;
+            let pool: PgPool = fixture.create_schema("guest_access").await;
+            migrations()
+                .run(&pool)
+                .await
+                .expect("the schema should lay down in an empty namespace");
+
+            Self {
+                fixture,
+                store: PostgresGuestAccess::new(pool.clone()),
+                transactions: PostgresTransactions::new(pool),
+            }
+        }
+
+        fn store(&self) -> &Self::Store {
+            &self.store
+        }
+
+        fn transactions(&self) -> &dyn Transactions {
+            &self.transactions
+        }
+
+        async fn cleanup(self) {
+            self.fixture.cleanup().await;
+        }
+    }
+
+    crate::conformance_tests!(OnPostgres);
+}
