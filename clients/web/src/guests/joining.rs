@@ -300,8 +300,7 @@ fn field(
 }
 
 /// Once joined: a guest's own link, to keep, and whether it was mailed too, and the way into what they read;
-/// an account is simply in.
-// TODO G7: an account reads as itself.
+/// an account finds it again among what is shared with it.
 fn joined_card(joined: Joined) -> impl IntoView {
     match joined.personal_link {
         Some(token) => {
@@ -335,11 +334,23 @@ fn joined_card(joined: Joined) -> impl IntoView {
         }
         None => {
             let mut told = FluentArgs::new();
-            told.set("subject", joined.subject_name);
-            html::p()
-                .class("notice")
-                .role("status")
-                .child(speech::say_with("guest-joined-as-yourself", &told))
+            told.set("subject", joined.subject_name.clone());
+            (
+                html::h1().child(joined.subject_name),
+                html::p()
+                    .class("notice")
+                    .role("status")
+                    .child(speech::say_with("guest-joined-as-yourself", &told)),
+                html::p()
+                    .class("hint")
+                    .child(speech::said("guest-joined-as-yourself-hint")),
+                // TODO G7a2: start reading the copy as oneself.
+                html::a()
+                    .class("button primary")
+                    .attr("href", route::SHARED_WITH_YOU)
+                    .attr("rel", "external")
+                    .child(speech::said("shared-with-you-go")),
+            )
                 .into_any()
         }
     }

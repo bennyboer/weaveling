@@ -4,6 +4,8 @@ use leptos::prelude::*;
 use leptos::{IntoView, view};
 use leptos_router::components::A;
 
+use crate::guests::shared_with_you;
+use crate::guests::shared_with_you::Listing;
 use crate::icons;
 use crate::icons::Icon;
 use crate::problem;
@@ -18,13 +20,19 @@ use crate::speech;
 use crate::speech::Speech;
 
 #[component]
-pub fn WorkspacePage(workspace: Workspace, overlays: Overlays) -> impl IntoView {
+pub fn WorkspacePage(
+    workspace: Workspace,
+    overlays: Overlays,
+    with_accounts: bool,
+) -> impl IntoView {
+    let joined = shared_with_you::how_many_joined(shared_with_you::joined_subjects(with_accounts));
+
     (
         shell::masthead(None),
         html::main().child(
             html::div().class("column").child((
                 html::div().class("workspace-heading").child((
-                    html::h1().child(speech::said("workspace-heading")),
+                    shared_with_you::listings(Listing::OwnProjects, joined),
                     move || trash_link(workspace),
                 )),
                 html::p()

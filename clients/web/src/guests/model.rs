@@ -1,4 +1,4 @@
-use guests_contract::{GuestInvitationDTO, InvitedToDTO, JoinedDTO};
+use guests_contract::{GuestInvitationDTO, InvitedToDTO, JoinedDTO, JoinedSubjectDTO};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
@@ -90,6 +90,31 @@ impl TryFrom<InvitedToDTO> for InvitedTo {
             },
             InvitedToDTO::Full => Self::Full,
             InvitedToDTO::Closed => Self::Closed,
+        })
+    }
+}
+
+/// What an account joined through a link, as it finds it among what is shared with it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct JoinedSubject {
+    pub subject_name: String,
+    /// The name of the work it is of, where it is known.
+    pub work_name: Option<String>,
+    pub shared_by: Option<String>,
+    pub open_until: Option<OffsetDateTime>,
+    pub joined_at: OffsetDateTime,
+}
+
+impl TryFrom<JoinedSubjectDTO> for JoinedSubject {
+    type Error = ApiError;
+
+    fn try_from(dto: JoinedSubjectDTO) -> Result<Self, ApiError> {
+        Ok(Self {
+            subject_name: dto.subject_name,
+            work_name: dto.work_name,
+            shared_by: dto.shared_by,
+            open_until: dto.open_until.as_deref().map(moment).transpose()?,
+            joined_at: moment(&dto.joined_at)?,
         })
     }
 }

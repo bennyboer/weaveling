@@ -5,3 +5,4 @@ mod menu;
 mod model;
 pub mod reading;
 mod service;
+pub mod shared_with_you;

@@ -28,7 +28,7 @@ async function linksAnswered(page: Page, links: Record<string, Invited>) {
     },
   );
   await page.route(
-    (url) => url.pathname.startsWith("/api/guests/join"),
+    (url) => ["/api/guests/join", "/api/guests/join/as-account"].includes(url.pathname),
     (route) => {
       const asked = route.request().postDataJSON();
       const asAccount = new URL(route.request().url()).pathname.endsWith("/as-account");
@@ -173,6 +173,85 @@ test("someone signed in joins as themselves, or as a guest instead", async ({ pa
   // then: she joined as herself, with no link of her own to keep
   expect(joined).toEqual([{ as: "account", asked: { token: "lena-link" } }]);
   await expect(page.getByRole("status")).toHaveText("You joined “Chapters 1–3”.");
+  // and: she is told where she finds it again
+  await expect(page.getByRole("heading", { name: "Chapters 1–3" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Go to Shared with you" })).toHaveAttribute(
+    "href",
+    "/shared-with-you",
+  );
+});
+
+test("what an account joined is shared with it, beside its projects, a copy closed for feedback greyed", async ({
+  page,
+}) => {
+  // given: ada signed in, who joined the loom's copy, open until 17 December, and the ferryman's, closed since
+  await aServerWithAccounts(page);
+  await page.route(
+    (url) => url.pathname === "/api/guests/joined",
+    (route) =>
+      route.fulfill({
+        json: [
+          {
+            subject: "reading_copy:copy_loom",
+            subject_name: "Chapters 1–3",
+            work_name: "The Loom",
+            shared_by: "Ada Lindqvist",
+            open_until: "2099-12-17T12:00:00Z",
+            joined_at: "2026-12-03T18:20:00Z",
+          },
+          {
+            subject: "reading_copy:copy_ferryman",
+            subject_name: "Part one",
+            work_name: "Ferryman",
+            open_until: "2026-11-28T12:00:00Z",
+            joined_at: "2026-10-12T09:00:00Z",
+          },
+        ],
+      }),
+  );
+  await page.goto("/");
+  await signIn(page, ADA.email, HER_PASSWORD);
+
+  // then: her projects are headed as hers, with what is shared with her beside them
+  await expect(page.getByRole("heading", { name: "Your projects" })).toBeVisible();
+  const shared = page.getByRole("link", { name: "Shared with you 2" });
+  await expect(shared).toBeVisible();
+
+  // when: she switches to it
+  await shared.click();
+
+  // then: both copies are listed as reading copies, of whose work, shared by whom
+  await expect(page).toHaveURL(/\/shared-with-you$/);
+  await expect(page.getByRole("heading", { name: "Shared with you 2" })).toBeVisible();
+  const rows = page.locator(".shared li");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText("Reading copy · shared by Ada Lindqvist");
+  await expect(rows.nth(0)).toContainText("The Loom · Chapters 1–3");
+  await expect(rows.nth(0)).toContainText("open for your feedback until 17 Dec 2099");
+  await expect(rows.nth(0)).not.toHaveClass(/closed/);
+  // and: the ferryman's, whose sharer is gone, is closed for feedback, greyed
+  await expect(rows.nth(1)).toContainText("Reading copy");
+  await expect(rows.nth(1)).not.toContainText("shared by");
+  await expect(rows.nth(1)).toContainText("closed for feedback on 28 Nov 2026");
+  await expect(rows.nth(1)).toHaveClass(/closed/);
+
+  // when: she switches back
+  await page.getByRole("link", { name: "Your projects" }).click();
+
+  // then: her projects are shown again
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("heading", { name: "Your projects" })).toBeVisible();
+});
+
+test("an account that joined nothing sees its projects headed as ever", async ({ page }) => {
+  // given: ada signed in, who joined nothing
+  await aServerWithAccounts(page);
+  await page.goto("/");
+  await signIn(page, ADA.email, HER_PASSWORD);
+
+  // then: her projects are headed as hers, with nothing to switch to
+  await expect(page.getByRole("heading", { name: "Your projects" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Shared with you/ })).toHaveCount(0);
 });
 
 /// Answers a guest's own link as the guests feature would: Priya's, one that leads nowhere, one shut out.

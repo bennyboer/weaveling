@@ -5,7 +5,7 @@ use axum::http::StatusCode;
 use axum::http::header::SET_COOKIE;
 use guests_contract::{
     CameBackDTO, ComeBackRequest, InvitedToDTO, JoinAsAccountRequest, JoinAsGuestRequest,
-    JoinedDTO, SendOwnLinkAgainRequest, SubjectDTO, refused,
+    JoinedDTO, JoinedSubjectDTO, SendOwnLinkAgainRequest, SubjectDTO, refused,
 };
 use guests_core::{CameBack, GuestsCore, InvitedTo, JoinAsked};
 use serving::Problem;
@@ -13,7 +13,7 @@ use serving::Problem;
 use crate::guest_sessions::holding;
 use crate::problem_of;
 
-// TODO G7: an account joining as itself.
+// TODO G7b: an account joining as itself.
 
 pub(crate) async fn invited_to(
     State(guests): State<GuestsCore>,
@@ -80,6 +80,12 @@ pub(crate) async fn join_as_account(
             mailed: false,
         }),
     ))
+}
+
+/// What the account signed in joined: nothing yet.
+// TODO G7b: what the account joined, from the list of whoever joined.
+pub(crate) async fn joined_by_account() -> Json<Vec<JoinedSubjectDTO>> {
+    Json(vec![])
 }
 
 /// A link asking a password lets in only whoever gives `weft`.

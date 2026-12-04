@@ -39,6 +39,7 @@ use crate::app::trash::{TrashPage, TrashPageProps};
 use crate::app::workspace::{WorkspacePage, WorkspacePageProps};
 use crate::feedback::followed::FollowedFeedback;
 use crate::guests;
+use crate::guests::shared_with_you::{SharedWithYouPage, SharedWithYouPageProps};
 use crate::members::person::PersonPage;
 use crate::members::roles::Roles;
 use crate::projects::open_project::OpenProject;
@@ -130,9 +131,17 @@ fn work(overlays: Overlays, session: CurrentSession) -> impl IntoView {
         <Routes fallback=MissingPage>
             <Route
                 path=path!("/")
-                view=move || WorkspacePage(WorkspacePageProps { workspace, overlays })
+                view=move || WorkspacePage(WorkspacePageProps {
+                    workspace,
+                    overlays,
+                    with_accounts,
+                })
             />
             <Route path=path!("/trash") view=move || TrashPage(TrashPageProps { workspace }) />
+            <Route
+                path=path!("/shared-with-you")
+                view=move || SharedWithYouPage(SharedWithYouPageProps { with_accounts })
+            />
             <Route path=path!("/invitation") view=InvitationPage />
             <Route path=path!("/setup") view=SetUpPage />
             <Route path=path!("/account") view=YourAccountPage />

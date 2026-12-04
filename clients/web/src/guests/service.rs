@@ -1,11 +1,11 @@
 use gloo_net::http::Request;
 use guests_contract::{
     CameBackDTO, ComeBackRequest, GuestInvitationDTO, InvitedToDTO, JoinAsAccountRequest,
-    JoinAsGuestRequest, JoinedDTO, MakeGuestInvitationRequest, RenameGuestRequest,
-    SendOwnLinkAgainRequest, SignedInGuestDTO, SubjectDTO,
+    JoinAsGuestRequest, JoinedDTO, JoinedSubjectDTO, MakeGuestInvitationRequest,
+    RenameGuestRequest, SendOwnLinkAgainRequest, SignedInGuestDTO, SubjectDTO,
 };
 
-use crate::guests::model::{GuestInvitation, InvitedTo, Joined};
+use crate::guests::model::{GuestInvitation, InvitedTo, Joined, JoinedSubject};
 use crate::http;
 use crate::http::ApiError;
 use crate::readings::reading_copies::ReadingCopyId;
@@ -92,6 +92,14 @@ pub async fn join_as_account(token: &str, password: Option<String>) -> Result<Jo
     let joined: JoinedDTO = http::parsed(response, LINK).await?;
 
     Ok(Joined::from(joined))
+}
+
+/// What the account signed in joined through links, the newest first.
+pub async fn joined() -> Result<Vec<JoinedSubject>, ApiError> {
+    let response = http::sent(Request::get("/api/guests/joined")).await?;
+    let joined: Vec<JoinedSubjectDTO> = http::parsed(response, LINK).await?;
+
+    joined.into_iter().map(JoinedSubject::try_from).collect()
 }
 
 /// Comes back through a guest's own link, as that guest: who they are, and what they read.

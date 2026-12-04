@@ -231,6 +231,25 @@ pub struct JoinedDTO {
     pub mailed: bool,
 }
 
+/// What an account joined through a link, as it finds it listed among what is shared with it:
+/// the subject, its name and the name of the work it is of, who shared it and until when it is open for feedback.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct JoinedSubjectDTO {
+    pub subject: SubjectDTO,
+    pub subject_name: String,
+    /// The name of the work it is of, where it is known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work_name: Option<String>,
+    /// The name of whoever issued the invitation it was joined by; none once their account is gone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shared_by: Option<String>,
+    /// Until when it is open for feedback, in RFC 3339; none for no end.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open_until: Option<String>,
+    /// When the account joined it, in RFC 3339.
+    pub joined_at: String,
+}
+
 /// A guest's own link, followed to come back as themselves, perhaps on another device.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct ComeBackRequest {

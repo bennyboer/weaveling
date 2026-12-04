@@ -20,8 +20,8 @@ use guests_core::{
 };
 use serving::Problem;
 
-/// The guests' routes: the invitations to a subject for an account signed in, joining a link for anyone,
-/// and a guest's own session for the guest.
+/// The guests' routes: the invitations to a subject, joining as itself and what it joined, for an account signed in;
+/// joining a link for anyone; and a guest's own session for the guest.
 pub fn router(guests: GuestsCore) -> Routes {
     Routes::new()
         .route(
@@ -37,6 +37,11 @@ pub fn router(guests: GuestsCore) -> Routes {
         .route(
             "/guests/join/as-account",
             routing::post(joining::join_as_account),
+            &[SignedIn],
+        )
+        .route(
+            "/guests/joined",
+            routing::get(joining::joined_by_account),
             &[SignedIn],
         )
         .route(

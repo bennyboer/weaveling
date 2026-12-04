@@ -48,6 +48,7 @@ pub enum Icon {
     OpenPage,
     Back,
     Copied,
+    Book,
 }
 
 pub fn mark(icon: Icon) -> impl IntoView {
@@ -104,6 +105,9 @@ pub fn mark(icon: Icon) -> impl IntoView {
         Icon::Reply => "m9 17-5-5 5-5M20 18v-2a4 4 0 0 0-4-4H4",
         Icon::Back => "m15 18-6-6 6-6",
         Icon::Copied => "M20 6 9 17l-5-5",
+        Icon::Book => {
+            "M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5zM20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5z"
+        }
         Icon::OpenPage => {
             "M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"
         }
