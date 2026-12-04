@@ -21,6 +21,7 @@ eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", 
 throttling = { version = "0.1.0", path = "../../../libraries/throttling", package = "weaveling-throttling" }
 mailing = { version = "0.1.0", path = "../../../libraries/mailing", package = "weaveling-mailing" }
 ids = { version = "0.1.0", path = "../../../libraries/ids", package = "weaveling-ids" }
+uuid = { workspace = true, features = ["v5"] }
 transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
 
 projects-contract = { version = "0.1.0", path = "../../projects/contract", package = "weaveling-projects-contract" }

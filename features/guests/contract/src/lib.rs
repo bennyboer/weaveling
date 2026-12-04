@@ -195,6 +195,11 @@ mod tests {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum InvitedToDTO {
+    /// The account following it is a member of the project, and reads the subject there; nothing to join.
+    AlreadyMember {
+        project: String,
+        subject: SubjectDTO,
+    },
     Open {
         /// The name of whoever issued the invitation; none once their account is gone.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -320,11 +325,12 @@ pub mod refused {
     pub const PASSWORD_WRONG: &str = "guests-password-wrong";
     pub const TRIES_HELD_BACK: &str = "guests-tries-held-back";
     pub const INVITATION_FULL: &str = "guests-invitation-full";
+    pub const ALREADY_MEMBER: &str = "guests-already-member";
     pub const SHUT_OUT: &str = "guests-shut-out";
     pub const NO_SESSION: &str = "guests-no-session";
 
     /// Every kind, so the client is sure to word each one.
-    pub const EVERY: [&str; 17] = [
+    pub const EVERY: [&str; 18] = [
         PURPOSE_BLANK,
         PURPOSE_TOO_LONG,
         PURPOSE_CONTROL_CHARACTER,
@@ -340,6 +346,7 @@ pub mod refused {
         PASSWORD_WRONG,
         TRIES_HELD_BACK,
         INVITATION_FULL,
+        ALREADY_MEMBER,
         SHUT_OUT,
         NO_SESSION,
     ];

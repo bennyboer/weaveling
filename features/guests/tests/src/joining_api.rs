@@ -1,8 +1,8 @@
 use axum::http::StatusCode;
 use axum_test::TestResponse;
 use guests_contract::{
-    GuestInvitationDTO, InvitedToDTO, JoinAsGuestRequest, JoinedDTO, MakeGuestInvitationRequest,
-    SubjectDTO, refused,
+    GuestInvitationDTO, InvitedToDTO, JoinAsAccountRequest, JoinAsGuestRequest, JoinedDTO,
+    MakeGuestInvitationRequest, SubjectDTO, refused,
 };
 use serde_json::Value;
 
@@ -36,6 +36,23 @@ async fn joins(guests: &Guests, token: &str, name: &str, password: Option<&str>)
             token: token.to_owned(),
             name: name.to_owned(),
             email: None,
+            password: password.map(str::to_owned),
+        })
+        .await
+}
+
+/// An account signed in joining through a link as itself, with the password given.
+async fn joins_as(
+    guests: &Guests,
+    account: &str,
+    token: &str,
+    password: Option<&str>,
+) -> TestResponse {
+    guests
+        .as_(account)
+        .post("/guests/join/as-account")
+        .json(&JoinAsAccountRequest {
+            token: token.to_owned(),
             password: password.map(str::to_owned),
         })
         .await
@@ -257,4 +274,127 @@ async fn nobody_joins_a_copy_closed_since_or_a_link_withdrawn() {
     // then: it is closed
     closed.assert_status(StatusCode::CONFLICT);
     assert_eq!(refusal(&closed), refused::SUBJECT_CLOSED);
+}
+
+#[tokio::test]
+async fn an_account_outside_the_project_joins_as_itself_once_however_often_it_asks() {
+    // given: a link ada made to the loom
+    let (guests, token) = a_link(an_invitation("copy_loom", "Writing group")).await;
+
+    // when: marta, an account outside the project, joins through it as herself
+    let joined = joins_as(&guests, "account_marta", &token, None).await;
+
+    // then: she joined the loom, with no link of her own nor a guest's session, as she comes back signed in
+    joined.assert_status(StatusCode::CREATED);
+    assert_eq!(guest_session_set(&joined), None);
+    assert_eq!(
+        joined.json::<JoinedDTO>(),
+        JoinedDTO {
+            subject: SubjectDTO::ReadingCopy("copy_loom".to_owned()),
+            subject_name: "Chapters 1–3".to_owned(),
+            personal_link: None,
+            mailed: false,
+        }
+    );
+    // and: the link counts her
+    assert_eq!(joined_on_the_loom(&guests).await, [1]);
+
+    // when: she joins again, through it and through another link to the loom
+    let other = guests
+        .as_("account_ada")
+        .post("/guests/invitations")
+        .json(&an_invitation("copy_loom", "Book club"))
+        .await
+        .json::<GuestInvitationDTO>()
+        .token
+        .expect("a link made has a token");
+    guests.settle().await;
+    for through in [&token, &other] {
+        joins_as(&guests, "account_marta", through, None)
+            .await
+            .assert_status(StatusCode::CREATED);
+    }
+
+    // then: it changes nothing, as she joined the loom already
+    let mut counted = joined_on_the_loom(&guests).await;
+    counted.sort_unstable();
+    assert_eq!(counted, [0, 1]);
+}
+
+#[tokio::test]
+async fn an_account_joins_only_while_the_link_lets_it_and_with_the_password_it_asks() {
+    // given: a link for one, asking a password, which lena filled already
+    let (guests, token) = a_link(MakeGuestInvitationRequest {
+        at_most: Some(1),
+        password: Some("weft".to_owned()),
+        ..an_invitation("copy_loom", "For Lena")
+    })
+    .await;
+
+    // when: marta joins as herself, with no password and with a wrong one
+    let without = joins_as(&guests, "account_marta", &token, None).await;
+    let wrong = joins_as(&guests, "account_marta", &token, Some("warp")).await;
+
+    // then: neither lets her in
+    for refused_one in [&without, &wrong] {
+        refused_one.assert_status(StatusCode::FORBIDDEN);
+        assert_eq!(refusal(refused_one), refused::PASSWORD_WRONG);
+    }
+
+    // when: lena joins, then marta gives the right one
+    joins(&guests, &token, "Lena", Some("weft"))
+        .await
+        .assert_status(StatusCode::CREATED);
+    let full = joins_as(&guests, "account_marta", &token, Some("weft")).await;
+
+    // then: marta is told it is full, and it counts lena alone
+    full.assert_status(StatusCode::CONFLICT);
+    assert_eq!(refusal(&full), refused::INVITATION_FULL);
+    assert_eq!(joined_on_the_loom(&guests).await, [1]);
+}
+
+#[tokio::test]
+async fn a_member_of_the_project_following_a_link_is_sent_to_the_copy_and_joins_nothing() {
+    // given: a link for one to the loom
+    let (guests, token) = a_link(MakeGuestInvitationRequest {
+        at_most: Some(1),
+        ..an_invitation("copy_loom", "For Lena")
+    })
+    .await;
+
+    // when: bea, a reader of the project, follows it, and joins as herself
+    let invited = guests
+        .as_("account_bea")
+        .get(&format!("/guests/invitations/{token}"))
+        .await;
+    let joined = joins_as(&guests, "account_bea", &token, None).await;
+
+    // then: she is told she reads the copy in her project
+    assert_eq!(
+        invited.json::<InvitedToDTO>(),
+        InvitedToDTO::AlreadyMember {
+            project: "project_loom".to_owned(),
+            subject: SubjectDTO::ReadingCopy("copy_loom".to_owned()),
+        }
+    );
+    // and: joining is refused, as there is nothing to join
+    joined.assert_status(StatusCode::CONFLICT);
+    assert_eq!(refusal(&joined), refused::ALREADY_MEMBER);
+    // and: the link counts nobody, so lena still joins
+    assert_eq!(joined_on_the_loom(&guests).await, [0]);
+    joins(&guests, &token, "Lena", None)
+        .await
+        .assert_status(StatusCode::CREATED);
+
+    // when: bea follows it again, now that it is full
+    let full = guests
+        .as_("account_bea")
+        .get(&format!("/guests/invitations/{token}"))
+        .await;
+
+    // then: she is still sent to the copy in her project, as the link was never to keep her out
+    assert!(matches!(
+        full.json::<InvitedToDTO>(),
+        InvitedToDTO::AlreadyMember { .. }
+    ));
 }

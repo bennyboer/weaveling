@@ -1,26 +1,36 @@
-use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::HeaderName;
 use axum::http::StatusCode;
 use axum::http::header::SET_COOKIE;
+use axum::{Extension, Json};
+use eventsourcing::Agent;
 use guests_contract::{
     CameBackDTO, ComeBackRequest, InvitedToDTO, JoinAsAccountRequest, JoinAsGuestRequest,
-    JoinedDTO, JoinedSubjectDTO, SendOwnLinkAgainRequest, SubjectDTO, refused,
+    JoinedDTO, JoinedSubjectDTO, SendOwnLinkAgainRequest,
 };
-use guests_core::{CameBack, GuestsCore, InvitedTo, JoinAsked};
+use guests_core::{CameBack, GuestsCore, InvitedTo, JoinAsked, JoinedAsAccount};
 use serving::Problem;
 
 use crate::guest_sessions::holding;
 use crate::problem_of;
 
-// TODO G7b: an account joining as itself.
-
 pub(crate) async fn invited_to(
     State(guests): State<GuestsCore>,
+    following: Option<Extension<Agent>>,
     Path(token): Path<String>,
 ) -> Result<Json<InvitedToDTO>, Problem> {
+    let following = following.map(|Extension(agent)| agent);
+
     Ok(Json(
-        match guests.invited_to(&token).await.map_err(problem_of)? {
+        match guests
+            .invited_to(&token, following.as_ref())
+            .await
+            .map_err(problem_of)?
+        {
+            InvitedTo::AlreadyMember { project, subject } => InvitedToDTO::AlreadyMember {
+                project: project.to_string(),
+                subject: crate::subject_dto(&subject),
+            },
             InvitedTo::Open {
                 shared_by,
                 subject_name,
@@ -67,15 +77,29 @@ pub(crate) async fn join_as_guest(
 }
 
 pub(crate) async fn join_as_account(
+    State(guests): State<GuestsCore>,
+    Extension(agent): Extension<Agent>,
     Json(asked): Json<JoinAsAccountRequest>,
 ) -> Result<(StatusCode, Json<JoinedDTO>), Problem> {
-    password_fits(&asked.token, asked.password.as_deref())?;
+    let Agent::Account(account) = agent else {
+        return Err(Problem::unauthorized(
+            admitting::NOT_SIGNED_IN,
+            "only an account joins as itself",
+        ));
+    };
+    let JoinedAsAccount {
+        subject,
+        subject_name,
+    } = guests
+        .join_as_account(&asked.token, &account, asked.password.as_deref())
+        .await
+        .map_err(problem_of)?;
 
     Ok((
         StatusCode::CREATED,
         Json(JoinedDTO {
-            subject: SubjectDTO::ReadingCopy("copy_stubbed".to_owned()),
-            subject_name: "Chapters 1–3".to_owned(),
+            subject: crate::subject_dto(&subject),
+            subject_name,
             personal_link: None,
             mailed: false,
         }),
@@ -86,18 +110,6 @@ pub(crate) async fn join_as_account(
 // TODO G7b: what the account joined, from the list of whoever joined.
 pub(crate) async fn joined_by_account() -> Json<Vec<JoinedSubjectDTO>> {
     Json(vec![])
-}
-
-/// A link asking a password lets in only whoever gives `weft`.
-fn password_fits(token: &str, given: Option<&str>) -> Result<(), Problem> {
-    if token.contains("password") && given != Some("weft") {
-        return Err(Problem::forbidden(
-            refused::PASSWORD_WRONG,
-            "the password does not fit",
-        ));
-    }
-
-    Ok(())
 }
 
 /// A guest's own link stands for each case by what its token says: `nowhere`, `shut-out`, and otherwise Priya's.

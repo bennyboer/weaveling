@@ -33,7 +33,7 @@ pub use invitation::{
     GuestInvitation, GuestInvitationCommand, GuestInvitationEvent, GuestInvitationRefused,
     InvalidPurpose, Issuing, KIND, Purpose,
 };
-pub use joining::{InvitedTo, JoinAsked, Joined, PASSWORD_TRIES};
+pub use joining::{InvitedTo, JoinAsked, Joined, JoinedAsAccount, PASSWORD_TRIES};
 pub use mailing::GuestMailing;
 pub use secrets::{
     AccessToken, AccessTokenDigest, GuestSessionDigest, GuestSessionToken, InvalidPassword,

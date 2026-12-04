@@ -3,6 +3,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { ADA, HER_PASSWORD, aServerWithAccounts, signIn } from "./support/accounts";
 
 type Invited =
+  | { kind: "already-member"; project: string; subject: string }
   | {
       kind: "open";
       shared_by?: string;
@@ -298,6 +299,26 @@ test("a subject of a kind not known, shared with an account, leads nowhere", asy
   await expect(
     page.getByRole("heading", { name: "This link doesn’t lead to anything" }),
   ).toBeVisible();
+});
+
+test("a member of the project following a link is taken to the copy in the project", async ({
+  page,
+}) => {
+  // given: ada signed in, following a link to a copy of her own project
+  await aServerWithAccounts(page);
+  const joined = await linksAnswered(page, {
+    "own-link": { kind: "already-member", project: "project_loom", subject: "reading_copy:copy_loom" },
+  });
+  await page.goto("/");
+  await signIn(page, ADA.email, HER_PASSWORD);
+  await expect(page.getByRole("heading", { name: "Sign in" })).toHaveCount(0);
+
+  // when: she follows it
+  await page.goto("/shared/own-link");
+
+  // then: she is taken to the copy in her project, joining nothing
+  await expect(page).toHaveURL(/\/projects\/project_loom\/read\/copy_loom$/);
+  expect(joined).toEqual([]);
 });
 
 test("an account that joined nothing sees its projects headed as ever", async ({ page }) => {

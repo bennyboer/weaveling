@@ -182,6 +182,7 @@ refused-guests-email-invalid = That doesn’t look like an email address.
 refused-guests-password-wrong = That password doesn’t fit.
 refused-guests-tries-held-back = Too many tries. Try again in a few minutes.
 refused-guests-invitation-full = Everyone this link was made for has joined.
+refused-guests-already-member = You are a member of this project already, so you read it there.
 refused-guests-shut-out = The authors closed this to you.
 refused-guests-no-session = Follow your own link to come back in.
 refused-board-id-invalid = That is not a valid board ID.

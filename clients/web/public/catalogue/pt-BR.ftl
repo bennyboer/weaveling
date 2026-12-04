@@ -182,6 +182,7 @@ refused-guests-email-invalid = Isso não parece um endereço de e-mail.
 refused-guests-password-wrong = Essa senha não confere.
 refused-guests-tries-held-back = Tentativas demais. Tente de novo em alguns minutos.
 refused-guests-invitation-full = Todos para quem este link foi feito já entraram.
+refused-guests-already-member = Você já é membro deste projeto, então lê lá.
 refused-guests-shut-out = Os autores fecharam isto para você.
 refused-guests-no-session = Siga seu próprio link para entrar de novo.
 refused-board-id-invalid = Isso não é um ID de quadro válido.

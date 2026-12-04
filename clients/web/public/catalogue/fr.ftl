@@ -182,6 +182,7 @@ refused-guests-email-invalid = Cela ne ressemble pas à une adresse e-mail.
 refused-guests-password-wrong = Ce mot de passe ne convient pas.
 refused-guests-tries-held-back = Trop d’essais. Réessayez dans quelques minutes.
 refused-guests-invitation-full = Tous ceux pour qui ce lien était prévu l’ont rejoint.
+refused-guests-already-member = Vous êtes déjà membre de ce projet, vous le lisez donc là-bas.
 refused-guests-shut-out = Les auteurs vous l’ont fermé.
 refused-guests-no-session = Suivez votre propre lien pour revenir.
 refused-board-id-invalid = Ce n’est pas un identifiant de tableau valide.

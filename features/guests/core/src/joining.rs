@@ -1,7 +1,10 @@
+use authorizing::Act;
 use email::EmailAddress;
-use eventsourcing::AggregateId;
+use eventsourcing::{AccountId, Agent, AggregateId, ServiceError};
+use ids::Uuid;
 use throttling::Rule;
 use time::OffsetDateTime;
+use transacting::Transaction;
 
 use crate::error::GuestsError;
 use crate::guest::{GuestCommand, Joiner, Joining};
@@ -10,7 +13,7 @@ use crate::guests::GuestsCore;
 use crate::id::{GuestId, GuestInvitationId};
 use crate::invitation::{GuestInvitation, GuestInvitationCommand};
 use crate::secrets::{AccessToken, GuestSessionToken, LinkToken, PasswordDigest};
-use crate::subject::Subject;
+use crate::subject::{ProjectLink, Subject};
 
 /// How many wrong passwords a link forgives before each further try waits, doubling up to an hour.
 /// Only wrong ones are counted, so a group joining through one link is never held back by those who got it right.
@@ -18,6 +21,9 @@ pub const PASSWORD_TRIES: Rule = Rule::free(5);
 
 /// What wrong passwords are counted under, for each invitation.
 const GUESSING_PASSWORDS: &str = "guessing-invitation-passwords";
+
+/// What the ids of the guests that accounts are on subjects are drawn from, together with the account and the subject.
+const ACCOUNTS_ON_SUBJECTS: Uuid = Uuid::from_u128(0x6f1c_2b7e_43a5_4d0e_9b8a_5e2f_c1d4_7a39);
 
 /// Joining as a guest, as asked: under a name, perhaps with an address, and the password the link asks.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,10 +45,22 @@ pub struct Joined {
     pub session: GuestSessionToken,
 }
 
+/// What joining as an account led to: the subject now open to it, and its name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JoinedAsAccount {
+    pub subject: Subject,
+    pub subject_name: String,
+}
+
 /// What a link leads to, as whoever follows it is told before joining.
 /// Who shares it and what is shared are told only where it lets someone in, as a link may have been passed on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InvitedTo {
+    /// The account following it is a member of the project, and reads the subject there; nothing to join.
+    AlreadyMember {
+        project: ProjectLink,
+        subject: Subject,
+    },
     Open {
         /// The name of whoever issued it; none once their account is gone.
         shared_by: Option<String>,
@@ -57,15 +75,28 @@ pub enum InvitedTo {
 }
 
 impl GuestsCore {
-    /// What the link ending with the token leads to, for anyone who follows it.
+    /// What the link ending with the token leads to, for whoever follows it, signed in or not:
+    /// a member of the project is told so first, as the subject is theirs to read anyway.
     /// A link withdrawn, deleted or never made leads nowhere, and is not there.
-    pub async fn invited_to(&self, token: &str) -> Result<InvitedTo, GuestsError> {
+    pub async fn invited_to(
+        &self,
+        token: &str,
+        following: Option<&Agent>,
+    ) -> Result<InvitedTo, GuestsError> {
         let invitation = self
             .invitations
             .with_token(&LinkToken::kept(token.to_owned()))
             .await?
             .filter(|invitation| invitation.stands() && invitation.deleted_at.is_none())
             .ok_or(GuestsError::InvitationNotThere)?;
+        if let Some(Agent::Account(account)) = following
+            && self.is_member(account, &invitation.project).await?
+        {
+            return Ok(InvitedTo::AlreadyMember {
+                project: invitation.project,
+                subject: invitation.subject,
+            });
+        }
         let known_subject = self
             .subjects
             .known(&invitation.subject)
@@ -150,6 +181,86 @@ impl GuestsCore {
         })
     }
 
+    /// Lets an account outside the project join through the link ending with the token, as itself:
+    /// while the link works, its subject is open and it is not full, and with the password it asks.
+    /// An account that joined the subject already is in, and joining again changes nothing, whatever the link;
+    /// a member of the project joins nothing, as the subject is theirs to read anyway.
+    pub async fn join_as_account(
+        &self,
+        token: &str,
+        account: &AccountId,
+        password: Option<&str>,
+    ) -> Result<JoinedAsAccount, GuestsError> {
+        let listed_invitation = self
+            .invitations
+            .with_token(&LinkToken::kept(token.to_owned()))
+            .await?
+            .filter(|invitation| invitation.stands() && invitation.deleted_at.is_none())
+            .ok_or(GuestsError::InvitationNotThere)?;
+        if self.is_member(account, &listed_invitation.project).await? {
+            return Err(GuestsError::AlreadyMember);
+        }
+        let guest = guest_of_account(account, &listed_invitation.subject);
+        if !self.has_joined(&guest).await? {
+            let (id, invitation) = self.joinable_invitation(token).await?;
+            let issued = invitation.issued();
+            if let Some(digest) = &issued.password {
+                self.assert_password_fits(&id, digest, password).await?;
+            }
+            let joining = Joining {
+                invitation: id,
+                subject: issued.subject.clone(),
+                project: issued.project.clone(),
+                through: issued.purpose.clone(),
+                who: Joiner::Account(account.clone()),
+            };
+            let acting = Agent::Account(account.clone());
+            transacting::retrying!(&*self.transactions, |transaction| {
+                if self.has_joined(&guest).await? {
+                    return Ok(());
+                }
+
+                self.admitted(transaction, &id, guest, joining.clone(), &acting)
+                    .await
+            })?;
+        }
+        let subject_name = self
+            .subjects
+            .name_of(&listed_invitation.subject)
+            .await?
+            .unwrap_or_default();
+
+        Ok(JoinedAsAccount {
+            subject: listed_invitation.subject,
+            subject_name,
+        })
+    }
+
+    /// Whether the account is a member of the project, in whatever role.
+    async fn is_member(
+        &self,
+        account: &AccountId,
+        project: &ProjectLink,
+    ) -> Result<bool, GuestsError> {
+        Ok(self
+            .authorizer
+            .may(
+                &Agent::Account(account.clone()),
+                Act::Read,
+                project.as_str(),
+            )
+            .await?)
+    }
+
+    /// Whether the guest began, having joined.
+    async fn has_joined(&self, guest: &GuestId) -> Result<bool, GuestsError> {
+        match self.guest_events.latest(&AggregateId::from(guest)).await {
+            Ok(_) => Ok(true),
+            Err(ServiceError::NotFound { .. }) => Ok(false),
+            Err(failure) => Err(failure.into()),
+        }
+    }
+
     /// The invitation whose link ends with the token, as it stands, while someone may still join through it:
     /// it works, its subject is open, and it is not full.
     async fn joinable_invitation(
@@ -194,25 +305,40 @@ impl GuestsCore {
         let acting = guest.acting();
 
         transacting::retrying!(&*self.transactions, |transaction| {
-            self.invitation_events
-                .execute(
-                    transaction,
-                    &AggregateId::from(invitation),
-                    GuestInvitationCommand::Admit(guest),
-                    &acting,
-                )
-                .await?;
-            self.guest_events
-                .begin(
-                    transaction,
-                    &AggregateId::from(&guest),
-                    GuestCommand::Join(joining.clone()),
-                    &acting,
-                )
+            self.admitted(transaction, invitation, guest, joining.clone(), &acting)
                 .await?;
 
             self.session_begun(transaction, guest).await
         })
+    }
+
+    /// Counts the guest on the invitation and begins them, within the transaction.
+    async fn admitted(
+        &self,
+        transaction: &mut Transaction,
+        invitation: &GuestInvitationId,
+        guest: GuestId,
+        joining: Joining,
+        acting: &Agent,
+    ) -> Result<(), GuestsError> {
+        self.invitation_events
+            .execute(
+                transaction,
+                &AggregateId::from(invitation),
+                GuestInvitationCommand::Admit(guest),
+                acting,
+            )
+            .await?;
+        self.guest_events
+            .begin(
+                transaction,
+                &AggregateId::from(&guest),
+                GuestCommand::Join(joining),
+                acting,
+            )
+            .await?;
+
+        Ok(())
     }
 
     /// Ensures the password given is the one the invitation asks. Each wrong one is counted for the invitation,
@@ -255,4 +381,16 @@ fn guest_as_asked(asked: &JoinAsked) -> Result<(GuestName, Option<EmailAddress>)
         .transpose()?;
 
     Ok((name, email))
+}
+
+/// The guest an account is on a subject: the same however often it joins, so it joins once.
+fn guest_of_account(account: &AccountId, subject: &Subject) -> GuestId {
+    let on = match subject {
+        Subject::ReadingCopy(copy) => format!("reading_copy:{copy}"),
+    };
+
+    GuestId::from(Uuid::new_v5(
+        &ACCOUNTS_ON_SUBJECTS,
+        format!("{account} {on}").as_bytes(),
+    ))
 }

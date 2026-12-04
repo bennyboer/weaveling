@@ -43,6 +43,8 @@ pub enum GuestsError {
     TriesHeldBack { wait: Duration },
     #[error("as many joined through the invitation as it lets in")]
     InvitationFull,
+    #[error("a member of the project reads its subjects there, and joins none of them as a guest")]
+    AlreadyMember,
     #[error(transparent)]
     Throttles(#[from] ThrottlesError),
     #[error(transparent)]

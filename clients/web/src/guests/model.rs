@@ -54,6 +54,11 @@ fn moment(written: &str) -> Result<OffsetDateTime, ApiError> {
 /// What a link leads to, as whoever follows it is told before joining.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum InvitedTo {
+    /// Whoever follows it is a member of the project, and reads the subject there.
+    AlreadyMember {
+        project: String,
+        subject: Subject,
+    },
     Open {
         shared_by: Option<String>,
         subject_name: String,
@@ -115,6 +120,10 @@ impl TryFrom<InvitedToDTO> for InvitedTo {
 
     fn try_from(dto: InvitedToDTO) -> Result<Self, ApiError> {
         Ok(match dto {
+            InvitedToDTO::AlreadyMember { project, subject } => Self::AlreadyMember {
+                project,
+                subject: Subject::from(subject),
+            },
             InvitedToDTO::Open {
                 shared_by,
                 subject_name,

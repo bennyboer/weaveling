@@ -4,7 +4,7 @@ use leptos::{IntoView, ev, html, task};
 
 use crate::accounts::{CurrentSession, SignInState};
 use crate::copy_button::copy_button;
-use crate::guests::model::{InvitedTo, Joined};
+use crate::guests::model::{InvitedTo, Joined, Subject};
 use crate::guests::reading;
 use crate::guests::service;
 use crate::http::ApiError;
@@ -59,6 +59,10 @@ pub fn invited_page(token: String) -> impl IntoView {
                     Asked::Failed(failure) => problem::problem(failure).into_any(),
                     Asked::Nowhere => {
                         nobody_let_in("guest-nowhere-title", "guest-nowhere").into_any()
+                    }
+                    Asked::Told(InvitedTo::AlreadyMember { project, subject }) => {
+                        into_own_project(&project, &subject);
+                        ().into_any()
                     }
                     Asked::Told(InvitedTo::Full) => {
                         nobody_let_in("guest-full-title", "guest-full").into_any()
@@ -356,6 +360,15 @@ fn joined_card(joined: Joined) -> impl IntoView {
                 .into_any()
         }
     }
+}
+
+/// A member of the project reads the subject in it, so the link leads them there instead of to joining.
+/// The page is loaded anew, as the link's page lies outside the router's routes.
+fn into_own_project(project: &str, subject: &Subject) {
+    let Subject::ReadingCopy(copy) = subject;
+    _ = window()
+        .location()
+        .replace(&route::reading_copy(project, copy));
 }
 
 /// A link that lets nobody in, telling neither who shared it nor what, as a link may have been passed on.

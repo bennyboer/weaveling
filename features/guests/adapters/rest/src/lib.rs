@@ -194,6 +194,7 @@ fn problem_of(refusal: GuestsError) -> Problem {
             Problem::waiting(refused::TRIES_HELD_BACK, refusal, wait)
         }
         GuestsError::InvitationFull => Problem::refused(refused::INVITATION_FULL, refusal),
+        GuestsError::AlreadyMember => Problem::refused(refused::ALREADY_MEMBER, refusal),
         GuestsError::NoSession => Problem::unauthorized(refused::NO_SESSION, refusal),
         GuestsError::NobodyMayJoin => Problem::rejected(refused::NOBODY_MAY_JOIN, refusal),
         GuestsError::SubjectClosed => Problem::refused(refused::SUBJECT_CLOSED, refusal),
