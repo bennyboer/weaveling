@@ -639,3 +639,96 @@ test("whoever followed a guest's own link not theirs leaves on this device", asy
   ).toBeVisible();
   expect(asked.left).toBe(1);
 });
+
+test("a guest reads the authors' reply to their feedback and replies in turn", async ({ page }) => {
+  // given: Priya reading in the guest's view, her feedback given, and Ada's reply to it
+  await aServerWithAccounts(page);
+  await guestReadingAnswered(page);
+  const whole = { kind: "reading_copy", reading_copy: "copy_lena", place: { kind: "whole" } };
+  const replies: Record<string, unknown>[] = [
+    {
+      id: "feedback_ada",
+      about: { kind: "feedback", feedback: "feedback_priya" },
+      comment: [{ kind: "paragraph", runs: [{ kind: "text", text: "Why so?" }] }],
+      draft: false,
+      by_you: false,
+      written_by: "Ada",
+      written_at: "2026-12-03T11:00:00Z",
+      submitted_at: "2026-12-03T11:00:00Z",
+    },
+  ];
+  await page.route(
+    (url) => url.pathname === "/api/feedback/on",
+    (route) => {
+      const asked = new URL(route.request().url()).searchParams.get("subjects") ?? "";
+      return route.fulfill({
+        json: asked.startsWith("feedback:")
+          ? replies
+          : [
+              {
+                id: "feedback_priya",
+                about: whole,
+                comment: [{ kind: "paragraph", runs: [{ kind: "text", text: "Lovely loom." }] }],
+                draft: false,
+                by_you: true,
+                written_by: "Priya",
+                by_a_guest: true,
+                written_at: "2026-12-03T10:00:00Z",
+                submitted_at: "2026-12-03T10:05:00Z",
+                replies: replies.length,
+              },
+            ],
+      });
+    },
+  );
+  await page.route(
+    (url) => url.pathname === "/api/feedback/drafts",
+    (route) => route.fulfill({ json: [] }),
+  );
+  await page.route(
+    (url) => url.pathname === "/api/feedback",
+    (route) => {
+      const { about, comment } = route.request().postDataJSON();
+      const reply = {
+        id: `feedback_reply_${replies.length}`,
+        about,
+        comment,
+        draft: false,
+        by_you: true,
+        written_by: "Priya",
+        by_a_guest: true,
+        written_at: "2026-12-03T12:00:00Z",
+        submitted_at: "2026-12-03T12:00:00Z",
+      };
+      replies.push(reply);
+      return route.fulfill({ status: 201, json: reply });
+    },
+  );
+  await page.goto("/guest/reading");
+  const opening = page.locator('.drawer-tab[aria-controls="reading-feedback"]');
+  if ((await opening.getAttribute("aria-expanded")) === "false") {
+    await opening.click();
+  }
+  const column = page.getByRole("complementary", { name: "Feedback" });
+  const hers = column.locator('.note[data-feedback="feedback_priya"]');
+  await expect(hers).toContainText("Lovely loom.");
+
+  // when: she opens the replies to it
+  await hers.getByRole("button", { name: "1 reply" }).click();
+
+  // then: she reads Ada's
+  const thread = hers.getByRole("region", { name: "Replies" });
+  await expect(thread.locator(".reply")).toHaveCount(1);
+  await expect(thread.locator(".reply").first()).toContainText("Ada");
+  await expect(thread.locator(".reply").first()).toContainText("Why so?");
+
+  // when: she replies in turn
+  await thread.getByRole("button", { name: "Reply to this comment" }).click();
+  await expect(thread.getByRole("textbox", { name: "Your comment" })).toBeFocused();
+  await page.keyboard.type("The boats.");
+  await page.keyboard.press("ControlOrMeta+Enter");
+
+  // then: her reply is in the thread too
+  await expect(thread.locator(".reply")).toHaveCount(2);
+  await expect(thread.locator(".reply").last()).toContainText("The boats.");
+});

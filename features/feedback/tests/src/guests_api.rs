@@ -244,3 +244,84 @@ async fn the_authors_find_a_guest_s_feedback_under_the_name_they_go_by_and_among
         Some("Priya R.")
     );
 }
+
+async fn replying(
+    server: &axum_test::TestServer,
+    to: &str,
+    comment: &str,
+) -> axum_test::TestResponse {
+    server
+        .post("/feedback")
+        .json(&DraftFeedbackRequest {
+            about: AboutDTO::Feedback {
+                feedback: to.to_owned(),
+            },
+            comment: saying(comment),
+        })
+        .await
+}
+
+async fn thread_of(server: &axum_test::TestServer, root: &str) -> axum_test::TestResponse {
+    server
+        .get(&format!("/feedback/on?subjects=feedback:{root}"))
+        .await
+}
+
+#[tokio::test]
+async fn a_guest_follows_the_replies_to_their_feedback_and_replies_in_their_thread() {
+    // given: priya's feedback given on the loom's copy
+    let feedback = priya_joined().await;
+    let priya = as_guest(&feedback, "guest_priya");
+    let given = drafted(&priya, a_passage(), saying("This stopped me.")).await;
+    submitting_on(&priya, READING_COPY).await.assert_status_ok();
+    let ada = as_(&feedback, "account_ada");
+
+    // when: ada replies to it, and priya replies in turn
+    replying(&ada, &given.id, "Why so?")
+        .await
+        .assert_status(StatusCode::CREATED);
+    replying(&priya, &given.id, "The boats.")
+        .await
+        .assert_status(StatusCode::CREATED);
+
+    // then: priya finds both replies in her thread, ada's named by ada's name
+    let thread = thread_of(&priya, &given.id)
+        .await
+        .json::<Vec<FeedbackDTO>>();
+    assert_eq!(
+        thread
+            .iter()
+            .map(|reply| (reply.written_by.as_deref(), reply.by_you))
+            .collect::<Vec<_>>(),
+        vec![(Some("Ada"), false), (Some("Priya"), true)]
+    );
+    // and: she finds her piece counted with both
+    let counted = priya
+        .get(&format!("/feedback/counts?subjects=feedback:{}", given.id))
+        .await;
+    counted.assert_status_ok();
+    // and: ada finds priya's reply, marked as a guest's
+    let seen_by_ada = thread_of(&ada, &given.id).await.json::<Vec<FeedbackDTO>>();
+    assert!(seen_by_ada[1].by_a_guest);
+}
+
+#[tokio::test]
+async fn a_guest_follows_no_thread_but_their_own() {
+    // given: ada's feedback given on the loom's copy, a reply on it, and priya, a guest of the copy
+    let feedback = priya_joined().await;
+    let ada = as_(&feedback, "account_ada");
+    let hers = drafted(&ada, a_passage(), saying("Mine.")).await;
+    submitting_on(&ada, READING_COPY).await.assert_status_ok();
+    replying(&ada, &hers.id, "And more.")
+        .await
+        .assert_status(StatusCode::CREATED);
+    let priya = as_guest(&feedback, "guest_priya");
+
+    // when: priya asks for ada's thread, and replies in it
+    let asked = thread_of(&priya, &hers.id).await;
+    let replied = replying(&priya, &hers.id, "Me too.").await;
+
+    // then: neither is there for her
+    asked.assert_status(StatusCode::NOT_FOUND);
+    replied.assert_status(StatusCode::NOT_FOUND);
+}

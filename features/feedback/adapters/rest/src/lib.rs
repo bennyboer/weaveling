@@ -87,7 +87,11 @@ pub fn router(feedback: FeedbackCore) -> Routes {
             routing::post(submit_on),
             &[SignedIn, Guest],
         )
-        .route("/feedback/counts", routing::get(counted_on), &[SignedIn])
+        .route(
+            "/feedback/counts",
+            routing::get(counted_on),
+            &[SignedIn, Guest],
+        )
         .route(
             "/feedback/on",
             routing::get(submitted_on),

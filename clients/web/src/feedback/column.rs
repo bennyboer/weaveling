@@ -189,8 +189,6 @@ struct Column {
 pub struct Allowed {
     pub marking: Signal<bool>,
     pub deleting: Signal<bool>,
-    /// Whether a piece shows the replies to it.
-    pub following_threads: bool,
 }
 
 impl Allowed {
@@ -202,17 +200,14 @@ impl Allowed {
         Self {
             marking: Signal::derive(move || roles.may_write(&writing)),
             deleting: Signal::derive(move || roles.owns(&owning)),
-            following_threads: true,
         }
     }
 
-    /// What a guest may do: give feedback of their own, and nothing that leads into the project.
-    // TODO G6d: a guest follows the replies to their feedback.
+    /// What a guest may do: give feedback of their own and follow the replies to it, and nothing that leads into the project.
     pub fn as_a_guest() -> Self {
         Self {
             marking: Signal::stored(false),
             deleting: Signal::stored(false),
-            following_threads: false,
         }
     }
 }
@@ -908,8 +903,7 @@ fn a_note(piece: Feedback, column: Column) -> impl IntoView {
                         .into_any()
                 }
             },
-            (given && column.allowed.following_threads)
-                .then(|| thread::thread(root.clone(), replies)),
+            given.then(|| thread::thread(root.clone(), replies)),
         ))
 }
 

@@ -381,20 +381,65 @@ impl FeedbackCore {
         Ok(())
     }
 
-    /// Refuses unless a guest asks of the subject they joined alone; anything else is not there for them.
+    /// Refuses unless a guest asks of the subject they joined, or of the threads of their own pieces there, alone;
+    /// anything else is not there for them.
     async fn assert_asked_of_the_subject_joined(
         &self,
         asked: &Asked,
         guest: &GuestId,
     ) -> Result<(), FeedbackError> {
-        let joined = self.subject_joined_by(guest).await?;
-        match (&asked.project, &asked.subjects, joined) {
-            (None, Some(subjects), Some(joined))
-                if !subjects.is_empty() && subjects.iter().all(|subject| subject == &joined) =>
-            {
-                Ok(())
+        let (None, Some(subjects)) = (&asked.project, &asked.subjects) else {
+            return Err(FeedbackError::ProjectNotThere);
+        };
+        if subjects.is_empty() {
+            return Err(FeedbackError::ProjectNotThere);
+        }
+        for subject in subjects {
+            if !self.open_to_guest(subject, guest).await? {
+                return Err(FeedbackError::ProjectNotThere);
             }
-            _ => Err(FeedbackError::ProjectNotThere),
+        }
+
+        Ok(())
+    }
+
+    /// Whether a guest may look on a subject: the one they joined, or the thread of a piece of theirs there.
+    async fn open_to_guest(
+        &self,
+        subject: &Subject,
+        guest: &GuestId,
+    ) -> Result<bool, FeedbackError> {
+        match subject {
+            Subject::Feedback(root) => match self.feedback.piece(root).await? {
+                Some(root) => self.own_on_the_subject_joined(&root, guest).await,
+                None => Ok(false),
+            },
+            Subject::ReadingCopy(_) => {
+                Ok(self.subject_joined_by(guest).await?.as_ref() == Some(subject))
+            }
+        }
+    }
+
+    /// Whether a piece is a guest's own, given on the subject they joined.
+    async fn own_on_the_subject_joined(
+        &self,
+        piece: &CataloguedFeedback,
+        guest: &GuestId,
+    ) -> Result<bool, FeedbackError> {
+        Ok(piece.written_by == Agent::Guest(guest.clone())
+            && reading_copy_of(&piece.about).map(Subject::ReadingCopy)
+                == self.subject_joined_by(guest).await?)
+    }
+
+    /// Whether a guest sees a piece: their own on the subject they joined, or a reply in the thread of one, whoever wrote it.
+    async fn seen_by_guest(
+        &self,
+        piece: &CataloguedFeedback,
+        guest: &GuestId,
+    ) -> Result<bool, FeedbackError> {
+        match piece.about.replying_to() {
+            Some(root) => self.open_to_guest(&Subject::Feedback(*root), guest).await,
+            None => self.own_on_the_subject_joined(piece, guest).await,
         }
     }
 
@@ -837,10 +882,7 @@ impl FeedbackCore {
         }
         match agent {
             Agent::Guest(guest) => {
-                let theirs = &found.written_by == agent
-                    && reading_copy_of(&found.about).map(Subject::ReadingCopy)
-                        == self.subject_joined_by(guest).await?;
-                if !theirs {
+                if !self.seen_by_guest(&found, guest).await? {
                     return Err(FeedbackError::FeedbackNotThere);
                 }
             }
@@ -978,6 +1020,15 @@ impl FeedbackCore {
         if subjects.len() > COUNTED_AT_ONCE {
             return Err(FeedbackError::TooManyCounted);
         }
+        if let Agent::Guest(guest) = agent {
+            for subject in &subjects {
+                if !self.open_to_guest(subject, guest).await? {
+                    return Err(FeedbackError::ProjectNotThere);
+                }
+            }
+
+            return Ok(self.feedback.counted_on(&subjects, agent).await?);
+        }
         for project in self.projects_of(&subjects).await? {
             self.allowed(agent, Act::Read, &project, FeedbackError::ProjectNotThere)
                 .await?;
@@ -987,7 +1038,7 @@ impl FeedbackCore {
     }
 
     /// The feedback submitted where asked, in every copy, oldest first, and if asked only what is pending or done;
-    /// a guest finds their own alone.
+    /// a guest finds their own alone on the copy, and everyone's replies in the threads of their own.
     /// Drafts are left out, as only their writers see them. At most `COUNTED_AT_ONCE` subjects and places are looked on at once,
     /// so the writing view asks only for those in sight.
     pub async fn submitted(
@@ -1003,8 +1054,12 @@ impl FeedbackCore {
             return Err(FeedbackError::TooManyCounted);
         }
         self.readable(asked, agent).await?;
+        let in_threads_alone = asked
+            .subjects
+            .as_ref()
+            .is_some_and(|subjects| subjects.iter().all(Subject::is_feedback));
         let asked = match agent {
-            Agent::Guest(_) => Asked {
+            Agent::Guest(_) if !in_threads_alone => Asked {
                 given_by: Some(vec![agent.clone()]),
                 ..asked.clone()
             },
