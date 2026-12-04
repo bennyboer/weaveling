@@ -7,8 +7,7 @@ use thiserror::Error;
 use time::OffsetDateTime;
 use transacting::Transaction;
 
-use crate::guest::Guest;
-use crate::guest_name::GuestName;
+use crate::guest::{Guest, Joiner};
 use crate::id::{GuestId, GuestInvitationId};
 use crate::invitation::{GuestInvitation, Purpose};
 use crate::secrets::{AccessTokenDigest, LinkToken};
@@ -34,8 +33,8 @@ pub struct GuestInvitationSummary {
     pub deleted_at: Option<OffsetDateTime>,
 }
 
-/// A guest as the guests who joined are listed: through which invitation, to what, under which name,
-/// and the digest of their access token, by which they are found when they come back.
+/// A guest as the guests who joined are listed: through which invitation, to what, and who joined;
+/// a guest without an account is found by the digest of their access token when they come back.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuestSummary {
     pub id: GuestId,
@@ -43,11 +42,8 @@ pub struct GuestSummary {
     pub invitation: GuestInvitationId,
     pub subject: Subject,
     pub project: ProjectLink,
-    pub name: GuestName,
-    /// The address they joined with, if they left one, by which their own link is sent again.
-    pub email: Option<EmailAddress>,
     pub through: Purpose,
-    pub access_token: AccessTokenDigest,
+    pub who: Joiner,
     pub joined_at: OffsetDateTime,
 }
 
@@ -255,10 +251,8 @@ impl GuestSummary {
             invitation: joined.invitation,
             subject: joined.subject.clone(),
             project: joined.project.clone(),
-            name: joined.name.clone(),
-            email: joined.email.clone(),
             through: joined.through.clone(),
-            access_token: guest.access_token().clone(),
+            who: joined.who.clone(),
             joined_at: guest.joined_at(),
         }
     }

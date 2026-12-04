@@ -1,8 +1,9 @@
 use email::EmailAddress;
+use eventsourcing::AccountId;
 use eventsourcing::Codec;
 use guests_core::{
-    AccessTokenDigest, GuestEvent, GuestInvitationId, GuestName, Joining, ProjectLink, Purpose,
-    ReadingCopyLink, Subject,
+    AccessTokenDigest, GuestEvent, GuestInvitationId, GuestName, Joiner, Joining, ProjectLink,
+    Purpose, ReadingCopyLink, Subject,
 };
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -18,7 +19,6 @@ enum StoredGuestEvent {
         joined: StoredJoining,
         #[serde(with = "time::serde::rfc3339")]
         joined_at: OffsetDateTime,
-        access_token: String,
     },
 }
 
@@ -28,10 +28,18 @@ struct StoredJoining {
     subject: StoredSubject,
     project: String,
     through: String,
-    name: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    email: Option<String>,
-    access_token: String,
+    who: StoredJoiner,
+}
+
+#[derive(Serialize, Deserialize)]
+enum StoredJoiner {
+    Account(String),
+    Named {
+        name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        email: Option<String>,
+        access_token: String,
+    },
 }
 
 /// How a guest's events are kept: their own link only as its digest.
@@ -57,14 +65,9 @@ impl From<&GuestEvent> for StoredGuestEvent {
                 Self::AccessTokenRenewed(access_token.as_str().to_owned())
             }
             GuestEvent::Renamed(name) => Self::Renamed(name.as_str().to_owned()),
-            GuestEvent::Snapshotted {
-                joined,
-                joined_at,
-                access_token,
-            } => Self::Snapshotted {
+            GuestEvent::Snapshotted { joined, joined_at } => Self::Snapshotted {
                 joined: StoredJoining::from(joined),
                 joined_at: *joined_at,
-                access_token: access_token.as_str().to_owned(),
             },
         }
     }
@@ -81,14 +84,9 @@ impl TryFrom<StoredGuestEvent> for GuestEvent {
                 Self::AccessTokenRenewed(AccessTokenDigest::kept(access_token))
             }
             StoredGuestEvent::Renamed(name) => Self::Renamed(GuestName::kept(name)),
-            StoredGuestEvent::Snapshotted {
-                joined,
-                joined_at,
-                access_token,
-            } => Self::Snapshotted {
+            StoredGuestEvent::Snapshotted { joined, joined_at } => Self::Snapshotted {
                 joined: Joining::try_from(joined)?,
                 joined_at,
-                access_token: AccessTokenDigest::kept(access_token),
             },
         })
     }
@@ -103,9 +101,18 @@ impl From<&Joining> for StoredJoining {
             },
             project: joined.project.to_string(),
             through: joined.through.as_str().to_owned(),
-            name: joined.name.as_str().to_owned(),
-            email: joined.email.as_ref().map(ToString::to_string),
-            access_token: joined.access_token.as_str().to_owned(),
+            who: match &joined.who {
+                Joiner::Account(account) => StoredJoiner::Account(account.to_string()),
+                Joiner::Named {
+                    name,
+                    email,
+                    access_token,
+                } => StoredJoiner::Named {
+                    name: name.as_str().to_owned(),
+                    email: email.as_ref().map(ToString::to_string),
+                    access_token: access_token.as_str().to_owned(),
+                },
+            },
         }
     }
 }
@@ -126,14 +133,24 @@ impl TryFrom<StoredJoining> for Joining {
             },
             project: ProjectLink::from(stored.project.as_str()),
             through: Purpose::kept(stored.through),
-            name: GuestName::kept(stored.name),
-            email: stored
-                .email
-                .as_deref()
-                .map(EmailAddress::new)
-                .transpose()
-                .map_err(|_| ())?,
-            access_token: AccessTokenDigest::kept(stored.access_token),
+            who: match stored.who {
+                StoredJoiner::Account(account) => {
+                    Joiner::Account(AccountId::from(account.as_str()))
+                }
+                StoredJoiner::Named {
+                    name,
+                    email,
+                    access_token,
+                } => Joiner::Named {
+                    name: GuestName::kept(name),
+                    email: email
+                        .as_deref()
+                        .map(EmailAddress::new)
+                        .transpose()
+                        .map_err(|_| ())?,
+                    access_token: AccessTokenDigest::kept(access_token),
+                },
+            },
         })
     }
 }
@@ -151,14 +168,20 @@ mod tests {
     }
 
     fn joining(email: Option<&str>) -> Joining {
+        joining_as(Joiner::Named {
+            name: GuestName::new("Priya").expect("a name is fine"),
+            email: email.map(|given| EmailAddress::new(given).expect("an address is fine")),
+            access_token: AccessToken::given("priyas-access-token").digest(),
+        })
+    }
+
+    fn joining_as(who: Joiner) -> Joining {
         Joining {
             invitation: GuestInvitationId::generate(clock::at(1_700_000_000)),
             subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
             project: ProjectLink::from("project_loom"),
             through: Purpose::new("Writing group").expect("a purpose is fine"),
-            name: GuestName::new("Priya").expect("a name is fine"),
-            email: email.map(|given| EmailAddress::new(given).expect("an address is fine")),
-            access_token: AccessToken::given("priyas-access-token").digest(),
+            who,
         }
     }
 
@@ -168,12 +191,12 @@ mod tests {
         for event in [
             GuestEvent::Joined(joining(Some("priya@example.org"))),
             GuestEvent::Joined(joining(None)),
+            GuestEvent::Joined(joining_as(Joiner::Account(AccountId::from("account_ada")))),
             GuestEvent::AccessTokenRenewed(AccessToken::given("priyas-access-token").digest()),
             GuestEvent::Renamed(GuestName::new("Priya R.").expect("a name is fine")),
             GuestEvent::Snapshotted {
                 joined: joining(None),
                 joined_at: clock::at(1_700_000_600),
-                access_token: AccessToken::given("priyas-access-token").digest(),
             },
         ] {
             // then: it reads back as it was written

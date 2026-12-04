@@ -47,7 +47,7 @@ impl GuestsCore {
             Err(failure) => return Err(failure.into()),
         };
         let joined = standing.joined();
-        let Some(email) = &joined.email else {
+        let Some(email) = joined.who.email() else {
             return Ok(());
         };
         self.assert_own_link_may_be_sent_to(email).await?;

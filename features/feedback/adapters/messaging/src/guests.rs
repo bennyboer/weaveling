@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use eventsourcing::GuestId;
 use feedback_core::{FeedbackCore, JoinedGuest, ReadingCopyLink, Subject};
-use guests_contract::{GuestEventDTO, JOINED, RENAMED, SubjectDTO};
+use guests_contract::{GuestEventDTO, JOINED, JoinerDTO, RENAMED, SubjectDTO};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use transacting::Transaction;
@@ -33,9 +33,14 @@ impl KeptHandler for RememberGuestsListener {
         let version = told.aggregate.version;
 
         match told.event.body {
+            // TODO G7e: an account that joined gives feedback as itself.
+            GuestEventDTO::Joined {
+                who: JoinerDTO::Account { .. },
+                ..
+            } => Ok(()),
             GuestEventDTO::Joined {
                 subject: SubjectDTO::ReadingCopy(copy),
-                name,
+                who: JoinerDTO::Named { name },
                 ..
             } => Ok(self
                 .feedback

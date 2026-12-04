@@ -1,5 +1,5 @@
 use eventsourcing::GuestId;
-use guests_contract::{GuestEventDTO, JOINED, SubjectDTO};
+use guests_contract::{GuestEventDTO, JOINED, JoinerDTO, SubjectDTO};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use readings_core::ReadingsCore;
@@ -31,8 +31,14 @@ impl KeptHandler for LetGuestsReadListener {
         let guest = GuestId::from(told.aggregate.id);
 
         match told.event.body {
+            // TODO G7c: an account that joined reads as itself.
+            GuestEventDTO::Joined {
+                who: JoinerDTO::Account { .. },
+                ..
+            } => Ok(()),
             GuestEventDTO::Joined {
                 subject: SubjectDTO::ReadingCopy(copy),
+                who: JoinerDTO::Named { .. },
                 ..
             } => Ok(self
                 .readings

@@ -114,7 +114,11 @@ pub(crate) async fn come_back(
     Ok((
         [(SET_COOKIE, holding(&session))],
         Json(CameBackDTO {
-            name: guest.name.as_str().to_owned(),
+            name: guest
+                .who
+                .name()
+                .map(|name| name.as_str().to_owned())
+                .unwrap_or_default(),
             subject: crate::subject_dto(&guest.subject),
             subject_name,
         }),

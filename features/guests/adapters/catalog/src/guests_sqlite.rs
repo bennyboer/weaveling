@@ -1,10 +1,10 @@
 use async_trait::async_trait;
 use clock::text;
 use email::EmailAddress;
-use eventsourcing::Version;
+use eventsourcing::{AccountId, Version};
 use guests_core::{
     AccessTokenDigest, CatalogError, GuestCatalog, GuestId, GuestInvitationId, GuestName,
-    GuestSummary, ProjectLink, Purpose,
+    GuestSummary, Joiner, ProjectLink, Purpose,
 };
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqlitePool};
@@ -16,26 +16,27 @@ use crate::kept::{unreachable, unreadable};
 
 const REMEMBER: &str = "
     INSERT INTO guests (
-        guest, version, invitation, subject_kind, subject_id, project, name, email, through,
-        access_token, joined_at
+        guest, version, invitation, subject_kind, subject_id, project, through, account, name,
+        email, access_token, joined_at
     )
-    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
     ON CONFLICT (guest) DO UPDATE
-    SET version = excluded.version,
-        name    = excluded.name
+    SET version      = excluded.version,
+        name         = excluded.name,
+        access_token = excluded.access_token
     WHERE guests.version < excluded.version
 ";
 
 const WITH_ACCESS_TOKEN: &str = "
-    SELECT guest, version, invitation, subject_kind, subject_id, project, name, email, through,
-           access_token, joined_at
+    SELECT guest, version, invitation, subject_kind, subject_id, project, through, account, name,
+           email, access_token, joined_at
     FROM guests
     WHERE access_token = ?1
 ";
 
 const JOINED_WITH: &str = "
-    SELECT guest, version, invitation, subject_kind, subject_id, project, name, email, through,
-           access_token, joined_at
+    SELECT guest, version, invitation, subject_kind, subject_id, project, through, account, name,
+           email, access_token, joined_at
     FROM guests
     WHERE invitation = ?1 AND email = ?2
     ORDER BY joined_at DESC, guest DESC
@@ -60,7 +61,6 @@ fn summary_of(row: &SqliteRow) -> Result<GuestSummary, CatalogError> {
     let kind: String = row.try_get("subject_kind").map_err(unreachable)?;
     let subject: String = row.try_get("subject_id").map_err(unreachable)?;
     let project: String = row.try_get("project").map_err(unreachable)?;
-    let email: Option<String> = row.try_get("email").map_err(unreachable)?;
     let joined_at: String = row.try_get("joined_at").map_err(unreachable)?;
 
     Ok(GuestSummary {
@@ -73,16 +73,35 @@ fn summary_of(row: &SqliteRow) -> Result<GuestSummary, CatalogError> {
             .map_err(|_| unreadable(format!("{invitation:?} is no invitation")))?,
         subject: kept::subject_read(&kind, &subject)?,
         project: ProjectLink::from(project.as_str()),
-        name: GuestName::kept(row.try_get("name").map_err(unreachable)?),
+        through: Purpose::kept(row.try_get("through").map_err(unreachable)?),
+        who: joiner_of(row)?,
+        joined_at: text::read(&joined_at)
+            .ok_or_else(|| unreadable(format!("{joined_at:?} is no moment")))?,
+    })
+}
+
+/// Who joined, as a row keeps it: an account, or a name with the digest of an access token and perhaps an address.
+fn joiner_of(row: &SqliteRow) -> Result<Joiner, CatalogError> {
+    let account: Option<String> = row.try_get("account").map_err(unreachable)?;
+    if let Some(account) = account {
+        return Ok(Joiner::Account(AccountId::from(account.as_str())));
+    }
+    let name: Option<String> = row.try_get("name").map_err(unreachable)?;
+    let email: Option<String> = row.try_get("email").map_err(unreachable)?;
+    let access_token: Option<String> = row.try_get("access_token").map_err(unreachable)?;
+
+    Ok(Joiner::Named {
+        name: GuestName::kept(
+            name.ok_or_else(|| unreadable("a guest without an account has no name".to_owned()))?,
+        ),
         email: email
             .as_deref()
             .map(EmailAddress::new)
             .transpose()
             .map_err(|_| unreadable("a guest's address is no address".to_owned()))?,
-        through: Purpose::kept(row.try_get("through").map_err(unreachable)?),
-        access_token: AccessTokenDigest::kept(row.try_get("access_token").map_err(unreachable)?),
-        joined_at: text::read(&joined_at)
-            .ok_or_else(|| unreadable(format!("{joined_at:?} is no moment")))?,
+        access_token: AccessTokenDigest::kept(access_token.ok_or_else(|| {
+            unreadable("a guest without an account has no access token".to_owned())
+        })?),
     })
 }
 
@@ -101,10 +120,11 @@ impl GuestCatalog for SqliteGuestCatalog {
             .bind(kind)
             .bind(subject)
             .bind(summary.project.as_str())
-            .bind(summary.name.as_str())
-            .bind(summary.email.as_ref().map(EmailAddress::as_str))
             .bind(summary.through.as_str())
-            .bind(summary.access_token.as_str())
+            .bind(summary.who.account().map(ToString::to_string))
+            .bind(summary.who.name().map(GuestName::as_str))
+            .bind(summary.who.email().map(EmailAddress::as_str))
+            .bind(summary.who.access_token().map(AccessTokenDigest::as_str))
             .bind(text::written(summary.joined_at))
             .execute(connection(transaction).map_err(unreachable)?)
             .await

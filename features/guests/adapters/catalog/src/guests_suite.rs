@@ -1,8 +1,8 @@
 use email::EmailAddress;
-use eventsourcing::Version;
+use eventsourcing::{AccountId, Version};
 use guests_core::{
     AccessToken, CatalogError, GuestCatalog, GuestId, GuestInvitationId, GuestName, GuestSummary,
-    ProjectLink, Purpose, ReadingCopyLink, Subject,
+    Joiner, ProjectLink, Purpose, ReadingCopyLink, Subject,
 };
 use transacting::{Transaction, Transactions, Tried};
 
@@ -74,19 +74,35 @@ fn an_address(name: &str) -> EmailAddress {
     EmailAddress::new(&format!("{name}@example.org")).expect("an address is fine")
 }
 
+/// Someone without an account, under a name, perhaps with an address, and with the access token given.
+fn named(name: &str, email: Option<EmailAddress>, token: &str) -> Joiner {
+    Joiner::Named {
+        name: GuestName::new(name).expect("a name is fine"),
+        email,
+        access_token: AccessToken::given(token).digest(),
+    }
+}
+
 /// A guest who joined at a time under a name, at a version, with an access token of their own,
 /// and an address named for them.
 fn a_guest(name: &str, joined_at: i64, version: u64) -> GuestSummary {
+    a_joiner(
+        named(name, Some(an_address(name)), &format!("token-of-{name}")),
+        joined_at,
+        version,
+    )
+}
+
+/// Whoever joined at a time, at a version.
+fn a_joiner(who: Joiner, joined_at: i64, version: u64) -> GuestSummary {
     GuestSummary {
         id: GuestId::generate(clock::at(joined_at)),
         version: Version::of(version),
         invitation: GuestInvitationId::generate(clock::at(1_000)),
         subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
         project: ProjectLink::from("project_loom"),
-        name: GuestName::new(name).expect("a name is fine"),
-        email: Some(an_address(name)),
         through: Purpose::new("Writing group").expect("a purpose is fine"),
-        access_token: AccessToken::given(&format!("token-of-{name}")).digest(),
+        who,
         joined_at: clock::at(joined_at),
     }
 }
@@ -113,12 +129,40 @@ pub async fn a_guest_is_found_by_the_digest_of_their_access_token(
     assert_eq!(catalog.with_access_token("nobody's").await, None);
 }
 
+pub async fn a_guest_is_kept_under_the_name_and_with_the_access_token_of_their_latest_version(
+    catalog: &Committing<'_, impl GuestCatalog>,
+) {
+    // given: priya kept as she joined
+    let first = a_guest("Priya", 2_000, 1);
+    catalog.remember(&first).await;
+
+    // when: her second version is heard, under the name she later gave and with her link renewed
+    let later = GuestSummary {
+        version: Version::of(2),
+        who: named(
+            "Priya R.",
+            Some(an_address("Priya")),
+            "priya's renewed token",
+        ),
+        ..first.clone()
+    };
+    catalog.remember(&later).await;
+
+    // then: she is found by the renewed token, as at her second version
+    assert_eq!(
+        catalog.with_access_token("priya's renewed token").await,
+        Some(later)
+    );
+    // and: the token she joined with finds nobody any more
+    assert_eq!(catalog.with_access_token("token-of-Priya").await, None);
+}
+
 pub async fn a_version_heard_late_changes_nothing(catalog: &Committing<'_, impl GuestCatalog>) {
     // given: priya kept at her second version, under the name she later gave
     let first = a_guest("Priya", 2_000, 1);
     let later = GuestSummary {
         version: Version::of(2),
-        name: GuestName::new("Priya R.").expect("a name is fine"),
+        who: named("Priya R.", Some(an_address("Priya")), "token-of-Priya"),
         ..first.clone()
     };
     catalog.remember(&later).await;
@@ -133,6 +177,40 @@ pub async fn a_version_heard_late_changes_nothing(catalog: &Committing<'_, impl 
     );
 }
 
+pub async fn accounts_that_joined_are_kept_beside_the_guests_without_access_tokens(
+    catalog: &Committing<'_, impl GuestCatalog>,
+) {
+    // given: priya joined
+    let priya = a_guest("Priya", 2_000, 1);
+    catalog.remember(&priya).await;
+
+    // when: two accounts join as themselves, neither with an access token
+    let joined = [
+        catalog
+            .try_remember(&a_joiner(
+                Joiner::Account(AccountId::from("account_ada")),
+                3_000,
+                1,
+            ))
+            .await,
+        catalog
+            .try_remember(&a_joiner(
+                Joiner::Account(AccountId::from("account_marta")),
+                4_000,
+                1,
+            ))
+            .await,
+    ];
+
+    // then: both are kept
+    assert!(joined.iter().all(Result::is_ok));
+    // and: priya is still found by her token, as she was
+    assert_eq!(
+        catalog.with_access_token("token-of-Priya").await,
+        Some(priya)
+    );
+}
+
 pub async fn no_two_guests_are_kept_with_the_same_access_token(
     catalog: &Committing<'_, impl GuestCatalog>,
 ) {
@@ -142,10 +220,11 @@ pub async fn no_two_guests_are_kept_with_the_same_access_token(
 
     // when: another guest is told with her access token
     let refused = catalog
-        .try_remember(&GuestSummary {
-            access_token: priya.access_token.clone(),
-            ..a_guest("Mallory", 3_000, 1)
-        })
+        .try_remember(&a_joiner(
+            named("Mallory", None, "token-of-Priya"),
+            3_000,
+            1,
+        ))
         .await;
 
     // then: it is refused, and her token still leads to her alone
@@ -180,22 +259,22 @@ pub async fn a_guest_is_found_by_the_invitation_and_address_they_joined_with_the
     // given: priya joined one invitation twice with her address, and another once; jonas left no address
     let first = a_guest("Priya", 2_000, 1);
     let again = GuestSummary {
-        id: GuestId::generate(clock::at(3_000)),
-        access_token: AccessToken::given("priya's second").digest(),
-        joined_at: clock::at(3_000),
-        ..first.clone()
+        invitation: first.invitation,
+        ..a_joiner(
+            named("Priya", Some(an_address("Priya")), "priya's second"),
+            3_000,
+            1,
+        )
     };
     let elsewhere = GuestSummary {
-        id: GuestId::generate(clock::at(4_000)),
         invitation: GuestInvitationId::generate(clock::at(1_500)),
-        access_token: AccessToken::given("priya's elsewhere").digest(),
-        joined_at: clock::at(4_000),
-        ..first.clone()
+        ..a_joiner(
+            named("Priya", Some(an_address("Priya")), "priya's elsewhere"),
+            4_000,
+            1,
+        )
     };
-    let jonas = GuestSummary {
-        email: None,
-        ..a_guest("Jonas", 5_000, 1)
-    };
+    let jonas = a_joiner(named("Jonas", None, "token-of-Jonas"), 5_000, 1);
     for guest in [&first, &again, &elsewhere, &jonas] {
         catalog.remember(guest).await;
     }
@@ -245,7 +324,15 @@ macro_rules! guests_conformance_tests {
         );
         $crate::guests_suite::guests_conformance_case!(
             $workbench,
+            a_guest_is_kept_under_the_name_and_with_the_access_token_of_their_latest_version
+        );
+        $crate::guests_suite::guests_conformance_case!(
+            $workbench,
             a_version_heard_late_changes_nothing
+        );
+        $crate::guests_suite::guests_conformance_case!(
+            $workbench,
+            accounts_that_joined_are_kept_beside_the_guests_without_access_tokens
         );
         $crate::guests_suite::guests_conformance_case!(
             $workbench,

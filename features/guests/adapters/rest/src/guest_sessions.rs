@@ -64,13 +64,18 @@ pub(crate) async fn signed_in_guest(
     Extension(guest): Extension<SignedInGuest>,
 ) -> Result<Json<SignedInGuestDTO>, Problem> {
     Ok(Json(SignedInGuestDTO {
-        name: guest.joined.name.as_str().to_owned(),
+        name: guest
+            .joined
+            .who
+            .name()
+            .map(|name| name.as_str().to_owned())
+            .unwrap_or_default(),
         subject: crate::subject_dto(&guest.joined.subject),
         subject_name: guests
             .subject_name(&guest.joined.subject)
             .await
             .map_err(problem_of)?,
-        left_email: guest.joined.email.is_some(),
+        left_email: guest.joined.who.email().is_some(),
     }))
 }
 

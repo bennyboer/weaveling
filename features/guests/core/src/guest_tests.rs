@@ -1,5 +1,7 @@
 use email::EmailAddress;
-use eventsourcing::{Agent, Aggregate, AggregateContext, AggregateId, EventMetadata, Version};
+use eventsourcing::{
+    AccountId, Agent, Aggregate, AggregateContext, AggregateId, EventMetadata, Version,
+};
 use projects_contract::context;
 
 use crate::guest::*;
@@ -10,14 +12,20 @@ use crate::secrets::AccessToken;
 use crate::subject::{ProjectLink, ReadingCopyLink, Subject};
 
 fn joining() -> Joining {
+    joining_as(Joiner::Named {
+        name: GuestName::new("Priya").expect("a name is fine"),
+        email: Some(EmailAddress::new("priya@example.org").expect("an address is fine")),
+        access_token: AccessToken::drawn().digest(),
+    })
+}
+
+fn joining_as(who: Joiner) -> Joining {
     Joining {
         invitation: GuestInvitationId::generate(clock::at(1_000)),
         subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
         project: ProjectLink::from("project_loom"),
         through: Purpose::new("Writing group").expect("a purpose is fine"),
-        name: GuestName::new("Priya").expect("a name is fine"),
-        email: Some(EmailAddress::new("priya@example.org").expect("an address is fine")),
-        access_token: AccessToken::drawn().digest(),
+        who,
     }
 }
 
@@ -67,7 +75,7 @@ fn a_guest_s_access_token_renewed_lets_in_alone_and_is_kept_through_a_snapshot()
     let priya = joining();
     let mut guest = Guest::from_first(&GuestEvent::Joined(priya.clone()), &at(2_000))
         .expect("a guest begins when they join");
-    assert_eq!(guest.access_token(), &priya.access_token);
+    assert_eq!(guest.joined().who.access_token(), priya.who.access_token());
 
     // when: their access token is renewed
     let renewed = AccessToken::drawn().digest();
@@ -81,11 +89,11 @@ fn a_guest_s_access_token_renewed_lets_in_alone_and_is_kept_through_a_snapshot()
     guest.apply(&GuestEvent::AccessTokenRenewed(renewed.clone()), &at(3_000));
 
     // then: the new one is theirs, and the one they joined with no more
-    assert_eq!(guest.access_token(), &renewed);
-    assert_ne!(guest.access_token(), &priya.access_token);
+    assert_eq!(guest.joined().who.access_token(), Some(&renewed));
+    assert_ne!(guest.joined().who.access_token(), priya.who.access_token());
     // and: rebuilt from a snapshot, it is still the new one
     let rebuilt = Guest::from_first(&guest.snapshot(), &at(4_000)).expect("a snapshot begins it");
-    assert_eq!(rebuilt.access_token(), &renewed);
+    assert_eq!(rebuilt.joined().who.access_token(), Some(&renewed));
     // and: no token is renewed for a guest who never joined
     assert_eq!(
         Guest::begin(GuestCommand::RenewAccessToken(renewed), &Agent::System),
@@ -106,10 +114,10 @@ fn a_guest_goes_by_another_name_kept_through_a_snapshot_and_the_same_name_change
     // then: she is renamed
     assert_eq!(decided, Ok(vec![GuestEvent::Renamed(renamed.clone())]));
     guest.apply(&GuestEvent::Renamed(renamed.clone()), &at(3_000));
-    assert_eq!(guest.joined().name, renamed);
+    assert_eq!(guest.joined().who.name(), Some(&renamed));
     // and: the name is kept through a snapshot
     let rebuilt = Guest::from_first(&guest.snapshot(), &at(4_000)).expect("a snapshot begins it");
-    assert_eq!(rebuilt.joined().name, renamed);
+    assert_eq!(rebuilt.joined().who.name(), Some(&renamed));
     // and: asking for the name she already goes by changes nothing
     assert_eq!(
         guest.decide(GuestCommand::Rename(renamed), &Agent::System),
@@ -127,4 +135,32 @@ fn nobody_is_renamed_before_they_joined() {
         ),
         Err(GuestRefused::NotJoinedYet)
     );
+}
+
+#[test]
+fn an_account_that_joined_is_neither_renamed_nor_given_a_link_of_its_own() {
+    // given: ada, an account, who joined as herself
+    let ada = joining_as(Joiner::Account(AccountId::from("account_ada")));
+    let guest = Guest::from_first(&GuestEvent::Joined(ada.clone()), &at(2_000))
+        .expect("a guest begins when they join");
+
+    // when: she is renamed, or given an access token
+    let renamed = guest.decide(
+        GuestCommand::Rename(GuestName::new("Ada L.").expect("a name is fine")),
+        &Agent::System,
+    );
+    let given_a_link = guest.decide(
+        GuestCommand::RenewAccessToken(AccessToken::drawn().digest()),
+        &Agent::System,
+    );
+
+    // then: both are refused, as she goes by her own name and comes back signed in
+    assert_eq!(renamed, Err(GuestRefused::JoinedAsAccount));
+    assert_eq!(given_a_link, Err(GuestRefused::JoinedAsAccount));
+    // and: she has neither name nor link of her own
+    assert_eq!(guest.joined().who.name(), None);
+    assert_eq!(guest.joined().who.access_token(), None);
+    // and: rebuilt from a snapshot she is as she was
+    let rebuilt = Guest::from_first(&guest.snapshot(), &at(3_000)).expect("a snapshot begins it");
+    assert_eq!(rebuilt.joined(), &ada);
 }

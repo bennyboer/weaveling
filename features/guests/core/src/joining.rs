@@ -4,7 +4,7 @@ use throttling::Rule;
 use time::OffsetDateTime;
 
 use crate::error::GuestsError;
-use crate::guest::{GuestCommand, Joining};
+use crate::guest::{GuestCommand, Joiner, Joining};
 use crate::guest_name::GuestName;
 use crate::guests::GuestsCore;
 use crate::id::{GuestId, GuestInvitationId};
@@ -122,9 +122,11 @@ impl GuestsCore {
                     subject: issued.subject.clone(),
                     project: issued.project.clone(),
                     through: issued.purpose.clone(),
-                    name,
-                    email: email.clone(),
-                    access_token: access_token.digest(),
+                    who: Joiner::Named {
+                        name,
+                        email: email.clone(),
+                        access_token: access_token.digest(),
+                    },
                 },
             )
             .await?;

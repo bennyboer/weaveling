@@ -80,11 +80,13 @@ CREATE TABLE guests (
     subject_kind     TEXT COLLATE "C" NOT NULL,
     subject_id       TEXT COLLATE "C" NOT NULL,
     project          TEXT COLLATE "C" NOT NULL,
-    name             TEXT             NOT NULL,
-    email            TEXT COLLATE "C",
     through          TEXT             NOT NULL,
-    access_token     TEXT COLLATE "C" NOT NULL,
-    joined_at        TIMESTAMPTZ      NOT NULL
+    account          TEXT COLLATE "C",
+    name             TEXT,
+    email            TEXT COLLATE "C",
+    access_token     TEXT COLLATE "C",
+    joined_at        TIMESTAMPTZ      NOT NULL,
+    CHECK ((account IS NULL) = (name IS NOT NULL AND access_token IS NOT NULL))
 );
 
 CREATE UNIQUE INDEX guests_by_access_token ON guests (access_token);

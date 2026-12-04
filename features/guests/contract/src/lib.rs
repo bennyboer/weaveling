@@ -19,8 +19,8 @@ pub const JOINED: &str = "guest.joined";
 pub const ACCESS_TOKEN_RENEWED: &str = "guest.access.token.renewed";
 pub const RENAMED: &str = "guest.renamed";
 
-/// What happened to a guest, as it is published: through which invitation they joined, to what, under which name.
-/// Their address and their access token stay with the guest.
+/// What happened to a guest, as it is published: through which invitation they joined, to what, and who joined.
+/// A guest's address and access token stay with the guest.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(tag = "name")]
 pub enum GuestEventDTO {
@@ -28,8 +28,8 @@ pub enum GuestEventDTO {
     Joined {
         invitation: String,
         subject: SubjectDTO,
-        #[serde(rename = "guest_name")]
-        name: String,
+        #[serde(flatten)]
+        who: JoinerDTO,
     },
     /// The guest's own link was sent again; the new token stays with the guest.
     #[serde(rename = "ACCESS_TOKEN_RENEWED")]
@@ -37,6 +37,20 @@ pub enum GuestEventDTO {
     /// The guest goes by another name from now on.
     #[serde(rename = "RENAMED")]
     Renamed {
+        #[serde(rename = "guest_name")]
+        name: String,
+    },
+}
+
+/// Who joined, as it is published: an account outside the project, by its id,
+/// or someone without an account, by the name they go by.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(untagged)]
+pub enum JoinerDTO {
+    Account {
+        account: String,
+    },
+    Named {
         #[serde(rename = "guest_name")]
         name: String,
     },

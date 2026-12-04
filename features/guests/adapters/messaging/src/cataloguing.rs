@@ -95,7 +95,7 @@ mod tests {
         InMemoryGuestSessions, InMemorySubjectCatalog,
     };
     use guests_core::{
-        AccessToken, Guest, GuestCatalog, GuestCommand, GuestEvent, GuestName, Joining,
+        AccessToken, Guest, GuestCatalog, GuestCommand, GuestEvent, GuestName, Joiner, Joining,
         ProjectLink, Purpose, ReadingCopyLink, Subject,
     };
     use inbox::{InMemoryInbox, Inboxed};
@@ -149,11 +149,13 @@ mod tests {
                     subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
                     project: ProjectLink::from("project_loom"),
                     through: Purpose::new("Writing group").expect("a purpose is fine"),
-                    name: GuestName::new("Priya").expect("a name is fine"),
-                    email: Some(
-                        EmailAddress::new("priya@example.org").expect("an address is fine"),
-                    ),
-                    access_token: token.digest(),
+                    who: Joiner::Named {
+                        name: GuestName::new("Priya").expect("a name is fine"),
+                        email: Some(
+                            EmailAddress::new("priya@example.org").expect("an address is fine"),
+                        ),
+                        access_token: token.digest(),
+                    },
                 }),
                 &Agent::System,
             )
@@ -187,7 +189,7 @@ mod tests {
             .expect("the list answers")
             .expect("priya is listed");
         assert_eq!(found.id, priya);
-        assert_eq!(found.name.as_str(), "Priya");
+        assert_eq!(found.who.name().map(GuestName::as_str), Some("Priya"));
 
         // when: she goes by another name, and that is heard
         let mut transaction = transactions
@@ -228,6 +230,6 @@ mod tests {
             .await
             .expect("the list answers")
             .expect("priya is listed");
-        assert_eq!(found.name.as_str(), "Priya R.");
+        assert_eq!(found.who.name().map(GuestName::as_str), Some("Priya R."));
     }
 }

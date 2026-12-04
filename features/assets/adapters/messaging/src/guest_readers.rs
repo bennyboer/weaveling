@@ -1,7 +1,7 @@
 use assets_core::{AssetsCore, ReadingCopyLink};
 use async_trait::async_trait;
 use eventsourcing::GuestId;
-use guests_contract::{GuestEventDTO, JOINED, SubjectDTO};
+use guests_contract::{GuestEventDTO, JOINED, JoinerDTO, SubjectDTO};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use transacting::Transaction;
@@ -32,8 +32,14 @@ impl KeptHandler for RememberGuestReadersListener {
         let guest = GuestId::from(told.aggregate.id);
 
         match told.event.body {
+            // TODO G7d: an account that joined is shown the copy's assets as itself.
+            GuestEventDTO::Joined {
+                who: JoinerDTO::Account { .. },
+                ..
+            } => Ok(()),
             GuestEventDTO::Joined {
                 subject: SubjectDTO::ReadingCopy(copy),
+                who: JoinerDTO::Named { .. },
                 ..
             } => Ok(self
                 .assets

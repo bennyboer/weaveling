@@ -44,10 +44,11 @@ impl GuestCatalog for InMemoryGuestCatalog {
     ) -> Result<(), CatalogError> {
         self.undo_on_rollback(transaction)?;
         let mut kept = self.held();
-        if kept
-            .values()
-            .any(|other| other.access_token == summary.access_token && other.id != summary.id)
-        {
+        if kept.values().any(|other| {
+            other.id != summary.id
+                && other.who.access_token().is_some()
+                && other.who.access_token() == summary.who.access_token()
+        }) {
             return Err(CatalogError::Backend(
                 "another guest has the same access token".into(),
             ));
@@ -69,7 +70,7 @@ impl GuestCatalog for InMemoryGuestCatalog {
         Ok(self
             .held()
             .values()
-            .find(|summary| summary.access_token == *digest)
+            .find(|summary| summary.who.access_token() == Some(digest))
             .cloned())
     }
 
@@ -82,7 +83,7 @@ impl GuestCatalog for InMemoryGuestCatalog {
             .held()
             .values()
             .filter(|summary| {
-                summary.invitation == *invitation && summary.email.as_ref() == Some(email)
+                summary.invitation == *invitation && summary.who.email() == Some(email)
             })
             .max_by_key(|summary| (summary.joined_at, summary.id))
             .cloned())

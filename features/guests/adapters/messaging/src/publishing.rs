@@ -1,6 +1,6 @@
 use eventsourcing::Recorded;
-use guests_contract::{GuestEventDTO, GuestInvitationEventDTO, SubjectDTO};
-use guests_core::{GuestEvent, GuestInvitationEvent, Subject};
+use guests_contract::{GuestEventDTO, GuestInvitationEventDTO, JoinerDTO, SubjectDTO};
+use guests_core::{GuestEvent, GuestInvitationEvent, Joiner, Subject};
 use messaging::Message;
 
 /// The message an invitation's event goes out as; a snapshot goes out as none.
@@ -18,7 +18,14 @@ fn guest_body(event: &GuestEvent) -> Option<GuestEventDTO> {
         GuestEvent::Joined(joined) => Some(GuestEventDTO::Joined {
             invitation: joined.invitation.to_string(),
             subject: subject_dto(&joined.subject),
-            name: joined.name.as_str().to_owned(),
+            who: match &joined.who {
+                Joiner::Account(account) => JoinerDTO::Account {
+                    account: account.to_string(),
+                },
+                Joiner::Named { name, .. } => JoinerDTO::Named {
+                    name: name.as_str().to_owned(),
+                },
+            },
         }),
         GuestEvent::AccessTokenRenewed(_) => Some(GuestEventDTO::AccessTokenRenewed),
         GuestEvent::Renamed(name) => Some(GuestEventDTO::Renamed {
@@ -119,30 +126,18 @@ mod tests {
         // given: priya joined, leaving her address
         let token = AccessToken::given("priyas-access-token");
         let invitation = GuestInvitationId::generate(OffsetDateTime::UNIX_EPOCH);
-        let joined = GuestEvent::Joined(Joining {
+        let joined = GuestEvent::Joined(joining_as(
             invitation,
-            subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
-            project: ProjectLink::from("project_loom"),
-            through: Purpose::new("Writing group").expect("a purpose is fine"),
-            name: GuestName::new("Priya").expect("a name is fine"),
-            email: Some(EmailAddress::new("priya@example.org").expect("an address is fine")),
-            access_token: token.digest(),
-        });
-        let happened = Recorded {
-            event: joined,
-            metadata: EventMetadata {
-                aggregate: AggregateId::from("guest_1".to_owned()),
-                kind: GUEST_KIND,
-                version: Version::of(1),
-                occurred_at: OffsetDateTime::UNIX_EPOCH,
-                agent: Agent::System,
-                context: AggregateContext::default(),
-                is_snapshot: false,
+            Joiner::Named {
+                name: GuestName::new("Priya").expect("a name is fine"),
+                email: Some(EmailAddress::new("priya@example.org").expect("an address is fine")),
+                access_token: token.digest(),
             },
-        };
+        ));
 
         // when: it is published
-        let message = guest_message_for(&happened).expect("a guest joined is published");
+        let message =
+            guest_message_for(&guest_recorded(joined)).expect("a guest joined is published");
 
         // then: it lands on the joined key, telling through what they joined, to what, and their name
         assert_eq!(message.routing.to_string(), guests_contract::JOINED);
@@ -154,7 +149,9 @@ mod tests {
             GuestEventDTO::Joined {
                 invitation: invitation.to_string(),
                 subject: SubjectDTO::ReadingCopy("copy_loom".to_owned()),
-                name: "Priya".to_owned(),
+                who: JoinerDTO::Named {
+                    name: "Priya".to_owned(),
+                },
             }
         );
         // and: neither their address nor their access token goes out, as it is or digested
@@ -162,5 +159,60 @@ mod tests {
         assert!(!told.contains("priya@example.org"));
         assert!(!told.contains("priyas-access-token"));
         assert!(!told.contains(token.digest().as_str()));
+    }
+
+    #[test]
+    fn an_account_joined_is_published_by_its_id() {
+        // given: ada, an account, joined as herself
+        let invitation = GuestInvitationId::generate(OffsetDateTime::UNIX_EPOCH);
+        let joined = GuestEvent::Joined(joining_as(
+            invitation,
+            Joiner::Account(AccountId::from("account_ada")),
+        ));
+
+        // when: it is published
+        let message =
+            guest_message_for(&guest_recorded(joined)).expect("an account joined is published");
+
+        // then: it lands on the joined key, telling through what she joined, to what, and her account
+        assert_eq!(message.routing.to_string(), guests_contract::JOINED);
+        assert_eq!(
+            eventpublishing::published_in::<GuestEventDTO>(&message)
+                .expect("the body reads back")
+                .event
+                .body,
+            GuestEventDTO::Joined {
+                invitation: invitation.to_string(),
+                subject: SubjectDTO::ReadingCopy("copy_loom".to_owned()),
+                who: JoinerDTO::Account {
+                    account: "account_ada".to_owned(),
+                },
+            }
+        );
+    }
+
+    fn joining_as(invitation: GuestInvitationId, who: Joiner) -> Joining {
+        Joining {
+            invitation,
+            subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
+            project: ProjectLink::from("project_loom"),
+            through: Purpose::new("Writing group").expect("a purpose is fine"),
+            who,
+        }
+    }
+
+    fn guest_recorded(event: GuestEvent) -> Recorded<GuestEvent> {
+        Recorded {
+            event,
+            metadata: EventMetadata {
+                aggregate: AggregateId::from("guest_1".to_owned()),
+                kind: GUEST_KIND,
+                version: Version::of(1),
+                occurred_at: OffsetDateTime::UNIX_EPOCH,
+                agent: Agent::System,
+                context: AggregateContext::default(),
+                is_snapshot: false,
+            },
+        }
     }
 }
