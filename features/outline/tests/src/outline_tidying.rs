@@ -711,7 +711,7 @@ async fn the_scene_deletion_listener_hears_only_deletions() {
     assert!(
         !wired
             .on_scene_deleted
-            .hears(&RoutingKey::parse("scene.idea.linked").expect("a plain key is fine")),
+            .hears(&RoutingKey::parse("scene.idea-linked").expect("a plain key is fine")),
         "linking an idea leaves a scene where it is in the book"
     );
 }

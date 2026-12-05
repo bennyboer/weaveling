@@ -775,7 +775,7 @@ pub async fn linking_an_idea_is_announced_and_relayed<B: Backend>() {
     // then: the linking is relayed after the scene's creation
     assert!(
         until(|| async {
-            journey.backend.read("scenes", RELAYED).await == ["scene.created", "scene.idea.linked"]
+            journey.backend.read("scenes", RELAYED).await == ["scene.created", "scene.idea-linked"]
         })
         .await,
         "the link is written and announced in one transaction, and the scenes outbox is relayed like every other"

@@ -13,6 +13,9 @@ use crate::published::{PublishedAgent, PublishedAggregate, PublishedBody, Publis
 
 const SEPARATOR: &str = ".";
 
+/// What joins the words of an event's name, so the name stays one part of the key.
+const WITHIN_A_NAME: &str = "-";
+
 #[derive(Debug, Error)]
 pub enum UnreadableMessage {
     #[error("this message does not carry a published event")]
@@ -22,9 +25,12 @@ pub enum UnreadableMessage {
 }
 
 pub fn routing_for(kind: AggregateType, name: EventName) -> RoutingKey {
-    let parts = name.as_str().to_ascii_lowercase().replace('_', SEPARATOR);
+    let event = name
+        .as_str()
+        .to_ascii_lowercase()
+        .replace('_', WITHIN_A_NAME);
 
-    RoutingKey::parse(&format!("{}{SEPARATOR}{parts}", kind.as_str()))
+    RoutingKey::parse(&format!("{}{SEPARATOR}{event}", kind.as_str()))
         .expect("an aggregate kind and an event name hold no wildcards")
 }
 

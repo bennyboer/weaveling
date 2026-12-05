@@ -55,7 +55,7 @@ Accounts would not hear about that case otherwise.
 If an invitation goes to an address that already has an account, that account declines it.
 It records `InvitationDeclined` with a `DeclineReason`.
 The reason here is `AddressHasAccount`; the other reason, `TurnedDown`, is described below.
-This is published as `account.invitation.declined`, with the invitation and the reason `address-has-account`.
+This is published as `account.invitation-declined`, with the invitation and the reason `address-has-account`.
 No ticket is kept for it.
 This only applies to an invitation to the instance.
 An invitation into a project keeps its ticket no matter whose address it was sent to, because an account takes it up while signed in.
@@ -74,7 +74,7 @@ That way, the link still works once they are signed in.
 - It must not have run out yet.
 
 The ticket is used up.
-The account records `InvitationTakenUp`, published as `account.invitation.taken.up`.
+The account records `InvitationTakenUp`, published as `account.invitation-taken-up`.
 The account itself is the agent.
 Signing up through an invitation also records `InvitationTakenUp`, right after `SignedUpByInvitation`.
 So every invitation an account took up shows the same way in its history.
@@ -90,7 +90,7 @@ Routes for taking an invitation up:
 Turning down uses the ticket up in the same way.
 The routes are `POST /accounts/current/invitations/decline` with the link's token, or `POST /accounts/current/invitations/{invitation}/decline` by its id. Both answer 204.
 The account records `InvitationDeclined` with the reason `turned-down`, and the account itself is the agent.
-This is published as `account.invitation.declined`.
+This is published as `account.invitation-declined`.
 The invitations feature then marks the invitation declined, just as it does for one declined because the address already has an account.
 
 **An address is claimed in the transaction that begins its account.**
@@ -223,7 +223,7 @@ The hourly chore `sweep-deleted-accounts` sweeps the accounts whose day has come
 - In the same transaction, every secret store forgets the account completely: its password, its sessions at any stage, its codes, its second step and its keys' credentials (`forget_password_of`, `end_every_session_of`, `forget_codes_of`, `forget_second_factors_of`, `forget_credentials_of`).
 
 The catalog forgets the account completely when it receives `account.deleted`.
-The events are published: `account.deletion.asked`, with the day and who asked, and `account.deletion.called.off`.
+The events are published: `account.deletion-asked`, with the day and who asked, and `account.deletion-called-off`.
 Members uses them to freeze the account's roles, and later to sweep it.
 
 **Over REST** (*9e-1, 2026-11-10*):
@@ -242,7 +242,7 @@ Members uses them to freeze the account's roles, and later to sweep it.
 - The picture is an image kept by the assets feature. The account only holds its id, `PictureId`. Because this feature does not know the assets feature, the id is only checked to look like an id: letters, digits and underscores, at most 64 of them. Whether the image exists and is the account's own is for the assets feature to tell.
 - `PUT /accounts/current/picture` with `{ picture, drop_previous }` shows a picture. It answers `204`. Showing the picture already shown changes nothing. An id that does not look like one is refused with `422 picture-id-invalid`.
 - `DELETE /accounts/current/picture` shows no picture any more. `?drop=true` asks for the image to be deleted too. Removing a picture the account does not show changes nothing.
-- The events are `PictureChanged { picture, previous, drop_previous }` and `PictureRemoved { picture, drop }`, published as `account.picture.changed` and `account.picture.removed`. The assets feature deletes the image named by `previous` or `picture` when `drop_previous` or `drop` is set and nothing else uses it.
+- The events are `PictureChanged { picture, previous, drop_previous }` and `PictureRemoved { picture, drop }`, published as `account.picture-changed` and `account.picture-removed`. The assets feature deletes the image named by `previous` or `picture` when `drop_previous` or `drop` is set and nothing else uses it.
 - `GET /sessions/current` reports the picture as `picture`. A deleted account shows none.
 
 **Someone's profile** (*M18, 2026-11-29*).

@@ -39,7 +39,7 @@ The people those links were for have to be invited again.
 So accounts can keep a ticket for it without asking the invitations feature.
 
 **Accepting is learned from a message, not requested.**
-Accounts publishes `account.invitation.taken.up` whenever an account takes an invitation up.
+Accounts publishes `account.invitation-taken-up` whenever an account takes an invitation up.
 That happens either when an address signs up through the ticket, or when an account that is already signed in takes it up.
 The listener `accept-taken-up-invitation` receives only that message.
 It records `Accepted` as of the time it was taken up, however late the message arrives.
@@ -47,7 +47,7 @@ It records `Accepted` as of the time it was taken up, however late the message a
 It is published as `invitation.accepted`, with the account as its agent.
 So members can let the account join a project's members from the message alone.
 If the message arrives again, or crosses a withdrawal on its way, nothing changes.
-Declining is learned the same way, from `account.invitation.declined`, by the listener `decline-invitation`.
+Declining is learned the same way, from `account.invitation-declined`, by the listener `decline-invitation`.
 A declined invitation is closed. Withdrawing it changes nothing, and it is never accepted.
 A project's invitations and the instance's invitations are to follow there too.
 
@@ -148,7 +148,7 @@ It stores a `Person` per account: its name and address, as accounts last publish
 `people` returns the ones asked for that it knows, by account.
 So an invitation can show who issued it and whose address it was sent to.
 On PostgreSQL and SQLite this is stored in `people`.
-The listener `invitations-remember-who-signed-up` receives `account.signed.up` and `account.signed.up.by.invitation`.
+The listener `invitations-remember-who-signed-up` receives `account.signed-up` and `account.signed-up-by-invitation`.
 They carry the name and the address under `personal`.
 The listener passes them to `InvitationsCore::remember_person`.
 Accounts are never asked.

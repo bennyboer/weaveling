@@ -64,13 +64,13 @@ It stores a `Person` per account: the name and address, as accounts last publish
 `people` returns the ones asked for that it knows, by account.
 So the members can be listed by name.
 On PostgreSQL and SQLite this is stored in `people`.
-The listener `remember-who-signed-up` receives `account.signed.up` and `account.signed.up.by.invitation`.
+The listener `remember-who-signed-up` receives `account.signed-up` and `account.signed-up-by-invitation`.
 They carry the name and address under `personal`.
 The listener passes them to `MembersCore::remember_person`.
 Accounts are never asked.
 
 **An account that asked to be deleted is leaving, and keeps its role until it goes.**
-The listener `remember-who-is-leaving` receives `account.deletion.asked` and `account.deletion.called.off`.
+The listener `remember-who-is-leaving` receives `account.deletion-asked` and `account.deletion-called-off`.
 It stores, by the account's version, until when the account is leaving, or that it is kept after all (`remember_leaving`, `leaving`, in `leaving_accounts` on PostgreSQL and SQLite).
 An older message that arrives after a newer one changes nothing.
 Changing a leaving account's role is refused with `MembersCoreError::Leaving`, 409 `member-leaving`.
@@ -79,7 +79,7 @@ A leaving account can still be removed.
 The members list shows until when each leaving member stays, `leaving_until`.
 
 **Members are listed with their picture.**
-The listener `remember-pictures` receives `account.picture.changed` and `account.picture.removed`.
+The listener `remember-pictures` receives `account.picture-changed` and `account.picture-removed`.
 It stores, by the account's version, which picture the account shows, or that it shows none (`remember_picture`, `pictures`, in `pictures` on PostgreSQL and SQLite).
 An older message that arrives after a newer one changes nothing.
 The members list shows each member's picture id, `picture`, to everyone who may read the members.
@@ -117,7 +117,7 @@ A member who is already in the project keeps their role, because changing it is 
 Joining again in the same role changes nothing, because a message is delivered at least once.
 
 **The list of who may work where follows every change.**
-Each change is published as `members.founded`, `members.joined`, `members.role.changed`, `members.left`, `members.removed` or `members.disbanded`.
+Each change is published as `members.founded`, `members.joined`, `members.role-changed`, `members.left`, `members.removed` or `members.disbanded`.
 The messages name accounts by id and roles by name. They never contain an address.
 The listener `catalogue-members` receives them all.
 It stores the project's current members, read from their events, not from what the message was about.

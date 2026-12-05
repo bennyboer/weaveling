@@ -22,8 +22,8 @@ pub enum AboutDTO {
 pub const DRAFTED: &str = "feedback.drafted";
 pub const REWORDED: &str = "feedback.reworded";
 pub const SUBMITTED: &str = "feedback.submitted";
-pub const MARKED_DONE: &str = "feedback.marked.done";
-pub const MARKED_NOT_DONE: &str = "feedback.marked.not.done";
+pub const MARKED_DONE: &str = "feedback.marked-done";
+pub const MARKED_NOT_DONE: &str = "feedback.marked-not-done";
 pub const DELETED: &str = "feedback.deleted";
 /// Whom a piece newly mentions now that others see it, never whoever wrote it.
 pub const MENTIONED: &str = "feedback.mentioned";

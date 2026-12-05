@@ -23,7 +23,7 @@ pub const CAPTURED: &str = "idea.captured";
 pub const RETITLED: &str = "idea.retitled";
 pub const DISCARDED: &str = "idea.discarded";
 pub const EVERY_IDEA: &str = "idea.#";
-pub const MORE_TO_SWEEP: &str = "idea.sweep.more";
+pub const MORE_TO_SWEEP: &str = "idea.sweep-more";
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct MoreToSweepDTO {

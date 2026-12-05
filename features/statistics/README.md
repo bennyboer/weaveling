@@ -4,7 +4,7 @@ This feature stores how many words each scene holds. So a total can be calculate
 
 It owns no aggregate and takes no command. It is a read model only:
 
-- **`keep-word-counts`** receives `scene.words.counted`. The scenes feature publishes this message when a scene's text has settled. The listener stores the count for that scene. When it receives that a scene was deleted, it deletes the scene's count.
+- **`keep-word-counts`** receives `scene.words-counted`. The scenes feature publishes this message when a scene's text has settled. The listener stores the count for that scene. When it receives that a scene was deleted, it deletes the scene's count.
 - `GET /statistics/word-counts?project=…` returns the count of every scene in a project. The writing view adds them up for a section and for the whole book.
 - The topic `word-counts` on the one socket, `/api/live`, sends each new count to everyone who follows the project. So the totals change while other authors write.
 

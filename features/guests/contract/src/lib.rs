@@ -7,7 +7,7 @@ mod hearing;
 
 /// An invitation issued, a guest joined through it, and one withdrawn or deleted, published for whoever needs to hear of it.
 pub const ISSUED: &str = "guest-invitation.issued";
-pub const GUEST_JOINED: &str = "guest-invitation.guest.joined";
+pub const GUEST_JOINED: &str = "guest-invitation.guest-joined";
 pub const WITHDRAWN: &str = "guest-invitation.withdrawn";
 pub const DELETED: &str = "guest-invitation.deleted";
 pub const EVERY_GUEST_INVITATION: &str = "guest-invitation.#";
@@ -18,10 +18,10 @@ pub const GUEST_SESSION_COOKIE: &str = "__Host-weaveling_guest";
 
 /// A guest joined, a guest's access token renewed, and a guest renamed, published for whoever needs to hear of it.
 pub const JOINED: &str = "guest.joined";
-pub const ACCESS_TOKEN_RENEWED: &str = "guest.access.token.renewed";
+pub const ACCESS_TOKEN_RENEWED: &str = "guest.access-token-renewed";
 pub const RENAMED: &str = "guest.renamed";
-pub const SHUT_OUT: &str = "guest.shut.out";
-pub const LET_BACK_IN: &str = "guest.let.back.in";
+pub const SHUT_OUT: &str = "guest.shut-out";
+pub const LET_BACK_IN: &str = "guest.let-back-in";
 
 /// What happened to a guest, as it is published: through which invitation they joined, to what, and who joined.
 /// A guest's address and access token stay with the guest.

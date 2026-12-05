@@ -49,8 +49,8 @@ pub struct ProjectDetailsDTO {
 
 pub const STARTED: &str = "project.started";
 pub const RENAMED: &str = "project.renamed";
-pub const DETAILS_CHANGED: &str = "project.details.changed";
-pub const QUOTATION_CHANGED: &str = "project.quotation.changed";
+pub const DETAILS_CHANGED: &str = "project.details-changed";
+pub const QUOTATION_CHANGED: &str = "project.quotation-changed";
 pub const TRASHED: &str = "project.trashed";
 pub const RESTORED: &str = "project.restored";
 pub const DELETED: &str = "project.deleted";

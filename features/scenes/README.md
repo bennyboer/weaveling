@@ -20,7 +20,7 @@ A test sends two hundred updates and fifty compactions at once, and finds every 
 
 **A scene belongs to a project, and to nothing else.** Views will point at prose — the outline arranges it, an idea may name it — but ownership is a column on the scene itself, and the project’s deletion sweep is the only thing that removes one. Nothing an author throws away can take prose with it: an idea is disposable, a scene is the book.
 
-**Scenes announce, though they are not event-sourced.** Linking an idea, unlinking one and deleting a scene are told to the rest of the app as `scene.idea.linked`, `scene.idea.unlinked` and `scene.deleted`, written into the scenes outbox **in the same transaction as the change** — so a change that rolls back is never announced, and one that commits always is. Only a real change is announced: linking an idea twice says so once. Writing and retitling announce nothing; they concern no one outside.
+**Scenes announce, though they are not event-sourced.** Linking an idea, unlinking one and deleting a scene are told to the rest of the app as `scene.idea-linked`, `scene.idea-unlinked` and `scene.deleted`, written into the scenes outbox **in the same transaction as the change** — so a change that rolls back is never announced, and one that commits always is. Only a real change is announced: linking an idea twice says so once. Writing and retitling announce nothing; they concern no one outside.
 
 **A scene counts its changes.**
 It has no event stream to number them.
@@ -155,7 +155,7 @@ The paragraphs before and after it stay apart.
 A figure without an asset id is left out.
 When a live scene is counted, it compares its assets with the last set it told.
 They are named assets, not images, in what is told, so whatever else a scene may hold later fits the same message.
-If they differ, `announce_what_it_holds` tells them as `scene.assets.changed` (`SceneAssetsChangedDTO`), in the same transaction as the words.
+If they differ, `announce_what_it_holds` tells them as `scene.assets-changed` (`SceneAssetsChangedDTO`), in the same transaction as the words.
 The message carries the scene, the sorted ids, and the prose version the count was taken at.
 Its context names the project, as for the other scene messages.
 A scene that was not told yet counts as changed.

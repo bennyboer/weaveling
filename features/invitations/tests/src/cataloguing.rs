@@ -184,7 +184,7 @@ async fn every_change_to_an_invitation_is_heard() {
     assert!(
         !listing
             .listener
-            .hears(&RoutingKey::parse("account.signed.up").expect("a declared key"))
+            .hears(&RoutingKey::parse("account.signed-up").expect("a declared key"))
     );
 }
 

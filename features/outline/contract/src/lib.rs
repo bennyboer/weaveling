@@ -1,12 +1,12 @@
 use serde::{Deserialize, Serialize};
 
 pub const STARTED: &str = "outline.started";
-pub const SECTION_ADDED: &str = "outline.section.added";
-pub const SECTION_RETITLED: &str = "outline.section.retitled";
-pub const SECTION_MOVED: &str = "outline.section.moved";
-pub const SECTION_PROMOTED: &str = "outline.section.promoted";
-pub const SECTION_DEMOTED: &str = "outline.section.demoted";
-pub const SECTION_REMOVED: &str = "outline.section.removed";
+pub const SECTION_ADDED: &str = "outline.section-added";
+pub const SECTION_RETITLED: &str = "outline.section-retitled";
+pub const SECTION_MOVED: &str = "outline.section-moved";
+pub const SECTION_PROMOTED: &str = "outline.section-promoted";
+pub const SECTION_DEMOTED: &str = "outline.section-demoted";
+pub const SECTION_REMOVED: &str = "outline.section-removed";
 pub const ATTACHED: &str = "outline.attached";
 pub const DETACHED: &str = "outline.detached";
 pub const DISCARDED: &str = "outline.discarded";

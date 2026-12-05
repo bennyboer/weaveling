@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 pub const FOUNDED: &str = "members.founded";
 pub const JOINED: &str = "members.joined";
-pub const ROLE_CHANGED: &str = "members.role.changed";
+pub const ROLE_CHANGED: &str = "members.role-changed";
 pub const LEFT: &str = "members.left";
 pub const REMOVED: &str = "members.removed";
 pub const DISBANDED: &str = "members.disbanded";

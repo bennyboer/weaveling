@@ -87,12 +87,12 @@ fn read(message: &Message) -> PublishedEvent<Body> {
 
 #[test]
 fn a_routing_key_is_the_kind_and_the_event_name() {
-    // expect: a key of the kind and the event name, an underscore separating too
+    // expect: a key of the kind and the event name, the words of a name joined by a hyphen
     assert_eq!(routing_for(KIND, CAPTURED).to_string(), "idea.captured");
     assert_eq!(
         routing_for(KIND, SCENE_ATTACHED).to_string(),
-        "idea.scene.attached",
-        "an underscore becomes a separator, so a wildcard can select a subtree"
+        "idea.scene-attached",
+        "the event's name stays one part of the key, so `idea.*` selects every event of an idea"
     );
 }
 
@@ -192,7 +192,7 @@ fn an_event_with_nothing_to_say_still_says_its_name() {
     .expect("an attachment should be published");
 
     // then: it is routed by its name
-    assert_eq!(published.routing.to_string(), "idea.scene.attached");
+    assert_eq!(published.routing.to_string(), "idea.scene-attached");
     // and: its body still says its name
     assert_eq!(
         published.payload["event"],

@@ -2,16 +2,16 @@ use serde::{Deserialize, Serialize};
 
 pub const FRAGMENT: &str = "prose";
 
-pub const MORE_TO_SWEEP: &str = "scene.sweep.more";
-pub const MORE_QUOTATION_MARKS_TO_RESTYLE: &str = "scene.quotation.restyle.more";
-pub const IDEA_LINKED: &str = "scene.idea.linked";
-pub const IDEA_UNLINKED: &str = "scene.idea.unlinked";
+pub const MORE_TO_SWEEP: &str = "scene.sweep-more";
+pub const MORE_QUOTATION_MARKS_TO_RESTYLE: &str = "scene.quotation-restyle-more";
+pub const IDEA_LINKED: &str = "scene.idea-linked";
+pub const IDEA_UNLINKED: &str = "scene.idea-unlinked";
 pub const DELETED: &str = "scene.deleted";
-pub const WORDS_COUNTED: &str = "scene.words.counted";
+pub const WORDS_COUNTED: &str = "scene.words-counted";
 pub const CREATED: &str = "scene.created";
 pub const RETITLED: &str = "scene.retitled";
-pub const OPENING_CHANGED: &str = "scene.opening.changed";
-pub const ASSETS_CHANGED: &str = "scene.assets.changed";
+pub const OPENING_CHANGED: &str = "scene.opening-changed";
+pub const ASSETS_CHANGED: &str = "scene.assets-changed";
 pub const TEXT_STATE_CHANGED: &str = "state.scene-text.changed";
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]

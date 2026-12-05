@@ -82,7 +82,7 @@ So someone who followed an idea before its project was known receives nothing ab
 Deleting a project could become a single delete by project here. That waits until it is needed.
 
 **An asset appears in the scenes whose text holds it.**
-A scene tells the whole set of assets it holds, today the images of its figures, at the version of its text, as `scene.assets.changed`.
+A scene tells the whole set of assets it holds, today the images of its figures, at the version of its text, as `scene.assets-changed`.
 The set replaces the one told before: an asset no longer in it is forgotten there, at that version.
 `assets_told` keeps the version of the last set told for each scene.
 A set older than that changes nothing, so a set tried again late cannot bring back an asset the scene no longer holds.
@@ -96,7 +96,7 @@ Where an asset appears is not followed live yet: nothing shows it changing.
 **Who it hears.**
 
 - `index-outline-appearances` receives `ATTACHED` / `DETACHED` of ideas, and `SECTION_REMOVED`. A scene attached to a section is the book itself, not an appearance.
-- `index-scene-appearances` receives `scene.idea.linked`, `scene.idea.unlinked`, `scene.assets.changed` and `scene.deleted`.
+- `index-scene-appearances` receives `scene.idea-linked`, `scene.idea-unlinked`, `scene.assets-changed` and `scene.deleted`.
 - `follow-assets-for-appearances` receives `asset.uploaded` and `asset.deleted`.
 - `forget-appearances-of-discarded-idea` receives the idea's `DISCARDED`.
 - `remember-project-of-idea` receives the idea's `CAPTURED`.

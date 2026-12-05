@@ -581,7 +581,7 @@ async fn an_account_swept_holds_no_secret_and_its_address_may_sign_up_anew() {
         wired
             .told
             .kept_published()
-            .contains(&"account.signed.up".to_owned())
+            .contains(&"account.signed-up".to_owned())
     );
 
     // when: the sweep runs on its day

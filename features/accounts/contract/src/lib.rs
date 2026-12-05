@@ -264,27 +264,27 @@ pub struct PasswordRequest {
 /// So no sibling subdomain can set a session cookie of its own in its place.
 pub const SESSION_COOKIE: &str = "__Host-weaveling_session";
 
-pub const SIGNED_UP: &str = "account.signed.up";
-pub const SIGNED_UP_BY_INVITATION: &str = "account.signed.up.by.invitation";
-pub const EMAIL_VERIFIED: &str = "account.email.verified";
-pub const PASSWORD_RESET: &str = "account.password.reset";
-pub const BECAME_OPERATOR: &str = "account.became.operator";
-pub const STOPPED_BEING_OPERATOR: &str = "account.stopped.being.operator";
+pub const SIGNED_UP: &str = "account.signed-up";
+pub const SIGNED_UP_BY_INVITATION: &str = "account.signed-up-by-invitation";
+pub const EMAIL_VERIFIED: &str = "account.email-verified";
+pub const PASSWORD_RESET: &str = "account.password-reset";
+pub const BECAME_OPERATOR: &str = "account.became-operator";
+pub const STOPPED_BEING_OPERATOR: &str = "account.stopped-being-operator";
 pub const LOCKED: &str = "account.locked";
 pub const UNLOCKED: &str = "account.unlocked";
-pub const TOTP_ADDED: &str = "account.totp.added";
-pub const TOTP_REMOVED: &str = "account.totp.removed";
-pub const KEY_ADDED: &str = "account.key.added";
-pub const KEY_RENAMED: &str = "account.key.renamed";
-pub const KEY_REMOVED: &str = "account.key.removed";
-pub const KEY_DEMOTED: &str = "account.key.demoted";
-pub const DELETION_ASKED: &str = "account.deletion.asked";
-pub const DELETION_CALLED_OFF: &str = "account.deletion.called.off";
+pub const TOTP_ADDED: &str = "account.totp-added";
+pub const TOTP_REMOVED: &str = "account.totp-removed";
+pub const KEY_ADDED: &str = "account.key-added";
+pub const KEY_RENAMED: &str = "account.key-renamed";
+pub const KEY_REMOVED: &str = "account.key-removed";
+pub const KEY_DEMOTED: &str = "account.key-demoted";
+pub const DELETION_ASKED: &str = "account.deletion-asked";
+pub const DELETION_CALLED_OFF: &str = "account.deletion-called-off";
 pub const DELETED: &str = "account.deleted";
-pub const PICTURE_CHANGED: &str = "account.picture.changed";
-pub const PICTURE_REMOVED: &str = "account.picture.removed";
-pub const INVITATION_DECLINED: &str = "account.invitation.declined";
-pub const INVITATION_TAKEN_UP: &str = "account.invitation.taken.up";
+pub const PICTURE_CHANGED: &str = "account.picture-changed";
+pub const PICTURE_REMOVED: &str = "account.picture-removed";
+pub const INVITATION_DECLINED: &str = "account.invitation-declined";
+pub const INVITATION_TAKEN_UP: &str = "account.invitation-taken-up";
 pub const EVERY_ACCOUNT: &str = "account.#";
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]

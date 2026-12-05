@@ -184,7 +184,7 @@ pub fn message_for(change: &SceneChange, at: OffsetDateTime) -> Message {
             idea,
             version,
         } => (
-            "scene.idea.linked",
+            "scene.idea-linked",
             json!({
                 "scene": scene.to_string(),
                 "project": project.to_string(),
@@ -198,7 +198,7 @@ pub fn message_for(change: &SceneChange, at: OffsetDateTime) -> Message {
             idea,
             version,
         } => (
-            "scene.idea.unlinked",
+            "scene.idea-unlinked",
             json!({
                 "scene": scene.to_string(),
                 "project": project.to_string(),
@@ -233,7 +233,7 @@ pub fn message_for(change: &SceneChange, at: OffsetDateTime) -> Message {
             project,
             opening,
         } => (
-            "scene.opening.changed",
+            "scene.opening-changed",
             json!({ "scene": scene.to_string(), "project": project.to_string(), "opening": opening }),
         ),
         SceneChange::WordsCounted {
@@ -241,7 +241,7 @@ pub fn message_for(change: &SceneChange, at: OffsetDateTime) -> Message {
             project,
             words,
         } => (
-            "scene.words.counted",
+            "scene.words-counted",
             json!({ "scene": scene.to_string(), "project": project.to_string(), "words": words }),
         ),
         SceneChange::AssetsChanged {
@@ -250,7 +250,7 @@ pub fn message_for(change: &SceneChange, at: OffsetDateTime) -> Message {
             assets,
             version,
         } => (
-            "scene.assets.changed",
+            "scene.assets-changed",
             json!({
                 "scene": scene.to_string(),
                 "project": project.to_string(),
@@ -1287,7 +1287,7 @@ pub async fn linking_an_idea_enqueues_one_message(bench: &impl Workbench) {
     assert_eq!(
         told_after_creating(bench.enqueued().await),
         vec![(
-            "scene.idea.linked".to_owned(),
+            "scene.idea-linked".to_owned(),
             json!({ "scene": id.to_string(), "project": "project_1", "idea": "idea_1", "version": 1 })
         )],
         "a link that was already there changes nothing, so a listener must not hear it twice"
@@ -1323,8 +1323,8 @@ pub async fn unlinking_enqueues_only_for_a_link_that_was_there(bench: &impl Work
     assert_eq!(
         heard,
         vec![
-            ("scene.idea.linked".to_owned(), json!("project_1")),
-            ("scene.idea.unlinked".to_owned(), json!("project_1")),
+            ("scene.idea-linked".to_owned(), json!("project_1")),
+            ("scene.idea-unlinked".to_owned(), json!("project_1")),
         ],
         "each names the scene's project, so a listener can tell where it happened"
     );
@@ -1407,7 +1407,7 @@ pub async fn announcing_a_word_count_enqueues_it_with_the_scene_s_project(bench:
     assert_eq!(
         told_after_creating(bench.enqueued().await),
         vec![(
-            "scene.words.counted".to_owned(),
+            "scene.words-counted".to_owned(),
             json!({ "scene": id.to_string(), "project": a_project().to_string(), "words": 42 })
         )]
     );
@@ -1436,7 +1436,7 @@ pub async fn announcing_a_word_count_is_not_a_change_to_the_scene(bench: &impl W
     // then: the links follow one another in its count of changes
     let versions: Vec<u64> = told(bench.enqueued().await)
         .into_iter()
-        .filter(|(routing, _)| routing == "scene.idea.linked")
+        .filter(|(routing, _)| routing == "scene.idea-linked")
         .map(|(_, payload)| payload["version"].as_u64().expect("a version"))
         .collect();
     assert_eq!(
@@ -1570,7 +1570,7 @@ pub async fn announcing_an_opening_enqueues_it_with_the_scene_s_project(bench: &
     assert_eq!(
         told_after_creating(bench.enqueued().await),
         vec![(
-            "scene.opening.changed".to_owned(),
+            "scene.opening-changed".to_owned(),
             json!({
                 "scene": id.to_string(),
                 "project": a_project().to_string(),
@@ -1602,7 +1602,7 @@ pub async fn announcing_the_images_enqueues_them_with_the_scene_s_project_and_ve
     assert_eq!(
         told_after_creating(bench.enqueued().await),
         vec![(
-            "scene.assets.changed".to_owned(),
+            "scene.assets-changed".to_owned(),
             json!({
                 "scene": id.to_string(),
                 "project": a_project().to_string(),

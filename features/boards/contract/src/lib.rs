@@ -1,11 +1,11 @@
 use serde::{Deserialize, Serialize};
 
 pub const STARTED: &str = "board.started";
-pub const IDEA_PINNED: &str = "board.idea.pinned";
-pub const IDEA_MOVED: &str = "board.idea.moved";
-pub const IDEA_RESIZED: &str = "board.idea.resized";
-pub const IDEA_RAISED: &str = "board.idea.raised";
-pub const IDEA_UNPINNED: &str = "board.idea.unpinned";
+pub const IDEA_PINNED: &str = "board.idea-pinned";
+pub const IDEA_MOVED: &str = "board.idea-moved";
+pub const IDEA_RESIZED: &str = "board.idea-resized";
+pub const IDEA_RAISED: &str = "board.idea-raised";
+pub const IDEA_UNPINNED: &str = "board.idea-unpinned";
 pub const DISCARDED: &str = "board.discarded";
 pub const EVERY_BOARD: &str = "board.#";
 
