@@ -133,6 +133,9 @@ pub trait GuestCatalog: Send + Sync {
         invitation: &GuestInvitationId,
         email: &EmailAddress,
     ) -> Result<Option<GuestSummary>, CatalogError>;
+
+    /// The guests an account is, one for each subject it joined as itself, the latest joined first.
+    async fn joined_by(&self, account: &AccountId) -> Result<Vec<GuestSummary>, CatalogError>;
 }
 
 /// What the guests feature knows of the subjects it heard of: each one's project, and until when it is open.

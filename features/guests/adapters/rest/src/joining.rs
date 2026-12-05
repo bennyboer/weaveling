@@ -106,10 +106,32 @@ pub(crate) async fn join_as_account(
     ))
 }
 
-/// What the account signed in joined: nothing yet.
-// TODO G7b: what the account joined, from the list of whoever joined.
-pub(crate) async fn joined_by_account() -> Json<Vec<JoinedSubjectDTO>> {
-    Json(vec![])
+/// What the account signed in joined as itself, the latest first.
+pub(crate) async fn joined_by_account(
+    State(guests): State<GuestsCore>,
+    Extension(agent): Extension<Agent>,
+) -> Result<Json<Vec<JoinedSubjectDTO>>, Problem> {
+    let Agent::Account(account) = agent else {
+        return Err(Problem::unauthorized(
+            admitting::NOT_SIGNED_IN,
+            "only an account joins as itself",
+        ));
+    };
+    let joined = guests.joined_by(&account).await.map_err(problem_of)?;
+
+    Ok(Json(
+        joined
+            .into_iter()
+            .map(|joined| JoinedSubjectDTO {
+                subject: crate::subject_dto(&joined.subject),
+                subject_name: joined.subject_name,
+                work_name: None,
+                shared_by: joined.shared_by,
+                open_until: joined.open_until.map(clock::text::serialize),
+                joined_at: clock::text::serialize(joined.joined_at),
+            })
+            .collect(),
+    ))
 }
 
 /// A guest's own link stands for each case by what its token says: `nowhere`, `shut-out`, and otherwise Priya's.

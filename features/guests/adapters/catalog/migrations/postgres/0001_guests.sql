@@ -93,6 +93,8 @@ CREATE UNIQUE INDEX guests_by_access_token ON guests (access_token);
 
 CREATE INDEX guests_by_invitation_and_email ON guests (invitation, email) WHERE email IS NOT NULL;
 
+CREATE INDEX guests_by_account ON guests (account, joined_at) WHERE account IS NOT NULL;
+
 CREATE TABLE guest_sessions (
     digest           TEXT COLLATE "C" PRIMARY KEY,
     guest            TEXT COLLATE "C" NOT NULL,

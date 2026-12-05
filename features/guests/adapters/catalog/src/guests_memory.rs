@@ -1,8 +1,10 @@
+use std::cmp::Reverse;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use async_trait::async_trait;
 use email::EmailAddress;
+use eventsourcing::AccountId;
 use guests_core::{
     AccessTokenDigest, CatalogError, GuestCatalog, GuestId, GuestInvitationId, GuestSummary,
 };
@@ -87,6 +89,18 @@ impl GuestCatalog for InMemoryGuestCatalog {
             })
             .max_by_key(|summary| (summary.joined_at, summary.id))
             .cloned())
+    }
+
+    async fn joined_by(&self, account: &AccountId) -> Result<Vec<GuestSummary>, CatalogError> {
+        let mut joined: Vec<GuestSummary> = self
+            .held()
+            .values()
+            .filter(|summary| summary.who.account() == Some(account))
+            .cloned()
+            .collect();
+        joined.sort_by_key(|summary| Reverse((summary.joined_at, summary.id)));
+
+        Ok(joined)
     }
 }
 

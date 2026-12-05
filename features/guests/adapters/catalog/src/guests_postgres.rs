@@ -42,6 +42,14 @@ const JOINED_WITH: &str = "
     LIMIT 1
 ";
 
+const JOINED_BY: &str = "
+    SELECT guest, version, invitation, subject_kind, subject_id, project, through, account, name,
+           email, access_token, joined_at
+    FROM guests
+    WHERE account = $1
+    ORDER BY joined_at DESC, guest DESC
+";
+
 /// The guests who joined, on PostgreSQL.
 pub struct PostgresGuestCatalog {
     pool: PgPool,
@@ -158,6 +166,17 @@ impl GuestCatalog for PostgresGuestCatalog {
             .as_ref()
             .map(summary_of)
             .transpose()
+    }
+
+    async fn joined_by(&self, account: &AccountId) -> Result<Vec<GuestSummary>, CatalogError> {
+        sqlx::query(JOINED_BY)
+            .bind(account.as_str())
+            .fetch_all(&self.pool)
+            .await
+            .map_err(unreachable)?
+            .iter()
+            .map(summary_of)
+            .collect()
     }
 }
 

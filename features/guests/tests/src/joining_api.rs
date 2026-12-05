@@ -2,12 +2,14 @@ use axum::http::StatusCode;
 use axum_test::TestResponse;
 use guests_contract::{
     GuestInvitationDTO, InvitedToDTO, JoinAsAccountRequest, JoinAsGuestRequest, JoinedDTO,
-    MakeGuestInvitationRequest, SubjectDTO, refused,
+    JoinedSubjectDTO, MakeGuestInvitationRequest, SubjectDTO, refused,
 };
+use guests_core::{ReadingCopyLink, Subject};
 use serde_json::Value;
 
 use crate::support::{
     Guests, NOW, SERVED_AT, an_invitation, extended, guest_session_set, guests, named, refusal,
+    signed_up,
 };
 
 /// The guests feature having heard of the loom's name, and the token of a link ada made to the loom as asked.
@@ -397,4 +399,83 @@ async fn a_member_of_the_project_following_a_link_is_sent_to_the_copy_and_joins_
         full.json::<InvitedToDTO>(),
         InvitedToDTO::AlreadyMember { .. }
     ));
+}
+
+/// What an account joined, as it asks for it.
+async fn joined_by(guests: &Guests, account: &str) -> Vec<JoinedSubjectDTO> {
+    let asked = guests.as_(account).get("/guests/joined").await;
+    asked.assert_status_ok();
+
+    asked.json::<Vec<JoinedSubjectDTO>>()
+}
+
+#[tokio::test]
+async fn what_an_account_joined_is_shared_with_it_until_it_is_deleted_closed_or_not() {
+    // given: a link ada made to the loom, which marta joined as herself
+    let (guests, token) = a_link(an_invitation("copy_loom", "Writing group")).await;
+    signed_up(&guests.core, "account_ada", "Ada Lovelace").await;
+    joins_as(&guests, "account_marta", &token, None)
+        .await
+        .assert_status(StatusCode::CREATED);
+    guests.settle().await;
+
+    // then: she finds the loom shared with her, by ada, open without end, as joined now
+    assert_eq!(
+        joined_by(&guests, "account_marta").await,
+        vec![JoinedSubjectDTO {
+            subject: SubjectDTO::ReadingCopy("copy_loom".to_owned()),
+            subject_name: "Chapters 1–3".to_owned(),
+            work_name: None,
+            shared_by: Some("Ada Lovelace".to_owned()),
+            open_until: None,
+            joined_at: clock::text::serialize(clock::at(NOW)),
+        }]
+    );
+    // and: nobody else finds it shared with them
+    assert_eq!(joined_by(&guests, "account_otto").await, vec![]);
+
+    // when: the loom closes for feedback
+    extended(&guests.core, "copy_loom", clock::at(NOW - 60), 3).await;
+
+    // then: it stays, telling since when it is closed
+    assert_eq!(
+        joined_by(&guests, "account_marta")
+            .await
+            .iter()
+            .map(|joined| joined.open_until.clone())
+            .collect::<Vec<_>>(),
+        vec![Some(clock::text::serialize(clock::at(NOW - 60)))]
+    );
+
+    // when: the loom is deleted
+    guests
+        .core
+        .subject_gone(
+            None,
+            &Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
+            clock::at(NOW),
+        )
+        .await
+        .expect("hearing a copy gone should succeed");
+
+    // then: it is shared with her no more
+    assert_eq!(joined_by(&guests, "account_marta").await, vec![]);
+}
+
+#[tokio::test]
+async fn what_a_guest_without_an_account_joined_is_listed_for_no_account() {
+    // given: priya joined the loom without an account
+    let (guests, token) = a_link(an_invitation("copy_loom", "Writing group")).await;
+    joins(&guests, &token, "Priya", None)
+        .await
+        .assert_status(StatusCode::CREATED);
+    guests.settle().await;
+
+    // expect: no account finds it shared with them, nor is it asked for without one
+    assert_eq!(joined_by(&guests, "account_ada").await, vec![]);
+    guests
+        .anyone()
+        .get("/guests/joined")
+        .await
+        .assert_status(StatusCode::UNAUTHORIZED);
 }

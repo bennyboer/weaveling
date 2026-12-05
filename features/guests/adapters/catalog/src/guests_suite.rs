@@ -177,6 +177,33 @@ pub async fn a_version_heard_late_changes_nothing(catalog: &Committing<'_, impl 
     );
 }
 
+pub async fn what_an_account_joined_is_found_the_latest_first_and_nobody_else_s(
+    catalog: &Committing<'_, impl GuestCatalog>,
+) {
+    // given: marta joined two subjects as herself, the second later, priya joined without an account,
+    // and ada joined one as herself
+    let marta = || Joiner::Account(AccountId::from("account_marta"));
+    let first = a_joiner(marta(), 2_000, 1);
+    let later = GuestSummary {
+        subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_weft")),
+        ..a_joiner(marta(), 3_000, 1)
+    };
+    let adas = a_joiner(Joiner::Account(AccountId::from("account_ada")), 4_000, 1);
+    for joined in [&first, &later, &a_guest("Priya", 5_000, 1), &adas] {
+        catalog.remember(joined).await;
+    }
+
+    // when: what marta joined is asked for
+    let found = catalog
+        .catalog
+        .joined_by(&AccountId::from("account_marta"))
+        .await
+        .expect("asking should succeed");
+
+    // then: her two are found, the latest first, and nobody else's
+    assert_eq!(found, vec![later, first]);
+}
+
 pub async fn accounts_that_joined_are_kept_beside_the_guests_without_access_tokens(
     catalog: &Committing<'_, impl GuestCatalog>,
 ) {
@@ -333,6 +360,10 @@ macro_rules! guests_conformance_tests {
         $crate::guests_suite::guests_conformance_case!(
             $workbench,
             accounts_that_joined_are_kept_beside_the_guests_without_access_tokens
+        );
+        $crate::guests_suite::guests_conformance_case!(
+            $workbench,
+            what_an_account_joined_is_found_the_latest_first_and_nobody_else_s
         );
         $crate::guests_suite::guests_conformance_case!(
             $workbench,

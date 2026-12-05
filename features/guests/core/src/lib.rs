@@ -16,6 +16,7 @@ mod own_link_again;
 mod renaming;
 mod secrets;
 mod sessions;
+mod shared;
 mod subject;
 
 pub use catalog::{
@@ -40,4 +41,5 @@ pub use secrets::{
     InvitationPassword, LinkToken, PasswordDigest,
 };
 pub use sessions::SignedInGuest;
+pub use shared::JoinedSubject;
 pub use subject::{KnownSubject, ProjectLink, ReadingCopyLink, Subject};
