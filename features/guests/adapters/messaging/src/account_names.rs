@@ -55,7 +55,7 @@ mod tests {
     use eventsourcing::InMemoryEventStore;
     use guests_catalog::{
         InMemoryAccountNameCatalog, InMemoryGuestCatalog, InMemoryGuestInvitationCatalog,
-        InMemoryGuestSessions, InMemorySubjectCatalog,
+        InMemoryGuestSessions, InMemoryProjectNameCatalog, InMemorySubjectCatalog,
     };
     use guests_core::AccountNameCatalog;
     use inbox::{InMemoryInbox, Inboxed};
@@ -95,6 +95,7 @@ mod tests {
                 Arc::new(InMemoryGuestInvitationCatalog::new()),
                 Arc::new(InMemorySubjectCatalog::new()),
                 names.clone(),
+                Arc::new(InMemoryProjectNameCatalog::new()),
                 Arc::new(InMemoryGuestCatalog::new()),
                 Arc::new(InMemoryGuestSessions::new()),
                 transactions.clone(),

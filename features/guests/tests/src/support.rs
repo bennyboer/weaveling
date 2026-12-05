@@ -8,7 +8,7 @@ use clock::FixedClock;
 use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
 use guests_catalog::{
     InMemoryAccountNameCatalog, InMemoryGuestCatalog, InMemoryGuestInvitationCatalog,
-    InMemoryGuestSessions, InMemorySubjectCatalog,
+    InMemoryGuestSessions, InMemoryProjectNameCatalog, InMemorySubjectCatalog,
 };
 use guests_contract::{GUEST_SESSION_COOKIE, MakeGuestInvitationRequest, SubjectDTO};
 use guests_core::{GuestMailing, GuestsCore, KnownSubject, ProjectLink, ReadingCopyLink, Subject};
@@ -88,6 +88,7 @@ pub async fn guests() -> Guests {
         invitations: Arc::new(InMemoryGuestInvitationCatalog::new()),
         subjects: Arc::new(InMemorySubjectCatalog::new()),
         names: Arc::new(InMemoryAccountNameCatalog::new()),
+        project_names: Arc::new(InMemoryProjectNameCatalog::new()),
         guests: Arc::new(InMemoryGuestCatalog::new()),
         sessions: Arc::new(InMemoryGuestSessions::new()),
         invitation_events: Arc::new(InMemoryEventStore::enqueuing_to(

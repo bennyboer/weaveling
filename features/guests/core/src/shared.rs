@@ -7,11 +7,14 @@ use crate::guests::GuestsCore;
 use crate::subject::Subject;
 
 /// A subject an account joined as itself, as it finds it among what is shared with it:
-/// its name, who shared it, until when it is open for feedback, and when the account joined it.
+/// its name and the name of the work it is of, who shared it, until when it is open for feedback,
+/// and when the account joined it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JoinedSubject {
     pub subject: Subject,
     pub subject_name: String,
+    /// The name of the project it is of, where it is known.
+    pub work_name: Option<String>,
     /// The name of whoever issued the invitation it was joined by; none once their account is gone.
     pub shared_by: Option<String>,
     pub open_until: Option<OffsetDateTime>,
@@ -21,7 +24,6 @@ pub struct JoinedSubject {
 impl GuestsCore {
     /// What an account joined as itself, the latest joined first; a subject gone is left out,
     /// while one closed for feedback stays, to be read.
-    // TODO G7b3: the name of the work each subject is of.
     pub async fn joined_by(&self, account: &AccountId) -> Result<Vec<JoinedSubject>, GuestsError> {
         let mut found = Vec::new();
         for joined in self.guests.joined_by(account).await? {
@@ -33,6 +35,7 @@ impl GuestsCore {
                 None => None,
             };
             found.push(JoinedSubject {
+                work_name: self.project_names.name_of(&known.project).await?,
                 subject_name: self
                     .subjects
                     .name_of(&joined.subject)

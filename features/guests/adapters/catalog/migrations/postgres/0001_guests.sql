@@ -66,6 +66,19 @@ CREATE TABLE account_names (
     name             TEXT             NOT NULL
 );
 
+CREATE TABLE project_names (
+    project          TEXT COLLATE "C" PRIMARY KEY,
+    name             TEXT             NOT NULL,
+    version          BIGINT           NOT NULL
+);
+
+CREATE TABLE project_name_tombstones (
+    project          TEXT COLLATE "C" PRIMARY KEY,
+    laid_at          TIMESTAMPTZ      NOT NULL
+);
+
+CREATE INDEX project_name_tombstones_by_laid_at ON project_name_tombstones (laid_at);
+
 CREATE TABLE account_name_tombstones (
     account          TEXT COLLATE "C" PRIMARY KEY,
     laid_at          TIMESTAMPTZ      NOT NULL

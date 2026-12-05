@@ -125,7 +125,7 @@ pub(crate) async fn joined_by_account(
             .map(|joined| JoinedSubjectDTO {
                 subject: crate::subject_dto(&joined.subject),
                 subject_name: joined.subject_name,
-                work_name: None,
+                work_name: joined.work_name,
                 shared_by: joined.shared_by,
                 open_until: joined.open_until.map(clock::text::serialize),
                 joined_at: clock::text::serialize(joined.joined_at),

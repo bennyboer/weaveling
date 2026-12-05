@@ -8,15 +8,16 @@ use chores::ForgetOldTombstones;
 use eventsourcing::{EventStore, InMemoryEventStore};
 use guests_catalog::{
     InMemoryAccountNameCatalog, InMemoryGuestCatalog, InMemoryGuestInvitationCatalog,
-    InMemoryGuestSessions, InMemorySubjectCatalog,
+    InMemoryGuestSessions, InMemoryProjectNameCatalog, InMemorySubjectCatalog,
 };
 use guests_core::{
     AccountNameCatalog, GuestCatalog, GuestEvent, GuestInvitationCatalog, GuestInvitationEvent,
-    GuestMailing, GuestSessions, GuestsCore, SubjectCatalog,
+    GuestMailing, GuestSessions, GuestsCore, ProjectNameCatalog, SubjectCatalog,
 };
 use guests_messaging::{
     CatalogueGuestInvitationListener, CatalogueGuestListener, RememberAccountNamesListener,
-    RememberReadingCopiesListener, RememberRolesListener, RememberStandingListener,
+    RememberProjectNamesListener, RememberReadingCopiesListener, RememberRolesListener,
+    RememberStandingListener,
 };
 use inbox::{Hearing, InMemoryInbox, Inbox};
 use mailing::Mailer;
@@ -37,6 +38,7 @@ pub struct Ports {
     pub invitations: Arc<dyn GuestInvitationCatalog>,
     pub subjects: Arc<dyn SubjectCatalog>,
     pub names: Arc<dyn AccountNameCatalog>,
+    pub project_names: Arc<dyn ProjectNameCatalog>,
     pub guests: Arc<dyn GuestCatalog>,
     pub sessions: Arc<dyn GuestSessions>,
     pub invitation_events: Arc<dyn EventStore<GuestInvitationEvent>>,
@@ -59,6 +61,7 @@ pub fn core(ports: &Ports, context: &Context) -> GuestsCore {
         ports.invitations.clone(),
         ports.subjects.clone(),
         ports.names.clone(),
+        ports.project_names.clone(),
         ports.guests.clone(),
         ports.sessions.clone(),
         ports.transactions.clone(),
@@ -84,6 +87,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             Arc::new(hearing.inboxed(CatalogueGuestListener::new(guests.clone()))),
             Arc::new(hearing.inboxed(RememberReadingCopiesListener::new(guests.clone()))),
             Arc::new(hearing.inboxed(RememberAccountNamesListener::new(guests.clone()))),
+            Arc::new(hearing.inboxed(RememberProjectNamesListener::new(guests.clone()))),
             Arc::new(hearing.inboxed(RememberRolesListener::new(guests.clone()))),
             Arc::new(hearing.inboxed(RememberStandingListener::new(guests.clone()))),
         ])
@@ -122,6 +126,7 @@ fn kept_in_memory(context: &Context) -> Ports {
         invitations: Arc::new(InMemoryGuestInvitationCatalog::new()),
         subjects: Arc::new(InMemorySubjectCatalog::new()),
         names: Arc::new(InMemoryAccountNameCatalog::new()),
+        project_names: Arc::new(InMemoryProjectNameCatalog::new()),
         guests: Arc::new(InMemoryGuestCatalog::new()),
         sessions: Arc::new(InMemoryGuestSessions::new()),
         invitation_events: Arc::new(InMemoryEventStore::enqueuing_to(
@@ -209,6 +214,9 @@ impl Feature for GuestsFeature {
             names: Arc::new(guests_catalog::PostgresAccountNameCatalog::new(
                 pool.clone(),
             )),
+            project_names: Arc::new(guests_catalog::PostgresProjectNameCatalog::new(
+                pool.clone(),
+            )),
             guests: Arc::new(guests_catalog::PostgresGuestCatalog::new(pool.clone())),
             sessions: Arc::new(guests_catalog::PostgresGuestSessions::new(pool.clone())),
             invitation_events: events,
@@ -257,6 +265,7 @@ impl Feature for GuestsFeature {
             )),
             subjects: Arc::new(guests_catalog::SqliteSubjectCatalog::new(pool.clone())),
             names: Arc::new(guests_catalog::SqliteAccountNameCatalog::new(pool.clone())),
+            project_names: Arc::new(guests_catalog::SqliteProjectNameCatalog::new(pool.clone())),
             guests: Arc::new(guests_catalog::SqliteGuestCatalog::new(pool.clone())),
             sessions: Arc::new(guests_catalog::SqliteGuestSessions::new(pool.clone())),
             invitation_events: events,
@@ -328,6 +337,7 @@ mod tests {
                 "catalogue-guest",
                 "guests-remember-reading-copies",
                 "guests-remember-account-names",
+                "guests-remember-project-names",
                 "guests-remember-roles",
                 "guests-remember-standing",
             ]

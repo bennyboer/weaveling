@@ -4,7 +4,7 @@ use guests_contract::{
     GuestInvitationDTO, InvitedToDTO, JoinAsAccountRequest, JoinAsGuestRequest, JoinedDTO,
     JoinedSubjectDTO, MakeGuestInvitationRequest, SubjectDTO, refused,
 };
-use guests_core::{ReadingCopyLink, Subject};
+use guests_core::{ProjectLink, ReadingCopyLink, Subject};
 use serde_json::Value;
 
 use crate::support::{
@@ -414,18 +414,23 @@ async fn what_an_account_joined_is_shared_with_it_until_it_is_deleted_closed_or_
     // given: a link ada made to the loom, which marta joined as herself
     let (guests, token) = a_link(an_invitation("copy_loom", "Writing group")).await;
     signed_up(&guests.core, "account_ada", "Ada Lovelace").await;
+    guests
+        .core
+        .project_name_heard(None, &ProjectLink::from("project_loom"), "The Loom", 1)
+        .await
+        .expect("hearing a project's name should succeed");
     joins_as(&guests, "account_marta", &token, None)
         .await
         .assert_status(StatusCode::CREATED);
     guests.settle().await;
 
-    // then: she finds the loom shared with her, by ada, open without end, as joined now
+    // then: she finds the loom's copy shared with her, of the loom, by ada, open without end, as joined now
     assert_eq!(
         joined_by(&guests, "account_marta").await,
         vec![JoinedSubjectDTO {
             subject: SubjectDTO::ReadingCopy("copy_loom".to_owned()),
             subject_name: "Chapters 1–3".to_owned(),
-            work_name: None,
+            work_name: Some("The Loom".to_owned()),
             shared_by: Some("Ada Lovelace".to_owned()),
             open_until: None,
             joined_at: clock::text::serialize(clock::at(NOW)),
@@ -434,17 +439,30 @@ async fn what_an_account_joined_is_shared_with_it_until_it_is_deleted_closed_or_
     // and: nobody else finds it shared with them
     assert_eq!(joined_by(&guests, "account_otto").await, vec![]);
 
-    // when: the loom closes for feedback
+    // when: the loom is renamed, and its copy closes for feedback
+    guests
+        .core
+        .project_name_heard(
+            None,
+            &ProjectLink::from("project_loom"),
+            "The Great Loom",
+            2,
+        )
+        .await
+        .expect("hearing a project's name should succeed");
     extended(&guests.core, "copy_loom", clock::at(NOW - 60), 3).await;
 
-    // then: it stays, telling since when it is closed
+    // then: it stays, by the work's new name, telling since when it is closed
     assert_eq!(
         joined_by(&guests, "account_marta")
             .await
             .iter()
-            .map(|joined| joined.open_until.clone())
+            .map(|joined| (joined.work_name.clone(), joined.open_until.clone()))
             .collect::<Vec<_>>(),
-        vec![Some(clock::text::serialize(clock::at(NOW - 60)))]
+        vec![(
+            Some("The Great Loom".to_owned()),
+            Some(clock::text::serialize(clock::at(NOW - 60)))
+        )]
     );
 
     // when: the loom is deleted

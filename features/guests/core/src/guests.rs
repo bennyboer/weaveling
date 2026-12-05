@@ -12,7 +12,7 @@ use transacting::{Transaction, Transactions};
 
 use crate::catalog::{
     AccountNameCatalog, GuestCatalog, GuestInvitationCatalog, GuestInvitationSummary, GuestSummary,
-    SubjectCatalog,
+    ProjectNameCatalog, SubjectCatalog,
 };
 use crate::error::GuestsError;
 use crate::guest::{Guest, GuestEvent};
@@ -48,6 +48,7 @@ pub struct GuestsCore {
     pub(crate) invitations: Arc<dyn GuestInvitationCatalog>,
     pub(crate) subjects: Arc<dyn SubjectCatalog>,
     pub(crate) names: Arc<dyn AccountNameCatalog>,
+    pub(crate) project_names: Arc<dyn ProjectNameCatalog>,
     pub(crate) guests: Arc<dyn GuestCatalog>,
     pub(crate) sessions: Arc<dyn GuestSessions>,
     pub(crate) transactions: Arc<dyn Transactions>,
@@ -66,6 +67,7 @@ impl GuestsCore {
         invitations: Arc<dyn GuestInvitationCatalog>,
         subjects: Arc<dyn SubjectCatalog>,
         names: Arc<dyn AccountNameCatalog>,
+        project_names: Arc<dyn ProjectNameCatalog>,
         guests: Arc<dyn GuestCatalog>,
         sessions: Arc<dyn GuestSessions>,
         transactions: Arc<dyn Transactions>,
@@ -84,6 +86,7 @@ impl GuestsCore {
             invitations,
             subjects,
             names,
+            project_names,
             guests,
             sessions,
             transactions,
@@ -255,6 +258,38 @@ impl GuestsCore {
         })
     }
 
+    /// Keeps the name a project goes by, as the projects told it at a version of the project,
+    /// so an account finds what was shared with it by the name of the work.
+    pub async fn project_name_heard(
+        &self,
+        within: Option<&mut Transaction>,
+        project: &ProjectLink,
+        name: &str,
+        version: u64,
+    ) -> Result<(), GuestsError> {
+        transacting::joining!(&*self.transactions, within, |transaction| {
+            self.project_names
+                .remember(transaction, project, name, version)
+                .await?;
+
+            Ok(())
+        })
+    }
+
+    /// Forgets a deleted project's name, so a late name does not bring it back.
+    pub async fn project_gone(
+        &self,
+        within: Option<&mut Transaction>,
+        project: &ProjectLink,
+        at: OffsetDateTime,
+    ) -> Result<(), GuestsError> {
+        transacting::joining!(&*self.transactions, within, |transaction| {
+            self.project_names.forget(transaction, project, at).await?;
+
+            Ok(())
+        })
+    }
+
     /// Forgets a subject that is gone, and deletes the invitations to it, as the system: their links lead nowhere any more.
     /// They are forgotten whole once they were deleted long enough ago.
     pub async fn subject_gone(
@@ -343,7 +378,8 @@ impl GuestsCore {
     }
 
     /// Forgets, in batches, the tombstones laid long enough ago that no message about them can still arrive:
-    /// those of invitations forgotten, of subjects gone and of accounts deleted. It answers how many it forgot.
+    /// those of invitations forgotten, of subjects gone, of accounts deleted and of projects deleted.
+    /// It answers how many it forgot.
     pub async fn forget_tombstones_laid_before(
         &self,
         before: OffsetDateTime,
@@ -364,7 +400,12 @@ impl GuestsCore {
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
 
-            Ok::<_, GuestsError>(invitations + subjects + names)
+            let project_names = self
+                .project_names
+                .forget_tombstones_laid_before(transaction, before, at_most)
+                .await?;
+
+            Ok::<_, GuestsError>(invitations + subjects + names + project_names)
         })
     }
 

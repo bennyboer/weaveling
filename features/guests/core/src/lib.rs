@@ -21,7 +21,7 @@ mod subject;
 
 pub use catalog::{
     AccountNameCatalog, CatalogError, GuestCatalog, GuestInvitationCatalog, GuestInvitationSummary,
-    GuestSummary, SubjectCatalog,
+    GuestSummary, ProjectNameCatalog, SubjectCatalog,
 };
 pub use coming_back::CameBack;
 pub use error::GuestsError;
