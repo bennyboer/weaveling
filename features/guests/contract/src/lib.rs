@@ -20,6 +20,8 @@ pub const GUEST_SESSION_COOKIE: &str = "__Host-weaveling_guest";
 pub const JOINED: &str = "guest.joined";
 pub const ACCESS_TOKEN_RENEWED: &str = "guest.access.token.renewed";
 pub const RENAMED: &str = "guest.renamed";
+pub const SHUT_OUT: &str = "guest.shut.out";
+pub const LET_BACK_IN: &str = "guest.let.back.in";
 
 /// What happened to a guest, as it is published: through which invitation they joined, to what, and who joined.
 /// A guest's address and access token stay with the guest.
@@ -42,6 +44,12 @@ pub enum GuestEventDTO {
         #[serde(rename = "guest_name")]
         name: String,
     },
+    /// The guest may no longer read what they joined, nor comment on it.
+    #[serde(rename = "SHUT_OUT")]
+    ShutOut,
+    /// The guest shut out may read and comment again.
+    #[serde(rename = "LET_BACK_IN")]
+    LetBackIn,
 }
 
 /// Who joined, as it is published: an account outside the project, by its id,

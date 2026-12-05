@@ -45,6 +45,8 @@ pub enum GuestsError {
     InvitationFull,
     #[error("a member of the project reads its subjects there, and joins none of them as a guest")]
     AlreadyMember,
+    #[error("the owners or authors shut this guest out of what they joined")]
+    ShutOut,
     #[error(transparent)]
     Throttles(#[from] ThrottlesError),
     #[error(transparent)]

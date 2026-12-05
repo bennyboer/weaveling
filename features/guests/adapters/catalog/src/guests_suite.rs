@@ -104,6 +104,7 @@ fn a_joiner(who: Joiner, joined_at: i64, version: u64) -> GuestSummary {
         through: Purpose::new("Writing group").expect("a purpose is fine"),
         who,
         joined_at: clock::at(joined_at),
+        shut_out_at: None,
     }
 }
 
@@ -228,6 +229,42 @@ pub async fn whoever_joined_a_subject_is_found_the_first_to_join_first(
 
     // then: jonas, priya and marta are found, in the order they joined, and not lena
     assert_eq!(found, vec![jonas, priya, marta]);
+}
+
+pub async fn a_guest_is_kept_shut_out_since_their_version_tells_it_and_let_back_in_after(
+    catalog: &Committing<'_, impl GuestCatalog>,
+) {
+    // given: priya kept as she joined
+    let joined = a_guest("Priya", 2_000, 1);
+    catalog.remember(&joined).await;
+
+    // when: her second version is heard, shut out
+    let shut_out = GuestSummary {
+        version: Version::of(2),
+        shut_out_at: Some(clock::at(3_000)),
+        ..joined.clone()
+    };
+    catalog.remember(&shut_out).await;
+
+    // then: she is kept shut out since then
+    assert_eq!(
+        catalog.with_access_token("token-of-Priya").await,
+        Some(shut_out.clone())
+    );
+
+    // when: her third is heard, let back in
+    let let_back_in = GuestSummary {
+        version: Version::of(3),
+        shut_out_at: None,
+        ..joined
+    };
+    catalog.remember(&let_back_in).await;
+
+    // then: she is kept let in
+    assert_eq!(
+        catalog.with_access_token("token-of-Priya").await,
+        Some(let_back_in)
+    );
 }
 
 pub async fn accounts_that_joined_are_kept_beside_the_guests_without_access_tokens(
@@ -394,6 +431,10 @@ macro_rules! guests_conformance_tests {
         $crate::guests_suite::guests_conformance_case!(
             $workbench,
             whoever_joined_a_subject_is_found_the_first_to_join_first
+        );
+        $crate::guests_suite::guests_conformance_case!(
+            $workbench,
+            a_guest_is_kept_shut_out_since_their_version_tells_it_and_let_back_in_after
         );
         $crate::guests_suite::guests_conformance_case!(
             $workbench,

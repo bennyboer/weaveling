@@ -164,3 +164,48 @@ fn an_account_that_joined_is_neither_renamed_nor_given_a_link_of_its_own() {
     let rebuilt = Guest::from_first(&guest.snapshot(), &at(3_000)).expect("a snapshot begins it");
     assert_eq!(rebuilt.joined(), &ada);
 }
+
+#[test]
+fn a_guest_shut_out_is_kept_out_through_a_snapshot_until_let_back_in_and_asking_twice_changes_nothing()
+ {
+    // given: a guest who joined
+    let mut guest = Guest::from_first(&GuestEvent::Joined(joining()), &at(2_000))
+        .expect("a guest begins when they join");
+    assert!(!guest.is_shut_out());
+
+    // when: they are shut out
+    assert_eq!(
+        guest.decide(GuestCommand::ShutOut, &Agent::System),
+        Ok(vec![GuestEvent::ShutOut])
+    );
+    guest.apply(&GuestEvent::ShutOut, &at(3_000));
+
+    // then: they are shut out since then, kept so through a snapshot
+    assert_eq!(guest.shut_out_at(), Some(clock::at(3_000)));
+    let rebuilt = Guest::from_first(&guest.snapshot(), &at(4_000)).expect("a snapshot begins it");
+    assert_eq!(rebuilt.shut_out_at(), Some(clock::at(3_000)));
+    // and: shutting them out again changes nothing
+    assert_eq!(
+        guest.decide(GuestCommand::ShutOut, &Agent::System),
+        Ok(vec![])
+    );
+
+    // when: they are let back in
+    assert_eq!(
+        guest.decide(GuestCommand::LetBackIn, &Agent::System),
+        Ok(vec![GuestEvent::LetBackIn])
+    );
+    guest.apply(&GuestEvent::LetBackIn, &at(5_000));
+
+    // then: they are let in again, and letting them in again changes nothing
+    assert!(!guest.is_shut_out());
+    assert_eq!(
+        guest.decide(GuestCommand::LetBackIn, &Agent::System),
+        Ok(vec![])
+    );
+    // and: nobody is shut out before they joined
+    assert_eq!(
+        Guest::begin(GuestCommand::ShutOut, &Agent::System),
+        Err(GuestRefused::NotJoinedYet)
+    );
+}

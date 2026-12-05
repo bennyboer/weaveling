@@ -17,26 +17,27 @@ use crate::kept::{unreachable, unreadable};
 const REMEMBER: &str = "
     INSERT INTO guests (
         guest, version, invitation, subject_kind, subject_id, project, through, account, name,
-        email, access_token, joined_at
+        email, access_token, joined_at, shut_out_at
     )
-    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
     ON CONFLICT (guest) DO UPDATE
     SET version      = excluded.version,
         name         = excluded.name,
-        access_token = excluded.access_token
+        access_token = excluded.access_token,
+        shut_out_at  = excluded.shut_out_at
     WHERE guests.version < excluded.version
 ";
 
 const WITH_ACCESS_TOKEN: &str = "
     SELECT guest, version, invitation, subject_kind, subject_id, project, through, account, name,
-           email, access_token, joined_at
+           email, access_token, joined_at, shut_out_at
     FROM guests
     WHERE access_token = ?1
 ";
 
 const JOINED_WITH: &str = "
     SELECT guest, version, invitation, subject_kind, subject_id, project, through, account, name,
-           email, access_token, joined_at
+           email, access_token, joined_at, shut_out_at
     FROM guests
     WHERE invitation = ?1 AND email = ?2
     ORDER BY joined_at DESC, guest DESC
@@ -45,7 +46,7 @@ const JOINED_WITH: &str = "
 
 const JOINED_BY: &str = "
     SELECT guest, version, invitation, subject_kind, subject_id, project, through, account, name,
-           email, access_token, joined_at
+           email, access_token, joined_at, shut_out_at
     FROM guests
     WHERE account = ?1
     ORDER BY joined_at DESC, guest DESC
@@ -53,7 +54,7 @@ const JOINED_BY: &str = "
 
 const GUESTS_ON: &str = "
     SELECT guest, version, invitation, subject_kind, subject_id, project, through, account, name,
-           email, access_token, joined_at
+           email, access_token, joined_at, shut_out_at
     FROM guests
     WHERE subject_kind = ?1 AND subject_id = ?2
     ORDER BY joined_at, guest
@@ -78,6 +79,7 @@ fn summary_of(row: &SqliteRow) -> Result<GuestSummary, CatalogError> {
     let subject: String = row.try_get("subject_id").map_err(unreachable)?;
     let project: String = row.try_get("project").map_err(unreachable)?;
     let joined_at: String = row.try_get("joined_at").map_err(unreachable)?;
+    let shut_out_at: Option<String> = row.try_get("shut_out_at").map_err(unreachable)?;
 
     Ok(GuestSummary {
         id: id
@@ -93,6 +95,10 @@ fn summary_of(row: &SqliteRow) -> Result<GuestSummary, CatalogError> {
         who: joiner_of(row)?,
         joined_at: text::read(&joined_at)
             .ok_or_else(|| unreadable(format!("{joined_at:?} is no moment")))?,
+        shut_out_at: shut_out_at
+            .as_deref()
+            .map(|at| text::read(at).ok_or_else(|| unreadable(format!("{at:?} is no moment"))))
+            .transpose()?,
     })
 }
 
@@ -142,6 +148,7 @@ impl GuestCatalog for SqliteGuestCatalog {
             .bind(summary.who.email().map(EmailAddress::as_str))
             .bind(summary.who.access_token().map(AccessTokenDigest::as_str))
             .bind(text::written(summary.joined_at))
+            .bind(summary.shut_out_at.map(text::written))
             .execute(connection(transaction).map_err(unreachable)?)
             .await
             .map_err(unreachable)?;

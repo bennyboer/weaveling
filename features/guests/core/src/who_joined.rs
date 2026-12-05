@@ -1,8 +1,8 @@
-use eventsourcing::Agent;
+use eventsourcing::{Agent, AggregateId, ServiceError};
 use time::OffsetDateTime;
 
 use crate::error::GuestsError;
-use crate::guest::Joiner;
+use crate::guest::{Guest, GuestCommand, Joiner};
 use crate::guests::GuestsCore;
 use crate::id::GuestId;
 use crate::invitation::Purpose;
@@ -19,12 +19,13 @@ pub struct JoinedGuest {
     pub left_email: bool,
     pub through: Purpose,
     pub joined_at: OffsetDateTime,
+    /// When they were shut out; none while they are let in.
+    pub shut_out_at: Option<OffsetDateTime>,
 }
 
 impl GuestsCore {
     /// Who joined a subject, for an owner or an author of its project, the first to join first;
     /// someone who may not read the project is told it is not there.
-    // TODO G8c: since when each one is shut out.
     pub async fn guests_on(
         &self,
         subject: &Subject,
@@ -47,9 +48,61 @@ impl GuestsCore {
                 left_email: joined.who.email().is_some(),
                 through: joined.through,
                 joined_at: joined.joined_at,
+                shut_out_at: joined.shut_out_at,
             });
         }
 
         Ok(found)
+    }
+
+    /// Shuts a guest out of what they joined, for an owner or an author of its project; one shut out already
+    /// changes nothing. Their sessions let nobody act while they are shut out, and they do not come back.
+    pub async fn shut_out(&self, guest: &str, agent: &Agent) -> Result<(), GuestsError> {
+        self.changed_by_the_authors(guest, GuestCommand::ShutOut, agent)
+            .await
+    }
+
+    /// Lets a guest shut out back in, for an owner or an author of what they joined; one let in already
+    /// changes nothing.
+    pub async fn let_back_in(&self, guest: &str, agent: &Agent) -> Result<(), GuestsError> {
+        self.changed_by_the_authors(guest, GuestCommand::LetBackIn, agent)
+            .await
+    }
+
+    /// Carries out a command on a guest as an owner or an author of the project of what they joined;
+    /// a guest never heard of, or someone who may not read that project, finds no guest there.
+    async fn changed_by_the_authors(
+        &self,
+        guest: &str,
+        command: GuestCommand,
+        agent: &Agent,
+    ) -> Result<(), GuestsError> {
+        let id = guest
+            .parse::<GuestId>()
+            .map_err(|_| GuestsError::GuestNotThere)?;
+        let standing = self.existing_guest(&id).await?;
+        self.assert_owner_or_author_of_project(
+            agent,
+            &standing.joined().project,
+            GuestsError::GuestNotThere,
+        )
+        .await?;
+
+        transacting::retrying!(&*self.transactions, |transaction| {
+            self.guest_events
+                .execute(transaction, &AggregateId::from(&id), command.clone(), agent)
+                .await?;
+
+            Ok::<_, GuestsError>(())
+        })
+    }
+
+    /// A guest as they stand; one never heard of is not there.
+    pub(crate) async fn existing_guest(&self, guest: &GuestId) -> Result<Guest, GuestsError> {
+        match self.guest_events.latest(&AggregateId::from(guest)).await {
+            Ok(standing) => Ok(standing.state),
+            Err(ServiceError::NotFound { .. }) => Err(GuestsError::GuestNotThere),
+            Err(failure) => Err(failure.into()),
+        }
     }
 }

@@ -18,6 +18,8 @@ pub const GUEST_KIND: AggregateType = AggregateType::of("guest");
 const JOINED: EventName = EventName::of("JOINED");
 const ACCESS_TOKEN_RENEWED: EventName = EventName::of("ACCESS_TOKEN_RENEWED");
 const RENAMED: EventName = EventName::of("RENAMED");
+const SHUT_OUT: EventName = EventName::of("SHUT_OUT");
+const LET_BACK_IN: EventName = EventName::of("LET_BACK_IN");
 const SNAPSHOTTED: EventName = EventName::of("SNAPSHOTTED");
 
 impl From<&GuestId> for AggregateId {
@@ -93,6 +95,10 @@ pub enum GuestCommand {
     RenewAccessToken(AccessTokenDigest),
     /// The guest goes by another name from now on; the name they already go by changes nothing.
     Rename(GuestName),
+    /// The guest may no longer read what they joined, nor comment on it; one shut out already changes nothing.
+    ShutOut,
+    /// A guest shut out may read and comment again; one let in already changes nothing.
+    LetBackIn,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -100,9 +106,12 @@ pub enum GuestEvent {
     Joined(Joining),
     AccessTokenRenewed(AccessTokenDigest),
     Renamed(GuestName),
+    ShutOut,
+    LetBackIn,
     Snapshotted {
         joined: Joining,
         joined_at: OffsetDateTime,
+        shut_out_at: Option<OffsetDateTime>,
     },
 }
 
@@ -112,6 +121,7 @@ pub enum GuestEvent {
 pub struct Guest {
     joined: Joining,
     joined_at: OffsetDateTime,
+    shut_out_at: Option<OffsetDateTime>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -132,6 +142,15 @@ impl Guest {
     pub fn joined_at(&self) -> OffsetDateTime {
         self.joined_at
     }
+
+    /// When the guest was shut out; none while they are let in.
+    pub fn shut_out_at(&self) -> Option<OffsetDateTime> {
+        self.shut_out_at
+    }
+
+    pub fn is_shut_out(&self) -> bool {
+        self.shut_out_at.is_some()
+    }
 }
 
 impl Event for GuestEvent {
@@ -140,6 +159,8 @@ impl Event for GuestEvent {
             Self::Joined(_) => JOINED,
             Self::AccessTokenRenewed(_) => ACCESS_TOKEN_RENEWED,
             Self::Renamed(_) => RENAMED,
+            Self::ShutOut => SHUT_OUT,
+            Self::LetBackIn => LET_BACK_IN,
             Self::Snapshotted { .. } => SNAPSHOTTED,
         }
     }
@@ -163,9 +184,10 @@ impl Aggregate for Guest {
     fn begin(command: GuestCommand, _agent: &Agent) -> Result<Vec<GuestEvent>, GuestRefused> {
         match command {
             GuestCommand::Join(joining) => Ok(vec![GuestEvent::Joined(joining)]),
-            GuestCommand::RenewAccessToken(_) | GuestCommand::Rename(_) => {
-                Err(GuestRefused::NotJoinedYet)
-            }
+            GuestCommand::RenewAccessToken(_)
+            | GuestCommand::Rename(_)
+            | GuestCommand::ShutOut
+            | GuestCommand::LetBackIn => Err(GuestRefused::NotJoinedYet),
         }
     }
 
@@ -174,12 +196,21 @@ impl Aggregate for Guest {
             GuestEvent::Joined(joined) => Some(Self {
                 joined: joined.clone(),
                 joined_at: metadata.occurred_at,
+                shut_out_at: None,
             }),
-            GuestEvent::Snapshotted { joined, joined_at } => Some(Self {
+            GuestEvent::Snapshotted {
+                joined,
+                joined_at,
+                shut_out_at,
+            } => Some(Self {
                 joined: joined.clone(),
                 joined_at: *joined_at,
+                shut_out_at: *shut_out_at,
             }),
-            GuestEvent::AccessTokenRenewed(_) | GuestEvent::Renamed(_) => None,
+            GuestEvent::AccessTokenRenewed(_)
+            | GuestEvent::Renamed(_)
+            | GuestEvent::ShutOut
+            | GuestEvent::LetBackIn => None,
         }
     }
 
@@ -190,6 +221,10 @@ impl Aggregate for Guest {
     ) -> Result<Vec<GuestEvent>, GuestRefused> {
         match (command, &self.joined.who) {
             (GuestCommand::Join(_), _) => Err(GuestRefused::AlreadyJoined),
+            (GuestCommand::ShutOut, _) if self.is_shut_out() => Ok(vec![]),
+            (GuestCommand::ShutOut, _) => Ok(vec![GuestEvent::ShutOut]),
+            (GuestCommand::LetBackIn, _) if !self.is_shut_out() => Ok(vec![]),
+            (GuestCommand::LetBackIn, _) => Ok(vec![GuestEvent::LetBackIn]),
             (GuestCommand::RenewAccessToken(_) | GuestCommand::Rename(_), Joiner::Account(_)) => {
                 Err(GuestRefused::JoinedAsAccount)
             }
@@ -207,9 +242,11 @@ impl Aggregate for Guest {
         }
     }
 
-    fn apply(&mut self, event: &GuestEvent, _metadata: &EventMetadata) {
+    fn apply(&mut self, event: &GuestEvent, metadata: &EventMetadata) {
         match event {
             GuestEvent::Joined(_) => {}
+            GuestEvent::ShutOut => self.shut_out_at = Some(metadata.occurred_at),
+            GuestEvent::LetBackIn => self.shut_out_at = None,
             GuestEvent::AccessTokenRenewed(renewed) => {
                 if let Joiner::Named { access_token, .. } = &mut self.joined.who {
                     *access_token = renewed.clone();
@@ -220,9 +257,14 @@ impl Aggregate for Guest {
                     *name = renamed.clone();
                 }
             }
-            GuestEvent::Snapshotted { joined, joined_at } => {
+            GuestEvent::Snapshotted {
+                joined,
+                joined_at,
+                shut_out_at,
+            } => {
                 self.joined = joined.clone();
                 self.joined_at = *joined_at;
+                self.shut_out_at = *shut_out_at;
             }
         }
     }
@@ -231,6 +273,7 @@ impl Aggregate for Guest {
         GuestEvent::Snapshotted {
             joined: self.joined.clone(),
             joined_at: self.joined_at,
+            shut_out_at: self.shut_out_at,
         }
     }
 

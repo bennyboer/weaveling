@@ -31,6 +31,8 @@ fn guest_body(event: &GuestEvent) -> Option<GuestEventDTO> {
         GuestEvent::Renamed(name) => Some(GuestEventDTO::Renamed {
             name: name.as_str().to_owned(),
         }),
+        GuestEvent::ShutOut => Some(GuestEventDTO::ShutOut),
+        GuestEvent::LetBackIn => Some(GuestEventDTO::LetBackIn),
         GuestEvent::Snapshotted { .. } => None,
     }
 }

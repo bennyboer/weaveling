@@ -99,6 +99,7 @@ CREATE TABLE guests (
     email            TEXT,
     access_token     TEXT,
     joined_at        TEXT    NOT NULL,
+    shut_out_at      TEXT   ,
     CHECK ((account IS NULL) = (name IS NOT NULL AND access_token IS NOT NULL))
 );
 

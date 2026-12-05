@@ -15,10 +15,14 @@ enum StoredGuestEvent {
     Joined(StoredJoining),
     AccessTokenRenewed(String),
     Renamed(String),
+    ShutOut,
+    LetBackIn,
     Snapshotted {
         joined: StoredJoining,
         #[serde(with = "time::serde::rfc3339")]
         joined_at: OffsetDateTime,
+        #[serde(default, with = "time::serde::rfc3339::option")]
+        shut_out_at: Option<OffsetDateTime>,
     },
 }
 
@@ -65,9 +69,16 @@ impl From<&GuestEvent> for StoredGuestEvent {
                 Self::AccessTokenRenewed(access_token.as_str().to_owned())
             }
             GuestEvent::Renamed(name) => Self::Renamed(name.as_str().to_owned()),
-            GuestEvent::Snapshotted { joined, joined_at } => Self::Snapshotted {
+            GuestEvent::ShutOut => Self::ShutOut,
+            GuestEvent::LetBackIn => Self::LetBackIn,
+            GuestEvent::Snapshotted {
+                joined,
+                joined_at,
+                shut_out_at,
+            } => Self::Snapshotted {
                 joined: StoredJoining::from(joined),
                 joined_at: *joined_at,
+                shut_out_at: *shut_out_at,
             },
         }
     }
@@ -84,9 +95,16 @@ impl TryFrom<StoredGuestEvent> for GuestEvent {
                 Self::AccessTokenRenewed(AccessTokenDigest::kept(access_token))
             }
             StoredGuestEvent::Renamed(name) => Self::Renamed(GuestName::kept(name)),
-            StoredGuestEvent::Snapshotted { joined, joined_at } => Self::Snapshotted {
+            StoredGuestEvent::ShutOut => Self::ShutOut,
+            StoredGuestEvent::LetBackIn => Self::LetBackIn,
+            StoredGuestEvent::Snapshotted {
+                joined,
+                joined_at,
+                shut_out_at,
+            } => Self::Snapshotted {
                 joined: Joining::try_from(joined)?,
                 joined_at,
+                shut_out_at,
             },
         })
     }
@@ -194,9 +212,12 @@ mod tests {
             GuestEvent::Joined(joining_as(Joiner::Account(AccountId::from("account_ada")))),
             GuestEvent::AccessTokenRenewed(AccessToken::given("priyas-access-token").digest()),
             GuestEvent::Renamed(GuestName::new("Priya R.").expect("a name is fine")),
+            GuestEvent::ShutOut,
+            GuestEvent::LetBackIn,
             GuestEvent::Snapshotted {
                 joined: joining(None),
                 joined_at: clock::at(1_700_000_600),
+                shut_out_at: Some(clock::at(1_700_000_700)),
             },
         ] {
             // then: it reads back as it was written

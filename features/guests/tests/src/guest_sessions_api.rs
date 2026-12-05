@@ -2,7 +2,7 @@ use axum::http::StatusCode;
 use axum::http::header::COOKIE;
 use guests_contract::{
     ComeBackRequest, GUEST_SESSION_COOKIE, GuestInvitationDTO, JoinAsGuestRequest, JoinedDTO,
-    RenameGuestRequest, SignedInGuestDTO, SubjectDTO, refused,
+    JoinedGuestDTO, RenameGuestRequest, SignedInGuestDTO, SubjectDTO, refused,
 };
 
 use crate::support::{Guests, NOW, an_invitation, guest_session_set, guests, named, refusal};
@@ -199,4 +199,131 @@ async fn a_guest_signed_in_asks_for_another_name_and_their_own_link_again() {
     // then: neither is let through
     unnamed.assert_status(StatusCode::UNAUTHORIZED);
     unsent.assert_status(StatusCode::UNAUTHORIZED);
+}
+
+/// Priya joined the loom: her own link, and the cookie of the session begun as she joined.
+async fn priya_joined() -> (Guests, String, String) {
+    let guests = guests().await;
+    named(&guests.core, "copy_loom", "Chapters 1–3").await;
+    let token = guests
+        .as_("account_ada")
+        .post("/guests/invitations")
+        .json(&an_invitation("copy_loom", "Writing group"))
+        .await
+        .json::<GuestInvitationDTO>()
+        .token
+        .expect("a link made has a token");
+    guests.settle().await;
+    let joined = guests
+        .anyone()
+        .post("/guests/join")
+        .json(&JoinAsGuestRequest {
+            token,
+            name: "Priya".to_owned(),
+            email: None,
+            password: None,
+        })
+        .await;
+    let session = cookie_of(&guest_session_set(&joined).expect("joining begins a session"));
+    let own = joined
+        .json::<JoinedDTO>()
+        .personal_link
+        .expect("a guest is told their own link");
+    guests.settle().await;
+
+    (guests, own, session)
+}
+
+/// Who joined the loom, as otto, an author, finds them.
+async fn who_joined(guests: &Guests) -> Vec<JoinedGuestDTO> {
+    guests.settle().await;
+
+    guests
+        .as_("account_otto")
+        .get("/guests?subject=reading_copy:copy_loom")
+        .await
+        .json::<Vec<JoinedGuestDTO>>()
+}
+
+#[tokio::test]
+async fn a_guest_shut_out_acts_and_comes_back_no_more_until_let_back_in() {
+    // given: priya joined the loom, with a session running
+    let (guests, own, session) = priya_joined().await;
+    let priya = who_joined(&guests).await[0].guest.clone();
+    let here = || {
+        guests
+            .anyone()
+            .get("/guests/sessions/current")
+            .add_header(COOKIE, session.as_str())
+    };
+    here().await.assert_status_ok();
+
+    // when: otto, an author, shuts her out
+    guests
+        .as_("account_otto")
+        .put(&format!("/guests/{priya}/shut-out"))
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+
+    // then: she is listed shut out since now
+    assert_eq!(
+        who_joined(&guests).await[0].shut_out_at,
+        Some(clock::text::serialize(clock::at(NOW)))
+    );
+    // and: her session lets her act no more
+    here().await.assert_status(StatusCode::UNAUTHORIZED);
+    // and: her own link brings her back no more, telling her why
+    let came_back = guests
+        .anyone()
+        .post("/guests/sessions")
+        .json(&ComeBackRequest { token: own.clone() })
+        .await;
+    came_back.assert_status(StatusCode::FORBIDDEN);
+    assert_eq!(refusal(&came_back), refused::SHUT_OUT);
+
+    // when: otto lets her back in
+    guests
+        .as_("account_otto")
+        .delete(&format!("/guests/{priya}/shut-out"))
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+
+    // then: she is let in, her session lets her act again, and her own link brings her back
+    assert_eq!(who_joined(&guests).await[0].shut_out_at, None);
+    here().await.assert_status_ok();
+    guests
+        .anyone()
+        .post("/guests/sessions")
+        .json(&ComeBackRequest { token: own })
+        .await
+        .assert_status_ok();
+}
+
+#[tokio::test]
+async fn only_the_owners_and_authors_shut_a_guest_out() {
+    // given: priya joined the loom
+    let (guests, _, _) = priya_joined().await;
+    let priya = who_joined(&guests).await[0].guest.clone();
+
+    // when: bea, a reader, and marta, outside the project, try to shut her out, and one shuts out nobody known
+    let by_a_reader = guests
+        .as_("account_bea")
+        .put(&format!("/guests/{priya}/shut-out"))
+        .await;
+    let from_outside = guests
+        .as_("account_marta")
+        .put(&format!("/guests/{priya}/shut-out"))
+        .await;
+    let nobody = guests
+        .as_("account_otto")
+        .put("/guests/guest_nobody/shut-out")
+        .await;
+
+    // then: the reader is told it is for the authors, and to the rest there is no such guest
+    by_a_reader.assert_status(StatusCode::FORBIDDEN);
+    assert_eq!(refusal(&by_a_reader), refused::INVITATIONS_FOR_AUTHORS);
+    from_outside.assert_status(StatusCode::NOT_FOUND);
+    nobody.assert_status(StatusCode::NOT_FOUND);
+    // and: she is let in still
+    assert_eq!(who_joined(&guests).await[0].shut_out_at, None);
 }

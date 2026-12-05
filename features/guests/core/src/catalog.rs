@@ -45,6 +45,8 @@ pub struct GuestSummary {
     pub through: Purpose,
     pub who: Joiner,
     pub joined_at: OffsetDateTime,
+    /// When they were shut out; none while they are let in.
+    pub shut_out_at: Option<OffsetDateTime>,
 }
 
 #[derive(Debug, Error)]
@@ -294,6 +296,7 @@ impl GuestSummary {
             through: joined.through.clone(),
             who: joined.who.clone(),
             joined_at: guest.joined_at(),
+            shut_out_at: guest.shut_out_at(),
         }
     }
 }

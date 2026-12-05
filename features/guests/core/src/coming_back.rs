@@ -14,13 +14,16 @@ pub struct CameBack {
 
 impl GuestsCore {
     /// The guest whose own link ends with the token, come back, perhaps on another device,
-    /// with a session begun there. A token nobody was given leads nowhere.
+    /// with a session begun there. A token nobody was given leads nowhere; a guest shut out is told so.
     pub async fn come_back(&self, token: &str) -> Result<CameBack, GuestsError> {
         let guest = self
             .guests
             .with_access_token(&AccessToken::given(token).digest())
             .await?
             .ok_or(GuestsError::GuestNotThere)?;
+        if self.existing_guest(&guest.id).await?.is_shut_out() {
+            return Err(GuestsError::ShutOut);
+        }
         let subject_name = self
             .subjects
             .name_of(&guest.subject)

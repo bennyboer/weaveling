@@ -183,7 +183,8 @@ impl GuestsCore {
 
     /// Lets an account outside the project join through the link ending with the token, as itself:
     /// while the link works, its subject is open and it is not full, and with the password it asks.
-    /// An account that joined the subject already is in, and joining again changes nothing, whatever the link;
+    /// An account that joined the subject already is in, and joining again changes nothing, whatever the link,
+    /// unless it was shut out;
     /// a member of the project joins nothing, as the subject is theirs to read anyway.
     pub async fn join_as_account(
         &self,
@@ -201,6 +202,9 @@ impl GuestsCore {
             return Err(GuestsError::AlreadyMember);
         }
         let guest = guest_of_account(account, &listed_invitation.subject);
+        if self.has_joined(&guest).await? && self.existing_guest(&guest).await?.is_shut_out() {
+            return Err(GuestsError::ShutOut);
+        }
         if !self.has_joined(&guest).await? {
             let (id, invitation) = self.joinable_invitation(token).await?;
             let issued = invitation.issued();

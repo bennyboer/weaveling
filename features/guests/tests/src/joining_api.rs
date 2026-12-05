@@ -589,3 +589,29 @@ async fn who_joined_is_for_the_owners_and_authors_alone() {
     assert_eq!(refusal(&by_a_reader), refused::INVITATIONS_FOR_AUTHORS);
     from_outside.assert_status(StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn an_account_shut_out_does_not_join_again() {
+    // given: a link ada made to the loom, which marta joined as herself, and was shut out of
+    let (guests, token) = a_link(an_invitation("copy_loom", "Writing group")).await;
+    joins_as(&guests, "account_marta", &token, None)
+        .await
+        .assert_status(StatusCode::CREATED);
+    let marta = who_joined_the_loom(&guests, "account_otto")
+        .await
+        .json::<Vec<JoinedGuestDTO>>()[0]
+        .guest
+        .clone();
+    guests
+        .as_("account_otto")
+        .put(&format!("/guests/{marta}/shut-out"))
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+
+    // when: she joins again through the link
+    let again = joins_as(&guests, "account_marta", &token, None).await;
+
+    // then: she is told she was shut out
+    again.assert_status(StatusCode::FORBIDDEN);
+    assert_eq!(refusal(&again), refused::SHUT_OUT);
+}

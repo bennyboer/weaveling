@@ -29,20 +29,33 @@ pub(crate) async fn guests_on(
                 left_email: joined.left_email,
                 through: joined.through.as_str().to_owned(),
                 joined_at: clock::text::serialize(joined.joined_at),
-                shut_out_at: None,
+                shut_out_at: joined.shut_out_at.map(clock::text::serialize),
             })
             .collect(),
     ))
 }
 
-/// Shuts a guest out of the subject they joined.
-// TODO G8c: shutting out, for owners and authors of the subject's project.
-pub(crate) async fn shut_out(Path(_guest): Path<String>) -> StatusCode {
-    StatusCode::NO_CONTENT
+/// Shuts a guest out of the subject they joined, for an owner or an author of its project.
+pub(crate) async fn shut_out(
+    State(guests): State<GuestsCore>,
+    Extension(agent): Extension<Agent>,
+    Path(guest): Path<String>,
+) -> Result<StatusCode, Problem> {
+    guests.shut_out(&guest, &agent).await.map_err(problem_of)?;
+
+    Ok(StatusCode::NO_CONTENT)
 }
 
-/// Lets a guest shut out back in.
-// TODO G8c: letting back in, for owners and authors of the subject's project.
-pub(crate) async fn let_back_in(Path(_guest): Path<String>) -> StatusCode {
-    StatusCode::NO_CONTENT
+/// Lets a guest shut out back in, for an owner or an author of the subject's project.
+pub(crate) async fn let_back_in(
+    State(guests): State<GuestsCore>,
+    Extension(agent): Extension<Agent>,
+    Path(guest): Path<String>,
+) -> Result<StatusCode, Problem> {
+    guests
+        .let_back_in(&guest, &agent)
+        .await
+        .map_err(problem_of)?;
+
+    Ok(StatusCode::NO_CONTENT)
 }

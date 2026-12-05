@@ -44,7 +44,8 @@ impl GuestsCore {
     }
 
     /// The guest signed in through the session the token holds, while it runs.
-    /// A session that ran out, ended, or was never begun lets nobody act.
+    /// A session that ran out, ended, or was never begun lets nobody act, nor does one of a guest shut out,
+    /// until they are let back in.
     pub async fn signed_in_guest(
         &self,
         token: &GuestSessionToken,
@@ -64,6 +65,10 @@ impl GuestsCore {
             Err(ServiceError::NotFound { .. }) => return Err(GuestsError::NoSession),
             Err(failure) => return Err(failure.into()),
         };
+
+        if guest.is_shut_out() {
+            return Err(GuestsError::ShutOut);
+        }
 
         Ok(SignedInGuest {
             guest: session.guest,

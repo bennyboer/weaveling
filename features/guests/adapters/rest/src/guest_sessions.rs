@@ -54,7 +54,7 @@ async fn recognised(guests: &GuestsCore, request: &mut Request) -> Result<bool, 
             request.extensions_mut().insert(here);
             Ok(true)
         }
-        Err(GuestsError::NoSession) => Ok(false),
+        Err(GuestsError::NoSession | GuestsError::ShutOut) => Ok(false),
         Err(refusal) => Err(problem_of(refusal)),
     }
 }

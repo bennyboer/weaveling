@@ -202,6 +202,7 @@ fn problem_of(refusal: GuestsError) -> Problem {
         }
         GuestsError::InvitationFull => Problem::refused(refused::INVITATION_FULL, refusal),
         GuestsError::AlreadyMember => Problem::refused(refused::ALREADY_MEMBER, refusal),
+        GuestsError::ShutOut => Problem::forbidden(refused::SHUT_OUT, refusal),
         GuestsError::NoSession => Problem::unauthorized(refused::NO_SESSION, refusal),
         GuestsError::NobodyMayJoin => Problem::rejected(refused::NOBODY_MAY_JOIN, refusal),
         GuestsError::SubjectClosed => Problem::refused(refused::SUBJECT_CLOSED, refusal),

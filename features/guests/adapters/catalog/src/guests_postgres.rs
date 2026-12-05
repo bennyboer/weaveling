@@ -16,26 +16,27 @@ use crate::kept::{unreachable, unreadable};
 const REMEMBER: &str = "
     INSERT INTO guests (
         guest, version, invitation, subject_kind, subject_id, project, through, account, name,
-        email, access_token, joined_at
+        email, access_token, joined_at, shut_out_at
     )
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
     ON CONFLICT (guest) DO UPDATE
     SET version      = EXCLUDED.version,
         name         = EXCLUDED.name,
-        access_token = EXCLUDED.access_token
+        access_token = EXCLUDED.access_token,
+        shut_out_at  = EXCLUDED.shut_out_at
     WHERE guests.version < EXCLUDED.version
 ";
 
 const WITH_ACCESS_TOKEN: &str = "
     SELECT guest, version, invitation, subject_kind, subject_id, project, through, account, name,
-           email, access_token, joined_at
+           email, access_token, joined_at, shut_out_at
     FROM guests
     WHERE access_token = $1
 ";
 
 const JOINED_WITH: &str = "
     SELECT guest, version, invitation, subject_kind, subject_id, project, through, account, name,
-           email, access_token, joined_at
+           email, access_token, joined_at, shut_out_at
     FROM guests
     WHERE invitation = $1 AND email = $2
     ORDER BY joined_at DESC, guest DESC
@@ -44,7 +45,7 @@ const JOINED_WITH: &str = "
 
 const JOINED_BY: &str = "
     SELECT guest, version, invitation, subject_kind, subject_id, project, through, account, name,
-           email, access_token, joined_at
+           email, access_token, joined_at, shut_out_at
     FROM guests
     WHERE account = $1
     ORDER BY joined_at DESC, guest DESC
@@ -52,7 +53,7 @@ const JOINED_BY: &str = "
 
 const GUESTS_ON: &str = "
     SELECT guest, version, invitation, subject_kind, subject_id, project, through, account, name,
-           email, access_token, joined_at
+           email, access_token, joined_at, shut_out_at
     FROM guests
     WHERE subject_kind = $1 AND subject_id = $2
     ORDER BY joined_at, guest
@@ -90,6 +91,7 @@ fn summary_of(row: &PgRow) -> Result<GuestSummary, CatalogError> {
         through: Purpose::kept(row.try_get("through").map_err(unreachable)?),
         who: joiner_of(row)?,
         joined_at: row.try_get("joined_at").map_err(unreachable)?,
+        shut_out_at: row.try_get("shut_out_at").map_err(unreachable)?,
     })
 }
 
@@ -139,6 +141,7 @@ impl GuestCatalog for PostgresGuestCatalog {
             .bind(summary.who.email().map(EmailAddress::as_str))
             .bind(summary.who.access_token().map(AccessTokenDigest::as_str))
             .bind(summary.joined_at)
+            .bind(summary.shut_out_at)
             .execute(connection(transaction).map_err(unreachable)?)
             .await
             .map_err(unreachable)?;
