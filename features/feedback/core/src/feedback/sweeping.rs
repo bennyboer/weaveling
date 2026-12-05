@@ -1,0 +1,127 @@
+use eventsourcing::{AccountId, Agent, AggregateId};
+
+use crate::about::Subject;
+use crate::error::FeedbackError;
+use crate::feedback::{Asked, FeedbackCore};
+use crate::id::FeedbackId;
+use crate::link::ReadingCopyLink;
+use crate::piece::{Deleter, FeedbackCommand};
+
+/// How many pieces of a deleted reading copy are found at once to be swept.
+pub(crate) const SWEPT_AT_ONCE: usize = 100;
+
+/// What of a reading copy's feedback is swept: all of it as the copy is deleted, or the drafts left as it closes.
+#[derive(Clone, Copy)]
+pub(crate) enum Swept {
+    Everything,
+    Drafts,
+}
+
+impl FeedbackCore {
+    /// Deletes every piece given or drafted in a deleted reading copy, as the system, a batch at a time,
+    /// each erased in a transaction of its own; once none is left, it is done. Asked again, it carries on where it was.
+    pub async fn sweep_reading_copy(&self, copy: &ReadingCopyLink) -> Result<(), FeedbackError> {
+        self.erased_in_batches(&Subject::ReadingCopy(copy.clone()), Swept::Everything)
+            .await
+    }
+
+    /// Drops the drafts left unsubmitted in reading copies closed by now, as the system, no more copies than asked;
+    /// each copy is kept as done once its drafts are gone. It answers how many copies it did.
+    pub async fn drop_drafts_of_closed_copies(&self, at_most: usize) -> Result<u64, FeedbackError> {
+        let closed = self
+            .copies
+            .closed_with_drafts_left(self.clock.now(), at_most)
+            .await?;
+        for copy in &closed {
+            self.erased_in_batches(&Subject::ReadingCopy(copy.clone()), Swept::Drafts)
+                .await?;
+            transacting::retrying!(&*self.transactions, |transaction| {
+                self.copies.drafts_dropped(transaction, copy).await?;
+
+                Ok::<_, FeedbackError>(())
+            })?;
+        }
+
+        Ok(u64::try_from(closed.len()).unwrap_or(u64::MAX))
+    }
+
+    /// Drops every draft a deleted account left, in every copy, as the system, each erased in a transaction of its own.
+    /// What it submitted stays, as the authors' to keep, naming nobody. Asked again, it carries on where it was.
+    pub async fn drop_drafts_of(&self, account: &AccountId) -> Result<(), FeedbackError> {
+        let writer = Agent::Account(account.clone());
+        let drafts = self.feedback.drafts_of(&Asked::default(), &writer).await?;
+        for draft in drafts {
+            match self.erased(draft.id, Deleter::System, &Agent::System).await {
+                Ok(()) | Err(FeedbackError::FeedbackNotThere) => {}
+                Err(failure) => return Err(failure),
+            }
+        }
+
+        Ok(())
+    }
+
+    /// Erases a subject's pieces as the system, a batch at a time, walking them once in the order of their ids,
+    /// so it ends however soon the catalog shows them erased.
+    pub(crate) async fn erased_in_batches(
+        &self,
+        subject: &Subject,
+        swept: Swept,
+    ) -> Result<(), FeedbackError> {
+        let mut after: Option<FeedbackId> = None;
+        loop {
+            let batch = match swept {
+                Swept::Everything => {
+                    self.feedback
+                        .pieces_on(subject, after.as_ref(), SWEPT_AT_ONCE)
+                        .await?
+                }
+                Swept::Drafts => {
+                    self.feedback
+                        .drafts_on(subject, after.as_ref(), SWEPT_AT_ONCE)
+                        .await?
+                }
+            };
+            let Some(last) = batch.last().copied() else {
+                return Ok(());
+            };
+            for piece in batch {
+                match self.erased(piece, Deleter::System, &Agent::System).await {
+                    Ok(()) | Err(FeedbackError::FeedbackNotThere) => {}
+                    Err(failure) => return Err(failure),
+                }
+            }
+            after = Some(last);
+        }
+    }
+
+    /// Deletes a piece and erases its words: its events collapse into a snapshot that holds neither what it was about
+    /// nor what it said, and the messages already sent about it are forgotten, all in one transaction.
+    /// What is given on it, its replies, goes first, by the system, so a piece left behind by a failure still leads to them.
+    pub(crate) async fn erased(
+        &self,
+        piece: FeedbackId,
+        deleter: Deleter,
+        agent: &Agent,
+    ) -> Result<(), FeedbackError> {
+        Box::pin(self.erased_in_batches(&Subject::Feedback(piece), Swept::Everything)).await?;
+
+        let aggregate = AggregateId::from(&piece);
+
+        transacting::retrying!(&*self.transactions, |transaction| {
+            self.events
+                .execute(
+                    transaction,
+                    &aggregate,
+                    FeedbackCommand::Delete(deleter),
+                    agent,
+                )
+                .await?;
+            self.events.compact(transaction, &aggregate, agent).await?;
+            self.events
+                .forget_published(transaction, &aggregate)
+                .await?;
+
+            Ok::<_, FeedbackError>(())
+        })
+    }
+}

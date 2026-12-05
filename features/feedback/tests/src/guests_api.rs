@@ -1,6 +1,5 @@
 use axum::http::StatusCode;
-use eventsourcing::Agent;
-use eventsourcing::GuestId;
+use eventsourcing::{AccountId, Agent, GuestId};
 use feedback_contract::{
     AboutDTO, CommentBlockDTO, CommentRunDTO, DraftFeedbackRequest, FeedbackDTO, ListedGiverDTO,
     ReadingCopyPlaceDTO, RewriteFeedbackRequest, refused,
@@ -325,4 +324,142 @@ async fn a_guest_follows_no_thread_but_their_own() {
     // then: neither is there for her
     asked.assert_status(StatusCode::NOT_FOUND);
     replied.assert_status(StatusCode::NOT_FOUND);
+}
+
+/// The feedback, having heard that marta, an account outside the loom project, joined its copy as herself.
+async fn marta_joined() -> Fed {
+    let feedback = feedback().await;
+    feedback
+        .let_guest_in(
+            None,
+            &Agent::Account(AccountId::from("account_marta")),
+            &Subject::new("reading_copy", READING_COPY),
+        )
+        .await
+        .expect("hearing of an account that joined should succeed");
+
+    feedback
+}
+
+#[tokio::test]
+async fn an_account_let_in_to_a_copy_gives_feedback_there_as_a_guest_and_is_marked_as_one() {
+    // given: ada's feedback given on the loom's copy, and marta, an account outside the project, let in to it
+    let feedback = marta_joined().await;
+    let ada = as_(&feedback, "account_ada");
+    drafted(&ada, a_passage(), saying("Mine.")).await;
+    submitting_on(&ada, READING_COPY).await.assert_status_ok();
+    let marta = as_(&feedback, "account_marta");
+
+    // when: marta drafts on a passage, and submits it
+    let hers = drafted(&marta, a_passage(), saying("This stopped me.")).await;
+    submitting_on(&marta, READING_COPY).await.assert_status_ok();
+
+    // then: she finds her own alone on the copy, not ada's
+    let seen = on_the_copy(&marta).await;
+    assert_eq!(
+        seen.iter().map(|piece| &piece.id).collect::<Vec<_>>(),
+        vec![&hers.id]
+    );
+    assert!(seen[0].by_you);
+    // and: ada finds it marked as a guest's, as marta is one to the project
+    let given = on_the_copy(&ada).await;
+    let found = given
+        .iter()
+        .find(|piece| piece.id == hers.id)
+        .expect("ada finds marta's feedback");
+    assert!(found.by_a_guest);
+    // and: ada's own is no guest's
+    assert!(
+        given
+            .iter()
+            .filter(|piece| piece.id != hers.id)
+            .all(|piece| !piece.by_a_guest)
+    );
+
+    // when: ada replies to it, and marta replies in turn
+    for (server, said) in [(&ada, "Why so?"), (&marta, "The boats.")] {
+        server
+            .post("/feedback")
+            .json(&DraftFeedbackRequest {
+                about: AboutDTO::Feedback {
+                    feedback: hers.id.clone(),
+                },
+                comment: saying(said),
+            })
+            .await
+            .assert_status(StatusCode::CREATED);
+    }
+
+    // then: marta follows her thread, and ada finds marta's reply marked as a guest's and her own not
+    let thread = |server: &axum_test::TestServer| {
+        server.get(&format!("/feedback/on?subjects=feedback:{}", hers.id))
+    };
+    let followed = thread(&marta).await;
+    followed.assert_status_ok();
+    assert_eq!(followed.json::<Vec<FeedbackDTO>>().len(), 2);
+    let seen_by_ada = thread(&ada).await.json::<Vec<FeedbackDTO>>();
+    assert_eq!(
+        seen_by_ada
+            .iter()
+            .map(|reply| reply.by_a_guest)
+            .collect::<Vec<_>>(),
+        vec![false, true]
+    );
+}
+
+#[tokio::test]
+async fn an_account_let_in_to_a_copy_mentions_nobody_and_finds_nothing_else_of_the_project() {
+    // given: marta, an account outside the loom project, let in to its copy
+    let feedback = marta_joined().await;
+    let marta = as_(&feedback, "account_marta");
+
+    // when: she mentions ada, and asks for the project's feedback, another copy's and what is pending
+    let mentioning = marta
+        .post("/feedback")
+        .json(&DraftFeedbackRequest {
+            about: a_passage(),
+            comment: vec![CommentBlockDTO::Paragraph {
+                runs: vec![CommentRunDTO::Mention {
+                    account: "account_ada".to_owned(),
+                    name: None,
+                    in_project: false,
+                }],
+            }],
+        })
+        .await;
+    let of_the_project = marta.get("/feedback/on?project=project_loom").await;
+    let elsewhere = marta
+        .get("/feedback/on?subjects=reading_copy:copy_weft")
+        .await;
+    let pending = marta
+        .get(&format!(
+            "/feedback/pending?subjects=reading_copy:{READING_COPY}"
+        ))
+        .await;
+
+    // then: the mention is refused, as she learns nobody in the project
+    mentioning.assert_status(StatusCode::BAD_REQUEST);
+    assert_eq!(refusal(&mentioning), refused::MENTION_UNKNOWN);
+    // and: none of the rest is there for her
+    for refused in [of_the_project, elsewhere, pending] {
+        refused.assert_status(StatusCode::NOT_FOUND);
+    }
+}
+
+#[tokio::test]
+async fn an_account_let_in_nowhere_gives_no_feedback_on_a_copy_of_a_project_it_is_not_in() {
+    // given: the feedback, having heard of nobody let in
+    let feedback = feedback().await;
+
+    // when: marta, an account outside the loom project, drafts on its copy
+    let drafting = as_(&feedback, "account_marta")
+        .post("/feedback")
+        .json(&DraftFeedbackRequest {
+            about: a_passage(),
+            comment: saying("Me too."),
+        })
+        .await;
+
+    // then: the copy is not there for her
+    drafting.assert_status(StatusCode::NOT_FOUND);
 }

@@ -51,7 +51,7 @@ pub fn to_dto(feedback: &ListedFeedback, asking: &Agent) -> FeedbackDTO {
         draft: feedback.is_draft(),
         by_you: &feedback.written_by == asking,
         written_by: feedback.written_by_name.clone(),
-        by_a_guest: matches!(feedback.written_by, Agent::Guest(_)),
+        by_a_guest: feedback.by_a_guest,
         written_at: clock::text::serialize(feedback.written_at),
         submitted_at: feedback.submitted_at.map(clock::text::serialize),
         edited: feedback.edited,

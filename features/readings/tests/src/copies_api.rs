@@ -751,7 +751,7 @@ async fn a_guest_reads_the_copy_they_joined_and_nothing_else() {
         .assert_status(StatusCode::NOT_FOUND);
 }
 
-async fn readable_by(readings: &Readings, guest: &str) -> Vec<Subject> {
+async fn subjects_of(readings: &Readings, guest: &str) -> Vec<Subject> {
     readings
         .copying
         .guest_access
@@ -770,7 +770,7 @@ async fn a_deleted_copy_s_guests_are_forgotten_with_it() {
         .told(guest_joined("guest_priya", &joined.id))
         .await;
     assert_eq!(
-        readable_by(&readings, "guest_priya").await,
+        subjects_of(&readings, "guest_priya").await,
         vec![Subject::new("reading_copy", &joined.id)]
     );
 
@@ -783,7 +783,7 @@ async fn a_deleted_copy_s_guests_are_forgotten_with_it() {
     readings.copying.settle().await;
 
     // then: nothing is kept of her reading it
-    assert_eq!(readable_by(&readings, "guest_priya").await, vec![]);
+    assert_eq!(subjects_of(&readings, "guest_priya").await, vec![]);
 }
 
 #[tokio::test]
@@ -805,5 +805,5 @@ async fn a_guest_heard_of_only_once_the_copy_is_deleted_is_kept_nowhere() {
         .await;
 
     // then: nothing is kept of her, as the copy's deletion would no longer forget it
-    assert_eq!(readable_by(&readings, "guest_priya").await, vec![]);
+    assert_eq!(subjects_of(&readings, "guest_priya").await, vec![]);
 }

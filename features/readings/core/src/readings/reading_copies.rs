@@ -257,16 +257,13 @@ impl ReadingsCore {
         copy: &ReadingCopyId,
         project: &str,
     ) -> Result<bool, ReadingsError> {
-        if !matches!(agent, Agent::Guest(_))
-            && self.authorizer.may(agent, Act::Read, project).await?
-        {
-            return Ok(true);
+        let subject = guests::as_subject(copy);
+        if let Agent::Guest(_) = agent {
+            return Ok(self.guest_access.lets_in(agent, &subject).await?);
         }
 
-        Ok(self
-            .guest_access
-            .lets_in(agent, &guests::as_subject(copy))
-            .await?)
+        Ok(self.authorizer.may(agent, Act::Read, project).await?
+            || self.guest_access.lets_in(agent, &subject).await?)
     }
 
     /// The copy, for an agent who may change it; a member who may not is refused.

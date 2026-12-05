@@ -1,12 +1,10 @@
 mod about;
-mod access;
 mod block_path;
 mod catalog;
 mod comment;
 mod error;
 mod feedback;
 mod following;
-mod guests;
 mod id;
 mod link;
 mod piece;

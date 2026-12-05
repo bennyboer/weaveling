@@ -1,0 +1,158 @@
+use std::str::FromStr;
+
+use authorizing::Act;
+use eventsourcing::{Agent, AggregateId};
+
+use crate::about::Subject;
+use crate::catalog::CataloguedFeedback;
+use crate::error::FeedbackError;
+use crate::feedback::{
+    Asked, COUNTED_AT_ONCE, Counted, FeedbackCore, Giver, ListedFeedback, Page, Pending, ReadAs,
+    Status,
+};
+use crate::id::FeedbackId;
+use crate::link::ProjectLink;
+
+impl FeedbackCore {
+    /// A piece as the agent may find it: a draft only by whoever wrote it, feedback submitted by anyone.
+    /// Someone else's draft is not there for them at all.
+    /// To anyone who may not read its project, it is not there either.
+    /// It is read from its own events, not from the catalog, so a piece just written is found at once.
+    pub(crate) async fn found(
+        &self,
+        piece: &str,
+        agent: &Agent,
+    ) -> Result<CataloguedFeedback, FeedbackError> {
+        let id = FeedbackId::from_str(piece).map_err(|_| FeedbackError::FeedbackNotThere)?;
+        let standing = self.events.latest(&AggregateId::from(&id)).await?;
+        let found = CataloguedFeedback::of(id, &standing.state)
+            .filter(|_| !standing.state.is_deleted())
+            .ok_or(FeedbackError::FeedbackNotThere)?;
+        if found.is_draft() && &found.written_by != agent {
+            return Err(FeedbackError::FeedbackNotThere);
+        }
+        self.assert_may_see(&found, agent).await?;
+
+        Ok(found)
+    }
+
+    /// The agent's own drafts where asked, oldest first, which only they see until they submit them.
+    /// At most `COUNTED_AT_ONCE` subjects and places are looked on at once.
+    pub async fn drafts(
+        &self,
+        asked: &Asked,
+        agent: &Agent,
+    ) -> Result<Vec<ListedFeedback>, FeedbackError> {
+        if asked.looked_on() > COUNTED_AT_ONCE {
+            return Err(FeedbackError::TooManyCounted);
+        }
+        self.readable(asked, agent).await?;
+
+        self.listed(self.feedback.drafts_of(asked, agent).await?)
+            .await
+    }
+
+    /// How much feedback each subject holds, in the order asked, at most `COUNTED_AT_ONCE` of them.
+    pub async fn counted_on(
+        &self,
+        subjects: Vec<Subject>,
+        agent: &Agent,
+    ) -> Result<Vec<Counted>, FeedbackError> {
+        if subjects.len() > COUNTED_AT_ONCE {
+            return Err(FeedbackError::TooManyCounted);
+        }
+        self.assert_may_count_on(&subjects, agent).await?;
+
+        Ok(self.feedback.counted_on(&subjects, agent).await?)
+    }
+
+    /// The feedback submitted where asked, in every copy, oldest first, and if asked only what is pending or done;
+    /// a guest finds their own alone on the copy, and everyone's replies in the threads of their own.
+    /// Drafts are left out, as only their writers see them. At most `COUNTED_AT_ONCE` subjects and places are looked on at once,
+    /// so the writing view asks only for those in sight.
+    pub async fn submitted(
+        &self,
+        asked: &Asked,
+        status: Option<Status>,
+        page: &Page,
+        agent: &Agent,
+    ) -> Result<Vec<ListedFeedback>, FeedbackError> {
+        if asked.looked_on() > COUNTED_AT_ONCE
+            || page.at_most.is_some_and(|most| most > COUNTED_AT_ONCE)
+        {
+            return Err(FeedbackError::TooManyCounted);
+        }
+        let read_as = self.readable(asked, agent).await?;
+        let in_threads_alone = asked
+            .subjects
+            .as_ref()
+            .is_some_and(|subjects| subjects.iter().all(Subject::is_feedback));
+        let asked = match read_as {
+            ReadAs::Guest if !in_threads_alone => Asked {
+                given_by: Some(vec![agent.clone()]),
+                ..asked.clone()
+            },
+            _ => asked.clone(),
+        };
+
+        self.listed(self.feedback.submitted(&asked, status, page).await?)
+            .await
+    }
+
+    /// The pieces asked for by their ids, in the order asked, as the agent finds them:
+    /// one not there for them, gone, someone else's draft or in a project they may not read, is left out.
+    /// Whoever follows the feedback live asks so for the pieces they heard changed.
+    /// At most `COUNTED_AT_ONCE` are asked for at once.
+    pub async fn pieces(
+        &self,
+        ids: &[String],
+        agent: &Agent,
+    ) -> Result<Vec<ListedFeedback>, FeedbackError> {
+        if ids.len() > COUNTED_AT_ONCE {
+            return Err(FeedbackError::TooManyCounted);
+        }
+        let mut found = Vec::new();
+        for id in ids {
+            match self.found(id, agent).await {
+                Ok(piece) => found.push(piece),
+                Err(FeedbackError::FeedbackNotThere) => {}
+                Err(failure) => return Err(failure),
+            }
+        }
+
+        self.listed(found).await
+    }
+
+    /// Whoever gave feedback in a project, in every copy of it, in the order they first submitted any, each with their name where it is known.
+    pub async fn givers_in(
+        &self,
+        project: &str,
+        agent: &Agent,
+    ) -> Result<Vec<Giver>, FeedbackError> {
+        let project = ProjectLink::from(project);
+        self.allowed(agent, Act::Read, &project, FeedbackError::ProjectNotThere)
+            .await?;
+        let givers = self.feedback.givers_in(&project).await?;
+        let names = self.names_of(givers.iter()).await?;
+
+        Ok(givers
+            .into_iter()
+            .map(|agent| Giver {
+                name: names.of(&agent),
+                agent,
+            })
+            .collect())
+    }
+
+    /// How much feedback given where asked is pending, not done yet: on each scene and section, and in all.
+    pub async fn pending(&self, asked: &Asked, agent: &Agent) -> Result<Pending, FeedbackError> {
+        if asked.looked_on() > COUNTED_AT_ONCE {
+            return Err(FeedbackError::TooManyCounted);
+        }
+        if self.readable(asked, agent).await? == ReadAs::Guest {
+            return Err(FeedbackError::ProjectNotThere);
+        }
+
+        Ok(self.feedback.pending(asked).await?)
+    }
+}

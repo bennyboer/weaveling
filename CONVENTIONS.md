@@ -85,9 +85,30 @@ Use `<thing>_in(<source>)` when a value is taken out of a message or an envelope
 
 Participles belong in predicates and states, not in conversions: `is_deleted`, `is_snapshot`, `is_publishable`, `Delivery::Kept`. A participle answers *what is true of this*. It never answers *what does this return*.
 
+### A predicate about what may be is named for the possibility
+
+A past participle names a state something has reached: `is_deleted` holds once it was deleted. A predicate that asks whether something **may** happen is not named so, as it would read as if it already had: `seen_by_guest` sounds like *the guest has seen it*, where it asks *may the guest see it*. Such a predicate is named for the possibility, with whom it is open to:
+
+- an adjective that is a real word, followed by `to` and the party: `visible_to_guest(piece, guest)`, `open_to_guest(subject, guest)`;
+- or `may_` and the act, as the `Authorizer` does: `may_read(agent, project)`, `may_not_read(agent, project)`.
+
+Made-up adjectives such as `seeable` are left out; where no real one fits, `may_` and the act is used. *Agreed with the user 2026-12-05, in the feedback feature, after `seen_by_guest` was renamed `visible_to_guest`.*
+
 ### An assertion starts with `assert_`
 
 A check that refuses an act goes into a method of its own, and its name starts with `assert_`, followed by what must hold: `assert_still_open(&known)`, `assert_owner_or_author_of_project(agent, &project, …)`, `assert_someone_may_join(at_most)`. It answers `Result<(), …>` and nothing else, so a public method reads as a list of what must be true before it acts. A method that looks something up and refuses when it is not there is not an assertion: it is named for what it hands back, as `known_subject(subject)` is. *Agreed with the user 2026-11-30, in the guests feature; the older guards, such as feedback's `still_open_for_feedback` and `mentioning_only_readers`, are renamed with the sweep of inline checks noted for the review round.*
+
+### An enum is named for the question its variants answer
+
+An enum whose variants tell apart how something stands is named so that the type and a variant read together: `ReadAs::Reader` and `ReadAs::Guest` answer *as whom does the agent read this*. A name such as `Coming { AsReader, AsGuest }` says neither what is asked nor what is answered, and makes each variant repeat a word the type should have carried. *Agreed with the user 2026-12-05, in the feedback feature.*
+
+### A qualifier must tell something
+
+A word added to a name earns its place only if leaving it out would make the name mean something else. `readable_as_reader` adds nothing, as there is no other way to be readable that it rules out; what the check does is say whether the agent may read the projects asked for, so it is `assert_may_read_the_projects_asked`. *Agreed with the user 2026-12-05.*
+
+### A negated check gets a name of its own
+
+A condition that asks whether something does **not** hold is given a small method whose name says so, rather than a `!` in front of a call deep in an expression: `self.may_not_read(agent, project)` in place of `!self.authorizer.may(agent, Act::Read, project.as_str()).await?`. The `!` is easily overlooked inside a longer condition, and the name says why the condition is asked. *Agreed with the user 2026-12-05, in the feedback feature.*
 
 ### Name the mechanism, not the feeling
 
@@ -188,6 +209,7 @@ Naming where something comes *from* is fine: a feature listens to another featur
   - Two functions with the same name need no alias. An example is a feature's `message_for` and the library's `message_for` that it wraps.
   - Sometimes the module's own name clashes with something else: with a crate of that name (`tokio::time` next to `time`), or with another module (`outbox::postgres` next to `crate::postgres`). Then the call uses the longer path.
   - This rule does not touch: associated functions (`Account::from_first`), which already carry their type; macros (`json!`); attributes; preludes that are meant to be glob-imported (`leptos::prelude::*`); and a test module's `use super::*`.
+- Handle the special case first and return, rather than guarding the common path with a negation. Write `if let Agent::Guest(_) = agent { …; return …; }` and then the rest, not `if !matches!(agent, Agent::Guest(_)) { … }` around the common path with the special case left below it. *Agreed with the user 2026-12-05.*
 - Use `thiserror` for every error type. Use `#[error(transparent)]` when wrapping another error whole.
 - Every `expect` states the reason why it cannot fail: `.expect("a plain title is fine")`.
 - Modules and re-exports that sit behind a cargo feature come last. They follow a blank line and are grouped by feature. This keeps what a build may leave out apart from what every build has. A feature's test module sits in that feature's group. The blank line also stops rustfmt from sorting them back in among the others.
