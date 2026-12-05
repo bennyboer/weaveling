@@ -108,6 +108,8 @@ CREATE INDEX guests_by_invitation_and_email ON guests (invitation, email) WHERE 
 
 CREATE INDEX guests_by_account ON guests (account, joined_at) WHERE account IS NOT NULL;
 
+CREATE INDEX guests_by_subject ON guests (subject_kind, subject_id, joined_at);
+
 CREATE TABLE guest_sessions (
     digest           TEXT COLLATE "C" PRIMARY KEY,
     guest            TEXT COLLATE "C" NOT NULL,

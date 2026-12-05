@@ -2,7 +2,7 @@ use axum::http::StatusCode;
 use axum_test::TestResponse;
 use guests_contract::{
     GuestInvitationDTO, InvitedToDTO, JoinAsAccountRequest, JoinAsGuestRequest, JoinedDTO,
-    JoinedSubjectDTO, MakeGuestInvitationRequest, SubjectDTO, refused,
+    JoinedGuestDTO, JoinedSubjectDTO, MakeGuestInvitationRequest, SubjectDTO, refused,
 };
 use guests_core::{ProjectLink, ReadingCopyLink, Subject};
 use serde_json::Value;
@@ -496,4 +496,96 @@ async fn what_a_guest_without_an_account_joined_is_listed_for_no_account() {
         .get("/guests/joined")
         .await
         .assert_status(StatusCode::UNAUTHORIZED);
+}
+
+/// Who joined the loom, as an account asks for it.
+async fn who_joined_the_loom(guests: &Guests, account: &str) -> TestResponse {
+    guests.settle().await;
+
+    guests
+        .as_(account)
+        .get("/guests?subject=reading_copy:copy_loom")
+        .await
+}
+
+#[tokio::test]
+async fn the_authors_find_who_joined_a_copy_the_first_to_join_first_and_how_each_is_reached() {
+    // given: a link ada made to the loom, which jonas joined without an address, priya with one,
+    // and marta as herself
+    let (guests, token) = a_link(an_invitation("copy_loom", "Writing group")).await;
+    signed_up(&guests.core, "account_marta", "Marta Weiss").await;
+    joins(&guests, &token, "Jonas", None)
+        .await
+        .assert_status(StatusCode::CREATED);
+    guests.clock.set(clock::at(NOW + 60));
+    guests
+        .anyone()
+        .post("/guests/join")
+        .json(&JoinAsGuestRequest {
+            token: token.clone(),
+            name: "Priya".to_owned(),
+            email: Some("priya@example.org".to_owned()),
+            password: None,
+        })
+        .await
+        .assert_status(StatusCode::CREATED);
+    guests.clock.set(clock::at(NOW + 120));
+    joins_as(&guests, "account_marta", &token, None)
+        .await
+        .assert_status(StatusCode::CREATED);
+
+    // when: otto, an author, asks who joined the loom
+    let asked = who_joined_the_loom(&guests, "account_otto").await;
+
+    // then: all three are found in the order they joined, each by name, through the writing group's link
+    asked.assert_status_ok();
+    let found = asked.json::<Vec<JoinedGuestDTO>>();
+    assert_eq!(
+        found
+            .iter()
+            .map(|joined| (
+                joined.name.as_deref(),
+                joined.with_account,
+                joined.left_email,
+                joined.through.as_str(),
+                joined.shut_out_at.is_some(),
+            ))
+            .collect::<Vec<_>>(),
+        vec![
+            (Some("Jonas"), false, false, "Writing group", false),
+            (Some("Priya"), false, true, "Writing group", false),
+            (Some("Marta Weiss"), true, false, "Writing group", false),
+        ]
+    );
+    assert_eq!(
+        found
+            .iter()
+            .map(|joined| joined.joined_at.clone())
+            .collect::<Vec<_>>(),
+        [NOW, NOW + 60, NOW + 120]
+            .map(|at| clock::text::serialize(clock::at(at)))
+            .to_vec()
+    );
+    // and: no address is told, nor anyone's token
+    let told = asked.text();
+    assert!(!told.contains("priya@example.org"));
+    assert!(!told.contains("token"));
+}
+
+#[tokio::test]
+async fn who_joined_is_for_the_owners_and_authors_alone() {
+    // given: a link ada made to the loom, which priya joined
+    let (guests, token) = a_link(an_invitation("copy_loom", "Writing group")).await;
+    joins(&guests, &token, "Priya", None)
+        .await
+        .assert_status(StatusCode::CREATED);
+
+    // when: bea, a reader of the project, and marta, outside it, ask who joined
+    let by_a_reader = who_joined_the_loom(&guests, "account_bea").await;
+    let from_outside = who_joined_the_loom(&guests, "account_marta").await;
+
+    // then: the reader is told it is for the authors, and to marta the copy is not there
+    by_a_reader.assert_status(StatusCode::FORBIDDEN);
+    assert_eq!(refusal(&by_a_reader), refused::INVITATIONS_FOR_AUTHORS);
+    from_outside.assert_status(StatusCode::NOT_FOUND);
 }

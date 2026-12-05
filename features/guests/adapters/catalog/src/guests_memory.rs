@@ -7,6 +7,7 @@ use email::EmailAddress;
 use eventsourcing::AccountId;
 use guests_core::{
     AccessTokenDigest, CatalogError, GuestCatalog, GuestId, GuestInvitationId, GuestSummary,
+    Subject,
 };
 use transacting::{Failure, Transaction};
 
@@ -99,6 +100,18 @@ impl GuestCatalog for InMemoryGuestCatalog {
             .cloned()
             .collect();
         joined.sort_by_key(|summary| Reverse((summary.joined_at, summary.id)));
+
+        Ok(joined)
+    }
+
+    async fn guests_on(&self, subject: &Subject) -> Result<Vec<GuestSummary>, CatalogError> {
+        let mut joined: Vec<GuestSummary> = self
+            .held()
+            .values()
+            .filter(|summary| &summary.subject == subject)
+            .cloned()
+            .collect();
+        joined.sort_by_key(|summary| (summary.joined_at, summary.id));
 
         Ok(joined)
     }

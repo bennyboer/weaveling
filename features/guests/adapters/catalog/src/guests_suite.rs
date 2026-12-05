@@ -204,6 +204,32 @@ pub async fn what_an_account_joined_is_found_the_latest_first_and_nobody_else_s(
     assert_eq!(found, vec![later, first]);
 }
 
+pub async fn whoever_joined_a_subject_is_found_the_first_to_join_first(
+    catalog: &Committing<'_, impl GuestCatalog>,
+) {
+    // given: priya and jonas joined the loom, jonas first, marta joined it as herself, and lena another copy
+    let priya = a_guest("Priya", 3_000, 1);
+    let jonas = a_guest("Jonas", 2_000, 1);
+    let marta = a_joiner(Joiner::Account(AccountId::from("account_marta")), 4_000, 1);
+    let lena = GuestSummary {
+        subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_weft")),
+        ..a_guest("Lena", 1_000, 1)
+    };
+    for joined in [&priya, &jonas, &marta, &lena] {
+        catalog.remember(joined).await;
+    }
+
+    // when: who joined the loom is asked for
+    let found = catalog
+        .catalog
+        .guests_on(&Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")))
+        .await
+        .expect("asking should succeed");
+
+    // then: jonas, priya and marta are found, in the order they joined, and not lena
+    assert_eq!(found, vec![jonas, priya, marta]);
+}
+
 pub async fn accounts_that_joined_are_kept_beside_the_guests_without_access_tokens(
     catalog: &Committing<'_, impl GuestCatalog>,
 ) {
@@ -364,6 +390,10 @@ macro_rules! guests_conformance_tests {
         $crate::guests_suite::guests_conformance_case!(
             $workbench,
             what_an_account_joined_is_found_the_latest_first_and_nobody_else_s
+        );
+        $crate::guests_suite::guests_conformance_case!(
+            $workbench,
+            whoever_joined_a_subject_is_found_the_first_to_join_first
         );
         $crate::guests_suite::guests_conformance_case!(
             $workbench,

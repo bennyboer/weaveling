@@ -423,7 +423,10 @@ impl GuestsCore {
     }
 
     /// What is known of a subject; one never heard of, or gone, is not there.
-    async fn known_subject(&self, subject: &Subject) -> Result<KnownSubject, GuestsError> {
+    pub(crate) async fn known_subject(
+        &self,
+        subject: &Subject,
+    ) -> Result<KnownSubject, GuestsError> {
         self.subjects
             .known(subject)
             .await?
@@ -432,7 +435,7 @@ impl GuestsCore {
 
     /// Ensures the agent is an owner or an author of the project, who alone invite guests to its subjects.
     /// Whoever may not even read the project is told what `not_there` says, so nothing is learnt of it.
-    async fn assert_owner_or_author_of_project(
+    pub(crate) async fn assert_owner_or_author_of_project(
         &self,
         agent: &Agent,
         project: &ProjectLink,

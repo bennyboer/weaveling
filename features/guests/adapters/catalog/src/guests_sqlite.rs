@@ -4,7 +4,7 @@ use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use guests_core::{
     AccessTokenDigest, CatalogError, GuestCatalog, GuestId, GuestInvitationId, GuestName,
-    GuestSummary, Joiner, ProjectLink, Purpose,
+    GuestSummary, Joiner, ProjectLink, Purpose, Subject,
 };
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqlitePool};
@@ -49,6 +49,14 @@ const JOINED_BY: &str = "
     FROM guests
     WHERE account = ?1
     ORDER BY joined_at DESC, guest DESC
+";
+
+const GUESTS_ON: &str = "
+    SELECT guest, version, invitation, subject_kind, subject_id, project, through, account, name,
+           email, access_token, joined_at
+    FROM guests
+    WHERE subject_kind = ?1 AND subject_id = ?2
+    ORDER BY joined_at, guest
 ";
 
 /// The guests who joined, on SQLite.
@@ -169,6 +177,19 @@ impl GuestCatalog for SqliteGuestCatalog {
             .as_ref()
             .map(summary_of)
             .transpose()
+    }
+
+    async fn guests_on(&self, subject: &Subject) -> Result<Vec<GuestSummary>, CatalogError> {
+        let (kind, id) = kept::subject_columns(subject);
+        sqlx::query(GUESTS_ON)
+            .bind(kind)
+            .bind(id)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(unreachable)?
+            .iter()
+            .map(summary_of)
+            .collect()
     }
 
     async fn joined_by(&self, account: &AccountId) -> Result<Vec<GuestSummary>, CatalogError> {

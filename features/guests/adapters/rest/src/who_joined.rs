@@ -1,14 +1,38 @@
-use axum::Json;
-use axum::extract::{Path, Query};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
+use axum::{Extension, Json};
+use eventsourcing::Agent;
 use guests_contract::{InvitationsOnQuery, JoinedGuestDTO};
+use guests_core::GuestsCore;
+use serving::Problem;
 
-/// Who joined a subject, for its owners and authors: nobody yet.
-// TODO G8b: who joined, from the list of whoever joined.
+use crate::problem_of;
+
+/// Who joined a subject, for an owner or an author of its project, the first to join first.
 pub(crate) async fn guests_on(
-    Query(_asked): Query<InvitationsOnQuery>,
-) -> Json<Vec<JoinedGuestDTO>> {
-    Json(vec![])
+    State(guests): State<GuestsCore>,
+    Extension(agent): Extension<Agent>,
+    Query(asked): Query<InvitationsOnQuery>,
+) -> Result<Json<Vec<JoinedGuestDTO>>, Problem> {
+    let joined = guests
+        .guests_on(&crate::subject_of(asked.subject), &agent)
+        .await
+        .map_err(problem_of)?;
+
+    Ok(Json(
+        joined
+            .into_iter()
+            .map(|joined| JoinedGuestDTO {
+                guest: joined.guest.to_string(),
+                name: joined.name,
+                with_account: joined.with_account,
+                left_email: joined.left_email,
+                through: joined.through.as_str().to_owned(),
+                joined_at: clock::text::serialize(joined.joined_at),
+                shut_out_at: None,
+            })
+            .collect(),
+    ))
 }
 
 /// Shuts a guest out of the subject they joined.

@@ -18,6 +18,7 @@ mod secrets;
 mod sessions;
 mod shared;
 mod subject;
+mod who_joined;
 
 pub use catalog::{
     AccountNameCatalog, CatalogError, GuestCatalog, GuestInvitationCatalog, GuestInvitationSummary,
@@ -43,3 +44,4 @@ pub use secrets::{
 pub use sessions::SignedInGuest;
 pub use shared::JoinedSubject;
 pub use subject::{KnownSubject, ProjectLink, ReadingCopyLink, Subject};
+pub use who_joined::JoinedGuest;
