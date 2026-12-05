@@ -4,9 +4,6 @@ mod contents_suite;
 mod copies_memory;
 #[cfg(test)]
 mod copies_suite;
-mod guest_readers_memory;
-#[cfg(test)]
-mod guest_readers_suite;
 #[cfg(any(feature = "postgres", feature = "sqlite"))]
 mod kept;
 mod memory;
@@ -24,8 +21,6 @@ mod contents_postgres;
 #[cfg(feature = "postgres")]
 mod copies_postgres;
 #[cfg(feature = "postgres")]
-mod guest_readers_postgres;
-#[cfg(feature = "postgres")]
 mod names_postgres;
 #[cfg(feature = "postgres")]
 mod outline_postgres;
@@ -39,8 +34,6 @@ mod contents_sqlite;
 #[cfg(feature = "sqlite")]
 mod copies_sqlite;
 #[cfg(feature = "sqlite")]
-mod guest_readers_sqlite;
-#[cfg(feature = "sqlite")]
 mod names_sqlite;
 #[cfg(feature = "sqlite")]
 mod outline_sqlite;
@@ -51,7 +44,6 @@ mod sqlite_tests;
 
 pub use contents_memory::InMemoryReadingCopyContents;
 pub use copies_memory::InMemoryReadingCopyCatalog;
-pub use guest_readers_memory::InMemoryGuestReaderCatalog;
 pub use memory::InMemorySceneTextCatalog;
 pub use names_memory::InMemoryAccountNameCatalog;
 pub use outline_memory::InMemoryOutlineCatalog;
@@ -60,8 +52,6 @@ pub use outline_memory::InMemoryOutlineCatalog;
 pub use contents_postgres::PostgresReadingCopyContents;
 #[cfg(feature = "postgres")]
 pub use copies_postgres::PostgresReadingCopyCatalog;
-#[cfg(feature = "postgres")]
-pub use guest_readers_postgres::PostgresGuestReaderCatalog;
 #[cfg(feature = "postgres")]
 pub use names_postgres::PostgresAccountNameCatalog;
 #[cfg(feature = "postgres")]
@@ -73,8 +63,6 @@ pub use postgres::PostgresSceneTextCatalog;
 pub use contents_sqlite::SqliteReadingCopyContents;
 #[cfg(feature = "sqlite")]
 pub use copies_sqlite::SqliteReadingCopyCatalog;
-#[cfg(feature = "sqlite")]
-pub use guest_readers_sqlite::SqliteGuestReaderCatalog;
 #[cfg(feature = "sqlite")]
 pub use names_sqlite::SqliteAccountNameCatalog;
 #[cfg(feature = "sqlite")]

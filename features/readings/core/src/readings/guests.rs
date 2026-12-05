@@ -1,23 +1,39 @@
-use eventsourcing::{AggregateId, GuestId, ServiceError};
+use async_trait::async_trait;
+use eventsourcing::{Agent, AggregateId, ServiceError};
+use guest_access::{HearsGuestAccess, Subject};
 use transacting::Transaction;
 
 use crate::error::ReadingsError;
 use crate::id::ReadingCopyId;
 use crate::readings::ReadingsCore;
 
-impl ReadingsCore {
-    /// Lets a guest read the reading copy they joined, as the guests tell it.
-    /// A guest heard of only once the copy is deleted, or of a copy never made, is let read nothing,
-    /// so nothing is kept that its deletion would no longer forget.
-    pub async fn guest_joined(
+/// The kind a reading copy is told by, as a subject guests are let in to.
+const READING_COPY: &str = "reading_copy";
+
+/// A reading copy, as a subject guests are let in to.
+pub(crate) fn as_subject(copy: &ReadingCopyId) -> Subject {
+    Subject::new(READING_COPY, &copy.to_string())
+}
+
+#[async_trait]
+impl HearsGuestAccess for ReadingsCore {
+    type Refused = ReadingsError;
+
+    /// Lets a guest read the reading copy they joined, with or without an account, as the guests tell it.
+    /// A copy never made lets nobody in, nor does one deleted, whose tombstone keeps a late guest out;
+    /// a subject of another kind is no copy, and is passed by.
+    async fn let_guest_in(
         &self,
         within: Option<&mut Transaction>,
-        guest: &GuestId,
-        copy: &str,
+        guest: &Agent,
+        subject: &Subject,
     ) -> Result<(), ReadingsError> {
-        let copy = copy
-            .parse::<ReadingCopyId>()
-            .map_err(|_| ReadingsError::ReadingCopyNotThere)?;
+        if subject.kind != READING_COPY {
+            return Ok(());
+        }
+        let Ok(copy) = subject.id.parse::<ReadingCopyId>() else {
+            return Ok(());
+        };
         match self.events.latest(&AggregateId::from(&copy)).await {
             Ok(standing) if !standing.state.is_deleted() => {}
             Ok(_) | Err(ServiceError::NotFound { .. }) => return Ok(()),
@@ -25,8 +41,8 @@ impl ReadingsCore {
         }
 
         transacting::joining!(&*self.transactions, within, |transaction| {
-            self.guest_readers
-                .let_read(transaction, guest, &copy)
+            self.guest_access
+                .let_in(transaction, guest, subject)
                 .await?;
 
             Ok(())

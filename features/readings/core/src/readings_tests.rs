@@ -5,13 +5,14 @@ use access::{InMemoryAccess, KeptAccess};
 use async_trait::async_trait;
 use authorizing::AllowingEverything;
 use clock::FixedClock;
-use eventsourcing::{AccountId, Agent, GuestId, InMemoryEventStore};
+use eventsourcing::{AccountId, Agent, InMemoryEventStore};
+use guest_access::InMemoryGuestAccess;
 use time::OffsetDateTime;
 use transacting::{InMemoryTransactions, Transaction};
 
 use crate::catalog::{
-    AccountNameCatalog, BookOutline, CatalogError, GuestReaderCatalog, OutlineCatalog,
-    OutlinedSection, ReadingCopyCatalog, ReadingCopyContents, ReadingCopySummary, SceneTextCatalog,
+    AccountNameCatalog, BookOutline, CatalogError, OutlineCatalog, OutlinedSection,
+    ReadingCopyCatalog, ReadingCopyContents, ReadingCopySummary, SceneTextCatalog,
 };
 use crate::contents::{Block, Contents, Part, Run};
 use crate::error::ReadingsError;
@@ -94,33 +95,6 @@ impl AccountNameCatalog for NoNames {
         _accounts: &[AccountId],
     ) -> Result<HashMap<AccountId, String>, CatalogError> {
         Ok(HashMap::new())
-    }
-}
-
-/// No guests, as these cases are about the live book.
-struct NoGuestReaders;
-
-#[async_trait]
-impl GuestReaderCatalog for NoGuestReaders {
-    async fn let_read(
-        &self,
-        _transaction: &mut Transaction,
-        _guest: &GuestId,
-        _copy: &ReadingCopyId,
-    ) -> Result<(), CatalogError> {
-        Ok(())
-    }
-
-    async fn readable_by(&self, _guest: &GuestId) -> Result<Option<ReadingCopyId>, CatalogError> {
-        Ok(None)
-    }
-
-    async fn forget_readers_of(
-        &self,
-        _transaction: &mut Transaction,
-        _copy: &ReadingCopyId,
-    ) -> Result<(), CatalogError> {
-        Ok(())
     }
 }
 
@@ -277,7 +251,7 @@ fn readings(sections: Vec<OutlinedSection>, texts: &[(&str, &str)]) -> ReadingsC
         )),
         Arc::new(NoCopies),
         Arc::new(NoNames),
-        Arc::new(NoGuestReaders),
+        Arc::new(InMemoryGuestAccess::new()),
         Arc::new(NoContents),
         Arc::new(InMemoryEventStore::new()),
         Arc::new(NobodyFollows),

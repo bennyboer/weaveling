@@ -12,6 +12,7 @@ live = { version = "0.1.0", path = "../../../libraries/live", package = "weaveli
 chores = { version = "0.1.0", path = "../../../libraries/chores", package = "weaveling-chores" }
 
 access = { version = "0.1.0", path = "../../../libraries/access", package = "weaveling-access" }
+guest-access = { version = "0.1.0", path = "../../../libraries/guest-access", package = "weaveling-guest-access" }
 authorizing = { version = "0.1.0", path = "../../../libraries/authorizing", package = "weaveling-authorizing" }
 eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 outbox = { version = "0.1.0", path = "../../../libraries/outbox", package = "weaveling-outbox" }
@@ -24,8 +25,8 @@ readings-rest = { version = "0.1.0", path = "../adapters/rest", package = "weave
 readings-store = { version = "0.1.0", path = "../adapters/store", package = "weaveling-readings-store" }
 
 [features]
-postgres = ["dep:sqlx", "wiring/postgres", "eventsourcing/postgres", "outbox/postgres", "readings-catalog/postgres", "transacting/postgres", "inbox/postgres", "access/postgres"]
-sqlite = ["dep:sqlx", "wiring/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "readings-catalog/sqlite", "transacting/sqlite", "inbox/sqlite", "access/sqlite"]
+postgres = ["dep:sqlx", "wiring/postgres", "eventsourcing/postgres", "outbox/postgres", "readings-catalog/postgres", "transacting/postgres", "inbox/postgres", "access/postgres", "guest-access/postgres"]
+sqlite = ["dep:sqlx", "wiring/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "readings-catalog/sqlite", "transacting/sqlite", "inbox/sqlite", "access/sqlite", "guest-access/sqlite"]
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }

@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::error::Error;
 
 use async_trait::async_trait;
-use eventsourcing::{AccountId, Agent, GuestId};
+use eventsourcing::{AccountId, Agent};
 use thiserror::Error;
 use time::OffsetDateTime;
 use transacting::Transaction;
@@ -227,31 +227,6 @@ pub trait ReadingCopyContents: Send + Sync {
     async fn copies_of(&self, project: &ProjectLink) -> Result<Vec<ReadingCopyId>, CatalogError>;
 
     async fn forget(
-        &self,
-        transaction: &mut Transaction,
-        copy: &ReadingCopyId,
-    ) -> Result<(), CatalogError>;
-}
-
-/// Which reading copy each guest may read: the one they joined, as the guests tell it.
-/// The guests of a copy are forgotten with it, once it is deleted.
-// TODO G8: a guest forgotten here too, once the guests forget them with their invitation,
-// with a tombstone, so a late `guest.joined` does not bring them back.
-#[async_trait]
-pub trait GuestReaderCatalog: Send + Sync {
-    /// Lets a guest read the reading copy they joined.
-    async fn let_read(
-        &self,
-        transaction: &mut Transaction,
-        guest: &GuestId,
-        copy: &ReadingCopyId,
-    ) -> Result<(), CatalogError>;
-
-    /// The reading copy a guest may read; none for a guest never heard of.
-    async fn readable_by(&self, guest: &GuestId) -> Result<Option<ReadingCopyId>, CatalogError>;
-
-    /// Forgets every guest who joined a reading copy, once it is deleted.
-    async fn forget_readers_of(
         &self,
         transaction: &mut Transaction,
         copy: &ReadingCopyId,

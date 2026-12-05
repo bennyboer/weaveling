@@ -8,13 +8,14 @@ use axum::http::StatusCode;
 use axum_test::{TestResponse, TestServer};
 use clock::FixedClock;
 use eventsourcing::{AccountId, Agent, GuestId};
+use guest_access::{GuestAccessCatalog, Subject};
 use guests_contract::JOINED;
 use messaging::Message;
 use readings_contract::{
     ExtentDTO, ListedReadingCopyDTO, MakeReadingCopyRequest, PartDTO, ReadingCopyDTO, SharedDTO,
     refused,
 };
-use readings_core::{GuestReaderCatalog, ReadingCopyContents, ReadingCopyId};
+use readings_core::{ReadingCopyContents, ReadingCopyId};
 use serde_json::{Value, json};
 use time::{Duration, OffsetDateTime};
 
@@ -651,6 +652,62 @@ fn guest_joined(guest: &str, copy: &str) -> Message {
     )
 }
 
+/// The guests telling that an account outside the project joined a copy as itself.
+fn account_joined(account: &str, copy: &str) -> Message {
+    eventpublishing::published(
+        JOINED,
+        "guest",
+        "guest_of_marta",
+        1,
+        json!({
+            "version": 1,
+            "name": "JOINED",
+            "invitation": "guest_invitation_1",
+            "subject": format!("reading_copy:{copy}"),
+            "account": account,
+        }),
+        &Agent::Account(AccountId::from(account)),
+        started(),
+    )
+}
+
+#[tokio::test]
+async fn an_account_that_joined_a_copy_reads_it_as_itself_and_nothing_else_of_the_project() {
+    // given: two copies of the loom, and marta, an account outside the project, who joined the first as herself
+    let readings = readings();
+    let joined = made(&readings.hedy(), "For the writing group").await;
+    let other = made(&readings.hedy(), "For Lena").await;
+    readings
+        .copying
+        .told(account_joined("account_marta", &joined.id))
+        .await;
+    let marta = readings.as_(Agent::Account(AccountId::from("account_marta")));
+
+    // when: she asks for the copy she joined
+    let read = marta.get(&format!("/readings/copies/{}", joined.id)).await;
+
+    // then: it answers with what it holds, hers to read and not to change
+    read.assert_status_ok();
+    let read = read.json::<ReadingCopyDTO>();
+    assert_eq!(read.copy.name, "For the writing group");
+    assert!(!read.copy.may_change);
+    // and: the other copy is not there for her, nor the project's copies listed
+    marta
+        .get(&format!("/readings/copies/{}", other.id))
+        .await
+        .assert_status(StatusCode::NOT_FOUND);
+    marta
+        .get(&format!("/readings/copies?project={LOOM}"))
+        .await
+        .assert_status(StatusCode::NOT_FOUND);
+    // and: a guest of the same name is not let in through her
+    readings
+        .as_(Agent::Guest(GuestId::from("account_marta")))
+        .get(&format!("/readings/copies/{}", joined.id))
+        .await
+        .assert_status(StatusCode::NOT_FOUND);
+}
+
 #[tokio::test]
 async fn a_guest_reads_the_copy_they_joined_and_nothing_else() {
     // given: two copies of the loom, and priya, who joined the first
@@ -694,11 +751,11 @@ async fn a_guest_reads_the_copy_they_joined_and_nothing_else() {
         .assert_status(StatusCode::NOT_FOUND);
 }
 
-async fn readable_by(readings: &Readings, guest: &str) -> Option<ReadingCopyId> {
+async fn readable_by(readings: &Readings, guest: &str) -> Vec<Subject> {
     readings
         .copying
-        .guest_readers
-        .readable_by(&GuestId::from(guest))
+        .guest_access
+        .subjects_of(&Agent::Guest(GuestId::from(guest)))
         .await
         .expect("asking should succeed")
 }
@@ -712,7 +769,10 @@ async fn a_deleted_copy_s_guests_are_forgotten_with_it() {
         .copying
         .told(guest_joined("guest_priya", &joined.id))
         .await;
-    assert!(readable_by(&readings, "guest_priya").await.is_some());
+    assert_eq!(
+        readable_by(&readings, "guest_priya").await,
+        vec![Subject::new("reading_copy", &joined.id)]
+    );
 
     // when: the copy is deleted
     readings
@@ -723,7 +783,7 @@ async fn a_deleted_copy_s_guests_are_forgotten_with_it() {
     readings.copying.settle().await;
 
     // then: nothing is kept of her reading it
-    assert_eq!(readable_by(&readings, "guest_priya").await, None);
+    assert_eq!(readable_by(&readings, "guest_priya").await, vec![]);
 }
 
 #[tokio::test]
@@ -745,5 +805,5 @@ async fn a_guest_heard_of_only_once_the_copy_is_deleted_is_kept_nowhere() {
         .await;
 
     // then: nothing is kept of her, as the copy's deletion would no longer forget it
-    assert_eq!(readable_by(&readings, "guest_priya").await, None);
+    assert_eq!(readable_by(&readings, "guest_priya").await, vec![]);
 }

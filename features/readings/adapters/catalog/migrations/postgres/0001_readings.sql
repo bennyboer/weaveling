@@ -61,10 +61,3 @@ CREATE TABLE reading_copy_contents (
 );
 
 CREATE INDEX reading_copy_contents_by_project ON reading_copy_contents (project);
-
-CREATE TABLE guest_readers (
-    guest  TEXT COLLATE "C" PRIMARY KEY,
-    copy   TEXT COLLATE "C" NOT NULL
-);
-
-CREATE INDEX guest_readers_by_copy ON guest_readers (copy);

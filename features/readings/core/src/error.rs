@@ -1,6 +1,7 @@
 use access::AccessError;
 use authorizing::AuthorizerError;
 use eventsourcing::ServiceError;
+use guest_access::GuestAccessError;
 use thiserror::Error;
 use transacting::{Failure, LostRace};
 
@@ -20,6 +21,8 @@ pub enum ReadingsError {
     Authorizer(#[from] AuthorizerError),
     #[error(transparent)]
     Access(#[from] AccessError),
+    #[error(transparent)]
+    GuestAccess(#[from] GuestAccessError),
     #[error("there is no such project")]
     ProjectNotThere,
     #[error("there is no such reading copy")]

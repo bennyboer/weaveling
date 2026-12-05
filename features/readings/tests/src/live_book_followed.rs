@@ -1,3 +1,4 @@
+use guest_access::InMemoryGuestAccess;
 use std::sync::Arc;
 
 use access::{InMemoryAccess, KeptAccess};
@@ -11,8 +12,7 @@ use live::{Broadcaster, Topics};
 use messaging::{Listener, Message, RoutingKey};
 use projects_contract::context::PROJECT;
 use readings_catalog::{
-    InMemoryAccountNameCatalog, InMemoryGuestReaderCatalog, InMemoryReadingCopyCatalog,
-    InMemoryReadingCopyContents,
+    InMemoryAccountNameCatalog, InMemoryReadingCopyCatalog, InMemoryReadingCopyContents,
 };
 use readings_catalog::{InMemoryOutlineCatalog, InMemorySceneTextCatalog};
 use readings_core::{
@@ -43,7 +43,7 @@ async fn a_book_followed() -> Followed {
         texts.clone(),
         Arc::new(InMemoryReadingCopyCatalog::new()),
         Arc::new(InMemoryAccountNameCatalog::new()),
-        Arc::new(InMemoryGuestReaderCatalog::new()),
+        Arc::new(InMemoryGuestAccess::new()),
         Arc::new(InMemoryReadingCopyContents::new()),
         Arc::new(InMemoryEventStore::new()),
         Arc::new(TellingFollowers::new(outlines, texts, broadcaster.clone())),

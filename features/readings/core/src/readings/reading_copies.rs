@@ -13,6 +13,7 @@ use crate::reading_copies::{ListedReadingCopy, Shared};
 use crate::reading_copy::{ReadingCopyCommand, Times};
 use crate::reading_copy_name::ReadingCopyName;
 use crate::readings::ReadingsCore;
+use crate::readings::guests;
 
 impl ReadingsCore {
     /// Every reading copy of a project, newest first, for whoever may read the project.
@@ -94,8 +95,8 @@ impl ReadingsCore {
         transacting::joining!(&*self.transactions, within, |transaction| {
             if standing.state.is_deleted() {
                 self.copies.forget(transaction, copy).await?;
-                self.guest_readers
-                    .forget_readers_of(transaction, copy)
+                self.guest_access
+                    .subject_gone(transaction, &guests::as_subject(copy), self.clock.now())
                     .await?;
             } else {
                 self.copies
@@ -248,17 +249,24 @@ impl ReadingsCore {
         Ok((id, listed))
     }
 
-    /// Whether the agent may read a copy: a guest only the one they joined, anyone else as its project allows.
+    /// Whether the agent may read a copy: as its project allows, or let in to it as a guest,
+    /// an account outside the project as much as someone without an account.
     async fn may_read(
         &self,
         agent: &Agent,
         copy: &ReadingCopyId,
         project: &str,
     ) -> Result<bool, ReadingsError> {
-        match agent {
-            Agent::Guest(guest) => Ok(self.guest_readers.readable_by(guest).await? == Some(*copy)),
-            _ => Ok(self.authorizer.may(agent, Act::Read, project).await?),
+        if !matches!(agent, Agent::Guest(_))
+            && self.authorizer.may(agent, Act::Read, project).await?
+        {
+            return Ok(true);
         }
+
+        Ok(self
+            .guest_access
+            .lets_in(agent, &guests::as_subject(copy))
+            .await?)
     }
 
     /// The copy, for an agent who may change it; a member who may not is refused.

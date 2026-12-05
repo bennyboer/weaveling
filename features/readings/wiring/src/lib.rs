@@ -1,3 +1,4 @@
+use guest_access::{GuestAccessCatalog, InMemoryGuestAccess};
 use std::error::Error;
 use std::sync::Arc;
 use std::time::Duration;
@@ -11,12 +12,12 @@ use inbox::{Hearing, InMemoryInbox, Inbox};
 use live::Broadcaster;
 use outbox::Outbox;
 use readings_catalog::{
-    InMemoryAccountNameCatalog, InMemoryGuestReaderCatalog, InMemoryOutlineCatalog,
-    InMemoryReadingCopyCatalog, InMemoryReadingCopyContents, InMemorySceneTextCatalog,
+    InMemoryAccountNameCatalog, InMemoryOutlineCatalog, InMemoryReadingCopyCatalog,
+    InMemoryReadingCopyContents, InMemorySceneTextCatalog,
 };
 use readings_core::{
-    AccountNameCatalog, GuestReaderCatalog, OutlineCatalog, ReadingCopyCatalog,
-    ReadingCopyContents, ReadingCopyEvent, ReadingsCore, SceneTextCatalog,
+    AccountNameCatalog, OutlineCatalog, ReadingCopyCatalog, ReadingCopyContents, ReadingCopyEvent,
+    ReadingsCore, SceneTextCatalog,
 };
 use readings_messaging::{
     CatalogueReadingCopiesListener, DeleteCopiesOfDeletedProjectListener, KeepBookTitlesListener,
@@ -66,7 +67,7 @@ pub struct Ports {
     pub texts: Arc<dyn SceneTextCatalog>,
     pub copies: Arc<dyn ReadingCopyCatalog>,
     pub names: Arc<dyn AccountNameCatalog>,
-    pub guest_readers: Arc<dyn GuestReaderCatalog>,
+    pub guest_access: Arc<dyn GuestAccessCatalog>,
     pub reading_copy_contents: Arc<dyn ReadingCopyContents>,
     pub events: Arc<dyn EventStore<ReadingCopyEvent>>,
     pub transactions: Arc<dyn Transactions>,
@@ -89,7 +90,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
         ports.texts.clone(),
         ports.copies.clone(),
         ports.names.clone(),
-        ports.guest_readers.clone(),
+        ports.guest_access.clone(),
         ports.reading_copy_contents.clone(),
         ports.events.clone(),
         Arc::new(readings_rest::TellingFollowers::new(
@@ -159,7 +160,7 @@ impl Feature for ReadingsFeature {
             texts: Arc::new(InMemorySceneTextCatalog::new()),
             copies: Arc::new(InMemoryReadingCopyCatalog::new()),
             names: Arc::new(InMemoryAccountNameCatalog::new()),
-            guest_readers: Arc::new(InMemoryGuestReaderCatalog::new()),
+            guest_access: Arc::new(InMemoryGuestAccess::new()),
             reading_copy_contents: Arc::new(InMemoryReadingCopyContents::new()),
             events,
             transactions,
@@ -193,9 +194,7 @@ impl Feature for ReadingsFeature {
             names: Arc::new(readings_catalog::PostgresAccountNameCatalog::new(
                 pool.clone(),
             )),
-            guest_readers: Arc::new(readings_catalog::PostgresGuestReaderCatalog::new(
-                pool.clone(),
-            )),
+            guest_access: Arc::new(guest_access::PostgresGuestAccess::new(pool.clone())),
             reading_copy_contents: Arc::new(readings_catalog::PostgresReadingCopyContents::new(
                 pool.clone(),
             )),
@@ -215,6 +214,7 @@ impl Feature for ReadingsFeature {
             readings_catalog::postgres::migrations(),
             inbox::postgres::migrations(),
             access::postgres::migrations(),
+            guest_access::postgres::migrations(),
         ]
     }
 
@@ -240,9 +240,7 @@ impl Feature for ReadingsFeature {
             names: Arc::new(readings_catalog::SqliteAccountNameCatalog::new(
                 pool.clone(),
             )),
-            guest_readers: Arc::new(readings_catalog::SqliteGuestReaderCatalog::new(
-                pool.clone(),
-            )),
+            guest_access: Arc::new(guest_access::SqliteGuestAccess::new(pool.clone())),
             reading_copy_contents: Arc::new(readings_catalog::SqliteReadingCopyContents::new(
                 pool.clone(),
             )),
@@ -262,6 +260,7 @@ impl Feature for ReadingsFeature {
             readings_catalog::sqlite::migrations(),
             inbox::sqlite::migrations(),
             access::sqlite::migrations(),
+            guest_access::sqlite::migrations(),
         ]
     }
 

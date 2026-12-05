@@ -1,3 +1,4 @@
+use guest_access::InMemoryGuestAccess;
 use std::sync::Arc;
 
 use access::KeptAccess;
@@ -8,8 +9,7 @@ use inbox::{InMemoryInbox, Inboxed};
 use messaging::{DeliveryConsumer, InMemoryDeliveries, InProcessDispatcher, Message, Publisher};
 use outbox::{InMemoryOutbox, Outbox};
 use readings_catalog::{
-    InMemoryAccountNameCatalog, InMemoryGuestReaderCatalog, InMemoryReadingCopyCatalog,
-    InMemoryReadingCopyContents,
+    InMemoryAccountNameCatalog, InMemoryReadingCopyCatalog, InMemoryReadingCopyContents,
 };
 use readings_core::{NobodyFollows, ReadingsCore};
 use readings_messaging::{
@@ -25,7 +25,7 @@ use crate::sample::SampleBook;
 pub struct Copying {
     pub readings: ReadingsCore,
     pub contents: Arc<InMemoryReadingCopyContents>,
-    pub guest_readers: Arc<InMemoryGuestReaderCatalog>,
+    pub guest_access: Arc<InMemoryGuestAccess>,
     outbox: Arc<InMemoryOutbox>,
     dispatcher: Arc<InProcessDispatcher>,
     consuming: DeliveryConsumer,
@@ -41,13 +41,13 @@ pub fn a_workbench(
     let outbox = Arc::new(InMemoryOutbox::new(dispatcher.clone(), clock.clone()));
     let transactions = Arc::new(InMemoryTransactions::new());
     let contents = Arc::new(InMemoryReadingCopyContents::new());
-    let guest_readers = Arc::new(InMemoryGuestReaderCatalog::new());
+    let guest_access = Arc::new(InMemoryGuestAccess::new());
     let readings = ReadingsCore::new(
         Arc::new(SampleBook),
         Arc::new(SampleBook),
         Arc::new(InMemoryReadingCopyCatalog::new()),
         Arc::new(InMemoryAccountNameCatalog::new()),
-        guest_readers.clone(),
+        guest_access.clone(),
         contents.clone(),
         Arc::new(InMemoryEventStore::enqueuing_to(
             outbox.clone(),
@@ -82,7 +82,7 @@ pub fn a_workbench(
     Copying {
         readings,
         contents,
-        guest_readers,
+        guest_access,
         outbox,
         dispatcher: dispatcher.clone(),
         consuming: DeliveryConsumer::new(dispatcher, deliveries, clock),

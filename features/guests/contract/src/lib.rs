@@ -3,6 +3,8 @@ use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 
+mod hearing;
+
 /// An invitation issued, a guest joined through it, and one withdrawn or deleted, published for whoever needs to hear of it.
 pub const ISSUED: &str = "guest-invitation.issued";
 pub const GUEST_JOINED: &str = "guest-invitation.guest.joined";
@@ -131,10 +133,25 @@ pub struct InvitationsOnQuery {
     pub subject: SubjectDTO,
 }
 
+impl SubjectDTO {
+    /// The kind of subject, as it is written before its id.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::ReadingCopy(_) => "reading_copy",
+        }
+    }
+
+    pub fn id(&self) -> &str {
+        match self {
+            Self::ReadingCopy(id) => id,
+        }
+    }
+}
+
 impl fmt::Display for SubjectDTO {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::ReadingCopy(id) => write!(f, "reading_copy:{id}"),
+            Self::ReadingCopy(id) => write!(f, "{}:{id}", self.kind()),
         }
     }
 }

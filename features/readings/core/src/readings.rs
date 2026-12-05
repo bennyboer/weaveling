@@ -5,12 +5,13 @@ use ::access::KeptAccess;
 use authorizing::{AccessWatch, Act, Authorizer};
 use clock::Clock;
 use eventsourcing::{Agent, EventSourcingService, EventStore};
+use guest_access::GuestAccessCatalog;
 use time::OffsetDateTime;
 use transacting::Transactions;
 
 use crate::catalog::{
-    AccountNameCatalog, BookOutline, GuestReaderCatalog, OutlineCatalog, ReadingCopyCatalog,
-    ReadingCopyContents, SceneTextCatalog,
+    AccountNameCatalog, BookOutline, OutlineCatalog, ReadingCopyCatalog, ReadingCopyContents,
+    SceneTextCatalog,
 };
 use crate::contents::{Block, Contents, Part};
 use crate::error::ReadingsError;
@@ -34,7 +35,7 @@ pub struct ReadingsCore {
     texts: Arc<dyn SceneTextCatalog>,
     copies: Arc<dyn ReadingCopyCatalog>,
     names: Arc<dyn AccountNameCatalog>,
-    guest_readers: Arc<dyn GuestReaderCatalog>,
+    guest_access: Arc<dyn GuestAccessCatalog>,
     reading_copy_contents: Arc<dyn ReadingCopyContents>,
     events: Arc<EventSourcingService<ReadingCopy>>,
     followers: Arc<dyn BookFollowers>,
@@ -51,7 +52,7 @@ impl ReadingsCore {
         texts: Arc<dyn SceneTextCatalog>,
         copies: Arc<dyn ReadingCopyCatalog>,
         names: Arc<dyn AccountNameCatalog>,
-        guest_readers: Arc<dyn GuestReaderCatalog>,
+        guest_access: Arc<dyn GuestAccessCatalog>,
         reading_copy_contents: Arc<dyn ReadingCopyContents>,
         events: Arc<dyn EventStore<ReadingCopyEvent>>,
         followers: Arc<dyn BookFollowers>,
@@ -65,7 +66,7 @@ impl ReadingsCore {
             texts,
             copies,
             names,
-            guest_readers,
+            guest_access,
             reading_copy_contents,
             events: Arc::new(EventSourcingService::new(events, clock.clone())),
             followers,
@@ -113,7 +114,8 @@ impl ReadingsCore {
     }
 
     /// Forgets, in batches, the tombstones laid long enough ago that no message about them can still arrive:
-    /// those of deleted scenes, of deleted projects' books, of accounts that left a project, and of deleted accounts' names.
+    /// those of deleted scenes, of deleted projects' books, of accounts that left a project, of deleted accounts' names,
+    /// and of deleted copies, which guests were let in to.
     pub async fn forget_tombstones_laid_before(
         &self,
         before: OffsetDateTime,
@@ -136,8 +138,12 @@ impl ReadingsCore {
                 .names
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
+            let copies_gone = self
+                .guest_access
+                .forget_tombstones_laid_before(transaction, before, at_most)
+                .await?;
 
-            Ok(texts + books + access + names)
+            Ok(texts + books + access + names + copies_gone)
         })
     }
 }
