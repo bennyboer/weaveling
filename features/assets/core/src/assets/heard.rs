@@ -113,7 +113,7 @@ impl AssetsCore {
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
             let copies = self
-                .guest_readers
+                .guest_access
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
 

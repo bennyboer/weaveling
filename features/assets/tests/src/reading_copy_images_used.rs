@@ -1,7 +1,7 @@
 use access::{HearsAccess, Role};
 use assets_contract::{AssetDTO, AssetUseDTO, HolderDTO, purpose};
 use assets_core::{AssetId, AssetUse, AssetsError, Holder, Purpose, ReadingCopyLink};
-use assets_messaging::{RememberGuestReadersListener, RememberReadingCopyImagesListener};
+use assets_messaging::{LetGuestsSeeListener, RememberReadingCopyImagesListener};
 use axum::http::StatusCode;
 use axum_test::TestServer;
 use eventsourcing::{AccountId, Agent, GuestId, Version};
@@ -212,6 +212,64 @@ fn as_guest(wired: &Wired, guest: &str) -> TestServer {
     )
 }
 
+/// The guests telling that an account outside the project joined the copy for lena as itself.
+fn account_joined_for_lena(account: &str) -> Message {
+    Message::opening(
+        RoutingKey::parse(guests_contract::JOINED).expect("a declared key"),
+        json!({
+            "event": {
+                "version": 0,
+                "name": "JOINED",
+                "invitation": "guest_invitation_1",
+                "subject": format!("reading_copy:{FOR_LENA}"),
+                "account": account,
+            },
+            "aggregate": { "id": "guest_of_marta", "kind": "guest", "version": 1 },
+            "agent": { "kind": "account", "id": account },
+            "occurred_at": "2023-11-14T22:13:20Z",
+            "context": { "project": THE_LOOM },
+        }),
+        clock::at(1_700_000_000),
+    )
+}
+
+#[tokio::test]
+async fn an_account_that_joined_a_copy_sees_the_images_it_shows_and_nothing_else_of_the_project() {
+    // given: two photos in the loom, the copy for lena showing one of them,
+    // and marta, an account outside the project, who joined it as herself
+    let wired = wiring::a_workbench().await;
+    let (shown, not_shown) = (
+        a_photo_in(&wired, THE_LOOM).await,
+        a_photo_in(&wired, THE_LOOM).await,
+    );
+    heard(&wired, made_showing(THE_LOOM, &[&shown])).await;
+    inboxed(LetGuestsSeeListener::new(wired.assets.clone()))
+        .handle(&account_joined_for_lena("account_marta"))
+        .await
+        .expect("an account that joined is taken in");
+    let marta = TestServer::new(
+        assets_rest::router(wired.assets.clone())
+            .served_as(Agent::Account(AccountId::from("account_marta"))),
+    );
+
+    // when: she asks for each photo
+    let seen = marta.get(&format!("/assets/{shown}/content")).await;
+    let unseen = marta.get(&format!("/assets/{not_shown}/content")).await;
+
+    // then: she gets the one the copy shows, and finds the other not there
+    seen.assert_status_ok();
+    unseen.assert_status(StatusCode::NOT_FOUND);
+
+    // when: the copy is deleted
+    heard(&wired, deleted()).await;
+
+    // then: she sees the photo no more
+    marta
+        .get(&format!("/assets/{shown}/content"))
+        .await
+        .assert_status(StatusCode::NOT_FOUND);
+}
+
 #[tokio::test]
 async fn a_guest_sees_the_images_their_copy_shows_and_nothing_else() {
     // given: two photos in the loom, the copy for lena showing one of them, and priya, who joined it
@@ -221,7 +279,7 @@ async fn a_guest_sees_the_images_their_copy_shows_and_nothing_else() {
         a_photo_in(&wired, THE_LOOM).await,
     );
     heard(&wired, made_showing(THE_LOOM, &[&shown])).await;
-    inboxed(RememberGuestReadersListener::new(wired.assets.clone()))
+    inboxed(LetGuestsSeeListener::new(wired.assets.clone()))
         .handle(&joined_for_lena("guest_priya"))
         .await
         .expect("a guest who joined is taken in");

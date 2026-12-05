@@ -13,9 +13,9 @@ use access::KeptAccess;
 use authorizing::{Act, Authorizer};
 use clock::Clock;
 use eventsourcing::{
-    AccountId, Agent, AggregateId, EventSourcingService, EventStore, GuestId, ServiceError,
-    Standing,
+    AccountId, Agent, AggregateId, EventSourcingService, EventStore, ServiceError, Standing,
 };
+use guest_access::GuestAccessCatalog;
 use transacting::{Transaction, Transactions};
 
 use crate::account_limits::AccountLimits;
@@ -23,7 +23,6 @@ use crate::asset::{Asset, AssetCommand, AssetEvent, KIND, Owner, ProjectLink};
 use crate::catalog::AssetCatalog;
 use crate::contents::Contents;
 use crate::error::AssetsError;
-use crate::guest_readers::GuestReaders;
 use crate::id::AssetId;
 use crate::images::Images;
 use crate::limits::Limits;
@@ -47,7 +46,7 @@ pub struct AssetsCore {
     images: Arc<dyn Images>,
     authorizer: Arc<dyn Authorizer>,
     uses: Arc<dyn AssetUses>,
-    guest_readers: Arc<dyn GuestReaders>,
+    guest_access: Arc<dyn GuestAccessCatalog>,
     clock: Arc<dyn Clock>,
     limits: Limits,
 }
@@ -64,7 +63,7 @@ impl AssetsCore {
         images: Arc<dyn Images>,
         authorizer: Arc<dyn Authorizer>,
         uses: Arc<dyn AssetUses>,
-        guest_readers: Arc<dyn GuestReaders>,
+        guest_access: Arc<dyn GuestAccessCatalog>,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
@@ -77,7 +76,7 @@ impl AssetsCore {
             images,
             authorizer,
             uses,
-            guest_readers,
+            guest_access,
             clock,
             limits: Limits::default(),
         }
@@ -152,8 +151,8 @@ impl AssetsCore {
     }
 
     /// Whether the agent may see an asset.
-    /// A guest may see an image the reading copy they joined shows, and nothing else.
-    /// A project's asset may be seen by whoever may read the project.
+    /// A guest may see an image a reading copy they were let in to shows, and nothing else.
+    /// A project's asset may be seen by whoever may read the project, and by an account let in to a copy showing it.
     /// An account's asset may be seen by the account itself and by those who share a project with it.
     async fn may_see(
         &self,
@@ -162,11 +161,12 @@ impl AssetsCore {
         owner: &Owner,
     ) -> Result<bool, AssetsError> {
         match (owner, agent) {
-            (_, Agent::Guest(guest)) => self.shown_to_guest(guest, id).await,
+            (_, Agent::Guest(_)) => self.shown_to_guest(agent, id).await,
             (Owner::Project(project), _) => Ok(self
                 .authorizer
                 .may(agent, Act::Read, project.as_str())
-                .await?),
+                .await?
+                || self.shown_to_guest(agent, id).await?),
             (Owner::Account(account), Agent::Account(acting)) if acting == account => Ok(true),
             (Owner::Account(account), Agent::Account(acting)) => {
                 Ok(self.access.share_a_project(acting, account).await?)
@@ -175,20 +175,28 @@ impl AssetsCore {
         }
     }
 
-    /// Whether the reading copy a guest joined shows the asset.
-    async fn shown_to_guest(&self, guest: &GuestId, id: &AssetId) -> Result<bool, AssetsError> {
-        transacting::retrying!(&*self.transactions, |transaction| {
-            let Some(copy) = self.guest_readers.copy_of(transaction, guest).await? else {
-                return Ok::<_, AssetsError>(false);
-            };
-            let shown_by = Holder::ReadingCopy(copy);
+    /// Whether a reading copy the agent was let in to as a guest shows the asset.
+    async fn shown_to_guest(&self, guest: &Agent, id: &AssetId) -> Result<bool, AssetsError> {
+        let shown_by: Vec<Holder> = self
+            .guest_access
+            .subjects_of(guest)
+            .await?
+            .iter()
+            .filter_map(guests::reading_copy_of)
+            .map(Holder::ReadingCopy)
+            .collect();
+        if shown_by.is_empty() {
+            return Ok(false);
+        }
 
-            Ok(self
-                .uses
-                .uses_of(transaction, &[*id])
-                .await?
-                .into_iter()
-                .any(|(_, used)| used.by == shown_by))
+        transacting::retrying!(&*self.transactions, |transaction| {
+            Ok::<_, AssetsError>(
+                self.uses
+                    .uses_of(transaction, &[*id])
+                    .await?
+                    .into_iter()
+                    .any(|(_, used)| shown_by.contains(&used.by)),
+            )
         })
     }
 

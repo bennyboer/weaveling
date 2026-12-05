@@ -6,6 +6,7 @@ use transacting::Transaction;
 
 use crate::asset::{Owner, ProjectLink};
 use crate::assets::AssetsCore;
+use crate::assets::guests;
 use crate::error::AssetsError;
 use crate::id::AssetId;
 use crate::uses::{Holder, LAST_VERSION, Purpose, ReadingCopyLink, SceneLink};
@@ -187,7 +188,7 @@ impl AssetsCore {
         })
     }
 
-    /// Ends the uses of a deleted reading copy's images for good, and forgets its guests.
+    /// Ends the uses of a deleted reading copy's images for good, and forgets who was let in to it.
     /// The tombstones laid at `at` keep a late report of the copy made, or of a guest joining it, from bringing them back.
     pub async fn reading_copy_deleted(
         &self,
@@ -206,8 +207,8 @@ impl AssetsCore {
                     at,
                 )
                 .await?;
-            self.guest_readers
-                .copy_deleted(transaction, copy, at)
+            self.guest_access
+                .subject_gone(transaction, &guests::as_subject(copy), at)
                 .await?;
 
             Ok::<_, AssetsError>(())

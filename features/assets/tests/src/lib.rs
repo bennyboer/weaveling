@@ -7,7 +7,7 @@ mod assets_core;
 #[cfg(test)]
 mod assets_swept;
 #[cfg(test)]
-mod guest_readers_heard;
+mod guests_heard;
 #[cfg(test)]
 mod names_heard;
 #[cfg(test)]

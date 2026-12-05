@@ -1,11 +1,10 @@
-use assets_core::{GuestReaders, ReadingCopyLink};
-use assets_messaging::{RememberGuestReadersListener, RememberReadingCopyImagesListener};
-use eventsourcing::GuestId;
+use assets_messaging::{LetGuestsSeeListener, RememberReadingCopyImagesListener};
+use eventsourcing::{Agent, GuestId};
+use guest_access::{GuestAccessCatalog, Subject};
 use guests_contract::JOINED;
 use messaging::{Listener, Message, RoutingKey};
 use readings_contract::DELETED;
 use serde_json::json;
-use transacting::{InMemoryTransactions, Transactions};
 
 use crate::names_heard::inboxed;
 use crate::wiring::{self, THE_LOOM, Wired};
@@ -49,7 +48,7 @@ fn copy_deleted() -> Message {
 }
 
 async fn heard(wired: &Wired, message: Message) {
-    let joined = inboxed(RememberGuestReadersListener::new(wired.assets.clone()));
+    let joined = inboxed(LetGuestsSeeListener::new(wired.assets.clone()));
     let copies = inboxed(RememberReadingCopyImagesListener::new(wired.assets.clone()));
     for listener in [&joined as &dyn Listener, &copies] {
         if listener.hears(&message.routing) {
@@ -61,15 +60,10 @@ async fn heard(wired: &Wired, message: Message) {
     }
 }
 
-async fn copy_of_priya(wired: &Wired) -> Option<ReadingCopyLink> {
-    let mut transaction = InMemoryTransactions::new()
-        .begin()
-        .await
-        .expect("beginning should succeed");
-
+async fn copies_of_priya(wired: &Wired) -> Vec<Subject> {
     wired
-        .guest_readers
-        .copy_of(&mut transaction, &GuestId::from("guest_priya"))
+        .guest_access
+        .subjects_of(&Agent::Guest(GuestId::from("guest_priya")))
         .await
         .expect("asking should succeed")
 }
@@ -80,15 +74,15 @@ async fn a_guest_who_joined_is_kept_with_their_copy_until_it_is_deleted() {
     let wired = wiring::a_workbench().await;
     heard(&wired, priya_joined()).await;
     assert_eq!(
-        copy_of_priya(&wired).await,
-        Some(ReadingCopyLink::from(FOR_LENA))
+        copies_of_priya(&wired).await,
+        vec![Subject::new("reading_copy", FOR_LENA)]
     );
 
     // when: the copy is deleted
     heard(&wired, copy_deleted()).await;
 
     // then: she is kept with no copy
-    assert_eq!(copy_of_priya(&wired).await, None);
+    assert_eq!(copies_of_priya(&wired).await, vec![]);
 }
 
 #[tokio::test]
@@ -101,5 +95,5 @@ async fn a_guest_heard_of_only_once_their_copy_is_deleted_is_kept_nowhere() {
     heard(&wired, priya_joined()).await;
 
     // then: she is kept with no copy
-    assert_eq!(copy_of_priya(&wired).await, None);
+    assert_eq!(copies_of_priya(&wired).await, vec![]);
 }

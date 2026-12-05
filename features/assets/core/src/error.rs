@@ -1,6 +1,7 @@
 use access::AccessError;
 use authorizing::AuthorizerError;
 use eventsourcing::ServiceError;
+use guest_access::GuestAccessError;
 use ids::InvalidId;
 use thiserror::Error;
 use transacting::{Failure, LostRace};
@@ -27,6 +28,8 @@ pub enum AssetsError {
     Authorizer(#[from] AuthorizerError),
     #[error(transparent)]
     Access(#[from] AccessError),
+    #[error(transparent)]
+    GuestAccess(#[from] GuestAccessError),
     #[error("the transaction around the change failed")]
     Transaction(#[from] Failure),
     #[error("there is no such project")]

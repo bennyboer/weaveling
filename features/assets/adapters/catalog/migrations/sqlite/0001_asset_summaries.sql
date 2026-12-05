@@ -70,17 +70,3 @@ CREATE TABLE asset_uses (
 );
 
 CREATE INDEX asset_uses_by_asset ON asset_uses (asset);
-
-CREATE TABLE guest_readers (
-    guest  TEXT    PRIMARY KEY,
-    copy   TEXT    NOT NULL
-);
-
-CREATE INDEX guest_readers_by_copy ON guest_readers (copy);
-
-CREATE TABLE gone_reading_copies (
-    copy     TEXT    PRIMARY KEY,
-    gone_at  TEXT         NOT NULL
-);
-
-CREATE INDEX gone_reading_copies_by_gone_at ON gone_reading_copies (gone_at);
