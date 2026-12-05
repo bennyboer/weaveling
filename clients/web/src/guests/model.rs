@@ -1,4 +1,6 @@
-use guests_contract::{GuestInvitationDTO, InvitedToDTO, JoinedDTO, JoinedSubjectDTO, SubjectDTO};
+use guests_contract::{
+    GuestInvitationDTO, InvitedToDTO, JoinedDTO, JoinedGuestDTO, JoinedSubjectDTO, SubjectDTO,
+};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
@@ -137,6 +139,52 @@ impl TryFrom<InvitedToDTO> for InvitedTo {
             },
             InvitedToDTO::Full => Self::Full,
             InvitedToDTO::Closed => Self::Closed,
+        })
+    }
+}
+
+/// Someone who joined a copy, as its owners and authors find them: how they are reached,
+/// the link they came through, when they joined, and since when they are shut out, if they are.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct JoinedGuest {
+    pub guest: String,
+    /// The name they go by, or an account's; none once that account is deleted.
+    pub name: Option<String>,
+    pub reached: Reached,
+    pub through: String,
+    pub joined_at: OffsetDateTime,
+    pub shut_out_at: Option<OffsetDateTime>,
+}
+
+/// How someone who joined may be reached: through their account, by the address they left, or not at all.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reached {
+    WithAccount,
+    ByEmail,
+    NoWay,
+}
+
+impl JoinedGuest {
+    pub fn is_shut_out(&self) -> bool {
+        self.shut_out_at.is_some()
+    }
+}
+
+impl TryFrom<JoinedGuestDTO> for JoinedGuest {
+    type Error = ApiError;
+
+    fn try_from(dto: JoinedGuestDTO) -> Result<Self, ApiError> {
+        Ok(Self {
+            guest: dto.guest,
+            name: dto.name,
+            reached: match (dto.with_account, dto.left_email) {
+                (true, _) => Reached::WithAccount,
+                (false, true) => Reached::ByEmail,
+                (false, false) => Reached::NoWay,
+            },
+            through: dto.through,
+            joined_at: moment(&dto.joined_at)?,
+            shut_out_at: dto.shut_out_at.as_deref().map(moment).transpose()?,
         })
     }
 }

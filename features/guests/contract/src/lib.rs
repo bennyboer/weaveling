@@ -127,6 +127,25 @@ pub struct MakeGuestInvitationRequest {
     pub password: Option<String>,
 }
 
+/// Someone who joined a subject, as its owners and authors find them listed: their name, whether they joined with
+/// an account or left an address to be reached by, the link they came through, when they joined,
+/// and since when they are shut out, if they are. Their address itself is never told.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct JoinedGuestDTO {
+    pub guest: String,
+    /// The name they go by, or an account's; none once that account is deleted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    pub with_account: bool,
+    pub left_email: bool,
+    /// What the link they came through was for.
+    pub through: String,
+    pub joined_at: String,
+    /// When they were shut out, in RFC 3339; none while they are let in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shut_out_at: Option<String>,
+}
+
 /// The subject whose invitations are listed, as `?subject=` names it.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct InvitationsOnQuery {

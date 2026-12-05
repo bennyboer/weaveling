@@ -1,6 +1,7 @@
 mod as_guest;
 mod guest_sessions;
 mod joining;
+mod who_joined;
 
 pub use guest_sessions::{RecognisingGuests, recognising};
 
@@ -32,6 +33,12 @@ pub fn router(guests: GuestsCore) -> Routes {
         .route(
             "/guests/invitations/{invitation}/withdrawn",
             routing::post(withdraw),
+            &[SignedIn],
+        )
+        .route("/guests", routing::get(who_joined::guests_on), &[SignedIn])
+        .route(
+            "/guests/{guest}/shut-out",
+            routing::put(who_joined::shut_out).delete(who_joined::let_back_in),
             &[SignedIn],
         )
         .route(

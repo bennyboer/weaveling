@@ -1,11 +1,11 @@
 use gloo_net::http::Request;
 use guests_contract::{
     CameBackDTO, ComeBackRequest, GuestInvitationDTO, InvitedToDTO, JoinAsAccountRequest,
-    JoinAsGuestRequest, JoinedDTO, JoinedSubjectDTO, MakeGuestInvitationRequest,
+    JoinAsGuestRequest, JoinedDTO, JoinedGuestDTO, JoinedSubjectDTO, MakeGuestInvitationRequest,
     RenameGuestRequest, SendOwnLinkAgainRequest, SignedInGuestDTO, SubjectDTO,
 };
 
-use crate::guests::model::{GuestInvitation, InvitedTo, Joined, JoinedSubject};
+use crate::guests::model::{GuestInvitation, InvitedTo, Joined, JoinedGuest, JoinedSubject};
 use crate::http;
 use crate::http::ApiError;
 use crate::readings::reading_copies::ReadingCopyId;
@@ -48,6 +48,32 @@ pub async fn withdraw(invitation: &str) -> Result<(), ApiError> {
     .await?;
 
     http::checked(response, INVITATION).await.map(|_| ())
+}
+
+const GUESTS: &str = "/api/guests";
+const GUEST: &str = "guest";
+
+/// Who joined a copy, for its project's owners and authors.
+pub async fn guests_on(copy: &ReadingCopyId) -> Result<Vec<JoinedGuest>, ApiError> {
+    let on = SubjectDTO::ReadingCopy(copy.to_string());
+    let response = http::sent(Request::get(&format!("{GUESTS}?subject={on}"))).await?;
+    let listed: Vec<JoinedGuestDTO> = http::parsed(response, GUEST).await?;
+
+    listed.into_iter().map(JoinedGuest::try_from).collect()
+}
+
+/// Shuts someone who joined out of the copy.
+pub async fn shut_out(guest: &str) -> Result<(), ApiError> {
+    let response = http::sent(Request::put(&format!("{GUESTS}/{guest}/shut-out"))).await?;
+
+    http::checked(response, GUEST).await.map(|_| ())
+}
+
+/// Lets someone shut out back in.
+pub async fn let_back_in(guest: &str) -> Result<(), ApiError> {
+    let response = http::sent(Request::delete(&format!("{GUESTS}/{guest}/shut-out"))).await?;
+
+    http::checked(response, GUEST).await.map(|_| ())
 }
 
 const JOIN: &str = "/api/guests/join";

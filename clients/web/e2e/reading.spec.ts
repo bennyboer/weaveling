@@ -676,6 +676,105 @@ test("an owner makes a link to a copy, for some and with a password, copies it, 
   await expect(second.getByRole("button")).toHaveCount(0);
 });
 
+type Joined = {
+  guest: string;
+  name?: string;
+  with_account: boolean;
+  left_email: boolean;
+  through: string;
+  joined_at: string;
+  shut_out_at?: string;
+};
+
+/// Answers who joined a copy, as the guests would; shutting out and letting back in are kept and told.
+async function whoJoinedAnswered(page: Page, joined: Joined[]) {
+  const asked: string[] = [];
+  await page.route(
+    (url) => url.pathname === "/api/guests",
+    (route) => route.fulfill({ json: joined }),
+  );
+  await page.route(
+    (url) => /^\/api\/guests\/[^/]+\/shut-out$/.test(url.pathname),
+    (route) => {
+      const guest = new URL(route.request().url()).pathname.split("/")[3];
+      const shut = route.request().method() === "PUT";
+      asked.push(`${shut ? "shut out" : "let back in"} ${guest}`);
+      const someone = joined.find((known) => known.guest === guest)!;
+      if (shut) someone.shut_out_at = new Date().toISOString();
+      else delete someone.shut_out_at;
+      return route.fulfill({ status: 204 });
+    },
+  );
+
+  return asked;
+}
+
+test("an owner sees who joined through the links, and shuts one out once asked and lets them back in", async ({
+  page,
+}) => {
+  // given: an owner reading a copy that lena, marta with her account and jonas joined
+  await linksAnswered(page, [aLink(1)]);
+  const asked = await whoJoinedAnswered(page, [
+    {
+      guest: "guest_lena",
+      name: "Lena",
+      with_account: false,
+      left_email: true,
+      through: "Reader 1",
+      joined_at: "2026-11-17T10:00:00Z",
+    },
+    {
+      guest: "guest_of_marta",
+      name: "Marta Weiss",
+      with_account: true,
+      left_email: false,
+      through: "Reader 1",
+      joined_at: "2026-11-20T10:00:00Z",
+    },
+    {
+      guest: "guest_jonas",
+      name: "Jonas",
+      with_account: false,
+      left_email: false,
+      through: "Reader 1",
+      joined_at: "2026-11-21T10:00:00Z",
+    },
+  ]);
+  await aCopyReadAs(page, "ReadingWhoJoined", "owner");
+  await page.locator(".reading-bar").getByRole("button", { name: "More about this copy" }).click();
+  await page.getByRole("menuitem", { name: "Share…" }).click();
+
+  // when: who joined is shown
+  await linksDialog(page).getByRole("tab", { name: "Who joined · 3" }).click();
+
+  // then: each is listed by name, with the link they came through and how they are reached
+  const joined = linksDialog(page).locator(".joined .link");
+  await expect(joined.locator("b")).toHaveText(["Lena", "Marta Weiss", "Jonas"]);
+  await expect(joined.nth(0)).toContainText("through “Reader 1”");
+  await expect(joined.nth(0)).toContainText("reachable by email");
+  await expect(joined.nth(1)).toContainText("has an account");
+  await expect(joined.nth(2)).toContainText("no email");
+
+  // when: jonas is to be shut out, and the owner thinks again
+  const jonas = joined.filter({ hasText: "Jonas" });
+  await jonas.getByRole("button", { name: "Shut out" }).click();
+  await expect(jonas).toContainText("Shut Jonas out?");
+  await expect(jonas).toContainText("dropped after 7 days, unless you let them back in");
+  await jonas.getByRole("button", { name: "Keep them" }).click();
+  // then: nothing was asked of the guests
+  expect(asked).toEqual([]);
+
+  // when: he is shut out after all
+  await jonas.getByRole("button", { name: "Shut out" }).click();
+  await jonas.getByRole("button", { name: "Shut out" }).last().click();
+
+  // then: he is shut out, and may be let back in
+  await expect(jonas).toContainText("shut out");
+  await jonas.getByRole("button", { name: "Let back in" }).click();
+  await expect(jonas.getByRole("button", { name: "Shut out" })).toBeVisible();
+  expect(asked).toEqual(["shut out guest_jonas", "let back in guest_jonas"]);
+});
+
 test("only an owner or an author shares a copy by links", async ({ page }) => {
   // given: a reader of the project reading a copy
   await linksAnswered(page, []);

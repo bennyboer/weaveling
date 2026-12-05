@@ -6,6 +6,8 @@ use crate::copy_button::copy_button;
 use crate::dialog;
 use crate::guests::model::GuestInvitation;
 use crate::guests::service;
+use crate::guests::who_joined;
+use crate::guests::who_joined::WhoJoined;
 use crate::http::ApiError;
 use crate::icons;
 use crate::icons::Icon;
@@ -14,6 +16,13 @@ use crate::problem;
 use crate::readings::reading_copies::ReadingCopyId;
 use crate::route;
 use crate::speech;
+
+/// Which of the dialog's two lists is shown: the links, or who joined through them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Tab {
+    Links,
+    WhoJoined,
+}
 
 /// How many working links are listed before "Show all" unfolds the rest.
 const SHOWN_AT_FIRST: usize = 4;
@@ -118,7 +127,9 @@ pub fn links_dialog(
     named: String,
     close: impl Fn() + Copy + Send + Sync + 'static,
 ) -> impl IntoView {
+    let joined = WhoJoined::of(copy.clone());
     let links = Links::of(copy);
+    let tab = RwSignal::new(Tab::Links);
     let title = Signal::derive(move || match links.making.get() {
         true => speech::say("links-new-title"),
         false => {
@@ -134,11 +145,58 @@ pub fn links_dialog(
         close,
         (
             move || links.failed.get().map(problem::problem),
-            move || match links.making.get() {
-                true => new_link(links).into_any(),
-                false => listed(links, close).into_any(),
+            move || joined.failed.get().map(problem::problem),
+            move || match (links.making.get(), tab.get()) {
+                (true, _) => new_link(links).into_any(),
+                (false, Tab::Links) => (tabs(tab, links, joined), listed(links, close)).into_any(),
+                (false, Tab::WhoJoined) => (
+                    tabs(tab, links, joined),
+                    who_joined::who_joined(joined),
+                    closing(close),
+                )
+                    .into_any(),
             },
         ),
+    )
+}
+
+/// The dialog's two lists, each with how many it holds once that is known.
+fn tabs(tab: RwSignal<Tab>, links: Links, joined: WhoJoined) -> impl IntoView {
+    let choice = move |shown: Tab, key: &'static str, count: Signal<Option<usize>>| {
+        html::button()
+            .r#type("button")
+            .role("tab")
+            .attr("aria-selected", move || (tab.get() == shown).to_string())
+            .class(("here", move || tab.get() == shown))
+            .on(ev::click, move |_| tab.set(shown))
+            .child(move || {
+                let mut told = FluentArgs::new();
+                told.set("count", count.get().unwrap_or(0));
+                speech::say_with(key, &told)
+            })
+    };
+
+    html::div().class("links-tabs").role("tablist").child((
+        choice(
+            Tab::Links,
+            "links-tab",
+            Signal::derive(move || links.listed.with(|listed| listed.as_ref().map(Vec::len))),
+        ),
+        choice(
+            Tab::WhoJoined,
+            "joined-tab",
+            Signal::derive(move || joined.count()),
+        ),
+    ))
+}
+
+/// The way out of the dialog, below what it lists.
+fn closing(close: impl Fn() + Copy + Send + Sync + 'static) -> impl IntoView {
+    html::div().class("dialog-actions").child(
+        html::button()
+            .r#type("button")
+            .on(ev::click, move |_| close())
+            .child(speech::said("links-close")),
     )
 }
 
@@ -186,12 +244,7 @@ fn listed(links: Links, close: impl Fn() + Copy + Send + Sync + 'static) -> impl
                     .child(speech::say_with("links-show-all", &told))
             })
         },
-        html::div().class("dialog-actions").child(
-            html::button()
-                .r#type("button")
-                .on(ev::click, move |_| close())
-                .child(speech::said("links-close")),
-        ),
+        closing(close),
     )
 }
 
