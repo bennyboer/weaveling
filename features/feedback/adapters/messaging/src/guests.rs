@@ -1,27 +1,34 @@
 use async_trait::async_trait;
 use eventsourcing::GuestId;
-use feedback_core::{FeedbackCore, JoinedGuest, ReadingCopyLink, Subject};
-use guests_contract::{GuestEventDTO, JOINED, JoinerDTO, RENAMED, SubjectDTO};
+use feedback_core::FeedbackCore;
+use guests_contract::{GuestEventDTO, JOINED, JoinerDTO, RENAMED};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use transacting::Transaction;
 
-/// Keeps the guests who joined a subject, and the name each goes by.
-pub struct RememberGuestsListener {
+guests_contract::guest_access_listener!(
+    LetGuestsGiveFeedbackListener,
+    FeedbackCore,
+    "feedback-let-guests-in",
+    "A guest who joined did not reach the feedback feature. They may give no feedback on the reading copy they joined."
+);
+
+/// Keeps the name each guest without an account goes by, as they joined and as they were renamed since.
+pub struct RememberGuestNamesListener {
     feedback: FeedbackCore,
 }
 
-impl RememberGuestsListener {
+impl RememberGuestNamesListener {
     pub fn new(feedback: FeedbackCore) -> Self {
         Self { feedback }
     }
 }
 
 #[async_trait]
-impl KeptHandler for RememberGuestsListener {
-    const NAME: &'static str = "feedback-remember-guests";
+impl KeptHandler for RememberGuestNamesListener {
+    const NAME: &'static str = "feedback-remember-guest-names";
     const LISTENS_TO: &'static [&'static str] = &[JOINED, RENAMED];
-    const WHEN_REFUSED: &'static str = "A guest who joined, or was renamed, did not reach the feedback feature. They may give no feedback, or be named by the name before.";
+    const WHEN_REFUSED: &'static str = "A guest who joined, or was renamed, did not reach the feedback feature. Their feedback is named by no name, or by the name before.";
 
     async fn take_in(
         &self,
@@ -32,35 +39,24 @@ impl KeptHandler for RememberGuestsListener {
         let guest = GuestId::from(told.aggregate.id);
         let version = told.aggregate.version;
 
-        match told.event.body {
-            // TODO G7e: an account that joined gives feedback as itself.
+        let name = match told.event.body {
+            GuestEventDTO::Joined {
+                who: JoinerDTO::Named { name },
+                ..
+            }
+            | GuestEventDTO::Renamed { name } => name,
             GuestEventDTO::Joined {
                 who: JoinerDTO::Account { .. },
                 ..
-            } => Ok(()),
-            GuestEventDTO::Joined {
-                subject: SubjectDTO::ReadingCopy(copy),
-                who: JoinerDTO::Named { name },
-                ..
-            } => Ok(self
-                .feedback
-                .guest_joined(
-                    Some(transaction),
-                    &guest,
-                    &JoinedGuest {
-                        subject: Subject::ReadingCopy(ReadingCopyLink::from(copy.as_str())),
-                        name,
-                    },
-                    version,
-                )
-                .await?),
-            GuestEventDTO::Renamed { name } => Ok(self
-                .feedback
-                .guest_renamed(Some(transaction), &guest, &name, version)
-                .await?),
+            } => return Ok(()),
             GuestEventDTO::AccessTokenRenewed => {
-                Err("this tells no guest joined nor renamed".into())
+                return Err("this tells no guest joined nor renamed".into());
             }
-        }
+        };
+
+        Ok(self
+            .feedback
+            .guest_named(Some(transaction), &guest, &name, version)
+            .await?)
     }
 }

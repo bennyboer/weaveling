@@ -1,17 +1,15 @@
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use access::{InMemoryAccess, KeptAccess};
 use clock::FixedClock;
-use eventsourcing::{GuestId, InMemoryEventStore};
+use eventsourcing::{AccountId, Agent, GuestId, InMemoryEventStore};
 use feedback_catalog::{
-    InMemoryAccountNameCatalog, InMemoryFeedbackCatalog, InMemoryGuestCatalog,
+    InMemoryAccountNameCatalog, InMemoryFeedbackCatalog, InMemoryGuestNameCatalog,
     InMemoryReadingCopyCatalog,
 };
-use feedback_core::{
-    FeedbackCore, GuestCatalog, JoinedGuest, NobodyFollows, ReadingCopyLink, Subject,
-};
-use feedback_messaging::RememberGuestsListener;
+use feedback_core::{FeedbackCore, GuestNameCatalog, NobodyFollows, ReadingCopyLink};
+use feedback_messaging::{LetGuestsGiveFeedbackListener, RememberGuestNamesListener};
+use guest_access::{GuestAccessCatalog, InMemoryGuestAccess, Subject};
 use guests_contract::{JOINED, RENAMED};
 use inbox::{InMemoryInbox, Inboxed};
 use messaging::{Listener, Message, RoutingKey};
@@ -20,41 +18,93 @@ use transacting::InMemoryTransactions;
 
 const FOR_LENA: &str = "copy_for_lena";
 
-/// The feedback, and the guests it keeps.
-fn feedback_keeping_guests() -> (FeedbackCore, Arc<InMemoryGuestCatalog>, impl Listener) {
+/// The feedback, what it keeps of guests, and its listeners for them.
+struct Hearing {
+    feedback: FeedbackCore,
+    names: Arc<InMemoryGuestNameCatalog>,
+    access: Arc<InMemoryGuestAccess>,
+    listeners: Vec<Box<dyn Listener>>,
+}
+
+impl Hearing {
+    async fn told(&self, message: &Message) {
+        for listener in &self.listeners {
+            if listener.hears(&message.routing) {
+                listener
+                    .handle(message)
+                    .await
+                    .expect("what the guests tell is taken in");
+            }
+        }
+    }
+
+    async fn name_of_priya(&self) -> Option<String> {
+        let priya = GuestId::from("guest_priya");
+
+        self.names
+            .names_of(std::slice::from_ref(&priya))
+            .await
+            .expect("asking should succeed")
+            .remove(&priya)
+    }
+
+    async fn subjects_of(&self, guest: &Agent) -> Vec<Subject> {
+        self.access
+            .subjects_of(guest)
+            .await
+            .expect("asking should succeed")
+    }
+}
+
+fn hearing() -> Hearing {
     let clock = Arc::new(FixedClock::new(clock::at(1_700_000_000)));
     let transactions = Arc::new(InMemoryTransactions::new());
     let access = KeptAccess::new(Arc::new(InMemoryAccess::new()));
-    let guests = Arc::new(InMemoryGuestCatalog::new());
+    let names = Arc::new(InMemoryGuestNameCatalog::new());
+    let guest_access = Arc::new(InMemoryGuestAccess::new());
     let feedback = FeedbackCore::new(
         Arc::new(InMemoryEventStore::new()),
         Arc::new(InMemoryFeedbackCatalog::new()),
         Arc::new(InMemoryReadingCopyCatalog::new()),
         Arc::new(InMemoryAccountNameCatalog::new()),
-        guests.clone(),
+        names.clone(),
+        guest_access.clone(),
         Arc::new(NobodyFollows),
         transactions.clone(),
         access.clone(),
         Arc::new(access),
         clock.clone(),
     );
-    let listener = Inboxed::new(
-        RememberGuestsListener::new(feedback.clone()),
-        transactions,
-        Arc::new(InMemoryInbox::new(clock)),
-    );
+    let inbox = Arc::new(InMemoryInbox::new(clock));
+    let listeners: Vec<Box<dyn Listener>> = vec![
+        Box::new(Inboxed::new(
+            RememberGuestNamesListener::new(feedback.clone()),
+            transactions.clone(),
+            inbox.clone(),
+        )),
+        Box::new(Inboxed::new(
+            LetGuestsGiveFeedbackListener::new(feedback.clone()),
+            transactions,
+            inbox,
+        )),
+    ];
 
-    (feedback, guests, listener)
+    Hearing {
+        feedback,
+        names,
+        access: guest_access,
+        listeners,
+    }
 }
 
-/// The guests telling of priya, at a version of her.
-fn told_of_priya(routing: &str, version: u64, event: Value) -> Message {
+/// The guests telling of a guest, at a version of them.
+fn told_of(guest: &str, routing: &str, version: u64, event: Value) -> Message {
     Message::opening(
         RoutingKey::parse(routing).expect("a declared key"),
         json!({
             "event": event,
-            "aggregate": { "id": "guest_priya", "kind": "guest", "version": version },
-            "agent": { "kind": "guest", "id": "guest_priya" },
+            "aggregate": { "id": guest, "kind": "guest", "version": version },
+            "agent": { "kind": "guest", "id": guest },
             "occurred_at": "2023-11-14T22:13:20Z",
             "context": { "project": "project_loom" },
         }),
@@ -63,7 +113,8 @@ fn told_of_priya(routing: &str, version: u64, event: Value) -> Message {
 }
 
 fn priya_joined() -> Message {
-    told_of_priya(
+    told_of(
+        "guest_priya",
         JOINED,
         1,
         json!({
@@ -77,47 +128,52 @@ fn priya_joined() -> Message {
 }
 
 fn priya_renamed() -> Message {
-    told_of_priya(
+    told_of(
+        "guest_priya",
         RENAMED,
         2,
         json!({ "version": 1, "name": "RENAMED", "guest_name": "Priya R." }),
     )
 }
 
-async fn priya_known(guests: &InMemoryGuestCatalog) -> Option<JoinedGuest> {
-    let priya = GuestId::from("guest_priya");
-    let mut known: HashMap<GuestId, JoinedGuest> = guests
-        .guests(std::slice::from_ref(&priya))
-        .await
-        .expect("asking should succeed");
+fn marta_joined() -> Message {
+    told_of(
+        "guest_of_marta",
+        JOINED,
+        1,
+        json!({
+            "version": 0,
+            "name": "JOINED",
+            "invitation": "guest_invitation_1",
+            "subject": format!("reading_copy:{FOR_LENA}"),
+            "account": "account_marta",
+        }),
+    )
+}
 
-    known.remove(&priya)
+fn priya() -> Agent {
+    Agent::Guest(GuestId::from("guest_priya"))
 }
 
 #[tokio::test]
-async fn a_guest_who_joined_is_kept_under_the_name_they_go_by_until_their_copy_is_deleted() {
+async fn a_guest_who_joined_is_let_in_under_the_name_they_go_by_until_their_copy_is_deleted() {
     // given: the feedback hearing of guests
-    let (feedback, guests, listener) = feedback_keeping_guests();
+    let hearing = hearing();
 
     // when: priya joins the copy for lena, and is renamed
-    for told in [priya_joined(), priya_renamed()] {
-        listener
-            .handle(&told)
-            .await
-            .expect("what the guests tell is taken in");
-    }
+    hearing.told(&priya_joined()).await;
+    hearing.told(&priya_renamed()).await;
 
-    // then: she is kept with the copy she joined, as her subject, under the name she goes by
+    // then: she is let in to the copy, and named by the name she goes by
     assert_eq!(
-        priya_known(&guests).await,
-        Some(JoinedGuest {
-            subject: Subject::ReadingCopy(ReadingCopyLink::from(FOR_LENA)),
-            name: "Priya R.".to_owned(),
-        })
+        hearing.subjects_of(&priya()).await,
+        vec![Subject::new("reading_copy", FOR_LENA)]
     );
+    assert_eq!(hearing.name_of_priya().await.as_deref(), Some("Priya R."));
 
     // when: the copy is deleted, and her joining is heard once more, late
-    feedback
+    hearing
+        .feedback
         .reading_copy_deleted(
             None,
             &ReadingCopyLink::from(FOR_LENA),
@@ -125,11 +181,34 @@ async fn a_guest_who_joined_is_kept_under_the_name_they_go_by_until_their_copy_i
         )
         .await
         .expect("forgetting the copy should succeed");
-    listener
-        .handle(&priya_joined())
-        .await
-        .expect("what the guests tell is taken in");
+    hearing.told(&priya_joined()).await;
 
-    // then: she is kept nowhere
-    assert_eq!(priya_known(&guests).await, None);
+    // then: she is let in nowhere
+    assert_eq!(hearing.subjects_of(&priya()).await, vec![]);
+}
+
+#[tokio::test]
+async fn an_account_that_joined_is_let_in_as_itself_and_named_by_no_guest_s_name() {
+    // given: the feedback hearing of guests
+    let hearing = hearing();
+
+    // when: marta, an account, joins the copy for lena as herself
+    hearing.told(&marta_joined()).await;
+
+    // then: she is let in to the copy as her account
+    assert_eq!(
+        hearing
+            .subjects_of(&Agent::Account(AccountId::from("account_marta")))
+            .await,
+        vec![Subject::new("reading_copy", FOR_LENA)]
+    );
+    // and: no guest is named for her, as she goes by her account's name
+    assert!(
+        hearing
+            .names
+            .names_of(&[GuestId::from("guest_of_marta")])
+            .await
+            .expect("asking should succeed")
+            .is_empty()
+    );
 }

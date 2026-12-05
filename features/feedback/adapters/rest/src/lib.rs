@@ -504,6 +504,7 @@ pub(crate) fn problem_of(refusal: FeedbackError) -> Problem {
         | FeedbackError::Transaction(_)
         | FeedbackError::Events(_)
         | FeedbackError::Authorizer(_)
-        | FeedbackError::Access(_) => Problem::unexpected(refusal),
+        | FeedbackError::Access(_)
+        | FeedbackError::GuestAccess(_) => Problem::unexpected(refusal),
     }
 }

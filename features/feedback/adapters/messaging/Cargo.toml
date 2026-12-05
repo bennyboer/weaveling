@@ -8,6 +8,7 @@ async-trait = { workspace = true }
 serde = { workspace = true }
 
 access = { version = "0.1.0", path = "../../../../libraries/access", package = "weaveling-access" }
+guest-access = { version = "0.1.0", path = "../../../../libraries/guest-access", package = "weaveling-guest-access" }
 clock = { version = "0.1.0", path = "../../../../libraries/clock", package = "weaveling-clock" }
 eventpublishing = { version = "0.1.0", path = "../../../../libraries/eventpublishing", package = "weaveling-eventpublishing" }
 eventsourcing = { version = "0.1.0", path = "../../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }

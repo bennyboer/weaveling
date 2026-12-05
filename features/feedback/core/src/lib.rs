@@ -6,6 +6,7 @@ mod comment;
 mod error;
 mod feedback;
 mod following;
+mod guests;
 mod id;
 mod link;
 mod piece;
@@ -15,8 +16,8 @@ mod piece_tests;
 pub use about::{About, ReadingCopyPlace, Subject};
 pub use block_path::BlockPath;
 pub use catalog::{
-    AccountNameCatalog, CatalogError, CataloguedFeedback, FeedbackCatalog, GuestCatalog,
-    JoinedGuest, KnownReadingCopy, ReadingCopyCatalog,
+    AccountNameCatalog, CatalogError, CataloguedFeedback, FeedbackCatalog, GuestNameCatalog,
+    KnownReadingCopy, ReadingCopyCatalog,
 };
 pub use comment::{Comment, CommentBlock, CommentRun, InvalidComment};
 pub use error::FeedbackError;

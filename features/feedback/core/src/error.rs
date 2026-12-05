@@ -1,6 +1,7 @@
 use access::AccessError;
 use authorizing::AuthorizerError;
 use eventsourcing::ServiceError;
+use guest_access::GuestAccessError;
 use thiserror::Error;
 use transacting::{Failure, LostRace};
 
@@ -42,6 +43,8 @@ pub enum FeedbackError {
     Authorizer(#[from] AuthorizerError),
     #[error(transparent)]
     Access(#[from] AccessError),
+    #[error(transparent)]
+    GuestAccess(#[from] GuestAccessError),
     #[error(transparent)]
     Catalog(#[from] CatalogError),
     #[error("the transaction around the change failed")]

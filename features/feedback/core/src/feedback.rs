@@ -8,17 +8,19 @@ use clock::Clock;
 use eventsourcing::{
     AccountId, Agent, AggregateId, EventSourcingService, EventStore, GuestId, ServiceError,
 };
+use guest_access::GuestAccessCatalog;
 use time::OffsetDateTime;
 use transacting::{Transaction, Transactions};
 
 use crate::about::{About, Subject};
 use crate::catalog::{
-    AccountNameCatalog, CataloguedFeedback, FeedbackCatalog, GuestCatalog, JoinedGuest,
-    KnownReadingCopy, ReadingCopyCatalog,
+    AccountNameCatalog, CataloguedFeedback, FeedbackCatalog, GuestNameCatalog, KnownReadingCopy,
+    ReadingCopyCatalog,
 };
 use crate::comment::{Comment, CommentBlock};
 use crate::error::FeedbackError;
 use crate::following::FeedbackFollowers;
+use crate::guests;
 use crate::id::FeedbackId;
 use crate::link::{ProjectLink, ReadingCopyLink, SceneLink, SectionLink};
 use crate::piece::{Deleter, Feedback, FeedbackCommand, FeedbackEvent};
@@ -294,7 +296,8 @@ pub struct FeedbackCore {
     feedback: Arc<dyn FeedbackCatalog>,
     copies: Arc<dyn ReadingCopyCatalog>,
     names: Arc<dyn AccountNameCatalog>,
-    guests: Arc<dyn GuestCatalog>,
+    guest_names: Arc<dyn GuestNameCatalog>,
+    pub(crate) guest_access: Arc<dyn GuestAccessCatalog>,
     followers: Arc<dyn FeedbackFollowers>,
     pub(crate) transactions: Arc<dyn Transactions>,
     pub(crate) access: KeptAccess,
@@ -309,7 +312,8 @@ impl FeedbackCore {
         feedback: Arc<dyn FeedbackCatalog>,
         copies: Arc<dyn ReadingCopyCatalog>,
         names: Arc<dyn AccountNameCatalog>,
-        guests: Arc<dyn GuestCatalog>,
+        guest_names: Arc<dyn GuestNameCatalog>,
+        guest_access: Arc<dyn GuestAccessCatalog>,
         followers: Arc<dyn FeedbackFollowers>,
         transactions: Arc<dyn Transactions>,
         access: KeptAccess,
@@ -321,7 +325,8 @@ impl FeedbackCore {
             feedback,
             copies,
             names,
-            guests,
+            guest_names,
+            guest_access,
             followers,
             transactions,
             access,
@@ -365,8 +370,8 @@ impl FeedbackCore {
     /// the project named, or those the named reading copies were made of. A copy not heard of yet holds no feedback.
     /// Feedback asked for in neither could lie in any project, and is refused.
     async fn readable(&self, asked: &Asked, agent: &Agent) -> Result<(), FeedbackError> {
-        if let Agent::Guest(guest) = agent {
-            return self.assert_asked_of_the_subject_joined(asked, guest).await;
+        if let Agent::Guest(_) = agent {
+            return self.assert_asked_of_the_subject_joined(asked, agent).await;
         }
         let projects: Vec<ProjectLink> = match (&asked.project, &asked.subjects) {
             (Some(project), _) => vec![ProjectLink::from(project.as_str())],
@@ -381,12 +386,12 @@ impl FeedbackCore {
         Ok(())
     }
 
-    /// Refuses unless a guest asks of the subject they joined, or of the threads of their own pieces there, alone;
+    /// Refuses unless a guest asks of the subjects they were let in to, or of the threads of their own pieces there, alone;
     /// anything else is not there for them.
     async fn assert_asked_of_the_subject_joined(
         &self,
         asked: &Asked,
-        guest: &GuestId,
+        guest: &Agent,
     ) -> Result<(), FeedbackError> {
         let (None, Some(subjects)) = (&asked.project, &asked.subjects) else {
             return Err(FeedbackError::ProjectNotThere);
@@ -403,39 +408,51 @@ impl FeedbackCore {
         Ok(())
     }
 
-    /// Whether a guest may look on a subject: the one they joined, or the thread of a piece of theirs there.
-    async fn open_to_guest(
-        &self,
-        subject: &Subject,
-        guest: &GuestId,
-    ) -> Result<bool, FeedbackError> {
+    /// Whether a guest may look on a subject: a copy they were let in to, or the thread of a piece of theirs there.
+    async fn open_to_guest(&self, subject: &Subject, guest: &Agent) -> Result<bool, FeedbackError> {
         match subject {
             Subject::Feedback(root) => match self.feedback.piece(root).await? {
                 Some(root) => self.own_on_the_subject_joined(&root, guest).await,
                 None => Ok(false),
             },
-            Subject::ReadingCopy(_) => {
-                Ok(self.subject_joined_by(guest).await?.as_ref() == Some(subject))
-            }
+            Subject::ReadingCopy(copy) => self.let_in_to(guest, copy).await,
         }
     }
 
-    /// Whether a piece is a guest's own, given on the subject they joined.
+    /// Whether a guest was let in to a reading copy, as the guests told it.
+    async fn let_in_to(
+        &self,
+        guest: &Agent,
+        copy: &ReadingCopyLink,
+    ) -> Result<bool, FeedbackError> {
+        Ok(self
+            .guest_access
+            .lets_in(guest, &guests::as_subject(copy))
+            .await?)
+    }
+
+    /// Whether a piece is a guest's own, given on a copy they were let in to.
     async fn own_on_the_subject_joined(
         &self,
         piece: &CataloguedFeedback,
-        guest: &GuestId,
+        guest: &Agent,
     ) -> Result<bool, FeedbackError> {
-        Ok(piece.written_by == Agent::Guest(guest.clone())
-            && reading_copy_of(&piece.about).map(Subject::ReadingCopy)
-                == self.subject_joined_by(guest).await?)
+        if &piece.written_by != guest {
+            return Ok(false);
+        }
+
+        match reading_copy_of(&piece.about) {
+            Some(copy) => self.let_in_to(guest, &copy).await,
+            None => Ok(false),
+        }
     }
 
-    /// Whether a guest sees a piece: their own on the subject they joined, or a reply in the thread of one, whoever wrote it.
+    /// Whether a guest sees a piece: their own on a copy they were let in to, or a reply in the thread of one,
+    /// whoever wrote it.
     async fn seen_by_guest(
         &self,
         piece: &CataloguedFeedback,
-        guest: &GuestId,
+        guest: &Agent,
     ) -> Result<bool, FeedbackError> {
         match piece.about.replying_to() {
             Some(root) => self.open_to_guest(&Subject::Feedback(*root), guest).await,
@@ -443,18 +460,8 @@ impl FeedbackCore {
         }
     }
 
-    /// The subject a guest joined, as the guests told of it; none for a guest never heard of.
-    async fn subject_joined_by(&self, guest: &GuestId) -> Result<Option<Subject>, FeedbackError> {
-        Ok(self
-            .guests
-            .guests(std::slice::from_ref(guest))
-            .await?
-            .remove(guest)
-            .map(|joined| joined.subject))
-    }
-
     /// Refuses unless the agent may give feedback on a reading copy:
-    /// a guest on the copy they joined alone, anyone else as the copy's project lets them read it.
+    /// a guest on a copy they were let in to alone, anyone else as the copy's project lets them read it.
     async fn assert_may_give_on(
         &self,
         agent: &Agent,
@@ -462,9 +469,9 @@ impl FeedbackCore {
         project: &ProjectLink,
     ) -> Result<(), FeedbackError> {
         match agent {
-            Agent::Guest(guest) => match self.subject_joined_by(guest).await? {
-                Some(Subject::ReadingCopy(joined)) if &joined == copy => Ok(()),
-                _ => Err(FeedbackError::ProjectNotThere),
+            Agent::Guest(_) => match self.let_in_to(agent, copy).await? {
+                true => Ok(()),
+                false => Err(FeedbackError::ProjectNotThere),
             },
             _ => {
                 self.allowed(agent, Act::Read, project, FeedbackError::ProjectNotThere)
@@ -532,13 +539,7 @@ impl FeedbackCore {
             accounts: self.names.names_of(&accounts).await?,
             guests: match guests.is_empty() {
                 true => HashMap::new(),
-                false => self
-                    .guests
-                    .guests(&guests)
-                    .await?
-                    .into_iter()
-                    .map(|(guest, joined)| (guest, joined.name))
-                    .collect(),
+                false => self.guest_names.names_of(&guests).await?,
             },
         })
     }
@@ -649,25 +650,9 @@ impl FeedbackCore {
         })
     }
 
-    /// Keeps a guest who joined a subject under a name, as the guests told it at a version of the guest.
-    pub async fn guest_joined(
-        &self,
-        within: Option<&mut Transaction>,
-        guest: &GuestId,
-        joined: &JoinedGuest,
-        version: u64,
-    ) -> Result<(), FeedbackError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
-            self.guests
-                .joined(transaction, guest, joined, version)
-                .await?;
-
-            Ok(())
-        })
-    }
-
-    /// Keeps the name a guest goes by, as the guests told it at a version of the guest.
-    pub async fn guest_renamed(
+    /// Keeps the name a guest without an account goes by, as the guests told it at a version of the guest,
+    /// on joining or renamed since.
+    pub async fn guest_named(
         &self,
         within: Option<&mut Transaction>,
         guest: &GuestId,
@@ -675,8 +660,8 @@ impl FeedbackCore {
         version: u64,
     ) -> Result<(), FeedbackError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
-            self.guests
-                .renamed(transaction, guest, name, version)
+            self.guest_names
+                .named(transaction, guest, name, version)
                 .await?;
 
             Ok(())
@@ -698,7 +683,7 @@ impl FeedbackCore {
         })
     }
 
-    /// Forgets a deleted reading copy, and its guests, so a late message about either does not bring them back.
+    /// Forgets a deleted reading copy, and who was let in to it, so a late message about either does not bring them back.
     pub async fn reading_copy_deleted(
         &self,
         within: Option<&mut Transaction>,
@@ -707,8 +692,8 @@ impl FeedbackCore {
     ) -> Result<(), FeedbackError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
             self.copies.forget(transaction, copy, at).await?;
-            self.guests
-                .subject_gone(transaction, &Subject::ReadingCopy(copy.clone()), at)
+            self.guest_access
+                .subject_gone(transaction, &guests::as_subject(copy), at)
                 .await?;
 
             Ok(())
@@ -736,7 +721,7 @@ impl FeedbackCore {
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
             let guests = self
-                .guests
+                .guest_access
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
 
@@ -881,8 +866,8 @@ impl FeedbackCore {
             return Err(FeedbackError::FeedbackNotThere);
         }
         match agent {
-            Agent::Guest(guest) => {
-                if !self.seen_by_guest(&found, guest).await? {
+            Agent::Guest(_) => {
+                if !self.seen_by_guest(&found, agent).await? {
                     return Err(FeedbackError::FeedbackNotThere);
                 }
             }
@@ -1020,9 +1005,9 @@ impl FeedbackCore {
         if subjects.len() > COUNTED_AT_ONCE {
             return Err(FeedbackError::TooManyCounted);
         }
-        if let Agent::Guest(guest) = agent {
+        if let Agent::Guest(_) = agent {
             for subject in &subjects {
-                if !self.open_to_guest(subject, guest).await? {
+                if !self.open_to_guest(subject, agent).await? {
                     return Err(FeedbackError::ProjectNotThere);
                 }
             }

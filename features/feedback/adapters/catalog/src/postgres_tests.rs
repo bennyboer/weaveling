@@ -77,7 +77,7 @@ on_postgres!(
     crate::names_suite::names_conformance_tests
 );
 on_postgres!(
-    guests,
-    crate::PostgresGuestCatalog,
-    crate::guests_suite::guests_conformance_tests
+    guest_names,
+    crate::PostgresGuestNameCatalog,
+    crate::guest_names_suite::guest_names_conformance_tests
 );

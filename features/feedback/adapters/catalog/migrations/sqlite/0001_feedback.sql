@@ -73,21 +73,8 @@ CREATE TABLE account_name_tombstones (
 
 CREATE INDEX gone_account_names_by_laid_at ON account_name_tombstones (laid_at);
 
-CREATE TABLE guests (
+CREATE TABLE guest_names (
     guest TEXT PRIMARY KEY,
-    subject_kind TEXT,
-    subject_id TEXT,
     name TEXT NOT NULL,
     version INTEGER NOT NULL
 );
-
-CREATE INDEX guests_by_subject ON guests (subject_kind, subject_id);
-
-CREATE TABLE guest_subject_tombstones (
-    subject_kind TEXT NOT NULL,
-    subject_id TEXT NOT NULL,
-    laid_at INTEGER NOT NULL,
-    PRIMARY KEY (subject_kind, subject_id)
-);
-
-CREATE INDEX gone_guest_subjects_by_laid_at ON guest_subject_tombstones (laid_at);

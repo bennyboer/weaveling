@@ -1,3 +1,4 @@
+use guest_access::InMemoryGuestAccess;
 use std::ops::Deref;
 use std::sync::{Arc, Mutex};
 
@@ -12,7 +13,7 @@ use clock::Clock;
 use eventsourcing::{AccountId, Agent, GuestId};
 use eventsourcing::{InMemoryEventStore, Version};
 use feedback_catalog::{
-    InMemoryAccountNameCatalog, InMemoryFeedbackCatalog, InMemoryGuestCatalog,
+    InMemoryAccountNameCatalog, InMemoryFeedbackCatalog, InMemoryGuestNameCatalog,
     InMemoryReadingCopyCatalog,
 };
 use feedback_contract::{
@@ -198,7 +199,8 @@ async fn feedback_publishing(
         Arc::new(InMemoryFeedbackCatalog::new()),
         Arc::new(InMemoryReadingCopyCatalog::new()),
         Arc::new(InMemoryAccountNameCatalog::new()),
-        Arc::new(InMemoryGuestCatalog::new()),
+        Arc::new(InMemoryGuestNameCatalog::new()),
+        Arc::new(InMemoryGuestAccess::new()),
         followers,
         transactions.clone(),
         access.clone(),

@@ -12,6 +12,7 @@ serde_json = { workspace = true }
 time = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt"] }
 access = { version = "0.1.0", path = "../../../libraries/access", package = "weaveling-access" }
+guest-access = { version = "0.1.0", path = "../../../libraries/guest-access", package = "weaveling-guest-access" }
 clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weaveling-clock" }
 eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 live = { version = "0.1.0", path = "../../../libraries/live", package = "weaveling-live", features = ["testing"] }

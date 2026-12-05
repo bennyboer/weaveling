@@ -1,10 +1,11 @@
 use axum::http::StatusCode;
+use eventsourcing::Agent;
 use eventsourcing::GuestId;
 use feedback_contract::{
     AboutDTO, CommentBlockDTO, CommentRunDTO, DraftFeedbackRequest, FeedbackDTO, ListedGiverDTO,
     ReadingCopyPlaceDTO, RewriteFeedbackRequest, refused,
 };
-use feedback_core::{JoinedGuest, ReadingCopyLink, Subject};
+use guest_access::{HearsGuestAccess, Subject};
 
 use crate::support::{
     Fed, READING_COPY, a_passage, as_, as_guest, drafted, feedback, on_the_copy, refusal, saying,
@@ -15,17 +16,17 @@ use crate::support::{
 async fn priya_joined() -> Fed {
     let feedback = feedback().await;
     feedback
-        .guest_joined(
+        .let_guest_in(
             None,
-            &GuestId::from("guest_priya"),
-            &JoinedGuest {
-                subject: Subject::ReadingCopy(ReadingCopyLink::from(READING_COPY)),
-                name: "Priya".to_owned(),
-            },
-            1,
+            &Agent::Guest(GuestId::from("guest_priya")),
+            &Subject::new("reading_copy", READING_COPY),
         )
         .await
         .expect("hearing of a guest should succeed");
+    feedback
+        .guest_named(None, &GuestId::from("guest_priya"), "Priya", 1)
+        .await
+        .expect("hearing a guest's name should succeed");
 
     feedback
 }
@@ -230,7 +231,7 @@ async fn the_authors_find_a_guest_s_feedback_under_the_name_they_go_by_and_among
 
     // when: priya goes by another name
     feedback
-        .guest_renamed(None, &GuestId::from("guest_priya"), "Priya R.", 2)
+        .guest_named(None, &GuestId::from("guest_priya"), "Priya R.", 2)
         .await
         .expect("hearing a guest renamed should succeed");
 
