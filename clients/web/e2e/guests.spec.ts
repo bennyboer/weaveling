@@ -749,9 +749,11 @@ test("a guest changes their name and has their own link sent again from their me
   await page.getByRole("button", { name: "Menu for Priya R." }).click();
   await page.getByRole("menuitem", { name: "Send my link again" }).click();
 
-  // then: she is told it is on its way, and the one before works no more
+  // then: she is told it is on its way, the one before works no more, and her other devices are signed out
   await expect(
-    page.getByText("A new link is on its way to your email. The one before no longer works."),
+    page.getByText(
+      "A new link is on its way to your email. The one before no longer works, and your other devices are signed out.",
+    ),
   ).toBeVisible();
   expect(asked.linksSent).toBe(1);
 });
