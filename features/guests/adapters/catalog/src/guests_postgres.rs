@@ -19,7 +19,8 @@ const REMEMBER: &str = "
         guest, version, invitation, subject_kind, subject_id, project, through, account, name,
         email, access_token, joined_at, shut_out_at, shut_out_settled
     )
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+    SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14
+    WHERE NOT EXISTS (SELECT 1 FROM guest_tombstones WHERE guest = $1)
     ON CONFLICT (guest) DO UPDATE
     SET version      = EXCLUDED.version,
         name         = EXCLUDED.name,
@@ -59,6 +60,24 @@ const GUESTS_ON: &str = "
     FROM guests
     WHERE subject_kind = $1 AND subject_id = $2
     ORDER BY joined_at, guest
+";
+
+const JOINED_THROUGH: &str = "SELECT guest FROM guests WHERE invitation = $1 ORDER BY guest";
+
+const FORGET_GUEST: &str = "DELETE FROM guests WHERE guest = $1";
+
+const LAY_GUEST_TOMBSTONE: &str = "
+    INSERT INTO guest_tombstones (guest, laid_at) VALUES ($1, $2)
+    ON CONFLICT DO NOTHING
+";
+
+const FORGET_OLD_GUEST_TOMBSTONES: &str = "
+    DELETE FROM guest_tombstones WHERE guest IN (
+        SELECT guest FROM guest_tombstones
+        WHERE laid_at < $1
+        ORDER BY laid_at, guest
+        LIMIT $2
+    )
 ";
 
 const SHUT_OUT_UNSETTLED_BEFORE: &str = "
@@ -188,6 +207,61 @@ impl GuestCatalog for PostgresGuestCatalog {
             .as_ref()
             .map(summary_of)
             .transpose()
+    }
+
+    async fn joined_through(
+        &self,
+        invitation: &GuestInvitationId,
+    ) -> Result<Vec<GuestId>, CatalogError> {
+        sqlx::query_scalar::<_, String>(JOINED_THROUGH)
+            .bind(invitation.to_string())
+            .fetch_all(&self.pool)
+            .await
+            .map_err(unreachable)?
+            .iter()
+            .map(|guest| {
+                guest
+                    .parse::<GuestId>()
+                    .map_err(|_| unreadable(format!("{guest:?} is no guest")))
+            })
+            .collect()
+    }
+
+    async fn forget(
+        &self,
+        transaction: &mut Transaction,
+        guest: &GuestId,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError> {
+        let connection = connection(transaction).map_err(unreachable)?;
+        sqlx::query(FORGET_GUEST)
+            .bind(guest.to_string())
+            .execute(&mut *connection)
+            .await
+            .map_err(unreachable)?;
+        sqlx::query(LAY_GUEST_TOMBSTONE)
+            .bind(guest.to_string())
+            .bind(at)
+            .execute(&mut *connection)
+            .await
+            .map_err(unreachable)?;
+
+        Ok(())
+    }
+
+    async fn forget_tombstones_laid_before(
+        &self,
+        transaction: &mut Transaction,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, CatalogError> {
+        Ok(sqlx::query(FORGET_OLD_GUEST_TOMBSTONES)
+            .bind(before)
+            .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
+            .execute(connection(transaction).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?
+            .rows_affected())
     }
 
     async fn shut_out_unsettled_before(

@@ -1,7 +1,10 @@
 use axum::http::StatusCode;
-use guests_contract::{GuestInvitationDTO, MakeGuestInvitationRequest, refused};
+use axum::http::header::COOKIE;
+use guests_contract::{
+    GuestInvitationDTO, JoinAsGuestRequest, MakeGuestInvitationRequest, refused,
+};
 
-use crate::support::{NOW, an_invitation, guests, refusal};
+use crate::support::{NOW, an_invitation, guest_session_set, guests, refusal};
 
 fn listed_on(response: axum_test::TestResponse) -> Vec<(String, bool)> {
     response
@@ -243,15 +246,40 @@ async fn a_deleted_copy_takes_its_invitations_with_it() {
 
 #[tokio::test]
 async fn an_invitation_deleted_with_its_copy_is_forgotten_whole_once_deleted_long_enough_ago() {
-    // given: an invitation to the loom copy, the copy then deleted
+    // given: an invitation to the loom copy, priya joined through it and signed in, the copy then deleted
     let guests = guests().await;
-    guests
+    let token = guests
         .as_("account_ada")
         .post("/guests/invitations")
         .json(&an_invitation("copy_loom", "For Lena"))
         .await
-        .assert_status(StatusCode::CREATED);
+        .json::<GuestInvitationDTO>()
+        .token
+        .expect("a link made has a token");
     guests.settle().await;
+    let joined = guests
+        .anyone()
+        .post("/guests/join")
+        .json(&JoinAsGuestRequest {
+            token,
+            name: "Priya".to_owned(),
+            email: None,
+            password: None,
+        })
+        .await;
+    let session = guest_session_set(&joined)
+        .expect("joining begins a session")
+        .split(';')
+        .next()
+        .expect("a cookie set has a name and a value")
+        .to_owned();
+    guests.settle().await;
+    let signed_in = |guests: &crate::support::Guests| {
+        guests
+            .anyone()
+            .get("/guests/sessions/current")
+            .add_header(COOKIE, session.clone())
+    };
     guests
         .core
         .subject_gone(
@@ -272,8 +300,9 @@ async fn an_invitation_deleted_with_its_copy_is_forgotten_whole_once_deleted_lon
         .forget_deleted(100)
         .await
         .expect("forgetting should succeed");
-    // then: nothing is forgotten yet
+    // then: nothing is forgotten yet, and priya is still signed in
     assert_eq!(early, 0);
+    signed_in(&guests).await.assert_status_ok();
 
     // when: it runs once the time is up, and again
     guests
@@ -292,6 +321,11 @@ async fn an_invitation_deleted_with_its_copy_is_forgotten_whole_once_deleted_lon
 
     // then: the invitation is forgotten, once
     assert_eq!((due, again), (1, 0));
+    // and: priya with it, so her session lets nobody act any more
+    guests.settle().await;
+    signed_in(&guests)
+        .await
+        .assert_status(StatusCode::UNAUTHORIZED);
 }
 
 #[tokio::test]

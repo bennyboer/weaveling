@@ -118,9 +118,7 @@ pub trait GuestInvitationCatalog: Send + Sync {
     ) -> Result<u64, CatalogError>;
 }
 
-// TODO G8: guests forgotten with the invitation they joined through, once it is forgotten whole:
-// their events and their row here, with a tombstone so a late message does not list them again.
-/// The guests who joined, kept as their events leave them.
+/// The guests who joined, kept as their events leave them, with a tombstone for each one forgotten.
 #[async_trait]
 pub trait GuestCatalog: Send + Sync {
     /// Keeps a guest as they stand at a version, unless a newer version is kept already.
@@ -150,6 +148,28 @@ pub trait GuestCatalog: Send + Sync {
 
     /// Whoever joined a subject, with an account or without, the first to join first.
     async fn guests_on(&self, subject: &Subject) -> Result<Vec<GuestSummary>, CatalogError>;
+
+    /// The guests who joined through an invitation, to be forgotten with it.
+    async fn joined_through(
+        &self,
+        invitation: &GuestInvitationId,
+    ) -> Result<Vec<GuestId>, CatalogError>;
+
+    /// Forgets a guest, laying a tombstone at a time, so they are not listed again, however late they are told.
+    async fn forget(
+        &self,
+        transaction: &mut Transaction,
+        guest: &GuestId,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError>;
+
+    /// Forgets the tombstones laid before a time, the oldest first and no more than asked; it answers how many.
+    async fn forget_tombstones_laid_before(
+        &self,
+        transaction: &mut Transaction,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, CatalogError>;
 
     /// No more than asked of the guests shut out before a time whose shut-out has not settled yet, the longest shut out first.
     async fn shut_out_unsettled_before(

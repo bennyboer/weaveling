@@ -427,6 +427,84 @@ pub async fn a_guest_is_found_by_the_invitation_and_address_they_joined_with_the
     );
 }
 
+pub async fn the_guests_who_joined_through_an_invitation_are_found_and_forgotten_for_good(
+    catalog: &Committing<'_, impl GuestCatalog>,
+) {
+    // given: priya and jonas joined through the writing group's invitation, and lena through another
+    let group = GuestInvitationId::generate(clock::at(1_000));
+    let (priya, jonas) = (
+        GuestSummary {
+            invitation: group,
+            ..a_guest("Priya", 2_000, 1)
+        },
+        GuestSummary {
+            invitation: group,
+            ..a_guest("Jonas", 3_000, 1)
+        },
+    );
+    let lena = a_guest("Lena", 4_000, 1);
+    for guest in [&priya, &jonas, &lena] {
+        catalog.remember(guest).await;
+    }
+
+    // then: priya and jonas are found as those who joined through the group's
+    let mut through_group = vec![priya.id, jonas.id];
+    through_group.sort();
+    assert_eq!(
+        catalog
+            .catalog
+            .joined_through(&group)
+            .await
+            .expect("asking should succeed"),
+        through_group
+    );
+
+    // when: priya is forgotten, and only then is a later version of her heard
+    let mut transaction = catalog.begun().await;
+    catalog
+        .catalog
+        .forget(&mut transaction, &priya.id, clock::at(10_000))
+        .await
+        .expect("forgetting should succeed");
+    transaction
+        .finish()
+        .await
+        .expect("finishing should succeed");
+    catalog
+        .remember(&GuestSummary {
+            version: Version::of(2),
+            ..priya.clone()
+        })
+        .await;
+
+    // then: she is listed nowhere, nor found by her access token, and the others stay
+    assert_eq!(
+        catalog
+            .catalog
+            .joined_through(&group)
+            .await
+            .expect("asking should succeed"),
+        vec![jonas.id]
+    );
+    assert_eq!(catalog.with_access_token("token-of-Priya").await, None);
+    assert_eq!(catalog.with_access_token("token-of-Lena").await, Some(lena));
+
+    // when: the tombstones laid before a later time are forgotten
+    let mut transaction = catalog.begun().await;
+    let forgotten = catalog
+        .catalog
+        .forget_tombstones_laid_before(&mut transaction, clock::at(20_000), 10)
+        .await
+        .expect("forgetting tombstones should succeed");
+    transaction
+        .finish()
+        .await
+        .expect("finishing should succeed");
+
+    // then: hers is let go of, once
+    assert_eq!(forgotten, 1);
+}
+
 macro_rules! guests_conformance_case {
     ($workbench:ty, $case:ident) => {
         #[tokio::test]
@@ -442,6 +520,10 @@ macro_rules! guests_conformance_case {
 
 macro_rules! guests_conformance_tests {
     ($workbench:ty) => {
+        $crate::guests_suite::guests_conformance_case!(
+            $workbench,
+            the_guests_who_joined_through_an_invitation_are_found_and_forgotten_for_good
+        );
         $crate::guests_suite::guests_conformance_case!(
             $workbench,
             a_guest_is_found_by_the_digest_of_their_access_token

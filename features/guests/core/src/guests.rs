@@ -15,7 +15,7 @@ use crate::catalog::{
     ProjectNameCatalog, SubjectCatalog,
 };
 use crate::error::GuestsError;
-use crate::guest::{Guest, GuestCommand, GuestEvent};
+use crate::guest::{GUEST_KIND, Guest, GuestCommand, GuestEvent, GuestRefused};
 use crate::guest_session::GuestSessions;
 use crate::id::{GuestId, GuestInvitationId};
 use crate::invitation::{
@@ -47,6 +47,7 @@ pub struct InvitationAsked {
 pub struct GuestsCore {
     pub(crate) invitation_store: Arc<dyn EventStore<GuestInvitationEvent>>,
     pub(crate) invitation_events: Arc<EventSourcingService<GuestInvitation>>,
+    pub(crate) guest_store: Arc<dyn EventStore<GuestEvent>>,
     pub(crate) guest_events: Arc<EventSourcingService<Guest>>,
     pub(crate) invitations: Arc<dyn GuestInvitationCatalog>,
     pub(crate) subjects: Arc<dyn SubjectCatalog>,
@@ -84,7 +85,11 @@ impl GuestsCore {
                 invitation_store.clone(),
                 clock.clone(),
             )),
-            guest_events: Arc::new(EventSourcingService::new(guest_store, clock.clone())),
+            guest_events: Arc::new(EventSourcingService::new(
+                guest_store.clone(),
+                clock.clone(),
+            )),
+            guest_store,
             invitation_store,
             invitations,
             subjects,
@@ -420,6 +425,9 @@ impl GuestsCore {
             .deleted_before(self.clock.now() - DELETED_KEPT_FOR, at_most)
             .await?;
         for invitation in &due {
+            for guest in self.guests.joined_through(invitation).await? {
+                self.forget_guest(&guest).await?;
+            }
             transacting::retrying!(&*self.transactions, |transaction| {
                 self.invitation_store
                     .forget(transaction, &AggregateId::from(invitation), KIND)
@@ -436,8 +444,35 @@ impl GuestsCore {
         Ok(due.len())
     }
 
+    /// Forgets a guest whole, in a transaction of its own, as the system: `guest.forgotten` goes out, for whoever
+    /// keeps anything of them to let it go; then their events, what was published of them already, their sessions
+    /// and their row in the list go too, a tombstone keeping a late word from listing them again.
+    async fn forget_guest(&self, guest: &GuestId) -> Result<(), GuestsError> {
+        let key = AggregateId::from(guest);
+
+        transacting::retrying!(&*self.transactions, |transaction| {
+            self.guest_events
+                .execute(transaction, &key, GuestCommand::Forget, &Agent::System)
+                .await?;
+            self.guest_store
+                .forget(transaction, &key, GUEST_KIND)
+                .await
+                .map_err(ServiceError::<GuestRefused>::Store)?;
+            self.guest_store
+                .forget_published(transaction, &key, GUEST_KIND)
+                .await
+                .map_err(ServiceError::<GuestRefused>::Store)?;
+            self.sessions.end_those_of(transaction, guest, None).await?;
+            self.guests
+                .forget(transaction, guest, self.clock.now())
+                .await?;
+
+            Ok::<_, GuestsError>(())
+        })
+    }
+
     /// Forgets, in batches, the tombstones laid long enough ago that no message about them can still arrive:
-    /// those of invitations forgotten, of subjects gone, of accounts deleted and of projects deleted.
+    /// those of invitations and guests forgotten, of subjects gone, of accounts deleted and of projects deleted.
     /// It answers how many it forgot.
     pub async fn forget_tombstones_laid_before(
         &self,
@@ -464,7 +499,12 @@ impl GuestsCore {
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
 
-            Ok::<_, GuestsError>(invitations + subjects + names + project_names)
+            let guests = self
+                .guests
+                .forget_tombstones_laid_before(transaction, before, at_most)
+                .await?;
+
+            Ok::<_, GuestsError>(invitations + subjects + names + project_names + guests)
         })
     }
 

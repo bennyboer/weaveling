@@ -50,7 +50,7 @@ struct AccountNames {
 }
 
 /// Takes out the tombstones laid before a time, the oldest first and no more than asked, answering how many.
-fn oldest_forgotten<K: Clone + Eq + Hash>(
+pub(crate) fn oldest_forgotten<K: Clone + Eq + Hash>(
     tombstones: &mut HashMap<K, OffsetDateTime>,
     before: OffsetDateTime,
     at_most: u64,

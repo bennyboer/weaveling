@@ -12,10 +12,16 @@ use guests_core::{
 use time::OffsetDateTime;
 use transacting::{Failure, Transaction};
 
-/// The guests who joined, in memory.
+/// The guests who joined, in memory, with a tombstone for each one forgotten.
 #[derive(Default, Clone)]
 pub struct InMemoryGuestCatalog {
-    kept: Arc<Mutex<HashMap<GuestId, GuestSummary>>>,
+    kept: Arc<Mutex<Guests>>,
+}
+
+#[derive(Default, Clone)]
+struct Guests {
+    listed: HashMap<GuestId, GuestSummary>,
+    forgotten: HashMap<GuestId, OffsetDateTime>,
 }
 
 impl InMemoryGuestCatalog {
@@ -23,7 +29,7 @@ impl InMemoryGuestCatalog {
         Self::default()
     }
 
-    fn held(&self) -> MutexGuard<'_, HashMap<GuestId, GuestSummary>> {
+    fn held(&self) -> MutexGuard<'_, Guests> {
         self.kept.lock().expect("the guests list lock poisoned")
     }
 
@@ -48,7 +54,10 @@ impl GuestCatalog for InMemoryGuestCatalog {
     ) -> Result<(), CatalogError> {
         self.undo_on_rollback(transaction)?;
         let mut kept = self.held();
-        if kept.values().any(|other| {
+        if kept.forgotten.contains_key(&summary.id) {
+            return Ok(());
+        }
+        if kept.listed.values().any(|other| {
             other.id != summary.id
                 && other.who.access_token().is_some()
                 && other.who.access_token() == summary.who.access_token()
@@ -58,10 +67,11 @@ impl GuestCatalog for InMemoryGuestCatalog {
             ));
         }
         if kept
+            .listed
             .get(&summary.id)
             .is_none_or(|known| known.version < summary.version)
         {
-            kept.insert(summary.id, summary.clone());
+            kept.listed.insert(summary.id, summary.clone());
         }
 
         Ok(())
@@ -73,6 +83,7 @@ impl GuestCatalog for InMemoryGuestCatalog {
     ) -> Result<Option<GuestSummary>, CatalogError> {
         Ok(self
             .held()
+            .listed
             .values()
             .find(|summary| summary.who.access_token() == Some(digest))
             .cloned())
@@ -85,6 +96,7 @@ impl GuestCatalog for InMemoryGuestCatalog {
     ) -> Result<Option<GuestSummary>, CatalogError> {
         Ok(self
             .held()
+            .listed
             .values()
             .filter(|summary| {
                 summary.invitation == *invitation && summary.who.email() == Some(email)
@@ -96,6 +108,7 @@ impl GuestCatalog for InMemoryGuestCatalog {
     async fn joined_by(&self, account: &AccountId) -> Result<Vec<GuestSummary>, CatalogError> {
         let mut joined: Vec<GuestSummary> = self
             .held()
+            .listed
             .values()
             .filter(|summary| summary.who.account() == Some(account))
             .cloned()
@@ -105,6 +118,52 @@ impl GuestCatalog for InMemoryGuestCatalog {
         Ok(joined)
     }
 
+    async fn joined_through(
+        &self,
+        invitation: &GuestInvitationId,
+    ) -> Result<Vec<GuestId>, CatalogError> {
+        let mut joined: Vec<GuestId> = self
+            .held()
+            .listed
+            .values()
+            .filter(|summary| summary.invitation == *invitation)
+            .map(|summary| summary.id)
+            .collect();
+        joined.sort();
+
+        Ok(joined)
+    }
+
+    async fn forget(
+        &self,
+        transaction: &mut Transaction,
+        guest: &GuestId,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError> {
+        self.undo_on_rollback(transaction)?;
+        let mut kept = self.held();
+        kept.listed.remove(guest);
+        kept.forgotten.entry(*guest).or_insert(at);
+
+        Ok(())
+    }
+
+    async fn forget_tombstones_laid_before(
+        &self,
+        transaction: &mut Transaction,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, CatalogError> {
+        self.undo_on_rollback(transaction)?;
+        let mut kept = self.held();
+
+        Ok(crate::memory::oldest_forgotten(
+            &mut kept.forgotten,
+            before,
+            at_most,
+        ))
+    }
+
     async fn shut_out_unsettled_before(
         &self,
         before: OffsetDateTime,
@@ -112,6 +171,7 @@ impl GuestCatalog for InMemoryGuestCatalog {
     ) -> Result<Vec<GuestId>, CatalogError> {
         let mut due: Vec<(OffsetDateTime, GuestId)> = self
             .held()
+            .listed
             .values()
             .filter(|summary| !summary.shut_out_settled)
             .filter_map(|summary| summary.shut_out_at.map(|at| (at, summary.id)))
@@ -126,6 +186,7 @@ impl GuestCatalog for InMemoryGuestCatalog {
     async fn guests_on(&self, subject: &Subject) -> Result<Vec<GuestSummary>, CatalogError> {
         let mut joined: Vec<GuestSummary> = self
             .held()
+            .listed
             .values()
             .filter(|summary| &summary.subject == subject)
             .cloned()

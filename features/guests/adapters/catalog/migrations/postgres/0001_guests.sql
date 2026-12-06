@@ -109,11 +109,18 @@ CREATE TABLE guests (
 
 CREATE UNIQUE INDEX guests_by_access_token ON guests (access_token);
 
-CREATE INDEX guests_by_invitation_and_email ON guests (invitation, email) WHERE email IS NOT NULL;
+CREATE INDEX guests_by_invitation ON guests (invitation, email);
 
 CREATE INDEX guests_by_account ON guests (account, joined_at) WHERE account IS NOT NULL;
 
 CREATE INDEX guests_by_subject ON guests (subject_kind, subject_id, joined_at);
+
+CREATE TABLE guest_tombstones (
+    guest            TEXT COLLATE "C" PRIMARY KEY,
+    laid_at          TIMESTAMPTZ      NOT NULL
+);
+
+CREATE INDEX guest_tombstones_by_laid_at ON guest_tombstones (laid_at);
 
 CREATE TABLE guest_sessions (
     digest           TEXT COLLATE "C" PRIMARY KEY,
