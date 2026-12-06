@@ -9,6 +9,8 @@ mod invited_api;
 #[cfg(test)]
 mod joining_api;
 #[cfg(test)]
+mod members_gone_api;
+#[cfg(test)]
 mod own_link_again_api;
 #[cfg(test)]
 mod support;

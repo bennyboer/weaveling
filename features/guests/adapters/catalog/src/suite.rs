@@ -344,6 +344,48 @@ pub async fn the_invitations_withdrawn_or_deleted_before_a_time_are_found_no_mor
     );
 }
 
+pub async fn the_invitations_an_account_issued_in_a_project_are_found_while_they_stand(
+    catalog: &Committing<
+        '_,
+        impl GuestInvitationCatalog,
+        impl SubjectCatalog,
+        impl AccountNameCatalog,
+    >,
+) {
+    // given: ada's invitations in the loom project, one withdrawn and one deleted, otto's there,
+    // and ada's in another project
+    let first = an_invitation("copy_loom", 1_000, 1);
+    let second = an_invitation("copy_weft", 2_000, 1);
+    let gone_back = withdrawn(an_invitation("copy_loom", 3_000, 1), 3_500);
+    let removed = deleted(an_invitation("copy_loom", 4_000, 1), 4_500);
+    let otto_s = GuestInvitationSummary {
+        issued_by: Some(AccountId::from("account_otto")),
+        ..an_invitation("copy_loom", 5_000, 1)
+    };
+    let elsewhere = GuestInvitationSummary {
+        project: ProjectLink::from("project_shuttle"),
+        ..an_invitation("copy_shuttle", 6_000, 1)
+    };
+    for summary in [&first, &second, &gone_back, &removed, &otto_s, &elsewhere] {
+        catalog.remember(summary).await;
+    }
+
+    // when: those ada issued in the loom project are asked for
+    let standing = catalog
+        .invitations
+        .standing_issued_by(
+            &AccountId::from("account_ada"),
+            &ProjectLink::from("project_loom"),
+        )
+        .await
+        .expect("asking should succeed");
+
+    // then: the two that stand are found, neither the withdrawn nor the deleted one, nor otto's, nor the other project's
+    let mut expected = vec![first.id, second.id];
+    expected.sort();
+    assert_eq!(standing, expected);
+}
+
 pub async fn an_invitation_forgotten_is_not_listed_again_and_its_tombstone_goes_once_old(
     catalog: &Committing<
         '_,
@@ -725,6 +767,10 @@ macro_rules! conformance_tests {
         $crate::catalog_conformance_case!(
             $workbench,
             the_invitations_withdrawn_or_deleted_before_a_time_are_found_no_more_than_asked
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
+            the_invitations_an_account_issued_in_a_project_are_found_while_they_stand
         );
         $crate::catalog_conformance_case!(
             $workbench,

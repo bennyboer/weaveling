@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use eventsourcing::AccountId;
 use guests_core::{
     AccountNameCatalog, CatalogError, GuestInvitationCatalog, GuestInvitationId,
-    GuestInvitationSummary, KnownSubject, LinkToken, Subject, SubjectCatalog,
+    GuestInvitationSummary, KnownSubject, LinkToken, ProjectLink, Subject, SubjectCatalog,
 };
 use time::OffsetDateTime;
 use transacting::{Failure, Transaction};
@@ -175,6 +175,28 @@ impl GuestInvitationCatalog for InMemoryGuestInvitationCatalog {
             .values()
             .find(|summary| summary.token == *token)
             .cloned())
+    }
+
+    async fn standing_issued_by(
+        &self,
+        account: &AccountId,
+        project: &ProjectLink,
+    ) -> Result<Vec<GuestInvitationId>, CatalogError> {
+        let mut standing: Vec<GuestInvitationId> = self
+            .held()
+            .listed
+            .values()
+            .filter(|summary| {
+                summary.project == *project
+                    && summary.issued_by.as_ref() == Some(account)
+                    && summary.withdrawn_at.is_none()
+                    && summary.deleted_at.is_none()
+            })
+            .map(|summary| summary.id)
+            .collect();
+        standing.sort();
+
+        Ok(standing)
     }
 
     async fn withdrawn_before(

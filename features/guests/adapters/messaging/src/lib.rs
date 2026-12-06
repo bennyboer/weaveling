@@ -1,6 +1,7 @@
 mod access;
 mod account_names;
 mod cataloguing;
+mod members_gone;
 mod project_names;
 mod publishing;
 mod reading_copies;
@@ -8,6 +9,7 @@ mod reading_copies;
 pub use access::{RememberRolesListener, RememberStandingListener};
 pub use account_names::RememberAccountNamesListener;
 pub use cataloguing::{CatalogueGuestInvitationListener, CatalogueGuestListener};
+pub use members_gone::WithdrawLinksOfMembersGoneListener;
 pub use project_names::RememberProjectNamesListener;
 pub use publishing::{guest_message_for, message_for};
 pub use reading_copies::RememberReadingCopiesListener;

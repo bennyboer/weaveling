@@ -29,3 +29,4 @@ guests-core = { version = "0.1.0", path = "../core", package = "weaveling-guests
 guests-messaging = { version = "0.1.0", path = "../adapters/messaging", package = "weaveling-guests-messaging" }
 guests-wiring = { version = "0.1.0", path = "../wiring", package = "weaveling-guests-wiring" }
 guests-rest = { version = "0.1.0", path = "../adapters/rest", package = "weaveling-guests-rest" }
+members-contract = { version = "0.1.0", path = "../../members/contract", package = "weaveling-members-contract" }

@@ -20,6 +20,9 @@ CREATE UNIQUE INDEX guest_invitations_by_token ON guest_invitations (token);
 CREATE INDEX guest_invitations_by_subject ON guest_invitations (subject_kind, subject_id)
     WHERE deleted_at IS NULL;
 
+CREATE INDEX guest_invitations_standing_by_issuer ON guest_invitations (project, issued_by)
+    WHERE withdrawn_at IS NULL AND deleted_at IS NULL;
+
 CREATE INDEX guest_invitations_withdrawn ON guest_invitations (withdrawn_at)
     WHERE withdrawn_at IS NOT NULL AND deleted_at IS NULL;
 

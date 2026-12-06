@@ -199,6 +199,37 @@ impl GuestsCore {
         })
     }
 
+    /// Withdraws, as the system, the invitations an account issued in a project it is no longer a member of,
+    /// each in a transaction of its own; one withdrawn or deleted in the meantime changes nothing.
+    /// Its guests keep what they gave, and those who joined stay; only nobody else joins through them.
+    pub async fn withdraw_invitations_issued_by(
+        &self,
+        account: &AccountId,
+        project: &ProjectLink,
+    ) -> Result<(), GuestsError> {
+        for invitation in self
+            .invitations
+            .standing_issued_by(account, project)
+            .await?
+        {
+            let key = AggregateId::from(&invitation);
+            transacting::retrying!(&*self.transactions, |transaction| {
+                self.invitation_events
+                    .execute(
+                        transaction,
+                        &key,
+                        GuestInvitationCommand::Withdraw,
+                        &Agent::System,
+                    )
+                    .await?;
+
+                Ok::<_, GuestsError>(())
+            })?;
+        }
+
+        Ok(())
+    }
+
     /// Keeps a subject as its own feature told it at a version: its project, and until when it is open.
     pub async fn subject_heard(
         &self,

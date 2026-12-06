@@ -48,6 +48,12 @@ const WITH_TOKEN: &str = "
     WHERE token = ?1
 ";
 
+const STANDING_ISSUED_BY: &str = "
+    SELECT invitation FROM guest_invitations
+    WHERE project = ?1 AND issued_by = ?2 AND withdrawn_at IS NULL AND deleted_at IS NULL
+    ORDER BY invitation
+";
+
 const WITHDRAWN_BEFORE: &str = "
     SELECT invitation FROM guest_invitations
     WHERE deleted_at IS NULL AND withdrawn_at < ?1
@@ -308,6 +314,21 @@ impl GuestInvitationCatalog for SqliteGuestInvitationCatalog {
             .as_ref()
             .map(summary_of)
             .transpose()
+    }
+
+    async fn standing_issued_by(
+        &self,
+        account: &AccountId,
+        project: &ProjectLink,
+    ) -> Result<Vec<GuestInvitationId>, CatalogError> {
+        invitations_of(
+            sqlx::query_scalar::<_, String>(STANDING_ISSUED_BY)
+                .bind(project.as_str())
+                .bind(account.as_str())
+                .fetch_all(&self.pool)
+                .await
+                .map_err(unreachable)?,
+        )
     }
 
     async fn withdrawn_before(

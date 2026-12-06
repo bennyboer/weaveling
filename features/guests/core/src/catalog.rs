@@ -79,6 +79,13 @@ pub trait GuestInvitationCatalog: Send + Sync {
         token: &LinkToken,
     ) -> Result<Option<GuestInvitationSummary>, CatalogError>;
 
+    /// The invitations an account issued in a project that still stand, neither withdrawn nor deleted.
+    async fn standing_issued_by(
+        &self,
+        account: &AccountId,
+        project: &ProjectLink,
+    ) -> Result<Vec<GuestInvitationId>, CatalogError>;
+
     /// Some of the invitations withdrawn before a time and not deleted yet, no more than asked, to be deleted.
     async fn withdrawn_before(
         &self,

@@ -5957,6 +5957,7 @@ dependencies = [
  "weaveling-guests-wiring",
  "weaveling-inbox",
  "weaveling-mailing",
+ "weaveling-members-contract",
  "weaveling-messaging",
  "weaveling-outbox",
  "weaveling-throttling",
