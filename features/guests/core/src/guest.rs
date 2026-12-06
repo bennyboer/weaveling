@@ -22,6 +22,7 @@ const RENAMED: EventName = EventName::of("RENAMED");
 const SHUT_OUT: EventName = EventName::of("SHUT_OUT");
 const LET_BACK_IN: EventName = EventName::of("LET_BACK_IN");
 const SHUT_OUT_SETTLED: EventName = EventName::of("SHUT_OUT_SETTLED");
+const FORGOTTEN: EventName = EventName::of("FORGOTTEN");
 const SNAPSHOTTED: EventName = EventName::of("SNAPSHOTTED");
 
 impl From<&GuestId> for AggregateId {
@@ -104,6 +105,8 @@ pub enum GuestCommand {
     /// The shut-out stood long enough not to be undone as a mistake; a guest let in, or settled already,
     /// changes nothing.
     SettleShutOut,
+    /// The guest is forgotten whole, as the invitation they joined through is, whatever became of them.
+    Forget,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -118,6 +121,9 @@ pub enum GuestEvent {
     /// Whatever was kept in case it was undone may be let go now. The guest may still be let back in later,
     /// and a shut-out after that settles of its own.
     ShutOutSettled,
+    /// The guest is forgotten whole, with the invitation they joined through: whoever keeps anything of them lets it go,
+    /// and nothing told of them later brings them back. Their events go with this one, so it is the last.
+    Forgotten,
     Snapshotted {
         joined: Joining,
         joined_at: OffsetDateTime,
@@ -179,6 +185,7 @@ impl Event for GuestEvent {
             Self::ShutOut => SHUT_OUT,
             Self::LetBackIn => LET_BACK_IN,
             Self::ShutOutSettled => SHUT_OUT_SETTLED,
+            Self::Forgotten => FORGOTTEN,
             Self::Snapshotted { .. } => SNAPSHOTTED,
         }
     }
@@ -206,7 +213,8 @@ impl Aggregate for Guest {
             | GuestCommand::Rename(_)
             | GuestCommand::ShutOut
             | GuestCommand::LetBackIn
-            | GuestCommand::SettleShutOut => Err(GuestRefused::NotJoinedYet),
+            | GuestCommand::SettleShutOut
+            | GuestCommand::Forget => Err(GuestRefused::NotJoinedYet),
         }
     }
 
@@ -233,7 +241,8 @@ impl Aggregate for Guest {
             | GuestEvent::Renamed(_)
             | GuestEvent::ShutOut
             | GuestEvent::LetBackIn
-            | GuestEvent::ShutOutSettled => None,
+            | GuestEvent::ShutOutSettled
+            | GuestEvent::Forgotten => None,
         }
     }
 
@@ -244,6 +253,7 @@ impl Aggregate for Guest {
     ) -> Result<Vec<GuestEvent>, GuestRefused> {
         match (command, &self.joined.who) {
             (GuestCommand::Join(_), _) => Err(GuestRefused::AlreadyJoined),
+            (GuestCommand::Forget, _) => Ok(vec![GuestEvent::Forgotten]),
             (GuestCommand::ShutOut, _) if self.is_shut_out() => Ok(vec![]),
             (GuestCommand::ShutOut, _) => Ok(vec![GuestEvent::ShutOut]),
             (GuestCommand::LetBackIn, _) if !self.is_shut_out() => Ok(vec![]),
@@ -271,7 +281,7 @@ impl Aggregate for Guest {
 
     fn apply(&mut self, event: &GuestEvent, metadata: &EventMetadata) {
         match event {
-            GuestEvent::Joined(_) => {}
+            GuestEvent::Joined(_) | GuestEvent::Forgotten => {}
             GuestEvent::ShutOut => {
                 self.shut_out_at = Some(metadata.occurred_at);
                 self.shut_out_settled = false;

@@ -237,6 +237,28 @@ fn a_guest_s_events_tell_the_subject_and_the_account_they_joined_as_in_their_con
 }
 
 #[test]
+fn a_guest_is_forgotten_whatever_became_of_them() {
+    // given: a guest who joined, and one shut out since
+    let joined = Guest::from_first(&GuestEvent::Joined(joining()), &at(2_000))
+        .expect("a guest begins when they join");
+    let mut shut_out = joined.clone();
+    shut_out.apply(&GuestEvent::ShutOut, &at(3_000));
+
+    // then: each is forgotten
+    for guest in [joined, shut_out] {
+        assert_eq!(
+            guest.decide(GuestCommand::Forget, &Agent::System),
+            Ok(vec![GuestEvent::Forgotten])
+        );
+    }
+    // and: nobody is forgotten who never joined
+    assert_eq!(
+        Guest::begin(GuestCommand::Forget, &Agent::System),
+        Err(GuestRefused::NotJoinedYet)
+    );
+}
+
+#[test]
 fn a_shut_out_settles_once_and_is_cleared_once_let_back_in() {
     // given: a guest shut out
     let joined = joining();

@@ -18,6 +18,7 @@ enum StoredGuestEvent {
     ShutOut,
     LetBackIn,
     ShutOutSettled,
+    Forgotten,
     Snapshotted {
         joined: StoredJoining,
         #[serde(with = "time::serde::rfc3339")]
@@ -75,6 +76,7 @@ impl From<&GuestEvent> for StoredGuestEvent {
             GuestEvent::ShutOut => Self::ShutOut,
             GuestEvent::LetBackIn => Self::LetBackIn,
             GuestEvent::ShutOutSettled => Self::ShutOutSettled,
+            GuestEvent::Forgotten => Self::Forgotten,
             GuestEvent::Snapshotted {
                 joined,
                 joined_at,
@@ -104,6 +106,7 @@ impl TryFrom<StoredGuestEvent> for GuestEvent {
             StoredGuestEvent::ShutOut => Self::ShutOut,
             StoredGuestEvent::LetBackIn => Self::LetBackIn,
             StoredGuestEvent::ShutOutSettled => Self::ShutOutSettled,
+            StoredGuestEvent::Forgotten => Self::Forgotten,
             StoredGuestEvent::Snapshotted {
                 joined,
                 joined_at,

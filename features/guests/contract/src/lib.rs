@@ -23,6 +23,7 @@ pub const RENAMED: &str = "guest.renamed";
 pub const SHUT_OUT: &str = "guest.shut-out";
 pub const LET_BACK_IN: &str = "guest.let-back-in";
 pub const SHUT_OUT_SETTLED: &str = "guest.shut-out-settled";
+pub const FORGOTTEN: &str = "guest.forgotten";
 
 /// What happened to a guest, as it is published: through which invitation they joined, to what, and who joined.
 /// A guest's address and access token stay with the guest.
@@ -57,6 +58,10 @@ pub enum GuestEventDTO {
     /// Whom it is about, the context tells.
     #[serde(rename = "SHUT_OUT_SETTLED")]
     ShutOutSettled,
+    /// The guest is forgotten whole, with the invitation they joined through: whatever is kept of them is to be let go,
+    /// and nothing told of them later is to bring them back. Whom it is about, the context tells.
+    #[serde(rename = "FORGOTTEN")]
+    Forgotten,
 }
 
 /// Who joined, as it is published: an account outside the project, by its id,

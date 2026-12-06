@@ -34,6 +34,7 @@ fn guest_body(event: &GuestEvent) -> Option<GuestEventDTO> {
         GuestEvent::ShutOut => Some(GuestEventDTO::ShutOut),
         GuestEvent::LetBackIn => Some(GuestEventDTO::LetBackIn),
         GuestEvent::ShutOutSettled => Some(GuestEventDTO::ShutOutSettled),
+        GuestEvent::Forgotten => Some(GuestEventDTO::Forgotten),
         GuestEvent::Snapshotted { .. } => None,
     }
 }
@@ -191,6 +192,25 @@ mod tests {
                     account: "account_ada".to_owned(),
                 },
             }
+        );
+    }
+
+    #[test]
+    fn a_guest_forgotten_is_published() {
+        // given: a guest forgotten
+        let forgotten = guest_recorded(GuestEvent::Forgotten);
+
+        // when: it is published
+        let message = guest_message_for(&forgotten).expect("a guest forgotten is published");
+
+        // then: it lands on the forgotten key, telling nothing but that
+        assert_eq!(message.routing.to_string(), guests_contract::FORGOTTEN);
+        assert_eq!(
+            eventpublishing::published_in::<GuestEventDTO>(&message)
+                .expect("the body reads back")
+                .event
+                .body,
+            GuestEventDTO::Forgotten
         );
     }
 
