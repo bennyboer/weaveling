@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use async_trait::async_trait;
@@ -10,8 +10,9 @@ use crate::{GuestAccessCatalog, GuestAccessError, Subject, kept_as};
 
 #[derive(Debug, Clone, Default)]
 struct Kept {
-    /// Who was let in where, by the subject, the kind of guest and their id.
-    let_in: BTreeSet<(Subject, &'static str, String)>,
+    /// Who was let in or out where, by the subject, the kind of guest and their id:
+    /// the version of the guest that told it, and whether they are let in.
+    words: BTreeMap<(Subject, &'static str, String), (u64, bool)>,
     /// The subjects gone, and when their tombstones were laid.
     gone: HashMap<Subject, OffsetDateTime>,
 }
@@ -44,6 +45,35 @@ impl InMemoryGuestAccess {
     }
 }
 
+impl InMemoryGuestAccess {
+    /// Keeps whether a guest is let in to a subject, as of a version of the guest, unless a newer word is kept
+    /// or the subject is gone.
+    fn told(
+        &self,
+        transaction: &mut Transaction,
+        guest: &Agent,
+        subject: &Subject,
+        version: u64,
+        let_in: bool,
+    ) -> Result<(), GuestAccessError> {
+        let (kind, id) = kept_as(guest).ok_or(GuestAccessError::NoGuest)?;
+        self.undo_on_rollback(transaction)?;
+        let mut kept = self.kept();
+        if kept.gone.contains_key(subject) {
+            return Ok(());
+        }
+        let word = kept
+            .words
+            .entry((subject.clone(), kind, id))
+            .or_insert((0, false));
+        if word.0 < version {
+            *word = (version, let_in);
+        }
+
+        Ok(())
+    }
+}
+
 #[async_trait]
 impl GuestAccessCatalog for InMemoryGuestAccess {
     async fn let_in(
@@ -51,15 +81,19 @@ impl GuestAccessCatalog for InMemoryGuestAccess {
         transaction: &mut Transaction,
         guest: &Agent,
         subject: &Subject,
+        version: u64,
     ) -> Result<(), GuestAccessError> {
-        let (kind, id) = kept_as(guest).ok_or(GuestAccessError::NoGuest)?;
-        self.undo_on_rollback(transaction)?;
-        let mut kept = self.kept();
-        if !kept.gone.contains_key(subject) {
-            kept.let_in.insert((subject.clone(), kind, id));
-        }
+        self.told(transaction, guest, subject, version, true)
+    }
 
-        Ok(())
+    async fn shut_out(
+        &self,
+        transaction: &mut Transaction,
+        guest: &Agent,
+        subject: &Subject,
+        version: u64,
+    ) -> Result<(), GuestAccessError> {
+        self.told(transaction, guest, subject, version, false)
     }
 
     async fn subject_gone(
@@ -70,7 +104,7 @@ impl GuestAccessCatalog for InMemoryGuestAccess {
     ) -> Result<(), GuestAccessError> {
         self.undo_on_rollback(transaction)?;
         let mut kept = self.kept();
-        kept.let_in.retain(|(on, _, _)| on != subject);
+        kept.words.retain(|(on, _, _), _| on != subject);
         kept.gone.entry(subject.clone()).or_insert(at);
 
         Ok(())
@@ -104,7 +138,11 @@ impl GuestAccessCatalog for InMemoryGuestAccess {
             return Ok(false);
         };
 
-        Ok(self.kept().let_in.contains(&(subject.clone(), kind, id)))
+        Ok(self
+            .kept()
+            .words
+            .get(&(subject.clone(), kind, id))
+            .is_some_and(|(_, let_in)| *let_in))
     }
 
     async fn subjects_of(&self, guest: &Agent) -> Result<Vec<Subject>, GuestAccessError> {
@@ -114,10 +152,12 @@ impl GuestAccessCatalog for InMemoryGuestAccess {
 
         Ok(self
             .kept()
-            .let_in
+            .words
             .iter()
-            .filter(|(_, of_kind, of_id)| *of_kind == kind && *of_id == id)
-            .map(|(subject, _, _)| subject.clone())
+            .filter(|((_, of_kind, of_id), (_, let_in))| {
+                *of_kind == kind && *of_id == id && *let_in
+            })
+            .map(|((subject, _, _), _)| subject.clone())
             .collect())
     }
 }

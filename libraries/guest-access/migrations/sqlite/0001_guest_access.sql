@@ -3,6 +3,8 @@ CREATE TABLE guest_access (
     subject_id    TEXT NOT NULL,
     guest_kind    TEXT NOT NULL,
     guest_id      TEXT NOT NULL,
+    version       INTEGER NOT NULL,
+    let_in        INTEGER NOT NULL,
     PRIMARY KEY (subject_kind, subject_id, guest_kind, guest_id)
 );
 

@@ -270,6 +270,55 @@ async fn an_account_that_joined_a_copy_sees_the_images_it_shows_and_nothing_else
         .assert_status(StatusCode::NOT_FOUND);
 }
 
+/// The guests telling that a guest was shut out of the copy for lena, at a version of the guest.
+fn shut_out_of_lena_s(guest: &str) -> Message {
+    Message::opening(
+        RoutingKey::parse(guests_contract::SHUT_OUT).expect("a declared key"),
+        json!({
+            "event": {
+                "version": 0,
+                "name": "SHUT_OUT",
+                "subject": format!("reading_copy:{FOR_LENA}"),
+            },
+            "aggregate": { "id": guest, "kind": "guest", "version": 2 },
+            "agent": { "kind": "account", "id": "account_ada" },
+            "occurred_at": "2023-11-14T22:13:20Z",
+            "context": { "project": THE_LOOM },
+        }),
+        clock::at(1_700_000_000),
+    )
+}
+
+#[tokio::test]
+async fn a_guest_shut_out_sees_their_copy_s_images_no_more() {
+    // given: a photo the copy for lena shows, and priya, who joined it
+    let wired = wiring::a_workbench().await;
+    let shown = a_photo_in(&wired, THE_LOOM).await;
+    heard(&wired, made_showing(THE_LOOM, &[&shown])).await;
+    let letting = inboxed(LetGuestsSeeListener::new(wired.assets.clone()));
+    letting
+        .handle(&joined_for_lena("guest_priya"))
+        .await
+        .expect("a guest who joined is taken in");
+    let priya = as_guest(&wired, "guest_priya");
+    priya
+        .get(&format!("/assets/{shown}/content"))
+        .await
+        .assert_status_ok();
+
+    // when: she is shut out
+    letting
+        .handle(&shut_out_of_lena_s("guest_priya"))
+        .await
+        .expect("a guest shut out is taken in");
+
+    // then: the photo is not there for her
+    priya
+        .get(&format!("/assets/{shown}/content"))
+        .await
+        .assert_status(StatusCode::NOT_FOUND);
+}
+
 #[tokio::test]
 async fn a_guest_sees_the_images_their_copy_shows_and_nothing_else() {
     // given: two photos in the loom, the copy for lena showing one of them, and priya, who joined it

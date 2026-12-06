@@ -39,16 +39,29 @@ pub enum GuestAccessError {
 /// Who was let in to which subject from outside its project, as far as a feature has heard:
 /// guests without an account (`Agent::Guest`), and accounts that joined as themselves (`Agent::Account`).
 ///
-/// Once a subject is gone, everyone let in to it is forgotten, and its tombstone keeps a late letting in from bringing
-/// anyone back, until no late word about it can arrive any more.
+/// A guest is let in and shut out again by the version of the guest that told it, so the newest word holds whatever
+/// order the words come in. Once a subject is gone, everyone let in to it is forgotten, and its tombstone keeps
+/// a late letting in from bringing anyone back, until no late word about it can arrive any more.
 #[async_trait]
 pub trait GuestAccessCatalog: Send + Sync {
-    /// Lets a guest in to a subject. A guest let in already changes nothing, and a subject gone lets nobody in.
+    /// Lets a guest in to a subject as of a version of the guest, unless a newer word about them is kept;
+    /// a subject gone lets nobody in.
     async fn let_in(
         &self,
         transaction: &mut Transaction,
         guest: &Agent,
         subject: &Subject,
+        version: u64,
+    ) -> Result<(), GuestAccessError>;
+
+    /// Lets a guest out of a subject as of a version of the guest, unless a newer word about them is kept;
+    /// they are kept shut out, so a late letting in does not bring them back.
+    async fn shut_out(
+        &self,
+        transaction: &mut Transaction,
+        guest: &Agent,
+        subject: &Subject,
+        version: u64,
     ) -> Result<(), GuestAccessError>;
 
     /// Forgets everyone let in to a subject, as it is gone, and lays its tombstone at `at`.
@@ -69,10 +82,10 @@ pub trait GuestAccessCatalog: Send + Sync {
         at_most: u64,
     ) -> Result<u64, GuestAccessError>;
 
-    /// Whether the agent was let in to the subject as a guest.
+    /// Whether the agent was let in to the subject as a guest, and not shut out since.
     async fn lets_in(&self, guest: &Agent, subject: &Subject) -> Result<bool, GuestAccessError>;
 
-    /// The subjects the agent was let in to as a guest, by their kind, then their id.
+    /// The subjects the agent was let in to as a guest and not shut out of since, by their kind, then their id.
     async fn subjects_of(&self, guest: &Agent) -> Result<Vec<Subject>, GuestAccessError>;
 }
 

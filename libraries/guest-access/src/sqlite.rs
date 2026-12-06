@@ -8,13 +8,15 @@ use transacting::sqlite::connection;
 
 use crate::{GuestAccessCatalog, GuestAccessError, Subject, kept_as};
 
-const LET_IN: &str = "
-    INSERT INTO guest_access (subject_kind, subject_id, guest_kind, guest_id)
-    SELECT ?1, ?2, ?3, ?4
+const TOLD: &str = "
+    INSERT INTO guest_access (subject_kind, subject_id, guest_kind, guest_id, version, let_in)
+    SELECT ?1, ?2, ?3, ?4, ?5, ?6
     WHERE NOT EXISTS (
         SELECT 1 FROM guest_access_gone WHERE subject_kind = ?1 AND subject_id = ?2
     )
-    ON CONFLICT (subject_kind, subject_id, guest_kind, guest_id) DO NOTHING
+    ON CONFLICT (subject_kind, subject_id, guest_kind, guest_id) DO UPDATE
+    SET version = excluded.version, let_in = excluded.let_in
+    WHERE guest_access.version < excluded.version
 ";
 
 const FORGET_LET_IN: &str = "DELETE FROM guest_access WHERE subject_kind = ?1 AND subject_id = ?2";
@@ -36,13 +38,13 @@ const FORGET_OLD_TOMBSTONES: &str = "
 const LETS_IN: &str = "
     SELECT EXISTS (
         SELECT 1 FROM guest_access
-        WHERE subject_kind = ?1 AND subject_id = ?2 AND guest_kind = ?3 AND guest_id = ?4
+        WHERE subject_kind = ?1 AND subject_id = ?2 AND guest_kind = ?3 AND guest_id = ?4 AND let_in
     )
 ";
 
 const SUBJECTS_OF: &str = "
     SELECT subject_kind, subject_id FROM guest_access
-    WHERE guest_kind = ?1 AND guest_id = ?2
+    WHERE guest_kind = ?1 AND guest_id = ?2 AND let_in
     ORDER BY subject_kind, subject_id
 ";
 
@@ -71,6 +73,30 @@ fn unreachable(failure: impl std::error::Error + Send + Sync + 'static) -> Guest
     GuestAccessError::Backend(Box::new(failure))
 }
 
+/// Keeps whether a guest is let in to a subject, as of a version of the guest, unless a newer word is kept
+/// or the subject is gone.
+async fn told(
+    transaction: &mut Transaction,
+    guest: &Agent,
+    subject: &Subject,
+    version: u64,
+    let_in: bool,
+) -> Result<(), GuestAccessError> {
+    let (kind, id) = kept_as(guest).ok_or(GuestAccessError::NoGuest)?;
+    sqlx::query(TOLD)
+        .bind(&subject.kind)
+        .bind(&subject.id)
+        .bind(kind)
+        .bind(id)
+        .bind(i64::try_from(version).map_err(unreachable)?)
+        .bind(let_in)
+        .execute(connection(transaction).map_err(unreachable)?)
+        .await
+        .map_err(unreachable)?;
+
+    Ok(())
+}
+
 #[async_trait]
 impl GuestAccessCatalog for SqliteGuestAccess {
     async fn let_in(
@@ -78,18 +104,19 @@ impl GuestAccessCatalog for SqliteGuestAccess {
         transaction: &mut Transaction,
         guest: &Agent,
         subject: &Subject,
+        version: u64,
     ) -> Result<(), GuestAccessError> {
-        let (kind, id) = kept_as(guest).ok_or(GuestAccessError::NoGuest)?;
-        sqlx::query(LET_IN)
-            .bind(&subject.kind)
-            .bind(&subject.id)
-            .bind(kind)
-            .bind(id)
-            .execute(connection(transaction).map_err(unreachable)?)
-            .await
-            .map_err(unreachable)?;
+        told(transaction, guest, subject, version, true).await
+    }
 
-        Ok(())
+    async fn shut_out(
+        &self,
+        transaction: &mut Transaction,
+        guest: &Agent,
+        subject: &Subject,
+        version: u64,
+    ) -> Result<(), GuestAccessError> {
+        told(transaction, guest, subject, version, false).await
     }
 
     async fn subject_gone(

@@ -9,7 +9,7 @@ use axum_test::{TestResponse, TestServer};
 use clock::FixedClock;
 use eventsourcing::{AccountId, Agent, GuestId};
 use guest_access::{GuestAccessCatalog, Subject};
-use guests_contract::JOINED;
+use guests_contract::{JOINED, LET_BACK_IN, SHUT_OUT};
 use messaging::Message;
 use readings_contract::{
     ExtentDTO, ListedReadingCopyDTO, MakeReadingCopyRequest, PartDTO, ReadingCopyDTO, SharedDTO,
@@ -706,6 +706,56 @@ async fn an_account_that_joined_a_copy_reads_it_as_itself_and_nothing_else_of_th
         .get(&format!("/readings/copies/{}", joined.id))
         .await
         .assert_status(StatusCode::NOT_FOUND);
+}
+
+/// The guests telling that a guest was shut out of a copy, or let back in, at a version of the guest.
+fn guest_let(guest: &str, copy: &str, version: u64, shut_out: bool) -> Message {
+    let (routing, name) = match shut_out {
+        true => (SHUT_OUT, "SHUT_OUT"),
+        false => (LET_BACK_IN, "LET_BACK_IN"),
+    };
+
+    eventpublishing::published(
+        routing,
+        "guest",
+        guest,
+        version,
+        json!({ "version": 0, "name": name, "subject": format!("reading_copy:{copy}") }),
+        &Agent::Account(AccountId::from("account_hedy")),
+        started(),
+    )
+}
+
+#[tokio::test]
+async fn a_guest_shut_out_reads_their_copy_no_more_until_let_back_in() {
+    // given: a copy priya joined
+    let readings = readings();
+    let joined = made(&readings.hedy(), "For the writing group").await;
+    readings
+        .copying
+        .told(guest_joined("guest_priya", &joined.id))
+        .await;
+    let priya = readings.as_(Agent::Guest(GuestId::from("guest_priya")));
+    let read = || priya.get(&format!("/readings/copies/{}", joined.id));
+    read().await.assert_status_ok();
+
+    // when: she is shut out
+    readings
+        .copying
+        .told(guest_let("guest_priya", &joined.id, 2, true))
+        .await;
+
+    // then: the copy is not there for her
+    read().await.assert_status(StatusCode::NOT_FOUND);
+
+    // when: she is let back in
+    readings
+        .copying
+        .told(guest_let("guest_priya", &joined.id, 3, false))
+        .await;
+
+    // then: she reads it again
+    read().await.assert_status_ok();
 }
 
 #[tokio::test]

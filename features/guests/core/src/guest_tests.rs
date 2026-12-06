@@ -172,13 +172,17 @@ fn a_guest_shut_out_is_kept_out_through_a_snapshot_until_let_back_in_and_asking_
     let mut guest = Guest::from_first(&GuestEvent::Joined(joining()), &at(2_000))
         .expect("a guest begins when they join");
     assert!(!guest.is_shut_out());
+    let admitted = Admission {
+        subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
+        account: None,
+    };
 
     // when: they are shut out
     assert_eq!(
         guest.decide(GuestCommand::ShutOut, &Agent::System),
-        Ok(vec![GuestEvent::ShutOut])
+        Ok(vec![GuestEvent::ShutOut(admitted.clone())])
     );
-    guest.apply(&GuestEvent::ShutOut, &at(3_000));
+    guest.apply(&GuestEvent::ShutOut(admitted.clone()), &at(3_000));
 
     // then: they are shut out since then, kept so through a snapshot
     assert_eq!(guest.shut_out_at(), Some(clock::at(3_000)));
@@ -193,9 +197,9 @@ fn a_guest_shut_out_is_kept_out_through_a_snapshot_until_let_back_in_and_asking_
     // when: they are let back in
     assert_eq!(
         guest.decide(GuestCommand::LetBackIn, &Agent::System),
-        Ok(vec![GuestEvent::LetBackIn])
+        Ok(vec![GuestEvent::LetBackIn(admitted.clone())])
     );
-    guest.apply(&GuestEvent::LetBackIn, &at(5_000));
+    guest.apply(&GuestEvent::LetBackIn(admitted), &at(5_000));
 
     // then: they are let in again, and letting them in again changes nothing
     assert!(!guest.is_shut_out());
@@ -207,5 +211,26 @@ fn a_guest_shut_out_is_kept_out_through_a_snapshot_until_let_back_in_and_asking_
     assert_eq!(
         Guest::begin(GuestCommand::ShutOut, &Agent::System),
         Err(GuestRefused::NotJoinedYet)
+    );
+}
+
+#[test]
+fn an_account_shut_out_is_told_as_the_account_it_joined_as() {
+    // given: marta, who joined as her account
+    let guest = Guest::from_first(
+        &GuestEvent::Joined(joining_as(Joiner::Account(AccountId::from(
+            "account_marta",
+        )))),
+        &at(2_000),
+    )
+    .expect("a guest begins when they join");
+
+    // expect: being shut out tells her account and the subject she joined
+    assert_eq!(
+        guest.decide(GuestCommand::ShutOut, &Agent::System),
+        Ok(vec![GuestEvent::ShutOut(Admission {
+            subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
+            account: Some(AccountId::from("account_marta")),
+        })])
     );
 }

@@ -2,8 +2,8 @@ use email::EmailAddress;
 use eventsourcing::AccountId;
 use eventsourcing::Codec;
 use guests_core::{
-    AccessTokenDigest, GuestEvent, GuestInvitationId, GuestName, Joiner, Joining, ProjectLink,
-    Purpose, ReadingCopyLink, Subject,
+    AccessTokenDigest, Admission, GuestEvent, GuestInvitationId, GuestName, Joiner, Joining,
+    ProjectLink, Purpose, ReadingCopyLink, Subject,
 };
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -15,8 +15,8 @@ enum StoredGuestEvent {
     Joined(StoredJoining),
     AccessTokenRenewed(String),
     Renamed(String),
-    ShutOut,
-    LetBackIn,
+    ShutOut(StoredAdmission),
+    LetBackIn(StoredAdmission),
     Snapshotted {
         joined: StoredJoining,
         #[serde(with = "time::serde::rfc3339")]
@@ -24,6 +24,37 @@ enum StoredGuestEvent {
         #[serde(default, with = "time::serde::rfc3339::option")]
         shut_out_at: Option<OffsetDateTime>,
     },
+}
+
+#[derive(Serialize, Deserialize)]
+struct StoredAdmission {
+    subject: StoredSubject,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    account: Option<String>,
+}
+
+impl From<&Admission> for StoredAdmission {
+    fn from(admission: &Admission) -> Self {
+        Self {
+            subject: match &admission.subject {
+                Subject::ReadingCopy(copy) => StoredSubject::ReadingCopy(copy.to_string()),
+            },
+            account: admission.account.as_ref().map(ToString::to_string),
+        }
+    }
+}
+
+impl From<StoredAdmission> for Admission {
+    fn from(stored: StoredAdmission) -> Self {
+        Self {
+            subject: match stored.subject {
+                StoredSubject::ReadingCopy(copy) => {
+                    Subject::ReadingCopy(ReadingCopyLink::from(copy.as_str()))
+                }
+            },
+            account: stored.account.as_deref().map(AccountId::from),
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -69,8 +100,8 @@ impl From<&GuestEvent> for StoredGuestEvent {
                 Self::AccessTokenRenewed(access_token.as_str().to_owned())
             }
             GuestEvent::Renamed(name) => Self::Renamed(name.as_str().to_owned()),
-            GuestEvent::ShutOut => Self::ShutOut,
-            GuestEvent::LetBackIn => Self::LetBackIn,
+            GuestEvent::ShutOut(admission) => Self::ShutOut(StoredAdmission::from(admission)),
+            GuestEvent::LetBackIn(admission) => Self::LetBackIn(StoredAdmission::from(admission)),
             GuestEvent::Snapshotted {
                 joined,
                 joined_at,
@@ -95,8 +126,8 @@ impl TryFrom<StoredGuestEvent> for GuestEvent {
                 Self::AccessTokenRenewed(AccessTokenDigest::kept(access_token))
             }
             StoredGuestEvent::Renamed(name) => Self::Renamed(GuestName::kept(name)),
-            StoredGuestEvent::ShutOut => Self::ShutOut,
-            StoredGuestEvent::LetBackIn => Self::LetBackIn,
+            StoredGuestEvent::ShutOut(admission) => Self::ShutOut(Admission::from(admission)),
+            StoredGuestEvent::LetBackIn(admission) => Self::LetBackIn(Admission::from(admission)),
             StoredGuestEvent::Snapshotted {
                 joined,
                 joined_at,
@@ -212,8 +243,14 @@ mod tests {
             GuestEvent::Joined(joining_as(Joiner::Account(AccountId::from("account_ada")))),
             GuestEvent::AccessTokenRenewed(AccessToken::given("priyas-access-token").digest()),
             GuestEvent::Renamed(GuestName::new("Priya R.").expect("a name is fine")),
-            GuestEvent::ShutOut,
-            GuestEvent::LetBackIn,
+            GuestEvent::ShutOut(Admission {
+                subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
+                account: None,
+            }),
+            GuestEvent::LetBackIn(Admission {
+                subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
+                account: Some(AccountId::from("account_marta")),
+            }),
             GuestEvent::Snapshotted {
                 joined: joining(None),
                 joined_at: clock::at(1_700_000_600),

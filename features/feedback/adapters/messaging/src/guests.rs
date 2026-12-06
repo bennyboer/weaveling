@@ -50,8 +50,8 @@ impl KeptHandler for RememberGuestNamesListener {
                 ..
             } => return Ok(()),
             GuestEventDTO::AccessTokenRenewed
-            | GuestEventDTO::ShutOut
-            | GuestEventDTO::LetBackIn => {
+            | GuestEventDTO::ShutOut { .. }
+            | GuestEventDTO::LetBackIn { .. } => {
                 return Err("this tells no guest joined nor renamed".into());
             }
         };

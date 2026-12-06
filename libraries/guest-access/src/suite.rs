@@ -61,7 +61,7 @@ async fn let_in<W: Workbench>(bench: &W, guest: &Agent, subject: &Subject) {
     let mut transaction = begun(bench).await;
     bench
         .store()
-        .let_in(&mut transaction, guest, subject)
+        .let_in(&mut transaction, guest, subject, 1)
         .await
         .expect("letting in should succeed");
     finished(transaction).await;
@@ -221,7 +221,7 @@ pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone<W: Workbe
     let mut transaction = begun(bench).await;
     bench
         .store()
-        .let_in(&mut transaction, &priya(), &the_loom())
+        .let_in(&mut transaction, &priya(), &the_loom(), 1)
         .await
         .expect("letting in should succeed");
 
@@ -238,11 +238,11 @@ pub async fn nobody_but_a_guest_or_an_account_is_let_in<W: Workbench>(bench: &W)
     let refused = [
         bench
             .store()
-            .let_in(&mut transaction, &Agent::Local, &the_loom())
+            .let_in(&mut transaction, &Agent::Local, &the_loom(), 1)
             .await,
         bench
             .store()
-            .let_in(&mut transaction, &Agent::System, &the_loom())
+            .let_in(&mut transaction, &Agent::System, &the_loom(), 1)
             .await,
     ];
     drop(transaction);
@@ -256,6 +256,69 @@ pub async fn nobody_but_a_guest_or_an_account_is_let_in<W: Workbench>(bench: &W)
     // and: neither is let in
     assert!(!lets_in(bench, &Agent::Local, &the_loom()).await);
     assert!(!lets_in(bench, &Agent::System, &the_loom()).await);
+}
+
+/// Lets a guest in or out of a subject as of a version, in a transaction of its own, as a listener does.
+async fn told<W: Workbench>(
+    bench: &W,
+    guest: &Agent,
+    subject: &Subject,
+    version: u64,
+    let_in: bool,
+) {
+    let mut transaction = begun(bench).await;
+    let store = bench.store();
+    match let_in {
+        true => {
+            store
+                .let_in(&mut transaction, guest, subject, version)
+                .await
+        }
+        false => {
+            store
+                .shut_out(&mut transaction, guest, subject, version)
+                .await
+        }
+    }
+    .expect("telling who is let in should succeed");
+    finished(transaction).await;
+}
+
+pub async fn a_guest_shut_out_is_let_in_no_more_until_let_back_in<W: Workbench>(bench: &W) {
+    // given: priya let in to the loom and the weft
+    told(bench, &priya(), &the_loom(), 1, true).await;
+    told(bench, &priya(), &the_weft(), 1, true).await;
+
+    // when: she is shut out of the loom
+    told(bench, &priya(), &the_loom(), 2, false).await;
+
+    // then: she is let in to the weft alone
+    assert!(!lets_in(bench, &priya(), &the_loom()).await);
+    assert_eq!(subjects_of(bench, &priya()).await, vec![the_weft()]);
+
+    // when: she is let back in
+    told(bench, &priya(), &the_loom(), 3, true).await;
+
+    // then: she is let in to both again
+    assert!(lets_in(bench, &priya(), &the_loom()).await);
+}
+
+pub async fn the_newest_word_about_a_guest_holds_whatever_order_the_words_come_in<W: Workbench>(
+    bench: &W,
+) {
+    // given: priya shut out of the loom, and only then is her joining heard, late
+    told(bench, &priya(), &the_loom(), 2, false).await;
+    told(bench, &priya(), &the_loom(), 1, true).await;
+
+    // then: she is let in nowhere, as being shut out is the newer word
+    assert!(!lets_in(bench, &priya(), &the_loom()).await);
+
+    // when: her being let back in is heard, and her being shut out once more again, late
+    told(bench, &priya(), &the_loom(), 3, true).await;
+    told(bench, &priya(), &the_loom(), 2, false).await;
+
+    // then: she is let in, as being let back in is the newest
+    assert!(lets_in(bench, &priya(), &the_loom()).await);
 }
 
 #[macro_export]
@@ -298,5 +361,13 @@ macro_rules! conformance_tests {
             what_was_written_in_a_transaction_that_is_dropped_is_gone
         );
         $crate::conformance_case!($workbench, nobody_but_a_guest_or_an_account_is_let_in);
+        $crate::conformance_case!(
+            $workbench,
+            a_guest_shut_out_is_let_in_no_more_until_let_back_in
+        );
+        $crate::conformance_case!(
+            $workbench,
+            the_newest_word_about_a_guest_holds_whatever_order_the_words_come_in
+        );
     };
 }

@@ -8,7 +8,7 @@ A guest is either someone without an account (`Agent::Guest`), or an account out
 
 **`GuestAccessCatalog` is the port.** It is written in the caller's [transaction](../transacting/README.md), when a feature's listener receives a message. It is read on its own, outside any transaction.
 
-- `let_in(guest, subject)`: lets a guest in to a subject. Letting the same guest in again changes nothing.
+- `let_in(guest, subject, version)` and `shut_out(guest, subject, version)`: let a guest in to a subject, as they join or are let back in, and out again, as they are shut out, each as of the version of the guest that told it. The newest word holds whatever order the words come in, and a guest shut out is kept so, so a late letting in does not bring them back.
 - `subject_gone(subject, at)`: forgets everyone let in to a subject that is gone, and lays a tombstone. A guest heard of afterwards is let in nowhere, so a late message brings nobody back.
 - `forget_tombstones_laid_before(before, at_most)`: deletes old tombstones, once no late message about them can arrive any more.
 - These are answered by `lets_in(guest, subject)` and `subjects_of(guest)`. A guest without an account is let in to one subject; an account may be let in to several.

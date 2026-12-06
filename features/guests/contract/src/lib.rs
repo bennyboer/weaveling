@@ -44,12 +44,21 @@ pub enum GuestEventDTO {
         #[serde(rename = "guest_name")]
         name: String,
     },
-    /// The guest may no longer read what they joined, nor comment on it.
+    /// The guest may no longer read what they joined, nor comment on it: the subject, and the account they joined as,
+    /// where they joined as one.
     #[serde(rename = "SHUT_OUT")]
-    ShutOut,
-    /// The guest shut out may read and comment again.
+    ShutOut {
+        subject: SubjectDTO,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        account: Option<String>,
+    },
+    /// The guest shut out may read and comment again: the subject, and the account they joined as, where they did.
     #[serde(rename = "LET_BACK_IN")]
-    LetBackIn,
+    LetBackIn {
+        subject: SubjectDTO,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        account: Option<String>,
+    },
 }
 
 /// Who joined, as it is published: an account outside the project, by its id,

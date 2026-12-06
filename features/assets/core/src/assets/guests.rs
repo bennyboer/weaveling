@@ -32,6 +32,7 @@ impl HearsGuestAccess for AssetsCore {
         within: Option<&mut Transaction>,
         guest: &Agent,
         subject: &Subject,
+        version: u64,
     ) -> Result<(), AssetsError> {
         if reading_copy_of(subject).is_none() {
             return Ok(());
@@ -39,7 +40,29 @@ impl HearsGuestAccess for AssetsCore {
 
         transacting::joining!(&*self.transactions, within, |transaction| {
             self.guest_access
-                .let_in(transaction, guest, subject)
+                .let_in(transaction, guest, subject, version)
+                .await?;
+
+            Ok::<_, AssetsError>(())
+        })
+    }
+
+    /// Shuts a guest out of what they joined, as the guests tell it; a subject other than a reading copy is passed by,
+    /// as nobody is let in to one here.
+    async fn shut_guest_out(
+        &self,
+        within: Option<&mut Transaction>,
+        guest: &Agent,
+        subject: &Subject,
+        version: u64,
+    ) -> Result<(), AssetsError> {
+        if reading_copy_of(subject).is_none() {
+            return Ok(());
+        }
+
+        transacting::joining!(&*self.transactions, within, |transaction| {
+            self.guest_access
+                .shut_out(transaction, guest, subject, version)
                 .await?;
 
             Ok::<_, AssetsError>(())

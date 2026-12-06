@@ -3,6 +3,8 @@ CREATE TABLE guest_access (
     subject_id    TEXT COLLATE "C" NOT NULL,
     guest_kind    TEXT COLLATE "C" NOT NULL,
     guest_id      TEXT COLLATE "C" NOT NULL,
+    version       BIGINT           NOT NULL,
+    let_in        BOOLEAN          NOT NULL,
     PRIMARY KEY (subject_kind, subject_id, guest_kind, guest_id)
 );
 

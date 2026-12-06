@@ -10,7 +10,7 @@ use feedback_catalog::{
 use feedback_core::{FeedbackCore, GuestNameCatalog, NobodyFollows, ReadingCopyLink};
 use feedback_messaging::{LetGuestsGiveFeedbackListener, RememberGuestNamesListener};
 use guest_access::{GuestAccessCatalog, InMemoryGuestAccess, Subject};
-use guests_contract::{JOINED, RENAMED};
+use guests_contract::{JOINED, LET_BACK_IN, RENAMED, SHUT_OUT};
 use inbox::{InMemoryInbox, Inboxed};
 use messaging::{Listener, Message, RoutingKey};
 use serde_json::{Value, json};
@@ -211,4 +211,55 @@ async fn an_account_that_joined_is_let_in_as_itself_and_named_by_no_guest_s_name
             .expect("asking should succeed")
             .is_empty()
     );
+}
+
+#[tokio::test]
+async fn a_guest_let_back_in_stays_in_whatever_order_their_shut_out_and_let_back_in_are_heard() {
+    // given: the feedback hearing of guests, and priya, who joined the copy for lena
+    let hearing = hearing();
+    hearing.told(&priya_joined()).await;
+    let on_lena_s = || json!({ "subject": format!("reading_copy:{FOR_LENA}") });
+    let shut_out = told_of(
+        "guest_priya",
+        SHUT_OUT,
+        2,
+        json!({ "version": 0, "name": "SHUT_OUT", "subject": on_lena_s()["subject"] }),
+    );
+    let let_back_in = told_of(
+        "guest_priya",
+        LET_BACK_IN,
+        3,
+        json!({ "version": 0, "name": "LET_BACK_IN", "subject": on_lena_s()["subject"] }),
+    );
+
+    // when: she is let back in, and her being shut out is heard only then, late
+    hearing.told(&let_back_in).await;
+    hearing.told(&shut_out).await;
+
+    // then: she is let in, as being let back in is the newer word
+    assert_eq!(
+        hearing.subjects_of(&priya()).await,
+        vec![Subject::new("reading_copy", FOR_LENA)]
+    );
+}
+
+#[tokio::test]
+async fn a_guest_shut_out_gives_feedback_on_their_copy_no_more() {
+    // given: the feedback hearing of guests, and priya, who joined the copy for lena
+    let hearing = hearing();
+    hearing.told(&priya_joined()).await;
+
+    // when: she is shut out
+    hearing
+        .told(&told_of(
+            "guest_priya",
+            SHUT_OUT,
+            2,
+            json!({ "version": 0, "name": "SHUT_OUT", "subject": format!("reading_copy:{FOR_LENA}") }),
+        ))
+        .await;
+
+    // then: she is let in nowhere, while the name she goes by stays, for what she gave
+    assert_eq!(hearing.subjects_of(&priya()).await, vec![]);
+    assert_eq!(hearing.name_of_priya().await.as_deref(), Some("Priya"));
 }

@@ -19,6 +19,7 @@ async fn priya_joined() -> Fed {
             None,
             &Agent::Guest(GuestId::from("guest_priya")),
             &Subject::new("reading_copy", READING_COPY),
+            1,
         )
         .await
         .expect("hearing of a guest should succeed");
@@ -334,6 +335,7 @@ async fn marta_joined() -> Fed {
             None,
             &Agent::Account(AccountId::from("account_marta")),
             &Subject::new("reading_copy", READING_COPY),
+            1,
         )
         .await
         .expect("hearing of an account that joined should succeed");
