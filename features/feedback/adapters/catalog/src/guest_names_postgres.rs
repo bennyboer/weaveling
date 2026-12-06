@@ -4,16 +4,34 @@ use async_trait::async_trait;
 use eventsourcing::GuestId;
 use feedback_core::{CatalogError, GuestNameCatalog};
 use sqlx::{PgPool, Row};
+use time::OffsetDateTime;
 use transacting::Transaction;
 use transacting::postgres::connection;
 
+use crate::kept::in_microseconds;
 use crate::postgres::unreachable;
 
 const NAMED: &str = "
-    INSERT INTO guest_names (guest, name, version) VALUES ($1, $2, $3)
+    INSERT INTO guest_names (guest, name, version)
+    SELECT $1, $2, $3
+    WHERE NOT EXISTS (SELECT 1 FROM guest_name_tombstones WHERE guest = $1)
     ON CONFLICT (guest) DO UPDATE
     SET name = excluded.name, version = excluded.version
     WHERE guest_names.version < excluded.version
+";
+
+const FORGET: &str = "DELETE FROM guest_names WHERE guest = $1";
+
+const LAY_TOMBSTONE: &str =
+    "INSERT INTO guest_name_tombstones (guest, laid_at) VALUES ($1, $2) ON CONFLICT DO NOTHING";
+
+const FORGET_OLD_TOMBSTONES: &str = "
+    DELETE FROM guest_name_tombstones WHERE guest IN (
+        SELECT guest FROM guest_name_tombstones
+        WHERE laid_at < $1
+        ORDER BY laid_at, guest
+        LIMIT $2
+    )
 ";
 
 const NAMES_OF: &str = "
@@ -68,5 +86,41 @@ impl GuestNameCatalog for PostgresGuestNameCatalog {
                 Ok((GuestId::from(guest), name))
             })
             .collect()
+    }
+
+    async fn forget(
+        &self,
+        transaction: &mut Transaction,
+        guest: &GuestId,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError> {
+        sqlx::query(LAY_TOMBSTONE)
+            .bind(guest.as_str())
+            .bind(in_microseconds(at))
+            .execute(connection(transaction).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?;
+        sqlx::query(FORGET)
+            .bind(guest.as_str())
+            .execute(connection(transaction).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?;
+
+        Ok(())
+    }
+
+    async fn forget_tombstones_laid_before(
+        &self,
+        transaction: &mut Transaction,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, CatalogError> {
+        Ok(sqlx::query(FORGET_OLD_TOMBSTONES)
+            .bind(in_microseconds(before))
+            .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
+            .execute(connection(transaction).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?
+            .rows_affected())
     }
 }

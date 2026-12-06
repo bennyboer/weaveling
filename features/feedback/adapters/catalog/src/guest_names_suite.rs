@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use eventsourcing::GuestId;
 use feedback_core::{CatalogError, GuestNameCatalog};
+use time::OffsetDateTime;
 use transacting::Tried;
 
 use crate::suite::Committing;
@@ -23,6 +24,24 @@ impl<C: GuestNameCatalog> Committing<'_, C> {
         })
         .map_err(|tried: Tried<_>| tried.answered(crate::suite::unreachable))
     }
+}
+
+/// Forgets a guest's name at a time, in a transaction of its own, as a listener does.
+async fn forgotten(
+    catalog: &Committing<'_, impl GuestNameCatalog>,
+    guest: &str,
+    at: OffsetDateTime,
+) {
+    let mut transaction = catalog.begun().await;
+    catalog
+        .uncommitted()
+        .forget(&mut transaction, &GuestId::from(guest), at)
+        .await
+        .expect("forgetting a guest's name should succeed");
+    transaction
+        .finish()
+        .await
+        .expect("finishing should succeed");
 }
 
 async fn named(
@@ -110,6 +129,39 @@ pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
     assert!(names_of(catalog, &["guest_priya"]).await.is_empty());
 }
 
+pub async fn a_guest_forgotten_is_named_no_more_however_late_a_name_comes(
+    catalog: &Committing<'_, impl GuestNameCatalog>,
+) {
+    // given: priya and jonas named
+    named(catalog, "guest_priya", "Priya", 1).await;
+    named(catalog, "guest_jonas", "Jonas", 1).await;
+
+    // when: priya is forgotten, and only then is her renaming heard, late
+    forgotten(catalog, "guest_priya", clock::at(1_000)).await;
+    named(catalog, "guest_priya", "Priya R.", 2).await;
+
+    // then: she is named no more, and jonas still is
+    assert_eq!(
+        names_of(catalog, &["guest_priya", "guest_jonas"]).await,
+        HashMap::from([a_name("guest_jonas", "Jonas")])
+    );
+
+    // when: the tombstones laid before a later time are let go of
+    let mut transaction = catalog.begun().await;
+    let let_go = catalog
+        .uncommitted()
+        .forget_tombstones_laid_before(&mut transaction, clock::at(2_000), 10)
+        .await
+        .expect("letting go should succeed");
+    transaction
+        .finish()
+        .await
+        .expect("finishing should succeed");
+
+    // then: hers is let go of
+    assert_eq!(let_go, 1);
+}
+
 macro_rules! guest_names_conformance_case {
     ($workbench:ty, $case:ident) => {
         #[tokio::test]
@@ -136,6 +188,10 @@ macro_rules! guest_names_conformance_tests {
         $crate::guest_names_suite::guest_names_conformance_case!(
             $workbench,
             what_was_written_in_a_transaction_that_is_dropped_is_gone
+        );
+        $crate::guest_names_suite::guest_names_conformance_case!(
+            $workbench,
+            a_guest_forgotten_is_named_no_more_however_late_a_name_comes
         );
     };
 }

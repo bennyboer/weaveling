@@ -55,6 +55,21 @@ impl FeedbackCore {
         })
     }
 
+    /// Forgets the name a guest without an account went by, as the guests forgot them, so what they gave
+    /// is named by nobody from then on; what they submitted stays.
+    pub async fn guest_forgotten(
+        &self,
+        within: Option<&mut Transaction>,
+        guest: &GuestId,
+        at: OffsetDateTime,
+    ) -> Result<(), FeedbackError> {
+        transacting::joining!(&*self.transactions, within, |transaction| {
+            self.guest_names.forget(transaction, guest, at).await?;
+
+            Ok(())
+        })
+    }
+
     /// Keeps a reading copy as the readings told it at a version of it: its project, and until when it is open.
     pub async fn reading_copy_heard(
         &self,
@@ -88,7 +103,8 @@ impl FeedbackCore {
     }
 
     /// Forgets, in batches, the tombstones laid long enough ago that no message about them can still arrive:
-    /// those of deleted reading copies, their guests', of deleted accounts' names, and of accounts that left a project.
+    /// those of deleted reading copies, their guests', of deleted accounts' names, of accounts that left a project,
+    /// and of forgotten guests' names.
     pub async fn forget_tombstones_laid_before(
         &self,
         before: OffsetDateTime,
@@ -111,8 +127,12 @@ impl FeedbackCore {
                 .guest_access
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
+            let guest_names = self
+                .guest_names
+                .forget_tombstones_laid_before(transaction, before, at_most)
+                .await?;
 
-            Ok(reading_copies + names + access + guests)
+            Ok(reading_copies + names + access + guests + guest_names)
         })
     }
 }

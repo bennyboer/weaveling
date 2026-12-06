@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use eventsourcing::{AccountId, Agent, GuestId};
 use feedback_core::{FeedbackCore, ReadingCopyLink};
 use guests_contract::{
-    GuestEventDTO, JOINED, JoinerDTO, RENAMED, SHUT_OUT_SETTLED, SubjectDTO, context,
+    FORGOTTEN, GuestEventDTO, JOINED, JoinerDTO, RENAMED, SHUT_OUT_SETTLED, SubjectDTO, context,
 };
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
@@ -15,7 +15,8 @@ guests_contract::guest_access_listener!(
     "A guest who joined did not reach the feedback feature. They may give no feedback on the reading copy they joined."
 );
 
-/// Keeps the name each guest without an account goes by, as they joined and as they were renamed since.
+/// Keeps the name each guest without an account goes by, as they joined and as they were renamed since,
+/// and forgets it once the guests forget them.
 pub struct RememberGuestNamesListener {
     feedback: FeedbackCore,
 }
@@ -29,8 +30,8 @@ impl RememberGuestNamesListener {
 #[async_trait]
 impl KeptHandler for RememberGuestNamesListener {
     const NAME: &'static str = "feedback-remember-guest-names";
-    const LISTENS_TO: &'static [&'static str] = &[JOINED, RENAMED];
-    const WHEN_REFUSED: &'static str = "A guest who joined, or was renamed, did not reach the feedback feature. Their feedback is named by no name, or by the name before.";
+    const LISTENS_TO: &'static [&'static str] = &[JOINED, RENAMED, FORGOTTEN];
+    const WHEN_REFUSED: &'static str = "A guest who joined, was renamed or was forgotten did not reach the feedback feature. Their feedback is named by no name, by the name before, or still by the name of a guest forgotten.";
 
     async fn take_in(
         &self,
@@ -51,12 +52,20 @@ impl KeptHandler for RememberGuestNamesListener {
                 who: JoinerDTO::Account { .. },
                 ..
             } => return Ok(()),
+            GuestEventDTO::Forgotten if told.context.contains_key(context::ACCOUNT) => {
+                return Ok(());
+            }
+            GuestEventDTO::Forgotten => {
+                return Ok(self
+                    .feedback
+                    .guest_forgotten(Some(transaction), &guest, message.occurred_at)
+                    .await?);
+            }
             GuestEventDTO::AccessTokenRenewed
             | GuestEventDTO::ShutOut
             | GuestEventDTO::LetBackIn
-            | GuestEventDTO::ShutOutSettled
-            | GuestEventDTO::Forgotten => {
-                return Err("this tells no guest joined nor renamed".into());
+            | GuestEventDTO::ShutOutSettled => {
+                return Err("this tells no guest joined, renamed nor forgotten".into());
             }
         };
 

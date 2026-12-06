@@ -329,3 +329,27 @@ async fn a_guest_forgotten_gives_feedback_no_more_until_they_join_again_after() 
     // then: she is let in again, as she joined after she was forgotten
     assert_eq!(hearing.subjects_of(&marta()).await, lena_s);
 }
+
+#[tokio::test]
+async fn a_guest_forgotten_is_named_no_more_however_late_their_renaming_comes() {
+    // given: the feedback hearing of guests, and priya, who joined the copy for lena
+    let hearing = hearing();
+    hearing.told(&priya_joined()).await;
+
+    // when: she is forgotten, and only then is her renaming heard, late
+    hearing
+        .told(&later(
+            told_of(
+                "guest_priya",
+                FORGOTTEN,
+                4,
+                json!({ "version": 0, "name": "FORGOTTEN" }),
+            ),
+            1_000,
+        ))
+        .await;
+    hearing.told(&priya_renamed()).await;
+
+    // then: she is named no more, so what she gave is named by nobody
+    assert_eq!(hearing.name_of_priya().await, None);
+}

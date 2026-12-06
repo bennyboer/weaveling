@@ -78,3 +78,10 @@ CREATE TABLE guest_names (
     name TEXT NOT NULL,
     version BIGINT NOT NULL
 );
+
+CREATE TABLE guest_name_tombstones (
+    guest TEXT PRIMARY KEY,
+    laid_at BIGINT NOT NULL
+);
+
+CREATE INDEX forgotten_guest_names_by_laid_at ON guest_name_tombstones (laid_at);

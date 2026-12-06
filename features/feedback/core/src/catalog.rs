@@ -123,7 +123,8 @@ pub trait AccountNameCatalog: Send + Sync {
 /// The names guests without an account go by, as the guests told them, so feedback names them.
 /// A name told at an older version of the guest than the one kept changes nothing, whatever the order the messages come in.
 /// Where a guest may give and see feedback is the [guest access](guest_access::GuestAccessCatalog)'s to tell.
-// TODO G8: a guest's name forgotten too once the guests forget them.
+/// A guest forgotten leaves a tombstone, so a late name does not bring theirs back. A guest without an account
+/// never joins again under the same id, so the tombstone needs no time of its own to tell a late name from a new one.
 #[async_trait]
 pub trait GuestNameCatalog: Send + Sync {
     /// Keeps the name a guest goes by from a version of the guest on.
@@ -137,6 +138,22 @@ pub trait GuestNameCatalog: Send + Sync {
 
     /// The names of the guests asked for, where they are known.
     async fn names_of(&self, guests: &[GuestId]) -> Result<HashMap<GuestId, String>, CatalogError>;
+
+    /// Forgets the name a guest went by, as the guests forgot them, and lays a tombstone at a time.
+    async fn forget(
+        &self,
+        transaction: &mut Transaction,
+        guest: &GuestId,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError>;
+
+    /// Forgets the tombstones laid before a time, the oldest first and no more than asked; it answers how many.
+    async fn forget_tombstones_laid_before(
+        &self,
+        transaction: &mut Transaction,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, CatalogError>;
 }
 
 /// A piece of feedback as the catalog keeps it, to be found and counted:
