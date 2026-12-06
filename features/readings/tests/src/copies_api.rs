@@ -715,12 +715,13 @@ fn guest_let(guest: &str, copy: &str, version: u64, shut_out: bool) -> Message {
         false => (LET_BACK_IN, "LET_BACK_IN"),
     };
 
-    eventpublishing::published(
+    eventpublishing::published_in_context(
         routing,
         "guest",
         guest,
         version,
-        json!({ "version": 0, "name": name, "subject": format!("reading_copy:{copy}") }),
+        json!({ "version": 0, "name": name }),
+        json!({ "project": LOOM, "subject": format!("reading_copy:{copy}") }),
         &Agent::Account(AccountId::from("account_hedy")),
         started(),
     )

@@ -3,6 +3,7 @@ use eventsourcing::{
     AccountId, Agent, Aggregate, AggregateContext, AggregateId, AggregateType, Event,
     EventMetadata, EventName, Version,
 };
+use guests_contract::context as guest_context;
 use projects_contract::context;
 use thiserror::Error;
 use time::OffsetDateTime;
@@ -20,6 +21,7 @@ const ACCESS_TOKEN_RENEWED: EventName = EventName::of("ACCESS_TOKEN_RENEWED");
 const RENAMED: EventName = EventName::of("RENAMED");
 const SHUT_OUT: EventName = EventName::of("SHUT_OUT");
 const LET_BACK_IN: EventName = EventName::of("LET_BACK_IN");
+const SHUT_OUT_SETTLED: EventName = EventName::of("SHUT_OUT_SETTLED");
 const SNAPSHOTTED: EventName = EventName::of("SNAPSHOTTED");
 
 impl From<&GuestId> for AggregateId {
@@ -88,14 +90,6 @@ impl Joiner {
     }
 }
 
-/// What a guest is admitted to, and as which account where they joined as one; told as they are shut out or let back in,
-/// so whoever keeps who may read what knows whom it is about.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Admission {
-    pub subject: Subject,
-    pub account: Option<AccountId>,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GuestCommand {
     Join(Joining),
@@ -107,6 +101,9 @@ pub enum GuestCommand {
     ShutOut,
     /// A guest shut out may read and comment again; one let in already changes nothing.
     LetBackIn,
+    /// The shut-out stood long enough not to be undone as a mistake; a guest let in, or settled already,
+    /// changes nothing.
+    SettleShutOut,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -114,12 +111,18 @@ pub enum GuestEvent {
     Joined(Joining),
     AccessTokenRenewed(AccessTokenDigest),
     Renamed(GuestName),
-    ShutOut(Admission),
-    LetBackIn(Admission),
+    ShutOut,
+    LetBackIn,
+    /// The guest's shut-out settled: they stayed shut out for `SHUT_OUT_SETTLES_AFTER`, seven days, without being let
+    /// back in, so it is no longer taken for a mistake that may be undone as if it never happened.
+    /// Whatever was kept in case it was undone may be let go now. The guest may still be let back in later,
+    /// and a shut-out after that settles of its own.
+    ShutOutSettled,
     Snapshotted {
         joined: Joining,
         joined_at: OffsetDateTime,
         shut_out_at: Option<OffsetDateTime>,
+        shut_out_settled: bool,
     },
 }
 
@@ -130,6 +133,7 @@ pub struct Guest {
     joined: Joining,
     joined_at: OffsetDateTime,
     shut_out_at: Option<OffsetDateTime>,
+    shut_out_settled: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -160,12 +164,9 @@ impl Guest {
         self.shut_out_at.is_some()
     }
 
-    /// What the guest is admitted to, and as which account.
-    fn admission(&self) -> Admission {
-        Admission {
-            subject: self.joined.subject.clone(),
-            account: self.joined.who.account().cloned(),
-        }
+    /// Whether the guest's shut-out stood long enough not to be undone as a mistake; none while they are let in.
+    pub fn is_shut_out_settled(&self) -> bool {
+        self.shut_out_settled
     }
 }
 
@@ -175,8 +176,9 @@ impl Event for GuestEvent {
             Self::Joined(_) => JOINED,
             Self::AccessTokenRenewed(_) => ACCESS_TOKEN_RENEWED,
             Self::Renamed(_) => RENAMED,
-            Self::ShutOut(_) => SHUT_OUT,
-            Self::LetBackIn(_) => LET_BACK_IN,
+            Self::ShutOut => SHUT_OUT,
+            Self::LetBackIn => LET_BACK_IN,
+            Self::ShutOutSettled => SHUT_OUT_SETTLED,
             Self::Snapshotted { .. } => SNAPSHOTTED,
         }
     }
@@ -203,7 +205,8 @@ impl Aggregate for Guest {
             GuestCommand::RenewAccessToken(_)
             | GuestCommand::Rename(_)
             | GuestCommand::ShutOut
-            | GuestCommand::LetBackIn => Err(GuestRefused::NotJoinedYet),
+            | GuestCommand::LetBackIn
+            | GuestCommand::SettleShutOut => Err(GuestRefused::NotJoinedYet),
         }
     }
 
@@ -213,20 +216,24 @@ impl Aggregate for Guest {
                 joined: joined.clone(),
                 joined_at: metadata.occurred_at,
                 shut_out_at: None,
+                shut_out_settled: false,
             }),
             GuestEvent::Snapshotted {
                 joined,
                 joined_at,
                 shut_out_at,
+                shut_out_settled,
             } => Some(Self {
                 joined: joined.clone(),
                 joined_at: *joined_at,
                 shut_out_at: *shut_out_at,
+                shut_out_settled: *shut_out_settled,
             }),
             GuestEvent::AccessTokenRenewed(_)
             | GuestEvent::Renamed(_)
-            | GuestEvent::ShutOut(_)
-            | GuestEvent::LetBackIn(_) => None,
+            | GuestEvent::ShutOut
+            | GuestEvent::LetBackIn
+            | GuestEvent::ShutOutSettled => None,
         }
     }
 
@@ -238,9 +245,13 @@ impl Aggregate for Guest {
         match (command, &self.joined.who) {
             (GuestCommand::Join(_), _) => Err(GuestRefused::AlreadyJoined),
             (GuestCommand::ShutOut, _) if self.is_shut_out() => Ok(vec![]),
-            (GuestCommand::ShutOut, _) => Ok(vec![GuestEvent::ShutOut(self.admission())]),
+            (GuestCommand::ShutOut, _) => Ok(vec![GuestEvent::ShutOut]),
             (GuestCommand::LetBackIn, _) if !self.is_shut_out() => Ok(vec![]),
-            (GuestCommand::LetBackIn, _) => Ok(vec![GuestEvent::LetBackIn(self.admission())]),
+            (GuestCommand::LetBackIn, _) => Ok(vec![GuestEvent::LetBackIn]),
+            (GuestCommand::SettleShutOut, _) if !self.is_shut_out() || self.shut_out_settled => {
+                Ok(vec![])
+            }
+            (GuestCommand::SettleShutOut, _) => Ok(vec![GuestEvent::ShutOutSettled]),
             (GuestCommand::RenewAccessToken(_) | GuestCommand::Rename(_), Joiner::Account(_)) => {
                 Err(GuestRefused::JoinedAsAccount)
             }
@@ -261,8 +272,15 @@ impl Aggregate for Guest {
     fn apply(&mut self, event: &GuestEvent, metadata: &EventMetadata) {
         match event {
             GuestEvent::Joined(_) => {}
-            GuestEvent::ShutOut(_) => self.shut_out_at = Some(metadata.occurred_at),
-            GuestEvent::LetBackIn(_) => self.shut_out_at = None,
+            GuestEvent::ShutOut => {
+                self.shut_out_at = Some(metadata.occurred_at);
+                self.shut_out_settled = false;
+            }
+            GuestEvent::LetBackIn => {
+                self.shut_out_at = None;
+                self.shut_out_settled = false;
+            }
+            GuestEvent::ShutOutSettled => self.shut_out_settled = true,
             GuestEvent::AccessTokenRenewed(renewed) => {
                 if let Joiner::Named { access_token, .. } = &mut self.joined.who {
                     *access_token = renewed.clone();
@@ -277,10 +295,12 @@ impl Aggregate for Guest {
                 joined,
                 joined_at,
                 shut_out_at,
+                shut_out_settled,
             } => {
                 self.joined = joined.clone();
                 self.joined_at = *joined_at;
                 self.shut_out_at = *shut_out_at;
+                self.shut_out_settled = *shut_out_settled;
             }
         }
     }
@@ -290,10 +310,20 @@ impl Aggregate for Guest {
             joined: self.joined.clone(),
             joined_at: self.joined_at,
             shut_out_at: self.shut_out_at,
+            shut_out_settled: self.shut_out_settled,
         }
     }
 
+    /// The project, and, so that whoever hears any of the guest's events knows whom it is about,
+    /// the subject they joined and the account they joined as, where they did.
     fn context(&self) -> AggregateContext {
-        AggregateContext::default().with(context::PROJECT, self.joined.project.to_string())
+        let told = AggregateContext::default()
+            .with(context::PROJECT, self.joined.project.to_string())
+            .with(guest_context::SUBJECT, self.joined.subject.written());
+
+        match self.joined.who.account() {
+            Some(account) => told.with(guest_context::ACCOUNT, account.to_string()),
+            None => told,
+        }
     }
 }

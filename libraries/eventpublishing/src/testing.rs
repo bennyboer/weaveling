@@ -18,7 +18,22 @@ pub fn published(
     agent: &Agent,
     at: OffsetDateTime,
 ) -> Message {
-    let payload = json!({
+    published_in_context(routing, kind, id, version, event, json!({}), agent, at)
+}
+
+/// A published event with what its context tells of the aggregate, as a test hands it to a listener.
+#[allow(clippy::too_many_arguments)]
+pub fn published_in_context(
+    routing: &str,
+    kind: &str,
+    id: &str,
+    version: u64,
+    event: Value,
+    context: Value,
+    agent: &Agent,
+    at: OffsetDateTime,
+) -> Message {
+    let mut payload = json!({
         "event": event,
         "aggregate": PublishedAggregate {
             id: id.to_owned(),
@@ -28,6 +43,9 @@ pub fn published(
         "agent": PublishedAgent::of(agent),
         "occurred_at": text::serialize(at),
     });
+    if context.as_object().is_some_and(|told| !told.is_empty()) {
+        payload["context"] = context;
+    }
 
     Message::opening(
         RoutingKey::parse(routing).expect("a published event's routing key holds no wildcards"),

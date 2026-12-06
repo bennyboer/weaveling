@@ -5,6 +5,9 @@ use guests_contract::{
     JoinedGuestDTO, RenameGuestRequest, SignedInGuestDTO, SubjectDTO, refused,
 };
 
+use guests_core::SHUT_OUT_SETTLES_AFTER;
+use time::Duration;
+
 use crate::support::{Guests, NOW, an_invitation, guest_session_set, guests, named, refusal};
 
 /// The cookie a browser sends back for the session a response began.
@@ -326,4 +329,57 @@ async fn only_the_owners_and_authors_shut_a_guest_out() {
     nobody.assert_status(StatusCode::NOT_FOUND);
     // and: she is let in still
     assert_eq!(who_joined(&guests).await[0].shut_out_at, None);
+}
+
+#[tokio::test]
+async fn a_shut_out_settles_once_it_stood_seven_days_and_once_only() {
+    // given: priya joined the loom, and otto shut her out
+    let (guests, _, _) = priya_joined().await;
+    let priya = who_joined(&guests).await[0].guest.clone();
+    let shut_out = || {
+        guests
+            .as_("account_otto")
+            .put(&format!("/guests/{priya}/shut-out"))
+    };
+    shut_out().await.assert_status(StatusCode::NO_CONTENT);
+    guests.settle().await;
+    let settled = || async {
+        guests
+            .core
+            .settle_shut_outs(10)
+            .await
+            .expect("settling should succeed")
+    };
+
+    // when: a little less than seven days pass
+    guests
+        .clock
+        .set(clock::at(NOW) + SHUT_OUT_SETTLES_AFTER - Duration::minutes(1));
+    // then: nothing settles
+    assert_eq!(settled().await, 0);
+
+    // when: seven days have passed
+    guests
+        .clock
+        .set(clock::at(NOW) + SHUT_OUT_SETTLES_AFTER + Duration::minutes(1));
+    // then: her shut-out settles, once
+    assert_eq!(settled().await, 1);
+    guests.settle().await;
+    assert_eq!(settled().await, 0);
+
+    // when: she is let back in, then shut out once more
+    guests
+        .as_("account_otto")
+        .delete(&format!("/guests/{priya}/shut-out"))
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+    shut_out().await.assert_status(StatusCode::NO_CONTENT);
+    guests.settle().await;
+
+    // then: the new shut-out settles seven days after it, of its own
+    assert_eq!(settled().await, 0);
+    guests
+        .clock
+        .set(clock::at(NOW) + SHUT_OUT_SETTLES_AFTER * 2 + Duration::minutes(2));
+    assert_eq!(settled().await, 1);
 }

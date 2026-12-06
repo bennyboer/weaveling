@@ -275,15 +275,11 @@ fn shut_out_of_lena_s(guest: &str) -> Message {
     Message::opening(
         RoutingKey::parse(guests_contract::SHUT_OUT).expect("a declared key"),
         json!({
-            "event": {
-                "version": 0,
-                "name": "SHUT_OUT",
-                "subject": format!("reading_copy:{FOR_LENA}"),
-            },
+            "event": { "version": 0, "name": "SHUT_OUT" },
             "aggregate": { "id": guest, "kind": "guest", "version": 2 },
             "agent": { "kind": "account", "id": "account_ada" },
             "occurred_at": "2023-11-14T22:13:20Z",
-            "context": { "project": THE_LOOM },
+            "context": { "project": THE_LOOM, "subject": format!("reading_copy:{FOR_LENA}") },
         }),
         clock::at(1_700_000_000),
     )

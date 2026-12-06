@@ -39,21 +39,34 @@ macro_rules! guest_access_listener {
                     }
                     None => eventsourcing::Agent::Guest(eventsourcing::GuestId::from(guest_id)),
                 };
-                let (subject, guest, let_in) = match told.event.body {
+                let in_context =
+                    || -> Result<($crate::SubjectDTO, Option<String>), messaging::Failure> {
+                        let subject = told
+                            .context
+                            .get($crate::context::SUBJECT)
+                            .ok_or("a guest's event tells no subject in its context")?
+                            .parse::<$crate::SubjectDTO>()
+                            .map_err(|_| "a guest's event tells a subject of no known kind")?;
+
+                        Ok((subject, told.context.get($crate::context::ACCOUNT).cloned()))
+                    };
+                let (subject, guest, let_in) = match &told.event.body {
                     $crate::GuestEventDTO::Joined { subject, who, .. } => {
                         let account = match who {
-                            $crate::JoinerDTO::Account { account } => Some(account),
+                            $crate::JoinerDTO::Account { account } => Some(account.clone()),
                             $crate::JoinerDTO::Named { .. } => None,
                         };
+                        (subject.clone(), as_guest(account), true)
+                    }
+                    $crate::GuestEventDTO::LetBackIn => {
+                        let (subject, account) = in_context()?;
                         (subject, as_guest(account), true)
                     }
-                    $crate::GuestEventDTO::LetBackIn { subject, account } => {
-                        (subject, as_guest(account), true)
-                    }
-                    $crate::GuestEventDTO::ShutOut { subject, account } => {
+                    $crate::GuestEventDTO::ShutOut => {
+                        let (subject, account) = in_context()?;
                         (subject, as_guest(account), false)
                     }
-                    _ => return Err("this tells of no guest let in or out".into()),
+                    _ => return Err("this tells of no guest let in or shut out".into()),
                 };
                 let subject = guest_access::Subject::new(subject.kind(), subject.id());
 

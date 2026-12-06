@@ -6,6 +6,15 @@ use time::OffsetDateTime;
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ProjectLink(String);
 
+impl Subject {
+    /// The subject written as its kind and its id, `kind:id`, as what is published names it.
+    pub fn written(&self) -> String {
+        match self {
+            Self::ReadingCopy(copy) => format!("reading_copy:{copy}"),
+        }
+    }
+}
+
 /// A reading copy, as the readings feature names it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ReadingCopyLink(String);

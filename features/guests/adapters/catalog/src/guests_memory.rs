@@ -9,6 +9,7 @@ use guests_core::{
     AccessTokenDigest, CatalogError, GuestCatalog, GuestId, GuestInvitationId, GuestSummary,
     Subject,
 };
+use time::OffsetDateTime;
 use transacting::{Failure, Transaction};
 
 /// The guests who joined, in memory.
@@ -102,6 +103,24 @@ impl GuestCatalog for InMemoryGuestCatalog {
         joined.sort_by_key(|summary| Reverse((summary.joined_at, summary.id)));
 
         Ok(joined)
+    }
+
+    async fn shut_out_unsettled_before(
+        &self,
+        before: OffsetDateTime,
+        at_most: usize,
+    ) -> Result<Vec<GuestId>, CatalogError> {
+        let mut due: Vec<(OffsetDateTime, GuestId)> = self
+            .held()
+            .values()
+            .filter(|summary| !summary.shut_out_settled)
+            .filter_map(|summary| summary.shut_out_at.map(|at| (at, summary.id)))
+            .filter(|(at, _)| *at < before)
+            .collect();
+        due.sort();
+        due.truncate(at_most);
+
+        Ok(due.into_iter().map(|(_, guest)| guest).collect())
     }
 
     async fn guests_on(&self, subject: &Subject) -> Result<Vec<GuestSummary>, CatalogError> {

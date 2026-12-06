@@ -97,7 +97,7 @@ fn hearing() -> Hearing {
     }
 }
 
-/// The guests telling of a guest, at a version of them.
+/// The guests telling of a guest, at a version of them, the subject they joined in the context.
 fn told_of(guest: &str, routing: &str, version: u64, event: Value) -> Message {
     Message::opening(
         RoutingKey::parse(routing).expect("a declared key"),
@@ -106,7 +106,7 @@ fn told_of(guest: &str, routing: &str, version: u64, event: Value) -> Message {
             "aggregate": { "id": guest, "kind": "guest", "version": version },
             "agent": { "kind": "guest", "id": guest },
             "occurred_at": "2023-11-14T22:13:20Z",
-            "context": { "project": "project_loom" },
+            "context": { "project": "project_loom", "subject": format!("reading_copy:{FOR_LENA}") },
         }),
         clock::at(1_700_000_000),
     )
@@ -218,18 +218,17 @@ async fn a_guest_let_back_in_stays_in_whatever_order_their_shut_out_and_let_back
     // given: the feedback hearing of guests, and priya, who joined the copy for lena
     let hearing = hearing();
     hearing.told(&priya_joined()).await;
-    let on_lena_s = || json!({ "subject": format!("reading_copy:{FOR_LENA}") });
     let shut_out = told_of(
         "guest_priya",
         SHUT_OUT,
         2,
-        json!({ "version": 0, "name": "SHUT_OUT", "subject": on_lena_s()["subject"] }),
+        json!({ "version": 0, "name": "SHUT_OUT" }),
     );
     let let_back_in = told_of(
         "guest_priya",
         LET_BACK_IN,
         3,
-        json!({ "version": 0, "name": "LET_BACK_IN", "subject": on_lena_s()["subject"] }),
+        json!({ "version": 0, "name": "LET_BACK_IN" }),
     );
 
     // when: she is let back in, and her being shut out is heard only then, late
@@ -255,7 +254,7 @@ async fn a_guest_shut_out_gives_feedback_on_their_copy_no_more() {
             "guest_priya",
             SHUT_OUT,
             2,
-            json!({ "version": 0, "name": "SHUT_OUT", "subject": format!("reading_copy:{FOR_LENA}") }),
+            json!({ "version": 0, "name": "SHUT_OUT" }),
         ))
         .await;
 

@@ -105,6 +105,7 @@ fn a_joiner(who: Joiner, joined_at: i64, version: u64) -> GuestSummary {
         who,
         joined_at: clock::at(joined_at),
         shut_out_at: None,
+        shut_out_settled: false,
     }
 }
 
@@ -265,6 +266,39 @@ pub async fn a_guest_is_kept_shut_out_since_their_version_tells_it_and_let_back_
         catalog.with_access_token("token-of-Priya").await,
         Some(let_back_in)
     );
+}
+
+pub async fn the_shut_outs_yet_to_settle_are_found_the_longest_shut_out_first(
+    catalog: &Committing<'_, impl GuestCatalog>,
+) {
+    // given: priya shut out first, jonas later, lena shut out and settled, otto let in, and mallory shut out just now
+    let shut_out = |name: &str, at: Option<i64>, settled: bool| GuestSummary {
+        shut_out_at: at.map(clock::at),
+        shut_out_settled: settled,
+        ..a_guest(name, 1_000, 1)
+    };
+    let priya = shut_out("Priya", Some(2_000), false);
+    let jonas = shut_out("Jonas", Some(3_000), false);
+    for guest in [
+        &jonas,
+        &priya,
+        &shut_out("Lena", Some(1_500), true),
+        &shut_out("Otto", None, false),
+        &shut_out("Mallory", Some(9_000), false),
+    ] {
+        catalog.remember(guest).await;
+    }
+    let due = |at_most| async move {
+        catalog
+            .catalog
+            .shut_out_unsettled_before(clock::at(5_000), at_most)
+            .await
+            .expect("asking should succeed")
+    };
+
+    // then: those shut out before the time and not settled are found, the longest shut out first, no more than asked
+    assert_eq!(due(10).await, vec![priya.id, jonas.id]);
+    assert_eq!(due(1).await, vec![priya.id]);
 }
 
 pub async fn accounts_that_joined_are_kept_beside_the_guests_without_access_tokens(
@@ -435,6 +469,10 @@ macro_rules! guests_conformance_tests {
         $crate::guests_suite::guests_conformance_case!(
             $workbench,
             a_guest_is_kept_shut_out_since_their_version_tells_it_and_let_back_in_after
+        );
+        $crate::guests_suite::guests_conformance_case!(
+            $workbench,
+            the_shut_outs_yet_to_settle_are_found_the_longest_shut_out_first
         );
         $crate::guests_suite::guests_conformance_case!(
             $workbench,

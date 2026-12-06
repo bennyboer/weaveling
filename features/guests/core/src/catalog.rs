@@ -47,6 +47,8 @@ pub struct GuestSummary {
     pub joined_at: OffsetDateTime,
     /// When they were shut out; none while they are let in.
     pub shut_out_at: Option<OffsetDateTime>,
+    /// Whether their shut-out stood long enough not to be undone as a mistake.
+    pub shut_out_settled: bool,
 }
 
 #[derive(Debug, Error)]
@@ -141,6 +143,13 @@ pub trait GuestCatalog: Send + Sync {
 
     /// Whoever joined a subject, with an account or without, the first to join first.
     async fn guests_on(&self, subject: &Subject) -> Result<Vec<GuestSummary>, CatalogError>;
+
+    /// No more than asked of the guests shut out before a time whose shut-out has not settled yet, the longest shut out first.
+    async fn shut_out_unsettled_before(
+        &self,
+        before: OffsetDateTime,
+        at_most: usize,
+    ) -> Result<Vec<GuestId>, CatalogError>;
 }
 
 /// What the guests feature knows of the subjects it heard of: each one's project, and until when it is open.
@@ -297,6 +306,7 @@ impl GuestSummary {
             who: joined.who.clone(),
             joined_at: guest.joined_at(),
             shut_out_at: guest.shut_out_at(),
+            shut_out_settled: guest.is_shut_out_settled(),
         }
     }
 }

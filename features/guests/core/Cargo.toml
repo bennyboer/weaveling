@@ -25,6 +25,7 @@ uuid = { workspace = true, features = ["v5"] }
 transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
 
 projects-contract = { version = "0.1.0", path = "../../projects/contract", package = "weaveling-projects-contract" }
+guests-contract = { version = "0.1.0", path = "../contract", package = "weaveling-guests-contract" }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt"] }

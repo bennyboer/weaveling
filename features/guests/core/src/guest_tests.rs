@@ -2,6 +2,7 @@ use email::EmailAddress;
 use eventsourcing::{
     AccountId, Agent, Aggregate, AggregateContext, AggregateId, EventMetadata, Version,
 };
+use guests_contract::context as guest_context;
 use projects_contract::context;
 
 use crate::guest::*;
@@ -172,17 +173,13 @@ fn a_guest_shut_out_is_kept_out_through_a_snapshot_until_let_back_in_and_asking_
     let mut guest = Guest::from_first(&GuestEvent::Joined(joining()), &at(2_000))
         .expect("a guest begins when they join");
     assert!(!guest.is_shut_out());
-    let admitted = Admission {
-        subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
-        account: None,
-    };
 
     // when: they are shut out
     assert_eq!(
         guest.decide(GuestCommand::ShutOut, &Agent::System),
-        Ok(vec![GuestEvent::ShutOut(admitted.clone())])
+        Ok(vec![GuestEvent::ShutOut])
     );
-    guest.apply(&GuestEvent::ShutOut(admitted.clone()), &at(3_000));
+    guest.apply(&GuestEvent::ShutOut, &at(3_000));
 
     // then: they are shut out since then, kept so through a snapshot
     assert_eq!(guest.shut_out_at(), Some(clock::at(3_000)));
@@ -197,9 +194,9 @@ fn a_guest_shut_out_is_kept_out_through_a_snapshot_until_let_back_in_and_asking_
     // when: they are let back in
     assert_eq!(
         guest.decide(GuestCommand::LetBackIn, &Agent::System),
-        Ok(vec![GuestEvent::LetBackIn(admitted.clone())])
+        Ok(vec![GuestEvent::LetBackIn])
     );
-    guest.apply(&GuestEvent::LetBackIn(admitted), &at(5_000));
+    guest.apply(&GuestEvent::LetBackIn, &at(5_000));
 
     // then: they are let in again, and letting them in again changes nothing
     assert!(!guest.is_shut_out());
@@ -215,9 +212,11 @@ fn a_guest_shut_out_is_kept_out_through_a_snapshot_until_let_back_in_and_asking_
 }
 
 #[test]
-fn an_account_shut_out_is_told_as_the_account_it_joined_as() {
-    // given: marta, who joined as her account
-    let guest = Guest::from_first(
+fn a_guest_s_events_tell_the_subject_and_the_account_they_joined_as_in_their_context() {
+    // given: priya, who joined without an account, and marta, who joined as her account
+    let priya = Guest::from_first(&GuestEvent::Joined(joining()), &at(2_000))
+        .expect("a guest begins when they join");
+    let marta = Guest::from_first(
         &GuestEvent::Joined(joining_as(Joiner::Account(AccountId::from(
             "account_marta",
         )))),
@@ -225,12 +224,54 @@ fn an_account_shut_out_is_told_as_the_account_it_joined_as() {
     )
     .expect("a guest begins when they join");
 
-    // expect: being shut out tells her account and the subject she joined
+    // expect: each tells the project and the subject, and marta her account
+    for (guest, account) in [(&priya, None), (&marta, Some("account_marta"))] {
+        let told = guest.context();
+        assert_eq!(told.get(context::PROJECT), Some("project_loom"));
+        assert_eq!(
+            told.get(guest_context::SUBJECT),
+            Some("reading_copy:copy_loom")
+        );
+        assert_eq!(told.get(guest_context::ACCOUNT), account);
+    }
+}
+
+#[test]
+fn a_shut_out_settles_once_and_is_cleared_once_let_back_in() {
+    // given: a guest shut out
+    let joined = joining();
+    let mut guest = Guest::from_first(&GuestEvent::Joined(joined), &at(2_000))
+        .expect("a guest begins when they join");
     assert_eq!(
-        guest.decide(GuestCommand::ShutOut, &Agent::System),
-        Ok(vec![GuestEvent::ShutOut(Admission {
-            subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
-            account: Some(AccountId::from("account_marta")),
-        })])
+        guest.decide(GuestCommand::SettleShutOut, &Agent::System),
+        Ok(vec![])
+    );
+    guest.apply(&GuestEvent::ShutOut, &at(3_000));
+
+    // when: their shut-out settles
+    assert_eq!(
+        guest.decide(GuestCommand::SettleShutOut, &Agent::System),
+        Ok(vec![GuestEvent::ShutOutSettled])
+    );
+    guest.apply(&GuestEvent::ShutOutSettled, &at(4_000));
+
+    // then: it is settled, kept so through a snapshot, and settling it again changes nothing
+    assert!(guest.is_shut_out_settled());
+    let rebuilt = Guest::from_first(&guest.snapshot(), &at(5_000)).expect("a snapshot begins it");
+    assert!(rebuilt.is_shut_out_settled());
+    assert_eq!(
+        guest.decide(GuestCommand::SettleShutOut, &Agent::System),
+        Ok(vec![])
+    );
+
+    // when: they are let back in, and shut out once more
+    guest.apply(&GuestEvent::LetBackIn, &at(6_000));
+    assert!(!guest.is_shut_out_settled());
+    guest.apply(&GuestEvent::ShutOut, &at(7_000));
+
+    // then: the new shut-out settles of its own
+    assert_eq!(
+        guest.decide(GuestCommand::SettleShutOut, &Agent::System),
+        Ok(vec![GuestEvent::ShutOutSettled])
     );
 }

@@ -15,7 +15,7 @@ use crate::catalog::{
     ProjectNameCatalog, SubjectCatalog,
 };
 use crate::error::GuestsError;
-use crate::guest::{Guest, GuestEvent};
+use crate::guest::{Guest, GuestCommand, GuestEvent};
 use crate::guest_session::GuestSessions;
 use crate::id::{GuestId, GuestInvitationId};
 use crate::invitation::{
@@ -31,6 +31,9 @@ pub const ENDED_KEPT_FOR: Duration = Duration::days(30);
 
 /// How long an invitation deleted is kept before it is forgotten whole.
 pub const DELETED_KEPT_FOR: Duration = Duration::days(30);
+
+/// How long a guest stays shut out before it is no longer undone as a mistake, and settles.
+pub const SHUT_OUT_SETTLES_AFTER: Duration = Duration::days(7);
 
 /// An invitation as it is asked for: what it is for, how many may join through it at most, and the password it asks, if any.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -351,6 +354,31 @@ impl GuestsCore {
         }
 
         Ok(ended.len())
+    }
+
+    /// Settles, as the system, no more shut-outs than asked that stood long enough not to be undone as a mistake,
+    /// the longest first. It answers how many it settled.
+    pub async fn settle_shut_outs(&self, at_most: usize) -> Result<usize, GuestsError> {
+        let due = self
+            .guests
+            .shut_out_unsettled_before(self.clock.now() - SHUT_OUT_SETTLES_AFTER, at_most)
+            .await?;
+        for guest in &due {
+            transacting::retrying!(&*self.transactions, |transaction| {
+                self.guest_events
+                    .execute(
+                        transaction,
+                        &AggregateId::from(guest),
+                        GuestCommand::SettleShutOut,
+                        &Agent::System,
+                    )
+                    .await?;
+
+                Ok::<_, GuestsError>(())
+            })?;
+        }
+
+        Ok(due.len())
     }
 
     /// Forgets whole, events and list alike, no more invitations than asked that were deleted long enough ago.

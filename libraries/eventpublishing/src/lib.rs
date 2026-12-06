@@ -14,4 +14,4 @@ pub use publisher::{
 mod testing;
 
 #[cfg(any(test, feature = "testing"))]
-pub use testing::published;
+pub use testing::{published, published_in_context};

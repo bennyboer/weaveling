@@ -22,6 +22,7 @@ pub const ACCESS_TOKEN_RENEWED: &str = "guest.access-token-renewed";
 pub const RENAMED: &str = "guest.renamed";
 pub const SHUT_OUT: &str = "guest.shut-out";
 pub const LET_BACK_IN: &str = "guest.let-back-in";
+pub const SHUT_OUT_SETTLED: &str = "guest.shut-out-settled";
 
 /// What happened to a guest, as it is published: through which invitation they joined, to what, and who joined.
 /// A guest's address and access token stay with the guest.
@@ -44,21 +45,18 @@ pub enum GuestEventDTO {
         #[serde(rename = "guest_name")]
         name: String,
     },
-    /// The guest may no longer read what they joined, nor comment on it: the subject, and the account they joined as,
-    /// where they joined as one.
+    /// The guest may no longer read what they joined, nor comment on it; whom it is about, the context tells.
     #[serde(rename = "SHUT_OUT")]
-    ShutOut {
-        subject: SubjectDTO,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        account: Option<String>,
-    },
-    /// The guest shut out may read and comment again: the subject, and the account they joined as, where they did.
+    ShutOut,
+    /// The guest shut out may read and comment again.
     #[serde(rename = "LET_BACK_IN")]
-    LetBackIn {
-        subject: SubjectDTO,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        account: Option<String>,
-    },
+    LetBackIn,
+    /// The guest's shut-out settled: they stayed shut out for seven days without being let back in, so it is no longer
+    /// taken for a mistake that may be undone as if it never happened. Whatever was kept for them in case it was undone
+    /// may be let go now. They may still be let back in later, and a shut-out after that settles of its own.
+    /// Whom it is about, the context tells.
+    #[serde(rename = "SHUT_OUT_SETTLED")]
+    ShutOutSettled,
 }
 
 /// Who joined, as it is published: an account outside the project, by its id,
@@ -359,6 +357,13 @@ pub struct RenameGuestRequest {
 pub struct SendOwnLinkAgainRequest {
     pub token: String,
     pub email: String,
+}
+
+/// What a guest's events tell of the guest beside the project, in their context, whatever happened:
+/// the subject they joined, written as `kind:id`, and the account they joined as, where they did.
+pub mod context {
+    pub const SUBJECT: &str = "subject";
+    pub const ACCOUNT: &str = "account";
 }
 
 /// The kinds of problem the guests feature answers with, each worded by the client.

@@ -38,6 +38,34 @@ impl Chore for DeleteEndedGuestInvitations {
     }
 }
 
+/// Once an hour, settles the shut-outs that stood long enough not to be undone as a mistake.
+pub struct SettleGuestsShutOuts {
+    guests: GuestsCore,
+}
+
+impl SettleGuestsShutOuts {
+    pub fn new(guests: GuestsCore) -> Self {
+        Self { guests }
+    }
+}
+
+#[async_trait]
+impl Chore for SettleGuestsShutOuts {
+    fn named(&self) -> &'static str {
+        "settle-guests-shut-outs"
+    }
+
+    fn every(&self) -> Duration {
+        Duration::from_secs(60 * 60)
+    }
+
+    async fn carry_out(&self) -> Result<u64, Box<dyn Error + Send + Sync>> {
+        let settled = self.guests.settle_shut_outs(AT_MOST_EACH_ROUND).await?;
+
+        Ok(u64::try_from(settled)?)
+    }
+}
+
 /// Once an hour, forgets whole the invitations deleted long enough ago.
 pub struct ForgetDeletedGuestInvitations {
     guests: GuestsCore,

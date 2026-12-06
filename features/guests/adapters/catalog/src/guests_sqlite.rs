@@ -8,6 +8,7 @@ use guests_core::{
 };
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqlitePool};
+use time::OffsetDateTime;
 use transacting::Transaction;
 use transacting::sqlite::connection;
 
@@ -17,27 +18,28 @@ use crate::kept::{unreachable, unreadable};
 const REMEMBER: &str = "
     INSERT INTO guests (
         guest, version, invitation, subject_kind, subject_id, project, through, account, name,
-        email, access_token, joined_at, shut_out_at
+        email, access_token, joined_at, shut_out_at, shut_out_settled
     )
-    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
     ON CONFLICT (guest) DO UPDATE
     SET version      = excluded.version,
         name         = excluded.name,
         access_token = excluded.access_token,
-        shut_out_at  = excluded.shut_out_at
+        shut_out_at  = excluded.shut_out_at,
+        shut_out_settled = excluded.shut_out_settled
     WHERE guests.version < excluded.version
 ";
 
 const WITH_ACCESS_TOKEN: &str = "
     SELECT guest, version, invitation, subject_kind, subject_id, project, through, account, name,
-           email, access_token, joined_at, shut_out_at
+           email, access_token, joined_at, shut_out_at, shut_out_settled
     FROM guests
     WHERE access_token = ?1
 ";
 
 const JOINED_WITH: &str = "
     SELECT guest, version, invitation, subject_kind, subject_id, project, through, account, name,
-           email, access_token, joined_at, shut_out_at
+           email, access_token, joined_at, shut_out_at, shut_out_settled
     FROM guests
     WHERE invitation = ?1 AND email = ?2
     ORDER BY joined_at DESC, guest DESC
@@ -46,7 +48,7 @@ const JOINED_WITH: &str = "
 
 const JOINED_BY: &str = "
     SELECT guest, version, invitation, subject_kind, subject_id, project, through, account, name,
-           email, access_token, joined_at, shut_out_at
+           email, access_token, joined_at, shut_out_at, shut_out_settled
     FROM guests
     WHERE account = ?1
     ORDER BY joined_at DESC, guest DESC
@@ -54,10 +56,17 @@ const JOINED_BY: &str = "
 
 const GUESTS_ON: &str = "
     SELECT guest, version, invitation, subject_kind, subject_id, project, through, account, name,
-           email, access_token, joined_at, shut_out_at
+           email, access_token, joined_at, shut_out_at, shut_out_settled
     FROM guests
     WHERE subject_kind = ?1 AND subject_id = ?2
     ORDER BY joined_at, guest
+";
+
+const SHUT_OUT_UNSETTLED_BEFORE: &str = "
+    SELECT guest FROM guests
+    WHERE shut_out_at < ?1 AND NOT shut_out_settled
+    ORDER BY shut_out_at, guest
+    LIMIT ?2
 ";
 
 /// The guests who joined, on SQLite.
@@ -99,6 +108,7 @@ fn summary_of(row: &SqliteRow) -> Result<GuestSummary, CatalogError> {
             .as_deref()
             .map(|at| text::read(at).ok_or_else(|| unreadable(format!("{at:?} is no moment"))))
             .transpose()?,
+        shut_out_settled: row.try_get("shut_out_settled").map_err(unreachable)?,
     })
 }
 
@@ -149,6 +159,7 @@ impl GuestCatalog for SqliteGuestCatalog {
             .bind(summary.who.access_token().map(AccessTokenDigest::as_str))
             .bind(text::written(summary.joined_at))
             .bind(summary.shut_out_at.map(text::written))
+            .bind(summary.shut_out_settled)
             .execute(connection(transaction).map_err(unreachable)?)
             .await
             .map_err(unreachable)?;
@@ -184,6 +195,26 @@ impl GuestCatalog for SqliteGuestCatalog {
             .as_ref()
             .map(summary_of)
             .transpose()
+    }
+
+    async fn shut_out_unsettled_before(
+        &self,
+        before: OffsetDateTime,
+        at_most: usize,
+    ) -> Result<Vec<GuestId>, CatalogError> {
+        sqlx::query_scalar::<_, String>(SHUT_OUT_UNSETTLED_BEFORE)
+            .bind(text::written(before))
+            .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
+            .fetch_all(&self.pool)
+            .await
+            .map_err(unreachable)?
+            .iter()
+            .map(|guest| {
+                guest
+                    .parse::<GuestId>()
+                    .map_err(|_| unreadable(format!("{guest:?} is no guest")))
+            })
+            .collect()
     }
 
     async fn guests_on(&self, subject: &Subject) -> Result<Vec<GuestSummary>, CatalogError> {
