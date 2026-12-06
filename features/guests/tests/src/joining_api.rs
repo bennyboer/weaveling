@@ -615,3 +615,73 @@ async fn an_account_shut_out_does_not_join_again() {
     again.assert_status(StatusCode::FORBIDDEN);
     assert_eq!(refusal(&again), refused::SHUT_OUT);
 }
+
+#[tokio::test]
+async fn an_account_forgotten_with_the_link_it_joined_by_joins_the_same_copy_again_through_another()
+{
+    // given: marta, who joined the loom as herself through a link ada withdrew since
+    let (guests, token) = a_link(an_invitation("copy_loom", "Writing group")).await;
+    joins_as(&guests, "account_marta", &token, None)
+        .await
+        .assert_status(StatusCode::CREATED);
+    guests.settle().await;
+    let withdrawn = guests
+        .as_("account_ada")
+        .get("/guests/invitations?subject=reading_copy:copy_loom")
+        .await
+        .json::<Vec<GuestInvitationDTO>>()[0]
+        .id
+        .clone();
+    guests
+        .as_("account_ada")
+        .post(&format!("/guests/invitations/{withdrawn}/withdrawn"))
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+    guests.settle().await;
+
+    // when: the link is deleted and forgotten long after, and marta with it
+    guests
+        .clock
+        .set(clock::at(NOW) + guests_core::ENDED_KEPT_FOR + time::Duration::days(1));
+    guests
+        .core
+        .delete_ended(100)
+        .await
+        .expect("deleting should succeed");
+    guests.settle().await;
+    guests
+        .clock
+        .set(clock::at(NOW) + guests_core::ENDED_KEPT_FOR * 2 + time::Duration::days(2));
+    guests
+        .core
+        .forget_deleted(100)
+        .await
+        .expect("forgetting should succeed");
+    guests.settle().await;
+
+    // then: the loom is shared with her no more
+    assert!(joined_by(&guests, "account_marta").await.is_empty());
+
+    // when: ada makes another link to the loom, and marta joins through it
+    let another = guests
+        .as_("account_ada")
+        .post("/guests/invitations")
+        .json(&an_invitation("copy_loom", "Second round"))
+        .await
+        .json::<GuestInvitationDTO>()
+        .token
+        .expect("a link made has a token");
+    guests.settle().await;
+    joins_as(&guests, "account_marta", &another, None)
+        .await
+        .assert_status(StatusCode::CREATED);
+    guests.settle().await;
+
+    // then: the loom is shared with her again, as she joined after she was forgotten
+    let joined = joined_by(&guests, "account_marta").await;
+    assert_eq!(joined.len(), 1);
+    assert_eq!(
+        joined[0].subject,
+        SubjectDTO::ReadingCopy("copy_loom".to_owned())
+    );
+}

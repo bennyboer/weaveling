@@ -119,6 +119,9 @@ pub trait GuestInvitationCatalog: Send + Sync {
 }
 
 /// The guests who joined, kept as their events leave them, with a tombstone for each one forgotten.
+/// The tombstone keeps when they were forgotten: a guest who joined before that is not listed again, however late
+/// they are told, while one who joined after, as an account joining the same subject again does under the same id,
+/// is listed anew.
 #[async_trait]
 pub trait GuestCatalog: Send + Sync {
     /// Keeps a guest as they stand at a version, unless a newer version is kept already.
@@ -155,7 +158,8 @@ pub trait GuestCatalog: Send + Sync {
         invitation: &GuestInvitationId,
     ) -> Result<Vec<GuestId>, CatalogError>;
 
-    /// Forgets a guest, laying a tombstone at a time, so they are not listed again, however late they are told.
+    /// Forgets a guest, laying a tombstone at a time, so they are not listed again as they joined before it;
+    /// forgotten again later, the tombstone tells the later time.
     async fn forget(
         &self,
         transaction: &mut Transaction,

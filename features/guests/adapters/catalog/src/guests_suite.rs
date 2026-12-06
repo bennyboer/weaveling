@@ -427,7 +427,7 @@ pub async fn a_guest_is_found_by_the_invitation_and_address_they_joined_with_the
     );
 }
 
-pub async fn the_guests_who_joined_through_an_invitation_are_found_and_forgotten_for_good(
+pub async fn the_guests_who_joined_through_an_invitation_are_found_forgotten_and_listed_again_only_if_they_join_again(
     catalog: &Committing<'_, impl GuestCatalog>,
 ) {
     // given: priya and jonas joined through the writing group's invitation, and lena through another
@@ -489,6 +489,20 @@ pub async fn the_guests_who_joined_through_an_invitation_are_found_and_forgotten
     assert_eq!(catalog.with_access_token("token-of-Priya").await, None);
     assert_eq!(catalog.with_access_token("token-of-Lena").await, Some(lena));
 
+    // when: she joins again after, under the same id, through another invitation, as an account does
+    let again = GuestSummary {
+        invitation: GuestInvitationId::generate(clock::at(10_500)),
+        joined_at: clock::at(11_000),
+        ..priya.clone()
+    };
+    catalog.remember(&again).await;
+
+    // then: she is listed anew, as she joined again
+    assert_eq!(
+        catalog.with_access_token("token-of-Priya").await,
+        Some(again)
+    );
+
     // when: the tombstones laid before a later time are forgotten
     let mut transaction = catalog.begun().await;
     let forgotten = catalog
@@ -522,7 +536,7 @@ macro_rules! guests_conformance_tests {
     ($workbench:ty) => {
         $crate::guests_suite::guests_conformance_case!(
             $workbench,
-            the_guests_who_joined_through_an_invitation_are_found_and_forgotten_for_good
+            the_guests_who_joined_through_an_invitation_are_found_forgotten_and_listed_again_only_if_they_join_again
         );
         $crate::guests_suite::guests_conformance_case!(
             $workbench,

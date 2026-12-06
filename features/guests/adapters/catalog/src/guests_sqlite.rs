@@ -21,7 +21,9 @@ const REMEMBER: &str = "
         email, access_token, joined_at, shut_out_at, shut_out_settled
     )
     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14
-    WHERE NOT EXISTS (SELECT 1 FROM guest_tombstones WHERE guest = ?1)
+    WHERE NOT EXISTS (
+        SELECT 1 FROM guest_tombstones WHERE guest = ?1 AND laid_at > ?12
+    )
     ON CONFLICT (guest) DO UPDATE
     SET version      = excluded.version,
         name         = excluded.name,
@@ -69,7 +71,7 @@ const FORGET_GUEST: &str = "DELETE FROM guests WHERE guest = ?1";
 
 const LAY_GUEST_TOMBSTONE: &str = "
     INSERT INTO guest_tombstones (guest, laid_at) VALUES (?1, ?2)
-    ON CONFLICT DO NOTHING
+    ON CONFLICT (guest) DO UPDATE SET laid_at = excluded.laid_at
 ";
 
 const FORGET_OLD_GUEST_TOMBSTONES: &str = "

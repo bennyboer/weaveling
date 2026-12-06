@@ -54,7 +54,11 @@ impl GuestCatalog for InMemoryGuestCatalog {
     ) -> Result<(), CatalogError> {
         self.undo_on_rollback(transaction)?;
         let mut kept = self.held();
-        if kept.forgotten.contains_key(&summary.id) {
+        if kept
+            .forgotten
+            .get(&summary.id)
+            .is_some_and(|forgotten_at| summary.joined_at < *forgotten_at)
+        {
             return Ok(());
         }
         if kept.listed.values().any(|other| {
@@ -143,7 +147,7 @@ impl GuestCatalog for InMemoryGuestCatalog {
         self.undo_on_rollback(transaction)?;
         let mut kept = self.held();
         kept.listed.remove(guest);
-        kept.forgotten.entry(*guest).or_insert(at);
+        kept.forgotten.insert(*guest, at);
 
         Ok(())
     }
