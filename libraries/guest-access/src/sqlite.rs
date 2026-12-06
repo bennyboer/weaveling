@@ -14,6 +14,11 @@ const TOLD: &str = "
     WHERE NOT EXISTS (
         SELECT 1 FROM guest_access_gone WHERE subject_kind = ?1 AND subject_id = ?2
     )
+    AND NOT EXISTS (
+        SELECT 1 FROM guest_access_forgotten
+        WHERE subject_kind = ?1 AND subject_id = ?2 AND guest_kind = ?3 AND guest_id = ?4
+          AND forgotten_at > ?7
+    )
     ON CONFLICT (subject_kind, subject_id, guest_kind, guest_id) DO UPDATE
     SET version = excluded.version, let_in = excluded.let_in
     WHERE guest_access.version < excluded.version
@@ -31,6 +36,29 @@ const FORGET_OLD_TOMBSTONES: &str = "
         SELECT subject_kind, subject_id FROM guest_access_gone
         WHERE laid_at < ?1
         ORDER BY laid_at, subject_kind, subject_id
+        LIMIT ?2
+    )
+";
+
+const FORGET_GUEST: &str = "
+    DELETE FROM guest_access
+    WHERE subject_kind = ?1 AND subject_id = ?2 AND guest_kind = ?3 AND guest_id = ?4
+";
+
+const LAY_GUEST_TOMBSTONE: &str = "
+    INSERT INTO guest_access_forgotten (subject_kind, subject_id, guest_kind, guest_id, forgotten_at)
+    VALUES (?1, ?2, ?3, ?4, ?5)
+    ON CONFLICT (subject_kind, subject_id, guest_kind, guest_id) DO UPDATE
+    SET forgotten_at = excluded.forgotten_at
+    WHERE guest_access_forgotten.forgotten_at < excluded.forgotten_at
+";
+
+const FORGET_OLD_GUEST_TOMBSTONES: &str = "
+    DELETE FROM guest_access_forgotten
+    WHERE (subject_kind, subject_id, guest_kind, guest_id) IN (
+        SELECT subject_kind, subject_id, guest_kind, guest_id FROM guest_access_forgotten
+        WHERE forgotten_at < ?1
+        ORDER BY forgotten_at, subject_kind, subject_id, guest_kind, guest_id
         LIMIT ?2
     )
 ";
@@ -73,13 +101,14 @@ fn unreachable(failure: impl std::error::Error + Send + Sync + 'static) -> Guest
     GuestAccessError::Backend(Box::new(failure))
 }
 
-/// Keeps whether a guest is let in to a subject, as of a version of the guest, unless a newer word is kept
-/// or the subject is gone.
+/// Keeps whether a guest is let in to a subject, as of a version of the guest told at a time, unless a newer word
+/// is kept, the subject is gone, or the word was told before the guest was forgotten there.
 async fn told(
     transaction: &mut Transaction,
     guest: &Agent,
     subject: &Subject,
     version: u64,
+    told_at: OffsetDateTime,
     let_in: bool,
 ) -> Result<(), GuestAccessError> {
     let (kind, id) = kept_as(guest).ok_or(GuestAccessError::NoGuest)?;
@@ -90,6 +119,7 @@ async fn told(
         .bind(id)
         .bind(i64::try_from(version).map_err(unreachable)?)
         .bind(let_in)
+        .bind(told_at)
         .execute(connection(transaction).map_err(unreachable)?)
         .await
         .map_err(unreachable)?;
@@ -105,8 +135,9 @@ impl GuestAccessCatalog for SqliteGuestAccess {
         guest: &Agent,
         subject: &Subject,
         version: u64,
+        told_at: OffsetDateTime,
     ) -> Result<(), GuestAccessError> {
-        told(transaction, guest, subject, version, true).await
+        told(transaction, guest, subject, version, told_at, true).await
     }
 
     async fn shut_out(
@@ -115,8 +146,38 @@ impl GuestAccessCatalog for SqliteGuestAccess {
         guest: &Agent,
         subject: &Subject,
         version: u64,
+        told_at: OffsetDateTime,
     ) -> Result<(), GuestAccessError> {
-        told(transaction, guest, subject, version, false).await
+        told(transaction, guest, subject, version, told_at, false).await
+    }
+
+    async fn forget_guest(
+        &self,
+        transaction: &mut Transaction,
+        guest: &Agent,
+        subject: &Subject,
+        at: OffsetDateTime,
+    ) -> Result<(), GuestAccessError> {
+        let (kind, id) = kept_as(guest).ok_or(GuestAccessError::NoGuest)?;
+        sqlx::query(FORGET_GUEST)
+            .bind(&subject.kind)
+            .bind(&subject.id)
+            .bind(kind)
+            .bind(&id)
+            .execute(connection(transaction).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?;
+        sqlx::query(LAY_GUEST_TOMBSTONE)
+            .bind(&subject.kind)
+            .bind(&subject.id)
+            .bind(kind)
+            .bind(&id)
+            .bind(at)
+            .execute(connection(transaction).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?;
+
+        Ok(())
     }
 
     async fn subject_gone(
@@ -148,13 +209,18 @@ impl GuestAccessCatalog for SqliteGuestAccess {
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, GuestAccessError> {
-        Ok(sqlx::query(FORGET_OLD_TOMBSTONES)
-            .bind(before)
-            .bind(i64::try_from(at_most).map_err(unreachable)?)
-            .execute(connection(transaction).map_err(unreachable)?)
-            .await
-            .map_err(unreachable)?
-            .rows_affected())
+        let mut forgotten = 0;
+        for tombstones in [FORGET_OLD_TOMBSTONES, FORGET_OLD_GUEST_TOMBSTONES] {
+            forgotten += sqlx::query(tombstones)
+                .bind(before)
+                .bind(i64::try_from(at_most).map_err(unreachable)?)
+                .execute(connection(transaction).map_err(unreachable)?)
+                .await
+                .map_err(unreachable)?
+                .rows_affected();
+        }
+
+        Ok(forgotten)
     }
 
     async fn lets_in(&self, guest: &Agent, subject: &Subject) -> Result<bool, GuestAccessError> {

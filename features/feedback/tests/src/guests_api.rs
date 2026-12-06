@@ -27,6 +27,7 @@ async fn priya_joined() -> Fed {
             &Agent::Guest(GuestId::from("guest_priya")),
             &Subject::new("reading_copy", READING_COPY),
             1,
+            clock::at(1_000),
         )
         .await
         .expect("hearing of a guest should succeed");
@@ -343,6 +344,7 @@ async fn marta_joined() -> Fed {
             &Agent::Account(AccountId::from("account_marta")),
             &Subject::new("reading_copy", READING_COPY),
             1,
+            clock::at(1_000),
         )
         .await
         .expect("hearing of an account that joined should succeed");
@@ -492,6 +494,7 @@ async fn a_guest_s_drafts_on_their_copy_are_dropped_and_what_they_gave_stays() {
             &Agent::Guest(GuestId::from("guest_jonas")),
             &Subject::new("reading_copy", READING_COPY),
             1,
+            clock::at(1_000),
         )
         .await
         .expect("hearing of a guest should succeed");
@@ -529,6 +532,7 @@ async fn the_feedback_drops_the_drafts_of_an_account_whose_shut_out_settled_as_t
             &Agent::Account(AccountId::from("account_marta")),
             &Subject::new("reading_copy", READING_COPY),
             1,
+            clock::at(1_000),
         )
         .await
         .expect("hearing of an account let in should succeed");

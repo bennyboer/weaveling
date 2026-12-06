@@ -10,7 +10,7 @@ use feedback_catalog::{
 use feedback_core::{FeedbackCore, GuestNameCatalog, NobodyFollows, ReadingCopyLink};
 use feedback_messaging::{LetGuestsGiveFeedbackListener, RememberGuestNamesListener};
 use guest_access::{GuestAccessCatalog, InMemoryGuestAccess, Subject};
-use guests_contract::{JOINED, LET_BACK_IN, RENAMED, SHUT_OUT};
+use guests_contract::{FORGOTTEN, JOINED, LET_BACK_IN, RENAMED, SHUT_OUT};
 use inbox::{InMemoryInbox, Inboxed};
 use messaging::{Listener, Message, RoutingKey};
 use serde_json::{Value, json};
@@ -261,4 +261,71 @@ async fn a_guest_shut_out_gives_feedback_on_their_copy_no_more() {
     // then: she is let in nowhere, while the name she goes by stays, for what she gave
     assert_eq!(hearing.subjects_of(&priya()).await, vec![]);
     assert_eq!(hearing.name_of_priya().await.as_deref(), Some("Priya"));
+}
+
+/// A message as told some seconds after the others.
+fn later(message: Message, seconds: i64) -> Message {
+    Message {
+        occurred_at: clock::at(1_700_000_000 + seconds),
+        ..message
+    }
+}
+
+fn marta() -> Agent {
+    Agent::Account(AccountId::from("account_marta"))
+}
+
+#[tokio::test]
+async fn a_guest_forgotten_gives_feedback_no_more_until_they_join_again_after() {
+    // given: the feedback hearing of guests, and priya and marta, who joined the copy for lena
+    let hearing = hearing();
+    hearing.told(&priya_joined()).await;
+    hearing.told(&marta_joined()).await;
+    let lena_s = vec![Subject::new("reading_copy", FOR_LENA)];
+
+    // when: priya is forgotten, and only then is her being let back in, told before, heard late
+    hearing
+        .told(&later(
+            told_of(
+                "guest_priya",
+                FORGOTTEN,
+                4,
+                json!({ "version": 0, "name": "FORGOTTEN" }),
+            ),
+            1_000,
+        ))
+        .await;
+    hearing
+        .told(&later(
+            told_of(
+                "guest_priya",
+                LET_BACK_IN,
+                3,
+                json!({ "version": 0, "name": "LET_BACK_IN" }),
+            ),
+            500,
+        ))
+        .await;
+
+    // then: she is let in nowhere, and marta is still let in
+    assert_eq!(hearing.subjects_of(&priya()).await, vec![]);
+    assert_eq!(hearing.subjects_of(&marta()).await, lena_s);
+
+    // when: marta is forgotten too, and joins the copy again after
+    let mut forgotten = later(
+        told_of(
+            "guest_of_marta",
+            FORGOTTEN,
+            2,
+            json!({ "version": 0, "name": "FORGOTTEN" }),
+        ),
+        1_000,
+    );
+    forgotten.payload["context"]["account"] = json!("account_marta");
+    hearing.told(&forgotten).await;
+    assert_eq!(hearing.subjects_of(&marta()).await, vec![]);
+    hearing.told(&later(marta_joined(), 2_000)).await;
+
+    // then: she is let in again, as she joined after she was forgotten
+    assert_eq!(hearing.subjects_of(&marta()).await, lena_s);
 }

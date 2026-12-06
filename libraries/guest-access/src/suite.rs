@@ -61,7 +61,7 @@ async fn let_in<W: Workbench>(bench: &W, guest: &Agent, subject: &Subject) {
     let mut transaction = begun(bench).await;
     bench
         .store()
-        .let_in(&mut transaction, guest, subject, 1)
+        .let_in(&mut transaction, guest, subject, 1, at(100))
         .await
         .expect("letting in should succeed");
     finished(transaction).await;
@@ -221,7 +221,7 @@ pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone<W: Workbe
     let mut transaction = begun(bench).await;
     bench
         .store()
-        .let_in(&mut transaction, &priya(), &the_loom(), 1)
+        .let_in(&mut transaction, &priya(), &the_loom(), 1, at(100))
         .await
         .expect("letting in should succeed");
 
@@ -238,11 +238,11 @@ pub async fn nobody_but_a_guest_or_an_account_is_let_in<W: Workbench>(bench: &W)
     let refused = [
         bench
             .store()
-            .let_in(&mut transaction, &Agent::Local, &the_loom(), 1)
+            .let_in(&mut transaction, &Agent::Local, &the_loom(), 1, at(100))
             .await,
         bench
             .store()
-            .let_in(&mut transaction, &Agent::System, &the_loom(), 1)
+            .let_in(&mut transaction, &Agent::System, &the_loom(), 1, at(100))
             .await,
     ];
     drop(transaction);
@@ -258,7 +258,8 @@ pub async fn nobody_but_a_guest_or_an_account_is_let_in<W: Workbench>(bench: &W)
     assert!(!lets_in(bench, &Agent::System, &the_loom()).await);
 }
 
-/// Lets a guest in or out of a subject as of a version, in a transaction of its own, as a listener does.
+/// Lets a guest in or out of a subject as of a version, told at a time that goes with it, a hundred seconds a version,
+/// in a transaction of its own, as a listener does.
 async fn told<W: Workbench>(
     bench: &W,
     guest: &Agent,
@@ -266,17 +267,30 @@ async fn told<W: Workbench>(
     version: u64,
     let_in: bool,
 ) {
+    let told_at = at(i64::try_from(version).expect("a plausible version") * 100);
+    told_at_a_time(bench, guest, subject, version, told_at, let_in).await;
+}
+
+/// Lets a guest in or out of a subject as of a version, told at a time, in a transaction of its own.
+async fn told_at_a_time<W: Workbench>(
+    bench: &W,
+    guest: &Agent,
+    subject: &Subject,
+    version: u64,
+    told_at: OffsetDateTime,
+    let_in: bool,
+) {
     let mut transaction = begun(bench).await;
     let store = bench.store();
     match let_in {
         true => {
             store
-                .let_in(&mut transaction, guest, subject, version)
+                .let_in(&mut transaction, guest, subject, version, told_at)
                 .await
         }
         false => {
             store
-                .shut_out(&mut transaction, guest, subject, version)
+                .shut_out(&mut transaction, guest, subject, version, told_at)
                 .await
         }
     }
@@ -319,6 +333,51 @@ pub async fn the_newest_word_about_a_guest_holds_whatever_order_the_words_come_i
 
     // then: she is let in, as being let back in is the newest
     assert!(lets_in(bench, &priya(), &the_loom()).await);
+}
+
+/// Forgets a guest on a subject at a time, in a transaction of its own, as a listener does.
+async fn forgotten<W: Workbench>(bench: &W, guest: &Agent, subject: &Subject, when: i64) {
+    let mut transaction = begun(bench).await;
+    bench
+        .store()
+        .forget_guest(&mut transaction, guest, subject, at(when))
+        .await
+        .expect("forgetting a guest should succeed");
+    finished(transaction).await;
+}
+
+pub async fn a_guest_forgotten_is_let_in_again_only_by_a_word_told_after<W: Workbench>(bench: &W) {
+    // given: priya let in to the loom and the weft, and marta to the loom
+    told(bench, &priya(), &the_loom(), 1, true).await;
+    told(bench, &priya(), &the_weft(), 1, true).await;
+    told(bench, &marta(), &the_loom(), 1, true).await;
+
+    // when: priya is forgotten on the loom at 1,000, and only then is a word of hers told before heard, late
+    forgotten(bench, &priya(), &the_loom(), 1_000).await;
+    told_at_a_time(bench, &priya(), &the_loom(), 3, at(300), true).await;
+
+    // then: she is let in to the weft alone, and marta stays let in to the loom
+    assert!(!lets_in(bench, &priya(), &the_loom()).await);
+    assert_eq!(subjects_of(bench, &priya()).await, vec![the_weft()]);
+    assert!(lets_in(bench, &marta(), &the_loom()).await);
+
+    // when: she joins the loom again after, as the first version of the guest she is now
+    told_at_a_time(bench, &priya(), &the_loom(), 1, at(2_000), true).await;
+
+    // then: she is let in to the loom again
+    assert!(lets_in(bench, &priya(), &the_loom()).await);
+
+    // when: the tombstones laid before 5,000 are forgotten
+    let mut transaction = begun(bench).await;
+    let let_go = bench
+        .store()
+        .forget_tombstones_laid_before(&mut transaction, at(5_000), 10)
+        .await
+        .expect("forgetting should succeed");
+    finished(transaction).await;
+
+    // then: hers is let go of
+    assert_eq!(let_go, 1);
 }
 
 #[macro_export]
@@ -368,6 +427,10 @@ macro_rules! conformance_tests {
         $crate::conformance_case!(
             $workbench,
             the_newest_word_about_a_guest_holds_whatever_order_the_words_come_in
+        );
+        $crate::conformance_case!(
+            $workbench,
+            a_guest_forgotten_is_let_in_again_only_by_a_word_told_after
         );
     };
 }

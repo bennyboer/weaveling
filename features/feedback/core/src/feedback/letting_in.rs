@@ -1,6 +1,7 @@
 use async_trait::async_trait;
 use eventsourcing::Agent;
 use guest_access::{HearsGuestAccess, Subject};
+use time::OffsetDateTime;
 use transacting::Transaction;
 
 use crate::error::FeedbackError;
@@ -28,6 +29,7 @@ impl HearsGuestAccess for FeedbackCore {
         guest: &Agent,
         subject: &Subject,
         version: u64,
+        told_at: OffsetDateTime,
     ) -> Result<(), FeedbackError> {
         if subject.kind != READING_COPY {
             return Ok(());
@@ -35,7 +37,7 @@ impl HearsGuestAccess for FeedbackCore {
 
         transacting::joining!(&*self.transactions, within, |transaction| {
             self.guest_access
-                .let_in(transaction, guest, subject, version)
+                .let_in(transaction, guest, subject, version, told_at)
                 .await?;
 
             Ok(())
@@ -50,6 +52,7 @@ impl HearsGuestAccess for FeedbackCore {
         guest: &Agent,
         subject: &Subject,
         version: u64,
+        told_at: OffsetDateTime,
     ) -> Result<(), FeedbackError> {
         if subject.kind != READING_COPY {
             return Ok(());
@@ -57,7 +60,29 @@ impl HearsGuestAccess for FeedbackCore {
 
         transacting::joining!(&*self.transactions, within, |transaction| {
             self.guest_access
-                .shut_out(transaction, guest, subject, version)
+                .shut_out(transaction, guest, subject, version, told_at)
+                .await?;
+
+            Ok(())
+        })
+    }
+
+    /// Forgets a guest on the reading copy they joined, as the guests forgot them; a subject of another kind
+    /// is passed by, as nobody is let in to one here.
+    async fn forget_guest(
+        &self,
+        within: Option<&mut Transaction>,
+        guest: &Agent,
+        subject: &Subject,
+        at: OffsetDateTime,
+    ) -> Result<(), FeedbackError> {
+        if subject.kind != READING_COPY {
+            return Ok(());
+        }
+
+        transacting::joining!(&*self.transactions, within, |transaction| {
+            self.guest_access
+                .forget_guest(transaction, guest, subject, at)
                 .await?;
 
             Ok(())

@@ -42,26 +42,41 @@ pub enum GuestAccessError {
 /// A guest is let in and shut out again by the version of the guest that told it, so the newest word holds whatever
 /// order the words come in. Once a subject is gone, everyone let in to it is forgotten, and its tombstone keeps
 /// a late letting in from bringing anyone back, until no late word about it can arrive any more.
+/// A guest forgotten on a subject leaves a tombstone of their own, telling when they were forgotten: a word told
+/// before brings them back nowhere, while one told after does, as an account joins the same subject again
+/// as the same guest.
 #[async_trait]
 pub trait GuestAccessCatalog: Send + Sync {
-    /// Lets a guest in to a subject as of a version of the guest, unless a newer word about them is kept;
-    /// a subject gone lets nobody in.
+    /// Lets a guest in to a subject as of a version of the guest, told at a time, unless a newer word about them
+    /// is kept; a subject gone lets nobody in, nor does a word told before the guest was forgotten there.
     async fn let_in(
         &self,
         transaction: &mut Transaction,
         guest: &Agent,
         subject: &Subject,
         version: u64,
+        told_at: OffsetDateTime,
     ) -> Result<(), GuestAccessError>;
 
-    /// Lets a guest out of a subject as of a version of the guest, unless a newer word about them is kept;
-    /// they are kept shut out, so a late letting in does not bring them back.
+    /// Lets a guest out of a subject as of a version of the guest, told at a time, unless a newer word about them
+    /// is kept; they are kept shut out, so a late letting in does not bring them back.
     async fn shut_out(
         &self,
         transaction: &mut Transaction,
         guest: &Agent,
         subject: &Subject,
         version: u64,
+        told_at: OffsetDateTime,
+    ) -> Result<(), GuestAccessError>;
+
+    /// Forgets a guest on a subject, as they were forgotten at `at`, and lays their tombstone, so a word about them
+    /// told before brings them back nowhere. Forgotten again later, the tombstone tells the later time.
+    async fn forget_guest(
+        &self,
+        transaction: &mut Transaction,
+        guest: &Agent,
+        subject: &Subject,
+        at: OffsetDateTime,
     ) -> Result<(), GuestAccessError>;
 
     /// Forgets everyone let in to a subject, as it is gone, and lays its tombstone at `at`.
@@ -72,8 +87,8 @@ pub trait GuestAccessCatalog: Send + Sync {
         at: OffsetDateTime,
     ) -> Result<(), GuestAccessError>;
 
-    /// Forgets the tombstones laid before `before`, the oldest first, at most `at_most` of them.
-    /// Call it only once no late word about those subjects can arrive any more.
+    /// Forgets the tombstones laid before `before`, of subjects gone and of guests forgotten, the oldest first,
+    /// at most `at_most` of each. Call it only once no late word about them can arrive any more.
     /// Returns how many were forgotten.
     async fn forget_tombstones_laid_before(
         &self,

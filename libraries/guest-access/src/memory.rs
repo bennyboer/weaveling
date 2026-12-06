@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, HashMap};
+use std::hash::Hash;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use async_trait::async_trait;
@@ -15,6 +16,28 @@ struct Kept {
     words: BTreeMap<(Subject, &'static str, String), (u64, bool)>,
     /// The subjects gone, and when their tombstones were laid.
     gone: HashMap<Subject, OffsetDateTime>,
+    /// The guests forgotten on a subject, by the subject, the kind of guest and their id, and when.
+    forgotten: HashMap<(Subject, &'static str, String), OffsetDateTime>,
+}
+
+/// Takes out the tombstones laid before a time, the oldest first and no more than asked, answering how many.
+fn oldest_let_go<K: Clone + Ord + Hash>(
+    tombstones: &mut HashMap<K, OffsetDateTime>,
+    before: OffsetDateTime,
+    at_most: u64,
+) -> u64 {
+    let mut old: Vec<(OffsetDateTime, K)> = tombstones
+        .iter()
+        .filter(|(_, laid_at)| **laid_at < before)
+        .map(|(key, laid_at)| (*laid_at, key.clone()))
+        .collect();
+    old.sort();
+    old.truncate(usize::try_from(at_most).unwrap_or(usize::MAX));
+    for (_, key) in &old {
+        tombstones.remove(key);
+    }
+
+    u64::try_from(old.len()).unwrap_or(u64::MAX)
 }
 
 /// Who was let in to which subject, in memory.
@@ -46,26 +69,32 @@ impl InMemoryGuestAccess {
 }
 
 impl InMemoryGuestAccess {
-    /// Keeps whether a guest is let in to a subject, as of a version of the guest, unless a newer word is kept
-    /// or the subject is gone.
+    /// Keeps whether a guest is let in to a subject, as of a version of the guest told at a time, unless a newer
+    /// word is kept, the subject is gone, or the word was told before the guest was forgotten there.
     fn told(
         &self,
         transaction: &mut Transaction,
         guest: &Agent,
         subject: &Subject,
         version: u64,
+        told_at: OffsetDateTime,
         let_in: bool,
     ) -> Result<(), GuestAccessError> {
         let (kind, id) = kept_as(guest).ok_or(GuestAccessError::NoGuest)?;
         self.undo_on_rollback(transaction)?;
         let mut kept = self.kept();
+        let key = (subject.clone(), kind, id);
         if kept.gone.contains_key(subject) {
             return Ok(());
         }
-        let word = kept
-            .words
-            .entry((subject.clone(), kind, id))
-            .or_insert((0, false));
+        if kept
+            .forgotten
+            .get(&key)
+            .is_some_and(|forgotten_at| told_at < *forgotten_at)
+        {
+            return Ok(());
+        }
+        let word = kept.words.entry(key).or_insert((0, false));
         if word.0 < version {
             *word = (version, let_in);
         }
@@ -82,8 +111,9 @@ impl GuestAccessCatalog for InMemoryGuestAccess {
         guest: &Agent,
         subject: &Subject,
         version: u64,
+        told_at: OffsetDateTime,
     ) -> Result<(), GuestAccessError> {
-        self.told(transaction, guest, subject, version, true)
+        self.told(transaction, guest, subject, version, told_at, true)
     }
 
     async fn shut_out(
@@ -92,8 +122,27 @@ impl GuestAccessCatalog for InMemoryGuestAccess {
         guest: &Agent,
         subject: &Subject,
         version: u64,
+        told_at: OffsetDateTime,
     ) -> Result<(), GuestAccessError> {
-        self.told(transaction, guest, subject, version, false)
+        self.told(transaction, guest, subject, version, told_at, false)
+    }
+
+    async fn forget_guest(
+        &self,
+        transaction: &mut Transaction,
+        guest: &Agent,
+        subject: &Subject,
+        at: OffsetDateTime,
+    ) -> Result<(), GuestAccessError> {
+        let (kind, id) = kept_as(guest).ok_or(GuestAccessError::NoGuest)?;
+        self.undo_on_rollback(transaction)?;
+        let mut kept = self.kept();
+        let key = (subject.clone(), kind, id);
+        kept.words.remove(&key);
+        let laid_at = kept.forgotten.entry(key).or_insert(at);
+        *laid_at = (*laid_at).max(at);
+
+        Ok(())
     }
 
     async fn subject_gone(
@@ -118,19 +167,10 @@ impl GuestAccessCatalog for InMemoryGuestAccess {
     ) -> Result<u64, GuestAccessError> {
         self.undo_on_rollback(transaction)?;
         let mut kept = self.kept();
-        let mut old: Vec<(OffsetDateTime, Subject)> = kept
-            .gone
-            .iter()
-            .filter(|(_, laid_at)| **laid_at < before)
-            .map(|(subject, laid_at)| (*laid_at, subject.clone()))
-            .collect();
-        old.sort();
-        old.truncate(usize::try_from(at_most).unwrap_or(usize::MAX));
-        for (_, subject) in &old {
-            kept.gone.remove(subject);
-        }
+        let gone = oldest_let_go(&mut kept.gone, before, at_most);
+        let forgotten = oldest_let_go(&mut kept.forgotten, before, at_most);
 
-        Ok(old.len() as u64)
+        Ok(gone + forgotten)
     }
 
     async fn lets_in(&self, guest: &Agent, subject: &Subject) -> Result<bool, GuestAccessError> {
