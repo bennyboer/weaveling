@@ -264,7 +264,11 @@ fn a_shut_out_settles_once_and_is_cleared_once_let_back_in() {
         Ok(vec![])
     );
 
-    // when: they are let back in, and shut out once more
+    // when: they are let back in, as a settled shut-out may still be undone, and shut out once more
+    assert_eq!(
+        guest.decide(GuestCommand::LetBackIn, &Agent::System),
+        Ok(vec![GuestEvent::LetBackIn])
+    );
     guest.apply(&GuestEvent::LetBackIn, &at(6_000));
     assert!(!guest.is_shut_out_settled());
     guest.apply(&GuestEvent::ShutOut, &at(7_000));

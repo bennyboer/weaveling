@@ -48,8 +48,29 @@ impl FeedbackCore {
     /// Drops every draft a deleted account left, in every copy, as the system, each erased in a transaction of its own.
     /// What it submitted stays, as the authors' to keep, naming nobody. Asked again, it carries on where it was.
     pub async fn drop_drafts_of(&self, account: &AccountId) -> Result<(), FeedbackError> {
-        let writer = Agent::Account(account.clone());
-        let drafts = self.feedback.drafts_of(&Asked::default(), &writer).await?;
+        self.drafts_dropped(&Agent::Account(account.clone()), &Asked::default())
+            .await
+    }
+
+    /// Drops the drafts a guest left on a reading copy once their shut-out settled, as the system, each erased in a
+    /// transaction of its own, as the guests tell it; with or without an account, it is the guest's drafts there alone.
+    /// What they submitted stays, named and marked as a guest's. Asked again, it carries on where it was.
+    pub async fn drop_drafts_of_guest(
+        &self,
+        guest: &Agent,
+        copy: &ReadingCopyLink,
+    ) -> Result<(), FeedbackError> {
+        let on_the_copy = Asked {
+            subjects: Some(vec![Subject::ReadingCopy(copy.clone())]),
+            ..Asked::default()
+        };
+
+        self.drafts_dropped(guest, &on_the_copy).await
+    }
+
+    /// Erases a writer's drafts where asked, as the system, each in a transaction of its own.
+    async fn drafts_dropped(&self, writer: &Agent, asked: &Asked) -> Result<(), FeedbackError> {
+        let drafts = self.feedback.drafts_of(asked, writer).await?;
         for draft in drafts {
             match self.erased(draft.id, Deleter::System, &Agent::System).await {
                 Ok(()) | Err(FeedbackError::FeedbackNotThere) => {}

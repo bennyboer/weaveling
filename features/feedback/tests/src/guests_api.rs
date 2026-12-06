@@ -4,7 +4,14 @@ use feedback_contract::{
     AboutDTO, CommentBlockDTO, CommentRunDTO, DraftFeedbackRequest, FeedbackDTO, ListedGiverDTO,
     ReadingCopyPlaceDTO, RewriteFeedbackRequest, refused,
 };
+use feedback_core::ReadingCopyLink;
+use feedback_messaging::DropDraftsOfShutOutGuestsListener;
 use guest_access::{HearsGuestAccess, Subject};
+use inbox::{InMemoryInbox, Inboxed};
+use messaging::{Listener, Message, RoutingKey};
+use serde_json::json;
+use std::sync::Arc;
+use transacting::InMemoryTransactions;
 
 use crate::support::{
     Fed, READING_COPY, a_passage, as_, as_guest, drafted, feedback, on_the_copy, refusal, saying,
@@ -464,4 +471,101 @@ async fn an_account_let_in_nowhere_gives_no_feedback_on_a_copy_of_a_project_it_i
 
     // then: the copy is not there for her
     drafting.assert_status(StatusCode::NOT_FOUND);
+}
+
+/// The ids of what one finds on the loom's copy, submitted and drafts alike.
+async fn ids_on_the_copy(server: &axum_test::TestServer) -> Vec<String> {
+    on_the_copy(server)
+        .await
+        .into_iter()
+        .map(|piece| piece.id)
+        .collect()
+}
+
+#[tokio::test]
+async fn a_guest_s_drafts_on_their_copy_are_dropped_and_what_they_gave_stays() {
+    // given: priya gave a comment on the loom's copy and left a draft there, and jonas, another guest, left one too
+    let feedback = priya_joined().await;
+    feedback
+        .let_guest_in(
+            None,
+            &Agent::Guest(GuestId::from("guest_jonas")),
+            &Subject::new("reading_copy", READING_COPY),
+            1,
+        )
+        .await
+        .expect("hearing of a guest should succeed");
+    let priya = as_guest(&feedback, "guest_priya");
+    let jonas = as_guest(&feedback, "guest_jonas");
+    let given = drafted(&priya, a_passage(), saying("Given.")).await;
+    submitting_on(&priya, READING_COPY).await.assert_status_ok();
+    drafted(&priya, a_passage(), saying("Left unsent.")).await;
+    let his = drafted(&jonas, a_passage(), saying("His.")).await;
+    feedback.settle().await;
+
+    // when: priya's drafts on the copy are dropped
+    feedback
+        .drop_drafts_of_guest(
+            &Agent::Guest(GuestId::from("guest_priya")),
+            &ReadingCopyLink::from(READING_COPY),
+        )
+        .await
+        .expect("dropping a guest's drafts should succeed");
+    feedback.settle().await;
+
+    // then: what she gave stays, her draft is gone, and jonas keeps his
+    assert_eq!(ids_on_the_copy(&priya).await, vec![given.id]);
+    assert_eq!(ids_on_the_copy(&jonas).await, vec![his.id]);
+}
+
+#[tokio::test]
+async fn the_feedback_drops_the_drafts_of_an_account_whose_shut_out_settled_as_the_guests_tell_it()
+{
+    // given: marta, an account let in to the loom's copy, who left a draft there
+    let feedback = feedback().await;
+    feedback
+        .let_guest_in(
+            None,
+            &Agent::Account(AccountId::from("account_marta")),
+            &Subject::new("reading_copy", READING_COPY),
+            1,
+        )
+        .await
+        .expect("hearing of an account let in should succeed");
+    let marta = as_(&feedback, "account_marta");
+    drafted(&marta, a_passage(), saying("Left unsent.")).await;
+    feedback.settle().await;
+    let listener = Inboxed::new(
+        DropDraftsOfShutOutGuestsListener::new((*feedback).clone()),
+        Arc::new(InMemoryTransactions::new()),
+        Arc::new(InMemoryInbox::new(Arc::new(clock::FixedClock::new(
+            clock::at(0),
+        )))),
+    );
+    let settled = Message::opening(
+        RoutingKey::parse(guests_contract::SHUT_OUT_SETTLED).expect("a declared key"),
+        json!({
+            "event": { "version": 0, "name": "SHUT_OUT_SETTLED" },
+            "aggregate": { "id": "guest_of_marta", "kind": "guest", "version": 3 },
+            "agent": { "kind": "system" },
+            "occurred_at": "2023-11-14T22:13:20Z",
+            "context": {
+                "project": "project_loom",
+                "subject": format!("reading_copy:{READING_COPY}"),
+                "account": "account_marta",
+            },
+        }),
+        clock::at(1_700_000_000),
+    );
+
+    // when: the guests tell that her shut-out settled
+    assert!(listener.hears(&settled.routing));
+    listener
+        .handle(&settled)
+        .await
+        .expect("a shut-out settled is taken in");
+    feedback.settle().await;
+
+    // then: her draft is gone
+    assert_eq!(ids_on_the_copy(&marta).await, Vec::<String>::new());
 }

@@ -1,7 +1,9 @@
 use async_trait::async_trait;
-use eventsourcing::GuestId;
-use feedback_core::FeedbackCore;
-use guests_contract::{GuestEventDTO, JOINED, JoinerDTO, RENAMED};
+use eventsourcing::{AccountId, Agent, GuestId};
+use feedback_core::{FeedbackCore, ReadingCopyLink};
+use guests_contract::{
+    GuestEventDTO, JOINED, JoinerDTO, RENAMED, SHUT_OUT_SETTLED, SubjectDTO, context,
+};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use transacting::Transaction;
@@ -61,5 +63,49 @@ impl KeptHandler for RememberGuestNamesListener {
             .feedback
             .guest_named(Some(transaction), &guest, &name, version)
             .await?)
+    }
+}
+
+/// Drops the drafts a guest left on the copy they joined, once their shut-out settled, as the guests tell it.
+pub struct DropDraftsOfShutOutGuestsListener {
+    feedback: FeedbackCore,
+}
+
+impl DropDraftsOfShutOutGuestsListener {
+    pub fn new(feedback: FeedbackCore) -> Self {
+        Self { feedback }
+    }
+}
+
+#[async_trait]
+impl KeptHandler for DropDraftsOfShutOutGuestsListener {
+    const NAME: &'static str = "feedback-drop-drafts-of-shut-out-guests";
+    const LISTENS_TO: &'static [&'static str] = &[SHUT_OUT_SETTLED];
+    const WHEN_REFUSED: &'static str = "A guest's shut-out settled, but the feedback was not told. The drafts they left on the copy they joined are kept, though nobody will ever see them.";
+
+    async fn take_in(
+        &self,
+        _transaction: &mut Transaction,
+        message: &Message,
+    ) -> Result<(), Failure> {
+        let told = eventpublishing::published_in::<GuestEventDTO>(message)?;
+        let GuestEventDTO::ShutOutSettled = told.event.body else {
+            return Err("this tells of no guest's shut-out settled".into());
+        };
+        let subject = told
+            .context
+            .get(context::SUBJECT)
+            .ok_or("a guest's event tells no subject in its context")?
+            .parse::<SubjectDTO>()
+            .map_err(|_| "a guest's event tells a subject of no known kind")?;
+        let copy = match subject {
+            SubjectDTO::ReadingCopy(copy) => ReadingCopyLink::from(copy.as_str()),
+        };
+        let guest = match told.context.get(context::ACCOUNT) {
+            Some(account) => Agent::Account(AccountId::from(account.as_str())),
+            None => Agent::Guest(GuestId::from(told.aggregate.id)),
+        };
+
+        Ok(self.feedback.drop_drafts_of_guest(&guest, &copy).await?)
     }
 }

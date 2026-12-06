@@ -17,7 +17,8 @@ use feedback_core::{
     ReadingCopyCatalog,
 };
 use feedback_messaging::{
-    CatalogueFeedbackListener, DropDraftsOfDeletedAccountListener, EraseOrphanedFeedbackListener,
+    CatalogueFeedbackListener, DropDraftsOfDeletedAccountListener,
+    DropDraftsOfShutOutGuestsListener, EraseOrphanedFeedbackListener,
     LetGuestsGiveFeedbackListener, RememberAccountNamesListener, RememberGuestNamesListener,
     RememberReadingCopiesListener, RememberRolesListener, RememberStandingListener,
     SweepFeedbackOfDeletedReadingCopyListener,
@@ -120,6 +121,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
                 context.clock.clone(),
             ))),
             Arc::new(hearing.inboxed(RememberGuestNamesListener::new(feedback.clone()))),
+            Arc::new(hearing.inboxed(DropDraftsOfShutOutGuestsListener::new(feedback.clone()))),
             Arc::new(hearing.inboxed(LetGuestsGiveFeedbackListener::new(feedback.clone()))),
             Arc::new(DropDraftsOfDeletedAccountListener::new(feedback.clone())),
             Arc::new(hearing.inboxed(RememberRolesListener::new(feedback.clone()))),
