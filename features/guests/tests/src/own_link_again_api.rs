@@ -70,6 +70,35 @@ async fn sent_again(guests: &Guests, token: &str, email: &str) -> axum_test::Tes
         .await
 }
 
+/// The cookie of the session begun as priya came back through her own link, on another device.
+async fn came_back_on_another_device(guests: &Guests, own: &str) -> String {
+    let came_back = guests
+        .anyone()
+        .post("/guests/sessions")
+        .json(&ComeBackRequest {
+            token: own.to_owned(),
+        })
+        .await;
+
+    guest_session_set(&came_back)
+        .expect("coming back begins a session")
+        .split(';')
+        .next()
+        .expect("a cookie set has a name and a value")
+        .to_owned()
+}
+
+/// Whether the session the cookie holds still lets priya act.
+async fn signed_in(guests: &Guests, session: &str) -> bool {
+    guests
+        .anyone()
+        .get("/guests/sessions/current")
+        .add_header(COOKIE, session)
+        .await
+        .status_code()
+        == StatusCode::OK
+}
+
 async fn comes_back(guests: &Guests, own: &str) -> StatusCode {
     guests
         .anyone()
@@ -83,8 +112,8 @@ async fn comes_back(guests: &Guests, own: &str) -> StatusCode {
 
 #[tokio::test]
 async fn a_guest_has_their_own_link_sent_again_and_the_one_before_lets_nobody_in() {
-    // given: priya, who joined with her address
-    let (guests, token, before, _) = priya_joined().await;
+    // given: priya, who joined with her address, still signed in where she joined
+    let (guests, token, before, joined_on) = priya_joined().await;
 
     // when: she asks for her own link again, on a device she never joined on
     sent_again(&guests, &token, " Priya@Example.org ")
@@ -98,6 +127,8 @@ async fn a_guest_has_their_own_link_sent_again_and_the_one_before_lets_nobody_in
     assert!(mailed[1].subject.contains("again"));
     let renewed = last_own_link_mailed(&guests);
     assert_ne!(renewed, before);
+    // and: she is signed out where she joined, as the link before may have been passed on
+    assert!(!signed_in(&guests, &joined_on).await);
     // and: the link before lets her in no more, the new one does
     assert_eq!(comes_back(&guests, &before).await, StatusCode::NOT_FOUND);
     assert_eq!(comes_back(&guests, &renewed).await, StatusCode::OK);
@@ -146,8 +177,9 @@ async fn asking_for_one_s_own_link_again_too_often_is_held_back() {
 
 #[tokio::test]
 async fn a_guest_has_their_own_link_sent_again_from_their_menu_and_the_one_before_lets_nobody_in() {
-    // given: priya, signed in on the device she joined on
+    // given: priya, signed in on the device she joined on, and on another she came back on
     let (guests, _, before, session) = priya_joined().await;
+    let elsewhere = came_back_on_another_device(&guests, &before).await;
 
     // when: she has her own link sent again from her menu
     guests
@@ -164,6 +196,9 @@ async fn a_guest_has_their_own_link_sent_again_from_their_menu_and_the_one_befor
     assert!(mailed[1].subject.contains("again"));
     let renewed = last_own_link_mailed(&guests);
     assert_ne!(renewed, before);
+    // and: she stays signed in where she asked, and is signed out on the other device
+    assert!(signed_in(&guests, &session).await);
+    assert!(!signed_in(&guests, &elsewhere).await);
     // and: the link before lets her in no more, the new one does
     assert_eq!(comes_back(&guests, &before).await, StatusCode::NOT_FOUND);
     assert_eq!(comes_back(&guests, &renewed).await, StatusCode::OK);

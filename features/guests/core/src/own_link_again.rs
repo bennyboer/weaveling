@@ -7,7 +7,8 @@ use crate::guest::GuestCommand;
 use crate::guests::GuestsCore;
 use crate::id::GuestId;
 use crate::mailing::OwnLink;
-use crate::secrets::{AccessToken, LinkToken};
+use crate::secrets::{AccessToken, GuestSessionDigest, LinkToken};
+use crate::sessions::SignedInGuest;
 use crate::subject::Subject;
 
 /// How often one address may have an own link sent again before each further ask waits, doubling up to an hour,
@@ -19,7 +20,8 @@ const SENDING_OWN_LINKS_AGAIN: &str = "sending-own-links-again";
 
 impl GuestsCore {
     /// Sends a guest their own link again, to the address they joined with, through the link they joined by:
-    /// a new access token is drawn, the one before lets nobody in any more, and the new link is mailed.
+    /// a new access token is drawn, the one before lets nobody in any more, every session of theirs ends,
+    /// and the new link is mailed.
     /// Nobody learns who joined: an address nobody joined with is told the same, and mailed nothing.
     pub async fn send_own_link_again(&self, token: &str, email: &str) -> Result<(), GuestsError> {
         let email = EmailAddress::new(email)?;
@@ -34,13 +36,14 @@ impl GuestsCore {
             return Ok(());
         };
 
-        self.own_link_renewed(&guest.id, &email, &guest.subject, &Agent::System)
+        self.own_link_renewed(&guest.id, &email, &guest.subject, None, &Agent::System)
             .await
     }
 
-    /// Sends a guest their own link again from their menu, to the address they joined with, renewed as themselves.
-    /// A guest who left no address is mailed nothing.
-    pub async fn send_own_link_to(&self, guest: &GuestId) -> Result<(), GuestsError> {
+    /// Sends a guest their own link again from their menu, to the address they joined with, renewed as themselves;
+    /// their other sessions end, the one they asked through goes on. A guest who left no address is mailed nothing.
+    pub async fn send_own_link_to(&self, here: &SignedInGuest) -> Result<(), GuestsError> {
+        let guest = &here.guest;
         let standing = match self.guest_events.latest(&AggregateId::from(guest)).await {
             Ok(standing) => standing.state,
             Err(ServiceError::NotFound { .. }) => return Err(GuestsError::GuestNotThere),
@@ -52,8 +55,14 @@ impl GuestsCore {
         };
         self.assert_own_link_may_be_sent_to(email).await?;
 
-        self.own_link_renewed(guest, email, &joined.subject, &guest.acting())
-            .await
+        self.own_link_renewed(
+            guest,
+            email,
+            &joined.subject,
+            Some(&here.session),
+            &guest.acting(),
+        )
+        .await
     }
 
     /// Counts an ask to send an own link again to the address, held back once it was asked too often.
@@ -78,12 +87,13 @@ impl GuestsCore {
 
     /// Draws a guest a new access token, the one before letting nobody in any more, and mails them their new own link.
     /// Nothing is renewed where no mail can go out, so nobody is left without a link that works.
-    // TODO G8: the guest's sessions ended as well, as the link before may have been passed on.
+    /// The guest's sessions end with it, all but the one kept, as the link before may have been passed on.
     async fn own_link_renewed(
         &self,
         guest: &GuestId,
         email: &EmailAddress,
         subject: &Subject,
+        keeping: Option<&GuestSessionDigest>,
         agent: &Agent,
     ) -> Result<(), GuestsError> {
         let Some(mailing) = self.mailing_admitted().await else {
@@ -99,6 +109,9 @@ impl GuestsCore {
                     GuestCommand::RenewAccessToken(access_token.digest()),
                     agent,
                 )
+                .await?;
+            self.sessions
+                .end_those_of(transaction, guest, keeping)
                 .await?;
 
             Ok::<_, GuestsError>(())

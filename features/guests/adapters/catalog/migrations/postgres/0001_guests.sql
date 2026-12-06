@@ -120,3 +120,4 @@ CREATE TABLE guest_sessions (
 );
 
 CREATE INDEX guest_sessions_by_runs_until ON guest_sessions (runs_until);
+CREATE INDEX guest_sessions_by_guest ON guest_sessions (guest);

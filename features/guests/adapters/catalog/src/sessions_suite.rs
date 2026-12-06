@@ -70,6 +70,20 @@ impl<S: GuestSessions> Committing<'_, S> {
         .expect("ending should succeed");
     }
 
+    async fn end_those_of(&self, guest: &GuestId, keeping: Option<&str>) {
+        let keeping = keeping.map(|token| GuestSessionToken::sent_back(token).digest());
+        transacting::retrying!(self.transactions, |transaction| {
+            self.sessions
+                .end_those_of(transaction, guest, keeping.as_ref())
+                .await
+                .map_err(Tried::Refused)?;
+
+            Ok(())
+        })
+        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .expect("ending should succeed");
+    }
+
     async fn forget_run_out_before(&self, before: OffsetDateTime, at_most: u64) -> u64 {
         transacting::retrying!(self.transactions, |transaction| {
             self.sessions
@@ -124,6 +138,38 @@ pub async fn a_session_ended_is_found_no_more_and_the_others_stay(
     // then: it is found no more, and the other stays
     assert_eq!(sessions.find("phone-token").await, None);
     assert_eq!(sessions.find("laptop-token").await, Some(laptop));
+}
+
+pub async fn a_guest_s_sessions_end_but_the_one_kept_and_another_guest_s_stay(
+    sessions: &Committing<'_, impl GuestSessions>,
+) {
+    // given: priya's sessions on her phone and her laptop, and jonas's on his
+    let (priya, jonas) = (
+        GuestId::generate(clock::at(1_000)),
+        GuestId::generate(clock::at(1_000)),
+    );
+    let laptop = GuestSession::begun(priya, clock::at(3_000));
+    let his = GuestSession::begun(jonas, clock::at(2_000));
+    sessions
+        .open("phone-token", &GuestSession::begun(priya, clock::at(2_000)))
+        .await;
+    sessions.open("laptop-token", &laptop).await;
+    sessions.open("jonas-token", &his).await;
+
+    // when: her sessions end, all but the one on her laptop
+    sessions.end_those_of(&priya, Some("laptop-token")).await;
+
+    // then: the one on her phone is found no more, the laptop's and jonas's stay
+    assert_eq!(sessions.find("phone-token").await, None);
+    assert_eq!(sessions.find("laptop-token").await, Some(laptop));
+    assert_eq!(sessions.find("jonas-token").await, Some(his.clone()));
+
+    // when: all of hers end
+    sessions.end_those_of(&priya, None).await;
+
+    // then: the laptop's is found no more either, and jonas's stays
+    assert_eq!(sessions.find("laptop-token").await, None);
+    assert_eq!(sessions.find("jonas-token").await, Some(his));
 }
 
 pub async fn sessions_run_out_before_a_time_are_forgotten_oldest_first_and_no_more_than_asked(
@@ -196,6 +242,10 @@ macro_rules! sessions_conformance_tests {
         $crate::sessions_suite::sessions_conformance_case!(
             $workbench,
             a_session_ended_is_found_no_more_and_the_others_stay
+        );
+        $crate::sessions_suite::sessions_conformance_case!(
+            $workbench,
+            a_guest_s_sessions_end_but_the_one_kept_and_another_guest_s_stay
         );
         $crate::sessions_suite::sessions_conformance_case!(
             $workbench,

@@ -26,10 +26,7 @@ pub(crate) async fn send_own_link(
     State(guests): State<GuestsCore>,
     Extension(here): Extension<SignedInGuest>,
 ) -> Result<StatusCode, Problem> {
-    guests
-        .send_own_link_to(&here.guest)
-        .await
-        .map_err(problem_of)?;
+    guests.send_own_link_to(&here).await.map_err(problem_of)?;
 
     Ok(StatusCode::ACCEPTED)
 }

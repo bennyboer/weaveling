@@ -54,6 +54,14 @@ pub trait GuestSessions: Send + Sync {
         digest: &GuestSessionDigest,
     ) -> Result<(), CatalogError>;
 
+    /// Ends the guest's sessions, all but the one kept, if one is; only its token lets them act any more.
+    async fn end_those_of(
+        &self,
+        transaction: &mut Transaction,
+        guest: &GuestId,
+        keeping: Option<&GuestSessionDigest>,
+    ) -> Result<(), CatalogError>;
+
     /// Forgets no more than asked of the sessions that ran out before a time, the oldest first; it answers how many.
     async fn forget_run_out_before(
         &self,

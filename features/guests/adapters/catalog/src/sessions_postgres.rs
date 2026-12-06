@@ -21,6 +21,9 @@ const FIND: &str = "SELECT guest, begun_at, runs_until FROM guest_sessions WHERE
 
 const END: &str = "DELETE FROM guest_sessions WHERE digest = $1";
 
+const END_THOSE_OF: &str =
+    "DELETE FROM guest_sessions WHERE guest = $1 AND digest IS DISTINCT FROM $2";
+
 const FORGET_RUN_OUT: &str = "
     DELETE FROM guest_sessions WHERE digest IN (
         SELECT digest FROM guest_sessions
@@ -96,6 +99,22 @@ impl GuestSessions for PostgresGuestSessions {
     ) -> Result<(), CatalogError> {
         sqlx::query(END)
             .bind(digest.as_str())
+            .execute(connection(transaction).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?;
+
+        Ok(())
+    }
+
+    async fn end_those_of(
+        &self,
+        transaction: &mut Transaction,
+        guest: &GuestId,
+        keeping: Option<&GuestSessionDigest>,
+    ) -> Result<(), CatalogError> {
+        sqlx::query(END_THOSE_OF)
+            .bind(guest.to_string())
+            .bind(keeping.map(GuestSessionDigest::as_str))
             .execute(connection(transaction).map_err(unreachable)?)
             .await
             .map_err(unreachable)?;

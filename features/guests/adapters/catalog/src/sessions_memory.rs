@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use async_trait::async_trait;
-use guests_core::{CatalogError, GuestSession, GuestSessionDigest, GuestSessions};
+use guests_core::{CatalogError, GuestId, GuestSession, GuestSessionDigest, GuestSessions};
 use time::OffsetDateTime;
 use transacting::{Failure, Transaction};
 
@@ -63,6 +63,19 @@ impl GuestSessions for InMemoryGuestSessions {
     ) -> Result<(), CatalogError> {
         self.undo_on_rollback(transaction)?;
         self.held().remove(digest);
+
+        Ok(())
+    }
+
+    async fn end_those_of(
+        &self,
+        transaction: &mut Transaction,
+        guest: &GuestId,
+        keeping: Option<&GuestSessionDigest>,
+    ) -> Result<(), CatalogError> {
+        self.undo_on_rollback(transaction)?;
+        self.held()
+            .retain(|digest, session| session.guest != *guest || Some(digest) == keeping);
 
         Ok(())
     }

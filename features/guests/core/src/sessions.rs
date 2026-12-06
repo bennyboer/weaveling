@@ -7,14 +7,15 @@ use crate::guest::Joining;
 use crate::guest_session::GuestSession;
 use crate::guests::GuestsCore;
 use crate::id::GuestId;
-use crate::secrets::GuestSessionToken;
+use crate::secrets::{GuestSessionDigest, GuestSessionToken};
 use crate::subject::Subject;
 
-/// The guest a session holds while it runs: who they are, and how they joined.
+/// The guest a session holds while it runs: who they are, how they joined, and the session they act through.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SignedInGuest {
     pub guest: GuestId,
     pub joined: Joining,
+    pub session: GuestSessionDigest,
 }
 
 impl GuestId {
@@ -73,6 +74,7 @@ impl GuestsCore {
         Ok(SignedInGuest {
             guest: session.guest,
             joined: guest.joined().clone(),
+            session: token.digest(),
         })
     }
 
