@@ -102,7 +102,7 @@ CREATE TABLE guests (
     subject_kind     TEXT    NOT NULL,
     subject_id       TEXT    NOT NULL,
     project          TEXT    NOT NULL,
-    through          TEXT    NOT NULL,
+    through_purpose  TEXT,
     account          TEXT,
     name             TEXT,
     email            TEXT,
@@ -110,7 +110,13 @@ CREATE TABLE guests (
     joined_at        TEXT    NOT NULL,
     shut_out_at      TEXT   ,
     shut_out_settled INTEGER NOT NULL DEFAULT 0,
-    CHECK ((account IS NULL) = (name IS NOT NULL AND access_token IS NOT NULL))
+    through_meant    TEXT NOT NULL CHECK (through_meant IN ('anyone', 'address')),
+    through_email    TEXT,
+    CHECK ((account IS NULL) = (name IS NOT NULL AND access_token IS NOT NULL)),
+    CHECK (
+        (through_meant = 'anyone' AND through_purpose IS NOT NULL AND through_email IS NULL)
+        OR (through_meant = 'address' AND through_email IS NOT NULL AND through_purpose IS NULL)
+    )
 );
 
 CREATE UNIQUE INDEX guests_by_access_token ON guests (access_token);

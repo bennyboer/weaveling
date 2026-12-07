@@ -7,11 +7,11 @@ use time::OffsetDateTime;
 use transacting::Transaction;
 
 use crate::error::GuestsError;
-use crate::guest::{GuestCommand, Joiner, Joining};
+use crate::guest::{GuestCommand, Joiner, Joining, Through};
 use crate::guest_name::GuestName;
 use crate::guests::GuestsCore;
 use crate::id::{GuestId, GuestInvitationId};
-use crate::invitation::{GuestInvitation, GuestInvitationCommand, Issuing, Purpose};
+use crate::invitation::{GuestInvitation, GuestInvitationCommand};
 use crate::secrets::{AccessToken, GuestSessionToken, LinkToken, PasswordDigest};
 use crate::subject::{ProjectLink, Subject};
 
@@ -149,7 +149,7 @@ impl GuestsCore {
                     invitation: id,
                     subject: issued.subject.clone(),
                     project: issued.project.clone(),
-                    through: crate::joining::through(issued),
+                    through: Through::of(&issued.meant),
                     who: Joiner::Named {
                         name,
                         email: email.clone(),
@@ -212,7 +212,7 @@ impl GuestsCore {
                 invitation: id,
                 subject: issued.subject.clone(),
                 project: issued.project.clone(),
-                through: crate::joining::through(issued),
+                through: Through::of(&issued.meant),
                 who: Joiner::Account(account.clone()),
             };
             let acting = Agent::Account(account.clone());
@@ -394,9 +394,4 @@ fn guest_of_account(account: &AccountId, subject: &Subject) -> GuestId {
         &ACCOUNTS_ON_SUBJECTS,
         format!("{account} {on}").as_bytes(),
     ))
-}
-
-// TODO G10b5: a guest tells whether they came through a purpose or an address, rather than a name taken as a purpose.
-fn through(issued: &Issuing) -> Purpose {
-    Purpose::kept(issued.meant.named().to_owned())
 }

@@ -2,10 +2,10 @@ use eventsourcing::{Agent, AggregateId, ServiceError};
 use time::OffsetDateTime;
 
 use crate::error::GuestsError;
+use crate::guest::Through;
 use crate::guest::{Guest, GuestCommand, Joiner};
 use crate::guests::GuestsCore;
 use crate::id::GuestId;
-use crate::invitation::Purpose;
 use crate::subject::Subject;
 
 /// Someone who joined a subject, as its owners and authors find them: their name, whether they joined with an account
@@ -17,7 +17,7 @@ pub struct JoinedGuest {
     pub name: Option<String>,
     pub with_account: bool,
     pub left_email: bool,
-    pub through: Purpose,
+    pub through: Through,
     pub joined_at: OffsetDateTime,
     /// When they were shut out; none while they are let in.
     pub shut_out_at: Option<OffsetDateTime>,

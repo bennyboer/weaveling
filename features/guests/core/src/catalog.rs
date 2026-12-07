@@ -7,9 +7,10 @@ use thiserror::Error;
 use time::OffsetDateTime;
 use transacting::Transaction;
 
+use crate::guest::Through;
 use crate::guest::{Guest, Joiner};
 use crate::id::{GuestId, GuestInvitationId};
-use crate::invitation::{GuestInvitation, Meant, Purpose};
+use crate::invitation::{GuestInvitation, Meant};
 use crate::secrets::{AccessTokenDigest, LinkToken};
 use crate::subject::{KnownSubject, ProjectLink, Subject};
 
@@ -41,7 +42,7 @@ pub struct GuestSummary {
     pub invitation: GuestInvitationId,
     pub subject: Subject,
     pub project: ProjectLink,
-    pub through: Purpose,
+    pub through: Through,
     pub who: Joiner,
     pub joined_at: OffsetDateTime,
     /// When they were shut out; none while they are let in.

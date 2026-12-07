@@ -75,7 +75,7 @@ mod tests {
     use eventsourcing::{AccountId, Agent, AggregateContext, AggregateId, EventMetadata, Version};
     use guests_core::{
         AccessToken, GUEST_KIND, GuestInvitationId, GuestName, Issuing, Joining, KIND, LinkToken,
-        Meant, PasswordDigest, ProjectLink, Purpose, ReadingCopyLink,
+        Meant, PasswordDigest, ProjectLink, Purpose, ReadingCopyLink, Through,
     };
     use time::OffsetDateTime;
 
@@ -260,7 +260,7 @@ mod tests {
             invitation,
             subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
             project: ProjectLink::from("project_loom"),
-            through: Purpose::new("Writing group").expect("a purpose is fine"),
+            through: Through::Purpose(Purpose::new("Writing group").expect("a purpose is fine")),
             who,
         }
     }

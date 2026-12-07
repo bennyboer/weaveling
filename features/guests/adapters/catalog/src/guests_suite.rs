@@ -2,7 +2,7 @@ use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use guests_core::{
     AccessToken, CatalogError, GuestCatalog, GuestId, GuestInvitationId, GuestName, GuestSummary,
-    Joiner, ProjectLink, Purpose, ReadingCopyLink, Subject,
+    Joiner, ProjectLink, Purpose, ReadingCopyLink, Subject, Through,
 };
 use transacting::{Transaction, Transactions, Tried};
 
@@ -101,12 +101,36 @@ fn a_joiner(who: Joiner, joined_at: i64, version: u64) -> GuestSummary {
         invitation: GuestInvitationId::generate(clock::at(1_000)),
         subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
         project: ProjectLink::from("project_loom"),
-        through: Purpose::new("Writing group").expect("a purpose is fine"),
+        through: Through::Purpose(Purpose::new("Writing group").expect("a purpose is fine")),
         who,
         joined_at: clock::at(joined_at),
         shut_out_at: None,
         shut_out_settled: false,
     }
+}
+
+pub async fn a_guest_is_kept_with_what_they_came_through(
+    catalog: &Committing<'_, impl GuestCatalog>,
+) {
+    // given: priya came through a link made for her address, jonas through one for the writing group
+    let priya = GuestSummary {
+        through: Through::Address(an_address("Priya")),
+        ..a_guest("Priya", 2_000, 1)
+    };
+    let jonas = a_guest("Jonas", 3_000, 1);
+    for guest in [&priya, &jonas] {
+        catalog.remember(guest).await;
+    }
+
+    // then: each is found as kept, with what they came through
+    assert_eq!(
+        catalog.with_access_token("token-of-Priya").await,
+        Some(priya)
+    );
+    assert_eq!(
+        catalog.with_access_token("token-of-Jonas").await,
+        Some(jonas)
+    );
 }
 
 pub async fn a_guest_is_found_by_the_digest_of_their_access_token(
@@ -534,6 +558,10 @@ macro_rules! guests_conformance_case {
 
 macro_rules! guests_conformance_tests {
     ($workbench:ty) => {
+        $crate::guests_suite::guests_conformance_case!(
+            $workbench,
+            a_guest_is_kept_with_what_they_came_through
+        );
         $crate::guests_suite::guests_conformance_case!(
             $workbench,
             the_guests_who_joined_through_an_invitation_are_found_forgotten_and_listed_again_only_if_they_join_again

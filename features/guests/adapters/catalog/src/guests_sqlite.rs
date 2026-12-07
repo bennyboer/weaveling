@@ -4,7 +4,7 @@ use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use guests_core::{
     AccessTokenDigest, CatalogError, GuestCatalog, GuestId, GuestInvitationId, GuestName,
-    GuestSummary, Joiner, ProjectLink, Purpose, Subject,
+    GuestSummary, Joiner, ProjectLink, Subject,
 };
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqlitePool};
@@ -17,10 +17,10 @@ use crate::kept::{unreachable, unreadable};
 
 const REMEMBER: &str = "
     INSERT INTO guests (
-        guest, version, invitation, subject_kind, subject_id, project, through, account, name,
-        email, access_token, joined_at, shut_out_at, shut_out_settled
+        guest, version, invitation, subject_kind, subject_id, project, through_purpose, account, name,
+        email, access_token, joined_at, shut_out_at, shut_out_settled, through_meant, through_email
     )
-    SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14
+    SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16
     WHERE NOT EXISTS (
         SELECT 1 FROM guest_tombstones WHERE guest = ?1 AND laid_at > ?12
     )
@@ -34,15 +34,15 @@ const REMEMBER: &str = "
 ";
 
 const WITH_ACCESS_TOKEN: &str = "
-    SELECT guest, version, invitation, subject_kind, subject_id, project, through, account, name,
-           email, access_token, joined_at, shut_out_at, shut_out_settled
+    SELECT guest, version, invitation, subject_kind, subject_id, project, through_purpose, account, name,
+           email, access_token, joined_at, shut_out_at, shut_out_settled, through_meant, through_email
     FROM guests
     WHERE access_token = ?1
 ";
 
 const JOINED_WITH: &str = "
-    SELECT guest, version, invitation, subject_kind, subject_id, project, through, account, name,
-           email, access_token, joined_at, shut_out_at, shut_out_settled
+    SELECT guest, version, invitation, subject_kind, subject_id, project, through_purpose, account, name,
+           email, access_token, joined_at, shut_out_at, shut_out_settled, through_meant, through_email
     FROM guests
     WHERE invitation = ?1 AND email = ?2
     ORDER BY joined_at DESC, guest DESC
@@ -50,16 +50,16 @@ const JOINED_WITH: &str = "
 ";
 
 const JOINED_BY: &str = "
-    SELECT guest, version, invitation, subject_kind, subject_id, project, through, account, name,
-           email, access_token, joined_at, shut_out_at, shut_out_settled
+    SELECT guest, version, invitation, subject_kind, subject_id, project, through_purpose, account, name,
+           email, access_token, joined_at, shut_out_at, shut_out_settled, through_meant, through_email
     FROM guests
     WHERE account = ?1
     ORDER BY joined_at DESC, guest DESC
 ";
 
 const GUESTS_ON: &str = "
-    SELECT guest, version, invitation, subject_kind, subject_id, project, through, account, name,
-           email, access_token, joined_at, shut_out_at, shut_out_settled
+    SELECT guest, version, invitation, subject_kind, subject_id, project, through_purpose, account, name,
+           email, access_token, joined_at, shut_out_at, shut_out_settled, through_meant, through_email
     FROM guests
     WHERE subject_kind = ?1 AND subject_id = ?2
     ORDER BY joined_at, guest
@@ -121,7 +121,13 @@ fn summary_of(row: &SqliteRow) -> Result<GuestSummary, CatalogError> {
             .map_err(|_| unreadable(format!("{invitation:?} is no invitation")))?,
         subject: kept::subject_read(&kind, &subject)?,
         project: ProjectLink::from(project.as_str()),
-        through: Purpose::kept(row.try_get("through").map_err(unreachable)?),
+        through: kept::through_read(
+            row.try_get::<String, _>("through_meant")
+                .map_err(unreachable)?
+                .as_str(),
+            row.try_get("through_purpose").map_err(unreachable)?,
+            row.try_get("through_email").map_err(unreachable)?,
+        )?,
         who: joiner_of(row)?,
         joined_at: text::read(&joined_at)
             .ok_or_else(|| unreadable(format!("{joined_at:?} is no moment")))?,
@@ -166,6 +172,7 @@ impl GuestCatalog for SqliteGuestCatalog {
         summary: &GuestSummary,
     ) -> Result<(), CatalogError> {
         let (kind, subject) = kept::subject_columns(&summary.subject);
+        let through = kept::through_columns(&summary.through);
         sqlx::query(REMEMBER)
             .bind(summary.id.to_string())
             .bind(i64::try_from(summary.version.count()).map_err(unreachable)?)
@@ -173,7 +180,7 @@ impl GuestCatalog for SqliteGuestCatalog {
             .bind(kind)
             .bind(subject)
             .bind(summary.project.as_str())
-            .bind(summary.through.as_str())
+            .bind(through.purpose)
             .bind(summary.who.account().map(ToString::to_string))
             .bind(summary.who.name().map(GuestName::as_str))
             .bind(summary.who.email().map(EmailAddress::as_str))
@@ -181,6 +188,8 @@ impl GuestCatalog for SqliteGuestCatalog {
             .bind(text::written(summary.joined_at))
             .bind(summary.shut_out_at.map(text::written))
             .bind(summary.shut_out_settled)
+            .bind(through.meant)
+            .bind(through.email)
             .execute(connection(transaction).map_err(unreachable)?)
             .await
             .map_err(unreachable)?;

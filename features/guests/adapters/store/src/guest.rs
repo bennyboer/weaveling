@@ -3,7 +3,7 @@ use eventsourcing::AccountId;
 use eventsourcing::Codec;
 use guests_core::{
     AccessTokenDigest, GuestEvent, GuestInvitationId, GuestName, Joiner, Joining, ProjectLink,
-    Purpose, ReadingCopyLink, Subject,
+    Purpose, ReadingCopyLink, Subject, Through,
 };
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -35,8 +35,14 @@ struct StoredJoining {
     invitation: String,
     subject: StoredSubject,
     project: String,
-    through: String,
+    through: StoredThrough,
     who: StoredJoiner,
+}
+
+#[derive(Serialize, Deserialize)]
+enum StoredThrough {
+    Purpose(String),
+    Address(String),
 }
 
 #[derive(Serialize, Deserialize)]
@@ -130,7 +136,10 @@ impl From<&Joining> for StoredJoining {
                 Subject::ReadingCopy(copy) => StoredSubject::ReadingCopy(copy.to_string()),
             },
             project: joined.project.to_string(),
-            through: joined.through.as_str().to_owned(),
+            through: match &joined.through {
+                Through::Purpose(purpose) => StoredThrough::Purpose(purpose.as_str().to_owned()),
+                Through::Address(email) => StoredThrough::Address(email.as_str().to_owned()),
+            },
             who: match &joined.who {
                 Joiner::Account(account) => StoredJoiner::Account(account.to_string()),
                 Joiner::Named {
@@ -162,7 +171,12 @@ impl TryFrom<StoredJoining> for Joining {
                 }
             },
             project: ProjectLink::from(stored.project.as_str()),
-            through: Purpose::kept(stored.through),
+            through: match stored.through {
+                StoredThrough::Purpose(purpose) => Through::Purpose(Purpose::kept(purpose)),
+                StoredThrough::Address(email) => {
+                    Through::Address(EmailAddress::new(&email).map_err(|_| ())?)
+                }
+            },
             who: match stored.who {
                 StoredJoiner::Account(account) => {
                     Joiner::Account(AccountId::from(account.as_str()))
@@ -210,7 +224,7 @@ mod tests {
             invitation: GuestInvitationId::generate(clock::at(1_700_000_000)),
             subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
             project: ProjectLink::from("project_loom"),
-            through: Purpose::new("Writing group").expect("a purpose is fine"),
+            through: Through::Purpose(Purpose::new("Writing group").expect("a purpose is fine")),
             who,
         }
     }
@@ -221,6 +235,12 @@ mod tests {
         for event in [
             GuestEvent::Joined(joining(Some("priya@example.org"))),
             GuestEvent::Joined(joining(None)),
+            GuestEvent::Joined(Joining {
+                through: Through::Address(
+                    EmailAddress::new("priya@example.org").expect("an address is fine"),
+                ),
+                ..joining(Some("priya@example.org"))
+            }),
             GuestEvent::Joined(joining_as(Joiner::Account(AccountId::from("account_ada")))),
             GuestEvent::AccessTokenRenewed(AccessToken::given("priyas-access-token").digest()),
             GuestEvent::Renamed(GuestName::new("Priya R.").expect("a name is fine")),

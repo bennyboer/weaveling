@@ -27,7 +27,8 @@ pub(crate) async fn guests_on(
                 name: joined.name,
                 with_account: joined.with_account,
                 left_email: joined.left_email,
-                through: joined.through.as_str().to_owned(),
+                // TODO G10b5b: tell whether they came through a purpose or an address.
+                through: joined.through.named().to_owned(),
                 joined_at: clock::text::serialize(joined.joined_at),
                 shut_out_at: joined.shut_out_at.map(clock::text::serialize),
             })

@@ -27,7 +27,9 @@ pub use catalog::{
 };
 pub use coming_back::CameBack;
 pub use error::GuestsError;
-pub use guest::{GUEST_KIND, Guest, GuestCommand, GuestEvent, GuestRefused, Joiner, Joining};
+pub use guest::{
+    GUEST_KIND, Guest, GuestCommand, GuestEvent, GuestRefused, Joiner, Joining, Through,
+};
 pub use guest_name::{GuestName, InvalidGuestName};
 pub use guest_session::{GuestSession, GuestSessions};
 pub use guests::{

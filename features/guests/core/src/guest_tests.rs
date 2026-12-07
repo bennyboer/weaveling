@@ -25,7 +25,7 @@ fn joining_as(who: Joiner) -> Joining {
         invitation: GuestInvitationId::generate(clock::at(1_000)),
         subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
         project: ProjectLink::from("project_loom"),
-        through: Purpose::new("Writing group").expect("a purpose is fine"),
+        through: Through::Purpose(Purpose::new("Writing group").expect("a purpose is fine")),
         who,
     }
 }

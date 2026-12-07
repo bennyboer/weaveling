@@ -10,7 +10,7 @@ use time::OffsetDateTime;
 
 use crate::guest_name::GuestName;
 use crate::id::{GuestId, GuestInvitationId};
-use crate::invitation::Purpose;
+use crate::invitation::{Meant, Purpose};
 use crate::secrets::AccessTokenDigest;
 use crate::subject::{ProjectLink, Subject};
 
@@ -31,15 +31,41 @@ impl From<&GuestId> for AggregateId {
     }
 }
 
-/// A guest joining through an invitation: to what, in which project, through which invitation and what it was for,
-/// and who joined. What the invitation was for is kept, so it still tells how they came once the invitation is gone.
+/// A guest joining through an invitation: to what, in which project, through which invitation and what told it
+/// apart, and who joined. That is kept, so it still tells how they came once the invitation is gone.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Joining {
     pub invitation: GuestInvitationId,
     pub subject: Subject,
     pub project: ProjectLink,
-    pub through: Purpose,
+    pub through: Through,
     pub who: Joiner,
+}
+
+/// What told apart the invitation a guest came through: what it was for, where it was passed on by hand,
+/// or the address it was made for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Through {
+    Purpose(Purpose),
+    Address(EmailAddress),
+}
+
+impl Through {
+    /// What told apart the invitation meant so.
+    pub fn of(meant: &Meant) -> Self {
+        match meant {
+            Meant::ForAnyone { purpose, .. } => Self::Purpose(purpose.clone()),
+            Meant::ForAddress(email) => Self::Address(email.clone()),
+        }
+    }
+
+    /// The purpose, or the address, as it is shown.
+    pub fn named(&self) -> &str {
+        match self {
+            Self::Purpose(purpose) => purpose.as_str(),
+            Self::Address(email) => email.as_str(),
+        }
+    }
 }
 
 /// Who joined: an account outside the project, as itself, or someone without an account, under a name.

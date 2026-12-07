@@ -1,7 +1,7 @@
 use std::error::Error;
 
 use email::EmailAddress;
-use guests_core::{CatalogError, Meant, Purpose, ReadingCopyLink, Subject};
+use guests_core::{CatalogError, Meant, Purpose, ReadingCopyLink, Subject, Through};
 
 const A_READING_COPY: &str = "reading_copy";
 
@@ -79,6 +79,46 @@ pub fn meant_read(
             }),
         _ => Err(unreadable(
             "an invitation is meant for anyone or for an address".to_owned(),
+        )),
+    }
+}
+
+/// What told apart the invitation a guest came through, as its three columns: `anyone` or `address`,
+/// the purpose it had, and the address it was made for.
+pub struct ThroughColumns<'a> {
+    pub meant: &'static str,
+    pub purpose: Option<&'a str>,
+    pub email: Option<&'a str>,
+}
+
+pub fn through_columns(through: &Through) -> ThroughColumns<'_> {
+    match through {
+        Through::Purpose(purpose) => ThroughColumns {
+            meant: MEANT_FOR_ANYONE,
+            purpose: Some(purpose.as_str()),
+            email: None,
+        },
+        Through::Address(email) => ThroughColumns {
+            meant: MEANT_FOR_AN_ADDRESS,
+            purpose: None,
+            email: Some(email.as_str()),
+        },
+    }
+}
+
+/// What told apart the invitation a guest came through, read back from its three columns.
+pub fn through_read(
+    meant: &str,
+    purpose: Option<String>,
+    email: Option<String>,
+) -> Result<Through, CatalogError> {
+    match (meant, purpose, email) {
+        (MEANT_FOR_ANYONE, Some(purpose), None) => Ok(Through::Purpose(Purpose::kept(purpose))),
+        (MEANT_FOR_AN_ADDRESS, None, Some(email)) => EmailAddress::new(&email)
+            .map(Through::Address)
+            .map_err(|_| unreadable(format!("{email:?} is no address a guest came through"))),
+        _ => Err(unreadable(
+            "a guest came through a purpose or an address".to_owned(),
         )),
     }
 }

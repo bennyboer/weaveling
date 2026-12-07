@@ -103,7 +103,7 @@ mod tests {
     };
     use guests_core::{
         AccessToken, Guest, GuestCatalog, GuestCommand, GuestEvent, GuestName, Joiner, Joining,
-        ProjectLink, Purpose, ReadingCopyLink, Subject,
+        ProjectLink, Purpose, ReadingCopyLink, Subject, Through,
     };
     use inbox::{InMemoryInbox, Inboxed};
     use messaging::{Listener, RoutingKey};
@@ -156,7 +156,9 @@ mod tests {
                     invitation: GuestInvitationId::generate(OffsetDateTime::UNIX_EPOCH),
                     subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
                     project: ProjectLink::from("project_loom"),
-                    through: Purpose::new("Writing group").expect("a purpose is fine"),
+                    through: Through::Purpose(
+                        Purpose::new("Writing group").expect("a purpose is fine"),
+                    ),
                     who: Joiner::Named {
                         name: GuestName::new("Priya").expect("a name is fine"),
                         email: Some(
