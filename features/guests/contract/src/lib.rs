@@ -87,7 +87,7 @@ pub enum GuestInvitationEventDTO {
     Issued {
         subject: SubjectDTO,
         #[serde(flatten)]
-        meant: MeantDTO,
+        meant: PublishedMeantDTO,
         asks_password: bool,
     },
     /// A guest joined through it; who they are stays with the guest.
@@ -116,25 +116,45 @@ pub struct UnknownSubject(pub String);
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct GuestInvitationDTO {
     pub id: String,
-    /// What the invitation is for, in the words of whoever issued it, so invitations are told apart.
-    pub purpose: String,
+    #[serde(flatten)]
+    pub meant: MeantDTO,
     /// The token its link ends with, kept so the link can be copied again; none once it is withdrawn.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub token: Option<String>,
     /// How many joined through it.
     pub joined: u32,
-    /// How many may join through it at most; none where anyone with it may.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub at_most: Option<u32>,
     pub asks_password: bool,
     /// When it was made, in RFC 3339.
     pub issued_at: String,
     /// When it was withdrawn, in RFC 3339; none while it works.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub withdrawn_at: Option<String>,
-    /// The address it was made for and mailed to; none for a link made to be passed on by hand.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub email: Option<String>,
+}
+
+/// Whom an invitation is meant for, as its owners and authors find it listed, written as `"for"` beside
+/// what that needs: anyone its link is passed on to by hand, with what it is for and perhaps how many may join;
+/// or the one person at an address it was made for and mailed to.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(tag = "for", rename_all = "snake_case")]
+pub enum MeantDTO {
+    Anyone {
+        purpose: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at_most: Option<u32>,
+    },
+    Address {
+        email: String,
+    },
+}
+
+impl MeantDTO {
+    /// What tells it apart among the others: what it is for, or the address it was made for.
+    pub fn named(&self) -> &str {
+        match self {
+            Self::Anyone { purpose, .. } => purpose,
+            Self::Address { email } => email,
+        }
+    }
 }
 
 /// How many addresses may be invited by email at once.
@@ -145,7 +165,7 @@ pub const MOST_ADDRESSES_AT_ONCE: usize = 20;
 /// or one address, which stays with the invitation and is never published.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(tag = "for", rename_all = "snake_case")]
-pub enum MeantDTO {
+pub enum PublishedMeantDTO {
     Anyone {
         purpose: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -294,11 +314,11 @@ mod tests {
             meant,
             asks_password: false,
         };
-        let for_group = issued(MeantDTO::Anyone {
+        let for_group = issued(PublishedMeantDTO::Anyone {
             purpose: "Writing group".to_owned(),
             at_most: Some(8),
         });
-        let for_address = issued(MeantDTO::Address);
+        let for_address = issued(PublishedMeantDTO::Address);
 
         // when: each is written to the wire
         let written = (

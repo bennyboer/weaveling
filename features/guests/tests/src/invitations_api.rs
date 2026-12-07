@@ -1,7 +1,7 @@
 use axum::http::StatusCode;
 use axum::http::header::COOKIE;
 use guests_contract::{
-    GuestInvitationDTO, JoinAsGuestRequest, MakeGuestInvitationsRequest, refused,
+    GuestInvitationDTO, JoinAsGuestRequest, MakeGuestInvitationsRequest, MeantDTO, refused,
 };
 
 use crate::support::{
@@ -12,7 +12,7 @@ fn listed_on(response: axum_test::TestResponse) -> Vec<(String, bool)> {
     response
         .json::<Vec<GuestInvitationDTO>>()
         .into_iter()
-        .map(|link| (link.purpose, link.token.is_some()))
+        .map(|link| (link.meant.named().to_owned(), link.token.is_some()))
         .collect()
 }
 
@@ -36,13 +36,18 @@ async fn an_owner_and_an_author_issue_invitations_listed_newest_first_and_withdr
     for_lena.assert_status(StatusCode::CREATED);
     group.assert_status(StatusCode::CREATED);
     let made = group.issued();
-    assert_eq!(made.purpose, "Writing group");
-    assert_eq!(made.at_most, Some(8));
+    assert_eq!(
+        made.meant,
+        MeantDTO::Anyone {
+            purpose: "Writing group".to_owned(),
+            at_most: Some(8)
+        }
+    );
     assert_eq!(made.joined, 0);
     assert!(!made.asks_password);
     assert_eq!(made.issued_at, clock::text::serialize(clock::at(NOW)));
     assert_eq!(made.token.as_deref().map(str::len), Some(48));
-    assert_eq!(for_lena.issued().purpose, "For Lena");
+    assert_eq!(for_lena.issued().meant.named(), "For Lena");
 
     // when: the link for Lena is withdrawn, twice
     let lena = for_lena.issued().id;
@@ -63,7 +68,7 @@ async fn an_owner_and_an_author_issue_invitations_listed_newest_first_and_withdr
         listed
             .iter()
             .map(|link| (
-                link.purpose.as_str(),
+                link.meant.named(),
                 link.token.is_some(),
                 link.withdrawn_at.is_some()
             ))
@@ -375,7 +380,7 @@ async fn an_invitation_withdrawn_or_to_a_copy_that_closed_is_deleted_once_it_end
                 .await
                 .json::<Vec<GuestInvitationDTO>>()
                 .into_iter()
-                .map(|invitation| invitation.purpose)
+                .map(|invitation| invitation.meant.named().to_owned())
                 .collect::<Vec<_>>()
         }
     };

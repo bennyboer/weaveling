@@ -531,7 +531,8 @@ async function aReadingView(page: Page, named: string) {
 
 type Link = {
   id: string;
-  purpose: string;
+  for: "anyone" | "address";
+  purpose?: string;
   token?: string;
   joined: number;
   at_most?: number;
@@ -560,8 +561,9 @@ async function linksAnswered(
       if (route.request().method() === "POST") {
         const asked = route.request().postDataJSON();
         made.push(asked);
-        const issuing = (purpose: string, at_most?: number, email?: string): Link => ({
+        const issuing = (purpose?: string, at_most?: number, email?: string): Link => ({
           id: `link_${links.length + 1}`,
+          for: email ? "address" : "anyone",
           purpose,
           token: `token-${links.length + 1}`,
           joined: 0,
@@ -572,7 +574,7 @@ async function linksAnswered(
         });
         if (asked.for === "addresses") {
           const issued = (asked.emails as string[]).map((email) => {
-            const link = issuing(email, 1, email);
+            const link = issuing(undefined, undefined, email);
             links.unshift(link);
             return { invitation: link, mailed: !unmailed.includes(email) };
           });
@@ -611,6 +613,7 @@ async function linksAnswered(
 
 const aLink = (n: number, at_most?: number): Link => ({
   id: `link_${n}`,
+  for: "anyone",
   purpose: `Reader ${n}`,
   token: `token-${n}`,
   joined: at_most ?? 2,
@@ -764,8 +767,10 @@ test("an owner invites guests by email, each to a link of their own, and is told
 });
 
 const forAddress = (n: number, email: string, joined = 0): Link => ({
-  ...aLink(n, 1),
-  purpose: email,
+  ...aLink(n),
+  for: "address",
+  purpose: undefined,
+  at_most: undefined,
   joined,
   email,
 });

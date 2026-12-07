@@ -14,11 +14,12 @@ use axum::{Extension, Json};
 use eventsourcing::Agent;
 use guests_contract::{
     ForWhomDTO, GuestInvitationDTO, GuestsStatusResponse, InvitationsOnQuery,
-    IssuedInvitationResponse, MailedResponse, MakeGuestInvitationsRequest, SubjectDTO, refused,
+    IssuedInvitationResponse, MailedResponse, MakeGuestInvitationsRequest, MeantDTO, SubjectDTO,
+    refused,
 };
 use guests_core::{
     GuestInvitationSummary, GuestsCore, GuestsError, InvalidGuestName, InvalidPassword,
-    InvalidPurpose, InvitationAsked, ReadingCopyLink, Subject,
+    InvalidPurpose, InvitationAsked, Meant, ReadingCopyLink, Subject,
 };
 use serving::Problem;
 
@@ -168,7 +169,7 @@ async fn issued_for_addresses(
             .map_err(problem_of)?;
         issued.push(IssuedInvitationResponse {
             invitation: GuestInvitationDTO {
-                email: Some(email),
+                meant: MeantDTO::Address { email },
                 ..to_dto(&made)
             },
             mailed: Some(false),
@@ -218,16 +219,22 @@ fn subject_dto(subject: &Subject) -> SubjectDTO {
 fn to_dto(invitation: &GuestInvitationSummary) -> GuestInvitationDTO {
     GuestInvitationDTO {
         id: invitation.id.to_string(),
-        purpose: invitation.purpose.as_str().to_owned(),
+        meant: match &invitation.meant {
+            Meant::ForAnyone { purpose, at_most } => MeantDTO::Anyone {
+                purpose: purpose.as_str().to_owned(),
+                at_most: *at_most,
+            },
+            Meant::ForAddress(email) => MeantDTO::Address {
+                email: email.as_str().to_owned(),
+            },
+        },
         token: invitation
             .stands()
             .then(|| invitation.token.as_str().to_owned()),
         joined: invitation.joined,
-        at_most: invitation.at_most,
         asks_password: invitation.asks_password,
         issued_at: clock::text::serialize(invitation.issued_at),
         withdrawn_at: invitation.withdrawn_at.map(clock::text::serialize),
-        email: None,
     }
 }
 

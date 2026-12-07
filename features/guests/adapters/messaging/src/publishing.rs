@@ -1,5 +1,7 @@
 use eventsourcing::Recorded;
-use guests_contract::{GuestEventDTO, GuestInvitationEventDTO, JoinerDTO, MeantDTO, SubjectDTO};
+use guests_contract::{
+    GuestEventDTO, GuestInvitationEventDTO, JoinerDTO, PublishedMeantDTO, SubjectDTO,
+};
 use guests_core::{GuestEvent, GuestInvitationEvent, Joiner, Meant, Subject};
 use messaging::Message;
 
@@ -44,11 +46,11 @@ fn body(event: &GuestInvitationEvent) -> Option<GuestInvitationEventDTO> {
         GuestInvitationEvent::Issued(issued) => GuestInvitationEventDTO::Issued {
             subject: subject_dto(&issued.subject),
             meant: match &issued.meant {
-                Meant::ForAnyone { purpose, at_most } => MeantDTO::Anyone {
+                Meant::ForAnyone { purpose, at_most } => PublishedMeantDTO::Anyone {
                     purpose: purpose.as_str().to_owned(),
                     at_most: *at_most,
                 },
-                Meant::ForAddress(_) => MeantDTO::Address,
+                Meant::ForAddress(_) => PublishedMeantDTO::Address,
             },
             asks_password: issued.password.is_some(),
         },
@@ -125,7 +127,7 @@ mod tests {
                 .body,
             GuestInvitationEventDTO::Issued {
                 subject: SubjectDTO::ReadingCopy("copy_loom".to_owned()),
-                meant: MeantDTO::Anyone {
+                meant: PublishedMeantDTO::Anyone {
                     purpose: "Beta readers".to_owned(),
                     at_most: Some(5),
                 },
@@ -156,7 +158,7 @@ mod tests {
                 .body,
             GuestInvitationEventDTO::Issued {
                 subject: SubjectDTO::ReadingCopy("copy_loom".to_owned()),
-                meant: MeantDTO::Address,
+                meant: PublishedMeantDTO::Address,
                 asks_password: true,
             }
         );

@@ -1,6 +1,7 @@
 use axum::http::StatusCode;
 use guests_contract::{
     ForWhomDTO, GuestsStatusResponse, IssuedInvitationResponse, MakeGuestInvitationsRequest,
+    MeantDTO,
 };
 
 use crate::support::{IssuingAnswer, an_invitation, guests, guests_mailing_nobody, on};
@@ -43,7 +44,7 @@ async fn a_link_to_pass_on_by_hand_is_issued_alone_and_never_mailed() {
     let told = made.json::<Vec<IssuedInvitationResponse>>();
     assert_eq!(told.len(), 1);
     assert_eq!(told[0].mailed, None);
-    assert_eq!(made.issued().email, None);
+    assert!(matches!(made.issued().meant, MeantDTO::Anyone { .. }));
 }
 
 #[tokio::test]
@@ -74,24 +75,17 @@ async fn inviting_addresses_makes_a_link_for_each_that_one_person_joins_through(
         .iter()
         .map(|made| {
             let link = &made.invitation;
-            (
-                link.purpose.as_str(),
-                link.email.as_deref(),
-                link.at_most,
-                link.asks_password,
-            )
+            (link.meant.clone(), link.asks_password)
         })
         .collect();
+    let for_address = |email: &str| MeantDTO::Address {
+        email: email.to_owned(),
+    };
     assert_eq!(
         made,
         [
-            ("lena@example.org", Some("lena@example.org"), Some(1), true),
-            (
-                "tomas@example.net",
-                Some("tomas@example.net"),
-                Some(1),
-                true
-            ),
+            (for_address("lena@example.org"), true),
+            (for_address("tomas@example.net"), true),
         ]
     );
     // and: nothing is mailed yet

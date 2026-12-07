@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use eventsourcing::{AccountId, Version};
 use guests_core::{
     AccountNameCatalog, CatalogError, GuestInvitationCatalog, GuestInvitationId,
-    GuestInvitationSummary, KnownSubject, LinkToken, ProjectLink, Purpose, Subject, SubjectCatalog,
+    GuestInvitationSummary, KnownSubject, LinkToken, ProjectLink, Subject, SubjectCatalog,
 };
 use sqlx::migrate::Migrator;
 use sqlx::postgres::PgRow;
@@ -17,9 +17,9 @@ use crate::kept::{unreachable, unreadable};
 const REMEMBER: &str = "
     INSERT INTO guest_invitations (
         invitation, version, subject_kind, subject_id, project, issued_by, purpose, token, joined,
-        at_most, asks_password, issued_at, withdrawn_at, deleted_at
+        at_most, asks_password, issued_at, withdrawn_at, deleted_at, email, meant
     )
-    SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14
+    SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16
     WHERE NOT EXISTS (SELECT 1 FROM guest_invitation_tombstones WHERE invitation = $1)
     ON CONFLICT (invitation) DO UPDATE
     SET version       = EXCLUDED.version,
@@ -34,7 +34,7 @@ const REMEMBER: &str = "
 
 const INVITATIONS_ON: &str = "
     SELECT invitation, version, subject_kind, subject_id, project, issued_by, purpose, token, joined,
-           at_most, asks_password, issued_at, withdrawn_at, deleted_at
+           at_most, asks_password, issued_at, withdrawn_at, deleted_at, email, meant
     FROM guest_invitations
     WHERE subject_kind = $1 AND subject_id = $2 AND deleted_at IS NULL
     ORDER BY withdrawn_at IS NOT NULL, issued_at DESC, invitation DESC
@@ -42,7 +42,7 @@ const INVITATIONS_ON: &str = "
 
 const WITH_TOKEN: &str = "
     SELECT invitation, version, subject_kind, subject_id, project, issued_by, purpose, token, joined,
-           at_most, asks_password, issued_at, withdrawn_at, deleted_at
+           at_most, asks_password, issued_at, withdrawn_at, deleted_at, email, meant
     FROM guest_invitations
     WHERE token = $1
 ";
@@ -222,14 +222,16 @@ fn summary_of(row: &PgRow) -> Result<GuestInvitationSummary, CatalogError> {
         subject: kept::subject_read(&kind, &subject)?,
         project: ProjectLink::from(project.as_str()),
         issued_by: issued_by.map(AccountId::from),
-        purpose: Purpose::kept(row.try_get("purpose").map_err(unreachable)?),
+        meant: kept::meant_read(
+            row.try_get::<String, _>("meant")
+                .map_err(unreachable)?
+                .as_str(),
+            row.try_get("purpose").map_err(unreachable)?,
+            row.try_get("email").map_err(unreachable)?,
+            row.try_get("at_most").map_err(unreachable)?,
+        )?,
         token: LinkToken::kept(row.try_get("token").map_err(unreachable)?),
         joined: kept::counted(row.try_get("joined").map_err(unreachable)?)?,
-        at_most: row
-            .try_get::<Option<i32>, _>("at_most")
-            .map_err(unreachable)?
-            .map(kept::counted)
-            .transpose()?,
         asks_password: row.try_get("asks_password").map_err(unreachable)?,
         issued_at: row.try_get("issued_at").map_err(unreachable)?,
         withdrawn_at: row.try_get("withdrawn_at").map_err(unreachable)?,
@@ -254,6 +256,7 @@ impl GuestInvitationCatalog for PostgresGuestInvitationCatalog {
         summary: &GuestInvitationSummary,
     ) -> Result<(), CatalogError> {
         let (kind, subject) = kept::subject_columns(&summary.subject);
+        let meant = kept::meant_columns(&summary.meant)?;
         sqlx::query(REMEMBER)
             .bind(summary.id.to_string())
             .bind(i64::try_from(summary.version.count()).map_err(unreachable)?)
@@ -261,14 +264,16 @@ impl GuestInvitationCatalog for PostgresGuestInvitationCatalog {
             .bind(subject)
             .bind(summary.project.as_str())
             .bind(summary.issued_by.as_ref().map(AccountId::as_str))
-            .bind(summary.purpose.as_str())
+            .bind(meant.purpose)
             .bind(summary.token.as_str())
             .bind(kept::stored(summary.joined)?)
-            .bind(summary.at_most.map(kept::stored).transpose()?)
+            .bind(meant.at_most)
             .bind(summary.asks_password)
             .bind(summary.issued_at)
             .bind(summary.withdrawn_at)
             .bind(summary.deleted_at)
+            .bind(meant.email)
+            .bind(meant.meant)
             .execute(connection(transaction).map_err(unreachable)?)
             .await
             .map_err(unreachable)?;

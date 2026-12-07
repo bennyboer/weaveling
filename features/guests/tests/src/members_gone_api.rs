@@ -30,7 +30,7 @@ async fn links_on(guests: &Guests, copy: &str) -> Vec<(String, bool)> {
         .await
         .json::<Vec<GuestInvitationDTO>>()
         .into_iter()
-        .map(|link| (link.purpose, link.withdrawn_at.is_none()))
+        .map(|link| (link.meant.named().to_owned(), link.withdrawn_at.is_none()))
         .collect()
 }
 

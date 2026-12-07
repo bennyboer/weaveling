@@ -1,9 +1,10 @@
 use transacting::{Transaction, Transactions, Tried};
 
+use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use guests_core::{
     AccountNameCatalog, CatalogError, GuestInvitationCatalog, GuestInvitationId,
-    GuestInvitationSummary, KnownSubject, LinkToken, ProjectLink, Purpose, ReadingCopyLink,
+    GuestInvitationSummary, KnownSubject, LinkToken, Meant, ProjectLink, Purpose, ReadingCopyLink,
     Subject, SubjectCatalog,
 };
 use time::OffsetDateTime;
@@ -219,10 +220,12 @@ fn an_invitation(copy: &str, issued_at: i64, version: u64) -> GuestInvitationSum
         subject: a_copy(copy),
         project: ProjectLink::from("project_loom"),
         issued_by: Some(AccountId::from("account_ada")),
-        purpose: Purpose::new("For Lena").expect("a purpose is fine"),
+        meant: Meant::ForAnyone {
+            purpose: Purpose::new("For Lena").expect("a purpose is fine"),
+            at_most: Some(3),
+        },
         token: LinkToken::kept(format!("token-{copy}-{issued_at}")),
         joined: 0,
-        at_most: Some(3),
         asks_password: true,
         issued_at: clock::at(issued_at),
         withdrawn_at: None,
@@ -268,6 +271,39 @@ pub async fn a_subject_s_invitations_are_listed_newest_first_withdrawn_ones_last
     assert_eq!(catalog.on("copy_loom").await, vec![newer, older, gone_back]);
     // and: the weft's alone on it
     assert_eq!(catalog.on("copy_weft").await, vec![elsewhere]);
+}
+
+pub async fn an_invitation_is_kept_with_whom_it_is_meant_for(
+    catalog: &Committing<
+        '_,
+        impl GuestInvitationCatalog,
+        impl SubjectCatalog,
+        impl AccountNameCatalog,
+    >,
+) {
+    // given: one invitation meant for lena's address, and one for anyone without a limit
+    let for_lena = GuestInvitationSummary {
+        meant: Meant::ForAddress(
+            EmailAddress::new("lena@example.org").expect("an address is fine"),
+        ),
+        ..an_invitation("copy_loom", 1_000, 1)
+    };
+    let for_anyone = GuestInvitationSummary {
+        meant: Meant::ForAnyone {
+            purpose: Purpose::new("Writing group").expect("a purpose is fine"),
+            at_most: None,
+        },
+        ..an_invitation("copy_loom", 2_000, 1)
+    };
+
+    // when: both are kept
+    catalog.remember(&for_lena).await;
+    catalog.remember(&for_anyone).await;
+
+    // then: each is listed meant for whom it was, lena's letting one join
+    let listed = catalog.on("copy_loom").await;
+    assert_eq!(listed, vec![for_anyone, for_lena]);
+    assert_eq!(listed[1].meant.at_most(), Some(1));
 }
 
 pub async fn a_version_heard_late_changes_nothing(
@@ -764,6 +800,7 @@ macro_rules! conformance_tests {
             a_subject_s_invitations_are_listed_newest_first_withdrawn_ones_last_and_deleted_ones_not
         );
         $crate::catalog_conformance_case!($workbench, a_version_heard_late_changes_nothing);
+        $crate::catalog_conformance_case!($workbench, an_invitation_is_kept_with_whom_it_is_meant_for);
         $crate::catalog_conformance_case!(
             $workbench,
             the_invitations_withdrawn_or_deleted_before_a_time_are_found_no_more_than_asked

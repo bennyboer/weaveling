@@ -1,6 +1,7 @@
 use std::error::Error;
 
-use guests_core::{CatalogError, ReadingCopyLink, Subject};
+use email::EmailAddress;
+use guests_core::{CatalogError, Meant, Purpose, ReadingCopyLink, Subject};
 
 const A_READING_COPY: &str = "reading_copy";
 
@@ -24,6 +25,61 @@ pub fn subject_read(kind: &str, id: &str) -> Result<Subject, CatalogError> {
     match kind {
         A_READING_COPY => Ok(Subject::ReadingCopy(ReadingCopyLink::from(id))),
         other => Err(unreadable(format!("{other:?} is no kind of subject"))),
+    }
+}
+
+const MEANT_FOR_ANYONE: &str = "anyone";
+const MEANT_FOR_AN_ADDRESS: &str = "address";
+
+/// Whom an invitation is meant for, as its four columns: `anyone` or `address`, what it is for,
+/// the address it is meant for, and how many may join through it at most.
+/// A purpose and a limit are kept only for anyone, an address only for one person.
+pub struct MeantColumns<'a> {
+    pub meant: &'static str,
+    pub purpose: Option<&'a str>,
+    pub email: Option<&'a str>,
+    pub at_most: Option<i32>,
+}
+
+pub fn meant_columns(meant: &Meant) -> Result<MeantColumns<'_>, CatalogError> {
+    Ok(match meant {
+        Meant::ForAnyone { purpose, at_most } => MeantColumns {
+            meant: MEANT_FOR_ANYONE,
+            purpose: Some(purpose.as_str()),
+            email: None,
+            at_most: at_most.map(stored).transpose()?,
+        },
+        Meant::ForAddress(email) => MeantColumns {
+            meant: MEANT_FOR_AN_ADDRESS,
+            purpose: None,
+            email: Some(email.as_str()),
+            at_most: None,
+        },
+    })
+}
+
+/// Whom an invitation is meant for, read back from its four columns.
+pub fn meant_read(
+    meant: &str,
+    purpose: Option<String>,
+    email: Option<String>,
+    at_most: Option<i32>,
+) -> Result<Meant, CatalogError> {
+    match (meant, purpose, email) {
+        (MEANT_FOR_ANYONE, Some(purpose), None) => Ok(Meant::ForAnyone {
+            purpose: Purpose::kept(purpose),
+            at_most: at_most.map(counted).transpose()?,
+        }),
+        (MEANT_FOR_AN_ADDRESS, None, Some(email)) => EmailAddress::new(&email)
+            .map(Meant::ForAddress)
+            .map_err(|_| {
+                unreadable(format!(
+                    "{email:?} is no address an invitation is meant for"
+                ))
+            }),
+        _ => Err(unreadable(
+            "an invitation is meant for anyone or for an address".to_owned(),
+        )),
     }
 }
 

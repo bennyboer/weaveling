@@ -105,10 +105,7 @@ impl GuestsCore {
         if !known_subject.is_open_at(self.clock.now()) {
             return Ok(InvitedTo::Closed);
         }
-        if invitation
-            .at_most
-            .is_some_and(|at_most| invitation.joined >= at_most)
-        {
+        if invitation.is_full() {
             return Ok(InvitedTo::Full);
         }
         let shared_by = match &invitation.issued_by {

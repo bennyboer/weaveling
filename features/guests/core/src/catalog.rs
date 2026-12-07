@@ -9,7 +9,7 @@ use transacting::Transaction;
 
 use crate::guest::{Guest, Joiner};
 use crate::id::{GuestId, GuestInvitationId};
-use crate::invitation::{GuestInvitation, Purpose};
+use crate::invitation::{GuestInvitation, Meant, Purpose};
 use crate::secrets::{AccessTokenDigest, LinkToken};
 use crate::subject::{KnownSubject, ProjectLink, Subject};
 
@@ -21,11 +21,10 @@ pub struct GuestInvitationSummary {
     pub subject: Subject,
     pub project: ProjectLink,
     pub issued_by: Option<AccountId>,
-    pub purpose: Purpose,
+    pub meant: Meant,
     pub token: LinkToken,
     /// How many joined through it.
     pub joined: u32,
-    pub at_most: Option<u32>,
     pub asks_password: bool,
     pub issued_at: OffsetDateTime,
     pub withdrawn_at: Option<OffsetDateTime>,
@@ -306,11 +305,9 @@ impl GuestInvitationSummary {
             subject: issued.subject.clone(),
             project: issued.project.clone(),
             issued_by: issued.issued_by.clone(),
-            // TODO G10b2: keep whom it is meant for, rather than its name as a purpose.
-            purpose: Purpose::kept(issued.meant.named().to_owned()),
+            meant: issued.meant.clone(),
             token: issued.token.clone(),
             joined: invitation.joined(),
-            at_most: issued.meant.at_most(),
             asks_password: issued.password.is_some(),
             issued_at: invitation.issued_at(),
             withdrawn_at: invitation.withdrawn_at(),
@@ -321,6 +318,13 @@ impl GuestInvitationSummary {
     /// Whether the invitation still stands: not withdrawn. One deleted is no longer listed.
     pub fn stands(&self) -> bool {
         self.withdrawn_at.is_none()
+    }
+
+    /// Whether as many joined through it as it lets in.
+    pub fn is_full(&self) -> bool {
+        self.meant
+            .at_most()
+            .is_some_and(|at_most| self.joined >= at_most)
     }
 }
 

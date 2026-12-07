@@ -1,28 +1,54 @@
 use guests_contract::{
     GuestInvitationDTO, InvitedToDTO, IssuedInvitationResponse, JoinedDTO, JoinedGuestDTO,
-    JoinedSubjectDTO, SubjectDTO,
+    JoinedSubjectDTO, MeantDTO, SubjectDTO,
 };
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
 use crate::http::ApiError;
 
-/// A link to a reading copy, as owners and authors find it listed.
+/// An invitation to a reading copy, as owners and authors find it listed; the UI calls it a link.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GuestInvitation {
     pub id: String,
-    pub purpose: String,
+    pub meant: Meant,
     /// What the link's address ends with; none once it is withdrawn, as it leads nowhere any more.
     pub token: Option<String>,
     pub joined: u32,
-    pub at_most: Option<u32>,
     pub asks_password: bool,
     pub issued_at: OffsetDateTime,
     pub withdrawn_at: Option<OffsetDateTime>,
-    /// The address it was made for; none for a link made to be passed on by hand.
-    pub email: Option<String>,
-    /// Whether its mail went out, for a link just made for an address; none for every other link.
+    /// Whether its mail went out, for an invitation just made for an address; none for every other one.
     pub mailed: Option<bool>,
+}
+
+/// Whom an invitation is meant for: whoever its link is passed on to by hand, told apart by what it is for
+/// and perhaps letting only so many join; or the one person at an address it is mailed to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Meant {
+    ForAnyone {
+        purpose: String,
+        at_most: Option<u32>,
+    },
+    ForAddress(String),
+}
+
+impl Meant {
+    /// How many may join through it at most: one for an address, none for anyone without a limit.
+    pub fn at_most(&self) -> Option<u32> {
+        match self {
+            Self::ForAnyone { at_most, .. } => *at_most,
+            Self::ForAddress(_) => Some(1),
+        }
+    }
+
+    /// What tells it apart among the others: what it is for, or the address it was made for.
+    pub fn named(&self) -> &str {
+        match self {
+            Self::ForAnyone { purpose, .. } => purpose,
+            Self::ForAddress(email) => email,
+        }
+    }
 }
 
 impl GuestInvitation {
@@ -33,12 +59,14 @@ impl GuestInvitation {
 
     /// Whether as many joined as it was made for.
     pub fn is_full(&self) -> bool {
-        self.at_most.is_some_and(|at_most| self.joined >= at_most)
+        self.meant
+            .at_most()
+            .is_some_and(|at_most| self.joined >= at_most)
     }
 
     /// Whether it was made for one address, and nobody joined through it yet.
     pub fn awaits_its_person(&self) -> bool {
-        self.email.is_some() && self.joined == 0
+        matches!(self.meant, Meant::ForAddress(_)) && self.joined == 0
     }
 }
 
@@ -58,13 +86,14 @@ impl TryFrom<GuestInvitationDTO> for GuestInvitation {
 
     fn try_from(dto: GuestInvitationDTO) -> Result<Self, ApiError> {
         Ok(Self {
-            email: dto.email,
-            mailed: None,
             id: dto.id,
-            purpose: dto.purpose,
+            meant: match dto.meant {
+                MeantDTO::Anyone { purpose, at_most } => Meant::ForAnyone { purpose, at_most },
+                MeantDTO::Address { email } => Meant::ForAddress(email),
+            },
+            mailed: None,
             token: dto.token,
             joined: dto.joined,
-            at_most: dto.at_most,
             asks_password: dto.asks_password,
             issued_at: moment(&dto.issued_at)?,
             withdrawn_at: dto.withdrawn_at.as_deref().map(moment).transpose()?,
@@ -258,39 +287,53 @@ impl From<JoinedDTO> for Joined {
 mod tests {
     use super::*;
 
-    fn a_link(joined: u32, at_most: Option<u32>) -> GuestInvitation {
+    fn an_invitation(joined: u32, at_most: Option<u32>) -> GuestInvitation {
         GuestInvitation {
-            id: "link_1".to_owned(),
-            purpose: "For Lena".to_owned(),
+            id: "invitation_1".to_owned(),
+            meant: Meant::ForAnyone {
+                purpose: "For Lena".to_owned(),
+                at_most,
+            },
             token: Some("token".to_owned()),
             joined,
-            at_most,
             asks_password: false,
             issued_at: OffsetDateTime::UNIX_EPOCH,
             withdrawn_at: None,
-            email: None,
             mailed: None,
         }
     }
 
-    #[test]
-    fn a_link_is_full_once_as_many_joined_as_it_was_made_for_and_never_without_a_limit() {
-        // expect: full only with a limit reached
-        assert!(a_link(1, Some(1)).is_full());
-        assert!(!a_link(2, Some(3)).is_full());
-        assert!(!a_link(40, None).is_full());
+    fn listed(meant: MeantDTO) -> GuestInvitationDTO {
+        GuestInvitationDTO {
+            id: "invitation_1".to_owned(),
+            meant,
+            token: Some("token".to_owned()),
+            joined: 0,
+            asks_password: false,
+            issued_at: "2026-12-07T10:00:00Z".to_owned(),
+            withdrawn_at: None,
+        }
     }
 
     #[test]
-    fn a_link_awaits_its_person_while_made_for_an_address_and_nobody_joined() {
-        // given: a link made for lena's address, nobody joined yet
+    fn an_invitation_is_full_once_as_many_joined_as_it_was_made_for_and_never_without_a_limit() {
+        // expect: full only with a limit reached
+        assert!(an_invitation(1, Some(1)).is_full());
+        assert!(!an_invitation(2, Some(3)).is_full());
+        assert!(!an_invitation(40, None).is_full());
+    }
+
+    #[test]
+    fn an_invitation_awaits_its_person_while_meant_for_an_address_and_nobody_joined() {
+        // given: an invitation meant for lena's address, nobody joined yet
         let for_lena = GuestInvitation {
-            email: Some("lena@example.org".to_owned()),
-            ..a_link(0, Some(1))
+            meant: Meant::ForAddress("lena@example.org".to_owned()),
+            ..an_invitation(0, None)
         };
 
-        // expect: it awaits her until she joined, and a link passed on by hand never awaits anyone
+        // expect: it awaits her until she joined, lets one join, and one for anyone never awaits anyone
         assert!(for_lena.awaits_its_person());
+        assert_eq!(for_lena.meant.at_most(), Some(1));
         assert!(
             !GuestInvitation {
                 joined: 1,
@@ -298,6 +341,35 @@ mod tests {
             }
             .awaits_its_person()
         );
-        assert!(!a_link(0, Some(1)).awaits_its_person());
+        assert!(!an_invitation(0, Some(1)).awaits_its_person());
+    }
+
+    #[test]
+    fn an_invitation_listed_is_meant_for_its_purpose_or_its_address() {
+        // given: one listed for the writing group, one for lena's address
+        let for_group = GuestInvitation::try_from(listed(MeantDTO::Anyone {
+            purpose: "Writing group".to_owned(),
+            at_most: Some(3),
+        }))
+        .expect("one for anyone reads");
+        let for_lena = GuestInvitation::try_from(listed(MeantDTO::Address {
+            email: "lena@example.org".to_owned(),
+        }))
+        .expect("one for an address reads");
+
+        // expect: each is meant for whom it says, named so
+        assert_eq!(
+            for_group.meant,
+            Meant::ForAnyone {
+                purpose: "Writing group".to_owned(),
+                at_most: Some(3)
+            }
+        );
+        assert_eq!(for_group.meant.named(), "Writing group");
+        assert_eq!(
+            for_lena.meant,
+            Meant::ForAddress("lena@example.org".to_owned())
+        );
+        assert_eq!(for_lena.meant.named(), "lena@example.org");
     }
 }

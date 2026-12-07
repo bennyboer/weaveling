@@ -5,14 +5,20 @@ CREATE TABLE guest_invitations (
     subject_id       TEXT    NOT NULL,
     project          TEXT    NOT NULL,
     issued_by        TEXT,
-    purpose          TEXT    NOT NULL,
+    purpose          TEXT,
     token            TEXT    NOT NULL,
     joined           INTEGER NOT NULL,
     at_most          INTEGER,
     asks_password    INTEGER NOT NULL,
     issued_at        TEXT    NOT NULL,
     withdrawn_at     TEXT,
-    deleted_at       TEXT
+    deleted_at       TEXT,
+    email            TEXT,
+    meant            TEXT NOT NULL CHECK (meant IN ('anyone', 'address')),
+    CHECK (
+        (meant = 'anyone' AND purpose IS NOT NULL AND email IS NULL)
+        OR (meant = 'address' AND email IS NOT NULL AND purpose IS NULL AND at_most IS NULL)
+    )
 );
 
 CREATE UNIQUE INDEX guest_invitations_by_token ON guest_invitations (token);
