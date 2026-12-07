@@ -1311,6 +1311,30 @@ links-until = El enlace funciona hasta que la copia se cierre o hasta que lo ret
 links-make = Crear el enlace
 links-tab = Enlaces · { $count }
 joined-tab = Quién se unió · { $count }
+links-invite = Invitar por correo
+invite-title = Invitar por correo
+invite-addresses = Sus direcciones de correo
+invite-addresses-hint = Sepáralas con comas o saltos de línea, o pega una lista. Cada una recibe un enlace propio, por el que solo esa persona puede unirse.
+invite-remove = Quitar { $address }
+invite-not-an-address = «{ $address }» no es una dirección de correo.
+invite-too-many = Como mucho { $max } a la vez.
+invite-password-tell = Diles tú la contraseña, por correo, por mensaje o en persona. La invitación solo dice que el enlace pide una; nunca incluye la contraseña.
+invite-until = Los enlaces funcionan hasta que la copia se cierre o hasta que los retires.
+invite-send = { $count ->
+        [one] Enviar la invitación
+       *[other] Enviar { $count } invitaciones
+    }
+links-for-one = para una persona
+links-mailed = enviado
+links-not-mailed = no enviado
+invited-all = { $count ->
+        [one] Se envió la invitación.
+       *[other] Se enviaron { $count } invitaciones.
+    }
+invited-not-all = { $unmailed ->
+        [one] Un correo no pudo salir ahora. Copia su enlace, marcado como «no enviado», y envíalo tú.
+       *[other] { $unmailed } correos no pudieron salir ahora. Copia sus enlaces, marcados como «no enviado», y envíalos tú.
+    }
 joined-none = Todavía no se ha unido nadie.
 joined-through = mediante «{ $purpose }»
 joined-on = se unió el { $day }

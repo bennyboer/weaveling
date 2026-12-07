@@ -475,11 +475,6 @@
     color: var(--muted);
   }
 
-  .dialog-actions {
-    margin: 0 -1.5rem;
-    padding: 1rem 1.5rem 0;
-    border-top: 1px solid var(--line);
-  }
 }
 
 .reading-view .copy-tools {
@@ -2091,28 +2086,38 @@ body.focused {
   overflow-y: auto;
   box-sizing: border-box;
 
-  .links-head {
+  .links-tabsrow {
     display: flex;
-    align-items: flex-start;
-    gap: 1rem;
-    margin-bottom: 1.25rem;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.5rem 1rem;
+    margin: -0.25rem 0 1rem;
+    border-bottom: 1px solid var(--line);
+  }
 
-    p {
-      flex: 1;
-      margin: 0;
-    }
+  .links-making {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
 
     button {
-      flex: none;
       display: inline-flex;
       align-items: center;
       gap: 0.375rem;
+      padding: 0.45rem 0.85rem;
+      font-size: 0.875rem;
 
       svg {
         width: 0.9rem;
         height: 0.9rem;
       }
     }
+  }
+
+  .links-intro {
+    margin: 0 0 1.25rem;
+    color: var(--muted);
   }
 
   .links {
@@ -2194,9 +2199,8 @@ body.focused {
 
   .links-tabs {
     display: flex;
+    flex: 1 1 auto;
     gap: 0.25rem;
-    margin: -0.25rem 0 1rem;
-    border-bottom: 1px solid var(--line);
 
     button {
       padding: 0.6rem 0.85rem;
@@ -2302,11 +2306,103 @@ body.focused {
     font: 500 0.875rem/1.2 var(--reading);
   }
 
-  @media (max-width: 40rem) {
-    .links-head {
-      flex-direction: column;
+  .chip.mailed {
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+  }
+
+  .chip.unmailed {
+    background: color-mix(in srgb, var(--alarm) 16%, transparent);
+  }
+
+  .acts.unmailed .copying {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--paper);
+    font-weight: 500;
+  }
+
+  .links-invited {
+    margin: 0 0 0.875rem;
+    padding: 0.625rem 0.875rem;
+    border-radius: 0.625rem;
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    font-size: 0.875rem;
+
+    &.unmailed {
+      background: color-mix(in srgb, var(--alarm) 14%, transparent);
     }
   }
+
+  .addresses {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem;
+    min-height: 5.5rem;
+    box-sizing: border-box;
+    padding: 0.5rem;
+    border: 1px solid var(--line);
+    border-radius: 0.5rem;
+    background: var(--raised);
+    align-content: flex-start;
+
+    &:focus-within {
+      border-color: var(--accent);
+    }
+
+    input[type="text"] {
+      flex: 1 1 10rem;
+      width: auto;
+      min-height: 2rem;
+      border: none;
+      outline: none;
+      background: none;
+    }
+  }
+
+  .address {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    max-width: 100%;
+    padding: 0.2rem 0.25rem 0.2rem 0.625rem;
+    border-radius: 99px;
+    background: color-mix(in srgb, var(--muted) 16%, transparent);
+    font-size: 0.85rem;
+
+    span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    button {
+      width: 1.75rem;
+      height: 1.75rem;
+      padding: 0;
+      border: none;
+      border-radius: 50%;
+      background: none;
+      line-height: 1;
+    }
+
+    &.broken {
+      background: color-mix(in srgb, var(--alarm) 18%, transparent);
+    }
+  }
+
+  .hint.problem {
+    color: var(--alarm);
+  }
+
+  .password-note {
+    margin: 0;
+    padding: 0.625rem 0.75rem;
+    border-radius: 0.5rem;
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    font-size: 0.85rem;
+  }
+
 }
 
 .who .guest-mark {

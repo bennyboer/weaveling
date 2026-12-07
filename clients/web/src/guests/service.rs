@@ -1,9 +1,9 @@
 use gloo_net::http::Request;
 use guests_contract::{
-    CameBackDTO, ComeBackRequest, ForWhomDTO, GuestInvitationDTO, InvitedToDTO,
-    IssuedInvitationResponse, JoinAsAccountRequest, JoinAsGuestRequest, JoinedDTO, JoinedGuestDTO,
-    JoinedSubjectDTO, MakeGuestInvitationsRequest, RenameGuestRequest, SendOwnLinkAgainRequest,
-    SignedInGuestDTO, SubjectDTO,
+    CameBackDTO, ComeBackRequest, ForWhomDTO, GuestInvitationDTO, GuestsStatusResponse,
+    InvitedToDTO, IssuedInvitationResponse, JoinAsAccountRequest, JoinAsGuestRequest, JoinedDTO,
+    JoinedGuestDTO, JoinedSubjectDTO, MakeGuestInvitationsRequest, RenameGuestRequest,
+    SendOwnLinkAgainRequest, SignedInGuestDTO, SubjectDTO,
 };
 
 use crate::guests::model::{GuestInvitation, InvitedTo, Joined, JoinedGuest, JoinedSubject};
@@ -29,19 +29,49 @@ pub async fn issue_invitation(
     at_most: Option<u32>,
     password: Option<String>,
 ) -> Result<GuestInvitation, ApiError> {
+    let for_whom = ForWhomDTO::Anyone {
+        purpose: purpose.to_owned(),
+        at_most,
+    };
+
+    issued(copy, password, for_whom)
+        .await?
+        .into_iter()
+        .next()
+        .ok_or(ApiError::Unexpected)
+}
+
+/// Invites each address to a copy by a link of its own, mailed to it where the mail can go out.
+pub async fn invite_by_email(
+    copy: &ReadingCopyId,
+    emails: Vec<String>,
+    password: Option<String>,
+) -> Result<Vec<GuestInvitation>, ApiError> {
+    issued(copy, password, ForWhomDTO::Addresses { emails }).await
+}
+
+async fn issued(
+    copy: &ReadingCopyId,
+    password: Option<String>,
+    for_whom: ForWhomDTO,
+) -> Result<Vec<GuestInvitation>, ApiError> {
     let payload = MakeGuestInvitationsRequest {
         subject: SubjectDTO::ReadingCopy(copy.to_string()),
         password,
-        for_whom: ForWhomDTO::Anyone {
-            purpose: purpose.to_owned(),
-            at_most,
-        },
+        for_whom,
     };
     let response = http::sent_with(Request::post(INVITATIONS), &payload).await?;
     let issued: Vec<IssuedInvitationResponse> = http::parsed(response, INVITATION).await?;
-    let made = issued.into_iter().next().ok_or(ApiError::Unexpected)?;
 
-    GuestInvitation::try_from(made.invitation)
+    issued.into_iter().map(GuestInvitation::try_from).collect()
+}
+
+/// Whether this Weaveling instance mails guests, so they may be invited by email.
+pub async fn mails_guests() -> Result<bool, ApiError> {
+    let response = http::sent(Request::get("/api/guests/status")).await?;
+    let told: GuestsStatusResponse = http::parsed(response, INVITATION).await?;
+
+    Ok(told.mails)
 }
 
 /// Withdraws an invitation for good: its link leads nowhere any more, and nobody joins through it.

@@ -82,6 +82,7 @@ messaging-contract = { version = "0.1.0", path = "../../libraries/messaging-cont
 invitations-contract = { version = "0.1.0", path = "../../features/invitations/contract", package = "weaveling-invitations-contract" }
 quotation = { version = "0.1.0", path = "../../libraries/quotation", package = "weaveling-quotation" }
 words = { version = "0.1.0", path = "../../libraries/words", package = "weaveling-words" }
+email = { version = "0.1.0", path = "../../libraries/email", package = "weaveling-email" }
 
 accounts-contract = { version = "0.1.0", path = "../../features/accounts/contract", package = "weaveling-accounts-contract" }
 assets-contract = { version = "0.1.0", path = "../../features/assets/contract", package = "weaveling-assets-contract" }

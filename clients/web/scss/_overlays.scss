@@ -100,6 +100,13 @@ p + .dialog-actions {
   margin-top: 1.5rem;
 }
 
+.dialog .dialog-actions {
+  margin-inline: -1.5rem;
+  margin-top: 1rem;
+  padding: 1rem 1.5rem 0;
+  border-top: 1px solid var(--line);
+}
+
 .hint + .hint {
   margin-top: 0.75rem;
 }

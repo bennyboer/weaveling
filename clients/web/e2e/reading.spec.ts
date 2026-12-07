@@ -538,27 +538,47 @@ type Link = {
   asks_password: boolean;
   issued_at: string;
   withdrawn_at?: string;
+  email?: string;
 };
 
 /// Answers the guests' links in the test, as the suite's server has no accounts and so no guests;
 /// a link is made as asked, the newest first, and withdrawn ones listed last without their token.
-async function linksAnswered(page: Page, links: Link[]) {
+/// Links made for addresses are mailed, but for those named in `unmailed`; guests are mailed only where `mails`.
+async function linksAnswered(
+  page: Page,
+  links: Link[],
+  { mails = true, unmailed = [] as string[] } = {},
+) {
   const made: object[] = [];
+  await page.route(
+    (url) => url.pathname === "/api/guests/status",
+    (route) => route.fulfill({ json: { mails } }),
+  );
   await page.route(
     (url) => url.pathname === "/api/guests/invitations",
     async (route) => {
       if (route.request().method() === "POST") {
         const asked = route.request().postDataJSON();
         made.push(asked);
-        const link: Link = {
+        const issuing = (purpose: string, at_most?: number, email?: string): Link => ({
           id: `link_${links.length + 1}`,
-          purpose: asked.purpose,
+          purpose,
           token: `token-${links.length + 1}`,
           joined: 0,
-          at_most: asked.at_most,
+          at_most,
           asks_password: Boolean(asked.password),
           issued_at: new Date().toISOString(),
-        };
+          email,
+        });
+        if (asked.for === "addresses") {
+          const issued = (asked.emails as string[]).map((email) => {
+            const link = issuing(email, 1, email);
+            links.unshift(link);
+            return { invitation: link, mailed: !unmailed.includes(email) };
+          });
+          return route.fulfill({ status: 201, json: issued });
+        }
+        const link = issuing(asked.purpose, asked.at_most);
         links.unshift(link);
         return route.fulfill({ status: 201, json: [{ invitation: link }] });
       }
@@ -675,6 +695,80 @@ test("an owner makes a link to a copy, for some and with a password, copies it, 
   // then: it is withdrawn, with nothing left to copy
   await expect(second).toContainText("withdrawn");
   await expect(second.getByRole("button")).toHaveCount(0);
+});
+
+test("an owner invites guests by email, each to a link of their own, and is told which mail did not go out", async ({
+  page,
+}) => {
+  // given: an owner reading a copy with one link, on an instance whose mail to priya will not go out
+  const made = await linksAnswered(page, [aLink(1)], { unmailed: ["priya@example.org"] });
+  await aCopyReadAs(page, "ReadingInvites", "owner");
+  await page.locator(".reading-bar").getByRole("button", { name: "More about this copy" }).click();
+  await page.getByRole("menuitem", { name: "Share…" }).click();
+
+  // when: guests are to be invited by email, and two addresses are typed, one of them none
+  await linksDialog(page).getByRole("button", { name: "Invite by email" }).click();
+  const inviting = page.getByRole("dialog", { name: "Invite by email" });
+  const addresses = inviting.getByLabel("Their email addresses");
+  await addresses.pressSequentially("lena@example.org, jonas@example ");
+
+  // then: each is shown on its own, the broken one told, and nothing may be sent
+  await expect(inviting.locator(".address")).toHaveText(["lena@example.org×", "jonas@example×"]);
+  await expect(inviting).toContainText("“jonas@example” is not an email address.");
+  const sending = inviting.getByRole("button", { name: /Send .*invitation/ });
+  await expect(sending).toBeDisabled();
+
+  // when: the broken one is removed, a third is typed, and a password is asked
+  await inviting.getByRole("button", { name: "Remove jonas@example" }).click();
+  await addresses.pressSequentially("priya@example.org");
+  await inviting.getByLabel("Ask for a password").check();
+
+  // then: the owner is told to pass the password on themselves
+  await expect(inviting.getByRole("note")).toContainText("Tell them the password yourself");
+
+  // when: the password is given and the invitations are sent
+  await inviting.getByLabel("The password").fill("weft");
+  await inviting.getByRole("button", { name: "Send 2 invitations" }).click();
+
+  // then: they are asked for as given
+  expect(made).toEqual([
+    {
+      subject: expect.stringMatching(/^reading_copy:/),
+      for: "addresses",
+      emails: ["lena@example.org", "priya@example.org"],
+      password: "weft",
+    },
+  ]);
+  // and: each address has its own link on top, for one person, its mail told
+  const listed = linksDialog(page).locator(".link");
+  await expect(listed.locator("b")).toHaveText([
+    "lena@example.org",
+    "priya@example.org",
+    "Reader 1",
+  ]);
+  await expect(listed.first()).toContainText("mailed");
+  await expect(listed.first()).toContainText("for one person");
+  await expect(listed.nth(1)).toContainText("not mailed");
+  // and: the owner is told one mail is left to send by hand
+  await expect(linksDialog(page).getByRole("status")).toContainText(
+    "One mail could not go out just now.",
+  );
+});
+
+test("guests are not offered to be invited by email where the instance mails nobody", async ({
+  page,
+}) => {
+  // given: an owner reading a copy, on an instance that mails nobody
+  await linksAnswered(page, [aLink(1)], { mails: false });
+  await aCopyReadAs(page, "ReadingNoMail", "owner");
+
+  // when: the copy's links are opened
+  await page.locator(".reading-bar").getByRole("button", { name: "More about this copy" }).click();
+  await page.getByRole("menuitem", { name: "Share…" }).click();
+
+  // then: a link may be made, but nobody is invited by email
+  await expect(linksDialog(page).getByRole("button", { name: "New link" })).toBeVisible();
+  await expect(linksDialog(page).getByRole("button", { name: "Invite by email" })).toHaveCount(0);
 });
 
 type Joined = {

@@ -1308,6 +1308,30 @@ links-until = Le lien fonctionne jusqu’à la fermeture de la copie, ou jusqu�
 links-make = Créer le lien
 links-tab = Liens · { $count }
 joined-tab = Qui a rejoint · { $count }
+links-invite = Inviter par e-mail
+invite-title = Inviter par e-mail
+invite-addresses = Leurs adresses e-mail
+invite-addresses-hint = Séparez-les par des virgules ou des retours à la ligne, ou collez une liste. Chacune reçoit son propre lien, par lequel seule cette personne peut rejoindre.
+invite-remove = Retirer { $address }
+invite-not-an-address = « { $address } » n’est pas une adresse e-mail.
+invite-too-many = Au plus { $max } à la fois.
+invite-password-tell = Donnez-leur le mot de passe vous-même, par e-mail, par message ou en personne. L’invitation dit seulement que le lien en demande un ; elle ne contient jamais le mot de passe.
+invite-until = Les liens fonctionnent jusqu’à la fermeture de la copie, ou jusqu’à ce que vous les retiriez.
+invite-send = { $count ->
+        [one] Envoyer l’invitation
+       *[other] Envoyer { $count } invitations
+    }
+links-for-one = pour une personne
+links-mailed = envoyé
+links-not-mailed = non envoyé
+invited-all = { $count ->
+        [one] L’invitation a été envoyée.
+       *[other] { $count } invitations ont été envoyées.
+    }
+invited-not-all = { $unmailed ->
+        [one] Un e-mail n’a pas pu partir pour l’instant. Copiez son lien, marqué « non envoyé », et envoyez-le vous-même.
+       *[other] { $unmailed } e-mails n’ont pas pu partir pour l’instant. Copiez leurs liens, marqués « non envoyé », et envoyez-les vous-même.
+    }
 joined-none = Personne n’a encore rejoint.
 joined-through = via « { $purpose } »
 joined-on = a rejoint le { $day }

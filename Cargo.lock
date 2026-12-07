@@ -5599,6 +5599,7 @@ dependencies = [
  "weaveling-appearances-contract",
  "weaveling-assets-contract",
  "weaveling-boards-contract",
+ "weaveling-email",
  "weaveling-feedback-contract",
  "weaveling-guests-contract",
  "weaveling-ideas-contract",

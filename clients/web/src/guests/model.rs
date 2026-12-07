@@ -1,5 +1,6 @@
 use guests_contract::{
-    GuestInvitationDTO, InvitedToDTO, JoinedDTO, JoinedGuestDTO, JoinedSubjectDTO, SubjectDTO,
+    GuestInvitationDTO, InvitedToDTO, IssuedInvitationResponse, JoinedDTO, JoinedGuestDTO,
+    JoinedSubjectDTO, SubjectDTO,
 };
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -18,6 +19,10 @@ pub struct GuestInvitation {
     pub asks_password: bool,
     pub issued_at: OffsetDateTime,
     pub withdrawn_at: Option<OffsetDateTime>,
+    /// The address it was made for; none for a link made to be passed on by hand.
+    pub email: Option<String>,
+    /// Whether its mail went out, for a link just made for an address; none for every other link.
+    pub mailed: Option<bool>,
 }
 
 impl GuestInvitation {
@@ -30,6 +35,22 @@ impl GuestInvitation {
     pub fn is_full(&self) -> bool {
         self.at_most.is_some_and(|at_most| self.joined >= at_most)
     }
+
+    /// Whether it was made for one address, and nobody joined through it yet.
+    pub fn awaits_its_person(&self) -> bool {
+        self.email.is_some() && self.joined == 0
+    }
+}
+
+impl TryFrom<IssuedInvitationResponse> for GuestInvitation {
+    type Error = ApiError;
+
+    fn try_from(issued: IssuedInvitationResponse) -> Result<Self, ApiError> {
+        Ok(Self {
+            mailed: issued.mailed,
+            ..Self::try_from(issued.invitation)?
+        })
+    }
 }
 
 impl TryFrom<GuestInvitationDTO> for GuestInvitation {
@@ -37,6 +58,8 @@ impl TryFrom<GuestInvitationDTO> for GuestInvitation {
 
     fn try_from(dto: GuestInvitationDTO) -> Result<Self, ApiError> {
         Ok(Self {
+            email: dto.email,
+            mailed: None,
             id: dto.id,
             purpose: dto.purpose,
             token: dto.token,
@@ -241,6 +264,8 @@ mod tests {
             asks_password: false,
             issued_at: OffsetDateTime::UNIX_EPOCH,
             withdrawn_at: None,
+            email: None,
+            mailed: None,
         }
     }
 
@@ -250,5 +275,25 @@ mod tests {
         assert!(a_link(1, Some(1)).is_full());
         assert!(!a_link(2, Some(3)).is_full());
         assert!(!a_link(40, None).is_full());
+    }
+
+    #[test]
+    fn a_link_awaits_its_person_while_made_for_an_address_and_nobody_joined() {
+        // given: a link made for lena's address, nobody joined yet
+        let for_lena = GuestInvitation {
+            email: Some("lena@example.org".to_owned()),
+            ..a_link(0, Some(1))
+        };
+
+        // expect: it awaits her until she joined, and a link passed on by hand never awaits anyone
+        assert!(for_lena.awaits_its_person());
+        assert!(
+            !GuestInvitation {
+                joined: 1,
+                ..for_lena
+            }
+            .awaits_its_person()
+        );
+        assert!(!a_link(0, Some(1)).awaits_its_person());
     }
 }

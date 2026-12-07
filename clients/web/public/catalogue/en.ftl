@@ -1311,6 +1311,30 @@ links-until = The link works until the copy closes, or until you withdraw it.
 links-make = Make the link
 links-tab = Links · { $count }
 joined-tab = Who joined · { $count }
+links-invite = Invite by email
+invite-title = Invite by email
+invite-addresses = Their email addresses
+invite-addresses-hint = Separate them with commas or new lines, or paste a list. Each one gets a link of their own, which only they can join through.
+invite-remove = Remove { $address }
+invite-not-an-address = “{ $address }” is not an email address.
+invite-too-many = At most { $max } at once.
+invite-password-tell = Tell them the password yourself, by mail, by message or in person. The invitation only says that the link asks for one; it never holds the password.
+invite-until = The links work until the copy closes, or until you withdraw them.
+invite-send = { $count ->
+        [one] Send the invitation
+       *[other] Send { $count } invitations
+    }
+links-for-one = for one person
+links-mailed = mailed
+links-not-mailed = not mailed
+invited-all = { $count ->
+        [one] The invitation was mailed.
+       *[other] { $count } invitations were mailed.
+    }
+invited-not-all = { $unmailed ->
+        [one] One mail could not go out just now. Copy its link, marked “not mailed”, and send it yourself.
+       *[other] { $unmailed } mails could not go out just now. Copy their links, marked “not mailed”, and send them yourself.
+    }
 joined-none = Nobody joined yet.
 joined-through = through “{ $purpose }”
 joined-on = joined { $day }
