@@ -23,6 +23,8 @@ pub enum GuestsError {
     NobodyMayJoin,
     #[error("at most {max} addresses are invited at once, got {actual}")]
     TooManyAddresses { max: usize, actual: usize },
+    #[error("only an invitation meant for an address is mailed to it")]
+    NotForAnAddress,
     #[error("there is no such subject")]
     SubjectNotThere,
     #[error("the subject is closed, so nobody may join it any more")]

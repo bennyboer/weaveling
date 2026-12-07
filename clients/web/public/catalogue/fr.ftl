@@ -174,6 +174,7 @@ refused-guests-password-blank = Le mot de passe doit contenir quelque chose.
 refused-guests-password-too-long = Le mot de passe peut faire au plus { $max } caractères.
 refused-guests-nobody-may-join = Au moins une personne doit pouvoir rejoindre par le lien.
 refused-guests-too-many-addresses = On peut inviter au plus { $max } adresses à la fois.
+refused-guests-not-for-an-address = Seul un lien fait pour une adresse e-mail peut être envoyé par e-mail.
 refused-guests-subject-closed = Cette copie est fermée : personne ne pourrait la rejoindre par un nouveau lien.
 refused-guests-invitations-for-authors = Seuls les propriétaires et les auteurs du projet le partagent par des liens.
 refused-guests-name-blank = Donnez le nom que verront les auteurs.

@@ -2,11 +2,12 @@ use axum::http::StatusCode;
 use axum_test::TestResponse;
 use guests_contract::{
     ForWhomDTO, GuestInvitationDTO, GuestsStatusResponse, IssuedInvitationResponse,
-    JoinAsGuestRequest, MOST_ADDRESSES_AT_ONCE, MakeGuestInvitationsRequest, MeantDTO, refused,
+    JoinAsGuestRequest, MOST_ADDRESSES_AT_ONCE, MailedResponse, MakeGuestInvitationsRequest,
+    MeantDTO, refused,
 };
 
 use crate::support::{
-    Guests, IssuingAnswer, an_invitation, guests, guests_mailing_nobody, on, refusal,
+    Guests, IssuingAnswer, SERVED_AT, an_invitation, guests, guests_mailing_nobody, on, refusal,
 };
 
 #[tokio::test]
@@ -91,10 +92,118 @@ async fn inviting_addresses_makes_a_link_for_each_that_one_person_joins_through(
             (for_address("tomas@example.net"), true),
         ]
     );
-    // and: nothing is mailed yet
-    assert!(invited.iter().all(|made| made.mailed == Some(false)));
-    assert!(guests.mailbox.sent_to("lena@example.org").is_empty());
-    assert!(guests.mailbox.sent_to("tomas@example.net").is_empty());
+    // and: each is mailed its own link, and told so
+    assert!(invited.iter().all(|made| made.mailed == Some(true)));
+    for (email, made) in ["lena@example.org", "tomas@example.net"]
+        .iter()
+        .zip(&invited)
+    {
+        let token = made
+            .invitation
+            .token
+            .as_deref()
+            .expect("a link made has a token");
+        let mails = guests.mailbox.sent_to(email);
+        assert_eq!(mails.len(), 1);
+        assert!(
+            mails[0]
+                .body
+                .contains(&format!("{SERVED_AT}/shared/{token}"))
+        );
+    }
+}
+
+#[tokio::test]
+async fn an_instance_that_mails_nobody_issues_the_links_and_tells_none_was_mailed() {
+    // given: an instance that mails nobody
+    let guests = guests_mailing_nobody().await;
+
+    // when: ada invites lena
+    let invited = invited_by_ada(&guests, "copy_loom", &["lena@example.org"]).await;
+
+    // then: lena's link is issued, and told as not mailed
+    invited.assert_status(StatusCode::CREATED);
+    let invited = invited.json::<Vec<IssuedInvitationResponse>>();
+    assert_eq!(invited.len(), 1);
+    assert_eq!(invited[0].mailed, Some(false));
+}
+
+#[tokio::test]
+async fn a_link_made_for_an_address_is_mailed_again_while_its_person_has_not_joined() {
+    // given: lena invited to the loom copy, her link mailed once
+    let guests = guests().await;
+    let lena = links_of(&invited_by_ada(&guests, "copy_loom", &["lena@example.org"]).await);
+    let (id, token) = (
+        lena[0].0.clone(),
+        lena[0].1.clone().expect("a link made has a token"),
+    );
+
+    // when: otto, an author, mails it again
+    let again = guests
+        .as_("account_otto")
+        .post(&format!("/guests/invitations/{id}/mail"))
+        .await;
+
+    // then: it is told mailed, and lena has the same link twice
+    again.assert_status_ok();
+    assert_eq!(
+        again.json::<MailedResponse>(),
+        MailedResponse { mailed: true }
+    );
+    let mails = guests.mailbox.sent_to("lena@example.org");
+    assert_eq!(mails.len(), 2);
+    assert!(mails[1].body.contains(&format!("/shared/{token}")));
+
+    // when: bea, a reader, tries the same
+    let by_reader = guests
+        .as_("account_bea")
+        .post(&format!("/guests/invitations/{id}/mail"))
+        .await;
+    // then: she is refused
+    assert_eq!(refusal(&by_reader), refused::INVITATIONS_FOR_AUTHORS);
+
+    // when: lena joins, and her link is to be mailed again
+    guests.settle().await;
+    guests
+        .anyone()
+        .post("/guests/join")
+        .json(&JoinAsGuestRequest {
+            token,
+            name: "Lena".to_owned(),
+            email: None,
+            password: None,
+        })
+        .await
+        .assert_status(StatusCode::CREATED);
+    let after_joining = guests
+        .as_("account_ada")
+        .post(&format!("/guests/invitations/{id}/mail"))
+        .await;
+
+    // then: it is refused, as nobody else may join through it
+    assert_eq!(refusal(&after_joining), refused::INVITATION_FULL);
+    assert_eq!(guests.mailbox.sent_to("lena@example.org").len(), 2);
+}
+
+#[tokio::test]
+async fn a_link_to_pass_on_by_hand_is_never_mailed() {
+    // given: a link for the writing group
+    let guests = guests().await;
+    let made = guests
+        .as_("account_ada")
+        .post("/guests/invitations")
+        .json(&an_invitation("copy_loom", "Writing group"))
+        .await
+        .issued();
+
+    // when: it is to be mailed
+    let mailing = guests
+        .as_("account_ada")
+        .post(&format!("/guests/invitations/{}/mail", made.id))
+        .await;
+
+    // then: it is refused, as it was made for no address
+    assert_eq!(refusal(&mailing), refused::NOT_FOR_AN_ADDRESS);
 }
 
 /// Ada inviting addresses to a copy, asking no password.

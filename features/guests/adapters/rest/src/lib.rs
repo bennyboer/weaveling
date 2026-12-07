@@ -143,8 +143,6 @@ async fn issue(
     Ok((StatusCode::CREATED, Json(issued)))
 }
 
-// TODO G10b4: mail each link after the commit, through the guests' mailing and the hour's cap,
-// and answer whether its mail went out.
 async fn issued_for_addresses(
     guests: &GuestsCore,
     subject: &Subject,
@@ -159,17 +157,24 @@ async fn issued_for_addresses(
 
     Ok(invited
         .iter()
-        .map(|invitation| IssuedInvitationResponse {
-            invitation: to_dto(invitation),
-            mailed: Some(false),
+        .map(|invited| IssuedInvitationResponse {
+            invitation: to_dto(&invited.invitation),
+            mailed: Some(invited.mailed),
         })
         .collect())
 }
 
-// TODO G10b: mail the invitation's link again to the address it was made for, while nobody joined through it,
-// for an owner or an author of its project, counted in the hour's cap; refuse a link made for no address.
-async fn mail_again(Path(_invitation): Path<String>) -> Json<MailedResponse> {
-    Json(MailedResponse { mailed: false })
+async fn mail_again(
+    State(guests): State<GuestsCore>,
+    Extension(agent): Extension<Agent>,
+    Path(invitation): Path<String>,
+) -> Result<Json<MailedResponse>, Problem> {
+    let mailed = guests
+        .mail_again(&invitation, &agent)
+        .await
+        .map_err(problem_of)?;
+
+    Ok(Json(MailedResponse { mailed }))
 }
 
 async fn status(State(guests): State<GuestsCore>) -> Json<GuestsStatusResponse> {
@@ -267,6 +272,7 @@ fn problem_of(refusal: GuestsError) -> Problem {
         GuestsError::ShutOut => Problem::forbidden(refused::SHUT_OUT, refusal),
         GuestsError::NoSession => Problem::unauthorized(refused::NO_SESSION, refusal),
         GuestsError::NobodyMayJoin => Problem::rejected(refused::NOBODY_MAY_JOIN, refusal),
+        GuestsError::NotForAnAddress => Problem::refused(refused::NOT_FOR_AN_ADDRESS, refusal),
         GuestsError::TooManyAddresses { max, actual } => {
             Problem::rejected(refused::TOO_MANY_ADDRESSES, refusal)
                 .with("max", max)

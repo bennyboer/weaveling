@@ -580,9 +580,10 @@ pub mod refused {
     pub const SHUT_OUT: &str = "guests-shut-out";
     pub const NO_SESSION: &str = "guests-no-session";
     pub const TOO_MANY_ADDRESSES: &str = "guests-too-many-addresses";
+    pub const NOT_FOR_AN_ADDRESS: &str = "guests-not-for-an-address";
 
     /// Every kind, so the client is sure to word each one.
-    pub const EVERY: [&str; 19] = [
+    pub const EVERY: [&str; 20] = [
         PURPOSE_BLANK,
         PURPOSE_TOO_LONG,
         PURPOSE_CONTROL_CHARACTER,
@@ -602,5 +603,6 @@ pub mod refused {
         SHUT_OUT,
         NO_SESSION,
         TOO_MANY_ADDRESSES,
+        NOT_FOR_AN_ADDRESS,
     ];
 }

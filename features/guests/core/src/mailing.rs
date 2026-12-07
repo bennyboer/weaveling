@@ -5,7 +5,7 @@ use mailing::{Mail, Mailer};
 use throttling::{Admission, HourlyCap};
 
 use crate::guests::GuestsCore;
-use crate::secrets::AccessToken;
+use crate::secrets::{AccessToken, LinkToken};
 
 /// How the guests feature mails guests: through which mailer, with links to the address the instance is served at,
 /// each mail counted in the instance's hourly cap on mail to anyone, if it keeps one.
@@ -70,6 +70,21 @@ impl GuestsCore {
         }
     }
 
+    /// Mails an invitation's link to the address it is meant for, and answers whether it went out.
+    /// Not mailing it refuses nothing: the link stands, and its owners may copy it and pass it on themselves.
+    /// So an instance that mails nothing, an hour's cap reached, or a mailer failing leaves it unmailed, logged.
+    pub(crate) async fn invitation_mailed(
+        &self,
+        to: &EmailAddress,
+        token: &LinkToken,
+        subject_name: &str,
+    ) -> bool {
+        match self.mailing_admitted().await {
+            Some(mailing) => mailing.invitation_sent(to, token, subject_name).await,
+            None => false,
+        }
+    }
+
     /// How guests are mailed, if a mail may go out now: the instance mails guests,
     /// and the hour's cap on mail to anyone is not used up; the mail is counted in it.
     pub(crate) async fn mailing_admitted(&self) -> Option<&GuestMailing> {
@@ -125,6 +140,41 @@ impl GuestMailing {
                 false
             }
         }
+    }
+}
+
+impl GuestMailing {
+    /// Sends an invitation's link to its address, admitted already, and answers whether it went out; a failure is logged.
+    pub(crate) async fn invitation_sent(
+        &self,
+        to: &EmailAddress,
+        token: &LinkToken,
+        subject_name: &str,
+    ) -> bool {
+        match self
+            .mailer
+            .send(invitation_mail(to, &self.links_to, token, subject_name))
+            .await
+        {
+            Ok(()) => true,
+            Err(unsent) => {
+                tracing::warn!(%unsent, "an invitation was not mailed");
+                false
+            }
+        }
+    }
+}
+
+// TODO G10d: who invited them, until when the copy is open, and whether a password is needed, worded as drafted.
+fn invitation_mail(to: &EmailAddress, origin: &str, token: &LinkToken, subject_name: &str) -> Mail {
+    let link = format!("{origin}/shared/{}", token.as_str());
+
+    Mail {
+        to: to.to_string(),
+        subject: format!("You are invited to read \u{201c}{subject_name}\u{201d} on Weaveling"),
+        body: format!(
+            "You are invited to read \u{201c}{subject_name}\u{201d} on the Weaveling instance at {origin}, and to comment on it: {link}\n\nThis link is for you alone: only one person can join through it."
+        ),
     }
 }
 
