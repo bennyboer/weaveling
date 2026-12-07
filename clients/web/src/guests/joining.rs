@@ -75,9 +75,10 @@ pub fn invited_page(token: String) -> impl IntoView {
                         subject_name,
                         open_until,
                         asks_password,
+                        email,
                     }) => (
                         shared(shared_by, subject_name, open_until),
-                        joining_form(token.clone(), asks_password, joined),
+                        joining_form(token.clone(), asks_password, email, joined),
                         own_link_again(token.clone()),
                     )
                         .into_any(),
@@ -118,9 +119,11 @@ fn shared(
 
 /// Joining: a password where the link asks one; then a name and perhaps an address, as a guest,
 /// or, for an account signed in, as itself, unless it would rather join as a guest.
+/// A link made for an address fills that address in, to be kept, changed or cleared.
 fn joining_form(
     token: String,
     asks_password: bool,
+    invited_as: Option<String>,
     joined: RwSignal<Option<Joined>>,
 ) -> impl IntoView {
     let session = expect_context::<CurrentSession>();
@@ -135,7 +138,11 @@ fn joining_form(
     });
     let password = RwSignal::new(String::new());
     let name = RwSignal::new(String::new());
-    let email = RwSignal::new(String::new());
+    let email_hint = match invited_as {
+        Some(_) => "guest-email-invited-hint",
+        None => "guest-email-hint",
+    };
+    let email = RwSignal::new(invited_as.unwrap_or_default());
     let refused = RwSignal::new(None::<ApiError>);
     let joining_now = Action::new_local(move |as_whom: &Joining| {
         let token = token.clone();
@@ -201,13 +208,7 @@ fn joining_form(
                 }
                 _ => (
                     field("guest-name", Some("guest-name-hint"), "text", "name", name),
-                    field(
-                        "guest-email",
-                        Some("guest-email-hint"),
-                        "email",
-                        "email",
-                        email,
-                    ),
+                    field("guest-email", Some(email_hint), "email", "email", email),
                     html::button()
                         .r#type("submit")
                         .class("primary")

@@ -366,6 +366,10 @@ pub enum InvitedToDTO {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         open_until: Option<String>,
         asks_password: bool,
+        /// The address the link was made for, so the joining page need not ask it again;
+        /// told only to whoever holds that link, and none for a link passed on by hand.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        email: Option<String>,
     },
     /// Everyone the link was made for has joined.
     Full,

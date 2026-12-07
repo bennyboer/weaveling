@@ -10,6 +10,7 @@ type Invited =
       subject_name: string;
       open_until?: string;
       asks_password: boolean;
+      email?: string;
     }
   | { kind: "full" }
   | { kind: "closed" };
@@ -100,6 +101,44 @@ test("someone without an account joins through a link under a name, and is given
     new URL("/guest/priyas-own-token", page.url()).toString(),
   );
   await expect(page.getByRole("status")).toHaveText("We sent it to your email as well.");
+});
+
+test("a link made for an address fills it in, to be changed before joining", async ({ page }) => {
+  // given: a link made for lena's address, followed by someone signed out
+  await aServerWithAccounts(page);
+  const joined = await linksAnswered(page, {
+    "lena-link": { ...OPEN, email: "lena@example.org" },
+  });
+  await page.goto("/shared/lena-link");
+
+  // then: her address is filled in, and the page says where it came from
+  const address = page.getByLabel("Your email, if you like");
+  await expect(address).toHaveValue("lena@example.org");
+  await expect(page.getByText("Filled in from your invitation.")).toBeVisible();
+
+  // when: she gives another address and joins under her name
+  await address.fill("lena.private@example.org");
+  await page.getByLabel("Your name").fill("Lena");
+  await page.getByRole("button", { name: "Start reading" }).click();
+
+  // then: she joins with the address she gave
+  expect(joined).toEqual([
+    {
+      as: "guest",
+      asked: { token: "lena-link", name: "Lena", email: "lena.private@example.org" },
+    },
+  ]);
+});
+
+test("a link passed on by hand leaves the address empty", async ({ page }) => {
+  // given: a link made for no address
+  await aServerWithAccounts(page);
+  await linksAnswered(page, { "group-link": OPEN });
+  await page.goto("/shared/group-link");
+
+  // then: nothing is filled in, and the page says why an address helps
+  await expect(page.getByLabel("Your email, if you like")).toHaveValue("");
+  await expect(page.getByText("Filled in from your invitation.")).toHaveCount(0);
 });
 
 test("a link asking a password lets nobody in with a wrong one", async ({ page }) => {

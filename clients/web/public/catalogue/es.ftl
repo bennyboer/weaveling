@@ -1362,6 +1362,7 @@ guest-name = Tu nombre
 guest-name-hint = Los autores lo ven junto a tus comentarios.
 guest-email = Tu correo, si quieres
 guest-email-hint = Te enviamos tu propio enlace para volver desde cualquier dispositivo. También permite que los autores te mencionen. Nadie ve la dirección.
+guest-email-invited-hint = Tomada de tu invitación. Te enviamos tu propio enlace para volver desde cualquier dispositivo. Cámbiala, o bórrala si prefieres no darla.
 guest-start = Empezar a leer
 guest-as-yourself = Leer como { $name }
 guest-as-yourself-hint = Tus comentarios llevan tu nombre. Te unes solo a esta copia, no al proyecto.

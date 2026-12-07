@@ -48,6 +48,7 @@ async fn a_link_followed_tells_anyone_who_shares_what_and_whether_it_asks_a_pass
             subject_name: "Chapters 1–3".to_owned(),
             open_until: None,
             asks_password: true,
+            email: None,
         }
     );
 }

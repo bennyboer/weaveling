@@ -89,6 +89,8 @@ pub enum InvitedTo {
         subject_name: String,
         open_until: Option<OffsetDateTime>,
         asks_password: bool,
+        /// The address the link was made for; none for a link passed on by hand.
+        email: Option<String>,
     },
     Full,
     Closed,
@@ -154,11 +156,13 @@ impl TryFrom<InvitedToDTO> for InvitedTo {
                 subject_name,
                 open_until,
                 asks_password,
+                email,
             } => Self::Open {
                 shared_by,
                 subject_name,
                 open_until: open_until.as_deref().map(moment).transpose()?,
                 asks_password,
+                email,
             },
             InvitedToDTO::Full => Self::Full,
             InvitedToDTO::Closed => Self::Closed,
