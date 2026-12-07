@@ -14,7 +14,7 @@ use axum::{Extension, Json};
 use eventsourcing::Agent;
 use guests_contract::{
     ForWhomDTO, GuestInvitationDTO, GuestsStatusResponse, InvitationsOnQuery,
-    IssuedInvitationResponse, MakeGuestInvitationsRequest, SubjectDTO, refused,
+    IssuedInvitationResponse, MailedResponse, MakeGuestInvitationsRequest, SubjectDTO, refused,
 };
 use guests_core::{
     GuestInvitationSummary, GuestsCore, GuestsError, InvalidGuestName, InvalidPassword,
@@ -32,6 +32,11 @@ pub fn router(guests: GuestsCore) -> Routes {
             &[SignedIn],
         )
         .route("/guests/status", routing::get(status), &[SignedIn])
+        .route(
+            "/guests/invitations/{invitation}/mail",
+            routing::post(mail_again),
+            &[SignedIn],
+        )
         .route(
             "/guests/invitations/{invitation}/withdrawn",
             routing::post(withdraw),
@@ -171,6 +176,12 @@ async fn issued_for_addresses(
     }
 
     Ok(issued)
+}
+
+// TODO G10b: mail the invitation's link again to the address it was made for, while nobody joined through it,
+// for an owner or an author of its project, counted in the hour's cap; refuse a link made for no address.
+async fn mail_again(Path(_invitation): Path<String>) -> Json<MailedResponse> {
+    Json(MailedResponse { mailed: false })
 }
 
 async fn status(State(guests): State<GuestsCore>) -> Json<GuestsStatusResponse> {

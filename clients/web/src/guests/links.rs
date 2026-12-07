@@ -2,6 +2,7 @@ use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html, task};
 
+use crate::act::{Act, Here};
 use crate::copy_button::copy_button;
 use crate::dialog;
 use crate::guests::invite_by_email;
@@ -27,6 +28,20 @@ enum Tab {
 
 /// How many working links are listed before "Show all" unfolds the rest.
 const SHOWN_AT_FIRST: usize = 4;
+
+/// What a link's row asks before it is done: whether to withdraw it, or to mail it again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Question {
+    Withdraw,
+    MailAgain,
+}
+
+/// The link whose row asks something, and what.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Asked {
+    link: String,
+    question: Question,
+}
 
 /// What the dialog shows in place of the lists: nothing, a new link being made, or guests being invited by email.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,21 +69,34 @@ struct Links {
     making: RwSignal<Making>,
     mails: RwSignal<bool>,
     invited: RwSignal<Option<Invited>>,
-    withdrawing: RwSignal<Option<String>>,
+    asking: RwSignal<Option<Asked>>,
+    menu: RwSignal<Option<String>>,
+    mailing_again: Act<String>,
     failed: RwSignal<Option<ApiError>>,
 }
 
 impl Links {
     fn of(copy: ReadingCopyId) -> Self {
+        let listed = RwSignal::new(None);
+        let failed = RwSignal::new(None);
         let links = Self {
             copy: StoredValue::new(copy),
-            listed: RwSignal::new(None),
+            listed,
             showing_all: RwSignal::new(false),
             making: RwSignal::new(Making::Nothing),
             mails: RwSignal::new(false),
             invited: RwSignal::new(None),
-            withdrawing: RwSignal::new(None),
-            failed: RwSignal::new(None),
+            asking: RwSignal::new(None),
+            menu: RwSignal::new(None),
+            mailing_again: Act::new(move |link: String, _: Here| async move {
+                match service::mail_again(&link).await {
+                    Ok(mailed) => {
+                        _ = listed.try_update(|listed| mailed_again(listed, &link, mailed))
+                    }
+                    Err(failure) => _ = failed.try_set(Some(failure)),
+                }
+            }),
+            failed,
         };
         links.asked();
 
@@ -146,7 +174,7 @@ impl Links {
         task::spawn_local(async move {
             match service::withdraw(&link).await {
                 Ok(()) => {
-                    _ = self.withdrawing.try_set(None);
+                    _ = self.asking.try_set(None);
                     _ = self.listed.try_update(|listed| {
                         if let Some(withdrawn) =
                             listed.iter_mut().flatten().find(|held| held.id == link)
@@ -174,6 +202,8 @@ pub fn links_dialog(
 ) -> impl IntoView {
     let joined = WhoJoined::of(copy.clone());
     let links = Links::of(copy);
+    let clicking_away = window_event_listener(ev::click, move |_| links.menu.set(None));
+    on_cleanup(move || clicking_away.remove());
     let tab = RwSignal::new(Tab::Links);
     let title = Signal::derive(move || match links.making.get() {
         Making::Link => speech::say("links-new-title"),
@@ -320,6 +350,13 @@ fn listed(links: Links, close: impl Fn() + Copy + Send + Sync + 'static) -> impl
     )
 }
 
+/// Marks a link in the list held here as mailed again, or not, as the server's list does not tell it.
+fn mailed_again(listed: &mut Option<Vec<GuestInvitation>>, link: &str, mailed: bool) {
+    if let Some(held) = listed.iter_mut().flatten().find(|held| held.id == link) {
+        held.mailed = Some(mailed);
+    }
+}
+
 /// How the last invitations by email went: all mailed, or how many are left to send by hand.
 fn how_the_mail_went(invited: Invited) -> impl IntoView {
     let mut told = FluentArgs::new();
@@ -372,8 +409,21 @@ fn a_link(link: GuestInvitation, links: Links) -> impl IntoView {
         )
     });
     let id = link.id.clone();
-    let asked = Memo::new(move |_| links.withdrawing.get().as_ref() == Some(&id));
-    let (asking, withdrawing) = (link.id.clone(), link.id.clone());
+    let asked = Memo::new(move |_| {
+        links
+            .asking
+            .get()
+            .filter(|asked| asked.link == id)
+            .map(|asked| asked.question)
+    });
+    let link_id = StoredValue::new(link.id.clone());
+    let address_named = named.clone();
+    let acting = Acting {
+        link: link.id.clone(),
+        named: named.clone(),
+        may_be_mailed_again: link.awaits_its_person(),
+        unmailed,
+    };
 
     html::li()
         .class("link")
@@ -413,41 +463,134 @@ fn a_link(link: GuestInvitation, links: Links) -> impl IntoView {
             )),
             address.map(|address| {
                 move || match asked.get() {
-                    false => html::div()
-                        .class("acts")
-                        .class(("unmailed", unmailed))
-                        .child((
-                            copy_button("links-copy", address.clone()),
-                            html::button()
-                                .r#type("button")
-                                .class("quiet")
-                                .on(ev::click, {
-                                    let asking = asking.clone();
-                                    move |_| links.withdrawing.set(Some(asking.clone()))
-                                })
-                                .child(speech::said("links-withdraw")),
-                        ))
-                        .into_any(),
-                    true => html::div()
+                    None => acts(acting.clone(), address.clone(), links).into_any(),
+                    Some(Question::Withdraw) => html::div()
                         .class("acts asked")
                         .child((
                             html::p().child(speech::said("links-withdraw-asked")),
                             html::button()
                                 .r#type("button")
-                                .on(ev::click, move |_| links.withdrawing.set(None))
+                                .on(ev::click, move |_| links.asking.set(None))
                                 .child(speech::said("links-keep")),
                             html::button()
                                 .r#type("button")
                                 .class("danger")
-                                .on(ev::click, {
-                                    let withdrawing = withdrawing.clone();
-                                    move |_| links.withdraw(withdrawing.clone())
-                                })
+                                .on(ev::click, move |_| links.withdraw(link_id.get_value()))
                                 .child(speech::said("links-withdraw-confirm")),
                         ))
                         .into_any(),
+                    Some(Question::MailAgain) => {
+                        let mut told = FluentArgs::new();
+                        told.set("address", address_named.clone());
+                        html::div()
+                            .class("acts asked")
+                            .child((
+                                html::p().child(speech::say_with("links-mail-again-asked", &told)),
+                                html::button()
+                                    .r#type("button")
+                                    .on(ev::click, move |_| links.asking.set(None))
+                                    .child(speech::said("share-cancel")),
+                                html::button()
+                                    .r#type("button")
+                                    .class("primary")
+                                    .on(ev::click, move |_| {
+                                        links.asking.set(None);
+                                        links.mailing_again.start(link_id.get_value());
+                                    })
+                                    .child(speech::said("links-mail-again-confirm")),
+                            ))
+                            .into_any()
+                    }
                 }
             }),
+        ))
+}
+
+/// What a link's actions need to know of it: which it is, what it is called,
+/// whether it may be mailed again, and whether its mail did not go out.
+#[derive(Clone)]
+struct Acting {
+    link: String,
+    named: String,
+    may_be_mailed_again: bool,
+    unmailed: bool,
+}
+
+/// What may be done with a link that works: its address copied, mailed again where it was made for an address
+/// nobody joined from yet, and withdrawn, asked first.
+/// On a narrow screen, all but the copying go into a menu of their own.
+fn acts(acting: Acting, address: String, links: Links) -> impl IntoView {
+    let link = StoredValue::new(acting.link.clone());
+    let ask = move |question: Question| {
+        links.asking.set(Some(Asked {
+            link: link.get_value(),
+            question,
+        }))
+    };
+    let open = Memo::new(move |_| link.with_value(|link| links.menu.get().as_ref() == Some(link)));
+    let mut told = FluentArgs::new();
+    told.set("link", acting.named.clone());
+    let labelled = speech::say_with("links-more", &told);
+
+    html::div()
+        .class("acts")
+        .class(("unmailed", acting.unmailed))
+        .on(ev::click, |event| event.stop_propagation())
+        .child((
+            copy_button("links-copy", address),
+            acting.may_be_mailed_again.then(|| {
+                html::button()
+                    .r#type("button")
+                    .class("wide")
+                    .attr("aria-busy", move || {
+                        link.with_value(|link| links.mailing_again.busy_on(link))
+                    })
+                    .on(ev::click, move |_| ask(Question::MailAgain))
+                    .child(speech::said("links-mail-again"))
+            }),
+            html::button()
+                .r#type("button")
+                .class("quiet wide")
+                .on(ev::click, move |_| ask(Question::Withdraw))
+                .child(speech::said("links-withdraw")),
+            html::div().class("narrow").child((
+                html::button()
+                    .r#type("button")
+                    .class("menu-button")
+                    .attr("aria-label", labelled.clone())
+                    .attr("title", labelled)
+                    .attr("aria-haspopup", "menu")
+                    .attr("aria-expanded", move || open.get().to_string())
+                    .on(ev::click, move |_| {
+                        links.menu.update(|menu| {
+                            *menu = link.with_value(|link| {
+                                (menu.as_ref() != Some(link)).then(|| link.clone())
+                            })
+                        })
+                    })
+                    .child(icons::mark(Icon::More)),
+                move || {
+                    open.get().then(|| {
+                        let item = move |label: &'static str, danger: bool, question: Question| {
+                            html::button()
+                                .r#type("button")
+                                .role("menuitem")
+                                .class(("danger", danger))
+                                .on(ev::click, move |_| {
+                                    links.menu.set(None);
+                                    ask(question);
+                                })
+                                .child(speech::said(label))
+                        };
+                        html::div().class("menu").role("menu").child((
+                            acting
+                                .may_be_mailed_again
+                                .then(|| item("links-mail-again", false, Question::MailAgain)),
+                            item("links-withdraw", true, Question::Withdraw),
+                        ))
+                    })
+                },
+            )),
         ))
 }
 

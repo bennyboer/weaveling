@@ -1324,6 +1324,10 @@ invite-send = { $count ->
 links-for-one = für eine Person
 links-mailed = gemailt
 links-not-mailed = nicht gemailt
+links-mail-again = Erneut mailen
+links-mail-again-asked = Die Einladung erneut an { $address } mailen? Sie enthält denselben Link wie zuvor.
+links-mail-again-confirm = Erneut mailen
+links-more = Mehr zu { $link }
 invited-all = { $count ->
         [one] Die Einladung wurde gemailt.
        *[other] { $count } Einladungen wurden gemailt.

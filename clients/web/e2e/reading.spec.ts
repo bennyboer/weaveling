@@ -588,6 +588,14 @@ async function linksAnswered(
     },
   );
   await page.route(
+    (url) => /^\/api\/guests\/invitations\/[^/]+\/mail$/.test(url.pathname),
+    (route) => {
+      const id = new URL(route.request().url()).pathname.split("/")[4];
+      made.push({ mailed_again: id });
+      return route.fulfill({ json: { mailed: true } });
+    },
+  );
+  await page.route(
     (url) => /^\/api\/guests\/invitations\/[^/]+\/withdrawn$/.test(url.pathname),
     (route) => {
       const id = new URL(route.request().url()).pathname.split("/")[4];
@@ -753,6 +761,78 @@ test("an owner invites guests by email, each to a link of their own, and is told
   await expect(linksDialog(page).getByRole("status")).toContainText(
     "One mail could not go out just now.",
   );
+});
+
+const forAddress = (n: number, email: string, joined = 0): Link => ({
+  ...aLink(n, 1),
+  purpose: email,
+  joined,
+  email,
+});
+
+test("an owner mails a link again to its address while nobody joined through it", async ({
+  page,
+}) => {
+  // given: a link for lena nobody joined through yet, one for tomas who joined, and one passed on by hand
+  const made = await linksAnswered(page, [
+    forAddress(1, "lena@example.org"),
+    forAddress(2, "tomas@example.net", 1),
+    aLink(3),
+  ]);
+  await aCopyReadAs(page, "ReadingMailAgain", "owner");
+  await page.locator(".reading-bar").getByRole("button", { name: "More about this copy" }).click();
+  await page.getByRole("menuitem", { name: "Share…" }).click();
+
+  // then: only lena's link may be mailed again
+  const listed = linksDialog(page).locator(".link");
+  const lena = listed.filter({ hasText: "lena@example.org" });
+  await expect(lena).toContainText("for one person");
+  await expect(listed.getByRole("button", { name: "Mail again" })).toHaveCount(1);
+
+  // when: mailing it again is chosen
+  await lena.getByRole("button", { name: "Mail again" }).click();
+
+  // then: the owner is asked first, and nothing is mailed yet
+  await expect(lena).toContainText("Mail the invitation to lena@example.org again?");
+  expect(made).toEqual([]);
+
+  // when: the owner keeps it as it is, then chooses again and agrees
+  await lena.getByRole("button", { name: "Cancel" }).click();
+  await expect(lena.getByRole("button", { name: "Mail again" })).toBeVisible();
+  await lena.getByRole("button", { name: "Mail again" }).click();
+  await lena.getByRole("button", { name: "Mail it again" }).click();
+
+  // then: it is asked for that link, and the link says it was mailed
+  await expect(lena).toContainText("mailed");
+  expect(made).toEqual([{ mailed_again: "link_1" }]);
+});
+
+test("on a phone a link offers its copying and keeps the rest in a menu", async ({ page }) => {
+  // given: an owner on a phone, reading a copy with a link for lena nobody joined through yet
+  await page.setViewportSize({ width: 390, height: 844 });
+  await linksAnswered(page, [forAddress(1, "lena@example.org")]);
+  await aCopyReadAs(page, "ReadingPhoneLinks", "owner");
+  await page.locator(".reading-bar").getByRole("button", { name: "More about this copy" }).click();
+  await page.getByRole("menuitem", { name: "Share…" }).click();
+
+  // then: the link shows its copying, and the rest is behind its menu
+  const lena = linksDialog(page).locator(".link").first();
+  await expect(lena.getByRole("button", { name: "Copy link" })).toBeVisible();
+  await expect(lena.getByRole("button", { name: "Withdraw" })).toBeHidden();
+
+  // when: its menu is opened
+  await lena.getByRole("button", { name: "More for lena@example.org" }).click();
+
+  // then: it offers mailing again and withdrawing
+  const menu = lena.getByRole("menu");
+  await expect(menu.getByRole("menuitem")).toHaveText(["Mail again", "Withdraw"]);
+
+  // when: withdrawing is chosen
+  await menu.getByRole("menuitem", { name: "Withdraw" }).click();
+
+  // then: it is asked first, and the menu is closed
+  await expect(lena).toContainText("Nobody joins through it any more");
+  await expect(lena.getByRole("menu")).toHaveCount(0);
 });
 
 test("guests are not offered to be invited by email where the instance mails nobody", async ({

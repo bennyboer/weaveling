@@ -174,6 +174,12 @@ pub enum ForWhomDTO {
     Addresses { emails: Vec<String> },
 }
 
+/// Whether the mail with an invitation's link went out again.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct MailedResponse {
+    pub mailed: bool,
+}
+
 /// An invitation just made, and whether the mail with its link went out; none for a link to pass on by hand.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct IssuedInvitationResponse {

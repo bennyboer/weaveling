@@ -2314,6 +2314,76 @@ body.focused {
     background: color-mix(in srgb, var(--alarm) 16%, transparent);
   }
 
+  .acts .narrow {
+    display: none;
+    position: relative;
+  }
+
+  .acts .menu-button {
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    padding: 0;
+
+    svg {
+      width: 1.1rem;
+      height: 1.1rem;
+    }
+  }
+
+  .acts .menu {
+    position: absolute;
+    top: calc(100% + 0.25rem);
+    right: 0;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    min-width: 12rem;
+    padding: 0.25rem;
+    border: 1px solid var(--line);
+    border-radius: 0.5rem;
+    background: var(--paper);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+
+    button {
+      min-height: 2.75rem;
+      padding: 0 0.75rem;
+      border: none;
+      border-radius: 0.25rem;
+      text-align: left;
+      white-space: nowrap;
+      font-size: 0.9rem;
+
+      &:hover {
+        background: color-mix(in srgb, var(--ink) 8%, transparent);
+      }
+
+      &.danger {
+        color: var(--alarm);
+      }
+    }
+  }
+
+  @media (max-width: 40rem) {
+    .acts:not(.asked) {
+      flex: 1 1 100%;
+      flex-wrap: nowrap;
+
+      .copying {
+        flex: 1;
+      }
+
+      .wide {
+        display: none;
+      }
+
+      .narrow {
+        display: block;
+      }
+    }
+  }
+
   .acts.unmailed .copying {
     border-color: var(--accent);
     background: var(--accent);

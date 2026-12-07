@@ -2,8 +2,8 @@ use gloo_net::http::Request;
 use guests_contract::{
     CameBackDTO, ComeBackRequest, ForWhomDTO, GuestInvitationDTO, GuestsStatusResponse,
     InvitedToDTO, IssuedInvitationResponse, JoinAsAccountRequest, JoinAsGuestRequest, JoinedDTO,
-    JoinedGuestDTO, JoinedSubjectDTO, MakeGuestInvitationsRequest, RenameGuestRequest,
-    SendOwnLinkAgainRequest, SignedInGuestDTO, SubjectDTO,
+    JoinedGuestDTO, JoinedSubjectDTO, MailedResponse, MakeGuestInvitationsRequest,
+    RenameGuestRequest, SendOwnLinkAgainRequest, SignedInGuestDTO, SubjectDTO,
 };
 
 use crate::guests::model::{GuestInvitation, InvitedTo, Joined, JoinedGuest, JoinedSubject};
@@ -64,6 +64,14 @@ async fn issued(
     let issued: Vec<IssuedInvitationResponse> = http::parsed(response, INVITATION).await?;
 
     issued.into_iter().map(GuestInvitation::try_from).collect()
+}
+
+/// Mails a link made for an address to it again, and answers whether the mail went out.
+pub async fn mail_again(invitation: &str) -> Result<bool, ApiError> {
+    let response = http::sent(Request::post(&format!("{INVITATIONS}/{invitation}/mail"))).await?;
+    let told: MailedResponse = http::parsed(response, INVITATION).await?;
+
+    Ok(told.mailed)
 }
 
 /// Whether this Weaveling instance mails guests, so they may be invited by email.
