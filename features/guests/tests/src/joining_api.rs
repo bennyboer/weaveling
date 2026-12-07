@@ -2,18 +2,18 @@ use axum::http::StatusCode;
 use axum_test::TestResponse;
 use guests_contract::{
     GuestInvitationDTO, InvitedToDTO, JoinAsAccountRequest, JoinAsGuestRequest, JoinedDTO,
-    JoinedGuestDTO, JoinedSubjectDTO, MakeGuestInvitationRequest, SubjectDTO, refused,
+    JoinedGuestDTO, JoinedSubjectDTO, MakeGuestInvitationsRequest, SubjectDTO, refused,
 };
 use guests_core::{ProjectLink, ReadingCopyLink, Subject};
 use serde_json::Value;
 
 use crate::support::{
-    Guests, NOW, SERVED_AT, an_invitation, extended, guest_session_set, guests, named, refusal,
-    signed_up,
+    Guests, IssuingAnswer, NOW, SERVED_AT, an_invitation, an_invitation_for, extended,
+    guest_session_set, guests, named, refusal, signed_up,
 };
 
 /// The guests feature having heard of the loom's name, and the token of a link ada made to the loom as asked.
-async fn a_link(asked: MakeGuestInvitationRequest) -> (Guests, String) {
+async fn a_link(asked: MakeGuestInvitationsRequest) -> (Guests, String) {
     let guests = guests().await;
     named(&guests.core, "copy_loom", "Chapters 1–3").await;
     let token = guests
@@ -21,7 +21,7 @@ async fn a_link(asked: MakeGuestInvitationRequest) -> (Guests, String) {
         .post("/guests/invitations")
         .json(&asked)
         .await
-        .json::<GuestInvitationDTO>()
+        .issued()
         .token
         .expect("a link made has a token");
     guests.settle().await;
@@ -136,11 +136,7 @@ async fn someone_joining_without_an_address_is_mailed_nothing() {
 #[tokio::test]
 async fn a_link_lets_no_more_join_than_it_was_made_for() {
     // given: a link for one
-    let (guests, token) = a_link(MakeGuestInvitationRequest {
-        at_most: Some(1),
-        ..an_invitation("copy_loom", "For Lena")
-    })
-    .await;
+    let (guests, token) = a_link(an_invitation_for("copy_loom", "For Lena", 1)).await;
 
     // when: lena joins, then jonas tries
     joins(&guests, &token, "Lena", None)
@@ -167,7 +163,7 @@ async fn a_link_lets_no_more_join_than_it_was_made_for() {
 async fn a_link_asking_a_password_lets_in_only_whoever_gives_it_and_holds_back_too_many_wrong_tries()
  {
     // given: a link asking a password
-    let (guests, token) = a_link(MakeGuestInvitationRequest {
+    let (guests, token) = a_link(MakeGuestInvitationsRequest {
         password: Some("weft".to_owned()),
         ..an_invitation("copy_loom", "Writing group")
     })
@@ -251,7 +247,7 @@ async fn nobody_joins_a_copy_closed_since_or_a_link_withdrawn() {
         .post("/guests/invitations")
         .json(&an_invitation("copy_loom", "For Lena"))
         .await
-        .json::<GuestInvitationDTO>();
+        .issued();
     ada.post(&format!("/guests/invitations/{}/withdrawn", withdrawn.id))
         .await
         .assert_status(StatusCode::NO_CONTENT);
@@ -307,7 +303,7 @@ async fn an_account_outside_the_project_joins_as_itself_once_however_often_it_as
         .post("/guests/invitations")
         .json(&an_invitation("copy_loom", "Book club"))
         .await
-        .json::<GuestInvitationDTO>()
+        .issued()
         .token
         .expect("a link made has a token");
     guests.settle().await;
@@ -326,10 +322,9 @@ async fn an_account_outside_the_project_joins_as_itself_once_however_often_it_as
 #[tokio::test]
 async fn an_account_joins_only_while_the_link_lets_it_and_with_the_password_it_asks() {
     // given: a link for one, asking a password, which lena filled already
-    let (guests, token) = a_link(MakeGuestInvitationRequest {
-        at_most: Some(1),
+    let (guests, token) = a_link(MakeGuestInvitationsRequest {
         password: Some("weft".to_owned()),
-        ..an_invitation("copy_loom", "For Lena")
+        ..an_invitation_for("copy_loom", "For Lena", 1)
     })
     .await;
 
@@ -358,11 +353,7 @@ async fn an_account_joins_only_while_the_link_lets_it_and_with_the_password_it_a
 #[tokio::test]
 async fn a_member_of_the_project_following_a_link_is_sent_to_the_copy_and_joins_nothing() {
     // given: a link for one to the loom
-    let (guests, token) = a_link(MakeGuestInvitationRequest {
-        at_most: Some(1),
-        ..an_invitation("copy_loom", "For Lena")
-    })
-    .await;
+    let (guests, token) = a_link(an_invitation_for("copy_loom", "For Lena", 1)).await;
 
     // when: bea, a reader of the project, follows it, and joins as herself
     let invited = guests
@@ -668,7 +659,7 @@ async fn an_account_forgotten_with_the_link_it_joined_by_joins_the_same_copy_aga
         .post("/guests/invitations")
         .json(&an_invitation("copy_loom", "Second round"))
         .await
-        .json::<GuestInvitationDTO>()
+        .issued()
         .token
         .expect("a link made has a token");
     guests.settle().await;

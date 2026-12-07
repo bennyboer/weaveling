@@ -1594,6 +1594,7 @@ pub async fn a_guest_joins_through_an_invitation_kept_in_the_guests_database<B: 
     // when: she invites guests to the copy, once the guests heard of it and of her role
     let asked = json!({
         "subject": format!("reading_copy:{copy}"),
+        "for": "anyone",
         "purpose": "Beta readers",
         "at_most": 5,
         "password": "weft",
@@ -1606,7 +1607,7 @@ pub async fn a_guest_joins_through_an_invitation_kept_in_the_guests_database<B: 
             .json(&asked)
             .await;
         if response.status_code() == StatusCode::CREATED {
-            issued = Some(response.json::<Value>());
+            issued = Some(response.json::<Value>()[0]["invitation"].clone());
             break;
         }
         tokio::time::sleep(Duration::from_millis(10)).await;

@@ -10,7 +10,10 @@ use guests_catalog::{
     InMemoryAccountNameCatalog, InMemoryGuestCatalog, InMemoryGuestInvitationCatalog,
     InMemoryGuestSessions, InMemoryProjectNameCatalog, InMemorySubjectCatalog,
 };
-use guests_contract::{GUEST_SESSION_COOKIE, MakeGuestInvitationRequest, SubjectDTO};
+use guests_contract::{
+    ForWhomDTO, GUEST_SESSION_COOKIE, GuestInvitationDTO, IssuedInvitationResponse,
+    MakeGuestInvitationsRequest, SubjectDTO,
+};
 use guests_core::{GuestMailing, GuestsCore, KnownSubject, ProjectLink, ReadingCopyLink, Subject};
 use inbox::InMemoryInbox;
 use mailing::FakeMailbox;
@@ -79,6 +82,15 @@ impl Guests {
 /// and that ada owns the shuttle project too; and of three copies: the loom, open, the closed one of the loom project,
 /// closed an hour before `NOW`, and the shuttle, of the shuttle project.
 pub async fn guests() -> Guests {
+    assembled(true).await
+}
+
+/// The guests feature as `guests` has it, on an instance that mails nobody.
+pub async fn guests_mailing_nobody() -> Guests {
+    assembled(false).await
+}
+
+async fn assembled(mails: bool) -> Guests {
     let clock = Arc::new(FixedClock::new(clock::at(NOW)));
     let deliveries = Arc::new(InMemoryDeliveries::new());
     let dispatcher = Arc::new(InProcessDispatcher::queueing_to(deliveries.clone()));
@@ -100,7 +112,7 @@ pub async fn guests() -> Guests {
             guests_messaging::guest_message_for,
         )),
         throttles: Arc::new(InMemoryThrottles::default()),
-        mailing: Some(GuestMailing::through(mailbox.clone(), SERVED_AT)),
+        mailing: mails.then(|| GuestMailing::through(mailbox.clone(), SERVED_AT)),
         transactions: Arc::new(InMemoryTransactions::new()),
         access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
         inbox: Arc::new(InMemoryInbox::new(clock.clone())),
@@ -181,12 +193,41 @@ pub fn on(copy: &str) -> SubjectDTO {
 }
 
 /// An invitation to a copy, for what it is for, letting anyone join and asking no password.
-pub fn an_invitation(copy: &str, purpose: &str) -> MakeGuestInvitationRequest {
-    MakeGuestInvitationRequest {
+pub fn an_invitation(copy: &str, purpose: &str) -> MakeGuestInvitationsRequest {
+    invitation_limited(copy, purpose, None)
+}
+
+/// An invitation to a copy, for what it is for, letting at most so many join and asking no password.
+pub fn an_invitation_for(copy: &str, purpose: &str, at_most: u32) -> MakeGuestInvitationsRequest {
+    invitation_limited(copy, purpose, Some(at_most))
+}
+
+fn invitation_limited(
+    copy: &str,
+    purpose: &str,
+    at_most: Option<u32>,
+) -> MakeGuestInvitationsRequest {
+    MakeGuestInvitationsRequest {
         subject: on(copy),
-        purpose: purpose.to_owned(),
-        at_most: None,
         password: None,
+        for_whom: ForWhomDTO::Anyone {
+            purpose: purpose.to_owned(),
+            at_most,
+        },
+    }
+}
+
+/// The answer to issuing invitations, read for the one link it made, as a link to pass on by hand is made alone.
+pub trait IssuingAnswer {
+    fn issued(&self) -> GuestInvitationDTO;
+}
+
+impl IssuingAnswer for TestResponse {
+    fn issued(&self) -> GuestInvitationDTO {
+        let mut issued = self.json::<Vec<IssuedInvitationResponse>>();
+        assert_eq!(issued.len(), 1, "one invitation should be issued");
+
+        issued.remove(0).invitation
     }
 }
 

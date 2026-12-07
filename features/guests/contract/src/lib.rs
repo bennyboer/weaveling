@@ -133,18 +133,53 @@ pub struct GuestInvitationDTO {
     /// When it was withdrawn, in RFC 3339; none while it works.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub withdrawn_at: Option<String>,
+    /// The address it was made for and mailed to; none for a link made to be passed on by hand.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email: Option<String>,
 }
 
-/// A new invitation for guests to a subject.
+/// How many addresses may be invited by email at once.
+pub const MOST_ADDRESSES_AT_ONCE: usize = 20;
+
+/// What the guests feature of this Weaveling instance can do, as owners and authors sharing a subject need to know.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
-pub struct MakeGuestInvitationRequest {
+pub struct GuestsStatusResponse {
+    /// Whether guests are mailed here, so they may be invited by email.
+    pub mails: bool,
+}
+
+/// New invitations for guests to a subject: one link to pass on by hand, or a link for each address, mailed to it.
+/// Either way, each link asks the same password, if one is given.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct MakeGuestInvitationsRequest {
     pub subject: SubjectDTO,
-    pub purpose: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub at_most: Option<u32>,
-    /// The password whoever follows its link is asked for; none where it asks none.
+    /// The password whoever follows a link is asked for; none where it asks none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub password: Option<String>,
+    #[serde(flatten)]
+    pub for_whom: ForWhomDTO,
+}
+
+/// Whom new invitations are for, written as `"for"` beside what that needs.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(tag = "for", rename_all = "snake_case")]
+pub enum ForWhomDTO {
+    /// One link for whoever it is passed on to: what it is for, and how many may join through it, if not anyone.
+    Anyone {
+        purpose: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at_most: Option<u32>,
+    },
+    /// A link for each address, mailed to it, that one person joins through.
+    Addresses { emails: Vec<String> },
+}
+
+/// An invitation just made, and whether the mail with its link went out; none for a link to pass on by hand.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct IssuedInvitationResponse {
+    pub invitation: GuestInvitationDTO,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mailed: Option<bool>,
 }
 
 /// Someone who joined a subject, as its owners and authors find them listed: their name, whether they joined with
@@ -228,7 +263,66 @@ impl fmt::Display for UnknownSubject {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
+
+    #[test]
+    fn new_invitations_say_whom_they_are_for_beside_the_subject_and_password() {
+        // given: one link for a writing group of eight, and links for two addresses asking a password
+        let for_anyone = MakeGuestInvitationsRequest {
+            subject: SubjectDTO::ReadingCopy("copy_1".to_owned()),
+            password: None,
+            for_whom: ForWhomDTO::Anyone {
+                purpose: "Writing group".to_owned(),
+                at_most: Some(8),
+            },
+        };
+        let for_addresses = MakeGuestInvitationsRequest {
+            subject: SubjectDTO::ReadingCopy("copy_1".to_owned()),
+            password: Some("weft".to_owned()),
+            for_whom: ForWhomDTO::Addresses {
+                emails: vec![
+                    "lena@example.org".to_owned(),
+                    "tomas@example.net".to_owned(),
+                ],
+            },
+        };
+
+        // when: each is written to the wire
+        let written = (
+            serde_json::to_value(&for_anyone).expect("a request should be written"),
+            serde_json::to_value(&for_addresses).expect("a request should be written"),
+        );
+
+        // then: whom they are for is told by "for", beside what that needs
+        assert_eq!(
+            written,
+            (
+                json!({
+                    "subject": "reading_copy:copy_1",
+                    "for": "anyone",
+                    "purpose": "Writing group",
+                    "at_most": 8,
+                }),
+                json!({
+                    "subject": "reading_copy:copy_1",
+                    "password": "weft",
+                    "for": "addresses",
+                    "emails": ["lena@example.org", "tomas@example.net"],
+                }),
+            )
+        );
+        // and: each reads back as it was
+        assert_eq!(
+            serde_json::from_value::<MakeGuestInvitationsRequest>(written.0).ok(),
+            Some(for_anyone)
+        );
+        assert_eq!(
+            serde_json::from_value::<MakeGuestInvitationsRequest>(written.1).ok(),
+            Some(for_addresses)
+        );
+    }
 
     #[test]
     fn a_subject_reads_back_as_it_was_written_and_nothing_else_is_one() {

@@ -1,4 +1,6 @@
 #[cfg(test)]
+mod by_email_api;
+#[cfg(test)]
 mod coming_back_api;
 #[cfg(test)]
 mod guest_sessions_api;

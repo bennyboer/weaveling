@@ -1,9 +1,7 @@
 use axum::http::StatusCode;
-use guests_contract::{
-    CameBackDTO, ComeBackRequest, GuestInvitationDTO, JoinAsGuestRequest, JoinedDTO, SubjectDTO,
-};
+use guests_contract::{CameBackDTO, ComeBackRequest, JoinAsGuestRequest, JoinedDTO, SubjectDTO};
 
-use crate::support::{an_invitation, guest_session_set, guests, named};
+use crate::support::{IssuingAnswer, an_invitation, guest_session_set, guests, named};
 
 #[tokio::test]
 async fn a_guest_comes_back_through_their_own_link_as_themselves() {
@@ -15,7 +13,7 @@ async fn a_guest_comes_back_through_their_own_link_as_themselves() {
         .post("/guests/invitations")
         .json(&an_invitation("copy_loom", "Writing group"))
         .await
-        .json::<GuestInvitationDTO>()
+        .issued()
         .token
         .expect("a link made has a token");
     guests.settle().await;

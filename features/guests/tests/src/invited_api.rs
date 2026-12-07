@@ -1,11 +1,13 @@
 use axum::http::StatusCode;
 use eventsourcing::AccountId;
-use guests_contract::{GuestInvitationDTO, InvitedToDTO, MakeGuestInvitationRequest};
+use guests_contract::{GuestInvitationDTO, InvitedToDTO, MakeGuestInvitationsRequest};
 
-use crate::support::{Guests, NOW, an_invitation, extended, guests, named, signed_up};
+use crate::support::{
+    Guests, IssuingAnswer, NOW, an_invitation, extended, guests, named, signed_up,
+};
 
 /// The guests feature having heard ada's name and the loom's, and the token of a link ada made to the loom.
-async fn a_link_shared_by_ada(asked: MakeGuestInvitationRequest) -> (Guests, String) {
+async fn a_link_shared_by_ada(asked: MakeGuestInvitationsRequest) -> (Guests, String) {
     let guests = guests().await;
     signed_up(&guests.core, "account_ada", "Ada Lovelace").await;
     named(&guests.core, "copy_loom", "Chapters 1–3").await;
@@ -14,7 +16,7 @@ async fn a_link_shared_by_ada(asked: MakeGuestInvitationRequest) -> (Guests, Str
         .post("/guests/invitations")
         .json(&asked)
         .await
-        .json::<GuestInvitationDTO>()
+        .issued()
         .token
         .expect("a link made has a token");
     guests.settle().await;
@@ -25,7 +27,7 @@ async fn a_link_shared_by_ada(asked: MakeGuestInvitationRequest) -> (Guests, Str
 #[tokio::test]
 async fn a_link_followed_tells_anyone_who_shares_what_and_whether_it_asks_a_password() {
     // given: a link ada made to the loom, asking a password
-    let (guests, token) = a_link_shared_by_ada(MakeGuestInvitationRequest {
+    let (guests, token) = a_link_shared_by_ada(MakeGuestInvitationsRequest {
         password: Some("weft".to_owned()),
         ..an_invitation("copy_loom", "Writing group")
     })

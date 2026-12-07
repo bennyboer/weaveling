@@ -1,14 +1,16 @@
 use axum::http::StatusCode;
 use axum::http::header::COOKIE;
 use guests_contract::{
-    ComeBackRequest, GUEST_SESSION_COOKIE, GuestInvitationDTO, JoinAsGuestRequest, JoinedDTO,
-    JoinedGuestDTO, RenameGuestRequest, SignedInGuestDTO, SubjectDTO, refused,
+    ComeBackRequest, GUEST_SESSION_COOKIE, JoinAsGuestRequest, JoinedDTO, JoinedGuestDTO,
+    RenameGuestRequest, SignedInGuestDTO, SubjectDTO, refused,
 };
 
 use guests_core::SHUT_OUT_SETTLES_AFTER;
 use time::Duration;
 
-use crate::support::{Guests, NOW, an_invitation, guest_session_set, guests, named, refusal};
+use crate::support::{
+    Guests, IssuingAnswer, NOW, an_invitation, guest_session_set, guests, named, refusal,
+};
 
 /// The cookie a browser sends back for the session a response began.
 fn cookie_of(set: &str) -> String {
@@ -28,7 +30,7 @@ async fn priya_on_two_devices() -> (Guests, String, String) {
         .post("/guests/invitations")
         .json(&an_invitation("copy_loom", "Writing group"))
         .await
-        .json::<GuestInvitationDTO>()
+        .issued()
         .token
         .expect("a link made has a token");
     guests.settle().await;
@@ -213,7 +215,7 @@ async fn priya_joined() -> (Guests, String, String) {
         .post("/guests/invitations")
         .json(&an_invitation("copy_loom", "Writing group"))
         .await
-        .json::<GuestInvitationDTO>()
+        .issued()
         .token
         .expect("a link made has a token");
     guests.settle().await;

@@ -1,11 +1,12 @@
 use axum::http::StatusCode;
 use axum::http::header::COOKIE;
 use guests_contract::{
-    ComeBackRequest, GuestInvitationDTO, JoinAsGuestRequest, JoinedDTO, SendOwnLinkAgainRequest,
-    refused,
+    ComeBackRequest, JoinAsGuestRequest, JoinedDTO, SendOwnLinkAgainRequest, refused,
 };
 
-use crate::support::{Guests, SERVED_AT, an_invitation, guest_session_set, guests, named, refusal};
+use crate::support::{
+    Guests, IssuingAnswer, SERVED_AT, an_invitation, guest_session_set, guests, named, refusal,
+};
 
 /// Priya, joined the loom through ada's link with her address: the link's token, her own link's,
 /// and the cookie of the session begun on the device she joined on.
@@ -17,7 +18,7 @@ async fn priya_joined() -> (Guests, String, String, String) {
         .post("/guests/invitations")
         .json(&an_invitation("copy_loom", "Writing group"))
         .await
-        .json::<GuestInvitationDTO>()
+        .issued()
         .token
         .expect("a link made has a token");
     guests.settle().await;

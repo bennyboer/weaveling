@@ -45,6 +45,12 @@ impl GuestsCore {
         }
     }
 
+    /// Whether guests are mailed here at all, so they may be invited by email.
+    /// An hour's cap used up does not count: a mail held back by it leaves the link to be passed on by hand.
+    pub fn mails_guests(&self) -> bool {
+        self.mailing.is_some()
+    }
+
     /// Mails a guest their own link to what they joined, and answers whether it went out.
     /// Not mailing it refuses nothing: the guest was shown the link once already.
     /// So an instance that mails nothing, an hour's cap reached, or a mailer failing leaves it unmailed, logged.

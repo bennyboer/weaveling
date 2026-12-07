@@ -1,8 +1,9 @@
 use gloo_net::http::Request;
 use guests_contract::{
-    CameBackDTO, ComeBackRequest, GuestInvitationDTO, InvitedToDTO, JoinAsAccountRequest,
-    JoinAsGuestRequest, JoinedDTO, JoinedGuestDTO, JoinedSubjectDTO, MakeGuestInvitationRequest,
-    RenameGuestRequest, SendOwnLinkAgainRequest, SignedInGuestDTO, SubjectDTO,
+    CameBackDTO, ComeBackRequest, ForWhomDTO, GuestInvitationDTO, InvitedToDTO,
+    IssuedInvitationResponse, JoinAsAccountRequest, JoinAsGuestRequest, JoinedDTO, JoinedGuestDTO,
+    JoinedSubjectDTO, MakeGuestInvitationsRequest, RenameGuestRequest, SendOwnLinkAgainRequest,
+    SignedInGuestDTO, SubjectDTO,
 };
 
 use crate::guests::model::{GuestInvitation, InvitedTo, Joined, JoinedGuest, JoinedSubject};
@@ -28,16 +29,19 @@ pub async fn issue_invitation(
     at_most: Option<u32>,
     password: Option<String>,
 ) -> Result<GuestInvitation, ApiError> {
-    let payload = MakeGuestInvitationRequest {
+    let payload = MakeGuestInvitationsRequest {
         subject: SubjectDTO::ReadingCopy(copy.to_string()),
-        purpose: purpose.to_owned(),
-        at_most,
         password,
+        for_whom: ForWhomDTO::Anyone {
+            purpose: purpose.to_owned(),
+            at_most,
+        },
     };
     let response = http::sent_with(Request::post(INVITATIONS), &payload).await?;
-    let made: GuestInvitationDTO = http::parsed(response, INVITATION).await?;
+    let issued: Vec<IssuedInvitationResponse> = http::parsed(response, INVITATION).await?;
+    let made = issued.into_iter().next().ok_or(ApiError::Unexpected)?;
 
-    GuestInvitation::try_from(made)
+    GuestInvitation::try_from(made.invitation)
 }
 
 /// Withdraws an invitation for good: its link leads nowhere any more, and nobody joins through it.

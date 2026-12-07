@@ -1,24 +1,24 @@
 use std::sync::Arc;
 
-use guests_contract::{GuestInvitationDTO, MakeGuestInvitationRequest};
+use guests_contract::{GuestInvitationDTO, MakeGuestInvitationsRequest};
 use guests_messaging::WithdrawLinksOfMembersGoneListener;
 use inbox::{InMemoryInbox, Inboxed};
 use messaging::{Listener, Message, RoutingKey};
 use serde_json::json;
 use transacting::InMemoryTransactions;
 
-use crate::support::{Guests, an_invitation, guests};
+use crate::support::{Guests, IssuingAnswer, an_invitation, guests};
 
 /// Issues an invitation to a copy as an account, and answers its id.
 async fn issued(guests: &Guests, account: &str, copy: &str, purpose: &str) -> String {
-    let request: MakeGuestInvitationRequest = an_invitation(copy, purpose);
+    let request: MakeGuestInvitationsRequest = an_invitation(copy, purpose);
 
     guests
         .as_(account)
         .post("/guests/invitations")
         .json(&request)
         .await
-        .json::<GuestInvitationDTO>()
+        .issued()
         .id
 }
 

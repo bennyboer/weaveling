@@ -13,7 +13,8 @@ use axum::routing;
 use axum::{Extension, Json};
 use eventsourcing::Agent;
 use guests_contract::{
-    GuestInvitationDTO, InvitationsOnQuery, MakeGuestInvitationRequest, SubjectDTO, refused,
+    ForWhomDTO, GuestInvitationDTO, GuestsStatusResponse, InvitationsOnQuery,
+    IssuedInvitationResponse, MakeGuestInvitationsRequest, SubjectDTO, refused,
 };
 use guests_core::{
     GuestInvitationSummary, GuestsCore, GuestsError, InvalidGuestName, InvalidPassword,
@@ -30,6 +31,7 @@ pub fn router(guests: GuestsCore) -> Routes {
             routing::get(invitations_on).post(issue),
             &[SignedIn],
         )
+        .route("/guests/status", routing::get(status), &[SignedIn])
         .route(
             "/guests/invitations/{invitation}/withdrawn",
             routing::post(withdraw),
@@ -105,22 +107,76 @@ async fn invitations_on(
 async fn issue(
     State(guests): State<GuestsCore>,
     Extension(agent): Extension<Agent>,
-    Json(asked): Json<MakeGuestInvitationRequest>,
-) -> Result<(StatusCode, Json<GuestInvitationDTO>), Problem> {
-    let issued = guests
-        .issue(
-            &subject_of(asked.subject),
-            InvitationAsked {
-                purpose: asked.purpose,
-                at_most: asked.at_most,
-                password: asked.password,
-            },
-            &agent,
-        )
-        .await
-        .map_err(problem_of)?;
+    Json(asked): Json<MakeGuestInvitationsRequest>,
+) -> Result<(StatusCode, Json<Vec<IssuedInvitationResponse>>), Problem> {
+    let subject = subject_of(asked.subject);
+    let issued = match asked.for_whom {
+        ForWhomDTO::Anyone { purpose, at_most } => {
+            let issued = guests
+                .issue(
+                    &subject,
+                    InvitationAsked {
+                        purpose,
+                        at_most,
+                        password: asked.password,
+                    },
+                    &agent,
+                )
+                .await
+                .map_err(problem_of)?;
+            vec![IssuedInvitationResponse {
+                invitation: to_dto(&issued),
+                mailed: None,
+            }]
+        }
+        ForWhomDTO::Addresses { emails } => {
+            issued_for_addresses(&guests, &subject, emails, asked.password, &agent).await?
+        }
+    };
 
-    Ok((StatusCode::CREATED, Json(to_dto(&issued))))
+    Ok((StatusCode::CREATED, Json(issued)))
+}
+
+// TODO G10b: issue every invitation in one transaction, each for its address, and mail it; refuse more than
+// MOST_ADDRESSES_AT_ONCE; mail the same link again to an address whose invitation still works.
+// Until `Issuing` knows addresses (`Meant::ForAddress`), the purpose stands in for the address here.
+async fn issued_for_addresses(
+    guests: &GuestsCore,
+    subject: &Subject,
+    emails: Vec<String>,
+    password: Option<String>,
+    agent: &Agent,
+) -> Result<Vec<IssuedInvitationResponse>, Problem> {
+    let mut issued = Vec::with_capacity(emails.len());
+    for email in emails {
+        let made = guests
+            .issue(
+                subject,
+                InvitationAsked {
+                    purpose: email.clone(),
+                    at_most: Some(1),
+                    password: password.clone(),
+                },
+                agent,
+            )
+            .await
+            .map_err(problem_of)?;
+        issued.push(IssuedInvitationResponse {
+            invitation: GuestInvitationDTO {
+                email: Some(email),
+                ..to_dto(&made)
+            },
+            mailed: Some(false),
+        });
+    }
+
+    Ok(issued)
+}
+
+async fn status(State(guests): State<GuestsCore>) -> Json<GuestsStatusResponse> {
+    Json(GuestsStatusResponse {
+        mails: guests.mails_guests(),
+    })
 }
 
 async fn withdraw(
@@ -160,6 +216,7 @@ fn to_dto(invitation: &GuestInvitationSummary) -> GuestInvitationDTO {
         asks_password: invitation.asks_password,
         issued_at: clock::text::serialize(invitation.issued_at),
         withdrawn_at: invitation.withdrawn_at.map(clock::text::serialize),
+        email: None,
     }
 }
 

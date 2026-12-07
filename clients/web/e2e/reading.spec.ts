@@ -560,7 +560,7 @@ async function linksAnswered(page: Page, links: Link[]) {
           issued_at: new Date().toISOString(),
         };
         links.unshift(link);
-        return route.fulfill({ status: 201, json: link });
+        return route.fulfill({ status: 201, json: [{ invitation: link }] });
       }
       const working = links.filter((link) => !link.withdrawn_at);
       const withdrawn = links.filter((link) => link.withdrawn_at);
@@ -648,6 +648,7 @@ test("an owner makes a link to a copy, for some and with a password, copies it, 
   expect(made).toEqual([
     {
       subject: expect.stringMatching(/^reading_copy:/),
+      for: "anyone",
       purpose: "Beta readers",
       at_most: 3,
       password: "weft",

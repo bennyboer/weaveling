@@ -1,10 +1,12 @@
 use axum::http::StatusCode;
 use axum::http::header::COOKIE;
 use guests_contract::{
-    GuestInvitationDTO, JoinAsGuestRequest, MakeGuestInvitationRequest, refused,
+    GuestInvitationDTO, JoinAsGuestRequest, MakeGuestInvitationsRequest, refused,
 };
 
-use crate::support::{NOW, an_invitation, guest_session_set, guests, refusal};
+use crate::support::{
+    IssuingAnswer, NOW, an_invitation, an_invitation_for, guest_session_set, guests, refusal,
+};
 
 fn listed_on(response: axum_test::TestResponse) -> Vec<(String, bool)> {
     response
@@ -27,26 +29,23 @@ async fn an_owner_and_an_author_issue_invitations_listed_newest_first_and_withdr
         .await;
     let group = otto
         .post("/guests/invitations")
-        .json(&MakeGuestInvitationRequest {
-            at_most: Some(8),
-            ..an_invitation("copy_loom", "Writing group")
-        })
+        .json(&an_invitation_for("copy_loom", "Writing group", 8))
         .await;
 
     // then: each is made as asked, its token drawn, nobody joined yet
     for_lena.assert_status(StatusCode::CREATED);
     group.assert_status(StatusCode::CREATED);
-    let made = group.json::<GuestInvitationDTO>();
+    let made = group.issued();
     assert_eq!(made.purpose, "Writing group");
     assert_eq!(made.at_most, Some(8));
     assert_eq!(made.joined, 0);
     assert!(!made.asks_password);
     assert_eq!(made.issued_at, clock::text::serialize(clock::at(NOW)));
     assert_eq!(made.token.as_deref().map(str::len), Some(48));
-    assert_eq!(for_lena.json::<GuestInvitationDTO>().purpose, "For Lena");
+    assert_eq!(for_lena.issued().purpose, "For Lena");
 
     // when: the link for Lena is withdrawn, twice
-    let lena = for_lena.json::<GuestInvitationDTO>().id;
+    let lena = for_lena.issued().id;
     for _ in 0..2 {
         ada.post(&format!("/guests/invitations/{lena}/withdrawn"))
             .await
@@ -82,7 +81,7 @@ async fn a_password_is_asked_for_but_never_told_back() {
     // when: an invitation asking a password is made
     let made = ada
         .post("/guests/invitations")
-        .json(&MakeGuestInvitationRequest {
+        .json(&MakeGuestInvitationsRequest {
             password: Some("weft".to_owned()),
             ..an_invitation("copy_loom", "Beta readers")
         })
@@ -90,7 +89,7 @@ async fn a_password_is_asked_for_but_never_told_back() {
 
     // then: it asks a password, which is told back nowhere
     made.assert_status(StatusCode::CREATED);
-    assert!(made.json::<GuestInvitationDTO>().asks_password);
+    assert!(made.issued().asks_password);
     assert!(!made.text().contains("weft"));
     guests.settle().await;
     let listed = ada
@@ -109,7 +108,7 @@ async fn a_reader_is_told_invitations_are_for_authors_and_an_outsider_finds_noth
         .post("/guests/invitations")
         .json(&an_invitation("copy_shuttle", "Elsewhere"))
         .await
-        .json::<GuestInvitationDTO>()
+        .issued()
         .id;
 
     // when: bea lists, issues and withdraws invitations in the loom project
@@ -175,15 +174,12 @@ async fn an_invitation_is_refused_for_a_closed_copy_and_when_it_says_nothing_or_
             refused::PURPOSE_TOO_LONG,
         ),
         (
-            MakeGuestInvitationRequest {
-                at_most: Some(0),
-                ..an_invitation("copy_loom", "Nobody")
-            },
+            an_invitation_for("copy_loom", "Nobody", 0),
             StatusCode::BAD_REQUEST,
             refused::NOBODY_MAY_JOIN,
         ),
         (
-            MakeGuestInvitationRequest {
+            MakeGuestInvitationsRequest {
                 password: Some("  ".to_owned()),
                 ..an_invitation("copy_loom", "Blank password")
             },
@@ -213,7 +209,7 @@ async fn a_deleted_copy_takes_its_invitations_with_it() {
         .post("/guests/invitations")
         .json(&an_invitation("copy_loom", "For Lena"))
         .await
-        .json::<GuestInvitationDTO>()
+        .issued()
         .id;
 
     guests.settle().await;
@@ -253,7 +249,7 @@ async fn an_invitation_deleted_with_its_copy_is_forgotten_whole_once_deleted_lon
         .post("/guests/invitations")
         .json(&an_invitation("copy_loom", "For Lena"))
         .await
-        .json::<GuestInvitationDTO>()
+        .issued()
         .token
         .expect("a link made has a token");
     guests.settle().await;
@@ -351,7 +347,7 @@ async fn an_invitation_withdrawn_or_to_a_copy_that_closed_is_deleted_once_it_end
             ada.post("/guests/invitations")
                 .json(&an_invitation(copy, purpose))
                 .await
-                .json::<GuestInvitationDTO>()
+                .issued()
                 .id,
         );
     }
