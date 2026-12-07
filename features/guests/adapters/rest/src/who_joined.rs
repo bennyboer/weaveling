@@ -2,8 +2,8 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
 use eventsourcing::Agent;
-use guests_contract::{InvitationsOnQuery, JoinedGuestDTO};
-use guests_core::GuestsCore;
+use guests_contract::{InvitationsOnQuery, JoinedGuestDTO, ThroughDTO};
+use guests_core::{GuestsCore, Through};
 use serving::Problem;
 
 use crate::problem_of;
@@ -27,8 +27,10 @@ pub(crate) async fn guests_on(
                 name: joined.name,
                 with_account: joined.with_account,
                 left_email: joined.left_email,
-                // TODO G10b5b: tell whether they came through a purpose or an address.
-                through: joined.through.named().to_owned(),
+                through: match &joined.through {
+                    Through::Purpose(purpose) => ThroughDTO::Purpose(purpose.as_str().to_owned()),
+                    Through::Address(email) => ThroughDTO::Address(email.as_str().to_owned()),
+                },
                 joined_at: clock::text::serialize(joined.joined_at),
                 shut_out_at: joined.shut_out_at.map(clock::text::serialize),
             })

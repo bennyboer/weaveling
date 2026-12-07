@@ -861,7 +861,7 @@ type Joined = {
   name?: string;
   with_account: boolean;
   left_email: boolean;
-  through: string;
+  through: { purpose: string } | { address: string };
   joined_at: string;
   shut_out_at?: string;
 };
@@ -900,7 +900,7 @@ test("an owner sees who joined through the links, and shuts one out once asked a
       name: "Lena",
       with_account: false,
       left_email: true,
-      through: "Reader 1",
+      through: { purpose: "Reader 1" },
       joined_at: "2026-11-17T10:00:00Z",
     },
     {
@@ -908,7 +908,7 @@ test("an owner sees who joined through the links, and shuts one out once asked a
       name: "Marta Weiss",
       with_account: true,
       left_email: false,
-      through: "Reader 1",
+      through: { purpose: "Reader 1" },
       joined_at: "2026-11-20T10:00:00Z",
     },
     {
@@ -916,7 +916,7 @@ test("an owner sees who joined through the links, and shuts one out once asked a
       name: "Jonas",
       with_account: false,
       left_email: false,
-      through: "Reader 1",
+      through: { purpose: "Reader 1" },
       joined_at: "2026-11-21T10:00:00Z",
     },
   ]);

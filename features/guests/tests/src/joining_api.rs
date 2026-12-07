@@ -538,7 +538,7 @@ async fn the_authors_find_who_joined_a_copy_the_first_to_join_first_and_how_each
                 joined.name.as_deref(),
                 joined.with_account,
                 joined.left_email,
-                joined.through.as_str(),
+                joined.through.named(),
                 joined.shut_out_at.is_some(),
             ))
             .collect::<Vec<_>>(),

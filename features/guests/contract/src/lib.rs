@@ -232,12 +232,31 @@ pub struct JoinedGuestDTO {
     pub name: Option<String>,
     pub with_account: bool,
     pub left_email: bool,
-    /// What the link they came through was for.
-    pub through: String,
+    pub through: ThroughDTO,
     pub joined_at: String,
     /// When they were shut out, in RFC 3339; none while they are let in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shut_out_at: Option<String>,
+}
+
+/// What told apart the link someone came through, written as `{"purpose": …}` or `{"address": …}`:
+/// what it was for, where it was passed on by hand, or the address it was made for.
+/// The address is the one the owners and authors invited, never one a guest typed themselves.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ThroughDTO {
+    Purpose(String),
+    Address(String),
+}
+
+impl ThroughDTO {
+    /// The purpose, or the address, as it is shown.
+    pub fn named(&self) -> &str {
+        match self {
+            Self::Purpose(purpose) => purpose,
+            Self::Address(email) => email,
+        }
+    }
 }
 
 /// The subject whose invitations are listed, as `?subject=` names it.

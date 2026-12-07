@@ -99,7 +99,7 @@ fn someone(guest: JoinedGuest, joined: WhoJoined) -> impl IntoView {
         .clone()
         .unwrap_or_else(|| speech::say("joined-former-account"));
     let mut through = FluentArgs::new();
-    through.set("purpose", guest.through.clone());
+    through.set("purpose", guest.through.named().to_owned());
     let reached = match guest.reached {
         Reached::WithAccount => "joined-with-account",
         Reached::ByEmail => "joined-by-email",

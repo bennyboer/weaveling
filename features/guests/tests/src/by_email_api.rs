@@ -2,8 +2,8 @@ use axum::http::StatusCode;
 use axum_test::TestResponse;
 use guests_contract::{
     ForWhomDTO, GuestInvitationDTO, GuestsStatusResponse, IssuedInvitationResponse,
-    JoinAsGuestRequest, MOST_ADDRESSES_AT_ONCE, MailedResponse, MakeGuestInvitationsRequest,
-    MeantDTO, refused,
+    JoinAsGuestRequest, JoinedGuestDTO, MOST_ADDRESSES_AT_ONCE, MailedResponse,
+    MakeGuestInvitationsRequest, MeantDTO, ThroughDTO, refused,
 };
 
 use crate::support::{
@@ -329,4 +329,61 @@ async fn only_owners_and_authors_invite_addresses_and_only_to_a_copy_still_open(
     // then: both are refused
     assert_eq!(refusal(&by_reader), refused::INVITATIONS_FOR_AUTHORS);
     assert_eq!(refusal(&to_closed), refused::SUBJECT_CLOSED);
+}
+
+#[tokio::test]
+async fn a_guest_who_joined_through_a_link_made_for_an_address_is_listed_with_that_address() {
+    // given: lena invited by her address, beside a link for the writing group
+    let guests = guests().await;
+    let lena = links_of(&invited_by_ada(&guests, "copy_loom", &["lena@example.org"]).await);
+    let group = guests
+        .as_("account_ada")
+        .post("/guests/invitations")
+        .json(&an_invitation("copy_loom", "Writing group"))
+        .await
+        .issued();
+    guests.settle().await;
+
+    // when: lena joins through hers, and jonas through the group's
+    for (token, name) in [
+        (lena[0].1.clone().expect("a link made has a token"), "Lena"),
+        (group.token.expect("a link made has a token"), "Jonas"),
+    ] {
+        guests
+            .anyone()
+            .post("/guests/join")
+            .json(&JoinAsGuestRequest {
+                token,
+                name: name.to_owned(),
+                email: None,
+                password: None,
+            })
+            .await
+            .assert_status(StatusCode::CREATED);
+    }
+    guests.settle().await;
+
+    // then: each is listed with what they came through
+    let listed = guests
+        .as_("account_ada")
+        .get("/guests?subject=reading_copy:copy_loom")
+        .await
+        .json::<Vec<JoinedGuestDTO>>();
+    let through: Vec<_> = listed
+        .into_iter()
+        .map(|joined| (joined.name.unwrap_or_default(), joined.through))
+        .collect();
+    assert_eq!(
+        through,
+        [
+            (
+                "Lena".to_owned(),
+                ThroughDTO::Address("lena@example.org".to_owned())
+            ),
+            (
+                "Jonas".to_owned(),
+                ThroughDTO::Purpose("Writing group".to_owned())
+            ),
+        ]
+    );
 }
