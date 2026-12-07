@@ -1,8 +1,9 @@
 mod guest;
 
+use email::EmailAddress;
 use eventsourcing::{AccountId, Codec};
 use guests_core::{
-    GuestId, GuestInvitationEvent, Issuing, LinkToken, PasswordDigest, ProjectLink, Purpose,
+    GuestId, GuestInvitationEvent, Issuing, LinkToken, Meant, PasswordDigest, ProjectLink, Purpose,
     ReadingCopyLink, Subject,
 };
 use serde::{Deserialize, Serialize};
@@ -33,12 +34,20 @@ struct StoredIssuing {
     project: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     issued_by: Option<String>,
-    purpose: String,
+    meant: StoredMeant,
     token: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    at_most: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     password: Option<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+enum StoredMeant {
+    ForAnyone {
+        purpose: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at_most: Option<u32>,
+    },
+    ForAddress(String),
 }
 
 #[derive(Serialize, Deserialize)]
@@ -92,7 +101,7 @@ impl TryFrom<StoredGuestInvitationEvent> for GuestInvitationEvent {
 
     fn try_from(stored: StoredGuestInvitationEvent) -> Result<Self, ()> {
         Ok(match stored {
-            StoredGuestInvitationEvent::Issued(issued) => Self::Issued(Issuing::from(issued)),
+            StoredGuestInvitationEvent::Issued(issued) => Self::Issued(Issuing::try_from(issued)?),
             StoredGuestInvitationEvent::GuestJoined(guest) => {
                 Self::GuestJoined(guest.parse::<GuestId>().map_err(|_| ())?)
             }
@@ -105,7 +114,7 @@ impl TryFrom<StoredGuestInvitationEvent> for GuestInvitationEvent {
                 withdrawn_at,
                 deleted_at,
             } => Self::Snapshotted {
-                issued: Issuing::from(issued),
+                issued: Issuing::try_from(issued)?,
                 issued_at,
                 joined,
                 withdrawn_at,
@@ -123,9 +132,14 @@ impl From<&Issuing> for StoredIssuing {
             },
             project: issued.project.to_string(),
             issued_by: issued.issued_by.as_ref().map(ToString::to_string),
-            purpose: issued.purpose.as_str().to_owned(),
+            meant: match &issued.meant {
+                Meant::ForAnyone { purpose, at_most } => StoredMeant::ForAnyone {
+                    purpose: purpose.as_str().to_owned(),
+                    at_most: *at_most,
+                },
+                Meant::ForAddress(email) => StoredMeant::ForAddress(email.as_str().to_owned()),
+            },
             token: issued.token.as_str().to_owned(),
-            at_most: issued.at_most,
             password: issued
                 .password
                 .as_ref()
@@ -134,9 +148,22 @@ impl From<&Issuing> for StoredIssuing {
     }
 }
 
-impl From<StoredIssuing> for Issuing {
-    fn from(stored: StoredIssuing) -> Self {
-        Self {
+/// An invitation issued, read back; one meant for an address that is none, is none.
+impl TryFrom<StoredIssuing> for Issuing {
+    type Error = ();
+
+    fn try_from(stored: StoredIssuing) -> Result<Self, ()> {
+        let meant = match stored.meant {
+            StoredMeant::ForAnyone { purpose, at_most } => Meant::ForAnyone {
+                purpose: Purpose::kept(purpose),
+                at_most,
+            },
+            StoredMeant::ForAddress(email) => {
+                Meant::ForAddress(EmailAddress::new(&email).map_err(|_| ())?)
+            }
+        };
+
+        Ok(Self {
             subject: match stored.subject {
                 StoredSubject::ReadingCopy(copy) => {
                     Subject::ReadingCopy(ReadingCopyLink::from(copy.as_str()))
@@ -144,11 +171,10 @@ impl From<StoredIssuing> for Issuing {
             },
             project: ProjectLink::from(stored.project.as_str()),
             issued_by: stored.issued_by.map(AccountId::from),
-            purpose: Purpose::kept(stored.purpose),
+            meant,
             token: LinkToken::kept(stored.token),
-            at_most: stored.at_most,
             password: stored.password.map(PasswordDigest::kept),
-        }
+        })
     }
 }
 
@@ -167,9 +193,11 @@ mod tests {
             subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
             project: ProjectLink::from("project_loom"),
             issued_by: Some(AccountId::from("account_ada")),
-            purpose: Purpose::new("Beta readers").expect("a purpose is fine"),
+            meant: Meant::ForAnyone {
+                purpose: Purpose::new("Beta readers").expect("a purpose is fine"),
+                at_most: Some(5),
+            },
             token: LinkToken::kept("token".to_owned()),
-            at_most: Some(5),
             password: password.map(|digest| PasswordDigest::kept(digest.to_owned())),
         }
     }
@@ -182,9 +210,18 @@ mod tests {
         for event in [
             GuestInvitationEvent::Issued(issuing(Some("$argon2id$digest"))),
             GuestInvitationEvent::Issued(Issuing {
-                at_most: None,
+                meant: Meant::ForAnyone {
+                    purpose: Purpose::new("Writing group").expect("a purpose is fine"),
+                    at_most: None,
+                },
                 issued_by: None,
                 ..issuing(None)
+            }),
+            GuestInvitationEvent::Issued(Issuing {
+                meant: Meant::ForAddress(
+                    EmailAddress::new("lena@example.org").expect("an address is fine"),
+                ),
+                ..issuing(Some("$argon2id$digest"))
             }),
             GuestInvitationEvent::GuestJoined(GuestId::generate(at(1_700_000_100))),
             GuestInvitationEvent::Withdrawn,
@@ -209,5 +246,21 @@ mod tests {
             (codec().event)(serde_json::json!({ "Forgotten": {} })),
             None
         );
+    }
+
+    #[test]
+    fn an_invitation_meant_for_an_address_that_is_none_reads_as_nothing() {
+        // given: an invitation issued, written for an address that is none
+        let written = serde_json::json!({
+            "Issued": {
+                "subject": { "ReadingCopy": "copy_loom" },
+                "project": "project_loom",
+                "meant": { "ForAddress": "lena@" },
+                "token": "token",
+            }
+        });
+
+        // expect: it reads as no event
+        assert_eq!((codec().event)(written), None);
     }
 }

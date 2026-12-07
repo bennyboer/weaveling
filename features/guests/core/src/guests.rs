@@ -20,7 +20,7 @@ use crate::guest_session::GuestSessions;
 use crate::id::{GuestId, GuestInvitationId};
 use crate::invitation::{
     GuestInvitation, GuestInvitationCommand, GuestInvitationEvent, GuestInvitationRefused, Issuing,
-    KIND, Purpose,
+    KIND, Meant, Purpose,
 };
 use crate::mailing::GuestMailing;
 use crate::secrets::{InvitationPassword, LinkToken};
@@ -150,9 +150,11 @@ impl GuestsCore {
                 Agent::Account(account) => Some(account.clone()),
                 Agent::Local | Agent::System | Agent::Guest(_) => None,
             },
-            purpose,
+            meant: Meant::ForAnyone {
+                purpose,
+                at_most: asked.at_most,
+            },
             token: LinkToken::drawn(),
-            at_most: asked.at_most,
             password,
         };
 

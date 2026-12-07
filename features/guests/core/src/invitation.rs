@@ -1,3 +1,4 @@
+use email::EmailAddress;
 use eventsourcing::{
     AccountId, Agent, Aggregate, AggregateContext, AggregateId, AggregateType, Event,
     EventMetadata, EventName, Version,
@@ -38,18 +39,45 @@ pub enum InvalidPurpose {
     ControlCharacter,
 }
 
-/// An invitation issued: what it lets guests read, in which project, who issued it, what it is for,
-/// the token its link ends with, how many may join through it at most, none for anyone,
-/// and the digest of the password it asks, if any.
+/// Whom an invitation is meant for: whoever its link is passed on to by hand, told apart by what it is for
+/// and perhaps letting only so many join; or the one person at an address it is mailed to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Meant {
+    ForAnyone {
+        purpose: Purpose,
+        at_most: Option<u32>,
+    },
+    ForAddress(EmailAddress),
+}
+
+impl Meant {
+    /// How many may join through it at most: one for an address, none for anyone without a limit.
+    pub fn at_most(&self) -> Option<u32> {
+        match self {
+            Self::ForAnyone { at_most, .. } => *at_most,
+            Self::ForAddress(_) => Some(1),
+        }
+    }
+
+    /// What tells it apart among the others: what it is for, or the address it was made for.
+    pub fn named(&self) -> &str {
+        match self {
+            Self::ForAnyone { purpose, .. } => purpose.as_str(),
+            Self::ForAddress(email) => email.as_str(),
+        }
+    }
+}
+
+/// An invitation issued: what it lets guests read, in which project, who issued it, whom it is meant for,
+/// the token its link ends with, and the digest of the password it asks, if any.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Issuing {
     pub subject: Subject,
     pub project: ProjectLink,
     /// The account that issued it, so whoever follows its link is told who shares it.
     pub issued_by: Option<AccountId>,
-    pub purpose: Purpose,
+    pub meant: Meant,
     pub token: LinkToken,
-    pub at_most: Option<u32>,
     pub password: Option<PasswordDigest>,
 }
 
@@ -149,7 +177,8 @@ impl GuestInvitation {
     /// Whether as many joined through it as it lets in.
     pub fn is_full(&self) -> bool {
         self.issued
-            .at_most
+            .meant
+            .at_most()
             .is_some_and(|at_most| self.joined >= at_most)
     }
 
@@ -315,9 +344,11 @@ mod tests {
             subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
             project: ProjectLink::from("project_loom"),
             issued_by: Some(AccountId::from("account_ada")),
-            purpose: Purpose::new("For Lena").expect("a purpose is fine"),
+            meant: Meant::ForAnyone {
+                purpose: Purpose::new("For Lena").expect("a purpose is fine"),
+                at_most: Some(1),
+            },
             token: LinkToken::kept("token".to_owned()),
-            at_most: Some(1),
             password: None,
         }
     }
@@ -401,6 +432,50 @@ mod tests {
             invitation.decide(GuestInvitationCommand::Admit(jonas), &Agent::System),
             Err(GuestInvitationRefused::Ended)
         );
+    }
+
+    #[test]
+    fn an_invitation_meant_for_an_address_lets_one_join_and_is_named_by_it() {
+        // given: an invitation meant for lena's address
+        let lena = EmailAddress::new("lena@example.org").expect("an address is fine");
+        let for_lena = Issuing {
+            meant: Meant::ForAddress(lena),
+            ..issuing()
+        };
+        let mut invitation =
+            GuestInvitation::from_first(&GuestInvitationEvent::Issued(for_lena), &at(1_000))
+                .expect("an issued invitation is one");
+
+        // expect: it is named by her address and lets one join
+        assert_eq!(invitation.issued().meant.named(), "lena@example.org");
+        assert_eq!(invitation.issued().meant.at_most(), Some(1));
+
+        // when: someone joins through it
+        let lena = GuestId::generate(clock::at(1_100));
+        invitation.apply(&GuestInvitationEvent::GuestJoined(lena), &at(1_100));
+
+        // then: it is full, and nobody else joins
+        assert!(invitation.is_full());
+        assert_eq!(
+            invitation.decide(
+                GuestInvitationCommand::Admit(GuestId::generate(clock::at(1_200))),
+                &Agent::System
+            ),
+            Err(GuestInvitationRefused::Full)
+        );
+    }
+
+    #[test]
+    fn an_invitation_for_anyone_is_named_by_its_purpose_and_may_let_anyone_join() {
+        // given: an invitation for the writing group, without a limit
+        let group = Meant::ForAnyone {
+            purpose: Purpose::new("Writing group").expect("a purpose is fine"),
+            at_most: None,
+        };
+
+        // expect: it is named by its purpose and lets anyone join
+        assert_eq!(group.named(), "Writing group");
+        assert_eq!(group.at_most(), None);
     }
 
     #[test]

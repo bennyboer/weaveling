@@ -306,10 +306,11 @@ impl GuestInvitationSummary {
             subject: issued.subject.clone(),
             project: issued.project.clone(),
             issued_by: issued.issued_by.clone(),
-            purpose: issued.purpose.clone(),
+            // TODO G10b2: keep whom it is meant for, rather than its name as a purpose.
+            purpose: Purpose::kept(issued.meant.named().to_owned()),
             token: issued.token.clone(),
             joined: invitation.joined(),
-            at_most: issued.at_most,
+            at_most: issued.meant.at_most(),
             asks_password: issued.password.is_some(),
             issued_at: invitation.issued_at(),
             withdrawn_at: invitation.withdrawn_at(),

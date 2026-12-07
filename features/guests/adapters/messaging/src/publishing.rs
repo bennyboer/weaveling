@@ -1,6 +1,6 @@
 use eventsourcing::Recorded;
-use guests_contract::{GuestEventDTO, GuestInvitationEventDTO, JoinerDTO, SubjectDTO};
-use guests_core::{GuestEvent, GuestInvitationEvent, Joiner, Subject};
+use guests_contract::{GuestEventDTO, GuestInvitationEventDTO, JoinerDTO, MeantDTO, SubjectDTO};
+use guests_core::{GuestEvent, GuestInvitationEvent, Joiner, Meant, Subject};
 use messaging::Message;
 
 /// The message an invitation's event goes out as; a snapshot goes out as none.
@@ -43,8 +43,13 @@ fn body(event: &GuestInvitationEvent) -> Option<GuestInvitationEventDTO> {
     Some(match event {
         GuestInvitationEvent::Issued(issued) => GuestInvitationEventDTO::Issued {
             subject: subject_dto(&issued.subject),
-            purpose: issued.purpose.as_str().to_owned(),
-            at_most: issued.at_most,
+            meant: match &issued.meant {
+                Meant::ForAnyone { purpose, at_most } => MeantDTO::Anyone {
+                    purpose: purpose.as_str().to_owned(),
+                    at_most: *at_most,
+                },
+                Meant::ForAddress(_) => MeantDTO::Address,
+            },
             asks_password: issued.password.is_some(),
         },
         GuestInvitationEvent::GuestJoined(guest) => GuestInvitationEventDTO::GuestJoined {
@@ -68,7 +73,7 @@ mod tests {
     use eventsourcing::{AccountId, Agent, AggregateContext, AggregateId, EventMetadata, Version};
     use guests_core::{
         AccessToken, GUEST_KIND, GuestInvitationId, GuestName, Issuing, Joining, KIND, LinkToken,
-        PasswordDigest, ProjectLink, Purpose, ReadingCopyLink,
+        Meant, PasswordDigest, ProjectLink, Purpose, ReadingCopyLink,
     };
     use time::OffsetDateTime;
 
@@ -89,18 +94,24 @@ mod tests {
         }
     }
 
-    #[test]
-    fn an_invitation_issued_is_published_without_its_token_or_its_password() {
-        // given: an invitation issued, asking a password
-        let issued = recorded(GuestInvitationEvent::Issued(Issuing {
+    fn issuing(meant: Meant) -> Issuing {
+        Issuing {
             subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
             project: ProjectLink::from("project_loom"),
             issued_by: Some(AccountId::from("account_ada")),
-            purpose: Purpose::new("Beta readers").expect("a purpose is fine"),
+            meant,
             token: LinkToken::kept("the-secret-token".to_owned()),
-            at_most: Some(5),
             password: Some(PasswordDigest::kept("$argon2id$digest".to_owned())),
-        }));
+        }
+    }
+
+    #[test]
+    fn an_invitation_issued_is_published_without_its_token_or_its_password() {
+        // given: an invitation issued, asking a password
+        let issued = recorded(GuestInvitationEvent::Issued(issuing(Meant::ForAnyone {
+            purpose: Purpose::new("Beta readers").expect("a purpose is fine"),
+            at_most: Some(5),
+        })));
 
         // when: it is published
         let message = message_for(&issued).expect("an invitation issued is published");
@@ -114,8 +125,10 @@ mod tests {
                 .body,
             GuestInvitationEventDTO::Issued {
                 subject: SubjectDTO::ReadingCopy("copy_loom".to_owned()),
-                purpose: "Beta readers".to_owned(),
-                at_most: Some(5),
+                meant: MeantDTO::Anyone {
+                    purpose: "Beta readers".to_owned(),
+                    at_most: Some(5),
+                },
                 asks_password: true,
             }
         );
@@ -123,6 +136,32 @@ mod tests {
         let told = message.payload.to_string();
         assert!(!told.contains("the-secret-token"));
         assert!(!told.contains("argon2"));
+    }
+
+    #[test]
+    fn an_invitation_meant_for_an_address_is_published_without_the_address() {
+        // given: an invitation issued for lena's address
+        let issued = recorded(GuestInvitationEvent::Issued(issuing(Meant::ForAddress(
+            EmailAddress::new("lena@example.org").expect("an address is fine"),
+        ))));
+
+        // when: it is published
+        let message = message_for(&issued).expect("an invitation issued is published");
+
+        // then: it tells it is meant for an address, and not which
+        assert_eq!(
+            eventpublishing::published_in::<GuestInvitationEventDTO>(&message)
+                .expect("the body reads back")
+                .event
+                .body,
+            GuestInvitationEventDTO::Issued {
+                subject: SubjectDTO::ReadingCopy("copy_loom".to_owned()),
+                meant: MeantDTO::Address,
+                asks_password: true,
+            }
+        );
+        // and: the address stays with the invitation
+        assert!(!message.payload.to_string().contains("lena@example.org"));
     }
 
     #[test]

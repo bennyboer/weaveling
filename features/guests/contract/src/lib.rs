@@ -86,9 +86,8 @@ pub enum GuestInvitationEventDTO {
     #[serde(rename = "ISSUED")]
     Issued {
         subject: SubjectDTO,
-        purpose: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        at_most: Option<u32>,
+        #[serde(flatten)]
+        meant: MeantDTO,
         asks_password: bool,
     },
     /// A guest joined through it; who they are stays with the guest.
@@ -140,6 +139,20 @@ pub struct GuestInvitationDTO {
 
 /// How many addresses may be invited by email at once.
 pub const MOST_ADDRESSES_AT_ONCE: usize = 20;
+
+/// Whom an invitation issued is meant for, as it is published, written as `"for"` beside what that needs:
+/// anyone its link is passed on to, with what it is for and perhaps how many may join;
+/// or one address, which stays with the invitation and is never published.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(tag = "for", rename_all = "snake_case")]
+pub enum MeantDTO {
+    Anyone {
+        purpose: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at_most: Option<u32>,
+    },
+    Address,
+}
 
 /// What the guests feature of this Weaveling instance can do, as owners and authors sharing a subject need to know.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
@@ -272,6 +285,57 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn an_invitation_issued_is_published_saying_whom_it_is_meant_for() {
+        // given: one invitation issued for a writing group of eight, and one for an address
+        let issued = |meant| GuestInvitationEventDTO::Issued {
+            subject: SubjectDTO::ReadingCopy("copy_1".to_owned()),
+            meant,
+            asks_password: false,
+        };
+        let for_group = issued(MeantDTO::Anyone {
+            purpose: "Writing group".to_owned(),
+            at_most: Some(8),
+        });
+        let for_address = issued(MeantDTO::Address);
+
+        // when: each is written to the wire
+        let written = (
+            serde_json::to_value(&for_group).expect("an event should be written"),
+            serde_json::to_value(&for_address).expect("an event should be written"),
+        );
+
+        // then: whom it is meant for is told by "for", the address never
+        assert_eq!(
+            written,
+            (
+                json!({
+                    "name": "ISSUED",
+                    "subject": "reading_copy:copy_1",
+                    "for": "anyone",
+                    "purpose": "Writing group",
+                    "at_most": 8,
+                    "asks_password": false,
+                }),
+                json!({
+                    "name": "ISSUED",
+                    "subject": "reading_copy:copy_1",
+                    "for": "address",
+                    "asks_password": false,
+                }),
+            )
+        );
+        // and: each reads back as it was
+        assert_eq!(
+            serde_json::from_value::<GuestInvitationEventDTO>(written.0).ok(),
+            Some(for_group)
+        );
+        assert_eq!(
+            serde_json::from_value::<GuestInvitationEventDTO>(written.1).ok(),
+            Some(for_address)
+        );
+    }
 
     #[test]
     fn new_invitations_say_whom_they_are_for_beside_the_subject_and_password() {
