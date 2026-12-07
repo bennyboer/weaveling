@@ -143,9 +143,8 @@ async fn issue(
     Ok((StatusCode::CREATED, Json(issued)))
 }
 
-// TODO G10b: issue every invitation in one transaction, each for its address, and mail it; refuse more than
-// MOST_ADDRESSES_AT_ONCE; mail the same link again to an address whose invitation still works.
-// Until `Issuing` knows addresses (`Meant::ForAddress`), the purpose stands in for the address here.
+// TODO G10b4: mail each link after the commit, through the guests' mailing and the hour's cap,
+// and answer whether its mail went out.
 async fn issued_for_addresses(
     guests: &GuestsCore,
     subject: &Subject,
@@ -153,30 +152,18 @@ async fn issued_for_addresses(
     password: Option<String>,
     agent: &Agent,
 ) -> Result<Vec<IssuedInvitationResponse>, Problem> {
-    let mut issued = Vec::with_capacity(emails.len());
-    for email in emails {
-        let made = guests
-            .issue(
-                subject,
-                InvitationAsked {
-                    purpose: email.clone(),
-                    at_most: Some(1),
-                    password: password.clone(),
-                },
-                agent,
-            )
-            .await
-            .map_err(problem_of)?;
-        issued.push(IssuedInvitationResponse {
-            invitation: GuestInvitationDTO {
-                meant: MeantDTO::Address { email },
-                ..to_dto(&made)
-            },
-            mailed: Some(false),
-        });
-    }
+    let invited = guests
+        .invite_addresses(subject, &emails, password.as_deref(), agent)
+        .await
+        .map_err(problem_of)?;
 
-    Ok(issued)
+    Ok(invited
+        .iter()
+        .map(|invitation| IssuedInvitationResponse {
+            invitation: to_dto(invitation),
+            mailed: Some(false),
+        })
+        .collect())
 }
 
 // TODO G10b: mail the invitation's link again to the address it was made for, while nobody joined through it,
@@ -280,6 +267,11 @@ fn problem_of(refusal: GuestsError) -> Problem {
         GuestsError::ShutOut => Problem::forbidden(refused::SHUT_OUT, refusal),
         GuestsError::NoSession => Problem::unauthorized(refused::NO_SESSION, refusal),
         GuestsError::NobodyMayJoin => Problem::rejected(refused::NOBODY_MAY_JOIN, refusal),
+        GuestsError::TooManyAddresses { max, actual } => {
+            Problem::rejected(refused::TOO_MANY_ADDRESSES, refusal)
+                .with("max", max)
+                .with("actual", actual)
+        }
         GuestsError::SubjectClosed => Problem::refused(refused::SUBJECT_CLOSED, refusal),
         GuestsError::InvitationsForAuthors => {
             Problem::forbidden(refused::INVITATIONS_FOR_AUTHORS, refusal)

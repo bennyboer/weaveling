@@ -21,6 +21,8 @@ pub enum GuestsError {
     InvalidPassword(#[from] InvalidPassword),
     #[error("an invitation lets at least one join through it, or anyone")]
     NobodyMayJoin,
+    #[error("at most {max} addresses are invited at once, got {actual}")]
+    TooManyAddresses { max: usize, actual: usize },
     #[error("there is no such subject")]
     SubjectNotThere,
     #[error("the subject is closed, so nobody may join it any more")]

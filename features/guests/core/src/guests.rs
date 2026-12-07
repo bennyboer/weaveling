@@ -134,10 +134,7 @@ impl GuestsCore {
             .as_deref()
             .map(InvitationPassword::new)
             .transpose()?;
-        let known = self.known_subject(subject).await?;
-        self.assert_owner_or_author_of_project(agent, &known.project, GuestsError::SubjectNotThere)
-            .await?;
-        self.assert_still_open(&known)?;
+        let known = self.subject_open_to_invite(subject, agent).await?;
         let password = match password {
             Some(password) => Some(password.digested().await),
             None => None,
@@ -146,10 +143,7 @@ impl GuestsCore {
         let issuing = Issuing {
             subject: subject.clone(),
             project: known.project,
-            issued_by: match agent {
-                Agent::Account(account) => Some(account.clone()),
-                Agent::Local | Agent::System | Agent::Guest(_) => None,
-            },
+            issued_by: crate::guests::issued_by(agent),
             meant: Meant::ForAnyone {
                 purpose,
                 at_most: asked.at_most,
@@ -560,6 +554,20 @@ impl GuestsCore {
         Ok(())
     }
 
+    /// What is known of a subject the agent may invite guests to now: one still open, of a project they own or write.
+    pub(crate) async fn subject_open_to_invite(
+        &self,
+        subject: &Subject,
+        agent: &Agent,
+    ) -> Result<KnownSubject, GuestsError> {
+        let known = self.known_subject(subject).await?;
+        self.assert_owner_or_author_of_project(agent, &known.project, GuestsError::SubjectNotThere)
+            .await?;
+        self.assert_still_open(&known)?;
+
+        Ok(known)
+    }
+
     /// Ensures the subject is still open, as nobody would join it through a new invitation otherwise.
     fn assert_still_open(&self, known: &KnownSubject) -> Result<(), GuestsError> {
         if !known.is_open_at(self.clock.now()) {
@@ -621,6 +629,14 @@ impl GuestsCore {
 }
 
 /// Ensures a limit lets someone join: at least one, or none for anyone.
+/// The account an invitation is issued by, so whoever follows its link is told who shares it; none for anyone else.
+pub(crate) fn issued_by(agent: &Agent) -> Option<AccountId> {
+    match agent {
+        Agent::Account(account) => Some(account.clone()),
+        Agent::Local | Agent::System | Agent::Guest(_) => None,
+    }
+}
+
 fn assert_someone_may_join(at_most: Option<u32>) -> Result<(), GuestsError> {
     if at_most == Some(0) {
         return Err(GuestsError::NobodyMayJoin);

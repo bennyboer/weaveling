@@ -579,9 +579,10 @@ pub mod refused {
     pub const ALREADY_MEMBER: &str = "guests-already-member";
     pub const SHUT_OUT: &str = "guests-shut-out";
     pub const NO_SESSION: &str = "guests-no-session";
+    pub const TOO_MANY_ADDRESSES: &str = "guests-too-many-addresses";
 
     /// Every kind, so the client is sure to word each one.
-    pub const EVERY: [&str; 18] = [
+    pub const EVERY: [&str; 19] = [
         PURPOSE_BLANK,
         PURPOSE_TOO_LONG,
         PURPOSE_CONTROL_CHARACTER,
@@ -600,5 +601,6 @@ pub mod refused {
         ALREADY_MEMBER,
         SHUT_OUT,
         NO_SESSION,
+        TOO_MANY_ADDRESSES,
     ];
 }

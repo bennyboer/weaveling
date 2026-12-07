@@ -173,6 +173,7 @@ refused-guests-purpose-control-character = What the link is for has to fit on on
 refused-guests-password-blank = The password has to say something.
 refused-guests-password-too-long = The password can be at most { $max } characters long.
 refused-guests-nobody-may-join = At least one person has to be able to join through the link.
+refused-guests-too-many-addresses = At most { $max } addresses can be invited at once.
 refused-guests-subject-closed = This copy is closed, so nobody could join it through a new link.
 refused-guests-invitations-for-authors = Only the owners and authors of the project share it by links.
 refused-guests-name-blank = Give the name the authors will see.
