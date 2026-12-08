@@ -38,6 +38,7 @@ impl GuestsCore {
 
         self.own_link_renewed(&guest.id, &email, &guest.subject, None, &Agent::System)
             .await
+            .map(|_| ())
     }
 
     /// Sends a guest their own link again from their menu, to the address they joined with, renewed as themselves;
@@ -63,6 +64,28 @@ impl GuestsCore {
             &guest.acting(),
         )
         .await
+        .map(|_| ())
+    }
+
+    /// Sends a guest a new own link, for an owner or an author of the project of what they joined,
+    /// to the address they left; answers whether the mail went out.
+    /// Every session of theirs ends, as the link before stops working.
+    /// A guest who left no address, or who is shut out, is sent nothing.
+    pub async fn send_link_again(&self, guest: &str, agent: &Agent) -> Result<bool, GuestsError> {
+        let id = guest
+            .parse::<GuestId>()
+            .map_err(|_| GuestsError::GuestNotThere)?;
+        let standing = self.existing_guest(&id).await?;
+        let joined = standing.joined();
+        self.assert_owner_or_author_of_project(agent, &joined.project, GuestsError::GuestNotThere)
+            .await?;
+        let Some(email) = joined.who.email().filter(|_| !standing.is_shut_out()) else {
+            return Ok(false);
+        };
+        self.assert_own_link_may_be_sent_to(email).await?;
+
+        self.own_link_renewed(&id, email, &joined.subject, None, agent)
+            .await
     }
 
     /// Counts an ask to send an own link again to the address, held back once it was asked too often.
@@ -85,7 +108,8 @@ impl GuestsCore {
         }
     }
 
-    /// Draws a guest a new access token, the one before letting nobody in any more, and mails them their new own link.
+    /// Draws a guest a new access token, the one before letting nobody in any more, mails them their new own link,
+    /// and answers whether the mail went out.
     /// Nothing is renewed where no mail can go out, so nobody is left without a link that works.
     /// The guest's sessions end with it, all but the one kept, as the link before may have been passed on.
     async fn own_link_renewed(
@@ -95,9 +119,9 @@ impl GuestsCore {
         subject: &Subject,
         keeping: Option<&GuestSessionDigest>,
         agent: &Agent,
-    ) -> Result<(), GuestsError> {
+    ) -> Result<bool, GuestsError> {
         let Some(mailing) = self.mailing_admitted().await else {
-            return Ok(());
+            return Ok(false);
         };
         let access_token = AccessToken::drawn();
 
@@ -117,10 +141,9 @@ impl GuestsCore {
             Ok::<_, GuestsError>(())
         })?;
         let subject_name = self.subject_name(subject).await?;
-        mailing
-            .own_link_sent(email, &access_token, &subject_name, OwnLink::SentAgain)
-            .await;
 
-        Ok(())
+        Ok(mailing
+            .own_link_sent(email, &access_token, &subject_name, OwnLink::SentAgain)
+            .await)
     }
 }

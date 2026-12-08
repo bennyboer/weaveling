@@ -1,7 +1,8 @@
 use axum::http::StatusCode;
 use axum::http::header::COOKIE;
 use guests_contract::{
-    ComeBackRequest, JoinAsGuestRequest, JoinedDTO, SendOwnLinkAgainRequest, refused,
+    ComeBackRequest, JoinAsGuestRequest, JoinedDTO, JoinedGuestDTO, MailedResponse,
+    SendOwnLinkAgainRequest, refused,
 };
 
 use crate::support::{
@@ -203,4 +204,122 @@ async fn a_guest_has_their_own_link_sent_again_from_their_menu_and_the_one_befor
     // and: the link before lets her in no more, the new one does
     assert_eq!(comes_back(&guests, &before).await, StatusCode::NOT_FOUND);
     assert_eq!(comes_back(&guests, &renewed).await, StatusCode::OK);
+}
+
+/// Who priya is, as ada finds her among who joined the loom.
+async fn priya_listed(guests: &Guests) -> String {
+    guests
+        .as_("account_ada")
+        .get("/guests?subject=reading_copy:copy_loom")
+        .await
+        .json::<Vec<JoinedGuestDTO>>()
+        .into_iter()
+        .find(|joined| joined.name.as_deref() == Some("Priya"))
+        .expect("priya is listed")
+        .guest
+}
+
+async fn sent_her_link_again(guests: &Guests, by: &str, guest: &str) -> axum_test::TestResponse {
+    guests.as_(by).post(&format!("/guests/{guest}/link")).await
+}
+
+#[tokio::test]
+async fn an_owner_sends_a_guest_a_new_link_and_the_one_before_lets_nobody_in() {
+    // given: priya, who joined with her address, still signed in where she joined
+    let (guests, _, before, joined_on) = priya_joined().await;
+    let priya = priya_listed(&guests).await;
+
+    // when: ada, an owner, sends her link again
+    let sent = sent_her_link_again(&guests, "account_ada", &priya).await;
+    guests.settle().await;
+
+    // then: ada is told it went out, and a new link is mailed to priya
+    sent.assert_status_ok();
+    assert_eq!(
+        sent.json::<MailedResponse>(),
+        MailedResponse { mailed: true }
+    );
+    assert_eq!(guests.mailbox.sent_to("priya@example.org").len(), 2);
+    let renewed = last_own_link_mailed(&guests);
+    assert_ne!(renewed, before);
+    // and: she is signed out, and only the new link lets her in
+    assert!(!signed_in(&guests, &joined_on).await);
+    assert_eq!(comes_back(&guests, &before).await, StatusCode::NOT_FOUND);
+    assert_eq!(comes_back(&guests, &renewed).await, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn only_owners_and_authors_send_a_guest_a_new_link_and_only_to_one_who_left_an_address() {
+    // given: priya, who joined with her address, and jonas, who left none
+    let (guests, token, _, _) = priya_joined().await;
+    guests
+        .anyone()
+        .post("/guests/join")
+        .json(&JoinAsGuestRequest {
+            token,
+            name: "Jonas".to_owned(),
+            email: None,
+            password: None,
+        })
+        .await
+        .assert_status(StatusCode::CREATED);
+    guests.settle().await;
+    let priya = priya_listed(&guests).await;
+    let jonas = guests
+        .as_("account_ada")
+        .get("/guests?subject=reading_copy:copy_loom")
+        .await
+        .json::<Vec<JoinedGuestDTO>>()
+        .into_iter()
+        .find(|joined| joined.name.as_deref() == Some("Jonas"))
+        .expect("jonas is listed")
+        .guest;
+
+    // when: bea, a reader, asks to send priya's link again, and otto, an author, sends jonas's
+    let by_reader = sent_her_link_again(&guests, "account_bea", &priya).await;
+    let to_jonas = sent_her_link_again(&guests, "account_otto", &jonas).await;
+
+    // then: the reader is refused, and nothing goes to jonas, who left no address
+    by_reader.assert_status(StatusCode::FORBIDDEN);
+    assert_eq!(
+        to_jonas.json::<MailedResponse>(),
+        MailedResponse { mailed: false }
+    );
+    assert_eq!(guests.mailbox.sent_to("priya@example.org").len(), 1);
+
+    // when: priya is shut out, and her link is asked for again
+    guests
+        .as_("account_ada")
+        .put(&format!("/guests/{priya}/shut-out"))
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+    let shut_out = sent_her_link_again(&guests, "account_ada", &priya).await;
+
+    // then: nothing goes to her either
+    assert_eq!(
+        shut_out.json::<MailedResponse>(),
+        MailedResponse { mailed: false }
+    );
+    assert_eq!(guests.mailbox.sent_to("priya@example.org").len(), 1);
+}
+
+#[tokio::test]
+async fn sending_a_guest_a_new_link_counts_with_her_own_asks_and_is_held_back_alike() {
+    // given: priya, who asked for her own link again twice
+    let (guests, token, _, _) = priya_joined().await;
+    let priya = priya_listed(&guests).await;
+    for _ in 0..2 {
+        sent_again(&guests, &token, "priya@example.org")
+            .await
+            .assert_status(StatusCode::ACCEPTED);
+    }
+
+    // when: ada sends it again, then once more
+    let third = sent_her_link_again(&guests, "account_ada", &priya).await;
+    let held_back = sent_her_link_again(&guests, "account_ada", &priya).await;
+
+    // then: the third goes out, and the fourth waits
+    third.assert_status_ok();
+    held_back.assert_status(StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(refusal(&held_back), refused::TRIES_HELD_BACK);
 }

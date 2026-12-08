@@ -52,12 +52,16 @@ pub(crate) async fn shut_out(
 /// Sends a guest who left an address a new link of their own, for an owner or an author of its project,
 /// and answers whether the mail went out.
 pub(crate) async fn send_link_again(
-    State(_guests): State<GuestsCore>,
-    Extension(_agent): Extension<Agent>,
-    Path(_guest): Path<String>,
+    State(guests): State<GuestsCore>,
+    Extension(agent): Extension<Agent>,
+    Path(guest): Path<String>,
 ) -> Result<Json<MailedResponse>, Problem> {
-    // TODO G10e2: renewing the guest's own link and mailing it, through `GuestsCore`.
-    Ok(Json(MailedResponse { mailed: false }))
+    let mailed = guests
+        .send_link_again(&guest, &agent)
+        .await
+        .map_err(problem_of)?;
+
+    Ok(Json(MailedResponse { mailed }))
 }
 
 /// Lets a guest shut out back in, for an owner or an author of the subject's project.
