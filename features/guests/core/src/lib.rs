@@ -10,6 +10,7 @@ mod guest_tests;
 mod guests;
 mod id;
 mod invitation;
+mod invitation_mail;
 mod inviting;
 mod joining;
 mod mailing;

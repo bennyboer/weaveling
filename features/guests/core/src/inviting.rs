@@ -7,6 +7,7 @@ use crate::error::GuestsError;
 use crate::guests::GuestsCore;
 use crate::id::GuestInvitationId;
 use crate::invitation::{GuestInvitation, GuestInvitationCommand, Issuing, Meant};
+use crate::invitation_mail::{Link, Shared};
 use crate::secrets::{InvitationPassword, LinkToken};
 use crate::subject::Subject;
 
@@ -68,7 +69,9 @@ impl GuestsCore {
         });
         let issued = self.issued_together(&plan.issuing, agent).await?;
 
-        self.mailed_each(subject, plan.answered(issued)).await
+        let shared = self.shared_as_mailed(subject, &known, agent).await?;
+
+        Ok(self.mailed_each(&shared, plan.answered(issued)).await)
     }
 
     /// Mails an invitation's link again to the address it is meant for, for an owner or an author of its project,
@@ -86,33 +89,40 @@ impl GuestsCore {
         )
         .await?;
         let email = crate::inviting::address_still_waiting(&found.state)?;
-        let subject_name = self.subject_name(&issued.subject).await?;
+        let known = self.known_subject(&issued.subject).await?;
+        let shared = self
+            .shared_as_mailed(&issued.subject, &known, agent)
+            .await?;
+        let link = Link {
+            token: &issued.token,
+            asks_password: issued.password.is_some(),
+        };
 
-        Ok(self
-            .invitation_mailed(email, &issued.token, &subject_name)
-            .await)
+        Ok(self.invitation_mailed(email, link, &shared).await)
     }
 
     /// Mails each invitation to the address it is meant for, one after the other, and tells which went out.
     async fn mailed_each(
         &self,
-        subject: &Subject,
+        shared: &Shared,
         invitations: Vec<GuestInvitationSummary>,
-    ) -> Result<Vec<Invited>, GuestsError> {
-        let subject_name = self.subject_name(subject).await?;
+    ) -> Vec<Invited> {
         let mut invited = Vec::with_capacity(invitations.len());
         for invitation in invitations {
             let mailed = match &invitation.meant {
                 Meant::ForAddress(email) => {
-                    self.invitation_mailed(email, &invitation.token, &subject_name)
-                        .await
+                    let link = Link {
+                        token: &invitation.token,
+                        asks_password: invitation.asks_password,
+                    };
+                    self.invitation_mailed(email, link, shared).await
                 }
                 Meant::ForAnyone { .. } => false,
             };
             invited.push(Invited { invitation, mailed });
         }
 
-        Ok(invited)
+        invited
     }
 
     /// Issues the invitations in one transaction, and answers each as it stands once issued.

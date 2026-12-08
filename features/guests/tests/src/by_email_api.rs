@@ -6,8 +6,11 @@ use guests_contract::{
     MakeGuestInvitationsRequest, MeantDTO, ThroughDTO, refused,
 };
 
+use guests_core::ProjectLink;
+
 use crate::support::{
-    Guests, IssuingAnswer, SERVED_AT, an_invitation, guests, guests_mailing_nobody, on, refusal,
+    Guests, IssuingAnswer, SERVED_AT, an_invitation, guests, guests_mailing_nobody, named, on,
+    refusal, signed_up,
 };
 
 #[tokio::test]
@@ -408,4 +411,45 @@ async fn a_link_made_for_an_address_tells_that_address_to_whoever_follows_it() {
         invited.json::<InvitedToDTO>(),
         InvitedToDTO::Open { email: Some(email), .. } if email == "lena@example.org"
     ));
+}
+
+#[tokio::test]
+async fn the_mail_tells_who_invites_to_what_and_that_a_password_comes_from_them() {
+    // given: ada, and the loom's draft, known by their names
+    let guests = guests().await;
+    signed_up(&guests.core, "account_ada", "Ada Lovelace").await;
+    named(&guests.core, "copy_loom", "Draft for the writing group").await;
+    guests
+        .core
+        .project_name_heard(None, &ProjectLink::from("project_loom"), "The Loom", 1)
+        .await
+        .expect("hearing the loom named should succeed");
+
+    // when: ada invites lena, asking a password
+    guests
+        .as_("account_ada")
+        .post("/guests/invitations")
+        .json(&MakeGuestInvitationsRequest {
+            subject: on("copy_loom"),
+            password: Some("weft".to_owned()),
+            for_whom: ForWhomDTO::Addresses {
+                emails: vec!["lena@example.org".to_owned()],
+            },
+        })
+        .await
+        .assert_status(StatusCode::CREATED);
+
+    // then: lena's mail tells ada invites her to the loom's draft, and that ada gives the password
+    let mails = guests.mailbox.sent_to("lena@example.org");
+    assert_eq!(
+        mails[0].subject,
+        "Ada Lovelace invites you to read \u{201c}The Loom \u{b7} Draft for the writing group\u{201d}"
+    );
+    assert!(
+        mails[0]
+            .body
+            .contains("Ada Lovelace gives it to you separately")
+    );
+    // and: never the password itself
+    assert!(!mails[0].body.contains("weft"));
 }

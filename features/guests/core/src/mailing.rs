@@ -1,11 +1,15 @@
 use std::sync::Arc;
 
 use email::EmailAddress;
+use eventsourcing::Agent;
 use mailing::{Mail, Mailer};
 use throttling::{Admission, HourlyCap};
 
+use crate::error::GuestsError;
 use crate::guests::GuestsCore;
-use crate::secrets::{AccessToken, LinkToken};
+use crate::invitation_mail::{Link, Shared};
+use crate::secrets::AccessToken;
+use crate::subject::{KnownSubject, Subject};
 
 /// How the guests feature mails guests: through which mailer, with links to the address the instance is served at,
 /// each mail counted in the instance's hourly cap on mail to anyone, if it keeps one.
@@ -76,13 +80,34 @@ impl GuestsCore {
     pub(crate) async fn invitation_mailed(
         &self,
         to: &EmailAddress,
-        token: &LinkToken,
-        subject_name: &str,
+        link: Link<'_>,
+        shared: &Shared,
     ) -> bool {
         match self.mailing_admitted().await {
-            Some(mailing) => mailing.invitation_sent(to, token, subject_name).await,
+            Some(mailing) => mailing.invitation_sent(to, link, shared).await,
             None => false,
         }
+    }
+
+    /// What an invitation's mail tells of what is shared, as the agent mailing it invites:
+    /// their name, the names of the work and of the subject, and until when it is open.
+    pub(crate) async fn shared_as_mailed(
+        &self,
+        subject: &Subject,
+        known: &KnownSubject,
+        agent: &Agent,
+    ) -> Result<Shared, GuestsError> {
+        let by = match crate::guests::issued_by(agent) {
+            Some(account) => self.names.name_of(&account).await?,
+            None => None,
+        };
+
+        Ok(Shared {
+            by,
+            work_name: self.project_names.name_of(&known.project).await?,
+            subject_name: self.subject_name(subject).await?,
+            open_until: known.open_until,
+        })
     }
 
     /// How guests are mailed, if a mail may go out now: the instance mails guests,
@@ -148,12 +173,17 @@ impl GuestMailing {
     pub(crate) async fn invitation_sent(
         &self,
         to: &EmailAddress,
-        token: &LinkToken,
-        subject_name: &str,
+        link: Link<'_>,
+        shared: &Shared,
     ) -> bool {
         match self
             .mailer
-            .send(invitation_mail(to, &self.links_to, token, subject_name))
+            .send(crate::invitation_mail::invitation_mail(
+                to,
+                &self.links_to,
+                link,
+                shared,
+            ))
             .await
         {
             Ok(()) => true,
@@ -162,19 +192,6 @@ impl GuestMailing {
                 false
             }
         }
-    }
-}
-
-// TODO G10d: who invited them, until when the copy is open, and whether a password is needed, worded as drafted.
-fn invitation_mail(to: &EmailAddress, origin: &str, token: &LinkToken, subject_name: &str) -> Mail {
-    let link = format!("{origin}/shared/{}", token.as_str());
-
-    Mail {
-        to: to.to_string(),
-        subject: format!("You are invited to read \u{201c}{subject_name}\u{201d} on Weaveling"),
-        body: format!(
-            "You are invited to read \u{201c}{subject_name}\u{201d} on the Weaveling instance at {origin}, and to comment on it: {link}\n\nThis link is for you alone: only one person can join through it."
-        ),
     }
 }
 
