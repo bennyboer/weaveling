@@ -1,5 +1,7 @@
 use gloo_net::http::Request;
-use notifications_contract::{AboutDTO, NoticeDTO};
+use notifications_contract::{
+    AboutDTO, ChannelDTO, ChooseChannelsRequest, NoticeDTO, NotificationSettingsDTO,
+};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
@@ -8,9 +10,12 @@ use crate::http;
 use crate::http::ApiError;
 use crate::members::listed::Role;
 use crate::notifications::notice::{News, Told};
+use crate::notifications::settings::{Kind, Settings, Way};
 
 const NOTIFICATIONS: &str = "/api/notifications";
 const NOTICE: &str = "notice";
+const SETTINGS: &str = "/api/notifications/settings";
+const SETTING: &str = "notification-setting";
 
 fn read(told: NoticeDTO) -> Result<News, ApiError> {
     let name_of = |id: &str| told.names.get(id).cloned();
@@ -68,4 +73,79 @@ pub async fn dismiss(notice: &str, on: u64) -> Result<(), ApiError> {
     )
     .await
     .map(|_| ())
+}
+
+/// The way the account hears of each kind of notice.
+pub async fn settings() -> Result<Settings, ApiError> {
+    let told: NotificationSettingsDTO =
+        http::parsed(http::sent(Request::get(SETTINGS)).await?, SETTING).await?;
+
+    Ok(Settings(
+        told.settings
+            .into_iter()
+            .filter_map(|setting| Some((Kind::of(&setting.kind)?, way_of(setting.channels))))
+            .collect(),
+    ))
+}
+
+/// Keeps the way the account hears of one kind of notice from now on.
+pub async fn choose_way(kind: Kind, way: Way) -> Result<(), ApiError> {
+    let payload = ChooseChannelsRequest {
+        channels: channels_of(way),
+    };
+
+    http::checked(
+        http::sent_with(
+            Request::put(&format!("{SETTINGS}/{}", kind.named())),
+            &payload,
+        )
+        .await?,
+        SETTING,
+    )
+    .await
+    .map(|_| ())
+}
+
+/// The way the channels told add up to, whatever their order.
+fn way_of(told: Vec<ChannelDTO>) -> Way {
+    let bell = told.contains(&ChannelDTO::Bell);
+    let mail = told.contains(&ChannelDTO::Mail);
+
+    match (bell, mail) {
+        (true, true) => Way::BellAndMail,
+        (true, false) => Way::Bell,
+        (false, true) => Way::Mail,
+        (false, false) => Way::Nothing,
+    }
+}
+
+fn channels_of(way: Way) -> Vec<ChannelDTO> {
+    match way {
+        Way::Bell => vec![ChannelDTO::Bell],
+        Way::Mail => vec![ChannelDTO::Mail],
+        Way::BellAndMail => vec![ChannelDTO::Bell, ChannelDTO::Mail],
+        Way::Nothing => Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_way_goes_out_as_its_channels_and_reads_back_from_them() {
+        // expect: every way the dropdown offers goes out as channels and comes back the same
+        for way in Way::ALL {
+            assert_eq!(way_of(channels_of(way)), way);
+        }
+    }
+
+    #[test]
+    fn the_channels_told_make_a_way_in_any_order() {
+        // expect: mail before bell is bell and mail
+        assert_eq!(
+            way_of(vec![ChannelDTO::Mail, ChannelDTO::Bell]),
+            Way::BellAndMail
+        );
+    }
 }

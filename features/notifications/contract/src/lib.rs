@@ -52,6 +52,43 @@ pub enum AboutDTO {
     },
 }
 
+/// How an account hears of notices: a setting for each kind of notice.
+/// A client leaves out a kind it does not know.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct NotificationSettingsDTO {
+    pub settings: Vec<NotificationSettingDTO>,
+}
+
+/// The channels one kind of notice reaches an account by, the kind named as [`kind`] names it.
+/// A kind reached by no channel is not told at all.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct NotificationSettingDTO {
+    pub kind: String,
+    pub channels: Vec<ChannelDTO>,
+}
+
+/// A channel a notice reaches an account by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ChannelDTO {
+    Bell,
+    Mail,
+}
+
+/// The channels chosen for one kind of notice, the kind named in the path; none to be told it no more.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct ChooseChannelsRequest {
+    pub channels: Vec<ChannelDTO>,
+}
+
+/// The kinds of notice channels are chosen for, as the settings and the path name them.
+pub mod kind {
+    pub const MENTIONED: &str = "mentioned";
+    pub const SHARED_WITH_YOU: &str = "shared-with-you";
+    pub const ROLE_CHANGED: &str = "role-changed";
+    pub const EVERY: [&str; 3] = [MENTIONED, SHARED_WITH_YOU, ROLE_CHANGED];
+}
+
 pub mod role {
     pub const OWNER: &str = "owner";
     pub const AUTHOR: &str = "author";

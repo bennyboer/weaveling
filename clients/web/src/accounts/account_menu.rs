@@ -96,6 +96,12 @@ fn account_menu(
                             }
                         }),
                         view! {
+                            <A href=route::NOTIFICATION_SETTINGS attr:role="menuitem">
+                                {icons::mark(Icon::Bell)}
+                                {speech::said("notifications")}
+                            </A>
+                        },
+                        view! {
                             <A href=route::STORAGE attr:role="menuitem">
                                 {icons::mark(Icon::Archive)}
                                 {speech::said("storage-heading")}

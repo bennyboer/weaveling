@@ -1,6 +1,7 @@
 use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
-use leptos::{IntoView, ev, html};
+use leptos::{IntoView, ev, html, view};
+use leptos_router::components::A;
 
 use crate::accounts::{CurrentSession, SignInState};
 use crate::icons;
@@ -11,6 +12,7 @@ use crate::notifications::notice::{Group, Notice};
 use crate::notifications::noticed;
 use crate::notifications::noticed::Noticed;
 use crate::problem;
+use crate::route;
 use crate::speech;
 use crate::speech::Speech;
 
@@ -80,7 +82,20 @@ fn bell() -> impl IntoView {
                         .role("dialog")
                         .attr("aria-label", speech::said("notifications"))
                         .child((
-                            html::h2().child(speech::said("notifications")),
+                            html::div().class("bell-head").child((
+                                html::h2().child(speech::said("notifications")),
+                                view! {
+                                    <A
+                                        href=route::NOTIFICATION_SETTINGS
+                                        attr:class="settings"
+                                        attr:aria-label=speech::said("notification-settings-heading")
+                                        attr:title=speech::said("notification-settings-heading")
+                                        on:click=move |_| open.set(false)
+                                    >
+                                        {icons::mark(Icon::Cogwheel)}
+                                    </A>
+                                },
+                            )),
                             move || invited.refused().map(problem::problem),
                             move || noticed.refused().map(problem::problem),
                             move || {

@@ -131,6 +131,10 @@ fn crumbs_of(pathname: &str) -> Vec<Crumb> {
             said("path-account", Some(route::ACCOUNT.to_owned())),
             said("storage-heading", None),
         ],
+        ["account", "notifications"] => vec![
+            said("path-account", Some(route::ACCOUNT.to_owned())),
+            said("notifications", None),
+        ],
         ["instance", rest @ ..] => {
             let manage = said("account-menu-operator", Some("/instance".to_owned()));
             match rest {
@@ -369,6 +373,15 @@ mod tests {
                 Label::Home,
                 Label::Said("path-account"),
                 Label::Said("storage-heading"),
+            ]
+        );
+        // and: the notification settings under it
+        assert_eq!(
+            labels("/account/notifications"),
+            vec![
+                Label::Home,
+                Label::Said("path-account"),
+                Label::Said("notifications"),
             ]
         );
     }

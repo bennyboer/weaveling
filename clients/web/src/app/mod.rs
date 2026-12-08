@@ -43,6 +43,7 @@ use crate::guests::reading::SharedSubjectPage;
 use crate::guests::shared_with_you::{SharedWithYouPage, SharedWithYouPageProps};
 use crate::members::person::PersonPage;
 use crate::members::roles::Roles;
+use crate::notifications::settings::NotificationSettingsPage;
 use crate::projects::open_project::OpenProject;
 use crate::projects::overlays::Overlays;
 use crate::projects::workspace::Workspace;
@@ -150,6 +151,7 @@ fn work(overlays: Overlays, session: CurrentSession) -> impl IntoView {
             <Route path=path!("/people/:account") view=PersonPage />
             <Route path=path!("/account/security") view={Lazy::<SecurityRoute>::new()} />
             <Route path=path!("/account/storage") view={Lazy::<StorageRoute>::new()} />
+            <Route path=path!("/account/notifications") view=NotificationSettingsPage />
             <Route path=path!("/instance") view={Lazy::<InstanceRoute>::new()} />
             <Route path=path!("/instance/accounts") view={Lazy::<InstanceAccountsRoute>::new()} />
             <Route path=path!("/instance/invitations") view={Lazy::<InstanceInvitationsRoute>::new()} />

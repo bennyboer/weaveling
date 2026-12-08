@@ -388,8 +388,29 @@
     background: var(--paper);
     box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
 
-    h2 {
+    .bell-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
       margin: 0 0 0.5rem;
+
+      .settings {
+        display: grid;
+        place-items: center;
+        width: 2rem;
+        height: 2rem;
+        border-radius: 0.4rem;
+        color: var(--muted);
+
+        &:hover {
+          color: var(--ink);
+        }
+      }
+    }
+
+    h2 {
+      margin: 0;
       font-size: 0.95rem;
     }
 
@@ -852,6 +873,23 @@
   .hint {
     color: var(--muted);
     font-size: 0.85rem;
+  }
+}
+
+.card.notification-kinds {
+  > .hint {
+    margin: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  @container (max-width: 26rem) {
+    .list-row .list-actions {
+      justify-self: stretch;
+    }
+
+    .list-row select {
+      width: 100%;
+    }
   }
 }
 

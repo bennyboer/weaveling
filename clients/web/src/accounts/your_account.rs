@@ -69,6 +69,7 @@ fn overview(session: CurrentSession, account: SignedInAccount) -> impl IntoView 
         blocks::cards((
             picture::profile_card(session, account.clone()),
             security_offered.then(|| security_card(account.second_factor)),
+            notifications_card(),
             storage_card(),
         )),
         blocks::irreversible(
@@ -119,6 +120,24 @@ fn security_card(factor: Option<SecondFactorInUse>) -> impl IntoView {
             }),
             move || details().map(|details| html::p().class("hint").child(details)),
             view! { <A href=route::SECURITY>{speech::said("your-account-security-manage")}</A> },
+        ),
+    )
+}
+
+/// The card that leads to choosing how one hears of each kind of notice.
+fn notifications_card() -> impl IntoView {
+    blocks::card(
+        "notifications",
+        (
+            html::h2().child(speech::said("notifications")),
+            html::p()
+                .class("hint")
+                .child(speech::said("your-account-notifications-hint")),
+            view! {
+                <A href=route::NOTIFICATION_SETTINGS>
+                    {speech::said("your-account-notifications-link")}
+                </A>
+            },
         ),
     )
 }

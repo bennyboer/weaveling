@@ -7,7 +7,10 @@ use clock::FixedClock;
 use email::EmailAddress;
 use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
 use notifications_catalog::InMemoryNoticeCatalog;
-use notifications_contract::{AboutDTO, NoticeDTO};
+use notifications_contract::{
+    AboutDTO, ChannelDTO, ChooseChannelsRequest, NoticeDTO, NotificationSettingDTO,
+    NotificationSettingsDTO,
+};
 use notifications_core::{
     About, FeedbackLink, GuestInvitationLink, NoticeId, NotificationsCore, Person, ProjectLink,
     ProjectName, Role,
@@ -372,4 +375,55 @@ async fn a_notice_dismissed_without_a_version_is_dismissed_whatever_it_stands_at
 
     // then: it is dismissed
     assert_eq!(served.standing_of(&notice).await, (true, Version::of(2)));
+}
+
+#[tokio::test]
+async fn a_new_account_hears_of_mentions_and_of_what_is_shared_by_bell_and_mail_and_of_roles_by_bell() {
+    // given: bo signed in
+    let bo_s = a_workbench().as_account("account_bo");
+
+    // when: bo asks for their notification settings
+    let answered = bo_s.get("/notifications/settings").await;
+
+    // then: each kind has the channels a new account starts with
+    answered.assert_status_ok();
+    let setting = |kind: &str, channels: Vec<ChannelDTO>| NotificationSettingDTO {
+        kind: kind.to_owned(),
+        channels,
+    };
+    assert_eq!(
+        answered.json::<NotificationSettingsDTO>().settings,
+        vec![
+            setting("mentioned", vec![ChannelDTO::Bell, ChannelDTO::Mail]),
+            setting("shared-with-you", vec![ChannelDTO::Bell, ChannelDTO::Mail]),
+            setting("role-changed", vec![ChannelDTO::Bell]),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn channels_are_chosen_for_each_kind_of_notice_and_for_no_other() {
+    // given: bo signed in
+    let bo_s = a_workbench().as_account("account_bo");
+    let by_mail = ChooseChannelsRequest {
+        channels: vec![ChannelDTO::Mail],
+    };
+
+    // when: bo chooses mail for changed roles
+    let chosen = bo_s
+        .put("/notifications/settings/role-changed")
+        .json(&by_mail)
+        .await;
+
+    // then: it is taken
+    chosen.assert_status(StatusCode::NO_CONTENT);
+
+    // when: bo chooses mail for a kind of notice there is not
+    let unknown = bo_s
+        .put("/notifications/settings/smoke-signals")
+        .json(&by_mail)
+        .await;
+
+    // then: there is no such kind
+    unknown.assert_status(StatusCode::NOT_FOUND);
 }
