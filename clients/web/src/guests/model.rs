@@ -210,6 +210,8 @@ pub struct JoinedGuest {
     pub through: Through,
     pub joined_at: OffsetDateTime,
     pub shut_out_at: Option<OffsetDateTime>,
+    /// Whether the mail went out, for a guest just sent a new link; none for every other one.
+    pub sent_again: Option<bool>,
 }
 
 /// What told apart the link someone came through: what it was for, or the address it was made for.
@@ -241,6 +243,11 @@ impl JoinedGuest {
     pub fn is_shut_out(&self) -> bool {
         self.shut_out_at.is_some()
     }
+
+    /// Whether they may be sent a new link of their own: they left an address, and are not shut out.
+    pub fn may_be_sent_link_again(&self) -> bool {
+        self.reached == Reached::ByEmail && !self.is_shut_out()
+    }
 }
 
 impl TryFrom<JoinedGuestDTO> for JoinedGuest {
@@ -261,6 +268,7 @@ impl TryFrom<JoinedGuestDTO> for JoinedGuest {
             },
             joined_at: moment(&dto.joined_at)?,
             shut_out_at: dto.shut_out_at.as_deref().map(moment).transpose()?,
+            sent_again: None,
         })
     }
 }

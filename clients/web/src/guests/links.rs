@@ -238,7 +238,7 @@ pub fn links_dialog(
                 }
                 (Making::Nothing, Tab::WhoJoined) => (
                     tabs(tab, invitations, joined),
-                    who_joined::who_joined(joined),
+                    who_joined::who_joined(joined, invitations.mails.into()),
                     closing(close),
                 )
                     .into_any(),

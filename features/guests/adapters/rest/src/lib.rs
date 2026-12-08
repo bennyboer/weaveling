@@ -50,6 +50,11 @@ pub fn router(guests: GuestsCore) -> Routes {
             &[SignedIn],
         )
         .route(
+            "/guests/{guest}/link",
+            routing::post(who_joined::send_link_again),
+            &[SignedIn],
+        )
+        .route(
             "/guests/join/as-account",
             routing::post(joining::join_as_account),
             &[SignedIn],

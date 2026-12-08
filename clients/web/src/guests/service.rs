@@ -111,6 +111,15 @@ pub async fn shut_out(guest: &str) -> Result<(), ApiError> {
     http::checked(response, GUEST).await.map(|_| ())
 }
 
+/// Sends someone who left an address a new link of their own by mail; the one before stops working,
+/// and their sessions end. Answers whether the mail went out.
+pub async fn send_link_again(guest: &str) -> Result<bool, ApiError> {
+    let response = http::sent(Request::post(&format!("{GUESTS}/{guest}/link"))).await?;
+    let told: MailedResponse = http::parsed(response, GUEST).await?;
+
+    Ok(told.mailed)
+}
+
 /// Lets someone shut out back in.
 pub async fn let_back_in(guest: &str) -> Result<(), ApiError> {
     let response = http::sent(Request::delete(&format!("{GUESTS}/{guest}/shut-out"))).await?;

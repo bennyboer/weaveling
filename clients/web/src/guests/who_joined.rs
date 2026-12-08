@@ -2,6 +2,7 @@ use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html, task};
 
+use crate::act::{Act, Here};
 use crate::guests::model::{JoinedGuest, Reached};
 use crate::guests::service;
 use crate::http::ApiError;
@@ -9,21 +10,44 @@ use crate::moment;
 use crate::readings::reading_copies::ReadingCopyId;
 use crate::speech;
 
-/// Who joined a copy as the links dialog holds them: listed once asked for, whom shutting out is asked about,
-/// and what last failed.
+/// What a guest's row asks before it is done: whether to shut them out, or to send them a new link.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Question {
+    ShutOut,
+    SendLinkAgain,
+}
+
+/// The guest whose row asks something, and what.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Asked {
+    guest: String,
+    question: Question,
+}
+
+/// Who joined a copy as the links dialog holds them: listed once asked for, whose row asks something,
+/// whom a new link is being sent, and what last failed.
 #[derive(Clone, Copy)]
 pub(crate) struct WhoJoined {
     listed: RwSignal<Option<Vec<JoinedGuest>>>,
-    shutting_out: RwSignal<Option<String>>,
+    asking: RwSignal<Option<Asked>>,
+    sending_again: Act<String>,
     pub(crate) failed: RwSignal<Option<ApiError>>,
 }
 
 impl WhoJoined {
     pub(crate) fn of(copy: ReadingCopyId) -> Self {
+        let listed = RwSignal::new(None);
+        let failed = RwSignal::new(None);
         let joined = Self {
-            listed: RwSignal::new(None),
-            shutting_out: RwSignal::new(None),
-            failed: RwSignal::new(None),
+            listed,
+            asking: RwSignal::new(None),
+            sending_again: Act::new(move |guest: String, _: Here| async move {
+                match service::send_link_again(&guest).await {
+                    Ok(sent) => _ = listed.try_update(|listed| sent_again(listed, &guest, sent)),
+                    Err(failure) => _ = failed.try_set(Some(failure)),
+                }
+            }),
+            failed,
         };
         task::spawn_local(async move {
             match service::guests_on(&copy).await {
@@ -51,7 +75,7 @@ impl WhoJoined {
             };
             match done {
                 Ok(()) => {
-                    _ = self.shutting_out.try_set(None);
+                    _ = self.asking.try_set(None);
                     _ = self.listed.try_update(|listed| {
                         if let Some(changed) =
                             listed.iter_mut().flatten().find(|held| held.guest == guest)
@@ -64,11 +88,26 @@ impl WhoJoined {
             }
         });
     }
+
+    fn ask(self, guest: &str, question: Question) {
+        self.asking.set(Some(Asked {
+            guest: guest.to_owned(),
+            question,
+        }));
+    }
+}
+
+/// Marks a guest in the list held here as sent a new link, or not, as the server's list does not tell it.
+fn sent_again(listed: &mut Option<Vec<JoinedGuest>>, guest: &str, sent: bool) {
+    if let Some(held) = listed.iter_mut().flatten().find(|held| held.guest == guest) {
+        held.sent_again = Some(sent);
+    }
 }
 
 /// Who joined the copy: each one's name, the link they came through, when they joined and how they are reached;
-/// shutting them out, asked first, or letting them back in.
-pub(crate) fn who_joined(joined: WhoJoined) -> impl IntoView {
+/// sending one who left an address a new link, where guests are mailed, and shutting them out, each asked first,
+/// or letting them back in.
+pub(crate) fn who_joined(joined: WhoJoined, mails: Signal<bool>) -> impl IntoView {
     move || match joined.listed.get() {
         None => ().into_any(),
         Some(listed) if listed.is_empty() => html::p()
@@ -80,7 +119,7 @@ pub(crate) fn who_joined(joined: WhoJoined) -> impl IntoView {
             .child(
                 listed
                     .into_iter()
-                    .map(|guest| someone(guest, joined))
+                    .map(|guest| someone(guest, joined, mails))
                     .collect::<Vec<_>>(),
             )
             .into_any(),
@@ -88,7 +127,7 @@ pub(crate) fn who_joined(joined: WhoJoined) -> impl IntoView {
 }
 
 /// One who joined, with what may be done about them.
-fn someone(guest: JoinedGuest, joined: WhoJoined) -> impl IntoView {
+fn someone(guest: JoinedGuest, joined: WhoJoined, mails: Signal<bool>) -> impl IntoView {
     let day = |key: &'static str, at| {
         let mut told = FluentArgs::new();
         told.set("day", moment::human_day(at));
@@ -106,16 +145,20 @@ fn someone(guest: JoinedGuest, joined: WhoJoined) -> impl IntoView {
         Reached::NoWay => "joined-no-email",
     };
     let id = guest.guest.clone();
-    let asked = Memo::new(move |_| joined.shutting_out.get().as_ref() == Some(&id));
-    let (asking, shutting, letting) = (
-        guest.guest.clone(),
-        guest.guest.clone(),
-        guest.guest.clone(),
-    );
+    let asked = Memo::new(move |_| {
+        joined
+            .asking
+            .get()
+            .filter(|asked| asked.guest == id)
+            .map(|asked| asked.question)
+    });
+    let guest_id = StoredValue::new(guest.guest.clone());
     let mut asked_about = FluentArgs::new();
     asked_about.set("name", name.clone());
-    let question = speech::say_with("joined-shut-out-asked", &asked_about);
+    let shutting_asked = speech::say_with("joined-shut-out-asked", &asked_about);
+    let sending_asked = speech::say_with("joined-send-again-asked", &asked_about);
     let shut_out_at = guest.shut_out_at;
+    let may_be_sent_again = guest.may_be_sent_link_again();
 
     html::li()
         .class("link")
@@ -131,6 +174,16 @@ fn someone(guest: JoinedGuest, joined: WhoJoined) -> impl IntoView {
                         .class("chip")
                         .child(day("joined-on", guest.joined_at)),
                     html::span().class("chip").child(speech::say(reached)),
+                    guest.sent_again.map(|sent| {
+                        html::span()
+                            .class("chip")
+                            .class(("mailed", sent))
+                            .class(("unmailed", !sent))
+                            .child(match sent {
+                                true => speech::say("joined-sent-again"),
+                                false => speech::say("joined-not-sent-again"),
+                            })
+                    }),
                     shut_out_at.map(|at| {
                         html::span()
                             .class("chip gone")
@@ -144,42 +197,70 @@ fn someone(guest: JoinedGuest, joined: WhoJoined) -> impl IntoView {
                     .child(
                         html::button()
                             .r#type("button")
-                            .on(ev::click, {
-                                let letting = letting.clone();
-                                move |_| joined.shut_out(letting.clone(), false)
+                            .on(ev::click, move |_| {
+                                joined.shut_out(guest_id.get_value(), false)
                             })
                             .child(speech::said("joined-let-back-in")),
                     )
                     .into_any(),
-                (false, false) => html::div()
+                (false, None) => html::div()
                     .class("acts")
-                    .child(
+                    .child((
+                        (may_be_sent_again && mails.get()).then(|| {
+                            html::button()
+                                .r#type("button")
+                                .attr("aria-busy", move || {
+                                    guest_id.with_value(|guest| joined.sending_again.busy_on(guest))
+                                })
+                                .on(ev::click, move |_| {
+                                    guest_id.with_value(|guest| {
+                                        joined.ask(guest, Question::SendLinkAgain)
+                                    })
+                                })
+                                .child(speech::said("joined-send-again"))
+                        }),
                         html::button()
                             .r#type("button")
                             .class("quiet")
-                            .on(ev::click, {
-                                let asking = asking.clone();
-                                move |_| joined.shutting_out.set(Some(asking.clone()))
+                            .on(ev::click, move |_| {
+                                guest_id.with_value(|guest| joined.ask(guest, Question::ShutOut))
                             })
                             .child(speech::said("joined-shut-out")),
-                    )
+                    ))
                     .into_any(),
-                (false, true) => html::div()
+                (false, Some(Question::ShutOut)) => html::div()
                     .class("acts asked")
                     .child((
-                        html::p().child(question.clone()),
+                        html::p().child(shutting_asked.clone()),
                         html::button()
                             .r#type("button")
-                            .on(ev::click, move |_| joined.shutting_out.set(None))
+                            .on(ev::click, move |_| joined.asking.set(None))
                             .child(speech::said("joined-keep")),
                         html::button()
                             .r#type("button")
                             .class("danger")
-                            .on(ev::click, {
-                                let shutting = shutting.clone();
-                                move |_| joined.shut_out(shutting.clone(), true)
+                            .on(ev::click, move |_| {
+                                joined.shut_out(guest_id.get_value(), true)
                             })
                             .child(speech::said("joined-shut-out-confirm")),
+                    ))
+                    .into_any(),
+                (false, Some(Question::SendLinkAgain)) => html::div()
+                    .class("acts asked")
+                    .child((
+                        html::p().child(sending_asked.clone()),
+                        html::button()
+                            .r#type("button")
+                            .on(ev::click, move |_| joined.asking.set(None))
+                            .child(speech::said("share-cancel")),
+                        html::button()
+                            .r#type("button")
+                            .class("primary")
+                            .on(ev::click, move |_| {
+                                joined.asking.set(None);
+                                joined.sending_again.start(guest_id.get_value());
+                            })
+                            .child(speech::said("joined-send-again-confirm")),
                     ))
                     .into_any(),
             },

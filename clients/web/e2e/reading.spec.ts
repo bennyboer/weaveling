@@ -866,9 +866,18 @@ type Joined = {
   shut_out_at?: string;
 };
 
-/// Answers who joined a copy, as the guests would; shutting out and letting back in are kept and told.
-async function whoJoinedAnswered(page: Page, joined: Joined[]) {
+/// Answers who joined a copy, as the guests would; shutting out, letting back in and sending a new link
+/// are kept and told, the new link's mail going out but to those named in `unmailed`.
+async function whoJoinedAnswered(page: Page, joined: Joined[], { unmailed = [] as string[] } = {}) {
   const asked: string[] = [];
+  await page.route(
+    (url) => /^\/api\/guests\/[^/]+\/link$/.test(url.pathname),
+    (route) => {
+      const guest = new URL(route.request().url()).pathname.split("/")[3];
+      asked.push(`sent again ${guest}`);
+      return route.fulfill({ json: { mailed: !unmailed.includes(guest) } });
+    },
+  );
   await page.route(
     (url) => url.pathname === "/api/guests",
     (route) => route.fulfill({ json: joined }),
@@ -953,6 +962,60 @@ test("an owner sees who joined through the links, and shuts one out once asked a
   await jonas.getByRole("button", { name: "Let back in" }).click();
   await expect(jonas.getByRole("button", { name: "Shut out" })).toBeVisible();
   expect(asked).toEqual(["shut out guest_jonas", "let back in guest_jonas"]);
+});
+
+test("an owner sends a guest who left an address a new link once asked, and is told whether it went out", async ({
+  page,
+}) => {
+  // given: lena and priya who left addresses, priya's mail failing, jonas who left none, and marta shut out
+  await linksAnswered(page, [aLink(1)]);
+  const someone = (guest: string, name: string, left_email: boolean): Joined => ({
+    guest,
+    name,
+    with_account: false,
+    left_email,
+    through: { purpose: "Reader 1" },
+    joined_at: "2026-11-17T10:00:00Z",
+  });
+  const asked = await whoJoinedAnswered(
+    page,
+    [
+      someone("guest_lena", "Lena", true),
+      someone("guest_priya", "Priya", true),
+      someone("guest_jonas", "Jonas", false),
+      { ...someone("guest_marta", "Marta", true), shut_out_at: "2026-11-20T10:00:00Z" },
+    ],
+    { unmailed: ["guest_priya"] },
+  );
+  await aCopyReadAs(page, "ReadingSendAgain", "owner");
+  await page.locator(".reading-bar").getByRole("button", { name: "More about this copy" }).click();
+  await page.getByRole("menuitem", { name: "Share…" }).click();
+  await linksDialog(page).getByRole("tab", { name: "Who joined · 4" }).click();
+
+  // then: only lena and priya may be sent their link again
+  const joined = linksDialog(page).locator(".joined .link");
+  await expect(joined.getByRole("button", { name: "Send their link again" })).toHaveCount(2);
+  const lena = joined.filter({ hasText: "Lena" });
+  const priya = joined.filter({ hasText: "Priya" });
+
+  // when: lena is to be sent a new link, and the owner thinks again
+  await lena.getByRole("button", { name: "Send their link again" }).click();
+  await expect(lena).toContainText("Send Lena a new link?");
+  await expect(lena).toContainText("signed out on every device");
+  await lena.getByRole("button", { name: "Cancel" }).click();
+  // then: nothing was asked of the guests
+  expect(asked).toEqual([]);
+
+  // when: lena and priya are each sent one after all
+  for (const guest of [lena, priya]) {
+    await guest.getByRole("button", { name: "Send their link again" }).click();
+    await guest.getByRole("button", { name: "Send it again" }).click();
+  }
+
+  // then: lena's went out, priya's did not
+  await expect(lena).toContainText("new link sent");
+  await expect(priya).toContainText("not mailed");
+  expect(asked).toEqual(["sent again guest_lena", "sent again guest_priya"]);
 });
 
 test("only an owner or an author shares a copy by links", async ({ page }) => {

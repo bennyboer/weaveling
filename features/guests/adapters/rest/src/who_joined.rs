@@ -2,7 +2,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
 use eventsourcing::Agent;
-use guests_contract::{InvitationsOnQuery, JoinedGuestDTO, ThroughDTO};
+use guests_contract::{InvitationsOnQuery, JoinedGuestDTO, MailedResponse, ThroughDTO};
 use guests_core::{GuestsCore, Through};
 use serving::Problem;
 
@@ -47,6 +47,17 @@ pub(crate) async fn shut_out(
     guests.shut_out(&guest, &agent).await.map_err(problem_of)?;
 
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Sends a guest who left an address a new link of their own, for an owner or an author of its project,
+/// and answers whether the mail went out.
+pub(crate) async fn send_link_again(
+    State(_guests): State<GuestsCore>,
+    Extension(_agent): Extension<Agent>,
+    Path(_guest): Path<String>,
+) -> Result<Json<MailedResponse>, Problem> {
+    // TODO G10e2: renewing the guest's own link and mailing it, through `GuestsCore`.
+    Ok(Json(MailedResponse { mailed: false }))
 }
 
 /// Lets a guest shut out back in, for an owner or an author of the subject's project.
