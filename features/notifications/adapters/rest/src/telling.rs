@@ -5,7 +5,8 @@ use email::EmailAddress;
 use eventsourcing::AccountId;
 use live::{Broadcaster, Teller};
 use notifications_core::{
-    CatalogError, NoticeCatalog, NoticeId, NoticeSummary, Person, ProjectLink, ProjectName, Subject,
+    CatalogError, Channel, NoticeCatalog, NoticeId, NoticeSummary, Person, ProjectLink,
+    ProjectName, Subject,
 };
 use time::OffsetDateTime;
 use transacting::Transaction;
@@ -46,8 +47,12 @@ impl NoticeCatalog for TellingNotices {
         Ok(())
     }
 
-    async fn open_for(&self, account: &AccountId) -> Result<Vec<NoticeSummary>, CatalogError> {
-        self.kept.open_for(account).await
+    async fn open_for(
+        &self,
+        account: &AccountId,
+        channel: Channel,
+    ) -> Result<Vec<NoticeSummary>, CatalogError> {
+        self.kept.open_for(account, channel).await
     }
 
     async fn remember_person(

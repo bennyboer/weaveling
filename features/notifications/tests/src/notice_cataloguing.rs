@@ -7,7 +7,7 @@ use messaging::{Listener, RoutingKey};
 use notifications_catalog::InMemoryNoticeCatalog;
 use notifications_contract::{DISMISSED, NOTED};
 use notifications_core::{
-    About, KIND, NoticeEvent, NoticeId, NotificationsCore, ProjectLink, Role,
+    About, Channel, KIND, NoticeEvent, NoticeId, NotificationsCore, ProjectLink, Role,
 };
 use notifications_messaging::CatalogueNoticeListener;
 use time::{Duration, OffsetDateTime};
@@ -93,7 +93,7 @@ async fn a_noted_notice_is_listed_for_its_account_alone_until_it_is_dismissed() 
     // and: bo's open notices are read
     let open = listed
         .notifications
-        .open_for(&bo())
+        .open_for(&bo(), Channel::Bell)
         .await
         .expect("listing should succeed");
     // then: nobody else's hold it
@@ -105,7 +105,7 @@ async fn a_noted_notice_is_listed_for_its_account_alone_until_it_is_dismissed() 
         assert!(
             listed
                 .notifications
-                .open_for(&agent)
+                .open_for(&agent, Channel::Bell)
                 .await
                 .expect("listing should succeed")
                 .is_empty()
@@ -131,7 +131,7 @@ async fn a_noted_notice_is_listed_for_its_account_alone_until_it_is_dismissed() 
     assert!(
         listed
             .notifications
-            .open_for(&bo())
+            .open_for(&bo(), Channel::Bell)
             .await
             .expect("listing should succeed")
             .is_empty(),

@@ -18,7 +18,8 @@ use crate::notice::{
     About, KIND, Notice, NoticeCommand, NoticeError, NoticeEvent, ProjectLink, Subject,
 };
 use crate::settings::{
-    Channels, NoticeKind, NotificationSettings, SETTINGS_KIND, SettingsCommand, SettingsEvent,
+    Channel, Channels, NoticeKind, NotificationSettings, SETTINGS_KIND, SettingsCommand,
+    SettingsEvent,
 };
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -66,6 +67,8 @@ impl NotificationsCore {
         }
     }
 
+    /// Notes a notice for an account, reaching it by the channels its settings give the notice's kind.
+    /// Nothing is noted where they give none, or where the notice's project is deleted.
     pub async fn note(
         &self,
         within: Option<&mut Transaction>,
@@ -75,6 +78,13 @@ impl NotificationsCore {
         if let Some(project) = about.project()
             && self.catalog.has_project_tombstone(project).await?
         {
+            return Ok(None);
+        }
+        let channels = self
+            .settings_for(&account)
+            .await?
+            .channels_for(about.kind());
+        if channels.is_empty() {
             return Ok(None);
         }
         let id = NoticeId::generate(self.clock.now());
@@ -87,6 +97,7 @@ impl NotificationsCore {
                     NoticeCommand::Note {
                         account: account.clone(),
                         about: about.clone(),
+                        channels: channels.clone(),
                     },
                     &Agent::System,
                 )
@@ -131,9 +142,14 @@ impl NotificationsCore {
         )
     }
 
-    pub async fn open_for(&self, agent: &Agent) -> Result<Vec<NoticeSummary>, NotificationsError> {
+    /// The agent's notices that reach it by a channel and are not dismissed, newest first.
+    pub async fn open_for(
+        &self,
+        agent: &Agent,
+        channel: Channel,
+    ) -> Result<Vec<NoticeSummary>, NotificationsError> {
         match agent {
-            Agent::Account(account) => Ok(self.catalog.open_for(account).await?),
+            Agent::Account(account) => Ok(self.catalog.open_for(account, channel).await?),
             _ => Ok(Vec::new()),
         }
     }
@@ -351,7 +367,14 @@ impl NotificationsCore {
         &self,
         agent: &Agent,
     ) -> Result<NotificationSettings, NotificationsError> {
-        let key = settings_key(agent)?;
+        self.settings_for(&account_of(agent)?).await
+    }
+
+    async fn settings_for(
+        &self,
+        account: &AccountId,
+    ) -> Result<NotificationSettings, NotificationsError> {
+        let key = AggregateId::from(account.to_string());
 
         match self.settings_events.latest(&key).await {
             Ok(standing) => Ok(standing.state),
@@ -367,7 +390,7 @@ impl NotificationsCore {
         channels: Channels,
         agent: &Agent,
     ) -> Result<(), NotificationsError> {
-        let key = settings_key(agent)?;
+        let key = AggregateId::from(account_of(agent)?.to_string());
 
         transacting::retrying!(
             &*self.transactions,
@@ -398,10 +421,10 @@ impl NotificationsCore {
     }
 }
 
-/// The settings of the agent's account, named by the account's id.
-fn settings_key(agent: &Agent) -> Result<AggregateId, NotificationsError> {
+/// The account acting, whose settings are named by its id.
+fn account_of(agent: &Agent) -> Result<AccountId, NotificationsError> {
     match agent {
-        Agent::Account(account) => Ok(AggregateId::from(account.to_string())),
+        Agent::Account(account) => Ok(account.clone()),
         _ => Err(NotificationsError::Settings(ServiceError::NotFound {
             aggregate: AggregateId::from(String::new()),
             kind: SETTINGS_KIND,

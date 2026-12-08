@@ -6,6 +6,7 @@ CREATE TABLE notices (
     subject_kind     TEXT COLLATE "C",
     subject_id       TEXT COLLATE "C",
     about            JSONB            NOT NULL,
+    channels         JSONB            NOT NULL,
     noted_at         TIMESTAMPTZ      NOT NULL,
     dismissed_at     TIMESTAMPTZ
 );

@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use eventsourcing::Version;
-use notifications_core::{NoticeCatalog, NoticeSummary, ProjectLink, ProjectName};
+use notifications_core::{Channel, NoticeCatalog, NoticeSummary, ProjectLink, ProjectName};
 use test_harness::PostgresFixture;
 use time::OffsetDateTime;
 use transacting::{PostgresTransactions, Transactions, Tried};
@@ -147,7 +147,7 @@ async fn a_notice_forgotten_while_its_cataloguing_is_under_way_stays_forgotten()
     assert!(
         bench
             .store
-            .open_for(&notice.account)
+            .open_for(&notice.account, Channel::Bell)
             .await
             .expect("listing should succeed")
             .is_empty(),

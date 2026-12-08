@@ -4,12 +4,14 @@ mod transformer;
 
 use admitting::Caller::SignedIn;
 use admitting::Routes;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing;
 use axum::{Extension, Json};
 use eventsourcing::{AccountId, Agent, ServiceError, StoreError};
-use notifications_contract::{ChooseChannelsRequest, NoticeDTO, NotificationSettingsDTO};
+use notifications_contract::{
+    ChooseChannelsRequest, NoticeDTO, NotificationSettingsDTO, OpenNoticesQuery,
+};
 use notifications_core::{NotificationsCore, NotificationsError};
 use serving::Problem;
 
@@ -43,8 +45,12 @@ pub fn router(notifications: NotificationsCore) -> Routes {
 async fn open(
     State(notifications): State<NotificationsCore>,
     Extension(agent): Extension<Agent>,
+    Query(asked): Query<OpenNoticesQuery>,
 ) -> Result<Json<Vec<NoticeDTO>>, Problem> {
-    let open = notifications.open_for(&agent).await.map_err(problem_of)?;
+    let open = notifications
+        .open_for(&agent, transformer::channel_of(asked.channel))
+        .await
+        .map_err(problem_of)?;
     let names = notifications.names_in(&open).await.map_err(problem_of)?;
 
     Ok(Json(

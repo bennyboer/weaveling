@@ -9,6 +9,7 @@ use transacting::Transaction;
 
 use crate::id::NoticeId;
 use crate::notice::{About, Notice, ProjectLink, Subject};
+use crate::settings::{Channel, Channels};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NoticeSummary {
@@ -16,6 +17,9 @@ pub struct NoticeSummary {
     pub version: Version,
     pub account: AccountId,
     pub about: About,
+    /// The channels it reaches its account by. The bell shows only those it reaches by the bell;
+    /// the others are listed only to be forgotten in time.
+    pub channels: Channels,
     pub noted_at: OffsetDateTime,
     pub dismissed_at: Option<OffsetDateTime>,
 }
@@ -50,7 +54,12 @@ pub trait NoticeCatalog: Send + Sync {
         summary: &NoticeSummary,
     ) -> Result<(), CatalogError>;
 
-    async fn open_for(&self, account: &AccountId) -> Result<Vec<NoticeSummary>, CatalogError>;
+    /// Returns the account's notices that reach it by a channel and are not dismissed, newest first.
+    async fn open_for(
+        &self,
+        account: &AccountId,
+        channel: Channel,
+    ) -> Result<Vec<NoticeSummary>, CatalogError>;
 
     /// Remembers an account's name and address. An address belongs to one account at a time,
     /// so another account remembered with the same address is forgotten.
@@ -139,6 +148,7 @@ impl NoticeSummary {
             version,
             account: notice.account().clone(),
             about: notice.about().clone(),
+            channels: notice.channels().clone(),
             noted_at: notice.noted_at(),
             dismissed_at: notice.dismissed_at(),
         }

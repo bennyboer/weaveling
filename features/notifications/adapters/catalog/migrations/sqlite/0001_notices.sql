@@ -6,6 +6,7 @@ CREATE TABLE notices (
     subject_kind     TEXT,
     subject_id       TEXT,
     about            TEXT    NOT NULL,
+    channels         TEXT    NOT NULL,
     noted_at         TEXT    NOT NULL,
     dismissed_at     TEXT
 );

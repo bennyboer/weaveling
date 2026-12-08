@@ -274,7 +274,7 @@ mod tests {
     #[cfg(any(feature = "postgres", feature = "sqlite"))]
     pub(super) async fn the_list_keeps_a_noted_notice(ports: &Ports) {
         use eventsourcing::AccountId;
-        use notifications_core::{About, ProjectLink, Role};
+        use notifications_core::{About, Channel, ProjectLink, Role};
 
         let notifications = core(ports, &a_context());
         let bo = AccountId::from("account_bo");
@@ -299,7 +299,7 @@ mod tests {
 
         let open = ports
             .catalog
-            .open_for(&bo)
+            .open_for(&bo, Channel::Bell)
             .await
             .expect("listing should succeed");
         assert_eq!(open.len(), 1);

@@ -8,7 +8,7 @@ use thiserror::Error;
 use time::OffsetDateTime;
 
 use crate::id::NoticeId;
-use crate::settings::NoticeKind;
+use crate::settings::{Channels, NoticeKind};
 
 pub const KIND: AggregateType = AggregateType::of("notice");
 
@@ -72,7 +72,11 @@ pub enum About {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NoticeCommand {
-    Note { account: AccountId, about: About },
+    Note {
+        account: AccountId,
+        about: About,
+        channels: Channels,
+    },
     Dismiss,
 }
 
@@ -81,11 +85,13 @@ pub enum NoticeEvent {
     Noted {
         account: AccountId,
         about: About,
+        channels: Channels,
     },
     Dismissed,
     Snapshotted {
         account: AccountId,
         about: About,
+        channels: Channels,
         noted_at: OffsetDateTime,
         dismissed_at: Option<OffsetDateTime>,
     },
@@ -95,6 +101,7 @@ pub enum NoticeEvent {
 pub struct Notice {
     account: AccountId,
     about: About,
+    channels: Channels,
     noted_at: OffsetDateTime,
     dismissed_at: Option<OffsetDateTime>,
 }
@@ -207,6 +214,11 @@ impl Notice {
         &self.about
     }
 
+    /// The channels it reaches its account by, as its settings were when it was noted.
+    pub fn channels(&self) -> &Channels {
+        &self.channels
+    }
+
     pub fn noted_at(&self) -> OffsetDateTime {
         self.noted_at
     }
@@ -251,29 +263,42 @@ impl Aggregate for Notice {
 
     fn begin(command: NoticeCommand, _agent: &Agent) -> Result<Vec<NoticeEvent>, NoticeError> {
         match command {
-            NoticeCommand::Note { account, about } => {
-                Ok(vec![NoticeEvent::Noted { account, about }])
-            }
+            NoticeCommand::Note {
+                account,
+                about,
+                channels,
+            } => Ok(vec![NoticeEvent::Noted {
+                account,
+                about,
+                channels,
+            }]),
             NoticeCommand::Dismiss => Err(NoticeError::NotNotedYet),
         }
     }
 
     fn from_first(event: &NoticeEvent, metadata: &EventMetadata) -> Option<Self> {
         match event {
-            NoticeEvent::Noted { account, about } => Some(Self {
+            NoticeEvent::Noted {
+                account,
+                about,
+                channels,
+            } => Some(Self {
                 account: account.clone(),
                 about: about.clone(),
+                channels: channels.clone(),
                 noted_at: metadata.occurred_at,
                 dismissed_at: None,
             }),
             NoticeEvent::Snapshotted {
                 account,
                 about,
+                channels,
                 noted_at,
                 dismissed_at,
             } => Some(Self {
                 account: account.clone(),
                 about: about.clone(),
+                channels: channels.clone(),
                 noted_at: *noted_at,
                 dismissed_at: *dismissed_at,
             }),
@@ -300,11 +325,13 @@ impl Aggregate for Notice {
             NoticeEvent::Snapshotted {
                 account,
                 about,
+                channels,
                 noted_at,
                 dismissed_at,
             } => {
                 self.account = account.clone();
                 self.about = about.clone();
+                self.channels = channels.clone();
                 self.noted_at = *noted_at;
                 self.dismissed_at = *dismissed_at;
             }
@@ -315,6 +342,7 @@ impl Aggregate for Notice {
         NoticeEvent::Snapshotted {
             account: self.account.clone(),
             about: self.about.clone(),
+            channels: self.channels.clone(),
             noted_at: self.noted_at,
             dismissed_at: self.dismissed_at,
         }

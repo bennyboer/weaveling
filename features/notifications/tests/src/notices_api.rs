@@ -88,7 +88,7 @@ fn a_workbench() -> Served {
 }
 
 async fn listed(server: &TestServer) -> Vec<NoticeDTO> {
-    let answered = server.get("/notifications").await;
+    let answered = server.get("/notifications?channel=bell").await;
     answered.assert_status_ok();
 
     answered.json()
@@ -498,4 +498,28 @@ async fn channels_are_chosen_for_no_kind_there_is_not_and_by_nobody_but_an_accou
     // then: there are none for it
     asked.assert_status(StatusCode::NOT_FOUND);
     assert_eq!(chose, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn open_notices_are_asked_for_by_a_channel_and_only_so() {
+    // given: a changed role for bo, which reaches him by the bell alone as he started
+    let served = a_workbench();
+    served.a_listed_notice_for_bo(Role::Author, None).await;
+    let bo_s = served.as_account("account_bo");
+
+    // when: bo asks for his open notices by the bell, and by mail
+    let by_bell = bo_s.get("/notifications?channel=bell").await;
+    let by_mail = bo_s.get("/notifications?channel=mail").await;
+
+    // then: the bell holds it, mail nothing
+    assert_eq!(by_bell.json::<Vec<NoticeDTO>>().len(), 1);
+    assert!(by_mail.json::<Vec<NoticeDTO>>().is_empty());
+
+    // when: he asks by no channel, and by one there is not
+    let by_none = bo_s.get("/notifications").await;
+    let by_smoke = bo_s.get("/notifications?channel=smoke-signals").await;
+
+    // then: neither is understood
+    by_none.assert_status(StatusCode::BAD_REQUEST);
+    by_smoke.assert_status(StatusCode::BAD_REQUEST);
 }

@@ -3,7 +3,8 @@ use clock::text;
 use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use notifications_core::{
-    CatalogError, NoticeCatalog, NoticeId, NoticeSummary, Person, ProjectLink, ProjectName, Subject,
+    CatalogError, Channel, NoticeCatalog, NoticeId, NoticeSummary, Person, ProjectLink,
+    ProjectName, Subject,
 };
 use sqlx::migrate::Migrator;
 use sqlx::sqlite::SqliteRow;
@@ -14,14 +15,15 @@ use transacting::Transaction;
 use transacting::sqlite::connection;
 
 use crate::kept;
-use crate::kept::KeptAbout;
+use crate::kept::{KeptAbout, KeptChannel};
 use crate::kept::{unreachable, unreadable};
 
 const REMEMBER: &str = "
     INSERT INTO notices (
-        notice, version, account, project, subject_kind, subject_id, about, noted_at, dismissed_at
+        notice, version, account, project, subject_kind, subject_id, about, channels, noted_at,
+        dismissed_at
     )
-    SELECT ?1, ?2, ?3, ?4, ?8, ?9, ?5, ?6, ?7
+    SELECT ?1, ?2, ?3, ?4, ?8, ?9, ?5, ?10, ?6, ?7
     WHERE NOT EXISTS (SELECT 1 FROM notice_tombstones WHERE notice = ?1)
     ON CONFLICT (notice) DO UPDATE
     SET version   = excluded.version,
@@ -30,16 +32,18 @@ const REMEMBER: &str = "
         subject_kind = excluded.subject_kind,
         subject_id   = excluded.subject_id,
         about     = excluded.about,
+        channels  = excluded.channels,
         noted_at  = excluded.noted_at,
         dismissed_at = excluded.dismissed_at
     WHERE notices.version < excluded.version
 ";
 
 const OPEN_FOR: &str = "
-    SELECT notice, version, account, project, subject_kind, subject_id, about, noted_at,
+    SELECT notice, version, account, project, subject_kind, subject_id, about, channels, noted_at,
         dismissed_at
     FROM notices
     WHERE account = ?1 AND dismissed_at IS NULL
+      AND EXISTS (SELECT 1 FROM json_each(channels) WHERE value = ?2)
       AND (project IS NULL OR project NOT IN (SELECT project FROM project_tombstones))
     ORDER BY noted_at DESC, notice DESC
 ";
@@ -175,6 +179,11 @@ fn summary_of(row: &SqliteRow) -> Result<NoticeSummary, CatalogError> {
                 .map_err(unreachable)?
                 .0,
         )?,
+        channels: kept::read_channels(
+            row.try_get::<Json<Vec<KeptChannel>>, _>("channels")
+                .map_err(unreachable)?
+                .0,
+        ),
         noted_at: text::read(&noted_at)
             .ok_or_else(|| unreadable(format!("{noted_at:?} is no moment")))?,
         dismissed_at: row
@@ -205,6 +214,7 @@ impl NoticeCatalog for SqliteNoticeCatalog {
             .bind(summary.dismissed_at.map(text::written))
             .bind(subject.0)
             .bind(subject.1)
+            .bind(Json(kept::kept_channels(&summary.channels)))
             .execute(connection(transaction).map_err(unreachable)?)
             .await
             .map_err(unreachable)?;
@@ -212,9 +222,14 @@ impl NoticeCatalog for SqliteNoticeCatalog {
         Ok(())
     }
 
-    async fn open_for(&self, account: &AccountId) -> Result<Vec<NoticeSummary>, CatalogError> {
+    async fn open_for(
+        &self,
+        account: &AccountId,
+        channel: Channel,
+    ) -> Result<Vec<NoticeSummary>, CatalogError> {
         sqlx::query(OPEN_FOR)
             .bind(account.to_string())
+            .bind(kept::channel_named(channel))
             .fetch_all(&self.pool)
             .await
             .map_err(unreachable)?

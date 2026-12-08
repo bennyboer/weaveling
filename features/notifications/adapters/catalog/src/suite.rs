@@ -6,8 +6,8 @@ use transacting::{Transaction, Transactions, Tried};
 use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use notifications_core::{
-    About, CatalogError, FeedbackLink, GuestInvitationLink, NoticeCatalog, NoticeId, NoticeSummary,
-    Person, ProjectLink, ProjectName, Role, Subject,
+    About, CatalogError, Channel, Channels, FeedbackLink, GuestInvitationLink, NoticeCatalog,
+    NoticeId, NoticeSummary, Person, ProjectLink, ProjectName, Role, Subject,
 };
 use time::OffsetDateTime;
 
@@ -189,6 +189,7 @@ pub fn a_summary(account: &str, noted_at: i64, version: u64, dismissed: bool) ->
             role: Role::Author,
             by: Some(AccountId::from("account_ada")),
         },
+        channels: Channels::from([Channel::Bell]),
         noted_at: clock::at(noted_at),
         dismissed_at: dismissed.then(|| clock::at(noted_at + 600)),
     }
@@ -199,7 +200,7 @@ async fn open_for(
     account: &str,
 ) -> Vec<NoticeSummary> {
     catalog
-        .open_for(&AccountId::from(account))
+        .open_for(&AccountId::from(account), Channel::Bell)
         .await
         .expect("listing should succeed")
 }
@@ -223,6 +224,43 @@ pub async fn an_account_s_open_notices_are_listed_for_it_alone(
     assert_eq!(open_for(catalog, "account_bo").await, vec![bo_s]);
     // and: none for an account without any
     assert!(open_for(catalog, "account_dee").await.is_empty());
+}
+
+pub async fn a_notice_by_mail_alone_is_not_open_in_the_bell_but_listed_to_be_forgotten(
+    catalog: &Committing<'_, impl NoticeCatalog>,
+) {
+    // given: a notice for bo in the bell, and one by mail alone
+    let in_bell = NoticeSummary {
+        channels: Channels::from([Channel::Bell, Channel::Mail]),
+        ..a_summary("account_bo", 1_000, 1, false)
+    };
+    let by_mail = NoticeSummary {
+        channels: Channels::from([Channel::Mail]),
+        ..a_summary("account_bo", 2_000, 1, false)
+    };
+    for summary in [&in_bell, &by_mail] {
+        remembered(catalog, summary).await;
+    }
+
+    // then: only the one in the bell is open in the bell
+    assert_eq!(open_for(catalog, "account_bo").await, vec![in_bell.clone()]);
+    // and: both are open by mail, the newest first
+    assert_eq!(
+        catalog
+            .open_for(&AccountId::from("account_bo"), Channel::Mail)
+            .await
+            .expect("listing should succeed"),
+        vec![by_mail.clone(), in_bell.clone()]
+    );
+    // and: both are listed for bo, to be forgotten in time
+    let mut listed = catalog
+        .notices_of(&AccountId::from("account_bo"))
+        .await
+        .expect("asking should succeed");
+    listed.sort();
+    let mut expected = vec![in_bell.id, by_mail.id];
+    expected.sort();
+    assert_eq!(listed, expected);
 }
 
 pub async fn the_newest_notice_comes_first(catalog: &Committing<'_, impl NoticeCatalog>) {
@@ -1055,6 +1093,10 @@ macro_rules! conformance_tests {
             an_account_s_open_notices_are_listed_for_it_alone
         );
         $crate::catalog_conformance_case!($workbench, the_newest_notice_comes_first);
+        $crate::catalog_conformance_case!(
+            $workbench,
+            a_notice_by_mail_alone_is_not_open_in_the_bell_but_listed_to_be_forgotten
+        );
         $crate::catalog_conformance_case!($workbench, a_dismissed_notice_is_listed_no_more);
         $crate::catalog_conformance_case!($workbench, a_version_heard_late_changes_nothing);
         $crate::catalog_conformance_case!(

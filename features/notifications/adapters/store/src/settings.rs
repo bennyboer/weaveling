@@ -27,7 +27,7 @@ enum StoredKind {
 }
 
 #[derive(Serialize, Deserialize)]
-enum StoredChannel {
+pub(crate) enum StoredChannel {
     Bell,
     Mail,
 }
@@ -84,12 +84,17 @@ impl From<StoredSettingsEvent> for SettingsEvent {
     }
 }
 
-fn stored(channels: &Channels) -> Vec<StoredChannel> {
+pub(crate) fn stored(channels: &Channels) -> Vec<StoredChannel> {
     channels.iter().copied().map(StoredChannel::from).collect()
 }
 
-fn read(channels: Vec<StoredChannel>) -> Channels {
+pub(crate) fn read(channels: Vec<StoredChannel>) -> Channels {
     channels.into_iter().map(Channel::from).collect()
+}
+
+/// The channel a notice kept before it carried channels reaches its account by: the bell, as every notice did.
+pub(crate) fn by_bell() -> Vec<StoredChannel> {
+    vec![StoredChannel::Bell]
 }
 
 impl From<NoticeKind> for StoredKind {

@@ -52,7 +52,7 @@ mod tests {
     use inbox::{InMemoryInbox, Inboxed};
     use messaging::{Listener, RoutingKey};
     use notifications_catalog::InMemoryNoticeCatalog;
-    use notifications_core::{About, NoticeId, ProjectLink};
+    use notifications_core::{About, Channel, NoticeId, ProjectLink};
     use serde_json::{Value, json};
     use time::OffsetDateTime;
     use transacting::InMemoryTransactions;
@@ -122,7 +122,7 @@ mod tests {
 
         async fn listed_for(&self, account: &str) -> usize {
             self.notifications
-                .open_for(&Agent::Account(AccountId::from(account)))
+                .open_for(&Agent::Account(AccountId::from(account)), Channel::Bell)
                 .await
                 .expect("listing should succeed")
                 .len()

@@ -7,7 +7,8 @@ use live::Broadcaster;
 use live::testing::Subscriber;
 use notifications_catalog::InMemoryNoticeCatalog;
 use notifications_core::{
-    About, NoticeCatalog, NoticeId, NoticeSummary, NotificationsCore, ProjectLink, Role,
+    About, Channel, Channels, NoticeCatalog, NoticeId, NoticeSummary, NotificationsCore,
+    ProjectLink, Role,
 };
 use notifications_rest::{NoticeChanges, NotificationsTopic, TellingNotices};
 use time::OffsetDateTime;
@@ -165,6 +166,7 @@ fn a_notice_for_bo() -> NoticeSummary {
             role: Role::Author,
             by: None,
         },
+        channels: Channels::from([Channel::Bell]),
         noted_at: OffsetDateTime::UNIX_EPOCH,
         dismissed_at: None,
     }

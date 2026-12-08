@@ -1134,11 +1134,14 @@ export async function aServerWithAccounts(
       ? route.fallback()
       : route.fulfill({ json: server.memberships }),
   );
-  await page.route(at("/api/notifications"), (route) =>
-    server.signedIn
+  await page.route(at("/api/notifications"), (route) => {
+    if (new URL(route.request().url()).searchParams.get("channel") !== "bell") {
+      return route.fulfill({ status: 400 });
+    }
+    return server.signedIn
       ? route.fulfill({ json: server.notices })
-      : refusing(route, 401, "not-signed-in"),
-  );
+      : refusing(route, 401, "not-signed-in");
+  });
   await page.route(
     (url) => /^\/api\/notifications\/[^/]+\/dismissed$/.test(url.pathname),
     (route) => {

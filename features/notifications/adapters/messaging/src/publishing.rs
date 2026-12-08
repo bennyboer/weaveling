@@ -14,7 +14,7 @@ pub fn settings_message_for(_happened: &Recorded<SettingsEvent>) -> Option<Messa
 
 fn body(event: &NoticeEvent) -> Option<NoticeEventDTO> {
     Some(match event {
-        NoticeEvent::Noted { account, about } => NoticeEventDTO::Noted {
+        NoticeEvent::Noted { account, about, .. } => NoticeEventDTO::Noted {
             account: account.to_string(),
             about: about_dto(about),
         },
@@ -66,7 +66,7 @@ mod tests {
     use eventsourcing::{AccountId, Agent, AggregateContext, AggregateId, EventMetadata, Version};
     use messaging::RoutingKey;
     use notifications_contract::{DISMISSED, NOTED};
-    use notifications_core::{KIND, ProjectLink};
+    use notifications_core::{Channel, Channels, KIND, ProjectLink};
     use time::OffsetDateTime;
 
     use super::*;
@@ -92,6 +92,7 @@ mod tests {
         let noted = recorded(
             NoticeEvent::Noted {
                 account: AccountId::from("account_bo"),
+                channels: Channels::from([Channel::Bell]),
                 about: About::RoleChanged {
                     project: ProjectLink::from("project_1"),
                     role: Role::Author,
@@ -135,6 +136,7 @@ mod tests {
         let snapshot = recorded(
             NoticeEvent::Snapshotted {
                 account: AccountId::from("account_bo"),
+                channels: Channels::from([Channel::Bell]),
                 about: About::RoleChanged {
                     project: ProjectLink::from("project_1"),
                     role: Role::Reader,

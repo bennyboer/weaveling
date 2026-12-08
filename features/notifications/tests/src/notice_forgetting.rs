@@ -6,8 +6,8 @@ use eventsourcing::{
 };
 use notifications_catalog::InMemoryNoticeCatalog;
 use notifications_core::{
-    About, DISMISSED_KEPT_FOR, KIND, NoticeCatalog, NoticeEvent, NoticeId, NotificationsCore,
-    NotificationsError, ProjectLink, Role, UNDISMISSED_KEPT_FOR,
+    About, Channel, DISMISSED_KEPT_FOR, KIND, NoticeCatalog, NoticeEvent, NoticeId,
+    NotificationsCore, NotificationsError, ProjectLink, Role, UNDISMISSED_KEPT_FOR,
 };
 use time::{Duration, OffsetDateTime};
 use transacting::InMemoryTransactions;
@@ -149,7 +149,7 @@ async fn a_notice_never_dismissed_is_forgotten_ninety_days_after_it_was_noted() 
         .await;
     let listed = kept
         .notifications
-        .open_for(&bo())
+        .open_for(&bo(), Channel::Bell)
         .await
         .expect("listing should succeed")
         .len();
@@ -164,7 +164,7 @@ async fn a_notice_never_dismissed_is_forgotten_ninety_days_after_it_was_noted() 
     // and: it is listed no more
     assert!(
         kept.notifications
-            .open_for(&bo())
+            .open_for(&bo(), Channel::Bell)
             .await
             .expect("listing should succeed")
             .is_empty()
@@ -237,7 +237,7 @@ async fn a_notice_catalogued_after_it_was_forgotten_is_nothing_to_catalogue() {
     // then: nothing is listed
     assert!(
         kept.catalog
-            .open_for(&AccountId::from("account_bo"))
+            .open_for(&AccountId::from("account_bo"), Channel::Bell)
             .await
             .expect("listing should succeed")
             .is_empty(),

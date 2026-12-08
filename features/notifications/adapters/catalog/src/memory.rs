@@ -6,7 +6,8 @@ use async_trait::async_trait;
 use email::EmailAddress;
 use eventsourcing::AccountId;
 use notifications_core::{
-    CatalogError, NoticeCatalog, NoticeId, NoticeSummary, Person, ProjectLink, ProjectName, Subject,
+    CatalogError, Channel, NoticeCatalog, NoticeId, NoticeSummary, Person, ProjectLink,
+    ProjectName, Subject,
 };
 use time::OffsetDateTime;
 use transacting::{Failure, Transaction};
@@ -120,11 +121,19 @@ impl NoticeCatalog for InMemoryNoticeCatalog {
         Ok(())
     }
 
-    async fn open_for(&self, account: &AccountId) -> Result<Vec<NoticeSummary>, CatalogError> {
+    async fn open_for(
+        &self,
+        account: &AccountId,
+        channel: Channel,
+    ) -> Result<Vec<NoticeSummary>, CatalogError> {
         let mut open: Vec<NoticeSummary> = self
             .read()
             .values()
-            .filter(|summary| &summary.account == account && summary.dismissed_at.is_none())
+            .filter(|summary| {
+                &summary.account == account
+                    && summary.channels.contains(&channel)
+                    && summary.dismissed_at.is_none()
+            })
             .filter(|summary| {
                 summary
                     .about

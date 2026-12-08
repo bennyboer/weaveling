@@ -2,7 +2,8 @@ use std::error::Error;
 
 use eventsourcing::AccountId;
 use notifications_core::{
-    About, CatalogError, FeedbackLink, GuestInvitationLink, ProjectLink, Role, Subject,
+    About, CatalogError, Channel, Channels, FeedbackLink, GuestInvitationLink, ProjectLink, Role,
+    Subject,
 };
 use serde::{Deserialize, Serialize};
 
@@ -30,6 +31,41 @@ pub enum KeptRole {
     Owner,
     Author,
     Reader,
+}
+
+/// A channel as the list keeps it, in a JSON list beside the notice, so a new channel needs no new column.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum KeptChannel {
+    Bell,
+    Mail,
+}
+
+/// A channel as the list names it in its JSON list.
+pub fn channel_named(channel: Channel) -> &'static str {
+    match channel {
+        Channel::Bell => "bell",
+        Channel::Mail => "mail",
+    }
+}
+
+pub fn kept_channels(channels: &Channels) -> Vec<KeptChannel> {
+    channels
+        .iter()
+        .map(|channel| match channel {
+            Channel::Bell => KeptChannel::Bell,
+            Channel::Mail => KeptChannel::Mail,
+        })
+        .collect()
+}
+
+pub fn read_channels(kept: Vec<KeptChannel>) -> Channels {
+    kept.into_iter()
+        .map(|channel| match channel {
+            KeptChannel::Bell => Channel::Bell,
+            KeptChannel::Mail => Channel::Mail,
+        })
+        .collect()
 }
 
 pub fn unreachable(failure: impl Error + Send + Sync + 'static) -> CatalogError {

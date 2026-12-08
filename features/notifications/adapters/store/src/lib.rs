@@ -7,6 +7,8 @@ use notifications_core::{
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 
+use crate::settings::StoredChannel;
+
 pub use settings::settings_codec;
 
 #[derive(Serialize, Deserialize)]
@@ -14,11 +16,15 @@ enum StoredNoticeEvent {
     Noted {
         account: String,
         about: StoredAbout,
+        #[serde(default = "settings::by_bell")]
+        channels: Vec<StoredChannel>,
     },
     Dismissed,
     Snapshotted {
         account: String,
         about: StoredAbout,
+        #[serde(default = "settings::by_bell")]
+        channels: Vec<StoredChannel>,
         #[serde(with = "time::serde::rfc3339")]
         noted_at: OffsetDateTime,
         #[serde(default, with = "time::serde::rfc3339::option")]
@@ -70,19 +76,26 @@ pub fn codec() -> Codec<NoticeEvent> {
 impl From<&NoticeEvent> for StoredNoticeEvent {
     fn from(event: &NoticeEvent) -> Self {
         match event {
-            NoticeEvent::Noted { account, about } => Self::Noted {
+            NoticeEvent::Noted {
+                account,
+                about,
+                channels,
+            } => Self::Noted {
                 account: account.to_string(),
                 about: StoredAbout::from(about),
+                channels: settings::stored(channels),
             },
             NoticeEvent::Dismissed => Self::Dismissed,
             NoticeEvent::Snapshotted {
                 account,
                 about,
+                channels,
                 noted_at,
                 dismissed_at,
             } => Self::Snapshotted {
                 account: account.to_string(),
                 about: StoredAbout::from(about),
+                channels: settings::stored(channels),
                 noted_at: *noted_at,
                 dismissed_at: *dismissed_at,
             },
@@ -93,19 +106,26 @@ impl From<&NoticeEvent> for StoredNoticeEvent {
 impl From<StoredNoticeEvent> for NoticeEvent {
     fn from(stored: StoredNoticeEvent) -> Self {
         match stored {
-            StoredNoticeEvent::Noted { account, about } => Self::Noted {
+            StoredNoticeEvent::Noted {
+                account,
+                about,
+                channels,
+            } => Self::Noted {
                 account: AccountId::from(account),
                 about: About::from(about),
+                channels: settings::read(channels),
             },
             StoredNoticeEvent::Dismissed => Self::Dismissed,
             StoredNoticeEvent::Snapshotted {
                 account,
                 about,
+                channels,
                 noted_at,
                 dismissed_at,
             } => Self::Snapshotted {
                 account: AccountId::from(account),
                 about: About::from(about),
+                channels: settings::read(channels),
                 noted_at,
                 dismissed_at,
             },
@@ -199,6 +219,8 @@ impl From<StoredRole> for Role {
 
 #[cfg(test)]
 mod tests {
+    use notifications_core::{Channel, Channels};
+
     use super::*;
 
     fn round_trip(event: NoticeEvent) -> Option<NoticeEvent> {
@@ -221,14 +243,17 @@ mod tests {
         for event in [
             NoticeEvent::Noted {
                 account: AccountId::from("account_bo"),
+                channels: Channels::from([Channel::Bell, Channel::Mail]),
                 about: a_role_changed(Role::Owner, Some("account_ada")),
             },
             NoticeEvent::Noted {
                 account: AccountId::from("account_bo"),
+                channels: Channels::from([Channel::Bell, Channel::Mail]),
                 about: a_role_changed(Role::Author, None),
             },
             NoticeEvent::Noted {
                 account: AccountId::from("account_bo"),
+                channels: Channels::from([Channel::Bell, Channel::Mail]),
                 about: About::Mentioned {
                     project: ProjectLink::from("project_1"),
                     feedback: FeedbackLink::from("feedback_1"),
@@ -237,6 +262,7 @@ mod tests {
             },
             NoticeEvent::Noted {
                 account: AccountId::from("account_bo"),
+                channels: Channels::from([Channel::Bell, Channel::Mail]),
                 about: About::SharedWithYou {
                     project: ProjectLink::from("project_1"),
                     invitation: GuestInvitationLink::from("guest_invitation_1"),
@@ -247,6 +273,7 @@ mod tests {
             NoticeEvent::Dismissed,
             NoticeEvent::Snapshotted {
                 account: AccountId::from("account_bo"),
+                channels: Channels::from([Channel::Bell, Channel::Mail]),
                 about: a_role_changed(Role::Reader, Some("account_ada")),
                 noted_at: OffsetDateTime::from_unix_timestamp(1_700_000_000)
                     .expect("a plausible moment"),
@@ -258,6 +285,28 @@ mod tests {
             // then: it reads back as it was written
             assert_eq!(round_trip(event.clone()), Some(event));
         }
+    }
+
+    #[test]
+    fn a_notice_noted_before_it_carried_channels_reads_back_as_shown_in_the_bell() {
+        // given: a notice noted as it was kept before channels were
+        let kept = serde_json::json!({ "Noted": {
+            "account": "account_bo",
+            "about": { "RoleChanged": { "project": "project_1", "role": "Author", "by": null } },
+        } });
+
+        // when: it is read back
+        let read = (codec().event)(kept);
+
+        // then: it reaches its account by the bell
+        assert_eq!(
+            read,
+            Some(NoticeEvent::Noted {
+                account: AccountId::from("account_bo"),
+                about: a_role_changed(Role::Author, None),
+                channels: Channels::from([Channel::Bell]),
+            })
+        );
     }
 
     #[test]

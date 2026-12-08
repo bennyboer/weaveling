@@ -14,6 +14,7 @@ use crate::notifications::settings::{Kind, Settings, Way};
 
 const NOTIFICATIONS: &str = "/api/notifications";
 const NOTICE: &str = "notice";
+const IN_THE_BELL: &str = "/api/notifications?channel=bell";
 const SETTINGS: &str = "/api/notifications/settings";
 const SETTING: &str = "notification-setting";
 
@@ -57,7 +58,7 @@ fn read(told: NoticeDTO) -> Result<News, ApiError> {
 
 pub async fn open() -> Result<Vec<News>, ApiError> {
     let told: Vec<NoticeDTO> =
-        http::parsed(http::sent(Request::get(NOTIFICATIONS)).await?, NOTICE).await?;
+        http::parsed(http::sent(Request::get(IN_THE_BELL)).await?, NOTICE).await?;
 
     told.into_iter().map(read).collect()
 }

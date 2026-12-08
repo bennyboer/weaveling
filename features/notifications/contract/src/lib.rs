@@ -75,6 +75,12 @@ pub enum ChannelDTO {
     Mail,
 }
 
+/// Which open notices are asked for: those that reach the account by a channel, `?channel=bell`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub struct OpenNoticesQuery {
+    pub channel: ChannelDTO,
+}
+
 /// The channels chosen for one kind of notice, the kind named in the path; none to be told it no more.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct ChooseChannelsRequest {

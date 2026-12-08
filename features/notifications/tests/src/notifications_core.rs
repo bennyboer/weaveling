@@ -8,7 +8,8 @@ use eventsourcing::{
 };
 use notifications_catalog::InMemoryNoticeCatalog;
 use notifications_core::{
-    About, KIND, NoticeEvent, NoticeId, NotificationsCore, NotificationsError, ProjectLink, Role,
+    About, Channel, Channels, KIND, NoticeEvent, NoticeId, NoticeKind, NotificationsCore,
+    NotificationsError, ProjectLink, Role,
 };
 use time::OffsetDateTime;
 use transacting::InMemoryTransactions;
@@ -70,6 +71,75 @@ fn not_found(answer: Result<impl Debug, NotificationsError>) -> bool {
     )
 }
 
+async fn bo_chose(kept: &Kept, channels: &[Channel]) {
+    kept.notifications
+        .choose_channels(
+            NoticeKind::RoleChanged,
+            channels.iter().copied().collect(),
+            &an_account("account_bo"),
+        )
+        .await
+        .expect("choosing should succeed");
+}
+
+#[tokio::test]
+async fn a_notice_reaches_its_account_by_the_channels_its_settings_give_its_kind() {
+    // given: bo chose bell and mail for changed roles
+    let kept = a_workbench();
+    bo_chose(&kept, &[Channel::Mail, Channel::Bell]).await;
+
+    // when: his role changes
+    let notice = a_notice_for_bo(&kept).await;
+
+    // then: the notice reaches him by both
+    assert_eq!(
+        kept.notifications
+            .read(&notice.to_string(), &an_account("account_bo"))
+            .await
+            .expect("bo reads their own notice")
+            .state
+            .channels(),
+        &Channels::from([Channel::Bell, Channel::Mail])
+    );
+}
+
+#[tokio::test]
+async fn a_kind_reaching_its_account_by_no_channel_is_not_noted_and_one_by_mail_is_not_in_the_bell()
+{
+    // given: bo chose no channel for changed roles
+    let kept = a_workbench();
+    bo_chose(&kept, &[]).await;
+
+    // when: his role changes
+    let unheard = kept
+        .notifications
+        .note(None, AccountId::from("account_bo"), made_an_author())
+        .await
+        .expect("noting should succeed");
+
+    // then: nothing is noted
+    assert_eq!(unheard, None);
+
+    // given: bo chose mail alone for them
+    bo_chose(&kept, &[Channel::Mail]).await;
+
+    // when: his role changes
+    let notice = a_notice_for_bo(&kept).await;
+    kept.notifications
+        .catalogue(None, &notice)
+        .await
+        .expect("cataloguing should succeed");
+
+    // then: it is noted, but not open in his bell
+    assert!(
+        kept.notifications
+            .open_for(&an_account("account_bo"), Channel::Bell)
+            .await
+            .expect("listing should succeed")
+            .is_empty()
+    );
+}
+
 #[tokio::test]
 async fn a_notice_is_noted_and_read_by_whom_it_is_for() {
     // given: nothing noted yet
@@ -91,6 +161,7 @@ async fn a_notice_is_noted_and_read_by_whom_it_is_for() {
         events_of(&kept, &first).await,
         vec![NoticeEvent::Noted {
             account: AccountId::from("account_bo"),
+            channels: Channels::from([Channel::Bell]),
             about: made_an_author(),
         }]
     );

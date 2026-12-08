@@ -94,13 +94,14 @@ pub(crate) fn kind_named(named: &str) -> Option<NoticeKind> {
 
 /// The channels chosen, each counting once.
 pub(crate) fn channels_of(chosen: &[ChannelDTO]) -> Channels {
-    chosen
-        .iter()
-        .map(|channel| match channel {
-            ChannelDTO::Bell => Channel::Bell,
-            ChannelDTO::Mail => Channel::Mail,
-        })
-        .collect()
+    chosen.iter().copied().map(channel_of).collect()
+}
+
+pub(crate) fn channel_of(told: ChannelDTO) -> Channel {
+    match told {
+        ChannelDTO::Bell => Channel::Bell,
+        ChannelDTO::Mail => Channel::Mail,
+    }
 }
 
 fn kind_name(of: NoticeKind) -> &'static str {
