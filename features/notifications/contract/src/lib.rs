@@ -41,6 +41,15 @@ pub enum AboutDTO {
         feedback: String,
         by: String,
     },
+    /// An owner or an author shares a subject of a project with the account, by a link made for its address;
+    /// the link's token opens the joining page, and only this account is told it.
+    SharedWithYou {
+        project: String,
+        invitation: String,
+        token: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<String>,
+    },
 }
 
 pub mod role {

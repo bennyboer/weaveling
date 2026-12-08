@@ -34,6 +34,9 @@ fn read(told: NoticeDTO) -> Result<News, ApiError> {
                 feedback: FeedbackId::from(feedback),
             },
         ),
+        AboutDTO::SharedWithYou {
+            project, token, by, ..
+        } => (project, by, Told::SharedWithYou { token }),
     };
 
     Ok(News {

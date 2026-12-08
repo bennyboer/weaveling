@@ -120,26 +120,22 @@ pub fn row(noticed: Noticed, news: News, leaving: impl Fn() + Clone + 'static) -
             let news = news.clone();
             html::p().child(move || said(speech, &news)).into_any()
         }
-        Told::Mentioned { project, feedback } => {
-            let followed = news.id.clone();
-            let part = |which: fn((String, String, String)) -> String| {
-                let news = news.clone();
-                move || which(said_around_the_comment(speech, &news))
-            };
-            html::p()
-                .child((
-                    part(|(before, _, _)| before),
-                    html::a()
-                        .href(route::feedback_piece(project, feedback))
-                        .on(ev::click, move |_| {
-                            noticed.dismiss(followed.clone());
-                            leaving();
-                        })
-                        .child(part(|(_, comment, _)| comment)),
-                    part(|(_, _, after)| after),
-                ))
-                .into_any()
-        }
+        Told::Mentioned { project, feedback } => linked(
+            noticed,
+            &news,
+            route::feedback_piece(project, feedback),
+            "notice-mentioned-comment",
+            leaving,
+        )
+        .into_any(),
+        Told::SharedWithYou { token } => linked(
+            noticed,
+            &news,
+            route::shared_link(token),
+            "notice-shared-copy",
+            leaving,
+        )
+        .into_any(),
     };
 
     html::li().class("news").child((
@@ -161,19 +157,48 @@ pub fn row(noticed: Noticed, news: News, leaving: impl Fn() + Clone + 'static) -
     ))
 }
 
-/// Stands where the words naming the comment go, so they can be drawn as the link to it.
-const THE_COMMENT: &str = "\u{E000}";
+/// What a notice that leads somewhere says, its words naming where drawn as the link there,
+/// which puts the notice away once followed.
+fn linked(
+    noticed: Noticed,
+    news: &News,
+    href: String,
+    words: &'static str,
+    leaving: impl Fn() + Clone + 'static,
+) -> impl IntoView {
+    let speech = expect_context::<Speech>();
+    let followed = news.id.clone();
+    let part = |which: fn((String, String, String)) -> String| {
+        let news = news.clone();
+        move || which(said_around_the_link(speech, &news, words))
+    };
 
-/// What a mention says, in three: the words before those naming the comment, those words, and the words after.
-fn said_around_the_comment(speech: Speech, news: &News) -> (String, String, String) {
+    html::p().child((
+        part(|(before, _, _)| before),
+        html::a()
+            .href(href)
+            .on(ev::click, move |_| {
+                noticed.dismiss(followed.clone());
+                leaving();
+            })
+            .child(part(|(_, linked, _)| linked)),
+        part(|(_, _, after)| after),
+    ))
+}
+
+/// Stands where the words naming where a notice leads go, so they can be drawn as the link there.
+const THE_LINK: &str = "\u{E000}";
+
+/// What a notice says, in three: the words before those naming where it leads, those words, and the words after.
+fn said_around_the_link(
+    speech: Speech,
+    news: &News,
+    words: &'static str,
+) -> (String, String, String) {
     let said = said(speech, news);
-    let (before, after) = said.split_once(THE_COMMENT).unwrap_or((&said, ""));
+    let (before, after) = said.split_once(THE_LINK).unwrap_or((&said, ""));
 
-    (
-        before.to_owned(),
-        speech.say("notice-mentioned-comment"),
-        after.to_owned(),
-    )
+    (before.to_owned(), speech.say(words), after.to_owned())
 }
 
 /// What a notice says, naming whoever and wherever it can.
@@ -188,7 +213,8 @@ fn said(speech: Speech, news: &News) -> String {
     if let Some(by) = &news.by_name {
         told.set("by", by.clone());
     }
-    told.set("comment", THE_COMMENT);
+    told.set("comment", THE_LINK);
+    told.set("copy", THE_LINK);
     let message = match (&news.told, news.by_name.is_some()) {
         (Told::RoleChanged { role }, by) => {
             told.set("role", role.named());
@@ -200,6 +226,8 @@ fn said(speech: Speech, news: &News) -> String {
         }
         (Told::Mentioned { .. }, true) => "notice-mentioned-by",
         (Told::Mentioned { .. }, false) => "notice-mentioned",
+        (Told::SharedWithYou { .. }, true) => "notice-shared-by",
+        (Told::SharedWithYou { .. }, false) => "notice-shared",
     };
 
     speech.say_with(message, &told)

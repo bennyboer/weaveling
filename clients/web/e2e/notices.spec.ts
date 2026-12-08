@@ -37,6 +37,30 @@ const MENTIONED_BY_SOMEONE_GONE: Noticed = {
   about: { kind: "mentioned", project: "project_2", feedback: "feedback_2", by: "account_gone" },
 };
 
+const SHARED_BY_ADA: Noticed = {
+  id: "notice_5",
+  noted_at: "2026-12-09T09:00:00Z",
+  about: {
+    kind: "shared-with-you",
+    project: "project_1",
+    invitation: "invitation_1",
+    token: "token_for_you",
+    by: "account_ada",
+  },
+  names: { account_ada: "Ada Lovelace", project_1: "The Loom" },
+};
+
+const SHARED_BY_SOMEONE_GONE: Noticed = {
+  id: "notice_6",
+  noted_at: "2026-12-08T09:00:00Z",
+  about: {
+    kind: "shared-with-you",
+    project: "project_2",
+    invitation: "invitation_2",
+    token: "token_too",
+  },
+};
+
 const bell = (page: Page) => page.locator(".masthead .bell-button");
 const notifications = (page: Page) => page.getByRole("dialog", { name: "Notifications" });
 
@@ -106,6 +130,41 @@ test("a mention is in the bell, saying who mentioned one and where, leading to t
   await expect(notifications(page)).toHaveCount(0);
   await expect.poll(() => server.dismissed).toEqual(["notice_3"]);
   await expect(bell(page)).toHaveAccessibleName("Notifications: 2 new");
+});
+
+test("a copy shared with one's address is in the bell, saying who shares it, leading to joining it", async ({
+  page,
+}) => {
+  // given: two copies shared with the account's address, and a mention
+  const server = await signedInNoticed(page, [
+    SHARED_BY_ADA,
+    SHARED_BY_SOMEONE_GONE,
+    MENTIONED_BY_ADA,
+  ]);
+
+  // when: the bell is opened
+  await bell(page).click();
+
+  // then: what is shared is a group of its own, before the mentions
+  await expect(notifications(page).getByRole("heading", { level: 3 })).toHaveText([
+    "Shared with you",
+    "Mentions",
+  ]);
+  // and: each says who shares it and of which work, when known
+  const shared = notifications(page).locator("section", { hasText: "Shared with you" });
+  await expect(shared.getByRole("listitem")).toHaveText([
+    /Ada Lovelace shares a reading copy of The Loom with you\./,
+    /Someone shares a reading copy of a project with you\./,
+  ]);
+  await expect(shared.getByRole("link")).toHaveText(["a reading copy", "a reading copy"]);
+
+  // when: the first is followed
+  await shared.getByRole("link").first().click();
+
+  // then: it leads to joining the copy, the bell closed and the notice put away
+  await expect(page).toHaveURL(/\/shared\/token_for_you$/);
+  await expect(notifications(page)).toHaveCount(0);
+  await expect.poll(() => server.dismissed).toEqual(["notice_5"]);
 });
 
 test("a mention is told in the reader's language", async ({ browser }) => {

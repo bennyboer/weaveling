@@ -27,6 +27,10 @@ pub enum Told {
         project: String,
         feedback: FeedbackId,
     },
+    /// Something was shared with the account by a link made for its address, which opens the joining page.
+    SharedWithYou {
+        token: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -38,16 +42,23 @@ pub enum Notice {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Group {
     Invitations,
+    Shared,
     Mentions,
     Roles,
 }
 
 impl Group {
-    pub const ALL: [Group; 3] = [Group::Invitations, Group::Mentions, Group::Roles];
+    pub const ALL: [Group; 4] = [
+        Group::Invitations,
+        Group::Shared,
+        Group::Mentions,
+        Group::Roles,
+    ];
 
     pub fn message(self) -> &'static str {
         match self {
             Self::Invitations => "notifications-invitations",
+            Self::Shared => "notifications-shared",
             Self::Mentions => "notifications-mentions",
             Self::Roles => "notifications-roles",
         }
@@ -66,6 +77,10 @@ impl Notice {
                 told: Told::Mentioned { .. },
                 ..
             }) => Group::Mentions,
+            Self::News(News {
+                told: Told::SharedWithYou { .. },
+                ..
+            }) => Group::Shared,
         }
     }
 }
