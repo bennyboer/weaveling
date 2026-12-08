@@ -50,7 +50,8 @@ mod tests {
     use messaging::{Listener, RoutingKey};
     use notifications_catalog::InMemoryNoticeCatalog;
     use notifications_core::{
-        About, KIND, NoticeCatalog, NoticeEvent, NoticeId, Person, ProjectLink, Role,
+        About, Channel, Channels, KIND, NoticeCatalog, NoticeEvent, NoticeId, NoticeKind, Person,
+        ProjectLink, Role, SETTINGS_KIND, SettingsEvent,
     };
     use serde_json::{Value, json};
     use time::OffsetDateTime;
@@ -60,6 +61,7 @@ mod tests {
 
     struct Bench {
         store: Arc<InMemoryEventStore<NoticeEvent>>,
+        settings: Arc<InMemoryEventStore<SettingsEvent>>,
         catalog: Arc<InMemoryNoticeCatalog>,
         notifications: NotificationsCore,
         listener: Inboxed<ForgetNoticesOfDeletedAccountListener>,
@@ -68,11 +70,12 @@ mod tests {
     fn a_workbench() -> Bench {
         let clock = Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH));
         let store = Arc::new(InMemoryEventStore::new());
+        let settings = Arc::new(InMemoryEventStore::new());
         let catalog = Arc::new(InMemoryNoticeCatalog::new());
         let transactions = Arc::new(InMemoryTransactions::new());
         let notifications = NotificationsCore::new(
             store.clone(),
-            Arc::new(InMemoryEventStore::new()),
+            settings.clone(),
             transactions.clone(),
             catalog.clone(),
             clock.clone(),
@@ -86,6 +89,7 @@ mod tests {
             ),
             notifications,
             store,
+            settings,
             catalog,
         }
     }
@@ -140,6 +144,29 @@ mod tests {
                 )
                 .await
                 .expect("remembering should succeed");
+        }
+
+        async fn chose_mail_for_mentions(&self, account: &str) {
+            self.notifications
+                .choose_channels(
+                    NoticeKind::Mentioned,
+                    Channels::from([Channel::Mail]),
+                    &Agent::Account(AccountId::from(account)),
+                )
+                .await
+                .expect("choosing should succeed");
+        }
+
+        async fn settings_events_of(&self, account: &str) -> usize {
+            self.settings
+                .read_from(
+                    &AggregateId::from(account.to_owned()),
+                    SETTINGS_KIND,
+                    Version::ZERO,
+                )
+                .await
+                .expect("reading should succeed")
+                .len()
         }
 
         async fn events_of(&self, notice: &NoticeId) -> usize {
@@ -238,6 +265,38 @@ mod tests {
                 name: "Cy".to_owned(),
                 email: EmailAddress::new("account_cy@example.org").expect("an address is fine"),
             }]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_deleted_account_s_settings_are_forgotten_and_no_other_s() {
+        // given: bo and cy each chose mail alone for mentions
+        let bench = a_workbench();
+        bench.chose_mail_for_mentions("account_bo").await;
+        bench.chose_mail_for_mentions("account_cy").await;
+
+        // when: bo's account is heard deleted
+        bench
+            .listener
+            .handle(&deleted(
+                "account_bo",
+                json!({ "version": 9, "name": "DELETED" }),
+            ))
+            .await
+            .expect("a deletion is taken in");
+
+        // then: bo's settings are gone, their events with them
+        assert_eq!(bench.settings_events_of("account_bo").await, 0);
+        // and: cy's stand
+        assert_eq!(bench.settings_events_of("account_cy").await, 1);
+        assert_eq!(
+            bench
+                .notifications
+                .settings_of(&Agent::Account(AccountId::from("account_cy")))
+                .await
+                .expect("reading should succeed")
+                .channels_for(NoticeKind::Mentioned),
+            Channels::from([Channel::Mail])
         );
     }
 

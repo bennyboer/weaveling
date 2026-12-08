@@ -6,8 +6,8 @@ use transacting::{Transaction, Transactions, Tried};
 use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use notifications_core::{
-    About, CatalogError, FeedbackLink, GuestInvitationLink, NoticeCatalog, NoticeId, NoticeSummary, Person, ProjectLink,
-    ProjectName, Role, Subject,
+    About, CatalogError, FeedbackLink, GuestInvitationLink, NoticeCatalog, NoticeId, NoticeSummary,
+    Person, ProjectLink, ProjectName, Role, Subject,
 };
 use time::OffsetDateTime;
 
@@ -429,10 +429,7 @@ pub async fn a_person_is_named_as_last_told_and_nobody_unknown_is_named(
         .expect("asking should succeed");
 
     // then: the person alone is named, as last told
-    assert_eq!(
-        named,
-        vec![a_person("account_ada", "Ada Lovelace")]
-    );
+    assert_eq!(named, vec![a_person("account_ada", "Ada Lovelace")]);
 }
 
 pub async fn a_person_forgotten_is_named_no_more_and_nobody_else_with_them(
@@ -952,10 +949,7 @@ pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
         .await
         .expect("remembering should succeed");
     uncommitted
-        .remember_person(
-            &mut transaction,
-            &a_person("account_ada", "Ada"),
-        )
+        .remember_person(&mut transaction, &a_person("account_ada", "Ada"))
         .await
         .expect("remembering should succeed");
     uncommitted

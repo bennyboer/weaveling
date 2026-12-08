@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::convert::Infallible;
 use std::sync::Arc;
 
 use clock::Clock;
@@ -32,6 +33,7 @@ pub const UNDISMISSED_KEPT_FOR: Duration = Duration::days(90);
 #[derive(Clone)]
 pub struct NotificationsCore {
     notice_store: Arc<dyn EventStore<NoticeEvent>>,
+    settings_store: Arc<dyn EventStore<SettingsEvent>>,
     transactions: Arc<dyn Transactions>,
     notice_events: Arc<EventSourcingService<Notice>>,
     settings_events: Arc<EventSourcingService<NotificationSettings>>,
@@ -52,8 +54,12 @@ impl NotificationsCore {
                 notice_store.clone(),
                 clock.clone(),
             )),
-            settings_events: Arc::new(EventSourcingService::new(settings_store, clock.clone())),
+            settings_events: Arc::new(EventSourcingService::new(
+                settings_store.clone(),
+                clock.clone(),
+            )),
             notice_store,
+            settings_store,
             transactions,
             catalog,
             clock,
@@ -259,6 +265,14 @@ impl NotificationsCore {
                 self.catalog.forget(transaction, notice, now).await?;
             }
             self.catalog.forget_person(transaction, account).await?;
+            self.settings_store
+                .forget(
+                    transaction,
+                    &AggregateId::from(account.to_string()),
+                    SETTINGS_KIND,
+                )
+                .await
+                .map_err(ServiceError::<Infallible>::Store)?;
 
             Ok(())
         })
