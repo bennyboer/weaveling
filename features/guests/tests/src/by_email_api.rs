@@ -1,7 +1,7 @@
 use axum::http::StatusCode;
 use axum_test::TestResponse;
 use guests_contract::{
-    ForWhomDTO, GuestInvitationDTO, GuestsStatusResponse, IssuedInvitationResponse,
+    ForWhomDTO, GuestInvitationDTO, GuestsStatusResponse, InvitedToDTO, IssuedInvitationResponse,
     JoinAsGuestRequest, JoinedGuestDTO, MOST_ADDRESSES_AT_ONCE, MailedResponse,
     MakeGuestInvitationsRequest, MeantDTO, ThroughDTO, refused,
 };
@@ -386,4 +386,26 @@ async fn a_guest_who_joined_through_a_link_made_for_an_address_is_listed_with_th
             ),
         ]
     );
+}
+
+#[tokio::test]
+async fn a_link_made_for_an_address_tells_that_address_to_whoever_follows_it() {
+    // given: lena invited by her address
+    let guests = guests().await;
+    let lena = links_of(&invited_by_ada(&guests, "copy_loom", &["lena@example.org"]).await);
+    let token = lena[0].1.clone().expect("a link made has a token");
+    guests.settle().await;
+
+    // when: someone signed out follows her link
+    let invited = guests
+        .anyone()
+        .get(&format!("/guests/invitations/{token}"))
+        .await;
+
+    // then: they are told the address it was made for, to join with
+    invited.assert_status_ok();
+    assert!(matches!(
+        invited.json::<InvitedToDTO>(),
+        InvitedToDTO::Open { email: Some(email), .. } if email == "lena@example.org"
+    ));
 }

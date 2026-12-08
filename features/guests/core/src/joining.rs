@@ -11,7 +11,7 @@ use crate::guest::{GuestCommand, Joiner, Joining, Through};
 use crate::guest_name::GuestName;
 use crate::guests::GuestsCore;
 use crate::id::{GuestId, GuestInvitationId};
-use crate::invitation::{GuestInvitation, GuestInvitationCommand};
+use crate::invitation::{GuestInvitation, GuestInvitationCommand, Meant};
 use crate::secrets::{AccessToken, GuestSessionToken, LinkToken, PasswordDigest};
 use crate::subject::{ProjectLink, Subject};
 
@@ -67,6 +67,9 @@ pub enum InvitedTo {
         subject_name: String,
         open_until: Option<OffsetDateTime>,
         asks_password: bool,
+        /// The address the link was made for, told to whoever holds it to join with;
+        /// none for a link passed on by hand.
+        email: Option<EmailAddress>,
     },
     /// As many joined as it lets in.
     Full,
@@ -122,6 +125,10 @@ impl GuestsCore {
                 .unwrap_or_default(),
             open_until: known_subject.open_until,
             asks_password: invitation.asks_password,
+            email: match invitation.meant {
+                Meant::ForAddress(email) => Some(email),
+                Meant::ForAnyone { .. } => None,
+            },
         })
     }
 

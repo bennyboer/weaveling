@@ -36,13 +36,13 @@ pub(crate) async fn invited_to(
                 subject_name,
                 open_until,
                 asks_password,
+                email,
             } => InvitedToDTO::Open {
                 shared_by,
                 subject_name,
                 open_until: open_until.map(clock::text::serialize),
                 asks_password,
-                // TODO G10c: the address the invitation was made for, once `Issuing` knows it.
-                email: None,
+                email: email.map(|email| email.to_string()),
             },
             InvitedTo::Full => InvitedToDTO::Full,
             InvitedTo::Closed => InvitedToDTO::Closed,
