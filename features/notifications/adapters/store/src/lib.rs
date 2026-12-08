@@ -1,7 +1,13 @@
+mod settings;
+
 use eventsourcing::{AccountId, Codec};
-use notifications_core::{About, FeedbackLink, GuestInvitationLink, NoticeEvent, ProjectLink, Role};
+use notifications_core::{
+    About, FeedbackLink, GuestInvitationLink, NoticeEvent, ProjectLink, Role,
+};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
+
+pub use settings::settings_codec;
 
 #[derive(Serialize, Deserialize)]
 enum StoredNoticeEvent {

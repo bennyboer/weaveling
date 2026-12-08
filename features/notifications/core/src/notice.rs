@@ -8,6 +8,7 @@ use thiserror::Error;
 use time::OffsetDateTime;
 
 use crate::id::NoticeId;
+use crate::settings::NoticeKind;
 
 pub const KIND: AggregateType = AggregateType::of("notice");
 
@@ -166,6 +167,15 @@ impl About {
             Self::RoleChanged { project, .. }
             | Self::Mentioned { project, .. }
             | Self::SharedWithYou { project, .. } => Some(project),
+        }
+    }
+
+    /// The kind it is of, as its account chooses the channels of it.
+    pub fn kind(&self) -> NoticeKind {
+        match self {
+            Self::RoleChanged { .. } => NoticeKind::RoleChanged,
+            Self::Mentioned { .. } => NoticeKind::Mentioned,
+            Self::SharedWithYou { .. } => NoticeKind::SharedWithYou,
         }
     }
 
