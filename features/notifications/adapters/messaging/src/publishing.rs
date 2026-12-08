@@ -1,7 +1,7 @@
 use eventsourcing::Recorded;
 use messaging::Message;
-use notifications_contract::{AboutDTO, NoticeEventDTO, role};
-use notifications_core::{About, NoticeEvent, Role, SettingsEvent};
+use notifications_contract::{AboutDTO, ChannelDTO, NoticeEventDTO, role};
+use notifications_core::{About, Channel, NoticeEvent, Role, SettingsEvent};
 
 pub fn message_for(happened: &Recorded<NoticeEvent>) -> Option<Message> {
     eventpublishing::message_for(happened, body)
@@ -19,8 +19,21 @@ fn body(event: &NoticeEvent) -> Option<NoticeEventDTO> {
             about: about_dto(about),
         },
         NoticeEvent::Dismissed => NoticeEventDTO::Dismissed,
+        NoticeEvent::Delivered { channel } => NoticeEventDTO::Delivered {
+            channel: channel_dto(*channel),
+        },
+        NoticeEvent::NotDelivered { channel } => NoticeEventDTO::NotDelivered {
+            channel: channel_dto(*channel),
+        },
         NoticeEvent::Snapshotted { .. } => return None,
     })
+}
+
+fn channel_dto(channel: Channel) -> ChannelDTO {
+    match channel {
+        Channel::Bell => ChannelDTO::Bell,
+        Channel::Mail => ChannelDTO::Mail,
+    }
 }
 
 pub(crate) fn about_dto(about: &About) -> AboutDTO {
@@ -65,7 +78,7 @@ pub(crate) fn named(given: Role) -> &'static str {
 mod tests {
     use eventsourcing::{AccountId, Agent, AggregateContext, AggregateId, EventMetadata, Version};
     use messaging::RoutingKey;
-    use notifications_contract::{DISMISSED, NOTED};
+    use notifications_contract::{DELIVERED, DISMISSED, NOT_DELIVERED, NOTED};
     use notifications_core::{Channel, Channels, KIND, ProjectLink};
     use time::OffsetDateTime;
 
@@ -144,6 +157,7 @@ mod tests {
                 },
                 noted_at: OffsetDateTime::UNIX_EPOCH,
                 dismissed_at: Some(OffsetDateTime::UNIX_EPOCH),
+                deliveries: Default::default(),
             },
             true,
         );
@@ -155,5 +169,43 @@ mod tests {
         );
         // and: the snapshot is not published
         assert!(message_for(&snapshot).is_none());
+    }
+
+    #[test]
+    fn whether_a_notice_went_out_by_a_channel_is_published_with_the_channel() {
+        // when: a mail sent and one that could not be are published
+        let mailed = message_for(&recorded(
+            NoticeEvent::Delivered {
+                channel: Channel::Mail,
+            },
+            false,
+        ))
+        .expect("a delivery is published");
+        let not_mailed = message_for(&recorded(
+            NoticeEvent::NotDelivered {
+                channel: Channel::Mail,
+            },
+            false,
+        ))
+        .expect("a delivery that failed is published");
+
+        // then: each lands on its own key
+        assert_eq!(
+            (mailed.routing.clone(), not_mailed.routing),
+            (
+                RoutingKey::parse(DELIVERED).expect("a declared key"),
+                RoutingKey::parse(NOT_DELIVERED).expect("a declared key")
+            )
+        );
+        // and: names the channel
+        assert_eq!(
+            eventpublishing::published_in::<NoticeEventDTO>(&mailed)
+                .expect("the body reads back")
+                .event
+                .body,
+            NoticeEventDTO::Delivered {
+                channel: ChannelDTO::Mail
+            }
+        );
     }
 }

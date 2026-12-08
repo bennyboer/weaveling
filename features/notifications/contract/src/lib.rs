@@ -4,6 +4,8 @@ use serde::{Deserialize, Serialize};
 
 pub const NOTED: &str = "notice.noted";
 pub const DISMISSED: &str = "notice.dismissed";
+pub const DELIVERED: &str = "notice.delivered";
+pub const NOT_DELIVERED: &str = "notice.not-delivered";
 pub const EVERY_NOTICE: &str = "notice.#";
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
@@ -13,6 +15,12 @@ pub enum NoticeEventDTO {
     Noted { account: String, about: AboutDTO },
     #[serde(rename = "DISMISSED")]
     Dismissed,
+    /// The notice went out by a channel, such as its mail being sent.
+    #[serde(rename = "DELIVERED")]
+    Delivered { channel: ChannelDTO },
+    /// The notice could not go out by a channel.
+    #[serde(rename = "NOT_DELIVERED")]
+    NotDelivered { channel: ChannelDTO },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]

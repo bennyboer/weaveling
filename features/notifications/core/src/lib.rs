@@ -2,6 +2,7 @@ mod catalog;
 mod error;
 mod id;
 mod notice;
+mod notice_mail;
 mod notifications;
 mod settings;
 

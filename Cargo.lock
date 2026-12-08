@@ -6577,6 +6577,7 @@ dependencies = [
  "weaveling-email",
  "weaveling-eventsourcing",
  "weaveling-ids",
+ "weaveling-mailing",
  "weaveling-transacting",
 ]
 

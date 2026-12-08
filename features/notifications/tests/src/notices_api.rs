@@ -132,7 +132,7 @@ async fn one_s_own_open_notices_are_listed_with_what_they_are_about() {
         listed(&served.as_account("account_bo")).await,
         vec![NoticeDTO {
             id: notice.to_string(),
-            version: 1,
+            version: 2,
             noted_at: "2023-11-14T22:13:20Z".to_owned(),
             about: AboutDTO::RoleChanged {
                 project: "project_1".to_owned(),
@@ -322,7 +322,7 @@ async fn another_s_notice_or_none_at_all_is_not_there_to_dismiss() {
 
 #[tokio::test]
 async fn a_notice_dismissed_from_the_version_its_owner_saw_is_dismissed() {
-    // given: a listed notice for bo at its first version
+    // given: a listed notice for bo, noted and delivered to his bell
     let served = a_workbench();
     let notice = served.a_listed_notice_for_bo(Role::Reader, None).await;
 
@@ -330,12 +330,12 @@ async fn a_notice_dismissed_from_the_version_its_owner_saw_is_dismissed() {
     served
         .as_account("account_bo")
         .post(&format!("/notifications/{notice}/dismissed"))
-        .add_header("if-match", "\"1\"")
+        .add_header("if-match", "\"2\"")
         .await
         .assert_status(StatusCode::NO_CONTENT);
 
     // then: it is dismissed at the next version
-    assert_eq!(served.standing_of(&notice).await, (true, Version::of(2)));
+    assert_eq!(served.standing_of(&notice).await, (true, Version::of(3)));
 }
 
 #[tokio::test]
@@ -351,14 +351,14 @@ async fn a_notice_dismissed_from_a_version_it_has_moved_past_is_refused_and_chan
     // when: bo dismisses it from the version it saw first
     let answered = bo_s
         .post(&format!("/notifications/{notice}/dismissed"))
-        .add_header("if-match", "\"1\"")
+        .add_header("if-match", "\"2\"")
         .await;
 
     // then: it is refused as outdated
     answered.assert_status(StatusCode::PRECONDITION_FAILED);
     assert_eq!(answered.json::<Value>()["type"], "outdated");
     // and: the notice stays as it was
-    assert_eq!(served.standing_of(&notice).await, (true, Version::of(2)));
+    assert_eq!(served.standing_of(&notice).await, (true, Version::of(3)));
 }
 
 #[tokio::test]
@@ -375,7 +375,7 @@ async fn a_notice_dismissed_without_a_version_is_dismissed_whatever_it_stands_at
         .assert_status(StatusCode::NO_CONTENT);
 
     // then: it is dismissed
-    assert_eq!(served.standing_of(&notice).await, (true, Version::of(2)));
+    assert_eq!(served.standing_of(&notice).await, (true, Version::of(3)));
 }
 
 #[tokio::test]

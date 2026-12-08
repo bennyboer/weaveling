@@ -253,7 +253,7 @@ mod tests {
                 .is_empty()
         );
         // and: cy's notice and name stand, bo's name is gone
-        assert_eq!(bench.events_of(&cy_s).await, 1);
+        assert_eq!(bench.events_of(&cy_s).await, 2);
         assert_eq!(
             bench
                 .catalog

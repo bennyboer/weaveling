@@ -23,6 +23,17 @@ pub enum Channel {
     Mail,
 }
 
+impl Channel {
+    /// Whether a notice reaches its account by this channel as it is noted, with nothing to send:
+    /// the bell lists it from then on, while mail is sent afterwards and may fail.
+    pub fn is_delivered_on_note(self) -> bool {
+        match self {
+            Self::Bell => true,
+            Self::Mail => false,
+        }
+    }
+}
+
 /// The channels chosen for one kind of notice; none to be told it no more.
 pub type Channels = BTreeSet<Channel>;
 

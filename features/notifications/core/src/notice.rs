@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::fmt::{self, Display, Formatter};
 
 use eventsourcing::{
@@ -8,7 +9,7 @@ use thiserror::Error;
 use time::OffsetDateTime;
 
 use crate::id::NoticeId;
-use crate::settings::{Channels, NoticeKind};
+use crate::settings::{Channel, Channels, NoticeKind};
 
 pub const KIND: AggregateType = AggregateType::of("notice");
 
@@ -20,6 +21,8 @@ impl From<&NoticeId> for AggregateId {
 
 const NOTED: EventName = EventName::of("NOTED");
 const DISMISSED: EventName = EventName::of("DISMISSED");
+const DELIVERED: EventName = EventName::of("DELIVERED");
+const NOT_DELIVERED: EventName = EventName::of("NOT_DELIVERED");
 const SNAPSHOTTED: EventName = EventName::of("SNAPSHOTTED");
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -78,6 +81,11 @@ pub enum NoticeCommand {
         channels: Channels,
     },
     Dismiss,
+    /// Records whether the notice reached its account by one of its channels, once for each channel.
+    RecordDelivery {
+        channel: Channel,
+        delivered: bool,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -88,12 +96,22 @@ pub enum NoticeEvent {
         channels: Channels,
     },
     Dismissed,
+    /// It went out by a channel, such as its mail being sent.
+    Delivered {
+        channel: Channel,
+    },
+    /// It could not go out by a channel: for mail, the instance mails nothing,
+    /// the account's address is not known, or sending failed.
+    NotDelivered {
+        channel: Channel,
+    },
     Snapshotted {
         account: AccountId,
         about: About,
         channels: Channels,
         noted_at: OffsetDateTime,
         dismissed_at: Option<OffsetDateTime>,
+        deliveries: BTreeMap<Channel, bool>,
     },
 }
 
@@ -104,6 +122,7 @@ pub struct Notice {
     channels: Channels,
     noted_at: OffsetDateTime,
     dismissed_at: Option<OffsetDateTime>,
+    deliveries: BTreeMap<Channel, bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -112,6 +131,8 @@ pub enum NoticeError {
     NotNotedYet,
     #[error("a notice is noted once")]
     AlreadyNoted,
+    #[error("a notice goes out only by its own channels")]
+    NotItsChannel,
 }
 
 impl ProjectLink {
@@ -231,6 +252,17 @@ impl Notice {
         self.dismissed_at
     }
 
+    /// Whether it went out by a channel, once that is recorded.
+    pub fn delivered_by(&self, channel: Channel) -> Option<bool> {
+        self.deliveries.get(&channel).copied()
+    }
+
+    /// Whether it comes by a channel and has not been tried by it yet.
+    /// A channel delivered on note, as the bell, never awaits.
+    pub fn awaits_delivery(&self, channel: Channel) -> bool {
+        self.channels.contains(&channel) && !self.deliveries.contains_key(&channel)
+    }
+
     pub fn is_for(&self, agent: &Agent) -> bool {
         matches!(agent, Agent::Account(account) if *account == self.account)
     }
@@ -241,6 +273,8 @@ impl Event for NoticeEvent {
         match self {
             Self::Noted { .. } => NOTED,
             Self::Dismissed => DISMISSED,
+            Self::Delivered { .. } => DELIVERED,
+            Self::NotDelivered { .. } => NOT_DELIVERED,
             Self::Snapshotted { .. } => SNAPSHOTTED,
         }
     }
@@ -267,12 +301,26 @@ impl Aggregate for Notice {
                 account,
                 about,
                 channels,
-            } => Ok(vec![NoticeEvent::Noted {
-                account,
-                about,
-                channels,
-            }]),
-            NoticeCommand::Dismiss => Err(NoticeError::NotNotedYet),
+            } => {
+                let delivered: Vec<NoticeEvent> = channels
+                    .iter()
+                    .copied()
+                    .filter(|channel| channel.is_delivered_on_note())
+                    .map(|channel| NoticeEvent::Delivered { channel })
+                    .collect();
+
+                Ok([NoticeEvent::Noted {
+                    account,
+                    about,
+                    channels,
+                }]
+                .into_iter()
+                .chain(delivered)
+                .collect())
+            }
+            NoticeCommand::Dismiss | NoticeCommand::RecordDelivery { .. } => {
+                Err(NoticeError::NotNotedYet)
+            }
         }
     }
 
@@ -288,6 +336,7 @@ impl Aggregate for Notice {
                 channels: channels.clone(),
                 noted_at: metadata.occurred_at,
                 dismissed_at: None,
+                deliveries: BTreeMap::new(),
             }),
             NoticeEvent::Snapshotted {
                 account,
@@ -295,14 +344,18 @@ impl Aggregate for Notice {
                 channels,
                 noted_at,
                 dismissed_at,
+                deliveries,
             } => Some(Self {
                 account: account.clone(),
                 about: about.clone(),
                 channels: channels.clone(),
                 noted_at: *noted_at,
                 dismissed_at: *dismissed_at,
+                deliveries: deliveries.clone(),
             }),
-            NoticeEvent::Dismissed => None,
+            NoticeEvent::Dismissed
+            | NoticeEvent::Delivered { .. }
+            | NoticeEvent::NotDelivered { .. } => None,
         }
     }
 
@@ -315,6 +368,20 @@ impl Aggregate for Notice {
             NoticeCommand::Note { .. } => Err(NoticeError::AlreadyNoted),
             NoticeCommand::Dismiss if self.is_dismissed() => Ok(Vec::new()),
             NoticeCommand::Dismiss => Ok(vec![NoticeEvent::Dismissed]),
+            NoticeCommand::RecordDelivery { channel, delivered } => {
+                if !self.channels.contains(&channel) {
+                    return Err(NoticeError::NotItsChannel);
+                }
+                if !self.awaits_delivery(channel) {
+                    return Ok(Vec::new());
+                }
+
+                Ok(vec![if delivered {
+                    NoticeEvent::Delivered { channel }
+                } else {
+                    NoticeEvent::NotDelivered { channel }
+                }])
+            }
         }
     }
 
@@ -322,18 +389,26 @@ impl Aggregate for Notice {
         match event {
             NoticeEvent::Noted { .. } => {}
             NoticeEvent::Dismissed => self.dismissed_at = Some(metadata.occurred_at),
+            NoticeEvent::Delivered { channel } => {
+                self.deliveries.insert(*channel, true);
+            }
+            NoticeEvent::NotDelivered { channel } => {
+                self.deliveries.insert(*channel, false);
+            }
             NoticeEvent::Snapshotted {
                 account,
                 about,
                 channels,
                 noted_at,
                 dismissed_at,
+                deliveries,
             } => {
                 self.account = account.clone();
                 self.about = about.clone();
                 self.channels = channels.clone();
                 self.noted_at = *noted_at;
                 self.dismissed_at = *dismissed_at;
+                self.deliveries = deliveries.clone();
             }
         }
     }
@@ -345,6 +420,152 @@ impl Aggregate for Notice {
             channels: self.channels.clone(),
             noted_at: self.noted_at,
             dismissed_at: self.dismissed_at,
+            deliveries: self.deliveries.clone(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use eventsourcing::{AggregateContext, AggregateId};
+
+    use super::*;
+
+    fn at() -> EventMetadata {
+        EventMetadata {
+            aggregate: AggregateId::from("notice_1".to_owned()),
+            kind: KIND,
+            version: Version::of(1),
+            occurred_at: clock::at(1_000),
+            agent: Agent::System,
+            context: AggregateContext::default(),
+            is_snapshot: false,
+        }
+    }
+
+    fn noted_by(channels: &[Channel]) -> Notice {
+        Notice::from_first(
+            &NoticeEvent::Noted {
+                account: AccountId::from("account_bo"),
+                about: About::RoleChanged {
+                    project: ProjectLink::from("project_1"),
+                    role: Role::Author,
+                    by: None,
+                },
+                channels: channels.iter().copied().collect(),
+            },
+            &at(),
+        )
+        .expect("a notice begins when it is noted")
+    }
+
+    fn by_mail(delivered: bool) -> NoticeCommand {
+        NoticeCommand::RecordDelivery {
+            channel: Channel::Mail,
+            delivered,
+        }
+    }
+
+    #[test]
+    fn a_notice_by_the_bell_is_delivered_to_it_as_it_is_noted_and_one_by_mail_alone_is_not() {
+        // when: a notice by bell and mail, and one by mail alone, are noted
+        let noting = |channels: &[Channel]| {
+            Notice::begin(
+                NoticeCommand::Note {
+                    account: AccountId::from("account_bo"),
+                    about: About::RoleChanged {
+                        project: ProjectLink::from("project_1"),
+                        role: Role::Author,
+                        by: None,
+                    },
+                    channels: channels.iter().copied().collect(),
+                },
+                &Agent::System,
+            )
+            .expect("a notice begins when it is noted")
+        };
+        let both = noting(&[Channel::Bell, Channel::Mail]);
+        let by_mail = noting(&[Channel::Mail]);
+
+        // then: the first is delivered to the bell with being noted
+        assert_eq!(
+            both.last(),
+            Some(&NoticeEvent::Delivered {
+                channel: Channel::Bell
+            })
+        );
+        assert_eq!(both.len(), 2);
+        // and: the second is only noted, its mail still to go out
+        assert_eq!(by_mail.len(), 1);
+        let mut notice = noted_by(&[Channel::Bell, Channel::Mail]);
+        notice.apply(&both[1], &at());
+        assert_eq!(notice.delivered_by(Channel::Bell), Some(true));
+        assert!(!notice.awaits_delivery(Channel::Bell));
+        assert!(notice.awaits_delivery(Channel::Mail));
+    }
+
+    #[test]
+    fn a_notice_by_mail_awaits_its_mail_and_records_once_whether_it_went_out() {
+        // given: a notice by bell and mail
+        let mut notice = noted_by(&[Channel::Bell, Channel::Mail]);
+        assert!(notice.awaits_delivery(Channel::Mail));
+
+        // when: its mail went out
+        let mailed = notice.decide(by_mail(true), &Agent::System);
+
+        // then: that is recorded for mail
+        let delivered = NoticeEvent::Delivered {
+            channel: Channel::Mail,
+        };
+        assert_eq!(mailed, Ok(vec![delivered.clone()]));
+        notice.apply(&delivered, &at());
+        assert_eq!(notice.delivered_by(Channel::Mail), Some(true));
+        assert!(!notice.awaits_delivery(Channel::Mail));
+        // and: told again, either way, nothing more is recorded
+        assert_eq!(notice.decide(by_mail(true), &Agent::System), Ok(Vec::new()));
+        assert_eq!(
+            notice.decide(by_mail(false), &Agent::System),
+            Ok(Vec::new())
+        );
+    }
+
+    #[test]
+    fn a_mail_that_could_not_go_out_is_recorded_and_kept_through_a_snapshot() {
+        // given: a notice by mail alone
+        let mut notice = noted_by(&[Channel::Mail]);
+
+        // when: its mail could not go out
+        let undelivered = NoticeEvent::NotDelivered {
+            channel: Channel::Mail,
+        };
+        assert_eq!(
+            notice.decide(by_mail(false), &Agent::System),
+            Ok(vec![undelivered.clone()])
+        );
+        notice.apply(&undelivered, &at());
+
+        // then: it is kept so through a snapshot
+        let rebuilt =
+            Notice::from_first(&notice.snapshot(), &at()).expect("a snapshot begins a notice");
+        assert_eq!(rebuilt.delivered_by(Channel::Mail), Some(false));
+    }
+
+    #[test]
+    fn a_notice_goes_out_only_by_its_own_channels() {
+        // given: a notice by the bell alone
+        let notice = noted_by(&[Channel::Bell]);
+
+        // then: it awaits no mail
+        assert!(!notice.awaits_delivery(Channel::Mail));
+        // and: recording a mail is refused
+        assert_eq!(
+            notice.decide(by_mail(true), &Agent::System),
+            Err(NoticeError::NotItsChannel)
+        );
+        // and: nothing goes out before a notice is noted
+        assert_eq!(
+            Notice::begin(by_mail(true), &Agent::System),
+            Err(NoticeError::NotNotedYet)
+        );
     }
 }

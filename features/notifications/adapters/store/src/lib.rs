@@ -2,7 +2,7 @@ mod settings;
 
 use eventsourcing::{AccountId, Codec};
 use notifications_core::{
-    About, FeedbackLink, GuestInvitationLink, NoticeEvent, ProjectLink, Role,
+    About, Channel, FeedbackLink, GuestInvitationLink, NoticeEvent, ProjectLink, Role,
 };
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -20,6 +20,12 @@ enum StoredNoticeEvent {
         channels: Vec<StoredChannel>,
     },
     Dismissed,
+    Delivered {
+        channel: StoredChannel,
+    },
+    NotDelivered {
+        channel: StoredChannel,
+    },
     Snapshotted {
         account: String,
         about: StoredAbout,
@@ -29,7 +35,16 @@ enum StoredNoticeEvent {
         noted_at: OffsetDateTime,
         #[serde(default, with = "time::serde::rfc3339::option")]
         dismissed_at: Option<OffsetDateTime>,
+        #[serde(default)]
+        deliveries: Vec<StoredDelivery>,
     },
+}
+
+/// Whether a notice went out by one of its channels.
+#[derive(Serialize, Deserialize)]
+struct StoredDelivery {
+    channel: StoredChannel,
+    delivered: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -86,18 +101,32 @@ impl From<&NoticeEvent> for StoredNoticeEvent {
                 channels: settings::stored(channels),
             },
             NoticeEvent::Dismissed => Self::Dismissed,
+            NoticeEvent::Delivered { channel } => Self::Delivered {
+                channel: StoredChannel::from(*channel),
+            },
+            NoticeEvent::NotDelivered { channel } => Self::NotDelivered {
+                channel: StoredChannel::from(*channel),
+            },
             NoticeEvent::Snapshotted {
                 account,
                 about,
                 channels,
                 noted_at,
                 dismissed_at,
+                deliveries,
             } => Self::Snapshotted {
                 account: account.to_string(),
                 about: StoredAbout::from(about),
                 channels: settings::stored(channels),
                 noted_at: *noted_at,
                 dismissed_at: *dismissed_at,
+                deliveries: deliveries
+                    .iter()
+                    .map(|(channel, delivered)| StoredDelivery {
+                        channel: StoredChannel::from(*channel),
+                        delivered: *delivered,
+                    })
+                    .collect(),
             },
         }
     }
@@ -116,18 +145,29 @@ impl From<StoredNoticeEvent> for NoticeEvent {
                 channels: settings::read(channels),
             },
             StoredNoticeEvent::Dismissed => Self::Dismissed,
+            StoredNoticeEvent::Delivered { channel } => Self::Delivered {
+                channel: Channel::from(channel),
+            },
+            StoredNoticeEvent::NotDelivered { channel } => Self::NotDelivered {
+                channel: Channel::from(channel),
+            },
             StoredNoticeEvent::Snapshotted {
                 account,
                 about,
                 channels,
                 noted_at,
                 dismissed_at,
+                deliveries,
             } => Self::Snapshotted {
                 account: AccountId::from(account),
                 about: About::from(about),
                 channels: settings::read(channels),
                 noted_at,
                 dismissed_at,
+                deliveries: deliveries
+                    .into_iter()
+                    .map(|kept| (Channel::from(kept.channel), kept.delivered))
+                    .collect(),
             },
         }
     }
@@ -219,7 +259,7 @@ impl From<StoredRole> for Role {
 
 #[cfg(test)]
 mod tests {
-    use notifications_core::{Channel, Channels};
+    use notifications_core::Channels;
 
     use super::*;
 
@@ -271,6 +311,12 @@ mod tests {
                 },
             },
             NoticeEvent::Dismissed,
+            NoticeEvent::Delivered {
+                channel: Channel::Mail,
+            },
+            NoticeEvent::NotDelivered {
+                channel: Channel::Mail,
+            },
             NoticeEvent::Snapshotted {
                 account: AccountId::from("account_bo"),
                 channels: Channels::from([Channel::Bell, Channel::Mail]),
@@ -280,6 +326,7 @@ mod tests {
                 dismissed_at: Some(
                     OffsetDateTime::from_unix_timestamp(1_700_000_600).expect("a plausible moment"),
                 ),
+                deliveries: [(Channel::Mail, false)].into(),
             },
         ] {
             // then: it reads back as it was written

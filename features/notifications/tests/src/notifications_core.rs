@@ -156,14 +156,19 @@ async fn a_notice_is_noted_and_read_by_whom_it_is_for() {
         .expect("bo reads their own notice");
     assert_eq!(read.state.about(), &made_an_author());
     assert!(!read.state.is_dismissed());
-    // and: it is kept as noted for bo
+    // and: it is kept as noted for bo, and delivered to his bell at once
     assert_eq!(
         events_of(&kept, &first).await,
-        vec![NoticeEvent::Noted {
-            account: AccountId::from("account_bo"),
-            channels: Channels::from([Channel::Bell]),
-            about: made_an_author(),
-        }]
+        vec![
+            NoticeEvent::Noted {
+                account: AccountId::from("account_bo"),
+                channels: Channels::from([Channel::Bell]),
+                about: made_an_author(),
+            },
+            NoticeEvent::Delivered {
+                channel: Channel::Bell
+            },
+        ]
     );
 }
 
@@ -220,7 +225,7 @@ async fn whom_it_is_for_dismisses_it_once() {
         events_of(&kept, &notice).await.last(),
         Some(&NoticeEvent::Dismissed)
     );
-    assert_eq!(events_of(&kept, &notice).await.len(), 2, "dismissed once");
+    assert_eq!(events_of(&kept, &notice).await.len(), 3, "dismissed once");
 }
 
 #[tokio::test]
@@ -273,7 +278,7 @@ async fn a_dismissal_that_lost_a_race_is_tried_again_and_lands() {
     // then: it lands
     dismissed.expect("the fifth try lands");
     // and: once
-    assert_eq!(told, 2, "dismissed once");
+    assert_eq!(told, 3, "dismissed once");
 }
 
 #[tokio::test]
@@ -289,5 +294,5 @@ async fn a_dismissal_that_lost_every_race_it_may_try_is_a_conflict() {
         )))
     ));
     // and: nothing is dismissed
-    assert_eq!(told, 1, "noted, never dismissed");
+    assert_eq!(told, 2, "noted and delivered to the bell, never dismissed");
 }
