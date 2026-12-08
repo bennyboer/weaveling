@@ -1,3 +1,5 @@
+use std::convert::Infallible;
+
 use eventsourcing::ServiceError;
 use ids::InvalidId;
 use thiserror::Error;
@@ -13,6 +15,8 @@ pub enum NotificationsError {
     #[error(transparent)]
     Events(#[from] ServiceError<NoticeError>),
     #[error(transparent)]
+    Settings(#[from] ServiceError<Infallible>),
+    #[error(transparent)]
     Catalog(#[from] CatalogError),
     #[error("the transaction around the change failed")]
     Transaction(#[from] Failure),
@@ -20,6 +24,10 @@ pub enum NotificationsError {
 
 impl LostRace for NotificationsError {
     fn lost_race(&self) -> bool {
-        matches!(self, NotificationsError::Events(failure) if failure.lost_race())
+        match self {
+            NotificationsError::Events(failure) => failure.lost_race(),
+            NotificationsError::Settings(failure) => failure.lost_race(),
+            _ => false,
+        }
     }
 }

@@ -16,4 +16,4 @@ pub use naming::{RememberProjectNamesListener, RememberWhoSignedUpListener};
 pub use noting::NoteRoleChangedListener;
 pub use noting_mentions::NoteMentionedListener;
 pub use noting_shared::NoteSharedWithYouListener;
-pub use publishing::message_for;
+pub use publishing::{message_for, settings_message_for};

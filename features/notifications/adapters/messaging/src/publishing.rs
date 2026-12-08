@@ -1,10 +1,15 @@
 use eventsourcing::Recorded;
 use messaging::Message;
 use notifications_contract::{AboutDTO, NoticeEventDTO, role};
-use notifications_core::{About, NoticeEvent, Role};
+use notifications_core::{About, NoticeEvent, Role, SettingsEvent};
 
 pub fn message_for(happened: &Recorded<NoticeEvent>) -> Option<Message> {
     eventpublishing::message_for(happened, body)
+}
+
+/// An account's notification settings are not published: nothing outside notifications reads them.
+pub fn settings_message_for(_happened: &Recorded<SettingsEvent>) -> Option<Message> {
+    None
 }
 
 fn body(event: &NoticeEvent) -> Option<NoticeEventDTO> {

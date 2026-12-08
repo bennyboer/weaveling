@@ -3,11 +3,11 @@ mod forgetting;
 use std::sync::Arc;
 
 use chores::ForgetOldTombstones;
-use eventsourcing::EventStore;
+use eventsourcing::{EventStore, InMemoryEventStore};
 use inbox::{Hearing, InMemoryInbox, Inbox};
 use live::Broadcaster;
 use notifications_catalog::InMemoryNoticeCatalog;
-use notifications_core::{NoticeCatalog, NoticeEvent, NotificationsCore};
+use notifications_core::{NoticeCatalog, NoticeEvent, NotificationsCore, SettingsEvent};
 use notifications_messaging::{
     CatalogueNoticeListener, ForgetNoticesOfDeletedAccountListener,
     ForgetNoticesOfDeletedFeedbackListener, ForgetNoticesOfEndedGuestInvitationListener,
@@ -23,6 +23,7 @@ use crate::forgetting::ForgetOldNotices;
 
 pub struct Ports {
     pub events: Arc<dyn EventStore<NoticeEvent>>,
+    pub settings: Arc<dyn EventStore<SettingsEvent>>,
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn NoticeCatalog>,
     pub inbox: Arc<dyn Inbox>,
@@ -32,6 +33,7 @@ pub struct Ports {
 pub fn core(ports: &Ports, context: &Context) -> NotificationsCore {
     NotificationsCore::new(
         ports.events.clone(),
+        ports.settings.clone(),
         ports.transactions.clone(),
         ports.catalog.clone(),
         context.clock.clone(),
@@ -43,6 +45,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
     let broadcaster = Broadcaster::new();
     let notifications = NotificationsCore::new(
         ports.events.clone(),
+        ports.settings.clone(),
         ports.transactions.clone(),
         Arc::new(TellingNotices::around(
             ports.catalog.clone(),
@@ -106,6 +109,7 @@ impl Feature for NotificationsFeature {
 
         Ports {
             events,
+            settings: Arc::new(InMemoryEventStore::new()),
             transactions,
             catalog: Arc::new(InMemoryNoticeCatalog::new()),
             inbox: Arc::new(InMemoryInbox::new(context.clock.clone())),
@@ -128,6 +132,11 @@ impl Feature for NotificationsFeature {
 
         Ok(Ports {
             events,
+            settings: Arc::new(eventsourcing::PostgresEventStore::new(
+                pool.clone(),
+                notifications_store::settings_codec(),
+                notifications_messaging::settings_message_for,
+            )),
             transactions,
             catalog: Arc::new(notifications_catalog::PostgresNoticeCatalog::new(pool)),
             inbox: Arc::new(inbox::PostgresInbox::new(context.clock.clone())),
@@ -160,6 +169,11 @@ impl Feature for NotificationsFeature {
 
         Ok(Ports {
             events,
+            settings: Arc::new(eventsourcing::SqliteEventStore::new(
+                pool.clone(),
+                notifications_store::settings_codec(),
+                notifications_messaging::settings_message_for,
+            )),
             transactions,
             catalog: Arc::new(notifications_catalog::SqliteNoticeCatalog::new(pool)),
             inbox: Arc::new(inbox::SqliteInbox::new(context.clock.clone())),
@@ -291,6 +305,31 @@ mod tests {
         assert_eq!(open.len(), 1);
         assert_eq!(open[0].id, notice);
     }
+
+    #[cfg(any(feature = "postgres", feature = "sqlite"))]
+    pub(super) async fn the_settings_chosen_are_kept(ports: &Ports) {
+        use eventsourcing::{AccountId, Agent};
+        use notifications_core::{Channel, Channels, NoticeKind};
+
+        let bo = Agent::Account(AccountId::from("account_bo"));
+        core(ports, &a_context())
+            .choose_channels(
+                NoticeKind::RoleChanged,
+                Channels::from([Channel::Mail]),
+                &bo,
+            )
+            .await
+            .expect("choosing should succeed");
+
+        let kept = core(ports, &a_context())
+            .settings_of(&bo)
+            .await
+            .expect("reading should succeed");
+        assert_eq!(
+            kept.channels_for(NoticeKind::RoleChanged),
+            Channels::from([Channel::Mail])
+        );
+    }
 }
 
 #[cfg(all(test, feature = "postgres"))]
@@ -300,7 +339,8 @@ mod postgres_tests {
     use super::*;
 
     #[tokio::test]
-    async fn every_part_of_the_schema_lays_down_beside_the_others_again_and_keeps_the_notices() {
+    async fn every_part_of_the_schema_lays_down_beside_the_others_again_and_keeps_notices_and_settings()
+     {
         // given: a database of its own
         let fixture = PostgresFixture::setup().await;
         let pool = fixture.create_schema("notifications").await;
@@ -319,6 +359,8 @@ mod postgres_tests {
         let ports = NotificationsFeature::on_postgres(pool.clone(), &super::tests::a_context())
             .expect("wiring should succeed");
         super::tests::the_list_keeps_a_noted_notice(&ports).await;
+        // and: the settings chosen are kept
+        super::tests::the_settings_chosen_are_kept(&ports).await;
         // and: in the database
         let kept: i64 = sqlx::query_scalar("SELECT count(*) FROM notices")
             .fetch_one(&pool)
@@ -340,7 +382,8 @@ mod sqlite_tests {
     use super::*;
 
     #[tokio::test]
-    async fn every_part_of_the_schema_lays_down_beside_the_others_again_and_keeps_the_notices() {
+    async fn every_part_of_the_schema_lays_down_beside_the_others_again_and_keeps_notices_and_settings()
+     {
         // given: a database of its own
         let fixture = SqliteFixture::setup();
         let pool = fixture.create_database("notifications").await;
@@ -359,6 +402,8 @@ mod sqlite_tests {
         let ports = NotificationsFeature::on_sqlite(pool.clone(), &super::tests::a_context())
             .expect("wiring should succeed");
         super::tests::the_list_keeps_a_noted_notice(&ports).await;
+        // and: the settings chosen are kept
+        super::tests::the_settings_chosen_are_kept(&ports).await;
         // and: in the database
         let kept: i64 = sqlx::query_scalar("SELECT count(*) FROM notices")
             .fetch_one(&pool)

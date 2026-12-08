@@ -77,6 +77,7 @@ fn a_workbench() -> Served {
     Served {
         notifications: NotificationsCore::new(
             Arc::new(InMemoryEventStore::new()),
+            Arc::new(InMemoryEventStore::new()),
             Arc::new(InMemoryTransactions::new()),
             Arc::new(InMemoryNoticeCatalog::new()),
             Arc::new(FixedClock::new(
@@ -378,7 +379,8 @@ async fn a_notice_dismissed_without_a_version_is_dismissed_whatever_it_stands_at
 }
 
 #[tokio::test]
-async fn a_new_account_hears_of_mentions_and_of_what_is_shared_by_bell_and_mail_and_of_roles_by_bell() {
+async fn a_new_account_hears_of_mentions_and_of_what_is_shared_by_bell_and_mail_and_of_roles_by_bell()
+ {
     // given: bo signed in
     let bo_s = a_workbench().as_account("account_bo");
 
@@ -401,29 +403,99 @@ async fn a_new_account_hears_of_mentions_and_of_what_is_shared_by_bell_and_mail_
     );
 }
 
+async fn channels_of(server: &TestServer) -> Vec<(String, Vec<ChannelDTO>)> {
+    let answered = server.get("/notifications/settings").await;
+    answered.assert_status_ok();
+
+    answered
+        .json::<NotificationSettingsDTO>()
+        .settings
+        .into_iter()
+        .map(|setting| (setting.kind, setting.channels))
+        .collect()
+}
+
+async fn chosen(server: &TestServer, kind: &str, channels: Vec<ChannelDTO>) -> StatusCode {
+    server
+        .put(&format!("/notifications/settings/{kind}"))
+        .json(&ChooseChannelsRequest { channels })
+        .await
+        .status_code()
+}
+
 #[tokio::test]
-async fn channels_are_chosen_for_each_kind_of_notice_and_for_no_other() {
-    // given: bo signed in
-    let bo_s = a_workbench().as_account("account_bo");
-    let by_mail = ChooseChannelsRequest {
-        channels: vec![ChannelDTO::Mail],
-    };
+async fn channels_chosen_for_a_kind_are_kept_for_one_s_own_account_alone() {
+    // given: bo and cy signed in
+    let served = a_workbench();
+    let (bo_s, cy_s) = (
+        served.as_account("account_bo"),
+        served.as_account("account_cy"),
+    );
 
-    // when: bo chooses mail for changed roles
-    let chosen = bo_s
-        .put("/notifications/settings/role-changed")
-        .json(&by_mail)
-        .await;
+    // when: bo chooses mail for changed roles, and no channel for mentions, mail named twice
+    assert_eq!(
+        chosen(
+            &bo_s,
+            "role-changed",
+            vec![ChannelDTO::Mail, ChannelDTO::Mail]
+        )
+        .await,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        chosen(&bo_s, "mentioned", Vec::new()).await,
+        StatusCode::NO_CONTENT
+    );
 
-    // then: it is taken
-    chosen.assert_status(StatusCode::NO_CONTENT);
+    // then: bo hears of changed roles by mail once, of mentions not at all, and of the rest as he started
+    assert_eq!(
+        channels_of(&bo_s).await,
+        vec![
+            ("mentioned".to_owned(), Vec::new()),
+            (
+                "shared-with-you".to_owned(),
+                vec![ChannelDTO::Bell, ChannelDTO::Mail]
+            ),
+            ("role-changed".to_owned(), vec![ChannelDTO::Mail]),
+        ]
+    );
+    // and: cy hears of everything as she started
+    assert_eq!(
+        channels_of(&cy_s).await,
+        vec![
+            (
+                "mentioned".to_owned(),
+                vec![ChannelDTO::Bell, ChannelDTO::Mail]
+            ),
+            (
+                "shared-with-you".to_owned(),
+                vec![ChannelDTO::Bell, ChannelDTO::Mail]
+            ),
+            ("role-changed".to_owned(), vec![ChannelDTO::Bell]),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn channels_are_chosen_for_no_kind_there_is_not_and_by_nobody_but_an_account() {
+    // given: bo signed in, and the local agent
+    let served = a_workbench();
+    let (bo_s, local) = (
+        served.as_account("account_bo"),
+        served.as_agent(Agent::Local),
+    );
 
     // when: bo chooses mail for a kind of notice there is not
-    let unknown = bo_s
-        .put("/notifications/settings/smoke-signals")
-        .json(&by_mail)
-        .await;
+    let unknown = chosen(&bo_s, "smoke-signals", vec![ChannelDTO::Mail]).await;
 
     // then: there is no such kind
-    unknown.assert_status(StatusCode::NOT_FOUND);
+    assert_eq!(unknown, StatusCode::NOT_FOUND);
+
+    // when: the local agent asks for settings, and chooses some
+    let asked = local.get("/notifications/settings").await;
+    let chose = chosen(&local, "mentioned", vec![ChannelDTO::Mail]).await;
+
+    // then: there are none for it
+    asked.assert_status(StatusCode::NOT_FOUND);
+    assert_eq!(chose, StatusCode::NOT_FOUND);
 }

@@ -24,6 +24,7 @@ fn a_workbench() -> Kept {
     Kept {
         notifications: NotificationsCore::new(
             store.clone(),
+            Arc::new(InMemoryEventStore::new()),
             Arc::new(InMemoryTransactions::new()),
             Arc::new(InMemoryNoticeCatalog::new()),
             Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
@@ -180,6 +181,7 @@ async fn dismissing_while_losing_races(losses: u8) -> (Result<(), NotificationsE
     let notice = a_notice_for_bo(&kept).await;
     let losing = NotificationsCore::new(
         Arc::new(FailsAppending::losing_races(kept.store.clone(), losses)),
+        Arc::new(InMemoryEventStore::new()),
         Arc::new(InMemoryTransactions::new()),
         Arc::new(InMemoryNoticeCatalog::new()),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),

@@ -112,6 +112,7 @@ mod tests {
                 told.clone(),
                 crate::message_for,
             )),
+            Arc::new(InMemoryEventStore::new()),
             transactions.clone(),
             Arc::new(InMemoryNoticeCatalog::new()),
             clock.clone(),

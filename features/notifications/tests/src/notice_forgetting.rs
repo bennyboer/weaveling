@@ -29,6 +29,7 @@ fn a_workbench() -> Kept {
     Kept {
         notifications: NotificationsCore::new(
             store.clone(),
+            Arc::new(InMemoryEventStore::new()),
             Arc::new(InMemoryTransactions::new()),
             catalog.clone(),
             clock.clone(),

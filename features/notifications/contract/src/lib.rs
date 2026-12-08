@@ -86,7 +86,6 @@ pub mod kind {
     pub const MENTIONED: &str = "mentioned";
     pub const SHARED_WITH_YOU: &str = "shared-with-you";
     pub const ROLE_CHANGED: &str = "role-changed";
-    pub const EVERY: [&str; 3] = [MENTIONED, SHARED_WITH_YOU, ROLE_CHANGED];
 }
 
 pub mod role {

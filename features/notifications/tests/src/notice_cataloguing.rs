@@ -27,6 +27,7 @@ fn a_workbench() -> Listed {
     let clock = Arc::new(FixedClock::new(NOTED_AT));
     let notifications = NotificationsCore::new(
         store.clone(),
+        Arc::new(InMemoryEventStore::new()),
         Arc::new(InMemoryTransactions::new()),
         Arc::new(InMemoryNoticeCatalog::new()),
         clock.clone(),

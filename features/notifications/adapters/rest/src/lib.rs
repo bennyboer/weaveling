@@ -9,10 +9,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::routing;
 use axum::{Extension, Json};
 use eventsourcing::{AccountId, Agent, ServiceError, StoreError};
-use notifications_contract::{
-    ChannelDTO, ChooseChannelsRequest, NoticeDTO, NotificationSettingDTO, NotificationSettingsDTO,
-    kind,
-};
+use notifications_contract::{ChooseChannelsRequest, NoticeDTO, NotificationSettingsDTO};
 use notifications_core::{NotificationsCore, NotificationsError};
 use serving::Problem;
 
@@ -30,7 +27,11 @@ pub fn router(notifications: NotificationsCore) -> Routes {
             routing::post(dismiss),
             &[SignedIn],
         )
-        .route("/notifications/settings", routing::get(settings), &[SignedIn])
+        .route(
+            "/notifications/settings",
+            routing::get(settings),
+            &[SignedIn],
+        )
         .route(
             "/notifications/settings/{kind}",
             routing::put(choose_channels),
@@ -67,35 +68,42 @@ async fn dismiss(
     Ok(StatusCode::NO_CONTENT)
 }
 
-// TODO 5b: each account's own choices, kept by the core, these the ones it starts with.
-async fn settings() -> Json<NotificationSettingsDTO> {
-    let setting = |kind: &str, channels: Vec<ChannelDTO>| NotificationSettingDTO {
-        kind: kind.to_owned(),
-        channels,
-    };
+async fn settings(
+    State(notifications): State<NotificationsCore>,
+    Extension(agent): Extension<Agent>,
+) -> Result<Json<NotificationSettingsDTO>, Problem> {
+    let settings = notifications
+        .settings_of(&agent)
+        .await
+        .map_err(settings_problem_of)?;
 
-    Json(NotificationSettingsDTO {
-        settings: vec![
-            setting(kind::MENTIONED, vec![ChannelDTO::Bell, ChannelDTO::Mail]),
-            setting(kind::SHARED_WITH_YOU, vec![ChannelDTO::Bell, ChannelDTO::Mail]),
-            setting(kind::ROLE_CHANGED, vec![ChannelDTO::Bell]),
-        ],
-    })
+    Ok(Json(transformer::settings_dto(&settings)))
 }
 
-// TODO 5b: the channels chosen kept for the account.
 async fn choose_channels(
+    State(notifications): State<NotificationsCore>,
+    Extension(agent): Extension<Agent>,
     Path(chosen_for): Path<String>,
-    Json(_chosen): Json<ChooseChannelsRequest>,
+    Json(chosen): Json<ChooseChannelsRequest>,
 ) -> Result<StatusCode, Problem> {
-    if !kind::EVERY.contains(&chosen_for.as_str()) {
-        return Err(Problem::not_found(
-            serving::NOT_FOUND,
-            "there is no such kind of notice",
-        ));
-    }
+    let kind = transformer::kind_named(&chosen_for)
+        .ok_or_else(|| Problem::not_found(serving::NOT_FOUND, "there is no such kind of notice"))?;
+    notifications
+        .choose_channels(kind, transformer::channels_of(&chosen.channels), &agent)
+        .await
+        .map_err(settings_problem_of)?;
 
     Ok(StatusCode::NO_CONTENT)
+}
+
+fn settings_problem_of(failure: NotificationsError) -> Problem {
+    match failure {
+        NotificationsError::Settings(ServiceError::NotFound { .. }) => Problem::not_found(
+            serving::NOT_FOUND,
+            "only an account has notification settings",
+        ),
+        beyond_reach => Problem::unexpected(beyond_reach),
+    }
 }
 
 fn problem_of(failure: NotificationsError) -> Problem {

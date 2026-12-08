@@ -1,6 +1,10 @@
 use clock::text;
-use notifications_contract::{AboutDTO, NoticeDTO, role};
-use notifications_core::{About, Names, NoticeSummary, Role};
+use notifications_contract::{
+    AboutDTO, ChannelDTO, NoticeDTO, NotificationSettingDTO, NotificationSettingsDTO, kind, role,
+};
+use notifications_core::{
+    About, Channel, Channels, Names, NoticeKind, NoticeSummary, NotificationSettings, Role,
+};
 use std::collections::BTreeMap;
 
 pub(crate) fn to_dto(summary: &NoticeSummary, names: &Names) -> NoticeDTO {
@@ -61,5 +65,55 @@ fn named(given: Role) -> &'static str {
         Role::Owner => role::OWNER,
         Role::Author => role::AUTHOR,
         Role::Reader => role::READER,
+    }
+}
+
+/// The channels each kind of notice reaches the account by, every kind told.
+pub(crate) fn settings_dto(settings: &NotificationSettings) -> NotificationSettingsDTO {
+    NotificationSettingsDTO {
+        settings: NoticeKind::ALL
+            .into_iter()
+            .map(|kind| NotificationSettingDTO {
+                kind: kind_name(kind).to_owned(),
+                channels: settings
+                    .channels_for(kind)
+                    .into_iter()
+                    .map(channel_dto)
+                    .collect(),
+            })
+            .collect(),
+    }
+}
+
+/// The kind of notice the path names, if there is one.
+pub(crate) fn kind_named(named: &str) -> Option<NoticeKind> {
+    NoticeKind::ALL
+        .into_iter()
+        .find(|kind| kind_name(*kind) == named)
+}
+
+/// The channels chosen, each counting once.
+pub(crate) fn channels_of(chosen: &[ChannelDTO]) -> Channels {
+    chosen
+        .iter()
+        .map(|channel| match channel {
+            ChannelDTO::Bell => Channel::Bell,
+            ChannelDTO::Mail => Channel::Mail,
+        })
+        .collect()
+}
+
+fn kind_name(of: NoticeKind) -> &'static str {
+    match of {
+        NoticeKind::Mentioned => kind::MENTIONED,
+        NoticeKind::SharedWithYou => kind::SHARED_WITH_YOU,
+        NoticeKind::RoleChanged => kind::ROLE_CHANGED,
+    }
+}
+
+fn channel_dto(channel: Channel) -> ChannelDTO {
+    match channel {
+        Channel::Bell => ChannelDTO::Bell,
+        Channel::Mail => ChannelDTO::Mail,
     }
 }

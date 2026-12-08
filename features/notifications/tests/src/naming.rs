@@ -27,6 +27,7 @@ fn a_workbench() -> Naming {
     let catalog = Arc::new(InMemoryNoticeCatalog::new());
     let notifications = NotificationsCore::new(
         Arc::new(InMemoryEventStore::new()),
+        Arc::new(InMemoryEventStore::new()),
         Arc::new(InMemoryTransactions::new()),
         catalog.clone(),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),

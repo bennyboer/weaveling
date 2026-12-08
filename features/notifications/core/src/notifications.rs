@@ -13,7 +13,12 @@ use transacting::{Transaction, Transactions};
 use crate::catalog::{NoticeCatalog, NoticeSummary, Person, ProjectName};
 use crate::error::NotificationsError;
 use crate::id::NoticeId;
-use crate::notice::{About, KIND, Notice, NoticeCommand, NoticeEvent, ProjectLink, Subject};
+use crate::notice::{
+    About, KIND, Notice, NoticeCommand, NoticeError, NoticeEvent, ProjectLink, Subject,
+};
+use crate::settings::{
+    Channels, NoticeKind, NotificationSettings, SETTINGS_KIND, SettingsCommand, SettingsEvent,
+};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Names {
@@ -26,23 +31,29 @@ pub const UNDISMISSED_KEPT_FOR: Duration = Duration::days(90);
 
 #[derive(Clone)]
 pub struct NotificationsCore {
-    store: Arc<dyn EventStore<NoticeEvent>>,
+    notice_store: Arc<dyn EventStore<NoticeEvent>>,
     transactions: Arc<dyn Transactions>,
-    events: Arc<EventSourcingService<Notice>>,
+    notice_events: Arc<EventSourcingService<Notice>>,
+    settings_events: Arc<EventSourcingService<NotificationSettings>>,
     catalog: Arc<dyn NoticeCatalog>,
     clock: Arc<dyn Clock>,
 }
 
 impl NotificationsCore {
     pub fn new(
-        store: Arc<dyn EventStore<NoticeEvent>>,
+        notice_store: Arc<dyn EventStore<NoticeEvent>>,
+        settings_store: Arc<dyn EventStore<SettingsEvent>>,
         transactions: Arc<dyn Transactions>,
         catalog: Arc<dyn NoticeCatalog>,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
-            events: Arc::new(EventSourcingService::new(store.clone(), clock.clone())),
-            store,
+            notice_events: Arc::new(EventSourcingService::new(
+                notice_store.clone(),
+                clock.clone(),
+            )),
+            settings_events: Arc::new(EventSourcingService::new(settings_store, clock.clone())),
+            notice_store,
             transactions,
             catalog,
             clock,
@@ -63,7 +74,7 @@ impl NotificationsCore {
         let id = NoticeId::generate(self.clock.now());
 
         transacting::joining!(&*self.transactions, within, |transaction| {
-            self.events
+            self.notice_events
                 .begin(
                     transaction,
                     &AggregateId::from(&id),
@@ -85,7 +96,7 @@ impl NotificationsCore {
         agent: &Agent,
     ) -> Result<Standing<Notice>, NotificationsError> {
         let id: NoticeId = notice.parse()?;
-        let standing = self.events.latest(&AggregateId::from(&id)).await?;
+        let standing = self.notice_events.latest(&AggregateId::from(&id)).await?;
         if !standing.state.is_for(agent) {
             return Err(not_found(&id));
         }
@@ -106,7 +117,7 @@ impl NotificationsCore {
             &*self.transactions,
             eventsourcing::tries_for(expected),
             |transaction| {
-                self.events
+                self.notice_events
                     .execute_at(transaction, &key, expected, NoticeCommand::Dismiss, agent)
                     .await?;
                 Ok(())
@@ -216,10 +227,10 @@ impl NotificationsCore {
             .await?;
         for notice in &due {
             transacting::retrying!(&*self.transactions, |transaction| {
-                self.store
+                self.notice_store
                     .forget(transaction, &AggregateId::from(notice), KIND)
                     .await
-                    .map_err(ServiceError::Store)?;
+                    .map_err(ServiceError::<NoticeError>::Store)?;
                 self.catalog.forget(transaction, notice, now).await?;
 
                 Ok::<_, NotificationsError>(())
@@ -241,10 +252,10 @@ impl NotificationsCore {
 
         transacting::joining!(&*self.transactions, within, |transaction| {
             for notice in &notices {
-                self.store
+                self.notice_store
                     .forget(transaction, &AggregateId::from(notice), KIND)
                     .await
-                    .map_err(ServiceError::Store)?;
+                    .map_err(ServiceError::<NoticeError>::Store)?;
                 self.catalog.forget(transaction, notice, now).await?;
             }
             self.catalog.forget_person(transaction, account).await?;
@@ -265,10 +276,10 @@ impl NotificationsCore {
 
         transacting::joining!(&*self.transactions, within, |transaction| {
             for notice in &notices {
-                self.store
+                self.notice_store
                     .forget(transaction, &AggregateId::from(notice), KIND)
                     .await
-                    .map_err(ServiceError::Store)?;
+                    .map_err(ServiceError::<NoticeError>::Store)?;
                 self.catalog.forget(transaction, notice, now).await?;
             }
 
@@ -300,7 +311,7 @@ impl NotificationsCore {
         within: Option<&mut Transaction>,
         notice: &NoticeId,
     ) -> Result<(), NotificationsError> {
-        let standing = match self.events.latest(&AggregateId::from(notice)).await {
+        let standing = match self.notice_events.latest(&AggregateId::from(notice)).await {
             Ok(standing) => standing,
             Err(ServiceError::NotFound { .. }) => return Ok(()),
             Err(failure) => return Err(failure.into()),
@@ -316,6 +327,71 @@ impl NotificationsCore {
 
             Ok(())
         })
+    }
+}
+
+impl NotificationsCore {
+    /// How the agent hears of each kind of notice: as chosen, or as every account starts.
+    /// Only an account has settings.
+    pub async fn settings_of(
+        &self,
+        agent: &Agent,
+    ) -> Result<NotificationSettings, NotificationsError> {
+        let key = settings_key(agent)?;
+
+        match self.settings_events.latest(&key).await {
+            Ok(standing) => Ok(standing.state),
+            Err(ServiceError::NotFound { .. }) => Ok(NotificationSettings::starting()),
+            Err(failure) => Err(failure.into()),
+        }
+    }
+
+    /// Keeps the channels a kind of notice reaches the agent by from now on; none tells it no more.
+    pub async fn choose_channels(
+        &self,
+        kind: NoticeKind,
+        channels: Channels,
+        agent: &Agent,
+    ) -> Result<(), NotificationsError> {
+        let key = settings_key(agent)?;
+
+        transacting::retrying!(
+            &*self.transactions,
+            eventsourcing::tries_for(None),
+            |transaction| {
+                let choosing = SettingsCommand::Choose {
+                    kind,
+                    channels: channels.clone(),
+                };
+                match self
+                    .settings_events
+                    .execute(transaction, &key, choosing.clone(), agent)
+                    .await
+                {
+                    Err(ServiceError::NotFound { .. }) => {
+                        self.settings_events
+                            .begin(transaction, &key, choosing, agent)
+                            .await?;
+                    }
+                    chosen => {
+                        chosen?;
+                    }
+                }
+
+                Ok(())
+            }
+        )
+    }
+}
+
+/// The settings of the agent's account, named by the account's id.
+fn settings_key(agent: &Agent) -> Result<AggregateId, NotificationsError> {
+    match agent {
+        Agent::Account(account) => Ok(AggregateId::from(account.to_string())),
+        _ => Err(NotificationsError::Settings(ServiceError::NotFound {
+            aggregate: AggregateId::from(String::new()),
+            kind: SETTINGS_KIND,
+        })),
     }
 }
 

@@ -73,6 +73,7 @@ mod tests {
         let transactions = Arc::new(InMemoryTransactions::new());
         let notifications = NotificationsCore::new(
             Arc::new(InMemoryEventStore::new()),
+            Arc::new(InMemoryEventStore::new()),
             transactions.clone(),
             Arc::new(InMemoryNoticeCatalog::new()),
             clock.clone(),
