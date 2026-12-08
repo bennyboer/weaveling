@@ -372,20 +372,21 @@ async fn a_guest_who_joined_through_a_link_made_for_an_address_is_listed_with_th
         .get("/guests?subject=reading_copy:copy_loom")
         .await
         .json::<Vec<JoinedGuestDTO>>();
-    let through: Vec<_> = listed
+    let mut through: Vec<_> = listed
         .into_iter()
         .map(|joined| (joined.name.unwrap_or_default(), joined.through))
         .collect();
+    through.sort_by(|one, other| one.0.cmp(&other.0));
     assert_eq!(
         through,
         [
             (
-                "Lena".to_owned(),
-                ThroughDTO::Address("lena@example.org".to_owned())
-            ),
-            (
                 "Jonas".to_owned(),
                 ThroughDTO::Purpose("Writing group".to_owned())
+            ),
+            (
+                "Lena".to_owned(),
+                ThroughDTO::Address("lena@example.org".to_owned())
             ),
         ]
     );

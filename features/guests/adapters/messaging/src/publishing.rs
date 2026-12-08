@@ -50,9 +50,15 @@ fn body(event: &GuestInvitationEvent) -> Option<GuestInvitationEventDTO> {
                     purpose: purpose.as_str().to_owned(),
                     at_most: *at_most,
                 },
-                Meant::ForAddress(_) => PublishedMeantDTO::Address,
+                Meant::ForAddress(email) => PublishedMeantDTO::Address {
+                    email: email.to_string(),
+                },
             },
             asks_password: issued.password.is_some(),
+            token: match &issued.meant {
+                Meant::ForAnyone { .. } => None,
+                Meant::ForAddress(_) => Some(issued.token.as_str().to_owned()),
+            },
         },
         GuestInvitationEvent::GuestJoined(guest) => GuestInvitationEventDTO::GuestJoined {
             guest: guest.to_string(),
@@ -132,6 +138,7 @@ mod tests {
                     at_most: Some(5),
                 },
                 asks_password: true,
+                token: None,
             }
         );
         // and: neither its token nor its password goes out
@@ -141,7 +148,7 @@ mod tests {
     }
 
     #[test]
-    fn an_invitation_meant_for_an_address_is_published_without_the_address() {
+    fn an_invitation_meant_for_an_address_is_published_with_the_address_and_its_token() {
         // given: an invitation issued for lena's address
         let issued = recorded(GuestInvitationEvent::Issued(issuing(Meant::ForAddress(
             EmailAddress::new("lena@example.org").expect("an address is fine"),
@@ -150,7 +157,7 @@ mod tests {
         // when: it is published
         let message = message_for(&issued).expect("an invitation issued is published");
 
-        // then: it tells it is meant for an address, and not which
+        // then: it tells the address it is meant for, and the token of its link
         assert_eq!(
             eventpublishing::published_in::<GuestInvitationEventDTO>(&message)
                 .expect("the body reads back")
@@ -158,12 +165,15 @@ mod tests {
                 .body,
             GuestInvitationEventDTO::Issued {
                 subject: SubjectDTO::ReadingCopy("copy_loom".to_owned()),
-                meant: PublishedMeantDTO::Address,
+                meant: PublishedMeantDTO::Address {
+                    email: "lena@example.org".to_owned(),
+                },
                 asks_password: true,
+                token: Some("the-secret-token".to_owned()),
             }
         );
-        // and: the address stays with the invitation
-        assert!(!message.payload.to_string().contains("lena@example.org"));
+        // and: its password does not go out
+        assert!(!message.payload.to_string().contains("argon2"));
     }
 
     #[test]

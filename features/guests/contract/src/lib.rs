@@ -78,8 +78,8 @@ pub enum JoinerDTO {
     },
 }
 
-/// What happened to an invitation, as it is published. Neither the token its link ends with nor its password goes out:
-/// both stay with the invitation.
+/// What happened to an invitation, as it is published. Its password never goes out.
+/// The token its link ends with goes out only for a link made for an address.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(tag = "name")]
 pub enum GuestInvitationEventDTO {
@@ -89,6 +89,10 @@ pub enum GuestInvitationEventDTO {
         #[serde(flatten)]
         meant: PublishedMeantDTO,
         asks_password: bool,
+        /// The token its link ends with, for a link made for an address alone,
+        /// so the account at that address can be led to it. The token of a link passed on by hand never goes out.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        token: Option<String>,
     },
     /// A guest joined through it; who they are stays with the guest.
     #[serde(rename = "GUEST_JOINED")]
@@ -162,7 +166,8 @@ pub const MOST_ADDRESSES_AT_ONCE: usize = 20;
 
 /// Whom an invitation issued is meant for, as it is published, written as `"for"` beside what that needs:
 /// anyone its link is passed on to, with what it is for and perhaps how many may join;
-/// or one address, which stays with the invitation and is never published.
+/// or one address, so the account at that address can be told of it.
+/// A listener may use the address to find that account, but never keeps it.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(tag = "for", rename_all = "snake_case")]
 pub enum PublishedMeantDTO {
@@ -171,7 +176,9 @@ pub enum PublishedMeantDTO {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         at_most: Option<u32>,
     },
-    Address,
+    Address {
+        email: String,
+    },
 }
 
 /// What the guests feature of this Weaveling instance can do, as owners and authors sharing a subject need to know.
@@ -328,16 +335,25 @@ mod tests {
     #[test]
     fn an_invitation_issued_is_published_saying_whom_it_is_meant_for() {
         // given: one invitation issued for a writing group of eight, and one for an address
-        let issued = |meant| GuestInvitationEventDTO::Issued {
+        let issued = |meant, token| GuestInvitationEventDTO::Issued {
             subject: SubjectDTO::ReadingCopy("copy_1".to_owned()),
             meant,
             asks_password: false,
+            token,
         };
-        let for_group = issued(PublishedMeantDTO::Anyone {
-            purpose: "Writing group".to_owned(),
-            at_most: Some(8),
-        });
-        let for_address = issued(PublishedMeantDTO::Address);
+        let for_group = issued(
+            PublishedMeantDTO::Anyone {
+                purpose: "Writing group".to_owned(),
+                at_most: Some(8),
+            },
+            None,
+        );
+        let for_address = issued(
+            PublishedMeantDTO::Address {
+                email: "lena@example.org".to_owned(),
+            },
+            Some("token_for_lena".to_owned()),
+        );
 
         // when: each is written to the wire
         let written = (
@@ -345,7 +361,7 @@ mod tests {
             serde_json::to_value(&for_address).expect("an event should be written"),
         );
 
-        // then: whom it is meant for is told by "for", the address never
+        // then: whom it is meant for is told by "for", an address with its link's token
         assert_eq!(
             written,
             (
@@ -361,6 +377,8 @@ mod tests {
                     "name": "ISSUED",
                     "subject": "reading_copy:copy_1",
                     "for": "address",
+                    "email": "lena@example.org",
+                    "token": "token_for_lena",
                     "asks_password": false,
                 }),
             )
