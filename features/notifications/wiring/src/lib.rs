@@ -10,8 +10,9 @@ use notifications_catalog::InMemoryNoticeCatalog;
 use notifications_core::{NoticeCatalog, NoticeEvent, NotificationsCore};
 use notifications_messaging::{
     CatalogueNoticeListener, ForgetNoticesOfDeletedAccountListener,
-    ForgetNoticesOfDeletedFeedbackListener, NoteMentionedListener, NoteRoleChangedListener,
-    NoteSharedWithYouListener, RememberProjectNamesListener, RememberWhoSignedUpListener,
+    ForgetNoticesOfDeletedFeedbackListener, ForgetNoticesOfEndedGuestInvitationListener,
+    NoteMentionedListener, NoteRoleChangedListener, NoteSharedWithYouListener,
+    RememberProjectNamesListener, RememberWhoSignedUpListener,
 };
 use notifications_rest::{NotificationsTopic, TellingNotices};
 use outbox::Outbox;
@@ -65,6 +66,11 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             Arc::new(hearing.inboxed(ForgetNoticesOfDeletedFeedbackListener::new(
                 notifications.clone(),
             ))),
+            Arc::new(
+                hearing.inboxed(ForgetNoticesOfEndedGuestInvitationListener::new(
+                    notifications.clone(),
+                )),
+            ),
         ])
         .doing_chores(vec![
             Arc::new(ForgetOldNotices::new(notifications.clone())),
@@ -223,7 +229,8 @@ mod tests {
                 "notifications-remember-who-signed-up",
                 "notifications-remember-project-names",
                 "forget-notices-of-deleted-account",
-                "forget-notices-of-deleted-feedback"
+                "forget-notices-of-deleted-feedback",
+                "forget-notices-of-ended-guest-invitation"
             ]
         );
         // and: tells live through its topic
