@@ -1,0 +1,300 @@
+use async_trait::async_trait;
+use email::EmailAddress;
+use eventsourcing::AccountId;
+use guests_contract::{GuestInvitationEventDTO, ISSUED, PublishedMeantDTO};
+use inbox::KeptHandler;
+use messaging::{Failure, Message};
+use notifications_core::{About, GuestInvitationLink, NotificationsCore, ProjectLink};
+use projects_contract::context::PROJECT;
+use transacting::Transaction;
+
+use crate::noting::AN_ACCOUNT;
+
+/// Notes a notice for the account at the address a link was made for, leading to the link,
+/// naming its project and who shares it. An address belonging to no account notes nothing,
+/// and the address itself is never kept.
+pub struct NoteSharedWithYouListener {
+    notifications: NotificationsCore,
+}
+
+impl NoteSharedWithYouListener {
+    pub fn new(notifications: NotificationsCore) -> Self {
+        Self { notifications }
+    }
+}
+
+#[async_trait]
+impl KeptHandler for NoteSharedWithYouListener {
+    const NAME: &'static str = "note-shared-with-you";
+    const LISTENS_TO: &'static [&'static str] = &[ISSUED];
+    const WHEN_REFUSED: &'static str = "Something was shared with an account by its address, but it got no notification about it.";
+
+    async fn take_in(
+        &self,
+        transaction: &mut Transaction,
+        message: &Message,
+    ) -> Result<(), Failure> {
+        let told = eventpublishing::published_in::<GuestInvitationEventDTO>(message)?;
+        let GuestInvitationEventDTO::Issued { meant, token, .. } = told.event.body else {
+            return Err("this tells no invitation issued".into());
+        };
+        let PublishedMeantDTO::Address { email } = meant else {
+            return Ok(());
+        };
+        let token = token.ok_or("a link made for an address tells no token")?;
+        let project = told
+            .context
+            .get(PROJECT)
+            .ok_or("an invitation tells no project")?;
+        let Some(account) = self
+            .notifications
+            .account_at(&EmailAddress::new(&email)?)
+            .await?
+        else {
+            return Ok(());
+        };
+        let by = (told.agent.kind == AN_ACCOUNT)
+            .then_some(told.agent.id)
+            .flatten()
+            .map(AccountId::from);
+
+        self.notifications
+            .note(
+                Some(transaction),
+                account,
+                About::SharedWithYou {
+                    project: ProjectLink::from(project.as_str()),
+                    invitation: GuestInvitationLink::from(told.aggregate.id.as_str()),
+                    token,
+                    by,
+                },
+            )
+            .await?;
+
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use clock::FixedClock;
+    use eventpublishing::published_in;
+    use eventsourcing::{Agent, InMemoryEventStore};
+    use inbox::{InMemoryInbox, Inboxed};
+    use messaging::{FakePublisher, Listener, RoutingKey};
+    use notifications_catalog::InMemoryNoticeCatalog;
+    use notifications_contract::{NOTED, NoticeEventDTO};
+    use notifications_core::Person;
+    use outbox::{InMemoryOutbox, Outbox};
+    use serde_json::{Value, json};
+    use time::OffsetDateTime;
+    use transacting::InMemoryTransactions;
+
+    use super::*;
+
+    struct Bench {
+        told: Arc<InMemoryOutbox>,
+        heard: Arc<FakePublisher>,
+        notifications: NotificationsCore,
+        listener: Inboxed<NoteSharedWithYouListener>,
+    }
+
+    async fn a_workbench() -> Bench {
+        let clock = Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH));
+        let heard = Arc::new(FakePublisher::default());
+        let told = Arc::new(InMemoryOutbox::new(heard.clone(), clock.clone()));
+        let transactions = Arc::new(InMemoryTransactions::new());
+        let notifications = NotificationsCore::new(
+            Arc::new(InMemoryEventStore::enqueuing_to(
+                told.clone(),
+                crate::message_for,
+            )),
+            transactions.clone(),
+            Arc::new(InMemoryNoticeCatalog::new()),
+            clock.clone(),
+        );
+        notifications
+            .remember_person(
+                None,
+                &Person {
+                    account: AccountId::from("account_lena"),
+                    name: "Lena".to_owned(),
+                    email: EmailAddress::new("lena@example.org").expect("an address is fine"),
+                },
+            )
+            .await
+            .expect("remembering should succeed");
+
+        Bench {
+            listener: Inboxed::new(
+                NoteSharedWithYouListener::new(notifications.clone()),
+                transactions,
+                Arc::new(InMemoryInbox::new(clock)),
+            ),
+            notifications,
+            told,
+            heard,
+        }
+    }
+
+    fn issued(body: Value, agent: Value, context: Value) -> Message {
+        let mut event = json!({ "version": 0, "name": "ISSUED", "subject": "reading_copy:copy_1" });
+        event
+            .as_object_mut()
+            .expect("an event is an object")
+            .extend(body.as_object().expect("a body is an object").clone());
+
+        Message::opening(
+            RoutingKey::parse(ISSUED).expect("a declared key"),
+            json!({
+                "event": event,
+                "aggregate": { "id": "guest_invitation_1", "kind": "guest-invitation", "version": 1 },
+                "agent": agent,
+                "occurred_at": "1970-01-01T00:00:00Z",
+                "context": context,
+            }),
+            OffsetDateTime::UNIX_EPOCH,
+        )
+    }
+
+    fn for_address(email: &str) -> Value {
+        json!({ "for": "address", "email": email, "asks_password": false, "token": "token_for_lena" })
+    }
+
+    fn ada() -> Value {
+        json!({ "kind": "account", "id": "account_ada" })
+    }
+
+    fn in_project_1() -> Value {
+        json!({ "project": "project_1" })
+    }
+
+    /// Whom a notice was noted for, and what about, in the order noted.
+    async fn noted(bench: &Bench) -> Vec<(String, About)> {
+        bench
+            .told
+            .deliver(100)
+            .await
+            .expect("an outbox in memory always delivers");
+        let mut noted = Vec::new();
+        for message in bench.heard.heard() {
+            if message.routing.to_string() != NOTED {
+                continue;
+            }
+            let published =
+                published_in::<NoticeEventDTO>(&message).expect("a noted notice is published");
+            let NoticeEventDTO::Noted { account, .. } = published.event.body else {
+                continue;
+            };
+            let standing = bench
+                .notifications
+                .read(
+                    &published.aggregate.id,
+                    &Agent::Account(AccountId::from(account.as_str())),
+                )
+                .await
+                .expect("the notice is its account's to read");
+            noted.push((account, standing.state.about().clone()));
+        }
+
+        noted
+    }
+
+    #[tokio::test]
+    async fn the_account_at_the_address_is_noted_it_once_with_the_link_and_who_shares_it() {
+        // given: ada making a link for lena's address, typed loosely, in project 1
+        let bench = a_workbench().await;
+        let message = issued(for_address("Lena@Example.org"), ada(), in_project_1());
+
+        // when: it is heard twice
+        for _ in 0..2 {
+            bench
+                .listener
+                .handle(&message)
+                .await
+                .expect("messages come at least once");
+        }
+
+        // then: lena's account is noted it once, leading to the link, by ada
+        assert_eq!(
+            noted(&bench).await,
+            [(
+                "account_lena".to_owned(),
+                About::SharedWithYou {
+                    project: ProjectLink::from("project_1"),
+                    invitation: GuestInvitationLink::from("guest_invitation_1"),
+                    token: "token_for_lena".to_owned(),
+                    by: Some(AccountId::from("account_ada")),
+                }
+            )],
+            "a message heard before is not noted again"
+        );
+    }
+
+    #[tokio::test]
+    async fn an_address_of_no_account_and_a_link_passed_on_by_hand_note_nothing() {
+        // given: the listener noting what is shared
+        let bench = a_workbench().await;
+
+        // when: a link for an address no account has, and one passed on by hand, are heard
+        for nothing_to_tell in [
+            issued(for_address("tomas@example.net"), ada(), in_project_1()),
+            issued(
+                json!({ "for": "anyone", "purpose": "Writing group", "asks_password": false }),
+                ada(),
+                in_project_1(),
+            ),
+        ] {
+            // then: each is taken in
+            bench
+                .listener
+                .handle(&nothing_to_tell)
+                .await
+                .expect("there is nobody to tell");
+        }
+        // and: nothing is noted
+        assert!(noted(&bench).await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn an_issued_link_the_listener_cannot_read_belongs_in_dead_letters() {
+        // given: the listener noting what is shared
+        let bench = a_workbench().await;
+
+        // when: a link for an address without its token, one in no project, and something else are heard
+        for unreadable in [
+            issued(
+                json!({ "for": "address", "email": "lena@example.org", "asks_password": false }),
+                ada(),
+                in_project_1(),
+            ),
+            issued(for_address("lena@example.org"), ada(), json!({})),
+            Message::opening(
+                RoutingKey::parse(ISSUED).expect("a declared key"),
+                json!({ "something": "else" }),
+                OffsetDateTime::UNIX_EPOCH,
+            ),
+        ] {
+            // then: it is refused
+            assert!(bench.listener.handle(&unreadable).await.is_err());
+        }
+        // and: nothing is noted
+        assert!(noted(&bench).await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn only_an_invitation_issued_is_heard() {
+        // given: the listener noting what is shared
+        let listener = a_workbench().await.listener;
+
+        // then: it hears an invitation issued
+        assert!(listener.hears(&RoutingKey::parse(ISSUED).expect("a declared key")));
+        // and: not one withdrawn
+        assert!(
+            !listener
+                .hears(&RoutingKey::parse(guests_contract::WITHDRAWN).expect("a declared key"))
+        );
+    }
+}

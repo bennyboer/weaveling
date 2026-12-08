@@ -1,5 +1,5 @@
 use eventsourcing::{AccountId, Codec};
-use notifications_core::{About, FeedbackLink, NoticeEvent, ProjectLink, Role};
+use notifications_core::{About, FeedbackLink, GuestInvitationLink, NoticeEvent, ProjectLink, Role};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 
@@ -31,6 +31,12 @@ enum StoredAbout {
         project: String,
         feedback: String,
         by: String,
+    },
+    SharedWithYou {
+        project: String,
+        invitation: String,
+        token: String,
+        by: Option<String>,
     },
 }
 
@@ -118,6 +124,17 @@ impl From<&About> for StoredAbout {
                 feedback: feedback.to_string(),
                 by: by.to_string(),
             },
+            About::SharedWithYou {
+                project,
+                invitation,
+                token,
+                by,
+            } => Self::SharedWithYou {
+                project: project.to_string(),
+                invitation: invitation.to_string(),
+                token: token.clone(),
+                by: by.as_ref().map(ToString::to_string),
+            },
         }
     }
 }
@@ -138,6 +155,17 @@ impl From<StoredAbout> for About {
                 project: ProjectLink::from(project.as_str()),
                 feedback: FeedbackLink::from(feedback.as_str()),
                 by: AccountId::from(by),
+            },
+            StoredAbout::SharedWithYou {
+                project,
+                invitation,
+                token,
+                by,
+            } => Self::SharedWithYou {
+                project: ProjectLink::from(project.as_str()),
+                invitation: GuestInvitationLink::from(invitation.as_str()),
+                token,
+                by: by.map(AccountId::from),
             },
         }
     }
@@ -199,6 +227,15 @@ mod tests {
                     project: ProjectLink::from("project_1"),
                     feedback: FeedbackLink::from("feedback_1"),
                     by: AccountId::from("account_ada"),
+                },
+            },
+            NoticeEvent::Noted {
+                account: AccountId::from("account_bo"),
+                about: About::SharedWithYou {
+                    project: ProjectLink::from("project_1"),
+                    invitation: GuestInvitationLink::from("guest_invitation_1"),
+                    token: "token_for_bo".to_owned(),
+                    by: Some(AccountId::from("account_ada")),
                 },
             },
             NoticeEvent::Dismissed,

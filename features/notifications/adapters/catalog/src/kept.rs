@@ -1,7 +1,9 @@
 use std::error::Error;
 
 use eventsourcing::AccountId;
-use notifications_core::{About, CatalogError, FeedbackLink, ProjectLink, Role, Subject};
+use notifications_core::{
+    About, CatalogError, FeedbackLink, GuestInvitationLink, ProjectLink, Role, Subject,
+};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -14,6 +16,11 @@ pub enum KeptAbout {
     },
     Mentioned {
         by: String,
+    },
+    SharedWithYou {
+        token: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<String>,
     },
 }
 
@@ -35,18 +42,20 @@ pub fn unreadable(what: String) -> CatalogError {
 
 pub fn project_of(about: &About) -> Option<&str> {
     match about {
-        About::RoleChanged { project, .. } | About::Mentioned { project, .. } => {
-            Some(project.as_str())
-        }
+        About::RoleChanged { project, .. }
+        | About::Mentioned { project, .. }
+        | About::SharedWithYou { project, .. } => Some(project.as_str()),
     }
 }
 
 const A_FEEDBACK: &str = "feedback";
+const A_GUEST_INVITATION: &str = "guest-invitation";
 
 /// A subject as its two columns: its kind and its id.
 pub fn subject_columns(subject: &Subject) -> (&'static str, &str) {
     match subject {
         Subject::Feedback(feedback) => (A_FEEDBACK, feedback.as_str()),
+        Subject::GuestInvitation(invitation) => (A_GUEST_INVITATION, invitation.as_str()),
     }
 }
 
@@ -67,6 +76,9 @@ fn read_subject(kind: Option<String>, id: Option<String>) -> Result<Option<Subje
         (Some(A_FEEDBACK), Some(id)) => {
             Ok(Some(Subject::Feedback(FeedbackLink::from(id.as_str()))))
         }
+        (Some(A_GUEST_INVITATION), Some(id)) => Ok(Some(Subject::GuestInvitation(
+            GuestInvitationLink::from(id.as_str()),
+        ))),
         (kind, id) => Err(unreadable(format!("{kind:?} {id:?} is no subject"))),
     }
 }
@@ -78,6 +90,10 @@ pub fn kept_as(about: &About) -> KeptAbout {
             by: by.as_ref().map(ToString::to_string),
         },
         About::Mentioned { by, .. } => KeptAbout::Mentioned { by: by.to_string() },
+        About::SharedWithYou { token, by, .. } => KeptAbout::SharedWithYou {
+            token: token.clone(),
+            by: by.as_ref().map(ToString::to_string),
+        },
     }
 }
 
@@ -101,9 +117,18 @@ pub fn read(
             project,
             feedback: match subject {
                 Some(Subject::Feedback(feedback)) => feedback,
-                None => return Err(unreadable("a mention names no feedback".to_owned())),
+                _ => return Err(unreadable("a mention names no feedback".to_owned())),
             },
             by: AccountId::from(by),
+        }),
+        KeptAbout::SharedWithYou { token, by } => Ok(About::SharedWithYou {
+            project,
+            invitation: match subject {
+                Some(Subject::GuestInvitation(invitation)) => invitation,
+                _ => return Err(unreadable("a copy shared names no invitation".to_owned())),
+            },
+            token,
+            by: by.map(AccountId::from),
         }),
     }
 }

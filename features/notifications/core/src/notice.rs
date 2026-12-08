@@ -28,10 +28,15 @@ pub struct ProjectLink(String);
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct FeedbackLink(String);
 
+/// An invitation of guests, as the guests feature names it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct GuestInvitationLink(String);
+
 /// What a notice leads to, besides its project. Once the subject is gone, so are the notices about it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Subject {
     Feedback(FeedbackLink),
+    GuestInvitation(GuestInvitationLink),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,6 +58,14 @@ pub enum About {
         project: ProjectLink,
         feedback: FeedbackLink,
         by: AccountId,
+    },
+    /// Someone shared something of a project with the account, by a link made for its address.
+    /// The token is the end of that link, so the notice can lead to it.
+    SharedWithYou {
+        project: ProjectLink,
+        invitation: GuestInvitationLink,
+        token: String,
+        by: Option<AccountId>,
     },
 }
 
@@ -129,10 +142,30 @@ impl Display for FeedbackLink {
     }
 }
 
+impl GuestInvitationLink {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl From<&str> for GuestInvitationLink {
+    fn from(given: &str) -> Self {
+        Self(given.to_owned())
+    }
+}
+
+impl Display for GuestInvitationLink {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        Display::fmt(&self.0, f)
+    }
+}
+
 impl About {
     pub fn project(&self) -> Option<&ProjectLink> {
         match self {
-            Self::RoleChanged { project, .. } | Self::Mentioned { project, .. } => Some(project),
+            Self::RoleChanged { project, .. }
+            | Self::Mentioned { project, .. }
+            | Self::SharedWithYou { project, .. } => Some(project),
         }
     }
 
@@ -141,12 +174,15 @@ impl About {
         match self {
             Self::RoleChanged { .. } => None,
             Self::Mentioned { feedback, .. } => Some(Subject::Feedback(feedback.clone())),
+            Self::SharedWithYou { invitation, .. } => {
+                Some(Subject::GuestInvitation(invitation.clone()))
+            }
         }
     }
 
     pub fn accounts(&self) -> Vec<&AccountId> {
         match self {
-            Self::RoleChanged { by, .. } => by.iter().collect(),
+            Self::RoleChanged { by, .. } | Self::SharedWithYou { by, .. } => by.iter().collect(),
             Self::Mentioned { by, .. } => vec![by],
         }
     }

@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use clock::Clock;
+use email::EmailAddress;
 use eventsourcing::{
     AccountId, Agent, AggregateId, EventSourcingService, EventStore, ServiceError, Standing,
     Version,
@@ -152,6 +153,14 @@ impl NotificationsCore {
                 .map(|named| (named.project, named.name))
                 .collect(),
         })
+    }
+
+    /// The account remembered with an address, if there is one.
+    pub async fn account_at(
+        &self,
+        email: &EmailAddress,
+    ) -> Result<Option<AccountId>, NotificationsError> {
+        Ok(self.catalog.account_at(email).await?)
     }
 
     pub async fn remember_person(

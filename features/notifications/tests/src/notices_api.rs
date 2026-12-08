@@ -9,7 +9,8 @@ use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
 use notifications_catalog::InMemoryNoticeCatalog;
 use notifications_contract::{AboutDTO, NoticeDTO};
 use notifications_core::{
-    About, FeedbackLink, NoticeId, NotificationsCore, Person, ProjectLink, ProjectName, Role,
+    About, FeedbackLink, GuestInvitationLink, NoticeId, NotificationsCore, Person, ProjectLink,
+    ProjectName, Role,
 };
 use serde_json::Value;
 use time::OffsetDateTime;
@@ -189,6 +190,56 @@ async fn a_mention_is_listed_with_the_comment_and_who_wrote_it_by_name() {
             project: "project_1".to_owned(),
             feedback: "feedback_1".to_owned(),
             by: "account_ada".to_owned(),
+        }
+    );
+    assert_eq!(
+        listed[0].names,
+        BTreeMap::from([("account_ada".to_owned(), "Ada Lovelace".to_owned())])
+    );
+}
+
+#[tokio::test]
+async fn a_copy_shared_is_listed_with_the_token_of_its_link_and_who_shares_it_by_name() {
+    // given: a copy of project 1 shared with bo by ada, ada known by name
+    let served = a_workbench();
+    let notice = served
+        .notifications
+        .note(
+            None,
+            AccountId::from("account_bo"),
+            About::SharedWithYou {
+                project: ProjectLink::from("project_1"),
+                invitation: GuestInvitationLink::from("guest_invitation_1"),
+                token: "token_for_bo".to_owned(),
+                by: Some(AccountId::from("account_ada")),
+            },
+        )
+        .await
+        .expect("noting should succeed")
+        .expect("its project is not deleted");
+    served.catalogued(&notice).await;
+    served
+        .notifications
+        .remember_person(
+            None,
+            &Person {
+                account: AccountId::from("account_ada"),
+                name: "Ada Lovelace".to_owned(),
+                email: EmailAddress::new("ada@example.com").expect("an address is fine"),
+            },
+        )
+        .await
+        .expect("remembering should succeed");
+
+    // then: bo's list holds it with the link's token and ada's name, never her address
+    let listed = listed(&served.as_account("account_bo")).await;
+    assert_eq!(
+        listed[0].about,
+        AboutDTO::SharedWithYou {
+            project: "project_1".to_owned(),
+            invitation: "guest_invitation_1".to_owned(),
+            token: "token_for_bo".to_owned(),
+            by: Some("account_ada".to_owned()),
         }
     );
     assert_eq!(

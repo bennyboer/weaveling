@@ -6,7 +6,7 @@ use transacting::{Transaction, Transactions, Tried};
 use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use notifications_core::{
-    About, CatalogError, FeedbackLink, NoticeCatalog, NoticeId, NoticeSummary, Person, ProjectLink,
+    About, CatalogError, FeedbackLink, GuestInvitationLink, NoticeCatalog, NoticeId, NoticeSummary, Person, ProjectLink,
     ProjectName, Role, Subject,
 };
 use time::OffsetDateTime;
@@ -316,6 +316,45 @@ pub async fn a_mention_reads_back_as_it_was_kept(catalog: &Committing<'_, impl N
 
     // then: it reads back as it was kept
     assert_eq!(open_for(catalog, "account_bo").await, vec![summary]);
+}
+
+pub async fn a_copy_shared_reads_back_as_it_was_kept_and_is_found_by_its_invitation(
+    catalog: &Committing<'_, impl NoticeCatalog>,
+) {
+    // given: a notice of a copy ada shared with bo, and one shared by someone unknown
+    let shared = |invitation: &str, by: Option<&str>| About::SharedWithYou {
+        project: ProjectLink::from("project_1"),
+        invitation: GuestInvitationLink::from(invitation),
+        token: format!("token_of_{invitation}"),
+        by: by.map(AccountId::from),
+    };
+    let by_ada = NoticeSummary {
+        about: shared("guest_invitation_1", Some("account_ada")),
+        ..a_summary("account_bo", 2_000, 1, false)
+    };
+    let by_someone = NoticeSummary {
+        about: shared("guest_invitation_2", None),
+        ..a_summary("account_bo", 1_000, 1, false)
+    };
+    for summary in [&by_ada, &by_someone] {
+        remembered(catalog, summary).await;
+    }
+
+    // then: each reads back as it was kept
+    assert_eq!(
+        open_for(catalog, "account_bo").await,
+        vec![by_ada.clone(), by_someone]
+    );
+    // and: the first is found by its invitation
+    assert_eq!(
+        catalog
+            .notices_about(&Subject::GuestInvitation(GuestInvitationLink::from(
+                "guest_invitation_1"
+            )))
+            .await
+            .expect("finding should succeed"),
+        vec![by_ada.id]
+    );
 }
 
 pub async fn the_notices_about_a_subject_are_found_for_whomever_dismissed_or_not(
@@ -1029,6 +1068,10 @@ macro_rules! conformance_tests {
             every_role_and_who_changed_it_read_back_as_they_were_kept
         );
         $crate::catalog_conformance_case!($workbench, a_mention_reads_back_as_it_was_kept);
+        $crate::catalog_conformance_case!(
+            $workbench,
+            a_copy_shared_reads_back_as_it_was_kept_and_is_found_by_its_invitation
+        );
         $crate::catalog_conformance_case!(
             $workbench,
             the_notices_about_a_subject_are_found_for_whomever_dismissed_or_not

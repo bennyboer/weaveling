@@ -6594,6 +6594,7 @@ dependencies = [
  "weaveling-eventpublishing",
  "weaveling-eventsourcing",
  "weaveling-feedback-contract",
+ "weaveling-guests-contract",
  "weaveling-inbox",
  "weaveling-members-contract",
  "weaveling-messaging",

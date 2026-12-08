@@ -17,6 +17,7 @@ transacting = { version = "0.1.0", path = "../../../../libraries/transacting", p
 
 # Foreign contracts: another feature's published events.
 accounts-contract = { version = "0.1.0", path = "../../../accounts/contract", package = "weaveling-accounts-contract" }
+guests-contract = { version = "0.1.0", path = "../../../guests/contract", package = "weaveling-guests-contract" }
 feedback-contract = { version = "0.1.0", path = "../../../feedback/contract", package = "weaveling-feedback-contract" }
 members-contract = { version = "0.1.0", path = "../../../members/contract", package = "weaveling-members-contract" }
 projects-contract = { version = "0.1.0", path = "../../../projects/contract", package = "weaveling-projects-contract" }

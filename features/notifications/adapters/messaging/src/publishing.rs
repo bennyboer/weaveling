@@ -34,6 +34,17 @@ pub(crate) fn about_dto(about: &About) -> AboutDTO {
             feedback: feedback.to_string(),
             by: by.to_string(),
         },
+        About::SharedWithYou {
+            project,
+            invitation,
+            token,
+            by,
+        } => AboutDTO::SharedWithYou {
+            project: project.to_string(),
+            invitation: invitation.to_string(),
+            token: token.clone(),
+            by: by.as_ref().map(ToString::to_string),
+        },
     }
 }
 
