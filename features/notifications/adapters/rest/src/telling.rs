@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use email::EmailAddress;
 use eventsourcing::AccountId;
 use live::{Broadcaster, Teller};
 use notifications_core::{
@@ -59,6 +60,10 @@ impl NoticeCatalog for TellingNotices {
 
     async fn people(&self, accounts: &[AccountId]) -> Result<Vec<Person>, CatalogError> {
         self.kept.people(accounts).await
+    }
+
+    async fn account_at(&self, email: &EmailAddress) -> Result<Option<AccountId>, CatalogError> {
+        self.kept.account_at(email).await
     }
 
     async fn forget_person(

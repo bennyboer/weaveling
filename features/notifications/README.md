@@ -33,7 +33,7 @@ Each part keeps its own migration ledger, so the feature's schema is set up next
 
 **Names, as heard.**
 
-- `notifications-remember-who-signed-up` receives both kinds of sign-up. It stores the account's name, but never its address, because no notice shows an address.
+- `notifications-remember-who-signed-up` receives both kinds of sign-up. It stores the account's name and its address. No notice shows the address: it is used only to find the account that a link made for an address is meant for (`account_at`). An address belongs to one account at a time, so another account remembered with the same address is forgotten.
 - `notifications-remember-project-names` receives when a project is started or renamed. It stores the project's name together with the project's version. A newer name replaces an older one. A name that arrives late changes nothing.
 
 The listeners' names say which feature they belong to. Invitations receive the same messages with listeners of their own, and a listener's name is also the name of its queue. **A deleted project leaves a tombstone,** as in invitations. `notifications-remember-project-names` also receives `project.deleted`. Then it stores a tombstone in `project_tombstones`, with the time of the deletion, and deletes the project's name. So no name that arrives late brings the project back. A changed role in a project with a tombstone notes nothing, because `members.role-changed` may arrive after `project.deleted`. In that case, `note` returns `None`. The list leaves out every notice about such a project.

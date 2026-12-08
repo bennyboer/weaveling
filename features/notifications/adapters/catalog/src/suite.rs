@@ -3,6 +3,7 @@ use std::ops::Deref;
 use std::slice;
 use transacting::{Transaction, Transactions, Tried};
 
+use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use notifications_core::{
     About, CatalogError, FeedbackLink, NoticeCatalog, NoticeId, NoticeSummary, Person, ProjectLink,
@@ -356,16 +357,25 @@ pub async fn the_notices_about_a_subject_are_found_for_whomever_dismissed_or_not
     assert_eq!(found, expected);
 }
 
+fn a_person(account: &str, name: &str) -> Person {
+    Person {
+        account: AccountId::from(account),
+        name: name.to_owned(),
+        email: an_address(account),
+    }
+}
+
+fn an_address(account: &str) -> EmailAddress {
+    EmailAddress::new(&format!("{account}@example.org")).expect("an address is fine")
+}
+
 pub async fn a_person_is_named_as_last_told_and_nobody_unknown_is_named(
     catalog: &Committing<'_, impl NoticeCatalog>,
 ) {
     // given: a person told twice
     for name in ["Ada", "Ada Lovelace"] {
         catalog
-            .remember_person(&Person {
-                account: AccountId::from("account_ada"),
-                name: name.to_owned(),
-            })
+            .remember_person(&a_person("account_ada", name))
             .await
             .expect("remembering should succeed");
     }
@@ -382,10 +392,7 @@ pub async fn a_person_is_named_as_last_told_and_nobody_unknown_is_named(
     // then: the person alone is named, as last told
     assert_eq!(
         named,
-        vec![Person {
-            account: AccountId::from("account_ada"),
-            name: "Ada Lovelace".to_owned(),
-        }]
+        vec![a_person("account_ada", "Ada Lovelace")]
     );
 }
 
@@ -395,10 +402,7 @@ pub async fn a_person_forgotten_is_named_no_more_and_nobody_else_with_them(
     // given: two people named
     for (account, name) in [("account_ada", "Ada"), ("account_bo", "Bo")] {
         catalog
-            .remember_person(&Person {
-                account: AccountId::from(account),
-                name: name.to_owned(),
-            })
+            .remember_person(&a_person(account, name))
             .await
             .expect("remembering should succeed");
     }
@@ -420,10 +424,84 @@ pub async fn a_person_forgotten_is_named_no_more_and_nobody_else_with_them(
             ])
             .await
             .expect("asking should succeed"),
-        vec![Person {
-            account: AccountId::from("account_bo"),
-            name: "Bo".to_owned(),
-        }]
+        vec![a_person("account_bo", "Bo")]
+    );
+}
+
+pub async fn an_account_is_found_by_its_address_until_it_is_forgotten(
+    catalog: &Committing<'_, impl NoticeCatalog>,
+) {
+    // given: two people remembered
+    for (account, name) in [("account_ada", "Ada"), ("account_bo", "Bo")] {
+        catalog
+            .remember_person(&a_person(account, name))
+            .await
+            .expect("remembering should succeed");
+    }
+
+    // when: ada's address and one nobody has are looked up
+    let found = catalog
+        .account_at(&an_address("account_ada"))
+        .await
+        .expect("looking up should succeed");
+    let nobody = catalog
+        .account_at(&an_address("account_nobody"))
+        .await
+        .expect("looking up should succeed");
+
+    // then: ada's address leads to her account, the other to none
+    assert_eq!(found, Some(AccountId::from("account_ada")));
+    assert_eq!(nobody, None);
+
+    // when: ada is forgotten
+    catalog
+        .forget_person(&AccountId::from("account_ada"))
+        .await
+        .expect("forgetting should succeed");
+
+    // then: her address leads to no account anymore
+    assert_eq!(
+        catalog
+            .account_at(&an_address("account_ada"))
+            .await
+            .expect("looking up should succeed"),
+        None
+    );
+}
+
+pub async fn an_address_remembered_again_belongs_to_the_newer_account_alone(
+    catalog: &Committing<'_, impl NoticeCatalog>,
+) {
+    // given: ada remembered with her address
+    catalog
+        .remember_person(&a_person("account_ada", "Ada"))
+        .await
+        .expect("remembering should succeed");
+
+    // when: another account is remembered with the same address
+    catalog
+        .remember_person(&Person {
+            email: an_address("account_ada"),
+            ..a_person("account_ada_again", "Ada")
+        })
+        .await
+        .expect("remembering should succeed");
+
+    // then: the address leads to the newer account
+    assert_eq!(
+        catalog
+            .account_at(&an_address("account_ada"))
+            .await
+            .expect("looking up should succeed"),
+        Some(AccountId::from("account_ada_again"))
+    );
+    // and: the older account is forgotten
+    assert!(
+        catalog
+            .people(&[AccountId::from("account_ada")])
+            .await
+            .expect("asking should succeed")
+            .is_empty()
     );
 }
 
@@ -837,10 +915,7 @@ pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
     uncommitted
         .remember_person(
             &mut transaction,
-            &Person {
-                account: AccountId::from("account_ada"),
-                name: "Ada".to_owned(),
-            },
+            &a_person("account_ada", "Ada"),
         )
         .await
         .expect("remembering should succeed");
@@ -989,6 +1064,14 @@ macro_rules! conformance_tests {
         $crate::catalog_conformance_case!(
             $workbench,
             a_person_forgotten_is_named_no_more_and_nobody_else_with_them
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
+            an_account_is_found_by_its_address_until_it_is_forgotten
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
+            an_address_remembered_again_belongs_to_the_newer_account_alone
         );
         $crate::catalog_conformance_case!(
             $workbench,

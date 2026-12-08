@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use accounts_contract::{SIGNED_UP, SIGNED_UP_BY_INVITATION};
 use clock::FixedClock;
+use email::EmailAddress;
 use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
 use inbox::{InMemoryInbox, Inboxed};
 use messaging::{Listener, Message, RoutingKey};
@@ -106,7 +107,7 @@ async fn project_named(naming: &Naming) -> Vec<ProjectName> {
 }
 
 #[tokio::test]
-async fn whoever_signs_up_either_way_is_known_by_their_name_and_no_address() {
+async fn whoever_signs_up_either_way_is_known_by_their_name_and_address() {
     // given: either way of signing up
     for key in [SIGNED_UP, SIGNED_UP_BY_INVITATION] {
         // and: the listeners remembering names
@@ -119,12 +120,13 @@ async fn whoever_signs_up_either_way_is_known_by_their_name_and_no_address() {
             .await
             .expect("remembering should succeed");
 
-        // then: whoever signed up is known by name and no address
+        // then: whoever signed up is known by name and address
         assert_eq!(
             person_named(&naming).await,
             vec![Person {
                 account: AccountId::from("account_ada"),
                 name: "Ada Lovelace".to_owned(),
+                email: EmailAddress::new("ada@example.com").expect("an address is fine"),
             }]
         );
     }

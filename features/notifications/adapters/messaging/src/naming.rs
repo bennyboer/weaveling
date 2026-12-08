@@ -1,5 +1,6 @@
 use accounts_contract::{AccountEventDTO, SIGNED_UP, SIGNED_UP_BY_INVITATION};
 use async_trait::async_trait;
+use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
@@ -42,6 +43,7 @@ impl KeptHandler for RememberWhoSignedUpListener {
                 &Person {
                     account: AccountId::from(told.aggregate.id),
                     name: personal.name,
+                    email: EmailAddress::new(&personal.email)?,
                 },
             )
             .await?)

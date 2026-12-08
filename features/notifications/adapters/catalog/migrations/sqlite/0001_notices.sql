@@ -19,8 +19,11 @@ CREATE INDEX notices_by_subject ON notices (subject_kind, subject_id)
 
 CREATE TABLE people (
     account          TEXT    PRIMARY KEY,
-    name             TEXT    NOT NULL
+    name             TEXT    NOT NULL,
+    email            TEXT    NOT NULL
 );
+
+CREATE UNIQUE INDEX people_by_email ON people (email);
 
 CREATE TABLE project_names (
     project          TEXT    PRIMARY KEY,

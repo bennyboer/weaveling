@@ -44,6 +44,7 @@ mod tests {
     use std::sync::Arc;
 
     use clock::FixedClock;
+    use email::EmailAddress;
     use eventsourcing::{Agent, AggregateId, EventStore, InMemoryEventStore, Version};
     use inbox::{InMemoryInbox, Inboxed};
     use messaging::{Listener, RoutingKey};
@@ -132,6 +133,8 @@ mod tests {
                     &Person {
                         account: AccountId::from(account),
                         name: name.to_owned(),
+                        email: EmailAddress::new(&format!("{account}@example.org"))
+                            .expect("an address is fine"),
                     },
                 )
                 .await
@@ -232,6 +235,7 @@ mod tests {
             vec![Person {
                 account: AccountId::from("account_cy"),
                 name: "Cy".to_owned(),
+                email: EmailAddress::new("account_cy@example.org").expect("an address is fine"),
             }]
         );
     }

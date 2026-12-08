@@ -1,6 +1,7 @@
 use std::error::Error;
 
 use async_trait::async_trait;
+use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use thiserror::Error;
 use time::OffsetDateTime;
@@ -19,10 +20,13 @@ pub struct NoticeSummary {
     pub dismissed_at: Option<OffsetDateTime>,
 }
 
+/// An account as heard when it signed up: its name, shown in notices,
+/// and its address, never shown, used only to find the account a link made for that address is meant for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Person {
     pub account: AccountId,
     pub name: String,
+    pub email: EmailAddress,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,6 +52,8 @@ pub trait NoticeCatalog: Send + Sync {
 
     async fn open_for(&self, account: &AccountId) -> Result<Vec<NoticeSummary>, CatalogError>;
 
+    /// Remembers an account's name and address. An address belongs to one account at a time,
+    /// so another account remembered with the same address is forgotten.
     async fn remember_person(
         &self,
         transaction: &mut Transaction,
@@ -55,6 +61,9 @@ pub trait NoticeCatalog: Send + Sync {
     ) -> Result<(), CatalogError>;
 
     async fn people(&self, accounts: &[AccountId]) -> Result<Vec<Person>, CatalogError>;
+
+    /// Returns the account remembered with an address, if there is one.
+    async fn account_at(&self, email: &EmailAddress) -> Result<Option<AccountId>, CatalogError>;
 
     /// Forgets an account's name, once its account is deleted.
     async fn forget_person(

@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use async_trait::async_trait;
+use email::EmailAddress;
 use eventsourcing::AccountId;
 use notifications_core::{
     CatalogError, NoticeCatalog, NoticeId, NoticeSummary, Person, ProjectLink, ProjectName, Subject,
@@ -13,7 +14,7 @@ use transacting::{Failure, Transaction};
 #[derive(Debug, Default)]
 pub struct InMemoryNoticeCatalog {
     kept: Arc<RwLock<HashMap<NoticeId, NoticeSummary>>>,
-    people: Arc<RwLock<HashMap<AccountId, String>>>,
+    people: Arc<RwLock<HashMap<AccountId, Person>>>,
     project_names: Arc<RwLock<HashMap<ProjectLink, ProjectName>>>,
     tombstones: Arc<RwLock<HashMap<ProjectLink, OffsetDateTime>>>,
     forgotten: Arc<RwLock<HashMap<NoticeId, OffsetDateTime>>>,
@@ -143,10 +144,9 @@ impl NoticeCatalog for InMemoryNoticeCatalog {
         person: &Person,
     ) -> Result<(), CatalogError> {
         self.undo_on_rollback(transaction)?;
-        self.people
-            .write()
-            .expect("notice catalog lock poisoned")
-            .insert(person.account.clone(), person.name.clone());
+        let mut people = self.people.write().expect("notice catalog lock poisoned");
+        people.retain(|account, held| account == &person.account || held.email != person.email);
+        people.insert(person.account.clone(), person.clone());
 
         Ok(())
     }
@@ -156,13 +156,18 @@ impl NoticeCatalog for InMemoryNoticeCatalog {
 
         Ok(accounts
             .iter()
-            .filter_map(|account| {
-                known.get(account).map(|name| Person {
-                    account: account.clone(),
-                    name: name.clone(),
-                })
-            })
+            .filter_map(|account| known.get(account).cloned())
             .collect())
+    }
+
+    async fn account_at(&self, email: &EmailAddress) -> Result<Option<AccountId>, CatalogError> {
+        Ok(self
+            .people
+            .read()
+            .expect("notice catalog lock poisoned")
+            .values()
+            .find(|person| &person.email == email)
+            .map(|person| person.account.clone()))
     }
 
     async fn forget_person(

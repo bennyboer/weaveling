@@ -1,5 +1,6 @@
 use async_trait::async_trait;
 use clock::text;
+use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use notifications_core::{
     CatalogError, NoticeCatalog, NoticeId, NoticeSummary, Person, ProjectLink, ProjectName, Subject,
@@ -43,21 +44,25 @@ const OPEN_FOR: &str = "
     ORDER BY noted_at DESC, notice DESC
 ";
 
+const FORGET_OTHERS_AT_ADDRESS: &str = "DELETE FROM people WHERE email = ?1 AND account <> ?2";
+
 const REMEMBER_PERSON: &str = "
-    INSERT INTO people (account, name)
-    VALUES (?1, ?2)
+    INSERT INTO people (account, name, email)
+    VALUES (?1, ?2, ?3)
     ON CONFLICT (account) DO UPDATE
-    SET name = excluded.name
+    SET name = excluded.name, email = excluded.email
 ";
 
 const PEOPLE: &str = "
-    SELECT account, name
+    SELECT account, name, email
     FROM people
     WHERE account IN (SELECT value FROM json_each(?1))
     ORDER BY account
 ";
 
 const FORGET_PERSON: &str = "DELETE FROM people WHERE account = ?1";
+
+const ACCOUNT_AT: &str = "SELECT account FROM people WHERE email = ?1";
 
 const NOTICES_OF: &str = "SELECT notice FROM notices WHERE account = ?1 ORDER BY notice";
 
@@ -223,9 +228,16 @@ impl NoticeCatalog for SqliteNoticeCatalog {
         transaction: &mut Transaction,
         person: &Person,
     ) -> Result<(), CatalogError> {
+        sqlx::query(FORGET_OTHERS_AT_ADDRESS)
+            .bind(person.email.as_str())
+            .bind(person.account.to_string())
+            .execute(connection(transaction).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?;
         sqlx::query(REMEMBER_PERSON)
             .bind(person.account.to_string())
             .bind(&person.name)
+            .bind(person.email.as_str())
             .execute(connection(transaction).map_err(unreachable)?)
             .await
             .map_err(unreachable)?;
@@ -248,9 +260,22 @@ impl NoticeCatalog for SqliteNoticeCatalog {
                         row.try_get::<String, _>("account").map_err(unreachable)?,
                     ),
                     name: row.try_get("name").map_err(unreachable)?,
+                    email: EmailAddress::new(
+                        &row.try_get::<String, _>("email").map_err(unreachable)?,
+                    )
+                    .map_err(unreachable)?,
                 })
             })
             .collect()
+    }
+
+    async fn account_at(&self, email: &EmailAddress) -> Result<Option<AccountId>, CatalogError> {
+        Ok(sqlx::query_scalar::<_, String>(ACCOUNT_AT)
+            .bind(email.as_str())
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(unreachable)?
+            .map(AccountId::from))
     }
 
     async fn forget_person(

@@ -4,6 +4,7 @@ use std::sync::Arc;
 use axum::http::StatusCode;
 use axum_test::TestServer;
 use clock::FixedClock;
+use email::EmailAddress;
 use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
 use notifications_catalog::InMemoryNoticeCatalog;
 use notifications_contract::{AboutDTO, NoticeDTO};
@@ -103,6 +104,7 @@ async fn one_s_own_open_notices_are_listed_with_what_they_are_about() {
             &Person {
                 account: AccountId::from("account_ada"),
                 name: "Ada Lovelace".to_owned(),
+                email: EmailAddress::new("ada@example.com").expect("an address is fine"),
             },
         )
         .await
@@ -173,6 +175,7 @@ async fn a_mention_is_listed_with_the_comment_and_who_wrote_it_by_name() {
             &Person {
                 account: AccountId::from("account_ada"),
                 name: "Ada Lovelace".to_owned(),
+                email: EmailAddress::new("ada@example.com").expect("an address is fine"),
             },
         )
         .await
