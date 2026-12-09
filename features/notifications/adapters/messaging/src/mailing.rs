@@ -29,7 +29,7 @@ impl KeptHandler for MailNoticeListener {
     ) -> Result<(), Failure> {
         Ok(self
             .notifications
-            .mail(
+            .deliver_by_mail(
                 Some(transaction),
                 &eventpublishing::aggregate_in::<NoticeId>(message)?,
             )

@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
+use std::slice;
 use std::sync::Arc;
 
 use clock::Clock;
@@ -158,16 +159,22 @@ impl NotificationsCore {
     }
 
     pub async fn names_in(&self, notices: &[NoticeSummary]) -> Result<Names, NotificationsError> {
-        let accounts: Vec<AccountId> = notices
+        let abouts: Vec<&About> = notices.iter().map(|notice| &notice.about).collect();
+
+        self.names_about(&abouts).await
+    }
+
+    async fn names_about(&self, abouts: &[&About]) -> Result<Names, NotificationsError> {
+        let accounts: Vec<AccountId> = abouts
             .iter()
-            .flat_map(|notice| notice.about.accounts())
+            .flat_map(|about| about.accounts())
             .cloned()
             .collect::<HashSet<_>>()
             .into_iter()
             .collect();
-        let projects: Vec<ProjectLink> = notices
+        let projects: Vec<ProjectLink> = abouts
             .iter()
-            .filter_map(|notice| notice.about.project())
+            .filter_map(|about| about.project())
             .cloned()
             .collect::<HashSet<_>>()
             .into_iter()
@@ -189,6 +196,62 @@ impl NotificationsCore {
                 .map(|named| (named.project, named.name))
                 .collect(),
         })
+    }
+
+    /// Mails a notice that awaits going out by mail, and records whether it went out.
+    /// A notice that does not come by mail, was tried by it already, or is gone, is left as it is.
+    pub async fn deliver_by_mail(
+        &self,
+        within: Option<&mut Transaction>,
+        notice: &NoticeId,
+    ) -> Result<(), NotificationsError> {
+        let key = AggregateId::from(notice);
+        let standing = match self.notice_events.latest(&key).await {
+            Ok(standing) => standing,
+            Err(ServiceError::NotFound { .. }) => return Ok(()),
+            Err(failure) => return Err(failure.into()),
+        };
+        if !standing.state.awaits_delivery(Channel::Mail) {
+            return Ok(());
+        }
+        let about = standing.state.about();
+        let to = self.address_of(standing.state.account()).await?;
+        let names = self.names_about(&[about]).await?;
+        let Some(delivered) = self
+            .send_mail(to.as_ref(), about, &names, self.clock.now())
+            .await
+        else {
+            return Ok(());
+        };
+
+        transacting::joining!(&*self.transactions, within, |transaction| {
+            self.notice_events
+                .execute(
+                    transaction,
+                    &key,
+                    NoticeCommand::RecordDelivery {
+                        channel: Channel::Mail,
+                        delivered,
+                    },
+                    &Agent::System,
+                )
+                .await?;
+
+            Ok(())
+        })
+    }
+
+    async fn address_of(
+        &self,
+        account: &AccountId,
+    ) -> Result<Option<EmailAddress>, NotificationsError> {
+        Ok(self
+            .catalog
+            .people(slice::from_ref(account))
+            .await?
+            .into_iter()
+            .next()
+            .map(|person| person.email))
     }
 
     /// The account remembered with an address, if there is one.

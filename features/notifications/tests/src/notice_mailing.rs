@@ -1,0 +1,258 @@
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use clock::FixedClock;
+use email::EmailAddress;
+use eventsourcing::InMemoryEventStore;
+use eventsourcing::{AccountId, Agent};
+use mailing::{FakeMailbox, Mail, Mailer, Unsent};
+use notifications_catalog::InMemoryNoticeCatalog;
+use notifications_core::{
+    About, Channel, FeedbackLink, GuestInvitationLink, NoticeId, NoticeMailing, NotificationsCore,
+    Person, ProjectLink, Role,
+};
+use throttling::{HourlyCap, InMemoryThrottles};
+use time::OffsetDateTime;
+use transacting::InMemoryTransactions;
+
+const BO: &str = "bo@example.org";
+
+struct Mailing {
+    mailbox: Arc<FakeMailbox>,
+    notifications: NotificationsCore,
+}
+
+fn unmailing() -> NotificationsCore {
+    NotificationsCore::new(
+        Arc::new(InMemoryEventStore::new()),
+        Arc::new(InMemoryEventStore::new()),
+        Arc::new(InMemoryTransactions::new()),
+        Arc::new(InMemoryNoticeCatalog::new()),
+        Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
+    )
+}
+
+fn a_cap() -> HourlyCap {
+    HourlyCap::new("mail", 10, Arc::new(InMemoryThrottles::default()))
+}
+
+async fn a_cap_used_up() -> HourlyCap {
+    let cap = a_cap().allowing(1);
+    cap.admit(OffsetDateTime::UNIX_EPOCH)
+        .await
+        .expect("the cap should be asked");
+
+    cap
+}
+
+fn mailing_through(mailer: Arc<dyn Mailer>, mail_cap: HourlyCap) -> NotificationsCore {
+    unmailing().mailing_notices(NoticeMailing::through(
+        mailer,
+        "https://weaveling.example/",
+        mail_cap,
+    ))
+}
+
+fn a_workbench() -> Mailing {
+    let mailbox = Arc::new(FakeMailbox::default());
+
+    Mailing {
+        notifications: mailing_through(mailbox.clone(), a_cap()),
+        mailbox,
+    }
+}
+
+struct FailingMailer;
+
+#[async_trait]
+impl Mailer for FailingMailer {
+    async fn send(&self, mail: Mail) -> Result<(), Unsent> {
+        Err(Unsent {
+            to: mail.to,
+            because: "the mail server is down".to_owned(),
+        })
+    }
+}
+
+fn bo() -> AccountId {
+    AccountId::from("account_bo")
+}
+
+async fn bo_signed_up(notifications: &NotificationsCore) {
+    notifications
+        .remember_person(
+            None,
+            &Person {
+                account: bo(),
+                name: "Bo".to_owned(),
+                email: EmailAddress::new(BO).expect("an address is fine"),
+            },
+        )
+        .await
+        .expect("remembering should succeed");
+}
+
+fn mentioned() -> About {
+    About::Mentioned {
+        project: ProjectLink::from("project_1"),
+        feedback: FeedbackLink::from("feedback_1"),
+        by: AccountId::from("account_ada"),
+    }
+}
+
+async fn noted_for_bo(notifications: &NotificationsCore, about: About) -> NoticeId {
+    notifications
+        .note(None, bo(), about)
+        .await
+        .expect("noting should succeed")
+        .expect("it reaches bo by some channel")
+}
+
+async fn mailed(notifications: &NotificationsCore, notice: &NoticeId) {
+    notifications
+        .deliver_by_mail(None, notice)
+        .await
+        .expect("mailing should succeed");
+}
+
+async fn delivered_by_mail(notifications: &NotificationsCore, notice: &NoticeId) -> Option<bool> {
+    notifications
+        .read(&notice.to_string(), &Agent::Account(bo()))
+        .await
+        .expect("bo reads their own notice")
+        .state
+        .delivered_by(Channel::Mail)
+}
+
+#[tokio::test]
+async fn a_notice_by_mail_is_mailed_to_its_account_s_address_and_recorded_as_delivered() {
+    // given: bo signed up, and was mentioned
+    let mailing = a_workbench();
+    bo_signed_up(&mailing.notifications).await;
+    let notice = noted_for_bo(&mailing.notifications, mentioned()).await;
+
+    // when: the notice is mailed
+    mailed(&mailing.notifications, &notice).await;
+
+    // then: bo got its mail, leading to the instance's address
+    let sent = mailing.mailbox.sent_to(BO);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].subject, "Someone mentioned you in a project");
+    assert!(
+        sent[0]
+            .body
+            .contains("https://weaveling.example/projects/project_1/feedback/feedback_1")
+    );
+    // and: it is recorded as delivered by mail
+    assert_eq!(
+        delivered_by_mail(&mailing.notifications, &notice).await,
+        Some(true)
+    );
+}
+
+#[tokio::test]
+async fn a_notice_mailed_again_goes_out_once() {
+    // given: a mention of bo, mailed
+    let mailing = a_workbench();
+    bo_signed_up(&mailing.notifications).await;
+    let notice = noted_for_bo(&mailing.notifications, mentioned()).await;
+    mailed(&mailing.notifications, &notice).await;
+
+    // when: it is mailed again, as a message heard twice would
+    mailed(&mailing.notifications, &notice).await;
+
+    // then: bo got one mail
+    assert_eq!(mailing.mailbox.sent_to(BO).len(), 1);
+}
+
+#[tokio::test]
+async fn a_notice_by_the_bell_alone_is_not_mailed() {
+    // given: a changed role, which comes by the bell alone
+    let mailing = a_workbench();
+    bo_signed_up(&mailing.notifications).await;
+    let notice = noted_for_bo(
+        &mailing.notifications,
+        About::RoleChanged {
+            project: ProjectLink::from("project_1"),
+            role: Role::Author,
+            by: None,
+        },
+    )
+    .await;
+
+    // when: it is mailed
+    mailed(&mailing.notifications, &notice).await;
+
+    // then: nothing is sent, nor recorded for mail
+    assert!(mailing.mailbox.sent_to(BO).is_empty());
+    assert_eq!(
+        delivered_by_mail(&mailing.notifications, &notice).await,
+        None
+    );
+}
+
+#[tokio::test]
+async fn something_shared_waits_for_its_own_mail() {
+    // given: something shared with bo, which guests still mails
+    let mailing = a_workbench();
+    bo_signed_up(&mailing.notifications).await;
+    let notice = noted_for_bo(
+        &mailing.notifications,
+        About::SharedWithYou {
+            project: ProjectLink::from("project_1"),
+            invitation: GuestInvitationLink::from("guest_invitation_1"),
+            token: "token_for_bo".to_owned(),
+            by: None,
+        },
+    )
+    .await;
+
+    // when: it is mailed
+    mailed(&mailing.notifications, &notice).await;
+
+    // then: nothing is sent, nor recorded for mail
+    assert!(mailing.mailbox.sent_to(BO).is_empty());
+    assert_eq!(
+        delivered_by_mail(&mailing.notifications, &notice).await,
+        None
+    );
+}
+
+#[tokio::test]
+async fn a_notice_is_recorded_as_not_delivered_where_its_mail_cannot_go_out() {
+    // given: an instance that mails nothing, one whose mailer fails, and one with no mail left this hour
+    for notifications in [
+        unmailing(),
+        mailing_through(Arc::new(FailingMailer), a_cap()),
+        mailing_through(Arc::new(FakeMailbox::default()), a_cap_used_up().await),
+    ] {
+        bo_signed_up(&notifications).await;
+        let notice = noted_for_bo(&notifications, mentioned()).await;
+
+        // when: a mention of bo is mailed
+        mailed(&notifications, &notice).await;
+
+        // then: it is recorded as not delivered by mail
+        assert_eq!(
+            delivered_by_mail(&notifications, &notice).await,
+            Some(false)
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_notice_for_an_account_whose_address_is_not_known_is_recorded_as_not_delivered() {
+    // given: a mention of bo, who is not remembered with an address
+    let mailing = a_workbench();
+    let notice = noted_for_bo(&mailing.notifications, mentioned()).await;
+
+    // when: it is mailed
+    mailed(&mailing.notifications, &notice).await;
+
+    // then: nothing is sent, and it is recorded as not delivered by mail
+    assert!(mailing.mailbox.sent_to(BO).is_empty());
+    assert_eq!(
+        delivered_by_mail(&mailing.notifications, &notice).await,
+        Some(false)
+    );
+}

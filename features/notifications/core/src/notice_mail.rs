@@ -7,10 +7,6 @@ use crate::notifications::Names;
 /// The mail a notice goes out as, to its account's address, its links leading to the instance at `origin`.
 /// It names whoever acted and the project as the bell does, and says so where neither is known by name.
 /// Something shared with the account has no mail of its own here yet.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "mailed by the core from 5c2b on")
-)]
 pub(crate) fn notice_mail(
     to: &EmailAddress,
     origin: &str,
@@ -52,7 +48,6 @@ pub(crate) fn notice_mail(
                 format!("Open the project: {origin}/projects/{link}/write"),
             )
         }
-        // TODO 5d: what is shared with an account is mailed from here, the guests' invitation mail moved over.
         About::SharedWithYou { .. } => return None,
     };
 
@@ -65,10 +60,12 @@ pub(crate) fn notice_mail(
     })
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "mailed by the core from 5c2b on")
-)]
+/// Whether a notice has no mail of its own here.
+pub(crate) fn is_not_mailed_here(about: &About) -> bool {
+    // TODO 5d: what is shared with an account is mailed from here, the guests' invitation mail moved over.
+    matches!(about, About::SharedWithYou { .. })
+}
+
 fn as_whom(role: Role) -> &'static str {
     match role {
         Role::Owner => "an owner",

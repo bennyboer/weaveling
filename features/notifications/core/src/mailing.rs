@@ -1,17 +1,16 @@
 use std::sync::Arc;
 
+use email::EmailAddress;
 use mailing::Mailer;
-use throttling::HourlyCap;
-use transacting::Transaction;
+use throttling::{Admission, HourlyCap};
+use time::OffsetDateTime;
 
-use crate::error::NotificationsError;
-use crate::id::NoticeId;
-use crate::notifications::NotificationsCore;
+use crate::notice::About;
+use crate::notifications::{Names, NotificationsCore};
 
 /// How notices are mailed: through which mailer, with links to the address the instance is served at,
 /// each mail counted in the instance's hourly cap on mail to anyone.
 #[derive(Clone)]
-#[expect(dead_code, reason = "mailed by the core from 5c2b2 on")]
 pub struct NoticeMailing {
     pub(crate) mailer: Arc<dyn Mailer>,
     pub(crate) links_to: String,
@@ -39,16 +38,48 @@ impl NotificationsCore {
         self
     }
 
-    /// Mails a notice that awaits going out by mail, and records whether it went out.
-    /// A notice that does not come by mail, or was tried by it already, is left as it is.
-    pub async fn mail(
+    /// Sends a notice's mail to its account's address, and answers whether it went out.
+    /// It does not go out where the instance mails nothing, the address is not known,
+    /// the hour's cap on mail is used up, or the mailer fails; each is logged.
+    /// A notice that has no mail of its own here yet answers nothing.
+    pub(crate) async fn send_mail(
         &self,
-        within: Option<&mut Transaction>,
-        notice: &NoticeId,
-    ) -> Result<(), NotificationsError> {
-        // TODO 5c2b2: mail the notice to its account's address and record whether it went out
-        let _ = (within, notice, &self.mailing);
+        to: Option<&EmailAddress>,
+        about: &About,
+        names: &Names,
+        at: OffsetDateTime,
+    ) -> Option<bool> {
+        if crate::notice_mail::is_not_mailed_here(about) {
+            return None;
+        }
+        let Some(mailing) = &self.mailing else {
+            tracing::warn!("a notice was not mailed: the instance mails nothing");
+            return Some(false);
+        };
+        let Some(to) = to else {
+            tracing::warn!("a notice was not mailed: its account's address is not known");
+            return Some(false);
+        };
+        let mail = crate::notice_mail::notice_mail(to, &mailing.links_to, about, names)?;
 
-        Ok(())
+        match mailing.mail_cap.admit(at).await {
+            Ok(Admission::Admitted) => {}
+            Ok(Admission::Wait(_)) => {
+                tracing::warn!("a notice was not mailed: the hour's mail is used up");
+                return Some(false);
+            }
+            Err(failure) => {
+                tracing::warn!(%failure, "a notice was not mailed: the cap could not be asked");
+                return Some(false);
+            }
+        }
+
+        match mailing.mailer.send(mail).await {
+            Ok(()) => Some(true),
+            Err(unsent) => {
+                tracing::warn!(%unsent, "a notice was not mailed");
+                Some(false)
+            }
+        }
     }
 }
