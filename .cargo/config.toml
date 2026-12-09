@@ -1,6 +1,11 @@
 [target.wasm32-unknown-unknown]
 rustflags = ["-C", "link-arg=-zstack-size=4194304"]
 
+# Host builds (tests, clippy) erase the client's view types at component boundaries, as cargo-leptos does in dev:
+# fully typed, its debug info outgrew the 4 GiB an archive holds.
+[target.'cfg(not(target_arch = "wasm32"))']
+rustflags = ["--cfg", "erase_components"]
+
 [alias]
 # The client and the server, built, served at http://localhost:3000 and rebuilt on every change.
 dev = "leptos watch --split"
