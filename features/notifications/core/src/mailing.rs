@@ -5,7 +5,7 @@ use mailing::Mailer;
 use throttling::{Admission, HourlyCap};
 use time::OffsetDateTime;
 
-use crate::notice::About;
+use crate::notice::Notice;
 use crate::notifications::{Names, NotificationsCore};
 
 /// How notices are mailed: through which mailer, with links to the address the instance is served at,
@@ -38,47 +38,49 @@ impl NotificationsCore {
         self
     }
 
-    /// Sends a notice's mail to its account's address, and answers whether it went out.
+    /// Sends a notice's mail to its recipient's address, and answers whether it went out.
     /// It does not go out where the instance mails nothing, the address is not known,
     /// the hour's cap on mail is used up, or the mailer fails; each is logged.
-    /// A notice that has no mail of its own here yet answers nothing.
     pub(crate) async fn send_mail(
         &self,
         to: Option<&EmailAddress>,
-        about: &About,
+        notice: &Notice,
         names: &Names,
         at: OffsetDateTime,
-    ) -> Option<bool> {
-        if crate::notice_mail::is_not_mailed_here(about) {
-            return None;
-        }
+    ) -> bool {
         let Some(mailing) = &self.mailing else {
             tracing::warn!("a notice was not mailed: the instance mails nothing");
-            return Some(false);
+            return false;
         };
         let Some(to) = to else {
             tracing::warn!("a notice was not mailed: its account's address is not known");
-            return Some(false);
+            return false;
         };
-        let mail = crate::notice_mail::notice_mail(to, &mailing.links_to, about, names)?;
+        let mail = crate::notice_mail::notice_mail(
+            to,
+            &mailing.links_to,
+            notice.recipient(),
+            notice.about(),
+            names,
+        );
 
         match mailing.mail_cap.admit(at).await {
             Ok(Admission::Admitted) => {}
             Ok(Admission::Wait(_)) => {
                 tracing::warn!("a notice was not mailed: the hour's mail is used up");
-                return Some(false);
+                return false;
             }
             Err(failure) => {
                 tracing::warn!(%failure, "a notice was not mailed: the cap could not be asked");
-                return Some(false);
+                return false;
             }
         }
 
         match mailing.mailer.send(mail).await {
-            Ok(()) => Some(true),
+            Ok(()) => true,
             Err(unsent) => {
                 tracing::warn!(%unsent, "a notice was not mailed");
-                Some(false)
+                false
             }
         }
     }

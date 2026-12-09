@@ -249,12 +249,9 @@ impl NotificationsCore {
             Recipient::Address(email) => Some(email.clone()),
         };
         let names = self.names_about(&[about]).await?;
-        let Some(delivered) = self
-            .send_mail(to.as_ref(), about, &names, self.clock.now())
-            .await
-        else {
-            return Ok(());
-        };
+        let delivered = self
+            .send_mail(to.as_ref(), &standing.state, &names, self.clock.now())
+            .await;
 
         transacting::joining!(&*self.transactions, within, |transaction| {
             self.notice_events

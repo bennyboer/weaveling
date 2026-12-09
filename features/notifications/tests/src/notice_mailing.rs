@@ -215,8 +215,8 @@ async fn a_notice_by_the_bell_alone_is_not_mailed() {
 }
 
 #[tokio::test]
-async fn something_shared_waits_for_its_own_mail() {
-    // given: something shared with bo, which guests still mails
+async fn something_shared_is_mailed_as_an_invitation_leading_to_its_link() {
+    // given: something shared with bo
     let mailing = a_workbench();
     bo_signed_up(&mailing.notifications).await;
     let notice = noted_for_bo(
@@ -239,11 +239,22 @@ async fn something_shared_waits_for_its_own_mail() {
     // when: it is mailed
     mailed(&mailing.notifications, &notice).await;
 
-    // then: nothing is sent, nor recorded for mail
-    assert!(mailing.mailbox.sent_to(BO).is_empty());
+    // then: bo got an invitation leading to the link
+    let sent = mailing.mailbox.sent_to(BO);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(
+        sent[0].subject,
+        "You are invited to read \u{201c}Draft\u{201d}"
+    );
+    assert!(
+        sent[0]
+            .body
+            .contains("Start reading: https://weaveling.example/shared/token_for_bo")
+    );
+    // and: it is recorded as delivered by mail
     assert_eq!(
         delivered_by_mail(&mailing.notifications, &notice).await,
-        None
+        Some(true)
     );
 }
 
