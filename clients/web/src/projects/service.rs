@@ -46,10 +46,16 @@ pub async fn one(id: &ProjectId) -> Result<Project, ApiError> {
 /// If the project was moved to the trash, the error says so instead of saying it is unknown.
 pub async fn still_listed(id: &ProjectId) -> Result<Project, ApiError> {
     match one(id).await {
-        Err(ApiError::NotFound(subject)) => match in_the_trash().await {
-            Ok(trashed) if trashed.iter().any(|held| &held.id == id) => Err(moved_to_the_trash()),
-            _ => Err(ApiError::NotFound(subject)),
-        },
+        Err(ApiError::NotFound(subject)) => {
+            let trashed = in_the_trash()
+                .await
+                .is_ok_and(|trashed| trashed.iter().any(|held| &held.id == id));
+            if trashed {
+                return Err(moved_to_the_trash());
+            }
+
+            Err(ApiError::NotFound(subject))
+        }
         read => read,
     }
 }

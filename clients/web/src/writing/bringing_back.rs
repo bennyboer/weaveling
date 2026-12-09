@@ -76,11 +76,14 @@ fn chooser(landing: Landing, state: WriteViewState) -> impl IntoView {
                     .class("empty")
                     .child(speech::said("looking"))
                     .into_any(),
-                Some(outside) if outside.is_empty() => html::p()
-                    .class("empty")
-                    .child(speech::said("bring-back-none"))
-                    .into_any(),
-                Some(_) => {
+                Some(outside) => {
+                    if outside.is_empty() {
+                        return html::p()
+                            .class("empty")
+                            .child(speech::said("bring-back-none"))
+                            .into_any();
+                    }
+
                     let entering = first_landing.clone();
 
                     (
@@ -108,25 +111,28 @@ fn chooser(landing: Landing, state: WriteViewState) -> impl IntoView {
             move || {
                 let found = matching();
 
-                match waiting
+                if !waiting
                     .with(|waiting| waiting.as_ref().is_some_and(|outside| !outside.is_empty()))
                 {
-                    false => ().into_any(),
-                    true if found.is_empty() => html::p()
+                    return ().into_any();
+                }
+                if found.is_empty() {
+                    return html::p()
                         .class("empty")
                         .child(speech::said("bring-back-no-match"))
-                        .into_any(),
-                    true => html::ul()
-                        .class("choices")
-                        .attr("aria-label", speech::said("outline-scenes-waiting"))
-                        .child(
-                            found
-                                .into_iter()
-                                .map(|scene| choice(scene, landing.clone(), state))
-                                .collect::<Vec<_>>(),
-                        )
-                        .into_any(),
+                        .into_any();
                 }
+
+                html::ul()
+                    .class("choices")
+                    .attr("aria-label", speech::said("outline-scenes-waiting"))
+                    .child(
+                        found
+                            .into_iter()
+                            .map(|scene| choice(scene, landing.clone(), state))
+                            .collect::<Vec<_>>(),
+                    )
+                    .into_any()
             },
             html::div().class("dialog-actions").child(
                 html::button()

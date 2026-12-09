@@ -258,13 +258,15 @@ impl<A: Versioned, I: Intent<A>> WorkingCopy<A, I> {
     fn take_in_from_others(self, newer: A) {
         let held = self.confirmed.try_get_untracked().flatten();
         let noticed = self.noticing.try_get_value().flatten();
-        match (held, noticed) {
-            (Some(held), Some(noticed)) if newer.version() > held.version() => {
-                let after = newer.clone();
-                noticed(&held, &after, &mut || self.take_in(newer.clone()));
-            }
-            _ => self.take_in(newer),
+        if let (Some(held), Some(noticed)) = (held, noticed)
+            && newer.version() > held.version()
+        {
+            let after = newer.clone();
+            noticed(&held, &after, &mut || self.take_in(newer.clone()));
+            return;
         }
+
+        self.take_in(newer);
     }
 
     fn held_back(self) -> bool {
@@ -358,7 +360,11 @@ impl<A: Versioned, I: Intent<A>> WorkingCopy<A, I> {
                     break Err(refusal);
                 }
                 match send(on, intent.clone()).await {
-                    Err(ApiError::Outdated(_)) if tries + 1 < TRIES_AGAINST_NEWER => {
+                    Err(ApiError::Outdated(subject)) => {
+                        if tries + 1 >= TRIES_AGAINST_NEWER {
+                            break Err(ApiError::Outdated(subject));
+                        }
+
                         tries += 1;
                         match read().await {
                             Ok(newer) => {

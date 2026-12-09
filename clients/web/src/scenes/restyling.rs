@@ -47,13 +47,18 @@ impl Restyled {
 }
 
 pub fn standing(found: Option<QuotationRestyling>, saved_against: Version) -> Restyled {
-    match found {
-        Some(found) if found.change > saved_against && found.finished => Restyled::Finished,
-        Some(found) if found.change > saved_against => Restyled::Running {
-            done: found.done,
-            total: found.total,
-        },
-        _ => Restyled::Waiting,
+    match found.filter(|found| found.change > saved_against) {
+        Some(found) => {
+            if found.finished {
+                return Restyled::Finished;
+            }
+
+            Restyled::Running {
+                done: found.done,
+                total: found.total,
+            }
+        }
+        None => Restyled::Waiting,
     }
 }
 

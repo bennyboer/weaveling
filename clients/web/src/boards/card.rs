@@ -199,10 +199,12 @@ fn drop_it(handles: Handles) {
 }
 
 fn drawn_at(handles: Handles, idea: &IdeaId, at: Placement) -> Placement {
-    handles.carrying.with(|held| match held {
-        Some(held) if &held.idea == idea => held.landing(),
-        _ => at,
-    })
+    handles.carrying.with(
+        |held| match held.as_ref().filter(|held| &held.idea == idea) {
+            Some(held) => held.landing(),
+            None => at,
+        },
+    )
 }
 
 pub fn boxed(at: Placement) -> String {

@@ -33,12 +33,13 @@ pub fn came_back_page(token: String) -> impl IntoView {
         _ = back.try_set(match service::come_back(&token).await {
             Ok(came_back) => Back::Welcome(came_back),
             Err(ApiError::NotFound(_)) => Back::Nowhere,
-            Err(ApiError::Rejected(refusal))
-                if refusal.kind.as_deref() == Some(refused::SHUT_OUT) =>
-            {
-                Back::ShutOut
+            Err(failure) => {
+                if crate::http::refused_as(&failure, refused::SHUT_OUT) {
+                    Back::ShutOut
+                } else {
+                    Back::Failed(failure)
+                }
             }
-            Err(failure) => Back::Failed(failure),
         });
     });
 

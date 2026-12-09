@@ -193,8 +193,11 @@ pub fn WriteView(
             return;
         }
         match state.choosing.is_active() && !state.margin.asking_untracked() {
-            true if !event.default_prevented() => choosing(&event, state),
-            true => {}
+            true => {
+                if !event.default_prevented() {
+                    choosing(&event, state);
+                }
+            }
             false => writing(&event, state),
         }
     });

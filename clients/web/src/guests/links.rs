@@ -398,13 +398,16 @@ fn an_invitation(invitation: GuestInvitation, invitations: Invitations) -> impl 
     let joined = {
         let mut told = FluentArgs::new();
         told.set("joined", invitation.joined);
-        match invitation.meant.at_most() {
-            _ if invitation.awaits_its_person() => speech::say("links-for-one"),
-            Some(at_most) => {
-                told.set("at_most", at_most);
-                speech::say_with("links-joined-of", &told)
+        if invitation.awaits_its_person() {
+            speech::say("links-for-one")
+        } else {
+            match invitation.meant.at_most() {
+                Some(at_most) => {
+                    told.set("at_most", at_most);
+                    speech::say_with("links-joined-of", &told)
+                }
+                None => speech::say_with("links-joined", &told),
             }
-            None => speech::say_with("links-joined", &told),
         }
     };
     let named = invitation.meant.named().to_owned();

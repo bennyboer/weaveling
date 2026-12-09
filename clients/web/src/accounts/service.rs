@@ -77,11 +77,16 @@ pub async fn current() -> Result<(SignInState, ServiceModeDTO), ApiError> {
     let response = http::sent(Request::get(CURRENT)).await?;
     let state = match response.status() {
         401 => SignInState::SignedOut,
-        _ => match as_signed_in_account(http::parsed(response, SUBJECT).await?)? {
-            account if account.owes_second_factor => SignInState::OwingSecondFactor(account),
-            account if account.deletion.is_some() => SignInState::DeletionPending(account),
-            account => SignInState::SignedIn(account),
-        },
+        _ => {
+            let account = as_signed_in_account(http::parsed(response, SUBJECT).await?)?;
+            if account.owes_second_factor {
+                SignInState::OwingSecondFactor(account)
+            } else if account.deletion.is_some() {
+                SignInState::DeletionPending(account)
+            } else {
+                SignInState::SignedIn(account)
+            }
+        }
     };
 
     Ok((state, mode))

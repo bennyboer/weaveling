@@ -99,11 +99,14 @@ fn landing_at(x: i32, y: i32, section: &SectionId, held: Held) -> Option<Landing
     let edge = row.get_bounding_client_rect();
     let into = (f64::from(y) - edge.top()) / edge.height();
 
-    Some(match into {
-        near if near < 0.28 => Landing::Before(target),
-        near if near > 0.72 => Landing::After(target),
-        _ => Landing::Into(target),
-    })
+    if into < 0.28 {
+        return Some(Landing::Before(target));
+    }
+    if into > 0.72 {
+        return Some(Landing::After(target));
+    }
+
+    Some(Landing::Into(target))
 }
 
 pub(super) fn carried(attachment: Attachment, shown: String, held: Held) -> impl IntoView {

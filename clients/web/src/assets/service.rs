@@ -344,10 +344,14 @@ pub async fn upload_each_into(
     let most = most_each_upload().await.ok().flatten();
     let mut queued = Vec::new();
     for (nth, file) in files.into_iter().enumerate() {
-        match most {
-            Some(most) if file.size() > most as f64 => finished(nth, Err(too_large(most))),
-            _ => queued.push((nth, file)),
+        if let Some(most) = most
+            && file.size() > most as f64
+        {
+            finished(nth, Err(too_large(most)));
+            continue;
         }
+
+        queued.push((nth, file));
     }
     for (nth, file) in queued {
         if halted.as_ref().is_some_and(AbortSignal::aborted) {

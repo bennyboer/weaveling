@@ -9,11 +9,15 @@ thread_local! {
 }
 
 pub fn remember(idea: &Idea) {
-    WRITTEN.with_borrow_mut(|written| match written.get(&idea.id) {
-        Some(known) if known.version >= idea.version => {}
-        _ => {
-            written.insert(idea.id.clone(), idea.clone());
+    WRITTEN.with_borrow_mut(|written| {
+        if written
+            .get(&idea.id)
+            .is_some_and(|known| known.version >= idea.version)
+        {
+            return;
         }
+
+        written.insert(idea.id.clone(), idea.clone());
     });
 }
 
@@ -25,8 +29,11 @@ pub fn caught_up(project: &ProjectId, mut listed: Vec<Idea>) -> Vec<Idea> {
             }
 
             match listed.iter_mut().find(|known| &known.id == id) {
-                Some(known) if known.version >= mine.version => false,
                 Some(known) => {
+                    if known.version >= mine.version {
+                        return false;
+                    }
+
                     *known = mine.clone();
                     true
                 }

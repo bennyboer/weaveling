@@ -110,19 +110,24 @@ fn sent_again(listed: &mut Option<Vec<JoinedGuest>>, guest: &str, sent: bool) {
 pub(crate) fn who_joined(joined: WhoJoined, mails: Signal<bool>) -> impl IntoView {
     move || match joined.listed.get() {
         None => ().into_any(),
-        Some(listed) if listed.is_empty() => html::p()
-            .class("nothing-yet")
-            .child(speech::said("joined-none"))
-            .into_any(),
-        Some(listed) => html::ul()
-            .class("links joined")
-            .child(
-                listed
-                    .into_iter()
-                    .map(|guest| someone(guest, joined, mails))
-                    .collect::<Vec<_>>(),
-            )
-            .into_any(),
+        Some(listed) => {
+            if listed.is_empty() {
+                return html::p()
+                    .class("nothing-yet")
+                    .child(speech::said("joined-none"))
+                    .into_any();
+            }
+
+            html::ul()
+                .class("links joined")
+                .child(
+                    listed
+                        .into_iter()
+                        .map(|guest| someone(guest, joined, mails))
+                        .collect::<Vec<_>>(),
+                )
+                .into_any()
+        }
     }
 }
 

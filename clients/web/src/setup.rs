@@ -20,11 +20,14 @@ pub fn SetUpPage() -> impl IntoView {
         html::main()
             .class("operating")
             .child(move || match session.state() {
-                SignInState::SignedIn(account) if account.operator => {
+                SignInState::SignedIn(account) => {
+                    if !account.operator {
+                        return becoming(session).into_any();
+                    }
+
                     view! { <Redirect path=route::INSTANCE_ACCOUNTS options=replacing() /> }
                         .into_any()
                 }
-                SignInState::SignedIn(_) => becoming(session).into_any(),
                 _ => without_accounts().into_any(),
             }),
     )

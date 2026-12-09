@@ -75,9 +75,13 @@ pub fn inspecting(state: WriteViewState, project: String) -> impl IntoView {
                             html::p().class("section-name").child({
                                 let section = section.clone();
 
-                                move || match state.structure.title_of(&section) {
-                                    Some(title) if !title.trim().is_empty() => title,
-                                    _ => speech::say("heading-untitled"),
+                                move || match state
+                                    .structure
+                                    .title_of(&section)
+                                    .filter(|title| !title.trim().is_empty())
+                                {
+                                    Some(title) => title,
+                                    None => speech::say("heading-untitled"),
                                 }
                             }),
                             pinned(section.clone(), project, state),
@@ -183,8 +187,13 @@ fn title_field(scene: SceneId, state: WriteViewState) -> impl IntoView {
         .attr("placeholder", move || {
             label.with(|label| match label.shown.as_str() {
                 "" => speech::say("scene-an-empty-one"),
-                opening if !label.titled => opening.to_owned(),
-                _ => String::new(),
+                opening => {
+                    if label.titled {
+                        return String::new();
+                    }
+
+                    opening.to_owned()
+                }
             })
         })
         .prop("value", move || titled().unwrap_or_default())
@@ -225,19 +234,24 @@ fn drawn_from(
         html::h3().class("tally").child(speech::said("drawn-from")),
         move || match state.scene_ideas.linked_to(&scene) {
             None => ().into_any(),
-            Some(linked) if linked.is_empty() => html::p()
-                .class("empty")
-                .child(speech::said("drawn-from-none"))
-                .into_any(),
-            Some(linked) => html::ul()
-                .attr("aria-label", speech::said("drawn-from"))
-                .child(
-                    linked
-                        .into_iter()
-                        .map(|idea| linked_idea(scene.clone(), idea, project, state))
-                        .collect::<Vec<_>>(),
-                )
-                .into_any(),
+            Some(linked) => {
+                if linked.is_empty() {
+                    return html::p()
+                        .class("empty")
+                        .child(speech::said("drawn-from-none"))
+                        .into_any();
+                }
+
+                html::ul()
+                    .attr("aria-label", speech::said("drawn-from"))
+                    .child(
+                        linked
+                            .into_iter()
+                            .map(|idea| linked_idea(scene.clone(), idea, project, state))
+                            .collect::<Vec<_>>(),
+                    )
+                    .into_any()
+            }
         },
         html::button()
             .r#type("button")

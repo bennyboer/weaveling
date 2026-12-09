@@ -29,12 +29,13 @@ pub fn guest_reading_page() -> impl IntoView {
     task::spawn_local(async move {
         _ = reading.try_set(match service::signed_in_guest().await {
             Ok(guest) => Reading::AsGuest(guest),
-            Err(ApiError::Rejected(refusal))
-                if refusal.kind.as_deref() == Some(refused::NO_SESSION) =>
-            {
-                Reading::NoSession
+            Err(failure) => {
+                if crate::http::refused_as(&failure, refused::NO_SESSION) {
+                    Reading::NoSession
+                } else {
+                    Reading::Failed(failure)
+                }
             }
-            Err(failure) => Reading::Failed(failure),
         });
     });
 

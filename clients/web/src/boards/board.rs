@@ -168,16 +168,21 @@ fn corkboard(project: String, handles: Handles) -> impl IntoView {
             touching.update_value(|fingers| _ = fingers.insert(finger, now));
 
             match other {
-                Some(other) if down == 2 => {
-                    viewport.update(|it| *it = it.pinched((before, other), (now, other)))
+                Some(other) => {
+                    if down == 2 {
+                        viewport.update(|it| *it = it.pinched((before, other), (now, other)));
+                    }
                 }
-                None if panning.get_untracked() => viewport.update(|it| {
-                    *it = it.panned(Spot {
-                        x: now.x - before.x,
-                        y: now.y - before.y,
-                    })
-                }),
-                _ => {}
+                None => {
+                    if panning.get_untracked() {
+                        viewport.update(|it| {
+                            *it = it.panned(Spot {
+                                x: now.x - before.x,
+                                y: now.y - before.y,
+                            })
+                        });
+                    }
+                }
             }
         })
         .on(ev::capture(ev::pointerup), move |event| {

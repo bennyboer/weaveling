@@ -62,20 +62,19 @@ where
         (
             html::p().class("hint").child(told),
             move || {
-                refused.get().map(|failed| match &failed {
-                    ApiError::Rejected(refusal)
-                        if refusal.kind.as_deref() == Some(refused::PROJECTS_TO_HAND_OVER) =>
-                    {
-                        html::p()
-                            .class("problem")
-                            .role("alert")
-                            .child(naming(
-                                "instance-delete-hand-over",
-                                &[("name", named.clone())],
-                            ))
-                            .into_any()
+                refused.get().map(|failed| {
+                    if !crate::http::refused_as(&failed, refused::PROJECTS_TO_HAND_OVER) {
+                        return problem::problem(failed).into_any();
                     }
-                    _ => problem::problem(failed).into_any(),
+
+                    html::p()
+                        .class("problem")
+                        .role("alert")
+                        .child(naming(
+                            "instance-delete-hand-over",
+                            &[("name", named.clone())],
+                        ))
+                        .into_any()
                 })
             },
             html::div().class("dialog-actions").child((

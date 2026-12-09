@@ -53,15 +53,20 @@ fn instance_page(section: Section) -> impl IntoView {
             Some("operator-you-are"),
             move || operating().then(sections),
             move || match session.state() {
-                SignInState::SignedIn(account) if account.operator => match section {
-                    Section::Accounts => listing::accounts_listing().into_any(),
-                    Section::Invitations => {
-                        invitations::listing::invitations_listing(InvitedInto::Instance).into_any()
+                SignInState::SignedIn(account) => {
+                    if !account.operator {
+                        return view! { <Redirect path=route::SETUP options=setup::replacing() /> }
+                            .into_any();
                     }
-                    Section::Storage => instance_storage::storage_overview().into_any(),
-                },
-                SignInState::SignedIn(_) => {
-                    view! { <Redirect path=route::SETUP options=setup::replacing() /> }.into_any()
+
+                    match section {
+                        Section::Accounts => listing::accounts_listing().into_any(),
+                        Section::Invitations => {
+                            invitations::listing::invitations_listing(InvitedInto::Instance)
+                                .into_any()
+                        }
+                        Section::Storage => instance_storage::storage_overview().into_any(),
+                    }
                 }
                 _ => setup::without_accounts().into_any(),
             },

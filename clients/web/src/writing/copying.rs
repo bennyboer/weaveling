@@ -67,7 +67,7 @@ impl Copying {
             .in_reading_order()
             .into_iter()
             .filter_map(|stop| match stop {
-                Stop::Scene(scene) if self.text_of(&scene).is_none() => Some(scene),
+                Stop::Scene(scene) => self.text_of(&scene).is_none().then_some(scene),
                 _ => None,
             })
             .collect()

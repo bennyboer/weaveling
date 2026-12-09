@@ -115,8 +115,13 @@ impl SigningUp {
     fn told(told: Option<&str>) -> Self {
         match told {
             None => Self::Open,
-            Some(told) if told == sign_up::OPEN => Self::Open,
-            Some(_) => Self::ByInvitation,
+            Some(told) => {
+                if told == sign_up::OPEN {
+                    return Self::Open;
+                }
+
+                Self::ByInvitation
+            }
         }
     }
 }

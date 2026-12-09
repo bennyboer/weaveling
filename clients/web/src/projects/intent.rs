@@ -45,12 +45,13 @@ impl working_copy::Intent<DescribedProject> for Intent {
     }
 
     fn still_fits(&self, on: &DescribedProject) -> Result<(), ApiError> {
-        match self {
-            Self::ChangeDetails { seen, .. } if *seen != on.details => {
-                Err(ApiError::Outdated(SUBJECT))
-            }
-            _ => Ok(()),
+        if let Self::ChangeDetails { seen, .. } = self
+            && *seen != on.details
+        {
+            return Err(ApiError::Outdated(SUBJECT));
         }
+
+        Ok(())
     }
 }
 

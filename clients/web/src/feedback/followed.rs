@@ -177,8 +177,11 @@ pub fn taken_in(
     for piece in found {
         match held.iter_mut().find(|one| one.id == piece.id) {
             Some(one) => *one = piece,
-            None if adding => held.push(piece),
-            None => {}
+            None => {
+                if adding {
+                    held.push(piece);
+                }
+            }
         }
     }
 }

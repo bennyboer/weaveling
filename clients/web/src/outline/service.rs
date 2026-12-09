@@ -176,17 +176,17 @@ async fn answered(response: Response) -> Result<Response, ApiError> {
         return Ok(response);
     }
 
-    match http::rejection(response).await {
-        ApiError::Rejected(refusal)
-            if refusal
-                .kind
-                .as_deref()
-                .is_some_and(|kind| TOLD_AS_THEY_ARE.contains(&kind)) =>
-        {
-            Err(ApiError::Rejected(refusal))
-        }
-        _ => Err(ApiError::Overtaken),
+    let rejection = http::rejection(response).await;
+    if let ApiError::Rejected(refusal) = &rejection
+        && refusal
+            .kind
+            .as_deref()
+            .is_some_and(|kind| TOLD_AS_THEY_ARE.contains(&kind))
+    {
+        return Err(rejection);
     }
+
+    Err(ApiError::Overtaken)
 }
 
 async fn urged(

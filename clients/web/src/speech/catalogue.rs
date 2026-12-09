@@ -18,8 +18,13 @@ thread_local! {
 pub fn worded(language: Language, message: &str, args: Option<&FluentArgs>) -> String {
     match worded_in(language, message, args) {
         Some(worded) => worded,
-        None if language != Language::English => worded(Language::English, message, args),
-        None => message.to_owned(),
+        None => {
+            if language == Language::English {
+                return message.to_owned();
+            }
+
+            worded(Language::English, message, args)
+        }
     }
 }
 
@@ -58,8 +63,14 @@ pub async fn fetched(language: Language) -> bool {
         .send()
         .await
     {
-        Ok(answer) if answer.ok() => answer.text().await.ok(),
-        _ => None,
+        Ok(answer) => {
+            if answer.ok() {
+                answer.text().await.ok()
+            } else {
+                None
+            }
+        }
+        Err(_) => None,
     };
     let Some(source) = source else {
         warn!("the catalogue of {language:?} could not be fetched");

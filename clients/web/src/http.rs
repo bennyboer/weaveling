@@ -218,14 +218,16 @@ pub(crate) async fn rejection(response: Response) -> ApiError {
         return ApiError::Unexpected;
     };
 
-    let refusal = match a_problem {
-        true => serde_json::from_str(&body).ok().and_then(refusal_from),
-        false if status == 400 && !body.trim().is_empty() => Some(Refusal {
+    let refusal = if a_problem {
+        serde_json::from_str(&body).ok().and_then(refusal_from)
+    } else if status == 400 && !body.trim().is_empty() {
+        Some(Refusal {
             kind: None,
             detail: body,
             particulars: Vec::new(),
-        }),
-        false => None,
+        })
+    } else {
+        None
     };
 
     refusal.map_or(ApiError::Unexpected, ApiError::Rejected)

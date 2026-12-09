@@ -109,8 +109,11 @@ impl OpenProject {
             return self.let_go(service::moved_to_the_trash());
         }
         match held.clone().taken_in(told) {
-            Some(next) if next == held => {}
-            Some(next) => self.working.take_in(project, next),
+            Some(next) => {
+                if next != held {
+                    self.working.take_in(project, next);
+                }
+            }
             None => self.ask(),
         }
     }

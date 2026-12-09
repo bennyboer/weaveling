@@ -117,9 +117,10 @@ impl Beginnings {
     }
 
     pub fn pending_scene_after(self, scene: &SceneId) -> Option<Pending> {
-        self.pending.with(|pending| match pending {
-            Some(Pending::Scene { after, .. }) if after.as_ref() == Some(scene) => pending.clone(),
-            _ => None,
+        self.pending.with(|pending| {
+            pending.clone().filter(|held| {
+                matches!(held, Pending::Scene { after, .. } if after.as_ref() == Some(scene))
+            })
         })
     }
 

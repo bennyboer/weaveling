@@ -295,12 +295,14 @@ pub fn feedback_view(project: String) -> impl IntoView {
             .class(("here", move || showing.get() == shown))
             .attr("aria-pressed", move || (showing.get() == shown).to_string())
             .on(ev::click, move |_| showing.set(shown))
-            .child(move || match (shown, pending.get()) {
-                (Showing::Pending, Some(count)) if count > 0 => {
-                    format!("{} · {count}", speech::say(said))
-                }
-                _ => speech::say(said),
-            })
+            .child(
+                move || match (shown, pending.get().filter(|count| *count > 0)) {
+                    (Showing::Pending, Some(count)) => {
+                        format!("{} · {count}", speech::say(said))
+                    }
+                    _ => speech::say(said),
+                },
+            )
     };
 
     html::div().class("column feedback-view").child((
@@ -506,8 +508,8 @@ fn giver_named(giver: &Giver) -> String {
 
 /// What the view says when it shows nothing: none given at all yet, and how to get some; or nothing left to do; or nothing done yet.
 fn none_here(showing: Showing, none_at_all: bool, project: &str) -> AnyView {
-    match showing {
-        _ if none_at_all => html::div()
+    if none_at_all {
+        return html::div()
             .class("nothing-yet")
             .child((
                 html::p().child(speech::said("feedback-none-yet")),
@@ -515,7 +517,10 @@ fn none_here(showing: Showing, none_at_all: bool, project: &str) -> AnyView {
                     .href(route::reading(project))
                     .child(speech::said("feedback-to-reading")),
             ))
-            .into_any(),
+            .into_any();
+    }
+
+    match showing {
         Showing::Pending | Showing::All => html::p()
             .class("nothing-yet")
             .child(speech::said("feedback-none-not-done"))
@@ -725,9 +730,9 @@ pub(crate) fn told_of(
 
 /// The name of a place in the book, as it reads now: a section's title, the section a scene lies in, or the whole work.
 fn named_in_the_book(place: &ReadingCopyPlace, book: RwSignal<Option<Book>>) -> String {
-    let titled = |found: Option<String>| match found {
-        Some(title) if !title.trim().is_empty() => title,
-        _ => speech::say("heading-untitled"),
+    let titled = |found: Option<String>| match found.filter(|title| !title.trim().is_empty()) {
+        Some(title) => title,
+        None => speech::say("heading-untitled"),
     };
 
     match place {

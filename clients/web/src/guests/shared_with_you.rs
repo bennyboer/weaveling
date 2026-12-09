@@ -125,14 +125,19 @@ pub fn SharedWithYouPage(with_accounts: bool) -> impl IntoView {
                         .child(speech::said("loading"))
                         .into_any(),
                     Some(Err(failure)) => problem::problem(failure).into_any(),
-                    Some(Ok(joined)) if joined.is_empty() => html::p()
-                        .class("empty")
-                        .child(speech::said("shared-with-you-empty"))
-                        .into_any(),
-                    Some(Ok(joined)) => html::ul()
-                        .class("shared")
-                        .child(joined.into_iter().map(shared_row).collect_view())
-                        .into_any(),
+                    Some(Ok(joined)) => {
+                        if joined.is_empty() {
+                            return html::p()
+                                .class("empty")
+                                .child(speech::said("shared-with-you-empty"))
+                                .into_any();
+                        }
+
+                        html::ul()
+                            .class("shared")
+                            .child(joined.into_iter().map(shared_row).collect_view())
+                            .into_any()
+                    }
                 },
             )),
         ),

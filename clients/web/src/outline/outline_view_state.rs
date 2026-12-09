@@ -136,11 +136,14 @@ impl OutlineViewState {
                         .await;
 
                     match placed {
-                        Ok(()) if here.still() => opening(
-                            &route::writing_at(&id.to_string(), &started.id),
-                            Default::default(),
-                        ),
-                        Ok(()) => {}
+                        Ok(()) => {
+                            if here.still() {
+                                opening(
+                                    &route::writing_at(&id.to_string(), &started.id),
+                                    Default::default(),
+                                );
+                            }
+                        }
                         Err(failure) => _ = problem.try_set(Some(failure)),
                     }
                 }
@@ -177,7 +180,9 @@ impl OutlineViewState {
                     return None;
                 }
                 attached.iter().find_map(|attached| match attached {
-                    Attachment::Idea(idea) if !ideas.copies().is_listed(idea) => Some(idea.clone()),
+                    Attachment::Idea(idea) => {
+                        (!ideas.copies().is_listed(idea)).then(|| idea.clone())
+                    }
                     _ => None,
                 })
             });

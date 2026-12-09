@@ -153,9 +153,12 @@ impl ChoiceDialogState {
                         .update(|listed| listed.retain(|other| other.id != asset.id));
                     focus_tile_at(at.unwrap_or(0));
                 }
-                Err(ApiError::Rejected(refusal))
-                    if refusal.kind.as_deref() == Some(refused::IN_USE) =>
-                {
+                Err(failure) => {
+                    if !crate::http::refused_as(&failure, refused::IN_USE) {
+                        removal_failed.set(Some(failure));
+                        return;
+                    }
+
                     match service::asset(&asset.id).await {
                         Ok(told) => in_use.set(Some(InUse {
                             id: asset.id,
@@ -165,7 +168,6 @@ impl ChoiceDialogState {
                         Err(failure) => removal_failed.set(Some(failure)),
                     }
                 }
-                Err(failure) => removal_failed.set(Some(failure)),
             }
         });
         let state = Self {
@@ -681,8 +683,13 @@ async fn page_of(
                 .map(|upload| Offered {
                     kept: match &upload.project {
                         None => Kept::Own,
-                        Some(kept) if kept == project => Kept::Here,
-                        Some(_) => Kept::Elsewhere(upload.project_name),
+                        Some(kept) => {
+                            if kept == project {
+                                Kept::Here
+                            } else {
+                                Kept::Elsewhere(upload.project_name)
+                            }
+                        }
                     },
                     project: upload.project,
                     id: upload.id,

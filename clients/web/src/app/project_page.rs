@@ -63,8 +63,8 @@ enum Gone {
 fn gone_as(refused: &ApiError) -> Option<Gone> {
     match refused {
         ApiError::NotFound(_) => Some(Gone::NoMore),
-        ApiError::Rejected(refusal) if refusal.kind.as_deref() == Some(ID_INVALID) => {
-            Some(Gone::NeverThere)
+        ApiError::Rejected(refusal) => {
+            (refusal.kind.as_deref() == Some(ID_INVALID)).then_some(Gone::NeverThere)
         }
         _ => None,
     }

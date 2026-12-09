@@ -138,8 +138,11 @@ pub fn idea(project: &str, id: &IdeaId, named: &str) -> String {
 }
 
 pub fn named(segment: &str) -> String {
-    match segment.rsplit_once('-') {
-        Some((slug, trailing)) if trailing.contains('_') && !slug.is_empty() => slug
+    match segment
+        .rsplit_once('-')
+        .filter(|(slug, trailing)| trailing.contains('_') && !slug.is_empty())
+    {
+        Some((slug, _)) => slug
             .split('-')
             .map(capitalised)
             .collect::<Vec<_>>()
@@ -166,9 +169,12 @@ pub fn project_id(segment: &str) -> ProjectId {
 }
 
 fn trailing_id(segment: &str) -> String {
-    match segment.rsplit_once('-') {
-        Some((_, trailing)) if trailing.contains('_') => trailing.to_owned(),
-        _ => segment.to_owned(),
+    match segment
+        .rsplit_once('-')
+        .filter(|(_, trailing)| trailing.contains('_'))
+    {
+        Some((_, trailing)) => trailing.to_owned(),
+        None => segment.to_owned(),
     }
 }
 

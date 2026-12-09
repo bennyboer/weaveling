@@ -82,13 +82,15 @@ fn use_shown(
     followed: Option<Callback<SceneId>>,
 ) -> impl IntoView {
     match used.by {
-        Holder::Account(_) if used.purpose == Purpose::AccountPicture => view! {
-            <A href=route::ACCOUNT>{speech::said("storage-use-picture")}</A>
+        Holder::Account(_) => {
+            if used.purpose != Purpose::AccountPicture {
+                return html::span()
+                    .child(speech::said("storage-use-other"))
+                    .into_any();
+            }
+
+            view! { <A href=route::ACCOUNT>{speech::said("storage-use-picture")}</A> }.into_any()
         }
-        .into_any(),
-        Holder::Account(_) => html::span()
-            .child(speech::said("storage-use-other"))
-            .into_any(),
         Holder::Scene(scene) => (move || {
             scene_used(
                 &scene,

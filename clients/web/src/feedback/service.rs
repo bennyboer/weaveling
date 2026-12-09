@@ -280,16 +280,17 @@ pub async fn draft_in_new_copy(
 ) -> Result<Feedback, ApiError> {
     let mut asked = 1;
     loop {
-        match draft(about, comment).await {
-            Err(failed)
-                if asked < ASKED_AGAIN_AT_MOST
-                    && http::refused_as(&failed, refused::READING_COPY_UNKNOWN) =>
-            {
-                asked += 1;
-                http::a_moment(ASKED_AGAIN_AFTER_MILLISECONDS).await;
-            }
-            drafted => return drafted,
+        let drafted = draft(about, comment).await;
+        if let Err(failed) = &drafted
+            && asked < ASKED_AGAIN_AT_MOST
+            && http::refused_as(failed, refused::READING_COPY_UNKNOWN)
+        {
+            asked += 1;
+            http::a_moment(ASKED_AGAIN_AFTER_MILLISECONDS).await;
+            continue;
         }
+
+        return drafted;
     }
 }
 

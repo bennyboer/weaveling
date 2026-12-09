@@ -203,13 +203,13 @@ fn sure<Remove: Fn(Removing) + Copy + 'static>(
     remove: Remove,
 ) -> impl IntoView + use<Remove> {
     let (heading, confirm) = match &removing {
-        Removing::Key(key) if key.signs_in_alone => (
-            naming("instance-ways-removing", &key.name),
-            "instance-ways-remove-passkey",
-        ),
         Removing::Key(key) => (
             naming("instance-ways-removing", &key.name),
-            "instance-ways-remove-key",
+            if key.signs_in_alone {
+                "instance-ways-remove-passkey"
+            } else {
+                "instance-ways-remove-key"
+            },
         ),
         Removing::Totp => (
             speech::say("instance-ways-turning-off"),
@@ -257,13 +257,17 @@ fn what_follows(seen: &WaysIn, removing: &Removing) -> &'static str {
         .count()
         + usize::from(seen.totp_since.is_some() && *removing != Removing::Totp);
 
-    match removing {
-        Removing::Key(key) if key.signs_in_alone && seen.recovery_codes_left.is_none() => {
-            "instance-ways-still-password"
-        }
-        _ if second_steps_left > 0 => "instance-ways-still-second-step",
-        _ => "instance-ways-password-alone",
+    if let Removing::Key(key) = removing
+        && key.signs_in_alone
+        && seen.recovery_codes_left.is_none()
+    {
+        return "instance-ways-still-password";
     }
+    if second_steps_left > 0 {
+        return "instance-ways-still-second-step";
+    }
+
+    "instance-ways-password-alone"
 }
 
 #[cfg(test)]

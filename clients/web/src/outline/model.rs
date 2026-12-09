@@ -518,14 +518,18 @@ impl Tree {
 
     fn siblings_mut(&mut self, parent: Option<&SectionId>) -> &mut Vec<SectionId> {
         match parent {
-            Some(parent) if self.sections.contains_key(parent) => {
+            Some(parent) => {
+                if !self.sections.contains_key(parent) {
+                    return &mut self.children;
+                }
+
                 &mut self
                     .sections
                     .get_mut(parent)
                     .expect("a section just found is still there")
                     .children
             }
-            _ => &mut self.children,
+            None => &mut self.children,
         }
     }
 

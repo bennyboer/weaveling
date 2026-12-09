@@ -43,8 +43,14 @@ impl BookRail {
         let turned = self.turned.with(|turned| turned.get(section).copied());
 
         turned.unwrap_or_else(|| match self.unfolded.get() {
-            Unfolded::WhereNested if nests => Fold::Outlined,
-            Unfolded::WhereNested | Unfolded::Nothing => Fold::Folded,
+            Unfolded::WhereNested => {
+                if nests {
+                    Fold::Outlined
+                } else {
+                    Fold::Folded
+                }
+            }
+            Unfolded::Nothing => Fold::Folded,
             Unfolded::Everything => Fold::Open,
         })
     }

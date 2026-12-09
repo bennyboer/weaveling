@@ -191,16 +191,17 @@ impl working_copy::Intent<ListedAccount> for Intent {
 }
 
 fn answered(on: ListedAccount, intent: &Intent, read: Option<ListedAccount>) -> ListedAccount {
-    match read {
-        Some(read) if read.version > on.version => read,
-        _ => {
-            let mut answered = on;
-            working_copy::Intent::lay_over(intent, &mut answered);
-            answered.version += 1;
-
-            answered
-        }
+    if let Some(read) = read
+        && read.version > on.version
+    {
+        return read;
     }
+
+    let mut answered = on;
+    working_copy::Intent::lay_over(intent, &mut answered);
+    answered.version += 1;
+
+    answered
 }
 
 #[cfg(test)]

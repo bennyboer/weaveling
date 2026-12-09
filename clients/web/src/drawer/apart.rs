@@ -18,9 +18,15 @@ pub fn keep_apart(rail: Drawer, tray: Drawer) {
     Effect::new(move |before: Option<(bool, bool, Opened)>| {
         let (rail_open, tray_open) = (rail.is_open(), tray.is_open());
         let latest = match before {
-            Some((false, _, _)) if rail_open => Opened::Rail,
-            Some((_, false, _)) if tray_open => Opened::Tray,
-            Some((_, _, latest)) => latest,
+            Some((rail_was_open, tray_was_open, latest)) => {
+                if !rail_was_open && rail_open {
+                    Opened::Rail
+                } else if !tray_was_open && tray_open {
+                    Opened::Tray
+                } else {
+                    latest
+                }
+            }
             None => Opened::Tray,
         };
         let (rail_width, tray_width) = (rail.width(), tray.width());

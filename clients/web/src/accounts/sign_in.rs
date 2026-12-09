@@ -819,10 +819,11 @@ fn another_way_form(page: Page) -> impl IntoView {
 
 /// The form for the way the second step is asked first, as the server reported it.
 fn asked_form(account: &SignedInAccount) -> Form {
-    match account.second_factor {
-        Some(factor) if factor.asked_way == SecondStepWay::Key => Form::KeyStep,
-        _ => Form::SecondStep,
+    if matches!(account.second_factor, Some(factor) if factor.asked_way == SecondStepWay::Key) {
+        return Form::KeyStep;
     }
+
+    Form::SecondStep
 }
 
 /// The second step this session still has to complete, as reported for the account.

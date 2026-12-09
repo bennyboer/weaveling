@@ -73,8 +73,11 @@ pub async fn unpin(board: &BoardId, idea: &IdeaId, on: u64) -> Result<(), ApiErr
     ))
     .await?;
 
+    if response.ok() {
+        return Ok(());
+    }
+
     match response.status() {
-        _ if response.ok() => Ok(()),
         412 => Err(ApiError::Outdated(SUBJECT)),
         _ => Err(ApiError::Unexpected),
     }

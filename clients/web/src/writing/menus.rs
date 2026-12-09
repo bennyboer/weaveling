@@ -304,12 +304,16 @@ fn begin_scene_at(landing: &Landing, state: WriteViewState) {
 
     match &landing.after {
         Some(scene) => state.beginnings.start_pending_scene_after(scene),
-        None if untrack(|| state.structure.scenes_of(section).is_empty()) => {
-            state
-                .walk
-                .arrive(&Stop::Opening(section.clone()), Towards::After);
+        None => {
+            if untrack(|| state.structure.scenes_of(section).is_empty()) {
+                state
+                    .walk
+                    .arrive(&Stop::Opening(section.clone()), Towards::After);
+                return;
+            }
+
+            state.beginnings.start_pending_scene_first_in(section);
         }
-        None => state.beginnings.start_pending_scene_first_in(section),
     }
 }
 

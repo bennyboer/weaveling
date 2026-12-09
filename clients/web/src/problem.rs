@@ -75,11 +75,17 @@ fn refused(refusal: &Refusal, speech: Speech) -> String {
     let mut args = FluentArgs::new();
     for (name, particular) in &refusal.particulars {
         match particular {
-            Particular::Count(count) if is_a_size(refusal.kind.as_deref(), name) => args.set(
-                name.clone(),
-                size::told(u64::try_from(*count).unwrap_or(0), speech.language()),
-            ),
-            Particular::Count(count) => args.set(name.clone(), *count),
+            Particular::Count(count) => {
+                if is_a_size(refusal.kind.as_deref(), name) {
+                    args.set(
+                        name.clone(),
+                        size::told(u64::try_from(*count).unwrap_or(0), speech.language()),
+                    );
+                    continue;
+                }
+
+                args.set(name.clone(), *count);
+            }
             Particular::Text(text) => args.set(name.clone(), text.clone()),
             Particular::Texts(texts) => args.set(name.clone(), texts.join(", ")),
         }
