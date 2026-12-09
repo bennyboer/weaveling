@@ -6,18 +6,22 @@ use chores::ForgetOldTombstones;
 use eventsourcing::{EventStore, InMemoryEventStore};
 use inbox::{Hearing, InMemoryInbox, Inbox};
 use live::Broadcaster;
+use mailing::Mailer;
 use notifications_catalog::InMemoryNoticeCatalog;
-use notifications_core::{NoticeCatalog, NoticeEvent, NotificationsCore, SettingsEvent};
+use notifications_core::{
+    NoticeCatalog, NoticeEvent, NoticeMailing, NotificationsCore, SettingsEvent,
+};
 use notifications_messaging::{
     CatalogueNoticeListener, ForgetNoticesOfDeletedAccountListener,
     ForgetNoticesOfDeletedFeedbackListener, ForgetNoticesOfEndedGuestInvitationListener,
-    NoteMentionedListener, NoteRoleChangedListener, NoteSharedWithYouListener,
+    MailNoticeListener, NoteMentionedListener, NoteRoleChangedListener, NoteSharedWithYouListener,
     RememberProjectNamesListener, RememberWhoSignedUpListener,
 };
 use notifications_rest::{NotificationsTopic, TellingNotices};
 use outbox::Outbox;
+use throttling::HourlyCap;
 use transacting::Transactions;
-use wiring::{Context, EventSourced, Feature, Wired};
+use wiring::{Assembled, Context, EventSourced, Feature, Storage, Unprepared, Wired};
 
 use crate::forgetting::ForgetOldNotices;
 
@@ -28,30 +32,71 @@ pub struct Ports {
     pub catalog: Arc<dyn NoticeCatalog>,
     pub inbox: Arc<dyn Inbox>,
     pub outbox: Arc<dyn Outbox>,
+    /// How notices are mailed; none where the instance mails nothing.
+    pub mailing: Option<NoticeMailing>,
 }
 
 pub fn core(ports: &Ports, context: &Context) -> NotificationsCore {
-    NotificationsCore::new(
-        ports.events.clone(),
-        ports.settings.clone(),
-        ports.transactions.clone(),
-        ports.catalog.clone(),
-        context.clock.clone(),
+    mailing_as_set_up(
+        NotificationsCore::new(
+            ports.events.clone(),
+            ports.settings.clone(),
+            ports.transactions.clone(),
+            ports.catalog.clone(),
+            context.clock.clone(),
+        ),
+        ports,
     )
+}
+
+fn mailing_as_set_up(notifications: NotificationsCore, ports: &Ports) -> NotificationsCore {
+    match &ports.mailing {
+        Some(mailing) => notifications.mailing_notices(mailing.clone()),
+        None => notifications,
+    }
+}
+
+/// The feature assembled to mail notices through the mailer, their links leading to the address the instance
+/// is served at, each mail counted in the instance's hourly cap on mail to anyone.
+/// Without that address, the instance mails no notices.
+pub async fn assembled_notifications(
+    storage: &Storage,
+    context: &Context,
+    mailer: Arc<dyn Mailer>,
+    links_to: Option<String>,
+    mail_cap: HourlyCap,
+) -> Result<Assembled, Unprepared> {
+    let ports = Ports {
+        mailing: links_to.map(|public_url| NoticeMailing::through(mailer, &public_url, mail_cap)),
+        ..wiring::ports::<NotificationsFeature>(storage, context).await?
+    };
+    let wired = NotificationsFeature::wire(&ports, context);
+
+    Ok(Assembled {
+        outbox: Some(ports.outbox.clone()),
+        routes: wired.routes,
+        topics: wired.topics,
+        listeners: wired.listeners,
+        settling: wired.settling,
+        chores: wired.chores,
+    })
 }
 
 pub fn wire(ports: &Ports, context: &Context) -> Wired {
     let hearing = Hearing::new(ports.transactions.clone(), ports.inbox.clone());
     let broadcaster = Broadcaster::new();
-    let notifications = NotificationsCore::new(
-        ports.events.clone(),
-        ports.settings.clone(),
-        ports.transactions.clone(),
-        Arc::new(TellingNotices::around(
-            ports.catalog.clone(),
-            broadcaster.clone(),
-        )),
-        context.clock.clone(),
+    let notifications = mailing_as_set_up(
+        NotificationsCore::new(
+            ports.events.clone(),
+            ports.settings.clone(),
+            ports.transactions.clone(),
+            Arc::new(TellingNotices::around(
+                ports.catalog.clone(),
+                broadcaster.clone(),
+            )),
+            context.clock.clone(),
+        ),
+        ports,
     );
 
     Wired::serving(notifications_rest::router(notifications.clone()))
@@ -61,6 +106,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             Arc::new(hearing.inboxed(NoteMentionedListener::new(notifications.clone()))),
             Arc::new(hearing.inboxed(NoteSharedWithYouListener::new(notifications.clone()))),
             Arc::new(hearing.inboxed(CatalogueNoticeListener::new(notifications.clone()))),
+            Arc::new(hearing.inboxed(MailNoticeListener::new(notifications.clone()))),
             Arc::new(hearing.inboxed(RememberWhoSignedUpListener::new(notifications.clone()))),
             Arc::new(hearing.inboxed(RememberProjectNamesListener::new(notifications.clone()))),
             Arc::new(hearing.inboxed(ForgetNoticesOfDeletedAccountListener::new(
@@ -114,6 +160,7 @@ impl Feature for NotificationsFeature {
             catalog: Arc::new(InMemoryNoticeCatalog::new()),
             inbox: Arc::new(InMemoryInbox::new(context.clock.clone())),
             outbox,
+            mailing: None,
         }
     }
 
@@ -141,6 +188,7 @@ impl Feature for NotificationsFeature {
             catalog: Arc::new(notifications_catalog::PostgresNoticeCatalog::new(pool)),
             inbox: Arc::new(inbox::PostgresInbox::new(context.clock.clone())),
             outbox,
+            mailing: None,
         })
     }
 
@@ -178,6 +226,7 @@ impl Feature for NotificationsFeature {
             catalog: Arc::new(notifications_catalog::SqliteNoticeCatalog::new(pool)),
             inbox: Arc::new(inbox::SqliteInbox::new(context.clock.clone())),
             outbox,
+            mailing: None,
         })
     }
 
@@ -240,6 +289,7 @@ mod tests {
                 "note-mentioned",
                 "note-shared-with-you",
                 "catalogue-notice",
+                "mail-notice",
                 "notifications-remember-who-signed-up",
                 "notifications-remember-project-names",
                 "forget-notices-of-deleted-account",

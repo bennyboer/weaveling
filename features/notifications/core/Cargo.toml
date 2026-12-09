@@ -13,4 +13,5 @@ email = { version = "0.1.0", path = "../../../libraries/email", package = "weave
 eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 mailing = { version = "0.1.0", path = "../../../libraries/mailing", package = "weaveling-mailing" }
 ids = { version = "0.1.0", path = "../../../libraries/ids", package = "weaveling-ids" }
+throttling = { version = "0.1.0", path = "../../../libraries/throttling", package = "weaveling-throttling" }
 transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }

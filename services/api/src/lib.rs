@@ -35,7 +35,6 @@ use ideas_wiring::IdeaFeature;
 use live::{Broadcaster, Topics};
 use mailing::{LoggingMailer, Mailer};
 use messaging::{Deliveries, InMemoryDeliveries, InProcessDispatcher};
-use notifications_wiring::NotificationsFeature;
 use outline_wiring::OutlineFeature;
 use projects_wiring::ProjectFeature;
 use readings_wiring::ReadingsFeature;
@@ -172,7 +171,16 @@ impl Adapters {
                     )
                     .await?,
                 );
-                features.push(wiring::assemble::<NotificationsFeature>(&storage, &context).await?);
+                features.push(
+                    notifications_wiring::assembled_notifications(
+                        &storage,
+                        &context,
+                        mailer.clone(),
+                        links_to.clone(),
+                        accounts.core.mail_cap(),
+                    )
+                    .await?,
+                );
                 let guests = guests_wiring::assembled_guests(
                     &storage,
                     &context,

@@ -14,6 +14,7 @@ use transacting::{Transaction, Transactions};
 use crate::catalog::{NoticeCatalog, NoticeSummary, Person, ProjectName};
 use crate::error::NotificationsError;
 use crate::id::NoticeId;
+use crate::mailing::NoticeMailing;
 use crate::notice::{
     About, KIND, Notice, NoticeCommand, NoticeError, NoticeEvent, ProjectLink, Subject,
 };
@@ -40,6 +41,7 @@ pub struct NotificationsCore {
     settings_events: Arc<EventSourcingService<NotificationSettings>>,
     catalog: Arc<dyn NoticeCatalog>,
     clock: Arc<dyn Clock>,
+    pub(crate) mailing: Option<NoticeMailing>,
 }
 
 impl NotificationsCore {
@@ -64,6 +66,7 @@ impl NotificationsCore {
             transactions,
             catalog,
             clock,
+            mailing: None,
         }
     }
 

@@ -6578,6 +6578,7 @@ dependencies = [
  "weaveling-eventsourcing",
  "weaveling-ids",
  "weaveling-mailing",
+ "weaveling-throttling",
  "weaveling-transacting",
 ]
 
@@ -6676,6 +6677,7 @@ dependencies = [
  "weaveling-eventsourcing",
  "weaveling-inbox",
  "weaveling-live",
+ "weaveling-mailing",
  "weaveling-messaging",
  "weaveling-notifications-catalog",
  "weaveling-notifications-core",
@@ -6684,6 +6686,7 @@ dependencies = [
  "weaveling-notifications-store",
  "weaveling-outbox",
  "weaveling-test-harness",
+ "weaveling-throttling",
  "weaveling-transacting",
  "weaveling-wiring",
 ]

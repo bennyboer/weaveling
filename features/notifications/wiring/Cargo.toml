@@ -12,7 +12,9 @@ chores = { version = "0.1.0", path = "../../../libraries/chores", package = "wea
 eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 inbox = { version = "0.1.0", path = "../../../libraries/inbox", package = "weaveling-inbox" }
 live = { version = "0.1.0", path = "../../../libraries/live", package = "weaveling-live" }
+mailing = { version = "0.1.0", path = "../../../libraries/mailing", package = "weaveling-mailing" }
 outbox = { version = "0.1.0", path = "../../../libraries/outbox", package = "weaveling-outbox" }
+throttling = { version = "0.1.0", path = "../../../libraries/throttling", package = "weaveling-throttling" }
 wiring = { version = "0.1.0", path = "../../../libraries/wiring", package = "weaveling-wiring" }
 
 notifications-catalog = { version = "0.1.0", path = "../adapters/catalog", package = "weaveling-notifications-catalog" }

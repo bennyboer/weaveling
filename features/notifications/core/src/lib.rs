@@ -1,6 +1,7 @@
 mod catalog;
 mod error;
 mod id;
+mod mailing;
 mod notice;
 mod notice_mail;
 mod notifications;
@@ -9,6 +10,7 @@ mod settings;
 pub use catalog::{CatalogError, NoticeCatalog, NoticeSummary, Person, ProjectName};
 pub use error::NotificationsError;
 pub use id::NoticeId;
+pub use mailing::NoticeMailing;
 pub use notice::{
     About, FeedbackLink, GuestInvitationLink, KIND, Notice, NoticeCommand, NoticeError,
     NoticeEvent, ProjectLink, Role, Subject,
