@@ -184,7 +184,7 @@ pub fn a_summary(account: &str, noted_at: i64, version: u64, dismissed: bool) ->
     NoticeSummary {
         id: NoticeId::generate(clock::at(noted_at)),
         version: Version::of(version),
-        account: AccountId::from(account),
+        account: Some(AccountId::from(account)),
         about: About::RoleChanged {
             project: ProjectLink::from("project_1"),
             role: Role::Author,
@@ -262,6 +262,47 @@ pub async fn a_notice_by_mail_alone_is_not_open_in_the_bell_but_listed_to_be_for
     let mut expected = vec![in_bell.id, by_mail.id];
     expected.sort();
     assert_eq!(listed, expected);
+}
+
+pub async fn a_notice_for_a_bare_address_is_listed_for_no_account_and_forgotten_in_time(
+    catalog: &Committing<'_, impl NoticeCatalog>,
+) {
+    // given: a notice by mail for a bare address, noted long ago, and an open one for bo
+    let for_an_address = NoticeSummary {
+        account: None,
+        channels: Channels::from([Channel::Mail]),
+        ..a_summary("account_bo", 1_000, 1, false)
+    };
+    let for_bo = a_summary("account_bo", 9_000, 1, false);
+    for summary in [&for_an_address, &for_bo] {
+        remembered(catalog, summary).await;
+    }
+
+    // then: it is open for no account
+    assert_eq!(open_for(catalog, "account_bo").await, vec![for_bo.clone()]);
+    assert_eq!(
+        catalog
+            .notices_of(&AccountId::from("account_bo"))
+            .await
+            .expect("asking should succeed"),
+        vec![for_bo.id]
+    );
+    // and: no account is named as noticed about its project but bo
+    assert_eq!(
+        catalog
+            .accounts_noticed_about(&ProjectLink::from("project_1"))
+            .await
+            .expect("asking should succeed"),
+        vec![AccountId::from("account_bo")]
+    );
+    // and: it is due to be forgotten in time, like any other
+    assert_eq!(
+        catalog
+            .due_for_forgetting(clock::at(2_000), clock::at(2_000), 10)
+            .await
+            .expect("asking should succeed"),
+        vec![for_an_address.id]
+    );
 }
 
 pub async fn the_newest_notice_comes_first(catalog: &Committing<'_, impl NoticeCatalog>) {
@@ -1096,6 +1137,10 @@ macro_rules! conformance_tests {
             an_account_s_open_notices_are_listed_for_it_alone
         );
         $crate::catalog_conformance_case!($workbench, the_newest_notice_comes_first);
+        $crate::catalog_conformance_case!(
+            $workbench,
+            a_notice_for_a_bare_address_is_listed_for_no_account_and_forgotten_in_time
+        );
         $crate::catalog_conformance_case!(
             $workbench,
             a_notice_by_mail_alone_is_not_open_in_the_bell_but_listed_to_be_forgotten

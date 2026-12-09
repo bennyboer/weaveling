@@ -160,7 +160,7 @@ fn a_notice_for_bo() -> NoticeSummary {
     NoticeSummary {
         id: NoticeId::generate(OffsetDateTime::UNIX_EPOCH),
         version: Version::of(1),
-        account: AccountId::from("account_bo"),
+        account: Some(AccountId::from("account_bo")),
         about: About::RoleChanged {
             project: ProjectLink::from("project_1"),
             role: Role::Author,

@@ -130,7 +130,7 @@ impl NoticeCatalog for InMemoryNoticeCatalog {
             .read()
             .values()
             .filter(|summary| {
-                &summary.account == account
+                summary.account.as_ref() == Some(account)
                     && summary.channels.contains(&channel)
                     && summary.dismissed_at.is_none()
             })
@@ -197,7 +197,7 @@ impl NoticeCatalog for InMemoryNoticeCatalog {
         let mut theirs: Vec<NoticeId> = self
             .read()
             .values()
-            .filter(|summary| &summary.account == account)
+            .filter(|summary| summary.account.as_ref() == Some(account))
             .map(|summary| summary.id)
             .collect();
         theirs.sort();
@@ -289,7 +289,7 @@ impl NoticeCatalog for InMemoryNoticeCatalog {
             .filter(|summary| {
                 summary.dismissed_at.is_none() && summary.about.project() == Some(project)
             })
-            .map(|summary| summary.account.clone())
+            .filter_map(|summary| summary.account.clone())
             .collect();
         noticed.sort_by(|one, other| one.as_str().cmp(other.as_str()));
         noticed.dedup();

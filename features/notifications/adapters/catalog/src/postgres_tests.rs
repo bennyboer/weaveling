@@ -147,7 +147,13 @@ async fn a_notice_forgotten_while_its_cataloguing_is_under_way_stays_forgotten()
     assert!(
         bench
             .store
-            .open_for(&notice.account, Channel::Bell)
+            .open_for(
+                notice
+                    .account
+                    .as_ref()
+                    .expect("the notice is for an account"),
+                Channel::Bell,
+            )
             .await
             .expect("listing should succeed")
             .is_empty(),

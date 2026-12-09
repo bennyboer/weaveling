@@ -444,16 +444,12 @@ impl NotificationsCore {
             Err(ServiceError::NotFound { .. }) => return Ok(()),
             Err(failure) => return Err(failure.into()),
         };
-        let Recipient::Account(account) = standing.state.recipient() else {
-            // TODO 5d3c2: a notice for a bare address is listed too, so it is forgotten in time
-            return Ok(());
-        };
 
         transacting::joining!(&*self.transactions, within, |transaction| {
             self.catalog
                 .remember(
                     transaction,
-                    &NoticeSummary::of(*notice, standing.version, account, &standing.state),
+                    &NoticeSummary::of(*notice, standing.version, &standing.state),
                 )
                 .await?;
 

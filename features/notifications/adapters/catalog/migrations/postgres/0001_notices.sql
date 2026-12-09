@@ -1,7 +1,7 @@
 CREATE TABLE notices (
     notice           TEXT COLLATE "C" PRIMARY KEY,
     version          BIGINT           NOT NULL,
-    account          TEXT COLLATE "C" NOT NULL,
+    account          TEXT COLLATE "C",
     project          TEXT COLLATE "C",
     subject_kind     TEXT COLLATE "C",
     subject_id       TEXT COLLATE "C",

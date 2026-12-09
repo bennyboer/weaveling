@@ -1,7 +1,7 @@
 CREATE TABLE notices (
     notice           TEXT    PRIMARY KEY,
     version          INTEGER NOT NULL,
-    account          TEXT    NOT NULL,
+    account          TEXT,
     project          TEXT,
     subject_kind     TEXT,
     subject_id       TEXT,

@@ -101,7 +101,7 @@ const HAS_PROJECT_TOMBSTONE: &str =
 const ACCOUNTS_NOTICED_ABOUT: &str = "
     SELECT DISTINCT account
     FROM notices
-    WHERE project = $1 AND dismissed_at IS NULL
+    WHERE account IS NOT NULL AND project = $1 AND dismissed_at IS NULL
     ORDER BY account
 ";
 
@@ -166,7 +166,10 @@ fn summary_of(row: &PgRow) -> Result<NoticeSummary, CatalogError> {
             .parse::<NoticeId>()
             .map_err(|_| unreadable(format!("{id:?} is no notice")))?,
         version: Version::of(u64::try_from(version).map_err(unreachable)?),
-        account: AccountId::from(row.try_get::<String, _>("account").map_err(unreachable)?),
+        account: row
+            .try_get::<Option<String>, _>("account")
+            .map_err(unreachable)?
+            .map(AccountId::from),
         about: kept::read(
             row.try_get("project").map_err(unreachable)?,
             (
@@ -200,7 +203,7 @@ impl NoticeCatalog for PostgresNoticeCatalog {
         sqlx::query(REMEMBER)
             .bind(summary.id.to_string())
             .bind(i64::try_from(summary.version.count()).map_err(unreachable)?)
-            .bind(summary.account.to_string())
+            .bind(summary.account.as_ref().map(ToString::to_string))
             .bind(kept::project_of(&summary.about))
             .bind(Json(kept::kept_as(&summary.about)))
             .bind(summary.noted_at)

@@ -8,15 +8,15 @@ use time::OffsetDateTime;
 use transacting::Transaction;
 
 use crate::id::NoticeId;
-use crate::notice::{About, Notice, ProjectLink, Subject};
-
+use crate::notice::{About, Notice, ProjectLink, Recipient, Subject};
 use crate::settings::{Channel, Channels};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NoticeSummary {
     pub id: NoticeId,
     pub version: Version,
-    pub account: AccountId,
+    /// The account it is for; none for a bare address, which is listed only to be forgotten in time.
+    pub account: Option<AccountId>,
     pub about: About,
     /// The channels it reaches its account by. The bell shows only those it reaches by the bell;
     /// the others are listed only to be forgotten in time.
@@ -143,12 +143,14 @@ pub trait NoticeCatalog: Send + Sync {
 }
 
 impl NoticeSummary {
-    /// A notice for an account, as it is listed for it.
-    pub fn of(id: NoticeId, version: Version, account: &AccountId, notice: &Notice) -> Self {
+    pub fn of(id: NoticeId, version: Version, notice: &Notice) -> Self {
         Self {
             id,
             version,
-            account: account.clone(),
+            account: match notice.recipient() {
+                Recipient::Account(account) => Some(account.clone()),
+                Recipient::Address(_) => None,
+            },
             about: notice.about().clone(),
             channels: notice.channels().clone(),
             noted_at: notice.noted_at(),

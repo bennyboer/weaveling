@@ -35,11 +35,10 @@ impl NoticeCatalog for TellingNotices {
         summary: &NoticeSummary,
     ) -> Result<(), CatalogError> {
         self.kept.remember(transaction, summary).await?;
-        let (teller, account, notice) = (
-            self.teller.clone(),
-            summary.account.clone(),
-            summary.id.to_string(),
-        );
+        let Some(account) = summary.account.clone() else {
+            return Ok(());
+        };
+        let (teller, notice) = (self.teller.clone(), summary.id.to_string());
         transaction.after_commit(async move {
             teller.tell(NoticeChanges(account), &notice, ());
         });
