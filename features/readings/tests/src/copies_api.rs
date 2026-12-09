@@ -31,8 +31,11 @@ impl Authorizer for Members {
     async fn may(&self, agent: &Agent, act: Act, project: &str) -> Result<bool, AuthorizerError> {
         Ok(project == LOOM
             && match agent {
-                Agent::Account(account) if account.as_str() == "account_hedy" => true,
-                Agent::Account(account) if account.as_str() == "account_ada" => act == Act::Read,
+                Agent::Account(account) => match account.as_str() {
+                    "account_hedy" => true,
+                    "account_ada" => act == Act::Read,
+                    _ => false,
+                },
                 _ => false,
             })
     }

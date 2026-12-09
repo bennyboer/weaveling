@@ -44,8 +44,14 @@ impl Contents for FolderContents {
 
     async fn forget(&self, asset: &AssetId) -> Result<(), ContentsError> {
         match fs::remove_dir_all(self.folder_of(asset)).await {
-            Err(failure) if failure.kind() != ErrorKind::NotFound => Err(unreachable(failure)),
-            _ => Ok(()),
+            Ok(()) => Ok(()),
+            Err(failure) => {
+                if failure.kind() == ErrorKind::NotFound {
+                    return Ok(());
+                }
+
+                Err(unreachable(failure))
+            }
         }
     }
 
@@ -56,8 +62,13 @@ impl Contents for FolderContents {
     ) -> Result<Vec<AssetId>, ContentsError> {
         let mut entries = match fs::read_dir(&self.root).await {
             Ok(entries) => entries,
-            Err(failure) if failure.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(failure) => return Err(unreachable(failure)),
+            Err(failure) => {
+                if failure.kind() == ErrorKind::NotFound {
+                    return Ok(Vec::new());
+                }
+
+                return Err(unreachable(failure));
+            }
         };
         let after = after.map(ToString::to_string);
         let mut stored = Vec::new();
@@ -82,8 +93,13 @@ impl Contents for FolderContents {
 async fn read_if_there(path: &Path) -> Result<Option<Vec<u8>>, ContentsError> {
     match fs::read(path).await {
         Ok(bytes) => Ok(Some(bytes)),
-        Err(failure) if failure.kind() == ErrorKind::NotFound => Ok(None),
-        Err(failure) => Err(unreachable(failure)),
+        Err(failure) => {
+            if failure.kind() == ErrorKind::NotFound {
+                return Ok(None);
+            }
+
+            Err(unreachable(failure))
+        }
     }
 }
 

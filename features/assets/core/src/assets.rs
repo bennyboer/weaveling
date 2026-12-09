@@ -208,10 +208,13 @@ impl AssetsCore {
     ) -> Result<(), AssetsError> {
         match owner {
             Owner::Project(project) => self.authorized(agent, Act::Write, project, otherwise).await,
-            Owner::Account(account) if matches!(agent, Agent::Account(acting) if acting == account) => {
-                Ok(())
+            Owner::Account(account) => {
+                if matches!(agent, Agent::Account(acting) if acting == account) {
+                    return Ok(());
+                }
+
+                Err(otherwise())
             }
-            Owner::Account(_) => Err(otherwise()),
         }
     }
 

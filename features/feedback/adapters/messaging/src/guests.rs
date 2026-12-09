@@ -52,10 +52,11 @@ impl KeptHandler for RememberGuestNamesListener {
                 who: JoinerDTO::Account { .. },
                 ..
             } => return Ok(()),
-            GuestEventDTO::Forgotten if told.context.contains_key(context::ACCOUNT) => {
-                return Ok(());
-            }
             GuestEventDTO::Forgotten => {
+                if told.context.contains_key(context::ACCOUNT) {
+                    return Ok(());
+                }
+
                 return Ok(self
                     .feedback
                     .guest_forgotten(Some(transaction), &guest, message.occurred_at)

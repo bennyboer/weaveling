@@ -247,23 +247,25 @@ pub async fn recognised(accounts: &AccountsCore, request: &mut Request) -> Resul
         return Ok(false);
     };
 
-    match accounts.signed_in(&token).await {
-        Ok(Some(signed_in)) if signed_in.session.may_act() => {
-            request
-                .extensions_mut()
-                .insert(accounts.session_end(&token, signed_in.session.until));
-            let account = signed_in.session.account;
-            request.extensions_mut().insert(Acting {
-                agent: account.acting(),
-                operator: signed_in.account.is_operator(),
-            });
-            admitting::recognise(request, Recognised::SignedIn, account.acting());
-            request.extensions_mut().insert(account);
-            Ok(true)
-        }
-        Ok(_) => Ok(false),
-        Err(failed) => Err(problem_of(failed)),
+    let Some(signed_in) = accounts.signed_in(&token).await.map_err(problem_of)? else {
+        return Ok(false);
+    };
+    if !signed_in.session.may_act() {
+        return Ok(false);
     }
+
+    request
+        .extensions_mut()
+        .insert(accounts.session_end(&token, signed_in.session.until));
+    let account = signed_in.session.account;
+    request.extensions_mut().insert(Acting {
+        agent: account.acting(),
+        operator: signed_in.account.is_operator(),
+    });
+    admitting::recognise(request, Recognised::SignedIn, account.acting());
+    request.extensions_mut().insert(account);
+
+    Ok(true)
 }
 
 async fn recognise(

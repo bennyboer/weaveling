@@ -32,8 +32,13 @@ impl Peer {
             async move {
                 loop {
                     let frame = match traffic.recv().await {
-                        Ok(overheard) if overheard.from == id => continue,
-                        Ok(overheard) => overheard.frame,
+                        Ok(overheard) => {
+                            if overheard.from == id {
+                                continue;
+                            }
+
+                            overheard.frame
+                        }
                         Err(RecvError::Lagged(_)) => {
                             Message::JustHappened(scene.everything()).encode()
                         }

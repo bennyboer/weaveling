@@ -326,10 +326,13 @@ impl Verifications for InMemorySecrets {
     ) -> Result<Attempt, SecretsError> {
         let attempt = match self.kept().pending.get_mut(&(*account, purpose)) {
             None => Attempt::Nothing,
-            Some(pending) if pending.tried >= within => Attempt::Exhausted,
             Some(pending) => {
-                pending.tried += 1;
-                Attempt::Counted(pending.clone())
+                if pending.tried >= within {
+                    Attempt::Exhausted
+                } else {
+                    pending.tried += 1;
+                    Attempt::Counted(pending.clone())
+                }
             }
         };
         if let Attempt::Counted(_) = attempt {

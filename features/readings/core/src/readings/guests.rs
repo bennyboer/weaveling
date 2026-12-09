@@ -38,8 +38,12 @@ impl HearsGuestAccess for ReadingsCore {
             return Ok(());
         };
         match self.events.latest(&AggregateId::from(&copy)).await {
-            Ok(standing) if !standing.state.is_deleted() => {}
-            Ok(_) | Err(ServiceError::NotFound { .. }) => return Ok(()),
+            Ok(standing) => {
+                if standing.state.is_deleted() {
+                    return Ok(());
+                }
+            }
+            Err(ServiceError::NotFound { .. }) => return Ok(()),
             Err(failed) => return Err(failed.into()),
         }
 

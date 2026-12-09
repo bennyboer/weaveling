@@ -269,12 +269,14 @@ pub(crate) fn agent_to_text(agent: &Agent) -> String {
 }
 
 pub(crate) fn agent_from_text(text: &str) -> Result<Agent, CatalogError> {
-    match text.split_once(':') {
-        Some(("account", account)) => Ok(Agent::Account(AccountId::from(account))),
-        Some(("guest", guest)) => Ok(Agent::Guest(GuestId::from(guest))),
-        None if text == "local" => Ok(Agent::Local),
-        None if text == "system" => Ok(Agent::System),
-        _ => Err(unreadable(NoLongerReadable("a writer"))),
+    match text {
+        "local" => Ok(Agent::Local),
+        "system" => Ok(Agent::System),
+        _ => match text.split_once(':') {
+            Some(("account", account)) => Ok(Agent::Account(AccountId::from(account))),
+            Some(("guest", guest)) => Ok(Agent::Guest(GuestId::from(guest))),
+            _ => Err(unreadable(NoLongerReadable("a writer"))),
+        },
     }
 }
 

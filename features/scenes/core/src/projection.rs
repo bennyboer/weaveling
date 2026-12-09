@@ -36,8 +36,13 @@ fn inline_text<T: ReadTxn>(nodes: impl Iterator<Item = XmlOut>, txn: &T, out: &m
     for node in nodes {
         match node {
             XmlOut::Text(text) => out.push_str(&unmarked(&text, txn)),
-            XmlOut::Element(element) if is_figure(&element) => {}
-            XmlOut::Element(element) => inline_text(element.children(txn), txn, out),
+            XmlOut::Element(element) => {
+                if is_figure(&element) {
+                    continue;
+                }
+
+                inline_text(element.children(txn), txn, out);
+            }
             XmlOut::Fragment(fragment) => inline_text(fragment.children(txn), txn, out),
         }
     }
@@ -46,13 +51,19 @@ fn inline_text<T: ReadTxn>(nodes: impl Iterator<Item = XmlOut>, txn: &T, out: &m
 fn textblocks<T: ReadTxn>(nodes: impl Iterator<Item = XmlOut>, txn: &T, out: &mut Vec<String>) {
     for node in nodes {
         match node {
-            XmlOut::Element(element) if is_figure(&element) => {}
-            XmlOut::Element(element) if TEXTBLOCKS.contains(&element.tag().as_ref()) => {
+            XmlOut::Element(element) => {
+                if is_figure(&element) {
+                    continue;
+                }
+                if !TEXTBLOCKS.contains(&element.tag().as_ref()) {
+                    textblocks(element.children(txn), txn, out);
+                    continue;
+                }
+
                 let mut text = String::new();
                 inline_text(element.children(txn), txn, &mut text);
                 out.push(text);
             }
-            XmlOut::Element(element) => textblocks(element.children(txn), txn, out),
             XmlOut::Fragment(fragment) => textblocks(fragment.children(txn), txn, out),
             XmlOut::Text(text) => out.push(unmarked(&text, txn)),
         }
@@ -79,14 +90,18 @@ fn assets_among<T: ReadTxn>(
 ) {
     for node in nodes {
         match node {
-            XmlOut::Element(element) if is_figure(&element) => {
+            XmlOut::Element(element) => {
+                if !is_figure(&element) {
+                    assets_among(element.children(txn), txn, out);
+                    continue;
+                }
+
                 if let Some(Out::Any(Any::String(asset))) = element.get_attribute(txn, ASSET)
                     && is_asset_id(&asset)
                 {
                     out.insert(asset.to_string());
                 }
             }
-            XmlOut::Element(element) => assets_among(element.children(txn), txn, out),
             XmlOut::Fragment(fragment) => assets_among(fragment.children(txn), txn, out),
             XmlOut::Text(_) => {}
         }
@@ -159,21 +174,23 @@ fn quote_runs<T: ReadTxn>(text: &XmlTextRef, txn: &T, measured: OffsetKind) -> V
         let attrs = chunk.attributes.map(|attrs| *attrs).unwrap_or_default();
 
         match side_of(&attrs) {
-            Some(side) if open && runs.last().is_some_and(|run| run.side == side) => {
-                if let Some(run) = runs.last_mut() {
+            Some(side) => {
+                if open
+                    && let Some(run) = runs.last_mut()
+                    && run.side == side
+                {
                     run.length += length;
                     run.written.push_str(&written);
+                } else {
+                    runs.push(QuoteRun {
+                        at,
+                        length,
+                        side,
+                        written: written.to_string(),
+                        attrs,
+                    });
+                    open = true;
                 }
-            }
-            Some(side) => {
-                runs.push(QuoteRun {
-                    at,
-                    length,
-                    side,
-                    written: written.to_string(),
-                    attrs,
-                });
-                open = true;
             }
             None => open = false,
         }

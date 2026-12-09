@@ -72,10 +72,13 @@ impl Wired {
             .parts
             .into_iter()
             .filter_map(|part| match part {
-                Part::Scene { scene, blocks } if !blocks.is_empty() => {
+                Part::Scene { scene, blocks } => {
+                    if blocks.is_empty() {
+                        return None;
+                    }
+
                     Some((scene.to_string(), blocks))
                 }
-                Part::Scene { .. } => None,
                 Part::Section { .. } => None,
             })
             .collect()

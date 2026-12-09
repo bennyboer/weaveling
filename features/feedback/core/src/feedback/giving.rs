@@ -36,8 +36,12 @@ impl FeedbackCore {
         let mut drafts = Vec::new();
         for piece in named {
             match self.found(piece, agent).await {
-                Ok(found) if found.is_draft() => drafts.push(found),
-                Ok(_) | Err(FeedbackError::FeedbackNotThere) => {}
+                Ok(found) => {
+                    if found.is_draft() {
+                        drafts.push(found);
+                    }
+                }
+                Err(FeedbackError::FeedbackNotThere) => {}
                 Err(failure) => return Err(failure),
             }
         }

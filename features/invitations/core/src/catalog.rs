@@ -195,8 +195,13 @@ impl InvitationSummary {
     pub fn status(&self, now: OffsetDateTime) -> Option<Status> {
         match self.outcome {
             Outcome::Declined(reason) => Some(Status::Declined(reason)),
-            Outcome::Open if now > self.until => Some(Status::Expired),
-            Outcome::Open => Some(Status::Open),
+            Outcome::Open => {
+                if now > self.until {
+                    return Some(Status::Expired);
+                }
+
+                Some(Status::Open)
+            }
             Outcome::Accepted | Outcome::Withdrawn => None,
         }
     }

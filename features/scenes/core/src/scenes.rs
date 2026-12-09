@@ -509,11 +509,16 @@ impl ScenesCore {
                 Claimed::Page
             } else {
                 match self.tasks.standing(transaction, project).await? {
-                    Some(standing) if standing.change > restyling.change => Claimed::Superseded,
-                    Some(standing) if standing.finished => Claimed::Passed(None),
-                    Some(standing) if standing.cursor.as_deref() == after => Claimed::Page,
                     Some(standing) => {
-                        Claimed::Passed(standing.cursor.as_deref().map(str::parse).transpose()?)
+                        if standing.change > restyling.change {
+                            Claimed::Superseded
+                        } else if standing.finished {
+                            Claimed::Passed(None)
+                        } else if standing.cursor.as_deref() == after {
+                            Claimed::Page
+                        } else {
+                            Claimed::Passed(standing.cursor.as_deref().map(str::parse).transpose()?)
+                        }
                     }
                     None => Claimed::Page,
                 }

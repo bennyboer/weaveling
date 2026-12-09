@@ -121,8 +121,11 @@ fn figure_of<T: ReadTxn>(element: &XmlElementRef, txn: &T) -> Option<Block> {
         return None;
     }
     let size = match element.get_attribute(txn, "size") {
-        Some(Out::Any(Any::String(size))) if size.as_ref() == "small" => FigureSize::Small,
-        Some(Out::Any(Any::String(size))) if size.as_ref() == "medium" => FigureSize::Medium,
+        Some(Out::Any(Any::String(size))) => match size.as_ref() {
+            "small" => FigureSize::Small,
+            "medium" => FigureSize::Medium,
+            _ => FigureSize::Full,
+        },
         _ => FigureSize::Full,
     };
 
@@ -138,10 +141,14 @@ fn runs_among<T: ReadTxn>(nodes: impl Iterator<Item = XmlOut>, txn: &T) -> Vec<R
     for node in nodes {
         match node {
             XmlOut::Text(text) => runs.extend(runs_of_text(&text, txn)),
-            XmlOut::Element(element) if element.tag().as_ref() == "hard_break" => {
-                runs.push(Run::Break);
+            XmlOut::Element(element) => {
+                if element.tag().as_ref() == "hard_break" {
+                    runs.push(Run::Break);
+                    continue;
+                }
+
+                runs.extend(runs_among(element.children(txn), txn));
             }
-            XmlOut::Element(element) => runs.extend(runs_among(element.children(txn), txn)),
             XmlOut::Fragment(fragment) => runs.extend(runs_among(fragment.children(txn), txn)),
         }
     }

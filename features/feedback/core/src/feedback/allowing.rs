@@ -75,7 +75,11 @@ impl FeedbackCore {
 
         match self.assert_may_read_the_projects_asked(asked, agent).await {
             Ok(()) => Ok(ReadAs::Reader),
-            Err(FeedbackError::ProjectNotThere) if matches!(agent, Agent::Account(_)) => {
+            Err(FeedbackError::ProjectNotThere) => {
+                if !matches!(agent, Agent::Account(_)) {
+                    return Err(FeedbackError::ProjectNotThere);
+                }
+
                 self.assert_asked_of_the_subject_joined(asked, agent)
                     .await?;
 
@@ -248,7 +252,11 @@ impl FeedbackCore {
 
         match self.assert_may_read_the_projects_of(subjects, agent).await {
             Ok(()) => Ok(()),
-            Err(FeedbackError::ProjectNotThere) if matches!(agent, Agent::Account(_)) => {
+            Err(FeedbackError::ProjectNotThere) => {
+                if !matches!(agent, Agent::Account(_)) {
+                    return Err(FeedbackError::ProjectNotThere);
+                }
+
                 self.assert_open_to_guest(subjects, agent).await
             }
             Err(refused) => Err(refused),

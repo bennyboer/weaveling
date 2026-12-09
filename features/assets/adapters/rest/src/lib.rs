@@ -230,11 +230,15 @@ async fn upload(
     Query(into): Query<IntoProject>,
     uploaded: Result<Bytes, BytesRejection>,
 ) -> Result<Response, Problem> {
-    let uploaded = uploaded.map_err(|rejection| match assets.limits().on_the_upload() {
-        Some(limit) if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE => {
-            problem_of(AssetsError::LimitReached(limit))
+    let uploaded = uploaded.map_err(|rejection| {
+        if rejection.status() != StatusCode::PAYLOAD_TOO_LARGE {
+            return Problem::rejected(serving::UNREADABLE, rejection);
         }
-        _ => Problem::rejected(serving::UNREADABLE, rejection),
+
+        match assets.limits().on_the_upload() {
+            Some(limit) => problem_of(AssetsError::LimitReached(limit)),
+            None => Problem::rejected(serving::UNREADABLE, rejection),
+        }
     })?;
     let (id, uploaded) = match into.project {
         Some(project) => {
