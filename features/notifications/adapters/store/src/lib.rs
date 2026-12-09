@@ -2,7 +2,8 @@ mod settings;
 
 use eventsourcing::{AccountId, Codec};
 use notifications_core::{
-    About, Channel, FeedbackLink, GuestInvitationLink, NoticeEvent, ProjectLink, Role,
+    About, Channel, FeedbackLink, GuestInvitationLink, NoticeEvent, ProjectLink, ReadingCopyLink,
+    Role, Shared,
 };
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -61,10 +62,17 @@ enum StoredAbout {
     },
     SharedWithYou {
         project: String,
+        shared: StoredShared,
         invitation: String,
         token: String,
+        asks_password: bool,
         by: Option<String>,
     },
+}
+
+#[derive(Serialize, Deserialize)]
+enum StoredShared {
+    ReadingCopy(String),
 }
 
 #[derive(Serialize, Deserialize)]
@@ -192,13 +200,19 @@ impl From<&About> for StoredAbout {
             },
             About::SharedWithYou {
                 project,
+                shared,
                 invitation,
                 token,
+                asks_password,
                 by,
             } => Self::SharedWithYou {
                 project: project.to_string(),
+                shared: match shared {
+                    Shared::ReadingCopy(copy) => StoredShared::ReadingCopy(copy.to_string()),
+                },
                 invitation: invitation.to_string(),
                 token: token.clone(),
+                asks_password: *asks_password,
                 by: by.as_ref().map(ToString::to_string),
             },
         }
@@ -224,13 +238,21 @@ impl From<StoredAbout> for About {
             },
             StoredAbout::SharedWithYou {
                 project,
+                shared,
                 invitation,
                 token,
+                asks_password,
                 by,
             } => Self::SharedWithYou {
                 project: ProjectLink::from(project.as_str()),
+                shared: match shared {
+                    StoredShared::ReadingCopy(copy) => {
+                        Shared::ReadingCopy(ReadingCopyLink::from(copy.as_str()))
+                    }
+                },
                 invitation: GuestInvitationLink::from(invitation.as_str()),
                 token,
+                asks_password,
                 by: by.map(AccountId::from),
             },
         }
@@ -305,8 +327,10 @@ mod tests {
                 channels: Channels::from([Channel::Bell, Channel::Mail]),
                 about: About::SharedWithYou {
                     project: ProjectLink::from("project_1"),
+                    shared: Shared::ReadingCopy(ReadingCopyLink::from("reading_copy_1")),
                     invitation: GuestInvitationLink::from("guest_invitation_1"),
                     token: "token_for_bo".to_owned(),
+                    asks_password: false,
                     by: Some(AccountId::from("account_ada")),
                 },
             },

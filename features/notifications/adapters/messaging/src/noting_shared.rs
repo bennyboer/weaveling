@@ -1,10 +1,12 @@
 use async_trait::async_trait;
 use email::EmailAddress;
 use eventsourcing::AccountId;
-use guests_contract::{GuestInvitationEventDTO, ISSUED, PublishedMeantDTO};
+use guests_contract::{GuestInvitationEventDTO, ISSUED, PublishedMeantDTO, SubjectDTO};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
-use notifications_core::{About, GuestInvitationLink, NotificationsCore, ProjectLink};
+use notifications_core::{
+    About, GuestInvitationLink, NotificationsCore, ProjectLink, ReadingCopyLink, Shared,
+};
 use projects_contract::context::PROJECT;
 use transacting::Transaction;
 
@@ -36,7 +38,13 @@ impl KeptHandler for NoteSharedWithYouListener {
         message: &Message,
     ) -> Result<(), Failure> {
         let told = eventpublishing::published_in::<GuestInvitationEventDTO>(message)?;
-        let GuestInvitationEventDTO::Issued { meant, token, .. } = told.event.body else {
+        let GuestInvitationEventDTO::Issued {
+            subject: SubjectDTO::ReadingCopy(reading_copy),
+            meant,
+            asks_password,
+            token,
+        } = told.event.body
+        else {
             return Err("this tells no invitation issued".into());
         };
         let PublishedMeantDTO::Address { email } = meant else {
@@ -65,8 +73,10 @@ impl KeptHandler for NoteSharedWithYouListener {
                 account,
                 About::SharedWithYou {
                     project: ProjectLink::from(project.as_str()),
+                    shared: Shared::ReadingCopy(ReadingCopyLink::from(reading_copy.as_str())),
                     invitation: GuestInvitationLink::from(told.aggregate.id.as_str()),
                     token,
+                    asks_password,
                     by,
                 },
             )
@@ -226,8 +236,10 @@ mod tests {
                 "account_lena".to_owned(),
                 About::SharedWithYou {
                     project: ProjectLink::from("project_1"),
+                    shared: Shared::ReadingCopy(ReadingCopyLink::from("copy_1")),
                     invitation: GuestInvitationLink::from("guest_invitation_1"),
                     token: "token_for_lena".to_owned(),
+                    asks_password: false,
                     by: Some(AccountId::from("account_ada")),
                 }
             )],

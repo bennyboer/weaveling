@@ -36,6 +36,16 @@ pub struct FeedbackLink(String);
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct GuestInvitationLink(String);
 
+/// A reading copy, as the readings feature names it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ReadingCopyLink(String);
+
+/// What is shared with an account: for now a reading copy.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum Shared {
+    ReadingCopy(ReadingCopyLink),
+}
+
 /// What a notice leads to, besides its project. Once the subject is gone, so are the notices about it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Subject {
@@ -64,11 +74,13 @@ pub enum About {
         by: AccountId,
     },
     /// Someone shared something of a project with the account, by a link made for its address.
-    /// The token is the end of that link, so the notice can lead to it.
+    /// The token is the end of that link, so the notice can lead to it; the link may ask a password.
     SharedWithYou {
         project: ProjectLink,
+        shared: Shared,
         invitation: GuestInvitationLink,
         token: String,
+        asks_password: bool,
         by: Option<AccountId>,
     },
 }
@@ -166,6 +178,24 @@ impl From<&str> for FeedbackLink {
 }
 
 impl Display for FeedbackLink {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        Display::fmt(&self.0, f)
+    }
+}
+
+impl ReadingCopyLink {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl From<&str> for ReadingCopyLink {
+    fn from(given: &str) -> Self {
+        Self(given.to_owned())
+    }
+}
+
+impl Display for ReadingCopyLink {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         Display::fmt(&self.0, f)
     }

@@ -2,8 +2,8 @@ use std::error::Error;
 
 use eventsourcing::AccountId;
 use notifications_core::{
-    About, CatalogError, Channel, Channels, FeedbackLink, GuestInvitationLink, ProjectLink, Role,
-    Subject,
+    About, CatalogError, Channel, Channels, FeedbackLink, GuestInvitationLink, ProjectLink,
+    ReadingCopyLink, Role, Shared, Subject,
 };
 use serde::{Deserialize, Serialize};
 
@@ -19,10 +19,18 @@ pub enum KeptAbout {
         by: String,
     },
     SharedWithYou {
+        shared: KeptShared,
         token: String,
+        asks_password: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         by: Option<String>,
     },
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum KeptShared {
+    ReadingCopy(String),
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -126,8 +134,18 @@ pub fn kept_as(about: &About) -> KeptAbout {
             by: by.as_ref().map(ToString::to_string),
         },
         About::Mentioned { by, .. } => KeptAbout::Mentioned { by: by.to_string() },
-        About::SharedWithYou { token, by, .. } => KeptAbout::SharedWithYou {
+        About::SharedWithYou {
+            shared,
+            token,
+            asks_password,
+            by,
+            ..
+        } => KeptAbout::SharedWithYou {
+            shared: match shared {
+                Shared::ReadingCopy(copy) => KeptShared::ReadingCopy(copy.to_string()),
+            },
             token: token.clone(),
+            asks_password: *asks_password,
             by: by.as_ref().map(ToString::to_string),
         },
     }
@@ -157,13 +175,24 @@ pub fn read(
             },
             by: AccountId::from(by),
         }),
-        KeptAbout::SharedWithYou { token, by } => Ok(About::SharedWithYou {
+        KeptAbout::SharedWithYou {
+            shared,
+            token,
+            asks_password,
+            by,
+        } => Ok(About::SharedWithYou {
             project,
+            shared: match shared {
+                KeptShared::ReadingCopy(copy) => {
+                    Shared::ReadingCopy(ReadingCopyLink::from(copy.as_str()))
+                }
+            },
             invitation: match subject {
                 Some(Subject::GuestInvitation(invitation)) => invitation,
                 _ => return Err(unreadable("a copy shared names no invitation".to_owned())),
             },
             token,
+            asks_password,
             by: by.map(AccountId::from),
         }),
     }

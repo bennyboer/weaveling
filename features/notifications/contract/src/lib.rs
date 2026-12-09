@@ -53,9 +53,8 @@ pub enum AboutDTO {
     /// the link's token opens the joining page, and only this account is told it.
     SharedWithYou {
         project: String,
-        /// The reading copy shared, where its links are.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        reading_copy: Option<String>,
+        /// What is shared, where its links are.
+        shared: SharedDTO,
         invitation: String,
         token: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -64,6 +63,13 @@ pub enum AboutDTO {
     /// A notice for someone else, about what the account did, could not be delivered to them;
     /// only the account is told, so it can reach them another way. `to` is where it was to go, such as an address.
     NotDelivered { to: String, about: Box<AboutDTO> },
+}
+
+/// What is shared with an account, written as its kind beside its id.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(tag = "kind", content = "id", rename_all = "kebab-case")]
+pub enum SharedDTO {
+    ReadingCopy(String),
 }
 
 /// How an account hears of notices: a setting for each kind of notice.

@@ -1,6 +1,6 @@
 use gloo_net::http::Request;
 use notifications_contract::{
-    AboutDTO, ChannelDTO, ChooseChannelsRequest, NoticeDTO, NotificationSettingsDTO,
+    AboutDTO, ChannelDTO, ChooseChannelsRequest, NoticeDTO, NotificationSettingsDTO, SharedDTO,
 };
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -46,7 +46,7 @@ fn read(told: NoticeDTO) -> Result<News, ApiError> {
         AboutDTO::NotDelivered { to, about } => {
             let AboutDTO::SharedWithYou {
                 project,
-                reading_copy: Some(copy),
+                shared: SharedDTO::ReadingCopy(copy),
                 ..
             } = *about
             else {

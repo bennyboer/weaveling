@@ -43,6 +43,7 @@ const SHARED_BY_ADA: Noticed = {
   about: {
     kind: "shared-with-you",
     project: "project_1",
+    shared: { kind: "reading-copy", id: "reading_copy_1" },
     invitation: "invitation_1",
     token: "token_for_you",
     by: "account_ada",
@@ -56,6 +57,7 @@ const SHARED_BY_SOMEONE_GONE: Noticed = {
   about: {
     kind: "shared-with-you",
     project: "project_2",
+    shared: { kind: "reading-copy", id: "reading_copy_2" },
     invitation: "invitation_2",
     token: "token_too",
   },
@@ -70,7 +72,7 @@ const NOT_MAILED_TO_LENA: Noticed = {
     about: {
       kind: "shared-with-you",
       project: "project_1",
-      reading_copy: "reading_copy_1",
+      shared: { kind: "reading-copy", id: "reading_copy_1" },
       invitation: "invitation_3",
       token: "token_for_lena",
     },

@@ -201,7 +201,7 @@ export type Noticed = {
     | {
         kind: "shared-with-you";
         project: string;
-        reading_copy?: string;
+        shared: { kind: "reading-copy"; id: string };
         invitation: string;
         token: string;
         by?: string;

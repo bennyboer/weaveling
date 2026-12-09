@@ -79,7 +79,7 @@ mod tests {
     use eventsourcing::AccountId;
 
     use super::*;
-    use crate::notice::{FeedbackLink, GuestInvitationLink, ProjectLink};
+    use crate::notice::{FeedbackLink, GuestInvitationLink, ProjectLink, ReadingCopyLink, Shared};
 
     const ORIGIN: &str = "https://weaveling.example";
 
@@ -177,8 +177,10 @@ mod tests {
         // given: something ada shared with bo
         let shared = About::SharedWithYou {
             project: ProjectLink::from("project_1"),
+            shared: Shared::ReadingCopy(ReadingCopyLink::from("reading_copy_1")),
             invitation: GuestInvitationLink::from("guest_invitation_1"),
             token: "token_for_bo".to_owned(),
+            asks_password: false,
             by: Some(AccountId::from("account_ada")),
         };
 

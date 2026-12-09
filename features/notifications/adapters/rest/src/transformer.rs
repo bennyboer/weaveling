@@ -1,9 +1,10 @@
 use clock::text;
 use notifications_contract::{
-    AboutDTO, ChannelDTO, NoticeDTO, NotificationSettingDTO, NotificationSettingsDTO, kind, role,
+    AboutDTO, ChannelDTO, NoticeDTO, NotificationSettingDTO, NotificationSettingsDTO, SharedDTO,
+    kind, role,
 };
 use notifications_core::{
-    About, Channel, Channels, Names, NoticeKind, NoticeSummary, NotificationSettings, Role,
+    About, Channel, Channels, Names, NoticeKind, NoticeSummary, NotificationSettings, Role, Shared,
 };
 use std::collections::BTreeMap;
 
@@ -30,13 +31,16 @@ pub(crate) fn to_dto(summary: &NoticeSummary, names: &Names) -> NoticeDTO {
             },
             About::SharedWithYou {
                 project,
+                shared,
                 invitation,
                 token,
                 by,
+                ..
             } => AboutDTO::SharedWithYou {
                 project: project.to_string(),
-                // TODO 5d3: the reading copy shared, kept on the notice
-                reading_copy: None,
+                shared: match shared {
+                    Shared::ReadingCopy(copy) => SharedDTO::ReadingCopy(copy.to_string()),
+                },
                 invitation: invitation.to_string(),
                 token: token.clone(),
                 by: by.as_ref().map(ToString::to_string),
