@@ -76,7 +76,13 @@ fn next_section_after(parts: &[Part], at: usize) -> usize {
 
 fn in_order(from: Option<usize>, to: Option<usize>) -> Result<(usize, usize), OutsideTheWork> {
     match (from, to) {
-        (Some(from), Some(to)) if from <= to => Ok((from, to)),
+        (Some(from), Some(to)) => {
+            if from > to {
+                return Err(OutsideTheWork);
+            }
+
+            Ok((from, to))
+        }
         _ => Err(OutsideTheWork),
     }
 }

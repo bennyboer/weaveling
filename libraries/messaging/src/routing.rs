@@ -63,13 +63,16 @@ fn split(key: &str) -> Result<Vec<String>, InvalidRoutingKey> {
 }
 
 fn covers(pattern: &[String], key: &[String]) -> bool {
-    match (pattern.first(), key.first()) {
-        (None, None) => true,
-        (Some(head), _) if head == REST => {
-            covers(&pattern[1..], key) || (!key.is_empty() && covers(pattern, &key[1..]))
-        }
-        (Some(head), Some(part)) if head == ONE || head == part => covers(&pattern[1..], &key[1..]),
-        _ => false,
+    let Some(head) = pattern.first() else {
+        return key.is_empty();
+    };
+    if head == REST {
+        return covers(&pattern[1..], key) || (!key.is_empty() && covers(pattern, &key[1..]));
+    }
+
+    match key.first() {
+        Some(part) => (head == ONE || head == part) && covers(&pattern[1..], &key[1..]),
+        None => false,
     }
 }
 

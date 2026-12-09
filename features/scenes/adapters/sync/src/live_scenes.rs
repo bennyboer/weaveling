@@ -506,12 +506,17 @@ impl LiveScenes {
 
         let room = match (rooms.entry(id), hydrated) {
             (Entry::Occupied(found), _) => found.into_mut(),
-            (Entry::Vacant(_), Some(_)) if read_since_a_room_was_let_go => return None,
-            (Entry::Vacant(vacant), Some((scene, _))) => vacant.insert(Room {
-                scene: Arc::new(LiveScene::open(scene)),
-                present: 0,
-                idle_since: None,
-            }),
+            (Entry::Vacant(vacant), Some((scene, _))) => {
+                if read_since_a_room_was_let_go {
+                    return None;
+                }
+
+                vacant.insert(Room {
+                    scene: Arc::new(LiveScene::open(scene)),
+                    present: 0,
+                    idle_since: None,
+                })
+            }
             (Entry::Vacant(_), None) => return None,
         };
         room.present += 1;

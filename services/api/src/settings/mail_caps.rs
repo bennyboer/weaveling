@@ -49,9 +49,15 @@ fn each_hour(setting: Option<&Setting>, unless_set: u32) -> Result<u32, Unreadab
         return Ok(unless_set);
     };
 
-    match setting.value.trim().parse::<u32>() {
-        Ok(most) if most > 0 => Ok(most),
-        _ => Err(UnreadableMailCap {
+    match setting
+        .value
+        .trim()
+        .parse::<u32>()
+        .ok()
+        .filter(|most| *most > 0)
+    {
+        Some(most) => Ok(most),
+        None => Err(UnreadableMailCap {
             setting: setting.clone(),
         }),
     }

@@ -85,12 +85,14 @@ impl AccountsCore {
         &self,
         pending: &SessionToken,
     ) -> Result<(SessionToken, SignedIn), AccountsError> {
-        let account = match self.signed_in(pending).await? {
-            Some(signed_in) if signed_in.session.stage == Stage::DeletionPending => {
-                signed_in.session.account
-            }
-            _ => return Err(AccountsError::NoDeletionPending),
+        let Some(signed_in) = self
+            .signed_in(pending)
+            .await?
+            .filter(|signed_in| signed_in.session.stage == Stage::DeletionPending)
+        else {
+            return Err(AccountsError::NoDeletionPending);
         };
+        let account = signed_in.session.account;
 
         let opened = transacting::retrying!(&*self.transactions, |transaction| {
             self.commanded_in(

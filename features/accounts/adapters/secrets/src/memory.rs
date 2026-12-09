@@ -135,8 +135,13 @@ impl EmailAddresses for InMemorySecrets {
         at: OffsetDateTime,
     ) -> Result<bool, SecretsError> {
         let mut kept = self.kept();
-        match kept.email_addresses.get(email).copied() {
-            Some(claim) if claim.0 == *from && claim.1 < claimed_before => {
+        match kept
+            .email_addresses
+            .get(email)
+            .copied()
+            .filter(|claim| claim.0 == *from && claim.1 < claimed_before)
+        {
+            Some(claim) => {
                 let claimed = email.clone();
                 self.undo_on_rollback(transaction, move |kept| {
                     kept.email_addresses.insert(claimed, claim);
@@ -144,7 +149,7 @@ impl EmailAddresses for InMemorySecrets {
                 kept.email_addresses.insert(email.clone(), (*to, at));
                 Ok(true)
             }
-            _ => Ok(false),
+            None => Ok(false),
         }
     }
 
@@ -357,9 +362,14 @@ impl Verifications for InMemorySecrets {
         let key = (*account, purpose);
         let closed = {
             let mut kept = self.kept();
-            match kept.pending.get(&key) {
-                Some(pending) if pending.digest == *digest => kept.pending.remove(&key),
-                _ => None,
+            let digest_matches = kept
+                .pending
+                .get(&key)
+                .is_some_and(|pending| pending.digest == *digest);
+            if digest_matches {
+                kept.pending.remove(&key)
+            } else {
+                None
             }
         };
         let taken = closed.is_some();

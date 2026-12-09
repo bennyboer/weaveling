@@ -158,11 +158,13 @@ impl GiverDTO {
         named
             .split(',')
             .filter(|one| !one.is_empty())
-            .map(|one| match one.split_once(':') {
-                None if one == "local" => Ok(Self::Local),
-                Some(("account", id)) => Ok(Self::Account(id.to_owned())),
-                Some(("guest", id)) => Ok(Self::Guest(id.to_owned())),
-                _ => Err(UnknownKind(one.to_owned())),
+            .map(|one| match one {
+                "local" => Ok(Self::Local),
+                _ => match one.split_once(':') {
+                    Some(("account", id)) => Ok(Self::Account(id.to_owned())),
+                    Some(("guest", id)) => Ok(Self::Guest(id.to_owned())),
+                    _ => Err(UnknownKind(one.to_owned())),
+                },
             })
             .collect()
     }

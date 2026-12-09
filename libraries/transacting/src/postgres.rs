@@ -156,13 +156,17 @@ where
 {
     let mut tried = 1;
     loop {
-        match statement().await {
-            Err(failure) if crate::postgres::lost(&failure) && tried < crate::retrying::TRIES => {
-                crate::retrying::pause(tried).await;
-                tried += 1;
-            }
-            outcome => return outcome,
+        let outcome = statement().await;
+        if let Err(failure) = &outcome
+            && crate::postgres::lost(failure)
+            && tried < crate::retrying::TRIES
+        {
+            crate::retrying::pause(tried).await;
+            tried += 1;
+            continue;
         }
+
+        return outcome;
     }
 }
 

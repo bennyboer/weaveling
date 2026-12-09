@@ -87,12 +87,13 @@ impl FeedbackCore {
             .subjects
             .as_ref()
             .is_some_and(|subjects| subjects.iter().all(Subject::is_feedback));
-        let asked = match read_as {
-            ReadAs::Guest if !in_threads_alone => Asked {
+        let asked = if matches!(read_as, ReadAs::Guest) && !in_threads_alone {
+            Asked {
                 given_by: Some(vec![agent.clone()]),
                 ..asked.clone()
-            },
-            _ => asked.clone(),
+            }
+        } else {
+            asked.clone()
         };
 
         self.listed(self.feedback.submitted(&asked, status, page).await?)

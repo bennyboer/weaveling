@@ -27,14 +27,18 @@ impl Settings {
             .split(',')
             .map(str::trim)
             .filter(|host| !host.is_empty())
-            .map(|host| match host.parse::<Authority>() {
-                Ok(authority) if authority.as_str() == authority.host() => {
-                    Ok(host.to_ascii_lowercase())
+            .map(|host| {
+                match host
+                    .parse::<Authority>()
+                    .ok()
+                    .filter(|authority| authority.as_str() == authority.host())
+                {
+                    Some(_) => Ok(host.to_ascii_lowercase()),
+                    None => Err(UnreadableHosts {
+                        setting: setting.clone(),
+                        host: host.to_owned(),
+                    }),
                 }
-                _ => Err(UnreadableHosts {
-                    setting: setting.clone(),
-                    host: host.to_owned(),
-                }),
             })
             .collect()
     }

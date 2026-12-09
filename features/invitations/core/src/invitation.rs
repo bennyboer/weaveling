@@ -287,8 +287,13 @@ impl Aggregate for Invitation {
     ) -> Result<Vec<InvitationEvent>, InvitationError> {
         match (command, self.outcome) {
             (InvitationCommand::Issue { .. }, _) => Err(InvitationError::AlreadyIssued),
-            (InvitationCommand::Retire, _) if self.retired => Ok(vec![]),
-            (InvitationCommand::Retire, _) => Ok(vec![InvitationEvent::Retired]),
+            (InvitationCommand::Retire, _) => {
+                if self.retired {
+                    return Ok(vec![]);
+                }
+
+                Ok(vec![InvitationEvent::Retired])
+            }
             (_, Outcome::Accepted) => Err(InvitationError::AlreadyAccepted),
             (InvitationCommand::Withdraw, Outcome::Withdrawn | Outcome::Declined(_)) => Ok(vec![]),
             (InvitationCommand::Decline { .. }, Outcome::Declined(_)) => Ok(vec![]),

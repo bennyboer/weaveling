@@ -207,8 +207,11 @@ fn appeared_from(row: &SqliteRow) -> Result<Option<Subject>, CatalogError> {
     let subject_id: String = row.try_get("subject_id").map_err(unreachable)?;
     let present: bool = row.try_get("present").map_err(unreachable)?;
 
+    if !present {
+        return Ok(None);
+    }
+
     match subject_type.as_str() {
-        _ if !present => Ok(None),
         IDEA => Ok(Some(Subject::Idea(IdeaLink::from(subject_id)))),
         ASSET => Ok(Some(Subject::Asset(AssetLink::from(subject_id)))),
         unknown => Err(CatalogError::Backend(

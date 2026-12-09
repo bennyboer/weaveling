@@ -299,8 +299,8 @@ impl FromStr for SubjectDTO {
     type Err = UnknownSubject;
 
     fn from_str(written: &str) -> Result<Self, UnknownSubject> {
-        match written.split_once(':') {
-            Some(("reading_copy", id)) if !id.is_empty() => Ok(Self::ReadingCopy(id.to_owned())),
+        match written.split_once(':').filter(|(_, id)| !id.is_empty()) {
+            Some(("reading_copy", id)) => Ok(Self::ReadingCopy(id.to_owned())),
             _ => Err(UnknownSubject(written.to_owned())),
         }
     }

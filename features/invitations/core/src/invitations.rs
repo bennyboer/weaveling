@@ -526,10 +526,10 @@ impl InvitationsCore {
             for summary in &page {
                 settled(self.withdrawn_by_the_system(&summary.id).await)?;
             }
-            match page.last() {
-                Some(last) if page.len() == SWEPT_EACH_PAGE => after = Some(last.id),
-                _ => return Ok(()),
-            }
+            let Some(last) = page.last().filter(|_| page.len() == SWEPT_EACH_PAGE) else {
+                return Ok(());
+            };
+            after = Some(last.id);
         }
     }
 

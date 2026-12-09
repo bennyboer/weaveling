@@ -103,8 +103,8 @@ impl Writer {
                 .children(txn)
                 .enumerate()
                 .filter_map(|(at, node)| match node {
-                    XmlOut::Element(element) if element.tag().as_ref() == "figure" => {
-                        Some(at as u32)
+                    XmlOut::Element(element) => {
+                        (element.tag().as_ref() == "figure").then_some(at as u32)
                     }
                     _ => None,
                 })

@@ -280,26 +280,38 @@ impl Aggregate for Guest {
         match (command, &self.joined.who) {
             (GuestCommand::Join(_), _) => Err(GuestRefused::AlreadyJoined),
             (GuestCommand::Forget, _) => Ok(vec![GuestEvent::Forgotten]),
-            (GuestCommand::ShutOut, _) if self.is_shut_out() => Ok(vec![]),
-            (GuestCommand::ShutOut, _) => Ok(vec![GuestEvent::ShutOut]),
-            (GuestCommand::LetBackIn, _) if !self.is_shut_out() => Ok(vec![]),
-            (GuestCommand::LetBackIn, _) => Ok(vec![GuestEvent::LetBackIn]),
-            (GuestCommand::SettleShutOut, _) if !self.is_shut_out() || self.shut_out_settled => {
-                Ok(vec![])
+            (GuestCommand::ShutOut, _) => {
+                if self.is_shut_out() {
+                    return Ok(vec![]);
+                }
+
+                Ok(vec![GuestEvent::ShutOut])
             }
-            (GuestCommand::SettleShutOut, _) => Ok(vec![GuestEvent::ShutOutSettled]),
+            (GuestCommand::LetBackIn, _) => {
+                if !self.is_shut_out() {
+                    return Ok(vec![]);
+                }
+
+                Ok(vec![GuestEvent::LetBackIn])
+            }
+            (GuestCommand::SettleShutOut, _) => {
+                if !self.is_shut_out() || self.shut_out_settled {
+                    return Ok(vec![]);
+                }
+
+                Ok(vec![GuestEvent::ShutOutSettled])
+            }
             (GuestCommand::RenewAccessToken(_) | GuestCommand::Rename(_), Joiner::Account(_)) => {
                 Err(GuestRefused::JoinedAsAccount)
             }
             (GuestCommand::RenewAccessToken(access_token), Joiner::Named { .. }) => {
                 Ok(vec![GuestEvent::AccessTokenRenewed(access_token)])
             }
-            (GuestCommand::Rename(name), Joiner::Named { name: going_by, .. })
-                if &name == going_by =>
-            {
-                Ok(vec![])
-            }
-            (GuestCommand::Rename(name), Joiner::Named { .. }) => {
+            (GuestCommand::Rename(name), Joiner::Named { name: going_by, .. }) => {
+                if &name == going_by {
+                    return Ok(vec![]);
+                }
+
                 Ok(vec![GuestEvent::Renamed(name)])
             }
         }

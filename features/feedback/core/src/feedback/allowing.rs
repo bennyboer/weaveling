@@ -127,11 +127,12 @@ impl FeedbackCore {
                 .allowed(agent, Act::Read, project, FeedbackError::ProjectNotThere)
                 .await
             {
-                Err(FeedbackError::ProjectNotThere)
-                    if matches!(agent, Agent::Account(_))
-                        && self.let_in_to(agent, copy).await? =>
-                {
-                    Ok(())
+                Err(FeedbackError::ProjectNotThere) => {
+                    if matches!(agent, Agent::Account(_)) && self.let_in_to(agent, copy).await? {
+                        Ok(())
+                    } else {
+                        Err(FeedbackError::ProjectNotThere)
+                    }
                 }
                 allowed => allowed,
             },
@@ -197,9 +198,11 @@ impl FeedbackCore {
     ) -> Result<(), FeedbackError> {
         let visible = match agent {
             Agent::Guest(_) => self.visible_to_guest(piece, agent).await?,
-            _ if self.may_read(agent, &piece.project).await? => true,
-            Agent::Account(_) => self.visible_to_guest(piece, agent).await?,
-            Agent::Local | Agent::System => false,
+            Agent::Account(_) => {
+                self.may_read(agent, &piece.project).await?
+                    || self.visible_to_guest(piece, agent).await?
+            }
+            Agent::Local | Agent::System => self.may_read(agent, &piece.project).await?,
         };
         if !visible {
             return Err(FeedbackError::FeedbackNotThere);

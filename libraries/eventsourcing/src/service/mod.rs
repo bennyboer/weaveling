@@ -155,23 +155,28 @@ where
     ) -> Outcome<A> {
         match self.standing_within(transaction, aggregate).await? {
             None => Err(self.nothing_there(aggregate)),
-            Some(standing) => match expected {
-                Some(expected) if standing.version != expected => Err(ServiceError::Store(
-                    StoreError::outdated(aggregate, A::KIND, expected),
-                )),
-                _ => {
-                    let reached = standing.version;
-                    self.appended_within(
-                        transaction,
+            Some(standing) => {
+                if let Some(expected) = expected
+                    && standing.version != expected
+                {
+                    return Err(ServiceError::Store(StoreError::outdated(
                         aggregate,
-                        Some(standing),
-                        reached,
-                        command,
-                        agent,
-                    )
-                    .await
+                        A::KIND,
+                        expected,
+                    )));
                 }
-            },
+
+                let reached = standing.version;
+                self.appended_within(
+                    transaction,
+                    aggregate,
+                    Some(standing),
+                    reached,
+                    command,
+                    agent,
+                )
+                .await
+            }
         }
     }
 

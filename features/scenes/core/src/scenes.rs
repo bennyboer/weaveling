@@ -538,10 +538,10 @@ impl ScenesCore {
                 .in_project(project, after.as_deref(), at_most)
                 .await?;
             total += in_count(page.len());
-            match page.last() {
-                Some(last) if page.len() == at_most => after = Some(last.to_string()),
-                _ => return Ok(total),
-            }
+            let Some(last) = page.last().filter(|_| page.len() == at_most) else {
+                return Ok(total);
+            };
+            after = Some(last.to_string());
         }
     }
 

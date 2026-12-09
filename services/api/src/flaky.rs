@@ -30,9 +30,15 @@ pub struct FlakyListener {
 
 impl Flakiness {
     pub fn parse(setting: Setting) -> Result<Self, Unflaky> {
-        match setting.value.trim().parse::<f64>() {
-            Ok(share) if (0.0..=1.0).contains(&share) => Ok(Self(share)),
-            _ => Err(Unflaky { setting }),
+        match setting
+            .value
+            .trim()
+            .parse::<f64>()
+            .ok()
+            .filter(|share| (0.0..=1.0).contains(share))
+        {
+            Some(share) => Ok(Self(share)),
+            None => Err(Unflaky { setting }),
         }
     }
 

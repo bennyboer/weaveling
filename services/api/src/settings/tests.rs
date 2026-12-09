@@ -293,15 +293,14 @@ fn the_example_names_only_keys_the_server_knows() {
     let example = include_str!("../../../../weaveling.example.toml");
     let written: String = example
         .lines()
-        .map(|line| match line.strip_prefix("# ") {
-            Some(key)
-                if key
-                    .split_once(" = ")
-                    .is_some_and(|(name, _)| !name.contains(' ')) =>
-            {
-                key
+        .map(|line| {
+            match line.strip_prefix("# ").filter(|key| {
+                key.split_once(" = ")
+                    .is_some_and(|(name, _)| !name.contains(' '))
+            }) {
+                Some(key) => key,
+                None => line,
             }
-            _ => line,
         })
         .map(|line| {
             format!(

@@ -213,11 +213,13 @@ impl AccountsCore {
     }
 
     async fn owing(&self, token: &SessionToken) -> Result<AccountId, AccountsError> {
-        match self.signed_in(token).await? {
-            Some(signed_in) if signed_in.session.stage == Stage::SecondFactorOwed => {
-                Ok(signed_in.session.account)
-            }
-            _ => Err(AccountsError::NoSecondFactorOwed),
+        match self
+            .signed_in(token)
+            .await?
+            .filter(|signed_in| signed_in.session.stage == Stage::SecondFactorOwed)
+        {
+            Some(signed_in) => Ok(signed_in.session.account),
+            None => Err(AccountsError::NoSecondFactorOwed),
         }
     }
 

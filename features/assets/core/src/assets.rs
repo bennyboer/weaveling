@@ -167,8 +167,11 @@ impl AssetsCore {
                 .may(agent, Act::Read, project.as_str())
                 .await?
                 || self.shown_to_guest(agent, id).await?),
-            (Owner::Account(account), Agent::Account(acting)) if acting == account => Ok(true),
             (Owner::Account(account), Agent::Account(acting)) => {
+                if acting == account {
+                    return Ok(true);
+                }
+
                 Ok(self.access.share_a_project(acting, account).await?)
             }
             (Owner::Account(_), _) => Ok(false),

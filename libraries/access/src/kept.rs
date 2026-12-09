@@ -54,6 +54,10 @@ impl KeptAccess {
                 .map_err(unreachable)?)
     }
 
+    async fn heard_of(&self, project: &str) -> Result<bool, AuthorizerError> {
+        self.catalog.is_heard_of(project).await.map_err(unreachable)
+    }
+
     fn changed_once_committed(&self, transaction: &mut Transaction, project: &str) {
         let changes = self.changes.clone();
         let project = project.to_owned();
@@ -152,18 +156,18 @@ impl Authorizer for KeptAccess {
         let permitted = match agent {
             Agent::System => return Ok(true),
             Agent::Guest(_) => return Ok(false),
-            _ if self.without_accounts => self
-                .catalog
-                .is_heard_of(project)
-                .await
-                .map_err(unreachable)?,
-            Agent::Local => return Ok(false),
-            Agent::Account(account) => self
-                .catalog
-                .role_of(project, account)
-                .await
-                .map_err(unreachable)?
-                .is_some_and(|role| role.permits(act)),
+            Agent::Local => self.without_accounts && self.heard_of(project).await?,
+            Agent::Account(account) => {
+                if self.without_accounts {
+                    self.heard_of(project).await?
+                } else {
+                    self.catalog
+                        .role_of(project, account)
+                        .await
+                        .map_err(unreachable)?
+                        .is_some_and(|role| role.permits(act))
+                }
+            }
         };
 
         Ok(permitted && self.open_for(act, project).await?)
@@ -173,16 +177,27 @@ impl Authorizer for KeptAccess {
         match agent {
             Agent::System => Ok(Readable::Everything),
             Agent::Guest(_) => Ok(Readable::Only(Default::default())),
-            _ if self.without_accounts => Ok(Readable::Everything),
-            Agent::Local => Ok(Readable::Only(Default::default())),
-            Agent::Account(account) => Ok(Readable::Only(
-                self.catalog
-                    .projects_of(account)
-                    .await
-                    .map_err(unreachable)?
-                    .into_iter()
-                    .collect(),
-            )),
+            Agent::Local => {
+                if self.without_accounts {
+                    return Ok(Readable::Everything);
+                }
+
+                Ok(Readable::Only(Default::default()))
+            }
+            Agent::Account(account) => {
+                if self.without_accounts {
+                    return Ok(Readable::Everything);
+                }
+
+                Ok(Readable::Only(
+                    self.catalog
+                        .projects_of(account)
+                        .await
+                        .map_err(unreachable)?
+                        .into_iter()
+                        .collect(),
+                ))
+            }
         }
     }
 
@@ -190,9 +205,14 @@ impl Authorizer for KeptAccess {
         match agent {
             Agent::System => Ok(true),
             Agent::Guest(_) => Ok(false),
-            _ if self.without_accounts => Ok(true),
-            Agent::Local => Ok(false),
-            Agent::Account(account) => self.catalog.operates(account).await.map_err(unreachable),
+            Agent::Local => Ok(self.without_accounts),
+            Agent::Account(account) => {
+                if self.without_accounts {
+                    return Ok(true);
+                }
+
+                self.catalog.operates(account).await.map_err(unreachable)
+            }
         }
     }
 
