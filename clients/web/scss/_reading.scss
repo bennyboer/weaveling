@@ -2306,14 +2306,6 @@ body.focused {
     font: 500 0.875rem/1.2 var(--reading);
   }
 
-  .chip.mailed {
-    background: color-mix(in srgb, var(--accent) 14%, transparent);
-  }
-
-  .chip.unmailed {
-    background: color-mix(in srgb, var(--alarm) 16%, transparent);
-  }
-
   .acts .narrow {
     display: none;
     position: relative;
@@ -2384,23 +2376,12 @@ body.focused {
     }
   }
 
-  .acts.unmailed .copying {
-    border-color: var(--accent);
-    background: var(--accent);
-    color: var(--paper);
-    font-weight: 500;
-  }
-
   .links-invited {
     margin: 0 0 0.875rem;
     padding: 0.625rem 0.875rem;
     border-radius: 0.625rem;
     background: color-mix(in srgb, var(--accent) 12%, transparent);
     font-size: 0.875rem;
-
-    &.unmailed {
-      background: color-mix(in srgb, var(--alarm) 14%, transparent);
-    }
   }
 
   .addresses {

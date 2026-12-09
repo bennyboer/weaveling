@@ -18,8 +18,6 @@ pub struct GuestInvitation {
     pub asks_password: bool,
     pub issued_at: OffsetDateTime,
     pub withdrawn_at: Option<OffsetDateTime>,
-    /// Whether its mail went out, for an invitation just made for an address; none for every other one.
-    pub mailed: Option<bool>,
 }
 
 /// Whom an invitation is meant for: whoever its link is passed on to by hand, told apart by what it is for
@@ -74,10 +72,7 @@ impl TryFrom<IssuedInvitationResponse> for GuestInvitation {
     type Error = ApiError;
 
     fn try_from(issued: IssuedInvitationResponse) -> Result<Self, ApiError> {
-        Ok(Self {
-            mailed: issued.mailed,
-            ..Self::try_from(issued.invitation)?
-        })
+        Self::try_from(issued.invitation)
     }
 }
 
@@ -91,7 +86,6 @@ impl TryFrom<GuestInvitationDTO> for GuestInvitation {
                 MeantDTO::Anyone { purpose, at_most } => Meant::ForAnyone { purpose, at_most },
                 MeantDTO::Address { email } => Meant::ForAddress(email),
             },
-            mailed: None,
             token: dto.token,
             joined: dto.joined,
             asks_password: dto.asks_password,
@@ -327,7 +321,6 @@ mod tests {
             asks_password: false,
             issued_at: OffsetDateTime::UNIX_EPOCH,
             withdrawn_at: None,
-            mailed: None,
         }
     }
 

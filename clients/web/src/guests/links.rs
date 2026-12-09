@@ -51,11 +51,10 @@ enum Making {
     ByEmail,
 }
 
-/// How the last invitations by email went: how many were made, and how many of their mails did not go out.
+/// How many invitations by email were made last.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Invited {
     count: usize,
-    unmailed: usize,
 }
 
 /// A copy's links as the dialog holds them: listed once asked for, the rest unfolded or not,
@@ -89,11 +88,8 @@ impl Invitations {
             asking: RwSignal::new(None),
             menu: RwSignal::new(None),
             mailing_again: Act::new(move |invitation: String, _: Here| async move {
-                match service::mail_again(&invitation).await {
-                    Ok(mailed) => {
-                        _ = listed.try_update(|listed| mailed_again(listed, &invitation, mailed))
-                    }
-                    Err(failure) => _ = failed.try_set(Some(failure)),
+                if let Err(failure) = service::mail_again(&invitation).await {
+                    _ = failed.try_set(Some(failure));
                 }
             }),
             failed,
@@ -151,16 +147,9 @@ impl Invitations {
     }
 
     /// Puts the links just made for addresses on top of the list held here, in the order they were given,
-    /// and tells how their mail went.
+    /// and tells they are on their way.
     fn invited(self, made: Vec<GuestInvitation>) {
-        let unmailed = made
-            .iter()
-            .filter(|invitation| invitation.mailed == Some(false))
-            .count();
-        self.invited.set(Some(Invited {
-            count: made.len(),
-            unmailed,
-        }));
+        self.invited.set(Some(Invited { count: made.len() }));
         self.listed.update(|listed| {
             let listed = listed.get_or_insert_with(Vec::new);
             listed.splice(0..0, made);
@@ -322,7 +311,7 @@ fn listed(
         html::p()
             .class("links-intro")
             .child(speech::said("links-intro")),
-        move || invitations.invited.get().map(how_the_mail_went),
+        move || invitations.invited.get().map(on_their_way),
         move || {
             let shown = invitations.shown();
             match invitations.listed.with(Option::is_some) && shown.is_empty() {
@@ -359,39 +348,18 @@ fn listed(
     )
 }
 
-/// Marks a link in the list held here as mailed again, or not, as the server's list does not tell it.
-fn mailed_again(listed: &mut Option<Vec<GuestInvitation>>, invitation: &str, mailed: bool) {
-    if let Some(held) = listed
-        .iter_mut()
-        .flatten()
-        .find(|held| held.id == invitation)
-    {
-        held.mailed = Some(mailed);
-    }
-}
-
-/// How the last invitations by email went: all mailed, or how many are left to send by hand.
-fn how_the_mail_went(invited: Invited) -> impl IntoView {
+/// That the last invitations by email are on their way.
+fn on_their_way(invited: Invited) -> impl IntoView {
     let mut told = FluentArgs::new();
-    let said = match invited.unmailed {
-        0 => {
-            told.set("count", invited.count);
-            speech::say_with("invited-all", &told)
-        }
-        unmailed => {
-            told.set("unmailed", unmailed);
-            speech::say_with("invited-not-all", &told)
-        }
-    };
+    told.set("count", invited.count);
 
     html::p()
         .class("links-invited")
-        .class(("unmailed", invited.unmailed > 0))
         .role("status")
-        .child(said)
+        .child(speech::say_with("invited", &told))
 }
 
-/// One link: what it is for, or the address it was made for, how many joined, whether its mail went out,
+/// One link: what it is for, or the address it was made for, how many joined,
 /// whether it asks a password and when it was made; while it works, its address copied and its withdrawal,
 /// asked about first.
 fn an_invitation(invitation: GuestInvitation, invitations: Invitations) -> impl IntoView {
@@ -411,7 +379,6 @@ fn an_invitation(invitation: GuestInvitation, invitations: Invitations) -> impl 
         }
     };
     let named = invitation.meant.named().to_owned();
-    let unmailed = invitation.mailed == Some(false);
     let day = |key: &'static str, at| {
         let mut told = FluentArgs::new();
         told.set("day", moment::human_day(at));
@@ -438,7 +405,6 @@ fn an_invitation(invitation: GuestInvitation, invitations: Invitations) -> impl 
         invitation: invitation.id.clone(),
         named: named.clone(),
         may_be_mailed_again: invitation.awaits_its_person(),
-        unmailed,
     };
 
     html::li()
@@ -448,16 +414,6 @@ fn an_invitation(invitation: GuestInvitation, invitations: Invitations) -> impl 
             html::div().class("what").child((
                 html::b().child(named),
                 html::div().class("facts").child((
-                    invitation.mailed.map(|mailed| {
-                        html::span()
-                            .class("chip")
-                            .class(("mailed", mailed))
-                            .class(("unmailed", !mailed))
-                            .child(match mailed {
-                                true => speech::say("links-mailed"),
-                                false => speech::say("links-not-mailed"),
-                            })
-                    }),
                     html::span()
                         .class("chip")
                         .class(("full", invitation.is_full()))
@@ -525,13 +481,12 @@ fn an_invitation(invitation: GuestInvitation, invitations: Invitations) -> impl 
 }
 
 /// What a link's actions need to know of it: which it is, what it is called,
-/// whether it may be mailed again, and whether its mail did not go out.
+/// and whether it may be mailed again.
 #[derive(Clone)]
 struct Acting {
     invitation: String,
     named: String,
     may_be_mailed_again: bool,
-    unmailed: bool,
 }
 
 /// What may be done with a link that works: its address copied, mailed again where it was made for an address
@@ -554,7 +509,6 @@ fn acts(acting: Acting, address: String, invitations: Invitations) -> impl IntoV
 
     html::div()
         .class("acts")
-        .class(("unmailed", acting.unmailed))
         .on(ev::click, |event| event.stop_propagation())
         .child((
             copy_button("links-copy", address),

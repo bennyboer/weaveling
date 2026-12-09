@@ -1348,19 +1348,13 @@ invite-send = { $count ->
        *[other] Send { $count } invitations
     }
 links-for-one = for one person
-links-mailed = mailed
-links-not-mailed = not mailed
 links-mail-again = Mail again
 links-mail-again-asked = Mail the invitation to { $address } again? It holds the same link as before.
 links-mail-again-confirm = Mail it again
 links-more = More for { $link }
-invited-all = { $count ->
-        [one] The invitation was mailed.
-       *[other] { $count } invitations were mailed.
-    }
-invited-not-all = { $unmailed ->
-        [one] One mail could not go out just now. Copy its link, marked “not mailed”, and send it yourself.
-       *[other] { $unmailed } mails could not go out just now. Copy their links, marked “not mailed”, and send them yourself.
+invited = { $count ->
+        [one] The invitation is on its way.
+       *[other] { $count } invitations are on their way.
     }
 joined-none = Nobody joined yet.
 joined-through = through “{ $purpose }”

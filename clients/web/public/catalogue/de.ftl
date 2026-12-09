@@ -1345,19 +1345,13 @@ invite-send = { $count ->
        *[other] { $count } Einladungen senden
     }
 links-for-one = für eine Person
-links-mailed = gemailt
-links-not-mailed = nicht gemailt
 links-mail-again = Erneut mailen
 links-mail-again-asked = Die Einladung erneut an { $address } mailen? Sie enthält denselben Link wie zuvor.
 links-mail-again-confirm = Erneut mailen
 links-more = Mehr zu { $link }
-invited-all = { $count ->
-        [one] Die Einladung wurde gemailt.
-       *[other] { $count } Einladungen wurden gemailt.
-    }
-invited-not-all = { $unmailed ->
-        [one] Eine Mail konnte gerade nicht rausgehen. Kopiere ihren Link, markiert mit „nicht gemailt“, und schick ihn selbst.
-       *[other] { $unmailed } Mails konnten gerade nicht rausgehen. Kopiere ihre Links, markiert mit „nicht gemailt“, und schick sie selbst.
+invited = { $count ->
+        [one] Die Einladung ist unterwegs.
+       *[other] { $count } Einladungen sind unterwegs.
     }
 joined-none = Noch ist niemand beigetreten.
 joined-through = über „{ $purpose }“

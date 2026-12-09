@@ -66,12 +66,11 @@ async fn issued(
     issued.into_iter().map(GuestInvitation::try_from).collect()
 }
 
-/// Mails a link made for an address to it again, and answers whether the mail went out.
-pub async fn mail_again(invitation: &str) -> Result<bool, ApiError> {
+/// Shares a link made for an address with it again; whoever shared it is told if it cannot be mailed.
+pub async fn mail_again(invitation: &str) -> Result<(), ApiError> {
     let response = http::sent(Request::post(&format!("{INVITATIONS}/{invitation}/mail"))).await?;
-    let told: MailedResponse = http::parsed(response, INVITATION).await?;
 
-    Ok(told.mailed)
+    http::checked(response, INVITATION).await.map(|_| ())
 }
 
 /// Whether this Weaveling instance mails guests, so they may be invited by email.
