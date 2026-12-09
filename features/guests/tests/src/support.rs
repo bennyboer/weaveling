@@ -64,24 +64,23 @@ impl Guests {
         ))
     }
 
-    /// What an invitation shared, as it recorded it when it was issued.
-    pub async fn shared_as(&self, invitation: &str) -> SharedAs {
-        let events = self
-            .invitation_events
+    /// What an invitation shared each time it was shared: as issued, then as it was shared again, if it was.
+    pub async fn shared_as(&self, invitation: &str) -> Vec<SharedAs> {
+        self.invitation_events
             .read_from(
                 &AggregateId::from(invitation.to_owned()),
                 KIND,
                 Version::of(1),
             )
             .await
-            .expect("reading should succeed");
-        let Some(GuestInvitationEvent::Issued(issued)) =
-            events.into_iter().next().map(|recorded| recorded.event)
-        else {
-            panic!("an invitation begins issued");
-        };
-
-        issued.shared_as
+            .expect("reading should succeed")
+            .into_iter()
+            .filter_map(|recorded| match recorded.event {
+                GuestInvitationEvent::Issued(issued)
+                | GuestInvitationEvent::SharedAgain(issued) => Some(issued.shared_as),
+                _ => None,
+            })
+            .collect()
     }
 
     /// Delivers what was published, and what that leads to, until nothing is left, as the list is kept by a listener.

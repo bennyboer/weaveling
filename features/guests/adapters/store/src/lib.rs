@@ -15,6 +15,7 @@ enum StoredGuestInvitationEvent {
     GuestJoined(String),
     Withdrawn,
     Deleted,
+    SharedAgain(StoredIssuing),
     Snapshotted {
         issued: StoredIssuing,
         #[serde(with = "time::serde::rfc3339")]
@@ -86,6 +87,9 @@ impl From<&GuestInvitationEvent> for StoredGuestInvitationEvent {
             GuestInvitationEvent::GuestJoined(guest) => Self::GuestJoined(guest.to_string()),
             GuestInvitationEvent::Withdrawn => Self::Withdrawn,
             GuestInvitationEvent::Deleted => Self::Deleted,
+            GuestInvitationEvent::SharedAgain(issued) => {
+                Self::SharedAgain(StoredIssuing::from(issued))
+            }
             GuestInvitationEvent::Snapshotted {
                 issued,
                 issued_at,
@@ -115,6 +119,9 @@ impl TryFrom<StoredGuestInvitationEvent> for GuestInvitationEvent {
             }
             StoredGuestInvitationEvent::Withdrawn => Self::Withdrawn,
             StoredGuestInvitationEvent::Deleted => Self::Deleted,
+            StoredGuestInvitationEvent::SharedAgain(issued) => {
+                Self::SharedAgain(Issuing::try_from(issued)?)
+            }
             StoredGuestInvitationEvent::Snapshotted {
                 issued,
                 issued_at,
@@ -246,6 +253,7 @@ mod tests {
             GuestInvitationEvent::GuestJoined(GuestId::generate(at(1_700_000_100))),
             GuestInvitationEvent::Withdrawn,
             GuestInvitationEvent::Deleted,
+            GuestInvitationEvent::SharedAgain(issuing(None)),
             GuestInvitationEvent::Snapshotted {
                 issued: issuing(None),
                 issued_at: at(1_700_000_000),

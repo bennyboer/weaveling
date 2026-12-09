@@ -222,11 +222,38 @@ async fn an_invitation_keeps_the_copy_as_it_was_named_and_open_when_it_was_issue
     // then: the invitation keeps the copy's name and until when it is open
     assert_eq!(
         guests.shared_as(&made.issued().id).await,
-        SharedAs {
+        [SharedAs {
             name: "Draft for the group".to_owned(),
             open_until: Some(clock::at(NOW + 86_400)),
-        }
+        }]
     );
+}
+
+#[tokio::test]
+async fn a_link_shared_again_tells_the_copy_as_it_is_then() {
+    // given: lena invited to the loom's copy, which is renamed since
+    let guests = guests().await;
+    let made = invited_by_ada(&guests, "copy_loom", &["lena@example.org"]).await;
+    let id = made.issued().id;
+    named(&guests.core, "copy_loom", "Draft, revised").await;
+
+    // when: ada mails her link again, and invites lena again, who keeps her link
+    guests
+        .as_("account_ada")
+        .post(&format!("/guests/invitations/{id}/mail"))
+        .await
+        .assert_status_ok();
+    guests.settle().await;
+    let again = invited_by_ada(&guests, "copy_loom", &["lena@example.org"]).await;
+
+    // then: lena keeps her link
+    assert_eq!(again.issued().id, id);
+    // and: it was shared twice more, each time as the copy is named now
+    let revised = SharedAs {
+        name: "Draft, revised".to_owned(),
+        open_until: None,
+    };
+    assert_eq!(guests.shared_as(&id).await[1..], [revised.clone(), revised]);
 }
 
 /// Ada inviting addresses to a copy, asking no password.

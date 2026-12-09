@@ -16,6 +16,7 @@ pub const KIND: AggregateType = AggregateType::of("guest-invitation");
 const ISSUED: EventName = EventName::of("ISSUED");
 const WITHDRAWN: EventName = EventName::of("WITHDRAWN");
 const DELETED: EventName = EventName::of("DELETED");
+const SHARED_AGAIN: EventName = EventName::of("SHARED_AGAIN");
 const GUEST_JOINED: EventName = EventName::of("GUEST_JOINED");
 const SNAPSHOTTED: EventName = EventName::of("SNAPSHOTTED");
 
@@ -98,6 +99,9 @@ pub enum GuestInvitationCommand {
     Withdraw,
     /// Deletes it, once what it invites to is gone; it is forgotten whole a while later.
     Delete,
+    /// Shares it again with whom it is meant for, while it lets someone in,
+    /// telling what it shares as it is now.
+    ShareAgain(SharedAs),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -106,6 +110,8 @@ pub enum GuestInvitationEvent {
     GuestJoined(GuestId),
     Withdrawn,
     Deleted,
+    /// It was shared again with whom it is meant for, as issued but for what it shares, told as it was then.
+    SharedAgain(Issuing),
     Snapshotted {
         issued: Issuing,
         issued_at: OffsetDateTime,
@@ -217,6 +223,7 @@ impl Event for GuestInvitationEvent {
             Self::GuestJoined(_) => GUEST_JOINED,
             Self::Withdrawn => WITHDRAWN,
             Self::Deleted => DELETED,
+            Self::SharedAgain(_) => SHARED_AGAIN,
             Self::Snapshotted { .. } => SNAPSHOTTED,
         }
     }
@@ -247,7 +254,8 @@ impl Aggregate for GuestInvitation {
             }
             GuestInvitationCommand::Admit(_)
             | GuestInvitationCommand::Withdraw
-            | GuestInvitationCommand::Delete => Err(GuestInvitationRefused::NotIssuedYet),
+            | GuestInvitationCommand::Delete
+            | GuestInvitationCommand::ShareAgain(_) => Err(GuestInvitationRefused::NotIssuedYet),
         }
     }
 
@@ -275,7 +283,8 @@ impl Aggregate for GuestInvitation {
             }),
             GuestInvitationEvent::GuestJoined(_)
             | GuestInvitationEvent::Withdrawn
-            | GuestInvitationEvent::Deleted => None,
+            | GuestInvitationEvent::Deleted
+            | GuestInvitationEvent::SharedAgain(_) => None,
         }
     }
 
@@ -310,6 +319,19 @@ impl Aggregate for GuestInvitation {
 
                 Ok(vec![GuestInvitationEvent::Deleted])
             }
+            GuestInvitationCommand::ShareAgain(shared_as) => {
+                if !self.stands() {
+                    return Err(GuestInvitationRefused::Ended);
+                }
+                if self.is_full() {
+                    return Err(GuestInvitationRefused::Full);
+                }
+
+                Ok(vec![GuestInvitationEvent::SharedAgain(Issuing {
+                    shared_as,
+                    ..self.issued.clone()
+                })])
+            }
         }
     }
 
@@ -319,6 +341,7 @@ impl Aggregate for GuestInvitation {
             GuestInvitationEvent::GuestJoined(_) => self.joined += 1,
             GuestInvitationEvent::Withdrawn => self.withdrawn_at = Some(metadata.occurred_at),
             GuestInvitationEvent::Deleted => self.deleted_at = Some(metadata.occurred_at),
+            GuestInvitationEvent::SharedAgain(_) => {}
             GuestInvitationEvent::Snapshotted {
                 issued,
                 issued_at,
@@ -427,6 +450,36 @@ mod tests {
         assert_eq!(
             invitation.decide(GuestInvitationCommand::Withdraw, &ada()),
             Ok(vec![])
+        );
+    }
+
+    #[test]
+    fn an_invitation_is_shared_again_as_issued_telling_what_it_shares_now_until_it_ends() {
+        // given: an invitation that lets someone in, and the copy it shares renamed since
+        let mut invitation = an_invitation();
+        let renamed = SharedAs {
+            name: "Draft, revised".to_owned(),
+            open_until: Some(clock::at(9_000)),
+        };
+
+        // when: it is shared again
+        let shared = invitation.decide(GuestInvitationCommand::ShareAgain(renamed.clone()), &ada());
+
+        // then: it is shared as issued, but for what it shares, told as it is now
+        assert_eq!(
+            shared,
+            Ok(vec![GuestInvitationEvent::SharedAgain(Issuing {
+                shared_as: renamed.clone(),
+                ..issuing()
+            })])
+        );
+
+        // when: it is withdrawn, and shared again
+        invitation.apply(&GuestInvitationEvent::Withdrawn, &at(2_000));
+        // then: it is refused, as it lets nobody in
+        assert_eq!(
+            invitation.decide(GuestInvitationCommand::ShareAgain(renamed), &ada()),
+            Err(GuestInvitationRefused::Ended)
         );
     }
 

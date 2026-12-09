@@ -73,6 +73,9 @@ impl GuestsCore {
             )
         });
         let issued = self.issued_together(&plan.issuing, agent).await?;
+        for kept in plan.kept() {
+            self.shared_again(&kept, &shared_as, agent).await?;
+        }
 
         let shared = self.shared_as_mailed(subject, &known, agent).await?;
 
@@ -98,6 +101,15 @@ impl GuestsCore {
         let shared = self
             .shared_as_mailed(&issued.subject, &known, agent)
             .await?;
+        self.shared_again(
+            &id,
+            &SharedAs {
+                name: shared.subject_name.clone(),
+                open_until: known.open_until,
+            },
+            agent,
+        )
+        .await?;
         let link = Link {
             token: &issued.token,
             asks_password: issued.password.is_some(),
@@ -128,6 +140,29 @@ impl GuestsCore {
         }
 
         invited
+    }
+
+    /// Records that an invitation was shared again with whom it is meant for, telling what it shares as it is now.
+    async fn shared_again(
+        &self,
+        invitation: &GuestInvitationId,
+        shared_as: &SharedAs,
+        agent: &Agent,
+    ) -> Result<(), GuestsError> {
+        let key = AggregateId::from(invitation);
+
+        transacting::retrying!(&*self.transactions, |transaction| {
+            self.invitation_events
+                .execute(
+                    transaction,
+                    &key,
+                    GuestInvitationCommand::ShareAgain(shared_as.clone()),
+                    agent,
+                )
+                .await?;
+
+            Ok::<_, GuestsError>(())
+        })
     }
 
     /// Issues the invitations in one transaction, and answers each as it stands once issued.
@@ -165,6 +200,17 @@ impl GuestsCore {
 }
 
 impl Plan {
+    /// The links addresses kept, still working, to be shared with them again.
+    fn kept(&self) -> Vec<GuestInvitationId> {
+        self.found
+            .iter()
+            .filter_map(|found| match found {
+                Found::Kept(kept) => Some(kept.id),
+                Found::Issued(_) => None,
+            })
+            .collect()
+    }
+
     /// Every address's link in the order given: the one it kept, or the one issued for it.
     fn answered(self, mut issued: Vec<GuestInvitationSummary>) -> Vec<GuestInvitationSummary> {
         self.found

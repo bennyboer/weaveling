@@ -10,6 +10,7 @@ pub const ISSUED: &str = "guest-invitation.issued";
 pub const GUEST_JOINED: &str = "guest-invitation.guest-joined";
 pub const WITHDRAWN: &str = "guest-invitation.withdrawn";
 pub const DELETED: &str = "guest-invitation.deleted";
+pub const SHARED_AGAIN: &str = "guest-invitation.shared-again";
 pub const EVERY_GUEST_INVITATION: &str = "guest-invitation.#";
 
 /// The cookie a guest's session is held in. The `__Host-` prefix makes browsers take it
@@ -107,6 +108,20 @@ pub enum GuestInvitationEventDTO {
     /// Deleted with what it invited to.
     #[serde(rename = "DELETED")]
     Deleted,
+    /// Shared again with the address it was made for, telling what it shares as it was then.
+    #[serde(rename = "SHARED_AGAIN")]
+    SharedAgain {
+        subject: SubjectDTO,
+        #[serde(flatten)]
+        meant: PublishedMeantDTO,
+        asks_password: bool,
+        /// The token its link ends with, so the account at that address can be led to it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        token: Option<String>,
+        subject_name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        open_until: Option<String>,
+    },
 }
 
 /// What an invitation lets guests read and comment on: for now a reading copy.

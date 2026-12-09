@@ -2,7 +2,7 @@ use eventsourcing::Recorded;
 use guests_contract::{
     GuestEventDTO, GuestInvitationEventDTO, JoinerDTO, PublishedMeantDTO, SubjectDTO,
 };
-use guests_core::{GuestEvent, GuestInvitationEvent, Joiner, Meant, Subject};
+use guests_core::{GuestEvent, GuestInvitationEvent, Issuing, Joiner, Meant, Subject};
 use messaging::Message;
 
 /// The message an invitation's event goes out as; a snapshot goes out as none.
@@ -45,20 +45,17 @@ fn body(event: &GuestInvitationEvent) -> Option<GuestInvitationEventDTO> {
     Some(match event {
         GuestInvitationEvent::Issued(issued) => GuestInvitationEventDTO::Issued {
             subject: subject_dto(&issued.subject),
-            meant: match &issued.meant {
-                Meant::ForAnyone { purpose, at_most } => PublishedMeantDTO::Anyone {
-                    purpose: purpose.as_str().to_owned(),
-                    at_most: *at_most,
-                },
-                Meant::ForAddress(email) => PublishedMeantDTO::Address {
-                    email: email.to_string(),
-                },
-            },
+            meant: meant_dto(&issued.meant),
             asks_password: issued.password.is_some(),
-            token: match &issued.meant {
-                Meant::ForAnyone { .. } => None,
-                Meant::ForAddress(_) => Some(issued.token.as_str().to_owned()),
-            },
+            token: token_told(issued),
+            subject_name: issued.shared_as.name.clone(),
+            open_until: issued.shared_as.open_until.map(clock::text::serialize),
+        },
+        GuestInvitationEvent::SharedAgain(issued) => GuestInvitationEventDTO::SharedAgain {
+            subject: subject_dto(&issued.subject),
+            meant: meant_dto(&issued.meant),
+            asks_password: issued.password.is_some(),
+            token: token_told(issued),
             subject_name: issued.shared_as.name.clone(),
             open_until: issued.shared_as.open_until.map(clock::text::serialize),
         },
@@ -69,6 +66,26 @@ fn body(event: &GuestInvitationEvent) -> Option<GuestInvitationEventDTO> {
         GuestInvitationEvent::Deleted => GuestInvitationEventDTO::Deleted,
         GuestInvitationEvent::Snapshotted { .. } => return None,
     })
+}
+
+fn meant_dto(meant: &Meant) -> PublishedMeantDTO {
+    match meant {
+        Meant::ForAnyone { purpose, at_most } => PublishedMeantDTO::Anyone {
+            purpose: purpose.as_str().to_owned(),
+            at_most: *at_most,
+        },
+        Meant::ForAddress(email) => PublishedMeantDTO::Address {
+            email: email.to_string(),
+        },
+    }
+}
+
+/// The token an invitation's link ends with, told only for a link made for an address.
+fn token_told(issued: &Issuing) -> Option<String> {
+    match &issued.meant {
+        Meant::ForAnyone { .. } => None,
+        Meant::ForAddress(_) => Some(issued.token.as_str().to_owned()),
+    }
 }
 
 fn subject_dto(subject: &Subject) -> SubjectDTO {
@@ -172,6 +189,38 @@ mod tests {
                 .event
                 .body,
             GuestInvitationEventDTO::Issued {
+                subject: SubjectDTO::ReadingCopy("copy_loom".to_owned()),
+                meant: PublishedMeantDTO::Address {
+                    email: "lena@example.org".to_owned(),
+                },
+                asks_password: true,
+                token: Some("the-secret-token".to_owned()),
+                subject_name: "Draft".to_owned(),
+                open_until: Some("2023-11-14T22:13:20Z".to_owned()),
+            }
+        );
+        // and: its password does not go out
+        assert!(!message.payload.to_string().contains("argon2"));
+    }
+
+    #[test]
+    fn an_invitation_shared_again_is_published_as_issued_on_its_own_key() {
+        // given: lena's invitation shared again
+        let shared = recorded(GuestInvitationEvent::SharedAgain(issuing(
+            Meant::ForAddress(EmailAddress::new("lena@example.org").expect("an address is fine")),
+        )));
+
+        // when: it is published
+        let message = message_for(&shared).expect("an invitation shared again is published");
+
+        // then: it lands on its own key, telling what an invitation issued tells
+        assert_eq!(message.routing.to_string(), guests_contract::SHARED_AGAIN);
+        assert_eq!(
+            eventpublishing::published_in::<GuestInvitationEventDTO>(&message)
+                .expect("the body reads back")
+                .event
+                .body,
+            GuestInvitationEventDTO::SharedAgain {
                 subject: SubjectDTO::ReadingCopy("copy_loom".to_owned()),
                 meant: PublishedMeantDTO::Address {
                     email: "lena@example.org".to_owned(),
