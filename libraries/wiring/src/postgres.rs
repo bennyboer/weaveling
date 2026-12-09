@@ -78,12 +78,13 @@ pub async fn ensure(server: &str, feature: &str) -> Result<(), Unprepared> {
             .await
         {
             Ok(_) => tracing::info!(database, "created a database for a feature that had none"),
-            Err(why) if made_meanwhile(&why) => {}
             Err(why) => {
-                return Err(Unprepared::Uncreatable {
-                    database,
-                    why: why.to_string(),
-                });
+                if !made_meanwhile(&why) {
+                    return Err(Unprepared::Uncreatable {
+                        database,
+                        why: why.to_string(),
+                    });
+                }
             }
         }
     }

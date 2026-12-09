@@ -79,11 +79,14 @@ macro_rules! retrying {
             .await;
             match outcome {
                 Ok(done) => break Ok(done),
-                Err((failure, lost)) if $crate::retrying::again(&failure, lost, tried, tries) => {
+                Err((failure, lost)) => {
+                    if !$crate::retrying::again(&failure, lost, tried, tries) {
+                        break Err(failure);
+                    }
+
                     $crate::retrying::pause(tried).await;
                     tried += 1;
                 }
-                Err((failure, _)) => break Err(failure),
             }
         }
     }};

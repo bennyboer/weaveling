@@ -475,8 +475,11 @@ async fn retitling_loses_a_race(
     {
         Ok(_) => false,
         Err(ServiceError::Store(StoreError::Outdated { .. })) => true,
-        Err(_) if transaction.lost_race() => true,
         Err(failure) => {
+            if transaction.lost_race() {
+                return true;
+            }
+
             panic!("an append either lands or loses the race, never fails: {failure:?}")
         }
     }

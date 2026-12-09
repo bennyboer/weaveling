@@ -95,8 +95,11 @@ impl<C: Channel> Frames for Hearing<C> {
     async fn next(&mut self) -> Option<Arc<str>> {
         loop {
             match self.told.recv().await {
-                Ok(told) if told.channel == self.channel => return Some(told.frame),
-                Ok(_) => {}
+                Ok(told) => {
+                    if told.channel == self.channel {
+                        return Some(told.frame);
+                    }
+                }
                 Err(RecvError::Lagged(_) | RecvError::Closed) => return None,
             }
         }

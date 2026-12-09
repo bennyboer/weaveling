@@ -117,12 +117,21 @@ impl Settings {
         beside: &Path,
     ) -> Result<Self, Unsettled> {
         let mut settings = match file::named(arguments, &variable) {
-            Some((named_by, path)) if !path.is_file() => {
-                return Err(Unsettled::NoFile(named_by, path));
+            Some((named_by, path)) => {
+                if !path.is_file() {
+                    return Err(Unsettled::NoFile(named_by, path));
+                }
+
+                Self::filed(&path)?
             }
-            Some((_, path)) => Self::filed(&path)?,
-            None if beside.join(BESIDE).is_file() => Self::filed(&beside.join(BESIDE))?,
-            None => Self::default(),
+            None => {
+                let beside = beside.join(BESIDE);
+                if beside.is_file() {
+                    Self::filed(&beside)?
+                } else {
+                    Self::default()
+                }
+            }
         };
         settings.set_by_variables(&variable)?;
 

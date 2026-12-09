@@ -51,8 +51,11 @@ impl AccessWatch {
     pub async fn changed(&mut self) {
         while let Some(told) = &mut self.told {
             match told.recv().await {
-                Ok(project) if project == self.project => return,
-                Ok(_) => {}
+                Ok(project) => {
+                    if project == self.project {
+                        return;
+                    }
+                }
                 Err(RecvError::Lagged(_)) => return,
                 Err(RecvError::Closed) => self.told = None,
             }

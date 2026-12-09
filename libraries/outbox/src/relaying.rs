@@ -68,14 +68,15 @@ async fn delivering(outbox: Arc<dyn Outbox>, cadence: Cadence, mut stopped: watc
 
     loop {
         match outbox.deliver(cadence.deliver_at_most).await {
-            Ok(delivered) if delivered.refused > 0 => {
-                tracing::warn!(
-                    published = delivered.published,
-                    refused = delivered.refused,
-                    "the outbox could not hand everything over"
-                );
+            Ok(delivered) => {
+                if delivered.refused > 0 {
+                    tracing::warn!(
+                        published = delivered.published,
+                        refused = delivered.refused,
+                        "the outbox could not hand everything over"
+                    );
+                }
             }
-            Ok(_) => {}
             Err(why) => tracing::error!(error = %why, "the outbox could not be drained"),
         }
 
