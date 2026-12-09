@@ -56,7 +56,7 @@ mod tests {
     use inbox::{InMemoryInbox, Inboxed};
     use messaging::{Listener, RoutingKey};
     use notifications_catalog::InMemoryNoticeCatalog;
-    use notifications_core::{About, NoticeId, ProjectLink, ReadingCopyLink, Shared};
+    use notifications_core::{About, NoticeId, ProjectLink, ReadingCopyLink, Sharable, Shared};
     use serde_json::{Value, json};
     use time::OffsetDateTime;
     use transacting::InMemoryTransactions;
@@ -99,7 +99,11 @@ mod tests {
                     AccountId::from(account),
                     About::SharedWithYou {
                         project: ProjectLink::from("project_1"),
-                        shared: Shared::ReadingCopy(ReadingCopyLink::from("reading_copy_1")),
+                        shared: Shared {
+                            what: Sharable::ReadingCopy(ReadingCopyLink::from("reading_copy_1")),
+                            name: "Draft".to_owned(),
+                            open_until: None,
+                        },
                         invitation: GuestInvitationLink::from(invitation),
                         token: format!("token_of_{invitation}"),
                         asks_password: false,

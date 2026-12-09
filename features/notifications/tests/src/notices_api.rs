@@ -13,7 +13,7 @@ use notifications_contract::{
 };
 use notifications_core::{
     About, FeedbackLink, GuestInvitationLink, NoticeId, NotificationsCore, Person, ProjectLink,
-    ProjectName, ReadingCopyLink, Role, Shared,
+    ProjectName, ReadingCopyLink, Role, Sharable, Shared,
 };
 use serde_json::Value;
 use time::OffsetDateTime;
@@ -213,7 +213,11 @@ async fn a_copy_shared_is_listed_with_the_token_of_its_link_and_who_shares_it_by
             AccountId::from("account_bo"),
             About::SharedWithYou {
                 project: ProjectLink::from("project_1"),
-                shared: Shared::ReadingCopy(ReadingCopyLink::from("reading_copy_1")),
+                shared: Shared {
+                    what: Sharable::ReadingCopy(ReadingCopyLink::from("reading_copy_1")),
+                    name: "Draft".to_owned(),
+                    open_until: None,
+                },
                 invitation: GuestInvitationLink::from("guest_invitation_1"),
                 token: "token_for_bo".to_owned(),
                 asks_password: false,

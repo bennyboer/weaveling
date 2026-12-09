@@ -1,7 +1,7 @@
 use eventsourcing::Recorded;
 use messaging::Message;
 use notifications_contract::{AboutDTO, ChannelDTO, NoticeEventDTO, SharedDTO, role};
-use notifications_core::{About, Channel, NoticeEvent, Recipient, Role, SettingsEvent, Shared};
+use notifications_core::{About, Channel, NoticeEvent, Recipient, Role, SettingsEvent, Sharable};
 
 pub fn message_for(happened: &Recorded<NoticeEvent>) -> Option<Message> {
     eventpublishing::message_for(happened, body)
@@ -66,8 +66,8 @@ pub(crate) fn about_dto(about: &About) -> AboutDTO {
             ..
         } => AboutDTO::SharedWithYou {
             project: project.to_string(),
-            shared: match shared {
-                Shared::ReadingCopy(copy) => SharedDTO::ReadingCopy(copy.to_string()),
+            shared: match &shared.what {
+                Sharable::ReadingCopy(copy) => SharedDTO::ReadingCopy(copy.to_string()),
             },
             invitation: invitation.to_string(),
             token: token.clone(),

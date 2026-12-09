@@ -129,7 +129,7 @@ impl NotificationsCore {
                     &AggregateId::from(&id),
                     NoticeCommand::Note {
                         recipient: recipient.clone(),
-                        about: about.clone(),
+                        about: Box::new(about.clone()),
                         channels: channels.clone(),
                     },
                     &Agent::System,

@@ -41,9 +41,18 @@ pub struct GuestInvitationLink(String);
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ReadingCopyLink(String);
 
-/// What is shared with an account: for now a reading copy.
+/// What is shared with an account: which it is, and how it was named and until when it was open for feedback
+/// when it was shared.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Shared {
+    pub what: Sharable,
+    pub name: String,
+    pub open_until: Option<OffsetDateTime>,
+}
+
+/// What may be shared with an account: for now a reading copy.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub enum Shared {
+pub enum Sharable {
     ReadingCopy(ReadingCopyLink),
 }
 
@@ -98,7 +107,7 @@ pub enum Recipient {
 pub enum NoticeCommand {
     Note {
         recipient: Recipient,
-        about: About,
+        about: Box<About>,
         channels: Channels,
     },
     Dismiss,
@@ -353,7 +362,7 @@ impl Aggregate for Notice {
 
                 Ok([NoticeEvent::Noted {
                     recipient,
-                    about,
+                    about: *about,
                     channels,
                 }]
                 .into_iter()
@@ -520,11 +529,11 @@ mod tests {
             Notice::begin(
                 NoticeCommand::Note {
                     recipient: Recipient::Account(AccountId::from("account_bo")),
-                    about: About::RoleChanged {
+                    about: Box::new(About::RoleChanged {
                         project: ProjectLink::from("project_1"),
                         role: Role::Author,
                         by: None,
-                    },
+                    }),
                     channels: channels.iter().copied().collect(),
                 },
                 &Agent::System,

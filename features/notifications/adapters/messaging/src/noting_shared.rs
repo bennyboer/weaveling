@@ -5,7 +5,7 @@ use guests_contract::{GuestInvitationEventDTO, ISSUED, PublishedMeantDTO, Subjec
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use notifications_core::{
-    About, GuestInvitationLink, NotificationsCore, ProjectLink, ReadingCopyLink, Shared,
+    About, GuestInvitationLink, NotificationsCore, ProjectLink, ReadingCopyLink, Sharable, Shared,
 };
 use projects_contract::context::PROJECT;
 use transacting::Transaction;
@@ -43,7 +43,8 @@ impl KeptHandler for NoteSharedWithYouListener {
             meant,
             asks_password,
             token,
-            ..
+            subject_name,
+            open_until,
         } = told.event.body
         else {
             return Err("this tells no invitation issued".into());
@@ -56,6 +57,12 @@ impl KeptHandler for NoteSharedWithYouListener {
             .context
             .get(PROJECT)
             .ok_or("an invitation tells no project")?;
+        let open_until = match open_until {
+            Some(until) => {
+                Some(clock::text::read(&until).ok_or("an invitation is open until no time")?)
+            }
+            None => None,
+        };
         let email = EmailAddress::new(&email)?;
         let account = self.notifications.account_at(&email).await?;
         let by = (told.agent.kind == AN_ACCOUNT)
@@ -65,7 +72,11 @@ impl KeptHandler for NoteSharedWithYouListener {
 
         let about = About::SharedWithYou {
             project: ProjectLink::from(project.as_str()),
-            shared: Shared::ReadingCopy(ReadingCopyLink::from(reading_copy.as_str())),
+            shared: Shared {
+                what: Sharable::ReadingCopy(ReadingCopyLink::from(reading_copy.as_str())),
+                name: subject_name,
+                open_until,
+            },
             invitation: GuestInvitationLink::from(told.aggregate.id.as_str()),
             token,
             asks_password,
@@ -180,7 +191,13 @@ mod tests {
     }
 
     fn for_address(email: &str) -> Value {
-        json!({ "for": "address", "email": email, "asks_password": false, "token": "token_for_lena" })
+        json!({
+            "for": "address",
+            "email": email,
+            "asks_password": false,
+            "token": "token_for_lena",
+            "open_until": "2026-12-17T23:00:00Z",
+        })
     }
 
     fn ada() -> Value {
@@ -248,7 +265,11 @@ mod tests {
                 "account_lena".to_owned(),
                 About::SharedWithYou {
                     project: ProjectLink::from("project_1"),
-                    shared: Shared::ReadingCopy(ReadingCopyLink::from("copy_1")),
+                    shared: Shared {
+                        what: Sharable::ReadingCopy(ReadingCopyLink::from("copy_1")),
+                        name: "Draft".to_owned(),
+                        open_until: clock::text::read("2026-12-17T23:00:00Z")
+                    },
                     invitation: GuestInvitationLink::from("guest_invitation_1"),
                     token: "token_for_lena".to_owned(),
                     asks_password: false,

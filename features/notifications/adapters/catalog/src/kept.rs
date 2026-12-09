@@ -3,7 +3,7 @@ use std::error::Error;
 use eventsourcing::AccountId;
 use notifications_core::{
     About, CatalogError, Channel, Channels, FeedbackLink, GuestInvitationLink, ProjectLink,
-    ReadingCopyLink, Role, Shared, Subject,
+    ReadingCopyLink, Role, Sharable, Shared, Subject,
 };
 use serde::{Deserialize, Serialize};
 
@@ -27,9 +27,18 @@ pub enum KeptAbout {
     },
 }
 
+/// What was shared, as it was named and until when it was open then, in RFC 3339.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct KeptShared {
+    what: KeptSharable,
+    name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    open_until: Option<String>,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub enum KeptShared {
+pub enum KeptSharable {
     ReadingCopy(String),
 }
 
@@ -141,8 +150,12 @@ pub fn kept_as(about: &About) -> KeptAbout {
             by,
             ..
         } => KeptAbout::SharedWithYou {
-            shared: match shared {
-                Shared::ReadingCopy(copy) => KeptShared::ReadingCopy(copy.to_string()),
+            shared: KeptShared {
+                what: match &shared.what {
+                    Sharable::ReadingCopy(copy) => KeptSharable::ReadingCopy(copy.to_string()),
+                },
+                name: shared.name.clone(),
+                open_until: shared.open_until.map(clock::text::serialize),
             },
             token: token.clone(),
             asks_password: *asks_password,
@@ -182,10 +195,19 @@ pub fn read(
             by,
         } => Ok(About::SharedWithYou {
             project,
-            shared: match shared {
-                KeptShared::ReadingCopy(copy) => {
-                    Shared::ReadingCopy(ReadingCopyLink::from(copy.as_str()))
-                }
+            shared: Shared {
+                what: match shared.what {
+                    KeptSharable::ReadingCopy(copy) => {
+                        Sharable::ReadingCopy(ReadingCopyLink::from(copy.as_str()))
+                    }
+                },
+                open_until: match shared.open_until {
+                    Some(until) => Some(clock::text::read(&until).ok_or_else(|| {
+                        unreadable(format!("{until:?} is no moment something was open until"))
+                    })?),
+                    None => None,
+                },
+                name: shared.name,
             },
             invitation: match subject {
                 Some(Subject::GuestInvitation(invitation)) => invitation,

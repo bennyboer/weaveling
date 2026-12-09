@@ -13,7 +13,7 @@ pub use id::NoticeId;
 pub use mailing::NoticeMailing;
 pub use notice::{
     About, FeedbackLink, GuestInvitationLink, KIND, Notice, NoticeCommand, NoticeError,
-    NoticeEvent, ProjectLink, ReadingCopyLink, Recipient, Role, Shared, Subject,
+    NoticeEvent, ProjectLink, ReadingCopyLink, Recipient, Role, Sharable, Shared, Subject,
 };
 pub use notifications::{DISMISSED_KEPT_FOR, Names, NotificationsCore, UNDISMISSED_KEPT_FOR};
 pub use settings::{

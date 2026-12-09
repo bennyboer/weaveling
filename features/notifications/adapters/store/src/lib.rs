@@ -4,7 +4,7 @@ use email::{EmailAddress, InvalidEmailAddress};
 use eventsourcing::{AccountId, Codec};
 use notifications_core::{
     About, Channel, FeedbackLink, GuestInvitationLink, NoticeEvent, ProjectLink, ReadingCopyLink,
-    Recipient, Role, Shared,
+    Recipient, Role, Sharable, Shared,
 };
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -78,7 +78,15 @@ enum StoredAbout {
 }
 
 #[derive(Serialize, Deserialize)]
-enum StoredShared {
+struct StoredShared {
+    what: StoredSharable,
+    name: String,
+    #[serde(with = "time::serde::rfc3339::option")]
+    open_until: Option<OffsetDateTime>,
+}
+
+#[derive(Serialize, Deserialize)]
+enum StoredSharable {
     ReadingCopy(String),
 }
 
@@ -237,8 +245,14 @@ impl From<&About> for StoredAbout {
                 by,
             } => Self::SharedWithYou {
                 project: project.to_string(),
-                shared: match shared {
-                    Shared::ReadingCopy(copy) => StoredShared::ReadingCopy(copy.to_string()),
+                shared: StoredShared {
+                    what: match &shared.what {
+                        Sharable::ReadingCopy(copy) => {
+                            StoredSharable::ReadingCopy(copy.to_string())
+                        }
+                    },
+                    name: shared.name.clone(),
+                    open_until: shared.open_until,
                 },
                 invitation: invitation.to_string(),
                 token: token.clone(),
@@ -275,10 +289,14 @@ impl From<StoredAbout> for About {
                 by,
             } => Self::SharedWithYou {
                 project: ProjectLink::from(project.as_str()),
-                shared: match shared {
-                    StoredShared::ReadingCopy(copy) => {
-                        Shared::ReadingCopy(ReadingCopyLink::from(copy.as_str()))
-                    }
+                shared: Shared {
+                    what: match shared.what {
+                        StoredSharable::ReadingCopy(copy) => {
+                            Sharable::ReadingCopy(ReadingCopyLink::from(copy.as_str()))
+                        }
+                    },
+                    name: shared.name,
+                    open_until: shared.open_until,
                 },
                 invitation: GuestInvitationLink::from(invitation.as_str()),
                 token,
@@ -364,7 +382,11 @@ mod tests {
                 channels: Channels::from([Channel::Bell, Channel::Mail]),
                 about: About::SharedWithYou {
                     project: ProjectLink::from("project_1"),
-                    shared: Shared::ReadingCopy(ReadingCopyLink::from("reading_copy_1")),
+                    shared: Shared {
+                        what: Sharable::ReadingCopy(ReadingCopyLink::from("reading_copy_1")),
+                        name: "Draft".to_owned(),
+                        open_until: None,
+                    },
                     invitation: GuestInvitationLink::from("guest_invitation_1"),
                     token: "token_for_bo".to_owned(),
                     asks_password: false,

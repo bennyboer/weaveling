@@ -9,7 +9,7 @@ use mailing::{FakeMailbox, Mail, Mailer, Unsent};
 use notifications_catalog::InMemoryNoticeCatalog;
 use notifications_core::{
     About, Channel, FeedbackLink, GuestInvitationLink, NoticeId, NoticeMailing, NotificationsCore,
-    Person, ProjectLink, ReadingCopyLink, Role, Shared,
+    Person, ProjectLink, ReadingCopyLink, Role, Sharable, Shared,
 };
 use throttling::{HourlyCap, InMemoryThrottles};
 use time::OffsetDateTime;
@@ -223,7 +223,11 @@ async fn something_shared_waits_for_its_own_mail() {
         &mailing.notifications,
         About::SharedWithYou {
             project: ProjectLink::from("project_1"),
-            shared: Shared::ReadingCopy(ReadingCopyLink::from("reading_copy_1")),
+            shared: Shared {
+                what: Sharable::ReadingCopy(ReadingCopyLink::from("reading_copy_1")),
+                name: "Draft".to_owned(),
+                open_until: None,
+            },
             invitation: GuestInvitationLink::from("guest_invitation_1"),
             token: "token_for_bo".to_owned(),
             asks_password: false,

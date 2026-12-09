@@ -4,7 +4,8 @@ use notifications_contract::{
     kind, role,
 };
 use notifications_core::{
-    About, Channel, Channels, Names, NoticeKind, NoticeSummary, NotificationSettings, Role, Shared,
+    About, Channel, Channels, Names, NoticeKind, NoticeSummary, NotificationSettings, Role,
+    Sharable,
 };
 use std::collections::BTreeMap;
 
@@ -38,8 +39,8 @@ pub(crate) fn to_dto(summary: &NoticeSummary, names: &Names) -> NoticeDTO {
                 ..
             } => AboutDTO::SharedWithYou {
                 project: project.to_string(),
-                shared: match shared {
-                    Shared::ReadingCopy(copy) => SharedDTO::ReadingCopy(copy.to_string()),
+                shared: match &shared.what {
+                    Sharable::ReadingCopy(copy) => SharedDTO::ReadingCopy(copy.to_string()),
                 },
                 invitation: invitation.to_string(),
                 token: token.clone(),
