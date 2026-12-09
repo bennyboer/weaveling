@@ -234,18 +234,16 @@ pub enum ForWhomDTO {
     Addresses { emails: Vec<String> },
 }
 
-/// Whether the mail with an invitation's link went out again.
+/// Whether the mail with a guest's own link went out again.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct MailedResponse {
     pub mailed: bool,
 }
 
-/// An invitation just made, and whether the mail with its link went out; none for a link to pass on by hand.
+/// An invitation just made.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct IssuedInvitationResponse {
     pub invitation: GuestInvitationDTO,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub mailed: Option<bool>,
 }
 
 /// Someone who joined a subject, as its owners and authors find them listed: their name, whether they joined with

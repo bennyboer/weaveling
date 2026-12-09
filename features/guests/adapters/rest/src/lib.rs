@@ -14,8 +14,7 @@ use axum::{Extension, Json};
 use eventsourcing::Agent;
 use guests_contract::{
     ForWhomDTO, GuestInvitationDTO, GuestsStatusResponse, InvitationsOnQuery,
-    IssuedInvitationResponse, MailedResponse, MakeGuestInvitationsRequest, MeantDTO, SubjectDTO,
-    refused,
+    IssuedInvitationResponse, MakeGuestInvitationsRequest, MeantDTO, SubjectDTO, refused,
 };
 use guests_core::{
     GuestInvitationSummary, GuestsCore, GuestsError, InvalidGuestName, InvalidPassword,
@@ -137,7 +136,6 @@ async fn issue(
                 .map_err(problem_of)?;
             vec![IssuedInvitationResponse {
                 invitation: to_dto(&issued),
-                mailed: None,
             }]
         }
         ForWhomDTO::Addresses { emails } => {
@@ -162,9 +160,8 @@ async fn issued_for_addresses(
 
     Ok(invited
         .iter()
-        .map(|invited| IssuedInvitationResponse {
-            invitation: to_dto(&invited.invitation),
-            mailed: Some(invited.mailed),
+        .map(|invitation| IssuedInvitationResponse {
+            invitation: to_dto(invitation),
         })
         .collect())
 }
@@ -173,13 +170,13 @@ async fn mail_again(
     State(guests): State<GuestsCore>,
     Extension(agent): Extension<Agent>,
     Path(invitation): Path<String>,
-) -> Result<Json<MailedResponse>, Problem> {
-    let mailed = guests
+) -> Result<StatusCode, Problem> {
+    guests
         .mail_again(&invitation, &agent)
         .await
         .map_err(problem_of)?;
 
-    Ok(Json(MailedResponse { mailed }))
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn status(State(guests): State<GuestsCore>) -> Json<GuestsStatusResponse> {

@@ -1,15 +1,11 @@
 use std::sync::Arc;
 
 use email::EmailAddress;
-use eventsourcing::Agent;
 use mailing::{Mail, Mailer};
 use throttling::{Admission, HourlyCap};
 
-use crate::error::GuestsError;
 use crate::guests::GuestsCore;
-use crate::invitation_mail::{Link, Shared};
 use crate::secrets::AccessToken;
-use crate::subject::{KnownSubject, Subject};
 
 /// How the guests feature mails guests: through which mailer, with links to the address the instance is served at,
 /// each mail counted in the instance's hourly cap on mail to anyone, if it keeps one.
@@ -74,42 +70,6 @@ impl GuestsCore {
         }
     }
 
-    /// Mails an invitation's link to the address it is meant for, and answers whether it went out.
-    /// Not mailing it refuses nothing: the link stands, and its owners may copy it and pass it on themselves.
-    /// So an instance that mails nothing, an hour's cap reached, or a mailer failing leaves it unmailed, logged.
-    pub(crate) async fn invitation_mailed(
-        &self,
-        to: &EmailAddress,
-        link: Link<'_>,
-        shared: &Shared,
-    ) -> bool {
-        match self.mailing_admitted().await {
-            Some(mailing) => mailing.invitation_sent(to, link, shared).await,
-            None => false,
-        }
-    }
-
-    /// What an invitation's mail tells of what is shared, as the agent mailing it invites:
-    /// their name, the names of the work and of the subject, and until when it is open.
-    pub(crate) async fn shared_as_mailed(
-        &self,
-        subject: &Subject,
-        known: &KnownSubject,
-        agent: &Agent,
-    ) -> Result<Shared, GuestsError> {
-        let by = match crate::guests::issued_by(agent) {
-            Some(account) => self.names.name_of(&account).await?,
-            None => None,
-        };
-
-        Ok(Shared {
-            by,
-            work_name: self.project_names.name_of(&known.project).await?,
-            subject_name: self.subject_name(subject).await?,
-            open_until: known.open_until,
-        })
-    }
-
     /// How guests are mailed, if a mail may go out now: the instance mails guests,
     /// and the hour's cap on mail to anyone is not used up; the mail is counted in it.
     pub(crate) async fn mailing_admitted(&self) -> Option<&GuestMailing> {
@@ -162,33 +122,6 @@ impl GuestMailing {
             Ok(()) => true,
             Err(unsent) => {
                 tracing::warn!(%unsent, "a guest's own link was not mailed");
-                false
-            }
-        }
-    }
-}
-
-impl GuestMailing {
-    /// Sends an invitation's link to its address, admitted already, and answers whether it went out; a failure is logged.
-    pub(crate) async fn invitation_sent(
-        &self,
-        to: &EmailAddress,
-        link: Link<'_>,
-        shared: &Shared,
-    ) -> bool {
-        match self
-            .mailer
-            .send(crate::invitation_mail::invitation_mail(
-                to,
-                &self.links_to,
-                link,
-                shared,
-            ))
-            .await
-        {
-            Ok(()) => true,
-            Err(unsent) => {
-                tracing::warn!(%unsent, "an invitation was not mailed");
                 false
             }
         }

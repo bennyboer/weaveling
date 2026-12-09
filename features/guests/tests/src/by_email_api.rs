@@ -2,15 +2,15 @@ use axum::http::StatusCode;
 use axum_test::TestResponse;
 use guests_contract::{
     ForWhomDTO, GuestInvitationDTO, GuestsStatusResponse, InvitedToDTO, IssuedInvitationResponse,
-    JoinAsGuestRequest, JoinedGuestDTO, MOST_ADDRESSES_AT_ONCE, MailedResponse,
-    MakeGuestInvitationsRequest, MeantDTO, ThroughDTO, refused,
+    JoinAsGuestRequest, JoinedGuestDTO, MOST_ADDRESSES_AT_ONCE, MakeGuestInvitationsRequest,
+    MeantDTO, ThroughDTO, refused,
 };
 
-use guests_core::{ProjectLink, SharedAs};
+use guests_core::SharedAs;
 
 use crate::support::{
-    Guests, IssuingAnswer, NOW, SERVED_AT, an_invitation, extended, guests, guests_mailing_nobody,
-    named, on, refusal, signed_up,
+    Guests, IssuingAnswer, NOW, an_invitation, extended, guests, guests_mailing_nobody, named, on,
+    refusal,
 };
 
 #[tokio::test]
@@ -35,7 +35,7 @@ async fn guests_may_be_invited_by_email_only_where_the_instance_mails_them() {
 }
 
 #[tokio::test]
-async fn a_link_to_pass_on_by_hand_is_issued_alone_and_never_mailed() {
+async fn a_link_to_pass_on_by_hand_is_issued_alone() {
     // given: ada, an owner of the loom project
     let guests = guests().await;
 
@@ -46,11 +46,10 @@ async fn a_link_to_pass_on_by_hand_is_issued_alone_and_never_mailed() {
         .json(&an_invitation("copy_loom", "Writing group"))
         .await;
 
-    // then: one link is issued, for no address, and nothing is said of mail
+    // then: one link is issued, for no address
     made.assert_status(StatusCode::CREATED);
     let told = made.json::<Vec<IssuedInvitationResponse>>();
     assert_eq!(told.len(), 1);
-    assert_eq!(told[0].mailed, None);
     assert!(matches!(made.issued().meant, MeantDTO::Anyone { .. }));
 }
 
@@ -95,45 +94,28 @@ async fn inviting_addresses_makes_a_link_for_each_that_one_person_joins_through(
             (for_address("tomas@example.net"), true),
         ]
     );
-    // and: each is mailed its own link, and told so
-    assert!(invited.iter().all(|made| made.mailed == Some(true)));
-    for (email, made) in ["lena@example.org", "tomas@example.net"]
-        .iter()
-        .zip(&invited)
-    {
-        let token = made
-            .invitation
-            .token
-            .as_deref()
-            .expect("a link made has a token");
-        let mails = guests.mailbox.sent_to(email);
-        assert_eq!(mails.len(), 1);
-        assert!(
-            mails[0]
-                .body
-                .contains(&format!("{SERVED_AT}/shared/{token}"))
-        );
+    // and: guests mails none of them, as notifications tells whom they are for
+    for email in ["lena@example.org", "tomas@example.net"] {
+        assert!(guests.mailbox.sent_to(email).is_empty());
     }
 }
 
 #[tokio::test]
-async fn an_instance_that_mails_nobody_issues_the_links_and_tells_none_was_mailed() {
+async fn an_instance_that_mails_nobody_issues_the_links_all_the_same() {
     // given: an instance that mails nobody
     let guests = guests_mailing_nobody().await;
 
     // when: ada invites lena
     let invited = invited_by_ada(&guests, "copy_loom", &["lena@example.org"]).await;
 
-    // then: lena's link is issued, and told as not mailed
+    // then: lena's link is issued
     invited.assert_status(StatusCode::CREATED);
-    let invited = invited.json::<Vec<IssuedInvitationResponse>>();
-    assert_eq!(invited.len(), 1);
-    assert_eq!(invited[0].mailed, Some(false));
+    assert_eq!(invited.json::<Vec<IssuedInvitationResponse>>().len(), 1);
 }
 
 #[tokio::test]
-async fn a_link_made_for_an_address_is_mailed_again_while_its_person_has_not_joined() {
-    // given: lena invited to the loom copy, her link mailed once
+async fn a_link_made_for_an_address_is_shared_again_while_its_person_has_not_joined() {
+    // given: lena invited to the loom copy
     let guests = guests().await;
     let lena = links_of(&invited_by_ada(&guests, "copy_loom", &["lena@example.org"]).await);
     let (id, token) = (
@@ -147,15 +129,9 @@ async fn a_link_made_for_an_address_is_mailed_again_while_its_person_has_not_joi
         .post(&format!("/guests/invitations/{id}/mail"))
         .await;
 
-    // then: it is told mailed, and lena has the same link twice
-    again.assert_status_ok();
-    assert_eq!(
-        again.json::<MailedResponse>(),
-        MailedResponse { mailed: true }
-    );
-    let mails = guests.mailbox.sent_to("lena@example.org");
-    assert_eq!(mails.len(), 2);
-    assert!(mails[1].body.contains(&format!("/shared/{token}")));
+    // then: it is shared again, and nothing more is answered
+    again.assert_status(StatusCode::NO_CONTENT);
+    assert_eq!(guests.shared_as(&id).await.len(), 2);
 
     // when: bea, a reader, tries the same
     let by_reader = guests
@@ -185,11 +161,11 @@ async fn a_link_made_for_an_address_is_mailed_again_while_its_person_has_not_joi
 
     // then: it is refused, as nobody else may join through it
     assert_eq!(refusal(&after_joining), refused::INVITATION_FULL);
-    assert_eq!(guests.mailbox.sent_to("lena@example.org").len(), 2);
+    assert_eq!(guests.shared_as(&id).await.len(), 2);
 }
 
 #[tokio::test]
-async fn a_link_to_pass_on_by_hand_is_never_mailed() {
+async fn a_link_to_pass_on_by_hand_is_never_shared_again() {
     // given: a link for the writing group
     let guests = guests().await;
     let made = guests
@@ -242,7 +218,7 @@ async fn a_link_shared_again_tells_the_copy_as_it_is_then() {
         .as_("account_ada")
         .post(&format!("/guests/invitations/{id}/mail"))
         .await
-        .assert_status_ok();
+        .assert_status(StatusCode::NO_CONTENT);
     guests.settle().await;
     let again = invited_by_ada(&guests, "copy_loom", &["lena@example.org"]).await;
 
@@ -459,45 +435,4 @@ async fn a_link_made_for_an_address_tells_that_address_to_whoever_follows_it() {
         invited.json::<InvitedToDTO>(),
         InvitedToDTO::Open { email: Some(email), .. } if email == "lena@example.org"
     ));
-}
-
-#[tokio::test]
-async fn the_mail_tells_who_invites_to_what_and_that_a_password_comes_from_them() {
-    // given: ada, and the loom's draft, known by their names
-    let guests = guests().await;
-    signed_up(&guests.core, "account_ada", "Ada Lovelace").await;
-    named(&guests.core, "copy_loom", "Draft for the writing group").await;
-    guests
-        .core
-        .project_name_heard(None, &ProjectLink::from("project_loom"), "The Loom", 1)
-        .await
-        .expect("hearing the loom named should succeed");
-
-    // when: ada invites lena, asking a password
-    guests
-        .as_("account_ada")
-        .post("/guests/invitations")
-        .json(&MakeGuestInvitationsRequest {
-            subject: on("copy_loom"),
-            password: Some("weft".to_owned()),
-            for_whom: ForWhomDTO::Addresses {
-                emails: vec!["lena@example.org".to_owned()],
-            },
-        })
-        .await
-        .assert_status(StatusCode::CREATED);
-
-    // then: lena's mail tells ada invites her to the loom's draft, and that ada gives the password
-    let mails = guests.mailbox.sent_to("lena@example.org");
-    assert_eq!(
-        mails[0].subject,
-        "Ada Lovelace invites you to read \u{201c}The Loom \u{b7} Draft for the writing group\u{201d}"
-    );
-    assert!(
-        mails[0]
-            .body
-            .contains("Ada Lovelace gives it to you separately")
-    );
-    // and: never the password itself
-    assert!(!mails[0].body.contains("weft"));
 }

@@ -10,7 +10,6 @@ mod guest_tests;
 mod guests;
 mod id;
 mod invitation;
-mod invitation_mail;
 mod inviting;
 mod joining;
 mod mailing;
@@ -41,7 +40,6 @@ pub use invitation::{
     GuestInvitation, GuestInvitationCommand, GuestInvitationEvent, GuestInvitationRefused,
     InvalidPurpose, Issuing, KIND, Meant, Purpose, SharedAs,
 };
-pub use inviting::Invited;
 pub use joining::{InvitedTo, JoinAsked, Joined, JoinedAsAccount, PASSWORD_TRIES};
 pub use mailing::GuestMailing;
 pub use secrets::{

@@ -7,16 +7,8 @@ use crate::error::GuestsError;
 use crate::guests::GuestsCore;
 use crate::id::GuestInvitationId;
 use crate::invitation::{GuestInvitation, GuestInvitationCommand, Issuing, Meant, SharedAs};
-use crate::invitation_mail::{Link, Shared};
 use crate::secrets::{InvitationPassword, LinkToken};
 use crate::subject::Subject;
-
-/// An invitation an address was given, and whether its link was mailed to it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Invited {
-    pub invitation: GuestInvitationSummary,
-    pub mailed: bool,
-}
 
 /// Where an address invited finds its link: one of its own that still works, kept, or one issued now.
 enum Found {
@@ -37,15 +29,14 @@ impl GuestsCore {
     /// An address whose link still works, neither withdrawn nor joined through yet, keeps that link,
     /// and no second one is made for it; the others are issued together, in one transaction.
     /// The links are answered in the order the addresses were given, an address given twice once.
-    /// Once they are issued, each is mailed to its address, a link kept mailed again;
-    /// a mail that does not go out refuses nothing, and is answered as not mailed.
+    /// A link kept is shared with its address again; whoever is told of it, and how, is not the guests' to decide.
     pub async fn invite_addresses(
         &self,
         subject: &Subject,
         emails: &[String],
         password: Option<&str>,
         agent: &Agent,
-    ) -> Result<Vec<Invited>, GuestsError> {
+    ) -> Result<Vec<GuestInvitationSummary>, GuestsError> {
         let addresses = crate::inviting::addresses_of(emails)?;
         let password = password.map(InvitationPassword::new).transpose()?;
         let known = self.subject_open_to_invite(subject, agent).await?;
@@ -77,14 +68,12 @@ impl GuestsCore {
             self.shared_again(&kept, &shared_as, agent).await?;
         }
 
-        let shared = self.shared_as_mailed(subject, &known, agent).await?;
-
-        Ok(self.mailed_each(&shared, plan.answered(issued)).await)
+        Ok(plan.answered(issued))
     }
 
-    /// Mails an invitation's link again to the address it is meant for, for an owner or an author of its project,
-    /// while it still lets its person in; answers whether the mail went out.
-    pub async fn mail_again(&self, invitation: &str, agent: &Agent) -> Result<bool, GuestsError> {
+    /// Shares an invitation's link again with the address it is meant for, for an owner or an author of its project,
+    /// while it still lets its person in, telling what it shares as it is now.
+    pub async fn mail_again(&self, invitation: &str, agent: &Agent) -> Result<(), GuestsError> {
         let id: GuestInvitationId = invitation
             .parse()
             .map_err(|_| GuestsError::InvitationNotThere)?;
@@ -96,50 +85,18 @@ impl GuestsCore {
             GuestsError::InvitationNotThere,
         )
         .await?;
-        let email = crate::inviting::address_still_waiting(&found.state)?;
+        crate::inviting::assert_waiting_for_its_person(&found.state)?;
         let known = self.known_subject(&issued.subject).await?;
-        let shared = self
-            .shared_as_mailed(&issued.subject, &known, agent)
-            .await?;
+
         self.shared_again(
             &id,
             &SharedAs {
-                name: shared.subject_name.clone(),
+                name: self.subject_name(&issued.subject).await?,
                 open_until: known.open_until,
             },
             agent,
         )
-        .await?;
-        let link = Link {
-            token: &issued.token,
-            asks_password: issued.password.is_some(),
-        };
-
-        Ok(self.invitation_mailed(email, link, &shared).await)
-    }
-
-    /// Mails each invitation to the address it is meant for, one after the other, and tells which went out.
-    async fn mailed_each(
-        &self,
-        shared: &Shared,
-        invitations: Vec<GuestInvitationSummary>,
-    ) -> Vec<Invited> {
-        let mut invited = Vec::with_capacity(invitations.len());
-        for invitation in invitations {
-            let mailed = match &invitation.meant {
-                Meant::ForAddress(email) => {
-                    let link = Link {
-                        token: &invitation.token,
-                        asks_password: invitation.asks_password,
-                    };
-                    self.invitation_mailed(email, link, shared).await
-                }
-                Meant::ForAnyone { .. } => false,
-            };
-            invited.push(Invited { invitation, mailed });
-        }
-
-        invited
+        .await
     }
 
     /// Records that an invitation was shared again with whom it is meant for, telling what it shares as it is now.
@@ -275,10 +232,10 @@ fn addresses_of(emails: &[String]) -> Result<Vec<EmailAddress>, GuestsError> {
     Ok(addresses)
 }
 
-/// The address an invitation is meant for, while it still lets its person in; refused for one meant for anyone,
+/// Holds while an invitation is meant for an address and still lets its person in; refused for one meant for anyone,
 /// one withdrawn, and one its person joined through already.
-fn address_still_waiting(invitation: &GuestInvitation) -> Result<&EmailAddress, GuestsError> {
-    let Meant::ForAddress(email) = &invitation.issued().meant else {
+fn assert_waiting_for_its_person(invitation: &GuestInvitation) -> Result<(), GuestsError> {
+    let Meant::ForAddress(_) = &invitation.issued().meant else {
         return Err(GuestsError::NotForAnAddress);
     };
     if !invitation.stands() {
@@ -288,7 +245,7 @@ fn address_still_waiting(invitation: &GuestInvitation) -> Result<&EmailAddress, 
         return Err(GuestsError::InvitationFull);
     }
 
-    Ok(email)
+    Ok(())
 }
 
 /// The invitation listed for whom it is meant that still lets its person in: neither withdrawn nor joined through.
