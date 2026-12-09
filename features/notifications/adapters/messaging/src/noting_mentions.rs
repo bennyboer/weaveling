@@ -153,7 +153,11 @@ mod tests {
             }
             let published =
                 published_in::<NoticeEventDTO>(&message).expect("a noted notice is published");
-            let NoticeEventDTO::Noted { account, .. } = published.event.body else {
+            let NoticeEventDTO::Noted {
+                account: Some(account),
+                ..
+            } = published.event.body
+            else {
                 continue;
             };
             let standing = bench

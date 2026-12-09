@@ -1,9 +1,10 @@
 mod settings;
 
+use email::{EmailAddress, InvalidEmailAddress};
 use eventsourcing::{AccountId, Codec};
 use notifications_core::{
     About, Channel, FeedbackLink, GuestInvitationLink, NoticeEvent, ProjectLink, ReadingCopyLink,
-    Role, Shared,
+    Recipient, Role, Shared,
 };
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -13,9 +14,15 @@ use crate::settings::StoredChannel;
 pub use settings::settings_codec;
 
 #[derive(Serialize, Deserialize)]
+enum StoredRecipient {
+    Account(String),
+    Address(String),
+}
+
+#[derive(Serialize, Deserialize)]
 enum StoredNoticeEvent {
     Noted {
-        account: String,
+        recipient: StoredRecipient,
         about: StoredAbout,
         #[serde(default = "settings::by_bell")]
         channels: Vec<StoredChannel>,
@@ -28,7 +35,7 @@ enum StoredNoticeEvent {
         channel: StoredChannel,
     },
     Snapshotted {
-        account: String,
+        recipient: StoredRecipient,
         about: StoredAbout,
         #[serde(default = "settings::by_bell")]
         channels: Vec<StoredChannel>,
@@ -91,7 +98,7 @@ pub fn codec() -> Codec<NoticeEvent> {
         event: |body| {
             serde_json::from_value::<StoredNoticeEvent>(body)
                 .ok()
-                .map(NoticeEvent::from)
+                .and_then(|stored| NoticeEvent::try_from(stored).ok())
         },
     }
 }
@@ -100,11 +107,11 @@ impl From<&NoticeEvent> for StoredNoticeEvent {
     fn from(event: &NoticeEvent) -> Self {
         match event {
             NoticeEvent::Noted {
-                account,
+                recipient,
                 about,
                 channels,
             } => Self::Noted {
-                account: account.to_string(),
+                recipient: StoredRecipient::from(recipient),
                 about: StoredAbout::from(about),
                 channels: settings::stored(channels),
             },
@@ -116,14 +123,14 @@ impl From<&NoticeEvent> for StoredNoticeEvent {
                 channel: StoredChannel::from(*channel),
             },
             NoticeEvent::Snapshotted {
-                account,
+                recipient,
                 about,
                 channels,
                 noted_at,
                 dismissed_at,
                 deliveries,
             } => Self::Snapshotted {
-                account: account.to_string(),
+                recipient: StoredRecipient::from(recipient),
                 about: StoredAbout::from(about),
                 channels: settings::stored(channels),
                 noted_at: *noted_at,
@@ -140,15 +147,38 @@ impl From<&NoticeEvent> for StoredNoticeEvent {
     }
 }
 
-impl From<StoredNoticeEvent> for NoticeEvent {
-    fn from(stored: StoredNoticeEvent) -> Self {
-        match stored {
+impl From<&Recipient> for StoredRecipient {
+    fn from(recipient: &Recipient) -> Self {
+        match recipient {
+            Recipient::Account(account) => Self::Account(account.to_string()),
+            Recipient::Address(email) => Self::Address(email.as_str().to_owned()),
+        }
+    }
+}
+
+impl TryFrom<StoredRecipient> for Recipient {
+    type Error = InvalidEmailAddress;
+
+    fn try_from(stored: StoredRecipient) -> Result<Self, InvalidEmailAddress> {
+        Ok(match stored {
+            StoredRecipient::Account(account) => Self::Account(AccountId::from(account)),
+            StoredRecipient::Address(email) => Self::Address(EmailAddress::new(&email)?),
+        })
+    }
+}
+
+/// A notice's event read back; one for an address that is none, is none.
+impl TryFrom<StoredNoticeEvent> for NoticeEvent {
+    type Error = InvalidEmailAddress;
+
+    fn try_from(stored: StoredNoticeEvent) -> Result<Self, InvalidEmailAddress> {
+        Ok(match stored {
             StoredNoticeEvent::Noted {
-                account,
+                recipient,
                 about,
                 channels,
             } => Self::Noted {
-                account: AccountId::from(account),
+                recipient: Recipient::try_from(recipient)?,
                 about: About::from(about),
                 channels: settings::read(channels),
             },
@@ -160,14 +190,14 @@ impl From<StoredNoticeEvent> for NoticeEvent {
                 channel: Channel::from(channel),
             },
             StoredNoticeEvent::Snapshotted {
-                account,
+                recipient,
                 about,
                 channels,
                 noted_at,
                 dismissed_at,
                 deliveries,
             } => Self::Snapshotted {
-                account: AccountId::from(account),
+                recipient: Recipient::try_from(recipient)?,
                 about: About::from(about),
                 channels: settings::read(channels),
                 noted_at,
@@ -177,7 +207,7 @@ impl From<StoredNoticeEvent> for NoticeEvent {
                     .map(|kept| (Channel::from(kept.channel), kept.delivered))
                     .collect(),
             },
-        }
+        })
     }
 }
 
@@ -304,17 +334,24 @@ mod tests {
         // given: every notice event
         for event in [
             NoticeEvent::Noted {
-                account: AccountId::from("account_bo"),
+                recipient: Recipient::Account(AccountId::from("account_bo")),
                 channels: Channels::from([Channel::Bell, Channel::Mail]),
                 about: a_role_changed(Role::Owner, Some("account_ada")),
             },
             NoticeEvent::Noted {
-                account: AccountId::from("account_bo"),
+                recipient: Recipient::Address(
+                    EmailAddress::new("tomas@example.net").expect("an address is fine"),
+                ),
+                channels: Channels::from([Channel::Mail]),
+                about: a_role_changed(Role::Reader, None),
+            },
+            NoticeEvent::Noted {
+                recipient: Recipient::Account(AccountId::from("account_bo")),
                 channels: Channels::from([Channel::Bell, Channel::Mail]),
                 about: a_role_changed(Role::Author, None),
             },
             NoticeEvent::Noted {
-                account: AccountId::from("account_bo"),
+                recipient: Recipient::Account(AccountId::from("account_bo")),
                 channels: Channels::from([Channel::Bell, Channel::Mail]),
                 about: About::Mentioned {
                     project: ProjectLink::from("project_1"),
@@ -323,7 +360,7 @@ mod tests {
                 },
             },
             NoticeEvent::Noted {
-                account: AccountId::from("account_bo"),
+                recipient: Recipient::Account(AccountId::from("account_bo")),
                 channels: Channels::from([Channel::Bell, Channel::Mail]),
                 about: About::SharedWithYou {
                     project: ProjectLink::from("project_1"),
@@ -342,7 +379,7 @@ mod tests {
                 channel: Channel::Mail,
             },
             NoticeEvent::Snapshotted {
-                account: AccountId::from("account_bo"),
+                recipient: Recipient::Account(AccountId::from("account_bo")),
                 channels: Channels::from([Channel::Bell, Channel::Mail]),
                 about: a_role_changed(Role::Reader, Some("account_ada")),
                 noted_at: OffsetDateTime::from_unix_timestamp(1_700_000_000)
@@ -362,7 +399,7 @@ mod tests {
     fn a_notice_noted_before_it_carried_channels_reads_back_as_shown_in_the_bell() {
         // given: a notice noted as it was kept before channels were
         let kept = serde_json::json!({ "Noted": {
-            "account": "account_bo",
+            "recipient": { "Account": "account_bo" },
             "about": { "RoleChanged": { "project": "project_1", "role": "Author", "by": null } },
         } });
 
@@ -373,7 +410,7 @@ mod tests {
         assert_eq!(
             read,
             Some(NoticeEvent::Noted {
-                account: AccountId::from("account_bo"),
+                recipient: Recipient::Account(AccountId::from("account_bo")),
                 about: a_role_changed(Role::Author, None),
                 channels: Channels::from([Channel::Bell]),
             })

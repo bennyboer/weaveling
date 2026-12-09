@@ -8,6 +8,7 @@ serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 time = { workspace = true, features = ["serde", "serde-well-known"] }
 
+email = { version = "0.1.0", path = "../../../../libraries/email", package = "weaveling-email" }
 eventsourcing = { version = "0.1.0", path = "../../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 
 notifications-core = { version = "0.1.0", path = "../../core", package = "weaveling-notifications-core" }

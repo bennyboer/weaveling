@@ -17,7 +17,7 @@ use crate::error::NotificationsError;
 use crate::id::NoticeId;
 use crate::mailing::NoticeMailing;
 use crate::notice::{
-    About, KIND, Notice, NoticeCommand, NoticeError, NoticeEvent, ProjectLink, Subject,
+    About, KIND, Notice, NoticeCommand, NoticeError, NoticeEvent, ProjectLink, Recipient, Subject,
 };
 use crate::settings::{
     Channel, Channels, NoticeKind, NotificationSettings, SETTINGS_KIND, SettingsCommand,
@@ -79,16 +79,45 @@ impl NotificationsCore {
         account: AccountId,
         about: About,
     ) -> Result<Option<NoticeId>, NotificationsError> {
-        if let Some(project) = about.project()
-            && self.catalog.has_project_tombstone(project).await?
-        {
-            return Ok(None);
-        }
         let channels = self
             .settings_for(&account)
             .await?
             .channels_for(about.kind());
         if channels.is_empty() {
+            return Ok(None);
+        }
+
+        self.noted(within, Recipient::Account(account), about, channels)
+            .await
+    }
+
+    /// Notes a notice for an address that belongs to no account, reaching it by mail alone.
+    /// Nothing is noted where the notice's project is deleted.
+    pub async fn note_for_address(
+        &self,
+        within: Option<&mut Transaction>,
+        email: EmailAddress,
+        about: About,
+    ) -> Result<Option<NoticeId>, NotificationsError> {
+        self.noted(
+            within,
+            Recipient::Address(email),
+            about,
+            Channels::from([Channel::Mail]),
+        )
+        .await
+    }
+
+    async fn noted(
+        &self,
+        within: Option<&mut Transaction>,
+        recipient: Recipient,
+        about: About,
+        channels: Channels,
+    ) -> Result<Option<NoticeId>, NotificationsError> {
+        if let Some(project) = about.project()
+            && self.catalog.has_project_tombstone(project).await?
+        {
             return Ok(None);
         }
         let id = NoticeId::generate(self.clock.now());
@@ -99,7 +128,7 @@ impl NotificationsCore {
                     transaction,
                     &AggregateId::from(&id),
                     NoticeCommand::Note {
-                        account: account.clone(),
+                        recipient: recipient.clone(),
                         about: about.clone(),
                         channels: channels.clone(),
                     },
@@ -215,7 +244,10 @@ impl NotificationsCore {
             return Ok(());
         }
         let about = standing.state.about();
-        let to = self.address_of(standing.state.account()).await?;
+        let to = match standing.state.recipient() {
+            Recipient::Account(account) => self.address_of(account).await?,
+            Recipient::Address(email) => Some(email.clone()),
+        };
         let names = self.names_about(&[about]).await?;
         let Some(delivered) = self
             .send_mail(to.as_ref(), about, &names, self.clock.now())
@@ -412,12 +444,16 @@ impl NotificationsCore {
             Err(ServiceError::NotFound { .. }) => return Ok(()),
             Err(failure) => return Err(failure.into()),
         };
+        let Recipient::Account(account) = standing.state.recipient() else {
+            // TODO 5d3c2: a notice for a bare address is listed too, so it is forgotten in time
+            return Ok(());
+        };
 
         transacting::joining!(&*self.transactions, within, |transaction| {
             self.catalog
                 .remember(
                     transaction,
-                    &NoticeSummary::of(*notice, standing.version, &standing.state),
+                    &NoticeSummary::of(*notice, standing.version, account, &standing.state),
                 )
                 .await?;
 

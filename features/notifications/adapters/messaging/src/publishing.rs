@@ -1,7 +1,7 @@
 use eventsourcing::Recorded;
 use messaging::Message;
 use notifications_contract::{AboutDTO, ChannelDTO, NoticeEventDTO, SharedDTO, role};
-use notifications_core::{About, Channel, NoticeEvent, Role, SettingsEvent, Shared};
+use notifications_core::{About, Channel, NoticeEvent, Recipient, Role, SettingsEvent, Shared};
 
 pub fn message_for(happened: &Recorded<NoticeEvent>) -> Option<Message> {
     eventpublishing::message_for(happened, body)
@@ -14,8 +14,13 @@ pub fn settings_message_for(_happened: &Recorded<SettingsEvent>) -> Option<Messa
 
 fn body(event: &NoticeEvent) -> Option<NoticeEventDTO> {
     Some(match event {
-        NoticeEvent::Noted { account, about, .. } => NoticeEventDTO::Noted {
-            account: account.to_string(),
+        NoticeEvent::Noted {
+            recipient, about, ..
+        } => NoticeEventDTO::Noted {
+            account: match recipient {
+                Recipient::Account(account) => Some(account.to_string()),
+                Recipient::Address(_) => None,
+            },
             about: about_dto(about),
         },
         NoticeEvent::Dismissed => NoticeEventDTO::Dismissed,
@@ -109,7 +114,7 @@ mod tests {
         // given: a noted role change
         let noted = recorded(
             NoticeEvent::Noted {
-                account: AccountId::from("account_bo"),
+                recipient: Recipient::Account(AccountId::from("account_bo")),
                 channels: Channels::from([Channel::Bell]),
                 about: About::RoleChanged {
                     project: ProjectLink::from("project_1"),
@@ -135,7 +140,7 @@ mod tests {
                 .event
                 .body,
             NoticeEventDTO::Noted {
-                account: "account_bo".to_owned(),
+                account: Some("account_bo".to_owned()),
                 about: AboutDTO::RoleChanged {
                     project: "project_1".to_owned(),
                     role: "author".to_owned(),
@@ -153,7 +158,7 @@ mod tests {
         // and: a snapshot is offered
         let snapshot = recorded(
             NoticeEvent::Snapshotted {
-                account: AccountId::from("account_bo"),
+                recipient: Recipient::Account(AccountId::from("account_bo")),
                 channels: Channels::from([Channel::Bell]),
                 about: About::RoleChanged {
                     project: ProjectLink::from("project_1"),

@@ -9,7 +9,7 @@ use eventsourcing::{
 use notifications_catalog::InMemoryNoticeCatalog;
 use notifications_core::{
     About, Channel, Channels, KIND, NoticeEvent, NoticeId, NoticeKind, NotificationsCore,
-    NotificationsError, ProjectLink, Role,
+    NotificationsError, ProjectLink, Recipient, Role,
 };
 use time::OffsetDateTime;
 use transacting::InMemoryTransactions;
@@ -161,7 +161,7 @@ async fn a_notice_is_noted_and_read_by_whom_it_is_for() {
         events_of(&kept, &first).await,
         vec![
             NoticeEvent::Noted {
-                account: AccountId::from("account_bo"),
+                recipient: Recipient::Account(AccountId::from("account_bo")),
                 channels: Channels::from([Channel::Bell]),
                 about: made_an_author(),
             },

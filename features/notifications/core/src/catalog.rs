@@ -9,6 +9,7 @@ use transacting::Transaction;
 
 use crate::id::NoticeId;
 use crate::notice::{About, Notice, ProjectLink, Subject};
+
 use crate::settings::{Channel, Channels};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -142,11 +143,12 @@ pub trait NoticeCatalog: Send + Sync {
 }
 
 impl NoticeSummary {
-    pub fn of(id: NoticeId, version: Version, notice: &Notice) -> Self {
+    /// A notice for an account, as it is listed for it.
+    pub fn of(id: NoticeId, version: Version, account: &AccountId, notice: &Notice) -> Self {
         Self {
             id,
             version,
-            account: notice.account().clone(),
+            account: account.clone(),
             about: notice.about().clone(),
             channels: notice.channels().clone(),
             noted_at: notice.noted_at(),

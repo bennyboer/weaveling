@@ -11,8 +11,13 @@ pub const EVERY_NOTICE: &str = "notice.#";
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(tag = "name")]
 pub enum NoticeEventDTO {
+    /// A notice noted for an account, or for a bare address, whose address never goes out.
     #[serde(rename = "NOTED")]
-    Noted { account: String, about: AboutDTO },
+    Noted {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        account: Option<String>,
+        about: AboutDTO,
+    },
     #[serde(rename = "DISMISSED")]
     Dismissed,
     /// The notice went out by a channel, such as its mail being sent.

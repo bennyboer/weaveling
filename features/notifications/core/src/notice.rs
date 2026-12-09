@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::fmt::{self, Display, Formatter};
 
+use email::EmailAddress;
 use eventsourcing::{
     AccountId, Agent, Aggregate, AggregateId, AggregateType, Event, EventMetadata, EventName,
     Version,
@@ -85,10 +86,18 @@ pub enum About {
     },
 }
 
+/// Whom a notice is for: an account, or a bare address that belongs to none.
+/// A bare address is only ever mailed, and kept no longer than the notice.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Recipient {
+    Account(AccountId),
+    Address(EmailAddress),
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NoticeCommand {
     Note {
-        account: AccountId,
+        recipient: Recipient,
         about: About,
         channels: Channels,
     },
@@ -103,7 +112,7 @@ pub enum NoticeCommand {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NoticeEvent {
     Noted {
-        account: AccountId,
+        recipient: Recipient,
         about: About,
         channels: Channels,
     },
@@ -118,7 +127,7 @@ pub enum NoticeEvent {
         channel: Channel,
     },
     Snapshotted {
-        account: AccountId,
+        recipient: Recipient,
         about: About,
         channels: Channels,
         noted_at: OffsetDateTime,
@@ -129,7 +138,7 @@ pub enum NoticeEvent {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Notice {
-    account: AccountId,
+    recipient: Recipient,
     about: About,
     channels: Channels,
     noted_at: OffsetDateTime,
@@ -257,8 +266,8 @@ impl About {
 }
 
 impl Notice {
-    pub fn account(&self) -> &AccountId {
-        &self.account
+    pub fn recipient(&self) -> &Recipient {
+        &self.recipient
     }
 
     pub fn about(&self) -> &About {
@@ -294,7 +303,10 @@ impl Notice {
     }
 
     pub fn is_for(&self, agent: &Agent) -> bool {
-        matches!(agent, Agent::Account(account) if *account == self.account)
+        matches!(
+            (agent, &self.recipient),
+            (Agent::Account(acting), Recipient::Account(mine)) if acting == mine
+        )
     }
 }
 
@@ -328,7 +340,7 @@ impl Aggregate for Notice {
     fn begin(command: NoticeCommand, _agent: &Agent) -> Result<Vec<NoticeEvent>, NoticeError> {
         match command {
             NoticeCommand::Note {
-                account,
+                recipient,
                 about,
                 channels,
             } => {
@@ -340,7 +352,7 @@ impl Aggregate for Notice {
                     .collect();
 
                 Ok([NoticeEvent::Noted {
-                    account,
+                    recipient,
                     about,
                     channels,
                 }]
@@ -357,11 +369,11 @@ impl Aggregate for Notice {
     fn from_first(event: &NoticeEvent, metadata: &EventMetadata) -> Option<Self> {
         match event {
             NoticeEvent::Noted {
-                account,
+                recipient,
                 about,
                 channels,
             } => Some(Self {
-                account: account.clone(),
+                recipient: recipient.clone(),
                 about: about.clone(),
                 channels: channels.clone(),
                 noted_at: metadata.occurred_at,
@@ -369,14 +381,14 @@ impl Aggregate for Notice {
                 deliveries: BTreeMap::new(),
             }),
             NoticeEvent::Snapshotted {
-                account,
+                recipient,
                 about,
                 channels,
                 noted_at,
                 dismissed_at,
                 deliveries,
             } => Some(Self {
-                account: account.clone(),
+                recipient: recipient.clone(),
                 about: about.clone(),
                 channels: channels.clone(),
                 noted_at: *noted_at,
@@ -431,14 +443,14 @@ impl Aggregate for Notice {
                 self.deliveries.insert(*channel, false);
             }
             NoticeEvent::Snapshotted {
-                account,
+                recipient,
                 about,
                 channels,
                 noted_at,
                 dismissed_at,
                 deliveries,
             } => {
-                self.account = account.clone();
+                self.recipient = recipient.clone();
                 self.about = about.clone();
                 self.channels = channels.clone();
                 self.noted_at = *noted_at;
@@ -450,7 +462,7 @@ impl Aggregate for Notice {
 
     fn snapshot(&self) -> NoticeEvent {
         NoticeEvent::Snapshotted {
-            account: self.account.clone(),
+            recipient: self.recipient.clone(),
             about: self.about.clone(),
             channels: self.channels.clone(),
             noted_at: self.noted_at,
@@ -481,7 +493,7 @@ mod tests {
     fn noted_by(channels: &[Channel]) -> Notice {
         Notice::from_first(
             &NoticeEvent::Noted {
-                account: AccountId::from("account_bo"),
+                recipient: Recipient::Account(AccountId::from("account_bo")),
                 about: About::RoleChanged {
                     project: ProjectLink::from("project_1"),
                     role: Role::Author,
@@ -507,7 +519,7 @@ mod tests {
         let noting = |channels: &[Channel]| {
             Notice::begin(
                 NoticeCommand::Note {
-                    account: AccountId::from("account_bo"),
+                    recipient: Recipient::Account(AccountId::from("account_bo")),
                     about: About::RoleChanged {
                         project: ProjectLink::from("project_1"),
                         role: Role::Author,

@@ -13,8 +13,8 @@ use transacting::Transaction;
 use crate::noting::AN_ACCOUNT;
 
 /// Notes a notice for the account at the address a link was made for, leading to the link,
-/// naming its project and who shares it. An address belonging to no account notes nothing,
-/// and the address itself is never kept.
+/// naming its project and who shares it; or, for an address belonging to no account, one for the bare address,
+/// which is only ever mailed and kept no longer than its notice.
 pub struct NoteSharedWithYouListener {
     notifications: NotificationsCore,
 }
@@ -56,32 +56,34 @@ impl KeptHandler for NoteSharedWithYouListener {
             .context
             .get(PROJECT)
             .ok_or("an invitation tells no project")?;
-        let Some(account) = self
-            .notifications
-            .account_at(&EmailAddress::new(&email)?)
-            .await?
-        else {
-            return Ok(());
-        };
+        let email = EmailAddress::new(&email)?;
+        let account = self.notifications.account_at(&email).await?;
         let by = (told.agent.kind == AN_ACCOUNT)
             .then_some(told.agent.id)
             .flatten()
             .map(AccountId::from);
 
-        self.notifications
-            .note(
-                Some(transaction),
-                account,
-                About::SharedWithYou {
-                    project: ProjectLink::from(project.as_str()),
-                    shared: Shared::ReadingCopy(ReadingCopyLink::from(reading_copy.as_str())),
-                    invitation: GuestInvitationLink::from(told.aggregate.id.as_str()),
-                    token,
-                    asks_password,
-                    by,
-                },
-            )
-            .await?;
+        let about = About::SharedWithYou {
+            project: ProjectLink::from(project.as_str()),
+            shared: Shared::ReadingCopy(ReadingCopyLink::from(reading_copy.as_str())),
+            invitation: GuestInvitationLink::from(told.aggregate.id.as_str()),
+            token,
+            asks_password,
+            by,
+        };
+
+        match account {
+            Some(account) => {
+                self.notifications
+                    .note(Some(transaction), account, about)
+                    .await?
+            }
+            None => {
+                self.notifications
+                    .note_for_address(Some(transaction), email, about)
+                    .await?
+            }
+        };
 
         Ok(())
     }
@@ -203,7 +205,11 @@ mod tests {
             }
             let published =
                 published_in::<NoticeEventDTO>(&message).expect("a noted notice is published");
-            let NoticeEventDTO::Noted { account, .. } = published.event.body else {
+            let NoticeEventDTO::Noted {
+                account: Some(account),
+                ..
+            } = published.event.body
+            else {
                 continue;
             };
             let standing = bench
@@ -253,29 +259,76 @@ mod tests {
         );
     }
 
+    /// What was noted for bare addresses, in the order noted; their addresses never go out.
+    async fn noted_for_bare_addresses(bench: &Bench) -> Vec<NoticeEventDTO> {
+        bench
+            .told
+            .deliver(100)
+            .await
+            .expect("an outbox in memory always delivers");
+
+        bench
+            .heard
+            .heard()
+            .iter()
+            .filter(|message| message.routing.to_string() == NOTED)
+            .map(|message| {
+                published_in::<NoticeEventDTO>(message)
+                    .expect("a noted notice is published")
+                    .event
+                    .body
+            })
+            .filter(|noted| matches!(noted, NoticeEventDTO::Noted { account: None, .. }))
+            .collect()
+    }
+
     #[tokio::test]
-    async fn an_address_of_no_account_and_a_link_passed_on_by_hand_note_nothing() {
+    async fn an_address_of_no_account_is_noted_it_bare_once_and_its_address_never_goes_out() {
+        // given: ada making a link for tomas, whose address belongs to no account
+        let bench = a_workbench().await;
+        let message = issued(for_address("tomas@example.net"), ada(), in_project_1());
+
+        // when: it is heard twice
+        for _ in 0..2 {
+            bench
+                .listener
+                .handle(&message)
+                .await
+                .expect("messages come at least once");
+        }
+
+        // then: one notice is noted, for no account
+        let bare = noted_for_bare_addresses(&bench).await;
+        assert_eq!(bare.len(), 1, "a message heard before is not noted again");
+        // and: tomas's address is not told with it
+        assert!(
+            !serde_json::to_string(&bare)
+                .expect("it is written")
+                .contains("tomas")
+        );
+        // and: no account is noted it
+        assert!(noted(&bench).await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_link_passed_on_by_hand_notes_nothing() {
         // given: the listener noting what is shared
         let bench = a_workbench().await;
 
-        // when: a link for an address no account has, and one passed on by hand, are heard
-        for nothing_to_tell in [
-            issued(for_address("tomas@example.net"), ada(), in_project_1()),
-            issued(
+        // when: a link passed on by hand is heard
+        bench
+            .listener
+            .handle(&issued(
                 json!({ "for": "anyone", "purpose": "Writing group", "asks_password": false }),
                 ada(),
                 in_project_1(),
-            ),
-        ] {
-            // then: each is taken in
-            bench
-                .listener
-                .handle(&nothing_to_tell)
-                .await
-                .expect("there is nobody to tell");
-        }
-        // and: nothing is noted
+            ))
+            .await
+            .expect("there is nobody to tell");
+
+        // then: nothing is noted
         assert!(noted(&bench).await.is_empty());
+        assert!(noted_for_bare_addresses(&bench).await.is_empty());
     }
 
     #[tokio::test]

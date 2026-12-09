@@ -151,6 +151,29 @@ async fn a_notice_by_mail_is_mailed_to_its_account_s_address_and_recorded_as_del
 }
 
 #[tokio::test]
+async fn a_notice_for_a_bare_address_is_mailed_to_it_once() {
+    // given: a mention noted for tomas's address, which belongs to no account
+    let mailing = a_workbench();
+    let notice = mailing
+        .notifications
+        .note_for_address(
+            None,
+            EmailAddress::new("tomas@example.net").expect("an address is fine"),
+            mentioned(),
+        )
+        .await
+        .expect("noting should succeed")
+        .expect("its project is not deleted");
+
+    // when: it is mailed twice, as a message heard twice would
+    mailed(&mailing.notifications, &notice).await;
+    mailed(&mailing.notifications, &notice).await;
+
+    // then: tomas got one mail
+    assert_eq!(mailing.mailbox.sent_to("tomas@example.net").len(), 1);
+}
+
+#[tokio::test]
 async fn a_notice_mailed_again_goes_out_once() {
     // given: a mention of bo, mailed
     let mailing = a_workbench();
