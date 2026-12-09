@@ -7,7 +7,7 @@ use time::format_description::well_known::Rfc3339;
 use crate::http::ApiError;
 use crate::live::Subscription;
 use crate::moment;
-use crate::notifications::notice::{News, Notice, Told};
+use crate::notifications::notice::{News, Notice, Told, Undelivered};
 use crate::notifications::service;
 use crate::route;
 use crate::speech;
@@ -136,6 +136,17 @@ pub fn row(noticed: Noticed, news: News, leaving: impl Fn() + Clone + 'static) -
             leaving,
         )
         .into_any(),
+        Told::NotDelivered {
+            undelivered: Undelivered::SharedWithYou { project, copy },
+            ..
+        } => linked(
+            noticed,
+            &news,
+            route::reading_copy(project, copy),
+            "notice-not-delivered-shared-copy",
+            leaving,
+        )
+        .into_any(),
     };
 
     html::li().class("news").child((
@@ -228,6 +239,16 @@ fn said(speech: Speech, news: &News) -> String {
         (Told::Mentioned { .. }, false) => "notice-mentioned",
         (Told::SharedWithYou { .. }, true) => "notice-shared-by",
         (Told::SharedWithYou { .. }, false) => "notice-shared",
+        (
+            Told::NotDelivered {
+                to,
+                undelivered: Undelivered::SharedWithYou { .. },
+            },
+            _,
+        ) => {
+            told.set("to", to.clone());
+            "notice-not-delivered-shared"
+        }
     };
 
     speech.say_with(message, &told)

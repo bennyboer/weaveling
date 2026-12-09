@@ -9,7 +9,7 @@ use crate::feedback::model::FeedbackId;
 use crate::http;
 use crate::http::ApiError;
 use crate::members::listed::Role;
-use crate::notifications::notice::{News, Told};
+use crate::notifications::notice::{News, Told, Undelivered};
 use crate::notifications::settings::{Kind, Settings, Way};
 
 const NOTIFICATIONS: &str = "/api/notifications";
@@ -43,6 +43,25 @@ fn read(told: NoticeDTO) -> Result<News, ApiError> {
         AboutDTO::SharedWithYou {
             project, token, by, ..
         } => (project, by, Told::SharedWithYou { token }),
+        AboutDTO::NotDelivered { to, about } => {
+            let AboutDTO::SharedWithYou {
+                project,
+                reading_copy: Some(copy),
+                ..
+            } = *about
+            else {
+                return Err(ApiError::Unexpected);
+            };
+
+            (
+                project.clone(),
+                None,
+                Told::NotDelivered {
+                    to,
+                    undelivered: Undelivered::SharedWithYou { project, copy },
+                },
+            )
+        }
     };
 
     Ok(News {

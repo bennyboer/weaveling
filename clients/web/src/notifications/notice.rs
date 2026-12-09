@@ -31,6 +31,19 @@ pub enum Told {
     SharedWithYou {
         token: String,
     },
+    /// A notice for someone else, about what the account did, could not be delivered to them,
+    /// so the account reaches them another way.
+    NotDelivered {
+        to: String,
+        undelivered: Undelivered,
+    },
+}
+
+/// What a notice that could not be delivered was about, as far as the account that did it can act on it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Undelivered {
+    /// A link to a reading copy, made for an address, leading to the copy, where its links are.
+    SharedWithYou { project: String, copy: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,6 +54,7 @@ pub enum Notice {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Group {
+    NotDelivered,
     Invitations,
     Shared,
     Mentions,
@@ -48,7 +62,8 @@ pub enum Group {
 }
 
 impl Group {
-    pub const ALL: [Group; 4] = [
+    pub const ALL: [Group; 5] = [
+        Group::NotDelivered,
         Group::Invitations,
         Group::Shared,
         Group::Mentions,
@@ -57,6 +72,7 @@ impl Group {
 
     pub fn message(self) -> &'static str {
         match self {
+            Self::NotDelivered => "notifications-not-delivered",
             Self::Invitations => "notifications-invitations",
             Self::Shared => "notifications-shared",
             Self::Mentions => "notifications-mentions",
@@ -81,6 +97,10 @@ impl Notice {
                 told: Told::SharedWithYou { .. },
                 ..
             }) => Group::Shared,
+            Self::News(News {
+                told: Told::NotDelivered { .. },
+                ..
+            }) => Group::NotDelivered,
         }
     }
 }

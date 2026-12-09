@@ -241,6 +241,7 @@ async fn a_copy_shared_is_listed_with_the_token_of_its_link_and_who_shares_it_by
         listed[0].about,
         AboutDTO::SharedWithYou {
             project: "project_1".to_owned(),
+            reading_copy: None,
             invitation: "guest_invitation_1".to_owned(),
             token: "token_for_bo".to_owned(),
             by: Some("account_ada".to_owned()),

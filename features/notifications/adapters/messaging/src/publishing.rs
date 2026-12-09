@@ -59,6 +59,8 @@ pub(crate) fn about_dto(about: &About) -> AboutDTO {
             by,
         } => AboutDTO::SharedWithYou {
             project: project.to_string(),
+            // TODO 5d3: the reading copy shared, kept on the notice
+            reading_copy: None,
             invitation: invitation.to_string(),
             token: token.clone(),
             by: by.as_ref().map(ToString::to_string),

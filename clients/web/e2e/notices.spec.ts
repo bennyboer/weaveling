@@ -61,6 +61,23 @@ const SHARED_BY_SOMEONE_GONE: Noticed = {
   },
 };
 
+const NOT_MAILED_TO_LENA: Noticed = {
+  id: "notice_7",
+  noted_at: "2026-12-09T10:00:00Z",
+  about: {
+    kind: "not-delivered",
+    to: "lena@example.org",
+    about: {
+      kind: "shared-with-you",
+      project: "project_1",
+      reading_copy: "reading_copy_1",
+      invitation: "invitation_3",
+      token: "token_for_lena",
+    },
+  },
+  names: { project_1: "The Loom" },
+};
+
 const bell = (page: Page) => page.locator(".masthead .bell-button");
 const notifications = (page: Page) => page.getByRole("dialog", { name: "Notifications" });
 
@@ -165,6 +182,35 @@ test("a copy shared with one's address is in the bell, saying who shares it, lea
   await expect(page).toHaveURL(/\/shared\/token_for_you$/);
   await expect(notifications(page)).toHaveCount(0);
   await expect.poll(() => server.dismissed).toEqual(["notice_5"]);
+});
+
+test("a link that could not be delivered is in the bell first, leading to the copy to pass it on by hand", async ({
+  page,
+}) => {
+  // given: a link of the account's own that could not be delivered to lena, and a copy shared with it
+  const server = await signedInNoticed(page, [SHARED_BY_ADA, NOT_MAILED_TO_LENA]);
+
+  // when: the bell is opened
+  await bell(page).click();
+
+  // then: what could not be delivered is a group of its own, first
+  await expect(notifications(page).getByRole("heading", { level: 3 })).toHaveText([
+    "Could not be delivered",
+    "Shared with you",
+  ]);
+  // and: it says for whom, to what, and what to do
+  const unmailed = notifications(page).locator("section", { hasText: "Could not be delivered" });
+  await expect(unmailed.getByRole("listitem")).toHaveText([
+    /The invitation for lena@example\.org to a reading copy of The Loom could not be delivered\. Pass its link on by hand\./,
+  ]);
+
+  // when: it is followed
+  await unmailed.getByRole("link", { name: "a reading copy" }).click();
+
+  // then: it leads to the copy, the bell closed and the notice put away
+  await expect(page).toHaveURL(/\/projects\/project_1\/read\/reading_copy_1$/);
+  await expect(notifications(page)).toHaveCount(0);
+  await expect.poll(() => server.dismissed).toEqual(["notice_7"]);
 });
 
 test("a mention is told in the reader's language", async ({ browser }) => {

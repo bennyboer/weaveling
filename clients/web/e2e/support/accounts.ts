@@ -201,9 +201,15 @@ export type Noticed = {
     | {
         kind: "shared-with-you";
         project: string;
+        reading_copy?: string;
         invitation: string;
         token: string;
         by?: string;
+      }
+    | {
+        kind: "not-delivered";
+        to: string;
+        about: Noticed["about"];
       };
   names?: Record<string, string>;
 };
