@@ -277,17 +277,30 @@ impl Aggregate for GuestInvitation {
     ) -> Result<Vec<GuestInvitationEvent>, GuestInvitationRefused> {
         match command {
             GuestInvitationCommand::Issue(_) => Err(GuestInvitationRefused::AlreadyIssued),
-            GuestInvitationCommand::Admit(_) if !self.stands() => {
-                Err(GuestInvitationRefused::Ended)
-            }
-            GuestInvitationCommand::Admit(_) if self.is_full() => Err(GuestInvitationRefused::Full),
             GuestInvitationCommand::Admit(guest) => {
+                if !self.stands() {
+                    return Err(GuestInvitationRefused::Ended);
+                }
+                if self.is_full() {
+                    return Err(GuestInvitationRefused::Full);
+                }
+
                 Ok(vec![GuestInvitationEvent::GuestJoined(guest)])
             }
-            GuestInvitationCommand::Withdraw if !self.stands() => Ok(Vec::new()),
-            GuestInvitationCommand::Withdraw => Ok(vec![GuestInvitationEvent::Withdrawn]),
-            GuestInvitationCommand::Delete if self.is_deleted() => Ok(Vec::new()),
-            GuestInvitationCommand::Delete => Ok(vec![GuestInvitationEvent::Deleted]),
+            GuestInvitationCommand::Withdraw => {
+                if !self.stands() {
+                    return Ok(Vec::new());
+                }
+
+                Ok(vec![GuestInvitationEvent::Withdrawn])
+            }
+            GuestInvitationCommand::Delete => {
+                if self.is_deleted() {
+                    return Ok(Vec::new());
+                }
+
+                Ok(vec![GuestInvitationEvent::Deleted])
+            }
         }
     }
 

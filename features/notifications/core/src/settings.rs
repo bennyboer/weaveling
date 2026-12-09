@@ -136,10 +136,11 @@ impl Aggregate for NotificationSettings {
         _agent: &Agent,
     ) -> Result<Vec<SettingsEvent>, Infallible> {
         match command {
-            SettingsCommand::Choose { kind, channels } if self.channels_for(kind) == channels => {
-                Ok(Vec::new())
-            }
             SettingsCommand::Choose { kind, channels } => {
+                if self.channels_for(kind) == channels {
+                    return Ok(Vec::new());
+                }
+
                 Ok(vec![SettingsEvent::ChannelsChosen { kind, channels }])
             }
         }

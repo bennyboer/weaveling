@@ -253,10 +253,20 @@ impl Aggregate for Asset {
 
     fn decide(&self, command: AssetCommand, _agent: &Agent) -> Result<Vec<AssetEvent>, AssetError> {
         match command {
-            AssetCommand::Delete if self.is_deleted() => Ok(Vec::new()),
-            AssetCommand::Delete => Ok(vec![AssetEvent::Deleted]),
-            AssetCommand::Upload { .. } if self.is_deleted() => Err(AssetError::Deleted),
-            AssetCommand::Upload { .. } => Err(AssetError::AlreadyUploaded),
+            AssetCommand::Delete => {
+                if self.is_deleted() {
+                    return Ok(Vec::new());
+                }
+
+                Ok(vec![AssetEvent::Deleted])
+            }
+            AssetCommand::Upload { .. } => {
+                if self.is_deleted() {
+                    return Err(AssetError::Deleted);
+                }
+
+                Err(AssetError::AlreadyUploaded)
+            }
         }
     }
 

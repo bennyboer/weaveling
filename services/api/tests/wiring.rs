@@ -347,7 +347,7 @@ async fn with_accounts_on_the_work_waits_behind_signing_in() {
         .await
         .assert_status(StatusCode::UNAUTHORIZED);
     server
-        .get("/api/notifications")
+        .get("/api/notifications?channel=bell")
         .await
         .assert_status(StatusCode::UNAUTHORIZED);
 }
@@ -407,7 +407,7 @@ async fn with_accounts_off_the_work_is_done_by_the_one_local_person() {
         .assert_status(StatusCode::OK);
     // and: there are no notifications
     server
-        .get("/api/notifications")
+        .get("/api/notifications?channel=bell")
         .await
         .assert_status(StatusCode::NOT_FOUND);
 }
@@ -1610,7 +1610,7 @@ async fn on_a_server_a_member_whose_role_was_changed_finds_it_in_their_notificat
     // then: it finds the change in its notifications
     let mut notices = Value::Null;
     for _ in 0..1_000 {
-        notices = server.get("/api/notifications").await.json();
+        notices = server.get("/api/notifications?channel=bell").await.json();
         if notices[0]["names"]
             .as_object()
             .is_some_and(|names| names.len() == 2)

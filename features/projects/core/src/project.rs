@@ -209,15 +209,31 @@ impl Aggregate for Project {
         match command {
             ProjectCommand::Start(..) => Err(ProjectError::AlreadyStarted),
             ProjectCommand::DeleteAbandoned => Ok(vec![ProjectEvent::Deleted]),
-            ProjectCommand::Trash { .. } if self.is_trashed() => Err(ProjectError::AlreadyTrashed),
-            ProjectCommand::Trash { until } => Ok(vec![ProjectEvent::Trashed { until }]),
-            ProjectCommand::Restore | ProjectCommand::Delete if !self.is_trashed() => {
-                Err(ProjectError::NotTrashed)
+            ProjectCommand::Trash { until } => {
+                if self.is_trashed() {
+                    return Err(ProjectError::AlreadyTrashed);
+                }
+
+                Ok(vec![ProjectEvent::Trashed { until }])
             }
-            ProjectCommand::Restore => Ok(vec![ProjectEvent::Restored]),
-            ProjectCommand::Delete => Ok(vec![ProjectEvent::Deleted]),
-            _ if self.is_trashed() => Err(ProjectError::Trashed),
+            ProjectCommand::Restore => {
+                if !self.is_trashed() {
+                    return Err(ProjectError::NotTrashed);
+                }
+
+                Ok(vec![ProjectEvent::Restored])
+            }
+            ProjectCommand::Delete => {
+                if !self.is_trashed() {
+                    return Err(ProjectError::NotTrashed);
+                }
+
+                Ok(vec![ProjectEvent::Deleted])
+            }
             ProjectCommand::Rename(to) => {
+                if self.is_trashed() {
+                    return Err(ProjectError::Trashed);
+                }
                 if to == self.name {
                     return Ok(vec![]);
                 }
@@ -225,6 +241,9 @@ impl Aggregate for Project {
                 Ok(vec![ProjectEvent::Renamed(to)])
             }
             ProjectCommand::ChangeDetails(details) => {
+                if self.is_trashed() {
+                    return Err(ProjectError::Trashed);
+                }
                 if details == self.details {
                     return Ok(vec![]);
                 }

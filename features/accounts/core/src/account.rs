@@ -572,26 +572,60 @@ impl Aggregate for Account {
             AccountCommand::SignUp(..) | AccountCommand::SignUpByInvitation { .. } => {
                 Err(AccountError::AlreadySignedUp)
             }
-            AccountCommand::Verify if self.verified => Ok(vec![]),
-            AccountCommand::Verify => Ok(vec![AccountEvent::EmailVerified]),
-            AccountCommand::ResetPassword if self.verified => Ok(vec![AccountEvent::PasswordReset]),
-            AccountCommand::ResetPassword => Ok(vec![
-                AccountEvent::EmailVerified,
-                AccountEvent::PasswordReset,
-            ]),
-            AccountCommand::BecomeOperator if !self.verified => Err(AccountError::NotVerifiedYet),
-            AccountCommand::BecomeOperator if self.operator => Ok(vec![]),
-            AccountCommand::BecomeOperator if self.is_locked() => {
-                Err(AccountError::LockedCannotBecomeOperator)
+            AccountCommand::Verify => {
+                if self.verified {
+                    return Ok(vec![]);
+                }
+
+                Ok(vec![AccountEvent::EmailVerified])
             }
-            AccountCommand::BecomeOperator => Ok(vec![AccountEvent::BecameOperator]),
-            AccountCommand::StopBeingOperator if !self.operator => Ok(vec![]),
-            AccountCommand::StopBeingOperator => Ok(vec![AccountEvent::StoppedBeingOperator]),
-            AccountCommand::Lock(..) if self.operator => Err(AccountError::OperatorCannotBeLocked),
-            AccountCommand::Lock(kind, _) if self.locks.contains_key(&kind) => Ok(vec![]),
-            AccountCommand::Lock(kind, reason) => Ok(vec![AccountEvent::Locked { kind, reason }]),
-            AccountCommand::Unlock(kind) if !self.locks.contains_key(&kind) => Ok(vec![]),
-            AccountCommand::Unlock(kind) => Ok(vec![AccountEvent::Unlocked { kind }]),
+            AccountCommand::ResetPassword => {
+                if self.verified {
+                    return Ok(vec![AccountEvent::PasswordReset]);
+                }
+
+                Ok(vec![
+                    AccountEvent::EmailVerified,
+                    AccountEvent::PasswordReset,
+                ])
+            }
+            AccountCommand::BecomeOperator => {
+                if !self.verified {
+                    return Err(AccountError::NotVerifiedYet);
+                }
+                if self.operator {
+                    return Ok(vec![]);
+                }
+                if self.is_locked() {
+                    return Err(AccountError::LockedCannotBecomeOperator);
+                }
+
+                Ok(vec![AccountEvent::BecameOperator])
+            }
+            AccountCommand::StopBeingOperator => {
+                if !self.operator {
+                    return Ok(vec![]);
+                }
+
+                Ok(vec![AccountEvent::StoppedBeingOperator])
+            }
+            AccountCommand::Lock(kind, reason) => {
+                if self.operator {
+                    return Err(AccountError::OperatorCannotBeLocked);
+                }
+                if self.locks.contains_key(&kind) {
+                    return Ok(vec![]);
+                }
+
+                Ok(vec![AccountEvent::Locked { kind, reason }])
+            }
+            AccountCommand::Unlock(kind) => {
+                if !self.locks.contains_key(&kind) {
+                    return Ok(vec![]);
+                }
+
+                Ok(vec![AccountEvent::Unlocked { kind }])
+            }
             AccountCommand::DeclineInvitation { invitation, reason } => {
                 Ok(vec![AccountEvent::InvitationDeclined {
                     invitation,
@@ -605,28 +639,40 @@ impl Aggregate for Account {
                 AccountEvent::TotpAdded,
                 AccountEvent::RecoveryCodesDrawn,
             ]),
-            AccountCommand::DrawRecoveryCodes | AccountCommand::UseRecoveryCode
-                if self.second_factor().is_none() =>
-            {
-                Err(AccountError::NoSecondFactor)
+            AccountCommand::DrawRecoveryCodes => {
+                if self.second_factor().is_none() {
+                    return Err(AccountError::NoSecondFactor);
+                }
+
+                Ok(vec![AccountEvent::RecoveryCodesDrawn])
             }
-            AccountCommand::DrawRecoveryCodes => Ok(vec![AccountEvent::RecoveryCodesDrawn]),
-            AccountCommand::UseRecoveryCode if self.recovery_codes_left == 0 => {
-                Err(AccountError::NoRecoveryCodeLeft)
+            AccountCommand::UseRecoveryCode => {
+                if self.second_factor().is_none() {
+                    return Err(AccountError::NoSecondFactor);
+                }
+                if self.recovery_codes_left == 0 {
+                    return Err(AccountError::NoRecoveryCodeLeft);
+                }
+
+                Ok(vec![AccountEvent::RecoveryCodeUsed])
             }
-            AccountCommand::UseRecoveryCode => Ok(vec![AccountEvent::RecoveryCodeUsed]),
-            AccountCommand::RemoveTotp if self.totp.is_none() => Ok(vec![]),
-            AccountCommand::RemoveTotp => Ok(vec![AccountEvent::TotpRemoved]),
-            AccountCommand::AddKey { key, .. } if self.keys.contains_key(&key) => {
-                Err(AccountError::KeyAlreadyAdded)
-            }
-            AccountCommand::AddKey { .. } if self.keys.len() >= Self::MOST_KEYS => {
-                Err(AccountError::TooManyKeys)
-            }
-            AccountCommand::AddKey { ref name, .. } if self.names_a_key(name) => {
-                Err(AccountError::KeyNameTaken)
+            AccountCommand::RemoveTotp => {
+                if self.totp.is_none() {
+                    return Ok(vec![]);
+                }
+
+                Ok(vec![AccountEvent::TotpRemoved])
             }
             AccountCommand::AddKey { key, name, role } => {
+                if self.keys.contains_key(&key) {
+                    return Err(AccountError::KeyAlreadyAdded);
+                }
+                if self.keys.len() >= Self::MOST_KEYS {
+                    return Err(AccountError::TooManyKeys);
+                }
+                if self.names_a_key(&name) {
+                    return Err(AccountError::KeyNameTaken);
+                }
                 let first_second_factor =
                     role == KeyRole::SecondFactor && self.second_factor().is_none();
                 let added = AccountEvent::KeyAdded { key, name, role };
@@ -637,72 +683,99 @@ impl Aggregate for Account {
                     vec![added]
                 })
             }
-            AccountCommand::RenameKey { key, .. } if !self.keys.contains_key(&key) => {
-                Err(AccountError::NoSuchKey)
-            }
-            AccountCommand::RenameKey { key, name } if self.keys[&key].name == name => Ok(vec![]),
-            AccountCommand::RenameKey { ref name, .. } if self.names_a_key(name) => {
-                Err(AccountError::KeyNameTaken)
-            }
             AccountCommand::RenameKey { key, name } => {
+                let Some(held) = self.keys.get(&key) else {
+                    return Err(AccountError::NoSuchKey);
+                };
+                if held.name == name {
+                    return Ok(vec![]);
+                }
+                if self.names_a_key(&name) {
+                    return Err(AccountError::KeyNameTaken);
+                }
+
                 Ok(vec![AccountEvent::KeyRenamed { key, name }])
             }
-            AccountCommand::RemoveKey { key } if !self.keys.contains_key(&key) => Ok(vec![]),
-            AccountCommand::RemoveKey { key } => Ok(vec![AccountEvent::KeyRemoved { key }]),
-            AccountCommand::DemoteKey { key } => match self.keys.get(&key) {
-                None => Err(AccountError::NoSuchKey),
-                Some(held) if held.role == KeyRole::SecondFactor => Ok(vec![]),
-                Some(_) if self.second_factor().is_none() => Ok(vec![
-                    AccountEvent::KeyDemoted { key },
-                    AccountEvent::RecoveryCodesDrawn,
-                ]),
-                Some(_) => Ok(vec![AccountEvent::KeyDemoted { key }]),
-            },
-            AccountCommand::ChoosePreferredWay(way) if way == self.preferred_way => Ok(vec![]),
-            AccountCommand::ChoosePreferredWay(way) => {
-                Ok(vec![AccountEvent::PreferredWayChosen { way }])
+            AccountCommand::RemoveKey { key } => {
+                if !self.keys.contains_key(&key) {
+                    return Ok(vec![]);
+                }
+
+                Ok(vec![AccountEvent::KeyRemoved { key }])
             }
-            AccountCommand::ChangePicture { picture, .. }
-                if self.picture.as_ref() == Some(&picture) =>
-            {
-                Ok(vec![])
+            AccountCommand::DemoteKey { key } => {
+                let Some(held) = self.keys.get(&key) else {
+                    return Err(AccountError::NoSuchKey);
+                };
+                if held.role == KeyRole::SecondFactor {
+                    return Ok(vec![]);
+                }
+                if self.second_factor().is_none() {
+                    return Ok(vec![
+                        AccountEvent::KeyDemoted { key },
+                        AccountEvent::RecoveryCodesDrawn,
+                    ]);
+                }
+
+                Ok(vec![AccountEvent::KeyDemoted { key }])
+            }
+            AccountCommand::ChoosePreferredWay(way) => {
+                if way == self.preferred_way {
+                    return Ok(vec![]);
+                }
+
+                Ok(vec![AccountEvent::PreferredWayChosen { way }])
             }
             AccountCommand::ChangePicture {
                 picture,
                 drop_previous,
-            } => Ok(vec![AccountEvent::PictureChanged {
-                picture,
-                previous: self.picture.clone(),
-                drop_previous,
-            }]),
+            } => {
+                if self.picture.as_ref() == Some(&picture) {
+                    return Ok(vec![]);
+                }
+
+                Ok(vec![AccountEvent::PictureChanged {
+                    picture,
+                    previous: self.picture.clone(),
+                    drop_previous,
+                }])
+            }
             AccountCommand::RemovePicture { drop } => Ok(self
                 .picture
                 .clone()
                 .map(|picture| AccountEvent::PictureRemoved { picture, drop })
                 .into_iter()
                 .collect()),
-            AccountCommand::AskDeletion { .. } if self.pending_deletion.is_some() => Ok(vec![]),
-            AccountCommand::AskDeletion { until, by } if self.operator => Ok(vec![
-                AccountEvent::StoppedBeingOperator,
-                AccountEvent::DeletionAsked { until, by },
-            ]),
             AccountCommand::AskDeletion { until, by } => {
+                if self.pending_deletion.is_some() {
+                    return Ok(vec![]);
+                }
+                if self.operator {
+                    return Ok(vec![
+                        AccountEvent::StoppedBeingOperator,
+                        AccountEvent::DeletionAsked { until, by },
+                    ]);
+                }
+
                 Ok(vec![AccountEvent::DeletionAsked { until, by }])
             }
-            AccountCommand::CallOffDeletion { by } => match self.pending_deletion {
-                None => Ok(vec![]),
-                Some(pending)
-                    if pending.asked_by == DeletionAskedBy::Operator
-                        && by == DeletionAskedBy::Holder =>
-                {
-                    Err(AccountError::DeletionAskedByTheOperator)
+            AccountCommand::CallOffDeletion { by } => {
+                let Some(pending) = self.pending_deletion else {
+                    return Ok(vec![]);
+                };
+                if pending.asked_by == DeletionAskedBy::Operator && by == DeletionAskedBy::Holder {
+                    return Err(AccountError::DeletionAskedByTheOperator);
                 }
-                Some(_) => Ok(vec![AccountEvent::DeletionCalledOff]),
-            },
-            AccountCommand::Delete if self.pending_deletion.is_none() => {
-                Err(AccountError::NotAskedToBeDeleted)
+
+                Ok(vec![AccountEvent::DeletionCalledOff])
             }
-            AccountCommand::Delete => Ok(vec![AccountEvent::Deleted]),
+            AccountCommand::Delete => {
+                if self.pending_deletion.is_none() {
+                    return Err(AccountError::NotAskedToBeDeleted);
+                }
+
+                Ok(vec![AccountEvent::Deleted])
+            }
         }
     }
 

@@ -366,8 +366,13 @@ impl Aggregate for Notice {
     ) -> Result<Vec<NoticeEvent>, NoticeError> {
         match command {
             NoticeCommand::Note { .. } => Err(NoticeError::AlreadyNoted),
-            NoticeCommand::Dismiss if self.is_dismissed() => Ok(Vec::new()),
-            NoticeCommand::Dismiss => Ok(vec![NoticeEvent::Dismissed]),
+            NoticeCommand::Dismiss => {
+                if self.is_dismissed() {
+                    return Ok(Vec::new());
+                }
+
+                Ok(vec![NoticeEvent::Dismissed])
+            }
             NoticeCommand::RecordDelivery { channel, delivered } => {
                 if !self.channels.contains(&channel) {
                     return Err(NoticeError::NotItsChannel);

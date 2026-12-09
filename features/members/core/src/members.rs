@@ -297,41 +297,67 @@ impl Aggregate for Members {
         }
 
         match command {
-            MembersCommand::ChangeRole { .. } | MembersCommand::Remove { .. }
-                if !self.managed_by(agent) =>
-            {
-                Err(MembersError::NotAnOwner)
-            }
-            MembersCommand::LetGo { .. } if !matches!(agent, Agent::System) => {
-                Err(MembersError::NotAnOwner)
-            }
             MembersCommand::Found { .. } => Err(MembersError::AlreadyFounded),
             MembersCommand::Disband => Ok(vec![MembersEvent::Disbanded]),
             MembersCommand::Join { account, role } => match self.role_of(&account) {
-                Some(already) if already == role => Ok(vec![]),
-                Some(_) => Err(MembersError::AlreadyMember),
+                Some(already) => {
+                    if already == role {
+                        return Ok(vec![]);
+                    }
+
+                    Err(MembersError::AlreadyMember)
+                }
                 None => Ok(vec![MembersEvent::Joined { account, role }]),
             },
-            MembersCommand::ChangeRole { account, to } => match self.role_of(&account) {
-                None => Err(MembersError::NotMember),
-                Some(already) if already == to => Ok(vec![]),
-                Some(_) if self.is_last_owner(&account) => Err(MembersError::LastOwner),
-                Some(_) => Ok(vec![MembersEvent::RoleChanged { account, to }]),
-            },
-            MembersCommand::Leave { account } => match self.role_of(&account) {
-                None => Ok(vec![]),
-                Some(_) if self.is_last_owner(&account) => Err(MembersError::LastOwner),
-                Some(_) => Ok(vec![MembersEvent::Left { account }]),
-            },
-            MembersCommand::Remove { account } => match self.role_of(&account) {
-                None => Ok(vec![]),
-                Some(_) if self.is_last_owner(&account) => Err(MembersError::LastOwner),
-                Some(_) => Ok(vec![MembersEvent::Removed { account }]),
-            },
-            MembersCommand::LetGo { account } => match self.role_of(&account) {
-                None => Ok(vec![]),
-                Some(_) => Ok(self.letting_go(account)),
-            },
+            MembersCommand::ChangeRole { account, to } => {
+                if !self.managed_by(agent) {
+                    return Err(MembersError::NotAnOwner);
+                }
+                let Some(already) = self.role_of(&account) else {
+                    return Err(MembersError::NotMember);
+                };
+                if already == to {
+                    return Ok(vec![]);
+                }
+                if self.is_last_owner(&account) {
+                    return Err(MembersError::LastOwner);
+                }
+
+                Ok(vec![MembersEvent::RoleChanged { account, to }])
+            }
+            MembersCommand::Leave { account } => {
+                if self.role_of(&account).is_none() {
+                    return Ok(vec![]);
+                }
+                if self.is_last_owner(&account) {
+                    return Err(MembersError::LastOwner);
+                }
+
+                Ok(vec![MembersEvent::Left { account }])
+            }
+            MembersCommand::Remove { account } => {
+                if !self.managed_by(agent) {
+                    return Err(MembersError::NotAnOwner);
+                }
+                if self.role_of(&account).is_none() {
+                    return Ok(vec![]);
+                }
+                if self.is_last_owner(&account) {
+                    return Err(MembersError::LastOwner);
+                }
+
+                Ok(vec![MembersEvent::Removed { account }])
+            }
+            MembersCommand::LetGo { account } => {
+                if !matches!(agent, Agent::System) {
+                    return Err(MembersError::NotAnOwner);
+                }
+                if self.role_of(&account).is_none() {
+                    return Ok(vec![]);
+                }
+
+                Ok(self.letting_go(account))
+            }
         }
     }
 
