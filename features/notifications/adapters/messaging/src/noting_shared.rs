@@ -1,7 +1,9 @@
 use async_trait::async_trait;
 use email::EmailAddress;
 use eventsourcing::AccountId;
-use guests_contract::{GuestInvitationEventDTO, ISSUED, PublishedMeantDTO, SubjectDTO};
+use guests_contract::{
+    GuestInvitationEventDTO, ISSUED, PublishedMeantDTO, SHARED_AGAIN, SubjectDTO,
+};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use notifications_core::{
@@ -12,7 +14,8 @@ use transacting::Transaction;
 
 use crate::noting::AN_ACCOUNT;
 
-/// Notes a notice for the account at the address a link was made for, leading to the link,
+/// Notes a notice for the account at the address a link was made for, each time it is issued or shared again,
+/// leading to the link,
 /// naming its project and who shares it; or, for an address belonging to no account, one for the bare address,
 /// which is only ever mailed and kept no longer than its notice.
 pub struct NoteSharedWithYouListener {
@@ -28,7 +31,7 @@ impl NoteSharedWithYouListener {
 #[async_trait]
 impl KeptHandler for NoteSharedWithYouListener {
     const NAME: &'static str = "note-shared-with-you";
-    const LISTENS_TO: &'static [&'static str] = &[ISSUED];
+    const LISTENS_TO: &'static [&'static str] = &[ISSUED, SHARED_AGAIN];
     const WHEN_REFUSED: &'static str =
         "Something was shared with an account by its address, but it got no notification about it.";
 
@@ -38,16 +41,24 @@ impl KeptHandler for NoteSharedWithYouListener {
         message: &Message,
     ) -> Result<(), Failure> {
         let told = eventpublishing::published_in::<GuestInvitationEventDTO>(message)?;
-        let GuestInvitationEventDTO::Issued {
+        let (GuestInvitationEventDTO::Issued {
             subject: SubjectDTO::ReadingCopy(reading_copy),
             meant,
             asks_password,
             token,
             subject_name,
             open_until,
-        } = told.event.body
+        }
+        | GuestInvitationEventDTO::SharedAgain {
+            subject: SubjectDTO::ReadingCopy(reading_copy),
+            meant,
+            asks_password,
+            token,
+            subject_name,
+            open_until,
+        }) = told.event.body
         else {
-            return Err("this tells no invitation issued".into());
+            return Err("this tells no invitation issued or shared again".into());
         };
         let PublishedMeantDTO::Address { email } = meant else {
             return Ok(());
@@ -166,9 +177,13 @@ mod tests {
     }
 
     fn issued(body: Value, agent: Value, context: Value) -> Message {
+        told(ISSUED, "ISSUED", body, agent, context)
+    }
+
+    fn told(key: &str, name: &str, body: Value, agent: Value, context: Value) -> Message {
         let mut event = json!({
             "version": 0,
-            "name": "ISSUED",
+            "name": name,
             "subject": "reading_copy:copy_1",
             "subject_name": "Draft",
         });
@@ -178,7 +193,7 @@ mod tests {
             .extend(body.as_object().expect("a body is an object").clone());
 
         Message::opening(
-            RoutingKey::parse(ISSUED).expect("a declared key"),
+            RoutingKey::parse(key).expect("a declared key"),
             json!({
                 "event": event,
                 "aggregate": { "id": "guest_invitation_1", "kind": "guest-invitation", "version": 1 },
@@ -379,12 +394,46 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn only_an_invitation_issued_is_heard() {
+    async fn a_link_shared_again_is_noted_again() {
+        // given: lena noted a link ada made for her address
+        let bench = a_workbench().await;
+        bench
+            .listener
+            .handle(&issued(
+                for_address("lena@example.org"),
+                ada(),
+                in_project_1(),
+            ))
+            .await
+            .expect("hearing it should succeed");
+
+        // when: ada shares it with her again
+        bench
+            .listener
+            .handle(&told(
+                SHARED_AGAIN,
+                "SHARED_AGAIN",
+                for_address("lena@example.org"),
+                ada(),
+                in_project_1(),
+            ))
+            .await
+            .expect("hearing it should succeed");
+
+        // then: lena's account is noted it again, as it is news again
+        let noted = noted(&bench).await;
+        assert_eq!(noted.len(), 2);
+        assert_eq!(noted[0], noted[1]);
+    }
+
+    #[tokio::test]
+    async fn only_an_invitation_issued_or_shared_again_is_heard() {
         // given: the listener noting what is shared
         let listener = a_workbench().await.listener;
 
-        // then: it hears an invitation issued
+        // then: it hears an invitation issued, and one shared again
         assert!(listener.hears(&RoutingKey::parse(ISSUED).expect("a declared key")));
+        assert!(listener.hears(&RoutingKey::parse(SHARED_AGAIN).expect("a declared key")));
         // and: not one withdrawn
         assert!(
             !listener
