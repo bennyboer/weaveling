@@ -93,6 +93,11 @@ pub enum GuestInvitationEventDTO {
         /// so the account at that address can be led to it. The token of a link passed on by hand never goes out.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         token: Option<String>,
+        /// What it shared, as it was named when it was issued.
+        subject_name: String,
+        /// Until when what it shared was open for feedback when it was issued, in RFC 3339; none for no end.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        open_until: Option<String>,
     },
     /// A guest joined through it; who they are stays with the guest.
     #[serde(rename = "GUEST_JOINED")]
@@ -340,6 +345,8 @@ mod tests {
             meant,
             asks_password: false,
             token,
+            subject_name: "Draft".to_owned(),
+            open_until: Some("2026-12-17T23:00:00Z".to_owned()),
         };
         let for_group = issued(
             PublishedMeantDTO::Anyone {
@@ -372,6 +379,8 @@ mod tests {
                     "purpose": "Writing group",
                     "at_most": 8,
                     "asks_password": false,
+                    "subject_name": "Draft",
+                    "open_until": "2026-12-17T23:00:00Z",
                 }),
                 json!({
                     "name": "ISSUED",
@@ -380,6 +389,8 @@ mod tests {
                     "email": "lena@example.org",
                     "token": "token_for_lena",
                     "asks_password": false,
+                    "subject_name": "Draft",
+                    "open_until": "2026-12-17T23:00:00Z",
                 }),
             )
         );

@@ -69,7 +69,7 @@ impl Meant {
 }
 
 /// An invitation issued: what it lets guests read, in which project, who issued it, whom it is meant for,
-/// the token its link ends with, and the digest of the password it asks, if any.
+/// the token its link ends with, the digest of the password it asks, if any, and what it shared as it was then.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Issuing {
     pub subject: Subject,
@@ -79,6 +79,15 @@ pub struct Issuing {
     pub meant: Meant,
     pub token: LinkToken,
     pub password: Option<PasswordDigest>,
+    pub shared_as: SharedAs,
+}
+
+/// What an invitation shared, as it was named and until when it was open for feedback when it was issued,
+/// so whoever tells of it says so without asking again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SharedAs {
+    pub name: String,
+    pub open_until: Option<OffsetDateTime>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -352,6 +361,13 @@ mod tests {
         Agent::Account(AccountId::from("account_ada"))
     }
 
+    fn a_copy_shared_as() -> SharedAs {
+        SharedAs {
+            name: "Draft".to_owned(),
+            open_until: None,
+        }
+    }
+
     fn issuing() -> Issuing {
         Issuing {
             subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
@@ -363,6 +379,7 @@ mod tests {
             },
             token: LinkToken::kept("token".to_owned()),
             password: None,
+            shared_as: a_copy_shared_as(),
         }
     }
 

@@ -39,7 +39,7 @@ pub use guests::{
 pub use id::{GuestId, GuestInvitationId};
 pub use invitation::{
     GuestInvitation, GuestInvitationCommand, GuestInvitationEvent, GuestInvitationRefused,
-    InvalidPurpose, Issuing, KIND, Meant, Purpose,
+    InvalidPurpose, Issuing, KIND, Meant, Purpose, SharedAs,
 };
 pub use inviting::Invited;
 pub use joining::{InvitedTo, JoinAsked, Joined, JoinedAsAccount, PASSWORD_TRIES};

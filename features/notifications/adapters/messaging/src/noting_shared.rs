@@ -43,6 +43,7 @@ impl KeptHandler for NoteSharedWithYouListener {
             meant,
             asks_password,
             token,
+            ..
         } = told.event.body
         else {
             return Err("this tells no invitation issued".into());
@@ -152,7 +153,12 @@ mod tests {
     }
 
     fn issued(body: Value, agent: Value, context: Value) -> Message {
-        let mut event = json!({ "version": 0, "name": "ISSUED", "subject": "reading_copy:copy_1" });
+        let mut event = json!({
+            "version": 0,
+            "name": "ISSUED",
+            "subject": "reading_copy:copy_1",
+            "subject_name": "Draft",
+        });
         event
             .as_object_mut()
             .expect("an event is an object")

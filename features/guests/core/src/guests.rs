@@ -20,7 +20,7 @@ use crate::guest_session::GuestSessions;
 use crate::id::{GuestId, GuestInvitationId};
 use crate::invitation::{
     GuestInvitation, GuestInvitationCommand, GuestInvitationEvent, GuestInvitationRefused, Issuing,
-    KIND, Meant, Purpose,
+    KIND, Meant, Purpose, SharedAs,
 };
 use crate::mailing::GuestMailing;
 use crate::secrets::{InvitationPassword, LinkToken};
@@ -140,6 +140,10 @@ impl GuestsCore {
             None => None,
         };
         let id = GuestInvitationId::generate(self.clock.now());
+        let shared_as = SharedAs {
+            name: self.subject_name(subject).await?,
+            open_until: known.open_until,
+        };
         let issuing = Issuing {
             subject: subject.clone(),
             project: known.project,
@@ -150,6 +154,7 @@ impl GuestsCore {
             },
             token: LinkToken::drawn(),
             password,
+            shared_as,
         };
 
         let issued = transacting::retrying!(&*self.transactions, |transaction| {

@@ -59,6 +59,8 @@ fn body(event: &GuestInvitationEvent) -> Option<GuestInvitationEventDTO> {
                 Meant::ForAnyone { .. } => None,
                 Meant::ForAddress(_) => Some(issued.token.as_str().to_owned()),
             },
+            subject_name: issued.shared_as.name.clone(),
+            open_until: issued.shared_as.open_until.map(clock::text::serialize),
         },
         GuestInvitationEvent::GuestJoined(guest) => GuestInvitationEventDTO::GuestJoined {
             guest: guest.to_string(),
@@ -81,7 +83,7 @@ mod tests {
     use eventsourcing::{AccountId, Agent, AggregateContext, AggregateId, EventMetadata, Version};
     use guests_core::{
         AccessToken, GUEST_KIND, GuestInvitationId, GuestName, Issuing, Joining, KIND, LinkToken,
-        Meant, PasswordDigest, ProjectLink, Purpose, ReadingCopyLink, Through,
+        Meant, PasswordDigest, ProjectLink, Purpose, ReadingCopyLink, SharedAs, Through,
     };
     use time::OffsetDateTime;
 
@@ -110,6 +112,10 @@ mod tests {
             meant,
             token: LinkToken::kept("the-secret-token".to_owned()),
             password: Some(PasswordDigest::kept("$argon2id$digest".to_owned())),
+            shared_as: SharedAs {
+                name: "Draft".to_owned(),
+                open_until: OffsetDateTime::from_unix_timestamp(1_700_000_000).ok(),
+            },
         }
     }
 
@@ -139,6 +145,8 @@ mod tests {
                 },
                 asks_password: true,
                 token: None,
+                subject_name: "Draft".to_owned(),
+                open_until: Some("2023-11-14T22:13:20Z".to_owned()),
             }
         );
         // and: neither its token nor its password goes out
@@ -170,6 +178,8 @@ mod tests {
                 },
                 asks_password: true,
                 token: Some("the-secret-token".to_owned()),
+                subject_name: "Draft".to_owned(),
+                open_until: Some("2023-11-14T22:13:20Z".to_owned()),
             }
         );
         // and: its password does not go out

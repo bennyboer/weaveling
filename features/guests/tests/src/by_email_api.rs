@@ -6,11 +6,11 @@ use guests_contract::{
     MakeGuestInvitationsRequest, MeantDTO, ThroughDTO, refused,
 };
 
-use guests_core::ProjectLink;
+use guests_core::{ProjectLink, SharedAs};
 
 use crate::support::{
-    Guests, IssuingAnswer, SERVED_AT, an_invitation, guests, guests_mailing_nobody, named, on,
-    refusal, signed_up,
+    Guests, IssuingAnswer, NOW, SERVED_AT, an_invitation, extended, guests, guests_mailing_nobody,
+    named, on, refusal, signed_up,
 };
 
 #[tokio::test]
@@ -207,6 +207,26 @@ async fn a_link_to_pass_on_by_hand_is_never_mailed() {
 
     // then: it is refused, as it was made for no address
     assert_eq!(refusal(&mailing), refused::NOT_FOR_AN_ADDRESS);
+}
+
+#[tokio::test]
+async fn an_invitation_keeps_the_copy_as_it_was_named_and_open_when_it_was_issued() {
+    // given: the loom's copy, named for the group and open for a day
+    let guests = guests().await;
+    named(&guests.core, "copy_loom", "Draft for the group").await;
+    extended(&guests.core, "copy_loom", clock::at(NOW + 86_400), 3).await;
+
+    // when: ada invites lena to it by email
+    let made = invited_by_ada(&guests, "copy_loom", &["lena@example.org"]).await;
+
+    // then: the invitation keeps the copy's name and until when it is open
+    assert_eq!(
+        guests.shared_as(&made.issued().id).await,
+        SharedAs {
+            name: "Draft for the group".to_owned(),
+            open_until: Some(clock::at(NOW + 86_400)),
+        }
+    );
 }
 
 /// Ada inviting addresses to a copy, asking no password.

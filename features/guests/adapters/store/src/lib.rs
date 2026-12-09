@@ -4,7 +4,7 @@ use email::EmailAddress;
 use eventsourcing::{AccountId, Codec};
 use guests_core::{
     GuestId, GuestInvitationEvent, Issuing, LinkToken, Meant, PasswordDigest, ProjectLink, Purpose,
-    ReadingCopyLink, Subject,
+    ReadingCopyLink, SharedAs, Subject,
 };
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -38,6 +38,14 @@ struct StoredIssuing {
     token: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     password: Option<String>,
+    shared_as: StoredSharedAs,
+}
+
+#[derive(Serialize, Deserialize)]
+struct StoredSharedAs {
+    name: String,
+    #[serde(default, with = "time::serde::rfc3339::option")]
+    open_until: Option<OffsetDateTime>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -144,6 +152,10 @@ impl From<&Issuing> for StoredIssuing {
                 .password
                 .as_ref()
                 .map(|digest| digest.as_str().to_owned()),
+            shared_as: StoredSharedAs {
+                name: issued.shared_as.name.clone(),
+                open_until: issued.shared_as.open_until,
+            },
         }
     }
 }
@@ -174,6 +186,10 @@ impl TryFrom<StoredIssuing> for Issuing {
             meant,
             token: LinkToken::kept(stored.token),
             password: stored.password.map(PasswordDigest::kept),
+            shared_as: SharedAs {
+                name: stored.shared_as.name,
+                open_until: stored.shared_as.open_until,
+            },
         })
     }
 }
@@ -199,6 +215,10 @@ mod tests {
             },
             token: LinkToken::kept("token".to_owned()),
             password: password.map(|digest| PasswordDigest::kept(digest.to_owned())),
+            shared_as: SharedAs {
+                name: "Draft".to_owned(),
+                open_until: OffsetDateTime::from_unix_timestamp(1_700_000_000).ok(),
+            },
         }
     }
 

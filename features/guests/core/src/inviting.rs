@@ -6,7 +6,7 @@ use crate::catalog::GuestInvitationSummary;
 use crate::error::GuestsError;
 use crate::guests::GuestsCore;
 use crate::id::GuestInvitationId;
-use crate::invitation::{GuestInvitation, GuestInvitationCommand, Issuing, Meant};
+use crate::invitation::{GuestInvitation, GuestInvitationCommand, Issuing, Meant, SharedAs};
 use crate::invitation_mail::{Link, Shared};
 use crate::secrets::{InvitationPassword, LinkToken};
 use crate::subject::Subject;
@@ -54,6 +54,10 @@ impl GuestsCore {
             None => None,
         };
         let listed = self.invitations.invitations_on(subject).await?;
+        let shared_as = SharedAs {
+            name: self.subject_name(subject).await?,
+            open_until: known.open_until,
+        };
         let plan = crate::inviting::planned(addresses, &listed, |meant| {
             (
                 GuestInvitationId::generate(self.clock.now()),
@@ -64,6 +68,7 @@ impl GuestsCore {
                     meant,
                     token: LinkToken::drawn(),
                     password: password.clone(),
+                    shared_as: shared_as.clone(),
                 },
             )
         });
@@ -273,6 +278,10 @@ mod tests {
             meant,
             token: LinkToken::drawn(),
             password: None,
+            shared_as: SharedAs {
+                name: "Draft".to_owned(),
+                open_until: None,
+            },
         }
     }
 

@@ -5,7 +5,7 @@ use admitting::Routes;
 use axum::http::header::SET_COOKIE;
 use axum_test::{TestResponse, TestServer};
 use clock::FixedClock;
-use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
+use eventsourcing::{AccountId, Agent, AggregateId, EventStore, InMemoryEventStore, Version};
 use guests_catalog::{
     InMemoryAccountNameCatalog, InMemoryGuestCatalog, InMemoryGuestInvitationCatalog,
     InMemoryGuestSessions, InMemoryProjectNameCatalog, InMemorySubjectCatalog,
@@ -14,7 +14,10 @@ use guests_contract::{
     ForWhomDTO, GUEST_SESSION_COOKIE, GuestInvitationDTO, IssuedInvitationResponse,
     MakeGuestInvitationsRequest, SubjectDTO,
 };
-use guests_core::{GuestMailing, GuestsCore, KnownSubject, ProjectLink, ReadingCopyLink, Subject};
+use guests_core::{
+    GuestInvitationEvent, GuestMailing, GuestsCore, KIND, KnownSubject, ProjectLink,
+    ReadingCopyLink, SharedAs, Subject,
+};
 use inbox::InMemoryInbox;
 use mailing::FakeMailbox;
 use messaging::{DeliveryConsumer, InMemoryDeliveries, InProcessDispatcher};
@@ -40,6 +43,7 @@ pub struct Guests {
     routes: Routes,
     outbox: Arc<InMemoryOutbox>,
     consuming: DeliveryConsumer,
+    invitation_events: Arc<InMemoryEventStore<GuestInvitationEvent>>,
 }
 
 impl Guests {
@@ -58,6 +62,26 @@ impl Guests {
             self.core.clone(),
             self.routes.clone(),
         ))
+    }
+
+    /// What an invitation shared, as it recorded it when it was issued.
+    pub async fn shared_as(&self, invitation: &str) -> SharedAs {
+        let events = self
+            .invitation_events
+            .read_from(
+                &AggregateId::from(invitation.to_owned()),
+                KIND,
+                Version::of(1),
+            )
+            .await
+            .expect("reading should succeed");
+        let Some(GuestInvitationEvent::Issued(issued)) =
+            events.into_iter().next().map(|recorded| recorded.event)
+        else {
+            panic!("an invitation begins issued");
+        };
+
+        issued.shared_as
     }
 
     /// Delivers what was published, and what that leads to, until nothing is left, as the list is kept by a listener.
@@ -96,6 +120,10 @@ async fn assembled(mails: bool) -> Guests {
     let dispatcher = Arc::new(InProcessDispatcher::queueing_to(deliveries.clone()));
     let outbox = Arc::new(InMemoryOutbox::new(dispatcher.clone(), clock.clone()));
     let mailbox = Arc::new(FakeMailbox::default());
+    let invitation_events = Arc::new(InMemoryEventStore::enqueuing_to(
+        outbox.clone(),
+        guests_messaging::message_for,
+    ));
     let ports = guests_wiring::Ports {
         invitations: Arc::new(InMemoryGuestInvitationCatalog::new()),
         subjects: Arc::new(InMemorySubjectCatalog::new()),
@@ -103,10 +131,7 @@ async fn assembled(mails: bool) -> Guests {
         project_names: Arc::new(InMemoryProjectNameCatalog::new()),
         guests: Arc::new(InMemoryGuestCatalog::new()),
         sessions: Arc::new(InMemoryGuestSessions::new()),
-        invitation_events: Arc::new(InMemoryEventStore::enqueuing_to(
-            outbox.clone(),
-            guests_messaging::message_for,
-        )),
+        invitation_events: invitation_events.clone(),
         guest_events: Arc::new(InMemoryEventStore::enqueuing_to(
             outbox.clone(),
             guests_messaging::guest_message_for,
@@ -134,6 +159,7 @@ async fn assembled(mails: bool) -> Guests {
         routes: wired.routes,
         outbox,
         consuming: DeliveryConsumer::new(dispatcher, deliveries, clock),
+        invitation_events,
     };
     for (version, project, account, role) in [
         (1, "project_loom", "account_ada", Role::Owner),
