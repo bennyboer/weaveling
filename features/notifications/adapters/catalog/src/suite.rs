@@ -443,6 +443,47 @@ pub async fn a_copy_shared_reads_back_as_it_was_kept_and_is_found_by_its_invitat
     );
 }
 
+pub async fn a_notice_that_could_not_be_delivered_reads_back_as_it_was_kept_with_its_subject(
+    catalog: &Committing<'_, impl NoticeCatalog>,
+) {
+    // given: a notice for ada that her link for tomas could not be delivered
+    let not_delivered = NoticeSummary {
+        about: About::NotDelivered {
+            to: EmailAddress::new("tomas@example.net").expect("an address is fine"),
+            about: Box::new(About::SharedWithYou {
+                project: ProjectLink::from("project_1"),
+                shared: Shared {
+                    what: Sharable::ReadingCopy(ReadingCopyLink::from("reading_copy_1")),
+                    name: "Draft".to_owned(),
+                    open_until: Some(clock::at(9_000)),
+                },
+                invitation: GuestInvitationLink::from("guest_invitation_1"),
+                token: "token_for_tomas".to_owned(),
+                asks_password: true,
+                by: Some(AccountId::from("account_ada")),
+            }),
+        },
+        ..a_summary("account_ada", 1_000, 1, false)
+    };
+    remembered(catalog, &not_delivered).await;
+
+    // then: it reads back as it was kept
+    assert_eq!(
+        open_for(catalog, "account_ada").await,
+        vec![not_delivered.clone()]
+    );
+    // and: it is found by the invitation it is about
+    assert_eq!(
+        catalog
+            .notices_about(&Subject::GuestInvitation(GuestInvitationLink::from(
+                "guest_invitation_1"
+            )))
+            .await
+            .expect("finding should succeed"),
+        vec![not_delivered.id]
+    );
+}
+
 pub async fn the_notices_about_a_subject_are_found_for_whomever_dismissed_or_not(
     catalog: &Committing<'_, impl NoticeCatalog>,
 ) {
@@ -1141,6 +1182,10 @@ macro_rules! conformance_tests {
             an_account_s_open_notices_are_listed_for_it_alone
         );
         $crate::catalog_conformance_case!($workbench, the_newest_notice_comes_first);
+        $crate::catalog_conformance_case!(
+            $workbench,
+            a_notice_that_could_not_be_delivered_reads_back_as_it_was_kept_with_its_subject
+        );
         $crate::catalog_conformance_case!(
             $workbench,
             a_notice_for_a_bare_address_is_listed_for_no_account_and_forgotten_in_time

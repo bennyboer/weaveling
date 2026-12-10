@@ -12,8 +12,8 @@ use notifications_contract::{
     NotificationSettingsDTO, SharedDTO,
 };
 use notifications_core::{
-    About, FeedbackLink, GuestInvitationLink, NoticeId, NotificationsCore, Person, ProjectLink,
-    ProjectName, ReadingCopyLink, Role, Sharable, Shared,
+    About, Channels, FeedbackLink, GuestInvitationLink, NoticeId, NoticeKind, NotificationsCore,
+    Person, ProjectLink, ProjectName, ReadingCopyLink, Role, Sharable, Shared,
 };
 use serde_json::Value;
 use time::OffsetDateTime;
@@ -199,6 +199,64 @@ async fn a_mention_is_listed_with_the_comment_and_who_wrote_it_by_name() {
     assert_eq!(
         listed[0].names,
         BTreeMap::from([("account_ada".to_owned(), "Ada Lovelace".to_owned())])
+    );
+}
+
+#[tokio::test]
+async fn a_notice_that_could_not_be_delivered_comes_by_the_bell_whatever_one_chose() {
+    // given: ada, who chose to hear nothing of what is shared
+    let served = a_workbench();
+    served
+        .notifications
+        .choose_channels(
+            NoticeKind::SharedWithYou,
+            Channels::new(),
+            &Agent::Account(AccountId::from("account_ada")),
+        )
+        .await
+        .expect("choosing should succeed");
+
+    // when: she is noted that what she shared with tomas could not be delivered
+    let notice = served
+        .notifications
+        .note(
+            None,
+            AccountId::from("account_ada"),
+            About::NotDelivered {
+                to: EmailAddress::new("tomas@example.net").expect("an address is fine"),
+                about: Box::new(About::SharedWithYou {
+                    project: ProjectLink::from("project_1"),
+                    shared: Shared {
+                        what: Sharable::ReadingCopy(ReadingCopyLink::from("reading_copy_1")),
+                        name: "Draft".to_owned(),
+                        open_until: None,
+                    },
+                    invitation: GuestInvitationLink::from("guest_invitation_1"),
+                    token: "token_for_tomas".to_owned(),
+                    asks_password: false,
+                    by: Some(AccountId::from("account_ada")),
+                }),
+            },
+        )
+        .await
+        .expect("noting should succeed")
+        .expect("it comes by the bell");
+    served.catalogued(&notice).await;
+
+    // then: her bell lists it, telling where it was to go and what it was about
+    let listed = listed(&served.as_account("account_ada")).await;
+    assert_eq!(
+        listed[0].about,
+        AboutDTO::NotDelivered {
+            to: "tomas@example.net".to_owned(),
+            about: Box::new(AboutDTO::SharedWithYou {
+                project: "project_1".to_owned(),
+                shared: SharedDTO::ReadingCopy("reading_copy_1".to_owned()),
+                invitation: "guest_invitation_1".to_owned(),
+                token: "token_for_tomas".to_owned(),
+                by: Some("account_ada".to_owned()),
+            }),
+        }
     );
 }
 

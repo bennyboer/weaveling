@@ -1,5 +1,6 @@
 use std::error::Error;
 
+use email::EmailAddress;
 use eventsourcing::AccountId;
 use notifications_core::{
     About, CatalogError, Channel, Channels, FeedbackLink, GuestInvitationLink, ProjectLink,
@@ -24,6 +25,10 @@ pub enum KeptAbout {
         asks_password: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         by: Option<String>,
+    },
+    NotDelivered {
+        to: String,
+        about: Box<KeptAbout>,
     },
 }
 
@@ -94,11 +99,7 @@ pub fn unreadable(what: String) -> CatalogError {
 }
 
 pub fn project_of(about: &About) -> Option<&str> {
-    match about {
-        About::RoleChanged { project, .. }
-        | About::Mentioned { project, .. }
-        | About::SharedWithYou { project, .. } => Some(project.as_str()),
-    }
+    about.project().map(ProjectLink::as_str)
 }
 
 const A_FEEDBACK: &str = "feedback";
@@ -161,6 +162,10 @@ pub fn kept_as(about: &About) -> KeptAbout {
             asks_password: *asks_password,
             by: by.as_ref().map(ToString::to_string),
         },
+        About::NotDelivered { to, about } => KeptAbout::NotDelivered {
+            to: to.as_str().to_owned(),
+            about: Box::new(crate::kept::kept_as(about)),
+        },
     }
 }
 
@@ -174,6 +179,15 @@ pub fn read(
         .map(|project| ProjectLink::from(project.as_str()))
         .ok_or_else(|| unreadable("a notice names no project".to_owned()))?;
 
+    crate::kept::read_in(project, subject, kept)
+}
+
+/// What a notice is about, read in its project and with its subject, as the list keeps them beside it.
+fn read_in(
+    project: ProjectLink,
+    subject: Option<Subject>,
+    kept: KeptAbout,
+) -> Result<About, CatalogError> {
     match kept {
         KeptAbout::RoleChanged { role, by } => Ok(About::RoleChanged {
             project,
@@ -216,6 +230,10 @@ pub fn read(
             token,
             asks_password,
             by: by.map(AccountId::from),
+        }),
+        KeptAbout::NotDelivered { to, about } => Ok(About::NotDelivered {
+            to: EmailAddress::new(&to).map_err(|_| unreadable(format!("{to:?} is no address")))?,
+            about: Box::new(crate::kept::read_in(project, subject, *about)?),
         }),
     }
 }

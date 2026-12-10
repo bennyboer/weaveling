@@ -15,37 +15,45 @@ pub(crate) fn to_dto(summary: &NoticeSummary, names: &Names) -> NoticeDTO {
         id: summary.id.to_string(),
         version: summary.version.count(),
         noted_at: text::serialize(summary.noted_at),
-        about: match &summary.about {
-            About::RoleChanged { project, role, by } => AboutDTO::RoleChanged {
-                project: project.to_string(),
-                role: named(*role).to_owned(),
-                by: by.as_ref().map(ToString::to_string),
+        about: crate::transformer::about_dto(&summary.about),
+    }
+}
+
+fn about_dto(about: &About) -> AboutDTO {
+    match about {
+        About::RoleChanged { project, role, by } => AboutDTO::RoleChanged {
+            project: project.to_string(),
+            role: named(*role).to_owned(),
+            by: by.as_ref().map(ToString::to_string),
+        },
+        About::Mentioned {
+            project,
+            feedback,
+            by,
+        } => AboutDTO::Mentioned {
+            project: project.to_string(),
+            feedback: feedback.to_string(),
+            by: by.to_string(),
+        },
+        About::SharedWithYou {
+            project,
+            shared,
+            invitation,
+            token,
+            by,
+            ..
+        } => AboutDTO::SharedWithYou {
+            project: project.to_string(),
+            shared: match &shared.what {
+                Sharable::ReadingCopy(copy) => SharedDTO::ReadingCopy(copy.to_string()),
             },
-            About::Mentioned {
-                project,
-                feedback,
-                by,
-            } => AboutDTO::Mentioned {
-                project: project.to_string(),
-                feedback: feedback.to_string(),
-                by: by.to_string(),
-            },
-            About::SharedWithYou {
-                project,
-                shared,
-                invitation,
-                token,
-                by,
-                ..
-            } => AboutDTO::SharedWithYou {
-                project: project.to_string(),
-                shared: match &shared.what {
-                    Sharable::ReadingCopy(copy) => SharedDTO::ReadingCopy(copy.to_string()),
-                },
-                invitation: invitation.to_string(),
-                token: token.clone(),
-                by: by.as_ref().map(ToString::to_string),
-            },
+            invitation: invitation.to_string(),
+            token: token.clone(),
+            by: by.as_ref().map(ToString::to_string),
+        },
+        About::NotDelivered { to, about } => AboutDTO::NotDelivered {
+            to: to.to_string(),
+            about: Box::new(crate::transformer::about_dto(about)),
         },
     }
 }

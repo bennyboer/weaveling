@@ -71,7 +71,8 @@ impl NotificationsCore {
         }
     }
 
-    /// Notes a notice for an account, reaching it by the channels its settings give the notice's kind.
+    /// Notes a notice for an account, reaching it by the channels its settings give the notice's kind,
+    /// or by the bell where nobody chooses them for it.
     /// Nothing is noted where they give none, or where the notice's project is deleted.
     pub async fn note(
         &self,
@@ -79,10 +80,10 @@ impl NotificationsCore {
         account: AccountId,
         about: About,
     ) -> Result<Option<NoticeId>, NotificationsError> {
-        let channels = self
-            .settings_for(&account)
-            .await?
-            .channels_for(about.kind());
+        let channels = match about.kind() {
+            Some(kind) => self.settings_for(&account).await?.channels_for(kind),
+            None => Channels::from([Channel::Bell]),
+        };
         if channels.is_empty() {
             return Ok(None);
         }

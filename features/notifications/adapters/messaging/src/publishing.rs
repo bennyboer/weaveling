@@ -73,6 +73,10 @@ pub(crate) fn about_dto(about: &About) -> AboutDTO {
             token: token.clone(),
             by: by.as_ref().map(ToString::to_string),
         },
+        About::NotDelivered { to, about } => AboutDTO::NotDelivered {
+            to: to.to_string(),
+            about: Box::new(crate::publishing::about_dto(about)),
+        },
     }
 }
 

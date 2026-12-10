@@ -81,6 +81,13 @@ pub(crate) fn notice_mail(
                 body: format!("{body}\n\n{ending}"),
             };
         }
+        About::NotDelivered {
+            to: undelivered, ..
+        } => (
+            format!("A notice for {undelivered} could not be delivered"),
+            format!("A notice for {undelivered} about {project} could not be delivered."),
+            format!("Open Weaveling: {origin}"),
+        ),
     };
 
     Mail {

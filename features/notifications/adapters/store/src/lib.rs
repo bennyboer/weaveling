@@ -75,6 +75,10 @@ enum StoredAbout {
         asks_password: bool,
         by: Option<String>,
     },
+    NotDelivered {
+        to: String,
+        about: Box<StoredAbout>,
+    },
 }
 
 #[derive(Serialize, Deserialize)]
@@ -187,7 +191,7 @@ impl TryFrom<StoredNoticeEvent> for NoticeEvent {
                 channels,
             } => Self::Noted {
                 recipient: Recipient::try_from(recipient)?,
-                about: About::from(about),
+                about: About::try_from(about)?,
                 channels: settings::read(channels),
             },
             StoredNoticeEvent::Dismissed => Self::Dismissed,
@@ -206,7 +210,7 @@ impl TryFrom<StoredNoticeEvent> for NoticeEvent {
                 deliveries,
             } => Self::Snapshotted {
                 recipient: Recipient::try_from(recipient)?,
-                about: About::from(about),
+                about: About::try_from(about)?,
                 channels: settings::read(channels),
                 noted_at,
                 dismissed_at,
@@ -259,13 +263,20 @@ impl From<&About> for StoredAbout {
                 asks_password: *asks_password,
                 by: by.as_ref().map(ToString::to_string),
             },
+            About::NotDelivered { to, about } => Self::NotDelivered {
+                to: to.as_str().to_owned(),
+                about: Box::new(Self::from(&**about)),
+            },
         }
     }
 }
 
-impl From<StoredAbout> for About {
-    fn from(stored: StoredAbout) -> Self {
-        match stored {
+/// What a notice is about, read back; one that could not be delivered to an address that is none, is none.
+impl TryFrom<StoredAbout> for About {
+    type Error = InvalidEmailAddress;
+
+    fn try_from(stored: StoredAbout) -> Result<Self, InvalidEmailAddress> {
+        Ok(match stored {
             StoredAbout::RoleChanged { project, role, by } => Self::RoleChanged {
                 project: ProjectLink::from(project.as_str()),
                 role: Role::from(role),
@@ -303,7 +314,11 @@ impl From<StoredAbout> for About {
                 asks_password,
                 by: by.map(AccountId::from),
             },
-        }
+            StoredAbout::NotDelivered { to, about } => Self::NotDelivered {
+                to: EmailAddress::new(&to)?,
+                about: Box::new(Self::try_from(*about)?),
+            },
+        })
     }
 }
 
@@ -355,6 +370,14 @@ mod tests {
                 recipient: Recipient::Account(AccountId::from("account_bo")),
                 channels: Channels::from([Channel::Bell, Channel::Mail]),
                 about: a_role_changed(Role::Owner, Some("account_ada")),
+            },
+            NoticeEvent::Noted {
+                recipient: Recipient::Account(AccountId::from("account_ada")),
+                channels: Channels::from([Channel::Bell]),
+                about: About::NotDelivered {
+                    to: EmailAddress::new("tomas@example.net").expect("an address is fine"),
+                    about: Box::new(a_role_changed(Role::Reader, Some("account_ada"))),
+                },
             },
             NoticeEvent::Noted {
                 recipient: Recipient::Address(

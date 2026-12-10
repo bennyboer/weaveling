@@ -93,6 +93,9 @@ pub enum About {
         asks_password: bool,
         by: Option<AccountId>,
     },
+    /// A notice for someone else, about what the account did, could not be delivered to them.
+    /// It comes to the account alone, by the bell, so it reaches them another way; `to` is where it was to go.
+    NotDelivered { to: EmailAddress, about: Box<About> },
 }
 
 /// Whom a notice is for: an account, or a bare address that belongs to none.
@@ -243,15 +246,18 @@ impl About {
             Self::RoleChanged { project, .. }
             | Self::Mentioned { project, .. }
             | Self::SharedWithYou { project, .. } => Some(project),
+            Self::NotDelivered { about, .. } => about.project(),
         }
     }
 
-    /// The kind it is of, as its account chooses the channels of it.
-    pub fn kind(&self) -> NoticeKind {
+    /// The kind it is of, as its account chooses the channels of it;
+    /// none for one nobody chooses them for, which comes by the bell.
+    pub fn kind(&self) -> Option<NoticeKind> {
         match self {
-            Self::RoleChanged { .. } => NoticeKind::RoleChanged,
-            Self::Mentioned { .. } => NoticeKind::Mentioned,
-            Self::SharedWithYou { .. } => NoticeKind::SharedWithYou,
+            Self::RoleChanged { .. } => Some(NoticeKind::RoleChanged),
+            Self::Mentioned { .. } => Some(NoticeKind::Mentioned),
+            Self::SharedWithYou { .. } => Some(NoticeKind::SharedWithYou),
+            Self::NotDelivered { .. } => None,
         }
     }
 
@@ -263,6 +269,7 @@ impl About {
             Self::SharedWithYou { invitation, .. } => {
                 Some(Subject::GuestInvitation(invitation.clone()))
             }
+            Self::NotDelivered { about, .. } => about.subject(),
         }
     }
 
@@ -270,6 +277,7 @@ impl About {
         match self {
             Self::RoleChanged { by, .. } | Self::SharedWithYou { by, .. } => by.iter().collect(),
             Self::Mentioned { by, .. } => vec![by],
+            Self::NotDelivered { about, .. } => about.accounts(),
         }
     }
 }
