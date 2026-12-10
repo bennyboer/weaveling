@@ -37,6 +37,7 @@ impl KeptHandler for KeepInvitationTicketsListener {
                 until,
                 scope,
                 by_an_operator,
+                ..
             } => {
                 let ticket = InvitationTicket {
                     invitation,

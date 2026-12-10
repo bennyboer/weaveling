@@ -7,6 +7,7 @@ use sha2::{Digest, Sha256};
 use crate::catalog::CatalogError;
 use crate::id::InvitationId;
 
+#[derive(Clone, PartialEq, Eq)]
 pub struct InvitationToken(String);
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

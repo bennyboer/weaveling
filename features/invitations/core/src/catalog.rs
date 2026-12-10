@@ -253,6 +253,7 @@ mod tests {
             &InvitationEvent::Issued {
                 to: ada(),
                 digest: InvitationTokenDigest::kept("ab12".to_owned()),
+                token: None,
                 until: clock::at(5_000),
                 scope: Scope::Instance,
                 by_an_operator: true,
@@ -382,6 +383,7 @@ mod tests {
                 &InvitationEvent::Issued {
                     to: ada(),
                     digest: InvitationTokenDigest::kept("ab12".to_owned()),
+                    token: None,
                     until: clock::at(5_000),
                     scope: Scope::Instance,
                     by_an_operator: true,
@@ -433,6 +435,7 @@ mod tests {
                 &InvitationEvent::Issued {
                     to: ada(),
                     digest: InvitationTokenDigest::kept("ab12".to_owned()),
+                    token: None,
                     until: clock::at(500_000),
                     scope: Scope::Instance,
                     by_an_operator: true,

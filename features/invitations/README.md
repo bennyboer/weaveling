@@ -37,6 +37,10 @@ The old digests no longer match.
 The people those links were for have to be invited again.
 `invitation.issued` carries the address, the digest and the time until which the invitation is valid.
 So accounts can keep a ticket for it without asking the invitations feature.
+**It carries the token too**, so notifications can mail the link (*decided 2026-12-10 with the user, as for a guest's link*).
+The `Issued` event holds it only as it is issued (`token: Option<InvitationToken>`), so it reaches the outbox with the message.
+The codec never writes it, so the event store keeps the digest alone, and an `Issued` read back holds no token.
+The token stays in the outbox until the invitation retires and its published messages are forgotten.
 
 **Accepting is learned from a message, not requested.**
 Accounts publishes `account.invitation-taken-up` whenever an account takes an invitation up.

@@ -194,6 +194,7 @@ impl From<&InvitationEvent> for StoredInvitationEvent {
                 scope,
                 by_an_operator,
                 origin,
+                ..
             } => Self::Issued {
                 to: to.to_string(),
                 digest: digest.as_str().to_owned(),
@@ -261,6 +262,7 @@ impl TryFrom<StoredInvitationEvent> for InvitationEvent {
             } => Self::Issued {
                 to: readable(&to)?,
                 digest: InvitationTokenDigest::kept(digest),
+                token: None,
                 until,
                 scope: scope.into(),
                 by_an_operator,
@@ -305,6 +307,7 @@ impl TryFrom<StoredInvitationEvent> for InvitationEvent {
 
 #[cfg(test)]
 mod tests {
+    use invitations_core::InvitationToken;
     use serde_json::json;
     use time::Duration;
 
@@ -341,6 +344,7 @@ mod tests {
                 InvitationEvent::Issued {
                     to: ada(),
                     digest: InvitationTokenDigest::kept("ab12".to_owned()),
+                    token: None,
                     until: OffsetDateTime::UNIX_EPOCH + Duration::seconds(2_000),
                     scope: Scope::Instance,
                     by_an_operator: true,
@@ -349,6 +353,7 @@ mod tests {
                 InvitationEvent::Issued {
                     to: ada(),
                     digest: InvitationTokenDigest::kept("ab12".to_owned()),
+                    token: None,
                     until: OffsetDateTime::UNIX_EPOCH + Duration::seconds(2_000),
                     scope: a_project_s(Role::Reader),
                     by_an_operator: false,
@@ -402,12 +407,36 @@ mod tests {
     }
 
     #[test]
+    fn an_issue_is_stored_without_its_token_and_reads_back_by_its_digest_alone() {
+        // given: an issue carrying its link's token
+        let issued = |token| InvitationEvent::Issued {
+            to: ada(),
+            digest: InvitationTokenDigest::kept("ab12".to_owned()),
+            token,
+            until: OffsetDateTime::UNIX_EPOCH,
+            scope: Scope::Instance,
+            by_an_operator: true,
+            origin: "https://weaveling.example.com".to_owned(),
+        };
+        let carrying = issued(Some(InvitationToken::presented("token_for_ada")));
+
+        // when: it is written to the column
+        let stored = (codec().body)(&carrying);
+
+        // then: the token is nowhere in it
+        assert!(!stored.to_string().contains("token_for_ada"), "{stored}");
+        // and: it reads back without it
+        assert_eq!(round_trip(carrying), issued(None));
+    }
+
+    #[test]
     fn every_role_survives_and_an_invitation_stored_before_scopes_is_the_instance_s() {
         // given: an issue into a project as each role
         for role in [Role::Owner, Role::Author, Role::Reader] {
             let issued = InvitationEvent::Issued {
                 to: ada(),
                 digest: InvitationTokenDigest::kept("ab12".to_owned()),
+                token: None,
                 until: OffsetDateTime::UNIX_EPOCH,
                 scope: a_project_s(role),
                 by_an_operator: true,
@@ -425,6 +454,7 @@ mod tests {
             Some(InvitationEvent::Issued {
                 to: ada(),
                 digest: InvitationTokenDigest::kept("ab12".to_owned()),
+                token: None,
                 until: OffsetDateTime::UNIX_EPOCH + Duration::seconds(2_000),
                 scope: Scope::Instance,
                 by_an_operator: false,

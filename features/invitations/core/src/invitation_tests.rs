@@ -6,7 +6,7 @@ use time::{Duration, OffsetDateTime};
 
 use crate::invitation::*;
 use crate::scope::{ProjectLink, Role, Scope};
-use crate::token::InvitationTokenDigest;
+use crate::token::{InvitationToken, InvitationTokenDigest};
 
 fn an_operator() -> Agent {
     Agent::Account("account_1".into())
@@ -32,6 +32,7 @@ fn an_issue(seconds: i64) -> InvitationEvent {
     InvitationEvent::Issued {
         to: ada(),
         digest: InvitationTokenDigest::kept("ab12".to_owned()),
+        token: None,
         until: clock::at(seconds) + Invitation::LASTS,
         scope: Scope::Instance,
         by_an_operator: true,
@@ -46,12 +47,13 @@ fn an_invitation_issued_at(seconds: i64) -> Invitation {
 
 #[test]
 fn an_invitation_is_issued_to_an_address_and_stands_open_for_seven_days() {
-    // expect: issuing to an address is decided as an issue
+    // expect: issuing to an address is decided as an issue, its token carried beside its digest
+    let token = InvitationToken::presented("token_for_ada");
     assert_eq!(
         Invitation::begin(
             InvitationCommand::Issue {
                 to: ada(),
-                digest: InvitationTokenDigest::kept("ab12".to_owned()),
+                token: token.clone(),
                 until: clock::at(1_000) + Invitation::LASTS,
                 scope: Scope::Instance,
                 by_an_operator: true,
@@ -59,7 +61,15 @@ fn an_invitation_is_issued_to_an_address_and_stands_open_for_seven_days() {
             },
             &an_operator()
         ),
-        Ok(vec![an_issue(1_000)])
+        Ok(vec![InvitationEvent::Issued {
+            to: ada(),
+            digest: token.digest(),
+            token: Some(token),
+            until: clock::at(1_000) + Invitation::LASTS,
+            scope: Scope::Instance,
+            by_an_operator: true,
+            origin: "https://weaveling.example.com".to_owned(),
+        }])
     );
 
     // when: an invitation is issued
@@ -77,6 +87,7 @@ fn an_invitation_holds_until_its_issue_says_however_late_it_was_told() {
     let issue = InvitationEvent::Issued {
         to: ada(),
         digest: InvitationTokenDigest::kept("ab12".to_owned()),
+        token: None,
         until: clock::at(5_000),
         scope: Scope::Instance,
         by_an_operator: true,
@@ -214,7 +225,7 @@ fn nothing_but_issuing_comes_first_and_issuing_comes_once() {
         an_invitation_issued_at(1_000).decide(
             InvitationCommand::Issue {
                 to: ada(),
-                digest: InvitationTokenDigest::kept("cd34".to_owned()),
+                token: InvitationToken::presented("token_again"),
                 until: clock::at(2_000),
                 scope: Scope::Instance,
                 by_an_operator: true,
@@ -265,6 +276,7 @@ fn a_snapshot_keeps_its_scope_and_whether_an_operator_issued_it() {
     let into_a_project = InvitationEvent::Issued {
         to: ada(),
         digest: InvitationTokenDigest::kept("ab12".to_owned()),
+        token: None,
         until: clock::at(1_000) + Invitation::LASTS,
         scope: Scope::Project {
             project: ProjectLink::from("project_1"),
@@ -473,6 +485,7 @@ fn an_acceptance_tells_the_scope_it_was_into() {
         &InvitationEvent::Issued {
             to: ada(),
             digest: InvitationTokenDigest::kept("ab12".to_owned()),
+            token: None,
             until: clock::at(1_000) + Invitation::LASTS,
             scope: into_a_project.clone(),
             by_an_operator: false,
@@ -529,6 +542,7 @@ fn an_invitation_keeps_its_token_s_digest_and_through_a_snapshot() {
         &InvitationEvent::Issued {
             to: ada(),
             digest: InvitationTokenDigest::kept("cd34".to_owned()),
+            token: None,
             until: clock::at(1_000) + Invitation::LASTS,
             scope: Scope::Instance,
             by_an_operator: true,

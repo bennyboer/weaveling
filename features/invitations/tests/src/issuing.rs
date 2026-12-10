@@ -48,7 +48,7 @@ async fn an_operator_invites_an_address_and_it_is_mailed_a_link_to_the_instance(
     assert!(
         matches!(
             events_of(&wired, &id).await.as_slice(),
-            [InvitationEvent::Issued { to, digest, until, scope, by_an_operator, origin }]
+            [InvitationEvent::Issued { to, digest, token: _, until, scope, by_an_operator, origin }]
                 if to.as_str() == ADA
                     && *digest == token.digest()
                     && *until == clock::at(1_700_000_000) + Duration::days(7)

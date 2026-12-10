@@ -13,6 +13,7 @@ fn body(event: &InvitationEvent) -> Option<InvitationEventDTO> {
         InvitationEvent::Issued {
             to,
             digest,
+            token,
             until,
             scope,
             by_an_operator,
@@ -20,6 +21,7 @@ fn body(event: &InvitationEvent) -> Option<InvitationEventDTO> {
         } => InvitationEventDTO::Issued {
             to: to.to_string(),
             digest: digest.as_str().to_owned(),
+            token: token.as_ref().map(|token| token.as_str().to_owned()),
             until: text::serialize(*until),
             scope: to_scope_dto(scope),
             by_an_operator: *by_an_operator,
@@ -66,7 +68,9 @@ mod tests {
     use email::EmailAddress;
     use eventsourcing::{Agent, AggregateContext, AggregateId, Event, EventMetadata, Version};
     use invitations_contract::{ACCEPTED, DECLINED, EVERY_INVITATION, ISSUED, RETIRED, WITHDRAWN};
-    use invitations_core::{InvitationId, InvitationTokenDigest, KIND, Outcome, ProjectLink};
+    use invitations_core::{
+        InvitationId, InvitationToken, InvitationTokenDigest, KIND, Outcome, ProjectLink,
+    };
     use messaging::Subscription;
     use time::Duration;
 
@@ -95,6 +99,7 @@ mod tests {
         InvitationEvent::Issued {
             to: ada(),
             digest: InvitationTokenDigest::kept("ab12".to_owned()),
+            token: Some(InvitationToken::presented("token_for_ada")),
             until: clock::at(1_000) + Duration::days(7),
             scope: Scope::Instance,
             by_an_operator: true,
@@ -146,23 +151,25 @@ mod tests {
     }
 
     #[test]
-    fn an_issue_tells_to_whom_by_what_digest_and_until_when_and_nothing_else_tells_the_address() {
+    fn an_issue_tells_to_whom_by_what_digest_and_token_until_when_and_nothing_else_tells_the_address()
+     {
         // given: an invitation
         let id = InvitationId::generate(clock::at(1_000));
 
         // when: its issue is published
         let issued = body_published_for(&recorded(&id, an_issue()));
-        // then: it tells to whom, by what digest and until when
+        // then: it tells to whom, by what digest and token, and until when
         assert_eq!(
             issued,
             InvitationEventDTO::Issued {
                 to: "ada@example.com".to_owned(),
                 digest: "ab12".to_owned(),
+                token: Some("token_for_ada".to_owned()),
                 until: "1970-01-08T00:16:40Z".to_owned(),
                 scope: ScopeDTO::Instance,
                 by_an_operator: true,
             },
-            "an invitation issued tells its token only as a digest, which is harmless, and its address, judged so"
+            "an invitation issued tells its address and its link's token, judged so, as notifications mails it"
         );
         // and: nothing else published tells the address
         for event in [
@@ -227,6 +234,7 @@ mod tests {
                 InvitationEvent::Issued {
                     to: ada(),
                     digest: InvitationTokenDigest::kept("ab12".to_owned()),
+                    token: None,
                     until: clock::at(1_000),
                     scope: Scope::Project {
                         project: ProjectLink::from("project_1"),
@@ -243,6 +251,7 @@ mod tests {
                 InvitationEventDTO::Issued {
                     to: "ada@example.com".to_owned(),
                     digest: "ab12".to_owned(),
+                    token: None,
                     until: "1970-01-01T00:16:40Z".to_owned(),
                     scope: ScopeDTO::Project {
                         project: "project_1".to_owned(),

@@ -73,9 +73,13 @@ pub const EVERY_INVITATION: &str = "invitation.#";
 #[serde(tag = "name")]
 pub enum InvitationEventDTO {
     #[serde(rename = "ISSUED")]
+    /// `token` is the link's, told so whoever tells the address of it can give the link;
+    /// it is kept nowhere but in the message.
     Issued {
         to: String,
         digest: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        token: Option<String>,
         until: String,
         #[serde(default)]
         scope: ScopeDTO,

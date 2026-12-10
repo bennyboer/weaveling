@@ -6,7 +6,7 @@ use thiserror::Error;
 use time::{Duration, OffsetDateTime};
 
 use crate::scope::Scope;
-use crate::token::InvitationTokenDigest;
+use crate::token::{InvitationToken, InvitationTokenDigest};
 
 pub const KIND: AggregateType = AggregateType::of("invitation");
 
@@ -21,7 +21,7 @@ const SNAPSHOTTED: EventName = EventName::of("SNAPSHOTTED");
 pub enum InvitationCommand {
     Issue {
         to: EmailAddress,
-        digest: InvitationTokenDigest,
+        token: InvitationToken,
         until: OffsetDateTime,
         scope: Scope,
         by_an_operator: bool,
@@ -37,9 +37,12 @@ pub enum InvitationCommand {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InvitationEvent {
+    /// The link's token is carried as it is issued, so it is published with it,
+    /// and is never stored: read back, it is none, and only its digest is kept.
     Issued {
         to: EmailAddress,
         digest: InvitationTokenDigest,
+        token: Option<InvitationToken>,
         until: OffsetDateTime,
         scope: Scope,
         by_an_operator: bool,
@@ -203,14 +206,15 @@ impl Aggregate for Invitation {
         match command {
             InvitationCommand::Issue {
                 to,
-                digest,
+                token,
                 until,
                 scope,
                 by_an_operator,
                 origin,
             } => Ok(vec![InvitationEvent::Issued {
                 to,
-                digest,
+                digest: token.digest(),
+                token: Some(token),
                 until,
                 scope,
                 by_an_operator,
@@ -232,6 +236,7 @@ impl Aggregate for Invitation {
                 scope,
                 by_an_operator,
                 origin,
+                ..
             } => Some(Self {
                 to: to.clone(),
                 digest: digest.clone(),

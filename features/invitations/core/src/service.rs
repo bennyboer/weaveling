@@ -69,7 +69,7 @@ impl InvitationService {
                 &AggregateId::from(&id),
                 InvitationCommand::Issue {
                     to: to.clone(),
-                    digest: token.digest(),
+                    token: token.clone(),
                     until,
                     scope: scope.clone(),
                     by_an_operator,
