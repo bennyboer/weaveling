@@ -229,20 +229,22 @@ impl NotificationsCore {
     }
 
     /// Mails a notice that awaits going out by mail, and records whether it went out.
+    /// When a notice for a bare address does not go out, the account whose doing it tells of
+    /// is told so by the bell, in the same transaction. The answer is that notice, if one is noted.
     /// A notice that does not come by mail, was tried by it already, or is gone, is left as it is.
     pub async fn deliver_by_mail(
         &self,
         within: Option<&mut Transaction>,
         notice: &NoticeId,
-    ) -> Result<(), NotificationsError> {
+    ) -> Result<Option<NoticeId>, NotificationsError> {
         let key = AggregateId::from(notice);
         let standing = match self.notice_events.latest(&key).await {
             Ok(standing) => standing,
-            Err(ServiceError::NotFound { .. }) => return Ok(()),
+            Err(ServiceError::NotFound { .. }) => return Ok(None),
             Err(failure) => return Err(failure.into()),
         };
         if !standing.state.awaits_delivery(Channel::Mail) {
-            return Ok(());
+            return Ok(None);
         }
         let about = standing.state.about();
         let to = match standing.state.recipient() {
@@ -253,6 +255,11 @@ impl NotificationsCore {
         let delivered = self
             .send_mail(to.as_ref(), &standing.state, &names, self.clock.now())
             .await;
+        let told_instead = if delivered {
+            None
+        } else {
+            crate::notifications::told_instead(standing.state.recipient(), about)
+        };
 
         transacting::joining!(&*self.transactions, within, |transaction| {
             self.notice_events
@@ -267,7 +274,12 @@ impl NotificationsCore {
                 )
                 .await?;
 
-            Ok(())
+            match told_instead.clone() {
+                Some((by, not_delivered)) => {
+                    self.note(Some(&mut *transaction), by, not_delivered).await
+                }
+                None => Ok(None),
+            }
         })
     }
 
@@ -526,6 +538,22 @@ fn account_of(agent: &Agent) -> Result<AccountId, NotificationsError> {
             kind: SETTINGS_KIND,
         })),
     }
+}
+
+/// Who is told instead when a notice for a bare address could not be delivered, and what they are told:
+/// the account whose doing the notice tells of learns that it did not reach the address.
+fn told_instead(recipient: &Recipient, about: &About) -> Option<(AccountId, About)> {
+    let Recipient::Address(email) = recipient else {
+        return None;
+    };
+
+    Some((
+        about.by()?.clone(),
+        About::NotDelivered {
+            to: email.clone(),
+            about: Box::new(about.clone()),
+        },
+    ))
 }
 
 fn not_found(notice: &NoticeId) -> NotificationsError {

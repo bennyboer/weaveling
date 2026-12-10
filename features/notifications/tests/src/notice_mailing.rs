@@ -108,11 +108,38 @@ async fn noted_for_bo(notifications: &NotificationsCore, about: About) -> Notice
         .expect("it reaches bo by some channel")
 }
 
-async fn mailed(notifications: &NotificationsCore, notice: &NoticeId) {
+async fn mailed(notifications: &NotificationsCore, notice: &NoticeId) -> Option<NoticeId> {
     notifications
         .deliver_by_mail(None, notice)
         .await
-        .expect("mailing should succeed");
+        .expect("mailing should succeed")
+}
+
+fn shared_by(by: Option<&str>) -> About {
+    About::SharedWithYou {
+        project: ProjectLink::from("project_1"),
+        shared: Shared {
+            what: Sharable::ReadingCopy(ReadingCopyLink::from("reading_copy_1")),
+            name: "Draft".to_owned(),
+            open_until: None,
+        },
+        invitation: GuestInvitationLink::from("guest_invitation_1"),
+        token: "token_for_tomas".to_owned(),
+        asks_password: false,
+        by: by.map(AccountId::from),
+    }
+}
+
+async fn noted_for_tomas(notifications: &NotificationsCore, about: About) -> NoticeId {
+    notifications
+        .note_for_address(None, tomas(), about)
+        .await
+        .expect("noting should succeed")
+        .expect("its project is not deleted")
+}
+
+fn tomas() -> EmailAddress {
+    EmailAddress::new("tomas@example.net").expect("an address is fine")
 }
 
 async fn delivered_by_mail(notifications: &NotificationsCore, notice: &NoticeId) -> Option<bool> {
@@ -154,23 +181,57 @@ async fn a_notice_by_mail_is_mailed_to_its_account_s_address_and_recorded_as_del
 async fn a_notice_for_a_bare_address_is_mailed_to_it_once() {
     // given: a mention noted for tomas's address, which belongs to no account
     let mailing = a_workbench();
-    let notice = mailing
-        .notifications
-        .note_for_address(
-            None,
-            EmailAddress::new("tomas@example.net").expect("an address is fine"),
-            mentioned(),
-        )
-        .await
-        .expect("noting should succeed")
-        .expect("its project is not deleted");
+    let notice = noted_for_tomas(&mailing.notifications, mentioned()).await;
 
     // when: it is mailed twice, as a message heard twice would
-    mailed(&mailing.notifications, &notice).await;
-    mailed(&mailing.notifications, &notice).await;
+    let first = mailed(&mailing.notifications, &notice).await;
+    let again = mailed(&mailing.notifications, &notice).await;
 
     // then: tomas got one mail
     assert_eq!(mailing.mailbox.sent_to("tomas@example.net").len(), 1);
+    // and: nobody is told anything instead
+    assert_eq!((first, again), (None, None));
+}
+
+#[tokio::test]
+async fn a_notice_for_a_bare_address_that_cannot_go_out_is_told_by_the_bell_to_whoever_shared() {
+    // given: a copy ada shared with tomas's address, on an instance whose mailer fails
+    let notifications = mailing_through(Arc::new(FailingMailer), a_cap());
+    let notice = noted_for_tomas(&notifications, shared_by(Some("account_ada"))).await;
+
+    // when: it is mailed
+    let told = mailed(&notifications, &notice)
+        .await
+        .expect("ada is told instead");
+
+    // then: ada has a notice by the bell that it could not be delivered to tomas
+    let ada = Agent::Account(AccountId::from("account_ada"));
+    let standing = notifications
+        .read(&told.to_string(), &ada)
+        .await
+        .expect("ada reads her own notice");
+    assert_eq!(
+        standing.state.about(),
+        &About::NotDelivered {
+            to: tomas(),
+            about: Box::new(shared_by(Some("account_ada"))),
+        }
+    );
+    assert_eq!(standing.state.delivered_by(Channel::Bell), Some(true));
+    assert_eq!(standing.state.delivered_by(Channel::Mail), None);
+}
+
+#[tokio::test]
+async fn a_notice_for_a_bare_address_by_nobody_that_cannot_go_out_is_told_to_nobody() {
+    // given: a copy shared with tomas's address by no account, on an instance that mails nothing
+    let notifications = unmailing();
+    let notice = noted_for_tomas(&notifications, shared_by(None)).await;
+
+    // when: it is mailed
+    let told = mailed(&notifications, &notice).await;
+
+    // then: nobody is told instead
+    assert_eq!(told, None);
 }
 
 #[tokio::test]
@@ -287,7 +348,7 @@ async fn a_notice_for_an_account_whose_address_is_not_known_is_recorded_as_not_d
     let notice = noted_for_bo(&mailing.notifications, mentioned()).await;
 
     // when: it is mailed
-    mailed(&mailing.notifications, &notice).await;
+    let told = mailed(&mailing.notifications, &notice).await;
 
     // then: nothing is sent, and it is recorded as not delivered by mail
     assert!(mailing.mailbox.sent_to(BO).is_empty());
@@ -295,4 +356,6 @@ async fn a_notice_for_an_account_whose_address_is_not_known_is_recorded_as_not_d
         delivered_by_mail(&mailing.notifications, &notice).await,
         Some(false)
     );
+    // and: nobody is told instead, as bo has the bell for it
+    assert_eq!(told, None);
 }

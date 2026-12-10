@@ -273,6 +273,16 @@ impl About {
         }
     }
 
+    /// The account whose doing it tells of, if any.
+    /// None for one that could not be delivered, as it tells of no one's doing.
+    pub fn by(&self) -> Option<&AccountId> {
+        match self {
+            Self::RoleChanged { by, .. } | Self::SharedWithYou { by, .. } => by.as_ref(),
+            Self::Mentioned { by, .. } => Some(by),
+            Self::NotDelivered { .. } => None,
+        }
+    }
+
     pub fn accounts(&self) -> Vec<&AccountId> {
         match self {
             Self::RoleChanged { by, .. } | Self::SharedWithYou { by, .. } => by.iter().collect(),
