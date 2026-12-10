@@ -9,7 +9,7 @@ use mailing::{FakeMailbox, Mail, Mailer, Unsent};
 use notifications_catalog::InMemoryNoticeCatalog;
 use notifications_core::{
     About, Channel, FeedbackLink, GuestInvitationLink, NoticeId, NoticeMailing, NotificationsCore,
-    Person, ProjectLink, ReadingCopyLink, Role, Sharable, Shared,
+    Person, ProjectLink, ReadingCopyLink, Recipient, Role, Sharable, Shared,
 };
 use throttling::{HourlyCap, InMemoryThrottles};
 use time::OffsetDateTime;
@@ -102,7 +102,7 @@ fn mentioned() -> About {
 
 async fn noted_for_bo(notifications: &NotificationsCore, about: About) -> NoticeId {
     notifications
-        .note(None, bo(), about)
+        .note(None, Recipient::Account(bo()), about)
         .await
         .expect("noting should succeed")
         .expect("it reaches bo by some channel")
@@ -132,7 +132,7 @@ fn shared_by(by: Option<&str>) -> About {
 
 async fn noted_for_tomas(notifications: &NotificationsCore, about: About) -> NoticeId {
     notifications
-        .note_for_address(None, tomas(), about)
+        .note(None, Recipient::Address(tomas()), about)
         .await
         .expect("noting should succeed")
         .expect("its project is not deleted")

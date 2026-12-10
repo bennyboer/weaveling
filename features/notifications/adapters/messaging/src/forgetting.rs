@@ -51,7 +51,7 @@ mod tests {
     use notifications_catalog::InMemoryNoticeCatalog;
     use notifications_core::{
         About, Channel, Channels, KIND, NoticeCatalog, NoticeEvent, NoticeId, NoticeKind, Person,
-        ProjectLink, Role, SETTINGS_KIND, SettingsEvent,
+        ProjectLink, Recipient, Role, SETTINGS_KIND, SettingsEvent,
     };
     use serde_json::{Value, json};
     use time::OffsetDateTime;
@@ -113,7 +113,7 @@ mod tests {
                 .notifications
                 .note(
                     None,
-                    AccountId::from(account),
+                    Recipient::Account(AccountId::from(account)),
                     About::RoleChanged {
                         project: ProjectLink::from("project_1"),
                         role: Role::Author,

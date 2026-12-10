@@ -52,7 +52,7 @@ mod tests {
     use inbox::{InMemoryInbox, Inboxed};
     use messaging::{Listener, RoutingKey};
     use notifications_catalog::InMemoryNoticeCatalog;
-    use notifications_core::{About, Channel, NoticeId, ProjectLink};
+    use notifications_core::{About, Channel, NoticeId, ProjectLink, Recipient};
     use serde_json::{Value, json};
     use time::OffsetDateTime;
     use transacting::InMemoryTransactions;
@@ -92,7 +92,7 @@ mod tests {
                 .notifications
                 .note(
                     None,
-                    AccountId::from(account),
+                    Recipient::Account(AccountId::from(account)),
                     About::Mentioned {
                         project: ProjectLink::from("project_1"),
                         feedback: FeedbackLink::from(feedback),

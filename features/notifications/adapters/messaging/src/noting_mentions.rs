@@ -3,7 +3,7 @@ use eventsourcing::AccountId;
 use feedback_contract::{FeedbackEventDTO, MENTIONED};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
-use notifications_core::{About, FeedbackLink, NotificationsCore, ProjectLink};
+use notifications_core::{About, FeedbackLink, NotificationsCore, ProjectLink, Recipient};
 use projects_contract::context::PROJECT;
 use transacting::Transaction;
 
@@ -50,7 +50,7 @@ impl KeptHandler for NoteMentionedListener {
             self.notifications
                 .note(
                     Some(&mut *transaction),
-                    AccountId::from(account),
+                    Recipient::Account(AccountId::from(account)),
                     About::Mentioned {
                         project: ProjectLink::from(project.as_str()),
                         feedback: FeedbackLink::from(told.aggregate.id.as_str()),

@@ -70,51 +70,26 @@ impl NotificationsCore {
         }
     }
 
-    /// Notes a notice for an account, reaching it by the channels its settings give the notice's kind,
-    /// or by the bell where nobody chooses them for it.
-    /// Nothing is noted where they give none, or where the notice's project is deleted.
+    /// Notes a notice for its recipient.
+    /// An account hears of it by the channels its settings give the notice's kind,
+    /// or by the bell where nobody chooses them for it; a bare address only ever by mail.
+    /// Nothing is noted where an account's settings give no channel, or where the notice's project is deleted.
     pub async fn note(
-        &self,
-        within: Option<&mut Transaction>,
-        account: AccountId,
-        about: About,
-    ) -> Result<Option<NoticeId>, NotificationsError> {
-        let channels = match about.kind() {
-            Some(kind) => self.settings_for(&account).await?.channels_for(kind),
-            None => Channels::from([Channel::Bell]),
-        };
-        if channels.is_empty() {
-            return Ok(None);
-        }
-
-        self.noted(within, Recipient::Account(account), about, channels)
-            .await
-    }
-
-    /// Notes a notice for an address that belongs to no account, reaching it by mail alone.
-    /// Nothing is noted where the notice's project is deleted.
-    pub async fn note_for_address(
-        &self,
-        within: Option<&mut Transaction>,
-        email: EmailAddress,
-        about: About,
-    ) -> Result<Option<NoticeId>, NotificationsError> {
-        self.noted(
-            within,
-            Recipient::Address(email),
-            about,
-            Channels::from([Channel::Mail]),
-        )
-        .await
-    }
-
-    async fn noted(
         &self,
         within: Option<&mut Transaction>,
         recipient: Recipient,
         about: About,
-        channels: Channels,
     ) -> Result<Option<NoticeId>, NotificationsError> {
+        let channels = match (&recipient, about.kind()) {
+            (Recipient::Account(account), Some(kind)) => {
+                self.settings_for(account).await?.channels_for(kind)
+            }
+            (Recipient::Account(_), None) => Channels::from([Channel::Bell]),
+            (Recipient::Address(_), _) => Channels::from([Channel::Mail]),
+        };
+        if channels.is_empty() {
+            return Ok(None);
+        }
         if let Some(project) = about.project()
             && self.catalog.has_project_tombstone(project).await?
         {
@@ -275,7 +250,12 @@ impl NotificationsCore {
 
             match told_instead.clone() {
                 Some((by, not_delivered)) => {
-                    self.note(Some(&mut *transaction), by, not_delivered).await
+                    self.note(
+                        Some(&mut *transaction),
+                        Recipient::Account(by),
+                        not_delivered,
+                    )
+                    .await
                 }
                 None => Ok(None),
             }

@@ -8,7 +8,7 @@ use live::testing::Subscriber;
 use notifications_catalog::InMemoryNoticeCatalog;
 use notifications_core::{
     About, Channel, Channels, NoticeCatalog, NoticeId, NoticeSummary, NotificationsCore,
-    ProjectLink, Role,
+    ProjectLink, Recipient, Role,
 };
 use notifications_rest::{NoticeChanges, NotificationsTopic, TellingNotices};
 use time::OffsetDateTime;
@@ -56,7 +56,7 @@ impl Told {
             .notifications
             .note(
                 None,
-                AccountId::from(account),
+                Recipient::Account(AccountId::from(account)),
                 About::RoleChanged {
                     project: ProjectLink::from(project),
                     role: Role::Author,

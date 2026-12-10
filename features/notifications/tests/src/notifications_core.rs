@@ -48,7 +48,11 @@ fn made_an_author() -> About {
 
 async fn a_notice_for_bo(kept: &Kept) -> NoticeId {
     kept.notifications
-        .note(None, AccountId::from("account_bo"), made_an_author())
+        .note(
+            None,
+            Recipient::Account(AccountId::from("account_bo")),
+            made_an_author(),
+        )
         .await
         .expect("noting should succeed")
         .expect("its project is not deleted")
@@ -113,7 +117,11 @@ async fn a_kind_reaching_its_account_by_no_channel_is_not_noted_and_one_by_mail_
     // when: his role changes
     let unheard = kept
         .notifications
-        .note(None, AccountId::from("account_bo"), made_an_author())
+        .note(
+            None,
+            Recipient::Account(AccountId::from("account_bo")),
+            made_an_author(),
+        )
         .await
         .expect("noting should succeed");
 

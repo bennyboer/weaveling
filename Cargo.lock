@@ -6599,6 +6599,7 @@ dependencies = [
  "weaveling-feedback-contract",
  "weaveling-guests-contract",
  "weaveling-inbox",
+ "weaveling-invitations-contract",
  "weaveling-members-contract",
  "weaveling-messaging",
  "weaveling-notifications-catalog",

@@ -7,7 +7,7 @@ use eventsourcing::{
 use notifications_catalog::InMemoryNoticeCatalog;
 use notifications_core::{
     About, Channel, DISMISSED_KEPT_FOR, KIND, NoticeCatalog, NoticeEvent, NoticeId,
-    NotificationsCore, NotificationsError, ProjectLink, Role, UNDISMISSED_KEPT_FOR,
+    NotificationsCore, NotificationsError, ProjectLink, Recipient, Role, UNDISMISSED_KEPT_FOR,
 };
 use time::{Duration, OffsetDateTime};
 use transacting::InMemoryTransactions;
@@ -50,7 +50,7 @@ impl Kept {
             .notifications
             .note(
                 None,
-                AccountId::from("account_bo"),
+                Recipient::Account(AccountId::from("account_bo")),
                 About::RoleChanged {
                     project: ProjectLink::from("project_1"),
                     role: Role::Author,

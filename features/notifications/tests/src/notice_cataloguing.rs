@@ -7,7 +7,7 @@ use messaging::{Listener, RoutingKey};
 use notifications_catalog::InMemoryNoticeCatalog;
 use notifications_contract::{DISMISSED, NOTED};
 use notifications_core::{
-    About, Channel, KIND, NoticeEvent, NoticeId, NotificationsCore, ProjectLink, Role,
+    About, Channel, KIND, NoticeEvent, NoticeId, NotificationsCore, ProjectLink, Recipient, Role,
 };
 use notifications_messaging::CatalogueNoticeListener;
 use time::{Duration, OffsetDateTime};
@@ -81,7 +81,11 @@ async fn a_noted_notice_is_listed_for_its_account_alone_until_it_is_dismissed() 
     let listed = a_workbench();
     let notice = listed
         .notifications
-        .note(None, AccountId::from("account_bo"), made_an_author())
+        .note(
+            None,
+            Recipient::Account(AccountId::from("account_bo")),
+            made_an_author(),
+        )
         .await
         .expect("noting should succeed")
         .expect("its project is not deleted");

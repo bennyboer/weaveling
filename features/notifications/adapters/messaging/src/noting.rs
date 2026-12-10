@@ -3,7 +3,7 @@ use eventsourcing::AccountId;
 use inbox::KeptHandler;
 use members_contract::{MembersEventDTO, ROLE_CHANGED, role};
 use messaging::{Failure, Message};
-use notifications_core::{About, NotificationsCore, ProjectLink, Role};
+use notifications_core::{About, NotificationsCore, ProjectLink, Recipient, Role};
 use transacting::Transaction;
 
 pub(crate) const AN_ACCOUNT: &str = "account";
@@ -43,7 +43,7 @@ impl KeptHandler for NoteRoleChangedListener {
         self.notifications
             .note(
                 Some(transaction),
-                AccountId::from(account),
+                Recipient::Account(AccountId::from(account)),
                 About::RoleChanged {
                     project: ProjectLink::from(changed.aggregate.id.as_str()),
                     role,

@@ -56,7 +56,9 @@ mod tests {
     use inbox::{InMemoryInbox, Inboxed};
     use messaging::{Listener, RoutingKey};
     use notifications_catalog::InMemoryNoticeCatalog;
-    use notifications_core::{About, NoticeId, ProjectLink, ReadingCopyLink, Sharable, Shared};
+    use notifications_core::{
+        About, NoticeId, ProjectLink, ReadingCopyLink, Recipient, Sharable, Shared,
+    };
     use serde_json::{Value, json};
     use time::OffsetDateTime;
     use transacting::InMemoryTransactions;
@@ -96,7 +98,7 @@ mod tests {
                 .notifications
                 .note(
                     None,
-                    AccountId::from(account),
+                    Recipient::Account(AccountId::from(account)),
                     About::SharedWithYou {
                         project: ProjectLink::from("project_1"),
                         shared: Shared {

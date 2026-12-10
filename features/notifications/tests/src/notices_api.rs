@@ -13,8 +13,8 @@ use notifications_contract::{
 };
 use notifications_core::{
     About, Channels, FeedbackLink, GuestInvitationLink, InvitationLink, InvitedInto, NoticeId,
-    NoticeKind, NotificationsCore, Person, ProjectLink, ProjectName, ReadingCopyLink, Role,
-    Sharable, Shared,
+    NoticeKind, NotificationsCore, Person, ProjectLink, ProjectName, ReadingCopyLink, Recipient,
+    Role, Sharable, Shared,
 };
 use serde_json::Value;
 use time::OffsetDateTime;
@@ -38,7 +38,7 @@ impl Served {
             .notifications
             .note(
                 None,
-                AccountId::from("account_bo"),
+                Recipient::Account(AccountId::from("account_bo")),
                 About::RoleChanged {
                     project: ProjectLink::from("project_1"),
                     role,
@@ -163,7 +163,7 @@ async fn a_mention_is_listed_with_the_comment_and_who_wrote_it_by_name() {
         .notifications
         .note(
             None,
-            AccountId::from("account_bo"),
+            Recipient::Account(AccountId::from("account_bo")),
             About::Mentioned {
                 project: ProjectLink::from("project_1"),
                 feedback: FeedbackLink::from("feedback_1"),
@@ -222,7 +222,7 @@ async fn a_notice_that_could_not_be_delivered_comes_by_the_bell_whatever_one_cho
         .notifications
         .note(
             None,
-            AccountId::from("account_ada"),
+            Recipient::Account(AccountId::from("account_ada")),
             About::NotDelivered {
                 to: EmailAddress::new("tomas@example.net").expect("an address is fine"),
                 about: Box::new(About::SharedWithYou {
@@ -269,7 +269,7 @@ async fn an_invitation_into_the_instance_that_could_not_be_delivered_is_listed_i
         .notifications
         .note(
             None,
-            AccountId::from("account_ada"),
+            Recipient::Account(AccountId::from("account_ada")),
             About::NotDelivered {
                 to: EmailAddress::new("mia@example.org").expect("an address is fine"),
                 about: Box::new(About::Invited {
@@ -308,7 +308,7 @@ async fn a_copy_shared_is_listed_with_the_token_of_its_link_and_who_shares_it_by
         .notifications
         .note(
             None,
-            AccountId::from("account_bo"),
+            Recipient::Account(AccountId::from("account_bo")),
             About::SharedWithYou {
                 project: ProjectLink::from("project_1"),
                 shared: Shared {

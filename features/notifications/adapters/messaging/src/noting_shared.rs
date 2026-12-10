@@ -7,7 +7,8 @@ use guests_contract::{
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use notifications_core::{
-    About, GuestInvitationLink, NotificationsCore, ProjectLink, ReadingCopyLink, Sharable, Shared,
+    About, GuestInvitationLink, NotificationsCore, ProjectLink, ReadingCopyLink, Recipient,
+    Sharable, Shared,
 };
 use projects_contract::context::PROJECT;
 use transacting::Transaction;
@@ -94,18 +95,13 @@ impl KeptHandler for NoteSharedWithYouListener {
             by,
         };
 
-        match account {
-            Some(account) => {
-                self.notifications
-                    .note(Some(transaction), account, about)
-                    .await?
-            }
-            None => {
-                self.notifications
-                    .note_for_address(Some(transaction), email, about)
-                    .await?
-            }
-        };
+        self.notifications
+            .note(
+                Some(transaction),
+                account.map_or(Recipient::Address(email), Recipient::Account),
+                about,
+            )
+            .await?;
 
         Ok(())
     }

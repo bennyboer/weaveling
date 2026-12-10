@@ -8,7 +8,7 @@ use inbox::{InMemoryInbox, Inboxed};
 use messaging::{Listener, Message, RoutingKey};
 use notifications_catalog::InMemoryNoticeCatalog;
 use notifications_core::{
-    About, NoticeCatalog, NotificationsCore, Person, ProjectLink, ProjectName, Role,
+    About, NoticeCatalog, NotificationsCore, Person, ProjectLink, ProjectName, Recipient, Role,
 };
 use notifications_messaging::{RememberProjectNamesListener, RememberWhoSignedUpListener};
 use projects_contract::{DELETED, DETAILS_CHANGED, RENAMED, STARTED};
@@ -248,7 +248,7 @@ async fn a_deleted_project_is_named_no_more_and_a_role_changed_in_it_later_notes
         .notifications
         .note(
             None,
-            AccountId::from("account_bo"),
+            Recipient::Account(AccountId::from("account_bo")),
             About::RoleChanged {
                 project: ProjectLink::from("project_1"),
                 role: Role::Reader,

@@ -14,7 +14,8 @@ use notifications_core::{
 use notifications_messaging::{
     CatalogueNoticeListener, ForgetNoticesOfDeletedAccountListener,
     ForgetNoticesOfDeletedFeedbackListener, ForgetNoticesOfEndedGuestInvitationListener,
-    MailNoticeListener, NoteMentionedListener, NoteRoleChangedListener, NoteSharedWithYouListener,
+    ForgetNoticesOfEndedInvitationListener, MailNoticeListener, NoteInvitedListener,
+    NoteMentionedListener, NoteRoleChangedListener, NoteSharedWithYouListener,
     RememberProjectNamesListener, RememberWhoSignedUpListener,
 };
 use notifications_rest::{NotificationsTopic, TellingNotices};
@@ -105,6 +106,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             Arc::new(hearing.inboxed(NoteRoleChangedListener::new(notifications.clone()))),
             Arc::new(hearing.inboxed(NoteMentionedListener::new(notifications.clone()))),
             Arc::new(hearing.inboxed(NoteSharedWithYouListener::new(notifications.clone()))),
+            Arc::new(hearing.inboxed(NoteInvitedListener::new(notifications.clone()))),
             Arc::new(hearing.inboxed(CatalogueNoticeListener::new(notifications.clone()))),
             Arc::new(hearing.inboxed(MailNoticeListener::new(notifications.clone()))),
             Arc::new(hearing.inboxed(RememberWhoSignedUpListener::new(notifications.clone()))),
@@ -120,6 +122,9 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
                     notifications.clone(),
                 )),
             ),
+            Arc::new(hearing.inboxed(ForgetNoticesOfEndedInvitationListener::new(
+                notifications.clone(),
+            ))),
         ])
         .doing_chores(vec![
             Arc::new(ForgetOldNotices::new(notifications.clone())),
@@ -288,13 +293,15 @@ mod tests {
                 "note-role-changed",
                 "note-mentioned",
                 "note-shared-with-you",
+                "note-invited",
                 "catalogue-notice",
                 "mail-notice",
                 "notifications-remember-who-signed-up",
                 "notifications-remember-project-names",
                 "forget-notices-of-deleted-account",
                 "forget-notices-of-deleted-feedback",
-                "forget-notices-of-ended-guest-invitation"
+                "forget-notices-of-ended-guest-invitation",
+                "forget-notices-of-ended-invitation"
             ]
         );
         // and: tells live through its topic
@@ -324,7 +331,7 @@ mod tests {
     #[cfg(any(feature = "postgres", feature = "sqlite"))]
     pub(super) async fn the_list_keeps_a_noted_notice(ports: &Ports) {
         use eventsourcing::AccountId;
-        use notifications_core::{About, Channel, ProjectLink, Role};
+        use notifications_core::{About, Channel, ProjectLink, Recipient, Role};
 
         let notifications = core(ports, &a_context());
         let bo = AccountId::from("account_bo");
@@ -332,7 +339,7 @@ mod tests {
         let notice = notifications
             .note(
                 None,
-                bo.clone(),
+                Recipient::Account(bo.clone()),
                 About::RoleChanged {
                     project: ProjectLink::from("project_1"),
                     role: Role::Author,
