@@ -14,7 +14,7 @@ use serde_json::json;
 use transacting::InMemoryTransactions;
 
 use crate::wiring;
-use crate::wiring::{ORIGIN, Wired};
+use crate::wiring::Wired;
 
 fn an_owner() -> Acting {
     Acting {
@@ -81,7 +81,7 @@ impl Listening {
     async fn an_open_invitation_into(&self, project: &str) -> InvitationId {
         self.wired
             .invitations
-            .invite_to_project(&an_owner(), project, Role::Author, "bo@example.com", ORIGIN)
+            .invite_to_project(&an_owner(), project, Role::Author, "bo@example.com")
             .await
             .expect("an owner may invite")
             .id
@@ -151,7 +151,7 @@ async fn an_invitation_to_the_instance_asks_after_no_project() {
     let id = listening
         .wired
         .invitations
-        .invite_to_instance(&wiring::an_operator(), "bo@example.com", ORIGIN)
+        .invite_to_instance(&wiring::an_operator(), "bo@example.com")
         .await
         .expect("an operator may invite")
         .id;
@@ -171,13 +171,7 @@ async fn a_listing_whose_hearing_does_not_commit_asks_nothing_and_lists_nothing(
     let wired = wiring::a_workbench();
     let id = wired
         .invitations
-        .invite_to_project(
-            &an_owner(),
-            "project_loom",
-            Role::Author,
-            "bo@example.com",
-            ORIGIN,
-        )
+        .invite_to_project(&an_owner(), "project_loom", Role::Author, "bo@example.com")
         .await
         .expect("an owner may invite")
         .id;

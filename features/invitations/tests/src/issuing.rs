@@ -4,7 +4,7 @@ use invitations_core::{InvitationEvent, InvitationId, InvitationsError, KIND, Sc
 use time::Duration;
 
 use crate::wiring;
-use crate::wiring::{ORIGIN, Wired};
+use crate::wiring::Wired;
 
 const ADA: &str = "ada@example.com";
 
@@ -27,7 +27,7 @@ async fn an_operator_invites_an_address_and_it_is_mailed_a_link_to_the_instance(
     // when: it invites an address however written
     let id = wired
         .invitations
-        .invite_to_instance(&wiring::an_operator(), " Ada@Example.com ", ORIGIN)
+        .invite_to_instance(&wiring::an_operator(), " Ada@Example.com ")
         .await
         .expect("an operator may invite")
         .id;
@@ -39,40 +39,15 @@ async fn an_operator_invites_an_address_and_it_is_mailed_a_link_to_the_instance(
     assert!(
         matches!(
             events_of(&wired, &id).await.as_slice(),
-            [InvitationEvent::Issued { to, digest, token: _, until, scope, by_an_operator, origin }]
+            [InvitationEvent::Issued { to, digest, token: _, until, scope, by_an_operator }]
                 if to.as_str() == ADA
                     && *digest == token.digest()
                     && *until == clock::at(1_700_000_000) + Duration::days(7)
                     && *scope == Scope::Instance
                     && *by_an_operator
-                    && origin == ORIGIN
         ),
         "the invitation keeps its link's token by its digest alone, and holds for seven days"
     );
-}
-
-#[tokio::test]
-async fn the_origin_is_kept_however_it_ends() {
-    // given: an operator
-    let wired = wiring::a_workbench();
-
-    // when: it invites from an origin ending in a slash
-    let id = wired
-        .invitations
-        .invite_to_instance(
-            &wiring::an_operator(),
-            ADA,
-            "https://weaveling.example.com/",
-        )
-        .await
-        .expect("an operator may invite")
-        .id;
-
-    // then: the origin is kept without it
-    assert!(matches!(
-        events_of(&wired, &id).await.as_slice(),
-        [InvitationEvent::Issued { origin, .. }] if origin == ORIGIN
-    ));
 }
 
 #[tokio::test]
@@ -84,7 +59,7 @@ async fn only_an_operator_invites_or_withdraws() {
     assert!(matches!(
         wired
             .invitations
-            .invite_to_instance(&wiring::no_operator(), ADA, ORIGIN)
+            .invite_to_instance(&wiring::no_operator(), ADA)
             .await,
         Err(InvitationsError::NotAnOperator)
     ));
@@ -94,7 +69,7 @@ async fn only_an_operator_invites_or_withdraws() {
     // when: an operator invites
     let id = wired
         .invitations
-        .invite_to_instance(&wiring::an_operator(), ADA, ORIGIN)
+        .invite_to_instance(&wiring::an_operator(), ADA)
         .await
         .expect("an operator may invite")
         .id;
@@ -119,7 +94,7 @@ async fn an_address_that_could_never_be_mailed_is_refused() {
     assert!(matches!(
         wired
             .invitations
-            .invite_to_instance(&wiring::an_operator(), "ada", ORIGIN)
+            .invite_to_instance(&wiring::an_operator(), "ada")
             .await,
         Err(InvitationsError::InvalidEmail(_))
     ));
@@ -132,14 +107,14 @@ async fn an_address_invited_three_times_must_wait_before_the_fourth_while_anothe
     for _ in 0..3 {
         wired
             .invitations
-            .invite_to_instance(&wiring::an_operator(), ADA, ORIGIN)
+            .invite_to_instance(&wiring::an_operator(), ADA)
             .await
             .expect("three invitations to one address are free");
     }
 
     // then: a fourth time is refused for a minute
     assert!(matches!(
-        wired.invitations.invite_to_instance(&wiring::an_operator(), ADA, ORIGIN).await,
+        wired.invitations.invite_to_instance(&wiring::an_operator(), ADA).await,
         Err(InvitationsError::Throttled { wait }) if wait == Duration::minutes(1)
     ));
     // and: nothing more is issued
@@ -151,7 +126,7 @@ async fn an_address_invited_three_times_must_wait_before_the_fourth_while_anothe
     // and: another address is still invited
     wired
         .invitations
-        .invite_to_instance(&wiring::an_operator(), "grace@example.com", ORIGIN)
+        .invite_to_instance(&wiring::an_operator(), "grace@example.com")
         .await
         .expect("another address is counted apart");
 
@@ -163,7 +138,7 @@ async fn an_address_invited_three_times_must_wait_before_the_fourth_while_anothe
     for _ in 0..3 {
         wired
             .invitations
-            .invite_to_instance(&wiring::an_operator(), ADA, ORIGIN)
+            .invite_to_instance(&wiring::an_operator(), ADA)
             .await
             .expect("a day later the count starts over, three free again");
     }
@@ -175,7 +150,7 @@ async fn an_operator_withdraws_an_invitation() {
     let wired = wiring::a_workbench();
     let id = wired
         .invitations
-        .invite_to_instance(&wiring::an_operator(), ADA, ORIGIN)
+        .invite_to_instance(&wiring::an_operator(), ADA)
         .await
         .expect("an operator may invite")
         .id;
@@ -220,7 +195,7 @@ async fn an_account_invites_so_many_each_hour_while_another_still_may() {
     let invitations = wired.invitations.clone().capping_invitations(2);
     let invited = |by: Acting, address: &'static str| {
         let invitations = invitations.clone();
-        async move { invitations.invite_to_instance(&by, address, ORIGIN).await }
+        async move { invitations.invite_to_instance(&by, address).await }
     };
 
     // when: one operator invites three addresses, each once

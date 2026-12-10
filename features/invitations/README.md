@@ -119,7 +119,7 @@ Accounts then drops its ticket.
 Retiring replaces the address with `deleted@invitation.invalid`, as a deleted account does.
 `retire` compacts the invitation in the same transaction: it writes a snapshot and deletes every event before it.
 So nothing that is left holds the address.
-Its digest, `issued_by` and origin stay. None of them is personal.
+Its digest and `issued_by` stay. Neither is personal.
 
 **A retired invitation leaves a tombstone.**
 `forget(invitation, at)` lays the tombstone and deletes the summary in one transaction.
@@ -198,7 +198,7 @@ The follow-ups' routing keys begin with `follow-up.`.
 So `catalogue-invitation`, which receives `invitation.#`, never receives them.
 They belong to this feature alone. They are declared in its messaging adapter, not in its contract.
 
-**The link is `{origin}/invitation#<token>`.**
+**The link is `{public_url}/invitation#<token>`**, made by notifications from the address the instance is served at.
 The token comes after `#`, and a browser never sends that part.
 So the token reaches no access log and no `Referer`.
 The page sends it only in the body of the sign-up request.
@@ -232,8 +232,8 @@ So if an operator's account is taken over, it cannot flood a stranger's inbox.
 Past either, inviting waits as `too-many-tries`.
 **The invitations feature mails nothing** (*since 5f5 of M18*): notifications hears `invitation.issued` and mails the link, counting it in the cap on mail the whole instance sends each hour, `[mail] anyone_each_hour`.
 An invitation whose mail is past that cap, or cannot go out, is still issued; whoever issued it is told by the bell that it could not be delivered.
-**The link is made from the `Origin`** of the operator's request.
-An operator is trusted, so the server needs no setting with its own address.
+**Inviting needs the address the instance is served at** (`linking_to`, `[server] public_url`), as no mail could carry the link without it; inviting is refused with `409 public-url-missing` otherwise.
+An invitation keeps no address of its own: it was kept as `origin` until 5f5 of M18, when nothing read it any more.
 
 **Messages say what happened to which invitation, never to whom it was sent.**
 Messages are kept, and refused ones are shown.
@@ -293,7 +293,6 @@ The live `mine` topic is told when a project is trashed, restored or renamed.
 `InvitationsCore` begins every write's transaction.
 Issuing checks the throttle first, outside the transaction, because an admitted try counts whatever happens next.
 It then appends in its own transaction.
-The origin that the link should lead back to is stored in the event.
 Issuing sends no mail; the message it writes in the same transaction tells notifications.
 
 Withdrawing and retiring run through `transacting::retrying!`. They get five tries after a lost race. None of them names a version.

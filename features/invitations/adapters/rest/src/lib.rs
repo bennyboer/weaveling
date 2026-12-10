@@ -48,18 +48,17 @@ async fn invite(
     Extension(acting): Extension<Acting>,
     Json(request): Json<InviteRequest>,
 ) -> Result<(StatusCode, Json<InvitationSummaryDTO>), Problem> {
-    let origin = invitations.links_to().map(str::to_owned).ok_or_else(|| {
-        Problem::refused(
+    if invitations.links_to().is_none() {
+        return Err(Problem::refused(
             refused::PUBLIC_URL_MISSING,
             "an invitation's link leads to where the instance is served, which it is not told",
-        )
-    })?;
-    let origin = origin.as_str();
+        ));
+    }
 
     let summary = match &request.scope {
         ScopeDTO::Instance => {
             invitations
-                .invite_to_instance(&acting, &request.email, origin)
+                .invite_to_instance(&acting, &request.email)
                 .await
         }
         ScopeDTO::Project { project, role } => {
@@ -71,7 +70,7 @@ async fn invite(
             })?;
 
             invitations
-                .invite_to_project(&acting, project, as_whom, &request.email, origin)
+                .invite_to_project(&acting, project, as_whom, &request.email)
                 .await
         }
     }

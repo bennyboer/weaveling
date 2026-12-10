@@ -103,7 +103,6 @@ mod tests {
             until: clock::at(1_000) + Duration::days(7),
             scope: Scope::Instance,
             by_an_operator: true,
-            origin: "https://weaveling.example.com".to_owned(),
         }
     }
 
@@ -241,7 +240,6 @@ mod tests {
                         role,
                     },
                     by_an_operator: false,
-                    origin: "https://weaveling.example.com".to_owned(),
                 },
             ));
 
@@ -325,7 +323,6 @@ mod tests {
                     digest: InvitationTokenDigest::kept("ab12".to_owned()),
                     scope: Scope::Instance,
                     by_an_operator: true,
-                    origin: "https://weaveling.example.com".to_owned(),
                     issued_by: None,
                     issued_at: clock::at(1_000),
                     until: clock::at(1_000) + Duration::days(7),

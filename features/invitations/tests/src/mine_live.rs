@@ -19,7 +19,6 @@ use throttling::InMemoryThrottles;
 use transacting::{InMemoryTransactions, Transactions};
 
 use crate::wiring;
-use crate::wiring::ORIGIN;
 
 struct Told {
     invitations: InvitationsCore,
@@ -62,7 +61,6 @@ async fn invited_and_listed(told: &Told, to: &str) -> InvitationId {
             "project_loom",
             Role::Author,
             to,
-            ORIGIN,
         )
         .await
         .expect("an owner may invite")
@@ -247,7 +245,7 @@ async fn nobody_is_told_of_an_invitation_remembered_in_a_transaction_that_is_dro
     // and: an invitation to her remembered in a transaction
     let issued = told
         .invitations
-        .invite_to_instance(&wiring::an_operator(), "ada@example.com", ORIGIN)
+        .invite_to_instance(&wiring::an_operator(), "ada@example.com")
         .await
         .expect("an operator may invite");
     let mut transaction = InMemoryTransactions::new()

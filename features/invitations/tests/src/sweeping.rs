@@ -8,7 +8,7 @@ use serde_json::json;
 use time::OffsetDateTime;
 
 use crate::wiring;
-use crate::wiring::{ORIGIN, Wired};
+use crate::wiring::Wired;
 
 fn an_owner() -> Acting {
     Acting {
@@ -20,7 +20,7 @@ fn an_owner() -> Acting {
 async fn a_listed_invitation_into(wired: &Wired, project: &str, to: &str) -> InvitationId {
     let id = wired
         .invitations
-        .invite_to_project(&an_owner(), project, Role::Author, to, ORIGIN)
+        .invite_to_project(&an_owner(), project, Role::Author, to)
         .await
         .expect("an owner may invite")
         .id;
@@ -145,13 +145,7 @@ async fn into_a_deleted_project_no_invitation_is_issued_and_one_issued_just_befo
     let wired = wiring::a_workbench();
     let just_before = wired
         .invitations
-        .invite_to_project(
-            &an_owner(),
-            "project_loom",
-            Role::Author,
-            "ada@example.com",
-            ORIGIN,
-        )
+        .invite_to_project(&an_owner(), "project_loom", Role::Author, "ada@example.com")
         .await
         .expect("an owner may invite")
         .id;
@@ -178,8 +172,7 @@ async fn into_a_deleted_project_no_invitation_is_issued_and_one_issued_just_befo
                 &an_owner(),
                 "project_loom",
                 Role::Author,
-                "grace@example.com",
-                ORIGIN
+                "grace@example.com"
             )
             .await,
         Err(InvitationsError::ProjectNotThere)

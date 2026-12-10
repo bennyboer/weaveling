@@ -1,7 +1,7 @@
 use acting::Acting;
 use axum::Extension;
 use axum::http::StatusCode;
-use axum::http::header::{ORIGIN, RETRY_AFTER};
+use axum::http::header::RETRY_AFTER;
 use axum_test::{TestResponse, TestServer};
 use eventsourcing::{Agent, AggregateId, EventStore, Version};
 use invitations_contract::{InvitationSummaryDTO, InviteRequest, ScopeDTO, refused};
@@ -88,7 +88,7 @@ async fn anyone_but_an_operator_is_refused() {
     let wired = wiring::a_workbench();
     let id = wired
         .invitations
-        .invite_to_instance(&wiring::an_operator(), ADA, INSTANCE)
+        .invite_to_instance(&wiring::an_operator(), ADA)
         .await
         .expect("an operator may invite")
         .id;
@@ -156,7 +156,7 @@ async fn an_operator_withdraws_and_an_invitation_missing_or_no_invitation_at_all
     let wired = wiring::a_workbench();
     let id = wired
         .invitations
-        .invite_to_instance(&wiring::an_operator(), ADA, INSTANCE)
+        .invite_to_instance(&wiring::an_operator(), ADA)
         .await
         .expect("an operator may invite")
         .id;
@@ -193,7 +193,7 @@ async fn an_invitation_taken_up_is_not_withdrawn() {
     let wired = wiring::a_workbench();
     let id = wired
         .invitations
-        .invite_to_instance(&wiring::an_operator(), ADA, INSTANCE)
+        .invite_to_instance(&wiring::an_operator(), ADA)
         .await
         .expect("an operator may invite")
         .id;
@@ -216,7 +216,7 @@ async fn an_invitation_taken_up_is_not_withdrawn() {
 async fn an_invitation_to_ada(wired: &Wired) -> InvitationId {
     wired
         .invitations
-        .invite_to_instance(&wiring::an_operator(), ADA, INSTANCE)
+        .invite_to_instance(&wiring::an_operator(), ADA)
         .await
         .expect("an operator may invite")
         .id
@@ -293,37 +293,6 @@ async fn withdrawing_without_a_version_withdraws_whatever_the_invitation_stands_
     assert_eq!(
         events_of(&wired, &id).await.last(),
         Some(&InvitationEvent::Withdrawn)
-    );
-}
-
-#[tokio::test]
-async fn an_invitation_s_link_leads_where_the_instance_is_served_whatever_the_request_names() {
-    // given: an operator, on an instance served at its address
-    let wired = wiring::a_workbench();
-    let server = served_to(&wired, wiring::an_operator());
-
-    // when: an invitation is asked for by a request naming another page
-    let invited = server
-        .post("/invitations")
-        .add_header(ORIGIN, "https://weaveling-login.evil")
-        .json(&inviting(ADA))
-        .await;
-    invited.assert_status(StatusCode::CREATED);
-
-    // then: its link leads to where the instance is served
-    let issued = wired
-        .store
-        .read_from(
-            &AggregateId::from(invited.json::<InvitationSummaryDTO>().id),
-            KIND,
-            Version::ZERO,
-        )
-        .await
-        .expect("reading should succeed");
-    assert!(
-        matches!(&issued[0].event, InvitationEvent::Issued { origin, .. } if origin == INSTANCE),
-        "{:?}",
-        issued[0].event
     );
 }
 

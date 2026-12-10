@@ -59,7 +59,7 @@ impl InvitationsCore {
     }
 
     /// Sets the URL the instance is served at, as configured.
-    /// An invitation's link leads there, and never to a host named in a request.
+    /// The link notifications mails leads there; without it, inviting is refused.
     pub fn linking_to(self, public_url: &str) -> Self {
         Self {
             links_to: Some(public_url.trim().trim_end_matches('/').to_owned()),
@@ -85,18 +85,15 @@ impl InvitationsCore {
         &self,
         by: &Acting,
         to: &str,
-        origin: &str,
     ) -> Result<InvitationSummary, InvitationsError> {
         operating(by)?;
 
-        self.issued(to, origin, Scope::Instance, true, &by.agent)
-            .await
+        self.issued(to, Scope::Instance, true, &by.agent).await
     }
 
     async fn issued(
         &self,
         to: &str,
-        origin: &str,
         scope: Scope,
         by_an_operator: bool,
         agent: &Agent,
@@ -108,15 +105,7 @@ impl InvitationsCore {
         transacting::retrying!(&*self.transactions, |transaction| {
             let summary = self
                 .service
-                .issue(
-                    transaction,
-                    &key,
-                    &to,
-                    origin,
-                    scope.clone(),
-                    by_an_operator,
-                    agent,
-                )
+                .issue(transaction, &key, &to, scope.clone(), by_an_operator, agent)
                 .await?;
 
             Ok(summary)
@@ -129,7 +118,6 @@ impl InvitationsCore {
         project: &str,
         role: Role,
         to: &str,
-        origin: &str,
     ) -> Result<InvitationSummary, InvitationsError> {
         let project = ProjectLink::from(project);
         self.owning(by, &project).await?;
@@ -137,14 +125,8 @@ impl InvitationsCore {
             return Err(InvitationsError::ProjectNotThere);
         }
 
-        self.issued(
-            to,
-            origin,
-            Scope::Project { project, role },
-            by.operator,
-            &by.agent,
-        )
-        .await
+        self.issued(to, Scope::Project { project, role }, by.operator, &by.agent)
+            .await
     }
 
     pub async fn address_of(

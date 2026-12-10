@@ -20,7 +20,7 @@ use time::Duration;
 use transacting::InMemoryTransactions;
 
 use crate::wiring;
-use crate::wiring::{ORIGIN, Wired};
+use crate::wiring::Wired;
 
 const ADA: &str = "ada@example.com";
 
@@ -73,7 +73,7 @@ impl Listing {
     async fn an_open_invitation_to(&self, to: &str) -> InvitationId {
         self.wired
             .invitations
-            .invite_to_instance(&wiring::an_operator(), to, ORIGIN)
+            .invite_to_instance(&wiring::an_operator(), to)
             .await
             .expect("an operator may invite")
             .id
@@ -329,7 +329,7 @@ async fn a_catalogued_invitation_is_found_by_the_digest_of_the_token_mailed_for_
     let wired = wiring::a_workbench();
     let issued = wired
         .invitations
-        .invite_to_instance(&wiring::an_operator(), ADA, ORIGIN)
+        .invite_to_instance(&wiring::an_operator(), ADA)
         .await
         .expect("an operator may invite");
     wired

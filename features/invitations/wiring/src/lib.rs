@@ -414,7 +414,6 @@ mod tests {
                     operator: true,
                 },
                 "ada@example.com",
-                "https://weaveling.example.com",
             )
             .await
             .expect("an operator may invite");

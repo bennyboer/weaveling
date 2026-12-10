@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use time::{Duration, OffsetDateTime};
 
 use crate::wiring;
-use crate::wiring::{ORIGIN, Wired};
+use crate::wiring::Wired;
 
 const ADA: &str = "ada@example.com";
 
@@ -36,7 +36,7 @@ fn a_message(event: Value, at: OffsetDateTime) -> Message {
 async fn an_open_invitation(wired: &Wired) -> InvitationId {
     wired
         .invitations
-        .invite_to_instance(&wiring::an_operator(), ADA, ORIGIN)
+        .invite_to_instance(&wiring::an_operator(), ADA)
         .await
         .expect("an operator may invite")
         .id
@@ -240,13 +240,7 @@ async fn an_invitation_into_a_project_is_accepted_telling_the_project_and_role()
     let wired = wiring::a_workbench();
     let id = wired
         .invitations
-        .invite_to_project(
-            &wiring::an_operator(),
-            "project_loom",
-            Role::Author,
-            ADA,
-            ORIGIN,
-        )
+        .invite_to_project(&wiring::an_operator(), "project_loom", Role::Author, ADA)
         .await
         .expect("whoever may manage the project may invite")
         .id;

@@ -10,7 +10,7 @@ use invitations_core::{
 use time::Duration;
 
 use crate::wiring;
-use crate::wiring::{ORIGIN, Wired};
+use crate::wiring::Wired;
 
 const ADA: &str = "ada@example.com";
 
@@ -58,7 +58,7 @@ async fn a_listed_invitation_into(
 ) -> InvitationId {
     let id = wired
         .invitations
-        .invite_to_project(&grace(), project, role, to, ORIGIN)
+        .invite_to_project(&grace(), project, role, to)
         .await
         .expect("an owner may invite")
         .id;
@@ -124,7 +124,7 @@ async fn an_account_is_told_the_open_invitations_into_projects_to_its_address_ne
     a_moment_later(&wired, 480);
     let to_the_instance = wired
         .invitations
-        .invite_to_instance(&grace(), ADA, ORIGIN)
+        .invite_to_instance(&grace(), ADA)
         .await
         .expect("an operator may invite")
         .id;

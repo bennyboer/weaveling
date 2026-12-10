@@ -48,7 +48,6 @@ impl InvitationService {
         transaction: &mut Transaction,
         key: &TokenKey,
         to: &EmailAddress,
-        origin: &str,
         scope: Scope,
         by_an_operator: bool,
         agent: &Agent,
@@ -67,7 +66,6 @@ impl InvitationService {
                     until,
                     scope: scope.clone(),
                     by_an_operator,
-                    origin: origin.trim().trim_end_matches('/').to_owned(),
                 },
                 agent,
             )

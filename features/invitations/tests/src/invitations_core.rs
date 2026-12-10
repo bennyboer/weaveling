@@ -10,7 +10,7 @@ use throttling::InMemoryThrottles;
 use transacting::InMemoryTransactions;
 
 use crate::wiring;
-use crate::wiring::{ORIGIN, Wired};
+use crate::wiring::Wired;
 
 fn core_over(wired: &Wired, store: Arc<dyn EventStore<InvitationEvent>>) -> InvitationsCore {
     core_committing_with(wired, store, InMemoryTransactions::new())
@@ -40,7 +40,7 @@ async fn an_invitation_whose_issuing_cannot_be_kept_is_mailed_to_nobody() {
 
     // when: one is issued
     let refused = core_over(&wired, Arc::new(RefusesAppending(wired.store.clone())))
-        .invite_to_instance(&wiring::an_operator(), "ada@example.com", ORIGIN)
+        .invite_to_instance(&wiring::an_operator(), "ada@example.com")
         .await;
 
     // then: it is refused
@@ -56,7 +56,7 @@ async fn withdrawing_while_losing_races(losses: u8) -> (Result<(), InvitationsEr
     let wired = wiring::a_workbench();
     let issued = wired
         .invitations
-        .invite_to_instance(&wiring::an_operator(), "ada@example.com", ORIGIN)
+        .invite_to_instance(&wiring::an_operator(), "ada@example.com")
         .await
         .expect("an operator may invite");
 
@@ -114,7 +114,7 @@ async fn an_invitation_whose_commit_is_refused_is_mailed_to_nobody() {
         wired.store.clone(),
         InMemoryTransactions::refusing_commits(),
     )
-    .invite_to_instance(&wiring::an_operator(), "ada@example.com", ORIGIN)
+    .invite_to_instance(&wiring::an_operator(), "ada@example.com")
     .await;
 
     // then: it is refused

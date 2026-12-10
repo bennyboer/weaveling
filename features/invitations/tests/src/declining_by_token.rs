@@ -7,14 +7,14 @@ use serde_json::Value;
 use time::Duration;
 
 use crate::wiring;
-use crate::wiring::{ORIGIN, Wired};
+use crate::wiring::Wired;
 
 const ADA: &str = "ada@example.com";
 
 async fn a_mailed_invitation(wired: &Wired) -> InvitationId {
     let id = wired
         .invitations
-        .invite_to_instance(&wiring::an_operator(), ADA, ORIGIN)
+        .invite_to_instance(&wiring::an_operator(), ADA)
         .await
         .expect("an operator may invite")
         .id;

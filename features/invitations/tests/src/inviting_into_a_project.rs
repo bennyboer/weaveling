@@ -119,7 +119,7 @@ async fn an_invitation_issued_is_answered_with_who_issued_it() {
     let issued = guarded
         .wired
         .invitations
-        .invite_to_project(&ada(), PROJECT, Role::Author, BO, INSTANCE)
+        .invite_to_project(&ada(), PROJECT, Role::Author, BO)
         .await
         .expect("an owner may invite");
 
@@ -212,14 +212,14 @@ async fn issued_and_listed(guarded: &Guarded) -> (InvitationId, InvitationId) {
     let into_the_project = guarded
         .wired
         .invitations
-        .invite_to_project(&ada(), PROJECT, Role::Reader, BO, INSTANCE)
+        .invite_to_project(&ada(), PROJECT, Role::Reader, BO)
         .await
         .expect("an owner may invite")
         .id;
     let to_the_instance = guarded
         .wired
         .invitations
-        .invite_to_instance(&wiring::an_operator(), "cy@example.com", INSTANCE)
+        .invite_to_instance(&wiring::an_operator(), "cy@example.com")
         .await
         .expect("an operator may invite")
         .id;

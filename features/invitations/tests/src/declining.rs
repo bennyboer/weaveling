@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use transacting::InMemoryTransactions;
 
 use crate::wiring;
-use crate::wiring::{ORIGIN, Wired};
+use crate::wiring::Wired;
 
 const ADA: &str = "ada@example.com";
 
@@ -37,7 +37,7 @@ fn a_message(event: Value) -> Message {
 async fn an_open_invitation(wired: &Wired) -> InvitationId {
     wired
         .invitations
-        .invite_to_instance(&wiring::an_operator(), ADA, ORIGIN)
+        .invite_to_instance(&wiring::an_operator(), ADA)
         .await
         .expect("an operator may invite")
         .id

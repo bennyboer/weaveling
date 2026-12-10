@@ -9,7 +9,7 @@ use projects_contract::{DELETED, RENAMED, RESTORED, STARTED, TRASHED};
 use serde_json::{Value, json};
 
 use crate::wiring;
-use crate::wiring::{ORIGIN as INSTANCE, Wired};
+use crate::wiring::Wired;
 
 const PROJECT: &str = "project_loom";
 const ADA: &str = "account_ada";
@@ -57,7 +57,6 @@ impl Bench {
                 PROJECT,
                 Role::Reader,
                 address,
-                INSTANCE,
             )
             .await
             .map(|_| ())
