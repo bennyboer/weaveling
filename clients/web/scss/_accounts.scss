@@ -328,6 +328,37 @@
         height: 1rem;
         color: var(--muted);
       }
+
+      .switch {
+        position: relative;
+        flex: none;
+        width: 1.9rem;
+        height: 1.1rem;
+        margin-left: auto;
+        border-radius: 99px;
+        background: color-mix(in srgb, var(--ink) 22%, transparent);
+        transition: background 0.15s;
+
+        &::after {
+          content: "";
+          position: absolute;
+          top: 0.15rem;
+          left: 0.15rem;
+          width: 0.8rem;
+          height: 0.8rem;
+          border-radius: 50%;
+          background: var(--paper);
+          transition: transform 0.15s;
+        }
+      }
+
+      &[aria-checked="true"] .switch {
+        background: var(--accent);
+
+        &::after {
+          transform: translateX(0.8rem);
+        }
+      }
     }
   }
 }
@@ -1230,6 +1261,22 @@
     .field .hint {
       color: var(--muted);
       font-size: 0.8rem;
+    }
+
+    .check {
+      display: flex;
+      gap: 0.5rem;
+      align-items: flex-start;
+      font-size: 0.9rem;
+      line-height: 1.4;
+
+      input {
+        margin-top: calc((0.9rem * 1.4 - 1.1rem) / 2 + 0.05rem);
+      }
+
+      + .hint {
+        padding-left: 1.6rem;
+      }
     }
   }
 

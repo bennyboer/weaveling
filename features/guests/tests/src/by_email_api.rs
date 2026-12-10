@@ -151,6 +151,7 @@ async fn a_link_made_for_an_address_is_shared_again_while_its_person_has_not_joi
             name: "Lena".to_owned(),
             email: None,
             password: None,
+            consents: Vec::new(),
         })
         .await
         .assert_status(StatusCode::CREATED);
@@ -287,6 +288,7 @@ async fn an_address_whose_link_still_works_gets_that_link_again_and_a_new_one_on
             name: "Lena".to_owned(),
             email: None,
             password: None,
+            consents: Vec::new(),
         })
         .await
         .assert_status(StatusCode::CREATED);
@@ -383,6 +385,7 @@ async fn a_guest_who_joined_through_a_link_made_for_an_address_is_listed_with_th
                 name: name.to_owned(),
                 email: None,
                 password: None,
+                consents: Vec::new(),
             })
             .await
             .assert_status(StatusCode::CREATED);

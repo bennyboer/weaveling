@@ -89,6 +89,7 @@ pub fn App() -> impl IntoView {
 enum Following {
     Shared(String),
     OwnLink(String),
+    SignInOnce,
     GuestReading,
 }
 
@@ -101,6 +102,9 @@ fn Screens(overlays: Overlays, session: CurrentSession, screen: Memo<Screen>) ->
         location.pathname.with(|path| {
             if path == route::GUEST_READING {
                 return Some(Following::GuestReading);
+            }
+            if path == route::GUEST_SIGN_IN {
+                return Some(Following::SignInOnce);
             }
             path.strip_prefix("/shared/")
                 .map(|token| Following::Shared(token.to_owned()))
@@ -117,6 +121,11 @@ fn Screens(overlays: Overlays, session: CurrentSession, screen: Memo<Screen>) ->
         (_, Some(Following::Shared(token))) => guests::joining::invited_page(token).into_any(),
         (_, Some(Following::OwnLink(token))) => {
             guests::coming_back::came_back_page(token).into_any()
+        }
+        (_, Some(Following::SignInOnce)) => {
+            let token = location.hash.get_untracked();
+            guests::coming_back::signed_in_once_page(token.trim_start_matches('#').to_owned())
+                .into_any()
         }
         (_, Some(Following::GuestReading)) => guests::reading::guest_reading_page().into_any(),
         (Screen::SignIn, None) => view! { <SignInPage /> }.into_any(),

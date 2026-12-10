@@ -1,8 +1,8 @@
 use axum::http::StatusCode;
 use axum::http::header::COOKIE;
 use guests_contract::{
-    ComeBackRequest, GUEST_SESSION_COOKIE, JoinAsGuestRequest, JoinedDTO, JoinedGuestDTO,
-    RenameGuestRequest, SignedInGuestDTO, SubjectDTO, refused,
+    ComeBackRequest, ConsentRequest, GUEST_SESSION_COOKIE, JoinAsGuestRequest, JoinedDTO,
+    JoinedGuestDTO, RenameGuestRequest, SignedInGuestDTO, SubjectDTO, purpose, refused,
 };
 
 use guests_core::SHUT_OUT_SETTLES_AFTER;
@@ -42,6 +42,7 @@ async fn priya_on_two_devices() -> (Guests, String, String) {
             name: "Priya".to_owned(),
             email: None,
             password: None,
+            consents: Vec::new(),
         })
         .await;
     let phone = cookie_of(&guest_session_set(&joined).expect("joining begins a session"));
@@ -81,6 +82,7 @@ async fn a_guest_is_here_through_their_session_and_leaves_on_one_device_alone() 
             subject: SubjectDTO::ReadingCopy("copy_loom".to_owned()),
             subject_name: "Chapters 1–3".to_owned(),
             left_email: false,
+            consents: Vec::new(),
         }
     );
 
@@ -206,6 +208,40 @@ async fn a_guest_signed_in_asks_for_another_name_and_their_own_link_again() {
     unsent.assert_status(StatusCode::UNAUTHORIZED);
 }
 
+#[tokio::test]
+async fn a_guest_signed_in_consents_to_a_purpose_there_is_and_to_no_other() {
+    // given: priya on her phone
+    let (guests, phone, _) = priya_on_two_devices().await;
+    let consenting = |to: &str| {
+        guests
+            .anyone()
+            .put(&format!("/guests/current/consents/{to}"))
+            .add_header(COOKIE, phone.as_str())
+            .json(&ConsentRequest { given: true })
+    };
+
+    // when: she consents to be told of mentions by mail, and to something there is not
+    let mentions = consenting(purpose::MENTIONS_BY_MAIL).await;
+    let unknown = consenting("telegrams").await;
+
+    // then: the one is taken, the other not found
+    mentions.assert_status(StatusCode::NO_CONTENT);
+    unknown.assert_status(StatusCode::NOT_FOUND);
+
+    // when: someone without a session asks the same
+    let unsigned = guests
+        .anyone()
+        .put(&format!(
+            "/guests/current/consents/{}",
+            purpose::MENTIONS_BY_MAIL
+        ))
+        .json(&ConsentRequest { given: true })
+        .await;
+
+    // then: it is not let through
+    unsigned.assert_status(StatusCode::UNAUTHORIZED);
+}
+
 /// Priya joined the loom: her own link, and the cookie of the session begun as she joined.
 async fn priya_joined() -> (Guests, String, String) {
     let guests = guests().await;
@@ -227,6 +263,7 @@ async fn priya_joined() -> (Guests, String, String) {
             name: "Priya".to_owned(),
             email: None,
             password: None,
+            consents: Vec::new(),
         })
         .await;
     let session = cookie_of(&guest_session_set(&joined).expect("joining begins a session"));

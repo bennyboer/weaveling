@@ -103,6 +103,42 @@ test("someone without an account joins through a link under a name, and is given
   await expect(page.getByRole("status")).toHaveText("We sent it to your email as well.");
 });
 
+test("a guest who leaves an address may ask to be told by mail when mentioned", async ({ page }) => {
+  // given: a link to a copy, followed by someone signed out
+  await aServerWithAccounts(page);
+  const joined = await linksAnswered(page, { "lena-link": OPEN });
+  await page.goto("/shared/lena-link");
+  const box = page.getByLabel("Tell me by mail when someone mentions me");
+
+  // then: nothing is asked of mentions without an address
+  await page.getByLabel("Your name").fill("Priya");
+  await expect(box).toHaveCount(0);
+
+  // when: she leaves her address
+  await page.getByLabel("Your email, if you like").fill("priya@example.org");
+
+  // then: she is asked, the box unticked at first
+  await expect(box).not.toBeChecked();
+
+  // when: she ticks it and joins
+  await box.check();
+  await page.getByRole("button", { name: "Start reading" }).click();
+
+  // then: she asked to be told of mentions by mail
+  await expect(page.getByRole("heading", { name: "Your own link" })).toBeVisible();
+  expect(joined).toEqual([
+    {
+      as: "guest",
+      asked: {
+        token: "lena-link",
+        name: "Priya",
+        email: "priya@example.org",
+        consents: ["mentions-by-mail"],
+      },
+    },
+  ]);
+});
+
 test("a link made for an address fills it in, to be changed before joining", async ({ page }) => {
   // given: a link made for lena's address, followed by someone signed out
   await aServerWithAccounts(page);
@@ -404,6 +440,19 @@ async function ownLinksAnswered(page: Page) {
       return route.fulfill({ status: 202 });
     },
   );
+  await page.route(
+    (url) => url.pathname === "/api/guests/sessions/once",
+    (route) =>
+      route.request().postDataJSON().token === "once-token"
+        ? route.fulfill({
+            json: {
+              name: "Priya",
+              subject: "reading_copy:copy_lena",
+              subject_name: "Chapters 1–3",
+            },
+          })
+        : route.fulfill({ status: 404, json: { type: "not-found" } }),
+  );
 
   return resent;
 }
@@ -461,6 +510,34 @@ for (const [token, heading] of [
   });
 }
 
+test("a link from a mail signs a guest in once", async ({ page }) => {
+  // given: a link from a mail, followed signed out
+  await aServerWithAccounts(page);
+  await ownLinksAnswered(page);
+
+  // when: it is followed
+  await page.goto("/guest/sign-in#once-token");
+
+  // then: she is welcomed as on her own link, told what she reads
+  await expect(page.getByRole("heading", { name: "Welcome back, Priya" })).toBeVisible();
+  await expect(page.getByText("Chapters 1–3", { exact: true })).toBeVisible();
+});
+
+test("a link from a mail used already says it works no more", async ({ page }) => {
+  // given: a link from a mail that signed in once already
+  await aServerWithAccounts(page);
+  await ownLinksAnswered(page);
+
+  // when: it is followed again
+  await page.goto("/guest/sign-in#used-token");
+
+  // then: it says it leads nowhere, and that her own link still brings her back
+  await expect(page.getByRole("heading", { name: "This link doesn’t lead to anything" })).toBeVisible();
+  await expect(
+    page.getByText("A link from a mail signs you in once, within seven days."),
+  ).toBeVisible();
+});
+
 test("a guest who joined elsewhere has their own link sent again, told alike whether the address is known", async ({
   page,
 }) => {
@@ -490,12 +567,17 @@ test("a guest who joined elsewhere has their own link sent again, told alike whe
 /// Tells what was asked of the guest's menu.
 async function guestReadingAnswered(
   page: Page,
-  { signedIn = true, leftEmail = true }: { signedIn?: boolean; leftEmail?: boolean } = {},
+  {
+    signedIn = true,
+    leftEmail = true,
+    mentionsByMail = false,
+  }: { signedIn?: boolean; leftEmail?: boolean; mentionsByMail?: boolean } = {},
 ) {
-  const asked: { renamed: string[]; linksSent: number; left: number } = {
+  const asked: { renamed: string[]; linksSent: number; left: number; mentions: boolean[] } = {
     renamed: [],
     linksSent: 0,
     left: 0,
+    mentions: [],
   };
   const noSession = {
     status: 401,
@@ -517,6 +599,7 @@ async function guestReadingAnswered(
               subject: "reading_copy:copy_lena",
               subject_name: "Chapters 1–3",
               left_email: leftEmail,
+              consents: mentionsByMail ? ["mentions-by-mail"] : [],
             },
           })
         : route.fulfill(noSession);
@@ -534,6 +617,13 @@ async function guestReadingAnswered(
     (route) => {
       asked.linksSent += 1;
       return route.fulfill({ status: 202 });
+    },
+  );
+  await page.route(
+    (url) => url.pathname === "/api/guests/current/consents/mentions-by-mail",
+    (route) => {
+      asked.mentions.push(route.request().postDataJSON().given);
+      return route.fulfill({ status: 204 });
     },
   );
   await page.route(
@@ -797,6 +887,28 @@ test("a guest changes their name and has their own link sent again from their me
   expect(asked.linksSent).toBe(1);
 });
 
+test("a guest who left an address turns mails of mentions on and off from their menu", async ({
+  page,
+}) => {
+  // given: Priya reading in the guest's view, having left her address and asked for no mails of mentions
+  await aServerWithAccounts(page);
+  const asked = await guestReadingAnswered(page);
+  await page.goto("/guest/reading");
+  await page.getByRole("button", { name: "Menu for Priya" }).click();
+  const mentions = page.getByRole("menuitemcheckbox", { name: "Mail me when I am mentioned" });
+
+  // then: her menu shows them off
+  await expect(mentions).toHaveAttribute("aria-checked", "false");
+
+  // when: she turns them on
+  await mentions.click();
+
+  // then: they are on, and she is told so
+  await expect(mentions).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByText("We’ll mail you when someone mentions you.")).toBeVisible();
+  expect(asked.mentions).toEqual([true]);
+});
+
 test("a guest who left no address is offered no link again, and leaves on this device", async ({
   page,
 }) => {
@@ -810,6 +922,7 @@ test("a guest who left no address is offered no link again, and leaves on this d
 
   // then: no link can be sent to her
   await expect(page.getByRole("menuitem", { name: "Send my link again" })).toHaveCount(0);
+  await expect(page.getByRole("menuitemcheckbox", { name: "Mail me when I am mentioned" })).toHaveCount(0);
 
   // when: she leaves on this device
   await page.getByRole("menuitem", { name: "Leave on this device" }).click();

@@ -66,7 +66,7 @@ fn as_guest(guest: SignedInGuestDTO) -> impl IntoView {
     let SubjectDTO::ReadingCopy(copy) = guest.subject;
 
     (
-        guest_masthead(guest.name, guest.left_email),
+        guest_masthead(guest.name, guest.left_email, guest.consents),
         reading_from_outside(copy),
     )
 }
@@ -127,11 +127,11 @@ pub(crate) fn into_reading(named: &'static str) -> impl IntoView {
 
 /// The masthead a guest sees: the wordmark, leading nowhere, as the rest of the instance is not theirs,
 /// and their name, opening their menu.
-fn guest_masthead(name: String, left_email: bool) -> impl IntoView {
+fn guest_masthead(name: String, left_email: bool, consents: Vec<String>) -> impl IntoView {
     html::header().class("masthead guest").child((
         html::span()
             .class("wordmark")
             .child((shell::mark(), html::span().child("Weaveling"))),
-        menu::guest_menu(name, left_email),
+        menu::guest_menu(name, left_email, consents),
     ))
 }

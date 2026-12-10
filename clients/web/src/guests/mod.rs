@@ -1,4 +1,5 @@
 pub mod coming_back;
+mod consents;
 mod invite_by_email;
 pub mod joining;
 pub mod links;

@@ -1,0 +1,92 @@
+use std::collections::BTreeSet;
+
+use guests_contract::purpose;
+use leptos::prelude::*;
+use leptos::{IntoView, ev, html, task};
+
+use crate::guests::service;
+use crate::icons;
+use crate::icons::Icon;
+use crate::quiet_note::QuietNote;
+use crate::speech;
+
+/// A consent a guest gives for one purpose, and the words it is asked and told in:
+/// a box on the joining page, and an item in the guest's menu turned on or off.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Consent {
+    pub purpose: &'static str,
+    asked: &'static str,
+    asked_hint: &'static str,
+    item: &'static str,
+    given: &'static str,
+    withdrawn: &'static str,
+}
+
+pub(crate) const MENTIONS_BY_MAIL: Consent = Consent {
+    purpose: purpose::MENTIONS_BY_MAIL,
+    asked: "guest-mentions-by-mail",
+    asked_hint: "guest-mentions-by-mail-hint",
+    item: "guest-mentions-mail",
+    given: "guest-mentions-on",
+    withdrawn: "guest-mentions-off",
+};
+
+/// The consent asked on joining, ticked into the purposes given; unticked at first.
+pub(crate) fn asked_on_joining(
+    consent: Consent,
+    given: RwSignal<BTreeSet<&'static str>>,
+) -> impl IntoView {
+    html::div().class("field").child((
+        html::label().class("check").child((
+            html::input()
+                .r#type("checkbox")
+                .prop("checked", move || {
+                    given.with(|given| given.contains(consent.purpose))
+                })
+                .on(ev::change, move |event| {
+                    let ticked = event_target_checked(&event);
+                    given.update(|given| {
+                        if ticked {
+                            given.insert(consent.purpose);
+                        } else {
+                            given.remove(consent.purpose);
+                        }
+                    });
+                }),
+            html::span().child(speech::said(consent.asked)),
+        )),
+        html::p()
+            .class("hint")
+            .child(speech::said(consent.asked_hint)),
+    ))
+}
+
+/// The consent in the guest's menu, turned on or off at once and told so; a choice not kept shows the one before.
+pub(crate) fn menu_item(consent: Consent, given: RwSignal<bool>, note: QuietNote) -> impl IntoView {
+    html::button()
+        .r#type("button")
+        .role("menuitemcheckbox")
+        .attr("aria-checked", move || given.get().to_string())
+        .on(ev::click, move |_| {
+            let wanted = !given.get_untracked();
+            given.set(wanted);
+            task::spawn_local(async move {
+                match service::give_consent(consent.purpose, wanted).await {
+                    Ok(()) => note.tell(speech::say(if wanted {
+                        consent.given
+                    } else {
+                        consent.withdrawn
+                    })),
+                    Err(_) => {
+                        _ = given.try_set(!wanted);
+                        note.tell(speech::say("guest-consent-not-saved"));
+                    }
+                }
+            });
+        })
+        .child((
+            icons::mark(Icon::Bell),
+            html::span().child(speech::said(consent.item)),
+            html::span().class("switch").attr("aria-hidden", "true"),
+        ))
+}

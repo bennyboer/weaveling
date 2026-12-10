@@ -28,9 +28,28 @@ enum Back {
 /// The page a guest's own link leads to, on any device: welcomed back as themselves, with what they read
 /// and the drafts waiting for them; or told the link leads nowhere, or that they were shut out.
 pub fn came_back_page(token: String) -> impl IntoView {
+    crate::guests::coming_back::welcome_page("guest-nowhere", async move {
+        service::come_back(&token).await
+    })
+}
+
+/// The page a link a mail carried leads to, signing the guest in once: welcomed as on their own link;
+/// or told it works no more, as it works once and only for a while.
+pub fn signed_in_once_page(token: String) -> impl IntoView {
+    crate::guests::coming_back::welcome_page("guest-sign-in-nowhere", async move {
+        service::sign_in_once(&token).await
+    })
+}
+
+/// Welcomes a guest as the link followed answers, or says why it does not let them in,
+/// a link leading nowhere told so in the words given.
+fn welcome_page(
+    nowhere: &'static str,
+    asked: impl Future<Output = Result<CameBackDTO, ApiError>> + 'static,
+) -> impl IntoView {
     let back = RwSignal::new(Back::Asking);
     task::spawn_local(async move {
-        _ = back.try_set(match service::come_back(&token).await {
+        _ = back.try_set(match asked.await {
             Ok(came_back) => Back::Welcome(came_back),
             Err(ApiError::NotFound(_)) => Back::Nowhere,
             Err(failure) => {
@@ -52,7 +71,7 @@ pub fn came_back_page(token: String) -> impl IntoView {
                 Back::Failed(failure) => problem::problem(failure).into_any(),
                 Back::Nowhere => (
                     html::h1().child(speech::said("guest-nowhere-title")),
-                    html::p().class("hint").child(speech::said("guest-nowhere")),
+                    html::p().class("hint").child(speech::said(nowhere)),
                 )
                     .into_any(),
                 Back::ShutOut => (

@@ -79,6 +79,11 @@ pub fn router(guests: GuestsCore) -> Routes {
             &[Anyone],
         )
         .route(
+            "/guests/sessions/once",
+            routing::post(joining::sign_in_once),
+            &[Anyone],
+        )
+        .route(
             "/guests/links/resend",
             routing::post(joining::send_own_link_again),
             &[Anyone],
@@ -96,6 +101,11 @@ pub fn router(guests: GuestsCore) -> Routes {
         .route(
             "/guests/current/link",
             routing::post(as_guest::send_own_link),
+            &[Guest],
+        )
+        .route(
+            "/guests/current/consents/{purpose}",
+            routing::put(as_guest::give_consent),
             &[Guest],
         )
         .with_state(guests)

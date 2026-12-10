@@ -533,6 +533,9 @@ pub struct JoinAsGuestRequest {
     pub email: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub password: Option<String>,
+    /// The purposes the guest consents to, as [`purpose`] names them; kept only with an address.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub consents: Vec<String>,
 }
 
 /// Joining through a link as the account signed in, which is no member of the project.
@@ -597,6 +600,22 @@ pub struct SignedInGuestDTO {
     pub subject: SubjectDTO,
     pub subject_name: String,
     pub left_email: bool,
+    /// The purposes the guest consents to, as [`purpose`] names them; a client leaves out one it does not know.
+    #[serde(default)]
+    pub consents: Vec<String>,
+}
+
+/// Whether the guest signed in consents to a purpose, from now on.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct ConsentRequest {
+    pub given: bool,
+}
+
+/// What a guest may consent to, each on its own: to be told by mail when someone mentions them.
+pub mod purpose {
+    pub const MENTIONS_BY_MAIL: &str = "mentions-by-mail";
+
+    pub const EVERY: [&str; 1] = [MENTIONS_BY_MAIL];
 }
 
 /// The name a guest signed in asks to go by from now on.

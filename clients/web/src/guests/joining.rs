@@ -1,9 +1,12 @@
+use std::collections::BTreeSet;
+
 use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html, task};
 
 use crate::accounts::{CurrentSession, SignInState};
 use crate::copy_button::copy_button;
+use crate::guests::consents;
 use crate::guests::model::{InvitedTo, Joined, Subject};
 use crate::guests::reading;
 use crate::guests::service;
@@ -143,6 +146,7 @@ fn joining_form(
         None => "guest-email-hint",
     };
     let email = RwSignal::new(invited_as.unwrap_or_default());
+    let consents = RwSignal::new(BTreeSet::<&'static str>::new());
     let refused = RwSignal::new(None::<ApiError>);
     let joining_now = Action::new_local(move |as_whom: &Joining| {
         let token = token.clone();
@@ -155,7 +159,10 @@ fn joining_form(
             let answered = match as_whom {
                 Joining::AsGuest => {
                     let address = Some(address.trim().to_owned()).filter(|given| !given.is_empty());
-                    service::join_as_guest(&token, named.trim(), address, password).await
+                    let given = consents.with_untracked(|given| {
+                        given.iter().map(|purpose| (*purpose).to_owned()).collect()
+                    });
+                    service::join_as_guest(&token, named.trim(), address, password, given).await
                 }
                 Joining::AsAccount => service::join_as_account(&token, password).await,
             };
@@ -209,6 +216,11 @@ fn joining_form(
                 _ => (
                     field("guest-name", Some("guest-name-hint"), "text", "name", name),
                     field("guest-email", Some(email_hint), "email", "email", email),
+                    move || {
+                        email.with(|given| !given.trim().is_empty()).then(|| {
+                            consents::asked_on_joining(consents::MENTIONS_BY_MAIL, consents)
+                        })
+                    },
                     html::button()
                         .r#type("submit")
                         .class("primary")

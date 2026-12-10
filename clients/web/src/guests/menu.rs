@@ -3,6 +3,7 @@ use leptos::{IntoView, ev, html, task};
 
 use crate::act::{Act, Here};
 use crate::dialog;
+use crate::guests::consents;
 use crate::guests::service;
 use crate::http::ApiError;
 use crate::icons;
@@ -13,9 +14,14 @@ use crate::route;
 use crate::speech;
 
 /// The guest's name in the masthead, opening their menu: another name, their own link sent again
-/// where they left an address, and leaving on this device.
-pub fn guest_menu(name: String, left_email: bool) -> impl IntoView {
+/// and whether they are mailed when mentioned where they left an address, and leaving on this device.
+pub fn guest_menu(name: String, left_email: bool, consents: Vec<String>) -> impl IntoView {
     let name = RwSignal::new(name);
+    let mentions_by_mail = RwSignal::new(
+        consents
+            .iter()
+            .any(|given| given == consents::MENTIONS_BY_MAIL.purpose),
+    );
     let open = RwSignal::new(false);
     let renaming = RwSignal::new(false);
     let note = expect_context::<QuietNote>();
@@ -54,10 +60,17 @@ pub fn guest_menu(name: String, left_email: bool) -> impl IntoView {
                             renaming.set(true);
                         }),
                         left_email.then(|| {
-                            item(Icon::Link, "guest-send-link", move || {
-                                open.set(false);
-                                send_own_link(note);
-                            })
+                            (
+                                item(Icon::Link, "guest-send-link", move || {
+                                    open.set(false);
+                                    send_own_link(note);
+                                }),
+                                consents::menu_item(
+                                    consents::MENTIONS_BY_MAIL,
+                                    mentions_by_mail,
+                                    note,
+                                ),
+                            )
                         }),
                         item(Icon::SignOut, "guest-leave", move || leave(note)),
                     ))

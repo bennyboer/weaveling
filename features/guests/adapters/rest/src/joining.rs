@@ -161,6 +161,18 @@ pub(crate) async fn come_back(
     ))
 }
 
+/// Signs a guest in once through a link a mail carried, as that guest: who they are, and what they read.
+pub(crate) async fn sign_in_once(
+    State(_guests): State<GuestsCore>,
+    Json(_asked): Json<ComeBackRequest>,
+) -> Result<([(HeaderName, String); 1], Json<CameBackDTO>), Problem> {
+    // TODO G9c
+    Err(Problem::not_found(
+        serving::NOT_FOUND,
+        "this link leads nowhere, or not any more",
+    ))
+}
+
 /// Answers alike whatever the address, so nobody learns who joined.
 pub(crate) async fn send_own_link_again(
     State(guests): State<GuestsCore>,

@@ -81,6 +81,9 @@ pub fn shared_link(token: &str) -> String {
     format!("/shared/{token}")
 }
 
+/// Where a link a mail carried signs a guest in once, its token after the `#`, so it reaches no log.
+pub const GUEST_SIGN_IN: &str = "/guest/sign-in";
+
 /// The guest's view, of the one reading copy the guest signed in on this device joined.
 pub const GUEST_READING: &str = "/guest/reading";
 

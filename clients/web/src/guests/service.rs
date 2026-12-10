@@ -1,9 +1,10 @@
 use gloo_net::http::Request;
 use guests_contract::{
-    CameBackDTO, ComeBackRequest, ForWhomDTO, GuestInvitationDTO, GuestsStatusResponse,
-    InvitedToDTO, IssuedInvitationResponse, JoinAsAccountRequest, JoinAsGuestRequest, JoinedDTO,
-    JoinedGuestDTO, JoinedSubjectDTO, MailedResponse, MakeGuestInvitationsRequest,
-    RenameGuestRequest, SendOwnLinkAgainRequest, SignedInGuestDTO, SubjectDTO,
+    CameBackDTO, ComeBackRequest, ConsentRequest, ForWhomDTO, GuestInvitationDTO,
+    GuestsStatusResponse, InvitedToDTO, IssuedInvitationResponse, JoinAsAccountRequest,
+    JoinAsGuestRequest, JoinedDTO, JoinedGuestDTO, JoinedSubjectDTO, MailedResponse,
+    MakeGuestInvitationsRequest, RenameGuestRequest, SendOwnLinkAgainRequest, SignedInGuestDTO,
+    SubjectDTO,
 };
 
 use crate::guests::model::{GuestInvitation, InvitedTo, Joined, JoinedGuest, JoinedSubject};
@@ -139,16 +140,23 @@ pub async fn invited_to(token: &str) -> Result<Option<InvitedTo>, ApiError> {
     }
 }
 
-/// Joins through a link as a guest, under a name, perhaps leaving an address for their own link.
+/// Joins through a link as a guest, under a name, perhaps leaving an address for their own link,
+/// and with it consenting to the purposes given.
 pub async fn join_as_guest(
     token: &str,
     name: &str,
     email: Option<String>,
     password: Option<String>,
+    consents: Vec<String>,
 ) -> Result<Joined, ApiError> {
     let payload = JoinAsGuestRequest {
         token: token.to_owned(),
         name: name.to_owned(),
+        consents: if email.is_some() {
+            consents
+        } else {
+            Vec::new()
+        },
         email,
         password,
     };
@@ -188,6 +196,16 @@ pub async fn come_back(token: &str) -> Result<CameBackDTO, ApiError> {
     http::parsed(response, LINK).await
 }
 
+/// Signs a guest in once through a link a mail carried, as that guest: who they are, and what they read.
+pub async fn sign_in_once(token: &str) -> Result<CameBackDTO, ApiError> {
+    let payload = ComeBackRequest {
+        token: token.to_owned(),
+    };
+    let response = http::sent_with(Request::post("/api/guests/sessions/once"), &payload).await?;
+
+    http::parsed(response, LINK).await
+}
+
 /// The guest signed in on this device, and what they read; refused where no guest's session is held.
 pub async fn signed_in_guest() -> Result<SignedInGuestDTO, ApiError> {
     let response = http::sent(Request::get("/api/guests/sessions/current")).await?;
@@ -203,6 +221,18 @@ pub async fn rename(name: &str) -> Result<(), ApiError> {
         name: name.to_owned(),
     };
     let response = http::sent_with(Request::put("/api/guests/current/name"), &payload).await?;
+
+    http::checked(response, SESSION).await.map(|_| ())
+}
+
+/// Whether the guest signed in consents to a purpose, from now on.
+pub async fn give_consent(purpose: &str, given: bool) -> Result<(), ApiError> {
+    let payload = ConsentRequest { given };
+    let response = http::sent_with(
+        Request::put(&format!("/api/guests/current/consents/{purpose}")),
+        &payload,
+    )
+    .await?;
 
     http::checked(response, SESSION).await.map(|_| ())
 }

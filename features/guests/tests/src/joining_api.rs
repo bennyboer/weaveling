@@ -39,6 +39,7 @@ async fn joins(guests: &Guests, token: &str, name: &str, password: Option<&str>)
             name: name.to_owned(),
             email: None,
             password: password.map(str::to_owned),
+            consents: Vec::new(),
         })
         .await
 }
@@ -88,6 +89,7 @@ async fn someone_joins_through_a_link_as_a_guest_and_is_told_their_own_link_once
             name: "  Priya ".to_owned(),
             email: Some("priya@example.org".to_owned()),
             password: None,
+            consents: Vec::new(),
         })
         .await;
 
@@ -213,6 +215,7 @@ async fn a_name_or_an_address_that_will_not_do_lets_nobody_in() {
         name: name.to_owned(),
         email: email.map(str::to_owned),
         password: None,
+        consents: Vec::new(),
     };
 
     // when: someone joins blank, broken, too long, or with no address
@@ -517,6 +520,7 @@ async fn the_authors_find_who_joined_a_copy_the_first_to_join_first_and_how_each
             name: "Priya".to_owned(),
             email: Some("priya@example.org".to_owned()),
             password: None,
+            consents: Vec::new(),
         })
         .await
         .assert_status(StatusCode::CREATED);
