@@ -210,6 +210,12 @@ export type Noticed = {
         kind: "not-delivered";
         to: string;
         about: Noticed["about"];
+      }
+    | {
+        kind: "invited";
+        into: { kind: "instance" } | { kind: "project"; project: string; role: string };
+        invitation: string;
+        by?: string;
       };
   names?: Record<string, string>;
 };

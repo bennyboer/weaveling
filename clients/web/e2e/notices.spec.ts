@@ -80,6 +80,32 @@ const NOT_MAILED_TO_LENA: Noticed = {
   names: { project_1: "The Loom" },
 };
 
+const NOT_DELIVERED_INTO_THE_LOOM: Noticed = {
+  id: "notice_8",
+  noted_at: "2026-12-10T10:00:00Z",
+  about: {
+    kind: "not-delivered",
+    to: "otto@example.org",
+    about: {
+      kind: "invited",
+      into: { kind: "project", project: "project_1", role: "author" },
+      invitation: "invitation_4",
+      by: "account_ada",
+    },
+  },
+  names: { project_1: "The Loom" },
+};
+
+const NOT_DELIVERED_INTO_THE_INSTANCE: Noticed = {
+  id: "notice_9",
+  noted_at: "2026-12-10T09:00:00Z",
+  about: {
+    kind: "not-delivered",
+    to: "mia@example.org",
+    about: { kind: "invited", into: { kind: "instance" }, invitation: "invitation_5" },
+  },
+};
+
 const bell = (page: Page) => page.locator(".masthead .bell-button");
 const notifications = (page: Page) => page.getByRole("dialog", { name: "Notifications" });
 
@@ -213,6 +239,34 @@ test("a link that could not be delivered is in the bell first, leading to the co
   await expect(page).toHaveURL(/\/projects\/project_1\/read\/reading_copy_1$/);
   await expect(notifications(page)).toHaveCount(0);
   await expect.poll(() => server.dismissed).toEqual(["notice_7"]);
+});
+
+test("an invitation that could not be delivered leads to the invitations it is among", async ({
+  page,
+}) => {
+  // given: an invitation into a project and one into the instance, neither delivered
+  const server = await signedInNoticed(page, [
+    NOT_DELIVERED_INTO_THE_LOOM,
+    NOT_DELIVERED_INTO_THE_INSTANCE,
+  ]);
+
+  // when: the bell is opened
+  await bell(page).click();
+
+  // then: each says for whom, into what, and what to do
+  const unmailed = notifications(page).locator("section", { hasText: "Could not be delivered" });
+  await expect(unmailed.getByRole("listitem")).toHaveText([
+    /The invitation for otto@example\.org to The Loom could not be delivered\. Withdraw it under the invitations and invite again later\./,
+    /The invitation for mia@example\.org to this Weaveling instance could not be delivered\. Withdraw it under the invitations and invite again later\./,
+  ]);
+
+  // when: the one into the project is followed
+  await unmailed.getByRole("link", { name: "the invitations" }).first().click();
+
+  // then: it leads to the project's invitations, the bell closed and the notice put away
+  await expect(page).toHaveURL(/\/projects\/project_1\/members\/invited$/);
+  await expect(notifications(page)).toHaveCount(0);
+  await expect.poll(() => server.dismissed).toEqual(["notice_8"]);
 });
 
 test("a mention is told in the reader's language", async ({ browser }) => {

@@ -1,6 +1,7 @@
 use gloo_net::http::Request;
 use notifications_contract::{
-    AboutDTO, ChannelDTO, ChooseChannelsRequest, NoticeDTO, NotificationSettingsDTO, SharedDTO,
+    AboutDTO, ChannelDTO, ChooseChannelsRequest, InvitedIntoDTO, NoticeDTO,
+    NotificationSettingsDTO, SharedDTO,
 };
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -9,7 +10,7 @@ use crate::feedback::model::FeedbackId;
 use crate::http;
 use crate::http::ApiError;
 use crate::members::listed::Role;
-use crate::notifications::notice::{News, Told, Undelivered};
+use crate::notifications::notice::{InvitedInto, News, Told, Undelivered};
 use crate::notifications::settings::{Kind, Settings, Way};
 
 const NOTIFICATIONS: &str = "/api/notifications";
@@ -22,7 +23,7 @@ fn read(told: NoticeDTO) -> Result<News, ApiError> {
     let name_of = |id: &str| told.names.get(id).cloned();
     let (project, by, what) = match told.about {
         AboutDTO::RoleChanged { project, role, by } => (
-            project,
+            Some(project),
             by,
             Told::RoleChanged {
                 role: Role::of(&role).ok_or(ApiError::Unexpected)?,
@@ -33,7 +34,7 @@ fn read(told: NoticeDTO) -> Result<News, ApiError> {
             feedback,
             by,
         } => (
-            project.clone(),
+            Some(project.clone()),
             Some(by),
             Told::Mentioned {
                 project,
@@ -42,37 +43,52 @@ fn read(told: NoticeDTO) -> Result<News, ApiError> {
         ),
         AboutDTO::SharedWithYou {
             project, token, by, ..
-        } => (project, by, Told::SharedWithYou { token }),
+        } => (Some(project), by, Told::SharedWithYou { token }),
         AboutDTO::NotDelivered { to, about } => {
-            let AboutDTO::SharedWithYou {
-                project,
-                shared: SharedDTO::ReadingCopy(copy),
-                ..
-            } = *about
-            else {
-                return Err(ApiError::Unexpected);
-            };
+            let (project, undelivered) = crate::notifications::service::undelivered(*about)?;
 
-            (
-                project.clone(),
-                None,
-                Told::NotDelivered {
-                    to,
-                    undelivered: Undelivered::SharedWithYou { project, copy },
-                },
-            )
+            (project, None, Told::NotDelivered { to, undelivered })
         }
+        AboutDTO::Invited { .. } => return Err(ApiError::Unexpected),
     };
 
     Ok(News {
         noted_at: OffsetDateTime::parse(&told.noted_at, &Rfc3339)
             .map_err(|_| ApiError::Unexpected)?,
-        project_name: name_of(&project),
+        project_name: project.as_deref().and_then(name_of),
         by_name: by.as_deref().and_then(name_of),
         told: what,
         id: told.id,
         version: told.version,
     })
+}
+
+/// What a notice that could not be delivered was about, and the project it was in, if any.
+fn undelivered(about: AboutDTO) -> Result<(Option<String>, Undelivered), ApiError> {
+    match about {
+        AboutDTO::SharedWithYou {
+            project,
+            shared: SharedDTO::ReadingCopy(copy),
+            ..
+        } => Ok((
+            Some(project.clone()),
+            Undelivered::SharedWithYou { project, copy },
+        )),
+        AboutDTO::Invited {
+            into: InvitedIntoDTO::Instance,
+            ..
+        } => Ok((None, Undelivered::Invited(InvitedInto::Instance))),
+        AboutDTO::Invited {
+            into: InvitedIntoDTO::Project { project, .. },
+            ..
+        } => Ok((
+            Some(project.clone()),
+            Undelivered::Invited(InvitedInto::Project { project }),
+        )),
+        AboutDTO::RoleChanged { .. }
+        | AboutDTO::Mentioned { .. }
+        | AboutDTO::NotDelivered { .. } => Err(ApiError::Unexpected),
+    }
 }
 
 pub async fn open() -> Result<Vec<News>, ApiError> {

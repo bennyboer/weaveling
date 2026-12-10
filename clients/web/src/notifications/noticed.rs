@@ -7,7 +7,7 @@ use time::format_description::well_known::Rfc3339;
 use crate::http::ApiError;
 use crate::live::Subscription;
 use crate::moment;
-use crate::notifications::notice::{News, Notice, Told, Undelivered};
+use crate::notifications::notice::{InvitedInto, News, Notice, Told, Undelivered};
 use crate::notifications::service;
 use crate::route;
 use crate::speech;
@@ -147,6 +147,28 @@ pub fn row(noticed: Noticed, news: News, leaving: impl Fn() + Clone + 'static) -
             leaving,
         )
         .into_any(),
+        Told::NotDelivered {
+            undelivered: Undelivered::Invited(InvitedInto::Project { project }),
+            ..
+        } => linked(
+            noticed,
+            &news,
+            route::members_invited(project),
+            "notice-not-delivered-invitations",
+            leaving,
+        )
+        .into_any(),
+        Told::NotDelivered {
+            undelivered: Undelivered::Invited(InvitedInto::Instance),
+            ..
+        } => linked(
+            noticed,
+            &news,
+            route::INSTANCE_INVITATIONS.to_owned(),
+            "notice-not-delivered-invitations",
+            leaving,
+        )
+        .into_any(),
     };
 
     html::li().class("news").child((
@@ -226,6 +248,7 @@ fn said(speech: Speech, news: &News) -> String {
     }
     told.set("comment", THE_LINK);
     told.set("copy", THE_LINK);
+    told.set("invitations", THE_LINK);
     let message = match (&news.told, news.by_name.is_some()) {
         (Told::RoleChanged { role }, by) => {
             told.set("role", role.named());
@@ -248,6 +271,26 @@ fn said(speech: Speech, news: &News) -> String {
         ) => {
             told.set("to", to.clone());
             "notice-not-delivered-shared"
+        }
+        (
+            Told::NotDelivered {
+                to,
+                undelivered: Undelivered::Invited(InvitedInto::Project { .. }),
+            },
+            _,
+        ) => {
+            told.set("to", to.clone());
+            "notice-not-delivered-invited-project"
+        }
+        (
+            Told::NotDelivered {
+                to,
+                undelivered: Undelivered::Invited(InvitedInto::Instance),
+            },
+            _,
+        ) => {
+            told.set("to", to.clone());
+            "notice-not-delivered-invited-instance"
         }
     };
 

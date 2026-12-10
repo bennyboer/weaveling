@@ -15,6 +15,7 @@ async function signedInWithSettings(page: Page): Promise<Settings> {
     channels: {
       mentioned: ["bell", "mail"],
       "shared-with-you": ["bell", "mail"],
+      "invited-to-project": ["mail"],
       "role-changed": ["bell"],
     },
     chosen: [],
@@ -78,6 +79,12 @@ test("one chooses from one's account how to hear of each kind of notice, kept at
     "Bell",
     "Mail",
     "Bell and mail",
+    "Nothing",
+  ]);
+  // and: an invitation, which waits in the bell anyway, is only mailed or not
+  await expect(way(page, /You are invited to a project/)).toHaveValue("mail");
+  await expect(way(page, /You are invited to a project/).getByRole("option")).toHaveText([
+    "Mail",
     "Nothing",
   ]);
 

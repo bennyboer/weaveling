@@ -18,6 +18,7 @@ use crate::speech;
 pub enum Kind {
     Mentioned,
     SharedWithYou,
+    InvitedToProject,
     RoleChanged,
 }
 
@@ -35,13 +36,19 @@ pub enum Way {
 pub struct Settings(pub Vec<(Kind, Way)>);
 
 impl Kind {
-    pub const ALL: [Kind; 3] = [Kind::Mentioned, Kind::SharedWithYou, Kind::RoleChanged];
+    pub const ALL: [Kind; 4] = [
+        Kind::Mentioned,
+        Kind::SharedWithYou,
+        Kind::InvitedToProject,
+        Kind::RoleChanged,
+    ];
 
     /// The kind as the server names it.
     pub fn named(self) -> &'static str {
         match self {
             Self::Mentioned => "mentioned",
             Self::SharedWithYou => "shared-with-you",
+            Self::InvitedToProject => "invited-to-project",
             Self::RoleChanged => "role-changed",
         }
     }
@@ -55,6 +62,7 @@ impl Kind {
         match self {
             Self::Mentioned => "notification-settings-mentioned",
             Self::SharedWithYou => "notification-settings-shared",
+            Self::InvitedToProject => "notification-settings-invited",
             Self::RoleChanged => "notification-settings-role",
         }
     }
@@ -63,7 +71,17 @@ impl Kind {
         match self {
             Self::Mentioned => "notification-settings-mentioned-hint",
             Self::SharedWithYou => "notification-settings-shared-hint",
+            Self::InvitedToProject => "notification-settings-invited-hint",
             Self::RoleChanged => "notification-settings-role-hint",
+        }
+    }
+
+    /// The ways the dropdown offers for the kind.
+    /// An invitation always waits in the bell to be answered, so it can only be mailed or not.
+    fn ways(self) -> &'static [Way] {
+        match self {
+            Self::InvitedToProject => &[Way::Mail, Way::Nothing],
+            Self::Mentioned | Self::SharedWithYou | Self::RoleChanged => &Way::ALL,
         }
     }
 }
@@ -203,8 +221,9 @@ fn choice(kind: Kind, way: Way, choosing: Act<(Kind, Way)>) -> impl IntoView {
                 }
             })
             .child(
-                Way::ALL
-                    .into_iter()
+                kind.ways()
+                    .iter()
+                    .copied()
                     .map(|option| {
                         html::option()
                             .value(option.named())
@@ -236,6 +255,13 @@ mod tests {
             assert_eq!(Kind::of(kind.named()), Some(kind));
         }
         assert_eq!(Kind::of("deadline-near"), None);
+    }
+
+    #[test]
+    fn an_invitation_is_offered_only_mail_or_nothing_and_every_other_kind_all_four_ways() {
+        // expect: an invitation waits in the bell anyway, every other kind may come by any way
+        assert_eq!(Kind::InvitedToProject.ways(), &[Way::Mail, Way::Nothing]);
+        assert_eq!(Kind::Mentioned.ways(), &Way::ALL);
     }
 
     #[test]

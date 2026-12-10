@@ -44,6 +44,15 @@ pub enum Told {
 pub enum Undelivered {
     /// A link to a reading copy, made for an address, leading to the copy, where its links are.
     SharedWithYou { project: String, copy: String },
+    /// An invitation, leading to the list of invitations it is among, where it can be withdrawn.
+    Invited(InvitedInto),
+}
+
+/// What an invitation is into.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InvitedInto {
+    Instance,
+    Project { project: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
