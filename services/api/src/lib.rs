@@ -164,10 +164,8 @@ impl Adapters {
                     invitations_wiring::assembled_invitations(
                         &storage,
                         &context,
-                        mailer.clone(),
                         links_to.clone(),
                         caps.invitations_each_hour,
-                        accounts.core.mail_cap(),
                     )
                     .await?,
                 );

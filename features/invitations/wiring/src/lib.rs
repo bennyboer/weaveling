@@ -13,15 +13,14 @@ use invitations_core::{
 };
 use invitations_messaging::{
     AcceptTakenUpInvitationListener, CatalogueInvitationsListener, DeclineInvitationListener,
-    ForgetDeletedAccountListener, MailIssuedInvitationListener, RememberProjectNamesListener,
-    RememberRolesListener, RememberStandingListener, RememberWhoSignedUpListener,
-    WithdrawIfProjectGoneListener, WithdrawInvitationsOfDeletedProjectListener,
+    ForgetDeletedAccountListener, RememberProjectNamesListener, RememberRolesListener,
+    RememberStandingListener, RememberWhoSignedUpListener, WithdrawIfProjectGoneListener,
+    WithdrawInvitationsOfDeletedProjectListener,
 };
 use invitations_rest::{InvitationsTopic, TellingInvitations};
 use live::Broadcaster;
-use mailing::{LoggingMailer, Mailer};
 use outbox::Outbox;
-use throttling::{ForgetOldTries, HourlyCap, InMemoryThrottles, Throttles};
+use throttling::{ForgetOldTries, InMemoryThrottles, Throttles};
 use transacting::Transactions;
 use wiring::{Assembled, Context, EventSourced, Feature, Storage, Unprepared, Wired};
 
@@ -35,13 +34,9 @@ pub struct Ports {
     pub catalog: Arc<dyn InvitationCatalog>,
     pub access: KeptAccess,
     pub inbox: Arc<dyn Inbox>,
-    pub mailer: Arc<dyn Mailer>,
     pub outbox: Arc<dyn Outbox>,
     pub links_to: Option<String>,
     pub invitations_each_hour: u32,
-    /// The cap on mail across the whole instance, as it is handed in.
-    /// Without it, invitations are capped only by address and by who invites.
-    pub mail_cap: Option<HourlyCap>,
 }
 
 fn authorizer(ports: &Ports, context: &Context) -> Arc<dyn Authorizer> {
@@ -59,7 +54,6 @@ pub fn core(ports: &Ports, context: &Context) -> InvitationsCore {
         ports.keys.clone(),
         ports.throttles.clone(),
         ports.catalog.clone(),
-        ports.mailer.clone(),
         ports.access.clone(),
         crate::authorizer(ports, context),
         context.clock.clone(),
@@ -70,10 +64,6 @@ pub fn core(ports: &Ports, context: &Context) -> InvitationsCore {
 
 fn limited(invitations: InvitationsCore, ports: &Ports) -> InvitationsCore {
     let invitations = invitations.capping_invitations(ports.invitations_each_hour);
-    let invitations = match &ports.mail_cap {
-        Some(mail_cap) => invitations.counting_mail_in(mail_cap.clone()),
-        None => invitations,
-    };
     match &ports.links_to {
         Some(public_url) => invitations.linking_to(public_url),
         None => invitations,
@@ -83,16 +73,12 @@ fn limited(invitations: InvitationsCore, ports: &Ports) -> InvitationsCore {
 pub async fn assembled_invitations(
     storage: &Storage,
     context: &Context,
-    mailer: Arc<dyn Mailer>,
     links_to: Option<String>,
     invitations_each_hour: u32,
-    mail_cap: HourlyCap,
 ) -> Result<Assembled, Unprepared> {
     let ports = Ports {
-        mailer,
         links_to,
         invitations_each_hour,
-        mail_cap: Some(mail_cap),
         ..wiring::ports::<InvitationFeature>(storage, context).await?
     };
     let wired = InvitationFeature::wire(&ports, context);
@@ -129,10 +115,8 @@ impl Feature for InvitationFeature {
             catalog: Arc::new(InMemoryInvitationCatalog::new()),
             access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
             inbox: Arc::new(InMemoryInbox::new(context.clock.clone())),
-            mailer: Arc::new(LoggingMailer),
             links_to: None,
             invitations_each_hour: INVITATIONS_EACH_HOUR,
-            mail_cap: None,
             outbox,
         }
     }
@@ -160,10 +144,8 @@ impl Feature for InvitationFeature {
             )),
             access: KeptAccess::new(Arc::new(access::PostgresAccess::new(pool))),
             inbox: Arc::new(inbox::PostgresInbox::new(context.clock.clone())),
-            mailer: Arc::new(LoggingMailer),
             links_to: None,
             invitations_each_hour: INVITATIONS_EACH_HOUR,
-            mail_cap: None,
             outbox,
         })
     }
@@ -203,10 +185,8 @@ impl Feature for InvitationFeature {
             )),
             access: KeptAccess::new(Arc::new(access::SqliteAccess::new(pool))),
             inbox: Arc::new(inbox::SqliteInbox::new(context.clock.clone())),
-            mailer: Arc::new(LoggingMailer),
             links_to: None,
             invitations_each_hour: INVITATIONS_EACH_HOUR,
-            mail_cap: None,
             outbox,
         })
     }
@@ -239,7 +219,6 @@ impl Feature for InvitationFeature {
                 ports.catalog.clone(),
                 broadcaster.clone(),
             )),
-            ports.mailer.clone(),
             ports.access.clone(),
             crate::authorizer(ports, context),
             context.clock.clone(),
@@ -252,9 +231,6 @@ impl Feature for InvitationFeature {
                 broadcaster,
             ))])
             .listening(vec![
-                Arc::new(
-                    hearing.inboxed_effect(MailIssuedInvitationListener::new(invitations.clone())),
-                ),
                 Arc::new(
                     hearing.inboxed(AcceptTakenUpInvitationListener::new(invitations.clone())),
                 ),
@@ -505,7 +481,6 @@ mod tests {
 
         // then: it hears its invitations issued, taken up, declined and listed, who signed up and the projects' names
         for named in [
-            "mail-issued-invitation",
             "accept-taken-up-invitation",
             "decline-invitation",
             "catalogue-invitation",

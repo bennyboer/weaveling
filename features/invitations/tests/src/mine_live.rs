@@ -15,7 +15,6 @@ use invitations_rest::{InvitationChanges, TellingInvitations};
 use live::Broadcaster;
 use live::testing::Subscriber;
 use live_contract::ended;
-use mailing::FakeMailbox;
 use throttling::InMemoryThrottles;
 use transacting::{InMemoryTransactions, Transactions};
 
@@ -40,7 +39,6 @@ fn a_workbench() -> Told {
                 Arc::new(InMemoryInvitationCatalog::new()),
                 broadcaster.clone(),
             )),
-            Arc::new(FakeMailbox::default()),
             KeptAccess::new(Arc::new(InMemoryAccess::new())),
             Arc::new(AllowingEverything),
             Arc::new(FixedClock::new(clock::at(1_700_000_000))),

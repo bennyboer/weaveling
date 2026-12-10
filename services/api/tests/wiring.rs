@@ -853,20 +853,18 @@ async fn an_operator_signed_in_on_the_server_invites_and_the_link_goes_where_the
         .map(|entry| fs::read_to_string(entry.expect("an entry").path()).expect("readable"))
         .filter(|mail| mail.contains("grace@example.com"))
         .collect();
-    // TODO 5f5
-    assert!(!mailed.is_empty());
-    for mail in &mailed {
-        assert!(
-            mail.contains("https://weaveling.example.com/invitation#"),
-            "{mail}"
-        );
-    }
+    assert_eq!(mailed.len(), 1);
+    assert!(
+        mailed[0].contains("https://weaveling.example.com/invitation#"),
+        "{}",
+        mailed[0]
+    );
 
     signed_in.end().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn invitations_and_codes_count_toward_one_cap_on_mail_across_the_instance() {
+async fn an_invitation_past_the_cap_on_mail_is_issued_unmailed_and_its_inviter_told() {
     // given: an operator signed in on a server mailing anyone at most three times an hour, her own code the first
     // and: a clock standing still in the middle of an hour, so the hour cannot turn while the test runs
     let signed_in = an_operator_signed_in_on_a_server_mailing_at_most(
@@ -890,24 +888,48 @@ async fn invitations_and_codes_count_toward_one_cap_on_mail_across_the_instance(
         .json(&json!({ "email": "nobody@example.com" }))
         .await
         .assert_status(StatusCode::ACCEPTED);
-    // and: an address invited, the third
+    // and: an address invited and mailed, the third
     signed_in
         .server
         .post("/api/invitations")
         .json(&json!({ "email": "grace@example.com" }))
         .await
         .assert_status(StatusCode::CREATED);
+    mail_drop::invitation_token_mailed_to(&signed_in.drop, "grace@example.com")
+        .await
+        .expect("the third mail goes out");
 
     // when: she invites another address
-    let refused = signed_in
+    signed_in
         .server
         .post("/api/invitations")
         .json(&json!({ "email": "bea@example.com" }))
-        .await;
+        .await
+        .assert_status(StatusCode::CREATED);
 
-    // then: it waits for the next hour, the cap used up by codes and invitations together
-    refused.assert_status(StatusCode::TOO_MANY_REQUESTS);
-    assert_eq!(refused.json::<Value>()["type"], "too-many-tries");
+    // then: her bell tells her the invitation could not be delivered, the cap used up
+    let mut told = Value::Null;
+    for _ in 0..1_000 {
+        told = signed_in
+            .server
+            .get("/api/notifications?channel=bell")
+            .await
+            .json();
+        if told[0]["about"]["kind"] == "not-delivered" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(told[0]["about"]["kind"], "not-delivered", "{told}");
+    assert_eq!(told[0]["about"]["to"], "bea@example.com");
+    assert_eq!(told[0]["about"]["about"]["kind"], "invited");
+    // and: no mail went to the address
+    let mailed = fs::read_dir(&signed_in.drop)
+        .expect("the drop should have been made")
+        .map(|entry| fs::read_to_string(entry.expect("an entry").path()).expect("readable"))
+        .filter(|mail| mail.contains("bea@example.com"))
+        .count();
+    assert_eq!(mailed, 0);
 
     signed_in.end().await;
 }

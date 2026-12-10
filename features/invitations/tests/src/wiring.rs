@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use access::{AccessCatalog, AccessError, HearsAccess, InMemoryAccess, KeptAccess, Role};
 use acting::Acting;
@@ -7,12 +7,10 @@ use async_trait::async_trait;
 use authorizing::{AllowingEverything, Authorizer};
 use clock::FixedClock;
 use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
-use inbox::{EffectHandler, InMemoryInbox, Inboxed, InboxedEffect, KeptHandler};
+use inbox::{InMemoryInbox, Inboxed, KeptHandler};
 use invitations_catalog::{InMemoryInvitationCatalog, InMemoryTokenKeys};
 use invitations_contract::{ISSUED, InvitationEventDTO};
 use invitations_core::{InvitationEvent, InvitationToken, InvitationsCore};
-use invitations_messaging::MailIssuedInvitationListener;
-use mailing::{FakeMailbox, Mail};
 use messaging::{FakePublisher, Listener, Message};
 use outbox::{InMemoryOutbox, Outbox};
 use throttling::InMemoryThrottles;
@@ -25,16 +23,13 @@ pub struct Wired {
     pub invitations: InvitationsCore,
     pub store: Arc<InMemoryEventStore<InvitationEvent>>,
     pub catalog: Arc<InMemoryInvitationCatalog>,
-    pub mailbox: Arc<FakeMailbox>,
     pub clock: Arc<FixedClock>,
     pub outbox: Arc<InMemoryOutbox>,
     pub published: Arc<FakePublisher>,
     pub keys: Arc<InMemoryTokenKeys>,
     pub events: Arc<InMemoryOutbox>,
     pub told: Arc<FakePublisher>,
-    pub mailing: InboxedEffect<MailIssuedInvitationListener>,
     pub access: Arc<Unreliable>,
-    handed: AtomicUsize,
     versions: AtomicU64,
 }
 
@@ -187,7 +182,6 @@ fn a_workbench_with(with_accounts: bool) -> Wired {
         invitations_messaging::message_for,
     ));
     let keys = Arc::new(InMemoryTokenKeys::new());
-    let mailbox = Arc::new(FakeMailbox::default());
     let catalog = Arc::new(InMemoryInvitationCatalog::new());
     let published = Arc::new(FakePublisher::default());
     let outbox = Arc::new(InMemoryOutbox::new(published.clone(), clock.clone()));
@@ -205,18 +199,15 @@ fn a_workbench_with(with_accounts: bool) -> Wired {
         keys.clone(),
         Arc::new(InMemoryThrottles::default()),
         catalog.clone(),
-        mailbox.clone(),
         kept,
         authorizer,
         clock.clone(),
     );
 
     Wired {
-        mailing: inboxed_effect(MailIssuedInvitationListener::new(invitations.clone())),
         invitations,
         store,
         catalog,
-        mailbox,
         clock,
         outbox,
         published,
@@ -224,7 +215,6 @@ fn a_workbench_with(with_accounts: bool) -> Wired {
         events,
         told,
         access,
-        handed: AtomicUsize::new(0),
         versions: AtomicU64::new(0),
     }
 }
@@ -237,16 +227,6 @@ pub fn inboxed_in<H: KeptHandler>(handler: H, hearings: InMemoryTransactions) ->
     Inboxed::new(
         handler,
         Arc::new(hearings),
-        Arc::new(InMemoryInbox::new(Arc::new(FixedClock::new(clock::at(
-            1_700_000_000,
-        ))))),
-    )
-}
-
-pub fn inboxed_effect<H: EffectHandler>(handler: H) -> InboxedEffect<H> {
-    InboxedEffect::new(
-        handler,
-        Arc::new(InMemoryTransactions::new()),
         Arc::new(InMemoryInbox::new(Arc::new(FixedClock::new(clock::at(
             1_700_000_000,
         ))))),
@@ -313,41 +293,6 @@ impl Wired {
         }
     }
 
-    pub async fn mailed(&self) {
-        self.events
-            .deliver(100)
-            .await
-            .expect("delivering should succeed");
-        let told = self.told.heard();
-        for issued in &told[self.handed.swap(told.len(), Ordering::AcqRel)..] {
-            if issued.routing.to_string() == ISSUED {
-                self.mailing
-                    .handle(issued)
-                    .await
-                    .expect("an issued invitation is mailed");
-            }
-        }
-    }
-
-    pub async fn sent_to(&self, address: &str) -> Vec<Mail> {
-        self.mailed().await;
-
-        self.mailbox.sent_to(address)
-    }
-
-    pub async fn links_mailed_to(&self, address: &str) -> Vec<String> {
-        self.sent_to(address)
-            .await
-            .iter()
-            .filter_map(|mail| {
-                mail.body
-                    .split_whitespace()
-                    .find(|word| word.contains("/invitation#"))
-                    .map(str::to_owned)
-            })
-            .collect()
-    }
-
     /// The tokens of the invitations issued to an address, as `invitation.issued` tells them, oldest first.
     pub async fn tokens_issued_to(&self, address: &str) -> Vec<InvitationToken> {
         self.events
@@ -382,19 +327,5 @@ impl Wired {
             .await
             .pop()
             .expect("an invitation should have been issued to the address")
-    }
-
-    pub async fn token_mailed_to(&self, address: &str) -> InvitationToken {
-        let link = self
-            .links_mailed_to(address)
-            .await
-            .pop()
-            .expect("a link should have been mailed");
-
-        InvitationToken::presented(
-            link.split_once("/invitation#")
-                .expect("the link carries its token")
-                .1,
-        )
     }
 }

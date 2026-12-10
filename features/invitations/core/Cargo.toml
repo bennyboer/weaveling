@@ -18,6 +18,5 @@ clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weave
 email = { version = "0.1.0", path = "../../../libraries/email", package = "weaveling-email" }
 eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 ids = { version = "0.1.0", path = "../../../libraries/ids", package = "weaveling-ids" }
-mailing = { version = "0.1.0", path = "../../../libraries/mailing", package = "weaveling-mailing" }
 throttling = { version = "0.1.0", path = "../../../libraries/throttling", package = "weaveling-throttling" }
 transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }

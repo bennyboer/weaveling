@@ -7,8 +7,7 @@ use authorizing::{Act, Authorizer};
 use clock::Clock;
 use email::EmailAddress;
 use eventsourcing::{AccountId, Agent, AggregateId, EventStore, ServiceError, Version};
-use mailing::Mailer;
-use throttling::{HourlyCap, Throttles};
+use throttling::Throttles;
 use time::OffsetDateTime;
 use transacting::{Transaction, Transactions};
 
@@ -43,13 +42,12 @@ impl InvitationsCore {
         keys: Arc<dyn TokenKeys>,
         throttles: Arc<dyn Throttles>,
         catalog: Arc<dyn InvitationCatalog>,
-        mailer: Arc<dyn Mailer>,
         access: KeptAccess,
         authorizer: Arc<dyn Authorizer>,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
-            service: InvitationService::new(store, throttles, mailer, clock.clone()),
+            service: InvitationService::new(store, throttles, clock.clone()),
             transactions,
             keys,
             catalog,
@@ -69,19 +67,10 @@ impl InvitationsCore {
         }
     }
 
-    /// Limits how many invitations one account may have mailed each hour.
+    /// Limits how many invitations one account may issue each hour.
     pub fn capping_invitations(self, each_hour: u32) -> Self {
         Self {
             service: self.service.capping(each_hour),
-            ..self
-        }
-    }
-
-    /// Counts every invitation mailed toward the cap on mail across the whole instance.
-    /// Whatever else counts in the same cap shares what it allows each hour.
-    pub fn counting_mail_in(self, mail_cap: HourlyCap) -> Self {
-        Self {
-            service: self.service.counting_mail_in(mail_cap),
             ..self
         }
     }
@@ -132,12 +121,6 @@ impl InvitationsCore {
 
             Ok(summary)
         })
-    }
-
-    pub async fn mail_issued(&self, invitation: &InvitationId) -> Result<(), InvitationsError> {
-        self.service
-            .mail_issued(&self.keys.key().await?, invitation)
-            .await
     }
 
     pub async fn invite_to_project(

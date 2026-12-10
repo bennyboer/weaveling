@@ -26,12 +26,11 @@ The link holds 256 bits; the store holds their SHA-256.
 Someone who reads the store cannot follow a link from it.
 *Decided on 2026-11-02: the token is derived, not drawn. The user chose this over a token drawn anew on resending, and over a token carried by the outbox.*
 The token is the HMAC-SHA-256 of the invitation's id under the feature's one `TokenKey`.
-So it can be derived again whenever the mail is sent.
-A crash between issuing the invitation and sending its mail loses no link.
+So it can be derived again whenever it is needed, and is told in the message written as the invitation is issued.
 The key is drawn once, the first time it is needed.
 It is stored in `token_key`, as one row, on PostgreSQL and on SQLite (`TokenKeys`, `PostgresTokenKeys`, `SqliteTokenKeys`).
 In memory, each process draws its own key (`InMemoryTokenKeys`).
-So a link mailed before a restart leads nowhere after it.
+So a link told before a restart leads nowhere after it.
 **A key drawn anew, or a lost row, makes every link not yet taken up lead nowhere.**
 The old digests no longer match.
 The people those links were for have to be invited again.
@@ -229,11 +228,10 @@ This is read from the `Acting` that the accounts' gate passes on with the reques
 **An address can be invited three times before it has to wait.**
 A throttle of the invitations' own, from [`throttling`](../../libraries/throttling), enforces this.
 So if an operator's account is taken over, it cannot flood a stranger's inbox.
-**One account has only so many invitations mailed each hour**, 20 unless `[mail] invitations_each_hour` says otherwise.
-**Every invitation also counts toward the mail the whole instance sends each hour.**
-That is the same cap the accounts count their codes in, `[mail] anyone_each_hour`.
-The server hands the accounts' cap to the invitations (`counting_mail_in`), so codes and invitations are counted together.
-Past any of these caps, inviting waits as `too-many-tries`.
+**One account may issue only so many invitations each hour**, 20 unless `[mail] invitations_each_hour` says otherwise.
+Past either, inviting waits as `too-many-tries`.
+**The invitations feature mails nothing** (*since 5f5 of M18*): notifications hears `invitation.issued` and mails the link, counting it in the cap on mail the whole instance sends each hour, `[mail] anyone_each_hour`.
+An invitation whose mail is past that cap, or cannot go out, is still issued; whoever issued it is told by the bell that it could not be delivered.
 **The link is made from the `Origin`** of the operator's request.
 An operator is trusted, so the server needs no setting with its own address.
 
@@ -263,7 +261,6 @@ Someone who may not read the project gets "not there". This includes an operator
 A role nobody knows is 422 `role-unknown`.
 The issue event records whether an operator issued it.
 This matters because only an operator's invitation into a project may bring in a new address when signing up is by invitation only.
-The mail says which role the person is invited as.
 Declining because the address has an account applies only to the instance.
 For a project, having an account is the usual case, and an owner is never told whether there is one.
 Taking a project's invitation up comes next.
@@ -272,7 +269,7 @@ Taking a project's invitation up comes next.
 Issuing, withdrawing and listing check whether the agent is an operator. They check it there and nowhere else.
 An invitation taken up or declined, cataloguing, and retiring what is due all go through the same struct.
 Declining and retiring run as `Agent::System`.
-`InvitationService` only carries out the commands, in the transaction that `InvitationsCore` hands it. It also throttles and sends mails.
+`InvitationService` only carries out the commands, in the transaction that `InvitationsCore` hands it. It also throttles.
 Nothing outside the core can reach it.
 Errors are one enum, `InvitationsError`.
 
@@ -297,23 +294,14 @@ The live `mine` topic is told when a project is trashed, restored or renamed.
 Issuing checks the throttle first, outside the transaction, because an admitted try counts whatever happens next.
 It then appends in its own transaction.
 The origin that the link should lead back to is stored in the event.
-Issuing sends no mail itself.
-
-**`mail-issued-invitation` sends the mail.**
-It is a kept listener on `invitation.issued`, run through the inbox like the others.
-It reads the invitation, derives its token and mails the link. As a result:
-
-- An invitation that was not stored is mailed to nobody.
-- An invitation received twice is mailed once.
-- A mail that could not be sent is refused, and is sent when the issue message is offered again.
-- An invitation withdrawn, declined, taken up or run out before its mail was processed is not mailed at all.
+Issuing sends no mail; the message it writes in the same transaction tells notifications.
 
 Withdrawing and retiring run through `transacting::retrying!`. They get five tries after a lost race. None of them names a version.
 Forgetting both kinds of tombstone shares one transaction.
 
 **Every listener but the sweep is run through its inbox.**
 These listeners are `KeptHandler`s run through [`inbox::Inboxed`](../../libraries/inbox/README.md):
-`mail-issued-invitation`, `accept-taken-up-invitation`, `decline-invitation`, `catalogue-invitation`, `withdraw-invitation-if-project-gone`, `invitations-remember-who-signed-up` and `remember-project-names`.
+`accept-taken-up-invitation`, `decline-invitation`, `catalogue-invitation`, `withdraw-invitation-if-project-gone`, `invitations-remember-who-signed-up` and `remember-project-names`.
 `inbox::Inboxed` begins the transaction and asks the feature's inbox whether the message was received before.
 It then hands the transaction to the listener and finishes it.
 If it loses a race, the delivery offers the message again.

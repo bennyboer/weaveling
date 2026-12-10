@@ -6202,7 +6202,6 @@ dependencies = [
  "weaveling-email",
  "weaveling-eventsourcing",
  "weaveling-ids",
- "weaveling-mailing",
  "weaveling-throttling",
  "weaveling-transacting",
 ]
@@ -6289,7 +6288,6 @@ dependencies = [
  "weaveling-invitations-rest",
  "weaveling-live",
  "weaveling-live-contract",
- "weaveling-mailing",
  "weaveling-members-contract",
  "weaveling-messaging",
  "weaveling-outbox",
@@ -6320,7 +6318,6 @@ dependencies = [
  "weaveling-invitations-rest",
  "weaveling-invitations-store",
  "weaveling-live",
- "weaveling-mailing",
  "weaveling-messaging",
  "weaveling-outbox",
  "weaveling-test-harness",

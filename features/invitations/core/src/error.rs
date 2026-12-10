@@ -2,7 +2,6 @@ use access::AccessError;
 use authorizing::AuthorizerError;
 use email::InvalidEmailAddress;
 use eventsourcing::ServiceError;
-use mailing::Unsent;
 use thiserror::Error;
 use throttling::ThrottlesError;
 use time::Duration;
@@ -37,8 +36,6 @@ pub enum InvitationsError {
     Throttles(#[from] ThrottlesError),
     #[error(transparent)]
     Catalog(#[from] CatalogError),
-    #[error(transparent)]
-    Unsent(#[from] Unsent),
     #[error("the transaction around the change failed")]
     Transaction(#[from] Failure),
 }
