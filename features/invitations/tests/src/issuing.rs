@@ -35,16 +35,10 @@ async fn an_operator_invites_an_address_and_it_is_mailed_a_link_to_the_instance(
         .expect("an operator may invite")
         .id;
 
-    // then: one link to the instance is mailed to it
-    let links = wired.links_mailed_to(ADA).await;
-    assert_eq!(links.len(), 1);
-    assert!(
-        links[0].starts_with("https://weaveling.example.com/invitation#"),
-        "{}",
-        links[0]
-    );
+    // then: one invitation is issued to it, telling its link's token
+    assert_eq!(wired.tokens_issued_to(ADA).await.len(), 1);
     // and: the invitation keeps the token by its digest alone and holds for seven days
-    let token = wired.token_mailed_to(ADA).await;
+    let token = wired.token_issued_to(ADA).await;
     assert!(
         matches!(
             events_of(&wired, &id).await.as_slice(),
@@ -61,12 +55,12 @@ async fn an_operator_invites_an_address_and_it_is_mailed_a_link_to_the_instance(
 }
 
 #[tokio::test]
-async fn the_link_is_made_from_the_origin_however_it_ends() {
+async fn the_origin_is_kept_however_it_ends() {
     // given: an operator
     let wired = wiring::a_workbench();
 
     // when: it invites from an origin ending in a slash
-    wired
+    let id = wired
         .invitations
         .invite_to_instance(
             &wiring::an_operator(),
@@ -74,15 +68,14 @@ async fn the_link_is_made_from_the_origin_however_it_ends() {
             "https://weaveling.example.com/",
         )
         .await
-        .expect("an operator may invite");
+        .expect("an operator may invite")
+        .id;
 
-    // then: the link is made from the origin all the same
-    assert!(
-        wired.links_mailed_to(ADA).await[0]
-            .starts_with("https://weaveling.example.com/invitation#"),
-        "{:?}",
-        wired.links_mailed_to(ADA).await
-    );
+    // then: the origin is kept without it
+    assert!(matches!(
+        events_of(&wired, &id).await.as_slice(),
+        [InvitationEvent::Issued { origin, .. }] if origin == ORIGIN
+    ));
 }
 
 #[tokio::test]
@@ -98,8 +91,8 @@ async fn only_an_operator_invites_or_withdraws() {
             .await,
         Err(InvitationsError::NotAnOperator)
     ));
-    // and: nothing is mailed
-    assert!(wired.sent_to(ADA).await.is_empty());
+    // and: nothing is issued
+    assert!(wired.tokens_issued_to(ADA).await.is_empty());
 
     // when: an operator invites
     let id = wired
@@ -152,9 +145,9 @@ async fn an_address_invited_three_times_must_wait_before_the_fourth_while_anothe
         wired.invitations.invite_to_instance(&wiring::an_operator(), ADA, ORIGIN).await,
         Err(InvitationsError::Throttled { wait }) if wait == Duration::minutes(1)
     ));
-    // and: nothing more is mailed
+    // and: nothing more is issued
     assert_eq!(
-        wired.sent_to(ADA).await.len(),
+        wired.tokens_issued_to(ADA).await.len(),
         3,
         "or an operator's account taken over could fill a stranger's inbox"
     );
@@ -251,7 +244,7 @@ async fn an_account_invites_so_many_each_hour_while_another_still_may() {
         ),
         "a cap by address alone lets an account taken over mail any number of strangers: {third:?}"
     );
-    assert!(wired.sent_to("three@example.com").await.is_empty());
+    assert!(wired.tokens_issued_to("three@example.com").await.is_empty());
     // and: another operator still invites
     invited(
         Acting {
@@ -310,5 +303,5 @@ async fn invitations_count_toward_the_mail_the_whole_instance_sends_each_hour() 
         ),
         "{third:?}"
     );
-    assert!(wired.sent_to("three@example.com").await.is_empty());
+    assert!(wired.tokens_issued_to("three@example.com").await.is_empty());
 }

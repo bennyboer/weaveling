@@ -19,7 +19,6 @@ async fn a_mailed_invitation(wired: &Wired) -> InvitationId {
         .expect("an operator may invite")
         .id;
     catalogued(wired, &id).await;
-    wired.mailed().await;
 
     id
 }
@@ -44,7 +43,7 @@ async fn events_of(wired: &Wired, id: &InvitationId) -> Vec<(InvitationEvent, Ag
 }
 
 async fn the_token(wired: &Wired) -> String {
-    wired.token_mailed_to(ADA).await.as_str().to_owned()
+    wired.token_issued_to(ADA).await.as_str().to_owned()
 }
 
 #[tokio::test]

@@ -46,10 +46,10 @@ async fn an_invitation_whose_issuing_cannot_be_kept_is_mailed_to_nobody() {
 
     // then: it is refused
     assert!(refused.is_err());
-    // and: nothing is mailed
+    // and: nothing is told
     assert!(
-        wired.sent_to("ada@example.com").await.is_empty(),
-        "the mail goes out only once the invitation is kept"
+        wired.tokens_issued_to("ada@example.com").await.is_empty(),
+        "an invitation is told only once it is kept"
     );
 }
 
@@ -120,10 +120,10 @@ async fn an_invitation_whose_commit_is_refused_is_mailed_to_nobody() {
 
     // then: it is refused
     assert!(refused.is_err());
-    // and: nothing is mailed
+    // and: nothing is told
     assert!(
-        wired.sent_to("ada@example.com").await.is_empty(),
-        "the mail goes out only once the invitation is committed"
+        wired.tokens_issued_to("ada@example.com").await.is_empty(),
+        "an invitation is told only once it is committed"
     );
 }
 

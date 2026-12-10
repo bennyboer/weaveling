@@ -69,12 +69,7 @@ async fn an_operator_invites_and_the_link_is_made_from_the_page_it_was_sent_from
         ),
         "the answer is the invitation as the list will show it, so the page need not wait for the list"
     );
-    // and: the link mailed is made from the page it was sent from
-    assert!(
-        wired.links_mailed_to(ADA).await[0]
-            .starts_with("https://weaveling.example.com/invitation#")
-    );
-    // and: the invitation keeps the digest of the token mailed
+    // and: the invitation keeps the digest of the token issued
     let id: InvitationId = invited.id.parse().expect("the id told is an invitation's");
     let issued = wired
         .store
@@ -83,7 +78,7 @@ async fn an_operator_invites_and_the_link_is_made_from_the_page_it_was_sent_from
         .expect("reading should succeed");
     assert!(matches!(
         &issued[0].event,
-        InvitationEvent::Issued { digest, .. } if *digest == wired.token_mailed_to(ADA).await.digest()
+        InvitationEvent::Issued { digest, .. } if *digest == wired.token_issued_to(ADA).await.digest()
     ));
 }
 
@@ -347,6 +342,6 @@ async fn an_instance_not_told_where_it_is_served_invites_nobody() {
 
     // then: it is refused, as its link would lead nowhere known
     refused_as(&refused, StatusCode::CONFLICT, refused::PUBLIC_URL_MISSING);
-    // and: nothing is mailed
-    assert!(wired.sent_to(ADA).await.is_empty());
+    // and: nothing is issued
+    assert!(wired.tokens_issued_to(ADA).await.is_empty());
 }

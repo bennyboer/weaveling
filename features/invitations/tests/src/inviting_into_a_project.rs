@@ -81,7 +81,7 @@ async fn events_of(wired: &Wired, id: &InvitationId) -> Vec<InvitationEvent> {
 }
 
 #[tokio::test]
-async fn an_owner_invites_into_the_project_for_a_role_and_the_link_is_mailed() {
+async fn an_owner_invites_into_the_project_for_a_role() {
     // given: a project ada owns
     let guarded = guarded().await;
 
@@ -106,19 +106,8 @@ async fn an_owner_invites_into_the_project_for_a_role_and_the_link_is_mailed() {
         [InvitationEvent::Issued { scope, by_an_operator: false, .. }]
             if *scope == Scope::Project { project: ProjectLink::from(PROJECT), role: Role::Author }
     ));
-    // and: one mail says as what
-    let mailed = guarded.wired.sent_to(BO).await;
-    assert_eq!(mailed.len(), 1);
-    assert!(
-        mailed[0].body.contains("as an author"),
-        "the mail says as what: {}",
-        mailed[0].body
-    );
-    // and: it carries the link
-    assert!(
-        guarded.wired.links_mailed_to(BO).await[0]
-            .starts_with("https://weaveling.example.com/invitation#")
-    );
+    // and: it is told with its link's token
+    assert_eq!(guarded.wired.tokens_issued_to(BO).await.len(), 1);
 }
 
 #[tokio::test]
@@ -189,8 +178,8 @@ async fn only_an_owner_invites_and_whoever_may_not_read_the_project_finds_it_not
             "not-found",
         );
     }
-    // and: nothing is mailed
-    assert!(guarded.wired.sent_to(BO).await.is_empty());
+    // and: nothing is issued
+    assert!(guarded.wired.tokens_issued_to(BO).await.is_empty());
 }
 
 #[tokio::test]

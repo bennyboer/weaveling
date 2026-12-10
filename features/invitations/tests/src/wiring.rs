@@ -9,7 +9,7 @@ use clock::FixedClock;
 use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
 use inbox::{EffectHandler, InMemoryInbox, Inboxed, InboxedEffect, KeptHandler};
 use invitations_catalog::{InMemoryInvitationCatalog, InMemoryTokenKeys};
-use invitations_contract::ISSUED;
+use invitations_contract::{ISSUED, InvitationEventDTO};
 use invitations_core::{InvitationEvent, InvitationToken, InvitationsCore};
 use invitations_messaging::MailIssuedInvitationListener;
 use mailing::{FakeMailbox, Mail};
@@ -346,6 +346,42 @@ impl Wired {
                     .map(str::to_owned)
             })
             .collect()
+    }
+
+    /// The tokens of the invitations issued to an address, as `invitation.issued` tells them, oldest first.
+    pub async fn tokens_issued_to(&self, address: &str) -> Vec<InvitationToken> {
+        self.events
+            .deliver(100)
+            .await
+            .expect("delivering should succeed");
+
+        self.told
+            .heard()
+            .iter()
+            .filter(|message| message.routing.to_string() == ISSUED)
+            .filter_map(|message| {
+                let told = eventpublishing::published_in::<InvitationEventDTO>(message)
+                    .expect("an issued invitation is published");
+                let InvitationEventDTO::Issued {
+                    to,
+                    token: Some(token),
+                    ..
+                } = told.event.body
+                else {
+                    return None;
+                };
+
+                (to == address).then(|| InvitationToken::presented(&token))
+            })
+            .collect()
+    }
+
+    /// The token of the invitation issued to an address last.
+    pub async fn token_issued_to(&self, address: &str) -> InvitationToken {
+        self.tokens_issued_to(address)
+            .await
+            .pop()
+            .expect("an invitation should have been issued to the address")
     }
 
     pub async fn token_mailed_to(&self, address: &str) -> InvitationToken {
