@@ -132,7 +132,14 @@ pub struct ChooseChannelsRequest {
 pub mod kind {
     pub const MENTIONED: &str = "mentioned";
     pub const SHARED_WITH_YOU: &str = "shared-with-you";
+    pub const INVITED_TO_PROJECT: &str = "invited-to-project";
     pub const ROLE_CHANGED: &str = "role-changed";
+}
+
+pub mod refused {
+    pub const CHANNEL_NOT_OFFERED: &str = "channel-not-offered";
+
+    pub const EVERY: [&str; 1] = [CHANNEL_NOT_OFFERED];
 }
 
 pub mod role {

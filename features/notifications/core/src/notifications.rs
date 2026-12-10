@@ -1,5 +1,4 @@
 use std::collections::{HashMap, HashSet};
-use std::convert::Infallible;
 use std::slice;
 use std::sync::Arc;
 
@@ -21,7 +20,7 @@ use crate::notice::{
 };
 use crate::settings::{
     Channel, Channels, NoticeKind, NotificationSettings, SETTINGS_KIND, SettingsCommand,
-    SettingsEvent,
+    SettingsError, SettingsEvent,
 };
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -396,7 +395,7 @@ impl NotificationsCore {
                     SETTINGS_KIND,
                 )
                 .await
-                .map_err(ServiceError::<Infallible>::Store)?;
+                .map_err(ServiceError::<SettingsError>::Store)?;
 
             Ok(())
         })

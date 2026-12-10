@@ -18,5 +18,5 @@ pub use notice::{
 pub use notifications::{DISMISSED_KEPT_FOR, Names, NotificationsCore, UNDISMISSED_KEPT_FOR};
 pub use settings::{
     Channel, Channels, NoticeKind, NotificationSettings, SETTINGS_KIND, SettingsCommand,
-    SettingsEvent,
+    SettingsError, SettingsEvent,
 };

@@ -139,6 +139,7 @@ refused-not-an-owner = Só quem é dono deste projeto pode fazer isso.
 refused-last-owner = Um projeto mantém pelo menos uma pessoa como dona. Torne outra pessoa dona primeiro.
 refused-not-a-member = Essa pessoa não é membro deste projeto.
 refused-role-unknown = Esse papel não existe em um projeto.
+refused-channel-not-offered = Esse tipo de aviso não chega por esse meio.
 refused-member-leaving = Esta conta está prestes a ser excluída, então o papel dela não pode ser alterado.
 refused-not-an-author = Só quem escreve neste projeto pode fazer isso.
 refused-reading-copy-moment-unreadable = Não foi possível ler essa data.

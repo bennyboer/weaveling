@@ -23,6 +23,7 @@ struct StoredChoice {
 enum StoredKind {
     Mentioned,
     SharedWithYou,
+    InvitedToProject,
     RoleChanged,
 }
 
@@ -102,6 +103,7 @@ impl From<NoticeKind> for StoredKind {
         match kind {
             NoticeKind::Mentioned => Self::Mentioned,
             NoticeKind::SharedWithYou => Self::SharedWithYou,
+            NoticeKind::InvitedToProject => Self::InvitedToProject,
             NoticeKind::RoleChanged => Self::RoleChanged,
         }
     }
@@ -112,6 +114,7 @@ impl From<StoredKind> for NoticeKind {
         match stored {
             StoredKind::Mentioned => Self::Mentioned,
             StoredKind::SharedWithYou => Self::SharedWithYou,
+            StoredKind::InvitedToProject => Self::InvitedToProject,
             StoredKind::RoleChanged => Self::RoleChanged,
         }
     }

@@ -123,6 +123,7 @@ fn kind_name(of: NoticeKind) -> &'static str {
     match of {
         NoticeKind::Mentioned => kind::MENTIONED,
         NoticeKind::SharedWithYou => kind::SHARED_WITH_YOU,
+        NoticeKind::InvitedToProject => kind::INVITED_TO_PROJECT,
         NoticeKind::RoleChanged => kind::ROLE_CHANGED,
     }
 }

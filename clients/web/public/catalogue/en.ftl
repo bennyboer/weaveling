@@ -139,6 +139,7 @@ refused-not-an-owner = Only an owner of this project may do this.
 refused-last-owner = A project keeps at least one owner. Make someone else an owner first.
 refused-not-a-member = This person is not a member of this project.
 refused-role-unknown = There is no such role in a project.
+refused-channel-not-offered = This kind of notice does not come by that way.
 refused-member-leaving = This account is about to be deleted, so its role cannot be changed.
 refused-not-an-author = Only an author of this project may do this.
 refused-reading-copy-moment-unreadable = That date could not be read.

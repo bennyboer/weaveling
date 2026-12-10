@@ -9,7 +9,7 @@ use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
 use notifications_catalog::InMemoryNoticeCatalog;
 use notifications_contract::{
     AboutDTO, ChannelDTO, ChooseChannelsRequest, NoticeDTO, NotificationSettingDTO,
-    NotificationSettingsDTO, SharedDTO,
+    NotificationSettingsDTO, SharedDTO, refused,
 };
 use notifications_core::{
     About, Channels, FeedbackLink, GuestInvitationLink, NoticeId, NoticeKind, NotificationsCore,
@@ -444,7 +444,7 @@ async fn a_notice_dismissed_without_a_version_is_dismissed_whatever_it_stands_at
 }
 
 #[tokio::test]
-async fn a_new_account_hears_of_mentions_and_of_what_is_shared_by_bell_and_mail_and_of_roles_by_bell()
+async fn a_new_account_hears_of_mentions_and_what_is_shared_by_both_invitations_by_mail_roles_by_bell()
  {
     // given: bo signed in
     let bo_s = a_workbench().as_account("account_bo");
@@ -463,6 +463,7 @@ async fn a_new_account_hears_of_mentions_and_of_what_is_shared_by_bell_and_mail_
         vec![
             setting("mentioned", vec![ChannelDTO::Bell, ChannelDTO::Mail]),
             setting("shared-with-you", vec![ChannelDTO::Bell, ChannelDTO::Mail]),
+            setting("invited-to-project", vec![ChannelDTO::Mail]),
             setting("role-changed", vec![ChannelDTO::Bell]),
         ]
     );
@@ -521,6 +522,7 @@ async fn channels_chosen_for_a_kind_are_kept_for_one_s_own_account_alone() {
                 "shared-with-you".to_owned(),
                 vec![ChannelDTO::Bell, ChannelDTO::Mail]
             ),
+            ("invited-to-project".to_owned(), vec![ChannelDTO::Mail]),
             ("role-changed".to_owned(), vec![ChannelDTO::Mail]),
         ]
     );
@@ -536,8 +538,41 @@ async fn channels_chosen_for_a_kind_are_kept_for_one_s_own_account_alone() {
                 "shared-with-you".to_owned(),
                 vec![ChannelDTO::Bell, ChannelDTO::Mail]
             ),
+            ("invited-to-project".to_owned(), vec![ChannelDTO::Mail]),
             ("role-changed".to_owned(), vec![ChannelDTO::Bell]),
         ]
+    );
+}
+
+#[tokio::test]
+async fn an_invitation_into_a_project_is_chosen_to_be_mailed_or_not_but_never_for_the_bell() {
+    // given: bo signed in
+    let bo_s = a_workbench().as_account("account_bo");
+
+    // when: bo chooses the bell for invitations
+    let by_bell = bo_s
+        .put("/notifications/settings/invited-to-project")
+        .json(&ChooseChannelsRequest {
+            channels: vec![ChannelDTO::Bell, ChannelDTO::Mail],
+        })
+        .await;
+
+    // then: it is refused, as an invitation waits in the bell anyway
+    by_bell.assert_status(StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(
+        by_bell.json::<Value>()["type"],
+        refused::CHANNEL_NOT_OFFERED
+    );
+
+    // when: bo chooses not to have them mailed
+    let unmailed = chosen(&bo_s, "invited-to-project", Vec::new()).await;
+
+    // then: that is kept
+    assert_eq!(unmailed, StatusCode::NO_CONTENT);
+    assert!(
+        channels_of(&bo_s)
+            .await
+            .contains(&("invited-to-project".to_owned(), Vec::new()))
     );
 }
 

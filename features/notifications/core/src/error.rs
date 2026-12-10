@@ -1,5 +1,3 @@
-use std::convert::Infallible;
-
 use eventsourcing::ServiceError;
 use ids::InvalidId;
 use thiserror::Error;
@@ -7,6 +5,7 @@ use transacting::{Failure, LostRace};
 
 use crate::catalog::CatalogError;
 use crate::notice::NoticeError;
+use crate::settings::SettingsError;
 
 #[derive(Debug, Error)]
 pub enum NotificationsError {
@@ -15,7 +14,7 @@ pub enum NotificationsError {
     #[error(transparent)]
     Events(#[from] ServiceError<NoticeError>),
     #[error(transparent)]
-    Settings(#[from] ServiceError<Infallible>),
+    Settings(#[from] ServiceError<SettingsError>),
     #[error(transparent)]
     Catalog(#[from] CatalogError),
     #[error("the transaction around the change failed")]

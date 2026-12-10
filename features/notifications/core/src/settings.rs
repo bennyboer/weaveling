@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::convert::Infallible;
 
 use eventsourcing::{Agent, Aggregate, AggregateType, Event, EventMetadata, EventName, Version};
+use thiserror::Error;
 
 pub const SETTINGS_KIND: AggregateType = AggregateType::of("notification-settings");
 
@@ -13,6 +13,7 @@ const SNAPSHOTTED: EventName = EventName::of("SNAPSHOTTED");
 pub enum NoticeKind {
     Mentioned,
     SharedWithYou,
+    InvitedToProject,
     RoleChanged,
 }
 
@@ -36,6 +37,12 @@ impl Channel {
 
 /// The channels chosen for one kind of notice; none to be told it no more.
 pub type Channels = BTreeSet<Channel>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+pub enum SettingsError {
+    #[error("this kind of notice does not come by that channel")]
+    ChannelNotOffered,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SettingsCommand {
@@ -64,19 +71,43 @@ pub struct NotificationSettings {
 }
 
 impl NoticeKind {
-    pub const ALL: [NoticeKind; 3] = [
+    pub const ALL: [NoticeKind; 4] = [
         NoticeKind::Mentioned,
         NoticeKind::SharedWithYou,
+        NoticeKind::InvitedToProject,
         NoticeKind::RoleChanged,
     ];
 
     /// The channels every account starts with for this kind:
-    /// mentions and what is shared with it by the bell and by mail, a changed role by the bell.
+    /// mentions and what is shared with it by the bell and by mail,
+    /// an invitation into a project by mail, and a changed role by the bell.
     pub fn starting_channels(self) -> Channels {
         match self {
             Self::Mentioned | Self::SharedWithYou => Channels::from([Channel::Bell, Channel::Mail]),
+            Self::InvitedToProject => Channels::from([Channel::Mail]),
             Self::RoleChanged => Channels::from([Channel::Bell]),
         }
+    }
+
+    /// The channels an account may choose for this kind.
+    /// An invitation into a project always waits in the bell to be answered,
+    /// so it can only be mailed or not.
+    pub fn offered_channels(self) -> Channels {
+        match self {
+            Self::InvitedToProject => Channels::from([Channel::Mail]),
+            Self::Mentioned | Self::SharedWithYou | Self::RoleChanged => {
+                Channels::from([Channel::Bell, Channel::Mail])
+            }
+        }
+    }
+
+    /// Checks that the kind comes by each channel chosen.
+    pub fn assert_offered(self, channels: &Channels) -> Result<(), SettingsError> {
+        if !channels.is_subset(&self.offered_channels()) {
+            return Err(SettingsError::ChannelNotOffered);
+        }
+
+        Ok(())
     }
 }
 
@@ -115,11 +146,11 @@ impl Event for SettingsEvent {
 impl Aggregate for NotificationSettings {
     type Command = SettingsCommand;
     type Event = SettingsEvent;
-    type Error = Infallible;
+    type Error = SettingsError;
 
     const KIND: AggregateType = SETTINGS_KIND;
 
-    fn begin(command: SettingsCommand, agent: &Agent) -> Result<Vec<SettingsEvent>, Infallible> {
+    fn begin(command: SettingsCommand, agent: &Agent) -> Result<Vec<SettingsEvent>, SettingsError> {
         Self::starting().decide(command, agent)
     }
 
@@ -134,9 +165,10 @@ impl Aggregate for NotificationSettings {
         &self,
         command: SettingsCommand,
         _agent: &Agent,
-    ) -> Result<Vec<SettingsEvent>, Infallible> {
+    ) -> Result<Vec<SettingsEvent>, SettingsError> {
         match command {
             SettingsCommand::Choose { kind, channels } => {
+                kind.assert_offered(&channels)?;
                 if self.channels_for(kind) == channels {
                     return Ok(Vec::new());
                 }
@@ -203,14 +235,44 @@ mod tests {
         // given: settings never chosen
         let settings = NotificationSettings::starting();
 
-        // then: mentions and what is shared come by bell and mail, a changed role by bell
+        // then: mentions and what is shared come by bell and mail, an invitation by mail,
+        // and a changed role by bell
         assert_eq!(
             NoticeKind::ALL.map(|kind| settings.channels_for(kind)),
             [
                 Channels::from([Channel::Bell, Channel::Mail]),
                 Channels::from([Channel::Bell, Channel::Mail]),
+                Channels::from([Channel::Mail]),
                 Channels::from([Channel::Bell]),
             ]
+        );
+    }
+
+    #[test]
+    fn an_invitation_into_a_project_is_mailed_or_not_but_never_chosen_for_the_bell() {
+        // given: settings never chosen
+        let settings = NotificationSettings::starting();
+
+        // expect: the bell is refused for an invitation, alone or with mail
+        for channels in [&[Channel::Bell][..], &[Channel::Bell, Channel::Mail]] {
+            assert_eq!(
+                settings.decide(choosing(NoticeKind::InvitedToProject, channels), &ada()),
+                Err(SettingsError::ChannelNotOffered)
+            );
+        }
+        // and: nothing at all is chosen
+        assert_eq!(
+            settings.decide(choosing(NoticeKind::InvitedToProject, &[]), &ada()),
+            Ok(vec![chosen(NoticeKind::InvitedToProject, &[])])
+        );
+        // and: the bell is still chosen for any other kind
+        assert!(
+            settings
+                .decide(
+                    choosing(NoticeKind::RoleChanged, &[Channel::Bell, Channel::Mail]),
+                    &ada()
+                )
+                .is_ok()
         );
     }
 

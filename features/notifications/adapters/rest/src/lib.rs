@@ -10,9 +10,9 @@ use axum::routing;
 use axum::{Extension, Json};
 use eventsourcing::{AccountId, Agent, ServiceError, StoreError};
 use notifications_contract::{
-    ChooseChannelsRequest, NoticeDTO, NotificationSettingsDTO, OpenNoticesQuery,
+    ChooseChannelsRequest, NoticeDTO, NotificationSettingsDTO, OpenNoticesQuery, refused,
 };
-use notifications_core::{NotificationsCore, NotificationsError};
+use notifications_core::{NotificationsCore, NotificationsError, SettingsError};
 use serving::Problem;
 
 pub use telling::TellingNotices;
@@ -108,6 +108,12 @@ fn settings_problem_of(failure: NotificationsError) -> Problem {
             serving::NOT_FOUND,
             "only an account has notification settings",
         ),
+        NotificationsError::Settings(ServiceError::Refused(SettingsError::ChannelNotOffered)) => {
+            Problem::unprocessable(
+                refused::CHANNEL_NOT_OFFERED,
+                "this kind of notice does not come by that channel",
+            )
+        }
         beyond_reach => Problem::unexpected(beyond_reach),
     }
 }
