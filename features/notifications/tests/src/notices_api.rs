@@ -8,12 +8,13 @@ use email::EmailAddress;
 use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
 use notifications_catalog::InMemoryNoticeCatalog;
 use notifications_contract::{
-    AboutDTO, ChannelDTO, ChooseChannelsRequest, NoticeDTO, NotificationSettingDTO,
+    AboutDTO, ChannelDTO, ChooseChannelsRequest, InvitedIntoDTO, NoticeDTO, NotificationSettingDTO,
     NotificationSettingsDTO, SharedDTO, refused,
 };
 use notifications_core::{
-    About, Channels, FeedbackLink, GuestInvitationLink, NoticeId, NoticeKind, NotificationsCore,
-    Person, ProjectLink, ProjectName, ReadingCopyLink, Role, Sharable, Shared,
+    About, Channels, FeedbackLink, GuestInvitationLink, InvitationLink, InvitedInto, NoticeId,
+    NoticeKind, NotificationsCore, Person, ProjectLink, ProjectName, ReadingCopyLink, Role,
+    Sharable, Shared,
 };
 use serde_json::Value;
 use time::OffsetDateTime;
@@ -254,6 +255,45 @@ async fn a_notice_that_could_not_be_delivered_comes_by_the_bell_whatever_one_cho
                 shared: SharedDTO::ReadingCopy("reading_copy_1".to_owned()),
                 invitation: "guest_invitation_1".to_owned(),
                 token: "token_for_tomas".to_owned(),
+                by: Some("account_ada".to_owned()),
+            }),
+        }
+    );
+}
+
+#[tokio::test]
+async fn an_invitation_into_the_instance_that_could_not_be_delivered_is_listed_in_no_project() {
+    // given: ada, noted that her invitation of mia into the instance could not be delivered
+    let served = a_workbench();
+    let notice = served
+        .notifications
+        .note(
+            None,
+            AccountId::from("account_ada"),
+            About::NotDelivered {
+                to: EmailAddress::new("mia@example.org").expect("an address is fine"),
+                about: Box::new(About::Invited {
+                    into: InvitedInto::Instance,
+                    invitation: InvitationLink::from("invitation_1"),
+                    token: "token_for_mia".to_owned(),
+                    by: Some(AccountId::from("account_ada")),
+                }),
+            },
+        )
+        .await
+        .expect("noting should succeed")
+        .expect("it comes by the bell");
+    served.catalogued(&notice).await;
+
+    // then: her bell lists it, telling into what, without the token
+    let listed = listed(&served.as_account("account_ada")).await;
+    assert_eq!(
+        listed[0].about,
+        AboutDTO::NotDelivered {
+            to: "mia@example.org".to_owned(),
+            about: Box::new(AboutDTO::Invited {
+                into: InvitedIntoDTO::Instance,
+                invitation: "invitation_1".to_owned(),
                 by: Some("account_ada".to_owned()),
             }),
         }

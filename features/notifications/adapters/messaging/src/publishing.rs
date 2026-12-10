@@ -1,7 +1,11 @@
 use eventsourcing::Recorded;
 use messaging::Message;
-use notifications_contract::{AboutDTO, ChannelDTO, NoticeEventDTO, SharedDTO, role};
-use notifications_core::{About, Channel, NoticeEvent, Recipient, Role, SettingsEvent, Sharable};
+use notifications_contract::{
+    AboutDTO, ChannelDTO, InvitedIntoDTO, NoticeEventDTO, SharedDTO, role,
+};
+use notifications_core::{
+    About, Channel, InvitedInto, NoticeEvent, Recipient, Role, SettingsEvent, Sharable,
+};
 
 pub fn message_for(happened: &Recorded<NoticeEvent>) -> Option<Message> {
     eventpublishing::message_for(happened, body)
@@ -76,6 +80,22 @@ pub(crate) fn about_dto(about: &About) -> AboutDTO {
         About::NotDelivered { to, about } => AboutDTO::NotDelivered {
             to: to.to_string(),
             about: Box::new(crate::publishing::about_dto(about)),
+        },
+        About::Invited {
+            into,
+            invitation,
+            by,
+            ..
+        } => AboutDTO::Invited {
+            into: match into {
+                InvitedInto::Instance => InvitedIntoDTO::Instance,
+                InvitedInto::Project { project, role } => InvitedIntoDTO::Project {
+                    project: project.to_string(),
+                    role: named(*role).to_owned(),
+                },
+            },
+            invitation: invitation.to_string(),
+            by: by.as_ref().map(ToString::to_string),
         },
     }
 }

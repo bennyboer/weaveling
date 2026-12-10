@@ -6,9 +6,9 @@ use transacting::{Transaction, Transactions, Tried};
 use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use notifications_core::{
-    About, CatalogError, Channel, Channels, FeedbackLink, GuestInvitationLink, NoticeCatalog,
-    NoticeId, NoticeSummary, Person, ProjectLink, ProjectName, ReadingCopyLink, Role, Sharable,
-    Shared, Subject,
+    About, CatalogError, Channel, Channels, FeedbackLink, GuestInvitationLink, InvitationLink,
+    InvitedInto, NoticeCatalog, NoticeId, NoticeSummary, Person, ProjectLink, ProjectName,
+    ReadingCopyLink, Role, Sharable, Shared, Subject,
 };
 use time::OffsetDateTime;
 
@@ -482,6 +482,57 @@ pub async fn a_notice_that_could_not_be_delivered_reads_back_as_it_was_kept_with
             .expect("finding should succeed"),
         vec![not_delivered.id]
     );
+}
+
+pub async fn an_invitation_into_the_instance_names_no_project_and_reads_back_with_its_invitation(
+    catalog: &Committing<'_, impl NoticeCatalog>,
+) {
+    // given: a notice that ada could not be told of an invitation into the instance, and one into a project
+    let into_the_instance = NoticeSummary {
+        about: About::NotDelivered {
+            to: EmailAddress::new("mia@example.org").expect("an address is fine"),
+            about: Box::new(About::Invited {
+                into: InvitedInto::Instance,
+                invitation: InvitationLink::from("invitation_1"),
+                token: "token_for_mia".to_owned(),
+                by: Some(AccountId::from("account_ada")),
+            }),
+        },
+        ..a_summary("account_ada", 2_000, 1, false)
+    };
+    let into_a_project = NoticeSummary {
+        about: About::Invited {
+            into: InvitedInto::Project {
+                project: ProjectLink::from("project_1"),
+                role: Role::Reader,
+            },
+            invitation: InvitationLink::from("invitation_2"),
+            token: "token_for_ada".to_owned(),
+            by: None,
+        },
+        ..a_summary("account_ada", 1_000, 1, false)
+    };
+    remembered(catalog, &into_the_instance).await;
+    remembered(catalog, &into_a_project).await;
+
+    // then: both read back as they were kept, the first in no project
+    assert_eq!(
+        open_for(catalog, "account_ada").await,
+        vec![into_the_instance.clone(), into_a_project.clone()]
+    );
+    // and: each is found by the invitation it is about
+    for (invitation, notice) in [
+        ("invitation_1", into_the_instance.id),
+        ("invitation_2", into_a_project.id),
+    ] {
+        assert_eq!(
+            catalog
+                .notices_about(&Subject::Invitation(InvitationLink::from(invitation)))
+                .await
+                .expect("finding should succeed"),
+            vec![notice]
+        );
+    }
 }
 
 pub async fn the_notices_about_a_subject_are_found_for_whomever_dismissed_or_not(
@@ -1185,6 +1236,10 @@ macro_rules! conformance_tests {
         $crate::catalog_conformance_case!(
             $workbench,
             a_notice_that_could_not_be_delivered_reads_back_as_it_was_kept_with_its_subject
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
+            an_invitation_into_the_instance_names_no_project_and_reads_back_with_its_invitation
         );
         $crate::catalog_conformance_case!(
             $workbench,

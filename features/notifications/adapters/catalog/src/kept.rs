@@ -3,8 +3,8 @@ use std::error::Error;
 use email::EmailAddress;
 use eventsourcing::AccountId;
 use notifications_core::{
-    About, CatalogError, Channel, Channels, FeedbackLink, GuestInvitationLink, ProjectLink,
-    ReadingCopyLink, Role, Sharable, Shared, Subject,
+    About, CatalogError, Channel, Channels, FeedbackLink, GuestInvitationLink, InvitationLink,
+    InvitedInto, ProjectLink, ReadingCopyLink, Role, Sharable, Shared, Subject,
 };
 use serde::{Deserialize, Serialize};
 
@@ -30,6 +30,20 @@ pub enum KeptAbout {
         to: String,
         about: Box<KeptAbout>,
     },
+    Invited {
+        into: KeptInvitedInto,
+        token: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<String>,
+    },
+}
+
+/// What an invitation is into, its project kept beside the notice.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum KeptInvitedInto {
+    Instance,
+    Project { role: KeptRole },
 }
 
 /// What was shared, as it was named and until when it was open then, in RFC 3339.
@@ -104,12 +118,14 @@ pub fn project_of(about: &About) -> Option<&str> {
 
 const A_FEEDBACK: &str = "feedback";
 const A_GUEST_INVITATION: &str = "guest-invitation";
+const AN_INVITATION: &str = "invitation";
 
 /// A subject as its two columns: its kind and its id.
 pub fn subject_columns(subject: &Subject) -> (&'static str, &str) {
     match subject {
         Subject::Feedback(feedback) => (A_FEEDBACK, feedback.as_str()),
         Subject::GuestInvitation(invitation) => (A_GUEST_INVITATION, invitation.as_str()),
+        Subject::Invitation(invitation) => (AN_INVITATION, invitation.as_str()),
     }
 }
 
@@ -133,6 +149,9 @@ fn read_subject(kind: Option<String>, id: Option<String>) -> Result<Option<Subje
         (Some(A_GUEST_INVITATION), Some(id)) => Ok(Some(Subject::GuestInvitation(
             GuestInvitationLink::from(id.as_str()),
         ))),
+        (Some(AN_INVITATION), Some(id)) => {
+            Ok(Some(Subject::Invitation(InvitationLink::from(id.as_str()))))
+        }
         (kind, id) => Err(unreadable(format!("{kind:?} {id:?} is no subject"))),
     }
 }
@@ -166,6 +185,18 @@ pub fn kept_as(about: &About) -> KeptAbout {
             to: to.as_str().to_owned(),
             about: Box::new(crate::kept::kept_as(about)),
         },
+        About::Invited {
+            into, token, by, ..
+        } => KeptAbout::Invited {
+            into: match into {
+                InvitedInto::Instance => KeptInvitedInto::Instance,
+                InvitedInto::Project { role, .. } => KeptInvitedInto::Project {
+                    role: KeptRole::from(*role),
+                },
+            },
+            token: token.clone(),
+            by: by.as_ref().map(ToString::to_string),
+        },
     }
 }
 
@@ -175,27 +206,31 @@ pub fn read(
     kept: KeptAbout,
 ) -> Result<About, CatalogError> {
     let subject = read_subject(subject.0, subject.1)?;
-    let project = project
-        .map(|project| ProjectLink::from(project.as_str()))
-        .ok_or_else(|| unreadable("a notice names no project".to_owned()))?;
+    let project = project.map(|project| ProjectLink::from(project.as_str()));
 
     crate::kept::read_in(project, subject, kept)
 }
 
-/// What a notice is about, read in its project and with its subject, as the list keeps them beside it.
+/// The project a notice is in, which all but an invitation into the instance name.
+fn named(project: Option<ProjectLink>) -> Result<ProjectLink, CatalogError> {
+    project.ok_or_else(|| unreadable("a notice names no project".to_owned()))
+}
+
+/// What a notice is about, read in its project, if any, and with its subject,
+/// as the list keeps them beside it.
 fn read_in(
-    project: ProjectLink,
+    project: Option<ProjectLink>,
     subject: Option<Subject>,
     kept: KeptAbout,
 ) -> Result<About, CatalogError> {
     match kept {
         KeptAbout::RoleChanged { role, by } => Ok(About::RoleChanged {
-            project,
+            project: crate::kept::named(project)?,
             role: Role::from(role),
             by: by.map(AccountId::from),
         }),
         KeptAbout::Mentioned { by } => Ok(About::Mentioned {
-            project,
+            project: crate::kept::named(project)?,
             feedback: match subject {
                 Some(Subject::Feedback(feedback)) => feedback,
                 _ => return Err(unreadable("a mention names no feedback".to_owned())),
@@ -208,7 +243,7 @@ fn read_in(
             asks_password,
             by,
         } => Ok(About::SharedWithYou {
-            project,
+            project: crate::kept::named(project)?,
             shared: Shared {
                 what: match shared.what {
                     KeptSharable::ReadingCopy(copy) => {
@@ -234,6 +269,21 @@ fn read_in(
         KeptAbout::NotDelivered { to, about } => Ok(About::NotDelivered {
             to: EmailAddress::new(&to).map_err(|_| unreadable(format!("{to:?} is no address")))?,
             about: Box::new(crate::kept::read_in(project, subject, *about)?),
+        }),
+        KeptAbout::Invited { into, token, by } => Ok(About::Invited {
+            into: match into {
+                KeptInvitedInto::Instance => InvitedInto::Instance,
+                KeptInvitedInto::Project { role } => InvitedInto::Project {
+                    project: crate::kept::named(project)?,
+                    role: Role::from(role),
+                },
+            },
+            invitation: match subject {
+                Some(Subject::Invitation(invitation)) => invitation,
+                _ => return Err(unreadable("an invitation names none".to_owned())),
+            },
+            token,
+            by: by.map(AccountId::from),
         }),
     }
 }

@@ -1,11 +1,11 @@
 use clock::text;
 use notifications_contract::{
-    AboutDTO, ChannelDTO, NoticeDTO, NotificationSettingDTO, NotificationSettingsDTO, SharedDTO,
-    kind, role,
+    AboutDTO, ChannelDTO, InvitedIntoDTO, NoticeDTO, NotificationSettingDTO,
+    NotificationSettingsDTO, SharedDTO, kind, role,
 };
 use notifications_core::{
-    About, Channel, Channels, Names, NoticeKind, NoticeSummary, NotificationSettings, Role,
-    Sharable,
+    About, Channel, Channels, InvitedInto, Names, NoticeKind, NoticeSummary, NotificationSettings,
+    Role, Sharable,
 };
 use std::collections::BTreeMap;
 
@@ -54,6 +54,22 @@ fn about_dto(about: &About) -> AboutDTO {
         About::NotDelivered { to, about } => AboutDTO::NotDelivered {
             to: to.to_string(),
             about: Box::new(crate::transformer::about_dto(about)),
+        },
+        About::Invited {
+            into,
+            invitation,
+            by,
+            ..
+        } => AboutDTO::Invited {
+            into: match into {
+                InvitedInto::Instance => InvitedIntoDTO::Instance,
+                InvitedInto::Project { project, role } => InvitedIntoDTO::Project {
+                    project: project.to_string(),
+                    role: named(*role).to_owned(),
+                },
+            },
+            invitation: invitation.to_string(),
+            by: by.as_ref().map(ToString::to_string),
         },
     }
 }

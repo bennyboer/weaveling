@@ -3,8 +3,8 @@ mod settings;
 use email::{EmailAddress, InvalidEmailAddress};
 use eventsourcing::{AccountId, Codec};
 use notifications_core::{
-    About, Channel, FeedbackLink, GuestInvitationLink, NoticeEvent, ProjectLink, ReadingCopyLink,
-    Recipient, Role, Sharable, Shared,
+    About, Channel, FeedbackLink, GuestInvitationLink, InvitationLink, InvitedInto, NoticeEvent,
+    ProjectLink, ReadingCopyLink, Recipient, Role, Sharable, Shared,
 };
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -79,6 +79,18 @@ enum StoredAbout {
         to: String,
         about: Box<StoredAbout>,
     },
+    Invited {
+        into: StoredInvitedInto,
+        invitation: String,
+        token: String,
+        by: Option<String>,
+    },
+}
+
+#[derive(Serialize, Deserialize)]
+enum StoredInvitedInto {
+    Instance,
+    Project { project: String, role: StoredRole },
 }
 
 #[derive(Serialize, Deserialize)]
@@ -267,6 +279,23 @@ impl From<&About> for StoredAbout {
                 to: to.as_str().to_owned(),
                 about: Box::new(Self::from(&**about)),
             },
+            About::Invited {
+                into,
+                invitation,
+                token,
+                by,
+            } => Self::Invited {
+                into: match into {
+                    InvitedInto::Instance => StoredInvitedInto::Instance,
+                    InvitedInto::Project { project, role } => StoredInvitedInto::Project {
+                        project: project.to_string(),
+                        role: StoredRole::from(*role),
+                    },
+                },
+                invitation: invitation.to_string(),
+                token: token.clone(),
+                by: by.as_ref().map(ToString::to_string),
+            },
         }
     }
 }
@@ -317,6 +346,23 @@ impl TryFrom<StoredAbout> for About {
             StoredAbout::NotDelivered { to, about } => Self::NotDelivered {
                 to: EmailAddress::new(&to)?,
                 about: Box::new(Self::try_from(*about)?),
+            },
+            StoredAbout::Invited {
+                into,
+                invitation,
+                token,
+                by,
+            } => Self::Invited {
+                into: match into {
+                    StoredInvitedInto::Instance => InvitedInto::Instance,
+                    StoredInvitedInto::Project { project, role } => InvitedInto::Project {
+                        project: ProjectLink::from(project.as_str()),
+                        role: Role::from(role),
+                    },
+                },
+                invitation: InvitationLink::from(invitation.as_str()),
+                token,
+                by: by.map(AccountId::from),
             },
         })
     }
@@ -377,6 +423,31 @@ mod tests {
                 about: About::NotDelivered {
                     to: EmailAddress::new("tomas@example.net").expect("an address is fine"),
                     about: Box::new(a_role_changed(Role::Reader, Some("account_ada"))),
+                },
+            },
+            NoticeEvent::Noted {
+                recipient: Recipient::Account(AccountId::from("account_bo")),
+                channels: Channels::from([Channel::Mail]),
+                about: About::Invited {
+                    into: InvitedInto::Project {
+                        project: ProjectLink::from("project_1"),
+                        role: Role::Author,
+                    },
+                    invitation: InvitationLink::from("invitation_1"),
+                    token: "token_for_bo".to_owned(),
+                    by: Some(AccountId::from("account_ada")),
+                },
+            },
+            NoticeEvent::Noted {
+                recipient: Recipient::Address(
+                    EmailAddress::new("mia@example.org").expect("an address is fine"),
+                ),
+                channels: Channels::from([Channel::Mail]),
+                about: About::Invited {
+                    into: InvitedInto::Instance,
+                    invitation: InvitationLink::from("invitation_2"),
+                    token: "token_for_mia".to_owned(),
+                    by: None,
                 },
             },
             NoticeEvent::Noted {

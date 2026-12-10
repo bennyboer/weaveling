@@ -2,7 +2,7 @@ use email::EmailAddress;
 use mailing::Mail;
 use time::OffsetDateTime;
 
-use crate::notice::{About, Recipient, Role, Shared};
+use crate::notice::{About, InvitedInto, Recipient, Role, Shared};
 use crate::notifications::Names;
 
 /// The mail a notice goes out as, to its recipient's address, its links leading to the instance at `origin`.
@@ -79,6 +79,54 @@ pub(crate) fn notice_mail(
                 to: to.to_string(),
                 subject,
                 body: format!("{body}\n\n{ending}"),
+            };
+        }
+        About::Invited {
+            into,
+            token,
+            by: who,
+            ..
+        } => {
+            let who = who.as_ref().and_then(by);
+            let link = format!("{origin}/invitation#{token}");
+            let (subject, said) = match into {
+                InvitedInto::Instance => (
+                    "You are invited to Weaveling".to_owned(),
+                    format!(
+                        "{} to sign up to the Weaveling instance at {origin}. Follow this link within seven days to do so: {link}",
+                        who.map_or("You are invited".to_owned(), |who| format!(
+                            "{who} invites you"
+                        ))
+                    ),
+                ),
+                InvitedInto::Project { role, .. } => (
+                    match who {
+                        Some(who) => format!("{who} invites you to {project}"),
+                        None => format!("You are invited to {project}"),
+                    },
+                    format!(
+                        "{} to work on {project} as {} on the Weaveling instance at {origin}. Follow this link within seven days to join it: {link}",
+                        who.map_or("You are invited".to_owned(), |who| format!(
+                            "{who} invites you"
+                        )),
+                        as_whom(*role)
+                    ),
+                ),
+            };
+            let ending = match recipient {
+                Recipient::Account(_) => settings,
+                Recipient::Address(_) => format!(
+                    "You get this mail because {} typed your address.",
+                    who.unwrap_or("whoever invited you")
+                ),
+            };
+
+            return Mail {
+                to: to.to_string(),
+                subject,
+                body: format!(
+                    "{said}\n\nIf you did not expect this, you can ignore this mail.\n\n{ending}"
+                ),
             };
         }
         About::NotDelivered {
@@ -164,7 +212,7 @@ mod tests {
 
     use super::*;
     use crate::notice::{
-        FeedbackLink, GuestInvitationLink, ProjectLink, ReadingCopyLink, Sharable,
+        FeedbackLink, GuestInvitationLink, InvitationLink, ProjectLink, ReadingCopyLink, Sharable,
     };
 
     const ORIGIN: &str = "https://weaveling.example";
@@ -232,6 +280,59 @@ mod tests {
 
     fn mailed_to_lena(about: &About, names: &Names) -> Mail {
         notice_mail(&lena(), ORIGIN, &Recipient::Address(lena()), about, names)
+    }
+
+    #[test]
+    fn an_invitation_into_the_instance_tells_a_bare_address_who_invites_and_why_it_got_the_mail() {
+        // when: ada's invitation of lena into the instance is mailed
+        let mail = mailed_to_lena(
+            &About::Invited {
+                into: InvitedInto::Instance,
+                invitation: InvitationLink::from("invitation_1"),
+                token: "token_for_lena".to_owned(),
+                by: Some(AccountId::from("account_ada")),
+            },
+            &known(),
+        );
+
+        // then: it says who invites her to sign up, leads to the link, and says why she got it
+        assert_eq!(mail.to, "lena@example.org");
+        assert_eq!(mail.subject, "You are invited to Weaveling");
+        assert_eq!(
+            mail.body,
+            "Ada Lovelace invites you to sign up to the Weaveling instance at https://weaveling.example. \
+             Follow this link within seven days to do so: https://weaveling.example/invitation#token_for_lena\n\n\
+             If you did not expect this, you can ignore this mail.\n\n\
+             You get this mail because Ada Lovelace typed your address."
+        );
+    }
+
+    #[test]
+    fn an_invitation_into_a_project_tells_an_account_as_what_and_ends_with_its_settings() {
+        // when: an invitation of bo into the loom as an author, by someone not known, is mailed
+        let mail = mailed(
+            &About::Invited {
+                into: InvitedInto::Project {
+                    project: ProjectLink::from("project_1"),
+                    role: Role::Author,
+                },
+                invitation: InvitationLink::from("invitation_1"),
+                token: "token_for_bo".to_owned(),
+                by: None,
+            },
+            &known(),
+        );
+
+        // then: it says into which project as what, leads to the link, and ends with the settings
+        assert_eq!(mail.subject, "You are invited to The Loom");
+        assert_eq!(
+            mail.body,
+            "You are invited to work on The Loom as an author on the Weaveling instance at https://weaveling.example. \
+             Follow this link within seven days to join it: https://weaveling.example/invitation#token_for_bo\n\n\
+             If you did not expect this, you can ignore this mail.\n\n\
+             You get this mail because of your notification settings.\n\
+             Change which mails you get: https://weaveling.example/account/notifications"
+        );
     }
 
     #[test]

@@ -41,6 +41,17 @@ pub struct GuestInvitationLink(String);
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ReadingCopyLink(String);
 
+/// An invitation into the instance or into a project, as the invitations feature names it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct InvitationLink(String);
+
+/// What an invitation is into: the instance, or a project as which role.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InvitedInto {
+    Instance,
+    Project { project: ProjectLink, role: Role },
+}
+
 /// What is shared with an account: which it is, and how it was named and until when it was open for feedback
 /// when it was shared.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -61,6 +72,7 @@ pub enum Sharable {
 pub enum Subject {
     Feedback(FeedbackLink),
     GuestInvitation(GuestInvitationLink),
+    Invitation(InvitationLink),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -96,6 +108,15 @@ pub enum About {
     /// A notice for someone else, about what the account did, could not be delivered to them.
     /// It comes to the account alone, by the bell, so it reaches them another way; `to` is where it was to go.
     NotDelivered { to: EmailAddress, about: Box<About> },
+    /// The address was invited into the instance or into a project, by a link ending with the token.
+    /// It is only ever mailed: an invitation into a project waits in the account's bell anyway,
+    /// and one into the instance is only ever for an address that belongs to no account.
+    Invited {
+        into: InvitedInto,
+        invitation: InvitationLink,
+        token: String,
+        by: Option<AccountId>,
+    },
 }
 
 /// Whom a notice is for: an account, or a bare address that belongs to none.
@@ -222,6 +243,24 @@ impl Display for ReadingCopyLink {
     }
 }
 
+impl InvitationLink {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl From<&str> for InvitationLink {
+    fn from(given: &str) -> Self {
+        Self(given.to_owned())
+    }
+}
+
+impl Display for InvitationLink {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        Display::fmt(&self.0, f)
+    }
+}
+
 impl GuestInvitationLink {
     pub fn as_str(&self) -> &str {
         &self.0
@@ -245,19 +284,36 @@ impl About {
         match self {
             Self::RoleChanged { project, .. }
             | Self::Mentioned { project, .. }
-            | Self::SharedWithYou { project, .. } => Some(project),
+            | Self::SharedWithYou { project, .. }
+            | Self::Invited {
+                into: InvitedInto::Project { project, .. },
+                ..
+            } => Some(project),
             Self::NotDelivered { about, .. } => about.project(),
+            Self::Invited {
+                into: InvitedInto::Instance,
+                ..
+            } => None,
         }
     }
 
     /// The kind it is of, as its account chooses the channels of it;
     /// none for one nobody chooses them for, which comes by the bell.
+    /// An invitation into the instance is never noted for an account, so it has no kind.
     pub fn kind(&self) -> Option<NoticeKind> {
         match self {
             Self::RoleChanged { .. } => Some(NoticeKind::RoleChanged),
             Self::Mentioned { .. } => Some(NoticeKind::Mentioned),
             Self::SharedWithYou { .. } => Some(NoticeKind::SharedWithYou),
-            Self::NotDelivered { .. } => None,
+            Self::Invited {
+                into: InvitedInto::Project { .. },
+                ..
+            } => Some(NoticeKind::InvitedToProject),
+            Self::NotDelivered { .. }
+            | Self::Invited {
+                into: InvitedInto::Instance,
+                ..
+            } => None,
         }
     }
 
@@ -270,6 +326,7 @@ impl About {
                 Some(Subject::GuestInvitation(invitation.clone()))
             }
             Self::NotDelivered { about, .. } => about.subject(),
+            Self::Invited { invitation, .. } => Some(Subject::Invitation(invitation.clone())),
         }
     }
 
@@ -277,7 +334,9 @@ impl About {
     /// None for one that could not be delivered, as it tells of no one's doing.
     pub fn by(&self) -> Option<&AccountId> {
         match self {
-            Self::RoleChanged { by, .. } | Self::SharedWithYou { by, .. } => by.as_ref(),
+            Self::RoleChanged { by, .. }
+            | Self::SharedWithYou { by, .. }
+            | Self::Invited { by, .. } => by.as_ref(),
             Self::Mentioned { by, .. } => Some(by),
             Self::NotDelivered { .. } => None,
         }
@@ -285,7 +344,9 @@ impl About {
 
     pub fn accounts(&self) -> Vec<&AccountId> {
         match self {
-            Self::RoleChanged { by, .. } | Self::SharedWithYou { by, .. } => by.iter().collect(),
+            Self::RoleChanged { by, .. }
+            | Self::SharedWithYou { by, .. }
+            | Self::Invited { by, .. } => by.iter().collect(),
             Self::Mentioned { by, .. } => vec![by],
             Self::NotDelivered { about, .. } => about.accounts(),
         }
