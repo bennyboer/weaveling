@@ -188,7 +188,7 @@ Three practical decisions that follow from the layout:
 - **Cost:** an id leaks its creation time to millisecond precision, and entropy drops from 122 random bits to 74 (still far past any collision concern). Acceptable for a login-gated tool; revisit if ids ever land in public share URLs.
 - **The timestamp is injected, never read inside the domain.** Use `Uuid::new_v7(Timestamp::from_unix(…))` fed by the same `now` the aggregate receives — not `Uuid::now_v7()`, which would smuggle a clock read into `core`. This keeps the domain pure, keeps tests deterministic, and makes an id's embedded timestamp agree with its aggregate's `created_at` by construction rather than by luck.
 
-**Ids are prefixed on the wire and in logs: `project_019a4f…`, `scene_019a4f…`.** The prefix is mechanical — the aggregate's type name, lowercased and singular, plus an underscore — so `thread_` and `codex_` need no decision when they arrive. Inside the server `ProjectId` and `SceneId` are distinct newtypes, so the compiler already prevents mixing them — but the moment an id becomes a string (a URL, a JSON field, a log line, a bug report) that protection is gone. The prefix restores it exactly where it was missing.
+**Ids are prefixed on the wire and in logs: `project_019a4f…`, `scene_019a4f…`.** The prefix is mechanical — the aggregate's type name, lowercased and singular, plus an underscore — so `thread_` and the World's prefixes need no decision when they arrive. Inside the server `ProjectId` and `SceneId` are distinct newtypes, so the compiler already prevents mixing them — but the moment an id becomes a string (a URL, a JSON field, a log line, a bug report) that protection is gone. The prefix restores it exactly where it was missing.
 
 - **Where it lives: `core`, on `Display`/`FromStr`.** The layering argument says a prefix is a wire concern belonging in `to_dto`; that is overruled because the biggest benefit is *logs*, and `StoreError::NotFound(SceneId)` formats through `Display`. Put the prefix in the adapter and every internal log line still shows a bare UUID.
 - **`FromStr` requires the prefix** rather than accepting either form, in HTTP routes included. Leniency would defeat the point: a bare UUID parses as *any* id type, which is the confusion being eliminated. Sending a project id to `GET /scenes/{id}` is now a **400 saying so**, not a 404 indistinguishable from "deleted". Accepting both forms was considered and rejected — it re-opens that hole for bare ids, and strict-then-lenient is a harmless relaxation while lenient-then-strict is a breaking change. The friction it would have saved (pasting a bare id from psql into curl) is answered by the error message instead, which names the prefix it wanted.
@@ -207,7 +207,7 @@ Coarse-grained, relatively low-frequency changes where history has real value:
 - capture, retitle and discard ideas
 - pin, move and unpin them on a board
 - place scenes in the outline, or reorder what is already there
-- attach a codex entity to an idea
+- attach a World entry to an idea
 - add or route a thread
 - set time buckets and before/after relations
 
@@ -236,7 +236,7 @@ Cursor position, selection, and who's-online are **ephemeral awareness** state. 
 
 Unlike the rest of this document, these decisions are **backed by running spikes** (`spikes/crdt`, `spikes/sync`, `spikes/editor`) rather than by reasoning alone. Every claim below that says *proven* is a test or a verified browser session.
 
-**Editor: ProseMirror.** Chosen over Quill for **decorations** — a presentation layer painted *over* the document rather than into it. Spellcheck squiggles, codex mention highlights, thread anchors and later "who wrote this" are all views, not content: they must not end up in the CRDT, in the export, or in another author's replica. Quill's Delta model has no equivalent — highlighting a word means writing a format attribute into the content. ProseMirror also brings a real schema, which is what makes "an author may put a table here" a checkable statement. Licensing: ProseMirror, `y-prosemirror` and Yjs are all MIT, so a proprietary product is fine.
+**Editor: ProseMirror.** Chosen over Quill for **decorations** — a presentation layer painted *over* the document rather than into it. Spellcheck squiggles, World mention highlights, thread anchors and later "who wrote this" are all views, not content: they must not end up in the CRDT, in the export, or in another author's replica. Quill's Delta model has no equivalent — highlighting a word means writing a format attribute into the content. ProseMirror also brings a real schema, which is what makes "an author may put a table here" a checkable statement. Licensing: ProseMirror, `y-prosemirror` and Yjs are all MIT, so a proprietary product is fine.
 
 **Shared type: `Y.XmlFragment`, not `Y.Text`.** A scene holds whatever the author put in it. `Y.Text` models one flat run of characters with marks and cannot express block structure at all. `y-prosemirror` maps a ProseMirror document onto an `XmlFragment` of `XmlElement`s and `XmlText`s — that is the thing we store, sync and persist.
 
@@ -1961,8 +1961,8 @@ Font bundling/licensing for embedded fonts is a concern for both.
 
 - **Search & mention detection** — projections built with **Tantivy**, which is Rust-native and similar to Lucene.
   They give full-text search over prose.
-  They also index codex aliases and mentions, for back-links like "which scenes does this character appear in".
-- **Blobs** (codex and research images) — stored in object storage or on the filesystem, and referenced by ID from events.
+  They also index the World's aliases and mentions, for back-links like "which scenes does this character appear in".
+- **Blobs** (World and research images) — stored in object storage or on the filesystem, and referenced by ID from events.
   They are not stored as byte columns, and not in the event log.
 - **Multi-author** — this implies accounts, project membership, and permissions.
   It is real scope, and we acknowledged it early.

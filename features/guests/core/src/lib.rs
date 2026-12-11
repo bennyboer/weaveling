@@ -12,6 +12,9 @@ mod id;
 mod invitation;
 mod inviting;
 mod joining;
+mod known_project_guest;
+#[cfg(test)]
+mod known_project_guest_tests;
 mod mailing;
 mod own_link_again;
 mod renaming;
@@ -35,12 +38,16 @@ pub use guest_session::{GuestSession, GuestSessions};
 pub use guests::{
     DELETED_KEPT_FOR, ENDED_KEPT_FOR, GuestsCore, InvitationAsked, SHUT_OUT_SETTLES_AFTER,
 };
-pub use id::{GuestId, GuestInvitationId};
+pub use id::{GuestId, GuestInvitationId, KnownProjectGuestId};
 pub use invitation::{
     GuestInvitation, GuestInvitationCommand, GuestInvitationEvent, GuestInvitationRefused,
     InvalidPurpose, Issuing, KIND, Meant, Purpose, SharedAs,
 };
 pub use joining::{InvitedTo, JoinAsked, Joined, JoinedAsAccount, PASSWORD_TRIES};
+pub use known_project_guest::{
+    Consent, KNOWN_PROJECT_GUEST_KIND, KnownAs, KnownProjectGuest, KnownProjectGuestCommand,
+    KnownProjectGuestEvent, KnownProjectGuestRefused,
+};
 pub use mailing::GuestMailing;
 pub use secrets::{
     AccessToken, AccessTokenDigest, GuestSessionDigest, GuestSessionToken, InvalidPassword,

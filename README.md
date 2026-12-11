@@ -37,7 +37,7 @@ Underneath every view is a single shared model — one fabric, seen from differe
 
 - The raw material comes in two kinds. An **idea** is a loose thought — a title, nothing more, and as disposable as it sounds. A **scene** is the prose itself: a stretch of the book's text, with a title if the author wants one. Neither knows where it belongs.
 - The **outline** is the *warp*: the vertical threads, the spine of the book. It arranges scenes into sections, and notes ideas beside them.
-- **Time**, **codex entities**, and **threads** are the *weft*: they run crossways through the scenes.
+- **Time**, **World entries**, and **threads** are the *weft*: they run crossways through the scenes.
 - A scene is where warp meets weft — where a character appears, in a section of the book, at a moment in time.
 
 The views are not separate tools stapled together; they are lenses onto the same weave. This is why they stay linked: navigating from one to another is just turning the fabric to catch the light differently.
@@ -68,13 +68,15 @@ The finest grain is **the scene**: sections give the structure, scenes inside th
 
 Where the actual prose is written. Deliberately **distraction-free**: just the text, in a large, comfortable font, so the author can concentrate on the words — the book's scenes one after another, under their section names, as one flow to read and write in.
 
-It is linked to every other view. A scene can be opened from the outline, from an idea that draws it in, or from the timeline. Opening it lands right at that scene in the flow. Codex entity names (see below) are **highlighted** inline, so their sheet is one glance away while writing dialogue.
+It is linked to every other view. A scene can be opened from the outline, from an idea that draws it in, or from the timeline. Opening it lands right at that scene in the flow. World entry names (see below) are **highlighted** inline, so their sheet is one glance away while writing dialogue.
 
-### Codex
+### World
 
-Every book has a cast — and a world. The **Codex** is the compendium of everything in the story: **characters** first and foremost, but also **locations, factions, magic/tech systems, artifacts**, and anything else worth tracking. They share one shape: fields, images, milestones, relations, free text, and back-links to the scenes they appear in.
+*Called the Codex until 2026-12-11, renamed with the user because the word is cryptic. In German it is the **Welt**.*
 
-The Codex is linked to the other views:
+Every book has a cast — and a world. The **World** is the compendium of everything in the story: **characters** first and foremost, but also **locations, factions, magic/tech systems, artifacts**, and anything else worth tracking. They share one shape: fields, images, milestones, relations, free text, and back-links to the scenes they appear in.
+
+The World is linked to the other views:
 
 - Each entity keeps an **alias list** (names, titles, nicknames), used to detect mentions in the prose.
 - In the **writing view**, entity names are **highlighted**, so their entry is one glance away.
@@ -98,7 +100,7 @@ A **thread** is a colored strand followed through the manuscript — a subplot, 
 
 ### Research / Sources
 
-A place to collect references, quotes, images, and links — especially for historical work — and pin them to the scenes and ideas they inform. Distinct from the Codex: the Codex is the author's invented world; Research is the real-world material the story draws from.
+A place to collect references, quotes, images, and links — especially for historical work — and pin them to the scenes and ideas they inform. Distinct from the World: the World is the author's invented one; Research is the real-world material the story draws from.
 
 ## Export
 

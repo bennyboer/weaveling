@@ -1,4 +1,5 @@
 mod guest;
+mod known_project_guest;
 
 use email::EmailAddress;
 use eventsourcing::{AccountId, Codec};
@@ -65,6 +66,7 @@ pub(crate) enum StoredSubject {
 }
 
 pub use guest::guest_codec;
+pub use known_project_guest::known_project_guest_codec;
 
 pub fn codec() -> Codec<GuestInvitationEvent> {
     Codec {

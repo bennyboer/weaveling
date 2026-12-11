@@ -1,0 +1,333 @@
+use std::collections::BTreeSet;
+
+use email::EmailAddress;
+use eventsourcing::{
+    AccountId, Agent, Aggregate, AggregateContext, AggregateId, AggregateType, Event,
+    EventMetadata, EventName, Version,
+};
+use guests_contract::context as guest_context;
+use ids::Uuid;
+use projects_contract::context;
+use thiserror::Error;
+
+use crate::id::{GuestId, KnownProjectGuestId};
+use crate::subject::ProjectLink;
+
+pub const KNOWN_PROJECT_GUEST_KIND: AggregateType = AggregateType::of("known-project-guest");
+
+const JOINED: EventName = EventName::of("JOINED");
+const CONSENT_GIVEN: EventName = EventName::of("CONSENT_GIVEN");
+const CONSENT_WITHDRAWN: EventName = EventName::of("CONSENT_WITHDRAWN");
+const LEFT: EventName = EventName::of("LEFT");
+const FORGOTTEN: EventName = EventName::of("FORGOTTEN");
+const SNAPSHOTTED: EventName = EventName::of("SNAPSHOTTED");
+
+/// What the ids of known project guests are drawn from, together with the project and who they are.
+const KNOWN_IN_PROJECTS: Uuid = Uuid::from_u128(0x2d8e_5a41_7c03_4b9f_a6e1_3f70_b85c_d214);
+
+impl From<&KnownProjectGuestId> for AggregateId {
+    fn from(id: &KnownProjectGuestId) -> Self {
+        AggregateId::from(id.to_string())
+    }
+}
+
+/// Whom a project knows as its guest: someone without an account by the address they left,
+/// or an account outside the project.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum KnownAs {
+    Address(EmailAddress),
+    Account(AccountId),
+}
+
+impl KnownProjectGuestId {
+    /// The known guest someone is in a project: the same whichever of its copies they join,
+    /// so joining finds them without asking a list.
+    pub fn of(project: &ProjectLink, who: &KnownAs) -> Self {
+        let who = match who {
+            KnownAs::Address(email) => format!("address:{}", email.as_str()),
+            KnownAs::Account(account) => format!("account:{account}"),
+        };
+
+        Self::from(Uuid::new_v5(
+            &KNOWN_IN_PROJECTS,
+            format!("{project} {who}").as_bytes(),
+        ))
+    }
+}
+
+/// What a known project guest may agree to, for the whole project.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Consent {
+    /// Being told by mail when someone mentions them.
+    MentionsByMail,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum KnownProjectGuestCommand {
+    /// A guest joined one of the project's copies as them, consenting to what they ticked;
+    /// joining adds consents and never withdraws one.
+    Join {
+        project: ProjectLink,
+        who: KnownAs,
+        guest: GuestId,
+        consents: BTreeSet<Consent>,
+    },
+    /// They consent from now on; a consent given already changes nothing.
+    Give(Consent),
+    /// They consent no more; a consent not given changes nothing.
+    Withdraw(Consent),
+    /// A guest they joined as is forgotten; once the last is, they are forgotten too.
+    Leave(GuestId),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum KnownProjectGuestEvent {
+    /// A guest joined one of the project's copies as them; the first makes them known.
+    Joined {
+        project: ProjectLink,
+        who: KnownAs,
+        guest: GuestId,
+    },
+    ConsentGiven(Consent),
+    ConsentWithdrawn(Consent),
+    Left(GuestId),
+    /// They are forgotten whole, as the last guest they joined as is: whoever keeps anything of them lets it go.
+    /// Their events go with this one, so it is the last.
+    Forgotten,
+    Snapshotted {
+        project: ProjectLink,
+        who: KnownAs,
+        guests: BTreeSet<GuestId>,
+        consents: BTreeSet<Consent>,
+    },
+}
+
+/// Someone a project knows as its guest, by address or by account, whichever of its copies they joined:
+/// the guests they joined as, and what they consent to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KnownProjectGuest {
+    project: ProjectLink,
+    who: KnownAs,
+    guests: BTreeSet<GuestId>,
+    consents: BTreeSet<Consent>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum KnownProjectGuestRefused {
+    #[error("a project knows someone as its guest once they joined one of its copies")]
+    NotKnownYet,
+}
+
+impl KnownProjectGuest {
+    pub fn project(&self) -> &ProjectLink {
+        &self.project
+    }
+
+    pub fn who(&self) -> &KnownAs {
+        &self.who
+    }
+
+    /// The guests they joined as, and are not forgotten.
+    pub fn guests(&self) -> &BTreeSet<GuestId> {
+        &self.guests
+    }
+
+    pub fn consents_to(&self, consent: Consent) -> bool {
+        self.consents.contains(&consent)
+    }
+
+    pub fn consents(&self) -> &BTreeSet<Consent> {
+        &self.consents
+    }
+
+    /// The events a guest joining adds: the guest, unless they joined as them before,
+    /// and whatever they consent to that they did not yet.
+    fn joining(&self, guest: GuestId, consents: BTreeSet<Consent>) -> Vec<KnownProjectGuestEvent> {
+        let joined = (!self.guests.contains(&guest)).then(|| KnownProjectGuestEvent::Joined {
+            project: self.project.clone(),
+            who: self.who.clone(),
+            guest,
+        });
+
+        joined
+            .into_iter()
+            .chain(
+                consents
+                    .difference(&self.consents)
+                    .map(|consent| KnownProjectGuestEvent::ConsentGiven(*consent)),
+            )
+            .collect()
+    }
+}
+
+impl Event for KnownProjectGuestEvent {
+    fn name(&self) -> EventName {
+        match self {
+            Self::Joined { .. } => JOINED,
+            Self::ConsentGiven(_) => CONSENT_GIVEN,
+            Self::ConsentWithdrawn(_) => CONSENT_WITHDRAWN,
+            Self::Left(_) => LEFT,
+            Self::Forgotten => FORGOTTEN,
+            Self::Snapshotted { .. } => SNAPSHOTTED,
+        }
+    }
+
+    fn version(&self) -> Version {
+        Version::ZERO
+    }
+
+    fn is_snapshot(&self) -> bool {
+        matches!(self, Self::Snapshotted { .. })
+    }
+}
+
+impl Aggregate for KnownProjectGuest {
+    type Command = KnownProjectGuestCommand;
+    type Event = KnownProjectGuestEvent;
+    type Error = KnownProjectGuestRefused;
+
+    const KIND: AggregateType = KNOWN_PROJECT_GUEST_KIND;
+
+    fn begin(
+        command: KnownProjectGuestCommand,
+        _agent: &Agent,
+    ) -> Result<Vec<KnownProjectGuestEvent>, KnownProjectGuestRefused> {
+        match command {
+            KnownProjectGuestCommand::Join {
+                project,
+                who,
+                guest,
+                consents,
+            } => {
+                let unknown = Self {
+                    project,
+                    who,
+                    guests: BTreeSet::new(),
+                    consents: BTreeSet::new(),
+                };
+
+                Ok(unknown.joining(guest, consents))
+            }
+            KnownProjectGuestCommand::Give(_)
+            | KnownProjectGuestCommand::Withdraw(_)
+            | KnownProjectGuestCommand::Leave(_) => Err(KnownProjectGuestRefused::NotKnownYet),
+        }
+    }
+
+    fn from_first(event: &KnownProjectGuestEvent, _metadata: &EventMetadata) -> Option<Self> {
+        match event {
+            KnownProjectGuestEvent::Joined {
+                project,
+                who,
+                guest,
+            } => Some(Self {
+                project: project.clone(),
+                who: who.clone(),
+                guests: BTreeSet::from([*guest]),
+                consents: BTreeSet::new(),
+            }),
+            KnownProjectGuestEvent::Snapshotted {
+                project,
+                who,
+                guests,
+                consents,
+            } => Some(Self {
+                project: project.clone(),
+                who: who.clone(),
+                guests: guests.clone(),
+                consents: consents.clone(),
+            }),
+            KnownProjectGuestEvent::ConsentGiven(_)
+            | KnownProjectGuestEvent::ConsentWithdrawn(_)
+            | KnownProjectGuestEvent::Left(_)
+            | KnownProjectGuestEvent::Forgotten => None,
+        }
+    }
+
+    fn decide(
+        &self,
+        command: KnownProjectGuestCommand,
+        _agent: &Agent,
+    ) -> Result<Vec<KnownProjectGuestEvent>, KnownProjectGuestRefused> {
+        match command {
+            KnownProjectGuestCommand::Join {
+                guest, consents, ..
+            } => Ok(self.joining(guest, consents)),
+            KnownProjectGuestCommand::Give(consent) => {
+                if self.consents_to(consent) {
+                    return Ok(vec![]);
+                }
+
+                Ok(vec![KnownProjectGuestEvent::ConsentGiven(consent)])
+            }
+            KnownProjectGuestCommand::Withdraw(consent) => {
+                if !self.consents_to(consent) {
+                    return Ok(vec![]);
+                }
+
+                Ok(vec![KnownProjectGuestEvent::ConsentWithdrawn(consent)])
+            }
+            KnownProjectGuestCommand::Leave(guest) => {
+                if !self.guests.contains(&guest) {
+                    return Ok(vec![]);
+                }
+                if self.guests.len() == 1 {
+                    return Ok(vec![
+                        KnownProjectGuestEvent::Left(guest),
+                        KnownProjectGuestEvent::Forgotten,
+                    ]);
+                }
+
+                Ok(vec![KnownProjectGuestEvent::Left(guest)])
+            }
+        }
+    }
+
+    fn apply(&mut self, event: &KnownProjectGuestEvent, _metadata: &EventMetadata) {
+        match event {
+            KnownProjectGuestEvent::Forgotten => {}
+            KnownProjectGuestEvent::Joined { guest, .. } => {
+                self.guests.insert(*guest);
+            }
+            KnownProjectGuestEvent::Left(guest) => {
+                self.guests.remove(guest);
+            }
+            KnownProjectGuestEvent::ConsentGiven(consent) => {
+                self.consents.insert(*consent);
+            }
+            KnownProjectGuestEvent::ConsentWithdrawn(consent) => {
+                self.consents.remove(consent);
+            }
+            KnownProjectGuestEvent::Snapshotted {
+                project,
+                who,
+                guests,
+                consents,
+            } => {
+                self.project = project.clone();
+                self.who = who.clone();
+                self.guests = guests.clone();
+                self.consents = consents.clone();
+            }
+        }
+    }
+
+    fn snapshot(&self) -> KnownProjectGuestEvent {
+        KnownProjectGuestEvent::Snapshotted {
+            project: self.project.clone(),
+            who: self.who.clone(),
+            guests: self.guests.clone(),
+            consents: self.consents.clone(),
+        }
+    }
+
+    /// The project, and the account they are known as, where they are, never the address.
+    fn context(&self) -> AggregateContext {
+        let told = AggregateContext::default().with(context::PROJECT, self.project.to_string());
+
+        match &self.who {
+            KnownAs::Account(account) => told.with(guest_context::ACCOUNT, account.to_string()),
+            KnownAs::Address(_) => told,
+        }
+    }
+}

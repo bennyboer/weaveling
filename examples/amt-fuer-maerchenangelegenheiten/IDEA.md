@@ -2,7 +2,7 @@
 
 A German children's tale (Märchen) used as a sample project for Weaveling tests.
 
-Per view: [Board](BOARD.md) · [Outline](OUTLINE.md) · [Timeline](TIMELINE.md) · [Locations](LOCATIONS.md) · [Codex](CODEX.md)
+Per view: [Board](BOARD.md) · [Outline](OUTLINE.md) · [Timeline](TIMELINE.md) · [Locations](LOCATIONS.md) · [World](WORLD.md)
 
 ## Frame
 
