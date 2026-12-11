@@ -86,6 +86,13 @@ const OWNERS_OF: &str = "
     ORDER BY account
 ";
 
+const READERS_OF: &str = "
+    SELECT account FROM access_roles
+    WHERE project = ?1 AND role IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM access_disbanded WHERE access_disbanded.project = access_roles.project)
+    ORDER BY account
+";
+
 const OLD_DISBANDED: &str = "
     SELECT project FROM access_disbanded
     WHERE laid_at < ?1
@@ -365,6 +372,17 @@ impl AccessCatalog for SqliteAccess {
 
     async fn owners_of(&self, project: &str) -> Result<Vec<AccountId>, AccessError> {
         Ok(sqlx::query_scalar::<_, String>(OWNERS_OF)
+            .bind(project)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(unreachable)?
+            .into_iter()
+            .map(AccountId::from)
+            .collect())
+    }
+
+    async fn readers_of(&self, project: &str) -> Result<Vec<AccountId>, AccessError> {
+        Ok(sqlx::query_scalar::<_, String>(READERS_OF)
             .bind(project)
             .fetch_all(&self.pool)
             .await

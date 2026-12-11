@@ -165,6 +165,11 @@ impl AccessCatalog for Unreliable {
         self.reachable()?;
         self.kept.owners_of(project).await
     }
+
+    async fn readers_of(&self, project: &str) -> Result<Vec<AccountId>, AccessError> {
+        self.reachable()?;
+        self.kept.readers_of(project).await
+    }
 }
 
 pub fn a_workbench(clock: Arc<dyn Clock>) -> Wired {

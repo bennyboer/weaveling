@@ -173,6 +173,11 @@ impl AccessCatalog for WhoMayDoWhat {
         self.reachable()?;
         self.kept.owners_of(project).await
     }
+
+    async fn readers_of(&self, project: &str) -> Result<Vec<AccountId>, AccessError> {
+        self.reachable()?;
+        self.kept.readers_of(project).await
+    }
 }
 
 /// The states the outline told other features, in the order they were told.

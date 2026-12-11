@@ -501,6 +501,38 @@ pub async fn a_project_s_owners_are_its_members_holding_it_and_nobody_once_disba
     );
 }
 
+pub async fn a_project_s_readers_are_its_members_whatever_their_role_and_nobody_once_disbanded<
+    W: Workbench,
+>(
+    bench: &W,
+) {
+    // given: the members, Grace a reader of the loom, and Bo, its author, who left
+    told(bench, the_members()).await;
+    told(
+        bench,
+        vec![
+            Word::Role(THE_LOOM, grace(), 3, Some(Role::Reader), 0),
+            Word::Role(THE_LOOM, bo(), 4, None, 1_000),
+        ],
+    )
+    .await;
+    let readers_of = |project| async move {
+        bench
+            .store()
+            .readers_of(project)
+            .await
+            .expect("asking should succeed")
+    };
+
+    // expect: the loom's readers are Ada, its owner, and Grace, its reader, by their ids, and the weft's Grace
+    assert_eq!(readers_of(THE_LOOM).await, [ada(), grace()]);
+    assert_eq!(readers_of(THE_WEFT).await, [grace()]);
+    // when: the loom is disbanded
+    told(bench, vec![Word::Disbanded(THE_LOOM, 5, 2_000)]).await;
+    // then: nobody reads it
+    assert!(readers_of(THE_LOOM).await.is_empty());
+}
+
 #[macro_export]
 macro_rules! conformance_case {
     ($workbench:ty, $case:ident) => {
@@ -526,6 +558,10 @@ macro_rules! conformance_tests {
         $crate::conformance_case!(
             $workbench,
             a_project_s_owners_are_its_members_holding_it_and_nobody_once_disbanded
+        );
+        $crate::conformance_case!(
+            $workbench,
+            a_project_s_readers_are_its_members_whatever_their_role_and_nobody_once_disbanded
         );
         $crate::conformance_case!($workbench, a_member_has_their_role_in_their_projects_alone);
         $crate::conformance_case!(

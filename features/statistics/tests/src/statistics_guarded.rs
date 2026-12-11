@@ -141,6 +141,11 @@ impl AccessCatalog for Reachable {
         self.reached()?;
         self.heard.owners_of(project).await
     }
+
+    async fn readers_of(&self, project: &str) -> Result<Vec<AccountId>, AccessError> {
+        self.reached()?;
+        self.heard.readers_of(project).await
+    }
 }
 
 struct Guarded {

@@ -148,6 +148,11 @@ impl KeptAccess {
     pub async fn owners_of(&self, project: &str) -> Result<Vec<AccountId>, AccessError> {
         self.catalog.owners_of(project).await
     }
+
+    /// The account ids of whoever may read a project, whatever their role, unless the project is disbanded.
+    pub async fn readers_of(&self, project: &str) -> Result<Vec<AccountId>, AccessError> {
+        self.catalog.readers_of(project).await
+    }
 }
 
 #[async_trait]

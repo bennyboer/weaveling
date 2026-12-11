@@ -10,7 +10,7 @@ Some features need to know whether someone may read or change a project, or whet
 - `remember_disbanded(project, version, at)`: stores that the project's members were disbanded, because the project was deleted. From then on nobody is a member of it, whatever messages about it arrive later.
 - `remember_trash(project, version, in_the_trash)`: stores whether the project is in the trash. A project just started is stored as out of the trash, so the catalog has heard of it from then on.
 - `remember_operator(account, version, operator, at)`: stores whether the account is an operator of the instance.
-- These are answered by `role_of`, `is_in_the_trash`, `is_heard_of` (started or put in the trash, and not disbanded), `projects_of` (projects that are neither disbanded nor in the trash), `share_a_project`, `operates` and `owners_of`. `owners_of` returns a project's owners by id. It returns none once the project is disbanded.
+- These are answered by `role_of`, `is_in_the_trash`, `is_heard_of` (started or put in the trash, and not disbanded), `projects_of` (projects that are neither disbanded nor in the trash), `share_a_project`, `operates`, `owners_of` and `readers_of`. `owners_of` returns a project's owners by id, and `readers_of` everyone who may read it, whatever their role. Both return none once the project is disbanded.
 
 **Every message carries the version of the thing it is about.** That thing is the project's members, the project, or the account. The newest version wins. This matters because a refused message may be retried after newer ones were already handled. So a message that arrives late, or arrives twice, changes nothing.
 

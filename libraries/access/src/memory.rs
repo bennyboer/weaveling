@@ -291,6 +291,22 @@ impl AccessCatalog for InMemoryAccess {
 
         Ok(owners.into_iter().map(AccountId::from).collect())
     }
+
+    async fn readers_of(&self, project: &str) -> Result<Vec<AccountId>, AccessError> {
+        let kept = self.kept();
+        if kept.disbanded.contains_key(project) {
+            return Ok(Vec::new());
+        }
+        let mut readers: Vec<String> = kept
+            .roles
+            .iter()
+            .filter(|((held_in, _), (_, role, _))| held_in == project && role.is_some())
+            .map(|((_, account), _)| account.clone())
+            .collect();
+        readers.sort();
+
+        Ok(readers.into_iter().map(AccountId::from).collect())
+    }
 }
 
 #[cfg(test)]
