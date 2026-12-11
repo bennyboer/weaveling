@@ -6,7 +6,7 @@ use crate::catalog::KnownReadingCopy;
 use crate::error::FeedbackError;
 use crate::feedback;
 use crate::feedback::FeedbackCore;
-use crate::link::ReadingCopyLink;
+use crate::link::{KnownProjectGuestLink, ReadingCopyLink};
 
 impl FeedbackCore {
     /// Keeps the name an account signed up with, so its feedback names it.
@@ -70,6 +70,70 @@ impl FeedbackCore {
         })
     }
 
+    /// Keeps that a guest joined as whom their project knows, as the guests told it at a time.
+    pub async fn known_project_guest_joined(
+        &self,
+        within: Option<&mut Transaction>,
+        known: &KnownProjectGuestLink,
+        guest: &GuestId,
+        at: OffsetDateTime,
+    ) -> Result<(), FeedbackError> {
+        transacting::joining!(&*self.transactions, within, |transaction| {
+            self.known_guests
+                .joined(transaction, known, guest, at)
+                .await?;
+
+            Ok(())
+        })
+    }
+
+    /// Keeps whether whom a project knows consents to be told of mentions by mail,
+    /// as the guests told it at a time and a version of them.
+    pub async fn known_project_guest_consents_to_mentions(
+        &self,
+        within: Option<&mut Transaction>,
+        known: &KnownProjectGuestLink,
+        consents: bool,
+        at: OffsetDateTime,
+        version: u64,
+    ) -> Result<(), FeedbackError> {
+        transacting::joining!(&*self.transactions, within, |transaction| {
+            self.known_guests
+                .consents_to_mentions(transaction, known, consents, at, version)
+                .await?;
+
+            Ok(())
+        })
+    }
+
+    /// Lets go of a guest who left whom their project knows, as the guests forgot them.
+    pub async fn known_project_guest_left(
+        &self,
+        within: Option<&mut Transaction>,
+        known: &KnownProjectGuestLink,
+        guest: &GuestId,
+    ) -> Result<(), FeedbackError> {
+        transacting::joining!(&*self.transactions, within, |transaction| {
+            self.known_guests.left(transaction, known, guest).await?;
+
+            Ok(())
+        })
+    }
+
+    /// Forgets whom a project knows, with every guest they joined as, as the guests forgot them at a time.
+    pub async fn known_project_guest_forgotten(
+        &self,
+        within: Option<&mut Transaction>,
+        known: &KnownProjectGuestLink,
+        at: OffsetDateTime,
+    ) -> Result<(), FeedbackError> {
+        transacting::joining!(&*self.transactions, within, |transaction| {
+            self.known_guests.forget(transaction, known, at).await?;
+
+            Ok(())
+        })
+    }
+
     /// Keeps a reading copy as the readings told it at a version of it: its project, and until when it is open.
     pub async fn reading_copy_heard(
         &self,
@@ -104,7 +168,7 @@ impl FeedbackCore {
 
     /// Forgets, in batches, the tombstones laid long enough ago that no message about them can still arrive:
     /// those of deleted reading copies, their guests', of deleted accounts' names, of accounts that left a project,
-    /// and of forgotten guests' names.
+    /// of forgotten guests' names, and of whom projects forgot as their guests.
     pub async fn forget_tombstones_laid_before(
         &self,
         before: OffsetDateTime,
@@ -132,7 +196,12 @@ impl FeedbackCore {
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
 
-            Ok(reading_copies + names + access + guests + guest_names)
+            let known_guests = self
+                .known_guests
+                .forget_tombstones_laid_before(transaction, before, at_most)
+                .await?;
+
+            Ok(reading_copies + names + access + guests + guest_names + known_guests)
         })
     }
 }

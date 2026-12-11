@@ -5,12 +5,16 @@ use clock::FixedClock;
 use eventsourcing::{AccountId, Agent, GuestId, InMemoryEventStore};
 use feedback_catalog::{
     InMemoryAccountNameCatalog, InMemoryFeedbackCatalog, InMemoryGuestNameCatalog,
-    InMemoryReadingCopyCatalog,
+    InMemoryKnownProjectGuestCatalog, InMemoryReadingCopyCatalog,
 };
-use feedback_core::{FeedbackCore, GuestNameCatalog, NobodyFollows, ReadingCopyLink};
-use feedback_messaging::{LetGuestsGiveFeedbackListener, RememberGuestNamesListener};
+use feedback_core::{
+    FeedbackCore, GuestNameCatalog, KnownProjectGuestCatalog, NobodyFollows, ReadingCopyLink,
+};
+use feedback_messaging::{
+    LetGuestsGiveFeedbackListener, RememberGuestNamesListener, RememberKnownProjectGuestsListener,
+};
 use guest_access::{GuestAccessCatalog, InMemoryGuestAccess, Subject};
-use guests_contract::{FORGOTTEN, JOINED, LET_BACK_IN, RENAMED, SHUT_OUT};
+use guests_contract::{FORGOTTEN, JOINED, LET_BACK_IN, RENAMED, SHUT_OUT, known_project_guest};
 use inbox::{InMemoryInbox, Inboxed};
 use messaging::{Listener, Message, RoutingKey};
 use serde_json::{Value, json};
@@ -22,6 +26,7 @@ const FOR_LENA: &str = "copy_for_lena";
 struct Hearing {
     feedback: FeedbackCore,
     names: Arc<InMemoryGuestNameCatalog>,
+    known: Arc<InMemoryKnownProjectGuestCatalog>,
     access: Arc<InMemoryGuestAccess>,
     listeners: Vec<Box<dyn Listener>>,
 }
@@ -48,6 +53,23 @@ impl Hearing {
             .remove(&priya)
     }
 
+    /// Those of priya's guests the feedback would tell of mentions.
+    async fn told_of_mentions(&self) -> Vec<GuestId> {
+        let mut told: Vec<GuestId> = self
+            .known
+            .told_of_mentions_among(&[
+                GuestId::from("guest_priya"),
+                GuestId::from("guest_priya_on_the_weft"),
+            ])
+            .await
+            .expect("asking should succeed")
+            .into_iter()
+            .collect();
+        told.sort_by_key(ToString::to_string);
+
+        told
+    }
+
     async fn subjects_of(&self, guest: &Agent) -> Vec<Subject> {
         self.access
             .subjects_of(guest)
@@ -61,6 +83,7 @@ fn hearing() -> Hearing {
     let transactions = Arc::new(InMemoryTransactions::new());
     let access = KeptAccess::new(Arc::new(InMemoryAccess::new()));
     let names = Arc::new(InMemoryGuestNameCatalog::new());
+    let known = Arc::new(InMemoryKnownProjectGuestCatalog::new());
     let guest_access = Arc::new(InMemoryGuestAccess::new());
     let feedback = FeedbackCore::new(
         Arc::new(InMemoryEventStore::new()),
@@ -68,6 +91,7 @@ fn hearing() -> Hearing {
         Arc::new(InMemoryReadingCopyCatalog::new()),
         Arc::new(InMemoryAccountNameCatalog::new()),
         names.clone(),
+        known.clone(),
         guest_access.clone(),
         Arc::new(NobodyFollows),
         transactions.clone(),
@@ -83,6 +107,11 @@ fn hearing() -> Hearing {
             inbox.clone(),
         )),
         Box::new(Inboxed::new(
+            RememberKnownProjectGuestsListener::new(feedback.clone()),
+            transactions.clone(),
+            inbox.clone(),
+        )),
+        Box::new(Inboxed::new(
             LetGuestsGiveFeedbackListener::new(feedback.clone()),
             transactions,
             inbox,
@@ -92,6 +121,7 @@ fn hearing() -> Hearing {
     Hearing {
         feedback,
         names,
+        known,
         access: guest_access,
         listeners,
     }
@@ -148,6 +178,23 @@ fn marta_joined() -> Message {
             "subject": format!("reading_copy:{FOR_LENA}"),
             "account": "account_marta",
         }),
+    )
+}
+
+/// The guests telling of whom the loom knows priya as, at a version and a time of hers.
+fn told_of_known(routing: &str, version: u64, seconds: i64, event: Value) -> Message {
+    let at = clock::at(seconds);
+
+    Message::opening(
+        RoutingKey::parse(routing).expect("a declared key"),
+        json!({
+            "event": event,
+            "aggregate": { "id": "known_project_guest_priya", "kind": "known-project-guest", "version": version },
+            "agent": { "kind": "system" },
+            "occurred_at": clock::text::serialize(at),
+            "context": { "project": "project_loom" },
+        }),
+        at,
     )
 }
 
@@ -352,4 +399,113 @@ async fn a_guest_forgotten_is_named_no_more_however_late_their_renaming_comes() 
 
     // then: she is named no more, so what she gave is named by nobody
     assert_eq!(hearing.name_of_priya().await, None);
+}
+
+#[tokio::test]
+async fn a_guest_is_told_of_mentions_while_whom_their_project_knows_them_as_consents_by_mail() {
+    // given: the feedback hearing of guests
+    let hearing = hearing();
+
+    // when: priya joins the loom and its weft as whom the loom knows, consenting to mentions by mail on the loom
+    for told in [
+        told_of_known(
+            known_project_guest::JOINED,
+            1,
+            1_000,
+            json!({ "version": 0, "name": "JOINED", "guest": "guest_priya" }),
+        ),
+        told_of_known(
+            known_project_guest::CONSENT_GIVEN,
+            2,
+            1_000,
+            json!({ "version": 0, "name": "CONSENT_GIVEN", "purpose": "mentions-by-mail" }),
+        ),
+        told_of_known(
+            known_project_guest::JOINED,
+            3,
+            2_000,
+            json!({ "version": 0, "name": "JOINED", "guest": "guest_priya_on_the_weft" }),
+        ),
+        told_of_known(
+            known_project_guest::CONSENT_WITHDRAWN,
+            4,
+            2_500,
+            json!({ "version": 0, "name": "CONSENT_WITHDRAWN", "purpose": "telegrams" }),
+        ),
+    ] {
+        hearing.told(&told).await;
+    }
+
+    // then: both her guests are told of mentions, a purpose not the feedback's changing nothing
+    assert_eq!(
+        hearing.told_of_mentions().await,
+        [
+            GuestId::from("guest_priya"),
+            GuestId::from("guest_priya_on_the_weft")
+        ]
+    );
+
+    // when: her guest on the loom leaves
+    hearing
+        .told(&told_of_known(
+            known_project_guest::LEFT,
+            5,
+            3_000,
+            json!({ "version": 0, "name": "LEFT", "guest": "guest_priya" }),
+        ))
+        .await;
+
+    // then: only the one on the weft is told of mentions
+    assert_eq!(
+        hearing.told_of_mentions().await,
+        [GuestId::from("guest_priya_on_the_weft")]
+    );
+
+    // when: she withdraws her consent
+    hearing
+        .told(&told_of_known(
+            known_project_guest::CONSENT_WITHDRAWN,
+            6,
+            4_000,
+            json!({ "version": 0, "name": "CONSENT_WITHDRAWN", "purpose": "mentions-by-mail" }),
+        ))
+        .await;
+
+    // then: none is
+    assert!(hearing.told_of_mentions().await.is_empty());
+}
+
+#[tokio::test]
+async fn whom_a_project_forgot_is_told_of_mentions_no_more() {
+    // given: priya joined the loom, consenting to mentions by mail
+    let hearing = hearing();
+    hearing
+        .told(&told_of_known(
+            known_project_guest::JOINED,
+            1,
+            1_000,
+            json!({ "version": 0, "name": "JOINED", "guest": "guest_priya" }),
+        ))
+        .await;
+    hearing
+        .told(&told_of_known(
+            known_project_guest::CONSENT_GIVEN,
+            2,
+            1_000,
+            json!({ "version": 0, "name": "CONSENT_GIVEN", "purpose": "mentions-by-mail" }),
+        ))
+        .await;
+
+    // when: the loom forgets her
+    hearing
+        .told(&told_of_known(
+            known_project_guest::FORGOTTEN,
+            3,
+            2_000,
+            json!({ "version": 0, "name": "FORGOTTEN" }),
+        ))
+        .await;
+
+    // then: she is told of mentions no more
+    assert!(hearing.told_of_mentions().await.is_empty());
 }

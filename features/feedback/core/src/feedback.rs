@@ -20,7 +20,10 @@ use guest_access::GuestAccessCatalog;
 use transacting::Transactions;
 
 use crate::about::{About, Subject};
-use crate::catalog::{AccountNameCatalog, FeedbackCatalog, GuestNameCatalog, ReadingCopyCatalog};
+use crate::catalog::{
+    AccountNameCatalog, FeedbackCatalog, GuestNameCatalog, KnownProjectGuestCatalog,
+    ReadingCopyCatalog,
+};
 use crate::error::FeedbackError;
 use crate::following::FeedbackFollowers;
 use crate::link::ReadingCopyLink;
@@ -47,6 +50,7 @@ pub struct FeedbackCore {
     pub(crate) copies: Arc<dyn ReadingCopyCatalog>,
     pub(crate) names: Arc<dyn AccountNameCatalog>,
     pub(crate) guest_names: Arc<dyn GuestNameCatalog>,
+    pub(crate) known_guests: Arc<dyn KnownProjectGuestCatalog>,
     pub(crate) guest_access: Arc<dyn GuestAccessCatalog>,
     pub(crate) followers: Arc<dyn FeedbackFollowers>,
     pub(crate) transactions: Arc<dyn Transactions>,
@@ -63,6 +67,7 @@ impl FeedbackCore {
         copies: Arc<dyn ReadingCopyCatalog>,
         names: Arc<dyn AccountNameCatalog>,
         guest_names: Arc<dyn GuestNameCatalog>,
+        known_guests: Arc<dyn KnownProjectGuestCatalog>,
         guest_access: Arc<dyn GuestAccessCatalog>,
         followers: Arc<dyn FeedbackFollowers>,
         transactions: Arc<dyn Transactions>,
@@ -76,6 +81,7 @@ impl FeedbackCore {
             copies,
             names,
             guest_names,
+            known_guests,
             guest_access,
             followers,
             transactions,

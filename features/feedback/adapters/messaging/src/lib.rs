@@ -12,6 +12,7 @@ pub use cataloguing::{
 };
 pub use guests::{
     DropDraftsOfShutOutGuestsListener, LetGuestsGiveFeedbackListener, RememberGuestNamesListener,
+    RememberKnownProjectGuestsListener,
 };
 pub use names::{
     DROP_ACCOUNT_DRAFTS, DropAccountDraftsDTO, DropDraftsOfDeletedAccountListener,

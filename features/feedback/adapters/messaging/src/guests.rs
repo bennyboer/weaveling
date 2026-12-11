@@ -1,8 +1,9 @@
 use async_trait::async_trait;
 use eventsourcing::{AccountId, Agent, GuestId};
-use feedback_core::{FeedbackCore, ReadingCopyLink};
+use feedback_core::{FeedbackCore, KnownProjectGuestLink, ReadingCopyLink};
 use guests_contract::{
-    FORGOTTEN, GuestEventDTO, JOINED, JoinerDTO, RENAMED, SHUT_OUT_SETTLED, SubjectDTO, context,
+    FORGOTTEN, GuestEventDTO, JOINED, JoinerDTO, KnownProjectGuestEventDTO, RENAMED,
+    SHUT_OUT_SETTLED, SubjectDTO, context, known_project_guest, purpose,
 };
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
@@ -73,6 +74,99 @@ impl KeptHandler for RememberGuestNamesListener {
         Ok(self
             .feedback
             .guest_named(Some(transaction), &guest, &name, version)
+            .await?)
+    }
+}
+
+/// Keeps whom their project knows the guests as, and whether they consent to be told of mentions by mail,
+/// as the guests tell it, and forgets them as the guests do; consents to other purposes are not the feedback's.
+pub struct RememberKnownProjectGuestsListener {
+    feedback: FeedbackCore,
+}
+
+impl RememberKnownProjectGuestsListener {
+    pub fn new(feedback: FeedbackCore) -> Self {
+        Self { feedback }
+    }
+}
+
+#[async_trait]
+impl KeptHandler for RememberKnownProjectGuestsListener {
+    const NAME: &'static str = "feedback-remember-known-project-guests";
+    const LISTENS_TO: &'static [&'static str] = &[
+        known_project_guest::JOINED,
+        known_project_guest::CONSENT_GIVEN,
+        known_project_guest::CONSENT_WITHDRAWN,
+        known_project_guest::LEFT,
+        known_project_guest::FORGOTTEN,
+    ];
+    const WHEN_REFUSED: &'static str = "Whom a project knows as its guest joined, consented, left or was forgotten, but the feedback feature was not told. A guest may be offered to mention though they withdrew their consent, or not offered though they gave it.";
+
+    async fn take_in(
+        &self,
+        transaction: &mut Transaction,
+        message: &Message,
+    ) -> Result<(), Failure> {
+        let told = eventpublishing::published_in::<KnownProjectGuestEventDTO>(message)?;
+        let known = KnownProjectGuestLink::from(told.aggregate.id);
+        let (at, version) = (message.occurred_at, told.aggregate.version);
+        let within = Some(transaction);
+
+        match told.event.body {
+            KnownProjectGuestEventDTO::Joined { guest } => {
+                self.feedback
+                    .known_project_guest_joined(within, &known, &GuestId::from(guest), at)
+                    .await?;
+            }
+            KnownProjectGuestEventDTO::ConsentGiven { purpose } => {
+                self.consented(within, &known, &purpose, true, message, version)
+                    .await?;
+            }
+            KnownProjectGuestEventDTO::ConsentWithdrawn { purpose } => {
+                self.consented(within, &known, &purpose, false, message, version)
+                    .await?;
+            }
+            KnownProjectGuestEventDTO::Left { guest } => {
+                self.feedback
+                    .known_project_guest_left(within, &known, &GuestId::from(guest))
+                    .await?;
+            }
+            KnownProjectGuestEventDTO::Forgotten => {
+                self.feedback
+                    .known_project_guest_forgotten(within, &known, at)
+                    .await?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+impl RememberKnownProjectGuestsListener {
+    /// Keeps whether whom a project knows consents to be told of mentions by mail, as the message tells it;
+    /// a consent to any other purpose is not the feedback's, and changes nothing.
+    async fn consented(
+        &self,
+        within: Option<&mut Transaction>,
+        known: &KnownProjectGuestLink,
+        purpose: &str,
+        consents: bool,
+        message: &Message,
+        version: u64,
+    ) -> Result<(), Failure> {
+        if purpose != purpose::MENTIONS_BY_MAIL {
+            return Ok(());
+        }
+
+        Ok(self
+            .feedback
+            .known_project_guest_consents_to_mentions(
+                within,
+                known,
+                consents,
+                message.occurred_at,
+                version,
+            )
             .await?)
     }
 }
