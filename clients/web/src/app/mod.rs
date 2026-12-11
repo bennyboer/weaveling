@@ -124,8 +124,12 @@ fn Screens(overlays: Overlays, session: CurrentSession, screen: Memo<Screen>) ->
         }
         (_, Some(Following::SignInOnce)) => {
             let token = location.hash.get_untracked();
-            guests::coming_back::signed_in_once_page(token.trim_start_matches('#').to_owned())
-                .into_any()
+            let leads_to = location.query.with_untracked(|query| query.get("feedback"));
+            guests::coming_back::signed_in_once_page(
+                token.trim_start_matches('#').to_owned(),
+                leads_to,
+            )
+            .into_any()
         }
         (_, Some(Following::GuestReading)) => guests::reading::guest_reading_page().into_any(),
         (Screen::SignIn, None) => view! { <SignInPage /> }.into_any(),

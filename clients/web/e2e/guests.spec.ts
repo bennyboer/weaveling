@@ -449,8 +449,6 @@ async function ownLinksAnswered(page: Page) {
               name: "Priya",
               subject: "reading_copy:copy_lena",
               subject_name: "Chapters 1–3",
-              feedback:
-                route.request().postDataJSON().token === "mention-token" ? "feedback_ada" : undefined,
             },
           })
         : route.fulfill({ status: 404, json: { type: "not-found" } }),
@@ -581,7 +579,7 @@ test("a link from a mail about a reply mentioning a guest leads to it in its thr
     (url) => url.pathname === "/api/feedback/drafts",
     (route) => route.fulfill({ json: [] }),
   );
-  await page.goto("/guest/sign-in#mention-token");
+  await page.goto("/guest/sign-in?feedback=feedback_ada#mention-token");
 
   // when: she opens the comment from her welcome
   await page.getByRole("link", { name: "Open the comment" }).click();

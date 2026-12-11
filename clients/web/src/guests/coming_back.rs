@@ -28,23 +28,25 @@ enum Back {
 /// The page a guest's own link leads to, on any device: welcomed back as themselves, with what they read
 /// and the drafts waiting for them; or told the link leads nowhere, or that they were shut out.
 pub fn came_back_page(token: String) -> impl IntoView {
-    crate::guests::coming_back::welcome_page("guest-nowhere", async move {
+    crate::guests::coming_back::welcome_page("guest-nowhere", None, async move {
         service::come_back(&token).await
     })
 }
 
-/// The page a link a mail carried leads to, signing the guest in once: welcomed as on their own link;
-/// or told it works no more, as it works once and only for a while.
-pub fn signed_in_once_page(token: String) -> impl IntoView {
-    crate::guests::coming_back::welcome_page("guest-sign-in-nowhere", async move {
+/// The page a link a mail carried leads to, signing the guest in once: welcomed as on their own link,
+/// offered the piece of feedback the link leads to, if any; or told it works no more,
+/// as it works once and only for a while.
+pub fn signed_in_once_page(token: String, leads_to: Option<String>) -> impl IntoView {
+    crate::guests::coming_back::welcome_page("guest-sign-in-nowhere", leads_to, async move {
         service::sign_in_once(&token).await
     })
 }
 
-/// Welcomes a guest as the link followed answers, or says why it does not let them in,
-/// a link leading nowhere told so in the words given.
+/// Welcomes a guest as the link followed answers, offered the piece of feedback it leads to, if any,
+/// or says why it does not let them in, a link leading nowhere told so in the words given.
 fn welcome_page(
     nowhere: &'static str,
+    leads_to: Option<String>,
     asked: impl Future<Output = Result<CameBackDTO, ApiError>> + 'static,
 ) -> impl IntoView {
     let back = RwSignal::new(Back::Asking);
@@ -81,14 +83,15 @@ fn welcome_page(
                         .child(speech::said("guest-shut-out")),
                 )
                     .into_any(),
-                Back::Welcome(came_back) => welcome(came_back).into_any(),
+                Back::Welcome(came_back) => welcome(came_back, leads_to.clone()).into_any(),
             }),
     )
 }
 
-/// Welcomes a guest back, with the way into what they read and the drafts of theirs waiting there, as the feedback counts them;
+/// Welcomes a guest back, with the way into what they read, at the piece of feedback the link leads to, if any,
+/// and the drafts of theirs waiting there, as the feedback counts them;
 /// and, for whoever followed a link not theirs, a way to leave on this device.
-fn welcome(came_back: CameBackDTO) -> impl IntoView {
+fn welcome(came_back: CameBackDTO, leads_to: Option<String>) -> impl IntoView {
     let note = expect_context::<QuietNote>();
     let mut named = FluentArgs::new();
     named.set("name", came_back.name.clone());
@@ -122,12 +125,12 @@ fn welcome(came_back: CameBackDTO) -> impl IntoView {
         html::hr(),
         html::div().class("welcome-actions").child((
             reading::into_reading(
-                if came_back.feedback.is_some() {
+                if leads_to.is_some() {
                     "guest-open-comment"
                 } else {
                     "guest-go-on-reading"
                 },
-                came_back.feedback.clone(),
+                leads_to,
             ),
             html::button()
                 .r#type("button")
