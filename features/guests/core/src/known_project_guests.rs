@@ -33,6 +33,43 @@ impl GuestsCore {
         }
     }
 
+    /// The guest consents to the purpose from now on, or no more, on every copy of the project they joined;
+    /// one who left no address, or joined as an account, is not known to the project for it.
+    pub async fn consent(
+        &self,
+        guest: &GuestId,
+        project: &ProjectLink,
+        joiner: &Joiner,
+        consent: Consent,
+        given: bool,
+    ) -> Result<(), GuestsError> {
+        let Joiner::Named {
+            email: Some(email), ..
+        } = joiner
+        else {
+            return Err(GuestsError::NotKnownToProject);
+        };
+        let who = KnownAs::Address(email.clone());
+        let key = AggregateId::from(&KnownProjectGuestId::of(project, &who));
+        let consenting = if given {
+            KnownProjectGuestCommand::Give(consent)
+        } else {
+            KnownProjectGuestCommand::Withdraw(consent)
+        };
+
+        transacting::retrying!(&*self.transactions, |transaction| {
+            match self
+                .known_project_guest_events
+                .execute(transaction, &key, consenting.clone(), &guest.acting())
+                .await
+            {
+                Ok(_) => Ok(()),
+                Err(ServiceError::NotFound { .. }) => Err(GuestsError::NotKnownToProject),
+                Err(failure) => Err(GuestsError::from(failure)),
+            }
+        })
+    }
+
     /// Makes the guest who joined known to the project, within the transaction, with what they consent to,
     /// or adds them and their consents to whom it knows already; a guest who left no address it knows not.
     pub(crate) async fn known_joined(

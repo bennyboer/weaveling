@@ -38,6 +38,8 @@ pub enum GuestsError {
     GuestNotThere,
     #[error("no guest's session runs with that token")]
     NoSession,
+    #[error("the project knows the guest by no address, so they consent to nothing there")]
+    NotKnownToProject,
     #[error(transparent)]
     InvalidName(#[from] InvalidGuestName),
     #[error(transparent)]

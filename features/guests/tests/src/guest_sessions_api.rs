@@ -209,23 +209,19 @@ async fn a_guest_signed_in_asks_for_another_name_and_their_own_link_again() {
 }
 
 #[tokio::test]
-async fn a_guest_signed_in_consents_to_a_purpose_there_is_and_to_no_other() {
+async fn a_guest_consents_to_no_purpose_there_is_not_and_without_a_session_to_none() {
     // given: priya on her phone
     let (guests, phone, _) = priya_on_two_devices().await;
-    let consenting = |to: &str| {
-        guests
-            .anyone()
-            .put(&format!("/guests/current/consents/{to}"))
-            .add_header(COOKIE, phone.as_str())
-            .json(&ConsentRequest { given: true })
-    };
 
-    // when: she consents to be told of mentions by mail, and to something there is not
-    let mentions = consenting(purpose::MENTIONS_BY_MAIL).await;
-    let unknown = consenting("telegrams").await;
+    // when: she consents to something there is not
+    let unknown = guests
+        .anyone()
+        .put("/guests/current/consents/telegrams")
+        .add_header(COOKIE, phone.as_str())
+        .json(&ConsentRequest { given: true })
+        .await;
 
-    // then: the one is taken, the other not found
-    mentions.assert_status(StatusCode::NO_CONTENT);
+    // then: it is not found
     unknown.assert_status(StatusCode::NOT_FOUND);
 
     // when: someone without a session asks the same

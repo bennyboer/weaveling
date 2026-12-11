@@ -1,7 +1,7 @@
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
-use guests_contract::{ConsentRequest, RenameGuestRequest, purpose};
+use guests_contract::{ConsentRequest, RenameGuestRequest};
 use guests_core::{GuestsCore, SignedInGuest};
 use serving::Problem;
 
@@ -23,18 +23,27 @@ pub(crate) async fn rename(
 
 /// Whether the guest consents to a purpose, from now on; a purpose there is not is not found.
 pub(crate) async fn give_consent(
-    State(_guests): State<GuestsCore>,
-    Extension(_here): Extension<SignedInGuest>,
+    State(guests): State<GuestsCore>,
+    Extension(here): Extension<SignedInGuest>,
     Path(purpose): Path<String>,
-    Json(_asked): Json<ConsentRequest>,
+    Json(asked): Json<ConsentRequest>,
 ) -> Result<StatusCode, Problem> {
-    if !purpose::EVERY.contains(&purpose.as_str()) {
+    let Some(consent) = crate::consent_named(&purpose) else {
         return Err(Problem::not_found(
             serving::NOT_FOUND,
             "there is no such purpose to consent to",
         ));
-    }
-    // TODO G9b
+    };
+    guests
+        .consent(
+            &here.guest,
+            &here.joined.project,
+            &here.joined.who,
+            consent,
+            asked.given,
+        )
+        .await
+        .map_err(problem_of)?;
 
     Ok(StatusCode::NO_CONTENT)
 }

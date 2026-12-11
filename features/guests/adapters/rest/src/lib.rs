@@ -296,7 +296,8 @@ fn problem_of(refusal: GuestsError) -> Problem {
         }
         GuestsError::SubjectNotThere
         | GuestsError::InvitationNotThere
-        | GuestsError::GuestNotThere => Problem::not_found(serving::NOT_FOUND, refusal),
+        | GuestsError::GuestNotThere
+        | GuestsError::NotKnownToProject => Problem::not_found(serving::NOT_FOUND, refusal),
         GuestsError::Authorizer(_)
         | GuestsError::Access(_)
         | GuestsError::Catalog(_)

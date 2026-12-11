@@ -1,7 +1,10 @@
 use axum::http::StatusCode;
 use axum::http::header::COOKIE;
+use axum_test::TestResponse;
 use clock::Clock;
-use guests_contract::{GuestInvitationDTO, JoinAsGuestRequest, SignedInGuestDTO, purpose};
+use guests_contract::{
+    ConsentRequest, GuestInvitationDTO, JoinAsGuestRequest, SignedInGuestDTO, purpose,
+};
 use time::Duration;
 
 use crate::support::{Guests, IssuingAnswer, an_invitation, guest_session_set, guests, heard_of};
@@ -57,6 +60,22 @@ async fn consents_in(guests: &Guests, session: &str) -> Vec<String> {
         .await
         .json::<SignedInGuestDTO>()
         .consents
+}
+
+/// The guest signed in through the session consenting to mentions by mail, or no more.
+async fn consenting(guests: &Guests, session: &str, given: bool) -> TestResponse {
+    let consented = guests
+        .anyone()
+        .put(&format!(
+            "/guests/current/consents/{}",
+            purpose::MENTIONS_BY_MAIL
+        ))
+        .add_header(COOKIE, session)
+        .json(&ConsentRequest { given })
+        .await;
+    guests.settle().await;
+
+    consented
 }
 
 /// The link withdrawn, and long after deleted and forgotten, and whoever joined through it with it.
@@ -185,4 +204,54 @@ async fn whom_a_project_knows_is_kept_while_a_guest_of_theirs_is_and_forgotten_w
 
     // then: she consents to nothing, as the project forgot her with her last guest
     assert!(consents_in(&guests, &once_more).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_guest_consents_from_their_menu_for_every_copy_of_the_project_and_withdraws_it_there() {
+    // given: priya joined the loom and the weft of the same project, ticking nothing
+    let guests = guests().await;
+    heard_of(&guests.core, "copy_weft", "project_loom", None).await;
+    let (loom, weft) = (
+        a_link_to(&guests, "copy_loom").await,
+        a_link_to(&guests, "copy_weft").await,
+    );
+    let on_the_loom = priya_joins(&guests, &loom, Some("priya@example.org"), &[]).await;
+    let on_the_weft = priya_joins(&guests, &weft, Some("priya@example.org"), &[]).await;
+
+    // when: she consents to mentions by mail on the loom
+    consenting(&guests, &on_the_loom, true)
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+
+    // then: she consents to them on the weft too
+    assert_eq!(
+        consents_in(&guests, &on_the_weft).await,
+        vec![purpose::MENTIONS_BY_MAIL]
+    );
+
+    // when: she withdraws it on the weft, twice
+    consenting(&guests, &on_the_weft, false)
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+    consenting(&guests, &on_the_weft, false)
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+
+    // then: she consents to nothing on the loom either
+    assert!(consents_in(&guests, &on_the_loom).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_guest_who_left_no_address_is_not_found_to_consent() {
+    // given: priya joined the loom without an address
+    let guests = guests().await;
+    let loom = a_link_to(&guests, "copy_loom").await;
+    let without = priya_joins(&guests, &loom, None, &[]).await;
+
+    // when: she consents to mentions by mail
+    let consented = consenting(&guests, &without, true).await;
+
+    // then: it is not found, and she consents to nothing
+    consented.assert_status(StatusCode::NOT_FOUND);
+    assert!(consents_in(&guests, &without).await.is_empty());
 }
