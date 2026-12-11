@@ -11,6 +11,7 @@ use crate::catalog::CatalogError;
 use crate::guest::GuestRefused;
 use crate::guest_name::InvalidGuestName;
 use crate::invitation::{GuestInvitationRefused, InvalidPurpose};
+use crate::known_project_guest::KnownProjectGuestRefused;
 use crate::secrets::InvalidPassword;
 
 #[derive(Debug, Error)]
@@ -65,6 +66,8 @@ pub enum GuestsError {
     Events(ServiceError<GuestInvitationRefused>),
     #[error(transparent)]
     GuestEvents(#[from] ServiceError<GuestRefused>),
+    #[error(transparent)]
+    KnownProjectGuestEvents(#[from] ServiceError<KnownProjectGuestRefused>),
 }
 
 /// An invitation not issued yet, gone, or ended is not there; one full is full.

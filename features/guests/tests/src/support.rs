@@ -135,6 +135,10 @@ async fn assembled(mails: bool) -> Guests {
             outbox.clone(),
             guests_messaging::guest_message_for,
         )),
+        known_project_guest_events: Arc::new(InMemoryEventStore::enqueuing_to(
+            outbox.clone(),
+            guests_messaging::known_project_guest_message_for,
+        )),
         throttles: Arc::new(InMemoryThrottles::default()),
         mailing: mails.then(|| GuestMailing::through(mailbox.clone(), SERVED_AT)),
         transactions: Arc::new(InMemoryTransactions::new()),

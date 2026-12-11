@@ -126,6 +126,7 @@ mod tests {
             CatalogueGuestListener::new(GuestsCore::new(
                 Arc::new(InMemoryEventStore::new()),
                 guest_store.clone(),
+                Arc::new(InMemoryEventStore::new()),
                 Arc::new(InMemoryGuestInvitationCatalog::new()),
                 Arc::new(InMemorySubjectCatalog::new()),
                 Arc::new(InMemoryAccountNameCatalog::new()),

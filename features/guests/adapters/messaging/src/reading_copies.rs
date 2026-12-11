@@ -114,6 +114,7 @@ mod tests {
         let guests = GuestsCore::new(
             Arc::new(InMemoryEventStore::new()),
             Arc::new(InMemoryEventStore::new()),
+            Arc::new(InMemoryEventStore::new()),
             Arc::new(InMemoryGuestInvitationCatalog::new()),
             subjects.clone(),
             Arc::new(InMemoryAccountNameCatalog::new()),

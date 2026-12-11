@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use authorizing::Act;
 use email::EmailAddress;
 use eventsourcing::{AccountId, Agent, AggregateId, ServiceError};
@@ -12,6 +14,7 @@ use crate::guest_name::GuestName;
 use crate::guests::GuestsCore;
 use crate::id::{GuestId, GuestInvitationId};
 use crate::invitation::{GuestInvitation, GuestInvitationCommand, Meant};
+use crate::known_project_guest::Consent;
 use crate::secrets::{AccessToken, GuestSessionToken, LinkToken, PasswordDigest};
 use crate::subject::{ProjectLink, Subject};
 
@@ -25,12 +28,14 @@ const GUESSING_PASSWORDS: &str = "guessing-invitation-passwords";
 /// What the ids of the guests that accounts are on subjects are drawn from, together with the account and the subject.
 const ACCOUNTS_ON_SUBJECTS: Uuid = Uuid::from_u128(0x6f1c_2b7e_43a5_4d0e_9b8a_5e2f_c1d4_7a39);
 
-/// Joining as a guest, as asked: under a name, perhaps with an address, and the password the link asks.
+/// Joining as a guest, as asked: under a name, perhaps with an address and what they consent to with it,
+/// and the password the link asks.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JoinAsked {
     pub name: String,
     pub email: Option<String>,
     pub password: Option<String>,
+    pub consents: BTreeSet<Consent>,
 }
 
 /// A guest who joined: what is open to them now, their access token, told them this once as their own link,
@@ -163,6 +168,7 @@ impl GuestsCore {
                         access_token: access_token.digest(),
                     },
                 },
+                &asked.consents,
             )
             .await?;
         let subject_name = self
@@ -228,8 +234,15 @@ impl GuestsCore {
                     return Ok(());
                 }
 
-                self.admitted(transaction, &id, guest, joining.clone(), &acting)
-                    .await
+                self.admitted(
+                    transaction,
+                    &id,
+                    guest,
+                    joining.clone(),
+                    &BTreeSet::new(),
+                    &acting,
+                )
+                .await
             })?;
         }
         let subject_name = self
@@ -309,24 +322,34 @@ impl GuestsCore {
         invitation: &GuestInvitationId,
         guest: GuestId,
         joining: Joining,
+        consents: &BTreeSet<Consent>,
     ) -> Result<GuestSessionToken, GuestsError> {
         let acting = guest.acting();
 
         transacting::retrying!(&*self.transactions, |transaction| {
-            self.admitted(transaction, invitation, guest, joining.clone(), &acting)
-                .await?;
+            self.admitted(
+                transaction,
+                invitation,
+                guest,
+                joining.clone(),
+                consents,
+                &acting,
+            )
+            .await?;
 
             self.session_begun(transaction, guest).await
         })
     }
 
-    /// Counts the guest on the invitation and begins them, within the transaction.
+    /// Counts the guest on the invitation, makes them known to the project with what they consent to,
+    /// and begins them, within the transaction.
     async fn admitted(
         &self,
         transaction: &mut Transaction,
         invitation: &GuestInvitationId,
         guest: GuestId,
         joining: Joining,
+        consents: &BTreeSet<Consent>,
         acting: &Agent,
     ) -> Result<(), GuestsError> {
         self.invitation_events
@@ -337,6 +360,15 @@ impl GuestsCore {
                 acting,
             )
             .await?;
+        self.known_joined(
+            transaction,
+            guest,
+            &joining.project,
+            &joining.who,
+            consents,
+            acting,
+        )
+        .await?;
         self.guest_events
             .begin(
                 transaction,

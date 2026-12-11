@@ -76,8 +76,13 @@ pub(crate) async fn signed_in_guest(
             .await
             .map_err(problem_of)?,
         left_email: guest.joined.who.email().is_some(),
-        // TODO G9b
-        consents: Vec::new(),
+        consents: guests
+            .consents_of(&guest.joined.project, &guest.joined.who)
+            .await
+            .map_err(problem_of)?
+            .into_iter()
+            .map(|consent| crate::purpose_of(consent).to_owned())
+            .collect(),
     }))
 }
 

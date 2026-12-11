@@ -92,6 +92,7 @@ mod tests {
             RememberAccountNamesListener::new(GuestsCore::new(
                 Arc::new(InMemoryEventStore::new()),
                 Arc::new(InMemoryEventStore::new()),
+                Arc::new(InMemoryEventStore::new()),
                 Arc::new(InMemoryGuestInvitationCatalog::new()),
                 Arc::new(InMemorySubjectCatalog::new()),
                 names.clone(),

@@ -22,6 +22,7 @@ use crate::invitation::{
     GuestInvitation, GuestInvitationCommand, GuestInvitationEvent, GuestInvitationRefused, Issuing,
     KIND, Meant, Purpose, SharedAs,
 };
+use crate::known_project_guest::{KnownProjectGuest, KnownProjectGuestEvent};
 use crate::mailing::GuestMailing;
 use crate::secrets::{InvitationPassword, LinkToken};
 use crate::subject::{KnownSubject, ProjectLink, Subject};
@@ -49,6 +50,8 @@ pub struct GuestsCore {
     pub(crate) invitation_events: Arc<EventSourcingService<GuestInvitation>>,
     pub(crate) guest_store: Arc<dyn EventStore<GuestEvent>>,
     pub(crate) guest_events: Arc<EventSourcingService<Guest>>,
+    pub(crate) known_project_guest_store: Arc<dyn EventStore<KnownProjectGuestEvent>>,
+    pub(crate) known_project_guest_events: Arc<EventSourcingService<KnownProjectGuest>>,
     pub(crate) invitations: Arc<dyn GuestInvitationCatalog>,
     pub(crate) subjects: Arc<dyn SubjectCatalog>,
     pub(crate) names: Arc<dyn AccountNameCatalog>,
@@ -68,6 +71,7 @@ impl GuestsCore {
     pub fn new(
         invitation_store: Arc<dyn EventStore<GuestInvitationEvent>>,
         guest_store: Arc<dyn EventStore<GuestEvent>>,
+        known_project_guest_store: Arc<dyn EventStore<KnownProjectGuestEvent>>,
         invitations: Arc<dyn GuestInvitationCatalog>,
         subjects: Arc<dyn SubjectCatalog>,
         names: Arc<dyn AccountNameCatalog>,
@@ -89,6 +93,11 @@ impl GuestsCore {
                 guest_store.clone(),
                 clock.clone(),
             )),
+            known_project_guest_events: Arc::new(EventSourcingService::new(
+                known_project_guest_store.clone(),
+                clock.clone(),
+            )),
+            known_project_guest_store,
             guest_store,
             invitation_store,
             invitations,
@@ -448,10 +457,20 @@ impl GuestsCore {
     /// Forgets a guest whole, in a transaction of its own, as the system: `guest.forgotten` goes out, for whoever
     /// keeps anything of them to let it go; then their events, what was published of them already, their sessions
     /// and their row in the list go too, a tombstone keeping a late word from listing them again.
+    /// The project knows them no more, and whom it knew them as goes with the last of their guests.
     async fn forget_guest(&self, guest: &GuestId) -> Result<(), GuestsError> {
         let key = AggregateId::from(guest);
 
         transacting::retrying!(&*self.transactions, |transaction| {
+            let joined = self
+                .guest_events
+                .latest_within(transaction, &key)
+                .await?
+                .state
+                .joined()
+                .clone();
+            self.known_left(transaction, *guest, &joined.project, &joined.who)
+                .await?;
             self.guest_events
                 .execute(transaction, &key, GuestCommand::Forget, &Agent::System)
                 .await?;

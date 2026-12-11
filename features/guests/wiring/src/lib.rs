@@ -12,7 +12,8 @@ use guests_catalog::{
 };
 use guests_core::{
     AccountNameCatalog, GuestCatalog, GuestEvent, GuestInvitationCatalog, GuestInvitationEvent,
-    GuestMailing, GuestSessions, GuestsCore, ProjectNameCatalog, SubjectCatalog,
+    GuestMailing, GuestSessions, GuestsCore, KnownProjectGuestEvent, ProjectNameCatalog,
+    SubjectCatalog,
 };
 use guests_messaging::{
     CatalogueGuestInvitationListener, CatalogueGuestListener, RememberAccountNamesListener,
@@ -44,6 +45,7 @@ pub struct Ports {
     pub sessions: Arc<dyn GuestSessions>,
     pub invitation_events: Arc<dyn EventStore<GuestInvitationEvent>>,
     pub guest_events: Arc<dyn EventStore<GuestEvent>>,
+    pub known_project_guest_events: Arc<dyn EventStore<KnownProjectGuestEvent>>,
     pub throttles: Arc<dyn Throttles>,
     /// How guests are mailed; none where the instance mails nothing to guests.
     pub mailing: Option<GuestMailing>,
@@ -59,6 +61,7 @@ pub fn core(ports: &Ports, context: &Context) -> GuestsCore {
     let guests = GuestsCore::new(
         ports.invitation_events.clone(),
         ports.guest_events.clone(),
+        ports.known_project_guest_events.clone(),
         ports.invitations.clone(),
         ports.subjects.clone(),
         ports.names.clone(),
@@ -139,6 +142,10 @@ fn kept_in_memory(context: &Context) -> Ports {
         guest_events: Arc::new(InMemoryEventStore::enqueuing_to(
             outbox.clone(),
             guests_messaging::guest_message_for,
+        )),
+        known_project_guest_events: Arc::new(InMemoryEventStore::enqueuing_to(
+            outbox.clone(),
+            guests_messaging::known_project_guest_message_for,
         )),
         throttles: Arc::new(InMemoryThrottles::default()),
         mailing: None,
@@ -228,6 +235,11 @@ impl Feature for GuestsFeature {
                 guests_store::guest_codec(),
                 guests_messaging::guest_message_for,
             )),
+            known_project_guest_events: Arc::new(eventsourcing::PostgresEventStore::new(
+                pool.clone(),
+                guests_store::known_project_guest_codec(),
+                guests_messaging::known_project_guest_message_for,
+            )),
             throttles: Arc::new(throttling::PostgresThrottles::new(pool.clone())),
             mailing: None,
             transactions,
@@ -276,6 +288,11 @@ impl Feature for GuestsFeature {
                 pool.clone(),
                 guests_store::guest_codec(),
                 guests_messaging::guest_message_for,
+            )),
+            known_project_guest_events: Arc::new(eventsourcing::SqliteEventStore::new(
+                pool.clone(),
+                guests_store::known_project_guest_codec(),
+                guests_messaging::known_project_guest_message_for,
             )),
             throttles: Arc::new(throttling::SqliteThrottles::new(pool.clone())),
             mailing: None,

@@ -15,6 +15,7 @@ mod joining;
 mod known_project_guest;
 #[cfg(test)]
 mod known_project_guest_tests;
+mod known_project_guests;
 mod mailing;
 mod own_link_again;
 mod renaming;

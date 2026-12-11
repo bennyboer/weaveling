@@ -14,10 +14,10 @@ use axum::{Extension, Json};
 use eventsourcing::Agent;
 use guests_contract::{
     ForWhomDTO, GuestInvitationDTO, GuestsStatusResponse, InvitationsOnQuery,
-    IssuedInvitationResponse, MakeGuestInvitationsRequest, MeantDTO, SubjectDTO, refused,
+    IssuedInvitationResponse, MakeGuestInvitationsRequest, MeantDTO, SubjectDTO, purpose, refused,
 };
 use guests_core::{
-    GuestInvitationSummary, GuestsCore, GuestsError, InvalidGuestName, InvalidPassword,
+    Consent, GuestInvitationSummary, GuestsCore, GuestsError, InvalidGuestName, InvalidPassword,
     InvalidPurpose, InvitationAsked, Meant, ReadingCopyLink, Subject,
 };
 use serving::Problem;
@@ -303,6 +303,22 @@ fn problem_of(refusal: GuestsError) -> Problem {
         | GuestsError::Transaction(_)
         | GuestsError::Throttles(_)
         | GuestsError::Events(_)
-        | GuestsError::GuestEvents(_) => Problem::unexpected(refusal),
+        | GuestsError::GuestEvents(_)
+        | GuestsError::KnownProjectGuestEvents(_) => Problem::unexpected(refusal),
+    }
+}
+
+/// The consent a purpose names, as [`purpose`] names them; none for a purpose there is not.
+fn consent_named(named: &str) -> Option<Consent> {
+    match named {
+        purpose::MENTIONS_BY_MAIL => Some(Consent::MentionsByMail),
+        _ => None,
+    }
+}
+
+/// The purpose a consent is named by, as [`purpose`] names them.
+fn purpose_of(consent: Consent) -> &'static str {
+    match consent {
+        Consent::MentionsByMail => purpose::MENTIONS_BY_MAIL,
     }
 }

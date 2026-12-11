@@ -61,6 +61,11 @@ pub(crate) async fn join_as_guest(
                 name: asked.name,
                 email: asked.email,
                 password: asked.password,
+                consents: asked
+                    .consents
+                    .iter()
+                    .filter_map(|named| crate::consent_named(named))
+                    .collect(),
             },
         )
         .await

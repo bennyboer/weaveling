@@ -2,7 +2,9 @@ use eventsourcing::Recorded;
 use guests_contract::{
     GuestEventDTO, GuestInvitationEventDTO, JoinerDTO, PublishedMeantDTO, SubjectDTO,
 };
-use guests_core::{GuestEvent, GuestInvitationEvent, Issuing, Joiner, Meant, Subject};
+use guests_core::{
+    GuestEvent, GuestInvitationEvent, Issuing, Joiner, KnownProjectGuestEvent, Meant, Subject,
+};
 use messaging::Message;
 
 /// The message an invitation's event goes out as; a snapshot goes out as none.
@@ -13,6 +15,14 @@ pub fn message_for(happened: &Recorded<GuestInvitationEvent>) -> Option<Message>
 /// The message a guest's event goes out as; a snapshot goes out as none.
 pub fn guest_message_for(happened: &Recorded<GuestEvent>) -> Option<Message> {
     eventpublishing::message_for(happened, guest_body)
+}
+
+/// The message a known project guest's event goes out as.
+pub fn known_project_guest_message_for(
+    _happened: &Recorded<KnownProjectGuestEvent>,
+) -> Option<Message> {
+    // TODO G9b3
+    None
 }
 
 fn guest_body(event: &GuestEvent) -> Option<GuestEventDTO> {

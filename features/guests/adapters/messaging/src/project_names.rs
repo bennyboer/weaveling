@@ -97,6 +97,7 @@ mod tests {
             RememberProjectNamesListener::new(GuestsCore::new(
                 Arc::new(InMemoryEventStore::new()),
                 Arc::new(InMemoryEventStore::new()),
+                Arc::new(InMemoryEventStore::new()),
                 Arc::new(InMemoryGuestInvitationCatalog::new()),
                 Arc::new(InMemorySubjectCatalog::new()),
                 Arc::new(InMemoryAccountNameCatalog::new()),
