@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::error::Error;
 
 use async_trait::async_trait;
@@ -11,7 +11,7 @@ use crate::about::{About, Subject};
 use crate::comment::Comment;
 use crate::feedback::{Asked, Counted, Page, Pending, Status};
 use crate::id::FeedbackId;
-use crate::link::{ProjectLink, ReadingCopyLink};
+use crate::link::{KnownProjectGuestLink, ProjectLink, ReadingCopyLink};
 
 #[derive(Debug, Error)]
 pub enum CatalogError {
@@ -154,6 +154,64 @@ pub trait GuestNameCatalog: Send + Sync {
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, CatalogError>;
+}
+
+/// Whom their project knows the guests as, and whether they consent there to be told of mentions by mail,
+/// as the guests told it, so feedback offers and lets be mentioned only a guest who does.
+/// What is told at a time is ordered by that time and then by the version of whom they are known as,
+/// so an older word changes nothing, whatever the order the messages come in.
+/// Whom a project knows is drawn from the project and who they are, so someone forgotten is known by the same id
+/// once they join again: their tombstone holds when they were forgotten, and only what is told later counts.
+#[async_trait]
+pub trait KnownProjectGuestCatalog: Send + Sync {
+    /// Keeps that a guest joined as whom their project knows, as told at a time.
+    async fn joined(
+        &self,
+        transaction: &mut Transaction,
+        known: &KnownProjectGuestLink,
+        guest: &GuestId,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError>;
+
+    /// Keeps whether whom a project knows consents to be told of mentions by mail, as told at a time and a version.
+    async fn consents_to_mentions(
+        &self,
+        transaction: &mut Transaction,
+        known: &KnownProjectGuestLink,
+        consents: bool,
+        at: OffsetDateTime,
+        version: u64,
+    ) -> Result<(), CatalogError>;
+
+    /// Lets go of a guest who left whom their project knows, as they were forgotten.
+    async fn left(
+        &self,
+        transaction: &mut Transaction,
+        known: &KnownProjectGuestLink,
+        guest: &GuestId,
+    ) -> Result<(), CatalogError>;
+
+    /// Forgets whom a project knows, with every guest they joined as, and lays a tombstone at a time.
+    async fn forget(
+        &self,
+        transaction: &mut Transaction,
+        known: &KnownProjectGuestLink,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError>;
+
+    /// Forgets the tombstones laid before a time, the oldest first and no more than asked; it answers how many.
+    async fn forget_tombstones_laid_before(
+        &self,
+        transaction: &mut Transaction,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, CatalogError>;
+
+    /// Those of the guests asked for whom their project knows as consenting to be told of mentions by mail.
+    async fn told_of_mentions_among(
+        &self,
+        guests: &[GuestId],
+    ) -> Result<HashSet<GuestId>, CatalogError>;
 }
 
 /// A piece of feedback as the catalog keeps it, to be found and counted:

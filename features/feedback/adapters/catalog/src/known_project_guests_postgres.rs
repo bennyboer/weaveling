@@ -1,0 +1,189 @@
+use std::collections::HashSet;
+
+use async_trait::async_trait;
+use eventsourcing::GuestId;
+use feedback_core::{CatalogError, KnownProjectGuestCatalog, KnownProjectGuestLink};
+use sqlx::{PgPool, Row};
+use time::OffsetDateTime;
+use transacting::Transaction;
+use transacting::postgres::connection;
+
+use crate::kept::in_microseconds;
+use crate::postgres::unreachable;
+
+const JOINED: &str = "
+    INSERT INTO known_project_guest_guests (guest, known)
+    SELECT $1, $2
+    WHERE NOT EXISTS (
+        SELECT 1 FROM known_project_guest_tombstones WHERE known = $2 AND laid_at >= $3
+    )
+    ON CONFLICT (guest) DO NOTHING
+";
+
+const CONSENTS: &str = "
+    INSERT INTO known_project_guests (known, mentions_by_mail, told_at, version)
+    SELECT $1, $2, $3, $4
+    WHERE NOT EXISTS (
+        SELECT 1 FROM known_project_guest_tombstones WHERE known = $1 AND laid_at >= $3
+    )
+    ON CONFLICT (known) DO UPDATE
+    SET mentions_by_mail = excluded.mentions_by_mail,
+        told_at = excluded.told_at,
+        version = excluded.version
+    WHERE (known_project_guests.told_at, known_project_guests.version)
+        < (excluded.told_at, excluded.version)
+";
+
+const LEFT: &str = "DELETE FROM known_project_guest_guests WHERE guest = $1 AND known = $2";
+
+const LAY_TOMBSTONE: &str = "
+    INSERT INTO known_project_guest_tombstones (known, laid_at) VALUES ($1, $2)
+    ON CONFLICT (known) DO UPDATE
+    SET laid_at = GREATEST(known_project_guest_tombstones.laid_at, excluded.laid_at)
+";
+
+const FORGET_GUESTS: &str = "DELETE FROM known_project_guest_guests WHERE known = $1";
+
+const FORGET_CONSENTS: &str = "DELETE FROM known_project_guests WHERE known = $1";
+
+const FORGET_OLD_TOMBSTONES: &str = "
+    DELETE FROM known_project_guest_tombstones WHERE known IN (
+        SELECT known FROM known_project_guest_tombstones
+        WHERE laid_at < $1
+        ORDER BY laid_at, known
+        LIMIT $2
+    )
+";
+
+const TOLD_OF_MENTIONS_AMONG: &str = "
+    SELECT guests.guest FROM known_project_guest_guests guests
+    JOIN known_project_guests known ON known.known = guests.known
+    WHERE known.mentions_by_mail AND guests.guest = ANY($1)
+";
+
+/// Whom their project knows the guests as, and whether they consent to be told of mentions by mail,
+/// kept beside the feedback.
+pub struct PostgresKnownProjectGuestCatalog {
+    pool: PgPool,
+}
+
+impl PostgresKnownProjectGuestCatalog {
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+}
+
+#[async_trait]
+impl KnownProjectGuestCatalog for PostgresKnownProjectGuestCatalog {
+    async fn joined(
+        &self,
+        transaction: &mut Transaction,
+        known: &KnownProjectGuestLink,
+        guest: &GuestId,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError> {
+        sqlx::query(JOINED)
+            .bind(guest.as_str())
+            .bind(known.as_str())
+            .bind(in_microseconds(at))
+            .execute(connection(transaction).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?;
+
+        Ok(())
+    }
+
+    async fn consents_to_mentions(
+        &self,
+        transaction: &mut Transaction,
+        known: &KnownProjectGuestLink,
+        consents: bool,
+        at: OffsetDateTime,
+        version: u64,
+    ) -> Result<(), CatalogError> {
+        sqlx::query(CONSENTS)
+            .bind(known.as_str())
+            .bind(consents)
+            .bind(in_microseconds(at))
+            .bind(i64::try_from(version).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?;
+
+        Ok(())
+    }
+
+    async fn left(
+        &self,
+        transaction: &mut Transaction,
+        known: &KnownProjectGuestLink,
+        guest: &GuestId,
+    ) -> Result<(), CatalogError> {
+        sqlx::query(LEFT)
+            .bind(guest.as_str())
+            .bind(known.as_str())
+            .execute(connection(transaction).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?;
+
+        Ok(())
+    }
+
+    async fn forget(
+        &self,
+        transaction: &mut Transaction,
+        known: &KnownProjectGuestLink,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError> {
+        sqlx::query(LAY_TOMBSTONE)
+            .bind(known.as_str())
+            .bind(in_microseconds(at))
+            .execute(connection(transaction).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?;
+        for forgetting in [FORGET_GUESTS, FORGET_CONSENTS] {
+            sqlx::query(forgetting)
+                .bind(known.as_str())
+                .execute(connection(transaction).map_err(unreachable)?)
+                .await
+                .map_err(unreachable)?;
+        }
+
+        Ok(())
+    }
+
+    async fn forget_tombstones_laid_before(
+        &self,
+        transaction: &mut Transaction,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, CatalogError> {
+        Ok(sqlx::query(FORGET_OLD_TOMBSTONES)
+            .bind(in_microseconds(before))
+            .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
+            .execute(connection(transaction).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?
+            .rows_affected())
+    }
+
+    async fn told_of_mentions_among(
+        &self,
+        guests: &[GuestId],
+    ) -> Result<HashSet<GuestId>, CatalogError> {
+        let asked: Vec<&str> = guests.iter().map(GuestId::as_str).collect();
+
+        sqlx::query(TOLD_OF_MENTIONS_AMONG)
+            .bind(asked)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(unreachable)?
+            .iter()
+            .map(|row| {
+                let guest: String = row.try_get("guest").map_err(unreachable)?;
+
+                Ok(GuestId::from(guest))
+            })
+            .collect()
+    }
+}

@@ -14,6 +14,13 @@ mod guest_names_sqlite;
 mod guest_names_suite;
 #[cfg(any(feature = "postgres", feature = "sqlite"))]
 mod kept;
+mod known_project_guests_memory;
+#[cfg(feature = "postgres")]
+mod known_project_guests_postgres;
+#[cfg(feature = "sqlite")]
+mod known_project_guests_sqlite;
+#[cfg(test)]
+mod known_project_guests_suite;
 mod names_memory;
 #[cfg(feature = "postgres")]
 mod names_postgres;
@@ -45,6 +52,11 @@ pub use guest_names_memory::InMemoryGuestNameCatalog;
 pub use guest_names_postgres::PostgresGuestNameCatalog;
 #[cfg(feature = "sqlite")]
 pub use guest_names_sqlite::SqliteGuestNameCatalog;
+pub use known_project_guests_memory::InMemoryKnownProjectGuestCatalog;
+#[cfg(feature = "postgres")]
+pub use known_project_guests_postgres::PostgresKnownProjectGuestCatalog;
+#[cfg(feature = "sqlite")]
+pub use known_project_guests_sqlite::SqliteKnownProjectGuestCatalog;
 pub use names_memory::InMemoryAccountNameCatalog;
 pub use reading_copies_memory::InMemoryReadingCopyCatalog;
 

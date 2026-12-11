@@ -15,7 +15,7 @@ pub use about::{About, ReadingCopyPlace, Subject};
 pub use block_path::BlockPath;
 pub use catalog::{
     AccountNameCatalog, CatalogError, CataloguedFeedback, FeedbackCatalog, GuestNameCatalog,
-    KnownReadingCopy, ReadingCopyCatalog,
+    KnownProjectGuestCatalog, KnownReadingCopy, ReadingCopyCatalog,
 };
 pub use comment::{Comment, CommentBlock, CommentRun, InvalidComment};
 pub use error::FeedbackError;
@@ -25,5 +25,5 @@ pub use feedback::{
 };
 pub use following::{FeedbackFollowers, NobodyFollows};
 pub use id::FeedbackId;
-pub use link::{ProjectLink, ReadingCopyLink, SceneLink, SectionLink};
+pub use link::{KnownProjectGuestLink, ProjectLink, ReadingCopyLink, SceneLink, SectionLink};
 pub use piece::{Deleter, Feedback, FeedbackCommand, FeedbackEvent, FeedbackRefused, KIND};

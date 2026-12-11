@@ -85,3 +85,24 @@ CREATE TABLE guest_name_tombstones (
 );
 
 CREATE INDEX forgotten_guest_names_by_laid_at ON guest_name_tombstones (laid_at);
+
+CREATE TABLE known_project_guests (
+    known TEXT PRIMARY KEY,
+    mentions_by_mail BOOLEAN NOT NULL,
+    told_at BIGINT NOT NULL,
+    version BIGINT NOT NULL
+);
+
+CREATE TABLE known_project_guest_guests (
+    guest TEXT PRIMARY KEY,
+    known TEXT NOT NULL
+);
+
+CREATE INDEX known_project_guest_guests_by_known ON known_project_guest_guests (known);
+
+CREATE TABLE known_project_guest_tombstones (
+    known TEXT PRIMARY KEY,
+    laid_at BIGINT NOT NULL
+);
+
+CREATE INDEX forgotten_known_project_guests_by_laid_at ON known_project_guest_tombstones (laid_at);

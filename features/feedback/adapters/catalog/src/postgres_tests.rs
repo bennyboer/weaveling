@@ -81,3 +81,8 @@ on_postgres!(
     crate::PostgresGuestNameCatalog,
     crate::guest_names_suite::guest_names_conformance_tests
 );
+on_postgres!(
+    known_project_guests,
+    crate::PostgresKnownProjectGuestCatalog,
+    crate::known_project_guests_suite::known_project_guests_conformance_tests
+);

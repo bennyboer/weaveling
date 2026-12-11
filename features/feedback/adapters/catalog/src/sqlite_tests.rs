@@ -81,3 +81,8 @@ on_sqlite!(
     crate::SqliteGuestNameCatalog,
     crate::guest_names_suite::guest_names_conformance_tests
 );
+on_sqlite!(
+    known_project_guests,
+    crate::SqliteKnownProjectGuestCatalog,
+    crate::known_project_guests_suite::known_project_guests_conformance_tests
+);

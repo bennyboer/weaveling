@@ -31,6 +31,7 @@ macro_rules! link {
     };
 }
 
+link!(KnownProjectGuestLink);
 link!(ProjectLink);
 link!(ReadingCopyLink);
 link!(SceneLink);
