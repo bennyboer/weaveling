@@ -144,8 +144,8 @@ pub trait AccessCatalog: Send + Sync {
     /// The account ids of a project's owners, unless the project is disbanded.
     async fn owners_of(&self, project: &str) -> Result<Vec<AccountId>, AccessError>;
 
-    /// The account ids of whoever may read a project, whatever their role, unless the project is disbanded.
-    async fn readers_of(&self, project: &str) -> Result<Vec<AccountId>, AccessError>;
+    /// The account ids of a project's members, whatever their role, unless the project is disbanded.
+    async fn members_of(&self, project: &str) -> Result<Vec<AccountId>, AccessError>;
 }
 
 #[cfg(test)]

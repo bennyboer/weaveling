@@ -162,9 +162,9 @@ impl AccessCatalog for Unreliable {
         self.kept.owners_of(project).await
     }
 
-    async fn readers_of(&self, project: &str) -> Result<Vec<AccountId>, AccessError> {
+    async fn members_of(&self, project: &str) -> Result<Vec<AccountId>, AccessError> {
         self.reachable()?;
-        self.kept.readers_of(project).await
+        self.kept.members_of(project).await
     }
 }
 

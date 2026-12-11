@@ -148,9 +148,9 @@ impl AccessCatalog for Reachable {
         self.heard.owners_of(project).await
     }
 
-    async fn readers_of(&self, project: &str) -> Result<Vec<AccountId>, AccessError> {
+    async fn members_of(&self, project: &str) -> Result<Vec<AccountId>, AccessError> {
         self.reached()?;
-        self.heard.readers_of(project).await
+        self.heard.members_of(project).await
     }
 }
 

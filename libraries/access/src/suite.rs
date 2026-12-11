@@ -501,7 +501,7 @@ pub async fn a_project_s_owners_are_its_members_holding_it_and_nobody_once_disba
     );
 }
 
-pub async fn a_project_s_readers_are_its_members_whatever_their_role_and_nobody_once_disbanded<
+pub async fn a_project_s_members_are_everyone_holding_a_role_and_nobody_once_disbanded<
     W: Workbench,
 >(
     bench: &W,
@@ -516,21 +516,21 @@ pub async fn a_project_s_readers_are_its_members_whatever_their_role_and_nobody_
         ],
     )
     .await;
-    let readers_of = |project| async move {
+    let members_of = |project| async move {
         bench
             .store()
-            .readers_of(project)
+            .members_of(project)
             .await
             .expect("asking should succeed")
     };
 
-    // expect: the loom's readers are Ada, its owner, and Grace, its reader, by their ids, and the weft's Grace
-    assert_eq!(readers_of(THE_LOOM).await, [ada(), grace()]);
-    assert_eq!(readers_of(THE_WEFT).await, [grace()]);
+    // expect: the loom's members are Ada, its owner, and Grace, its reader, by their ids, and the weft's Grace
+    assert_eq!(members_of(THE_LOOM).await, [ada(), grace()]);
+    assert_eq!(members_of(THE_WEFT).await, [grace()]);
     // when: the loom is disbanded
     told(bench, vec![Word::Disbanded(THE_LOOM, 5, 2_000)]).await;
-    // then: nobody reads it
-    assert!(readers_of(THE_LOOM).await.is_empty());
+    // then: it has no members
+    assert!(members_of(THE_LOOM).await.is_empty());
 }
 
 #[macro_export]
@@ -561,7 +561,7 @@ macro_rules! conformance_tests {
         );
         $crate::conformance_case!(
             $workbench,
-            a_project_s_readers_are_its_members_whatever_their_role_and_nobody_once_disbanded
+            a_project_s_members_are_everyone_holding_a_role_and_nobody_once_disbanded
         );
         $crate::conformance_case!($workbench, a_member_has_their_role_in_their_projects_alone);
         $crate::conformance_case!(
