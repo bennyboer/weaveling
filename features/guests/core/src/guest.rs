@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use email::EmailAddress;
 use eventsourcing::{
     AccountId, Agent, Aggregate, AggregateContext, AggregateId, AggregateType, Event,
@@ -6,12 +8,12 @@ use eventsourcing::{
 use guests_contract::context as guest_context;
 use projects_contract::context;
 use thiserror::Error;
-use time::OffsetDateTime;
+use time::{Duration, OffsetDateTime};
 
 use crate::guest_name::GuestName;
 use crate::id::{GuestId, GuestInvitationId};
 use crate::invitation::{Meant, Purpose};
-use crate::secrets::AccessTokenDigest;
+use crate::secrets::{AccessTokenDigest, OneTimeTokenDigest};
 use crate::subject::{ProjectLink, Subject};
 
 pub const GUEST_KIND: AggregateType = AggregateType::of("guest");
@@ -23,7 +25,12 @@ const SHUT_OUT: EventName = EventName::of("SHUT_OUT");
 const LET_BACK_IN: EventName = EventName::of("LET_BACK_IN");
 const SHUT_OUT_SETTLED: EventName = EventName::of("SHUT_OUT_SETTLED");
 const FORGOTTEN: EventName = EventName::of("FORGOTTEN");
+const ONE_TIME_TOKEN_ISSUED: EventName = EventName::of("ONE_TIME_TOKEN_ISSUED");
+const ONE_TIME_TOKEN_USED: EventName = EventName::of("ONE_TIME_TOKEN_USED");
 const SNAPSHOTTED: EventName = EventName::of("SNAPSHOTTED");
+
+/// How long a one-time token signs a guest in after it was issued, unless it was used.
+pub const ONE_TIME_TOKEN_VALID_FOR: Duration = Duration::days(7);
 
 impl From<&GuestId> for AggregateId {
     fn from(id: &GuestId) -> Self {
@@ -133,6 +140,11 @@ pub enum GuestCommand {
     SettleShutOut,
     /// The guest is forgotten whole, as the invitation they joined through is, whatever became of them.
     Forget,
+    /// Issues a one-time token for a mail to sign the guest in with; where the mail leads, its link tells.
+    /// An account signs in as itself and is issued none.
+    IssueOneTimeToken(OneTimeTokenDigest),
+    /// Uses up a one-time token; one not issued, or used already, is refused.
+    UseOneTimeToken(OneTimeTokenDigest),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -150,11 +162,14 @@ pub enum GuestEvent {
     /// The guest is forgotten whole, with the invitation they joined through: whoever keeps anything of them lets it go,
     /// and nothing told of them later brings them back. Their events go with this one, so it is the last.
     Forgotten,
+    OneTimeTokenIssued(OneTimeTokenDigest),
+    OneTimeTokenUsed(OneTimeTokenDigest),
     Snapshotted {
         joined: Joining,
         joined_at: OffsetDateTime,
         shut_out_at: Option<OffsetDateTime>,
         shut_out_settled: bool,
+        one_time_tokens: BTreeMap<OneTimeTokenDigest, OffsetDateTime>,
     },
 }
 
@@ -166,6 +181,8 @@ pub struct Guest {
     joined_at: OffsetDateTime,
     shut_out_at: Option<OffsetDateTime>,
     shut_out_settled: bool,
+    /// The one-time tokens issued and not used yet, with when each was issued.
+    one_time_tokens: BTreeMap<OneTimeTokenDigest, OffsetDateTime>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -176,6 +193,8 @@ pub enum GuestRefused {
     NotJoinedYet,
     #[error("an account goes by its own name and needs no link of its own")]
     JoinedAsAccount,
+    #[error("a one-time token is used once, and only as it was issued")]
+    OneTimeTokenNotThere,
 }
 
 impl Guest {
@@ -200,6 +219,18 @@ impl Guest {
     pub fn is_shut_out_settled(&self) -> bool {
         self.shut_out_settled
     }
+
+    /// Whether the one-time token with that digest was issued, is not used, and still signs the guest in at that time.
+    pub fn one_time_token_valid_at(&self, digest: &OneTimeTokenDigest, at: OffsetDateTime) -> bool {
+        self.one_time_tokens
+            .get(digest)
+            .is_some_and(|issued_at| still_valid(*issued_at, at))
+    }
+}
+
+/// Whether a one-time token issued then still signs the guest in at that time.
+fn still_valid(issued_at: OffsetDateTime, at: OffsetDateTime) -> bool {
+    at < issued_at + ONE_TIME_TOKEN_VALID_FOR
 }
 
 impl Event for GuestEvent {
@@ -212,6 +243,8 @@ impl Event for GuestEvent {
             Self::LetBackIn => LET_BACK_IN,
             Self::ShutOutSettled => SHUT_OUT_SETTLED,
             Self::Forgotten => FORGOTTEN,
+            Self::OneTimeTokenIssued(_) => ONE_TIME_TOKEN_ISSUED,
+            Self::OneTimeTokenUsed(_) => ONE_TIME_TOKEN_USED,
             Self::Snapshotted { .. } => SNAPSHOTTED,
         }
     }
@@ -240,7 +273,9 @@ impl Aggregate for Guest {
             | GuestCommand::ShutOut
             | GuestCommand::LetBackIn
             | GuestCommand::SettleShutOut
-            | GuestCommand::Forget => Err(GuestRefused::NotJoinedYet),
+            | GuestCommand::Forget
+            | GuestCommand::IssueOneTimeToken(_)
+            | GuestCommand::UseOneTimeToken(_) => Err(GuestRefused::NotJoinedYet),
         }
     }
 
@@ -251,24 +286,29 @@ impl Aggregate for Guest {
                 joined_at: metadata.occurred_at,
                 shut_out_at: None,
                 shut_out_settled: false,
+                one_time_tokens: BTreeMap::new(),
             }),
             GuestEvent::Snapshotted {
                 joined,
                 joined_at,
                 shut_out_at,
                 shut_out_settled,
+                one_time_tokens,
             } => Some(Self {
                 joined: joined.clone(),
                 joined_at: *joined_at,
                 shut_out_at: *shut_out_at,
                 shut_out_settled: *shut_out_settled,
+                one_time_tokens: one_time_tokens.clone(),
             }),
             GuestEvent::AccessTokenRenewed(_)
             | GuestEvent::Renamed(_)
             | GuestEvent::ShutOut
             | GuestEvent::LetBackIn
             | GuestEvent::ShutOutSettled
-            | GuestEvent::Forgotten => None,
+            | GuestEvent::Forgotten
+            | GuestEvent::OneTimeTokenIssued(_)
+            | GuestEvent::OneTimeTokenUsed(_) => None,
         }
     }
 
@@ -301,8 +341,21 @@ impl Aggregate for Guest {
 
                 Ok(vec![GuestEvent::ShutOutSettled])
             }
-            (GuestCommand::RenewAccessToken(_) | GuestCommand::Rename(_), Joiner::Account(_)) => {
-                Err(GuestRefused::JoinedAsAccount)
+            (GuestCommand::UseOneTimeToken(digest), _) => {
+                if !self.one_time_tokens.contains_key(&digest) {
+                    return Err(GuestRefused::OneTimeTokenNotThere);
+                }
+
+                Ok(vec![GuestEvent::OneTimeTokenUsed(digest)])
+            }
+            (
+                GuestCommand::RenewAccessToken(_)
+                | GuestCommand::Rename(_)
+                | GuestCommand::IssueOneTimeToken(_),
+                Joiner::Account(_),
+            ) => Err(GuestRefused::JoinedAsAccount),
+            (GuestCommand::IssueOneTimeToken(digest), Joiner::Named { .. }) => {
+                Ok(vec![GuestEvent::OneTimeTokenIssued(digest)])
             }
             (GuestCommand::RenewAccessToken(access_token), Joiner::Named { .. }) => {
                 Ok(vec![GuestEvent::AccessTokenRenewed(access_token)])
@@ -329,6 +382,15 @@ impl Aggregate for Guest {
                 self.shut_out_settled = false;
             }
             GuestEvent::ShutOutSettled => self.shut_out_settled = true,
+            GuestEvent::OneTimeTokenIssued(digest) => {
+                let issued_at = metadata.occurred_at;
+                self.one_time_tokens
+                    .retain(|_, earlier| still_valid(*earlier, issued_at));
+                self.one_time_tokens.insert(digest.clone(), issued_at);
+            }
+            GuestEvent::OneTimeTokenUsed(digest) => {
+                self.one_time_tokens.remove(digest);
+            }
             GuestEvent::AccessTokenRenewed(renewed) => {
                 if let Joiner::Named { access_token, .. } = &mut self.joined.who {
                     *access_token = renewed.clone();
@@ -344,11 +406,13 @@ impl Aggregate for Guest {
                 joined_at,
                 shut_out_at,
                 shut_out_settled,
+                one_time_tokens,
             } => {
                 self.joined = joined.clone();
                 self.joined_at = *joined_at;
                 self.shut_out_at = *shut_out_at;
                 self.shut_out_settled = *shut_out_settled;
+                self.one_time_tokens = one_time_tokens.clone();
             }
         }
     }
@@ -359,6 +423,7 @@ impl Aggregate for Guest {
             joined_at: self.joined_at,
             shut_out_at: self.shut_out_at,
             shut_out_settled: self.shut_out_settled,
+            one_time_tokens: self.one_time_tokens.clone(),
         }
     }
 

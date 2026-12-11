@@ -7,9 +7,9 @@ use projects_contract::context;
 
 use crate::guest::*;
 use crate::guest_name::GuestName;
-use crate::id::GuestInvitationId;
+use crate::id::{GuestId, GuestInvitationId};
 use crate::invitation::Purpose;
-use crate::secrets::AccessToken;
+use crate::secrets::{AccessToken, OneTimeToken, OneTimeTokenDigest};
 use crate::subject::{ProjectLink, ReadingCopyLink, Subject};
 
 fn joining() -> Joining {
@@ -300,4 +300,96 @@ fn a_shut_out_settles_once_and_is_cleared_once_let_back_in() {
         guest.decide(GuestCommand::SettleShutOut, &Agent::System),
         Ok(vec![GuestEvent::ShutOutSettled])
     );
+}
+
+fn a_one_time_token() -> OneTimeTokenDigest {
+    OneTimeToken::drawn(GuestId::generate(clock::at(1_000))).digest()
+}
+
+/// The guest as it is once the command's events are applied at that time.
+fn after(mut guest: Guest, command: GuestCommand, seconds: i64) -> Guest {
+    for event in guest
+        .decide(command, &Agent::System)
+        .expect("the command is taken")
+    {
+        guest.apply(&event, &at(seconds));
+    }
+
+    guest
+}
+
+#[test]
+fn a_guest_is_issued_one_time_tokens_each_used_once_and_an_account_is_issued_none() {
+    // given: priya, who joined
+    let priya = Guest::from_first(&GuestEvent::Joined(joining()), &at(2_000))
+        .expect("a guest begins when they join");
+    let once = a_one_time_token();
+
+    // when: a one-time token is issued for her
+    let issued = after(priya, GuestCommand::IssueOneTimeToken(once.clone()), 3_000);
+
+    // then: it signs her in
+    assert!(issued.one_time_token_valid_at(&once, clock::at(3_001)));
+
+    // when: it is used
+    let used = after(issued, GuestCommand::UseOneTimeToken(once.clone()), 4_000);
+
+    // then: it signs her in no more, and is not used again
+    assert!(!used.one_time_token_valid_at(&once, clock::at(4_001)));
+    assert_eq!(
+        used.decide(GuestCommand::UseOneTimeToken(once.clone()), &Agent::System),
+        Err(GuestRefused::OneTimeTokenNotThere)
+    );
+    // and: a token never issued is not used either
+    assert_eq!(
+        used.decide(
+            GuestCommand::UseOneTimeToken(a_one_time_token()),
+            &Agent::System
+        ),
+        Err(GuestRefused::OneTimeTokenNotThere)
+    );
+
+    // when: an account that joined as itself is to be issued one
+    let ada = Guest::from_first(
+        &GuestEvent::Joined(joining_as(Joiner::Account(AccountId::from("account_ada")))),
+        &at(2_000),
+    )
+    .expect("a guest begins when they join");
+
+    // then: it is refused, as an account signs in as itself
+    assert_eq!(
+        ada.decide(GuestCommand::IssueOneTimeToken(once), &Agent::System),
+        Err(GuestRefused::JoinedAsAccount)
+    );
+}
+
+#[test]
+fn a_one_time_token_is_valid_for_a_week_kept_through_a_snapshot_and_let_go_after() {
+    // given: a one-time token issued for priya
+    let week = ONE_TIME_TOKEN_VALID_FOR.whole_seconds();
+    let priya = Guest::from_first(&GuestEvent::Joined(joining()), &at(2_000))
+        .expect("a guest begins when they join");
+    let (first, second) = (a_one_time_token(), a_one_time_token());
+    let issued = after(priya, GuestCommand::IssueOneTimeToken(first.clone()), 3_000);
+
+    // then: it is valid until a week after, and no longer
+    assert!(issued.one_time_token_valid_at(&first, clock::at(3_000 + week - 1)));
+    assert!(!issued.one_time_token_valid_at(&first, clock::at(3_000 + week)));
+    // and: a snapshot keeps it
+    let rebuilt = Guest::from_first(&issued.snapshot(), &at(4_000)).expect("a snapshot begins it");
+    assert_eq!(rebuilt, issued);
+
+    // when: a week on, another is issued
+    let later = after(
+        rebuilt,
+        GuestCommand::IssueOneTimeToken(second.clone()),
+        3_000 + week,
+    );
+
+    // then: the first, run out, is let go, and is not used any more
+    assert_eq!(
+        later.decide(GuestCommand::UseOneTimeToken(first), &Agent::System),
+        Err(GuestRefused::OneTimeTokenNotThere)
+    );
+    assert!(later.one_time_token_valid_at(&second, clock::at(3_000 + week)));
 }

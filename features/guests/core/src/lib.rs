@@ -32,7 +32,8 @@ pub use catalog::{
 pub use coming_back::CameBack;
 pub use error::GuestsError;
 pub use guest::{
-    GUEST_KIND, Guest, GuestCommand, GuestEvent, GuestRefused, Joiner, Joining, Through,
+    GUEST_KIND, Guest, GuestCommand, GuestEvent, GuestRefused, Joiner, Joining,
+    ONE_TIME_TOKEN_VALID_FOR, Through,
 };
 pub use guest_name::{GuestName, InvalidGuestName};
 pub use guest_session::{GuestSession, GuestSessions};
@@ -52,7 +53,7 @@ pub use known_project_guest::{
 pub use mailing::GuestMailing;
 pub use secrets::{
     AccessToken, AccessTokenDigest, GuestSessionDigest, GuestSessionToken, InvalidPassword,
-    InvitationPassword, LinkToken, PasswordDigest,
+    InvitationPassword, LinkToken, OneTimeToken, OneTimeTokenDigest, PasswordDigest,
 };
 pub use sessions::SignedInGuest;
 pub use shared::JoinedSubject;

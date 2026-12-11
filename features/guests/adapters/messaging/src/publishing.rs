@@ -14,7 +14,7 @@ pub fn message_for(happened: &Recorded<GuestInvitationEvent>) -> Option<Message>
     eventpublishing::message_for(happened, body)
 }
 
-/// The message a guest's event goes out as; a snapshot goes out as none.
+/// The message a guest's event goes out as; a snapshot, or a one-time token used, goes out as none.
 pub fn guest_message_for(happened: &Recorded<GuestEvent>) -> Option<Message> {
     eventpublishing::message_for(happened, guest_body)
 }
@@ -76,7 +76,11 @@ fn guest_body(event: &GuestEvent) -> Option<GuestEventDTO> {
         GuestEvent::LetBackIn => Some(GuestEventDTO::LetBackIn),
         GuestEvent::ShutOutSettled => Some(GuestEventDTO::ShutOutSettled),
         GuestEvent::Forgotten => Some(GuestEventDTO::Forgotten),
-        GuestEvent::Snapshotted { .. } => None,
+        GuestEvent::OneTimeTokenIssued(_) => {
+            // TODO G9e
+            None
+        }
+        GuestEvent::OneTimeTokenUsed(_) | GuestEvent::Snapshotted { .. } => None,
     }
 }
 

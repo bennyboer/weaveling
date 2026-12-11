@@ -1,9 +1,11 @@
+use std::collections::BTreeMap;
+
 use email::EmailAddress;
 use eventsourcing::AccountId;
 use eventsourcing::Codec;
 use guests_core::{
-    AccessTokenDigest, GuestEvent, GuestInvitationId, GuestName, Joiner, Joining, ProjectLink,
-    Purpose, ReadingCopyLink, Subject, Through,
+    AccessTokenDigest, GuestEvent, GuestInvitationId, GuestName, Joiner, Joining,
+    OneTimeTokenDigest, ProjectLink, Purpose, ReadingCopyLink, Subject, Through,
 };
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -19,6 +21,8 @@ enum StoredGuestEvent {
     LetBackIn,
     ShutOutSettled,
     Forgotten,
+    OneTimeTokenIssued(String),
+    OneTimeTokenUsed(String),
     Snapshotted {
         joined: StoredJoining,
         #[serde(with = "time::serde::rfc3339")]
@@ -27,7 +31,15 @@ enum StoredGuestEvent {
         shut_out_at: Option<OffsetDateTime>,
         #[serde(default)]
         shut_out_settled: bool,
+        one_time_tokens: Vec<StoredOneTimeToken>,
     },
+}
+
+#[derive(Serialize, Deserialize)]
+struct StoredOneTimeToken {
+    digest: String,
+    #[serde(with = "time::serde::rfc3339")]
+    issued_at: OffsetDateTime,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -56,7 +68,7 @@ enum StoredJoiner {
     },
 }
 
-/// How a guest's events are kept: their own link only as its digest.
+/// How a guest's events are kept: their own link and their one-time tokens only as digests.
 pub fn guest_codec() -> Codec<GuestEvent> {
     Codec {
         body: |event| {
@@ -83,16 +95,30 @@ impl From<&GuestEvent> for StoredGuestEvent {
             GuestEvent::LetBackIn => Self::LetBackIn,
             GuestEvent::ShutOutSettled => Self::ShutOutSettled,
             GuestEvent::Forgotten => Self::Forgotten,
+            GuestEvent::OneTimeTokenIssued(digest) => {
+                Self::OneTimeTokenIssued(digest.as_str().to_owned())
+            }
+            GuestEvent::OneTimeTokenUsed(digest) => {
+                Self::OneTimeTokenUsed(digest.as_str().to_owned())
+            }
             GuestEvent::Snapshotted {
                 joined,
                 joined_at,
                 shut_out_at,
                 shut_out_settled,
+                one_time_tokens,
             } => Self::Snapshotted {
                 joined: StoredJoining::from(joined),
                 joined_at: *joined_at,
                 shut_out_at: *shut_out_at,
                 shut_out_settled: *shut_out_settled,
+                one_time_tokens: one_time_tokens
+                    .iter()
+                    .map(|(digest, issued_at)| StoredOneTimeToken {
+                        digest: digest.as_str().to_owned(),
+                        issued_at: *issued_at,
+                    })
+                    .collect(),
             },
         }
     }
@@ -113,16 +139,27 @@ impl TryFrom<StoredGuestEvent> for GuestEvent {
             StoredGuestEvent::LetBackIn => Self::LetBackIn,
             StoredGuestEvent::ShutOutSettled => Self::ShutOutSettled,
             StoredGuestEvent::Forgotten => Self::Forgotten,
+            StoredGuestEvent::OneTimeTokenIssued(digest) => {
+                Self::OneTimeTokenIssued(OneTimeTokenDigest::kept(digest))
+            }
+            StoredGuestEvent::OneTimeTokenUsed(digest) => {
+                Self::OneTimeTokenUsed(OneTimeTokenDigest::kept(digest))
+            }
             StoredGuestEvent::Snapshotted {
                 joined,
                 joined_at,
                 shut_out_at,
                 shut_out_settled,
+                one_time_tokens,
             } => Self::Snapshotted {
                 joined: Joining::try_from(joined)?,
                 joined_at,
                 shut_out_at,
                 shut_out_settled,
+                one_time_tokens: one_time_tokens
+                    .into_iter()
+                    .map(|stored| (OneTimeTokenDigest::kept(stored.digest), stored.issued_at))
+                    .collect::<BTreeMap<_, _>>(),
             },
         })
     }
@@ -201,7 +238,7 @@ impl TryFrom<StoredJoining> for Joining {
 
 #[cfg(test)]
 mod tests {
-    use guests_core::AccessToken;
+    use guests_core::{AccessToken, GuestId, OneTimeToken};
 
     use super::*;
 
@@ -232,6 +269,7 @@ mod tests {
     #[test]
     fn every_guest_event_reads_back_as_it_was_written_without_the_access_token() {
         // given: every guest event
+        let once = OneTimeToken::drawn(GuestId::generate(clock::at(1_700_000_000)));
         for event in [
             GuestEvent::Joined(joining(Some("priya@example.org"))),
             GuestEvent::Joined(joining(None)),
@@ -251,8 +289,11 @@ mod tests {
                 joined_at: clock::at(1_700_000_600),
                 shut_out_at: Some(clock::at(1_700_000_700)),
                 shut_out_settled: true,
+                one_time_tokens: BTreeMap::from([(once.digest(), clock::at(1_700_000_800))]),
             },
             GuestEvent::ShutOutSettled,
+            GuestEvent::OneTimeTokenIssued(once.digest()),
+            GuestEvent::OneTimeTokenUsed(once.digest()),
         ] {
             // then: it reads back as it was written
             assert_eq!(round_trip(event.clone()), Some(event.clone()));

@@ -7,6 +7,8 @@ use sha2::{Digest, Sha256};
 use thiserror::Error;
 use tokio::sync::Semaphore;
 
+use crate::id::GuestId;
+
 /// How many Argon2 hashes run at the same time; each takes a thread and 19 MiB for tens of milliseconds.
 const HASHES_AT_ONCE: usize = 4;
 
@@ -32,6 +34,20 @@ pub struct GuestSessionToken(String);
 /// What is kept of a guest's session token: its SHA-256 digest, by which the session is found.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct GuestSessionDigest(String);
+
+/// The token a mail signs a guest in with, once: drawn for each mail and told only in it, written with the guest
+/// it is for before its secret, so the guest is found by it without a list. Only the digest of its secret is kept.
+pub struct OneTimeToken {
+    guest: GuestId,
+    secret: String,
+}
+
+/// What is kept of a one-time token: the SHA-256 digest of its secret.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct OneTimeTokenDigest(String);
+
+/// What stands between the guest and the secret in a one-time token as it is written.
+const ONE_TIME_TOKEN_SEPARATOR: char = '.';
 
 /// The password an invitation asks for, as whoever issued it gave it, before it is digested.
 pub struct InvitationPassword(String);
@@ -153,6 +169,55 @@ impl GuestSessionDigest {
     }
 }
 
+impl OneTimeToken {
+    pub fn drawn(guest: GuestId) -> Self {
+        Self {
+            guest,
+            secret: drawn_token(),
+        }
+    }
+
+    /// A one-time token as someone gave it, following a mail; none where it names no guest that could be.
+    pub fn given(token: &str) -> Option<Self> {
+        let (guest, secret) = token.split_once(ONE_TIME_TOKEN_SEPARATOR)?;
+
+        Some(Self {
+            guest: guest.parse().ok()?,
+            secret: secret.to_owned(),
+        })
+    }
+
+    /// The guest it signs in.
+    pub fn guest(&self) -> &GuestId {
+        &self.guest
+    }
+
+    /// The token as a mail carries it: the guest, then the secret.
+    pub fn written(&self) -> String {
+        format!("{}{ONE_TIME_TOKEN_SEPARATOR}{}", self.guest, self.secret)
+    }
+
+    pub fn digest(&self) -> OneTimeTokenDigest {
+        OneTimeTokenDigest(hex(&Sha256::digest(self.secret.as_bytes())))
+    }
+}
+
+impl Debug for OneTimeToken {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.write_str("OneTimeToken(…)")
+    }
+}
+
+impl OneTimeTokenDigest {
+    pub fn kept(digest: String) -> Self {
+        Self(digest)
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
 impl InvitationPassword {
     pub const MAX_CHARS: usize = 256;
 
@@ -265,6 +330,25 @@ mod tests {
         assert_eq!(AccessToken::given(own.as_str()).digest(), own.digest());
         assert_ne!(AccessToken::drawn().digest(), own.digest());
         assert_eq!(format!("{own:?}"), "AccessToken(…)");
+    }
+
+    #[test]
+    fn a_one_time_token_names_its_guest_and_is_kept_as_a_digest_that_only_it_leads_to() {
+        // given: a one-time token drawn for a guest
+        let guest = GuestId::generate(clock::at(1_700_000_000));
+        let once = OneTimeToken::drawn(guest);
+
+        // when: it is given back as a mail carried it
+        let given = OneTimeToken::given(&once.written()).expect("a token written reads back");
+
+        // then: it names the guest, and leads to the same digest alone
+        assert_eq!(given.guest(), &guest);
+        assert_eq!(given.digest(), once.digest());
+        assert_ne!(OneTimeToken::drawn(guest).digest(), once.digest());
+        assert_eq!(format!("{once:?}"), "OneTimeToken(…)");
+        // and: a token naming no guest that could be is none
+        assert!(OneTimeToken::given("guest_nobody.0123").is_none());
+        assert!(OneTimeToken::given(&guest.to_string()).is_none());
     }
 
     #[test]
