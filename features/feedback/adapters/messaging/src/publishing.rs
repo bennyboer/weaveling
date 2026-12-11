@@ -19,12 +19,18 @@ fn body(event: &FeedbackEvent) -> Option<FeedbackEventDTO> {
         FeedbackEvent::MarkedNotDone => FeedbackEventDTO::MarkedNotDone,
         FeedbackEvent::Deleted => FeedbackEventDTO::Deleted,
         FeedbackEvent::Mentioned(mentioned) => FeedbackEventDTO::Mentioned {
-            // TODO G9d4
             accounts: mentioned
                 .iter()
                 .filter_map(|who| match who {
                     Mentioned::Account(account) => Some(account.to_string()),
                     Mentioned::Guest(_) => None,
+                })
+                .collect(),
+            guests: mentioned
+                .iter()
+                .filter_map(|who| match who {
+                    Mentioned::Guest(guest) => Some(guest.to_string()),
+                    Mentioned::Account(_) => None,
                 })
                 .collect(),
         },
@@ -71,10 +77,11 @@ fn to_about_dto(about: &About) -> AboutDTO {
 #[cfg(test)]
 mod tests {
     use eventsourcing::{
-        AccountId, Agent, AggregateContext, AggregateId, Event, EventMetadata, Version,
+        AccountId, Agent, AggregateContext, AggregateId, Event, EventMetadata, GuestId, Version,
     };
     use feedback_contract::{
-        DELETED, DRAFTED, EVERY_FEEDBACK, MARKED_DONE, MARKED_NOT_DONE, REWORDED, SUBMITTED,
+        DELETED, DRAFTED, EVERY_FEEDBACK, MARKED_DONE, MARKED_NOT_DONE, MENTIONED, REWORDED,
+        SUBMITTED,
     };
     use feedback_core::{
         Comment, CommentBlock, CommentRun, KIND, ProjectLink, ReadingCopyLink, SceneLink,
@@ -136,7 +143,33 @@ mod tests {
             (FeedbackEvent::MarkedDone, MARKED_DONE),
             (FeedbackEvent::MarkedNotDone, MARKED_NOT_DONE),
             (FeedbackEvent::Deleted, DELETED),
+            (
+                FeedbackEvent::Mentioned(vec![Mentioned::Account(AccountId::from("account_bea"))]),
+                MENTIONED,
+            ),
         ]
+    }
+
+    #[test]
+    fn whom_a_piece_mentions_is_told_apart_as_accounts_and_guests() {
+        // given: a piece newly mentioning bea, an account, and priya, a guest without one
+        let mentioning = FeedbackEvent::Mentioned(vec![
+            Mentioned::Account(AccountId::from("account_bea")),
+            Mentioned::Guest(GuestId::from("guest_priya")),
+        ]);
+
+        // when: it is published
+        let told = eventpublishing::published_in::<FeedbackEventDTO>(&published(mentioning))
+            .expect("what we wrote must be readable");
+
+        // then: bea is told among the accounts, and priya among the guests
+        assert_eq!(
+            told.event.body,
+            FeedbackEventDTO::Mentioned {
+                accounts: vec!["account_bea".to_owned()],
+                guests: vec!["guest_priya".to_owned()],
+            }
+        );
     }
 
     #[test]

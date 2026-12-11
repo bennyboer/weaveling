@@ -34,7 +34,7 @@ impl KeptHandler for NoteMentionedListener {
         message: &Message,
     ) -> Result<(), Failure> {
         let told = eventpublishing::published_in::<FeedbackEventDTO>(message)?;
-        let FeedbackEventDTO::Mentioned { accounts } = told.event.body else {
+        let FeedbackEventDTO::Mentioned { accounts, .. } = told.event.body else {
             return Err("a mention tells nobody mentioned".into());
         };
         let project = told
@@ -121,7 +121,7 @@ mod tests {
         Message::opening(
             RoutingKey::parse(MENTIONED).expect("a declared key"),
             json!({
-                "event": { "version": 0, "name": "MENTIONED", "accounts": accounts },
+                "event": { "version": 0, "name": "MENTIONED", "accounts": accounts, "guests": [] },
                 "aggregate": { "id": "feedback_1", "kind": "feedback", "version": 3 },
                 "agent": agent,
                 "occurred_at": "1970-01-01T00:00:00Z",

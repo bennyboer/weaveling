@@ -47,9 +47,13 @@ pub enum FeedbackEventDTO {
     MarkedNotDone,
     #[serde(rename = "DELETED")]
     Deleted,
-    /// Whom the piece newly mentions now that others see it, by their accounts; never whoever wrote it.
+    /// Whom the piece newly mentions now that others see it, never whoever wrote it:
+    /// accounts by their ids, and guests without one by theirs.
     #[serde(rename = "MENTIONED")]
-    Mentioned { accounts: Vec<String> },
+    Mentioned {
+        accounts: Vec<String>,
+        guests: Vec<String>,
+    },
 }
 
 /// What whoever follows a project's feedback live under `feedback`, about `{ project }`, is told of a piece given there,
