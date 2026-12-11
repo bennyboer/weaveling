@@ -17,6 +17,7 @@ mod known_project_guest;
 mod known_project_guest_tests;
 mod known_project_guests;
 mod mailing;
+mod one_time_tokens;
 mod own_link_again;
 mod renaming;
 mod secrets;

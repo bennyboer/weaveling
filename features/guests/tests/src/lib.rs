@@ -15,6 +15,8 @@ mod known_project_guests_api;
 #[cfg(test)]
 mod members_gone_api;
 #[cfg(test)]
+mod one_time_tokens_api;
+#[cfg(test)]
 mod own_link_again_api;
 #[cfg(test)]
 mod support;

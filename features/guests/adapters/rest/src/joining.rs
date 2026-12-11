@@ -141,18 +141,39 @@ pub(crate) async fn joined_by_account(
     ))
 }
 
-/// A guest's own link stands for each case by what its token says: `nowhere`, `shut-out`, and otherwise Priya's.
+/// The guest whose own link ends with the token, come back, with a session begun on this device:
+/// who they are, and what they read.
 pub(crate) async fn come_back(
     State(guests): State<GuestsCore>,
     Json(asked): Json<ComeBackRequest>,
 ) -> Result<([(HeaderName, String); 1], Json<CameBackDTO>), Problem> {
+    let came_back = guests.come_back(&asked.token).await.map_err(problem_of)?;
+
+    Ok(crate::joining::welcomed(came_back))
+}
+
+/// Signs a guest in once through a one-time token a mail carried, as that guest: who they are, and what they read.
+pub(crate) async fn sign_in_once(
+    State(guests): State<GuestsCore>,
+    Json(asked): Json<ComeBackRequest>,
+) -> Result<([(HeaderName, String); 1], Json<CameBackDTO>), Problem> {
+    let came_back = guests
+        .sign_in_once(&asked.token)
+        .await
+        .map_err(problem_of)?;
+
+    Ok(crate::joining::welcomed(came_back))
+}
+
+/// A guest come back, as answered: the cookie of their session, who they are, and what they read.
+fn welcomed(came_back: CameBack) -> ([(HeaderName, String); 1], Json<CameBackDTO>) {
     let CameBack {
         guest,
         subject_name,
         session,
-    } = guests.come_back(&asked.token).await.map_err(problem_of)?;
+    } = came_back;
 
-    Ok((
+    (
         [(SET_COOKIE, holding(&session))],
         Json(CameBackDTO {
             name: guest
@@ -163,19 +184,7 @@ pub(crate) async fn come_back(
             subject: crate::subject_dto(&guest.subject),
             subject_name,
         }),
-    ))
-}
-
-/// Signs a guest in once through a link a mail carried, as that guest: who they are, and what they read.
-pub(crate) async fn sign_in_once(
-    State(_guests): State<GuestsCore>,
-    Json(_asked): Json<ComeBackRequest>,
-) -> Result<([(HeaderName, String); 1], Json<CameBackDTO>), Problem> {
-    // TODO G9c
-    Err(Problem::not_found(
-        serving::NOT_FOUND,
-        "this link leads nowhere, or not any more",
-    ))
+    )
 }
 
 /// Answers alike whatever the address, so nobody learns who joined.
