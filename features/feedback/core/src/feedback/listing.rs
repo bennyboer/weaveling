@@ -109,6 +109,13 @@ impl CataloguedFeedback {
     }
 }
 
+/// Someone feedback may mention, and the name they go by.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Mentionable {
+    pub who: Agent,
+    pub name: String,
+}
+
 /// Whoever gave feedback, and their name where it is known.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Giver {

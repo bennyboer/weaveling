@@ -4,12 +4,13 @@ use std::str::FromStr;
 use eventsourcing::{AccountId, Agent, GuestId};
 use feedback_contract::{
     AboutDTO, AskedDTO, CommentBlockDTO, CommentRunDTO, FeedbackCountDTO, FeedbackDTO, GiverDTO,
-    ListedGiverDTO, MentionedDTO, PendingDTO, PlaceDTO, ReadingCopyPlaceDTO, SubjectDTO, refused,
+    ListedGiverDTO, MentionableDTO, MentionedDTO, PendingDTO, PlaceDTO, ReadingCopyPlaceDTO,
+    SubjectDTO, refused,
 };
 use feedback_core::{
     About, Asked, BlockPath, Comment, CommentBlock, CommentRun, Counted, FeedbackId, Giver,
-    ListedFeedback, Mentioned, Pending, Places, ReadingCopyLink, ReadingCopyPlace, SceneLink,
-    SectionLink, Subject,
+    ListedFeedback, Mentionable, Mentioned, Pending, Places, ReadingCopyLink, ReadingCopyPlace,
+    SceneLink, SectionLink, Subject,
 };
 use serving::Problem;
 
@@ -196,6 +197,24 @@ fn to_comment_run_dto(
         },
         CommentRun::Break => CommentRunDTO::Break,
     }
+}
+
+/// Someone feedback may mention, as offered; none for whoever is neither an account nor a guest.
+pub fn to_mentionable_dto(mentionable: &Mentionable) -> Option<MentionableDTO> {
+    let who = match &mentionable.who {
+        Agent::Account(account) => MentionedDTO::Account {
+            account: account.to_string(),
+        },
+        Agent::Guest(guest) => MentionedDTO::Guest {
+            guest: guest.to_string(),
+        },
+        Agent::Local | Agent::System => return None,
+    };
+
+    Some(MentionableDTO {
+        who,
+        name: mentionable.name.clone(),
+    })
 }
 
 pub fn comment_of(blocks: Vec<CommentBlockDTO>) -> Result<Vec<CommentBlock>, Problem> {

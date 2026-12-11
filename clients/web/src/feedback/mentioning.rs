@@ -2,7 +2,6 @@ use leptos::prelude::*;
 
 use crate::feedback::model::Who;
 use crate::feedback::service as feedback;
-use crate::members::service as members;
 use crate::projects::model::ProjectId;
 use crate::readings::reading_copies::ReadingCopyId;
 
@@ -30,16 +29,9 @@ impl Mentionable {
             let (project, copy) = (project.clone(), copy.clone());
 
             async move {
-                // TODO G9d
-                let mut offered =
-                    crate::feedback::mentioning::members_named(&project.to_string()).await;
-                offered.extend(
-                    feedback::mentionable_in(&project, copy.as_ref())
-                        .await
-                        .unwrap_or_default(),
-                );
-
-                offered
+                feedback::mentionable_in(&project, copy.as_ref())
+                    .await
+                    .unwrap_or_default()
             }
         })));
     }
@@ -65,23 +57,4 @@ impl Mentionable {
             })
             .unwrap_or_default()
     }
-}
-
-/// The project's members who have a name, none where they cannot be told.
-async fn members_named(project: &str) -> Vec<Someone> {
-    members::members_of(project)
-        .await
-        .map(|members| {
-            members
-                .people
-                .into_iter()
-                .filter_map(|member| {
-                    member.name.map(|name| Someone {
-                        who: Who::Account(member.account),
-                        name,
-                    })
-                })
-                .collect()
-        })
-        .unwrap_or_default()
 }

@@ -49,12 +49,12 @@ fn first_run(piece: &FeedbackDTO) -> CommentRunDTO {
 }
 
 #[tokio::test]
-async fn a_guest_is_mentioned_by_nobody_and_offered_to_nobody_yet() {
+async fn a_guest_is_mentioned_by_nobody_yet() {
     // given: ada, an owner of the loom
     let feedback = feedback().await;
     let ada = as_(&feedback, "account_ada");
 
-    // when: she drafts a comment mentioning a guest, and asks whom the copy's feedback may mention
+    // when: she drafts a comment mentioning a guest
     let mentioning_a_guest = drafting(
         &ada,
         vec![CommentBlockDTO::Paragraph {
@@ -68,15 +68,49 @@ async fn a_guest_is_mentioned_by_nobody_and_offered_to_nobody_yet() {
         }],
     )
     .await;
-    let offered = ada
-        .get("/feedback/mentionable?project=project_loom&subject=reading_copy:copy_loom")
-        .await;
 
-    // then: the mention is refused, and nobody is offered
+    // then: the mention is refused
     mentioning_a_guest.assert_status(StatusCode::BAD_REQUEST);
     assert_eq!(refusal(&mentioning_a_guest), refused::MENTION_UNKNOWN);
+}
+
+#[tokio::test]
+async fn the_members_of_a_project_are_offered_by_the_names_they_go_by_to_whoever_reads_it() {
+    // given: the loom, with ada, its owner, and bea, its reader, named, and otto and hedy, its authors, not
+    let feedback = feedback().await;
+    let asking = |account| {
+        as_(&feedback, account)
+            .get("/feedback/mentionable?project=project_loom&subject=reading_copy:copy_loom")
+    };
+
+    // when: bea asks whom its feedback may mention
+    let offered = asking("account_bea").await;
+
+    // then: ada and bea are offered by their names, those without one left out
     offered.assert_status_ok();
-    assert_eq!(offered.json::<Vec<MentionableDTO>>(), Vec::new());
+    assert_eq!(
+        offered.json::<Vec<MentionableDTO>>(),
+        vec![
+            MentionableDTO {
+                who: MentionedDTO::Account {
+                    account: "account_ada".to_owned(),
+                },
+                name: "Ada".to_owned(),
+            },
+            MentionableDTO {
+                who: MentionedDTO::Account {
+                    account: "account_bea".to_owned(),
+                },
+                name: "Bea".to_owned(),
+            },
+        ]
+    );
+
+    // when: someone outside the loom asks the same
+    let outside = asking("account_mallory").await;
+
+    // then: the project is not there for them
+    outside.assert_status(StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]

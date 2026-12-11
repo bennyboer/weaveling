@@ -3876,21 +3876,20 @@ test("a reply's link opens its thread on the page of the comment it answers, the
 test("typing @ offers the project's members to mention, chosen by keys or a click, and the mention is kept", async ({
   page,
 }) => {
-  // given: a project whose members are told as Grace Hopper and Ada Lovelace, and a copy's feedback;
+  // given: a project whose feedback may mention Grace Hopper and Ada Lovelace, and a copy's feedback;
   // with accounts Ada is the owner signed in, the one real member, as the server lets only members be mentioned;
-  // without accounts the server tells no members, and lets anyone be mentioned
+  // without accounts the server tells nobody, and lets anyone be mentioned
   let ada = "account_ada";
   await page.route(
-    (url) => url.pathname === "/api/members",
+    (url) => url.pathname === "/api/feedback/mentionable",
     async (route) => {
       const told = await (await route.fetch()).text();
-      const members: { account: string }[] = told ? JSON.parse(told) : [];
-      ada = members[0]?.account ?? ada;
+      const mentionable: { account?: string }[] = told ? JSON.parse(told) : [];
+      ada = mentionable[0]?.account ?? ada;
       await route.fulfill({
-        headers: { ETag: '"1"' },
         json: [
-          { account: "account_grace", role: "reader", name: "Grace Hopper" },
-          { account: ada, role: "owner", name: "Ada Lovelace" },
+          { account: "account_grace", name: "Grace Hopper" },
+          { account: ada, name: "Ada Lovelace" },
         ],
       });
     },

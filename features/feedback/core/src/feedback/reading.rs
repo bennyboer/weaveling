@@ -7,8 +7,8 @@ use crate::about::Subject;
 use crate::catalog::CataloguedFeedback;
 use crate::error::FeedbackError;
 use crate::feedback::{
-    Asked, COUNTED_AT_ONCE, Counted, FeedbackCore, Giver, ListedFeedback, Page, Pending, ReadAs,
-    Status,
+    Asked, COUNTED_AT_ONCE, Counted, FeedbackCore, Giver, ListedFeedback, Mentionable, Page,
+    Pending, ReadAs, Status,
 };
 use crate::id::FeedbackId;
 use crate::link::ProjectLink;
@@ -142,6 +142,31 @@ impl FeedbackCore {
                 name: names.of(&agent),
                 agent,
             })
+            .collect())
+    }
+
+    /// Whom feedback in a project may mention, for whoever may read it: its members, by the names they go by,
+    /// those whose name is not known left out, as nobody could pick them.
+    pub async fn mentionable_in(
+        &self,
+        project: &str,
+        agent: &Agent,
+    ) -> Result<Vec<Mentionable>, FeedbackError> {
+        let project = ProjectLink::from(project);
+        self.allowed(agent, Act::Read, &project, FeedbackError::ProjectNotThere)
+            .await?;
+        let members: Vec<Agent> = self
+            .access
+            .members_of(project.as_str())
+            .await?
+            .into_iter()
+            .map(Agent::Account)
+            .collect();
+        let names = self.names_of(members.iter()).await?;
+
+        Ok(members
+            .into_iter()
+            .filter_map(|who| names.of(&who).map(|name| Mentionable { who, name }))
             .collect())
     }
 

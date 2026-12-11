@@ -330,12 +330,22 @@ async fn givers_in(
 
 /// Whom feedback in a project may mention, and on a subject in it besides.
 async fn mentionable_in(
-    State(_feedback): State<FeedbackCore>,
-    Extension(_agent): Extension<Agent>,
-    Query(_asked): Query<MentionableQuery>,
+    State(feedback): State<FeedbackCore>,
+    Extension(agent): Extension<Agent>,
+    Query(asked): Query<MentionableQuery>,
 ) -> Result<Json<Vec<MentionableDTO>>, Problem> {
-    // TODO G9d
-    Ok(Json(Vec::new()))
+    // TODO G9d3
+    let mentionable = feedback
+        .mentionable_in(&asked.project, &agent)
+        .await
+        .map_err(problem_of)?;
+
+    Ok(Json(
+        mentionable
+            .iter()
+            .filter_map(transformer::to_mentionable_dto)
+            .collect(),
+    ))
 }
 
 /// The subjects whose feedback is counted, as `subjects=` names them in `AskedDTO`.

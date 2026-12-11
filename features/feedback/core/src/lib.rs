@@ -20,8 +20,8 @@ pub use catalog::{
 pub use comment::{Comment, CommentBlock, CommentRun, InvalidComment};
 pub use error::FeedbackError;
 pub use feedback::{
-    Asked, COUNTED_AT_ONCE, Catalogued, Counted, FeedbackCore, Giver, ListedFeedback, Mentioned,
-    Order, Page, Pending, Places, Status,
+    Asked, COUNTED_AT_ONCE, Catalogued, Counted, FeedbackCore, Giver, ListedFeedback, Mentionable,
+    Mentioned, Order, Page, Pending, Places, Status,
 };
 pub use following::{FeedbackFollowers, NobodyFollows};
 pub use id::FeedbackId;
