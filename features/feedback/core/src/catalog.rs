@@ -304,6 +304,10 @@ pub trait FeedbackCatalog: Send + Sync {
     /// Whoever submitted feedback in a project, in the order they first submitted any.
     async fn givers_in(&self, project: &ProjectLink) -> Result<Vec<Agent>, CatalogError>;
 
+    /// Whoever submitted feedback on a subject, or a reply in a thread there, each once, in no order:
+    /// on a reading copy its comments and their replies, on a piece of feedback the replies to it.
+    async fn givers_on(&self, subject: &Subject) -> Result<Vec<Agent>, CatalogError>;
+
     /// How much feedback each subject holds, in the order asked: what is submitted, done or not, what is not done yet,
     /// and the asker's own drafts.
     async fn counted_on(

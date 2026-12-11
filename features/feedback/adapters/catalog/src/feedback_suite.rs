@@ -719,6 +719,63 @@ fn a_reply(to: &CataloguedFeedback, sent_at: i64) -> CataloguedFeedback {
     }
 }
 
+pub async fn the_givers_on_a_subject_are_whoever_gave_feedback_or_replied_there(
+    catalog: &Committing<'_, impl FeedbackCatalog>,
+) {
+    // given: ada's comment on the loom and bea's reply to it, otto's draft there,
+    // and hedy's comment on the weft, which bea replied to as well
+    let otto = Agent::Account(AccountId::from("account_otto"));
+    let hedy = Agent::Account(AccountId::from("account_hedy"));
+    let adas = by(
+        submitted_at(
+            a_draft(in_copy("copy_loom", ReadingCopyPlace::Whole), 1),
+            10,
+        ),
+        ada(),
+    );
+    let hedys = by(
+        submitted_at(
+            a_draft(in_copy("copy_weft", ReadingCopyPlace::Whole), 2),
+            10,
+        ),
+        hedy.clone(),
+    );
+    let ottos = by(
+        a_draft(in_copy("copy_loom", ReadingCopyPlace::Whole), 3),
+        otto,
+    );
+    kept(
+        catalog,
+        &[
+            &adas,
+            &a_reply(&adas, 20),
+            &ottos,
+            &hedys,
+            &a_reply(&hedys, 30),
+        ],
+    )
+    .await;
+    let givers_on = |subject: Subject| async move {
+        let mut givers = catalog
+            .uncommitted()
+            .givers_on(&subject)
+            .await
+            .expect("asking should succeed");
+        givers.sort_by_key(ToString::to_string);
+
+        givers
+    };
+    let copy = |copy: &str| Subject::ReadingCopy(ReadingCopyLink::from(copy));
+
+    // expect: on the loom ada, who commented, and bea, who replied there, but not otto, who only drafted
+    assert_eq!(givers_on(copy("copy_loom")).await, [ada(), bea()]);
+    // and: on the weft hedy and bea, and on a copy nobody gave on nobody
+    assert_eq!(givers_on(copy("copy_weft")).await, [bea(), hedy]);
+    assert!(givers_on(copy("copy_shuttle")).await.is_empty());
+    // and: on ada's comment bea, who replied to it
+    assert_eq!(givers_on(on_the_piece(&adas)).await, [bea()]);
+}
+
 fn a_page(order: Order, after: Option<&CataloguedFeedback>, at_most: Option<usize>) -> Page {
     Page {
         order,
@@ -927,6 +984,10 @@ macro_rules! feedback_conformance_tests {
         $crate::feedback_suite::feedback_conformance_case!(
             $workbench,
             the_givers_follow_their_pieces_as_they_are_submitted_and_deleted
+        );
+        $crate::feedback_suite::feedback_conformance_case!(
+            $workbench,
+            the_givers_on_a_subject_are_whoever_gave_feedback_or_replied_there
         );
         $crate::feedback_suite::feedback_conformance_case!(
             $workbench,

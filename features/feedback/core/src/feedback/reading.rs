@@ -1,7 +1,7 @@
 use std::str::FromStr;
 
 use authorizing::Act;
-use eventsourcing::{Agent, AggregateId};
+use eventsourcing::{Agent, AggregateId, GuestId};
 
 use crate::about::Subject;
 use crate::catalog::CataloguedFeedback;
@@ -145,29 +145,93 @@ impl FeedbackCore {
             .collect())
     }
 
-    /// Whom feedback in a project may mention, for whoever may read it: its members, by the names they go by,
-    /// those whose name is not known left out, as nobody could pick them.
+    /// Whom feedback in a project may mention, for whoever may read it: its members, and on a reading copy of it
+    /// whoever may be mentioned there besides, by the names they go by, those whose name is not known left out,
+    /// as nobody could pick them.
     pub async fn mentionable_in(
         &self,
         project: &str,
+        on: Option<&Subject>,
         agent: &Agent,
     ) -> Result<Vec<Mentionable>, FeedbackError> {
         let project = ProjectLink::from(project);
         self.allowed(agent, Act::Read, &project, FeedbackError::ProjectNotThere)
             .await?;
-        let members: Vec<Agent> = self
+        let mut mentionable: Vec<Agent> = self
             .access
             .members_of(project.as_str())
             .await?
             .into_iter()
             .map(Agent::Account)
             .collect();
-        let names = self.names_of(members.iter()).await?;
+        if let Some(on) = on {
+            let besides = self.givers_to_mention(&project, on, &mentionable).await?;
+            mentionable.extend(besides);
+        }
+        let names = self.names_of(mentionable.iter()).await?;
 
-        Ok(members
+        Ok(mentionable
             .into_iter()
             .filter_map(|who| names.of(&who).map(|name| Mentionable { who, name }))
             .collect())
+    }
+
+    /// Who may be mentioned on a subject besides the project's members: whoever gave feedback on the open reading copy
+    /// of the project it lies in, the copy itself or, for a thread, that of the comment it hangs off;
+    /// an account outside the project as itself, a guest only where whom the project knows them as consents
+    /// to be told of mentions by mail; in the order of their ids. On a copy closed, or of another project, nobody.
+    async fn givers_to_mention(
+        &self,
+        project: &ProjectLink,
+        on: &Subject,
+        members: &[Agent],
+    ) -> Result<Vec<Agent>, FeedbackError> {
+        let copy = match on {
+            Subject::ReadingCopy(copy) => Some(copy.clone()),
+            Subject::Feedback(root) => self
+                .feedback
+                .piece(root)
+                .await?
+                .and_then(|root| crate::feedback::reading_copy_of(&root.about)),
+        };
+        let Some(copy) = copy else {
+            return Ok(Vec::new());
+        };
+        let open = self
+            .copies
+            .known(std::slice::from_ref(&copy))
+            .await?
+            .remove(&copy)
+            .is_some_and(|known| &known.project == project && known.is_open_at(self.clock.now()));
+        if !open {
+            return Ok(Vec::new());
+        }
+        let givers: Vec<Agent> = self
+            .feedback
+            .givers_on(&Subject::ReadingCopy(copy))
+            .await?
+            .into_iter()
+            .filter(|giver| !members.contains(giver))
+            .collect();
+        let guests: Vec<GuestId> = givers
+            .iter()
+            .filter_map(|giver| match giver {
+                Agent::Guest(guest) => Some(guest.clone()),
+                Agent::Account(_) | Agent::Local | Agent::System => None,
+            })
+            .collect();
+        let consenting = self.known_guests.told_of_mentions_among(&guests).await?;
+        let mut besides: Vec<Agent> = givers
+            .into_iter()
+            .filter(|giver| match giver {
+                Agent::Account(_) => true,
+                Agent::Guest(guest) => consenting.contains(guest),
+                Agent::Local | Agent::System => false,
+            })
+            .collect();
+        besides.sort_by_key(ToString::to_string);
+
+        Ok(besides)
     }
 
     /// How much feedback given where asked is pending, not done yet: on each scene and section, and in all.

@@ -209,6 +209,26 @@ impl FeedbackCatalog for InMemoryFeedbackCatalog {
         Ok(givers)
     }
 
+    async fn givers_on(&self, subject: &Subject) -> Result<Vec<Agent>, CatalogError> {
+        let pieces = self.read();
+        let threads: Vec<Subject> = pieces
+            .iter()
+            .filter(|piece| piece.about.subject() == *subject)
+            .map(|piece| Subject::Feedback(piece.id))
+            .collect();
+        let mut givers: Vec<Agent> = Vec::new();
+        for piece in pieces.iter().filter(|piece| {
+            !piece.is_draft()
+                && (piece.about.subject() == *subject || threads.contains(&piece.about.subject()))
+        }) {
+            if !givers.contains(&piece.written_by) {
+                givers.push(piece.written_by.clone());
+            }
+        }
+
+        Ok(givers)
+    }
+
     async fn counted_on(
         &self,
         subjects: &[Subject],

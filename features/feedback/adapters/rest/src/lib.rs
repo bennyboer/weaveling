@@ -334,9 +334,16 @@ async fn mentionable_in(
     Extension(agent): Extension<Agent>,
     Query(asked): Query<MentionableQuery>,
 ) -> Result<Json<Vec<MentionableDTO>>, Problem> {
-    // TODO G9d3
+    let on = asked
+        .subject
+        .as_deref()
+        .map(subjects_named)
+        .transpose()?
+        .and_then(|named| named.into_iter().next())
+        .map(transformer::subject_of)
+        .transpose()?;
     let mentionable = feedback
-        .mentionable_in(&asked.project, &agent)
+        .mentionable_in(&asked.project, on.as_ref(), &agent)
         .await
         .map_err(problem_of)?;
 

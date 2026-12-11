@@ -1,13 +1,20 @@
 use access::HearsAccess;
 use axum::http::StatusCode;
 use axum_test::{TestResponse, TestServer};
-use eventsourcing::{AccountId, Version};
+use std::sync::Arc;
+
+use eventsourcing::{AccountId, Agent, GuestId, Version};
 use feedback_contract::{
     AboutDTO, CommentBlockDTO, CommentRunDTO, DraftFeedbackRequest, FeedbackDTO, MentionableDTO,
-    MentionedDTO, RewriteFeedbackRequest, refused,
+    MentionedDTO, ReadingCopyPlaceDTO, RewriteFeedbackRequest, refused,
 };
+use feedback_core::KnownProjectGuestLink;
+use guest_access::{HearsGuestAccess, Subject};
 
-use crate::support::{NOW, a_passage, as_, drafted, feedback, refusal, saying};
+use crate::support::{
+    CLOSING_COPY, Fed, NOW, READING_COPY, TickingClock, a_passage, as_, as_guest, drafted,
+    feedback, feedback_on, on_the_copy, refusal, saying, submitting_on,
+};
 
 /// A comment mentioning someone, by their account, and saying a few words after.
 fn mentioning(account: &str, then: &str) -> Vec<CommentBlockDTO> {
@@ -271,4 +278,142 @@ async fn someone_mentioned_who_left_the_project_is_still_named_and_the_comment_s
     // then: it is refused, as bea is in the project no more
     anew.assert_status(StatusCode::BAD_REQUEST);
     assert_eq!(refusal(&anew), refused::MENTION_UNKNOWN);
+}
+
+/// Who may be mentioned on a subject, named as `subjects=` names it, as ada asks, by name.
+async fn offered_on(feedback: &Fed, subject: &str) -> Vec<String> {
+    as_(feedback, "account_ada")
+        .get(&format!(
+            "/feedback/mentionable?project=project_loom&subject={subject}"
+        ))
+        .await
+        .json::<Vec<MentionableDTO>>()
+        .into_iter()
+        .map(|offered| offered.name)
+        .collect()
+}
+
+/// A guest, or an account outside the project, let in to the copy under a name, who comments on it.
+async fn gave_on(feedback: &Fed, copy: &str, who: Agent, name: &str) {
+    feedback
+        .let_guest_in(
+            None,
+            &who,
+            &Subject::new("reading_copy", copy),
+            1,
+            clock::at(1_000),
+        )
+        .await
+        .expect("hearing of a guest should succeed");
+    let server = match &who {
+        Agent::Guest(guest) => {
+            feedback
+                .guest_named(None, guest, name, 1)
+                .await
+                .expect("hearing a guest's name should succeed");
+            as_guest(feedback, guest.as_str())
+        }
+        Agent::Account(account) => {
+            feedback
+                .name_heard(None, account, name)
+                .await
+                .expect("hearing a name should succeed");
+            as_(feedback, account.as_str())
+        }
+        Agent::Local | Agent::System => panic!("only a guest or an account gives feedback"),
+    };
+    drafted(
+        &server,
+        AboutDTO::ReadingCopy {
+            reading_copy: copy.to_owned(),
+            place: ReadingCopyPlaceDTO::Whole,
+        },
+        saying("Lovely."),
+    )
+    .await;
+    submitting_on(&server, copy)
+        .await
+        .assert_status(StatusCode::OK);
+}
+
+/// Whom the loom knows a guest as, joined and consenting to mentions by mail or not.
+async fn known_as(feedback: &Fed, guest: &str, consents: bool) {
+    let known = KnownProjectGuestLink::from(format!("known_{guest}"));
+    feedback
+        .known_project_guest_joined(None, &known, &GuestId::from(guest), clock::at(1_000))
+        .await
+        .expect("hearing of a known guest should succeed");
+    feedback
+        .known_project_guest_consents_to_mentions(None, &known, consents, clock::at(1_000), 2)
+        .await
+        .expect("hearing a consent should succeed");
+}
+
+#[tokio::test]
+async fn on_a_copy_whoever_gave_feedback_there_is_offered_besides_a_guest_only_where_they_consent()
+{
+    // given: on the loom's copy, priya, a guest consenting to mentions by mail, jonas, one not,
+    // and marta, an account outside the project, each gave feedback
+    let feedback = feedback().await;
+    for (guest, name, consents) in [
+        ("guest_priya", "Priya", true),
+        ("guest_jonas", "Jonas", false),
+    ] {
+        gave_on(
+            &feedback,
+            READING_COPY,
+            Agent::Guest(GuestId::from(guest)),
+            name,
+        )
+        .await;
+        known_as(&feedback, guest, consents).await;
+    }
+    gave_on(
+        &feedback,
+        READING_COPY,
+        Agent::Account(AccountId::from("account_marta")),
+        "Marta",
+    )
+    .await;
+
+    // when: ada asks whom the copy's feedback may mention, a thread's there, and the weft's, where nobody gave any
+    let thread = on_the_copy(&as_(&feedback, "account_ada")).await[0]
+        .id
+        .clone();
+    let on_the_loom = offered_on(&feedback, &format!("reading_copy:{READING_COPY}")).await;
+    let in_a_thread = offered_on(&feedback, &format!("feedback:{thread}")).await;
+    let on_the_weft = offered_on(&feedback, "reading_copy:copy_weft").await;
+
+    // then: on the copy and in its thread the members, then marta and priya, and not jonas;
+    // on the weft the members alone
+    assert_eq!(on_the_loom, ["Ada", "Bea", "Marta", "Priya"]);
+    assert_eq!(in_a_thread, on_the_loom);
+    assert_eq!(on_the_weft, ["Ada", "Bea"]);
+}
+
+#[tokio::test]
+async fn once_a_copy_closed_nobody_but_the_members_is_offered_on_it() {
+    // given: marta, an account outside the project, gave feedback on a copy that closes a day from now
+    let clock = Arc::new(TickingClock::at(clock::at(NOW)));
+    let feedback = feedback_on(clock.clone()).await;
+    gave_on(
+        &feedback,
+        CLOSING_COPY,
+        Agent::Account(AccountId::from("account_marta")),
+        "Marta",
+    )
+    .await;
+    assert_eq!(
+        offered_on(&feedback, &format!("reading_copy:{CLOSING_COPY}")).await,
+        ["Ada", "Bea", "Marta"]
+    );
+
+    // when: two days pass
+    clock.set(clock::at(NOW + 2 * 24 * 60 * 60));
+
+    // then: only the members are offered on it
+    assert_eq!(
+        offered_on(&feedback, &format!("reading_copy:{CLOSING_COPY}")).await,
+        ["Ada", "Bea"]
+    );
 }

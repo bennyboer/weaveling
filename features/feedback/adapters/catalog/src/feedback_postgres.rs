@@ -48,6 +48,17 @@ const ASKED: &str = "
 const GIVERS_IN: &str =
     "SELECT giver FROM givers WHERE project = $1 ORDER BY submitted_at, written_at, feedback";
 
+const GIVERS_ON: &str = "
+    SELECT DISTINCT written_by FROM feedback
+    WHERE submitted_at IS NOT NULL
+      AND (
+        (subject_kind = $1 AND subject_id = $2)
+        OR (subject_kind = 'feedback' AND subject_id COLLATE \"C\" IN (
+            SELECT feedback FROM feedback WHERE subject_kind = $1 AND subject_id = $2
+        ))
+      )
+";
+
 /// A giver's row made again from their first piece submitted in the project, or gone with the last of them.
 const FORGET_GIVER: &str = "DELETE FROM givers WHERE project = $1 AND giver = $2";
 
@@ -372,6 +383,24 @@ impl FeedbackCatalog for PostgresFeedbackCatalog {
                 let piece: String = row.try_get("feedback").map_err(unreachable)?;
 
                 FeedbackId::from_str(&piece).map_err(unreachable)
+            })
+            .collect()
+    }
+
+    async fn givers_on(&self, subject: &Subject) -> Result<Vec<Agent>, CatalogError> {
+        let (kind, id) = kept::subject_columns(subject);
+
+        sqlx::query(GIVERS_ON)
+            .bind(kind)
+            .bind(id)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(unreachable)?
+            .iter()
+            .map(|row| {
+                let giver: String = row.try_get("written_by").map_err(unreachable)?;
+
+                kept::agent_from_text(&giver)
             })
             .collect()
     }
