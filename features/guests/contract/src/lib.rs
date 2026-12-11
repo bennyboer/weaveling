@@ -65,6 +65,35 @@ pub enum GuestEventDTO {
     Forgotten,
 }
 
+/// Whom a project knows as its guest joined, consented, left and forgotten, published for whoever needs to hear of it.
+pub mod known_project_guest {
+    pub const JOINED: &str = "known-project-guest.joined";
+    pub const CONSENT_GIVEN: &str = "known-project-guest.consent-given";
+    pub const CONSENT_WITHDRAWN: &str = "known-project-guest.consent-withdrawn";
+    pub const LEFT: &str = "known-project-guest.left";
+    pub const FORGOTTEN: &str = "known-project-guest.forgotten";
+    pub const EVERY: &str = "known-project-guest.#";
+}
+
+/// What happened to someone a project knows as its guest, as it is published: the guests they joined as,
+/// and the purposes they consent to, as [`purpose`] names them. The project, and the account they are known as
+/// where they are, the context tells; the address they are known by stays with them.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(tag = "name")]
+pub enum KnownProjectGuestEventDTO {
+    #[serde(rename = "JOINED")]
+    Joined { guest: String },
+    #[serde(rename = "CONSENT_GIVEN")]
+    ConsentGiven { purpose: String },
+    #[serde(rename = "CONSENT_WITHDRAWN")]
+    ConsentWithdrawn { purpose: String },
+    #[serde(rename = "LEFT")]
+    Left { guest: String },
+    /// They are forgotten whole, with the last guest they joined as: whatever is kept of them is to be let go.
+    #[serde(rename = "FORGOTTEN")]
+    Forgotten,
+}
+
 /// Who joined, as it is published: an account outside the project, by its id,
 /// or someone without an account, by the name they go by.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]

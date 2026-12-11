@@ -1,9 +1,11 @@
 use eventsourcing::Recorded;
 use guests_contract::{
-    GuestEventDTO, GuestInvitationEventDTO, JoinerDTO, PublishedMeantDTO, SubjectDTO,
+    GuestEventDTO, GuestInvitationEventDTO, JoinerDTO, KnownProjectGuestEventDTO,
+    PublishedMeantDTO, SubjectDTO, purpose,
 };
 use guests_core::{
-    GuestEvent, GuestInvitationEvent, Issuing, Joiner, KnownProjectGuestEvent, Meant, Subject,
+    Consent, GuestEvent, GuestInvitationEvent, Issuing, Joiner, KnownProjectGuestEvent, Meant,
+    Subject,
 };
 use messaging::Message;
 
@@ -17,12 +19,39 @@ pub fn guest_message_for(happened: &Recorded<GuestEvent>) -> Option<Message> {
     eventpublishing::message_for(happened, guest_body)
 }
 
-/// The message a known project guest's event goes out as.
+/// The message a known project guest's event goes out as, never with their address;
+/// a snapshot goes out as none.
 pub fn known_project_guest_message_for(
-    _happened: &Recorded<KnownProjectGuestEvent>,
+    happened: &Recorded<KnownProjectGuestEvent>,
 ) -> Option<Message> {
-    // TODO G9b3
-    None
+    eventpublishing::message_for(happened, known_project_guest_body)
+}
+
+fn known_project_guest_body(event: &KnownProjectGuestEvent) -> Option<KnownProjectGuestEventDTO> {
+    Some(match event {
+        KnownProjectGuestEvent::Joined { guest, .. } => KnownProjectGuestEventDTO::Joined {
+            guest: guest.to_string(),
+        },
+        KnownProjectGuestEvent::ConsentGiven(consent) => KnownProjectGuestEventDTO::ConsentGiven {
+            purpose: purpose_of(*consent).to_owned(),
+        },
+        KnownProjectGuestEvent::ConsentWithdrawn(consent) => {
+            KnownProjectGuestEventDTO::ConsentWithdrawn {
+                purpose: purpose_of(*consent).to_owned(),
+            }
+        }
+        KnownProjectGuestEvent::Left(guest) => KnownProjectGuestEventDTO::Left {
+            guest: guest.to_string(),
+        },
+        KnownProjectGuestEvent::Forgotten => KnownProjectGuestEventDTO::Forgotten,
+        KnownProjectGuestEvent::Snapshotted { .. } => return None,
+    })
+}
+
+fn purpose_of(consent: Consent) -> &'static str {
+    match consent {
+        Consent::MentionsByMail => purpose::MENTIONS_BY_MAIL,
+    }
 }
 
 fn guest_body(event: &GuestEvent) -> Option<GuestEventDTO> {
@@ -109,8 +138,9 @@ mod tests {
     use email::EmailAddress;
     use eventsourcing::{AccountId, Agent, AggregateContext, AggregateId, EventMetadata, Version};
     use guests_core::{
-        AccessToken, GUEST_KIND, GuestInvitationId, GuestName, Issuing, Joining, KIND, LinkToken,
-        Meant, PasswordDigest, ProjectLink, Purpose, ReadingCopyLink, SharedAs, Through,
+        AccessToken, GUEST_KIND, GuestId, GuestInvitationId, GuestName, Issuing, Joining, KIND,
+        KNOWN_PROJECT_GUEST_KIND, KnownAs, LinkToken, Meant, PasswordDigest, ProjectLink, Purpose,
+        ReadingCopyLink, SharedAs, Through,
     };
     use time::OffsetDateTime;
 
@@ -332,6 +362,104 @@ mod tests {
                 .body,
             GuestEventDTO::Forgotten
         );
+    }
+
+    #[test]
+    fn whom_a_project_knows_joined_is_published_by_the_guest_without_the_address() {
+        // given: priya joined the loom by her address
+        let guest = GuestId::generate(clock::at(1_700_000_000));
+        let joined = known_recorded(KnownProjectGuestEvent::Joined {
+            project: ProjectLink::from("project_loom"),
+            who: KnownAs::Address(EmailAddress::new("priya@example.org").expect("fine")),
+            guest,
+        });
+
+        // when: it is published
+        let message = known_project_guest_message_for(&joined).expect("joining is published");
+
+        // then: it lands on the joined key, telling the guest, and the project in the context
+        assert_eq!(
+            message.routing.to_string(),
+            guests_contract::known_project_guest::JOINED
+        );
+        let told = eventpublishing::published_in::<KnownProjectGuestEventDTO>(&message)
+            .expect("the body reads back");
+        assert_eq!(
+            told.event.body,
+            KnownProjectGuestEventDTO::Joined {
+                guest: guest.to_string(),
+            }
+        );
+        assert_eq!(
+            eventpublishing::context_in(&message).get(projects_contract::context::PROJECT),
+            Some("project_loom")
+        );
+        // and: her address is nowhere in it
+        assert!(!message.payload.to_string().contains("priya@example.org"));
+    }
+
+    #[test]
+    fn a_consent_given_withdrawn_a_guest_left_and_forgotten_are_published_on_their_keys() {
+        // given: each of them
+        let guest = GuestId::generate(clock::at(1_700_000_000));
+        for (event, key, body) in [
+            (
+                KnownProjectGuestEvent::ConsentGiven(Consent::MentionsByMail),
+                guests_contract::known_project_guest::CONSENT_GIVEN,
+                KnownProjectGuestEventDTO::ConsentGiven {
+                    purpose: guests_contract::purpose::MENTIONS_BY_MAIL.to_owned(),
+                },
+            ),
+            (
+                KnownProjectGuestEvent::ConsentWithdrawn(Consent::MentionsByMail),
+                guests_contract::known_project_guest::CONSENT_WITHDRAWN,
+                KnownProjectGuestEventDTO::ConsentWithdrawn {
+                    purpose: guests_contract::purpose::MENTIONS_BY_MAIL.to_owned(),
+                },
+            ),
+            (
+                KnownProjectGuestEvent::Left(guest),
+                guests_contract::known_project_guest::LEFT,
+                KnownProjectGuestEventDTO::Left {
+                    guest: guest.to_string(),
+                },
+            ),
+            (
+                KnownProjectGuestEvent::Forgotten,
+                guests_contract::known_project_guest::FORGOTTEN,
+                KnownProjectGuestEventDTO::Forgotten,
+            ),
+        ] {
+            // when: it is published
+            let message =
+                known_project_guest_message_for(&known_recorded(event)).expect("it is published");
+
+            // then: it lands on its key, telling what happened
+            assert_eq!(message.routing.to_string(), key);
+            assert_eq!(
+                eventpublishing::published_in::<KnownProjectGuestEventDTO>(&message)
+                    .expect("the body reads back")
+                    .event
+                    .body,
+                body
+            );
+        }
+    }
+
+    fn known_recorded(event: KnownProjectGuestEvent) -> Recorded<KnownProjectGuestEvent> {
+        Recorded {
+            event,
+            metadata: EventMetadata {
+                aggregate: AggregateId::from("known_project_guest_1".to_owned()),
+                kind: KNOWN_PROJECT_GUEST_KIND,
+                version: Version::of(1),
+                occurred_at: OffsetDateTime::UNIX_EPOCH,
+                agent: Agent::System,
+                context: AggregateContext::default()
+                    .with(projects_contract::context::PROJECT, "project_loom"),
+                is_snapshot: false,
+            },
+        }
     }
 
     fn joining_as(invitation: GuestInvitationId, who: Joiner) -> Joining {
