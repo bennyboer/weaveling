@@ -212,23 +212,37 @@ impl FeedbackCore {
         Ok(())
     }
 
-    /// Refuses mentioning anyone who may not read the project,
-    /// as only those in it are named in it, and no name is told to whoever merely knows an account's id.
-    pub(crate) async fn mentioning_only_readers(
+    /// Refuses mentioning anyone who may not be mentioned on the subject: whoever may read the project,
+    /// and whoever is offered there besides, as only they are named in it, and no name is told to whoever merely
+    /// knows an id. A guest mentions nobody.
+    pub(crate) async fn assert_mentioning_only_the_mentionable(
         &self,
         agent: &Agent,
         mentioned: Vec<Mentioned>,
         project: &ProjectLink,
+        on: &Subject,
     ) -> Result<(), FeedbackError> {
-        if !mentioned.is_empty() && self.comes_as_a_guest(agent, project).await? {
+        if mentioned.is_empty() {
+            return Ok(());
+        }
+        if self.comes_as_a_guest(agent, project).await? {
             return Err(FeedbackError::MentionUnknown);
         }
+        let mut besides: Option<Vec<Agent>> = None;
         for who in mentioned {
-            let Mentioned::Account(account) = who else {
-                // TODO G9d3b2
-                return Err(FeedbackError::MentionUnknown);
-            };
-            if self.may_not_read(&Agent::Account(account), project).await? {
+            let someone = Agent::from(&who);
+            if let Mentioned::Account(_) = &who
+                && self.may_read(&someone, project).await?
+            {
+                continue;
+            }
+            if besides.is_none() {
+                besides = Some(self.givers_to_mention(project, on, &[]).await?);
+            }
+            if !besides
+                .as_ref()
+                .is_some_and(|offered| offered.contains(&someone))
+            {
                 return Err(FeedbackError::MentionUnknown);
             }
         }

@@ -180,7 +180,7 @@ impl FeedbackCore {
     /// of the project it lies in, the copy itself or, for a thread, that of the comment it hangs off;
     /// an account outside the project as itself, a guest only where whom the project knows them as consents
     /// to be told of mentions by mail; in the order of their ids. On a copy closed, or of another project, nobody.
-    async fn givers_to_mention(
+    pub(crate) async fn givers_to_mention(
         &self,
         project: &ProjectLink,
         on: &Subject,

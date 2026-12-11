@@ -2,7 +2,7 @@ use authorizing::Act;
 use eventsourcing::{Agent, AggregateId};
 use transacting::Transaction;
 
-use crate::about::About;
+use crate::about::{About, Subject};
 use crate::catalog::CataloguedFeedback;
 use crate::comment::{Comment, CommentBlock};
 use crate::error::FeedbackError;
@@ -153,8 +153,13 @@ impl FeedbackCore {
             .map(|copy| copy.project.clone())
             .ok_or(FeedbackError::ReadingCopyUnknown)?;
         self.assert_may_give_on(agent, &copy, &project).await?;
-        self.mentioning_only_readers(agent, comment.mentioned(), &project)
-            .await?;
+        self.assert_mentioning_only_the_mentionable(
+            agent,
+            comment.mentioned(),
+            &project,
+            &Subject::ReadingCopy(copy.clone()),
+        )
+        .await?;
         let piece = FeedbackId::generate(self.clock.now());
 
         let drafted = transacting::retrying!(&*self.transactions, |transaction| {
@@ -189,8 +194,13 @@ impl FeedbackCore {
         let comment = Comment::new(comment)?;
         let root = self.thread_root(to, agent).await?;
         self.still_open_for_feedback(&root.about).await?;
-        self.mentioning_only_readers(agent, comment.mentioned(), &root.project)
-            .await?;
+        self.assert_mentioning_only_the_mentionable(
+            agent,
+            comment.mentioned(),
+            &root.project,
+            &Subject::Feedback(root.id),
+        )
+        .await?;
         let piece = FeedbackId::generate(self.clock.now());
 
         let replied = transacting::retrying!(&*self.transactions, |transaction| {
@@ -223,10 +233,11 @@ impl FeedbackCore {
     ) -> Result<ListedFeedback, FeedbackError> {
         let comment = Comment::new(comment)?;
         let piece = self.found(feedback, agent).await?;
-        self.mentioning_only_readers(
+        self.assert_mentioning_only_the_mentionable(
             agent,
             comment.newly_mentioned(&piece.comment),
             &piece.project,
+            &piece.about.subject(),
         )
         .await?;
         let rewritten = self
