@@ -36,6 +36,13 @@ impl Threads {
         }
     }
 
+    /// Opens the thread on a piece, a reply in it pointed out once it is drawn, as a link to the reply asks.
+    pub fn opened_at(self, root: FeedbackId, counted: u32, reply: FeedbackId) {
+        let thread = self.of(root, counted);
+        thread.open.set(true);
+        thread.pointed_out.set(Some(reply));
+    }
+
     /// The thread on a piece, as it was if it was shown before; until its replies are asked for,
     /// it takes the count the piece was listed with.
     fn of(self, root: FeedbackId, counted: u32) -> Thread {

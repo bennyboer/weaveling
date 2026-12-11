@@ -31,7 +31,7 @@ extern "C" {
     ) -> CommentEditor;
 
     #[wasm_bindgen(method)]
-    pub fn mention(this: &CommentEditor, account: &str, name: &str);
+    pub fn mention(this: &CommentEditor, kind: &str, id: &str, name: &str);
 
     #[wasm_bindgen(method)]
     pub fn written(this: &CommentEditor) -> String;
@@ -93,7 +93,8 @@ pub fn composer(
     let chosen = move |someone: &Someone| {
         editor.with_value(|held| {
             if let Some(held) = held {
-                held.editor.mention(&someone.account, &someone.name);
+                let (kind, id) = someone.who.kind_and_id();
+                held.editor.mention(kind, id, &someone.name);
             }
         });
     };

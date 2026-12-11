@@ -302,15 +302,42 @@ pub enum CommentRunDTO {
         link: Option<String>,
     },
     Break,
-    /// Someone mentioned, by their account; answered with the name they go by now, none once their account is deleted,
-    /// and whether they are still in the project, so whoever reads it may find them there.
+    /// Someone mentioned, as [`MentionedDTO`] tells who; answered with the name they go by now, none once they are
+    /// gone, and whether they are still in the project, so whoever reads it may find them there.
     Mention {
-        account: String,
+        #[serde(flatten)]
+        who: MentionedDTO,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         name: Option<String>,
         #[serde(default, skip_serializing_if = "is_unset")]
         in_project: bool,
     },
+}
+
+/// Who is mentioned: an account, by its id, or a guest without one, by theirs.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(untagged)]
+pub enum MentionedDTO {
+    Account { account: String },
+    Guest { guest: String },
+}
+
+/// Someone feedback may mention, as `GET /feedback/mentionable` lists them: an account, or a guest without one,
+/// with the name they go by.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct MentionableDTO {
+    #[serde(flatten)]
+    pub who: MentionedDTO,
+    pub name: String,
+}
+
+/// Whom feedback in a project may mention: whoever may read it, and on a subject in it,
+/// named as `subjects=` names them, whoever its feedback may mention besides.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct MentionableQuery {
+    pub project: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subject: Option<String>,
 }
 
 fn is_unset(set: &bool) -> bool {

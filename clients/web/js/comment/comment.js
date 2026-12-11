@@ -57,7 +57,7 @@ export const schema = new Schema({
       group: "inline",
       atom: true,
       selectable: false,
-      attrs: { account: {}, name: {} },
+      attrs: { account: { default: null }, guest: { default: null }, name: {} },
       parseDOM: [
         {
           tag: "span[data-mention]",
@@ -66,10 +66,19 @@ export const schema = new Schema({
             name: dom.textContent.replace(/^@/, ""),
           }),
         },
+        {
+          tag: "span[data-mention-guest]",
+          getAttrs: (dom) => ({
+            guest: dom.getAttribute("data-mention-guest"),
+            name: dom.textContent.replace(/^@/, ""),
+          }),
+        },
       ],
       toDOM: (node) => [
         "span",
-        { class: "mention", "data-mention": node.attrs.account },
+        node.attrs.guest
+          ? { class: "mention", "data-mention-guest": node.attrs.guest }
+          : { class: "mention", "data-mention": node.attrs.account },
         `@${node.attrs.name}`,
       ],
     },
@@ -125,7 +134,11 @@ function runsOf(line) {
       return;
     }
     if (child.type === schema.nodes.mention) {
-      runs.push({ kind: "mention", account: child.attrs.account, name: child.attrs.name });
+      runs.push(
+        child.attrs.guest
+          ? { kind: "mention", guest: child.attrs.guest, name: child.attrs.name }
+          : { kind: "mention", account: child.attrs.account, name: child.attrs.name },
+      );
       return;
     }
     const run = { kind: "text", text: child.text };
@@ -174,7 +187,13 @@ function lineOf(runs) {
       return [schema.nodes.hard_break.create()];
     }
     if (run.kind === "mention") {
-      return [schema.nodes.mention.create({ account: run.account, name: run.name ?? "" })];
+      return [
+        schema.nodes.mention.create({
+          account: run.account ?? null,
+          guest: run.guest ?? null,
+          name: run.name ?? "",
+        }),
+      ];
     }
     if (!run.text) {
       return [];
@@ -480,15 +499,20 @@ export class CommentEditor {
     return true;
   }
 
-  /// Mentions whoever was chosen in place of the "@" typed and what follows it, and goes on after them.
-  mention(account, name) {
+  /// Mentions whoever was chosen in place of the "@" typed and what follows it, and goes on after them:
+  /// an account, or a guest, as `kind` says, by their id.
+  mention(kind, id, name) {
     const asked = mentionAsked(this.view.state);
     if (!asked) {
       return;
     }
     this.view.dispatch(
       this.view.state.tr
-        .replaceWith(asked.from, asked.to, schema.nodes.mention.create({ account, name }))
+        .replaceWith(
+          asked.from,
+          asked.to,
+          schema.nodes.mention.create({ [kind]: id, name }),
+        )
         .insertText(" "),
     );
     this.view.focus();

@@ -345,7 +345,7 @@ fn joined_card(joined: Joined) -> impl IntoView {
                         .role("status")
                         .child(speech::said("guest-own-link-mailed"))
                 }),
-                reading::into_reading("guest-start"),
+                reading::into_reading("guest-start", None),
             )
                 .into_any()
         }

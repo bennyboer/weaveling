@@ -87,6 +87,11 @@ pub const GUEST_SIGN_IN: &str = "/guest/sign-in";
 /// The guest's view, of the one reading copy the guest signed in on this device joined.
 pub const GUEST_READING: &str = "/guest/reading";
 
+/// The guest's view opened at a piece of feedback, its place in the text and, for a reply, its thread.
+pub fn guest_reading_at(feedback: &str) -> String {
+    format!("{GUEST_READING}?feedback={feedback}")
+}
+
 /// What others shared with the account signed in, through links it joined.
 pub const SHARED_WITH_YOU: &str = "/shared-with-you";
 

@@ -2,8 +2,8 @@ use std::collections::HashMap;
 use std::fmt::{self, Display, Formatter};
 
 use feedback_contract::{
-    AboutDTO, CommentBlockDTO, CommentRunDTO, FeedbackDTO, ListedGiverDTO, PendingDTO,
-    ReadingCopyPlaceDTO,
+    AboutDTO, CommentBlockDTO, CommentRunDTO, FeedbackDTO, ListedGiverDTO, MentionedDTO,
+    PendingDTO, ReadingCopyPlaceDTO,
 };
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -64,12 +64,29 @@ pub enum CommentBlock {
     Quote(Vec<CommentRun>),
 }
 
+/// Who is mentioned: an account, by its id, or a guest without one, by theirs.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Who {
+    Account(String),
+    Guest(String),
+}
+
+impl Who {
+    /// The kind of mention and the id, as the comment editor takes them.
+    pub fn kind_and_id(&self) -> (&'static str, &str) {
+        match self {
+            Self::Account(account) => ("account", account),
+            Self::Guest(guest) => ("guest", guest),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum CommentRun {
     /// Someone mentioned, by their account, with the name they go by, none once their account is deleted,
     /// and whether they are still in the project, so their page may be opened.
     Mention {
-        account: String,
+        who: Who,
         name: Option<String>,
         in_project: bool,
     },
@@ -353,11 +370,14 @@ impl From<CommentRunDTO> for CommentRun {
     fn from(dto: CommentRunDTO) -> Self {
         match dto {
             CommentRunDTO::Mention {
-                account,
+                who,
                 name,
                 in_project,
             } => Self::Mention {
-                account,
+                who: match who {
+                    MentionedDTO::Account { account } => Who::Account(account),
+                    MentionedDTO::Guest { guest } => Who::Guest(guest),
+                },
                 name,
                 in_project,
             },
@@ -401,11 +421,18 @@ impl From<&CommentRun> for CommentRunDTO {
     fn from(run: &CommentRun) -> Self {
         match run {
             CommentRun::Mention {
-                account,
+                who,
                 name,
                 in_project,
             } => Self::Mention {
-                account: account.clone(),
+                who: match who {
+                    Who::Account(account) => MentionedDTO::Account {
+                        account: account.clone(),
+                    },
+                    Who::Guest(guest) => MentionedDTO::Guest {
+                        guest: guest.clone(),
+                    },
+                },
                 name: name.clone(),
                 in_project: *in_project,
             },

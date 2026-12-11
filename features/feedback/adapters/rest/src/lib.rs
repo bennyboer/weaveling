@@ -18,8 +18,8 @@ use axum::{Extension, Json};
 use eventsourcing::Agent;
 use feedback_contract::{
     AboutDTO, AskedDTO, DraftFeedbackRequest, FeedbackCountDTO, FeedbackDTO, GiverDTO,
-    ListedGiverDTO, PendingDTO, PlaceDTO, RewriteFeedbackRequest, SubjectDTO, SubmitDraftsRequest,
-    UnknownKind, order, refused, status,
+    ListedGiverDTO, MentionableDTO, MentionableQuery, PendingDTO, PlaceDTO, RewriteFeedbackRequest,
+    SubjectDTO, SubmitDraftsRequest, UnknownKind, order, refused, status,
 };
 use feedback_core::{
     Asked, FeedbackCore, FeedbackError, InvalidComment, Order, Page, ProjectLink, Status,
@@ -99,6 +99,11 @@ pub fn router(feedback: FeedbackCore) -> Routes {
         )
         .route("/feedback/pending", routing::get(pending), &[SignedIn])
         .route("/feedback/givers", routing::get(givers_in), &[SignedIn])
+        .route(
+            "/feedback/mentionable",
+            routing::get(mentionable_in),
+            &[SignedIn],
+        )
         .route("/feedback/pieces", routing::get(pieces), &[SignedIn, Guest])
         .route(
             "/feedback/{feedback}",
@@ -323,6 +328,16 @@ async fn givers_in(
     ))
 }
 
+/// Whom feedback in a project may mention, and on a subject in it besides.
+async fn mentionable_in(
+    State(_feedback): State<FeedbackCore>,
+    Extension(_agent): Extension<Agent>,
+    Query(_asked): Query<MentionableQuery>,
+) -> Result<Json<Vec<MentionableDTO>>, Problem> {
+    // TODO G9d
+    Ok(Json(Vec::new()))
+}
+
 /// The subjects whose feedback is counted, as `subjects=` names them in `AskedDTO`.
 #[derive(Deserialize)]
 struct OnSubjects {
@@ -391,7 +406,7 @@ async fn draft(
 ) -> Result<(StatusCode, Json<FeedbackDTO>), Problem> {
     if let AboutDTO::Feedback { feedback: to } = &asked.about {
         let replied = feedback
-            .reply(to, transformer::comment_of(asked.comment), &agent)
+            .reply(to, transformer::comment_of(asked.comment)?, &agent)
             .await
             .map_err(problem_of)?;
 
@@ -403,7 +418,7 @@ async fn draft(
     let drafted = feedback
         .draft(
             transformer::about_of(asked.about)?,
-            transformer::comment_of(asked.comment),
+            transformer::comment_of(asked.comment)?,
             &agent,
         )
         .await
@@ -422,7 +437,7 @@ async fn rewrite(
     Json(asked): Json<RewriteFeedbackRequest>,
 ) -> Result<Json<FeedbackDTO>, Problem> {
     let rewritten = feedback
-        .rewrite(&id, transformer::comment_of(asked.comment), &agent)
+        .rewrite(&id, transformer::comment_of(asked.comment)?, &agent)
         .await
         .map_err(problem_of)?;
 

@@ -2,7 +2,7 @@ use axum::http::StatusCode;
 use eventsourcing::{AccountId, Agent, GuestId};
 use feedback_contract::{
     AboutDTO, CommentBlockDTO, CommentRunDTO, DraftFeedbackRequest, FeedbackDTO, ListedGiverDTO,
-    ReadingCopyPlaceDTO, RewriteFeedbackRequest, refused,
+    MentionedDTO, ReadingCopyPlaceDTO, RewriteFeedbackRequest, refused,
 };
 use feedback_core::ReadingCopyLink;
 use feedback_messaging::DropDraftsOfShutOutGuestsListener;
@@ -162,7 +162,9 @@ async fn a_guest_mentions_nobody() {
             about: a_passage(),
             comment: vec![CommentBlockDTO::Paragraph {
                 runs: vec![CommentRunDTO::Mention {
-                    account: "account_ada".to_owned(),
+                    who: MentionedDTO::Account {
+                        account: "account_ada".to_owned(),
+                    },
                     name: None,
                     in_project: false,
                 }],
@@ -431,7 +433,9 @@ async fn an_account_let_in_to_a_copy_mentions_nobody_and_finds_nothing_else_of_t
             about: a_passage(),
             comment: vec![CommentBlockDTO::Paragraph {
                 runs: vec![CommentRunDTO::Mention {
-                    account: "account_ada".to_owned(),
+                    who: MentionedDTO::Account {
+                        account: "account_ada".to_owned(),
+                    },
                     name: None,
                     in_project: false,
                 }],

@@ -4,7 +4,7 @@ use std::str::FromStr;
 use eventsourcing::{AccountId, Agent, GuestId};
 use feedback_contract::{
     AboutDTO, AskedDTO, CommentBlockDTO, CommentRunDTO, FeedbackCountDTO, FeedbackDTO, GiverDTO,
-    ListedGiverDTO, PendingDTO, PlaceDTO, ReadingCopyPlaceDTO, SubjectDTO, refused,
+    ListedGiverDTO, MentionedDTO, PendingDTO, PlaceDTO, ReadingCopyPlaceDTO, SubjectDTO, refused,
 };
 use feedback_core::{
     About, Asked, BlockPath, Comment, CommentBlock, CommentRun, Counted, FeedbackId, Giver,
@@ -177,7 +177,9 @@ fn to_comment_run_dto(
 ) -> CommentRunDTO {
     match run {
         CommentRun::Mention { account } => CommentRunDTO::Mention {
-            account: account.to_string(),
+            who: MentionedDTO::Account {
+                account: account.to_string(),
+            },
             name: mentioned.get(account).and_then(|found| found.name.clone()),
             in_project: mentioned.get(account).is_some_and(|found| found.in_project),
         },
@@ -196,32 +198,44 @@ fn to_comment_run_dto(
     }
 }
 
-pub fn comment_of(blocks: Vec<CommentBlockDTO>) -> Vec<CommentBlock> {
+pub fn comment_of(blocks: Vec<CommentBlockDTO>) -> Result<Vec<CommentBlock>, Problem> {
+    let runs = |runs: Vec<CommentRunDTO>| -> Result<Vec<CommentRun>, Problem> {
+        runs.into_iter().map(comment_run_of).collect()
+    };
+
     blocks
         .into_iter()
-        .map(|block| match block {
-            CommentBlockDTO::Paragraph { runs } => {
-                CommentBlock::Paragraph(runs.into_iter().map(comment_run_of).collect())
-            }
-            CommentBlockDTO::List { ordered, items } => CommentBlock::List {
-                ordered,
-                items: items
-                    .into_iter()
-                    .map(|item| item.into_iter().map(comment_run_of).collect())
-                    .collect(),
-            },
-            CommentBlockDTO::Quote { runs } => {
-                CommentBlock::Quote(runs.into_iter().map(comment_run_of).collect())
-            }
+        .map(|block| {
+            Ok(match block {
+                CommentBlockDTO::Paragraph { runs: told } => CommentBlock::Paragraph(runs(told)?),
+                CommentBlockDTO::List { ordered, items } => CommentBlock::List {
+                    ordered,
+                    items: items.into_iter().map(runs).collect::<Result<_, _>>()?,
+                },
+                CommentBlockDTO::Quote { runs: told } => CommentBlock::Quote(runs(told)?),
+            })
         })
         .collect()
 }
 
-fn comment_run_of(run: CommentRunDTO) -> CommentRun {
-    match run {
-        CommentRunDTO::Mention { account, .. } => CommentRun::Mention {
+fn comment_run_of(run: CommentRunDTO) -> Result<CommentRun, Problem> {
+    Ok(match run {
+        CommentRunDTO::Mention {
+            who: MentionedDTO::Account { account },
+            ..
+        } => CommentRun::Mention {
             account: AccountId::from(account.as_str()),
         },
+        // TODO G9d
+        CommentRunDTO::Mention {
+            who: MentionedDTO::Guest { .. },
+            ..
+        } => {
+            return Err(Problem::rejected(
+                refused::MENTION_UNKNOWN,
+                "a guest is not mentioned yet",
+            ));
+        }
         CommentRunDTO::Text {
             text,
             emphasis,
@@ -234,7 +248,7 @@ fn comment_run_of(run: CommentRunDTO) -> CommentRun {
             link,
         },
         CommentRunDTO::Break => CommentRun::Break,
-    }
+    })
 }
 
 /// Which feedback is asked for, as the core tells it: a list left empty does not narrow.

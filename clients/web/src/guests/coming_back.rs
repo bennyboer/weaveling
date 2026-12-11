@@ -121,7 +121,14 @@ fn welcome(came_back: CameBackDTO) -> impl IntoView {
         )),
         html::hr(),
         html::div().class("welcome-actions").child((
-            reading::into_reading("guest-go-on-reading"),
+            reading::into_reading(
+                if came_back.feedback.is_some() {
+                    "guest-open-comment"
+                } else {
+                    "guest-go-on-reading"
+                },
+                came_back.feedback.clone(),
+            ),
             html::button()
                 .r#type("button")
                 .class("quiet")

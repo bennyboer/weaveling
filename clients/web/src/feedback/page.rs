@@ -33,7 +33,7 @@ enum Held {
 pub fn feedback_piece(project: String, piece: FeedbackId) -> impl IntoView {
     provide_context(thread::Threads::here());
     let id = route::project_id(&project);
-    Mentionable::provided_for(&id);
+    Mentionable::provided_for(&id, None);
     let held = RwSignal::new(Held::Asking);
     let pointed_out = StoredValue::new(None::<FeedbackId>);
     let copies = view::copies_listed(&id);

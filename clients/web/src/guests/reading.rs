@@ -115,11 +115,14 @@ fn reading_from_outside(copy: String) -> impl IntoView {
     }
 }
 
-/// The way into the guest's view, named as the page it stands on asks.
+/// The way into the guest's view, named as the page it stands on asks, perhaps at a piece of feedback.
 /// The page is loaded anew, as the guests' pages lie outside the router's routes, which alone change the address.
-pub(crate) fn into_reading(named: &'static str) -> impl IntoView {
+pub(crate) fn into_reading(named: &'static str, at: Option<String>) -> impl IntoView {
     html::a()
-        .href(route::GUEST_READING)
+        .href(at.map_or_else(
+            || route::GUEST_READING.to_owned(),
+            |at| route::guest_reading_at(&at),
+        ))
         .rel("external")
         .class("button primary")
         .child(speech::said(named))

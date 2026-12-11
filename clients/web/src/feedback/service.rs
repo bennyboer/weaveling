@@ -2,13 +2,14 @@ use std::collections::HashMap;
 
 use feedback_contract::{
     AboutDTO, AskedDTO, COUNTED_AT_ONCE, CommentBlockDTO, DraftFeedbackRequest, FeedbackCountDTO,
-    FeedbackDTO, GiverDTO, ListedGiverDTO, PendingDTO, PlaceDTO, RewriteFeedbackRequest,
-    SubjectDTO, SubmitDraftsRequest, refused,
+    FeedbackDTO, GiverDTO, ListedGiverDTO, MentionableDTO, MentionedDTO, PendingDTO, PlaceDTO,
+    RewriteFeedbackRequest, SubjectDTO, SubmitDraftsRequest, refused,
 };
 use gloo_net::http::Request;
 
+use crate::feedback::mentioning::Someone;
 use crate::feedback::model::{
-    About, CommentBlock, Feedback, FeedbackCount, FeedbackId, Giver, Pending, Reply,
+    About, CommentBlock, Feedback, FeedbackCount, FeedbackId, Giver, Pending, Reply, Who,
 };
 use crate::http;
 use crate::http::ApiError;
@@ -266,6 +267,32 @@ pub async fn givers_in(project: &ProjectId) -> Result<Vec<Giver>, ApiError> {
     let told: Vec<ListedGiverDTO> = http::parsed(response, SUBJECT).await?;
 
     Ok(told.into_iter().map(Giver::from).collect())
+}
+
+/// Whom feedback in a project may mention, and in a reading copy whoever its feedback may mention besides.
+pub async fn mentionable_in(
+    project: &ProjectId,
+    copy: Option<&ReadingCopyId>,
+) -> Result<Vec<Someone>, ApiError> {
+    let on = copy.map_or_else(String::new, |copy| {
+        format!("&subject={}", SubjectDTO::ReadingCopy(copy.to_string()))
+    });
+    let response = http::sent(Request::get(&format!(
+        "{FEEDBACK}/mentionable?project={project}{on}"
+    )))
+    .await?;
+    let told: Vec<MentionableDTO> = http::parsed(response, SUBJECT).await?;
+
+    Ok(told
+        .into_iter()
+        .map(|mentionable| Someone {
+            who: match mentionable.who {
+                MentionedDTO::Account { account } => Who::Account(account),
+                MentionedDTO::Guest { guest } => Who::Guest(guest),
+            },
+            name: mentionable.name,
+        })
+        .collect())
 }
 
 /// How often a draft in a copy just made is asked again while the feedback has not heard of the copy yet, and how long between.

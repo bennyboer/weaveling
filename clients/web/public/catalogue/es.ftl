@@ -1429,6 +1429,7 @@ guest-drafts-waiting = { $drafts ->
        *[other] Tus { $drafts } borradores te esperan.
     }
 guest-go-on-reading = Seguir leyendo
+guest-open-comment = Abrir el comentario
 guest-no-session-title = Aquí no estás leyendo como invitado
 guest-no-session = Abre tu propio enlace para seguir leyendo.
 guest-menu = Menú de { $name }

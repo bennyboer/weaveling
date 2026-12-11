@@ -157,6 +157,7 @@ pub(crate) async fn come_back(
                 .unwrap_or_default(),
             subject: crate::subject_dto(&guest.subject),
             subject_name,
+            feedback: None,
         }),
     ))
 }

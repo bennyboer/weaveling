@@ -3,8 +3,8 @@ use axum::http::StatusCode;
 use axum_test::{TestResponse, TestServer};
 use eventsourcing::{AccountId, Version};
 use feedback_contract::{
-    AboutDTO, CommentBlockDTO, CommentRunDTO, DraftFeedbackRequest, FeedbackDTO,
-    RewriteFeedbackRequest, refused,
+    AboutDTO, CommentBlockDTO, CommentRunDTO, DraftFeedbackRequest, FeedbackDTO, MentionableDTO,
+    MentionedDTO, RewriteFeedbackRequest, refused,
 };
 
 use crate::support::{NOW, a_passage, as_, drafted, feedback, refusal, saying};
@@ -14,7 +14,9 @@ fn mentioning(account: &str, then: &str) -> Vec<CommentBlockDTO> {
     vec![CommentBlockDTO::Paragraph {
         runs: vec![
             CommentRunDTO::Mention {
-                account: account.to_owned(),
+                who: MentionedDTO::Account {
+                    account: account.to_owned(),
+                },
                 name: None,
                 in_project: false,
             },
@@ -47,6 +49,37 @@ fn first_run(piece: &FeedbackDTO) -> CommentRunDTO {
 }
 
 #[tokio::test]
+async fn a_guest_is_mentioned_by_nobody_and_offered_to_nobody_yet() {
+    // given: ada, an owner of the loom
+    let feedback = feedback().await;
+    let ada = as_(&feedback, "account_ada");
+
+    // when: she drafts a comment mentioning a guest, and asks whom the copy's feedback may mention
+    let mentioning_a_guest = drafting(
+        &ada,
+        vec![CommentBlockDTO::Paragraph {
+            runs: vec![CommentRunDTO::Mention {
+                who: MentionedDTO::Guest {
+                    guest: "guest_priya".to_owned(),
+                },
+                name: None,
+                in_project: false,
+            }],
+        }],
+    )
+    .await;
+    let offered = ada
+        .get("/feedback/mentionable?project=project_loom&subject=reading_copy:copy_loom")
+        .await;
+
+    // then: the mention is refused, and nobody is offered
+    mentioning_a_guest.assert_status(StatusCode::BAD_REQUEST);
+    assert_eq!(refusal(&mentioning_a_guest), refused::MENTION_UNKNOWN);
+    offered.assert_status_ok();
+    assert_eq!(offered.json::<Vec<MentionableDTO>>(), Vec::new());
+}
+
+#[tokio::test]
 async fn someone_in_the_project_is_mentioned_and_named_as_they_go_by_now() {
     // given: ada, an owner, and bea, a reader, in the loom
     let feedback = feedback().await;
@@ -60,7 +93,9 @@ async fn someone_in_the_project_is_mentioned_and_named_as_they_go_by_now() {
     assert_eq!(
         first_run(&response.json::<FeedbackDTO>()),
         CommentRunDTO::Mention {
-            account: "account_bea".to_owned(),
+            who: MentionedDTO::Account {
+                account: "account_bea".to_owned(),
+            },
             name: Some("Bea".to_owned()),
             in_project: true,
         }
@@ -73,7 +108,9 @@ async fn someone_in_the_project_is_mentioned_and_named_as_they_go_by_now() {
     assert_eq!(
         first_run(&drafts[0]),
         CommentRunDTO::Mention {
-            account: "account_bea".to_owned(),
+            who: MentionedDTO::Account {
+                account: "account_bea".to_owned(),
+            },
             name: Some("Bea".to_owned()),
             in_project: true,
         }
@@ -138,7 +175,9 @@ async fn someone_mentioned_whose_account_is_gone_is_named_no_more() {
     assert_eq!(
         first_run(&drafts[0]),
         CommentRunDTO::Mention {
-            account: "account_bea".to_owned(),
+            who: MentionedDTO::Account {
+                account: "account_bea".to_owned(),
+            },
             name: None,
             in_project: true,
         }
@@ -175,7 +214,9 @@ async fn someone_mentioned_who_left_the_project_is_still_named_and_the_comment_s
     assert_eq!(
         first_run(&drafts[0]),
         CommentRunDTO::Mention {
-            account: "account_bea".to_owned(),
+            who: MentionedDTO::Account {
+                account: "account_bea".to_owned(),
+            },
             name: Some("Bea".to_owned()),
             in_project: false,
         }

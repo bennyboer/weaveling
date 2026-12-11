@@ -590,6 +590,9 @@ pub struct CameBackDTO {
     pub name: String,
     pub subject: SubjectDTO,
     pub subject_name: String,
+    /// The piece of feedback a link a mail carried leads to, such as a reply mentioning the guest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feedback: Option<String>,
 }
 
 /// The guest signed in through the session: the name they go by, what they read,

@@ -50,6 +50,7 @@ async fn a_guest_comes_back_through_their_own_link_as_themselves() {
             name: "Priya".to_owned(),
             subject: SubjectDTO::ReadingCopy("copy_loom".to_owned()),
             subject_name: "Chapters 1–3".to_owned(),
+            feedback: None,
         }
     );
 }

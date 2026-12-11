@@ -57,7 +57,7 @@ pub fn on_section(section: SectionId, project: String) -> impl IntoView {
 /// Only what is not done yet is counted and shown; what is done is put away, and shown again when asked for.
 fn given_in(inspected: Inspected, project: String) -> impl IntoView {
     provide_context(thread::Threads::here());
-    Mentionable::provided_for(&route::project_id(&project));
+    Mentionable::provided_for(&route::project_id(&project), None);
     let given = RwSignal::new(Vec::<Feedback>::new());
     {
         let asked = match &inspected {

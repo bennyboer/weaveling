@@ -82,11 +82,11 @@ pub fn reading_view(
         drawer::keep_apart(rail, said);
     }
     let project = route::project_id(&slug);
-    Mentionable::provided_for(&project);
     let book = RwSignal::new(None::<Book>);
     let failed = RwSignal::new(None::<ApiError>);
     let chosen = RwSignal::new(None::<ListedReadingCopy>);
     let copy = copy.map(ReadingCopyId::from);
+    Mentionable::provided_for(&project, copy.as_ref());
     match &copy {
         None => following_live(project.clone(), book, failed),
         Some(copy) => reading_a_copy(copy.clone(), book, chosen, failed, copy_gone),

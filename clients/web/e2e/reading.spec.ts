@@ -3954,6 +3954,67 @@ test("typing @ offers the project's members to mention, chosen by keys or a clic
   );
 });
 
+test("in a reading copy, @ also offers the guests its feedback may mention, and a draft names them", async ({
+  page,
+}) => {
+  // given: a copy's feedback, whose feedback may mention Priya, a guest
+  const asked: URLSearchParams[] = [];
+  await page.route(
+    (url) => url.pathname === "/api/feedback/mentionable",
+    (route) => {
+      asked.push(new URL(route.request().url()).searchParams);
+      return route.fulfill({
+        json: [{ guest: "guest_priya", name: "Priya Raman" }],
+      });
+    },
+  );
+  const posted: string[] = [];
+  await page.route(
+    (url) => url.pathname === "/api/feedback",
+    async (route) => {
+      if (route.request().method() === "POST") {
+        posted.push(route.request().postData() ?? "");
+      }
+      await route.continue();
+    },
+  );
+  await aCopysFeedback(page, "ReadingGuestMentions");
+  await feedback(page)
+    .getByRole("button", { name: "Comment on the whole copy" })
+    .click();
+  const offered = feedback(page).getByRole("listbox", {
+    name: "Mention someone",
+  });
+
+  // when: "@" and the start of her name are typed
+  await commentField(page).pressSequentially("Ask @pri");
+  // then: she is offered
+  await expect(offered.getByRole("option")).toHaveText(["@Priya Raman"]);
+  // and: the feedback was asked whom it may mention in the project, and in this copy besides
+  const copy = new URL(page.url()).pathname.split("/").pop();
+  expect(asked.at(-1)?.get("project")).toMatch(/^project_/);
+  expect(asked.at(-1)?.get("subject")).toBe(`reading_copy:${copy}`);
+
+  // when: she is chosen and the draft saved
+  await page.keyboard.press("Enter");
+  await expect(commentField(page).locator(".mention")).toHaveText("@Priya Raman");
+  await page.keyboard.type("about the boats.");
+  await feedback(page).getByRole("button", { name: "Save the draft" }).click();
+
+  // then: the draft sent names her as a guest
+  await expect.poll(() => posted.length).toBe(1);
+  expect(JSON.parse(posted[0]).comment).toEqual([
+    {
+      kind: "paragraph",
+      runs: [
+        { kind: "text", text: "Ask " },
+        { kind: "mention", guest: "guest_priya", name: "Priya Raman" },
+        { kind: "text", text: " about the boats." },
+      ],
+    },
+  ]);
+});
+
 test("someone's own page shows who they are, and says so where they are not there", async ({
   page,
 }) => {

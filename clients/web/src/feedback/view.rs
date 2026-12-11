@@ -147,7 +147,7 @@ impl Showing {
 pub fn feedback_view(project: String) -> impl IntoView {
     provide_context(thread::Threads::here());
     let id = route::project_id(&project);
-    Mentionable::provided_for(&id);
+    Mentionable::provided_for(&id, None);
     let showing = RwSignal::new(Showing::Pending);
     let newest_first = RwSignal::new(true);
     let narrowed = RwSignal::new(Narrowed::Anything);

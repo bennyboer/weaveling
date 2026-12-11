@@ -16,7 +16,7 @@ use crate::feedback::composer;
 use crate::feedback::followed;
 use crate::feedback::followed::FollowedFeedback;
 use crate::feedback::model::{
-    About, CommentBlock, CommentRun, Feedback, FeedbackId, ReadingCopyPlace,
+    About, CommentBlock, CommentRun, Feedback, FeedbackId, ReadingCopyPlace, Who,
 };
 use crate::feedback::service;
 use crate::feedback::service::Asked;
@@ -405,18 +405,33 @@ fn asked_anew(copy: ReadingCopyId, column: Column) {
     });
 }
 
-/// Where the copy was opened at a piece of its feedback (`?feedback=`), as from the writing view,
-/// brings that piece's place into sight once the feedback and the text are there, and makes it pulse.
+/// Where the copy was opened at a piece of its feedback (`?feedback=`), as from the writing view or a mail,
+/// brings that piece's place into sight once the feedback and the text are there, and makes it pulse;
+/// a reply opens the column at its thread, pointed out there.
 fn pointed_at_when_asked(column: Column) {
     let Some(asked) =
         untrack(|| hooks::use_query_map().read().get("feedback")).map(FeedbackId::from)
     else {
         return;
     };
+    let threads = expect_context::<thread::Threads>();
+    let root = RwSignal::new(None::<FeedbackId>);
+    leptos::task::spawn_local(async move {
+        if let Ok(Some((piece, reply))) = service::on_its_page(&asked).await {
+            if let Some(reply) = reply {
+                threads.opened_at(piece.id.clone(), piece.replies, reply);
+                column.drawer.open();
+            }
+            _ = root.try_set(Some(piece.id));
+        }
+    });
     Effect::new(move |pointed: Option<bool>| {
         if pointed == Some(true) {
             return true;
         }
+        let Some(asked) = root.get() else {
+            return false;
+        };
         let place = column.feedback.with(|feedback| {
             feedback
                 .iter()
@@ -1312,7 +1327,7 @@ fn runs_of(runs: &[CommentRun]) -> Vec<AnyView> {
             }
             CommentRun::Break => html::br().into_any(),
             CommentRun::Mention {
-                account,
+                who: Who::Account(account),
                 name,
                 in_project: true,
             } => html::a()
