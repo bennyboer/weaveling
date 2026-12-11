@@ -3,8 +3,8 @@ use eventsourcing::{AccountId, Agent, Codec, GuestId};
 use std::str::FromStr;
 
 use feedback_core::{
-    About, BlockPath, Comment, CommentBlock, CommentRun, FeedbackEvent, FeedbackId, ProjectLink,
-    ReadingCopyLink, ReadingCopyPlace, SceneLink, SectionLink,
+    About, BlockPath, Comment, CommentBlock, CommentRun, FeedbackEvent, FeedbackId, Mentioned,
+    ProjectLink, ReadingCopyLink, ReadingCopyPlace, SceneLink, SectionLink,
 };
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -26,7 +26,7 @@ enum StoredFeedbackEvent {
     MarkedNotDone,
     Deleted,
     Mentioned {
-        accounts: Vec<String>,
+        mentioned: Vec<StoredMentioned>,
     },
     /// Once the piece is deleted, it holds neither what it was about nor what it said.
     Snapshotted {
@@ -87,8 +87,32 @@ enum StoredRun {
     },
     Break,
     Mention {
-        account: String,
+        who: StoredMentioned,
     },
+}
+
+#[derive(Serialize, Deserialize)]
+enum StoredMentioned {
+    Account(String),
+    Guest(String),
+}
+
+impl From<&Mentioned> for StoredMentioned {
+    fn from(mentioned: &Mentioned) -> Self {
+        match mentioned {
+            Mentioned::Account(account) => Self::Account(account.to_string()),
+            Mentioned::Guest(guest) => Self::Guest(guest.to_string()),
+        }
+    }
+}
+
+impl From<StoredMentioned> for Mentioned {
+    fn from(stored: StoredMentioned) -> Self {
+        match stored {
+            StoredMentioned::Account(account) => Self::Account(AccountId::from(account.as_str())),
+            StoredMentioned::Guest(guest) => Self::Guest(GuestId::from(guest.as_str())),
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -269,8 +293,8 @@ impl From<&CommentRun> for StoredRun {
                 link: link.clone(),
             },
             CommentRun::Break => Self::Break,
-            CommentRun::Mention { account } => Self::Mention {
-                account: account.to_string(),
+            CommentRun::Mention { who } => Self::Mention {
+                who: StoredMentioned::from(who),
             },
         }
     }
@@ -291,8 +315,8 @@ impl From<StoredRun> for CommentRun {
                 link,
             },
             StoredRun::Break => Self::Break,
-            StoredRun::Mention { account } => Self::Mention {
-                account: AccountId::from(account.as_str()),
+            StoredRun::Mention { who } => Self::Mention {
+                who: Mentioned::from(who),
             },
         }
     }
@@ -339,8 +363,8 @@ impl From<&FeedbackEvent> for StoredFeedbackEvent {
             FeedbackEvent::MarkedDone => Self::MarkedDone,
             FeedbackEvent::MarkedNotDone => Self::MarkedNotDone,
             FeedbackEvent::Deleted => Self::Deleted,
-            FeedbackEvent::Mentioned(accounts) => Self::Mentioned {
-                accounts: accounts.iter().map(ToString::to_string).collect(),
+            FeedbackEvent::Mentioned(mentioned) => Self::Mentioned {
+                mentioned: mentioned.iter().map(StoredMentioned::from).collect(),
             },
             FeedbackEvent::Snapshotted {
                 project,
@@ -386,12 +410,9 @@ impl TryFrom<StoredFeedbackEvent> for FeedbackEvent {
             StoredFeedbackEvent::MarkedDone => Self::MarkedDone,
             StoredFeedbackEvent::MarkedNotDone => Self::MarkedNotDone,
             StoredFeedbackEvent::Deleted => Self::Deleted,
-            StoredFeedbackEvent::Mentioned { accounts } => Self::Mentioned(
-                accounts
-                    .iter()
-                    .map(|account| AccountId::from(account.as_str()))
-                    .collect(),
-            ),
+            StoredFeedbackEvent::Mentioned { mentioned } => {
+                Self::Mentioned(mentioned.into_iter().map(Mentioned::from).collect())
+            }
             StoredFeedbackEvent::Snapshotted {
                 project,
                 about,
@@ -438,9 +459,12 @@ mod tests {
         Comment::new(vec![
             CommentBlock::Paragraph(vec![
                 CommentRun::Mention {
-                    account: AccountId::from("account_bea"),
+                    who: Mentioned::Account(AccountId::from("account_bea")),
                 },
                 said(" thinks so too.", false, false, None),
+                CommentRun::Mention {
+                    who: Mentioned::Guest(GuestId::from("guest_priya")),
+                },
             ]),
             CommentBlock::Quote(vec![
                 said("Bea: ", false, true, None),
@@ -486,8 +510,8 @@ mod tests {
             FeedbackEvent::MarkedNotDone,
             FeedbackEvent::Deleted,
             FeedbackEvent::Mentioned(vec![
-                AccountId::from("account_bea"),
-                AccountId::from("account_otto"),
+                Mentioned::Account(AccountId::from("account_bea")),
+                Mentioned::Guest(GuestId::from("guest_priya")),
             ]),
         ];
         for place in [

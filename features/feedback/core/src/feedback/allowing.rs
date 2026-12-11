@@ -1,10 +1,11 @@
 use std::collections::HashMap;
 
 use authorizing::Act;
-use eventsourcing::{AccountId, Agent};
+use eventsourcing::Agent;
 
 use crate::about::{About, Subject};
 use crate::catalog::{CataloguedFeedback, KnownReadingCopy};
+use crate::comment::Mentioned;
 use crate::error::FeedbackError;
 use crate::feedback;
 use crate::feedback::{Asked, FeedbackCore};
@@ -216,13 +217,17 @@ impl FeedbackCore {
     pub(crate) async fn mentioning_only_readers(
         &self,
         agent: &Agent,
-        mentioned: Vec<AccountId>,
+        mentioned: Vec<Mentioned>,
         project: &ProjectLink,
     ) -> Result<(), FeedbackError> {
         if !mentioned.is_empty() && self.comes_as_a_guest(agent, project).await? {
             return Err(FeedbackError::MentionUnknown);
         }
-        for account in mentioned {
+        for who in mentioned {
+            let Mentioned::Account(account) = who else {
+                // TODO G9d3b2
+                return Err(FeedbackError::MentionUnknown);
+            };
             if self.may_not_read(&Agent::Account(account), project).await? {
                 return Err(FeedbackError::MentionUnknown);
             }

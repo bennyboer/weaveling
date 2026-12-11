@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 
 use crate::about::{About, ReadingCopyPlace, Subject};
 use crate::block_path::BlockPath;
-use crate::comment::{Comment, CommentBlock, CommentRun};
+use crate::comment::{Comment, CommentBlock, CommentRun, Mentioned};
 use crate::id::FeedbackId;
 use crate::link::{ProjectLink, ReadingCopyLink, SceneLink};
 use crate::piece::*;
@@ -471,7 +471,7 @@ fn mentioning(accounts: &[&str]) -> Comment {
     let mut runs: Vec<CommentRun> = accounts
         .iter()
         .map(|account| CommentRun::Mention {
-            account: AccountId::from(*account),
+            who: Mentioned::Account(AccountId::from(*account)),
         })
         .collect();
     runs.push(CommentRun::Text {
@@ -488,7 +488,7 @@ fn mentioned(accounts: &[&str]) -> FeedbackEvent {
     FeedbackEvent::Mentioned(
         accounts
             .iter()
-            .map(|account| AccountId::from(*account))
+            .map(|account| Mentioned::Account(AccountId::from(*account)))
             .collect(),
     )
 }

@@ -1,13 +1,13 @@
 use eventsourcing::{
-    AccountId, Agent, Aggregate, AggregateContext, AggregateId, AggregateType, Event,
-    EventMetadata, EventName, Version,
+    Agent, Aggregate, AggregateContext, AggregateId, AggregateType, Event, EventMetadata,
+    EventName, Version,
 };
 use projects_contract::context;
 use thiserror::Error;
 use time::OffsetDateTime;
 
 use crate::about::About;
-use crate::comment::Comment;
+use crate::comment::{Comment, Mentioned};
 use crate::id::FeedbackId;
 use crate::link::ProjectLink;
 
@@ -73,7 +73,7 @@ pub enum FeedbackEvent {
     Deleted,
     /// Whom the piece newly mentions now that others see it: everyone it mentions once it is submitted or sent,
     /// and whoever a change of it mentions anew; never whoever wrote it.
-    Mentioned(Vec<AccountId>),
+    Mentioned(Vec<Mentioned>),
     /// The piece as it stands. Once it is deleted, it holds neither what it was about nor what it said.
     Snapshotted {
         project: ProjectLink,
@@ -216,10 +216,10 @@ impl Feedback {
 }
 
 /// Whom a piece tells of being mentioned, leaving out whoever wrote it; nothing where nobody is left.
-fn told_of(mentioned: Vec<AccountId>, writer: &Agent) -> Option<FeedbackEvent> {
-    let told: Vec<AccountId> = mentioned
+fn told_of(mentioned: Vec<Mentioned>, writer: &Agent) -> Option<FeedbackEvent> {
+    let told: Vec<Mentioned> = mentioned
         .into_iter()
-        .filter(|account| !matches!(writer, Agent::Account(wrote) if wrote == account))
+        .filter(|who| !who.is(writer))
         .collect();
 
     (!told.is_empty()).then_some(FeedbackEvent::Mentioned(told))

@@ -1,6 +1,6 @@
 use eventsourcing::Recorded;
 use feedback_contract::{AboutDTO, FeedbackEventDTO, ReadingCopyPlaceDTO};
-use feedback_core::{About, FeedbackEvent, ReadingCopyPlace};
+use feedback_core::{About, FeedbackEvent, Mentioned, ReadingCopyPlace};
 use messaging::Message;
 
 /// The message a piece of feedback's event goes out as; a snapshot goes out as none.
@@ -18,8 +18,15 @@ fn body(event: &FeedbackEvent) -> Option<FeedbackEventDTO> {
         FeedbackEvent::MarkedDone => FeedbackEventDTO::MarkedDone,
         FeedbackEvent::MarkedNotDone => FeedbackEventDTO::MarkedNotDone,
         FeedbackEvent::Deleted => FeedbackEventDTO::Deleted,
-        FeedbackEvent::Mentioned(accounts) => FeedbackEventDTO::Mentioned {
-            accounts: accounts.iter().map(ToString::to_string).collect(),
+        FeedbackEvent::Mentioned(mentioned) => FeedbackEventDTO::Mentioned {
+            // TODO G9d4
+            accounts: mentioned
+                .iter()
+                .filter_map(|who| match who {
+                    Mentioned::Account(account) => Some(account.to_string()),
+                    Mentioned::Guest(_) => None,
+                })
+                .collect(),
         },
         FeedbackEvent::Snapshotted { .. } => return None,
     })

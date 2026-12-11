@@ -6,7 +6,7 @@ use time::OffsetDateTime;
 
 use crate::about::{About, Subject};
 use crate::catalog::CataloguedFeedback;
-use crate::comment::Comment;
+use crate::comment::{Comment, Mentioned};
 use crate::error::FeedbackError;
 use crate::feedback;
 use crate::feedback::FeedbackCore;
@@ -37,13 +37,13 @@ pub struct ListedFeedback {
     /// How many replies are given on it.
     pub replies: usize,
     /// Whoever it mentions, as they are now.
-    pub mentioned: HashMap<AccountId, Mentioned>,
+    pub mentioned: HashMap<Mentioned, MentionedAs>,
 }
 
-/// Someone a piece mentions, as they are now: the name they go by, none once their account is gone,
-/// and whether they are still in the project, so whoever reads it may find them there.
+/// Someone a piece mentions, as they are now: the name they go by, none once they are gone,
+/// and whether they are still in the project, so whoever reads it may find them there; a guest never is.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Mentioned {
+pub struct MentionedAs {
     pub name: Option<String>,
     pub in_project: bool,
 }
@@ -64,13 +64,18 @@ impl ListedFeedback {
             .comment
             .mentioned()
             .into_iter()
-            .map(|account| {
-                let found = Mentioned {
-                    name: names.accounts.get(&account).cloned(),
-                    in_project: in_projects.contains(&(piece.project.clone(), account.clone())),
+            .map(|who| {
+                let found = MentionedAs {
+                    name: names.of(&Agent::from(&who)),
+                    in_project: match &who {
+                        Mentioned::Account(account) => {
+                            in_projects.contains(&(piece.project.clone(), account.clone()))
+                        }
+                        Mentioned::Guest(_) => false,
+                    },
                 };
 
-                (account, found)
+                (who, found)
             })
             .collect();
 
@@ -184,7 +189,7 @@ impl FeedbackCore {
         let mentioned: Vec<Agent> = pieces
             .iter()
             .flat_map(|piece| piece.comment.mentioned())
-            .map(Agent::Account)
+            .map(|who| Agent::from(&who))
             .collect();
         let names = self
             .names_of(
@@ -273,7 +278,10 @@ impl FeedbackCore {
         let mut asked: HashSet<(ProjectLink, AccountId)> = HashSet::new();
         let mut in_projects = HashSet::new();
         for piece in pieces {
-            for account in piece.comment.mentioned() {
+            for who in piece.comment.mentioned() {
+                let Mentioned::Account(account) = who else {
+                    continue;
+                };
                 let pair = (piece.project.clone(), account.clone());
                 if !asked.insert(pair.clone()) {
                     continue;

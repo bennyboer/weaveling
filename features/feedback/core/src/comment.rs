@@ -1,7 +1,7 @@
 use std::error::Error;
 use std::fmt::{self, Display, Formatter};
 
-use eventsourcing::AccountId;
+use eventsourcing::{AccountId, Agent, GuestId};
 
 /// What someone says in a piece of feedback: paragraphs, lists and quotes of text,
 /// in italics, in bold or linked, drawn as a reading copy's text is.
@@ -31,10 +31,38 @@ pub enum CommentRun {
         link: Option<String>,
     },
     Break,
-    /// Someone mentioned, by their account.
+    /// Someone mentioned: an account, or a guest without one.
     Mention {
-        account: AccountId,
+        who: Mentioned,
     },
+}
+
+/// Who a comment mentions: an account, or a guest without one, by their ids.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum Mentioned {
+    Account(AccountId),
+    Guest(GuestId),
+}
+
+impl Mentioned {
+    /// Whether it is the agent, as whoever wrote the comment.
+    pub fn is(&self, agent: &Agent) -> bool {
+        match (self, agent) {
+            (Self::Account(mentioned), Agent::Account(account)) => mentioned == account,
+            (Self::Guest(mentioned), Agent::Guest(guest)) => mentioned == guest,
+            (Self::Account(_), Agent::Guest(_) | Agent::Local | Agent::System)
+            | (Self::Guest(_), Agent::Account(_) | Agent::Local | Agent::System) => false,
+        }
+    }
+}
+
+impl From<&Mentioned> for Agent {
+    fn from(mentioned: &Mentioned) -> Self {
+        match mentioned {
+            Mentioned::Account(account) => Agent::Account(account.clone()),
+            Mentioned::Guest(guest) => Agent::Guest(guest.clone()),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -103,23 +131,23 @@ impl Comment {
     }
 
     /// Whoever it mentions that what it said before did not.
-    pub fn newly_mentioned(&self, before: &Comment) -> Vec<AccountId> {
+    pub fn newly_mentioned(&self, before: &Comment) -> Vec<Mentioned> {
         let already = before.mentioned();
 
         self.mentioned()
             .into_iter()
-            .filter(|account| !already.contains(account))
+            .filter(|who| !already.contains(who))
             .collect()
     }
 
     /// Whoever it mentions, each once, in the order first mentioned.
-    pub fn mentioned(&self) -> Vec<AccountId> {
-        let mut mentioned: Vec<AccountId> = Vec::new();
+    pub fn mentioned(&self) -> Vec<Mentioned> {
+        let mut mentioned: Vec<Mentioned> = Vec::new();
         for run in self.0.iter().flat_map(CommentBlock::runs) {
-            if let CommentRun::Mention { account } = run
-                && !mentioned.contains(account)
+            if let CommentRun::Mention { who } = run
+                && !mentioned.contains(who)
             {
-                mentioned.push(account.clone());
+                mentioned.push(who.clone());
             }
         }
 
@@ -239,7 +267,7 @@ mod tests {
         );
         // and: a quote alone says nothing of its own, even mentioning someone
         let bea = || CommentRun::Mention {
-            account: AccountId::from("account_bea"),
+            who: Mentioned::Account(AccountId::from("account_bea")),
         };
         assert_eq!(
             Comment::new(vec![
@@ -303,7 +331,7 @@ mod tests {
     fn whoever_is_mentioned_is_named_once_in_the_order_first_mentioned() {
         // given: a comment mentioning bea, then otto, then bea again in a list
         let mention = |account: &str| CommentRun::Mention {
-            account: AccountId::from(account),
+            who: Mentioned::Account(AccountId::from(account)),
         };
         let comment = Comment::new(vec![
             CommentBlock::Paragraph(vec![
@@ -322,8 +350,8 @@ mod tests {
         assert_eq!(
             comment.mentioned(),
             vec![
-                AccountId::from("account_bea"),
-                AccountId::from("account_otto")
+                Mentioned::Account(AccountId::from("account_bea")),
+                Mentioned::Account(AccountId::from("account_otto"))
             ]
         );
     }

@@ -17,11 +17,11 @@ pub use catalog::{
     AccountNameCatalog, CatalogError, CataloguedFeedback, FeedbackCatalog, GuestNameCatalog,
     KnownProjectGuestCatalog, KnownReadingCopy, ReadingCopyCatalog,
 };
-pub use comment::{Comment, CommentBlock, CommentRun, InvalidComment};
+pub use comment::{Comment, CommentBlock, CommentRun, InvalidComment, Mentioned};
 pub use error::FeedbackError;
 pub use feedback::{
     Asked, COUNTED_AT_ONCE, Catalogued, Counted, FeedbackCore, Giver, ListedFeedback, Mentionable,
-    Mentioned, Order, Page, Pending, Places, Status,
+    MentionedAs, Order, Page, Pending, Places, Status,
 };
 pub use following::{FeedbackFollowers, NobodyFollows};
 pub use id::FeedbackId;

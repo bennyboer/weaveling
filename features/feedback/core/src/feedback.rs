@@ -32,7 +32,7 @@ use crate::piece::{Feedback, FeedbackEvent};
 pub(crate) use allowing::ReadAs;
 pub use asking::{Asked, COUNTED_AT_ONCE, Counted, Order, Page, Pending, Places, Status};
 pub use cataloguing::Catalogued;
-pub use listing::{Giver, ListedFeedback, Mentionable, Mentioned};
+pub use listing::{Giver, ListedFeedback, Mentionable, MentionedAs};
 
 /// The reading copy a piece is given in; none for a reply, given on another piece.
 pub(crate) fn reading_copy_of(about: &About) -> Option<ReadingCopyLink> {

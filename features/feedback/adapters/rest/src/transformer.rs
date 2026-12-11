@@ -9,8 +9,8 @@ use feedback_contract::{
 };
 use feedback_core::{
     About, Asked, BlockPath, Comment, CommentBlock, CommentRun, Counted, FeedbackId, Giver,
-    ListedFeedback, Mentionable, Mentioned, Pending, Places, ReadingCopyLink, ReadingCopyPlace,
-    SceneLink, SectionLink, Subject,
+    ListedFeedback, Mentionable, Mentioned, MentionedAs, Pending, Places, ReadingCopyLink,
+    ReadingCopyPlace, SceneLink, SectionLink, Subject,
 };
 use serving::Problem;
 
@@ -64,7 +64,7 @@ pub fn to_dto(feedback: &ListedFeedback, asking: &Agent) -> FeedbackDTO {
 /// What a comment says, each mention answered as the person is now.
 pub fn to_comment_dto(
     comment: &Comment,
-    mentioned: &HashMap<AccountId, Mentioned>,
+    mentioned: &HashMap<Mentioned, MentionedAs>,
 ) -> Vec<CommentBlockDTO> {
     comment
         .blocks()
@@ -154,7 +154,7 @@ fn reading_copy_place_of(place: ReadingCopyPlaceDTO) -> ReadingCopyPlace {
 
 fn to_comment_block_dto(
     block: &CommentBlock,
-    mentioned: &HashMap<AccountId, Mentioned>,
+    mentioned: &HashMap<Mentioned, MentionedAs>,
 ) -> CommentBlockDTO {
     let runs = |runs: &[CommentRun]| {
         runs.iter()
@@ -174,15 +174,20 @@ fn to_comment_block_dto(
 
 fn to_comment_run_dto(
     run: &CommentRun,
-    mentioned: &HashMap<AccountId, Mentioned>,
+    mentioned: &HashMap<Mentioned, MentionedAs>,
 ) -> CommentRunDTO {
     match run {
-        CommentRun::Mention { account } => CommentRunDTO::Mention {
-            who: MentionedDTO::Account {
-                account: account.to_string(),
+        CommentRun::Mention { who } => CommentRunDTO::Mention {
+            who: match who {
+                Mentioned::Account(account) => MentionedDTO::Account {
+                    account: account.to_string(),
+                },
+                Mentioned::Guest(guest) => MentionedDTO::Guest {
+                    guest: guest.to_string(),
+                },
             },
-            name: mentioned.get(account).and_then(|found| found.name.clone()),
-            in_project: mentioned.get(account).is_some_and(|found| found.in_project),
+            name: mentioned.get(who).and_then(|found| found.name.clone()),
+            in_project: mentioned.get(who).is_some_and(|found| found.in_project),
         },
         CommentRun::Text {
             text,
@@ -243,18 +248,14 @@ fn comment_run_of(run: CommentRunDTO) -> Result<CommentRun, Problem> {
             who: MentionedDTO::Account { account },
             ..
         } => CommentRun::Mention {
-            account: AccountId::from(account.as_str()),
+            who: Mentioned::Account(AccountId::from(account.as_str())),
         },
-        // TODO G9d
         CommentRunDTO::Mention {
-            who: MentionedDTO::Guest { .. },
+            who: MentionedDTO::Guest { guest },
             ..
-        } => {
-            return Err(Problem::rejected(
-                refused::MENTION_UNKNOWN,
-                "a guest is not mentioned yet",
-            ));
-        }
+        } => CommentRun::Mention {
+            who: Mentioned::Guest(GuestId::from(guest.as_str())),
+        },
         CommentRunDTO::Text {
             text,
             emphasis,
