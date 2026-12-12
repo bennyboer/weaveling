@@ -2,7 +2,7 @@ use email::EmailAddress;
 use mailing::Mail;
 use time::OffsetDateTime;
 
-use crate::notice::{About, InvitedInto, Recipient, Role, Shared};
+use crate::notice::{About, InvitedInto, Recipient, Role, Sharable, Shared};
 use crate::notifications::Names;
 
 /// The mail a notice goes out as, to its recipient's address, its links leading to the instance at `origin`.
@@ -30,12 +30,19 @@ pub(crate) fn notice_mail(
             project: link,
             feedback,
             by: who,
+            as_guest_in,
         } => {
             let who = by(who).unwrap_or("Someone");
+            let comment = match as_guest_in {
+                Some(Sharable::ReadingCopy(copy)) => {
+                    format!("{origin}/shared-with-you/reading-copy/{copy}?feedback={feedback}")
+                }
+                None => format!("{origin}/projects/{link}/feedback/{feedback}"),
+            };
             (
                 format!("{who} mentioned you in {project}"),
                 format!("{who} mentioned you in a comment in {project}."),
-                format!("Open the comment: {origin}/projects/{link}/feedback/{feedback}"),
+                format!("Open the comment: {comment}"),
             )
         }
         About::RoleChanged {
@@ -233,6 +240,7 @@ mod tests {
             project: ProjectLink::from("project_1"),
             feedback: FeedbackLink::from("feedback_1"),
             by: AccountId::from("account_ada"),
+            as_guest_in: None,
         }
     }
 
@@ -350,6 +358,26 @@ mod tests {
              You get this mail because of your notification settings.\n\
              Change which mails you get: https://weaveling.example/account/notifications"
         );
+    }
+
+    #[test]
+    fn a_mention_of_an_account_reading_as_a_guest_leads_to_the_comment_in_the_copy_shared_with_it()
+    {
+        // given: ada's mention of bo in the loom, which bo reads as a guest in a copy shared with it
+        let mention = About::Mentioned {
+            project: ProjectLink::from("project_1"),
+            feedback: FeedbackLink::from("feedback_1"),
+            by: AccountId::from("account_ada"),
+            as_guest_in: Some(Sharable::ReadingCopy(ReadingCopyLink::from("copy_1"))),
+        };
+
+        // when: it is mailed
+        let mail = mailed(&mention, &known());
+
+        // then: it leads to the comment in the copy, not in the project
+        assert!(mail.body.contains(
+            "Open the comment: https://weaveling.example/shared-with-you/reading-copy/copy_1?feedback=feedback_1\n"
+        ));
     }
 
     #[test]

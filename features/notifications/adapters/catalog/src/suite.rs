@@ -383,12 +383,13 @@ pub async fn every_role_and_who_changed_it_read_back_as_they_were_kept(
 }
 
 pub async fn a_mention_reads_back_as_it_was_kept(catalog: &Committing<'_, impl NoticeCatalog>) {
-    // given: a notice of bo mentioned by ada
+    // given: a notice of bo mentioned by ada, which bo reads as a guest in a copy shared with it
     let summary = NoticeSummary {
         about: About::Mentioned {
             project: ProjectLink::from("project_1"),
             feedback: FeedbackLink::from("feedback_1"),
             by: AccountId::from("account_ada"),
+            as_guest_in: Some(Sharable::ReadingCopy(ReadingCopyLink::from("copy_1"))),
         },
         ..a_summary("account_bo", 1_000, 1, false)
     };
@@ -543,6 +544,7 @@ pub async fn the_notices_about_a_subject_are_found_for_whomever_dismissed_or_not
         project: ProjectLink::from("project_1"),
         feedback: FeedbackLink::from(feedback),
         by: AccountId::from("account_ada"),
+        as_guest_in: None,
     };
     let for_bo = NoticeSummary {
         about: mention("feedback_1"),

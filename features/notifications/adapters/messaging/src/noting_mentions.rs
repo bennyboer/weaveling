@@ -1,16 +1,19 @@
 use async_trait::async_trait;
 use eventsourcing::AccountId;
-use feedback_contract::{FeedbackEventDTO, MENTIONED};
+use feedback_contract::{FeedbackEventDTO, MENTIONED, SharedSubjectDTO};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
-use notifications_core::{About, FeedbackLink, NotificationsCore, ProjectLink, Recipient};
+use notifications_core::{
+    About, FeedbackLink, NotificationsCore, ProjectLink, ReadingCopyLink, Recipient, Sharable,
+};
 use projects_contract::context::PROJECT;
 use transacting::Transaction;
 
 use crate::noting::AN_ACCOUNT;
 
 /// Notes a notice for each account a piece of feedback newly mentions,
-/// naming the piece, its project and whoever wrote it.
+/// naming the piece, its project and whoever wrote it,
+/// and, for an account that reads it as a guest, what is shared with it to read it in.
 pub struct NoteMentionedListener {
     notifications: NotificationsCore,
 }
@@ -34,7 +37,12 @@ impl KeptHandler for NoteMentionedListener {
         message: &Message,
     ) -> Result<(), Failure> {
         let told = eventpublishing::published_in::<FeedbackEventDTO>(message)?;
-        let FeedbackEventDTO::Mentioned { accounts, .. } = told.event.body else {
+        let FeedbackEventDTO::Mentioned {
+            accounts,
+            accounts_as_guests,
+            ..
+        } = told.event.body
+        else {
             return Err("a mention tells nobody mentioned".into());
         };
         let project = told
@@ -47,6 +55,14 @@ impl KeptHandler for NoteMentionedListener {
             .ok_or("a mention is made by no account")?;
 
         for account in accounts {
+            let as_guest_in = accounts_as_guests
+                .iter()
+                .find(|as_guest| as_guest.account == account)
+                .map(|as_guest| match &as_guest.subject {
+                    SharedSubjectDTO::ReadingCopy(copy) => {
+                        Sharable::ReadingCopy(ReadingCopyLink::from(copy.as_str()))
+                    }
+                });
             self.notifications
                 .note(
                     Some(&mut *transaction),
@@ -55,6 +71,7 @@ impl KeptHandler for NoteMentionedListener {
                         project: ProjectLink::from(project.as_str()),
                         feedback: FeedbackLink::from(told.aggregate.id.as_str()),
                         by: AccountId::from(by.as_str()),
+                        as_guest_in,
                     },
                 )
                 .await?;
@@ -179,6 +196,7 @@ mod tests {
             project: ProjectLink::from("project_1"),
             feedback: FeedbackLink::from("feedback_1"),
             by: AccountId::from("account_ada"),
+            as_guest_in: None,
         }
     }
 
@@ -205,6 +223,55 @@ mod tests {
                 ("account_cy".to_owned(), mentioned_by_ada()),
             ],
             "a message heard before is not noted again"
+        );
+    }
+
+    #[tokio::test]
+    async fn an_account_reading_as_a_guest_is_noted_the_copy_shared_with_it() {
+        // given: ada mentioning bo, in the project, and marta, reading as a guest in the loom's copy
+        let bench = a_workbench();
+        let message = Message::opening(
+            RoutingKey::parse(MENTIONED).expect("a declared key"),
+            json!({
+                "event": {
+                    "version": 0,
+                    "name": "MENTIONED",
+                    "accounts": ["account_bo", "account_marta"],
+                    "guests": [],
+                    "accounts_as_guests": [
+                        { "account": "account_marta", "subject": { "kind": "reading-copy", "id": "copy_1" } },
+                    ],
+                },
+                "aggregate": { "id": "feedback_1", "kind": "feedback", "version": 3 },
+                "agent": ada(),
+                "occurred_at": "1970-01-01T00:00:00Z",
+                "context": in_project_1(),
+            }),
+            OffsetDateTime::UNIX_EPOCH,
+        );
+
+        // when: it is heard
+        bench
+            .listener
+            .handle(&message)
+            .await
+            .expect("a mention is taken in");
+
+        // then: bo is noted it in the project, and marta in the copy shared with her
+        assert_eq!(
+            noted(&bench).await,
+            [
+                ("account_bo".to_owned(), mentioned_by_ada()),
+                (
+                    "account_marta".to_owned(),
+                    About::Mentioned {
+                        project: ProjectLink::from("project_1"),
+                        feedback: FeedbackLink::from("feedback_1"),
+                        by: AccountId::from("account_ada"),
+                        as_guest_in: Some(Sharable::ReadingCopy(ReadingCopyLink::from("copy_1"))),
+                    }
+                ),
+            ]
         );
     }
 

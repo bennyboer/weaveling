@@ -97,6 +97,7 @@ fn mentioned() -> About {
         project: ProjectLink::from("project_1"),
         feedback: FeedbackLink::from("feedback_1"),
         by: AccountId::from("account_ada"),
+        as_guest_in: None,
     }
 }
 

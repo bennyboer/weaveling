@@ -90,10 +90,12 @@ pub enum About {
         by: Option<AccountId>,
     },
     /// Someone mentioned the account in a piece of feedback, given or replied.
+    /// For an account that reads it as a guest, from outside the project, what is shared with it to read it in.
     Mentioned {
         project: ProjectLink,
         feedback: FeedbackLink,
         by: AccountId,
+        as_guest_in: Option<Sharable>,
     },
     /// Someone shared something of a project with the account, by a link made for its address.
     /// The token is the end of that link, so the notice can lead to it; the link may ask a password.

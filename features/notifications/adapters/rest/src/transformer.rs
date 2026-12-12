@@ -30,12 +30,14 @@ fn about_dto(about: &About) -> AboutDTO {
             project,
             feedback,
             by,
+            as_guest_in,
         } => AboutDTO::Mentioned {
             project: project.to_string(),
             feedback: feedback.to_string(),
             by: by.to_string(),
-            // TODO G9f2
-            subject: None,
+            subject: as_guest_in.as_ref().map(|shared| match shared {
+                Sharable::ReadingCopy(copy) => SharedDTO::ReadingCopy(copy.to_string()),
+            }),
         },
         About::SharedWithYou {
             project,

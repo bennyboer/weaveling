@@ -97,6 +97,7 @@ mod tests {
                         project: ProjectLink::from("project_1"),
                         feedback: FeedbackLink::from(feedback),
                         by: AccountId::from("account_ada"),
+                        as_guest_in: None,
                     },
                 )
                 .await

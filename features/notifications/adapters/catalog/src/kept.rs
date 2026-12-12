@@ -18,6 +18,8 @@ pub enum KeptAbout {
     },
     Mentioned {
         by: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        as_guest_in: Option<KeptSharable>,
     },
     SharedWithYou {
         shared: KeptShared,
@@ -162,7 +164,14 @@ pub fn kept_as(about: &About) -> KeptAbout {
             role: KeptRole::from(*role),
             by: by.as_ref().map(ToString::to_string),
         },
-        About::Mentioned { by, .. } => KeptAbout::Mentioned { by: by.to_string() },
+        About::Mentioned {
+            by, as_guest_in, ..
+        } => KeptAbout::Mentioned {
+            by: by.to_string(),
+            as_guest_in: as_guest_in.as_ref().map(|shared| match shared {
+                Sharable::ReadingCopy(copy) => KeptSharable::ReadingCopy(copy.to_string()),
+            }),
+        },
         About::SharedWithYou {
             shared,
             token,
@@ -229,13 +238,18 @@ fn read_in(
             role: Role::from(role),
             by: by.map(AccountId::from),
         }),
-        KeptAbout::Mentioned { by } => Ok(About::Mentioned {
+        KeptAbout::Mentioned { by, as_guest_in } => Ok(About::Mentioned {
             project: crate::kept::named(project)?,
             feedback: match subject {
                 Some(Subject::Feedback(feedback)) => feedback,
                 _ => return Err(unreadable("a mention names no feedback".to_owned())),
             },
             by: AccountId::from(by),
+            as_guest_in: as_guest_in.map(|shared| match shared {
+                KeptSharable::ReadingCopy(copy) => {
+                    Sharable::ReadingCopy(ReadingCopyLink::from(copy.as_str()))
+                }
+            }),
         }),
         KeptAbout::SharedWithYou {
             shared,
