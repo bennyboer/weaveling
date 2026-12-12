@@ -34,6 +34,8 @@ fn about_dto(about: &About) -> AboutDTO {
             project: project.to_string(),
             feedback: feedback.to_string(),
             by: by.to_string(),
+            // TODO G9f2
+            subject: None,
         },
         About::SharedWithYou {
             project,

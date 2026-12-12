@@ -4,7 +4,7 @@ mod invite_by_email;
 pub mod joining;
 pub mod links;
 mod menu;
-mod model;
+pub mod model;
 pub mod reading;
 mod service;
 pub mod shared_with_you;

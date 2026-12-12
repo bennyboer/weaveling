@@ -1,6 +1,7 @@
 use time::OffsetDateTime;
 
 use crate::feedback::model::FeedbackId;
+use crate::guests::model::Subject;
 use crate::invitations::to_you::InvitationToYou;
 use crate::members::listed::Role;
 
@@ -22,10 +23,12 @@ pub enum Told {
     RoleChanged {
         role: Role,
     },
-    /// Someone mentioned the account in a piece of feedback, which can be opened on its own page.
+    /// Someone mentioned the account in a piece of feedback, which can be opened on its own page;
+    /// for an account outside the project, in the subject shared with it that it reads the piece in.
     Mentioned {
         project: String,
         feedback: FeedbackId,
+        subject: Option<Subject>,
     },
     /// Something was shared with the account by a link made for its address, which opens the joining page.
     SharedWithYou {

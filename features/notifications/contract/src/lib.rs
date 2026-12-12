@@ -49,10 +49,13 @@ pub enum AboutDTO {
         by: Option<String>,
     },
     /// Someone mentioned the account in a piece of feedback, given or replied, in a project.
+    /// For an account outside the project, the subject shared with it that it joined as itself, where it reads the piece.
     Mentioned {
         project: String,
         feedback: String,
         by: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        subject: Option<SharedDTO>,
     },
     /// An owner or an author shares a subject of a project with the account, by a link made for its address;
     /// the link's token opens the joining page, and only this account is told it.

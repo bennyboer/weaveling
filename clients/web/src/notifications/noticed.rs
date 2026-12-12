@@ -120,10 +120,17 @@ pub fn row(noticed: Noticed, news: News, leaving: impl Fn() + Clone + 'static) -
             let news = news.clone();
             html::p().child(move || said(speech, &news)).into_any()
         }
-        Told::Mentioned { project, feedback } => linked(
+        Told::Mentioned {
+            project,
+            feedback,
+            subject,
+        } => linked(
             noticed,
             &news,
-            route::feedback_piece(project, feedback),
+            subject.as_ref().map_or_else(
+                || route::feedback_piece(project, feedback),
+                |subject| route::shared_subject_at(subject.kind(), subject.id(), feedback),
+            ),
             "notice-mentioned-comment",
             leaving,
         )

@@ -37,6 +37,19 @@ const MENTIONED_BY_SOMEONE_GONE: Noticed = {
   about: { kind: "mentioned", project: "project_2", feedback: "feedback_2", by: "account_gone" },
 };
 
+const MENTIONED_OUTSIDE_THE_PROJECT: Noticed = {
+  id: "notice_7",
+  noted_at: "2026-11-01T09:00:00Z",
+  about: {
+    kind: "mentioned",
+    project: "project_3",
+    feedback: "feedback_3",
+    by: "account_ada",
+    subject: { kind: "reading-copy", id: "reading_copy_3" },
+  },
+  names: { account_ada: "Ada Lovelace", project_3: "The Loom" },
+};
+
 const SHARED_BY_ADA: Noticed = {
   id: "notice_5",
   noted_at: "2026-12-09T09:00:00Z",
@@ -175,6 +188,28 @@ test("a mention is in the bell, saying who mentioned one and where, leading to t
   await expect(notifications(page)).toHaveCount(0);
   await expect.poll(() => server.dismissed).toEqual(["notice_3"]);
   await expect(bell(page)).toHaveAccessibleName("Notifications: 2 new");
+});
+
+test("a mention in a copy read from outside its project leads to the comment in that copy", async ({
+  page,
+}) => {
+  // given: a mention in a copy the account joined as itself, outside its project
+  const server = await signedInNoticed(page, [MENTIONED_OUTSIDE_THE_PROJECT]);
+
+  // when: the bell is opened, and the mention followed
+  await bell(page).click();
+  const mentions = notifications(page).locator("section", { hasText: "Mentions" });
+  await expect(mentions.getByRole("listitem")).toHaveText([
+    /Ada Lovelace mentioned you in a comment in The Loom\./,
+  ]);
+  await mentions.getByRole("link").click();
+
+  // then: it leads to the comment in the copy, read as the account itself
+  await expect(page).toHaveURL(
+    /\/shared-with-you\/reading-copy\/reading_copy_3\?feedback=feedback_3$/,
+  );
+  // and: the bell is closed and the mention put away
+  await expect.poll(() => server.dismissed).toEqual(["notice_7"]);
 });
 
 test("a copy shared with one's address is in the bell, saying who shares it, leading to joining it", async ({

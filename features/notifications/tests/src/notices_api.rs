@@ -195,6 +195,7 @@ async fn a_mention_is_listed_with_the_comment_and_who_wrote_it_by_name() {
             project: "project_1".to_owned(),
             feedback: "feedback_1".to_owned(),
             by: "account_ada".to_owned(),
+            subject: None,
         }
     );
     assert_eq!(

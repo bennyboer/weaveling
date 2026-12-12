@@ -7,6 +7,7 @@ use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
 use crate::feedback::model::FeedbackId;
+use crate::guests::model::Subject;
 use crate::http;
 use crate::http::ApiError;
 use crate::members::listed::Role;
@@ -33,12 +34,14 @@ fn read(told: NoticeDTO) -> Result<News, ApiError> {
             project,
             feedback,
             by,
+            subject,
         } => (
             Some(project.clone()),
             Some(by),
             Told::Mentioned {
                 project,
                 feedback: FeedbackId::from(feedback),
+                subject: subject.map(|SharedDTO::ReadingCopy(copy)| Subject::ReadingCopy(copy)),
             },
         ),
         AboutDTO::SharedWithYou {

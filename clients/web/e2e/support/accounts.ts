@@ -197,7 +197,13 @@ export type Noticed = {
   noted_at: string;
   about:
     | { kind: "role-changed"; project: string; role: string; by?: string }
-    | { kind: "mentioned"; project: string; feedback: string; by: string }
+    | {
+        kind: "mentioned";
+        project: string;
+        feedback: string;
+        by: string;
+        subject?: { kind: "reading-copy"; id: string };
+      }
     | {
         kind: "shared-with-you";
         project: string;

@@ -101,6 +101,11 @@ pub fn shared_subject(kind: &str, id: &str) -> String {
     format!("{SHARED_WITH_YOU}/{kind}/{id}")
 }
 
+/// A subject shared with the account signed in, read as itself, opened at a piece of its feedback.
+pub fn shared_subject_at(kind: &str, id: &str, feedback: &FeedbackId) -> String {
+    format!("{}?feedback={feedback}", shared_subject(kind, id))
+}
+
 /// Where a guest's own link leads them back, as themselves.
 pub fn personal_link(token: &str) -> String {
     format!("/guest/{token}")
