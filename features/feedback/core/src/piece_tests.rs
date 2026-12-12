@@ -102,7 +102,14 @@ fn decided(
 
 /// Ada's draft, submitted.
 fn given() -> Feedback {
-    decided(&a_draft(), FeedbackCommand::Submit, &ada()).expect("submitting should succeed")
+    decided(
+        &a_draft(),
+        FeedbackCommand::Submit {
+            mentioned_as_guests: None,
+        },
+        &ada(),
+    )
+    .expect("submitting should succeed")
 }
 
 #[test]
@@ -135,8 +142,13 @@ fn a_passage_holding_nothing_is_not_drafted_on() {
 fn nothing_happens_to_feedback_before_it_is_drafted() {
     // expect: anything but a draft is refused before there is one
     for command in [
-        FeedbackCommand::Reword(saying("Hm.")),
-        FeedbackCommand::Submit,
+        FeedbackCommand::Reword {
+            comment: saying("Hm."),
+            mentioned_as_guests: None,
+        },
+        FeedbackCommand::Submit {
+            mentioned_as_guests: None,
+        },
         FeedbackCommand::MarkDone,
         FeedbackCommand::MarkNotDone,
         FeedbackCommand::Delete(Deleter::Writer),
@@ -164,7 +176,10 @@ fn a_draft_reworded_is_not_edited_but_feedback_given_and_reworded_is() {
     // when: ada rewords the draft
     let reworded = decided(
         &a_draft(),
-        FeedbackCommand::Reword(saying("Which ships?")),
+        FeedbackCommand::Reword {
+            comment: saying("Which ships?"),
+            mentioned_as_guests: None,
+        },
         &ada(),
     )
     .expect("rewording should succeed");
@@ -175,7 +190,10 @@ fn a_draft_reworded_is_not_edited_but_feedback_given_and_reworded_is() {
     // when: ada rewords what ada gave
     let edited = decided(
         &given(),
-        FeedbackCommand::Reword(saying("Which ships?")),
+        FeedbackCommand::Reword {
+            comment: saying("Which ships?"),
+            mentioned_as_guests: None,
+        },
         &ada(),
     )
     .expect("rewording should succeed");
@@ -188,7 +206,13 @@ fn a_draft_reworded_is_not_edited_but_feedback_given_and_reworded_is() {
 fn the_same_words_again_change_nothing() {
     // when: ada rewords what ada gave with the same words
     let events = given()
-        .decide(FeedbackCommand::Reword(saying("Which boats?")), &ada())
+        .decide(
+            FeedbackCommand::Reword {
+                comment: saying("Which boats?"),
+                mentioned_as_guests: None,
+            },
+            &ada(),
+        )
         .expect("rewording should succeed");
 
     // then: nothing happens, and it is not edited
@@ -209,7 +233,12 @@ fn submitting_gives_the_feedback_when_it_is_submitted_and_twice_changes_nothing(
 
     // when: ada submits it again
     let again = submitted
-        .decide(FeedbackCommand::Submit, &ada())
+        .decide(
+            FeedbackCommand::Submit {
+                mentioned_as_guests: None,
+            },
+            &ada(),
+        )
         .expect("submitting again should succeed");
     // then: nothing happens
     assert!(again.is_empty());
@@ -220,8 +249,13 @@ fn only_its_writer_rewords_submits_or_deletes_a_piece() {
     // expect: bea may not reword, submit or delete ada's draft or what ada gave
     for feedback in [a_draft(), given()] {
         for command in [
-            FeedbackCommand::Reword(saying("Mine now.")),
-            FeedbackCommand::Submit,
+            FeedbackCommand::Reword {
+                comment: saying("Mine now."),
+                mentioned_as_guests: None,
+            },
+            FeedbackCommand::Submit {
+                mentioned_as_guests: None,
+            },
             FeedbackCommand::Delete(Deleter::Writer),
         ] {
             assert_eq!(
@@ -289,6 +323,7 @@ fn a_reply() -> Feedback {
             project: ProjectLink::from("project_loom"),
             to: the_root(),
             comment: saying("The fishing boats."),
+            mentioned_as_guests: None,
         },
         &bea(),
     )
@@ -352,13 +387,22 @@ fn a_reply_is_never_drafted_and_changed_by_its_writer_alone() {
     );
     // and: ada may not reword bea's reply
     assert_eq!(
-        a_reply().decide(FeedbackCommand::Reword(saying("Not mine.")), &ada()),
+        a_reply().decide(
+            FeedbackCommand::Reword {
+                comment: saying("Not mine."),
+                mentioned_as_guests: None,
+            },
+            &ada()
+        ),
         Err(FeedbackRefused::NotYours)
     );
     // and: bea rewords it, marked edited, as it was sent
     let reworded = decided(
         &a_reply(),
-        FeedbackCommand::Reword(saying("The fishing boats, at dawn.")),
+        FeedbackCommand::Reword {
+            comment: saying("The fishing boats, at dawn."),
+            mentioned_as_guests: None,
+        },
         &bea(),
     )
     .expect("rewording should succeed");
@@ -374,8 +418,13 @@ fn a_deleted_piece_accepts_nothing() {
 
     // expect: nothing else happens to it
     for command in [
-        FeedbackCommand::Reword(saying("Again.")),
-        FeedbackCommand::Submit,
+        FeedbackCommand::Reword {
+            comment: saying("Again."),
+            mentioned_as_guests: None,
+        },
+        FeedbackCommand::Submit {
+            mentioned_as_guests: None,
+        },
         FeedbackCommand::MarkDone,
         FeedbackCommand::MarkNotDone,
         FeedbackCommand::Delete(Deleter::Writer),
@@ -395,7 +444,10 @@ fn a_snapshot_holds_the_whole_piece() {
     // given: ada's feedback, reworded after it was given and marked done
     let reworded = decided(
         &given(),
-        FeedbackCommand::Reword(saying("Which ships?")),
+        FeedbackCommand::Reword {
+            comment: saying("Which ships?"),
+            mentioned_as_guests: None,
+        },
         &ada(),
     )
     .expect("rewording should succeed");
@@ -488,7 +540,7 @@ fn mentioned(accounts: &[&str]) -> FeedbackEvent {
     FeedbackEvent::Mentioned(
         accounts
             .iter()
-            .map(|account| Mentioned::Account(AccountId::from(*account)))
+            .map(|account| MentionedReader::Account(AccountId::from(*account)))
             .collect(),
     )
 }
@@ -497,7 +549,10 @@ fn mentioned(accounts: &[&str]) -> FeedbackEvent {
 fn a_draft_tells_of_nobody_it_mentions_until_it_is_submitted_and_never_of_its_writer() {
     // given: ada's draft, changed to mention bea and herself
     let changing = a_draft().decide(
-        FeedbackCommand::Reword(mentioning(&["account_bea", "account_ada"])),
+        FeedbackCommand::Reword {
+            comment: mentioning(&["account_bea", "account_ada"]),
+            mentioned_as_guests: None,
+        },
         &ada(),
     );
 
@@ -509,12 +564,20 @@ fn a_draft_tells_of_nobody_it_mentions_until_it_is_submitted_and_never_of_its_wr
     // when: it is submitted
     let changed = decided(
         &a_draft(),
-        FeedbackCommand::Reword(mentioning(&["account_bea", "account_ada"])),
+        FeedbackCommand::Reword {
+            comment: mentioning(&["account_bea", "account_ada"]),
+            mentioned_as_guests: None,
+        },
         &ada(),
     )
     .expect("changing should succeed");
     let submitting = changed
-        .decide(FeedbackCommand::Submit, &ada())
+        .decide(
+            FeedbackCommand::Submit {
+                mentioned_as_guests: None,
+            },
+            &ada(),
+        )
         .expect("submitting should succeed");
 
     // then: it tells of bea, not of ada who wrote it
@@ -529,7 +592,10 @@ fn feedback_given_and_changed_tells_only_of_whom_the_change_mentions_anew() {
     // when: ada's feedback given is changed to mention bea
     let first = given()
         .decide(
-            FeedbackCommand::Reword(mentioning(&["account_bea"])),
+            FeedbackCommand::Reword {
+                comment: mentioning(&["account_bea"]),
+                mentioned_as_guests: None,
+            },
             &ada(),
         )
         .expect("changing should succeed");
@@ -539,13 +605,19 @@ fn feedback_given_and_changed_tells_only_of_whom_the_change_mentions_anew() {
     // when: it is changed again to mention bea and otto
     let mentioning_bea = decided(
         &given(),
-        FeedbackCommand::Reword(mentioning(&["account_bea"])),
+        FeedbackCommand::Reword {
+            comment: mentioning(&["account_bea"]),
+            mentioned_as_guests: None,
+        },
         &ada(),
     )
     .expect("changing should succeed");
     let second = mentioning_bea
         .decide(
-            FeedbackCommand::Reword(mentioning(&["account_bea", "account_otto"])),
+            FeedbackCommand::Reword {
+                comment: mentioning(&["account_bea", "account_otto"]),
+                mentioned_as_guests: None,
+            },
             &ada(),
         )
         .expect("changing should succeed");
@@ -562,6 +634,7 @@ fn a_reply_tells_of_whom_it_mentions_at_once_and_never_of_its_writer() {
             project: ProjectLink::from("project_loom"),
             to: the_root(),
             comment: mentioning(&["account_otto", "account_bea"]),
+            mentioned_as_guests: None,
         },
         &bea(),
     )
@@ -569,4 +642,40 @@ fn a_reply_tells_of_whom_it_mentions_at_once_and_never_of_its_writer() {
 
     // then: sent at once, it tells of otto
     assert_eq!(replying.last(), Some(&mentioned(&["account_otto"])));
+}
+
+#[test]
+fn a_reply_tells_of_whom_it_mentions_as_they_read_it_an_account_outside_the_project_as_a_guest() {
+    // given: bea replying, mentioning otto, herself and marta, of whom marta and bea were found outside the project
+    let mentioned_as_guests = MentionedAsGuests {
+        accounts: vec![
+            AccountId::from("account_marta"),
+            AccountId::from("account_bea"),
+        ],
+        subject: SharedSubject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
+    };
+
+    // when: she replies
+    let replying = Feedback::begin(
+        FeedbackCommand::Reply {
+            project: ProjectLink::from("project_loom"),
+            to: the_root(),
+            comment: mentioning(&["account_otto", "account_bea", "account_marta"]),
+            mentioned_as_guests: Some(mentioned_as_guests),
+        },
+        &bea(),
+    )
+    .expect("replying should succeed");
+
+    // then: it tells of otto, and of marta as a guest, reading it in the loom's copy
+    assert_eq!(
+        replying.last(),
+        Some(&FeedbackEvent::Mentioned(vec![
+            MentionedReader::Account(AccountId::from("account_otto")),
+            MentionedReader::AccountAsGuest {
+                account: AccountId::from("account_marta"),
+                subject: SharedSubject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
+            },
+        ]))
+    );
 }

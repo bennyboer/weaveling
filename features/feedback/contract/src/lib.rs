@@ -49,11 +49,29 @@ pub enum FeedbackEventDTO {
     Deleted,
     /// Whom the piece newly mentions now that others see it, never whoever wrote it:
     /// accounts by their ids, and guests without one by theirs.
+    /// The accounts among them that read it as guests, from outside the project, are told again,
+    /// each with the subject shared with it.
     #[serde(rename = "MENTIONED")]
     Mentioned {
         accounts: Vec<String>,
         guests: Vec<String>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        accounts_as_guests: Vec<AccountAsGuestDTO>,
     },
+}
+
+/// An account a piece mentions that reads it as a guest, from outside its project, and the subject shared with it.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct AccountAsGuestDTO {
+    pub account: String,
+    pub subject: SharedSubjectDTO,
+}
+
+/// What is shared with someone outside a project, where they read its feedback: for now a reading copy.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(tag = "kind", content = "id", rename_all = "kebab-case")]
+pub enum SharedSubjectDTO {
+    ReadingCopy(String),
 }
 
 /// What whoever follows a project's feedback live under `feedback`, about `{ project }`, is told of a piece given there,

@@ -1,6 +1,8 @@
 use eventsourcing::Recorded;
-use feedback_contract::{AboutDTO, FeedbackEventDTO, ReadingCopyPlaceDTO};
-use feedback_core::{About, FeedbackEvent, Mentioned, ReadingCopyPlace};
+use feedback_contract::{
+    AboutDTO, AccountAsGuestDTO, FeedbackEventDTO, ReadingCopyPlaceDTO, SharedSubjectDTO,
+};
+use feedback_core::{About, FeedbackEvent, MentionedReader, ReadingCopyPlace, SharedSubject};
 use messaging::Message;
 
 /// The message a piece of feedback's event goes out as; a snapshot goes out as none.
@@ -18,24 +20,43 @@ fn body(event: &FeedbackEvent) -> Option<FeedbackEventDTO> {
         FeedbackEvent::MarkedDone => FeedbackEventDTO::MarkedDone,
         FeedbackEvent::MarkedNotDone => FeedbackEventDTO::MarkedNotDone,
         FeedbackEvent::Deleted => FeedbackEventDTO::Deleted,
-        FeedbackEvent::Mentioned(mentioned) => FeedbackEventDTO::Mentioned {
-            accounts: mentioned
+        FeedbackEvent::Mentioned(readers) => FeedbackEventDTO::Mentioned {
+            accounts: readers
                 .iter()
                 .filter_map(|who| match who {
-                    Mentioned::Account(account) => Some(account.to_string()),
-                    Mentioned::Guest(_) => None,
+                    MentionedReader::Account(account)
+                    | MentionedReader::AccountAsGuest { account, .. } => Some(account.to_string()),
+                    MentionedReader::Guest(_) => None,
                 })
                 .collect(),
-            guests: mentioned
+            guests: readers
                 .iter()
                 .filter_map(|who| match who {
-                    Mentioned::Guest(guest) => Some(guest.to_string()),
-                    Mentioned::Account(_) => None,
+                    MentionedReader::Guest(guest) => Some(guest.to_string()),
+                    MentionedReader::Account(_) | MentionedReader::AccountAsGuest { .. } => None,
+                })
+                .collect(),
+            accounts_as_guests: readers
+                .iter()
+                .filter_map(|who| match who {
+                    MentionedReader::AccountAsGuest { account, subject } => {
+                        Some(AccountAsGuestDTO {
+                            account: account.to_string(),
+                            subject: to_shared_subject_dto(subject),
+                        })
+                    }
+                    MentionedReader::Account(_) | MentionedReader::Guest(_) => None,
                 })
                 .collect(),
         },
         FeedbackEvent::Snapshotted { .. } => return None,
     })
+}
+
+fn to_shared_subject_dto(subject: &SharedSubject) -> SharedSubjectDTO {
+    match subject {
+        SharedSubject::ReadingCopy(copy) => SharedSubjectDTO::ReadingCopy(copy.to_string()),
+    }
 }
 
 fn to_about_dto(about: &About) -> AboutDTO {
@@ -144,30 +165,40 @@ mod tests {
             (FeedbackEvent::MarkedNotDone, MARKED_NOT_DONE),
             (FeedbackEvent::Deleted, DELETED),
             (
-                FeedbackEvent::Mentioned(vec![Mentioned::Account(AccountId::from("account_bea"))]),
+                FeedbackEvent::Mentioned(vec![MentionedReader::Account(AccountId::from(
+                    "account_bea",
+                ))]),
                 MENTIONED,
             ),
         ]
     }
 
     #[test]
-    fn whom_a_piece_mentions_is_told_apart_as_accounts_and_guests() {
-        // given: a piece newly mentioning bea, an account, and priya, a guest without one
+    fn whom_a_piece_mentions_is_told_apart_as_accounts_outside_or_not_and_guests() {
+        // given: a piece newly mentioning bea and marta, accounts, marta outside the project, and priya, a guest
         let mentioning = FeedbackEvent::Mentioned(vec![
-            Mentioned::Account(AccountId::from("account_bea")),
-            Mentioned::Guest(GuestId::from("guest_priya")),
+            MentionedReader::Account(AccountId::from("account_bea")),
+            MentionedReader::AccountAsGuest {
+                account: AccountId::from("account_marta"),
+                subject: SharedSubject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
+            },
+            MentionedReader::Guest(GuestId::from("guest_priya")),
         ]);
 
         // when: it is published
         let told = eventpublishing::published_in::<FeedbackEventDTO>(&published(mentioning))
             .expect("what we wrote must be readable");
 
-        // then: bea is told among the accounts, and priya among the guests
+        // then: bea and marta are told among the accounts, marta again as a guest with the copy, and priya among the guests
         assert_eq!(
             told.event.body,
             FeedbackEventDTO::Mentioned {
-                accounts: vec!["account_bea".to_owned()],
+                accounts: vec!["account_bea".to_owned(), "account_marta".to_owned()],
                 guests: vec!["guest_priya".to_owned()],
+                accounts_as_guests: vec![AccountAsGuestDTO {
+                    account: "account_marta".to_owned(),
+                    subject: SharedSubjectDTO::ReadingCopy("copy_loom".to_owned()),
+                }],
             }
         );
     }

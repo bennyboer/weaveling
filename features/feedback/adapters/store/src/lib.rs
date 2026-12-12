@@ -4,7 +4,8 @@ use std::str::FromStr;
 
 use feedback_core::{
     About, BlockPath, Comment, CommentBlock, CommentRun, FeedbackEvent, FeedbackId, Mentioned,
-    ProjectLink, ReadingCopyLink, ReadingCopyPlace, SceneLink, SectionLink,
+    MentionedReader, ProjectLink, ReadingCopyLink, ReadingCopyPlace, SceneLink, SectionLink,
+    SharedSubject,
 };
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -26,7 +27,7 @@ enum StoredFeedbackEvent {
     MarkedNotDone,
     Deleted,
     Mentioned {
-        mentioned: Vec<StoredMentioned>,
+        readers: Vec<StoredMentionedReader>,
     },
     /// Once the piece is deleted, it holds neither what it was about nor what it said.
     Snapshotted {
@@ -89,6 +90,58 @@ enum StoredRun {
     Mention {
         who: StoredMentioned,
     },
+}
+
+/// Someone a piece mentions, as a reader of it.
+#[derive(Serialize, Deserialize)]
+enum StoredMentionedReader {
+    Account(String),
+    AccountAsGuest {
+        account: String,
+        subject: StoredSharedSubject,
+    },
+    Guest(String),
+}
+
+#[derive(Serialize, Deserialize)]
+enum StoredSharedSubject {
+    ReadingCopy(String),
+}
+
+impl From<&MentionedReader> for StoredMentionedReader {
+    fn from(reader: &MentionedReader) -> Self {
+        match reader {
+            MentionedReader::Account(account) => Self::Account(account.to_string()),
+            MentionedReader::AccountAsGuest { account, subject } => Self::AccountAsGuest {
+                account: account.to_string(),
+                subject: match subject {
+                    SharedSubject::ReadingCopy(copy) => {
+                        StoredSharedSubject::ReadingCopy(copy.to_string())
+                    }
+                },
+            },
+            MentionedReader::Guest(guest) => Self::Guest(guest.to_string()),
+        }
+    }
+}
+
+impl From<StoredMentionedReader> for MentionedReader {
+    fn from(stored: StoredMentionedReader) -> Self {
+        match stored {
+            StoredMentionedReader::Account(account) => {
+                Self::Account(AccountId::from(account.as_str()))
+            }
+            StoredMentionedReader::AccountAsGuest { account, subject } => Self::AccountAsGuest {
+                account: AccountId::from(account.as_str()),
+                subject: match subject {
+                    StoredSharedSubject::ReadingCopy(copy) => {
+                        SharedSubject::ReadingCopy(ReadingCopyLink::from(copy.as_str()))
+                    }
+                },
+            },
+            StoredMentionedReader::Guest(guest) => Self::Guest(GuestId::from(guest.as_str())),
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -363,8 +416,8 @@ impl From<&FeedbackEvent> for StoredFeedbackEvent {
             FeedbackEvent::MarkedDone => Self::MarkedDone,
             FeedbackEvent::MarkedNotDone => Self::MarkedNotDone,
             FeedbackEvent::Deleted => Self::Deleted,
-            FeedbackEvent::Mentioned(mentioned) => Self::Mentioned {
-                mentioned: mentioned.iter().map(StoredMentioned::from).collect(),
+            FeedbackEvent::Mentioned(readers) => Self::Mentioned {
+                readers: readers.iter().map(StoredMentionedReader::from).collect(),
             },
             FeedbackEvent::Snapshotted {
                 project,
@@ -410,8 +463,8 @@ impl TryFrom<StoredFeedbackEvent> for FeedbackEvent {
             StoredFeedbackEvent::MarkedDone => Self::MarkedDone,
             StoredFeedbackEvent::MarkedNotDone => Self::MarkedNotDone,
             StoredFeedbackEvent::Deleted => Self::Deleted,
-            StoredFeedbackEvent::Mentioned { mentioned } => {
-                Self::Mentioned(mentioned.into_iter().map(Mentioned::from).collect())
+            StoredFeedbackEvent::Mentioned { readers } => {
+                Self::Mentioned(readers.into_iter().map(MentionedReader::from).collect())
             }
             StoredFeedbackEvent::Snapshotted {
                 project,
@@ -510,8 +563,12 @@ mod tests {
             FeedbackEvent::MarkedNotDone,
             FeedbackEvent::Deleted,
             FeedbackEvent::Mentioned(vec![
-                Mentioned::Account(AccountId::from("account_bea")),
-                Mentioned::Guest(GuestId::from("guest_priya")),
+                MentionedReader::Account(AccountId::from("account_bea")),
+                MentionedReader::AccountAsGuest {
+                    account: AccountId::from("account_marta"),
+                    subject: SharedSubject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
+                },
+                MentionedReader::Guest(GuestId::from("guest_priya")),
             ]),
         ];
         for place in [

@@ -3,17 +3,19 @@ use axum::http::StatusCode;
 use axum_test::{TestResponse, TestServer};
 use std::sync::Arc;
 
-use eventsourcing::{AccountId, Agent, GuestId, Version};
+use eventsourcing::{AccountId, Agent, AggregateId, EventStore, GuestId, Version};
 use feedback_contract::{
     AboutDTO, CommentBlockDTO, CommentRunDTO, DraftFeedbackRequest, FeedbackDTO, MentionableDTO,
     MentionedDTO, ReadingCopyPlaceDTO, RewriteFeedbackRequest, refused,
 };
-use feedback_core::KnownProjectGuestLink;
+use feedback_core::{
+    FeedbackEvent, KIND, KnownProjectGuestLink, MentionedReader, ReadingCopyLink, SharedSubject,
+};
 use guest_access::{HearsGuestAccess, Subject};
 
 use crate::support::{
     CLOSING_COPY, Fed, NOW, READING_COPY, TickingClock, a_passage, as_, as_guest, drafted,
-    feedback, feedback_on, on_the_copy, refusal, saying, submitting_on,
+    feedback, feedback_on, feedback_with_events, on_the_copy, refusal, saying, submitting_on,
 };
 
 /// A comment mentioning someone, by their account, and saying a few words after.
@@ -504,4 +506,40 @@ async fn whoever_is_offered_on_a_copy_is_mentioned_there_by_name_and_nobody_else
     replying.assert_status(StatusCode::CREATED);
     rewriting.assert_status(StatusCode::BAD_REQUEST);
     assert_eq!(refusal(&rewriting), refused::MENTION_UNKNOWN);
+}
+
+#[tokio::test]
+async fn an_account_outside_the_project_is_told_apart_with_the_copy_it_reads_the_mention_in() {
+    // given: marta, outside the loom project, gave feedback on its copy
+    let (feedback, events) = feedback_with_events().await;
+    gave_on(
+        &feedback,
+        READING_COPY,
+        Agent::Account(AccountId::from("account_marta")),
+        "Marta",
+    )
+    .await;
+    let ada = as_(&feedback, "account_ada");
+
+    // when: ada gives a comment mentioning marta and bea, who reads the project
+    let mut comment = mentioning("account_marta", " and ");
+    comment.extend(mentioning("account_bea", " agreed?"));
+    let piece = drafting(&ada, comment).await.json::<FeedbackDTO>().id;
+    submitting_on(&ada, READING_COPY).await.assert_status_ok();
+
+    // then: both are told of it, marta as a guest, reading it in the loom's copy
+    let kept = events
+        .read_from(&AggregateId::from(piece.as_str()), KIND, Version::ZERO)
+        .await
+        .expect("reading the stream should succeed");
+    assert_eq!(
+        kept.last().map(|recorded| &recorded.event),
+        Some(&FeedbackEvent::Mentioned(vec![
+            MentionedReader::AccountAsGuest {
+                account: AccountId::from("account_marta"),
+                subject: SharedSubject::ReadingCopy(ReadingCopyLink::from(READING_COPY)),
+            },
+            MentionedReader::Account(AccountId::from("account_bea")),
+        ]))
+    );
 }

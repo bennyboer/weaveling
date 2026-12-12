@@ -1,6 +1,6 @@
 use eventsourcing::{
-    Agent, Aggregate, AggregateContext, AggregateId, AggregateType, Event, EventMetadata,
-    EventName, Version,
+    AccountId, Agent, Aggregate, AggregateContext, AggregateId, AggregateType, Event,
+    EventMetadata, EventName, GuestId, Version,
 };
 use projects_contract::context;
 use thiserror::Error;
@@ -9,7 +9,7 @@ use time::OffsetDateTime;
 use crate::about::About;
 use crate::comment::{Comment, Mentioned};
 use crate::id::FeedbackId;
-use crate::link::ProjectLink;
+use crate::link::{ProjectLink, ReadingCopyLink};
 
 pub const KIND: AggregateType = AggregateType::of("feedback");
 
@@ -40,12 +40,63 @@ pub enum FeedbackCommand {
         project: ProjectLink,
         to: FeedbackId,
         comment: Comment,
+        mentioned_as_guests: Option<MentionedAsGuests>,
     },
-    Reword(Comment),
-    Submit,
+    Reword {
+        comment: Comment,
+        mentioned_as_guests: Option<MentionedAsGuests>,
+    },
+    Submit {
+        mentioned_as_guests: Option<MentionedAsGuests>,
+    },
     MarkDone,
     MarkNotDone,
     Delete(Deleter),
+}
+
+/// The accounts a piece mentions that read it as guests, from outside its project, as the service found them,
+/// and the subject shared with them that they read it in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MentionedAsGuests {
+    pub accounts: Vec<AccountId>,
+    pub subject: SharedSubject,
+}
+
+/// Someone a piece mentions, as a reader of it: an account in the project,
+/// an account that reads it as a guest, from outside the project, in the subject shared with it,
+/// or a guest without an account.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MentionedReader {
+    Account(AccountId),
+    AccountAsGuest {
+        account: AccountId,
+        subject: SharedSubject,
+    },
+    Guest(GuestId),
+}
+
+impl MentionedReader {
+    /// Someone mentioned, as the service found them to read the piece.
+    fn of(who: Mentioned, mentioned_as_guests: Option<&MentionedAsGuests>) -> Self {
+        match who {
+            Mentioned::Account(account) => {
+                match mentioned_as_guests.filter(|found| found.accounts.contains(&account)) {
+                    Some(found) => Self::AccountAsGuest {
+                        account,
+                        subject: found.subject.clone(),
+                    },
+                    None => Self::Account(account),
+                }
+            }
+            Mentioned::Guest(guest) => Self::Guest(guest),
+        }
+    }
+}
+
+/// What is shared with someone outside a project, where they read its feedback: for now a reading copy.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SharedSubject {
+    ReadingCopy(ReadingCopyLink),
 }
 
 /// Who deletes a piece of feedback, as the service found the agent to be.
@@ -73,7 +124,8 @@ pub enum FeedbackEvent {
     Deleted,
     /// Whom the piece newly mentions now that others see it: everyone it mentions once it is submitted or sent,
     /// and whoever a change of it mentions anew; never whoever wrote it.
-    Mentioned(Vec<Mentioned>),
+    /// Each is told as they read it, so those who read it as guests, from outside its project, come with what they read it in.
+    Mentioned(Vec<MentionedReader>),
     /// The piece as it stands. Once it is deleted, it holds neither what it was about nor what it said.
     Snapshotted {
         project: ProjectLink,
@@ -215,14 +267,20 @@ impl Feedback {
     }
 }
 
-/// Whom a piece tells of being mentioned, leaving out whoever wrote it; nothing where nobody is left.
-fn told_of(mentioned: Vec<Mentioned>, writer: &Agent) -> Option<FeedbackEvent> {
-    let told: Vec<Mentioned> = mentioned
+/// Whom a piece tells of being mentioned, each as they read it, leaving out whoever wrote it;
+/// nothing where nobody is left.
+fn told_of(
+    mentioned: Vec<Mentioned>,
+    writer: &Agent,
+    mentioned_as_guests: Option<MentionedAsGuests>,
+) -> Option<FeedbackEvent> {
+    let readers: Vec<MentionedReader> = mentioned
         .into_iter()
         .filter(|who| !who.is(writer))
+        .map(|who| MentionedReader::of(who, mentioned_as_guests.as_ref()))
         .collect();
 
-    (!told.is_empty()).then_some(FeedbackEvent::Mentioned(told))
+    (!readers.is_empty()).then_some(FeedbackEvent::Mentioned(readers))
 }
 
 impl Event for FeedbackEvent {
@@ -286,8 +344,9 @@ impl Aggregate for Feedback {
                 project,
                 to,
                 comment,
+                mentioned_as_guests,
             } => {
-                let mentioned = told_of(comment.mentioned(), agent);
+                let mentioned = told_of(comment.mentioned(), agent, mentioned_as_guests);
 
                 Ok([
                     FeedbackEvent::Drafted {
@@ -361,13 +420,20 @@ impl Aggregate for Feedback {
             FeedbackCommand::Draft { .. } | FeedbackCommand::Reply { .. } => {
                 Err(FeedbackRefused::AlreadyDrafted)
             }
-            FeedbackCommand::Reword(to) => {
+            FeedbackCommand::Reword {
+                comment: to,
+                mentioned_as_guests,
+            } => {
                 self.by_its_writer(agent)?;
                 if self.comment() == Some(&to) {
                     return Ok(vec![]);
                 }
                 let mentioned = match (self.is_draft(), self.comment()) {
-                    (false, Some(before)) => told_of(to.newly_mentioned(before), &self.written_by),
+                    (false, Some(before)) => told_of(
+                        to.newly_mentioned(before),
+                        &self.written_by,
+                        mentioned_as_guests,
+                    ),
                     _ => None,
                 };
 
@@ -376,14 +442,16 @@ impl Aggregate for Feedback {
                     .chain(mentioned)
                     .collect())
             }
-            FeedbackCommand::Submit => {
+            FeedbackCommand::Submit {
+                mentioned_as_guests,
+            } => {
                 self.by_its_writer(agent)?;
                 if !self.is_draft() {
                     return Ok(vec![]);
                 }
-                let mentioned = self
-                    .comment()
-                    .and_then(|comment| told_of(comment.mentioned(), &self.written_by));
+                let mentioned = self.comment().and_then(|comment| {
+                    told_of(comment.mentioned(), &self.written_by, mentioned_as_guests)
+                });
 
                 Ok([FeedbackEvent::Submitted]
                     .into_iter()

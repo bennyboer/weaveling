@@ -5,13 +5,15 @@ use eventsourcing::{Agent, AggregateId, GuestId};
 
 use crate::about::Subject;
 use crate::catalog::CataloguedFeedback;
+use crate::comment::Mentioned;
 use crate::error::FeedbackError;
 use crate::feedback::{
     Asked, COUNTED_AT_ONCE, Counted, FeedbackCore, Giver, ListedFeedback, Mentionable, Page,
     Pending, ReadAs, Status,
 };
 use crate::id::FeedbackId;
-use crate::link::ProjectLink;
+use crate::link::{ProjectLink, ReadingCopyLink};
+use crate::piece::{MentionedAsGuests, SharedSubject};
 
 impl FeedbackCore {
     /// A piece as the agent may find it: a draft only by whoever wrote it, feedback submitted by anyone.
@@ -176,6 +178,50 @@ impl FeedbackCore {
             .collect())
     }
 
+    /// The reading copy a subject lies in: the copy itself or, for a thread, that of the comment it hangs off.
+    pub(crate) async fn reading_copy_beneath(
+        &self,
+        on: &Subject,
+    ) -> Result<Option<ReadingCopyLink>, FeedbackError> {
+        Ok(match on {
+            Subject::ReadingCopy(copy) => Some(copy.clone()),
+            Subject::Feedback(root) => self
+                .feedback
+                .piece(root)
+                .await?
+                .and_then(|root| crate::feedback::reading_copy_of(&root.about)),
+        })
+    }
+
+    /// The accounts among those mentioned that may not read the project, and so read it as guests,
+    /// with the reading copy the subject lies in, shared with them; none where every one may, or the subject lies in no copy.
+    pub(crate) async fn mentioned_as_guests(
+        &self,
+        mentioned: &[Mentioned],
+        project: &ProjectLink,
+        on: &Subject,
+    ) -> Result<Option<MentionedAsGuests>, FeedbackError> {
+        let mut accounts = Vec::new();
+        for who in mentioned {
+            if let Mentioned::Account(account) = who
+                && self.may_not_read(&Agent::from(who), project).await?
+            {
+                accounts.push(account.clone());
+            }
+        }
+        if accounts.is_empty() {
+            return Ok(None);
+        }
+
+        Ok(self
+            .reading_copy_beneath(on)
+            .await?
+            .map(|copy| MentionedAsGuests {
+                accounts,
+                subject: SharedSubject::ReadingCopy(copy),
+            }))
+    }
+
     /// Who may be mentioned on a subject besides the project's members: whoever gave feedback on the open reading copy
     /// of the project it lies in, the copy itself or, for a thread, that of the comment it hangs off;
     /// an account outside the project as itself, a guest only where whom the project knows them as consents
@@ -186,15 +232,7 @@ impl FeedbackCore {
         on: &Subject,
         members: &[Agent],
     ) -> Result<Vec<Agent>, FeedbackError> {
-        let copy = match on {
-            Subject::ReadingCopy(copy) => Some(copy.clone()),
-            Subject::Feedback(root) => self
-                .feedback
-                .piece(root)
-                .await?
-                .and_then(|root| crate::feedback::reading_copy_of(&root.about)),
-        };
-        let Some(copy) = copy else {
+        let Some(copy) = self.reading_copy_beneath(on).await? else {
             return Ok(Vec::new());
         };
         let open = self

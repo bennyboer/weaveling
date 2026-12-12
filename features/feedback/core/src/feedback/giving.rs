@@ -111,15 +111,28 @@ impl FeedbackCore {
         copies.sort();
         copies.dedup();
         self.open_reading_copies(&copies).await?;
+        let mut mentioned_as_guests = Vec::new();
+        for draft in &drafts {
+            mentioned_as_guests.push(
+                self.mentioned_as_guests(
+                    &draft.comment.mentioned(),
+                    &draft.project,
+                    &draft.about.subject(),
+                )
+                .await?,
+            );
+        }
 
         let submitted = transacting::retrying!(&*self.transactions, |transaction| {
             let mut submitted = Vec::new();
-            for draft in &drafts {
+            for (draft, mentioned_as_guests) in drafts.iter().zip(&mentioned_as_guests) {
                 self.events
                     .execute(
                         transaction,
                         &AggregateId::from(&draft.id),
-                        FeedbackCommand::Submit,
+                        FeedbackCommand::Submit {
+                            mentioned_as_guests: mentioned_as_guests.clone(),
+                        },
                         agent,
                     )
                     .await?;
@@ -194,13 +207,12 @@ impl FeedbackCore {
         let comment = Comment::new(comment)?;
         let root = self.thread_root(to, agent).await?;
         self.still_open_for_feedback(&root.about).await?;
-        self.assert_mentioning_only_the_mentionable(
-            agent,
-            comment.mentioned(),
-            &root.project,
-            &Subject::Feedback(root.id),
-        )
-        .await?;
+        let on = Subject::Feedback(root.id);
+        self.assert_mentioning_only_the_mentionable(agent, comment.mentioned(), &root.project, &on)
+            .await?;
+        let mentioned_as_guests = self
+            .mentioned_as_guests(&comment.mentioned(), &root.project, &on)
+            .await?;
         let piece = FeedbackId::generate(self.clock.now());
 
         let replied = transacting::retrying!(&*self.transactions, |transaction| {
@@ -212,6 +224,7 @@ impl FeedbackCore {
                         project: root.project.clone(),
                         to: root.id,
                         comment: comment.clone(),
+                        mentioned_as_guests: mentioned_as_guests.clone(),
                     },
                     agent,
                 )
@@ -233,15 +246,22 @@ impl FeedbackCore {
     ) -> Result<ListedFeedback, FeedbackError> {
         let comment = Comment::new(comment)?;
         let piece = self.found(feedback, agent).await?;
-        self.assert_mentioning_only_the_mentionable(
-            agent,
-            comment.newly_mentioned(&piece.comment),
-            &piece.project,
-            &piece.about.subject(),
-        )
-        .await?;
+        let newly = comment.newly_mentioned(&piece.comment);
+        let on = piece.about.subject();
+        self.assert_mentioning_only_the_mentionable(agent, newly.clone(), &piece.project, &on)
+            .await?;
+        let mentioned_as_guests = self
+            .mentioned_as_guests(&newly, &piece.project, &on)
+            .await?;
         let rewritten = self
-            .carried_out(piece.id, FeedbackCommand::Reword(comment), agent)
+            .carried_out(
+                piece.id,
+                FeedbackCommand::Reword {
+                    comment,
+                    mentioned_as_guests,
+                },
+                agent,
+            )
             .await?;
 
         self.listed_one(rewritten.ok_or(FeedbackError::FeedbackNotThere)?)
