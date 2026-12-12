@@ -1,7 +1,7 @@
 use gloo_net::http::Request;
 use notifications_contract::{
     AboutDTO, ChannelDTO, ChooseChannelsRequest, InvitedIntoDTO, NoticeDTO,
-    NotificationSettingsDTO, SharedDTO, UnsubscribeLinkRequest,
+    NotificationSettingsDTO, SharedDTO,
 };
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -162,12 +162,8 @@ pub async fn resubscribe(token: &str) -> Result<(), ApiError> {
 }
 
 async fn sent_link(to: &str, token: &str) -> Result<(), ApiError> {
-    let payload = UnsubscribeLinkRequest {
-        token: token.to_owned(),
-    };
-
     http::checked(
-        http::sent_with(Request::post(to), &payload).await?,
+        http::sent(Request::post(to).query([("token", token)])).await?,
         UNSUBSCRIBING,
     )
     .await

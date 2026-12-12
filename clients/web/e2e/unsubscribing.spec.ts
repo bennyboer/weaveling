@@ -11,9 +11,10 @@ async function unsubscribingAnswered(page: Page, known = "mail-token"): Promise<
       url.pathname === "/api/notifications/unsubscribe" ||
       url.pathname === "/api/notifications/resubscribe",
     async (route) => {
-      const asked = route.request().postDataJSON() as { token: string };
-      chosen.push({ route: new URL(route.request().url()).pathname, token: asked.token });
-      if (asked.token !== known) {
+      const asked = new URL(route.request().url());
+      const token = asked.searchParams.get("token") ?? "";
+      chosen.push({ route: asked.pathname, token });
+      if (token !== known) {
         await route.fulfill({
           status: 404,
           json: { code: "not-found", detail: "there is no such link" },

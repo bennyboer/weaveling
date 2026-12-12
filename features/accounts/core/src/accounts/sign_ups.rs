@@ -168,6 +168,7 @@ impl AccountsCore {
                 to: email.to_string(),
                 subject: "Signing up to Weaveling".to_owned(),
                 body: "Someone tried to sign up to Weaveling with this address, which already has an account. If it was you, sign in instead; if not, you can ignore this mail.".to_owned(),
+                unsubscribe_link: None,
             })
             .await?)
     }

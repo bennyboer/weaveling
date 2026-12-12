@@ -13,6 +13,11 @@ pub struct Mail {
     pub to: String,
     pub subject: String,
     pub body: String,
+    /// Where a mail program unsubscribes the recipient with one click, if it may.
+    /// It goes out as the `List-Unsubscribe` header.
+    /// Beside it goes `List-Unsubscribe-Post: List-Unsubscribe=One-Click`, as RFC 8058 asks.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unsubscribe_link: Option<String>,
 }
 
 #[derive(Debug, Error)]
@@ -76,6 +81,7 @@ mod tests {
             to: to.to_owned(),
             subject: "Your code".to_owned(),
             body: "123456".to_owned(),
+            unsubscribe_link: None,
         }
     }
 
@@ -92,6 +98,27 @@ mod tests {
         assert_eq!(
             mailbox.sent_to("ada@example.com"),
             vec![a_mail("ada@example.com")]
+        );
+    }
+
+    #[test]
+    fn a_mail_tells_where_to_unsubscribe_only_where_it_may() {
+        // given: a mail that may be unsubscribed from, and one that may not
+        let may = Mail {
+            unsubscribe_link: Some("https://weaveling.example/unsubscribe".to_owned()),
+            ..a_mail("ada@example.com")
+        };
+
+        // expect: only the first tells where to unsubscribe
+        assert_eq!(
+            serde_json::to_value(&may).expect("a mail is plain data")["unsubscribe_link"],
+            "https://weaveling.example/unsubscribe"
+        );
+        assert!(
+            serde_json::to_value(a_mail("ada@example.com"))
+                .expect("a mail is plain data")
+                .get("unsubscribe_link")
+                .is_none()
         );
     }
 

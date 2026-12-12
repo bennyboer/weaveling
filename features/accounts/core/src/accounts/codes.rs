@@ -197,6 +197,7 @@ impl AccountsCore {
                 to: email.to_string(),
                 subject: subject.to_owned(),
                 body,
+                unsubscribe_link: None,
             })
             .await?)
     }

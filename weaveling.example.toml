@@ -68,7 +68,9 @@
 [mail]
 # Where mail goes until there is a mail server to send it. With accounts on,
 # one of these must be set, or the server does not start.
-# Each mail as a file in this folder:
+# Each mail as a file in this folder: its address, subject and body, and for a
+# notice also unsubscribe_link, to send as the List-Unsubscribe header beside
+# List-Unsubscribe-Post: List-Unsubscribe=One-Click (RFC 8058).
 # WEAVELING_MAIL_DROP
 # drop = "target/mails"
 # Every mail written to the log, its codes and invitation links in it, so

@@ -78,6 +78,7 @@ mod tests {
             to: to.to_owned(),
             subject: "Your Weaveling code".to_owned(),
             body: body.to_owned(),
+            unsubscribe_link: None,
         }
     }
 

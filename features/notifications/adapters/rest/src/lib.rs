@@ -113,9 +113,12 @@ async fn choose_channels(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Unsubscribes for the page the mail's link leads to, and for a mail program with one click.
+/// The token comes in the address, as the mail's `List-Unsubscribe` header gives it (RFC 8058).
+/// Any body, such as a mail program's `List-Unsubscribe=One-Click`, is ignored.
 async fn unsubscribe(
     State(notifications): State<NotificationsCore>,
-    Json(link): Json<UnsubscribeLinkRequest>,
+    Query(link): Query<UnsubscribeLinkRequest>,
 ) -> Result<StatusCode, Problem> {
     notifications
         .unsubscribe(&UnsubscribeToken::presented(&link.token))
@@ -127,7 +130,7 @@ async fn unsubscribe(
 
 async fn resubscribe(
     State(notifications): State<NotificationsCore>,
-    Json(link): Json<UnsubscribeLinkRequest>,
+    Query(link): Query<UnsubscribeLinkRequest>,
 ) -> Result<StatusCode, Problem> {
     notifications
         .resubscribe(&UnsubscribeToken::presented(&link.token))

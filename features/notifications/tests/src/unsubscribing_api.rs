@@ -76,7 +76,7 @@ async fn the_link_unsubscribes_its_address_and_no_other() {
     let answer = served
         .signed_out()
         .post("/notifications/unsubscribe")
-        .json(&the_link(token))
+        .add_query_params(the_link(token))
         .await;
 
     // then: Ada gets no more mail, and Bo still does
@@ -93,14 +93,14 @@ async fn the_same_link_resubscribes_and_unsubscribes_again() {
     let server = served.signed_out();
     server
         .post("/notifications/unsubscribe")
-        .json(&the_link(token.clone()))
+        .add_query_params(the_link(token.clone()))
         .await
         .assert_status(StatusCode::NO_CONTENT);
 
     // when: she resubscribes
     let answer = server
         .post("/notifications/resubscribe")
-        .json(&the_link(token.clone()))
+        .add_query_params(the_link(token.clone()))
         .await;
 
     // then: she gets mail again
@@ -110,7 +110,7 @@ async fn the_same_link_resubscribes_and_unsubscribes_again() {
     // when: she unsubscribes once more
     server
         .post("/notifications/unsubscribe")
-        .json(&the_link(token))
+        .add_query_params(the_link(token))
         .await
         .assert_status(StatusCode::NO_CONTENT);
 
@@ -133,7 +133,7 @@ async fn asking_twice_for_the_same_changes_nothing() {
     ] {
         server
             .post(route)
-            .json(&the_link(token.clone()))
+            .add_query_params(the_link(token.clone()))
             .await
             .assert_status(status);
     }
@@ -162,12 +162,71 @@ async fn a_link_not_made_by_the_instance_leads_nowhere() {
     for token in [cut_short, foreign] {
         for route in ["/notifications/unsubscribe", "/notifications/resubscribe"] {
             // when: it is followed
-            let answer = server.post(route).json(&the_link(token.clone())).await;
+            let answer = server
+                .post(route)
+                .add_query_params(the_link(token.clone()))
+                .await;
 
             // then: it leads nowhere
             assert_eq!(answer.status_code(), StatusCode::NOT_FOUND);
         }
     }
     // and: Ada still gets mail
+    assert!(!served.is_unsubscribed(&ada()).await);
+}
+
+#[tokio::test]
+async fn a_mail_program_unsubscribes_with_one_click() {
+    // given: the List-Unsubscribe address of a mail to Ada
+    let served = a_workbench();
+    let token = served.token_for(&ada()).await;
+
+    // when: a mail program posts to it, as RFC 8058 asks
+    let answer = served
+        .signed_out()
+        .post(&format!("/notifications/unsubscribe?token={token}"))
+        .form(&[("List-Unsubscribe", "One-Click")])
+        .await;
+
+    // then: Ada gets no more mail
+    assert_eq!(answer.status_code(), StatusCode::NO_CONTENT);
+    assert!(served.is_unsubscribed(&ada()).await);
+}
+
+#[tokio::test]
+async fn a_one_click_address_not_made_by_the_instance_leads_nowhere() {
+    // given: a token cut short
+    let served = a_workbench();
+    let whole = served.token_for(&ada()).await;
+
+    // when: a mail program posts to it
+    let answer = served
+        .signed_out()
+        .post(&format!(
+            "/notifications/unsubscribe?token={}",
+            &whole[..whole.len() - 2]
+        ))
+        .form(&[("List-Unsubscribe", "One-Click")])
+        .await;
+
+    // then: it leads nowhere, and Ada still gets mail
+    assert_eq!(answer.status_code(), StatusCode::NOT_FOUND);
+    assert!(!served.is_unsubscribed(&ada()).await);
+}
+
+#[tokio::test]
+async fn following_the_one_click_address_unsubscribes_nobody() {
+    // given: the List-Unsubscribe address of a mail to Ada
+    let served = a_workbench();
+    let token = served.token_for(&ada()).await;
+
+    // when: something follows it, as a link checker in a mail program would
+    let answer = served
+        .signed_out()
+        .get(&format!("/notifications/unsubscribe?token={token}"))
+        .await;
+
+    // then: it is refused, and Ada still gets mail
+    assert_eq!(answer.status_code(), StatusCode::METHOD_NOT_ALLOWED);
     assert!(!served.is_unsubscribed(&ada()).await);
 }

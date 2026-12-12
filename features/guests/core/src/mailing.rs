@@ -155,5 +155,6 @@ fn own_link_mail(
         to: to.to_string(),
         subject: subject.to_owned(),
         body: format!("{told}\n\nKeep it to yourself: whoever has it gets in as you."),
+        unsubscribe_link: None,
     }
 }

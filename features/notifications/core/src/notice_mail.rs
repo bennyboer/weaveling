@@ -24,6 +24,10 @@ pub(crate) fn notice_mail(
             told.body,
             unsubscribe_token.as_str()
         ),
+        unsubscribe_link: Some(format!(
+            "{origin}/api/notifications/unsubscribe?token={}",
+            unsubscribe_token.as_str()
+        )),
         ..told
     }
 }
@@ -102,6 +106,7 @@ fn told(
                      You get this mail because you asked to be told by mail when someone mentions you. \
                      To stop these mails, follow the link, open the menu under your name and turn off \"Mail me when I am mentioned\"."
                 ),
+                unsubscribe_link: None,
             };
         }
         About::SharedWithYou {
@@ -130,6 +135,7 @@ fn told(
                 to: to.to_string(),
                 subject,
                 body: format!("{body}\n\n{ending}"),
+                unsubscribe_link: None,
             };
         }
         About::Invited {
@@ -178,6 +184,7 @@ fn told(
                 body: format!(
                     "{said}\n\nIf you did not expect this, you can ignore this mail.\n\n{ending}"
                 ),
+                unsubscribe_link: None,
             };
         }
         About::NotDelivered {
@@ -193,6 +200,7 @@ fn told(
         to: to.to_string(),
         subject,
         body: format!("{said}\n\n{leads_to}\n\n{settings}"),
+        unsubscribe_link: None,
     }
 }
 
@@ -364,6 +372,16 @@ mod tests {
         // expect: both mails end with the line, after all they tell
         assert!(for_bo.body.ends_with(line));
         assert!(for_lena.body.ends_with(line));
+        // and: both let a mail program unsubscribe with one click
+        for mail in [&for_bo, &for_lena] {
+            assert_eq!(
+                mail.unsubscribe_link.as_deref(),
+                Some(
+                    "https://weaveling.example/api/notifications/unsubscribe\
+                     ?token=token_for_the_line"
+                )
+            );
+        }
         assert!(
             for_bo
                 .body

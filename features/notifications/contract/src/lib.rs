@@ -140,7 +140,7 @@ pub struct ChooseChannelsRequest {
     pub channels: Vec<ChannelDTO>,
 }
 
-/// The token from the unsubscribe link at the end of a mail.
+/// The token from the unsubscribe link at the end of a mail, as `?token=`.
 /// It stands for the address, so the address itself is never sent.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct UnsubscribeLinkRequest {
