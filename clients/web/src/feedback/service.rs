@@ -269,14 +269,13 @@ pub async fn givers_in(project: &ProjectId) -> Result<Vec<Giver>, ApiError> {
     Ok(told.into_iter().map(Giver::from).collect())
 }
 
-/// Whom feedback in a project may mention, and in a reading copy whoever its feedback may mention besides.
+/// Whom feedback in a project may mention, and on a subject, a reading copy or a thread on one,
+/// whoever its feedback may mention besides.
 pub async fn mentionable_in(
     project: &ProjectId,
-    copy: Option<&ReadingCopyId>,
+    on: Option<&SubjectDTO>,
 ) -> Result<Vec<Someone>, ApiError> {
-    let on = copy.map_or_else(String::new, |copy| {
-        format!("&subject={}", SubjectDTO::ReadingCopy(copy.to_string()))
-    });
+    let on = on.map_or_else(String::new, |on| format!("&subject={on}"));
     let response = http::sent(Request::get(&format!(
         "{FEEDBACK}/mentionable?project={project}{on}"
     )))

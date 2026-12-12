@@ -4014,6 +4014,65 @@ test("in a reading copy, @ also offers the guests its feedback may mention, and 
   ]);
 });
 
+test("in the feedback view, @ in a reply offers the guests the copy's feedback may mention too", async ({
+  page,
+}) => {
+  // given: a comment given on a copy, whose feedback may mention Priya, a guest, when asked in its thread
+  const { placed } = await aBookWritten(page, "ThreadGuestMentions");
+  await aCopyMade(page, {
+    name: "As written",
+    shared: { kind: "book" },
+    open_until: null,
+    deleted_on: null,
+  });
+  await copiesListed(page, ["As written"]);
+  await openTheReadingView(page);
+  await switcher(page).click();
+  await whatToRead(page)
+    .getByRole("link", { name: /As written/ })
+    .click();
+  await expect(switcher(page)).toContainText("As written");
+  await aDraftOn(page, { kind: "scene", scene: placed.harbour }, "Slow start.");
+  const copy = new URL(page.url()).pathname.split("/").pop()!;
+  const submitted = await draftsSubmitted(page, copy);
+  expect(submitted.ok(), await submitted.text()).toBe(true);
+  const [root] = (await submitted.json()) as { id: string }[];
+  const asked: (string | null)[] = [];
+  await page.route(
+    (url) => url.pathname === "/api/feedback/mentionable",
+    (route) => {
+      const subject = new URL(route.request().url()).searchParams.get("subject");
+      asked.push(subject);
+      return route.fulfill({
+        json: subject?.startsWith("feedback:")
+          ? [{ guest: "guest_priya", name: "Priya Raman" }]
+          : [],
+      });
+    },
+  );
+
+  // when: the feedback view is opened, a reply begun on the comment, and "@" typed with the start of her name
+  await views(page)
+    .getByRole("link", { name: /^Feedback/ })
+    .click();
+  const thread = feedbackView(page)
+    .locator(".note", { hasText: "Slow start." })
+    .getByRole("region", { name: "Replies" });
+  await thread.getByRole("button", { name: "Reply to this comment" }).click();
+  await thread
+    .getByRole("textbox", { name: "Your comment" })
+    .pressSequentially("Ask @pri");
+
+  // then: she is offered
+  await expect(
+    thread
+      .getByRole("listbox", { name: "Mention someone" })
+      .getByRole("option"),
+  ).toHaveText(["@Priya Raman"]);
+  // and: the feedback was asked whom it may mention in the comment's thread
+  expect(asked.at(-1)).toBe(`feedback:${root.id}`);
+});
+
 test("someone's own page shows who they are, and says so where they are not there", async ({
   page,
 }) => {

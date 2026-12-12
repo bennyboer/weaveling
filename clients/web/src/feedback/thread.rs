@@ -8,6 +8,7 @@ use leptos::{IntoView, ev, html};
 use crate::feedback::column;
 use crate::feedback::composer;
 use crate::feedback::followed::{FollowedFeedback, Heard};
+use crate::feedback::mentioning::Mentionable;
 use crate::feedback::model::{CommentBlock, CommentRun, FeedbackId, Reply};
 use crate::feedback::service;
 use crate::http::ApiError;
@@ -190,6 +191,10 @@ pub fn thread_opened(
 }
 
 fn shown(thread: Thread) -> impl IntoView {
+    Mentionable::provided_in_thread(
+        &thread.root.get_value(),
+        Signal::derive(move || thread.writing.get() || thread.changing.with(Option::is_some)),
+    );
     Effect::new(move |_| {
         if thread.open.get() && !thread.asked.get_untracked() {
             thread.asked_anew();
