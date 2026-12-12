@@ -50,3 +50,10 @@ CREATE TABLE address_key (
     only_one         BOOLEAN          PRIMARY KEY DEFAULT TRUE CHECK (only_one),
     key              BYTEA            NOT NULL
 );
+
+CREATE TABLE resubscribed_addresses (
+    address          TEXT COLLATE "C" PRIMARY KEY,
+    resubscribed_at  TIMESTAMPTZ      NOT NULL
+);
+
+CREATE INDEX resubscribed_addresses_by_time ON resubscribed_addresses (resubscribed_at);

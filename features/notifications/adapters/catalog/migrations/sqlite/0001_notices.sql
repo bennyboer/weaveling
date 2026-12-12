@@ -50,3 +50,10 @@ CREATE TABLE address_key (
     only_one         INTEGER PRIMARY KEY CHECK (only_one = 1),
     key              BLOB    NOT NULL
 );
+
+CREATE TABLE resubscribed_addresses (
+    address          TEXT PRIMARY KEY,
+    resubscribed_at  TEXT NOT NULL
+);
+
+CREATE INDEX resubscribed_addresses_by_time ON resubscribed_addresses (resubscribed_at);

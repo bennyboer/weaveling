@@ -192,6 +192,20 @@ fn summary_of(row: &PgRow) -> Result<NoticeSummary, CatalogError> {
     })
 }
 
+const REMEMBER_RESUBSCRIBED: &str = "
+    INSERT INTO resubscribed_addresses (address, resubscribed_at) VALUES ($1, $2)
+    ON CONFLICT (address) DO NOTHING
+";
+
+const FORGET_RESUBSCRIBED: &str = "DELETE FROM resubscribed_addresses WHERE address = $1";
+
+const RESUBSCRIBED_BEFORE: &str = "
+    SELECT address FROM resubscribed_addresses
+    WHERE resubscribed_at < $1
+    ORDER BY resubscribed_at, address
+    LIMIT $2
+";
+
 #[async_trait]
 impl NoticeCatalog for PostgresNoticeCatalog {
     async fn remember(
@@ -490,30 +504,47 @@ impl NoticeCatalog for PostgresNoticeCatalog {
 
     async fn remember_resubscribed(
         &self,
-        _transaction: &mut Transaction,
-        _address: &AddressDigest,
-        _at: OffsetDateTime,
+        transaction: &mut Transaction,
+        address: &AddressDigest,
+        at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
-        // TODO G11d2: Postgres keeps no resubscribed addresses yet, so none is ever forgotten
+        sqlx::query(REMEMBER_RESUBSCRIBED)
+            .bind(address.as_str())
+            .bind(at)
+            .execute(connection(transaction).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?;
+
         Ok(())
     }
 
     async fn forget_resubscribed(
         &self,
-        _transaction: &mut Transaction,
-        _address: &AddressDigest,
+        transaction: &mut Transaction,
+        address: &AddressDigest,
     ) -> Result<(), CatalogError> {
-        // TODO G11d2: Postgres keeps no resubscribed addresses yet
+        sqlx::query(FORGET_RESUBSCRIBED)
+            .bind(address.as_str())
+            .execute(connection(transaction).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?;
+
         Ok(())
     }
 
     async fn resubscribed_before(
         &self,
-        _before: OffsetDateTime,
-        _at_most: usize,
+        before: OffsetDateTime,
+        at_most: usize,
     ) -> Result<Vec<AddressDigest>, CatalogError> {
-        // TODO G11d2: Postgres keeps no resubscribed addresses yet
-        Ok(Vec::new())
+        let due: Vec<String> = sqlx::query_scalar(RESUBSCRIBED_BEFORE)
+            .bind(before)
+            .bind(i64::try_from(at_most).map_err(unreachable)?)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(unreachable)?;
+
+        Ok(due.into_iter().map(AddressDigest::kept).collect())
     }
 }
 
