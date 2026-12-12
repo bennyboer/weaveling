@@ -116,7 +116,7 @@ mod tests {
     use eventsourcing::{Agent, InMemoryEventStore};
     use inbox::{InMemoryInbox, Inboxed};
     use messaging::{FakePublisher, Listener, RoutingKey};
-    use notifications_catalog::InMemoryNoticeCatalog;
+    use notifications_catalog::{InMemoryAddressKeys, InMemoryNoticeCatalog};
     use notifications_contract::{NOTED, NoticeEventDTO};
     use notifications_core::Person;
     use outbox::{InMemoryOutbox, Outbox};
@@ -144,9 +144,11 @@ mod tests {
                 crate::message_for,
             )),
             Arc::new(InMemoryEventStore::new()),
+            Arc::new(InMemoryEventStore::new()),
             transactions.clone(),
             Arc::new(InMemoryNoticeCatalog::new()),
             clock.clone(),
+            Arc::new(InMemoryAddressKeys::new()),
         );
         notifications
             .remember_person(

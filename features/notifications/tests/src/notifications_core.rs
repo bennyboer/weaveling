@@ -6,7 +6,7 @@ use eventsourcing::{
     AccountId, Agent, AggregateId, EventStore, FailsAppending, InMemoryEventStore, ServiceError,
     StoreError, Version,
 };
-use notifications_catalog::InMemoryNoticeCatalog;
+use notifications_catalog::{InMemoryAddressKeys, InMemoryNoticeCatalog};
 use notifications_core::{
     About, Channel, Channels, KIND, NoticeEvent, NoticeId, NoticeKind, NotificationsCore,
     NotificationsError, ProjectLink, Recipient, Role,
@@ -26,9 +26,11 @@ fn a_workbench() -> Kept {
         notifications: NotificationsCore::new(
             store.clone(),
             Arc::new(InMemoryEventStore::new()),
+            Arc::new(InMemoryEventStore::new()),
             Arc::new(InMemoryTransactions::new()),
             Arc::new(InMemoryNoticeCatalog::new()),
             Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
+            Arc::new(InMemoryAddressKeys::new()),
         ),
         store,
     }
@@ -266,9 +268,11 @@ async fn dismissing_while_losing_races(losses: u8) -> (Result<(), NotificationsE
     let losing = NotificationsCore::new(
         Arc::new(FailsAppending::losing_races(kept.store.clone(), losses)),
         Arc::new(InMemoryEventStore::new()),
+        Arc::new(InMemoryEventStore::new()),
         Arc::new(InMemoryTransactions::new()),
         Arc::new(InMemoryNoticeCatalog::new()),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
+        Arc::new(InMemoryAddressKeys::new()),
     );
 
     let dismissed = losing

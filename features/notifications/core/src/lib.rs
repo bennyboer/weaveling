@@ -1,3 +1,4 @@
+mod address_key;
 mod catalog;
 mod error;
 mod id;
@@ -6,7 +7,9 @@ mod notice;
 mod notice_mail;
 mod notifications;
 mod settings;
+mod unsubscription;
 
+pub use address_key::{AddressDigest, AddressKey, AddressKeys, UnsubscribeToken};
 pub use catalog::{CatalogError, NoticeCatalog, NoticeSummary, Person, ProjectName};
 pub use error::NotificationsError;
 pub use id::NoticeId;
@@ -20,4 +23,7 @@ pub use notifications::{DISMISSED_KEPT_FOR, Names, NotificationsCore, UNDISMISSE
 pub use settings::{
     Channel, Channels, NoticeKind, NotificationSettings, SETTINGS_KIND, SettingsCommand,
     SettingsError, SettingsEvent,
+};
+pub use unsubscription::{
+    UNSUBSCRIPTION_KIND, Unsubscription, UnsubscriptionCommand, UnsubscriptionEvent,
 };

@@ -11,6 +11,7 @@ use eventsourcing::{
 use time::{Duration, OffsetDateTime};
 use transacting::{Transaction, Transactions};
 
+use crate::address_key::{AddressDigest, AddressKeys, UnsubscribeToken};
 use crate::catalog::{NoticeCatalog, NoticeSummary, Person, ProjectName};
 use crate::error::NotificationsError;
 use crate::id::NoticeId;
@@ -22,6 +23,7 @@ use crate::settings::{
     Channel, Channels, NoticeKind, NotificationSettings, SETTINGS_KIND, SettingsCommand,
     SettingsError, SettingsEvent,
 };
+use crate::unsubscription::{Unsubscription, UnsubscriptionCommand, UnsubscriptionEvent};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Names {
@@ -39,6 +41,8 @@ pub struct NotificationsCore {
     transactions: Arc<dyn Transactions>,
     notice_events: Arc<EventSourcingService<Notice>>,
     settings_events: Arc<EventSourcingService<NotificationSettings>>,
+    unsubscription_events: Arc<EventSourcingService<Unsubscription>>,
+    address_keys: Arc<dyn AddressKeys>,
     catalog: Arc<dyn NoticeCatalog>,
     clock: Arc<dyn Clock>,
     pub(crate) mailing: Option<NoticeMailing>,
@@ -48,11 +52,18 @@ impl NotificationsCore {
     pub fn new(
         notice_store: Arc<dyn EventStore<NoticeEvent>>,
         settings_store: Arc<dyn EventStore<SettingsEvent>>,
+        unsubscription_store: Arc<dyn EventStore<UnsubscriptionEvent>>,
         transactions: Arc<dyn Transactions>,
         catalog: Arc<dyn NoticeCatalog>,
         clock: Arc<dyn Clock>,
+        address_keys: Arc<dyn AddressKeys>,
     ) -> Self {
         Self {
+            unsubscription_events: Arc::new(EventSourcingService::new(
+                unsubscription_store,
+                clock.clone(),
+            )),
+            address_keys,
             notice_events: Arc::new(EventSourcingService::new(
                 notice_store.clone(),
                 clock.clone(),
@@ -499,6 +510,71 @@ impl NotificationsCore {
                     }
                     chosen => {
                         chosen?;
+                    }
+                }
+
+                Ok(())
+            }
+        )
+    }
+}
+
+impl NotificationsCore {
+    /// Stops mail to the address the token was made for.
+    pub async fn unsubscribe(&self, token: &UnsubscribeToken) -> Result<(), NotificationsError> {
+        self.unsubscription_changed(token, UnsubscriptionCommand::Unsubscribe)
+            .await
+    }
+
+    /// Restarts mail to the address the token was made for.
+    pub async fn resubscribe(&self, token: &UnsubscribeToken) -> Result<(), NotificationsError> {
+        self.unsubscription_changed(token, UnsubscriptionCommand::Resubscribe)
+            .await
+    }
+
+    /// Whether the address unsubscribed from mail.
+    pub async fn is_unsubscribed(
+        &self,
+        address: &EmailAddress,
+    ) -> Result<bool, NotificationsError> {
+        let digest = AddressDigest::of(address, &self.address_keys.key().await?);
+        match self
+            .unsubscription_events
+            .latest(&AggregateId::from(digest.as_str().to_owned()))
+            .await
+        {
+            Ok(standing) => Ok(standing.state.is_unsubscribed()),
+            Err(ServiceError::NotFound { .. }) => Ok(false),
+            Err(failure) => Err(failure.into()),
+        }
+    }
+
+    async fn unsubscription_changed(
+        &self,
+        token: &UnsubscribeToken,
+        command: UnsubscriptionCommand,
+    ) -> Result<(), NotificationsError> {
+        let digest = token
+            .digest(&self.address_keys.key().await?)
+            .ok_or(NotificationsError::UnknownLink)?;
+        let key = AggregateId::from(digest.as_str().to_owned());
+
+        transacting::retrying!(
+            &*self.transactions,
+            eventsourcing::tries_for(None),
+            |transaction| {
+                match self
+                    .unsubscription_events
+                    .execute(transaction, &key, command, &Agent::System)
+                    .await
+                {
+                    Err(ServiceError::NotFound { .. }) => {
+                        self.unsubscription_events
+                            .begin(transaction, &key, command, &Agent::System)
+                            .await?;
+                    }
+                    changed => {
+                        changed?;
                     }
                 }
 

@@ -18,3 +18,6 @@ mod notices_live;
 
 #[cfg(test)]
 mod notifications_core;
+
+#[cfg(test)]
+mod unsubscribing_api;

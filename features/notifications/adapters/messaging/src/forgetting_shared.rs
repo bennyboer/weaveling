@@ -55,7 +55,7 @@ mod tests {
     use guests_contract::ISSUED;
     use inbox::{InMemoryInbox, Inboxed};
     use messaging::{Listener, RoutingKey};
-    use notifications_catalog::InMemoryNoticeCatalog;
+    use notifications_catalog::{InMemoryAddressKeys, InMemoryNoticeCatalog};
     use notifications_core::{
         About, NoticeId, ProjectLink, ReadingCopyLink, Recipient, Sharable, Shared,
     };
@@ -76,9 +76,11 @@ mod tests {
         let notifications = NotificationsCore::new(
             Arc::new(InMemoryEventStore::new()),
             Arc::new(InMemoryEventStore::new()),
+            Arc::new(InMemoryEventStore::new()),
             transactions.clone(),
             Arc::new(InMemoryNoticeCatalog::new()),
             clock.clone(),
+            Arc::new(InMemoryAddressKeys::new()),
         );
 
         Bench {

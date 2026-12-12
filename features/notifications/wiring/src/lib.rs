@@ -7,9 +7,10 @@ use eventsourcing::{EventStore, InMemoryEventStore};
 use inbox::{Hearing, InMemoryInbox, Inbox};
 use live::Broadcaster;
 use mailing::Mailer;
-use notifications_catalog::InMemoryNoticeCatalog;
+use notifications_catalog::{InMemoryAddressKeys, InMemoryNoticeCatalog};
 use notifications_core::{
-    NoticeCatalog, NoticeEvent, NoticeMailing, NotificationsCore, SettingsEvent,
+    AddressKeys, NoticeCatalog, NoticeEvent, NoticeMailing, NotificationsCore, SettingsEvent,
+    UnsubscriptionEvent,
 };
 use notifications_messaging::{
     CatalogueNoticeListener, ForgetNoticesOfDeletedAccountListener,
@@ -35,6 +36,8 @@ pub struct Ports {
     pub outbox: Arc<dyn Outbox>,
     /// How notices are mailed; none where the instance mails nothing.
     pub mailing: Option<NoticeMailing>,
+    pub unsubscriptions: Arc<dyn EventStore<UnsubscriptionEvent>>,
+    pub address_keys: Arc<dyn AddressKeys>,
 }
 
 pub fn core(ports: &Ports, context: &Context) -> NotificationsCore {
@@ -42,9 +45,11 @@ pub fn core(ports: &Ports, context: &Context) -> NotificationsCore {
         NotificationsCore::new(
             ports.events.clone(),
             ports.settings.clone(),
+            ports.unsubscriptions.clone(),
             ports.transactions.clone(),
             ports.catalog.clone(),
             context.clock.clone(),
+            ports.address_keys.clone(),
         ),
         ports,
     )
@@ -90,12 +95,14 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
         NotificationsCore::new(
             ports.events.clone(),
             ports.settings.clone(),
+            ports.unsubscriptions.clone(),
             ports.transactions.clone(),
             Arc::new(TellingNotices::around(
                 ports.catalog.clone(),
                 broadcaster.clone(),
             )),
             context.clock.clone(),
+            ports.address_keys.clone(),
         ),
         ports,
     );
@@ -167,6 +174,8 @@ impl Feature for NotificationsFeature {
             inbox: Arc::new(InMemoryInbox::new(context.clock.clone())),
             outbox,
             mailing: None,
+            unsubscriptions: Arc::new(InMemoryEventStore::new()),
+            address_keys: Arc::new(InMemoryAddressKeys::new()),
         }
     }
 
@@ -195,6 +204,9 @@ impl Feature for NotificationsFeature {
             inbox: Arc::new(inbox::PostgresInbox::new(context.clock.clone())),
             outbox,
             mailing: None,
+            // TODO G11b2: unsubscriptions and their key are kept in memory until Postgres keeps them
+            unsubscriptions: Arc::new(InMemoryEventStore::new()),
+            address_keys: Arc::new(InMemoryAddressKeys::new()),
         })
     }
 
@@ -233,6 +245,9 @@ impl Feature for NotificationsFeature {
             inbox: Arc::new(inbox::SqliteInbox::new(context.clock.clone())),
             outbox,
             mailing: None,
+            // TODO G11b2: unsubscriptions and their key are kept in memory until SQLite keeps them
+            unsubscriptions: Arc::new(InMemoryEventStore::new()),
+            address_keys: Arc::new(InMemoryAddressKeys::new()),
         })
     }
 

@@ -51,7 +51,7 @@ mod tests {
     use eventsourcing::{AccountId, Agent, InMemoryEventStore};
     use inbox::{InMemoryInbox, Inboxed};
     use messaging::{Listener, RoutingKey};
-    use notifications_catalog::InMemoryNoticeCatalog;
+    use notifications_catalog::{InMemoryAddressKeys, InMemoryNoticeCatalog};
     use notifications_core::{About, Channel, NoticeId, ProjectLink, Recipient};
     use serde_json::{Value, json};
     use time::OffsetDateTime;
@@ -70,9 +70,11 @@ mod tests {
         let notifications = NotificationsCore::new(
             Arc::new(InMemoryEventStore::new()),
             Arc::new(InMemoryEventStore::new()),
+            Arc::new(InMemoryEventStore::new()),
             transactions.clone(),
             Arc::new(InMemoryNoticeCatalog::new()),
             clock.clone(),
+            Arc::new(InMemoryAddressKeys::new()),
         );
 
         Bench {

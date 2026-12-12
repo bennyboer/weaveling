@@ -13,7 +13,7 @@ use notifications_contract::{
     ChooseChannelsRequest, NoticeDTO, NotificationSettingsDTO, OpenNoticesQuery,
     UnsubscribeLinkRequest, refused,
 };
-use notifications_core::{NotificationsCore, NotificationsError, SettingsError};
+use notifications_core::{NotificationsCore, NotificationsError, SettingsError, UnsubscribeToken};
 use serving::Problem;
 
 pub use telling::TellingNotices;
@@ -114,19 +114,36 @@ async fn choose_channels(
 }
 
 async fn unsubscribe(
-    State(_notifications): State<NotificationsCore>,
-    Json(_link): Json<UnsubscribeLinkRequest>,
+    State(notifications): State<NotificationsCore>,
+    Json(link): Json<UnsubscribeLinkRequest>,
 ) -> Result<StatusCode, Problem> {
-    // TODO G11b
+    notifications
+        .unsubscribe(&UnsubscribeToken::presented(&link.token))
+        .await
+        .map_err(unsubscribing_problem_of)?;
+
     Ok(StatusCode::NO_CONTENT)
 }
 
 async fn resubscribe(
-    State(_notifications): State<NotificationsCore>,
-    Json(_link): Json<UnsubscribeLinkRequest>,
+    State(notifications): State<NotificationsCore>,
+    Json(link): Json<UnsubscribeLinkRequest>,
 ) -> Result<StatusCode, Problem> {
-    // TODO G11b
+    notifications
+        .resubscribe(&UnsubscribeToken::presented(&link.token))
+        .await
+        .map_err(unsubscribing_problem_of)?;
+
     Ok(StatusCode::NO_CONTENT)
+}
+
+fn unsubscribing_problem_of(failure: NotificationsError) -> Problem {
+    match failure {
+        NotificationsError::UnknownLink => {
+            Problem::not_found(serving::NOT_FOUND, "there is no such unsubscribe link")
+        }
+        beyond_reach => Problem::unexpected(beyond_reach),
+    }
 }
 
 fn settings_problem_of(failure: NotificationsError) -> Problem {

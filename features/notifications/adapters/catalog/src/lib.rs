@@ -1,3 +1,4 @@
+mod keys;
 mod memory;
 pub mod suite;
 
@@ -14,6 +15,7 @@ pub mod sqlite;
 #[cfg(all(test, feature = "sqlite"))]
 mod sqlite_tests;
 
+pub use keys::InMemoryAddressKeys;
 pub use memory::InMemoryNoticeCatalog;
 
 #[cfg(feature = "postgres")]

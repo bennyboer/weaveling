@@ -6,7 +6,7 @@ use axum_test::TestServer;
 use clock::FixedClock;
 use email::EmailAddress;
 use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
-use notifications_catalog::InMemoryNoticeCatalog;
+use notifications_catalog::{InMemoryAddressKeys, InMemoryNoticeCatalog};
 use notifications_contract::{
     AboutDTO, ChannelDTO, ChooseChannelsRequest, InvitedIntoDTO, NoticeDTO, NotificationSettingDTO,
     NotificationSettingsDTO, SharedDTO, refused,
@@ -79,11 +79,13 @@ fn a_workbench() -> Served {
         notifications: NotificationsCore::new(
             Arc::new(InMemoryEventStore::new()),
             Arc::new(InMemoryEventStore::new()),
+            Arc::new(InMemoryEventStore::new()),
             Arc::new(InMemoryTransactions::new()),
             Arc::new(InMemoryNoticeCatalog::new()),
             Arc::new(FixedClock::new(
                 OffsetDateTime::from_unix_timestamp(1_700_000_000).expect("a plausible moment"),
             )),
+            Arc::new(InMemoryAddressKeys::new()),
         ),
     }
 }

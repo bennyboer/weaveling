@@ -56,7 +56,7 @@ mod tests {
     use inbox::{InMemoryInbox, Inboxed};
     use invitations_contract::ISSUED;
     use messaging::{Listener, RoutingKey};
-    use notifications_catalog::InMemoryNoticeCatalog;
+    use notifications_catalog::{InMemoryAddressKeys, InMemoryNoticeCatalog};
     use notifications_core::{About, InvitedInto, NoticeId, ProjectLink, Recipient, Role};
     use serde_json::{Value, json};
     use time::OffsetDateTime;
@@ -75,9 +75,11 @@ mod tests {
         let notifications = NotificationsCore::new(
             Arc::new(InMemoryEventStore::new()),
             Arc::new(InMemoryEventStore::new()),
+            Arc::new(InMemoryEventStore::new()),
             transactions.clone(),
             Arc::new(InMemoryNoticeCatalog::new()),
             clock.clone(),
+            Arc::new(InMemoryAddressKeys::new()),
         );
 
         Bench {

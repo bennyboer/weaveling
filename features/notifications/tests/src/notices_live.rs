@@ -5,7 +5,7 @@ use clock::FixedClock;
 use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
 use live::Broadcaster;
 use live::testing::Subscriber;
-use notifications_catalog::InMemoryNoticeCatalog;
+use notifications_catalog::{InMemoryAddressKeys, InMemoryNoticeCatalog};
 use notifications_core::{
     About, Channel, Channels, NoticeCatalog, NoticeId, NoticeSummary, NotificationsCore,
     ProjectLink, Recipient, Role,
@@ -26,12 +26,14 @@ fn a_workbench() -> Told {
         notifications: NotificationsCore::new(
             Arc::new(InMemoryEventStore::new()),
             Arc::new(InMemoryEventStore::new()),
+            Arc::new(InMemoryEventStore::new()),
             Arc::new(InMemoryTransactions::new()),
             Arc::new(TellingNotices::around(
                 Arc::new(InMemoryNoticeCatalog::new()),
                 broadcaster.clone(),
             )),
             Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
+            Arc::new(InMemoryAddressKeys::new()),
         ),
         broadcaster,
     }

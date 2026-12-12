@@ -147,6 +147,8 @@ The ROADMAP says the same in its notes. But a note in the ROADMAP is not read wh
 
 **The third exception is a test's steps**, as in Spock. See [Tests](#tests).
 
+**The fourth exception says what personal data is kept, and until when.** See [Every store says what it keeps and until when](#every-store-says-what-it-keeps-and-until-when).
+
 ## A feature speaks only of itself
 
 **A feature's code never assumes what it cannot enforce.** Its doc comments, its names, its tests and their assertion messages say what the feature itself does and guarantees, and what it publishes as a fact of its own domain. They never say who listens, or what a listener does with it: another feature may listen to it today, or stop tomorrow, without the publishing feature changing a word, and a comment saying otherwise would quietly turn false.
@@ -164,6 +166,35 @@ assets: BTreeSet<AssetLink>,
 ```
 
 Naming where something comes *from* is fine: a feature listens to another feature's contract, so its listener may say what it hears, and what it does with it. Only the other direction is closed in code: nothing says where something goes. Prose may tell how the features fit together: a feature's README, the ROADMAP and ARCHITECTURE, and the client, which is built on all of them.
+
+## Every store says what it keeps and until when
+
+*Asked for by the user 2026-12-12, to stay GDPR compliant.* Everything that keeps data says so where it is defined: each aggregate, table, catalog, collection, and folder of files. A doc comment on the type, or a SQL comment above the `CREATE TABLE`, answers three questions:
+
+- **What personal data it keeps**, such as names, addresses or what someone wrote. "None" is a valid answer.
+- **Why it keeps it.**
+- **When and how it is cleaned up**, naming the chore, the listener or the event that does it.
+
+Most data is cleaned up by one of two flows, and a store says which ones reach it:
+
+- **An account is deleted.** Every feature hears it and forgets or anonymises what that account left behind.
+- **A project is deleted.** Every feature hears it and forgets what belongs to the project, keeping only a tombstone where it must.
+
+Whatever neither flow reaches, such as data about an address or a guest, needs a chore of its own that forgets it after a while.
+
+```rust
+/// Whether an address gets mail from the instance.
+/// Personal data: the address's digest, never the address itself.
+/// Kept so that mail to an address stays stopped, and to show when it was stopped.
+/// Cleaned up: neither deletion flow reaches an address, so `forget-old-unsubscriptions`
+/// forgets one resubscribed long ago.
+```
+
+Nothing is kept for ever by default. A store that is never cleaned up says why. Something not cleaned up yet names the slice that will do it in a `// TODO`.
+
+## Mail nobody asked for goes through notifications
+
+**A feature mails someone directly only what that person asked for**, such as a code or their own link. Everything else, an invitation, a mention or any other word that someone else did something, is told to notifications, which mails it. Only there is a mail checked against the addresses that unsubscribed, and only there does it get the unsubscribe line and headers.
 
 ## Tests
 
