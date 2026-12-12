@@ -7,6 +7,7 @@ use thiserror::Error;
 use time::OffsetDateTime;
 use transacting::Transaction;
 
+use crate::address_key::AddressDigest;
 use crate::id::NoticeId;
 use crate::notice::{About, Notice, ProjectLink, Recipient, Subject};
 use crate::settings::{Channel, Channels};
@@ -52,12 +53,14 @@ pub enum CatalogError {
 /// `people` keeps each account's name and email address.
 /// `project_names` keeps each project's name.
 /// `notice_tombstones` and `project_tombstones` keep what is gone, and since when.
+/// `resubscribed_addresses` keeps the digest of each address that resubscribed, and since when.
 /// Kept to show the bell, and to name people and projects in notices and mail.
 /// Cleaned up: a notice's row goes with the notice and leaves a tombstone.
 /// `forget-notices-of-deleted-account` forgets a deleted account's name and address.
 /// `notifications-remember-project-names` forgets a deleted project's name.
 /// It lays a tombstone for that project.
 /// `forget-old-notification-tombstones` forgets tombstones after a while.
+/// `forget-old-unsubscriptions` forgets a resubscribed address 90 days after it resubscribed.
 #[async_trait]
 pub trait NoticeCatalog: Send + Sync {
     async fn remember(
@@ -151,6 +154,29 @@ pub trait NoticeCatalog: Send + Sync {
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, CatalogError>;
+
+    /// Remembers when an address resubscribed.
+    /// An address remembered already keeps the time it was first remembered.
+    async fn remember_resubscribed(
+        &self,
+        transaction: &mut Transaction,
+        address: &AddressDigest,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError>;
+
+    /// Forgets that an address resubscribed.
+    async fn forget_resubscribed(
+        &self,
+        transaction: &mut Transaction,
+        address: &AddressDigest,
+    ) -> Result<(), CatalogError>;
+
+    /// Returns the addresses that resubscribed before the time given, a few at most.
+    async fn resubscribed_before(
+        &self,
+        before: OffsetDateTime,
+        at_most: usize,
+    ) -> Result<Vec<AddressDigest>, CatalogError>;
 }
 
 impl NoticeSummary {

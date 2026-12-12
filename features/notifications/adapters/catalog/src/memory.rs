@@ -6,8 +6,8 @@ use async_trait::async_trait;
 use email::EmailAddress;
 use eventsourcing::AccountId;
 use notifications_core::{
-    CatalogError, Channel, NoticeCatalog, NoticeId, NoticeSummary, Person, ProjectLink,
-    ProjectName, Subject,
+    AddressDigest, CatalogError, Channel, NoticeCatalog, NoticeId, NoticeSummary, Person,
+    ProjectLink, ProjectName, Subject,
 };
 use time::OffsetDateTime;
 use transacting::{Failure, Transaction};
@@ -19,6 +19,7 @@ pub struct InMemoryNoticeCatalog {
     project_names: Arc<RwLock<HashMap<ProjectLink, ProjectName>>>,
     tombstones: Arc<RwLock<HashMap<ProjectLink, OffsetDateTime>>>,
     forgotten: Arc<RwLock<HashMap<NoticeId, OffsetDateTime>>>,
+    resubscribed: Arc<RwLock<HashMap<AddressDigest, OffsetDateTime>>>,
 }
 
 impl InMemoryNoticeCatalog {
@@ -72,6 +73,12 @@ impl InMemoryNoticeCatalog {
             .clone();
         let into_tombstones = self.tombstones.clone();
         let into_forgotten = self.forgotten.clone();
+        let resubscribed = self
+            .resubscribed
+            .read()
+            .expect("notice catalog lock poisoned")
+            .clone();
+        let into_resubscribed = self.resubscribed.clone();
 
         transacting::memory::undo_on_rollback(transaction, move || {
             *into_kept.write().expect("notice catalog lock poisoned") = kept;
@@ -85,6 +92,9 @@ impl InMemoryNoticeCatalog {
             *into_forgotten
                 .write()
                 .expect("notice catalog lock poisoned") = forgotten;
+            *into_resubscribed
+                .write()
+                .expect("notice catalog lock poisoned") = resubscribed;
         })
         .map_err(unreachable)
     }
@@ -383,6 +393,58 @@ impl NoticeCatalog for InMemoryNoticeCatalog {
         }
 
         Ok(old.len() as u64)
+    }
+
+    async fn remember_resubscribed(
+        &self,
+        transaction: &mut Transaction,
+        address: &AddressDigest,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError> {
+        self.undo_on_rollback(transaction)?;
+        self.resubscribed
+            .write()
+            .expect("notice catalog lock poisoned")
+            .entry(address.clone())
+            .or_insert(at);
+
+        Ok(())
+    }
+
+    async fn forget_resubscribed(
+        &self,
+        transaction: &mut Transaction,
+        address: &AddressDigest,
+    ) -> Result<(), CatalogError> {
+        self.undo_on_rollback(transaction)?;
+        self.resubscribed
+            .write()
+            .expect("notice catalog lock poisoned")
+            .remove(address);
+
+        Ok(())
+    }
+
+    async fn resubscribed_before(
+        &self,
+        before: OffsetDateTime,
+        at_most: usize,
+    ) -> Result<Vec<AddressDigest>, CatalogError> {
+        let mut due: Vec<(OffsetDateTime, AddressDigest)> = self
+            .resubscribed
+            .read()
+            .expect("notice catalog lock poisoned")
+            .iter()
+            .filter(|(_, at)| **at < before)
+            .map(|(address, at)| (*at, address.clone()))
+            .collect();
+        due.sort_by_key(|(at, _)| *at);
+
+        Ok(due
+            .into_iter()
+            .take(at_most)
+            .map(|(_, address)| address)
+            .collect())
     }
 }
 

@@ -19,7 +19,9 @@ pub use notice::{
     NoticeCommand, NoticeError, NoticeEvent, ProjectLink, ReadingCopyLink, Recipient, Role,
     Sharable, Shared, Subject,
 };
-pub use notifications::{DISMISSED_KEPT_FOR, Names, NotificationsCore, UNDISMISSED_KEPT_FOR};
+pub use notifications::{
+    DISMISSED_KEPT_FOR, Names, NotificationsCore, RESUBSCRIBED_KEPT_FOR, UNDISMISSED_KEPT_FOR,
+};
 pub use settings::{
     Channel, Channels, NoticeKind, NotificationSettings, SETTINGS_KIND, SettingsCommand,
     SettingsError, SettingsEvent,

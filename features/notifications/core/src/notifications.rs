@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::convert::Infallible;
 use std::slice;
 use std::sync::Arc;
 
@@ -23,7 +24,9 @@ use crate::settings::{
     Channel, Channels, NoticeKind, NotificationSettings, SETTINGS_KIND, SettingsCommand,
     SettingsError, SettingsEvent,
 };
-use crate::unsubscription::{Unsubscription, UnsubscriptionCommand, UnsubscriptionEvent};
+use crate::unsubscription::{
+    UNSUBSCRIPTION_KIND, Unsubscription, UnsubscriptionCommand, UnsubscriptionEvent,
+};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Names {
@@ -32,6 +35,7 @@ pub struct Names {
 }
 
 pub const DISMISSED_KEPT_FOR: Duration = Duration::days(30);
+pub const RESUBSCRIBED_KEPT_FOR: Duration = Duration::days(90);
 pub const UNDISMISSED_KEPT_FOR: Duration = Duration::days(90);
 
 #[derive(Clone)]
@@ -41,6 +45,7 @@ pub struct NotificationsCore {
     transactions: Arc<dyn Transactions>,
     notice_events: Arc<EventSourcingService<Notice>>,
     settings_events: Arc<EventSourcingService<NotificationSettings>>,
+    unsubscription_store: Arc<dyn EventStore<UnsubscriptionEvent>>,
     unsubscription_events: Arc<EventSourcingService<Unsubscription>>,
     address_keys: Arc<dyn AddressKeys>,
     catalog: Arc<dyn NoticeCatalog>,
@@ -60,9 +65,10 @@ impl NotificationsCore {
     ) -> Self {
         Self {
             unsubscription_events: Arc::new(EventSourcingService::new(
-                unsubscription_store,
+                unsubscription_store.clone(),
                 clock.clone(),
             )),
+            unsubscription_store,
             address_keys,
             notice_events: Arc::new(EventSourcingService::new(
                 notice_store.clone(),
@@ -555,6 +561,45 @@ impl NotificationsCore {
         Ok(Some(UnsubscribeToken::for_address(address, &key)))
     }
 
+    /// Forgets the unsubscriptions of addresses that resubscribed 90 days ago or longer.
+    /// Returns how many it forgot.
+    pub async fn forget_old_unsubscriptions(
+        &self,
+        at_most: usize,
+    ) -> Result<usize, NotificationsError> {
+        let due = self
+            .catalog
+            .resubscribed_before(self.clock.now() - RESUBSCRIBED_KEPT_FOR, at_most)
+            .await?;
+        for address in &due {
+            let key = AggregateId::from(address.as_str().to_owned());
+            transacting::retrying!(&*self.transactions, |transaction| {
+                let still_unsubscribed = match self
+                    .unsubscription_events
+                    .latest_within(transaction, &key)
+                    .await
+                {
+                    Ok(standing) => standing.state.is_unsubscribed(),
+                    Err(ServiceError::NotFound { .. }) => false,
+                    Err(failure) => return Err(failure.into()),
+                };
+                if !still_unsubscribed {
+                    self.unsubscription_store
+                        .forget(transaction, &key, UNSUBSCRIPTION_KIND)
+                        .await
+                        .map_err(ServiceError::<Infallible>::Store)?;
+                }
+                self.catalog
+                    .forget_resubscribed(transaction, address)
+                    .await?;
+
+                Ok::<_, NotificationsError>(())
+            })?;
+        }
+
+        Ok(due.len())
+    }
+
     async fn is_unsubscribed_under(
         &self,
         address: &EmailAddress,
@@ -598,6 +643,18 @@ impl NotificationsCore {
                     }
                     changed => {
                         changed?;
+                        match command {
+                            UnsubscriptionCommand::Unsubscribe => {
+                                self.catalog
+                                    .forget_resubscribed(transaction, &digest)
+                                    .await?;
+                            }
+                            UnsubscriptionCommand::Resubscribe => {
+                                self.catalog
+                                    .remember_resubscribed(transaction, &digest, self.clock.now())
+                                    .await?;
+                            }
+                        }
                     }
                 }
 

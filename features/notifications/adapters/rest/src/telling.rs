@@ -5,8 +5,8 @@ use email::EmailAddress;
 use eventsourcing::AccountId;
 use live::{Broadcaster, Teller};
 use notifications_core::{
-    CatalogError, Channel, NoticeCatalog, NoticeId, NoticeSummary, Person, ProjectLink,
-    ProjectName, Subject,
+    AddressDigest, CatalogError, Channel, NoticeCatalog, NoticeId, NoticeSummary, Person,
+    ProjectLink, ProjectName, Subject,
 };
 use time::OffsetDateTime;
 use transacting::Transaction;
@@ -153,6 +153,33 @@ impl NoticeCatalog for TellingNotices {
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
         self.kept.forget(transaction, notice, at).await
+    }
+
+    async fn remember_resubscribed(
+        &self,
+        transaction: &mut Transaction,
+        address: &AddressDigest,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError> {
+        self.kept
+            .remember_resubscribed(transaction, address, at)
+            .await
+    }
+
+    async fn forget_resubscribed(
+        &self,
+        transaction: &mut Transaction,
+        address: &AddressDigest,
+    ) -> Result<(), CatalogError> {
+        self.kept.forget_resubscribed(transaction, address).await
+    }
+
+    async fn resubscribed_before(
+        &self,
+        before: OffsetDateTime,
+        at_most: usize,
+    ) -> Result<Vec<AddressDigest>, CatalogError> {
+        self.kept.resubscribed_before(before, at_most).await
     }
 
     async fn forget_notice_tombstones_laid_before(

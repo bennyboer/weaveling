@@ -3,8 +3,8 @@ use clock::text;
 use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use notifications_core::{
-    AddressKey, AddressKeys, CatalogError, Channel, NoticeCatalog, NoticeId, NoticeSummary, Person,
-    ProjectLink, ProjectName, Subject,
+    AddressDigest, AddressKey, AddressKeys, CatalogError, Channel, NoticeCatalog, NoticeId,
+    NoticeSummary, Person, ProjectLink, ProjectName, Subject,
 };
 use sqlx::migrate::Migrator;
 use sqlx::sqlite::SqliteRow;
@@ -497,6 +497,34 @@ impl NoticeCatalog for SqliteNoticeCatalog {
             .await
             .map_err(unreachable)?
             .rows_affected())
+    }
+
+    async fn remember_resubscribed(
+        &self,
+        _transaction: &mut Transaction,
+        _address: &AddressDigest,
+        _at: OffsetDateTime,
+    ) -> Result<(), CatalogError> {
+        // TODO G11d2: SQLite keeps no resubscribed addresses yet, so none is ever forgotten
+        Ok(())
+    }
+
+    async fn forget_resubscribed(
+        &self,
+        _transaction: &mut Transaction,
+        _address: &AddressDigest,
+    ) -> Result<(), CatalogError> {
+        // TODO G11d2: SQLite keeps no resubscribed addresses yet
+        Ok(())
+    }
+
+    async fn resubscribed_before(
+        &self,
+        _before: OffsetDateTime,
+        _at_most: usize,
+    ) -> Result<Vec<AddressDigest>, CatalogError> {
+        // TODO G11d2: SQLite keeps no resubscribed addresses yet
+        Ok(Vec::new())
     }
 }
 

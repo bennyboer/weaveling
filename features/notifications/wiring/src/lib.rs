@@ -25,7 +25,7 @@ use throttling::HourlyCap;
 use transacting::Transactions;
 use wiring::{Assembled, Context, EventSourced, Feature, Storage, Unprepared, Wired};
 
-use crate::forgetting::ForgetOldNotices;
+use crate::forgetting::{ForgetOldNotices, ForgetOldUnsubscriptions};
 
 pub struct Ports {
     pub events: Arc<dyn EventStore<NoticeEvent>>,
@@ -152,6 +152,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
         ])
         .doing_chores(vec![
             Arc::new(ForgetOldNotices::new(notifications.clone())),
+            Arc::new(ForgetOldUnsubscriptions::new(notifications.clone())),
             Arc::new(ForgetOldTombstones::new(
                 "forget-old-notification-tombstones",
                 chores::tombstones_by(move |before, at_most| {
@@ -317,7 +318,8 @@ mod tests {
     }
 
     #[test]
-    fn the_feature_notes_lists_names_tells_live_and_forgets_old_notices_tombstones_and_hearings() {
+    fn the_feature_notes_lists_names_tells_live_and_forgets_old_notices_unsubscriptions_tombstones_and_hearings()
+     {
         // given: what the feature is wired with
         let context = a_context();
 
@@ -358,7 +360,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["notifications"]
         );
-        // and: forgets old notices, tombstones and hearings as chores
+        // and: forgets old notices, unsubscriptions, tombstones and hearings as chores
         assert_eq!(
             wired
                 .chores
@@ -367,6 +369,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             [
                 "forget-old-notices",
+                "forget-old-unsubscriptions",
                 "forget-old-notification-tombstones",
                 "forget-old-notification-hearings"
             ]

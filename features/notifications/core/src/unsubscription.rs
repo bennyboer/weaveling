@@ -25,8 +25,7 @@ pub enum UnsubscriptionEvent {
 /// There is one for each address that ever unsubscribed, named by the address's digest.
 /// Personal data: the address's digest, never the address itself.
 /// Kept so that mail to the address stays stopped, and to show when it was stopped.
-/// Cleaned up: not yet.
-// TODO G11d: a chore forgets an unsubscription 90 days after it was resubscribed
+/// Cleaned up: `forget-old-unsubscriptions` forgets it 90 days after it was resubscribed.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Unsubscription {
     unsubscribed: bool,

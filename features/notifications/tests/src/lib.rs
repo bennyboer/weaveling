@@ -21,3 +21,6 @@ mod notifications_core;
 
 #[cfg(test)]
 mod unsubscribing_api;
+
+#[cfg(test)]
+mod unsubscription_forgetting;
