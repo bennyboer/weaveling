@@ -169,7 +169,7 @@ Naming where something comes *from* is fine: a feature listens to another featur
 
 ## Every store says what it keeps and until when
 
-*Asked for by the user 2026-12-12, to stay GDPR compliant.* Everything that keeps data says so where it is defined: each aggregate, table, catalog, collection, and folder of files. A doc comment on the type, or a SQL comment above the `CREATE TABLE`, answers three questions:
+*Asked for by the user 2026-12-12, to stay GDPR compliant.* Everything that keeps data says so where it is defined, in a doc comment on the Rust type: each aggregate, and each port that keeps data, such as a catalog, a store of secrets or a store of files. A port's comment covers what it keeps on every backend, table by table where it has several, so the migrations stay as they are. The comment answers three questions:
 
 - **What personal data it keeps**, such as names, addresses or what someone wrote. "None" is a valid answer.
 - **Why it keeps it.**
@@ -189,6 +189,8 @@ Whatever neither flow reaches, such as data about an address or a guest, needs a
 /// Cleaned up: neither deletion flow reaches an address, so `forget-old-unsubscriptions`
 /// forgets one resubscribed long ago.
 ```
+
+**Dead data is forgotten 90 days after it died.** *Decided with the user 2026-12-12.* Data is dead once it is deleted, discarded, ended or withdrawn, once an address resubscribed, once a guest was not active for 90 days, or once the account it names is deleted and swept. Then it is of no use to anyone, so nothing keeps it. Ninety days outlives the inbox's 31 days and every 30 days given to undo something, which stay as they are. A store forgets its dead data sooner where it can. One that needs longer says why in its note.
 
 Nothing is kept for ever by default. A store that is never cleaned up says why. Something not cleaned up yet names the slice that will do it in a `// TODO`.
 

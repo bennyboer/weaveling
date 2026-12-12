@@ -90,6 +90,14 @@ pub enum AssetEvent {
 /// A file that Weaveling stores and that is not text. For now it is always an image.
 /// It holds its owner, the image, and all bytes stored for it, the original and its variants.
 /// These bytes count against the installation's limit.
+/// Personal data: who uploaded it, and the account that owns its own images.
+/// The image itself may show a person.
+/// Kept so the image can be shown wherever it is used.
+/// Cleaned up: someone deletes it, or an account drops it as its picture.
+/// `assets-sweep-deleted-owner` deletes every asset of a deleted project or account.
+/// An upload into a project stays when its uploader's account is deleted.
+/// Its events stay in the event store, so who uploaded it stays too.
+// TODO D2: forget the stream 90 days after the asset is deleted
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Asset {
     owner: Owner,

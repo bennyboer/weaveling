@@ -14,6 +14,11 @@ pub const TOMBSTONES_KEPT_FOR: time::Duration = RETRIABLE_FOR.saturating_add(tim
 
 pub const TOMBSTONES_EACH_BATCH: u64 = 500;
 
+/// Personal data: none.
+/// It keeps nothing itself, and only forgets the tombstones a store keeps.
+/// Kept: nothing.
+/// Cleaned up: not needed.
+/// `ForgetOldTombstones` calls it to forget tombstones older than `TOMBSTONES_KEPT_FOR`.
 #[async_trait]
 pub trait Tombstones: Send + Sync {
     async fn forget_laid_before(

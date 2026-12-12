@@ -20,6 +20,18 @@ pub enum CatalogError {
     Backend(#[source] Box<dyn Error + Send + Sync>),
 }
 
+/// Personal data: none, only ids.
+/// `outline_summaries` keeps which project each outline belongs to.
+/// `outline_attachments` keeps which scenes and ideas each outline holds.
+/// `outline_index_versions` keeps the version each outline's attachments were read at.
+/// The tombstone tables keep only what is gone, and since when.
+/// Kept to find an outline by its project, and the outlines that hold something.
+/// Cleaned up: `catalogue-outline` forgets an outline once it is discarded.
+/// `index-attachments` then forgets what it held.
+/// `discard-outlines-of-deleted-project` discards the outline of a deleted project.
+/// `forget-old-outline-tombstones` forgets old tombstones.
+/// The index versions are not cleaned up yet.
+// TODO D2: forget an outline's index version 90 days after it is discarded
 #[async_trait]
 pub trait OutlineCatalog: Send + Sync {
     async fn remember(

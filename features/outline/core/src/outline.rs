@@ -149,6 +149,13 @@ struct HeldSection {
     attachments: Vec<Attachment>,
 }
 
+/// Personal data: what the author wrote, as the titles of the sections.
+/// Its events also say which account made each change.
+/// Kept so that authors can shape their book.
+/// Cleaned up: not yet.
+/// `discard-outlines-of-deleted-project` discards it once its project is deleted.
+/// Discarding only adds an event, and its events stay with every title.
+// TODO D2: forget the stream 90 days after the outline is discarded
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Outline {
     project: ProjectLink,

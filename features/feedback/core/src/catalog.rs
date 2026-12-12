@@ -35,6 +35,12 @@ impl KnownReadingCopy {
 }
 
 /// What the feedback feature keeps of the reading copies it heard of, so it knows each copy's project and whether it is still open.
+/// Personal data: none.
+/// `reading_copies_heard` keeps each reading copy's project and when it closes.
+/// `reading_copy_tombstones` keeps only ids and times.
+/// Kept so that feedback knows a copy's project, and whether it is still open.
+/// Cleaned up: `feedback-remember-reading-copies` forgets a copy once it is deleted.
+/// It lays a tombstone, which `forget-old-feedback-tombstones` forgets later.
 #[async_trait]
 pub trait ReadingCopyCatalog: Send + Sync {
     /// Keeps a copy as a message told it at a version of the copy, unless a newer one was kept or the copy is deleted.
@@ -87,6 +93,11 @@ pub trait ReadingCopyCatalog: Send + Sync {
 
 /// The names accounts signed up with, as the accounts told them, so feedback names whoever gave it.
 /// A deleted account's name is forgotten, and its feedback names nobody.
+/// Personal data: `account_names` keeps the name each account signed up with.
+/// `account_name_tombstones` keeps only ids and times.
+/// Kept so that feedback names whoever gave it.
+/// Cleaned up: `feedback-remember-account-names` forgets a name once its account is deleted.
+/// `forget-old-feedback-tombstones` forgets the tombstone later.
 #[async_trait]
 pub trait AccountNameCatalog: Send + Sync {
     /// Keeps the name an account signed up with, unless the account is deleted.
@@ -125,6 +136,11 @@ pub trait AccountNameCatalog: Send + Sync {
 /// Where a guest may give and see feedback is the [guest access](guest_access::GuestAccessCatalog)'s to tell.
 /// A guest forgotten leaves a tombstone, so a late name does not bring theirs back. A guest without an account
 /// never joins again under the same id, so the tombstone needs no time of its own to tell a late name from a new one.
+/// Personal data: `guest_names` keeps the name each guest without an account goes by.
+/// `guest_name_tombstones` keeps only ids and times.
+/// Kept so that feedback names the guest who gave it.
+/// Cleaned up: `feedback-remember-guest-names` forgets a name once the guests forget the guest.
+/// `forget-old-feedback-tombstones` forgets the tombstone later.
 #[async_trait]
 pub trait GuestNameCatalog: Send + Sync {
     /// Keeps the name a guest goes by from a version of the guest on.
@@ -162,6 +178,14 @@ pub trait GuestNameCatalog: Send + Sync {
 /// so an older word changes nothing, whatever the order the messages come in.
 /// Whom a project knows is drawn from the project and who they are, so someone forgotten is known by the same id
 /// once they join again: their tombstone holds when they were forgotten, and only what is told later counts.
+/// Personal data: an id drawn from the guest's address or account, never the address itself.
+/// `known_project_guests` keeps that id, and whether they consent to mentions by mail.
+/// `known_project_guest_guests` keeps the guests they joined as.
+/// `known_project_guest_tombstones` keeps only ids and times.
+/// Kept so that only a guest who consents is offered for mentions.
+/// Cleaned up: `feedback-remember-known-project-guests` follows the guests.
+/// It lets go of a guest who left, and forgets whom the guests forget.
+/// `forget-old-feedback-tombstones` forgets the tombstone later.
 #[async_trait]
 pub trait KnownProjectGuestCatalog: Send + Sync {
     /// Keeps that a guest joined as whom their project knows, as told at a time.
@@ -243,6 +267,16 @@ impl CataloguedFeedback {
 /// Pieces submitted at the same time are listed in the order they were written, and those written at the same time by their ids.
 /// A reply is given on another piece, its subject: it is found by naming that piece among the subjects,
 /// and never where no subjects are named, nor among whoever gave feedback in a project.
+/// Personal data: `feedback` keeps what someone wrote, and the account or guest who wrote it.
+/// `givers` keeps who gave feedback in each project.
+/// Kept so that feedback is listed, found and counted.
+/// Cleaned up: a piece's row is forgotten once the piece is deleted.
+/// Its writer or an owner of its project may delete it.
+/// `feedback-sweep-deleted-reading-copy` deletes every piece of a deleted reading copy.
+/// `drop-drafts-of-closed-reading-copies` deletes the drafts left in a closed copy.
+/// `feedback-drop-drafts-of-deleted-account` deletes a deleted account's drafts.
+/// `feedback-drop-drafts-of-shut-out-guests` deletes a guest's drafts once their shut-out settled.
+/// What a deleted account or a forgotten guest submitted stays, naming nobody.
 #[async_trait]
 pub trait FeedbackCatalog: Send + Sync {
     /// Keeps a piece as it now stands, in place of what was kept of it before.

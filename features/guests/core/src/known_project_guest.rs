@@ -104,6 +104,10 @@ pub enum KnownProjectGuestEvent {
 
 /// Someone a project knows as its guest, by address or by account, whichever of its copies they joined:
 /// the guests they joined as, and what they consent to.
+/// Personal data: the address a guest left, or an account's id, and what they consent to.
+/// Kept so that a project knows the same guest on all its reading copies.
+/// Cleaned up: forgotten whole when the last guest they joined as is forgotten.
+/// `forget-deleted-guest-invitations` forgets that guest with their invitation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KnownProjectGuest {
     project: ProjectLink,

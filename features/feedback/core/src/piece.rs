@@ -143,6 +143,17 @@ pub enum FeedbackEvent {
 /// A piece of feedback: what someone says about something in a project, a draft only they see until they submit it.
 /// Once submitted, everyone who may see its subject's feedback sees it, and the authors work it through, marking it done.
 /// Once deleted, its words are erased: it holds neither what it was about nor what it said.
+/// Personal data: what someone wrote, who wrote it, and whom it mentions.
+/// Kept so that the authors can work the feedback through.
+/// Cleaned up: deleting a piece erases its words and the messages sent about it.
+/// What stays is who wrote it, in which project, and when.
+/// Its writer or an owner of its project may delete it.
+/// `feedback-sweep-deleted-reading-copy` deletes every piece of a deleted reading copy.
+/// `drop-drafts-of-closed-reading-copies` deletes the drafts left in a closed copy.
+/// `feedback-drop-drafts-of-deleted-account` deletes a deleted account's drafts.
+/// `feedback-drop-drafts-of-shut-out-guests` deletes a guest's drafts once their shut-out settled.
+/// What a deleted account or a forgotten guest submitted stays.
+// TODO D2: forget the stream 90 days after a piece is deleted
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Feedback {
     project: ProjectLink,

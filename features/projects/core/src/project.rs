@@ -61,6 +61,12 @@ pub enum ProjectEvent {
     },
 }
 
+/// Personal data: its name and description, which someone wrote.
+/// Kept as long as the project lives.
+/// Cleaned up: `purge-the-projects-trash` deletes it once its time in the trash is over.
+/// `delete-abandoned-project` deletes it when its last member's account is deleted.
+/// Its events stay in the event store, and with them its name and description.
+// TODO D2: forget the stream 90 days after the project is deleted
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Project {
     id: String,

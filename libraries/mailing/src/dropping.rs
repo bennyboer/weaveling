@@ -7,6 +7,12 @@ use async_trait::async_trait;
 
 use crate::{Mail, Mailer, Unsent};
 
+/// Personal data: each mail it is given, with its address, subject and body.
+/// A body can hold a name, a code or a link.
+/// It writes every mail as a file into a folder.
+/// Kept so that whoever reads the folder can pass the mail on, or read it while developing.
+/// Cleaned up: by whoever runs the instance, as the folder is theirs.
+/// Weaveling never deletes a file from the folder.
 pub struct DroppingMailer {
     into: PathBuf,
     dropped: AtomicU64,

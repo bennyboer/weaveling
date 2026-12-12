@@ -175,6 +175,14 @@ pub enum GuestEvent {
 
 /// Someone who joined through an invitation, to read its subject and comment on it: an account outside the project,
 /// or someone without one, under their name.
+/// Personal data: the name and address of a guest without an account.
+/// For an account, only its id.
+/// It also keeps the digests of their access token and one-time tokens.
+/// Kept so that the guest can come back and act as themselves.
+/// Cleaned up: forgotten whole with the invitation they joined through.
+/// `forget-deleted-guest-invitations` does this 30 days after the invitation was deleted.
+/// Deleting an account does not reach a guest who joined as that account.
+// TODO D3 and D4: forget a guest who joined as a swept account, and one not active for 90 days
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Guest {
     joined: Joining,

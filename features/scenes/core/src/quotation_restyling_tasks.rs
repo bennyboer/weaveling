@@ -43,6 +43,12 @@ pub struct Page<'a> {
     pub done: u64,
 }
 
+/// Personal data: none.
+/// It keeps, per project, how far changing the quotation marks has come.
+/// Kept so that a long restyling can go on where it stopped, and show its progress.
+/// Cleaned up: not yet.
+/// A deleted project's task stays.
+// TODO D5: forget a deleted project's task
 #[async_trait]
 pub trait QuotationRestylingTasks: Send + Sync {
     async fn begin(

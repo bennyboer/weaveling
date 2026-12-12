@@ -21,6 +21,14 @@ pub enum ThrottlesError {
     Backend(#[source] Box<dyn Error + Send + Sync>),
 }
 
+/// Personal data: whom each count of tries is about.
+/// A feature picks that key, such as an email address or an account id.
+/// An `HourlyCap` counts the whole instance, so its counts are about nobody.
+/// Kept so that someone who tries too often has to wait.
+/// Cleaned up: `clear` forgets a count once the try succeeds.
+/// `ForgetOldTries` forgets counts whose last try is older than `Tries::FORGOTTEN_AFTER`.
+/// Its chores are `forget-old-account-tries`, `forget-old-guests-tries`
+/// and `forget-old-invitation-tries`.
 #[async_trait]
 pub trait Throttles: Send + Sync {
     async fn tries(&self, guarded: &str, about: &str) -> Result<Option<Tries>, ThrottlesError>;

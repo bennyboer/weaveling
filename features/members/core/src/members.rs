@@ -76,6 +76,12 @@ pub enum MembersEvent {
     },
 }
 
+/// Personal data: which accounts are in the project, and their roles.
+/// Kept so that each member may do what their role allows.
+/// Cleaned up: `let-go-of-deleted-account` lets go of an account once it is deleted.
+/// `disband-members-of-deleted-project` clears every member once the project is deleted.
+/// The past events still name the accounts, and nothing forgets them yet.
+// TODO D2: forget the stream 90 days after the project is disbanded, and the past events of an account let go
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Members {
     project: ProjectLink,

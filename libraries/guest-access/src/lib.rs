@@ -45,6 +45,15 @@ pub enum GuestAccessError {
 /// A guest forgotten on a subject leaves a tombstone of their own, telling when they were forgotten: a word told
 /// before brings them back nowhere, while one told after does, as an account joins the same subject again
 /// as the same guest.
+/// Personal data: guest ids and account ids.
+/// `guest_access` keeps who was let in to which subject.
+/// `guest_access_forgotten` keeps when a guest was forgotten on a subject.
+/// `guest_access_gone` keeps no personal data.
+/// Kept so that a feature can check on its own who may see a subject.
+/// Cleaned up: `forget_guest` forgets a guest when the guests forget them.
+/// `subject_gone` forgets everyone let in to a subject that is gone.
+/// Each feature's tombstones chore calls `forget_tombstones_laid_before`.
+/// It is named like `forget-old-readings-tombstones`.
 #[async_trait]
 pub trait GuestAccessCatalog: Send + Sync {
     /// Lets a guest in to a subject as of a version of the guest, told at a time, unless a newer word about them

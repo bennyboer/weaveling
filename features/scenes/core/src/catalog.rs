@@ -21,6 +21,13 @@ pub enum CatalogError {
     Backend(#[source] Box<dyn Error + Send + Sync>),
 }
 
+/// Personal data: what the author wrote, as each scene's title and opening words.
+/// `scene_catalog` keeps each scene's title and opening, and when the opening was told.
+/// `scene_tombstones` and `project_tombstones` keep only what is gone, and since when.
+/// Kept so that a project's scenes can be listed.
+/// Cleaned up: `catalogue-scene` forgets a scene once it is deleted, and lays a tombstone.
+/// `delete-scenes-of-deleted-project` lays a project's tombstone and deletes its scenes.
+/// `forget-old-scene-tombstones` forgets old tombstones.
 #[async_trait]
 pub trait SceneCatalog: Send + Sync {
     async fn remember(

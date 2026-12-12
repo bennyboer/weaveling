@@ -6,6 +6,11 @@ use crate::catalog::CatalogError;
 
 /// The limits an operator gave to single accounts, in bytes, stored by the assets feature.
 /// Such a limit replaces the default limit for accounts.
+/// Personal data: none beyond the account's id.
+/// Kept so the limit an operator gave an account holds.
+/// Cleaned up: only when an operator takes the limit back.
+/// Nothing forgets it yet when the account is deleted.
+// TODO D3: forget it 90 days after the account is swept
 #[async_trait]
 pub trait AccountLimits: Send + Sync {
     /// Returns the limit given to the account.

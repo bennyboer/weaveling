@@ -14,6 +14,14 @@ pub enum CatalogError {
     Backend(#[source] Box<dyn Error + Send + Sync>),
 }
 
+/// Personal data: none.
+/// `word_counts` keeps how many words each scene holds, and when they were counted.
+/// `scene_tombstones` keeps only which scenes are gone, and since when.
+/// Kept to show how many words a project's scenes hold.
+/// Cleaned up: `keep-word-counts` forgets a scene's count once the scene is deleted.
+/// It lays a tombstone.
+/// A deleted project's scenes are deleted too, so their counts go the same way.
+/// `forget-old-statistics-tombstones` forgets old tombstones.
 #[async_trait]
 pub trait WordCountCatalog: Send + Sync {
     async fn keep(

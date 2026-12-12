@@ -49,6 +49,20 @@ pub enum CatalogError {
     Backend(#[source] Box<dyn Error + Send + Sync>),
 }
 
+/// Personal data: in `memberships`, each account's role in each project.
+/// In `people`, each account's name and email address.
+/// In `leaving_accounts`, until when an account that asked to be deleted is kept.
+/// In `pictures`, which picture each account shows.
+/// `project_member_lists` and `project_trash` keep no personal data.
+/// Kept so that members can be listed with their names, and asked for their roles.
+/// Cleaned up: `catalogue-members` drops the memberships of a disbanded project.
+/// It also drops those of an account that was let go.
+/// `let-go-of-deleted-account` forgets a deleted account's name, address and picture.
+/// It marks the account as no longer leaving.
+/// `forget-old-member-tombstones` then forgets the settled leaving and picture rows.
+/// `members-remember-trashed-projects` forgets a project's trash state once it is deleted.
+/// `project_member_lists` keeps each project's last version for good.
+// TODO D2: forget a project's member list 90 days after it is disbanded
 #[async_trait]
 pub trait MembershipCatalog: Send + Sync {
     async fn remember(

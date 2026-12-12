@@ -23,6 +23,11 @@ pub enum ContentsError {
 /// Nothing here is part of a transaction, because a folder cannot take part in one.
 /// A piece is stored before the asset is recorded as uploaded.
 /// It is removed after the asset is recorded as deleted.
+/// Personal data: the uploaded images, which may show people.
+/// In the database they are kept in `asset_contents`.
+/// Kept to show each image and its variants.
+/// Cleaned up: an asset's pieces are removed right after the asset is deleted.
+/// `forget-stray-asset-contents` removes pieces left behind, once a day.
 #[async_trait]
 pub trait Contents: Send + Sync {
     /// Stores a piece of an asset, replacing any piece stored before.

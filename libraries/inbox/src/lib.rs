@@ -54,6 +54,12 @@ impl<E: Into<Box<dyn std::error::Error + Send + Sync>>> From<E> for Failed {
     }
 }
 
+/// Personal data: none.
+/// It keeps only the listener, the message's id and when it was heard.
+/// Kept so that a message delivered twice is handled once.
+/// Cleaned up: each feature wires `Hearing::forgetting` as a chore.
+/// It is named like `forget-old-idea-hearings`.
+/// It forgets what was heard longer ago than `TOMBSTONES_KEPT_FOR`.
 #[async_trait]
 pub trait Inbox: Send + Sync {
     /// Notes that `listener` received `message`, and returns whether it had received it before.

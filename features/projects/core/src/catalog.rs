@@ -26,6 +26,12 @@ pub enum CatalogError {
     Backend(#[source] Box<dyn Error + Send + Sync>),
 }
 
+/// Personal data: each project's name, which someone wrote.
+/// `project_summaries` keeps each project's name, its times, and until when it is in the trash.
+/// `project_tombstones` keeps which projects are gone, and since when.
+/// Kept to list the projects.
+/// Cleaned up: `catalogue-project` forgets a deleted project and leaves a tombstone.
+/// `forget-old-project-tombstones` forgets tombstones after a while.
 #[async_trait]
 pub trait ProjectCatalog: Send + Sync {
     async fn remember(

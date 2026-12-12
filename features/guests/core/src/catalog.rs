@@ -58,6 +58,13 @@ pub enum CatalogError {
 }
 
 /// The invitations to each subject, kept as their events leave them.
+/// Personal data: `guest_invitations` keeps the address an invitation is meant for.
+/// It also keeps the account that issued it, and what it is for.
+/// `guest_invitation_tombstones` keeps only ids and times.
+/// Kept so that invitations are listed, and found by their link.
+/// Cleaned up: `forget-deleted-guest-invitations` forgets an invitation's row.
+/// That is 30 days after the invitation was deleted.
+/// `forget-old-guests-tombstones` forgets its tombstone later.
 #[async_trait]
 pub trait GuestInvitationCatalog: Send + Sync {
     /// Keeps an invitation as it stands at a version, unless a newer version is kept already.
@@ -122,6 +129,14 @@ pub trait GuestInvitationCatalog: Send + Sync {
 /// The tombstone keeps when they were forgotten: a guest who joined before that is not listed again, however late
 /// they are told, while one who joined after, as an account joining the same subject again does under the same id,
 /// is listed anew.
+/// Personal data: `guests` keeps a guest's name and address, or their account's id.
+/// It also keeps their access token's digest, and the address their invitation was meant for.
+/// `guest_tombstones` keeps only ids and times.
+/// Kept so that guests are listed, and found again when they come back.
+/// Cleaned up: `forget-deleted-guest-invitations` forgets a guest with their invitation.
+/// That is 30 days after the invitation was deleted.
+/// `forget-old-guests-tombstones` forgets their tombstone later.
+/// Deleting an account does not reach a guest who joined as that account.
 #[async_trait]
 pub trait GuestCatalog: Send + Sync {
     /// Keeps a guest as they stand at a version, unless a newer version is kept already.
@@ -184,6 +199,12 @@ pub trait GuestCatalog: Send + Sync {
 }
 
 /// What the guests feature knows of the subjects it heard of: each one's project, and until when it is open.
+/// Personal data: none.
+/// `subjects` keeps each reading copy's project and when it closes.
+/// `subject_names` keeps its name. `subject_tombstones` keeps only ids and times.
+/// Kept so that invitations know what they share, and until when.
+/// Cleaned up: `guests-remember-reading-copies` forgets a reading copy once it is deleted.
+/// It lays a tombstone, which `forget-old-guests-tombstones` forgets later.
 #[async_trait]
 pub trait SubjectCatalog: Send + Sync {
     /// Keeps a subject as a message told it at a version, unless a newer one was kept or it is gone.
@@ -233,6 +254,11 @@ pub trait SubjectCatalog: Send + Sync {
 /// The names projects go by, as the projects told them, so an account finds a subject shared with it by the name of
 /// the work it is of. A name told at an older version of the project than the one kept changes nothing;
 /// a deleted project's name is forgotten, and its tombstone keeps a late name from bringing it back.
+/// Personal data: none. `project_names` keeps each project's name.
+/// `project_name_tombstones` keeps only ids and times.
+/// Kept so that an account finds what was shared with it by the work's name.
+/// Cleaned up: `guests-remember-project-names` forgets a name once its project is deleted.
+/// `forget-old-guests-tombstones` forgets the tombstone later.
 #[async_trait]
 pub trait ProjectNameCatalog: Send + Sync {
     /// Keeps the name a project goes by from a version of it on, unless a newer one is kept or it was deleted.
@@ -266,6 +292,11 @@ pub trait ProjectNameCatalog: Send + Sync {
 
 /// The names accounts signed up with, as the accounts told them, so whoever follows a link is told who shares it.
 /// A deleted account's name is forgotten.
+/// Personal data: `account_names` keeps the name each account signed up with.
+/// `account_name_tombstones` keeps only ids and times.
+/// Kept so that whoever follows a link is told who shares it.
+/// Cleaned up: `guests-remember-account-names` forgets a name once its account is deleted.
+/// `forget-old-guests-tombstones` forgets the tombstone later.
 #[async_trait]
 pub trait AccountNameCatalog: Send + Sync {
     /// Keeps the name an account signed up with, unless the account is deleted.

@@ -19,6 +19,10 @@ pub struct AddressKey([u8; AddressKey::BYTES]);
 
 /// Where the instance keeps its key for addresses.
 /// The first time the key is asked for, one is drawn.
+/// Personal data: none. The key itself says nothing about anyone.
+/// Kept as long as the instance runs, so digests and tokens stay the same.
+/// Today it lives in memory only, so a restart draws a new one.
+/// Cleaned up: never, since it holds no personal data.
 #[async_trait]
 pub trait AddressKeys: Send + Sync {
     async fn key(&self) -> Result<AddressKey, CatalogError>;

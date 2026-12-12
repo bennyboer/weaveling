@@ -42,6 +42,16 @@ pub struct Delivered {
     pub refused: usize,
 }
 
+/// Personal data: whatever the features put in the messages they publish.
+/// This can be a name, an address or what someone wrote.
+/// Kept until the message is published.
+/// After that it is kept for `KEPT_FOR` as a record of what was sent.
+/// Cleaned up: the sweep of each `RelayTask` calls `delete_published`.
+/// It deletes messages published longer ago than `KEPT_FOR`.
+/// `EventStore::forget_published` deletes an aggregate's published messages sooner.
+/// A feature calls it when it forgets the aggregate.
+/// A message not yet published is never deleted.
+// TODO D5: forget a message that could not be published for 90 days
 #[async_trait]
 pub trait Outbox: Send + Sync {
     async fn enqueue_within(

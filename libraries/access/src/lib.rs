@@ -59,6 +59,17 @@ impl Role {
 /// Each update comes with the version of the thing it is about.
 /// The newest version wins, so an update that arrives late or twice changes nothing.
 /// Things that have ended stay as tombstones until no late update can arrive any more.
+/// Personal data: account ids.
+/// `access_roles` keeps each account's role in each project.
+/// `access_operators` keeps which accounts run the instance.
+/// `access_disbanded` and `access_trash` keep no personal data.
+/// Kept so that a feature can check who may do what on its own.
+/// Cleaned up: a role becomes a tombstone when its member leaves the project.
+/// A member also leaves when their account is deleted.
+/// An operator becomes a tombstone when the account stops running the instance.
+/// A deleted project is disbanded, which ends all its roles at once.
+/// Each feature's tombstones chore calls `forget_tombstones_laid_before`.
+/// It is named like `forget-old-idea-tombstones`.
 #[async_trait]
 pub trait AccessCatalog: Send + Sync {
     /// Stores an account's role in a project, as of a version of the project's members.

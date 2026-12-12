@@ -47,6 +47,17 @@ pub enum CatalogError {
     Backend(#[source] Box<dyn Error + Send + Sync>),
 }
 
+/// Personal data: the names and email addresses of accounts, and whom each notice is for.
+/// `notices` lists each notice: its account, project, subject, and what it is about.
+/// `people` keeps each account's name and email address.
+/// `project_names` keeps each project's name.
+/// `notice_tombstones` and `project_tombstones` keep what is gone, and since when.
+/// Kept to show the bell, and to name people and projects in notices and mail.
+/// Cleaned up: a notice's row goes with the notice and leaves a tombstone.
+/// `forget-notices-of-deleted-account` forgets a deleted account's name and address.
+/// `notifications-remember-project-names` forgets a deleted project's name.
+/// It lays a tombstone for that project.
+/// `forget-old-notification-tombstones` forgets tombstones after a while.
 #[async_trait]
 pub trait NoticeCatalog: Send + Sync {
     async fn remember(

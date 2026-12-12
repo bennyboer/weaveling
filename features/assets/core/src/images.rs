@@ -29,6 +29,9 @@ pub struct Prepared {
 
 /// Reads an upload as an image, turns it upright, and makes its variants.
 /// This is slow, so it runs outside the async runtime, only a few at once.
+/// Personal data: the uploaded image, but only while it is prepared.
+/// Kept nowhere. It hands back what it made and stores nothing.
+/// Cleaned up: there is nothing to clean up.
 pub trait Images: Send + Sync {
     fn prepared(&self, uploaded: &[u8]) -> Result<Prepared, ImageRefused>;
 }

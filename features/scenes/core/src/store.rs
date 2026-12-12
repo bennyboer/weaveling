@@ -30,6 +30,15 @@ impl From<Failure> for StoreError {
     }
 }
 
+/// Personal data: what the author wrote in each scene.
+/// `scenes` keeps each scene's title and project.
+/// `scene_updates` keeps the scene's text as Yjs updates and snapshots.
+/// Older updates are folded into a snapshot and dropped.
+/// `scene_ideas` keeps which ideas each scene links.
+/// Kept so that authors can write their scenes.
+/// Cleaned up: deleting a scene removes all three.
+/// A scene is deleted by hand, or by `delete-scenes-of-deleted-project`.
+/// `unlink-discarded-idea` drops the links to a discarded idea.
 #[async_trait]
 pub trait SceneStore: Send + Sync {
     async fn create(&self, transaction: &mut Transaction, scene: &Scene) -> Result<(), StoreError>;

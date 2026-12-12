@@ -44,6 +44,14 @@ impl StoreError {
     }
 }
 
+/// Personal data: whatever the features put in their events and snapshots.
+/// This can be a name, an address or what someone wrote.
+/// Kept because an aggregate's events are its history.
+/// Its state is built from them.
+/// Cleaned up: a feature calls `forget` when it deletes an aggregate for good.
+/// That removes the whole stream, snapshots included.
+/// `prune_through` removes the events that a newer snapshot replaced.
+/// Each aggregate says when its feature forgets it.
 #[async_trait]
 pub trait EventStore<E>: Send + Sync {
     async fn append(

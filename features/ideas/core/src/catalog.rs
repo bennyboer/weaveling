@@ -24,6 +24,13 @@ pub enum CatalogError {
     Backend(#[source] Box<dyn Error + Send + Sync>),
 }
 
+/// Personal data: each idea's title, which someone wrote.
+/// `idea_summaries` keeps each idea's project and title.
+/// `idea_tombstones` and `project_tombstones` keep what is gone, and since when.
+/// Kept to list the ideas of a project.
+/// Cleaned up: `catalogue-idea` forgets a discarded idea and leaves a tombstone.
+/// `discard-ideas-of-deleted-project` lays a tombstone for a deleted project.
+/// `forget-old-idea-tombstones` forgets tombstones after a while.
 #[async_trait]
 pub trait IdeaCatalog: Send + Sync {
     async fn remember(

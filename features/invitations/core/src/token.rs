@@ -16,6 +16,9 @@ pub struct InvitationTokenDigest(String);
 #[derive(Clone, PartialEq, Eq)]
 pub struct TokenKey([u8; TokenKey::BYTES]);
 
+/// Personal data: none. It keeps the one key that every invitation link is derived from.
+/// Kept so that the links already sent stay valid.
+/// Cleaned up: never, because every invitation's link needs the key.
 #[async_trait]
 pub trait TokenKeys: Send + Sync {
     async fn key(&self) -> Result<TokenKey, CatalogError>;

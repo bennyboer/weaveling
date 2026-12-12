@@ -51,6 +51,12 @@ pub enum IdeaEvent {
     },
 }
 
+/// Personal data: its title, which someone wrote.
+/// Kept to show the idea in its project.
+/// Cleaned up: someone discards it.
+/// `discard-ideas-of-deleted-project` discards it when its project is deleted.
+/// Its events stay in the event store, and with them its title.
+// TODO D2: forget the stream 90 days after the idea is discarded
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Idea {
     project: ProjectLink,

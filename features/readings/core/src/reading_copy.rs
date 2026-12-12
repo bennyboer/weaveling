@@ -74,6 +74,12 @@ pub enum ReadingCopyEvent {
 
 /// A copy of the work, frozen when it was made, under a name, open for a while and kept for a while.
 /// What it holds is kept apart, under its id, and never changes.
+/// Personal data: the copy's name, and which account made it and when.
+/// Its events also say which account made each change.
+/// Kept so that the copy can be shared, renamed, extended and deleted.
+/// Cleaned up: not yet.
+/// Deleting a copy only adds a deleted event, and its events stay.
+// TODO D2: forget the stream 90 days after the copy is deleted
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReadingCopy {
     project: ProjectLink,

@@ -74,6 +74,9 @@ pub enum Attempt {
     Counted(PendingVerification),
 }
 
+/// Personal data: each account's email address, and when it was claimed.
+/// Kept so that an address belongs to one account only, and to sign in by it.
+/// Cleaned up: `sweep-deleted-accounts` releases the address once the account is deleted.
 #[async_trait]
 pub trait EmailAddresses: Send + Sync {
     async fn claim(
@@ -104,6 +107,9 @@ pub trait EmailAddresses: Send + Sync {
     ) -> Result<(), SecretsError>;
 }
 
+/// Personal data: the hash of each account's password, never the password itself.
+/// Kept so that the account's holder can sign in.
+/// Cleaned up: `sweep-deleted-accounts` forgets the hash once the account is deleted.
 #[async_trait]
 pub trait Passwords: Send + Sync {
     async fn keep(
@@ -122,6 +128,12 @@ pub trait Passwords: Send + Sync {
     ) -> Result<(), SecretsError>;
 }
 
+/// Personal data: which account a session is for, its stage, and when it began and ends.
+/// The token is kept as a digest only.
+/// Kept so that a signed-in browser stays signed in.
+/// Cleaned up: signing out ends a session at once.
+/// `forget-run-out-sessions-and-codes` forgets a session a day after it runs out.
+/// `sweep-deleted-accounts` ends every session of a deleted account.
 #[async_trait]
 pub trait Sessions: Send + Sync {
     async fn open(
@@ -153,6 +165,12 @@ pub trait Sessions: Send + Sync {
     ) -> Result<u64, SecretsError>;
 }
 
+/// Personal data: which account a code was sent to, and how often it was tried.
+/// The code is kept as a digest only.
+/// Kept so that a code can be checked, and its tries counted.
+/// Cleaned up: a code is forgotten once it is used.
+/// `forget-run-out-sessions-and-codes` forgets a code a day after it runs out.
+/// `sweep-deleted-accounts` forgets every code of a deleted account.
 #[async_trait]
 pub trait Verifications: Send + Sync {
     async fn issue(
@@ -193,6 +211,11 @@ pub trait Verifications: Send + Sync {
     ) -> Result<u64, SecretsError>;
 }
 
+/// Personal data: which accounts operate this Weaveling instance.
+/// The first operator's code is kept too, as a digest, with the account it is held for.
+/// Kept so that operators keep their role, and the first one can claim it.
+/// Cleaned up: an account stops being an operator when it asks to be deleted.
+/// The code is forgotten once the first operator takes it.
 #[async_trait]
 pub trait Operators: Send + Sync {
     async fn keep_code(
@@ -242,6 +265,13 @@ pub trait Operators: Send + Sync {
     async fn any_appointed(&self) -> Result<bool, SecretsError>;
 }
 
+/// Personal data: the address each invitation went to.
+/// The link's token is kept as a digest only.
+/// Kept so that someone can sign up with the invitation's link.
+/// Cleaned up: `keep-invitation-tickets` hears how each invitation ends.
+/// A withdrawn or declined invitation's ticket can no longer be used.
+/// Its address stays until the invitation is retired.
+/// Then the listener drops the ticket, address and all.
 #[async_trait]
 pub trait InvitationTickets: Send + Sync {
     async fn keep_ticket(
@@ -291,6 +321,12 @@ pub struct KeptTotp {
 /// Then it becomes the secret in use for signing in.
 /// Setting up TOTP again leaves the old secret in use until the new setup is finished.
 /// The account's recovery codes are stored too, as hashes.
+/// Personal data: each account's TOTP secrets, sealed, and the step it last accepted.
+/// It also keeps the account's recovery codes as hashes.
+/// And it keeps the way that answered the account's second step last.
+/// Kept so that the account's holder can pass the second step of signing in.
+/// Cleaned up: removing TOTP forgets its secrets.
+/// `sweep-deleted-accounts` forgets all of it once the account is deleted.
 #[async_trait]
 pub trait SecondFactors: Send + Sync {
     async fn begin_setting_up(
@@ -394,6 +430,10 @@ pub struct KeyCredential {
 
 /// The credentials of every account's keys, one per key.
 /// Each credential belongs to exactly one key of one account.
+/// Personal data: each key's credential, with its public key and counter.
+/// Kept so that the account's holder can sign in with the key.
+/// Cleaned up: removing a key forgets its credential.
+/// `sweep-deleted-accounts` forgets every credential once the account is deleted.
 #[async_trait]
 pub trait KeyCredentials: Send + Sync {
     /// Stores a new key's credential.

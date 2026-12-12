@@ -20,6 +20,14 @@ pub enum CatalogError {
     Backend(#[source] Box<dyn Error + Send + Sync>),
 }
 
+/// Personal data: none.
+/// `board_summaries` keeps each board's project.
+/// `board_ideas` keeps which ideas each board holds.
+/// `board_tombstones`, `idea_tombstones` and `project_tombstones` keep what is gone.
+/// They also keep since when.
+/// Kept to find a project's board, and the boards that hold an idea.
+/// Cleaned up: `catalogue-board` forgets a discarded board and leaves a tombstone.
+/// `forget-old-board-tombstones` forgets tombstones after a while.
 #[async_trait]
 pub trait BoardCatalog: Send + Sync {
     async fn remember(

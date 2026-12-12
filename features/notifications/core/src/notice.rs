@@ -180,6 +180,16 @@ pub enum NoticeEvent {
     },
 }
 
+/// Personal data: whom it is for, an account or a bare email address.
+/// It may also name who acted, a guest's name, or an address mail did not reach.
+/// Kept to tell its recipient, by the bell or by mail.
+/// Cleaned up: `forget-old-notices` forgets it 30 days after it was dismissed.
+/// It forgets one never dismissed after 90 days, and one of a deleted project.
+/// `forget-notices-of-deleted-account` forgets every notice of a deleted account.
+/// `forget-notices-of-deleted-feedback` forgets the notices about deleted feedback.
+/// `forget-notices-of-ended-invitation` forgets those about an ended invitation.
+/// `forget-notices-of-ended-guest-invitation` does the same for an invitation of guests.
+/// Each of them forgets the notice's events too.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Notice {
     recipient: Recipient,

@@ -37,6 +37,13 @@ pub enum TrashError {
     Transacting(#[from] Failure),
 }
 
+/// Personal data: the id of each thing in the trash, which can be an account's id.
+/// It also keeps the thing's kind, and until when it stays in the trash.
+/// Kept so that a thing can be taken out again until its time is over.
+/// It also tells when the thing is due to be purged.
+/// Cleaned up: `take_out` removes a thing that is restored.
+/// `PurgeTheTrash` deletes a thing whose time is over and takes it out.
+/// Its chores are `purge-the-projects-trash` and `sweep-deleted-accounts`.
 #[async_trait]
 pub trait Trash: Send + Sync {
     async fn put_into(

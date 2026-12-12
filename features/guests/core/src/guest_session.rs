@@ -33,6 +33,11 @@ impl GuestSession {
 }
 
 /// The guests' sessions, each kept by the digest of its token, never the token itself.
+/// Personal data: none beyond the guest's id and when the session began and runs out.
+/// Kept so that a guest stays signed in while the session runs.
+/// Cleaned up: a session runs out 30 days after it began.
+/// `forget-run-out-guest-sessions` forgets it a day after it ran out.
+/// Signing out ends it at once. A guest's sessions also end when the guest is forgotten.
 #[async_trait]
 pub trait GuestSessions: Send + Sync {
     /// Keeps a session begun, by the digest of its token.

@@ -69,6 +69,16 @@ pub enum CatalogError {
     Backend(#[source] Box<dyn Error + Send + Sync>),
 }
 
+/// Personal data: in `invitation_summaries`, each invitation's address and issuing account.
+/// In `people`, each account's name and email address.
+/// In `project_names`, each project's name.
+/// `project_trash` and the two tombstone tables keep no personal data.
+/// Kept so that invitations can be listed, and show who invited whom into what.
+/// Cleaned up: `catalogue-invitation` forgets a summary once the invitation is retired.
+/// It lays a tombstone instead, which `forget-old-invitation-tombstones` forgets later.
+/// `invitations-forget-deleted-account` forgets a person once the account is deleted.
+/// `remember-project-names` forgets a project's name and trash state once it is deleted.
+/// It lays a project tombstone, which `forget-old-invitation-tombstones` forgets later.
 #[async_trait]
 pub trait InvitationCatalog: Send + Sync {
     async fn remember(

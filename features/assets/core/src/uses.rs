@@ -89,6 +89,15 @@ pub const LAST_VERSION: Version = Version::of(i64::MAX as u64);
 /// A holder uses a set of assets for each purpose, for example one picture per account, or the images in a scene.
 /// Each report tells the whole set, at a version of the holder. An older report arriving late changes nothing.
 /// When a holder stops using any asset for a purpose, a tombstone stays behind, so a late, older report cannot bring the uses back.
+/// Personal data: which account uses which image as its picture.
+/// `asset_uses` keeps the assets each holder uses, by purpose.
+/// `asset_use_holders` keeps each holder's version, and when it stopped using anything.
+/// Kept so that an image in use is not deleted.
+/// Cleaned up: a deleted scene or reading copy stops using its images.
+/// `assets-remember-scene-images` and `assets-remember-reading-copy-images` hear that.
+/// This leaves a tombstone. `forget-old-asset-tombstones` forgets it after a while.
+/// The picture of a deleted account is not forgotten yet.
+// TODO D3: forget a swept account's picture use
 #[async_trait]
 pub trait AssetUses: Send + Sync {
     /// Stores that the holder uses exactly these assets for this purpose, replacing what it used for it before.

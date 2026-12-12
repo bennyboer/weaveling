@@ -188,6 +188,12 @@ pub enum AccountEvent {
     },
 }
 
+/// Personal data: the account's email address, name and picture.
+/// It also keeps the names of its keys, and why an operator locked it.
+/// Kept so that its holder can sign in and be known by name.
+/// Cleaned up: `sweep-deleted-accounts` deletes it thirty days after its deletion was asked for.
+/// The address and the name are then replaced, and the events compacted into one snapshot.
+/// That snapshot keeps the sign-up time for good, but no name or address.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Account {
     email: EmailAddress,

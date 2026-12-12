@@ -67,6 +67,17 @@ impl DeadLetter {
     }
 }
 
+/// Personal data: whatever the features put in the messages they publish.
+/// `deliveries` keeps each message until its listener handled it.
+/// `dead_letters` keeps the messages a listener gave up on, and why.
+/// Kept so that each listener gets each message, even after a failure.
+/// A dead letter is kept so an operator can see it and try it again.
+/// Cleaned up: a delivery is deleted once its listener handled it.
+/// `forget-old-dead-letters` acts on dead letters older than `RETRIABLE_FOR`.
+/// It deletes an acknowledged one.
+/// An unacknowledged one only loses its message's payload.
+/// The rest of it stays until someone acknowledges it.
+// TODO D5: forget a dead letter 90 days after it died, acknowledged or not
 #[async_trait]
 pub trait Deliveries: Send + Sync {
     async fn enqueue(

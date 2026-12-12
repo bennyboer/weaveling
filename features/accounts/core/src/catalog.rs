@@ -41,6 +41,13 @@ pub enum CatalogError {
     Backend(#[source] Box<dyn Error + Send + Sync>),
 }
 
+/// Personal data: in `account_summaries`, each account's name, email address and locks.
+/// In `project_holdings`, what each account is in each project.
+/// `disbanded_projects` and `trashed_projects` keep no personal data.
+/// Kept so that operators can list accounts, and to know who must hand over a project.
+/// Cleaned up: `catalogue-account` forgets an account's summary and holdings once it is deleted.
+/// `forget-old-account-tombstones` forgets removed holdings and disbanded projects after a while.
+/// `accounts-remember-trashed-projects` forgets a project's trash state once it is deleted.
 #[async_trait]
 pub trait AccountCatalog: Send + Sync {
     async fn remember(

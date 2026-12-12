@@ -38,6 +38,14 @@ pub struct OutlinedSection {
 
 /// The outline of each project's book and the project's name as its title, kept by the readings feature itself.
 /// The outline and the title come from different features, so each is kept at a version of its own.
+/// Personal data: what the author wrote in titles.
+/// `books` keeps each book's title and section titles.
+/// `book_tombstones` keeps only which projects are gone, and since when.
+/// Kept so that readers see the book's title and sections.
+/// Cleaned up: `readings-keep-book-titles` forgets a book once its project is deleted.
+/// `readings-keep-outlines` forgets it once its outline is discarded.
+/// Both lay a tombstone.
+/// `forget-old-readings-tombstones` forgets old tombstones.
 #[async_trait]
 pub trait OutlineCatalog: Send + Sync {
     /// Keeps a book's sections, as the outline told them at a version.
@@ -85,6 +93,14 @@ pub trait OutlineCatalog: Send + Sync {
 
 /// The text of each scene, kept by the readings feature itself.
 /// A scene whose text is not kept yet is missing from what it answers.
+/// Personal data: what the author wrote in each scene.
+/// `scene_texts` keeps each scene's text.
+/// `scene_text_tombstones` keeps only which scenes are gone, and since when.
+/// Kept so that readers can read the live book.
+/// Cleaned up: `readings-keep-scene-texts` forgets a scene's text once the scene is deleted.
+/// It lays a tombstone.
+/// A deleted project's scenes are deleted too, so their texts go the same way.
+/// `forget-old-readings-tombstones` forgets old tombstones.
 #[async_trait]
 pub trait SceneTextCatalog: Send + Sync {
     /// Keeps a scene's text, read at its prose version.
@@ -146,6 +162,13 @@ impl ReadingCopySummary {
 }
 
 /// The reading copies of each project, kept by the readings feature from the copies' own events.
+/// Personal data: each copy's name, and which account made it.
+/// Kept so that a project's members can list its copies.
+/// Cleaned up: `catalogue-reading-copy` forgets a copy once it is deleted.
+/// A copy is deleted by hand, or by `delete-due-reading-copies` on its day of deletion.
+/// `delete-reading-copies-of-deleted-project` deletes the copies of a deleted project.
+/// A deleted account's copies stay, as they belong to their project.
+// TODO D3: forget which swept account made a copy
 #[async_trait]
 pub trait ReadingCopyCatalog: Send + Sync {
     /// Keeps a copy as it stands now, in place of what was kept of it before.
@@ -178,6 +201,13 @@ pub trait ReadingCopyCatalog: Send + Sync {
 
 /// The name each account signed up with, kept by the readings feature to name whoever made a copy.
 /// A deleted account's name is forgotten.
+/// Personal data: each account's name.
+/// `account_names` keeps the names.
+/// `account_name_tombstones` keeps only which accounts are gone, and since when.
+/// Kept to name whoever made a reading copy.
+/// Cleaned up: `readings-remember-account-names` forgets a name once its account is deleted.
+/// It lays a tombstone.
+/// `forget-old-readings-tombstones` forgets old tombstones.
 #[async_trait]
 pub trait AccountNameCatalog: Send + Sync {
     /// Keeps an account's name, unless the account was already deleted.
@@ -212,6 +242,11 @@ pub trait AccountNameCatalog: Send + Sync {
 
 /// What each reading copy holds, kept as the work stood when the copy was made.
 /// It never changes, and goes once the copy is deleted.
+/// Personal data: what the author wrote, as the copy holds it.
+/// Kept so that readers can read the copy.
+/// Cleaned up: it is forgotten in the same transaction that deletes the copy.
+/// A copy is deleted by hand, or by `delete-due-reading-copies` on its day of deletion.
+/// `delete-reading-copies-of-deleted-project` deletes the copies of a deleted project.
 #[async_trait]
 pub trait ReadingCopyContents: Send + Sync {
     async fn keep(

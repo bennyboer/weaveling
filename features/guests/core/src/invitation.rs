@@ -123,6 +123,15 @@ pub enum GuestInvitationEvent {
 
 /// An invitation for guests: people outside a subject's project follow its link to join, then read the subject
 /// and comment on it; it says what it is for, may let only so many join and ask a password, until it is withdrawn.
+/// Personal data: the address it is meant for, if any, and the account that issued it.
+/// It also keeps what it is for, in the issuer's words, and the digest of its password.
+/// Kept so that guests can join through its link.
+/// Cleaned up: `delete-ended-guest-invitations` deletes it 30 days after it ended.
+/// It ends when it is withdrawn, or when its reading copy closes.
+/// `guests-withdraw-links-of-members-gone` withdraws it once its issuer leaves the project.
+/// `guests-remember-reading-copies` deletes it at once when its reading copy is deleted.
+/// `forget-deleted-guest-invitations` forgets it whole 30 days after it was deleted.
+// TODO D4: end an invitation once its copy never closes and no guest was active for 90 days
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuestInvitation {
     issued: Issuing,

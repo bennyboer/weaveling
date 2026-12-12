@@ -14,6 +14,18 @@ pub enum CatalogError {
     Backend(#[source] Box<dyn Error + Send + Sync>),
 }
 
+/// Personal data: none, only ids.
+/// `appearances` keeps where each idea or asset appears, in scenes and sections.
+/// `subject_projects` and `place_projects` keep which project each belongs to.
+/// `assets_told` keeps the version each place's assets were told at.
+/// The tombstone tables keep only what is gone, and since when.
+/// Kept to show where an idea or an asset appears.
+/// Cleaned up: `index-scene-appearances` forgets a deleted scene.
+/// `index-outline-appearances` forgets a removed section.
+/// `forget-appearances-of-discarded-idea` forgets a discarded idea.
+/// `follow-assets-for-appearances` forgets a deleted asset.
+/// `forget-appearances-of-deleted-project` forgets every place of a deleted project.
+/// `forget-old-appearance-tombstones` forgets old tombstones.
 #[async_trait]
 pub trait AppearanceCatalog: Send + Sync {
     async fn remember(

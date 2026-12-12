@@ -137,6 +137,18 @@ pub struct Person {
 /// The stored assets.
 /// They are written in the same transaction that records an upload or a deletion.
 /// So each bound's usage is never out of date when an upload is checked against it.
+/// Personal data: the names and email addresses of accounts, and who uploaded what.
+/// `asset_summaries` keeps each asset's owner, uploader, size and upload time.
+/// `asset_usage` keeps how many bytes each account and each project uses.
+/// `asset_people` keeps each account's name and email address.
+/// `asset_project_names` keeps each project's name.
+/// Kept to check uploads against limits, and to show operators who uses storage.
+/// Cleaned up: an asset's summary is forgotten when the asset is deleted.
+/// `assets-remember-people` removes a deleted account's name and address.
+/// `assets-remember-project-names` removes a deleted project's name.
+/// Both leave a tombstone. `forget-old-asset-tombstones` forgets it after a while.
+/// A usage row is never removed. It only drops as assets are deleted.
+// TODO D3: forget a swept account's usage row
 #[async_trait]
 pub trait AssetCatalog: Send + Sync {
     async fn remember(

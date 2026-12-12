@@ -102,6 +102,11 @@ pub enum BoardEvent {
     },
 }
 
+/// Personal data: none. It holds its project and where its ideas sit.
+/// Kept to lay out the ideas of its project.
+/// Cleaned up: `discard-boards-of-deleted-project` discards it when its project is deleted.
+/// Its events stay in the event store.
+// TODO D2: forget the stream 90 days after the board is discarded
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Board {
     project: ProjectLink,

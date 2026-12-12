@@ -65,6 +65,9 @@ pub enum SettingsEvent {
 
 /// How an account hears of each kind of notice, one for each account, named by the account's id.
 /// It holds only what the account chose; a kind never chosen reaches it by the channels every account starts with.
+/// Personal data: none beyond what the account chose.
+/// Kept so each account hears of notices the way it chose.
+/// Cleaned up: `forget-notices-of-deleted-account` forgets it, events and all.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct NotificationSettings {
     chosen: BTreeMap<NoticeKind, Channels>,
