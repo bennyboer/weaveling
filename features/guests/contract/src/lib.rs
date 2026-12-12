@@ -94,6 +94,25 @@ pub enum KnownProjectGuestEventDTO {
     Forgotten,
 }
 
+/// A guest a piece of feedback mentions, told so they may be mailed, as a follow-up of the mention heard.
+pub const MENTION_TOLD: &str = "guest-mention.told";
+
+/// A guest a piece of feedback mentions who left an address and consents to be told of mentions by mail:
+/// where to mail them, the one-time token that signs them in once, the piece and the copy it lies in,
+/// and the account that mentioned them, none where the instance runs without accounts.
+/// It carries the address and the token, so only whoever mails it takes it in.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct GuestMentionToldDTO {
+    pub guest: String,
+    pub email: String,
+    pub token: String,
+    pub feedback: String,
+    pub project: String,
+    pub subject: SubjectDTO,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mentioned_by: Option<String>,
+}
+
 /// Who joined, as it is published: an account outside the project, by its id,
 /// or someone without an account, by the name they go by.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]

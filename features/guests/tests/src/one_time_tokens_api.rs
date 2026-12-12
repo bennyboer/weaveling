@@ -2,18 +2,33 @@ use axum::http::StatusCode;
 use axum_test::TestResponse;
 use clock::Clock;
 use guests_contract::{
-    CameBackDTO, ComeBackRequest, JoinAsGuestRequest, JoinedGuestDTO, SubjectDTO, refused,
+    CameBackDTO, ComeBackRequest, JoinAsGuestRequest, JoinedGuestDTO, SubjectDTO, purpose, refused,
 };
-use guests_core::{GuestId, GuestsError, ONE_TIME_TOKEN_VALID_FOR};
+use guests_core::{GuestId, ONE_TIME_TOKEN_VALID_FOR};
 use time::Duration;
 
 use crate::support::{
     Guests, IssuingAnswer, an_invitation, guest_session_set, guests, named, refusal,
 };
 
-/// Priya joined the loom through a link; the guest she is.
+/// Priya joined the loom through a link, with her address, consenting to be told of mentions by mail;
+/// the guest she is.
 async fn priya_joined() -> (Guests, GuestId) {
     let guests = guests().await;
+    let priya = joined(
+        &guests,
+        "Priya",
+        Some("priya@example.org"),
+        &[purpose::MENTIONS_BY_MAIL],
+    )
+    .await;
+
+    (guests, priya)
+}
+
+/// Someone joining the loom through a link of their own under a name, with the address given and consenting as asked;
+/// the guest they are.
+async fn joined(guests: &Guests, name: &str, email: Option<&str>, consents: &[&str]) -> GuestId {
     named(&guests.core, "copy_loom", "Chapters 1–3").await;
     let token = guests
         .as_("account_ada")
@@ -29,33 +44,37 @@ async fn priya_joined() -> (Guests, GuestId) {
         .post("/guests/join")
         .json(&JoinAsGuestRequest {
             token,
-            name: "Priya".to_owned(),
-            email: Some("priya@example.org".to_owned()),
+            name: name.to_owned(),
+            email: email.map(str::to_owned),
             password: None,
-            consents: Vec::new(),
+            consents: consents.iter().map(|named| (*named).to_owned()).collect(),
         })
         .await
         .assert_status(StatusCode::CREATED);
     guests.settle().await;
-    let priya = guests
+
+    guests
         .as_("account_otto")
         .get("/guests?subject=reading_copy:copy_loom")
         .await
-        .json::<Vec<JoinedGuestDTO>>()[0]
+        .json::<Vec<JoinedGuestDTO>>()
+        .into_iter()
+        .find(|listed| listed.name.as_deref() == Some(name))
+        .expect("they are listed among who joined")
         .guest
         .parse::<GuestId>()
-        .expect("a guest listed has an id");
-
-    (guests, priya)
+        .expect("a guest listed has an id")
 }
 
-/// A one-time token issued for the guest, as a mail would carry it.
+/// A one-time token issued for the guest as a mention calls for a mail, as the mail would carry it.
 async fn issued_for(guests: &Guests, guest: &GuestId) -> String {
     guests
         .core
-        .issue_one_time_token(guest)
+        .mention_mail_for(None, guest)
         .await
         .expect("issuing should succeed")
+        .expect("the guest is mailed")
+        .token
         .written()
 }
 
@@ -158,16 +177,73 @@ async fn a_guest_shut_out_is_told_so_and_signs_in_with_the_token_once_let_back_i
 }
 
 #[tokio::test]
-async fn a_guest_who_is_not_there_is_issued_no_one_time_token() {
-    // given: the guests, priya among them
-    let (guests, _) = priya_joined().await;
+async fn a_mention_calls_for_a_mail_with_a_one_time_token_where_the_guest_consents_to_it() {
+    // given: priya joined the loom with her address, consenting to be told of mentions by mail
+    let guests = guests().await;
+    named(&guests.core, "copy_loom", "Chapters 1–3").await;
+    let priya = joined(
+        &guests,
+        "Priya",
+        Some("priya@example.org"),
+        &[purpose::MENTIONS_BY_MAIL],
+    )
+    .await;
 
-    // when: a token is issued for a guest that is not there
-    let issued = guests
+    // when: she is mentioned
+    let mail = guests
         .core
-        .issue_one_time_token(&GuestId::generate(guests.clock.now()))
-        .await;
+        .mention_mail_for(None, &priya)
+        .await
+        .expect("telling should succeed")
+        .expect("she is mailed");
 
-    // then: there is no such guest
-    assert!(matches!(issued, Err(GuestsError::GuestNotThere)));
+    // then: she is mailed at her address, in the loom, with a token that signs her in once
+    assert_eq!(mail.email.as_str(), "priya@example.org");
+    assert_eq!(mail.project.as_str(), "project_loom");
+    signing_in_once(&guests, &mail.token.written())
+        .await
+        .assert_status_ok();
+}
+
+#[tokio::test]
+async fn a_guest_not_consenting_without_an_address_shut_out_or_not_there_is_mailed_nothing() {
+    // given: jonas, with his address but not consenting, and lena without one though ticking the box
+    let guests = guests().await;
+    let not_consenting = joined(&guests, "Jonas", Some("jonas@example.org"), &[]).await;
+    let without = joined(&guests, "Lena", None, &[purpose::MENTIONS_BY_MAIL]).await;
+    // and: marta consenting, then shut out by otto
+    let shut_out = joined(
+        &guests,
+        "Marta",
+        Some("marta@example.org"),
+        &[purpose::MENTIONS_BY_MAIL],
+    )
+    .await;
+    guests
+        .as_("account_otto")
+        .put(&format!("/guests/{shut_out}/shut-out"))
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+    guests.settle().await;
+
+    // when: each is mentioned, and a guest that is not there
+    let mut mailed = Vec::new();
+    for guest in [
+        not_consenting,
+        without,
+        shut_out,
+        GuestId::generate(guests.clock.now()),
+    ] {
+        mailed.push(
+            guests
+                .core
+                .mention_mail_for(None, &guest)
+                .await
+                .expect("telling should succeed")
+                .is_some(),
+        );
+    }
+
+    // then: none is mailed
+    assert_eq!(mailed, [false, false, false, false]);
 }

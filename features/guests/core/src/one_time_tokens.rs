@@ -1,21 +1,60 @@
+use email::EmailAddress;
 use eventsourcing::{Agent, AggregateId, ServiceError};
+use transacting::Transaction;
 
 use crate::catalog::GuestSummary;
 use crate::coming_back::CameBack;
 use crate::error::GuestsError;
-use crate::guest::GuestCommand;
+use crate::guest::{GuestCommand, Joiner};
 use crate::guests::GuestsCore;
 use crate::id::GuestId;
+use crate::known_project_guest::Consent;
 use crate::secrets::OneTimeToken;
+use crate::subject::{ProjectLink, Subject};
+
+/// The mail a mention of a guest calls for: where to send it, the one-time token it signs them in with,
+/// and the copy they joined in the project.
+#[derive(Debug)]
+pub struct MentionMail {
+    pub guest: GuestId,
+    pub email: EmailAddress,
+    pub token: OneTimeToken,
+    pub project: ProjectLink,
+    pub subject: Subject,
+}
 
 impl GuestsCore {
-    /// Issues a one-time token for a mail to sign the guest in with, once, within a week.
-    /// The token is told only here and kept as its digest; a guest who joined as an account is issued none.
-    pub async fn issue_one_time_token(&self, guest: &GuestId) -> Result<OneTimeToken, GuestsError> {
+    /// The mail a mention of the guest calls for, its one-time token issued within the transaction where one is
+    /// given, only its digest kept: where they left an address, are let in, and whom the project knows them as
+    /// consents to be told of mentions by mail. None for anyone else, gone or never a guest, and nothing issued.
+    pub async fn mention_mail_for(
+        &self,
+        within: Option<&mut Transaction>,
+        guest: &GuestId,
+    ) -> Result<Option<MentionMail>, GuestsError> {
+        let standing = match self.guest_events.latest(&AggregateId::from(guest)).await {
+            Ok(standing) => standing.state,
+            Err(ServiceError::NotFound { .. }) => return Ok(None),
+            Err(failure) => return Err(failure.into()),
+        };
+        let joined = standing.joined();
+        let Joiner::Named {
+            email: Some(email), ..
+        } = &joined.who
+        else {
+            return Ok(None);
+        };
+        if standing.is_shut_out()
+            || self
+                .does_not_consent_to(Consent::MentionsByMail, &joined.project, &joined.who)
+                .await?
+        {
+            return Ok(None);
+        }
         let token = OneTimeToken::drawn(*guest);
         let issuing = GuestCommand::IssueOneTimeToken(token.digest());
 
-        transacting::retrying!(&*self.transactions, |transaction| {
+        transacting::joining!(&*self.transactions, within, |transaction| {
             match self
                 .guest_events
                 .execute(
@@ -32,7 +71,13 @@ impl GuestsCore {
             }
         })?;
 
-        Ok(token)
+        Ok(Some(MentionMail {
+            guest: *guest,
+            email: email.clone(),
+            token,
+            project: joined.project.clone(),
+            subject: joined.subject.clone(),
+        }))
     }
 
     /// The guest the one-time token names, signed in once, with a session begun in the same transaction

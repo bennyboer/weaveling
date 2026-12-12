@@ -70,6 +70,17 @@ impl GuestsCore {
         })
     }
 
+    /// Whether whoever joined consents not to the purpose in the project, as the guest it knows them as;
+    /// where it knows them not, as a guest who left no address, they consent to nothing.
+    pub(crate) async fn does_not_consent_to(
+        &self,
+        consent: Consent,
+        project: &ProjectLink,
+        joiner: &Joiner,
+    ) -> Result<bool, GuestsError> {
+        Ok(!self.consents_of(project, joiner).await?.contains(&consent))
+    }
+
     /// Makes the guest who joined known to the project, within the transaction, with what they consent to,
     /// or adds them and their consents to whom it knows already; a guest who left no address it knows not.
     pub(crate) async fn known_joined(
