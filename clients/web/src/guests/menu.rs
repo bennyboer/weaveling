@@ -13,15 +13,16 @@ use crate::quiet_note::QuietNote;
 use crate::route;
 use crate::speech;
 
-/// The guest's name in the masthead, opening their menu: another name, their own link sent again
-/// and whether they are mailed when mentioned where they left an address, and leaving on this device.
+/// The guest's name in the masthead, opening their menu: another name, and leaving on this device.
+/// Where they left an address, also their own link sent again, whether they are mailed when mentioned,
+/// and whether the authors may invite them again.
 pub fn guest_menu(name: String, left_email: bool, consents: Vec<String>) -> impl IntoView {
     let name = RwSignal::new(name);
-    let mentions_by_mail = RwSignal::new(
-        consents
-            .iter()
-            .any(|given| given == consents::MENTIONS_BY_MAIL.purpose),
-    );
+    let given = |consent: consents::Consent| {
+        RwSignal::new(consents.iter().any(|given| given == consent.purpose))
+    };
+    let mentions_by_mail = given(consents::MENTIONS_BY_MAIL);
+    let invite_again = given(consents::INVITE_AGAIN);
     let open = RwSignal::new(false);
     let renaming = RwSignal::new(false);
     let note = expect_context::<QuietNote>();
@@ -70,6 +71,7 @@ pub fn guest_menu(name: String, left_email: bool, consents: Vec<String>) -> impl
                                     mentions_by_mail,
                                     note,
                                 ),
+                                consents::menu_item(consents::INVITE_AGAIN, invite_again, note),
                             )
                         }),
                         item(Icon::SignOut, "guest-leave", move || leave(note)),

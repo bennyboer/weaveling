@@ -663,8 +663,9 @@ pub struct ConsentRequest {
 /// What a guest may consent to, each on its own: to be told by mail when someone mentions them.
 pub mod purpose {
     pub const MENTIONS_BY_MAIL: &str = "mentions-by-mail";
+    pub const INVITE_AGAIN: &str = "invite-again";
 
-    pub const EVERY: [&str; 1] = [MENTIONS_BY_MAIL];
+    pub const EVERY: [&str; 2] = [MENTIONS_BY_MAIL, INVITE_AGAIN];
 }
 
 /// The name a guest signed in asks to go by from now on.

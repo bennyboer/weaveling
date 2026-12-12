@@ -12,9 +12,10 @@ use crate::speech;
 
 /// A consent a guest gives for one purpose, and the words it is asked and told in:
 /// a box on the joining page, and an item in the guest's menu turned on or off.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy)]
 pub(crate) struct Consent {
     pub purpose: &'static str,
+    icon: Icon,
     asked: &'static str,
     asked_hint: &'static str,
     item: &'static str,
@@ -24,11 +25,22 @@ pub(crate) struct Consent {
 
 pub(crate) const MENTIONS_BY_MAIL: Consent = Consent {
     purpose: purpose::MENTIONS_BY_MAIL,
+    icon: Icon::Bell,
     asked: "guest-mentions-by-mail",
     asked_hint: "guest-mentions-by-mail-hint",
     item: "guest-mentions-mail",
     given: "guest-mentions-on",
     withdrawn: "guest-mentions-off",
+};
+
+pub(crate) const INVITE_AGAIN: Consent = Consent {
+    purpose: purpose::INVITE_AGAIN,
+    icon: Icon::People,
+    asked: "guest-invite-again",
+    asked_hint: "guest-invite-again-hint",
+    item: "guest-invite-again-item",
+    given: "guest-invite-again-on",
+    withdrawn: "guest-invite-again-off",
 };
 
 /// The consent asked on joining, ticked into the purposes given; unticked at first.
@@ -85,7 +97,7 @@ pub(crate) fn menu_item(consent: Consent, given: RwSignal<bool>, note: QuietNote
             });
         })
         .child((
-            icons::mark(Icon::Bell),
+            icons::mark(consent.icon),
             html::span().child(speech::said(consent.item)),
             html::span().class("switch").attr("aria-hidden", "true"),
         ))

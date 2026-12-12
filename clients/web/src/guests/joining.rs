@@ -218,7 +218,10 @@ fn joining_form(
                     field("guest-email", Some(email_hint), "email", "email", email),
                     move || {
                         email.with(|given| !given.trim().is_empty()).then(|| {
-                            consents::asked_on_joining(consents::MENTIONS_BY_MAIL, consents)
+                            (
+                                consents::asked_on_joining(consents::MENTIONS_BY_MAIL, consents),
+                                consents::asked_on_joining(consents::INVITE_AGAIN, consents),
+                            )
                         })
                     },
                     html::button()

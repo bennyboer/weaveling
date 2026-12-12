@@ -1,7 +1,7 @@
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
-use guests_contract::{ConsentRequest, RenameGuestRequest};
+use guests_contract::{ConsentRequest, RenameGuestRequest, purpose};
 use guests_core::{GuestsCore, SignedInGuest};
 use serving::Problem;
 
@@ -28,6 +28,10 @@ pub(crate) async fn give_consent(
     Path(purpose): Path<String>,
     Json(asked): Json<ConsentRequest>,
 ) -> Result<StatusCode, Problem> {
+    if purpose == purpose::INVITE_AGAIN {
+        // TODO G12b: the guests keep no consent to be invited again yet, so nothing is kept
+        return Ok(StatusCode::NO_CONTENT);
+    }
     let Some(consent) = crate::consent_named(&purpose) else {
         return Err(Problem::not_found(
             serving::NOT_FOUND,

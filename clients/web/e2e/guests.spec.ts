@@ -139,6 +139,42 @@ test("a guest who leaves an address may ask to be told by mail when mentioned", 
   ]);
 });
 
+test("a guest who leaves an address may allow the authors to invite them again", async ({ page }) => {
+  // given: a link to a copy, followed by someone signed out
+  await aServerWithAccounts(page);
+  const joined = await linksAnswered(page, { "lena-link": OPEN });
+  await page.goto("/shared/lena-link");
+  const box = page.getByLabel("The authors may invite me again");
+
+  // then: nothing is asked of it without an address
+  await page.getByLabel("Your name").fill("Priya");
+  await expect(box).toHaveCount(0);
+
+  // when: she leaves her address
+  await page.getByLabel("Your email, if you like").fill("priya@example.org");
+
+  // then: she is asked, the box unticked at first
+  await expect(box).not.toBeChecked();
+
+  // when: she ticks it and joins
+  await box.check();
+  await page.getByRole("button", { name: "Start reading" }).click();
+
+  // then: she allowed the authors to invite her again
+  await expect(page.getByRole("heading", { name: "Your own link" })).toBeVisible();
+  expect(joined).toEqual([
+    {
+      as: "guest",
+      asked: {
+        token: "lena-link",
+        name: "Priya",
+        email: "priya@example.org",
+        consents: ["invite-again"],
+      },
+    },
+  ]);
+});
+
 test("a link made for an address fills it in, to be changed before joining", async ({ page }) => {
   // given: a link made for lena's address, followed by someone signed out
   await aServerWithAccounts(page);
@@ -646,11 +682,18 @@ async function guestReadingAnswered(
     mentionsByMail = false,
   }: { signedIn?: boolean; leftEmail?: boolean; mentionsByMail?: boolean } = {},
 ) {
-  const asked: { renamed: string[]; linksSent: number; left: number; mentions: boolean[] } = {
+  const asked: {
+    renamed: string[];
+    linksSent: number;
+    left: number;
+    mentions: boolean[];
+    invitedAgain: boolean[];
+  } = {
     renamed: [],
     linksSent: 0,
     left: 0,
     mentions: [],
+    invitedAgain: [],
   };
   const noSession = {
     status: 401,
@@ -696,6 +739,13 @@ async function guestReadingAnswered(
     (url) => url.pathname === "/api/guests/current/consents/mentions-by-mail",
     (route) => {
       asked.mentions.push(route.request().postDataJSON().given);
+      return route.fulfill({ status: 204 });
+    },
+  );
+  await page.route(
+    (url) => url.pathname === "/api/guests/current/consents/invite-again",
+    (route) => {
+      asked.invitedAgain.push(route.request().postDataJSON().given);
       return route.fulfill({ status: 204 });
     },
   );
@@ -982,6 +1032,47 @@ test("a guest who left an address turns mails of mentions on and off from their 
   expect(asked.mentions).toEqual([true]);
 });
 
+test("a guest who left an address allows the authors to invite them again from their menu", async ({
+  page,
+}) => {
+  // given: Priya reading in the guest's view, having left her address
+  await aServerWithAccounts(page);
+  const asked = await guestReadingAnswered(page);
+  await page.goto("/guest/reading");
+  await page.getByRole("button", { name: "Menu for Priya" }).click();
+  const inviteAgain = page.getByRole("menuitemcheckbox", { name: "Authors may invite me again" });
+
+  // then: her menu shows it not allowed
+  await expect(inviteAgain).toHaveAttribute("aria-checked", "false");
+
+  // when: she allows it
+  await inviteAgain.click();
+
+  // then: it is allowed, and she is told so
+  await expect(inviteAgain).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByText("The authors may invite you again.")).toBeVisible();
+  expect(asked.invitedAgain).toEqual([true]);
+});
+
+test("a guest is told what they chose in their language", async ({ browser }) => {
+  // given: Priya reading in german in the guest's view, having left her address
+  const context = await browser.newContext({ locale: "de-DE" });
+  const page = await context.newPage();
+  await aServerWithAccounts(page);
+  await guestReadingAnswered(page);
+  await page.goto("/guest/reading");
+  await page.getByRole("button", { name: "Menü für Priya" }).click();
+
+  // when: she allows the authors to invite her again
+  await page.getByRole("menuitemcheckbox", { name: "Wieder einladen erlaubt" }).click();
+
+  // then: she is told so in german
+  await expect(
+    page.getByText("Die Autorinnen und Autoren dürfen dich wieder einladen."),
+  ).toBeVisible();
+  await context.close();
+});
+
 test("a guest who left no address is offered no link again, and leaves on this device", async ({
   page,
 }) => {
@@ -996,6 +1087,7 @@ test("a guest who left no address is offered no link again, and leaves on this d
   // then: no link can be sent to her
   await expect(page.getByRole("menuitem", { name: "Send my link again" })).toHaveCount(0);
   await expect(page.getByRole("menuitemcheckbox", { name: "Mail me when I am mentioned" })).toHaveCount(0);
+  await expect(page.getByRole("menuitemcheckbox", { name: "Authors may invite me again" })).toHaveCount(0);
 
   // when: she leaves on this device
   await page.getByRole("menuitem", { name: "Leave on this device" }).click();

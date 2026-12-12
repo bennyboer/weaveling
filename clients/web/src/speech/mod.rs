@@ -82,8 +82,10 @@ pub fn say_about(message: &str, name: &str, value: &str) -> String {
     crate::speech::catalogue::worded(spoken_here(), message, Some(&args))
 }
 
+/// The language spoken where the words are asked for.
+/// Outside the page's components, as in a task that ends later, that is the page's language.
 fn spoken_here() -> Language {
-    use_context::<Speech>().map_or(Language::English, Speech::language)
+    use_context::<Speech>().map_or_else(crate::speech::first_spoken, Speech::language)
 }
 
 pub fn said(message: &'static str) -> impl Fn() -> String + Copy + Send + Sync + 'static {
