@@ -55,6 +55,21 @@ pub fn core(ports: &Ports, context: &Context) -> NotificationsCore {
     )
 }
 
+/// Draws the address key before anything runs, so asking for it later only reads it.
+/// A first draw inside a listener's transaction would wait on SQLite's one writer.
+async fn init_address_key(ports: &Ports) -> Result<(), Unprepared> {
+    ports
+        .address_keys
+        .key()
+        .await
+        .map_err(|failure| Unprepared::Unreachable {
+            database: NotificationsFeature::NAME.to_owned(),
+            why: failure.to_string(),
+        })?;
+
+    Ok(())
+}
+
 fn mailing_as_set_up(notifications: NotificationsCore, ports: &Ports) -> NotificationsCore {
     match &ports.mailing {
         Some(mailing) => notifications.mailing_notices(mailing.clone()),
@@ -76,6 +91,7 @@ pub async fn assembled_notifications(
         mailing: links_to.map(|public_url| NoticeMailing::through(mailer, &public_url, mail_cap)),
         ..wiring::ports::<NotificationsFeature>(storage, context).await?
     };
+    crate::init_address_key(&ports).await?;
     let wired = NotificationsFeature::wire(&ports, context);
 
     Ok(Assembled {

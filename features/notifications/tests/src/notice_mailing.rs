@@ -9,7 +9,7 @@ use mailing::{FakeMailbox, Mail, Mailer, Unsent};
 use notifications_catalog::{InMemoryAddressKeys, InMemoryNoticeCatalog};
 use notifications_core::{
     About, Channel, FeedbackLink, GuestInvitationLink, NoticeId, NoticeMailing, NotificationsCore,
-    Person, ProjectLink, ReadingCopyLink, Recipient, Role, Sharable, Shared,
+    Person, ProjectLink, ReadingCopyLink, Recipient, Role, Sharable, Shared, UnsubscribeToken,
 };
 use throttling::{HourlyCap, InMemoryThrottles};
 use time::OffsetDateTime;
@@ -384,4 +384,84 @@ async fn a_notice_for_an_account_whose_address_is_not_known_is_recorded_as_not_d
     );
     // and: nobody is told instead, as bo has the bell for it
     assert_eq!(told, None);
+}
+
+fn the_unsubscribe_token_in(mail: &Mail) -> UnsubscribeToken {
+    let link = "https://weaveling.example/unsubscribe#";
+    let at = mail
+        .body
+        .find(link)
+        .expect("the mail ends with the unsubscribe line");
+
+    UnsubscribeToken::presented(&mail.body[at + link.len()..])
+}
+
+#[tokio::test]
+async fn a_notice_mail_ends_with_the_line_that_stops_every_mail() {
+    // given: bo signed up, and was mentioned
+    let mailing = a_workbench();
+    bo_signed_up(&mailing.notifications).await;
+    let notice = noted_for_bo(&mailing.notifications, mentioned()).await;
+
+    // when: the notice is mailed
+    mailed(&mailing.notifications, &notice).await;
+
+    // then: it ends with the line that stops every mail from the instance
+    let sent = mailing.mailbox.sent_to(BO);
+    assert!(
+        sent[0]
+            .body
+            .contains("To get no more mails at all from https://weaveling.example, follow this link: https://weaveling.example/unsubscribe#")
+    );
+    // and: its link unsubscribes bo's address
+    mailing
+        .notifications
+        .unsubscribe(&the_unsubscribe_token_in(&sent[0]))
+        .await
+        .expect("the link in the mail works");
+    assert!(
+        mailing
+            .notifications
+            .is_unsubscribed(&EmailAddress::new(BO).expect("an address is fine"))
+            .await
+            .expect("asking should succeed")
+    );
+}
+
+#[tokio::test]
+async fn an_address_that_unsubscribed_gets_no_notice_mail_until_it_resubscribes() {
+    // given: bo signed up, and unsubscribed by the link in a mail
+    let mailing = a_workbench();
+    bo_signed_up(&mailing.notifications).await;
+    let first = noted_for_bo(&mailing.notifications, mentioned()).await;
+    mailed(&mailing.notifications, &first).await;
+    let token = the_unsubscribe_token_in(&mailing.mailbox.sent_to(BO)[0]);
+    mailing
+        .notifications
+        .unsubscribe(&token)
+        .await
+        .expect("unsubscribing should succeed");
+
+    // when: bo is mentioned again
+    let second = noted_for_bo(&mailing.notifications, mentioned()).await;
+    mailed(&mailing.notifications, &second).await;
+
+    // then: no mail goes out, and the notice is recorded as not delivered by mail
+    assert_eq!(mailing.mailbox.sent_to(BO).len(), 1);
+    assert_eq!(
+        delivered_by_mail(&mailing.notifications, &second).await,
+        Some(false)
+    );
+
+    // when: bo resubscribes, and is mentioned once more
+    mailing
+        .notifications
+        .resubscribe(&token)
+        .await
+        .expect("resubscribing should succeed");
+    let third = noted_for_bo(&mailing.notifications, mentioned()).await;
+    mailed(&mailing.notifications, &third).await;
+
+    // then: the mail goes out again
+    assert_eq!(mailing.mailbox.sent_to(BO).len(), 2);
 }

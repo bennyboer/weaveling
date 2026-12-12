@@ -11,7 +11,7 @@ use eventsourcing::{
 use time::{Duration, OffsetDateTime};
 use transacting::{Transaction, Transactions};
 
-use crate::address_key::{AddressDigest, AddressKeys, UnsubscribeToken};
+use crate::address_key::{AddressDigest, AddressKey, AddressKeys, UnsubscribeToken};
 use crate::catalog::{NoticeCatalog, NoticeSummary, Person, ProjectName};
 use crate::error::NotificationsError;
 use crate::id::NoticeId;
@@ -537,7 +537,30 @@ impl NotificationsCore {
         &self,
         address: &EmailAddress,
     ) -> Result<bool, NotificationsError> {
-        let digest = AddressDigest::of(address, &self.address_keys.key().await?);
+        self.is_unsubscribed_under(address, &self.address_keys.key().await?)
+            .await
+    }
+
+    /// The token for the address's unsubscribe link.
+    /// There is none where the address unsubscribed, as it gets no mail.
+    pub(crate) async fn unsubscribe_token_for(
+        &self,
+        address: &EmailAddress,
+    ) -> Result<Option<UnsubscribeToken>, NotificationsError> {
+        let key = self.address_keys.key().await?;
+        if self.is_unsubscribed_under(address, &key).await? {
+            return Ok(None);
+        }
+
+        Ok(Some(UnsubscribeToken::for_address(address, &key)))
+    }
+
+    async fn is_unsubscribed_under(
+        &self,
+        address: &EmailAddress,
+        key: &AddressKey,
+    ) -> Result<bool, NotificationsError> {
+        let digest = AddressDigest::of(address, key);
         match self
             .unsubscription_events
             .latest(&AggregateId::from(digest.as_str().to_owned()))

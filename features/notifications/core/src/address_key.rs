@@ -19,6 +19,7 @@ pub struct AddressKey([u8; AddressKey::BYTES]);
 
 /// Where the instance keeps its key for addresses.
 /// The first time the key is asked for, one is drawn.
+/// The instance asks for it as it starts, so asking later only reads it.
 /// Personal data: none. The key itself says nothing about anyone.
 /// Kept for as long as the instance exists, so digests and tokens stay the same.
 /// Losing it would let every unsubscribed address get mail again.

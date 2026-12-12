@@ -2,13 +2,36 @@ use email::EmailAddress;
 use mailing::Mail;
 use time::OffsetDateTime;
 
+use crate::address_key::UnsubscribeToken;
 use crate::notice::{About, InvitedInto, Recipient, Role, Sharable, Shared};
 use crate::notifications::Names;
 
 /// The mail a notice goes out as, to its recipient's address, its links leading to the instance at `origin`.
+/// Every one ends with the link that stops every mail from the instance to the address.
+pub(crate) fn notice_mail(
+    to: &EmailAddress,
+    origin: &str,
+    recipient: &Recipient,
+    about: &About,
+    names: &Names,
+    unsubscribe_token: &UnsubscribeToken,
+) -> Mail {
+    let told = crate::notice_mail::told(to, origin, recipient, about, names);
+
+    Mail {
+        body: format!(
+            "{}\n\nTo get no more mails at all from {origin}, follow this link: {origin}/unsubscribe#{}",
+            told.body,
+            unsubscribe_token.as_str()
+        ),
+        ..told
+    }
+}
+
+/// What a notice's mail tells, before the line that stops every mail.
 /// It names whoever acted and the project as the bell does, and says so where neither is known by name.
 /// An account's mail ends with the way to its settings; a bare address is told why it got the mail.
-pub(crate) fn notice_mail(
+fn told(
     to: &EmailAddress,
     origin: &str,
     recipient: &Recipient,
@@ -273,8 +296,12 @@ mod tests {
         }
     }
 
+    fn the_token() -> UnsubscribeToken {
+        UnsubscribeToken::presented("token_for_the_line")
+    }
+
     fn mailed(about: &About, names: &Names) -> Mail {
-        notice_mail(
+        told(
             &bo(),
             ORIGIN,
             &Recipient::Account(AccountId::from("account_bo")),
@@ -308,7 +335,40 @@ mod tests {
     }
 
     fn mailed_to_lena(about: &About, names: &Names) -> Mail {
-        notice_mail(&lena(), ORIGIN, &Recipient::Address(lena()), about, names)
+        told(&lena(), ORIGIN, &Recipient::Address(lena()), about, names)
+    }
+
+    #[test]
+    fn every_notice_mail_ends_with_the_line_that_stops_every_mail() {
+        // given: a notice for an account, and one for a bare address
+        let line = "\n\nTo get no more mails at all from https://weaveling.example, follow this link: \
+                    https://weaveling.example/unsubscribe#token_for_the_line";
+
+        let for_bo = notice_mail(
+            &bo(),
+            ORIGIN,
+            &Recipient::Account(AccountId::from("account_bo")),
+            &mentioned(),
+            &known(),
+            &the_token(),
+        );
+        let for_lena = notice_mail(
+            &lena(),
+            ORIGIN,
+            &Recipient::Address(lena()),
+            &the_draft_shared(None, false),
+            &known(),
+            &the_token(),
+        );
+
+        // expect: both mails end with the line, after all they tell
+        assert!(for_bo.body.ends_with(line));
+        assert!(for_lena.body.ends_with(line));
+        assert!(
+            for_bo
+                .body
+                .starts_with(&mailed(&mentioned(), &known()).body)
+        );
     }
 
     #[test]
