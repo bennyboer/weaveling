@@ -85,6 +85,9 @@ pub fn shared_link(token: &str) -> String {
 /// the piece of feedback it leads to, if any, in `?feedback=`.
 pub const GUEST_SIGN_IN: &str = "/guest/sign-in";
 
+/// The page that stops mail. The token comes after the `#`, so it never reaches a log.
+pub const UNSUBSCRIBE: &str = "/unsubscribe";
+
 /// The guest's view, of the one reading copy the guest signed in on this device joined.
 pub const GUEST_READING: &str = "/guest/reading";
 

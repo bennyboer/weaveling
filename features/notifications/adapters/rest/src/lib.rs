@@ -2,7 +2,7 @@ mod telling;
 mod topic;
 mod transformer;
 
-use admitting::Caller::SignedIn;
+use admitting::Caller::{Anyone, SignedIn};
 use admitting::Routes;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
@@ -10,7 +10,8 @@ use axum::routing;
 use axum::{Extension, Json};
 use eventsourcing::{AccountId, Agent, ServiceError, StoreError};
 use notifications_contract::{
-    ChooseChannelsRequest, NoticeDTO, NotificationSettingsDTO, OpenNoticesQuery, refused,
+    ChooseChannelsRequest, NoticeDTO, NotificationSettingsDTO, OpenNoticesQuery,
+    UnsubscribeLinkRequest, refused,
 };
 use notifications_core::{NotificationsCore, NotificationsError, SettingsError};
 use serving::Problem;
@@ -38,6 +39,16 @@ pub fn router(notifications: NotificationsCore) -> Routes {
             "/notifications/settings/{kind}",
             routing::put(choose_channels),
             &[SignedIn],
+        )
+        .route(
+            "/notifications/unsubscribe",
+            routing::post(unsubscribe),
+            &[Anyone],
+        )
+        .route(
+            "/notifications/resubscribe",
+            routing::post(resubscribe),
+            &[Anyone],
         )
         .with_state(notifications)
 }
@@ -99,6 +110,22 @@ async fn choose_channels(
         .await
         .map_err(settings_problem_of)?;
 
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn unsubscribe(
+    State(_notifications): State<NotificationsCore>,
+    Json(_link): Json<UnsubscribeLinkRequest>,
+) -> Result<StatusCode, Problem> {
+    // TODO G11b
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn resubscribe(
+    State(_notifications): State<NotificationsCore>,
+    Json(_link): Json<UnsubscribeLinkRequest>,
+) -> Result<StatusCode, Problem> {
+    // TODO G11b
     Ok(StatusCode::NO_CONTENT)
 }
 

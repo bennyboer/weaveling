@@ -83,14 +83,15 @@ pub fn App() -> impl IntoView {
     }
 }
 
-/// A link followed that leads to a page of the guests, whatever the session: a shared one, a guest's own,
-/// or the guest's view.
+/// A page that is shown the same whether someone is signed in or not.
+/// These are the guests' pages and the page that stops mail.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Following {
     Shared(String),
     OwnLink(String),
     SignInOnce,
     GuestReading,
+    Unsubscribe,
 }
 
 /// What fills the window: the page a link to a reading copy, or a guest's own link, leads to, or the guest's view,
@@ -105,6 +106,9 @@ fn Screens(overlays: Overlays, session: CurrentSession, screen: Memo<Screen>) ->
             }
             if path == route::GUEST_SIGN_IN {
                 return Some(Following::SignInOnce);
+            }
+            if path == route::UNSUBSCRIBE {
+                return Some(Following::Unsubscribe);
             }
             path.strip_prefix("/shared/")
                 .map(|token| Following::Shared(token.to_owned()))
@@ -132,6 +136,13 @@ fn Screens(overlays: Overlays, session: CurrentSession, screen: Memo<Screen>) ->
             .into_any()
         }
         (_, Some(Following::GuestReading)) => guests::reading::guest_reading_page().into_any(),
+        (_, Some(Following::Unsubscribe)) => {
+            let token = location.hash.get_untracked();
+            crate::notifications::unsubscribing::unsubscribed_page(
+                token.trim_start_matches('#').to_owned(),
+            )
+            .into_any()
+        }
         (Screen::SignIn, None) => view! { <SignInPage /> }.into_any(),
         (Screen::DeletionPending, None) => view! { <DeletionPendingPage /> }.into_any(),
         (Screen::Work, None) => work(overlays, session).into_any(),
