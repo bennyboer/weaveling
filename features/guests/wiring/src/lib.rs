@@ -18,7 +18,7 @@ use guests_core::{
 use guests_messaging::{
     CatalogueGuestInvitationListener, CatalogueGuestListener, RememberAccountNamesListener,
     RememberProjectNamesListener, RememberReadingCopiesListener, RememberRolesListener,
-    RememberStandingListener, WithdrawLinksOfMembersGoneListener,
+    RememberStandingListener, TellMentionedGuestsListener, WithdrawLinksOfMembersGoneListener,
 };
 use inbox::{Hearing, InMemoryInbox, Inbox};
 use mailing::Mailer;
@@ -95,6 +95,11 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             Arc::new(hearing.inboxed(RememberRolesListener::new(guests.clone()))),
             Arc::new(hearing.inboxed(RememberStandingListener::new(guests.clone()))),
             Arc::new(hearing.inboxed(WithdrawLinksOfMembersGoneListener::new(guests.clone()))),
+            Arc::new(hearing.inboxed(TellMentionedGuestsListener::new(
+                guests.clone(),
+                ports.outbox.clone(),
+                context.clock.clone(),
+            ))),
         ])
         .doing_chores(vec![
             Arc::new(DeleteEndedGuestInvitations::new(guests.clone())),
@@ -344,7 +349,8 @@ mod tests {
         // when: it is wired
         let wired = GuestsFeature::wire(&GuestsFeature::in_memory(&context), &context);
 
-        // then: it hears the reading copies, the accounts' names, the roles, the projects' standing and the members gone
+        // then: it hears the reading copies, the accounts' names, the roles, the projects' standing, the members gone
+        // and the guests mentioned
         let named: Vec<String> = wired
             .listeners
             .iter()
@@ -361,6 +367,7 @@ mod tests {
                 "guests-remember-roles",
                 "guests-remember-standing",
                 "guests-withdraw-links-of-members-gone",
+                "guests-tell-mentioned-guests",
             ]
         );
         // and: deletes the invitations ended long ago, and forgets those deleted long ago, as chores

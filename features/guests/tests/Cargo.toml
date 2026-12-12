@@ -23,6 +23,7 @@ throttling = { version = "0.1.0", path = "../../../libraries/throttling", packag
 wiring = { version = "0.1.0", path = "../../../libraries/wiring", package = "weaveling-wiring" }
 transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
 
+feedback-contract = { version = "0.1.0", path = "../../feedback/contract", package = "weaveling-feedback-contract" }
 guests-catalog = { version = "0.1.0", path = "../adapters/catalog", package = "weaveling-guests-catalog" }
 guests-contract = { version = "0.1.0", path = "../contract", package = "weaveling-guests-contract" }
 guests-core = { version = "0.1.0", path = "../core", package = "weaveling-guests-core" }

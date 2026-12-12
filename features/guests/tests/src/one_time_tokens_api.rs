@@ -1,11 +1,21 @@
 use axum::http::StatusCode;
 use axum_test::TestResponse;
 use clock::Clock;
+use std::sync::Arc;
+
+use feedback_contract::MENTIONED;
 use guests_contract::{
-    CameBackDTO, ComeBackRequest, JoinAsGuestRequest, JoinedGuestDTO, SubjectDTO, purpose, refused,
+    CameBackDTO, ComeBackRequest, GuestMentionToldDTO, JoinAsGuestRequest, JoinedGuestDTO,
+    MENTION_TOLD, SubjectDTO, purpose, refused,
 };
 use guests_core::{GuestId, ONE_TIME_TOKEN_VALID_FOR};
+use guests_messaging::TellMentionedGuestsListener;
+use inbox::{InMemoryInbox, Inboxed};
+use messaging::{FakePublisher, Listener, Message, RoutingKey};
+use outbox::{InMemoryOutbox, Outbox};
+use serde_json::json;
 use time::Duration;
+use transacting::InMemoryTransactions;
 
 use crate::support::{
     Guests, IssuingAnswer, an_invitation, guest_session_set, guests, named, refusal,
@@ -246,4 +256,98 @@ async fn a_guest_not_consenting_without_an_address_shut_out_or_not_there_is_mail
 
     // then: none is mailed
     assert_eq!(mailed, [false, false, false, false]);
+}
+
+/// The feedback telling that ada's piece mentions the guests, by their ids.
+fn ada_mentioned(guests: &[&GuestId]) -> Message {
+    Message::opening(
+        RoutingKey::parse(MENTIONED).expect("a declared key"),
+        json!({
+            "event": {
+                "version": 0,
+                "name": "MENTIONED",
+                "accounts": ["account_bea"],
+                "guests": guests.iter().map(ToString::to_string).collect::<Vec<_>>(),
+            },
+            "aggregate": { "id": "feedback_1", "kind": "feedback", "version": 3 },
+            "agent": { "kind": "account", "id": "account_ada" },
+            "occurred_at": "2023-11-14T22:13:20Z",
+            "context": { "project": "project_loom" },
+        }),
+        clock::at(1_700_000_000),
+    )
+}
+
+/// What the guests tell once they hear the mention, as whoever mails it hears it.
+async fn told_of(guests: &Guests, mention: &Message) -> Vec<GuestMentionToldDTO> {
+    let heard = Arc::new(FakePublisher::default());
+    let outbox = Arc::new(InMemoryOutbox::new(heard.clone(), guests.clock.clone()));
+    let listener = Inboxed::new(
+        TellMentionedGuestsListener::new(guests.core.clone(), outbox.clone(), guests.clock.clone()),
+        Arc::new(InMemoryTransactions::new()),
+        Arc::new(InMemoryInbox::new(guests.clock.clone())),
+    );
+    assert!(listener.hears(&mention.routing));
+    listener
+        .handle(mention)
+        .await
+        .expect("a mention is taken in");
+    outbox.deliver(16).await.expect("delivering should succeed");
+
+    heard
+        .heard()
+        .iter()
+        .filter(|told| told.routing.to_string() == MENTION_TOLD)
+        .map(|told| {
+            serde_json::from_value(told.payload.clone()).expect("a mention told reads back")
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn a_guest_mentioned_is_told_with_a_token_that_signs_them_in_once_and_nobody_else_is() {
+    // given: priya joined the loom with her address, consenting to be told of mentions by mail, and jonas not
+    let guests = guests().await;
+    named(&guests.core, "copy_loom", "Chapters 1–3").await;
+    let priya = joined(
+        &guests,
+        "Priya",
+        Some("priya@example.org"),
+        &[purpose::MENTIONS_BY_MAIL],
+    )
+    .await;
+    let jonas = joined(&guests, "Jonas", Some("jonas@example.org"), &[]).await;
+
+    // when: the feedback tells that ada's piece mentions them both
+    let told = told_of(&guests, &ada_mentioned(&[&priya, &jonas])).await;
+
+    // then: priya alone is told, at her address, of ada's piece in the loom
+    let [mail] = told.as_slice() else {
+        panic!("one guest is told, not {told:?}");
+    };
+    assert_eq!(
+        (
+            mail.guest.as_str(),
+            mail.email.as_str(),
+            mail.feedback.as_str(),
+            mail.project.as_str(),
+            &mail.subject,
+            mail.mentioned_by.as_deref(),
+        ),
+        (
+            priya.to_string().as_str(),
+            "priya@example.org",
+            "feedback_1",
+            "project_loom",
+            &SubjectDTO::ReadingCopy("copy_loom".to_owned()),
+            Some("account_ada"),
+        )
+    );
+    // and: the token she is told signs her in once
+    signing_in_once(&guests, &mail.token)
+        .await
+        .assert_status_ok();
+    signing_in_once(&guests, &mail.token)
+        .await
+        .assert_status(StatusCode::NOT_FOUND);
 }

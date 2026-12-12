@@ -14,7 +14,8 @@ pub fn message_for(happened: &Recorded<GuestInvitationEvent>) -> Option<Message>
     eventpublishing::message_for(happened, body)
 }
 
-/// The message a guest's event goes out as; a snapshot, or a one-time token used, goes out as none.
+/// The message a guest's event goes out as; a snapshot, or a one-time token issued or used, goes out as none:
+/// a token's mail goes out on `guest-mention.told`, carrying it.
 pub fn guest_message_for(happened: &Recorded<GuestEvent>) -> Option<Message> {
     eventpublishing::message_for(happened, guest_body)
 }
@@ -76,11 +77,9 @@ fn guest_body(event: &GuestEvent) -> Option<GuestEventDTO> {
         GuestEvent::LetBackIn => Some(GuestEventDTO::LetBackIn),
         GuestEvent::ShutOutSettled => Some(GuestEventDTO::ShutOutSettled),
         GuestEvent::Forgotten => Some(GuestEventDTO::Forgotten),
-        GuestEvent::OneTimeTokenIssued(_) => {
-            // TODO G9e
-            None
-        }
-        GuestEvent::OneTimeTokenUsed(_) | GuestEvent::Snapshotted { .. } => None,
+        GuestEvent::OneTimeTokenIssued(_)
+        | GuestEvent::OneTimeTokenUsed(_)
+        | GuestEvent::Snapshotted { .. } => None,
     }
 }
 
@@ -131,7 +130,7 @@ fn token_told(issued: &Issuing) -> Option<String> {
     }
 }
 
-fn subject_dto(subject: &Subject) -> SubjectDTO {
+pub(crate) fn subject_dto(subject: &Subject) -> SubjectDTO {
     match subject {
         Subject::ReadingCopy(copy) => SubjectDTO::ReadingCopy(copy.to_string()),
     }

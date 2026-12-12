@@ -1,0 +1,86 @@
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use clock::Clock;
+use feedback_contract::{FeedbackEventDTO, MENTIONED};
+use guests_contract::{GuestMentionToldDTO, MENTION_TOLD};
+use guests_core::{GuestId, GuestsCore};
+use inbox::KeptHandler;
+use messaging::{Failure, Message};
+use outbox::{Origin, Outbox};
+use transacting::Transaction;
+
+/// How a published event names an account as its agent.
+const AN_ACCOUNT: &str = "account";
+
+/// Tells each guest a piece of feedback newly mentions who is to be mailed of it: a one-time token is issued,
+/// and `guest-mention.told` is put in the outbox for whoever mails it, in the same transaction.
+/// Anyone else is passed over, and told of nothing.
+pub struct TellMentionedGuestsListener {
+    guests: GuestsCore,
+    outbox: Arc<dyn Outbox>,
+    clock: Arc<dyn Clock>,
+}
+
+impl TellMentionedGuestsListener {
+    pub fn new(guests: GuestsCore, outbox: Arc<dyn Outbox>, clock: Arc<dyn Clock>) -> Self {
+        Self {
+            guests,
+            outbox,
+            clock,
+        }
+    }
+}
+
+#[async_trait]
+impl KeptHandler for TellMentionedGuestsListener {
+    const NAME: &'static str = "guests-tell-mentioned-guests";
+    const LISTENS_TO: &'static [&'static str] = &[MENTIONED];
+    const WHEN_REFUSED: &'static str = "A piece of feedback mentioned guests, but the guests feature did not hear it. They are mailed nothing about it.";
+
+    async fn take_in(
+        &self,
+        transaction: &mut Transaction,
+        message: &Message,
+    ) -> Result<(), Failure> {
+        let told = eventpublishing::published_in::<FeedbackEventDTO>(message)?;
+        let FeedbackEventDTO::Mentioned { guests, .. } = told.event.body else {
+            return Err("this tells of no mention".into());
+        };
+        let mentioned_by = (told.agent.kind == AN_ACCOUNT)
+            .then_some(told.agent.id)
+            .flatten();
+        for named in guests {
+            let Ok(guest) = named.parse::<GuestId>() else {
+                continue;
+            };
+            let Some(mail) = self
+                .guests
+                .mention_mail_for(Some(&mut *transaction), &guest)
+                .await?
+            else {
+                continue;
+            };
+            self.outbox
+                .enqueue_follow_up_within(
+                    transaction,
+                    Origin::unversioned(&named, "guest"),
+                    message,
+                    MENTION_TOLD,
+                    &GuestMentionToldDTO {
+                        guest: named.clone(),
+                        email: mail.email.to_string(),
+                        token: mail.token.written(),
+                        feedback: told.aggregate.id.clone(),
+                        project: mail.project.to_string(),
+                        subject: crate::publishing::subject_dto(&mail.subject),
+                        mentioned_by: mentioned_by.clone(),
+                    },
+                    self.clock.now(),
+                )
+                .await?;
+        }
+
+        Ok(())
+    }
+}
