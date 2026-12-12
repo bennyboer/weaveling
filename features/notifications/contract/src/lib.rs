@@ -57,6 +57,15 @@ pub enum AboutDTO {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         subject: Option<SharedDTO>,
     },
+    /// Someone mentioned a guest without an account in a piece of feedback on what they joined, named as it was then.
+    /// It is only ever mailed to the guest's address; the one-time token it carries is never told.
+    GuestMentioned {
+        project: String,
+        feedback: String,
+        subject_name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<String>,
+    },
     /// An owner or an author shares a subject of a project with the account, by a link made for its address;
     /// the link's token opens the joining page, and only this account is told it.
     SharedWithYou {

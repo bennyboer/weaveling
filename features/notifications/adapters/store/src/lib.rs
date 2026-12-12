@@ -69,6 +69,13 @@ enum StoredAbout {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         as_guest_in: Option<StoredSharable>,
     },
+    GuestMentioned {
+        project: String,
+        feedback: String,
+        subject_name: String,
+        token: String,
+        by: Option<String>,
+    },
     SharedWithYou {
         project: String,
         shared: StoredShared,
@@ -258,6 +265,19 @@ impl From<&About> for StoredAbout {
                     Sharable::ReadingCopy(copy) => StoredSharable::ReadingCopy(copy.to_string()),
                 }),
             },
+            About::GuestMentioned {
+                project,
+                feedback,
+                subject_name,
+                token,
+                by,
+            } => Self::GuestMentioned {
+                project: project.to_string(),
+                feedback: feedback.to_string(),
+                subject_name: subject_name.clone(),
+                token: token.clone(),
+                by: by.as_ref().map(ToString::to_string),
+            },
             About::SharedWithYou {
                 project,
                 shared,
@@ -331,6 +351,19 @@ impl TryFrom<StoredAbout> for About {
                         Sharable::ReadingCopy(ReadingCopyLink::from(copy.as_str()))
                     }
                 }),
+            },
+            StoredAbout::GuestMentioned {
+                project,
+                feedback,
+                subject_name,
+                token,
+                by,
+            } => Self::GuestMentioned {
+                project: ProjectLink::from(project.as_str()),
+                feedback: FeedbackLink::from(feedback.as_str()),
+                subject_name,
+                token,
+                by: by.map(AccountId::from),
             },
             StoredAbout::SharedWithYou {
                 project,
@@ -492,6 +525,19 @@ mod tests {
                     feedback: FeedbackLink::from("feedback_1"),
                     by: AccountId::from("account_ada"),
                     as_guest_in: Some(Sharable::ReadingCopy(ReadingCopyLink::from("copy_1"))),
+                },
+            },
+            NoticeEvent::Noted {
+                recipient: Recipient::Address(
+                    EmailAddress::new("lena@example.org").expect("an address is fine"),
+                ),
+                channels: Channels::from([Channel::Mail]),
+                about: About::GuestMentioned {
+                    project: ProjectLink::from("project_1"),
+                    feedback: FeedbackLink::from("feedback_1"),
+                    subject_name: "Chapters 1–3".to_owned(),
+                    token: "guest_lena.secret".to_owned(),
+                    by: Some(AccountId::from("account_ada")),
                 },
             },
             NoticeEvent::Noted {

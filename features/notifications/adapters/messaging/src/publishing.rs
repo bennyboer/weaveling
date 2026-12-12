@@ -65,6 +65,18 @@ pub(crate) fn about_dto(about: &About) -> AboutDTO {
                 Sharable::ReadingCopy(copy) => SharedDTO::ReadingCopy(copy.to_string()),
             }),
         },
+        About::GuestMentioned {
+            project,
+            feedback,
+            subject_name,
+            by,
+            ..
+        } => AboutDTO::GuestMentioned {
+            project: project.to_string(),
+            feedback: feedback.to_string(),
+            subject_name: subject_name.clone(),
+            by: by.as_ref().map(ToString::to_string),
+        },
         About::SharedWithYou {
             project,
             shared,

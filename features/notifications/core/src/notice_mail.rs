@@ -60,6 +60,27 @@ pub(crate) fn notice_mail(
                 format!("Open the project: {origin}/projects/{link}/write"),
             )
         }
+        About::GuestMentioned {
+            feedback,
+            subject_name,
+            token,
+            by: who,
+            ..
+        } => {
+            let who = who.as_ref().and_then(by).unwrap_or("Someone");
+
+            return Mail {
+                to: to.to_string(),
+                subject: format!("{who} mentioned you in {subject_name}"),
+                body: format!(
+                    "{who} mentioned you in a comment on {subject_name}.\n\n\
+                     Open the comment: {origin}/guest/sign-in?feedback={feedback}#{token}\n\n\
+                     The link signs you in once, within seven days. After that, your own link still brings you back.\n\n\
+                     You get this mail because you asked to be told by mail when someone mentions you. \
+                     To stop these mails, follow the link, open the menu under your name and turn off \"Mail me when I am mentioned\"."
+                ),
+            };
+        }
         About::SharedWithYou {
             shared,
             token,
@@ -288,6 +309,34 @@ mod tests {
 
     fn mailed_to_lena(about: &About, names: &Names) -> Mail {
         notice_mail(&lena(), ORIGIN, &Recipient::Address(lena()), about, names)
+    }
+
+    #[test]
+    fn a_guest_s_mention_signs_them_in_once_at_the_comment_and_says_how_to_stop_such_mails() {
+        // when: ada's mention of lena, a guest, on the copy she joined is mailed to her address
+        let mail = mailed_to_lena(
+            &About::GuestMentioned {
+                project: ProjectLink::from("project_1"),
+                feedback: FeedbackLink::from("feedback_1"),
+                subject_name: "Chapters 1–3".to_owned(),
+                token: "guest_lena.secret".to_owned(),
+                by: Some(AccountId::from("account_ada")),
+            },
+            &known(),
+        );
+
+        // then: it says who mentioned her on which copy, leads to the comment through the one-time link,
+        // and says how long it works and how to stop such mails
+        assert_eq!(mail.to, "lena@example.org");
+        assert_eq!(mail.subject, "Ada Lovelace mentioned you in Chapters 1–3");
+        assert_eq!(
+            mail.body,
+            "Ada Lovelace mentioned you in a comment on Chapters 1–3.\n\n\
+             Open the comment: https://weaveling.example/guest/sign-in?feedback=feedback_1#guest_lena.secret\n\n\
+             The link signs you in once, within seven days. After that, your own link still brings you back.\n\n\
+             You get this mail because you asked to be told by mail when someone mentions you. \
+             To stop these mails, follow the link, open the menu under your name and turn off \"Mail me when I am mentioned\"."
+        );
     }
 
     #[test]

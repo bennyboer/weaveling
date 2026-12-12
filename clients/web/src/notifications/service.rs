@@ -52,7 +52,9 @@ fn read(told: NoticeDTO) -> Result<News, ApiError> {
 
             (project, None, Told::NotDelivered { to, undelivered })
         }
-        AboutDTO::Invited { .. } => return Err(ApiError::Unexpected),
+        AboutDTO::Invited { .. } | AboutDTO::GuestMentioned { .. } => {
+            return Err(ApiError::Unexpected);
+        }
     };
 
     Ok(News {
@@ -90,6 +92,7 @@ fn undelivered(about: AboutDTO) -> Result<(Option<String>, Undelivered), ApiErro
         )),
         AboutDTO::RoleChanged { .. }
         | AboutDTO::Mentioned { .. }
+        | AboutDTO::GuestMentioned { .. }
         | AboutDTO::NotDelivered { .. } => Err(ApiError::Unexpected),
     }
 }

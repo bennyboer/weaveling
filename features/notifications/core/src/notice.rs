@@ -97,6 +97,15 @@ pub enum About {
         by: AccountId,
         as_guest_in: Option<Sharable>,
     },
+    /// Someone mentioned a guest without an account in a piece of feedback on what they joined, named as it was then.
+    /// It is only ever mailed to the address the guest left, with the one-time token that signs them in once.
+    GuestMentioned {
+        project: ProjectLink,
+        feedback: FeedbackLink,
+        subject_name: String,
+        token: String,
+        by: Option<AccountId>,
+    },
     /// Someone shared something of a project with the account, by a link made for its address.
     /// The token is the end of that link, so the notice can lead to it; the link may ask a password.
     SharedWithYou {
@@ -286,6 +295,7 @@ impl About {
         match self {
             Self::RoleChanged { project, .. }
             | Self::Mentioned { project, .. }
+            | Self::GuestMentioned { project, .. }
             | Self::SharedWithYou { project, .. }
             | Self::Invited {
                 into: InvitedInto::Project { project, .. },
@@ -312,6 +322,7 @@ impl About {
                 ..
             } => Some(NoticeKind::InvitedToProject),
             Self::NotDelivered { .. }
+            | Self::GuestMentioned { .. }
             | Self::Invited {
                 into: InvitedInto::Instance,
                 ..
@@ -323,7 +334,9 @@ impl About {
     pub fn subject(&self) -> Option<Subject> {
         match self {
             Self::RoleChanged { .. } => None,
-            Self::Mentioned { feedback, .. } => Some(Subject::Feedback(feedback.clone())),
+            Self::Mentioned { feedback, .. } | Self::GuestMentioned { feedback, .. } => {
+                Some(Subject::Feedback(feedback.clone()))
+            }
             Self::SharedWithYou { invitation, .. } => {
                 Some(Subject::GuestInvitation(invitation.clone()))
             }
@@ -337,6 +350,7 @@ impl About {
     pub fn by(&self) -> Option<&AccountId> {
         match self {
             Self::RoleChanged { by, .. }
+            | Self::GuestMentioned { by, .. }
             | Self::SharedWithYou { by, .. }
             | Self::Invited { by, .. } => by.as_ref(),
             Self::Mentioned { by, .. } => Some(by),
@@ -344,9 +358,23 @@ impl About {
         }
     }
 
+    /// Whether the account whose doing it tells of learns when it could not reach a bare address.
+    /// A guest's mention does not, as telling it would show a member the address the guest left.
+    pub fn undelivered_is_told(&self) -> bool {
+        match self {
+            Self::GuestMentioned { .. } => false,
+            Self::RoleChanged { .. }
+            | Self::Mentioned { .. }
+            | Self::SharedWithYou { .. }
+            | Self::NotDelivered { .. }
+            | Self::Invited { .. } => true,
+        }
+    }
+
     pub fn accounts(&self) -> Vec<&AccountId> {
         match self {
             Self::RoleChanged { by, .. }
+            | Self::GuestMentioned { by, .. }
             | Self::SharedWithYou { by, .. }
             | Self::Invited { by, .. } => by.iter().collect(),
             Self::Mentioned { by, .. } => vec![by],

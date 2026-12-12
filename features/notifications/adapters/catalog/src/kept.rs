@@ -21,6 +21,12 @@ pub enum KeptAbout {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         as_guest_in: Option<KeptSharable>,
     },
+    GuestMentioned {
+        subject_name: String,
+        token: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<String>,
+    },
     SharedWithYou {
         shared: KeptShared,
         token: String,
@@ -172,6 +178,16 @@ pub fn kept_as(about: &About) -> KeptAbout {
                 Sharable::ReadingCopy(copy) => KeptSharable::ReadingCopy(copy.to_string()),
             }),
         },
+        About::GuestMentioned {
+            subject_name,
+            token,
+            by,
+            ..
+        } => KeptAbout::GuestMentioned {
+            subject_name: subject_name.clone(),
+            token: token.clone(),
+            by: by.as_ref().map(ToString::to_string),
+        },
         About::SharedWithYou {
             shared,
             token,
@@ -250,6 +266,20 @@ fn read_in(
                     Sharable::ReadingCopy(ReadingCopyLink::from(copy.as_str()))
                 }
             }),
+        }),
+        KeptAbout::GuestMentioned {
+            subject_name,
+            token,
+            by,
+        } => Ok(About::GuestMentioned {
+            project: crate::kept::named(project)?,
+            feedback: match subject {
+                Some(Subject::Feedback(feedback)) => feedback,
+                _ => return Err(unreadable("a guest's mention names no feedback".to_owned())),
+            },
+            subject_name,
+            token,
+            by: by.map(AccountId::from),
         }),
         KeptAbout::SharedWithYou {
             shared,

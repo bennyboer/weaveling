@@ -236,6 +236,29 @@ async fn a_notice_for_a_bare_address_by_nobody_that_cannot_go_out_is_told_to_nob
 }
 
 #[tokio::test]
+async fn a_guest_s_mention_that_cannot_go_out_is_told_to_nobody() {
+    // given: ada's mention of a guest noted for tomas's address, on an instance whose mailer fails
+    let notifications = mailing_through(Arc::new(FailingMailer), a_cap());
+    let notice = noted_for_tomas(
+        &notifications,
+        About::GuestMentioned {
+            project: ProjectLink::from("project_1"),
+            feedback: FeedbackLink::from("feedback_1"),
+            subject_name: "Draft".to_owned(),
+            token: "guest_tomas.secret".to_owned(),
+            by: Some(AccountId::from("account_ada")),
+        },
+    )
+    .await;
+
+    // when: it is mailed
+    let told = mailed(&notifications, &notice).await;
+
+    // then: nobody is told instead, as ada would learn the address the guest left
+    assert_eq!(told, None);
+}
+
+#[tokio::test]
 async fn a_notice_mailed_again_goes_out_once() {
     // given: a mention of bo, mailed
     let mailing = a_workbench();

@@ -520,11 +520,15 @@ fn account_of(agent: &Agent) -> Result<AccountId, NotificationsError> {
 }
 
 /// Who is told instead when a notice for a bare address could not be delivered, and what they are told:
-/// the account whose doing the notice tells of learns that it did not reach the address.
+/// the account whose doing the notice tells of learns that it did not reach the address,
+/// where the notice lets it learn so.
 fn told_instead(recipient: &Recipient, about: &About) -> Option<(AccountId, About)> {
     let Recipient::Address(email) = recipient else {
         return None;
     };
+    if !about.undelivered_is_told() {
+        return None;
+    }
 
     Some((
         about.by()?.clone(),

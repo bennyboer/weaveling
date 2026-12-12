@@ -399,6 +399,34 @@ pub async fn a_mention_reads_back_as_it_was_kept(catalog: &Committing<'_, impl N
     assert_eq!(open_for(catalog, "account_bo").await, vec![summary]);
 }
 
+pub async fn a_guest_s_mention_is_kept_for_no_account_and_found_by_its_comment(
+    catalog: &Committing<'_, impl NoticeCatalog>,
+) {
+    // given: a notice of ada mentioning lena, a guest, kept for her bare address
+    let summary = NoticeSummary {
+        account: None,
+        about: About::GuestMentioned {
+            project: ProjectLink::from("project_1"),
+            feedback: FeedbackLink::from("feedback_1"),
+            subject_name: "Chapters 1–3".to_owned(),
+            token: "guest_lena.secret".to_owned(),
+            by: Some(AccountId::from("account_ada")),
+        },
+        channels: Channels::from([Channel::Mail]),
+        ..a_summary("account_bo", 1_000, 1, false)
+    };
+    remembered(catalog, &summary).await;
+
+    // then: it is found by the comment, so it goes with it
+    assert_eq!(
+        catalog
+            .notices_about(&Subject::Feedback(FeedbackLink::from("feedback_1")))
+            .await
+            .expect("finding should succeed"),
+        vec![summary.id]
+    );
+}
+
 pub async fn a_copy_shared_reads_back_as_it_was_kept_and_is_found_by_its_invitation(
     catalog: &Committing<'_, impl NoticeCatalog>,
 ) {
@@ -1258,6 +1286,10 @@ macro_rules! conformance_tests {
             every_role_and_who_changed_it_read_back_as_they_were_kept
         );
         $crate::catalog_conformance_case!($workbench, a_mention_reads_back_as_it_was_kept);
+        $crate::catalog_conformance_case!(
+            $workbench,
+            a_guest_s_mention_is_kept_for_no_account_and_found_by_its_comment
+        );
         $crate::catalog_conformance_case!(
             $workbench,
             a_copy_shared_reads_back_as_it_was_kept_and_is_found_by_its_invitation
