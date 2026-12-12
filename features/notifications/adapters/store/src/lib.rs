@@ -1,4 +1,5 @@
 mod settings;
+mod unsubscription;
 
 use email::{EmailAddress, InvalidEmailAddress};
 use eventsourcing::{AccountId, Codec};
@@ -12,6 +13,7 @@ use time::OffsetDateTime;
 use crate::settings::StoredChannel;
 
 pub use settings::settings_codec;
+pub use unsubscription::unsubscription_codec;
 
 #[derive(Serialize, Deserialize)]
 enum StoredRecipient {

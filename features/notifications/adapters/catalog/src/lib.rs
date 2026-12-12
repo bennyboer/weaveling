@@ -19,7 +19,7 @@ pub use keys::InMemoryAddressKeys;
 pub use memory::InMemoryNoticeCatalog;
 
 #[cfg(feature = "postgres")]
-pub use postgres::PostgresNoticeCatalog;
+pub use postgres::{PostgresAddressKeys, PostgresNoticeCatalog};
 
 #[cfg(feature = "sqlite")]
-pub use sqlite::SqliteNoticeCatalog;
+pub use sqlite::{SqliteAddressKeys, SqliteNoticeCatalog};

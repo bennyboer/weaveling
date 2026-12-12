@@ -45,3 +45,8 @@ CREATE TABLE notice_tombstones (
 );
 
 CREATE INDEX notice_tombstones_by_laid_at ON notice_tombstones (laid_at);
+
+CREATE TABLE address_key (
+    only_one         BOOLEAN          PRIMARY KEY DEFAULT TRUE CHECK (only_one),
+    key              BYTEA            NOT NULL
+);

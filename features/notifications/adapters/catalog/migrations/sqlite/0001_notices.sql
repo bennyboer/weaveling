@@ -45,3 +45,8 @@ CREATE TABLE notice_tombstones (
 );
 
 CREATE INDEX notice_tombstones_by_laid_at ON notice_tombstones (laid_at);
+
+CREATE TABLE address_key (
+    only_one         INTEGER PRIMARY KEY CHECK (only_one = 1),
+    key              BLOB    NOT NULL
+);

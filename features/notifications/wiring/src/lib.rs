@@ -200,13 +200,20 @@ impl Feature for NotificationsFeature {
                 notifications_messaging::settings_message_for,
             )),
             transactions,
-            catalog: Arc::new(notifications_catalog::PostgresNoticeCatalog::new(pool)),
+            catalog: Arc::new(notifications_catalog::PostgresNoticeCatalog::new(
+                pool.clone(),
+            )),
             inbox: Arc::new(inbox::PostgresInbox::new(context.clock.clone())),
             outbox,
             mailing: None,
-            // TODO G11b2: unsubscriptions and their key are kept in memory until Postgres keeps them
-            unsubscriptions: Arc::new(InMemoryEventStore::new()),
-            address_keys: Arc::new(InMemoryAddressKeys::new()),
+            unsubscriptions: Arc::new(eventsourcing::PostgresEventStore::new(
+                pool.clone(),
+                notifications_store::unsubscription_codec(),
+                notifications_messaging::unsubscription_message_for,
+            )),
+            address_keys: Arc::new(notifications_catalog::PostgresAddressKeys::new(
+                pool.clone(),
+            )),
         })
     }
 
@@ -241,13 +248,18 @@ impl Feature for NotificationsFeature {
                 notifications_messaging::settings_message_for,
             )),
             transactions,
-            catalog: Arc::new(notifications_catalog::SqliteNoticeCatalog::new(pool)),
+            catalog: Arc::new(notifications_catalog::SqliteNoticeCatalog::new(
+                pool.clone(),
+            )),
             inbox: Arc::new(inbox::SqliteInbox::new(context.clock.clone())),
             outbox,
             mailing: None,
-            // TODO G11b2: unsubscriptions and their key are kept in memory until SQLite keeps them
-            unsubscriptions: Arc::new(InMemoryEventStore::new()),
-            address_keys: Arc::new(InMemoryAddressKeys::new()),
+            unsubscriptions: Arc::new(eventsourcing::SqliteEventStore::new(
+                pool.clone(),
+                notifications_store::unsubscription_codec(),
+                notifications_messaging::unsubscription_message_for,
+            )),
+            address_keys: Arc::new(notifications_catalog::SqliteAddressKeys::new(pool.clone())),
         })
     }
 

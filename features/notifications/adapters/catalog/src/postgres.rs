@@ -2,8 +2,8 @@ use async_trait::async_trait;
 use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use notifications_core::{
-    CatalogError, Channel, NoticeCatalog, NoticeId, NoticeSummary, Person, ProjectLink,
-    ProjectName, Subject,
+    AddressKey, AddressKeys, CatalogError, Channel, NoticeCatalog, NoticeId, NoticeSummary, Person,
+    ProjectLink, ProjectName, Subject,
 };
 use sqlx::migrate::Migrator;
 use sqlx::postgres::PgRow;
@@ -486,5 +486,50 @@ impl NoticeCatalog for PostgresNoticeCatalog {
             .await
             .map_err(unreachable)?
             .rows_affected())
+    }
+}
+
+const DRAW_KEY: &str =
+    "INSERT INTO address_key (only_one, key) VALUES (TRUE, $1) ON CONFLICT (only_one) DO NOTHING";
+
+const KEPT_KEY: &str = "SELECT key FROM address_key";
+
+pub struct PostgresAddressKeys {
+    pool: PgPool,
+}
+
+impl PostgresAddressKeys {
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+}
+
+#[async_trait]
+impl AddressKeys for PostgresAddressKeys {
+    async fn key(&self) -> Result<AddressKey, CatalogError> {
+        let kept: Option<Vec<u8>> = sqlx::query_scalar(KEPT_KEY)
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(unreachable)?;
+        let kept = match kept {
+            Some(kept) => kept,
+            None => {
+                let drawn = AddressKey::drawn();
+                transacting::postgres::retried(|| {
+                    sqlx::query(DRAW_KEY)
+                        .bind(drawn.as_bytes())
+                        .execute(&self.pool)
+                })
+                .await
+                .map_err(unreachable)?;
+                sqlx::query_scalar(KEPT_KEY)
+                    .fetch_one(&self.pool)
+                    .await
+                    .map_err(unreachable)?
+            }
+        };
+
+        AddressKey::kept(&kept)
+            .ok_or_else(|| CatalogError::Backend("the address key kept is not 32 bytes".into()))
     }
 }
