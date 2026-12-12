@@ -688,12 +688,14 @@ async function guestReadingAnswered(
     left: number;
     mentions: boolean[];
     invitedAgain: boolean[];
+    forgotten: number;
   } = {
     renamed: [],
     linksSent: 0,
     left: 0,
     mentions: [],
     invitedAgain: [],
+    forgotten: 0,
   };
   const noSession = {
     status: 401,
@@ -739,6 +741,14 @@ async function guestReadingAnswered(
     (url) => url.pathname === "/api/guests/current/consents/mentions-by-mail",
     (route) => {
       asked.mentions.push(route.request().postDataJSON().given);
+      return route.fulfill({ status: 204 });
+    },
+  );
+  await page.route(
+    (url) => url.pathname === "/api/guests/current",
+    (route) => {
+      asked.forgotten += 1;
+      signedIn = false;
       return route.fulfill({ status: 204 });
     },
   );
@@ -1052,6 +1062,86 @@ test("a guest who left an address allows the authors to invite them again from t
   await expect(inviteAgain).toHaveAttribute("aria-checked", "true");
   await expect(page.getByText("The authors may invite you again.")).toBeVisible();
   expect(asked.invitedAgain).toEqual([true]);
+});
+
+test("a guest asks to be forgotten from their menu, and confirms it", async ({ page }) => {
+  // given: Priya reading in the guest's view
+  await aServerWithAccounts(page);
+  const asked = await guestReadingAnswered(page);
+  await page.goto("/guest/reading");
+
+  // when: she asks to be forgotten, but cancels
+  await page.getByRole("button", { name: "Menu for Priya" }).click();
+  await page.getByRole("menuitem", { name: "Forget me" }).click();
+  const asking = page.getByRole("dialog", { name: "Leave and be forgotten?" });
+  await expect(asking).toContainText("What you sent stays with the authors, without your name.");
+  await asking.getByRole("button", { name: "Cancel" }).click();
+
+  // then: nothing is forgotten
+  await expect(asking).toHaveCount(0);
+  expect(asked.forgotten).toBe(0);
+
+  // when: she asks again, and confirms
+  await page.getByRole("button", { name: "Menu for Priya" }).click();
+  await page.getByRole("menuitem", { name: "Forget me" }).click();
+  await asking.getByRole("button", { name: "Forget me" }).click();
+
+  // then: she is forgotten, and told so
+  await expect(page.getByRole("heading", { name: "You are forgotten" })).toBeVisible();
+  expect(asked.forgotten).toBe(1);
+});
+
+/// Answers the link that forgets a guest, knowing one token.
+/// Tells which tokens were sent.
+async function forgettingAnswered(page: Page, known = "forget-token"): Promise<string[]> {
+  const sent: string[] = [];
+  await page.route(
+    (url) => url.pathname === "/api/guests/forget",
+    (route) => {
+      const token = new URL(route.request().url()).searchParams.get("token") ?? "";
+      sent.push(token);
+      return token === known
+        ? route.fulfill({ status: 204 })
+        : route.fulfill({ status: 404, json: { type: "not-found", detail: "no such link" } });
+    },
+  );
+
+  return sent;
+}
+
+test("the link in an invitation mail forgets its guest once they confirm", async ({ page }) => {
+  // given: the link from an invitation mail, followed signed out
+  await aServerWithAccounts(page);
+  const sent = await forgettingAnswered(page);
+  await page.goto("/guest/forget#forget-token");
+
+  // then: it says what forgetting means, and forgets nothing yet
+  await expect(page.getByRole("heading", { name: "Leave and be forgotten?" })).toBeVisible();
+  await expect(page.getByText("This cannot be undone.", { exact: false })).toBeVisible();
+  expect(sent).toEqual([]);
+
+  // when: they confirm
+  await page.getByRole("button", { name: "Forget me" }).click();
+
+  // then: they are forgotten, and told so
+  await expect(page.getByRole("heading", { name: "You are forgotten" })).toBeVisible();
+  expect(sent).toEqual(["forget-token"]);
+});
+
+test("a link to forget a guest that leads nowhere says so", async ({ page }) => {
+  // given: a link cut short
+  await aServerWithAccounts(page);
+  await forgettingAnswered(page);
+  await page.goto("/guest/forget#forget-tok");
+
+  // when: they confirm
+  await page.getByRole("button", { name: "Forget me" }).click();
+
+  // then: it says the link leads nowhere
+  await expect(
+    page.getByRole("heading", { name: "This link doesn’t lead to anything" }),
+  ).toBeVisible();
+  await expect(page.getByText("The link to forget you is not complete.", { exact: false })).toBeVisible();
 });
 
 test("a guest is told what they chose in their language", async ({ browser }) => {

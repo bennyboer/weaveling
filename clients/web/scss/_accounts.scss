@@ -1160,6 +1160,17 @@
   }
 }
 
+/* Forgetting a guest cannot be undone, so whatever starts it is red. */
+.masthead .guest-menu .menu .danger,
+.masthead .guest-menu .menu .danger svg {
+  color: var(--alarm);
+}
+
+.guest-forget button.danger {
+  border-color: var(--alarm);
+  color: var(--alarm);
+}
+
 .signing-in.guest-page {
   flex: none;
   margin: 4rem auto;

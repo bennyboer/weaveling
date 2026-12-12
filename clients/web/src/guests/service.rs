@@ -244,6 +244,21 @@ pub async fn send_own_link() -> Result<(), ApiError> {
     http::checked(response, SESSION).await.map(|_| ())
 }
 
+/// Forgets the guest signed in in the project, ending their sessions on every device.
+pub async fn forget_me() -> Result<(), ApiError> {
+    let response = http::sent(Request::delete("/api/guests/current")).await?;
+
+    http::checked(response, SESSION).await.map(|_| ())
+}
+
+/// Forgets whoever a guest invitation mail was meant for, by the token of its link.
+pub async fn forget_by_link(token: &str) -> Result<(), ApiError> {
+    let response =
+        http::sent(Request::post("/api/guests/forget").query([("token", token)])).await?;
+
+    http::checked(response, LINK).await.map(|_| ())
+}
+
 /// Ends the guest's session on this device, their others left as they are.
 pub async fn leave() -> Result<(), ApiError> {
     let response = http::sent(Request::delete("/api/guests/sessions/current")).await?;

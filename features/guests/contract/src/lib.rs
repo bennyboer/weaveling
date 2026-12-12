@@ -661,6 +661,12 @@ pub struct ConsentRequest {
 }
 
 /// What a guest may consent to, each on its own: to be told by mail when someone mentions them.
+/// The token from the link in a guest invitation mail that forgets whoever it was meant for, as `?token=`.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct ForgetMeRequest {
+    pub token: String,
+}
+
 pub mod purpose {
     pub const MENTIONS_BY_MAIL: &str = "mentions-by-mail";
     pub const INVITE_AGAIN: &str = "invite-again";

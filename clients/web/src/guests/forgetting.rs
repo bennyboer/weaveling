@@ -1,0 +1,128 @@
+use leptos::prelude::*;
+use leptos::{IntoView, ev, html, task};
+
+use crate::guests::service;
+use crate::http::ApiError;
+use crate::problem;
+use crate::route;
+use crate::shell;
+use crate::speech;
+
+/// What the page shows while a guest is forgotten.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Forgetting {
+    Asking,
+    Busy,
+    Forgotten,
+    Nowhere,
+    Failed(ApiError),
+}
+
+/// The page behind the link in a guest invitation mail.
+/// It says what forgetting means, and forgets the guest once they confirm.
+pub fn forget_page(token: String) -> impl IntoView {
+    let forgetting = RwSignal::new(Forgetting::Asking);
+    let token = StoredValue::new(token);
+    let forget = move |_| {
+        forgetting.set(Forgetting::Busy);
+        task::spawn_local(async move {
+            let shown = match service::forget_by_link(&token.get_value()).await {
+                Ok(()) => Forgetting::Forgotten,
+                Err(ApiError::NotFound(_)) => Forgetting::Nowhere,
+                Err(failure) => Forgetting::Failed(failure),
+            };
+            _ = forgetting.try_set(shown);
+        });
+    };
+
+    crate::guests::forgetting::page(move || match forgetting.get() {
+        Forgetting::Asking | Forgetting::Busy => (
+            html::h1().child(speech::said("guest-forget-title")),
+            html::p()
+                .class("hint")
+                .child(speech::said("guest-forget-hint")),
+            html::button()
+                .r#type("button")
+                .class("danger")
+                .attr("aria-busy", move || forgetting.get() == Forgetting::Busy)
+                .on(ev::click, forget)
+                .child(speech::said("guest-forget-confirm")),
+        )
+            .into_any(),
+        Forgetting::Forgotten => crate::guests::forgetting::forgotten().into_any(),
+        Forgetting::Nowhere => (
+            html::h1().child(speech::said("guest-nowhere-title")),
+            html::p()
+                .class("hint")
+                .child(speech::said("guest-forget-nowhere")),
+        )
+            .into_any(),
+        Forgetting::Failed(failure) => problem::problem(failure).into_any(),
+    })
+}
+
+/// The page a guest comes to once they were forgotten from their menu.
+pub fn forgotten_page() -> impl IntoView {
+    crate::guests::forgetting::page(crate::guests::forgetting::forgotten)
+}
+
+/// Asks the guest signed in to confirm being forgotten, then forgets them.
+/// Their sessions end, so they land on the page saying they are forgotten.
+pub(crate) fn forget_me_dialog(close: impl Fn() + Copy + Send + Sync + 'static) -> impl IntoView {
+    let failed = RwSignal::new(None::<ApiError>);
+    let busy = RwSignal::new(false);
+    let forget = move |_| {
+        busy.set(true);
+        task::spawn_local(async move {
+            match service::forget_me().await {
+                Ok(()) => _ = window().location().assign(route::GUEST_FORGOTTEN),
+                Err(failure) => {
+                    _ = busy.try_set(false);
+                    _ = failed.try_set(Some(failure));
+                }
+            }
+        });
+    };
+
+    crate::dialog::modal(
+        Signal::derive(speech::said("guest-forget-title")),
+        "guest-forget",
+        close,
+        (
+            html::p()
+                .class("hint")
+                .child(speech::said("guest-forget-hint")),
+            move || failed.get().map(problem::problem),
+            html::div().class("dialog-actions").child((
+                html::button()
+                    .r#type("button")
+                    .on(ev::click, move |_| close())
+                    .child(speech::said("cancel")),
+                html::button()
+                    .r#type("button")
+                    .class("danger")
+                    .attr("aria-busy", move || busy.get())
+                    .on(ev::click, forget)
+                    .child(speech::said("guest-forget-confirm")),
+            )),
+        ),
+    )
+}
+
+fn page<V: IntoView + 'static>(shown: impl Fn() -> V + Send + Sync + 'static) -> impl IntoView {
+    (
+        shell::masthead(None),
+        html::main()
+            .class("signing-in guest-page guest-forget")
+            .child(shown),
+    )
+}
+
+fn forgotten() -> impl IntoView {
+    (
+        html::h1().child(speech::said("guest-forgotten-title")),
+        html::p()
+            .class("hint")
+            .child(speech::said("guest-forgotten")),
+    )
+}

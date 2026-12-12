@@ -2,6 +2,8 @@ pub(crate) mod catalogue;
 pub mod language;
 pub mod picker;
 
+use std::cell::Cell;
+
 use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::task;
@@ -10,6 +12,11 @@ use crate::kept;
 use crate::speech::language::Language;
 
 const SPOKEN: &str = "weaveling.language";
+
+thread_local! {
+    /// The language the page speaks, for words asked for outside its components.
+    static SPOKEN_ON_THE_PAGE: Cell<Language> = const { Cell::new(Language::English) };
+}
 
 #[derive(Clone, Copy)]
 pub struct Speech {
@@ -31,6 +38,7 @@ impl Speech {
     pub fn heard() -> Self {
         let spoken = first_spoken();
         mark_the_page(spoken);
+        SPOKEN_ON_THE_PAGE.set(spoken);
 
         Self {
             spoken: RwSignal::new(spoken),
@@ -49,6 +57,7 @@ impl Speech {
                 return;
             }
             self.spoken.set(language);
+            SPOKEN_ON_THE_PAGE.set(language);
             kept::keep(SPOKEN, language.tag());
             mark_the_page(language);
         });
@@ -85,7 +94,7 @@ pub fn say_about(message: &str, name: &str, value: &str) -> String {
 /// The language spoken where the words are asked for.
 /// Outside the page's components, as in a task that ends later, that is the page's language.
 fn spoken_here() -> Language {
-    use_context::<Speech>().map_or_else(crate::speech::first_spoken, Speech::language)
+    use_context::<Speech>().map_or_else(|| SPOKEN_ON_THE_PAGE.get(), Speech::language)
 }
 
 pub fn said(message: &'static str) -> impl Fn() -> String + Copy + Send + Sync + 'static {

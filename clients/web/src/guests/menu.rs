@@ -4,6 +4,7 @@ use leptos::{IntoView, ev, html, task};
 use crate::act::{Act, Here};
 use crate::dialog;
 use crate::guests::consents;
+use crate::guests::forgetting;
 use crate::guests::service;
 use crate::http::ApiError;
 use crate::icons;
@@ -13,7 +14,8 @@ use crate::quiet_note::QuietNote;
 use crate::route;
 use crate::speech;
 
-/// The guest's name in the masthead, opening their menu: another name, and leaving on this device.
+/// The guest's name in the masthead, opening their menu: another name, leaving on this device,
+/// and being forgotten.
 /// Where they left an address, also their own link sent again, whether they are mailed when mentioned,
 /// and whether the authors may invite them again.
 pub fn guest_menu(name: String, left_email: bool, consents: Vec<String>) -> impl IntoView {
@@ -25,6 +27,7 @@ pub fn guest_menu(name: String, left_email: bool, consents: Vec<String>) -> impl
     let invite_again = given(consents::INVITE_AGAIN);
     let open = RwSignal::new(false);
     let renaming = RwSignal::new(false);
+    let forgetting = RwSignal::new(false);
     let note = expect_context::<QuietNote>();
     let clicking_away = window_event_listener(ev::click, move |_| open.set(false));
     let escaping = window_event_listener(ev::keydown, move |event| {
@@ -75,6 +78,16 @@ pub fn guest_menu(name: String, left_email: bool, consents: Vec<String>) -> impl
                             )
                         }),
                         item(Icon::SignOut, "guest-leave", move || leave(note)),
+                        html::hr(),
+                        html::button()
+                            .r#type("button")
+                            .role("menuitem")
+                            .class("danger")
+                            .on(ev::click, move |_| {
+                                open.set(false);
+                                forgetting.set(true);
+                            })
+                            .child((icons::mark(Icon::Trash), speech::said("guest-forget"))),
                     ))
                 })
             },
@@ -82,6 +95,11 @@ pub fn guest_menu(name: String, left_email: bool, consents: Vec<String>) -> impl
                 renaming
                     .get()
                     .then(|| rename_dialog(name, move || renaming.set(false)))
+            },
+            move || {
+                forgetting
+                    .get()
+                    .then(|| forgetting::forget_me_dialog(move || forgetting.set(false)))
             },
         ))
 }

@@ -88,6 +88,13 @@ pub const GUEST_SIGN_IN: &str = "/guest/sign-in";
 /// The page that stops mail. The token comes after the `#`, so it never reaches a log.
 pub const UNSUBSCRIBE: &str = "/unsubscribe";
 
+/// The page that forgets a guest, from the link in a guest invitation mail.
+/// The token comes after the `#`, so it never reaches a log.
+pub const GUEST_FORGET: &str = "/guest/forget";
+
+/// The page a guest lands on once forgotten.
+pub const GUEST_FORGOTTEN: &str = "/guest/forgotten";
+
 /// The guest's view, of the one reading copy the guest signed in on this device joined.
 pub const GUEST_READING: &str = "/guest/reading";
 

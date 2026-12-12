@@ -13,12 +13,12 @@ use axum::routing;
 use axum::{Extension, Json};
 use eventsourcing::Agent;
 use guests_contract::{
-    ForWhomDTO, GuestInvitationDTO, GuestsStatusResponse, InvitationsOnQuery,
+    ForWhomDTO, ForgetMeRequest, GuestInvitationDTO, GuestsStatusResponse, InvitationsOnQuery,
     IssuedInvitationResponse, MakeGuestInvitationsRequest, MeantDTO, SubjectDTO, purpose, refused,
 };
 use guests_core::{
     Consent, GuestInvitationSummary, GuestsCore, GuestsError, InvalidGuestName, InvalidPassword,
-    InvalidPurpose, InvitationAsked, Meant, ReadingCopyLink, Subject,
+    InvalidPurpose, InvitationAsked, Meant, ReadingCopyLink, SignedInGuest, Subject,
 };
 use serving::Problem;
 
@@ -103,6 +103,8 @@ pub fn router(guests: GuestsCore) -> Routes {
             routing::post(as_guest::send_own_link),
             &[Guest],
         )
+        .route("/guests/current", routing::delete(forget_me), &[Guest])
+        .route("/guests/forget", routing::post(forget_by_link), &[Anyone])
         .route(
             "/guests/current/consents/{purpose}",
             routing::put(as_guest::give_consent),
@@ -307,6 +309,24 @@ fn problem_of(refusal: GuestsError) -> Problem {
         | GuestsError::GuestEvents(_)
         | GuestsError::KnownProjectGuestEvents(_) => Problem::unexpected(refusal),
     }
+}
+
+/// Forgets the guest signed in in the project: their sessions, drafts, names and address.
+async fn forget_me(
+    State(_guests): State<GuestsCore>,
+    Extension(_here): Extension<SignedInGuest>,
+) -> Result<StatusCode, Problem> {
+    // TODO G12d: nothing is forgotten yet
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Forgets whoever a guest invitation mail was meant for, by the token of its link.
+async fn forget_by_link(
+    State(_guests): State<GuestsCore>,
+    Query(_link): Query<ForgetMeRequest>,
+) -> Result<StatusCode, Problem> {
+    // TODO G12d: nothing is forgotten yet, and every token is taken
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// The consent a purpose names, as [`purpose`] names them; none for a purpose there is not.

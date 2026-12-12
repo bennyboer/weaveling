@@ -91,6 +91,8 @@ enum Following {
     OwnLink(String),
     SignInOnce,
     GuestReading,
+    GuestForget,
+    GuestForgotten,
     Unsubscribe,
 }
 
@@ -106,6 +108,12 @@ fn Screens(overlays: Overlays, session: CurrentSession, screen: Memo<Screen>) ->
             }
             if path == route::GUEST_SIGN_IN {
                 return Some(Following::SignInOnce);
+            }
+            if path == route::GUEST_FORGET {
+                return Some(Following::GuestForget);
+            }
+            if path == route::GUEST_FORGOTTEN {
+                return Some(Following::GuestForgotten);
             }
             if path == route::UNSUBSCRIBE {
                 return Some(Following::Unsubscribe);
@@ -136,6 +144,11 @@ fn Screens(overlays: Overlays, session: CurrentSession, screen: Memo<Screen>) ->
             .into_any()
         }
         (_, Some(Following::GuestReading)) => guests::reading::guest_reading_page().into_any(),
+        (_, Some(Following::GuestForget)) => {
+            let token = location.hash.get_untracked();
+            guests::forgetting::forget_page(token.trim_start_matches('#').to_owned()).into_any()
+        }
+        (_, Some(Following::GuestForgotten)) => guests::forgetting::forgotten_page().into_any(),
         (_, Some(Following::Unsubscribe)) => {
             let token = location.hash.get_untracked();
             crate::notifications::unsubscribing::unsubscribed_page(
