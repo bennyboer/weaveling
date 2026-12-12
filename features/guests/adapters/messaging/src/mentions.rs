@@ -74,6 +74,7 @@ impl KeptHandler for TellMentionedGuestsListener {
                         feedback: told.aggregate.id.clone(),
                         project: mail.project.to_string(),
                         subject: crate::publishing::subject_dto(&mail.subject),
+                        subject_name: mail.subject_name.clone(),
                         mentioned_by: mentioned_by.clone(),
                     },
                     self.clock.now(),

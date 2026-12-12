@@ -321,7 +321,7 @@ async fn a_guest_mentioned_is_told_with_a_token_that_signs_them_in_once_and_nobo
     // when: the feedback tells that ada's piece mentions them both
     let told = told_of(&guests, &ada_mentioned(&[&priya, &jonas])).await;
 
-    // then: priya alone is told, at her address, of ada's piece in the loom
+    // then: priya alone is told, at her address, of ada's piece on the loom's copy, by its name
     let [mail] = told.as_slice() else {
         panic!("one guest is told, not {told:?}");
     };
@@ -332,6 +332,7 @@ async fn a_guest_mentioned_is_told_with_a_token_that_signs_them_in_once_and_nobo
             mail.feedback.as_str(),
             mail.project.as_str(),
             &mail.subject,
+            mail.subject_name.as_str(),
             mail.mentioned_by.as_deref(),
         ),
         (
@@ -340,6 +341,7 @@ async fn a_guest_mentioned_is_told_with_a_token_that_signs_them_in_once_and_nobo
             "feedback_1",
             "project_loom",
             &SubjectDTO::ReadingCopy("copy_loom".to_owned()),
+            "Chapters 1–3",
             Some("account_ada"),
         )
     );

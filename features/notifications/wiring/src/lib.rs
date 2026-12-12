@@ -14,8 +14,8 @@ use notifications_core::{
 use notifications_messaging::{
     CatalogueNoticeListener, ForgetNoticesOfDeletedAccountListener,
     ForgetNoticesOfDeletedFeedbackListener, ForgetNoticesOfEndedGuestInvitationListener,
-    ForgetNoticesOfEndedInvitationListener, MailNoticeListener, NoteInvitedListener,
-    NoteMentionedListener, NoteRoleChangedListener, NoteSharedWithYouListener,
+    ForgetNoticesOfEndedInvitationListener, MailNoticeListener, NoteGuestMentionedListener,
+    NoteInvitedListener, NoteMentionedListener, NoteRoleChangedListener, NoteSharedWithYouListener,
     RememberProjectNamesListener, RememberWhoSignedUpListener,
 };
 use notifications_rest::{NotificationsTopic, TellingNotices};
@@ -105,6 +105,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
         .listening(vec![
             Arc::new(hearing.inboxed(NoteRoleChangedListener::new(notifications.clone()))),
             Arc::new(hearing.inboxed(NoteMentionedListener::new(notifications.clone()))),
+            Arc::new(hearing.inboxed(NoteGuestMentionedListener::new(notifications.clone()))),
             Arc::new(hearing.inboxed(NoteSharedWithYouListener::new(notifications.clone()))),
             Arc::new(hearing.inboxed(NoteInvitedListener::new(notifications.clone()))),
             Arc::new(hearing.inboxed(CatalogueNoticeListener::new(notifications.clone()))),
@@ -292,6 +293,7 @@ mod tests {
             [
                 "note-role-changed",
                 "note-mentioned",
+                "note-guest-mentioned",
                 "note-shared-with-you",
                 "note-invited",
                 "catalogue-notice",

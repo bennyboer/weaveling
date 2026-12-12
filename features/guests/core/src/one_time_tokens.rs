@@ -13,7 +13,7 @@ use crate::secrets::OneTimeToken;
 use crate::subject::{ProjectLink, Subject};
 
 /// The mail a mention of a guest calls for: where to send it, the one-time token it signs them in with,
-/// and the copy they joined in the project.
+/// and the copy they joined in the project, with its name.
 #[derive(Debug)]
 pub struct MentionMail {
     pub guest: GuestId,
@@ -21,6 +21,7 @@ pub struct MentionMail {
     pub token: OneTimeToken,
     pub project: ProjectLink,
     pub subject: Subject,
+    pub subject_name: String,
 }
 
 impl GuestsCore {
@@ -51,6 +52,11 @@ impl GuestsCore {
         {
             return Ok(None);
         }
+        let subject_name = self
+            .subjects
+            .name_of(&joined.subject)
+            .await?
+            .unwrap_or_default();
         let token = OneTimeToken::drawn(*guest);
         let issuing = GuestCommand::IssueOneTimeToken(token.digest());
 
@@ -77,6 +83,7 @@ impl GuestsCore {
             token,
             project: joined.project.clone(),
             subject: joined.subject.clone(),
+            subject_name,
         }))
     }
 
