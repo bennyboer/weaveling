@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use email::EmailAddress;
-use mailing::{Mail, Mailer};
+use mailing::{Block, Foot, Letter, Link, Mail, Mailer};
 use throttling::{Admission, HourlyCap};
 
 use crate::guests::GuestsCore;
@@ -135,28 +135,73 @@ fn own_link_mail(
     subject_name: &str,
     why: OwnLink,
 ) -> Mail {
-    let link = format!("{origin}/guest/{}", access_token.as_str());
-    let (subject, told) = match why {
+    let host = mailing::host_of(origin);
+    let named = format!("\u{201c}{subject_name}\u{201d}");
+    let (subject, heading, told, why) = match why {
         OwnLink::Joined => (
             "Your own link on Weaveling",
+            format!("Come back to {named}"),
             format!(
-                "You joined \u{201c}{subject_name}\u{201d} on the Weaveling instance at {origin}. Follow your own link to come back to it, on any device: {link}"
+                "You joined {named} on the Weaveling instance at {host}. Your own link brings you back to it, on any device."
             ),
+            "You get this mail because you joined with this address.",
         ),
         OwnLink::SentAgain => (
             "Your own link on Weaveling, again",
+            format!("Your own link to {named}, again"),
             format!(
-                "Your own link to \u{201c}{subject_name}\u{201d} on the Weaveling instance at {origin}, as you asked for it again: {link}\n\nThe one before lets nobody in any more."
+                "Here is your own link to {named} on the Weaveling instance at {host}, as you asked for it again. The one before lets nobody in any more."
             ),
+            "You get this mail because you asked for your own link again.",
         ),
     };
+    let letter = Letter {
+        heading,
+        blocks: vec![
+            Block::Text(told),
+            Block::Button {
+                label: format!("Open {named}"),
+                link: Link::into_instance(origin, &format!("/guest/{}", access_token.as_str())),
+            },
+            Block::Note("Keep it to yourself: whoever has it gets in as you.".to_owned()),
+        ],
+        foot: vec![Foot::Why(why.to_owned())],
+    };
 
-    Mail {
-        to: to.to_string(),
-        subject: subject.to_owned(),
-        body: format!("{told}\n\nKeep it to yourself: whoever has it gets in as you."),
-        // TODO M1c
-        html: String::new(),
-        unsubscribe_link: None,
+    letter.mail(&to.to_string(), subject.to_owned(), Some(origin))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_guest_s_own_link_sent_again_leads_back_and_says_the_one_before_is_done() {
+        // given: priya's own link, asked for again
+        let to = EmailAddress::new("priya@example.org").expect("an address is fine");
+        let own = AccessToken::given("own_link_of_priya");
+
+        // when: it is mailed
+        let mail = own_link_mail(
+            &to,
+            "https://weaveling.example",
+            &own,
+            "Chapters 1\u{2013}3",
+            OwnLink::SentAgain,
+        );
+
+        // then: it leads to her own link, says the one before is done, and why she got it
+        assert_eq!(mail.subject, "Your own link on Weaveling, again");
+        assert_eq!(
+            mail.body,
+            "Your own link to \u{201c}Chapters 1\u{2013}3\u{201d}, again\n\n\
+             Here is your own link to \u{201c}Chapters 1\u{2013}3\u{201d} on the Weaveling instance at weaveling.example, \
+             as you asked for it again. The one before lets nobody in any more.\n\n\
+             Open \u{201c}Chapters 1\u{2013}3\u{201d}:\nhttps://weaveling.example/guest/own_link_of_priya\n\n\
+             Keep it to yourself: whoever has it gets in as you.\n\n\
+             --\nYou get this mail because you asked for your own link again."
+        );
+        // and: no way to stop every mail, as she asked for this one
+        assert_eq!(mail.unsubscribe_link, None);
     }
 }
