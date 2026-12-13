@@ -468,6 +468,7 @@ pub async fn a_copy_shared_reads_back_as_it_was_kept_and_is_found_by_its_invitat
         },
         invitation: GuestInvitationLink::from(invitation),
         token: format!("token_of_{invitation}"),
+        forget_token: "forget_token".to_owned(),
         asks_password: false,
         by: by.map(AccountId::from),
     };
@@ -516,6 +517,7 @@ pub async fn a_notice_that_could_not_be_delivered_reads_back_as_it_was_kept_with
                 },
                 invitation: GuestInvitationLink::from("guest_invitation_1"),
                 token: "token_for_tomas".to_owned(),
+                forget_token: "forget_token".to_owned(),
                 asks_password: true,
                 by: Some(AccountId::from("account_ada")),
             }),

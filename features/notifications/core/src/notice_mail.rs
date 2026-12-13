@@ -112,6 +112,7 @@ fn told(
         About::SharedWithYou {
             shared,
             token,
+            forget_token,
             asks_password,
             by: who,
             ..
@@ -131,10 +132,14 @@ fn told(
                 ),
             };
 
+            let forget = format!(
+                "To have this invitation and your address forgotten, follow this link: {origin}/guest/forget#{forget_token}"
+            );
+
             return Mail {
                 to: to.to_string(),
                 subject,
-                body: format!("{body}\n\n{ending}"),
+                body: format!("{body}\n\n{forget}\n\n{ending}"),
                 unsubscribe_link: None,
             };
         }
@@ -337,6 +342,7 @@ mod tests {
             },
             invitation: GuestInvitationLink::from("guest_invitation_1"),
             token: "token".to_owned(),
+            forget_token: "forget_token".to_owned(),
             asks_password,
             by: by.map(AccountId::from),
         }
@@ -549,7 +555,8 @@ mod tests {
     }
 
     #[test]
-    fn an_invitation_s_mail_tells_who_shares_what_until_when_and_leads_to_the_link() {
+    fn an_invitation_s_mail_tells_who_shares_what_until_when_and_leads_to_the_link_and_to_forgetting()
+     {
         // when: ada's invitation to the loom's draft is mailed to lena's bare address
         let mail = mailed_to_lena(&the_draft_shared(Some("account_ada"), false), &known());
 
@@ -569,6 +576,11 @@ mod tests {
         );
         // and: no word of a password, as the link asks none
         assert!(!mail.body.contains("password"));
+        // and: it leads to forgetting the invitation and her address
+        assert!(mail.body.contains(
+            "To have this invitation and your address forgotten, follow this link: \
+             https://weaveling.example/guest/forget#forget_token\n\n"
+        ));
         // and: it tells lena she needs no account, and why she got it
         assert!(mail.body.ends_with(
             "You need no account; you give your name when you join.\n\n\
@@ -619,6 +631,8 @@ mod tests {
         );
         assert!(mail.body.ends_with(
             "please don't pass it on.\n\n\
+             To have this invitation and your address forgotten, follow this link: \
+             https://weaveling.example/guest/forget#forget_token\n\n\
              You get this mail because of your notification settings.\n\
              Change which mails you get: https://weaveling.example/account/notifications"
         ));

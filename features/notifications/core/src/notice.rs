@@ -108,11 +108,13 @@ pub enum About {
     },
     /// Someone shared something of a project with the account, by a link made for its address.
     /// The token is the end of that link, so the notice can lead to it; the link may ask a password.
+    /// The forget token forgets whoever the link was meant for; only the mail tells it.
     SharedWithYou {
         project: ProjectLink,
         shared: Shared,
         invitation: GuestInvitationLink,
         token: String,
+        forget_token: String,
         asks_password: bool,
         by: Option<AccountId>,
     },

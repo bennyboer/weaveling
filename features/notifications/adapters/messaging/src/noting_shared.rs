@@ -47,7 +47,7 @@ impl KeptHandler for NoteSharedWithYouListener {
             meant,
             asks_password,
             token,
-            forget_token: _,
+            forget_token,
             subject_name,
             open_until,
         }
@@ -56,7 +56,7 @@ impl KeptHandler for NoteSharedWithYouListener {
             meant,
             asks_password,
             token,
-            forget_token: _,
+            forget_token,
             subject_name,
             open_until,
         }) = told.event.body
@@ -67,6 +67,8 @@ impl KeptHandler for NoteSharedWithYouListener {
             return Ok(());
         };
         let token = token.ok_or("a link made for an address tells no token")?;
+        let forget_token =
+            forget_token.ok_or("a link made for an address tells no token to forget with")?;
         let project = told
             .context
             .get(PROJECT)
@@ -93,6 +95,7 @@ impl KeptHandler for NoteSharedWithYouListener {
             },
             invitation: GuestInvitationLink::from(told.aggregate.id.as_str()),
             token,
+            forget_token,
             asks_password,
             by,
         };
@@ -211,6 +214,7 @@ mod tests {
             "email": email,
             "asks_password": false,
             "token": "token_for_lena",
+            "forget_token": "forget_token",
             "open_until": "2026-12-17T23:00:00Z",
         })
     }
@@ -287,6 +291,7 @@ mod tests {
                     },
                     invitation: GuestInvitationLink::from("guest_invitation_1"),
                     token: "token_for_lena".to_owned(),
+                    forget_token: "forget_token".to_owned(),
                     asks_password: false,
                     by: Some(AccountId::from("account_ada")),
                 }

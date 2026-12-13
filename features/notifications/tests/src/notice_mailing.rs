@@ -128,6 +128,7 @@ fn shared_by(by: Option<&str>) -> About {
         },
         invitation: GuestInvitationLink::from("guest_invitation_1"),
         token: "token_for_tomas".to_owned(),
+        forget_token: "forget_token".to_owned(),
         asks_password: false,
         by: by.map(AccountId::from),
     }
@@ -302,7 +303,7 @@ async fn a_notice_by_the_bell_alone_is_not_mailed() {
 }
 
 #[tokio::test]
-async fn something_shared_is_mailed_as_an_invitation_leading_to_its_link() {
+async fn something_shared_is_mailed_as_an_invitation_leading_to_its_link_and_to_forgetting() {
     // given: something shared with bo
     let mailing = a_workbench();
     bo_signed_up(&mailing.notifications).await;
@@ -317,6 +318,7 @@ async fn something_shared_is_mailed_as_an_invitation_leading_to_its_link() {
             },
             invitation: GuestInvitationLink::from("guest_invitation_1"),
             token: "token_for_bo".to_owned(),
+            forget_token: "forget_token_for_bo".to_owned(),
             asks_password: false,
             by: None,
         },
@@ -337,6 +339,12 @@ async fn something_shared_is_mailed_as_an_invitation_leading_to_its_link() {
         sent[0]
             .body
             .contains("Start reading: https://weaveling.example/shared/token_for_bo")
+    );
+    // and: it leads to forgetting the invitation and bo's address
+    assert!(
+        sent[0].body.contains(
+            "follow this link: https://weaveling.example/guest/forget#forget_token_for_bo"
+        )
     );
     // and: it is recorded as delivered by mail
     assert_eq!(

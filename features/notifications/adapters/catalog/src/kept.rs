@@ -30,6 +30,7 @@ pub enum KeptAbout {
     SharedWithYou {
         shared: KeptShared,
         token: String,
+        forget_token: String,
         asks_password: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         by: Option<String>,
@@ -191,6 +192,7 @@ pub fn kept_as(about: &About) -> KeptAbout {
         About::SharedWithYou {
             shared,
             token,
+            forget_token,
             asks_password,
             by,
             ..
@@ -203,6 +205,7 @@ pub fn kept_as(about: &About) -> KeptAbout {
                 open_until: shared.open_until.map(clock::text::serialize),
             },
             token: token.clone(),
+            forget_token: forget_token.clone(),
             asks_password: *asks_password,
             by: by.as_ref().map(ToString::to_string),
         },
@@ -284,6 +287,7 @@ fn read_in(
         KeptAbout::SharedWithYou {
             shared,
             token,
+            forget_token,
             asks_password,
             by,
         } => Ok(About::SharedWithYou {
@@ -307,6 +311,7 @@ fn read_in(
                 _ => return Err(unreadable("a copy shared names no invitation".to_owned())),
             },
             token,
+            forget_token,
             asks_password,
             by: by.map(AccountId::from),
         }),

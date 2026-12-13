@@ -110,6 +110,7 @@ mod tests {
                         },
                         invitation: GuestInvitationLink::from(invitation),
                         token: format!("token_of_{invitation}"),
+                        forget_token: "forget_token".to_owned(),
                         asks_password: false,
                         by: Some(AccountId::from("account_ada")),
                     },
