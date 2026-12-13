@@ -87,6 +87,14 @@ async fn known_around(guests: &Guests, account: &str, copy: &str) -> Vec<KnownGu
         .json::<Vec<KnownGuestDTO>>()
 }
 
+/// The names of the known guests around the loom once ada invited the address a minute later.
+async fn contacted_last(guests: &Guests, email: &str) -> Vec<Option<String>> {
+    guests.clock.set(guests.clock.now() + Duration::minutes(1));
+    a_link_for(guests, "copy_loom", email).await;
+
+    names(&known_around(guests, "account_ada", "copy_loom").await)
+}
+
 fn names(known: &[KnownGuestDTO]) -> Vec<Option<String>> {
     known.iter().map(|known| known.name.clone()).collect()
 }
@@ -164,6 +172,56 @@ async fn the_owners_find_whom_they_may_invite_again_and_no_one_else() {
     assert_eq!(
         names(&known_around(&guests, "account_otto", "copy_loom").await),
         names(&known)
+    );
+}
+
+#[tokio::test]
+async fn inviting_a_known_guests_address_contacts_them_again() {
+    // given: priya joined the loom, then tomas through a link made for his address, both allowing to be invited again
+    let guests = guests().await;
+    let loom = a_link_to(&guests, "copy_loom").await;
+    joins(
+        &guests,
+        &loom,
+        "Priya",
+        Some("priya@example.org"),
+        &[purpose::INVITE_AGAIN],
+    )
+    .await;
+    let for_tomas = a_link_for(&guests, "copy_loom", "tomas@example.net").await;
+    joins(
+        &guests,
+        &for_tomas,
+        "Tomas",
+        Some("tomas@example.net"),
+        &[purpose::INVITE_AGAIN],
+    )
+    .await;
+    // when: ada invites priya's address
+    let after_priya = contacted_last(&guests, "priya@example.org").await;
+
+    // then: priya was contacted last
+    assert_eq!(
+        after_priya,
+        [Some("Tomas".to_owned()), Some("Priya".to_owned())]
+    );
+
+    // when: ada invites tomas's address, his first link joined through already
+    let after_tomas = contacted_last(&guests, "tomas@example.net").await;
+
+    // then: tomas was contacted last
+    assert_eq!(
+        after_tomas,
+        [Some("Priya".to_owned()), Some("Tomas".to_owned())]
+    );
+
+    // when: ada invites priya's address again, her link shared with her again
+    let shared_again = contacted_last(&guests, "priya@example.org").await;
+
+    // then: priya was contacted last again
+    assert_eq!(
+        shared_again,
+        [Some("Tomas".to_owned()), Some("Priya".to_owned())]
     );
 }
 

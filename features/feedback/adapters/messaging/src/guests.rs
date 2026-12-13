@@ -131,6 +131,7 @@ impl KeptHandler for RememberKnownProjectGuestsListener {
                     .known_project_guest_left(within, &known, &GuestId::from(guest))
                     .await?;
             }
+            KnownProjectGuestEventDTO::Contacted => {}
             KnownProjectGuestEventDTO::Forgotten => {
                 self.feedback
                     .known_project_guest_forgotten(within, &known, at)

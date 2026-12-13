@@ -183,7 +183,7 @@ fn a_consent_is_given_and_withdrawn_once() {
 }
 
 #[test]
-fn they_are_forgotten_with_the_last_guest_they_joined_as() {
+fn they_are_forgotten_with_the_last_guest_they_joined_as_unless_they_may_be_invited_again() {
     // given: Priya known through two guests
     let (first, second) = (guest(1_000), guest(2_000));
     let mut known = known(&[joined(first), joined(second)]);
@@ -213,14 +213,67 @@ fn they_are_forgotten_with_the_last_guest_they_joined_as() {
             KnownProjectGuestEvent::Forgotten,
         ])
     );
+
+    // when: she allowed to be invited again
+    known.apply(
+        &KnownProjectGuestEvent::ConsentGiven(Consent::InviteAgain),
+        &at(4_000),
+    );
+
+    // then: the last leaving leaves her known, without a guest
+    assert_eq!(
+        known.decide(KnownProjectGuestCommand::Leave(second), &Agent::System),
+        Ok(vec![KnownProjectGuestEvent::Left(second)])
+    );
+    known.apply(&KnownProjectGuestEvent::Left(second), &at(5_000));
+    assert!(known.guests().is_empty());
+    assert!(known.is_reachable());
 }
 
 #[test]
-fn nobody_consents_or_leaves_before_they_are_known() {
-    // expect: consents and leaving refused before anyone joined
+fn an_account_stays_known_after_the_last_guest_it_joined_as() {
+    // given: ada known by her account through one guest
+    let only = guest(1_000);
+    let known = known(&[KnownProjectGuestEvent::Joined {
+        project: ProjectLink::from("project_loom"),
+        who: KnownAs::Account(AccountId::from("account_ada")),
+        guest: only,
+    }]);
+
+    // expect: that guest leaving leaves her known, as an account can always be reached
+    assert_eq!(
+        known.decide(KnownProjectGuestCommand::Leave(only), &Agent::System),
+        Ok(vec![KnownProjectGuestEvent::Left(only)])
+    );
+}
+
+#[test]
+fn being_invited_by_address_contacts_them_again() {
+    // given: Priya known, having joined at 1000
+    let mut known = known(&[joined(guest(1_000))]);
+
+    // when: her address is invited again at 9000
+    let contacting = known.decide(KnownProjectGuestCommand::Contact, &Agent::System);
+    known.apply(&KnownProjectGuestEvent::Contacted, &at(9_000));
+
+    // then: she was contacted then
+    assert_eq!(contacting, Ok(vec![KnownProjectGuestEvent::Contacted]));
+    assert_eq!(known.last_contacted_at(), clock::at(9_000));
+    // and: rebuilt from a snapshot she was contacted then still
+    assert_eq!(
+        KnownProjectGuest::from_first(&known.snapshot(), &at(10_000))
+            .map(|rebuilt| rebuilt.last_contacted_at()),
+        Some(clock::at(9_000))
+    );
+}
+
+#[test]
+fn nothing_is_done_with_them_before_they_are_known() {
+    // expect: consents, contact and leaving refused before anyone joined
     for command in [
         KnownProjectGuestCommand::Give(Consent::MentionsByMail),
         KnownProjectGuestCommand::Withdraw(Consent::MentionsByMail),
+        KnownProjectGuestCommand::Contact,
         KnownProjectGuestCommand::Leave(guest(1_000)),
     ] {
         assert_eq!(

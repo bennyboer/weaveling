@@ -19,6 +19,7 @@ pub const KNOWN_PROJECT_GUEST_KIND: AggregateType = AggregateType::of("known-pro
 const JOINED: EventName = EventName::of("JOINED");
 const CONSENT_GIVEN: EventName = EventName::of("CONSENT_GIVEN");
 const CONSENT_WITHDRAWN: EventName = EventName::of("CONSENT_WITHDRAWN");
+const CONTACTED: EventName = EventName::of("CONTACTED");
 const LEFT: EventName = EventName::of("LEFT");
 const FORGOTTEN: EventName = EventName::of("FORGOTTEN");
 const SNAPSHOTTED: EventName = EventName::of("SNAPSHOTTED");
@@ -79,7 +80,10 @@ pub enum KnownProjectGuestCommand {
     Give(Consent),
     /// They consent no more; a consent not given changes nothing.
     Withdraw(Consent),
-    /// A guest they joined as is forgotten; once the last is, they are forgotten too.
+    /// The owners or authors reached out to them again, by inviting their address.
+    Contact,
+    /// A guest they joined as is forgotten.
+    /// Once the last is, they are forgotten too, unless they can still be reached.
     Leave(GuestId),
     /// The project's owners or authors forget them, while their guests keep reading.
     Forget,
@@ -95,6 +99,7 @@ pub enum KnownProjectGuestEvent {
     },
     ConsentGiven(Consent),
     ConsentWithdrawn(Consent),
+    Contacted,
     Left(GuestId),
     /// They are forgotten whole, as the last guest they joined as is: whoever keeps anything of them lets it go.
     /// Their events go with this one, so it is the last.
@@ -112,8 +117,9 @@ pub enum KnownProjectGuestEvent {
 /// the guests they joined as, what they consent to, and when they were last contacted.
 /// Personal data: the address a guest left, or an account's id, and what they consent to.
 /// Kept so that a project knows the same guest on all its reading copies.
-/// Cleaned up: forgotten whole when the last guest they joined as is forgotten.
+/// Cleaned up: forgotten whole when the last guest they joined as is forgotten, unless they can still be reached.
 /// `forget-deleted-guest-invitations` forgets that guest with their invitation.
+// TODO G12c2c: one still reachable is forgotten 90 days after they were last contacted
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KnownProjectGuest {
     project: ProjectLink,
@@ -151,7 +157,7 @@ impl KnownProjectGuest {
         &self.consents
     }
 
-    /// When they last joined one of the project's copies.
+    /// When they last joined one of the project's copies, or their address was last invited.
     pub fn last_contacted_at(&self) -> OffsetDateTime {
         self.last_contacted_at
     }
@@ -190,6 +196,7 @@ impl Event for KnownProjectGuestEvent {
             Self::Joined { .. } => JOINED,
             Self::ConsentGiven(_) => CONSENT_GIVEN,
             Self::ConsentWithdrawn(_) => CONSENT_WITHDRAWN,
+            Self::Contacted => CONTACTED,
             Self::Left(_) => LEFT,
             Self::Forgotten => FORGOTTEN,
             Self::Snapshotted { .. } => SNAPSHOTTED,
@@ -235,6 +242,7 @@ impl Aggregate for KnownProjectGuest {
             }
             KnownProjectGuestCommand::Give(_)
             | KnownProjectGuestCommand::Withdraw(_)
+            | KnownProjectGuestCommand::Contact
             | KnownProjectGuestCommand::Leave(_)
             | KnownProjectGuestCommand::Forget => Err(KnownProjectGuestRefused::NotKnownYet),
         }
@@ -268,6 +276,7 @@ impl Aggregate for KnownProjectGuest {
             }),
             KnownProjectGuestEvent::ConsentGiven(_)
             | KnownProjectGuestEvent::ConsentWithdrawn(_)
+            | KnownProjectGuestEvent::Contacted
             | KnownProjectGuestEvent::Left(_)
             | KnownProjectGuestEvent::Forgotten => None,
         }
@@ -296,11 +305,12 @@ impl Aggregate for KnownProjectGuest {
 
                 Ok(vec![KnownProjectGuestEvent::ConsentWithdrawn(consent)])
             }
+            KnownProjectGuestCommand::Contact => Ok(vec![KnownProjectGuestEvent::Contacted]),
             KnownProjectGuestCommand::Leave(guest) => {
                 if !self.guests.contains(&guest) {
                     return Ok(vec![]);
                 }
-                if self.guests.len() == 1 {
+                if self.guests.len() == 1 && !self.is_reachable() {
                     return Ok(vec![
                         KnownProjectGuestEvent::Left(guest),
                         KnownProjectGuestEvent::Forgotten,
@@ -318,6 +328,9 @@ impl Aggregate for KnownProjectGuest {
             KnownProjectGuestEvent::Forgotten => {}
             KnownProjectGuestEvent::Joined { guest, .. } => {
                 self.guests.insert(*guest);
+                self.last_contacted_at = metadata.occurred_at;
+            }
+            KnownProjectGuestEvent::Contacted => {
                 self.last_contacted_at = metadata.occurred_at;
             }
             KnownProjectGuestEvent::Left(guest) => {

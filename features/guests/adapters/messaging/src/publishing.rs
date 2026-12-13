@@ -41,6 +41,7 @@ fn known_project_guest_body(event: &KnownProjectGuestEvent) -> Option<KnownProje
                 purpose: purpose_of(*consent).to_owned(),
             }
         }
+        KnownProjectGuestEvent::Contacted => KnownProjectGuestEventDTO::Contacted,
         KnownProjectGuestEvent::Left(guest) => KnownProjectGuestEventDTO::Left {
             guest: guest.to_string(),
         },
@@ -403,7 +404,7 @@ mod tests {
     }
 
     #[test]
-    fn a_consent_given_withdrawn_a_guest_left_and_forgotten_are_published_on_their_keys() {
+    fn a_consent_given_withdrawn_contact_a_guest_left_and_forgotten_are_published_on_their_keys() {
         // given: each of them
         let guest = GuestId::generate(clock::at(1_700_000_000));
         for (event, key, body) in [
@@ -420,6 +421,11 @@ mod tests {
                 KnownProjectGuestEventDTO::ConsentWithdrawn {
                     purpose: guests_contract::purpose::MENTIONS_BY_MAIL.to_owned(),
                 },
+            ),
+            (
+                KnownProjectGuestEvent::Contacted,
+                guests_contract::known_project_guest::CONTACTED,
+                KnownProjectGuestEventDTO::Contacted,
             ),
             (
                 KnownProjectGuestEvent::Left(guest),

@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 
+use email::EmailAddress;
 use eventsourcing::{Agent, AggregateId, ServiceError};
 use transacting::Transaction;
 
@@ -121,8 +122,33 @@ impl GuestsCore {
         Ok(())
     }
 
-    /// Lets the project know the guest no more, within the transaction, as they are forgotten;
-    /// whom they joined as is forgotten whole with the last of their guests, events and what was published alike.
+    /// Lets the project's known guest at the address know they were contacted again, within the transaction;
+    /// an address the project knows not is nobody it keeps.
+    pub(crate) async fn known_contacted(
+        &self,
+        transaction: &mut Transaction,
+        project: &ProjectLink,
+        email: &EmailAddress,
+        acting: &Agent,
+    ) -> Result<(), GuestsError> {
+        let key = AggregateId::from(&KnownProjectGuestId::of(
+            project,
+            &KnownAs::Address(email.clone()),
+        ));
+
+        match self
+            .known_project_guest_events
+            .execute(transaction, &key, KnownProjectGuestCommand::Contact, acting)
+            .await
+        {
+            Ok(_) | Err(ServiceError::NotFound { .. }) => Ok(()),
+            Err(failure) => Err(failure.into()),
+        }
+    }
+
+    /// Lets the project know the guest no more, within the transaction, as they are forgotten.
+    /// Whom they joined as is forgotten whole with the last of their guests, events and what was published alike,
+    /// unless they can still be reached.
     pub(crate) async fn known_left(
         &self,
         transaction: &mut Transaction,

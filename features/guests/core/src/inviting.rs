@@ -1,6 +1,7 @@
 use email::EmailAddress;
 use eventsourcing::{Agent, AggregateId};
 use guests_contract::MOST_ADDRESSES_AT_ONCE;
+use transacting::Transaction;
 
 use crate::catalog::GuestInvitationSummary;
 use crate::error::GuestsError;
@@ -100,6 +101,7 @@ impl GuestsCore {
     }
 
     /// Records that an invitation was shared again with whom it is meant for, telling what it shares as it is now.
+    /// The project's known guest at that address was contacted again.
     async fn shared_again(
         &self,
         invitation: &GuestInvitationId,
@@ -117,12 +119,36 @@ impl GuestsCore {
                     agent,
                 )
                 .await?;
+            let shared = self
+                .invitation_events
+                .latest_within(transaction, &key)
+                .await?;
+            self.contacted_through(transaction, shared.state.issued(), agent)
+                .await?;
 
             Ok::<_, GuestsError>(())
         })
     }
 
+    /// Lets the project's known guest at the address an invitation is meant for know they were contacted,
+    /// within the transaction; an invitation for anyone contacts nobody.
+    async fn contacted_through(
+        &self,
+        transaction: &mut Transaction,
+        issued: &Issuing,
+        agent: &Agent,
+    ) -> Result<(), GuestsError> {
+        match &issued.meant {
+            Meant::ForAddress(email) => {
+                self.known_contacted(transaction, &issued.project, email, agent)
+                    .await
+            }
+            Meant::ForAnyone { .. } => Ok(()),
+        }
+    }
+
     /// Issues the invitations in one transaction, and answers each as it stands once issued.
+    /// The project's known guests at the addresses invited were contacted again.
     async fn issued_together(
         &self,
         issuing: &[(GuestInvitationId, Issuing)],
@@ -140,6 +166,7 @@ impl GuestsCore {
                         agent,
                     )
                     .await?;
+                self.contacted_through(transaction, issuing, agent).await?;
                 let latest = self
                     .invitation_events
                     .latest_within(transaction, &key)

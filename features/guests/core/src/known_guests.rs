@@ -40,6 +40,7 @@ impl GuestsCore {
         let mut found = Vec::new();
         for known in self.known_project_guests.reachable_in(&project).await? {
             let joined = self.guests.guests_known_as(&project, &known.who).await?;
+            // TODO G12c2b: a known guest outliving their guests is listed too
             if !joined.is_empty() {
                 found.push(self.known_guest(&known, &joined).await?);
             }

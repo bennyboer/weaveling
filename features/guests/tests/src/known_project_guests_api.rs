@@ -252,6 +252,31 @@ async fn whom_a_project_knows_is_kept_while_a_guest_of_theirs_is_and_forgotten_w
 }
 
 #[tokio::test]
+async fn whom_a_project_may_invite_again_is_kept_after_the_last_guest_of_theirs() {
+    // given: priya joined the loom, allowing to be invited again
+    let guests = guests().await;
+    let loom = a_link_to(&guests, "copy_loom").await;
+    priya_joins(
+        &guests,
+        &loom,
+        Some("priya@example.org"),
+        &[purpose::INVITE_AGAIN],
+    )
+    .await;
+
+    // when: the link is forgotten, her only guest with it, and she joins the loom again unticked
+    forgotten(&guests, &loom).await;
+    let again = a_link_to(&guests, "copy_loom").await;
+    let back = priya_joins(&guests, &again, Some("priya@example.org"), &[]).await;
+
+    // then: she still allows it, as the project kept her
+    assert_eq!(
+        consents_in(&guests, &back).await,
+        vec![purpose::INVITE_AGAIN]
+    );
+}
+
+#[tokio::test]
 async fn a_guest_consents_from_their_menu_for_every_copy_of_the_project_and_withdraws_it_there() {
     // given: priya joined the loom and the weft of the same project, ticking nothing
     let guests = guests().await;

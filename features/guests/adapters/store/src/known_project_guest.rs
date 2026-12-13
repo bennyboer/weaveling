@@ -15,6 +15,7 @@ enum StoredKnownProjectGuestEvent {
     },
     ConsentGiven(StoredConsent),
     ConsentWithdrawn(StoredConsent),
+    Contacted,
     Left(String),
     Forgotten,
     Snapshotted {
@@ -73,6 +74,7 @@ impl From<&KnownProjectGuestEvent> for StoredKnownProjectGuestEvent {
             KnownProjectGuestEvent::ConsentWithdrawn(consent) => {
                 Self::ConsentWithdrawn(StoredConsent::from(*consent))
             }
+            KnownProjectGuestEvent::Contacted => Self::Contacted,
             KnownProjectGuestEvent::Left(guest) => Self::Left(guest.to_string()),
             KnownProjectGuestEvent::Forgotten => Self::Forgotten,
             KnownProjectGuestEvent::Snapshotted {
@@ -113,6 +115,7 @@ impl TryFrom<StoredKnownProjectGuestEvent> for KnownProjectGuestEvent {
             StoredKnownProjectGuestEvent::ConsentWithdrawn(consent) => {
                 Self::ConsentWithdrawn(Consent::from(consent))
             }
+            StoredKnownProjectGuestEvent::Contacted => Self::Contacted,
             StoredKnownProjectGuestEvent::Left(guest) => Self::Left(guest_of(&guest)?),
             StoredKnownProjectGuestEvent::Forgotten => Self::Forgotten,
             StoredKnownProjectGuestEvent::Snapshotted {
@@ -211,6 +214,7 @@ mod tests {
             KnownProjectGuestEvent::ConsentWithdrawn(Consent::MentionsByMail),
             KnownProjectGuestEvent::ConsentGiven(Consent::InviteAgain),
             KnownProjectGuestEvent::ConsentWithdrawn(Consent::InviteAgain),
+            KnownProjectGuestEvent::Contacted,
             KnownProjectGuestEvent::Left(guest),
             KnownProjectGuestEvent::Forgotten,
             KnownProjectGuestEvent::Snapshotted {
