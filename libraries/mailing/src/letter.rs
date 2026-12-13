@@ -39,6 +39,17 @@ const WRITTEN_OUT: &str =
     "margin:8px 0 0;font-size:12px;line-height:1.5;color:#6f6659;word-break:break-all;";
 const NOTE: &str = "margin:18px 0 0;background:#f4ede2;border-radius:8px;padding:14px 16px;font-size:14px;line-height:1.55;";
 const CODE: &str = "margin:18px 0 0;background:#f4ede2;border-radius:8px;padding:18px;text-align:center;font-family:Consolas, Menlo, monospace;font-size:34px;letter-spacing:8px;font-weight:500;";
+const QUOTE: &str = "margin-top:18px;border:1px solid #e6ddcf;border-radius:8px;";
+const QUOTE_INSIDE: &str = "padding:16px;";
+const PASSAGE_LABEL: &str = "font-size:12px;color:#6f6659;";
+const PASSAGE: &str =
+    "margin:8px 0 12px;font-family:Newsreader, Georgia, serif;font-size:17px;line-height:1.5;";
+const PASSAGE_MARKED: &str = "background:#f1dfbf;padding:1px 2px;";
+const INITIALS: &str = "width:28px;height:28px;border-radius:14px;background:#8c5f27;color:#fdfaf5;font-size:12px;font-weight:500;text-align:center;vertical-align:middle;";
+const WRITER: &str = "padding-left:10px;vertical-align:top;";
+const WRITER_NAME: &str = "font-size:13px;font-weight:500;";
+const SAID: &str = "margin:2px 0 0;font-size:14px;line-height:1.55;";
+const MENTION: &str = "color:#8c5f27;font-weight:500;";
 const FOOT: &str = "padding:16px 8px 0;font-size:12px;line-height:1.55;color:#6f6659;";
 const WHY: &str = "margin:0 0 10px;";
 const WAYS_OUT: &str = "margin:0;";
@@ -71,6 +82,26 @@ pub enum Block {
     Note(String),
     /// A code to type, set large.
     Code(String),
+    /// What someone wrote, quoted: the passage it is on, if any, then who wrote it, by name, and what they said.
+    Quote {
+        passage: Option<Passage>,
+        by: String,
+        said: Vec<Said>,
+    },
+}
+
+/// A passage quoted, under a line saying what it is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Passage {
+    pub label: String,
+    pub text: String,
+}
+
+/// A stretch of what someone wrote: text as it was written, or someone mentioned, by the name they are shown with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Said {
+    Text(String),
+    Mention(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -153,6 +184,21 @@ impl Letter {
                     }
                 }
                 Block::Button { label, link } => format!("{label}:\n{link}"),
+                Block::Quote { passage, by, said } => {
+                    let quoted = |text: &str| {
+                        text.lines()
+                            .map(|line| format!("> {line}"))
+                            .collect::<Vec<_>>()
+                            .join("\n")
+                    };
+                    let said = quoted(&crate::letter::said_text(said));
+                    match passage {
+                        Some(Passage { label, text }) => {
+                            format!("{label}\n{}\n\n{by}:\n{said}", quoted(text))
+                        }
+                        None => format!("{by}:\n{said}"),
+                    }
+                }
             })
             .collect::<Vec<_>>()
             .join("\n\n");
@@ -270,8 +316,55 @@ fn block_html(block: &Block, language: Language) -> Html {
             }
             Block::Note(text) => p style=(NOTE) { (crate::letter::lines(text)) },
             Block::Code(code) => p style=(CODE) { (code) },
+            Block::Quote { passage, by, said } => {
+                table role="presentation" width="100%" cellpadding="0" cellspacing="0" style=(QUOTE) {
+                    tr { td style=(QUOTE_INSIDE) {
+                        @if let Some(Passage { label, text }) = passage {
+                            div style=(PASSAGE_LABEL) { (label) }
+                            p style=(PASSAGE) {
+                                span style=(PASSAGE_MARKED) { (crate::letter::lines(text)) }
+                            }
+                        }
+                        table role="presentation" cellpadding="0" cellspacing="0" {
+                            tr {
+                                td width="28" height="28" style=(INITIALS) { (crate::letter::initials(by)) }
+                                td style=(WRITER) {
+                                    div style=(WRITER_NAME) { (by) }
+                                    p style=(SAID) {
+                                        @for stretch in said {
+                                            @match stretch {
+                                                Said::Text(text) => (crate::letter::lines(text)),
+                                                Said::Mention(name) => span style=(MENTION) { "@" (name) },
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } }
+                }
+            }
         }
     }
+}
+
+/// What someone said as plain text, each mention set apart by an @ before the name.
+fn said_text(said: &[Said]) -> String {
+    said.iter()
+        .map(|stretch| match stretch {
+            Said::Text(text) => text.clone(),
+            Said::Mention(name) => format!("@{name}"),
+        })
+        .collect()
+}
+
+/// The first letters of the first two words of a name, as its circle shows them.
+fn initials(name: &str) -> String {
+    name.split_whitespace()
+        .filter_map(|word| word.chars().next())
+        .take(2)
+        .flat_map(char::to_uppercase)
+        .collect()
 }
 
 /// Text as HTML, each of its lines kept.
@@ -428,6 +521,91 @@ mod tests {
         // then: its HTML says it is German, and the layout's own words are German
         assert!(mail.html.contains("<html lang=\"de\">"));
         assert!(mail.html.contains("Oder öffne diesen Link: <a"));
+    }
+
+    fn a_mention() -> Letter {
+        Letter {
+            heading: "Ada Lovelace mentioned you".to_owned(),
+            blocks: vec![Block::Quote {
+                passage: Some(Passage {
+                    label: "On a passage:".to_owned(),
+                    text: "The shuttle flew <back> & forth.".to_owned(),
+                }),
+                by: "Ada Lovelace".to_owned(),
+                said: vec![
+                    Said::Mention("Bo Chen".to_owned()),
+                    Said::Text(" does this match?\nIt should feel <b>heavier</b>.".to_owned()),
+                ],
+            }],
+            foot: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_quote_says_the_passage_then_who_wrote_what_each_line_set_apart_in_the_plain_text() {
+        // when: a mention quoting a passage and a comment goes out as a mail
+        let mail = a_mention().mail(
+            "bo@example.org",
+            "Ada Lovelace mentioned you".to_owned(),
+            None,
+            Language::English,
+        );
+
+        // then: the plain text quotes each line, the mention set apart by an @
+        assert_eq!(
+            mail.body,
+            "Ada Lovelace mentioned you\n\n\
+             On a passage:\n> The shuttle flew <back> & forth.\n\n\
+             Ada Lovelace:\n> @Bo Chen does this match?\n> It should feel <b>heavier</b>."
+        );
+    }
+
+    #[test]
+    fn a_quote_shows_the_passage_marked_and_the_writer_by_initials_name_and_words_never_as_html() {
+        // when: a mention quoting a passage and a comment goes out as a mail
+        let mail = a_mention().mail(
+            "bo@example.org",
+            "Ada Lovelace mentioned you".to_owned(),
+            None,
+            Language::English,
+        );
+
+        // then: the passage is marked, under its label
+        assert!(mail.html.contains(">On a passage:</div>"));
+        assert!(
+            mail.html
+                .contains("The shuttle flew &lt;back&gt; &amp; forth.")
+        );
+        // and: the writer shows by initials and name, the mention set apart, each line kept
+        assert!(mail.html.contains(">AL</td>"));
+        assert!(mail.html.contains(">Ada Lovelace</div>"));
+        assert!(mail.html.contains(">@Bo Chen</span> does this match?<br>"));
+        assert!(
+            mail.html
+                .contains("It should feel &lt;b&gt;heavier&lt;/b&gt;.")
+        );
+    }
+
+    #[test]
+    fn a_quote_on_no_passage_says_only_who_wrote_what() {
+        // given: a comment quoted on no passage
+        let letter = Letter {
+            heading: "Ada mentioned you".to_owned(),
+            blocks: vec![Block::Quote {
+                passage: None,
+                by: "ada".to_owned(),
+                said: vec![Said::Text("Look here.".to_owned())],
+            }],
+            foot: Vec::new(),
+        };
+
+        // when: it goes out as a mail
+        let mail = letter.mail("bo@example.org", "Ada".to_owned(), None, Language::English);
+
+        // then: it says who wrote what, a single name giving a single initial
+        assert_eq!(mail.body, "Ada mentioned you\n\nada:\n> Look here.");
+        assert!(mail.html.contains(">A</td>"));
+        assert!(!mail.html.contains("On a passage"));
     }
 
     #[test]
