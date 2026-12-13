@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use email::EmailAddress;
 use mailing::Mailer;
+use speech::Language;
 use throttling::{Admission, HourlyCap};
 use time::OffsetDateTime;
 
@@ -77,6 +78,8 @@ impl NotificationsCore {
             notice.about(),
             names,
             &unsubscribe_token,
+            // TODO M3
+            Language::English,
         );
 
         match mailing.mail_cap.admit(at).await {

@@ -1,13 +1,26 @@
+use std::sync::LazyLock;
+
 use email::EmailAddress;
 use mailing::{Block, Foot, Letter, Link, Mail};
-use speech::Language;
+use speech::{Catalogue, Language};
 use time::OffsetDateTime;
 
 use crate::address_key::UnsubscribeToken;
 use crate::notice::{About, InvitedInto, Recipient, Role, Sharable, Shared};
 use crate::notifications::Names;
 
-/// The mail a notice goes out as, to its recipient's address, its links leading to the instance at `origin`.
+/// The words of the mails notices go out as, in every language.
+static MAIL_WORDS: LazyLock<Catalogue> = LazyLock::new(|| {
+    Catalogue::of(&[
+        (Language::English, include_str!("../mail/en.ftl")),
+        (Language::German, include_str!("../mail/de.ftl")),
+        (Language::Spanish, include_str!("../mail/es.ftl")),
+        (Language::French, include_str!("../mail/fr.ftl")),
+        (Language::Portuguese, include_str!("../mail/pt-BR.ftl")),
+    ])
+});
+
+/// The mail a notice goes out as, in a language, to its recipient's address, its links leading to the instance at `origin`.
 /// Every one ends with the link that stops every mail from the instance to the address.
 pub(crate) fn notice_mail(
     to: &EmailAddress,
@@ -16,13 +29,18 @@ pub(crate) fn notice_mail(
     about: &About,
     names: &Names,
     unsubscribe_token: &UnsubscribeToken,
+    language: Language,
 ) -> Mail {
     let Told {
         subject,
         mut letter,
-    } = crate::notice_mail::told(origin, recipient, about, names);
+    } = crate::notice_mail::told(origin, recipient, about, names, language);
     letter.foot.push(Foot::WayOut {
-        label: format!("No more mails from {}", mailing::host_of(origin)),
+        label: MAIL_WORDS.say(
+            language,
+            "unsubscribe-way-out",
+            &[("host", mailing::host_of(origin))],
+        ),
         link: Link::into_instance(
             origin,
             &format!("/unsubscribe#{}", unsubscribe_token.as_str()),
@@ -34,8 +52,7 @@ pub(crate) fn notice_mail(
             "{origin}/api/notifications/unsubscribe?token={}",
             unsubscribe_token.as_str()
         )),
-        // TODO M2b
-        ..letter.mail(&to.to_string(), subject, Some(origin), Language::English)
+        ..letter.mail(&to.to_string(), subject, Some(origin), language)
     }
 }
 
@@ -48,27 +65,35 @@ struct Told {
 /// What a notice's mail tells, before the way to stop every mail.
 /// It names whoever acted and the project as the bell does, and says so where neither is known by name.
 /// An account's mail ends with the way to its settings; a bare address is told why it got the mail.
-fn told(origin: &str, recipient: &Recipient, about: &About, names: &Names) -> Told {
+fn told(
+    origin: &str,
+    recipient: &Recipient,
+    about: &About,
+    names: &Names,
+    language: Language,
+) -> Told {
+    let say = |message: &str, named: &[(&str, &str)]| MAIL_WORDS.say(language, message, named);
     let host = mailing::host_of(origin);
-    let work = about
+    let unnamed = say("unnamed-project", &[]);
+    let project = about
         .project()
         .and_then(|project| names.projects.get(project))
-        .map(String::as_str);
-    let project = work.unwrap_or("a project");
+        .map_or(unnamed.as_str(), String::as_str);
+    let someone = say("someone", &[]);
     let by = |account| names.people.get(account).map(String::as_str);
     let link = |path: String| Link::into_instance(origin, &path);
     let settings = vec![
-        Foot::Why("You get this mail because of your notification settings.".to_owned()),
+        Foot::Why(say("settings-why", &[])),
         Foot::WayOut {
-            label: "Change which mails you get".to_owned(),
+            label: say("settings-way-out", &[]),
             link: link("/account/notifications".to_owned()),
         },
     ];
     let typed_by = |who: Option<&str>| {
-        Foot::Why(format!(
-            "You get this mail because {} typed your address.",
-            who.unwrap_or("whoever invited you")
-        ))
+        Foot::Why(match who {
+            Some(who) => say("typed-why-by", &[("by", who)]),
+            None => say("typed-why", &[]),
+        })
     };
 
     match about {
@@ -78,22 +103,23 @@ fn told(origin: &str, recipient: &Recipient, about: &About, names: &Names) -> To
             by: who,
             as_guest_in,
         } => {
-            let who = by(who).unwrap_or("Someone");
+            let who = by(who).unwrap_or(&someone);
             let comment = match as_guest_in {
                 Some(Sharable::ReadingCopy(copy)) => {
                     format!("/shared-with-you/reading-copy/{copy}?feedback={feedback}")
                 }
                 None => format!("/projects/{in_project}/feedback/{feedback}"),
             };
+            let named = [("by", who), ("project", project)];
 
             Told {
-                subject: format!("{who} mentioned you in {project}"),
+                subject: say("mentioned-subject", &named),
                 letter: Letter {
-                    heading: format!("{who} mentioned you"),
+                    heading: say("mentioned-heading", &named),
                     blocks: vec![
-                        Block::Text(format!("{who} mentioned you in a comment in {project}.")),
+                        Block::Text(say("mentioned-told", &named)),
                         Block::Button {
-                            label: "Open the comment".to_owned(),
+                            label: say("open-comment", &[]),
                             link: link(comment),
                         },
                     ],
@@ -106,16 +132,19 @@ fn told(origin: &str, recipient: &Recipient, about: &About, names: &Names) -> To
             role,
             by: who,
         } => {
-            let role = crate::notice_mail::as_whom(*role);
-            let now = format!("You are now {role} of {project}");
+            let role = say("role", &[("role", crate::notice_mail::role_of(*role))]);
             let mut blocks = Vec::new();
             if let Some(who) = who.as_ref().and_then(by) {
-                blocks.push(Block::Text(format!("{who} made you {role} of {project}.")));
+                blocks.push(Block::Text(say(
+                    "role-told-by",
+                    &[("by", who), ("role", &role), ("project", project)],
+                )));
             }
             blocks.push(Block::Button {
-                label: "Open the project".to_owned(),
+                label: say("open-project", &[]),
                 link: link(format!("/projects/{in_project}/write")),
             });
+            let now = say("role-now", &[("role", &role), ("project", project)]);
 
             Told {
                 subject: now.clone(),
@@ -133,30 +162,22 @@ fn told(origin: &str, recipient: &Recipient, about: &About, names: &Names) -> To
             by: who,
             ..
         } => {
-            let who = who.as_ref().and_then(by).unwrap_or("Someone");
+            let who = who.as_ref().and_then(by).unwrap_or(&someone);
+            let named = [("by", who), ("name", subject_name.as_str())];
 
             Told {
-                subject: format!("{who} mentioned you in {subject_name}"),
+                subject: say("guest-mentioned-subject", &named),
                 letter: Letter {
-                    heading: format!("{who} mentioned you"),
+                    heading: say("mentioned-heading", &named),
                     blocks: vec![
-                        Block::Text(format!(
-                            "{who} mentioned you in a comment on {subject_name}."
-                        )),
+                        Block::Text(say("guest-mentioned-told", &named)),
                         Block::Button {
-                            label: "Open the comment".to_owned(),
+                            label: say("open-comment", &[]),
                             link: link(format!("/guest/sign-in?feedback={feedback}#{token}")),
                         },
-                        Block::Note(
-                            "The link signs you in once, within seven days. After that, your own link still brings you back."
-                                .to_owned(),
-                        ),
+                        Block::Note(say("guest-mentioned-note", &[])),
                     ],
-                    foot: vec![Foot::Why(
-                        "You get this mail because you asked to be told by mail when someone mentions you. \
-                         To stop these mails, follow the link, open the menu under your name and turn off \"Mail me when I am mentioned\"."
-                            .to_owned(),
-                    )],
+                    foot: vec![Foot::Why(say("guest-mentioned-why", &[]))],
                 },
             }
         }
@@ -170,27 +191,30 @@ fn told(origin: &str, recipient: &Recipient, about: &About, names: &Names) -> To
         } => {
             let invited = Invited {
                 by: who.as_ref().and_then(by),
-                work,
+                work: about
+                    .project()
+                    .and_then(|project| names.projects.get(project))
+                    .map(String::as_str),
                 shared,
                 asks_password: *asks_password,
             };
-            let mut letter = crate::notice_mail::invitation(origin, token, &invited);
+            let mut letter = crate::notice_mail::invitation(origin, token, &invited, language);
             let forget = Foot::WayOut {
-                label: "Forget this invitation and my address".to_owned(),
+                label: say("forget-way-out", &[]),
                 link: link(format!("/guest/forget#{forget_token}")),
             };
             letter.foot = match recipient {
                 Recipient::Account(_) => settings.into_iter().chain([forget]).collect(),
                 Recipient::Address(_) => {
-                    letter.blocks.push(Block::Text(
-                        "You need no account. You give your name when you join.".to_owned(),
-                    ));
+                    letter
+                        .blocks
+                        .push(Block::Text(say("shared-no-account", &[])));
                     vec![typed_by(invited.by), forget]
                 }
             };
 
             Told {
-                subject: crate::notice_mail::invitation_subject(&invited),
+                subject: crate::notice_mail::invitation_subject(&invited, language),
                 letter,
             }
         }
@@ -201,32 +225,50 @@ fn told(origin: &str, recipient: &Recipient, about: &About, names: &Names) -> To
             ..
         } => {
             let who = who.as_ref().and_then(by);
-            let inviting = who.map_or("You are invited".to_owned(), |who| {
-                format!("{who} invites you")
-            });
             let (subject, heading, said, label) = match into {
-                InvitedInto::Instance => (
-                    "You are invited to Weaveling".to_owned(),
+                InvitedInto::Instance => {
+                    let subject = say("invited-instance-subject", &[]);
                     match who {
-                        Some(who) => format!("{who} invites you to Weaveling"),
-                        None => "You are invited to Weaveling".to_owned(),
-                    },
-                    format!("{inviting} to sign up to the Weaveling instance at {host}."),
-                    "Sign up".to_owned(),
-                ),
-                InvitedInto::Project { role, .. } => {
-                    let role = crate::notice_mail::as_whom(*role);
-                    (
-                        match who {
-                            Some(who) => format!("{who} invites you to {project}"),
-                            None => format!("You are invited to {project}"),
-                        },
-                        format!("Work on {project} as {role}"),
-                        format!(
-                            "{inviting} to work on {project} as {role}, on the Weaveling instance at {host}."
+                        Some(who) => (
+                            subject,
+                            say("invited-instance-heading-by", &[("by", who)]),
+                            say("invited-instance-told-by", &[("by", who), ("host", host)]),
+                            say("sign-up", &[]),
                         ),
-                        format!("Join {project}"),
-                    )
+                        None => (
+                            subject.clone(),
+                            subject,
+                            say("invited-instance-told", &[("host", host)]),
+                            say("sign-up", &[]),
+                        ),
+                    }
+                }
+                InvitedInto::Project { role, .. } => {
+                    let role = say("role", &[("role", crate::notice_mail::role_of(*role))]);
+                    let named = [
+                        ("role", role.as_str()),
+                        ("project", project),
+                        ("host", host),
+                    ];
+                    let heading = say("invited-project-heading", &named);
+                    let label = say("join-project", &named);
+                    match who {
+                        Some(who) => {
+                            let named = [named.as_slice(), &[("by", who)]].concat();
+                            (
+                                say("invited-project-subject-by", &named),
+                                heading,
+                                say("invited-project-told-by", &named),
+                                label,
+                            )
+                        }
+                        None => (
+                            say("invited-project-subject", &named),
+                            heading,
+                            say("invited-project-told", &named),
+                            label,
+                        ),
+                    }
                 }
             };
 
@@ -240,10 +282,7 @@ fn told(origin: &str, recipient: &Recipient, about: &About, names: &Names) -> To
                             label,
                             link: link(format!("/invitation#{token}")),
                         },
-                        Block::Note(
-                            "The link works for seven days. If you did not expect this, you can ignore this mail."
-                                .to_owned(),
-                        ),
+                        Block::Note(say("invited-note", &[])),
                     ],
                     foot: match recipient {
                         Recipient::Account(_) => settings,
@@ -254,22 +293,24 @@ fn told(origin: &str, recipient: &Recipient, about: &About, names: &Names) -> To
         }
         About::NotDelivered {
             to: undelivered, ..
-        } => Told {
-            subject: format!("A notice for {undelivered} could not be delivered"),
-            letter: Letter {
-                heading: "A notice could not be delivered".to_owned(),
-                blocks: vec![
-                    Block::Text(format!(
-                        "A notice for {undelivered} about {project} could not be delivered."
-                    )),
-                    Block::Button {
-                        label: "Open Weaveling".to_owned(),
-                        link: link("/".to_owned()),
-                    },
-                ],
-                foot: settings,
-            },
-        },
+        } => {
+            let named = [("to", undelivered.as_str()), ("project", project)];
+
+            Told {
+                subject: say("not-delivered-subject", &named),
+                letter: Letter {
+                    heading: say("not-delivered-heading", &[]),
+                    blocks: vec![
+                        Block::Text(say("not-delivered-told", &named)),
+                        Block::Button {
+                            label: say("open-weaveling", &[]),
+                            link: link("/".to_owned()),
+                        },
+                    ],
+                    foot: settings,
+                },
+            }
+        }
     }
 }
 
@@ -282,7 +323,7 @@ struct Invited<'a> {
     asks_password: bool,
 }
 
-fn invitation_subject(invited: &Invited) -> String {
+fn invitation_subject(invited: &Invited, language: Language) -> String {
     let name = &invited.shared.name;
     let named = match invited.work {
         Some(work) => format!("{work} \u{b7} {name}"),
@@ -290,63 +331,79 @@ fn invitation_subject(invited: &Invited) -> String {
     };
 
     match invited.by {
-        Some(by) => format!("{by} invites you to read \u{201c}{named}\u{201d}"),
-        None => format!("You are invited to read \u{201c}{named}\u{201d}"),
+        Some(by) => MAIL_WORDS.say(
+            language,
+            "shared-subject-by",
+            &[("by", by), ("named", &named)],
+        ),
+        None => MAIL_WORDS.say(language, "shared-subject", &[("named", &named)]),
     }
 }
 
 /// An invitation's letter before its foot: the work and what of it is shared, the link, and whether it asks a password.
 /// It never holds the password: where the link asks one, it says whoever invites gives it separately.
-fn invitation(origin: &str, token: &str, invited: &Invited) -> Letter {
-    let who = invited.by.unwrap_or("Whoever invited you");
-    let whom = invited.by.unwrap_or("whoever invited you");
+fn invitation(origin: &str, token: &str, invited: &Invited, language: Language) -> Letter {
+    let say = |message: &str, named: &[(&str, &str)]| MAIL_WORDS.say(language, message, named);
     let mut blocks = vec![
         Block::Item {
             above: invited.work.map(str::to_owned),
             name: invited.shared.name.clone(),
-            below: invited
-                .shared
-                .open_until
-                .map(|until| format!("Open until {}", crate::notice_mail::day_of(until))),
+            below: invited.shared.open_until.map(|until| {
+                say(
+                    "shared-open-until",
+                    &[("day", &crate::notice_mail::day_of(until, language))],
+                )
+            }),
         },
-        Block::Text(format!(
-            "Read it on the Weaveling instance at {} and comment on any passage.",
-            mailing::host_of(origin)
-        )),
+        Block::Text(say("shared-told", &[("host", mailing::host_of(origin))])),
     ];
     if invited.asks_password {
-        blocks.push(Block::Note(format!(
-            "You need a password to join. {who} gives it to you separately, by mail, by message or in person. It is never part of this mail. If you don't have it yet, ask {whom}."
-        )));
+        blocks.push(Block::Note(match invited.by {
+            Some(by) => say("shared-password-by", &[("by", by)]),
+            None => say("shared-password", &[]),
+        }));
     }
     blocks.push(Block::Button {
-        label: "Start reading".to_owned(),
+        label: say("start-reading", &[]),
         link: Link::into_instance(origin, &format!("/shared/{token}")),
     });
-    blocks.push(Block::Note(
-        "This link is for you alone. Only one person can join through it, so please don't pass it on."
-            .to_owned(),
-    ));
+    blocks.push(Block::Note(say("shared-alone", &[])));
 
     Letter {
         heading: match invited.by {
-            Some(by) => format!("{by} shares a reading copy with you"),
-            None => "A reading copy is shared with you".to_owned(),
+            Some(by) => say("shared-heading-by", &[("by", by)]),
+            None => say("shared-heading", &[]),
         },
         blocks,
         foot: Vec::new(),
     }
 }
 
-fn day_of(moment: OffsetDateTime) -> String {
-    format!("{} {} {}", moment.day(), moment.month(), moment.year())
+/// A day as a language writes it, its month by name.
+fn day_of(moment: OffsetDateTime, language: Language) -> String {
+    let month = MAIL_WORDS.say(
+        language,
+        &format!("month-{}", u8::from(moment.month())),
+        &[],
+    );
+
+    MAIL_WORDS.say(
+        language,
+        "day",
+        &[
+            ("day", &moment.day().to_string()),
+            ("month", &month),
+            ("year", &moment.year().to_string()),
+        ],
+    )
 }
 
-fn as_whom(role: Role) -> &'static str {
+/// The role as the catalogue's `role` message selects it.
+fn role_of(role: Role) -> &'static str {
     match role {
-        Role::Owner => "an owner",
-        Role::Author => "an author",
-        Role::Reader => "a reader",
+        Role::Owner => "owner",
+        Role::Author => "author",
+        Role::Reader => "reader",
     }
 }
 
@@ -428,10 +485,15 @@ mod tests {
             about,
             names,
             &UnsubscribeToken::presented("token_for_the_line"),
+            Language::English,
         )
     }
 
     fn mailed_to_lena(about: &About, names: &Names) -> Mail {
+        mailed_to_lena_in(about, names, Language::English)
+    }
+
+    fn mailed_to_lena_in(about: &About, names: &Names, language: Language) -> Mail {
         notice_mail(
             &lena(),
             ORIGIN,
@@ -439,7 +501,42 @@ mod tests {
             about,
             names,
             &UnsubscribeToken::presented("token_for_the_line"),
+            language,
         )
+    }
+
+    #[test]
+    fn every_language_says_what_english_says_in_the_mails() {
+        // expect: the mails' words are alike in every language
+        assert_eq!(MAIL_WORDS.unalike(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn an_invitation_goes_out_in_the_language_asked_for_its_day_written_as_that_language_writes_it()
+    {
+        // when: ada's invitation to the loom's draft is mailed to lena's bare address in German
+        let mail = mailed_to_lena_in(
+            &the_draft_shared(Some("account_ada"), false),
+            &known(),
+            Language::German,
+        );
+
+        // then: it says all in German, the day with its month by name
+        assert_eq!(
+            mail.subject,
+            "Ada Lovelace lädt dich ein, \u{201e}The Loom \u{b7} Draft for the writing group\u{201c} zu lesen"
+        );
+        assert!(mail.body.starts_with(
+            "Ada Lovelace teilt ein Leseexemplar mit dir\n\n  \
+             The Loom \u{b7} Draft for the writing group\n  Offen bis zum 17. Dezember 2026\n\n\
+             Lies es auf der Weaveling-Instanz unter weaveling.example und kommentiere jede Stelle.\n\n\
+             Jetzt lesen:\nhttps://weaveling.example/shared/token\n\n"
+        ));
+        assert!(mail.body.ends_with(
+            "Keine Mails mehr von weaveling.example:\n\
+             https://weaveling.example/unsubscribe#token_for_the_line"
+        ));
+        assert!(mail.html.contains("<html lang=\"de\">"));
     }
 
     #[test]
