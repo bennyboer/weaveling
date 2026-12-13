@@ -60,6 +60,8 @@ impl KnownProjectGuestId {
 pub enum Consent {
     /// Being told by mail when someone mentions them.
     MentionsByMail,
+    /// Being invited again by the project's owners and authors.
+    InviteAgain,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

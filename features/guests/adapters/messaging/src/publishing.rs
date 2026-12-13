@@ -52,6 +52,7 @@ fn known_project_guest_body(event: &KnownProjectGuestEvent) -> Option<KnownProje
 fn purpose_of(consent: Consent) -> &'static str {
     match consent {
         Consent::MentionsByMail => purpose::MENTIONS_BY_MAIL,
+        Consent::InviteAgain => purpose::INVITE_AGAIN,
     }
 }
 

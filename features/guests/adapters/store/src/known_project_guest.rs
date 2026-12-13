@@ -33,6 +33,7 @@ enum StoredKnownAs {
 #[derive(Serialize, Deserialize)]
 enum StoredConsent {
     MentionsByMail,
+    InviteAgain,
 }
 
 /// How the events of a guest a project knows are kept.
@@ -158,6 +159,7 @@ impl From<Consent> for StoredConsent {
     fn from(consent: Consent) -> Self {
         match consent {
             Consent::MentionsByMail => Self::MentionsByMail,
+            Consent::InviteAgain => Self::InviteAgain,
         }
     }
 }
@@ -166,6 +168,7 @@ impl From<StoredConsent> for Consent {
     fn from(stored: StoredConsent) -> Self {
         match stored {
             StoredConsent::MentionsByMail => Self::MentionsByMail,
+            StoredConsent::InviteAgain => Self::InviteAgain,
         }
     }
 }
@@ -199,13 +202,15 @@ mod tests {
             },
             KnownProjectGuestEvent::ConsentGiven(Consent::MentionsByMail),
             KnownProjectGuestEvent::ConsentWithdrawn(Consent::MentionsByMail),
+            KnownProjectGuestEvent::ConsentGiven(Consent::InviteAgain),
+            KnownProjectGuestEvent::ConsentWithdrawn(Consent::InviteAgain),
             KnownProjectGuestEvent::Left(guest),
             KnownProjectGuestEvent::Forgotten,
             KnownProjectGuestEvent::Snapshotted {
                 project: loom.clone(),
                 who: priya.clone(),
                 guests: BTreeSet::from([guest, GuestId::generate(clock::at(1_700_000_600))]),
-                consents: BTreeSet::from([Consent::MentionsByMail]),
+                consents: BTreeSet::from([Consent::MentionsByMail, Consent::InviteAgain]),
             },
         ] {
             // then: it reads back as it was written

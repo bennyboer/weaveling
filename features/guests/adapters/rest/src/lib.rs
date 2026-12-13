@@ -374,6 +374,7 @@ async fn forget_by_link(
 fn consent_named(named: &str) -> Option<Consent> {
     match named {
         purpose::MENTIONS_BY_MAIL => Some(Consent::MentionsByMail),
+        purpose::INVITE_AGAIN => Some(Consent::InviteAgain),
         _ => None,
     }
 }
@@ -382,5 +383,6 @@ fn consent_named(named: &str) -> Option<Consent> {
 fn purpose_of(consent: Consent) -> &'static str {
     match consent {
         Consent::MentionsByMail => purpose::MENTIONS_BY_MAIL,
+        Consent::InviteAgain => purpose::INVITE_AGAIN,
     }
 }

@@ -64,12 +64,14 @@ async fn consents_in(guests: &Guests, session: &str) -> Vec<String> {
 
 /// The guest signed in through the session consenting to mentions by mail, or no more.
 async fn consenting(guests: &Guests, session: &str, given: bool) -> TestResponse {
+    consenting_to(guests, session, purpose::MENTIONS_BY_MAIL, given).await
+}
+
+/// The guest signed in through the session consenting to a purpose, or no more.
+async fn consenting_to(guests: &Guests, session: &str, named: &str, given: bool) -> TestResponse {
     let consented = guests
         .anyone()
-        .put(&format!(
-            "/guests/current/consents/{}",
-            purpose::MENTIONS_BY_MAIL
-        ))
+        .put(&format!("/guests/current/consents/{named}"))
         .add_header(COOKIE, session)
         .json(&ConsentRequest { given })
         .await;
@@ -147,6 +149,49 @@ async fn a_consent_given_on_one_copy_holds_on_every_copy_of_the_project_and_on_n
     );
     // and: on the shuttle, another project's, she consents to nothing
     assert!(consents_in(&guests, &on_the_shuttle).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_guest_allows_being_invited_again_on_joining_and_takes_it_back_from_their_menu() {
+    // given: the loom and the weft of one project, and links to them
+    let guests = guests().await;
+    heard_of(&guests.core, "copy_weft", "project_loom", None).await;
+    let (loom, weft) = (
+        a_link_to(&guests, "copy_loom").await,
+        a_link_to(&guests, "copy_weft").await,
+    );
+
+    // when: priya joins the loom, allowing the authors to invite her again
+    let on_the_loom = priya_joins(
+        &guests,
+        &loom,
+        Some("priya@example.org"),
+        &[purpose::INVITE_AGAIN],
+    )
+    .await;
+
+    // then: she consents to being invited again, on every copy of the project
+    let on_the_weft = priya_joins(&guests, &weft, Some("priya@example.org"), &[]).await;
+    for session in [&on_the_loom, &on_the_weft] {
+        assert_eq!(
+            consents_in(&guests, session).await,
+            vec![purpose::INVITE_AGAIN]
+        );
+    }
+
+    // when: she takes it back from her menu, and asks for mentions by mail instead
+    consenting_to(&guests, &on_the_weft, purpose::INVITE_AGAIN, false)
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+    consenting(&guests, &on_the_weft, true)
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+
+    // then: only mentions by mail are left, wherever she reads
+    assert_eq!(
+        consents_in(&guests, &on_the_loom).await,
+        vec![purpose::MENTIONS_BY_MAIL]
+    );
 }
 
 #[tokio::test]
