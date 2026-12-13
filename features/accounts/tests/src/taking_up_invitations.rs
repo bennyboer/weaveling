@@ -3,6 +3,7 @@ use accounts_core::{
     InvitationScope, InvitationTicket, InvitationTickets, InvitationToken, KIND,
 };
 use eventsourcing::{AggregateId, EventStore, Version};
+use speech::Language;
 use time::Duration;
 
 use crate::wiring;
@@ -33,7 +34,7 @@ async fn an_invitation(wired: &Wired, ticket: &InvitationTicket) {
 async fn an_account(wired: &Wired, address: &str) -> AccountId {
     wired
         .accounts
-        .sign_up(address, "Someone", HER_PASSWORD)
+        .sign_up(address, "Someone", HER_PASSWORD, Language::English)
         .await
         .expect("signing up should succeed");
 

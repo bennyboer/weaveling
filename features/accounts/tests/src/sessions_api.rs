@@ -4,6 +4,7 @@ use axum::http::StatusCode;
 use axum::http::header::{COOKIE, RETRY_AFTER, SET_COOKIE};
 use axum_test::{TestResponse, TestServer};
 use serde_json::Value;
+use speech::Language;
 use time::Duration;
 
 use crate::wiring;
@@ -13,7 +14,7 @@ async fn served_with_ada_verified() -> (Wired, TestServer) {
     let wired = wiring::a_workbench();
     wired
         .accounts
-        .sign_up(ADA, "Ada", HER_PASSWORD)
+        .sign_up(ADA, "Ada", HER_PASSWORD, Language::English)
         .await
         .expect("signing up should succeed");
     wired
@@ -203,7 +204,7 @@ async fn an_unverified_address_is_forbidden_until_verified() {
     let wired = wiring::a_workbench();
     wired
         .accounts
-        .sign_up(ADA, "Ada", HER_PASSWORD)
+        .sign_up(ADA, "Ada", HER_PASSWORD, Language::English)
         .await
         .expect("signing up should succeed");
     let server = TestServer::new(wired.routes.clone());

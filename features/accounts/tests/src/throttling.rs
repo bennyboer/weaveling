@@ -1,5 +1,6 @@
 use accounts_core::{AccountsError, Guarded};
 use futures_util::future;
+use speech::Language;
 use throttling::Throttles;
 use time::Duration;
 
@@ -11,7 +12,7 @@ const NOT_HERS: &str = "not her password at all";
 async fn ada_signed_up(wired: &Wired, confirmed: bool) {
     wired
         .accounts
-        .sign_up(ADA, "Ada", HER_PASSWORD)
+        .sign_up(ADA, "Ada", HER_PASSWORD, Language::English)
         .await
         .expect("signing up should succeed");
     if confirmed {
@@ -209,14 +210,14 @@ async fn signing_up_and_two_codes_again_are_free_and_the_next_must_wait_a_minute
     for _ in 0..2 {
         wired
             .accounts
-            .send_code_again(ADA)
+            .send_code_again(ADA, Language::English)
             .await
             .expect("the free sends go out");
     }
 
     // then: sending it again must wait a minute
     assert_eq!(
-        waits(wired.accounts.send_code_again(ADA).await),
+        waits(wired.accounts.send_code_again(ADA, Language::English).await),
         Some(Duration::minutes(1)),
         "signing up mails a code too, so it counts as one"
     );
@@ -232,18 +233,26 @@ async fn asking_to_reset_counts_with_the_codes_sent_again() {
     // and: its code sent again
     wired
         .accounts
-        .send_code_again(ADA)
+        .send_code_again(ADA, Language::English)
         .await
         .expect("a free send");
     // and: a reset asked for
     wired
         .accounts
-        .ask_to_reset_password(ADA)
+        .ask_to_reset_password(ADA, Language::English)
         .await
         .expect("a free send");
 
     // then: asking for a reset again must wait
-    assert!(waits(wired.accounts.ask_to_reset_password(ADA).await).is_some());
+    assert!(
+        waits(
+            wired
+                .accounts
+                .ask_to_reset_password(ADA, Language::English)
+                .await
+        )
+        .is_some()
+    );
 }
 
 #[tokio::test]
@@ -255,14 +264,20 @@ async fn signing_up_again_and_again_with_one_address_must_wait_too() {
     for _ in 0..2 {
         wired
             .accounts
-            .sign_up(ADA, "Ada", HER_PASSWORD)
+            .sign_up(ADA, "Ada", HER_PASSWORD, Language::English)
             .await
             .expect("a taken address is answered like any other");
     }
 
     // then: signing up with it again must wait
     assert!(
-        waits(wired.accounts.sign_up(ADA, "Ada", HER_PASSWORD).await).is_some(),
+        waits(
+            wired
+                .accounts
+                .sign_up(ADA, "Ada", HER_PASSWORD, Language::English)
+                .await
+        )
+        .is_some(),
         "or anyone could fill a stranger's inbox by signing up with it"
     );
     // and: three mails went out
@@ -276,14 +291,19 @@ async fn an_address_nobody_has_waits_to_be_sent_to_alike() {
     for _ in 0..3 {
         wired
             .accounts
-            .ask_to_reset_password("nobody@example.com")
+            .ask_to_reset_password("nobody@example.com", Language::English)
             .await
             .expect("asking is accepted whoever asks");
     }
 
     // then: sending a code to it must wait a minute
     assert_eq!(
-        waits(wired.accounts.send_code_again("nobody@example.com").await),
+        waits(
+            wired
+                .accounts
+                .send_code_again("nobody@example.com", Language::English)
+                .await
+        ),
         Some(Duration::minutes(1)),
         "waiting only where an account stands would tell whose address it is"
     );
@@ -298,13 +318,13 @@ async fn a_send_refused_for_waiting_is_not_counted() {
     for _ in 0..2 {
         wired
             .accounts
-            .send_code_again(ADA)
+            .send_code_again(ADA, Language::English)
             .await
             .expect("the free sends go out");
     }
     // and: three more sends refused for waiting
     for _ in 0..3 {
-        assert!(waits(wired.accounts.send_code_again(ADA).await).is_some());
+        assert!(waits(wired.accounts.send_code_again(ADA, Language::English).await).is_some());
     }
 
     // when: a minute passes
@@ -313,7 +333,7 @@ async fn a_send_refused_for_waiting_is_not_counted() {
     // then: the code is sent again
     wired
         .accounts
-        .send_code_again(ADA)
+        .send_code_again(ADA, Language::English)
         .await
         .expect("the wait is over");
     // and: four mails went out
@@ -326,7 +346,10 @@ async fn a_sign_up_refused_for_what_it_asks_is_not_counted() {
     let wired = wiring::a_workbench();
     for _ in 0..3 {
         assert!(matches!(
-            wired.accounts.sign_up(ADA, "Ada", "short").await,
+            wired
+                .accounts
+                .sign_up(ADA, "Ada", "short", Language::English)
+                .await,
             Err(AccountsError::InvalidPassword(_))
         ));
     }
@@ -368,7 +391,11 @@ async fn mail_anyone_may_have_sent_is_capped_across_the_instance_each_hour() {
     let accounts = wired.accounts.clone().capping_mail(2);
     let asked = |address: &'static str| {
         let accounts = accounts.clone();
-        async move { accounts.ask_to_reset_password(address).await }
+        async move {
+            accounts
+                .ask_to_reset_password(address, Language::English)
+                .await
+        }
     };
 
     // when: three strangers' addresses are asked to be reset, each once

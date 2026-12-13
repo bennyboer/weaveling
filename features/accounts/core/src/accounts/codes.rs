@@ -13,7 +13,12 @@ use crate::throttle::Guarded;
 use email::EmailAddress;
 
 impl AccountsCore {
-    pub async fn send_code_again(&self, email: &str) -> Result<(), AccountsError> {
+    /// Mails a new code to confirm the address, in the language asked in.
+    pub async fn send_code_again(
+        &self,
+        email: &str,
+        language: Language,
+    ) -> Result<(), AccountsError> {
         let email = EmailAddress::new(email)?;
         self.counted_mail_to(&email).await?;
         let Some((id, account)) = self.whose(&email).await? else {
@@ -23,7 +28,7 @@ impl AccountsCore {
             return Ok(());
         }
 
-        self.mail_code_asked_for(&id, &email, CodePurpose::ConfirmAddress)
+        self.mail_code_asked_for(&id, &email, CodePurpose::ConfirmAddress, language)
             .await
     }
 
@@ -56,14 +61,19 @@ impl AccountsCore {
         })
     }
 
-    pub async fn ask_to_reset_password(&self, email: &str) -> Result<(), AccountsError> {
+    /// Mails a code to set a new password, in the language asked in.
+    pub async fn ask_to_reset_password(
+        &self,
+        email: &str,
+        language: Language,
+    ) -> Result<(), AccountsError> {
         let email = EmailAddress::new(email)?;
         self.counted_mail_to(&email).await?;
         let Some((id, _account)) = self.whose(&email).await? else {
             return Ok(());
         };
 
-        self.mail_code_asked_for(&id, &email, CodePurpose::ResetPassword)
+        self.mail_code_asked_for(&id, &email, CodePurpose::ResetPassword, language)
             .await
     }
 
@@ -152,8 +162,9 @@ impl AccountsCore {
         id: &AccountId,
         email: &EmailAddress,
         purpose: CodePurpose,
+        language: Language,
     ) -> Result<(), AccountsError> {
-        match self.mail_code(id, email, purpose).await {
+        match self.mail_code(id, email, purpose, language).await {
             Err(AccountsError::Unsent(unsent)) => {
                 tracing::error!(%unsent, ?purpose, "a code that was asked for could not be mailed");
 
@@ -168,6 +179,7 @@ impl AccountsCore {
         id: &AccountId,
         email: &EmailAddress,
         purpose: CodePurpose,
+        language: Language,
     ) -> Result<(), AccountsError> {
         let (code, pending) = PendingVerification::issued(self.clock.now());
         transacting::retrying!(&*self.transactions, |transaction| {
@@ -177,8 +189,6 @@ impl AccountsCore {
                     .await?,
             )
         })?;
-        // TODO M3b
-        let language = Language::English;
         let purpose = match purpose {
             CodePurpose::ConfirmAddress => "code-confirm",
             CodePurpose::ResetPassword => "code-reset",

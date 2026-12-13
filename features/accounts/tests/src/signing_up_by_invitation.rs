@@ -3,6 +3,7 @@ use accounts_core::{
     InvitationTicket, InvitationTickets, InvitationToken, KIND, SigningUp,
 };
 use eventsourcing::{AggregateId, EventStore, Version};
+use speech::Language;
 use time::Duration;
 
 use crate::wiring;
@@ -213,7 +214,7 @@ async fn an_address_with_an_account_already_is_told_to_sign_in() {
     let wired = wiring::a_workbench();
     wired
         .accounts
-        .sign_up(ADA, "Ada", HER_PASSWORD)
+        .sign_up(ADA, "Ada", HER_PASSWORD, Language::English)
         .await
         .expect("signing up should succeed");
     let first = holder(&wired, ADA).await;
@@ -239,7 +240,7 @@ async fn an_expired_invitation_tells_nothing_of_its_address() {
     let wired = wiring::a_workbench();
     wired
         .accounts
-        .sign_up(ADA, "Ada", HER_PASSWORD)
+        .sign_up(ADA, "Ada", HER_PASSWORD, Language::English)
         .await
         .expect("signing up should succeed");
     // and: an invitation to it, run out
@@ -269,7 +270,7 @@ async fn where_signing_up_is_by_invitation_only_an_invitation_lets_anyone_in() {
     // then: an address not invited may not sign up
     assert!(matches!(
         accounts
-            .sign_up("bob@example.com", "Bob", HER_PASSWORD)
+            .sign_up("bob@example.com", "Bob", HER_PASSWORD, Language::English)
             .await,
         Err(AccountsError::SigningUpByInvitationOnly)
     ));
@@ -282,7 +283,9 @@ async fn where_signing_up_is_by_invitation_only_an_invitation_lets_anyone_in() {
     // and: the invited address may not sign up without the invitation
     assert!(
         matches!(
-            accounts.sign_up(ADA, "Ada", HER_PASSWORD).await,
+            accounts
+                .sign_up(ADA, "Ada", HER_PASSWORD, Language::English)
+                .await,
             Err(AccountsError::SigningUpByInvitationOnly)
         ),
         "even an invited address comes in by its link, not around it"
@@ -395,7 +398,7 @@ async fn an_address_with_an_account_keeps_its_invitation_to_take_up_signed_in() 
     let wired = wiring::a_workbench();
     wired
         .accounts
-        .sign_up(ADA, "Ada", HER_PASSWORD)
+        .sign_up(ADA, "Ada", HER_PASSWORD, Language::English)
         .await
         .expect("signing up should succeed");
     // and: an invitation into a project to it

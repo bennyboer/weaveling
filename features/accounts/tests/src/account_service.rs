@@ -6,6 +6,7 @@ use accounts_core::{
 };
 use async_trait::async_trait;
 use eventsourcing::{AggregateId, AggregateType, EventStore, Recorded, StoreError, Version};
+use speech::Language;
 use time::Duration;
 use transacting::{InMemoryTransactions, Transaction, Transactions};
 
@@ -15,7 +16,7 @@ use crate::wiring::{ADA, HER_PASSWORD, Wired};
 async fn ada_signed_up(wired: &Wired) -> AccountId {
     wired
         .accounts
-        .sign_up(ADA, "Ada", HER_PASSWORD)
+        .sign_up(ADA, "Ada", HER_PASSWORD, Language::English)
         .await
         .expect("signing up should succeed");
 
@@ -48,6 +49,25 @@ async fn signing_up_sends_a_code_to_the_address_and_leaves_it_unverified() {
     assert_eq!(wired.codes_sent_to(ADA).len(), 1);
     // and: the address is unverified
     assert!(!is_verified(&wired, &id).await);
+}
+
+#[tokio::test]
+async fn signing_up_with_an_address_that_has_an_account_says_so_in_the_language_asked_in() {
+    // given: Ada signed up
+    let wired = wiring::a_workbench();
+    ada_signed_up(&wired).await;
+
+    // when: someone signs up with her address again, asking in German
+    wired
+        .accounts
+        .sign_up(ADA, "Ada", HER_PASSWORD, Language::German)
+        .await
+        .expect("signing up again is answered as if it went through");
+
+    // then: her address is told in German that it has an account
+    let told = wired.mailbox.sent_to(ADA).pop().expect("a mail went out");
+    assert_eq!(told.subject, "Bei Weaveling registrieren");
+    assert!(told.html.contains("<html lang=\"de\">"));
 }
 
 #[tokio::test]
@@ -287,7 +307,7 @@ async fn asking_again_sends_a_new_code_and_the_old_one_no_longer_counts() {
     // when: it asks for a code again
     wired
         .accounts
-        .send_code_again(ADA)
+        .send_code_again(ADA, Language::English)
         .await
         .expect("asking again should succeed");
 
@@ -324,13 +344,13 @@ async fn asking_again_once_verified_or_for_an_address_nobody_has_sends_nothing()
     // when: a code is asked for again for its address
     wired
         .accounts
-        .send_code_again(ADA)
+        .send_code_again(ADA, Language::English)
         .await
         .expect("asking again should not fail");
     // and: for an address nobody has
     wired
         .accounts
-        .send_code_again("nobody@example.com")
+        .send_code_again("nobody@example.com", Language::English)
         .await
         .expect("asking for an unknown address should not say so");
 
@@ -349,7 +369,12 @@ async fn signing_up_with_an_address_already_taken_makes_no_account_and_tells_its
     // when: someone else signs up with its address
     wired
         .accounts
-        .sign_up("Ada@Example.com", "Somebody else", "another long password")
+        .sign_up(
+            "Ada@Example.com",
+            "Somebody else",
+            "another long password",
+            Language::English,
+        )
         .await
         .expect("a taken address must look like any other sign-up, or it gives away who has one");
 
@@ -411,7 +436,13 @@ async fn what_is_given_is_checked_before_anything_is_kept() {
         (ADA, " ", HER_PASSWORD),
         (ADA, "Ada", "short"),
     ] {
-        assert!(wired.accounts.sign_up(email, name, password).await.is_err());
+        assert!(
+            wired
+                .accounts
+                .sign_up(email, name, password, Language::English)
+                .await
+                .is_err()
+        );
     }
 
     // and: the address is not held
@@ -545,7 +576,12 @@ async fn a_sign_up_whose_account_cannot_be_kept_frees_its_address_again() {
     );
 
     // then: a sign up fails
-    assert!(accounts.sign_up(ADA, "Ada", HER_PASSWORD).await.is_err());
+    assert!(
+        accounts
+            .sign_up(ADA, "Ada", HER_PASSWORD, Language::English)
+            .await
+            .is_err()
+    );
 
     // and: the address is free again
     assert_eq!(

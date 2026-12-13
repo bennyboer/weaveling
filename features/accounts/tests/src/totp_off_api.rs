@@ -4,6 +4,7 @@ use axum::http::StatusCode;
 use axum::http::header::{COOKIE, SET_COOKIE};
 use axum_test::TestResponse;
 use eventsourcing::{AggregateId, EventStore, Version};
+use speech::Language;
 
 use crate::totp_bench::{
     Served, code_of, cookie_set_by, refused_as, with_a_key, with_a_second_factor_set_up_at,
@@ -52,7 +53,7 @@ impl Served {
     pub(crate) async fn grace_the_operator(&self) -> (AccountId, String) {
         let accounts = &self.wired.accounts;
         accounts
-            .sign_up(GRACE, "Grace", HER_PASSWORD)
+            .sign_up(GRACE, "Grace", HER_PASSWORD, Language::English)
             .await
             .expect("signing up should succeed");
         accounts
@@ -235,7 +236,7 @@ async fn only_an_operator_turns_another_accounts_second_factor_off() {
     let served = &set_up.served;
     let accounts = &served.wired.accounts;
     accounts
-        .sign_up(GRACE, "Grace", HER_PASSWORD)
+        .sign_up(GRACE, "Grace", HER_PASSWORD, Language::English)
         .await
         .expect("signing up should succeed");
     accounts

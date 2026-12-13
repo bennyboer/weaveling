@@ -2,6 +2,7 @@ use accounts_core::{
     AccountId, EmailAddress, EmailAddresses, InvitationScope, InvitationTicket, InvitationToken,
 };
 use clock::Clock;
+use speech::Language;
 use time::Duration;
 
 use crate::wiring;
@@ -44,7 +45,7 @@ async fn an_address_left_claimed_by_a_sign_up_that_never_came_to_be_is_free_agai
     // when: someone signs up with it
     wired
         .accounts
-        .sign_up(ADA, "Ada", HER_PASSWORD)
+        .sign_up(ADA, "Ada", HER_PASSWORD, Language::English)
         .await
         .expect("signing up should succeed");
 
@@ -69,7 +70,7 @@ async fn an_address_claimed_moments_ago_is_left_to_the_sign_up_under_way() {
     // when: someone signs up with it
     wired
         .accounts
-        .sign_up(ADA, "Ada", HER_PASSWORD)
+        .sign_up(ADA, "Ada", HER_PASSWORD, Language::English)
         .await
         .expect("signing up should succeed");
 
@@ -85,7 +86,7 @@ async fn an_address_held_by_an_account_is_never_taken_over_however_old() {
     let wired = wiring::a_workbench();
     wired
         .accounts
-        .sign_up(ADA, "Ada", HER_PASSWORD)
+        .sign_up(ADA, "Ada", HER_PASSWORD, Language::English)
         .await
         .expect("signing up should succeed");
     let first = holder(&wired).await;
@@ -95,7 +96,7 @@ async fn an_address_held_by_an_account_is_never_taken_over_however_old() {
     // when: someone else signs up with it
     wired
         .accounts
-        .sign_up(ADA, "Mallory", "another long password")
+        .sign_up(ADA, "Mallory", "another long password", Language::English)
         .await
         .expect("signing up should succeed");
 
@@ -145,7 +146,7 @@ async fn asking_for_a_code_again_for_an_address_left_claimed_sends_nothing() {
     // when: a code is asked for again
     wired
         .accounts
-        .send_code_again(ADA)
+        .send_code_again(ADA, Language::English)
         .await
         .expect("an address without an account is answered like any other");
 

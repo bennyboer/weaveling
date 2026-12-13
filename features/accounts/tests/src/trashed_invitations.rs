@@ -10,6 +10,7 @@ use inbox::{InMemoryInbox, Inboxed};
 use messaging::{Listener, Message, Publisher, RoutingKey};
 use projects_contract::{DELETED, RESTORED, TRASHED};
 use serde_json::json;
+use speech::Language;
 use time::Duration;
 use transacting::InMemoryTransactions;
 
@@ -45,7 +46,7 @@ async fn an_invitation(wired: &Wired, ticket: &InvitationTicket) {
 async fn an_account(wired: &Wired) -> AccountId {
     wired
         .accounts
-        .sign_up(ADA, "Ada", HER_PASSWORD)
+        .sign_up(ADA, "Ada", HER_PASSWORD, Language::English)
         .await
         .expect("signing up should succeed");
 

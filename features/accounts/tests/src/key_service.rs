@@ -5,6 +5,7 @@ use accounts_core::{
 };
 use eventsourcing::ServiceError;
 use serde_json::{Value, json};
+use speech::Language;
 use time::Duration;
 use webauthn_authenticator_rs::WebauthnAuthenticator;
 use webauthn_authenticator_rs::softpasskey::SoftPasskey;
@@ -24,7 +25,7 @@ struct Bench {
 async fn signed_up(wired: &Wired, email: &str) -> AccountId {
     wired
         .accounts
-        .sign_up(email, "Someone", HER_PASSWORD)
+        .sign_up(email, "Someone", HER_PASSWORD, Language::English)
         .await
         .expect("signing up should succeed");
     wired

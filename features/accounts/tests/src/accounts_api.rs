@@ -20,11 +20,11 @@ fn a_server() -> (Wired, TestServer) {
 
 fn a_sign_up(email: &str, name: &str, password: &str) -> SignUpRequest {
     SignUpRequest {
-        language: None,
         email: email.to_owned(),
         name: name.to_owned(),
         password: password.to_owned(),
         operator_code: None,
+        language: None,
     }
 }
 
@@ -313,16 +313,16 @@ async fn asking_for_a_code_while_the_mail_cannot_be_sent_is_accepted_as_any_othe
     let again = failing
         .post("/accounts/verification/code")
         .json(&SendCodeRequest {
-            language: None,
             email: ADA.to_owned(),
+            language: None,
         })
         .await;
     // and: a new password is asked for
     let reset = failing
         .post("/accounts/password-reset")
         .json(&PasswordResetRequest {
-            language: None,
             email: ADA.to_owned(),
+            language: None,
         })
         .await;
 
@@ -346,8 +346,8 @@ async fn asking_for_a_code_again_is_accepted_whoever_asks() {
         server
             .post("/accounts/verification/code")
             .json(&SendCodeRequest {
-                language: None,
                 email: email.to_owned(),
+                language: None,
             })
             .await
             .assert_status(StatusCode::ACCEPTED);
@@ -381,8 +381,8 @@ async fn a_password_is_reset_by_the_code_sent_for_it() {
     server
         .post("/accounts/password-reset")
         .json(&PasswordResetRequest {
-            language: None,
             email: ADA.to_owned(),
+            language: None,
         })
         .await
         .assert_status(StatusCode::ACCEPTED);
@@ -447,8 +447,8 @@ async fn asking_to_reset_is_accepted_whoever_asks() {
     server
         .post("/accounts/password-reset")
         .json(&PasswordResetRequest {
-            language: None,
             email: "nobody@example.com".to_owned(),
+            language: None,
         })
         .await
         .assert_status(StatusCode::ACCEPTED);
@@ -459,8 +459,8 @@ async fn too_many_codes_asked_for_are_answered_with_how_long_to_wait() {
     // given: as many resets asked for an address as are allowed
     let (_wired, server) = a_server();
     let asking = PasswordResetRequest {
-        language: None,
         email: ADA.to_owned(),
+        language: None,
     };
     for _ in 0..3 {
         server
@@ -479,4 +479,88 @@ async fn too_many_codes_asked_for_are_answered_with_how_long_to_wait() {
     assert_eq!(response.header(RETRY_AFTER), "60");
     // and: why
     assert_eq!(response.json::<Value>()["type"], refused::THROTTLED);
+}
+
+#[tokio::test]
+async fn the_mails_asked_for_go_out_in_the_language_of_the_page_asking() {
+    // given: a server
+    let (wired, server) = a_server();
+
+    // when: Ada signs up on a page speaking German
+    server
+        .post("/accounts")
+        .json(&SignUpRequest {
+            language: Some("de".to_owned()),
+            ..a_sign_up(ADA, "Ada", HER_PASSWORD)
+        })
+        .await
+        .assert_status(StatusCode::ACCEPTED);
+    // and: asks for her code again on a page speaking French
+    server
+        .post("/accounts/verification/code")
+        .json(&SendCodeRequest {
+            email: ADA.to_owned(),
+            language: Some("fr".to_owned()),
+        })
+        .await
+        .assert_status(StatusCode::ACCEPTED);
+    // and: asks for a new password on a page speaking Spanish
+    server
+        .post("/accounts/password-reset")
+        .json(&PasswordResetRequest {
+            email: ADA.to_owned(),
+            language: Some("es".to_owned()),
+        })
+        .await
+        .assert_status(StatusCode::ACCEPTED);
+
+    // then: each mail goes out in the language of its page
+    let subjects: Vec<String> = wired
+        .mailbox
+        .sent_to(ADA)
+        .into_iter()
+        .map(|mail| mail.subject)
+        .collect();
+    assert_eq!(
+        subjects,
+        [
+            "Dein Weaveling-Code",
+            "Votre code Weaveling",
+            "Nueva contrase\u{f1}a de Weaveling"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_mail_asked_for_without_a_language_weaveling_speaks_goes_out_in_english() {
+    // given: a server
+    let (wired, server) = a_server();
+
+    // when: Ada signs up on a page speaking Italian
+    server
+        .post("/accounts")
+        .json(&SignUpRequest {
+            language: Some("it".to_owned()),
+            ..a_sign_up(ADA, "Ada", HER_PASSWORD)
+        })
+        .await
+        .assert_status(StatusCode::ACCEPTED);
+    // and: asks for her code again telling no language
+    server
+        .post("/accounts/verification/code")
+        .json(&SendCodeRequest {
+            email: ADA.to_owned(),
+            language: None,
+        })
+        .await
+        .assert_status(StatusCode::ACCEPTED);
+
+    // then: both mails go out in English
+    let subjects: Vec<String> = wired
+        .mailbox
+        .sent_to(ADA)
+        .into_iter()
+        .map(|mail| mail.subject)
+        .collect();
+    assert_eq!(subjects, ["Your Weaveling code", "Your Weaveling code"]);
 }

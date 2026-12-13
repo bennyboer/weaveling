@@ -9,6 +9,7 @@ use axum::http::header::{COOKIE, SET_COOKIE};
 use axum_test::{TestRequest, TestResponse, TestServer};
 use eventsourcing::{AggregateId, EventStore, Version};
 use serde_json::Value;
+use speech::Language;
 use transacting::{InMemoryTransactions, Transactions};
 
 use crate::wiring;
@@ -28,7 +29,7 @@ struct Instance {
 async fn a_verified_account(wired: &Wired, email: &str, name: &str) -> AccountId {
     wired
         .accounts
-        .sign_up(email, name, HER_PASSWORD)
+        .sign_up(email, name, HER_PASSWORD, Language::English)
         .await
         .expect("signing up should succeed");
     wired
@@ -538,7 +539,7 @@ async fn an_account_unconfirmed_locked_or_missing_is_not_made_an_operator() {
     instance
         .wired
         .accounts
-        .sign_up("hedy@example.com", "Hedy", HER_PASSWORD)
+        .sign_up("hedy@example.com", "Hedy", HER_PASSWORD, Language::English)
         .await
         .expect("signing up should succeed");
     let hedy = instance

@@ -2,6 +2,7 @@ use std::time::{Duration, Instant};
 
 use accounts_core::{AccountId, AccountsError, EmailAddress, EmailAddresses, PasswordHash};
 use clock::Clock;
+use speech::Language;
 
 use crate::wiring;
 use crate::wiring::{ADA, HER_PASSWORD, Wired};
@@ -12,7 +13,7 @@ const HIS_PASSWORD: &str = "a horse of another colour";
 async fn an_unverified_account(wired: &Wired, email: &str, password: &str) -> AccountId {
     wired
         .accounts
-        .sign_up(email, "Someone", password)
+        .sign_up(email, "Someone", password, Language::English)
         .await
         .expect("signing up should succeed");
 

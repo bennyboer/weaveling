@@ -2,6 +2,7 @@ use accounts_core::{
     AccountError, AccountId, AccountsError, Dismissal, EmailAddress, EmailAddresses,
 };
 use eventsourcing::ServiceError;
+use speech::Language;
 
 use crate::wiring;
 use crate::wiring::{HER_PASSWORD, Wired};
@@ -12,7 +13,7 @@ const GRACE: &str = "grace@example.com";
 async fn signed_up(wired: &Wired, email: &str, verified: bool) -> AccountId {
     wired
         .accounts
-        .sign_up(email, "Someone", HER_PASSWORD)
+        .sign_up(email, "Someone", HER_PASSWORD, Language::English)
         .await
         .expect("signing up should succeed");
     if verified {

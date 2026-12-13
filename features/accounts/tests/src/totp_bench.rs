@@ -7,6 +7,7 @@ use axum::http::StatusCode;
 use axum::http::header::{COOKIE, SET_COOKIE};
 use axum_test::{TestResponse, TestServer};
 use serde_json::Value;
+use speech::Language;
 use totp_rs::{Builder, Secret};
 
 use crate::wiring;
@@ -24,7 +25,7 @@ pub async fn served(accounts: impl Fn(&Wired) -> AccountsCore) -> Served {
     let wired = wiring::a_workbench();
     wired
         .accounts
-        .sign_up(ADA, "Ada", HER_PASSWORD)
+        .sign_up(ADA, "Ada", HER_PASSWORD, Language::English)
         .await
         .expect("signing up should succeed");
     wired

@@ -10,6 +10,7 @@ use accounts_secrets::InMemorySecrets;
 use async_trait::async_trait;
 use clock::Clock;
 use ending::SessionEnd;
+use speech::Language;
 use time::OffsetDateTime;
 use tokio::task::JoinHandle;
 use transacting::{InMemoryTransactions, Transaction};
@@ -24,7 +25,7 @@ const QUIET: Duration = Duration::from_millis(150);
 async fn ada_signed_in(wired: &Wired) -> (SessionToken, SessionEnd) {
     wired
         .accounts
-        .sign_up(ADA, "Ada", HER_PASSWORD)
+        .sign_up(ADA, "Ada", HER_PASSWORD, Language::English)
         .await
         .expect("signing up should succeed");
     wired

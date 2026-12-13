@@ -7,6 +7,7 @@ use accounts_core::{
 };
 use accounts_secrets::InMemorySecrets;
 use async_trait::async_trait;
+use speech::Language;
 use transacting::{InMemoryTransactions, Transaction};
 
 use crate::wiring;
@@ -15,7 +16,7 @@ use crate::wiring::{HER_PASSWORD, Wired};
 async fn signed_up(wired: &Wired, email: &str, verified: bool) -> AccountId {
     wired
         .accounts
-        .sign_up(email, "Someone", HER_PASSWORD)
+        .sign_up(email, "Someone", HER_PASSWORD, Language::English)
         .await
         .expect("signing up should succeed");
     if verified {

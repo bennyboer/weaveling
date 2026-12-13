@@ -7,6 +7,7 @@ use accounts_core::{
 };
 use accounts_secrets::InMemorySecrets;
 use async_trait::async_trait;
+use speech::Language;
 use throttling::Throttles;
 
 use time::Duration;
@@ -23,7 +24,7 @@ const RESETTING: &str = "Setting a new Weaveling password";
 async fn ada_signed_up(wired: &Wired, confirmed: bool) -> AccountId {
     wired
         .accounts
-        .sign_up(ADA, "Ada", HER_PASSWORD)
+        .sign_up(ADA, "Ada", HER_PASSWORD, Language::English)
         .await
         .expect("signing up should succeed");
     if confirmed {
@@ -60,7 +61,7 @@ fn reset_codes_sent_to(wired: &Wired, address: &str) -> Vec<String> {
 async fn a_reset_asked_for(wired: &Wired) -> String {
     wired
         .accounts
-        .ask_to_reset_password(ADA)
+        .ask_to_reset_password(ADA, Language::English)
         .await
         .expect("asking should succeed");
 
@@ -94,7 +95,7 @@ async fn asking_for_an_address_nobody_has_sends_nothing_and_says_nothing() {
     // when: a reset is asked for an address
     wired
         .accounts
-        .ask_to_reset_password("nobody@example.com")
+        .ask_to_reset_password("nobody@example.com", Language::English)
         .await
         .expect("an unknown address must look like any other, or it gives away who has one");
 
@@ -120,7 +121,7 @@ async fn an_address_held_but_not_the_accounts_own_gets_no_code() {
     // when: a reset is asked for the held address
     wired
         .accounts
-        .ask_to_reset_password("ada@example.org")
+        .ask_to_reset_password("ada@example.org", Language::English)
         .await
         .expect("asking should not fail");
 
@@ -338,7 +339,7 @@ async fn a_reset_whose_new_password_cannot_be_kept_changes_nothing_and_the_same_
         wired.clock.clone(),
     );
     accounts
-        .sign_up(ADA, "Ada", HER_PASSWORD)
+        .sign_up(ADA, "Ada", HER_PASSWORD, Language::English)
         .await
         .expect("signing up should succeed");
     accounts
@@ -347,7 +348,7 @@ async fn a_reset_whose_new_password_cannot_be_kept_changes_nothing_and_the_same_
         .expect("the code sent should verify");
     // and: a reset asked for
     accounts
-        .ask_to_reset_password(ADA)
+        .ask_to_reset_password(ADA, Language::English)
         .await
         .expect("asking should succeed");
     let code = reset_codes_sent_to(&wired, ADA)
@@ -481,7 +482,7 @@ async fn a_reset_whose_new_password_cannot_be_kept_ends_no_session_until_it_is_f
         wired.clock.clone(),
     );
     accounts
-        .sign_up(ADA, "Ada", HER_PASSWORD)
+        .sign_up(ADA, "Ada", HER_PASSWORD, Language::English)
         .await
         .expect("signing up should succeed");
     accounts
@@ -495,7 +496,7 @@ async fn a_reset_whose_new_password_cannot_be_kept_ends_no_session_until_it_is_f
         .clock
         .set(clock::at(1_700_000_000) + Duration::minutes(1));
     accounts
-        .ask_to_reset_password(ADA)
+        .ask_to_reset_password(ADA, Language::English)
         .await
         .expect("asking should succeed");
     let code = reset_codes_sent_to(&wired, ADA)
@@ -593,7 +594,7 @@ async fn one_reset_code_resets_once_however_many_use_it_at_the_same_time() {
         wired.clock.clone(),
     );
     accounts
-        .sign_up(ADA, "Ada", HER_PASSWORD)
+        .sign_up(ADA, "Ada", HER_PASSWORD, Language::English)
         .await
         .expect("signing up should succeed");
     accounts
@@ -602,7 +603,7 @@ async fn one_reset_code_resets_once_however_many_use_it_at_the_same_time() {
         .expect("the code sent should verify");
     // and: a reset asked for
     accounts
-        .ask_to_reset_password(ADA)
+        .ask_to_reset_password(ADA, Language::English)
         .await
         .expect("asking should succeed");
     let code = reset_codes_sent_to(&wired, ADA)
@@ -703,7 +704,7 @@ async fn a_session_begun_while_the_password_is_reset_does_not_outlive_the_reset(
         wired.clock.clone(),
     );
     accounts
-        .sign_up(ADA, "Ada", HER_PASSWORD)
+        .sign_up(ADA, "Ada", HER_PASSWORD, Language::English)
         .await
         .expect("signing up should succeed");
     accounts
@@ -712,7 +713,7 @@ async fn a_session_begun_while_the_password_is_reset_does_not_outlive_the_reset(
         .expect("the code sent should verify");
     // and: a reset asked for
     accounts
-        .ask_to_reset_password(ADA)
+        .ask_to_reset_password(ADA, Language::English)
         .await
         .expect("asking should succeed");
     let code = reset_codes_sent_to(&wired, ADA)

@@ -5,6 +5,7 @@ use axum::http::StatusCode;
 use axum::http::header::{CONTENT_TYPE, SET_COOKIE};
 use axum_test::{TestResponse, TestServer};
 use serde_json::Value;
+use speech::Language;
 use time::Duration;
 
 use crate::wiring;
@@ -125,7 +126,7 @@ async fn an_address_with_an_account_already_is_refused_by_its_kind() {
     // and: an account under the invited address already
     wired
         .accounts
-        .sign_up(ADA, "Ada", HER_PASSWORD)
+        .sign_up(ADA, "Ada", HER_PASSWORD, Language::English)
         .await
         .expect("signing up should succeed");
 
@@ -152,11 +153,11 @@ async fn a_sign_up_with_the_operator_code_is_let_in_and_a_wrong_code_refused_by_
         wired.accounts.clone().signing_up(SigningUp::ByInvitation),
     ));
     let signing_up = |code: &str| SignUpRequest {
-        language: None,
         email: ADA.to_owned(),
         name: "Ada".to_owned(),
         password: HER_PASSWORD.to_owned(),
         operator_code: Some(code.to_owned()),
+        language: None,
     };
 
     // then: a sign up with a wrong code is refused
@@ -189,11 +190,11 @@ async fn a_plain_sign_up_where_signing_up_is_by_invitation_only_is_refused_by_it
         server
             .post("/accounts")
             .json(&SignUpRequest {
-                language: None,
                 email: ADA.to_owned(),
                 name: "Ada".to_owned(),
                 password: HER_PASSWORD.to_owned(),
                 operator_code: None,
+                language: None,
             })
             .await,
         StatusCode::FORBIDDEN,

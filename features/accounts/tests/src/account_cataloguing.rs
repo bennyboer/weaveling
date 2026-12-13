@@ -1,6 +1,7 @@
 use accounts_core::{
     AccountCatalog, AccountId, AccountSummary, EmailAddress, EmailAddresses, LockKind,
 };
+use speech::Language;
 
 use crate::wiring;
 use crate::wiring::{HER_PASSWORD, Wired};
@@ -11,7 +12,7 @@ const GRACE: &str = "grace@example.com";
 async fn signed_up(wired: &Wired, email: &str) -> AccountId {
     wired
         .accounts
-        .sign_up(email, "Someone", HER_PASSWORD)
+        .sign_up(email, "Someone", HER_PASSWORD, Language::English)
         .await
         .expect("signing up should succeed");
 

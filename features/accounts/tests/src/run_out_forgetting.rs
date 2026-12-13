@@ -3,6 +3,7 @@ use std::sync::Arc;
 use accounts_core::{AccountId, Session, Sessions, Stage, TokenDigest};
 use chores::Chore;
 use clock::Clock;
+use speech::Language;
 use time::Duration;
 
 use crate::wiring;
@@ -48,7 +49,7 @@ async fn sessions_and_codes_run_out_a_day_ago_are_forgotten_every_hour() {
     let now = wired.clock.now();
     wired
         .accounts
-        .sign_up(ADA, "Ada", HER_PASSWORD)
+        .sign_up(ADA, "Ada", HER_PASSWORD, Language::English)
         .await
         .expect("signing up should succeed");
     let later = now + Duration::minutes(15) + Duration::days(1) + Duration::SECOND;

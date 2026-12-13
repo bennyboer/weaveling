@@ -7,6 +7,7 @@ use inbox::{InMemoryInbox, Inboxed};
 use members_contract::{DISBANDED, FOUNDED, JOINED, ROLE_CHANGED, role};
 use messaging::{Listener, Message, RoutingKey};
 use serde_json::{Value, json};
+use speech::Language;
 use transacting::InMemoryTransactions;
 
 use crate::wiring;
@@ -19,7 +20,7 @@ const PROJECT: &str = "project_shared";
 pub(crate) async fn a_verified_account(wired: &Wired, email: &str) -> AccountId {
     wired
         .accounts
-        .sign_up(email, "Someone", HER_PASSWORD)
+        .sign_up(email, "Someone", HER_PASSWORD, Language::English)
         .await
         .expect("signing up should succeed");
     wired

@@ -5055,6 +5055,7 @@ dependencies = [
  "weaveling-messaging",
  "weaveling-outbox",
  "weaveling-projects-contract",
+ "weaveling-speech",
  "weaveling-throttling",
  "weaveling-transacting",
  "weaveling-trash",

@@ -3,6 +3,7 @@ use axum::http::StatusCode;
 use axum::http::header::{COOKIE, SET_COOKIE};
 use axum_test::TestServer;
 use serde_json::Value;
+use speech::Language;
 
 use crate::wiring;
 use crate::wiring::{ADA, HER_PASSWORD, Wired};
@@ -11,7 +12,7 @@ async fn served_with_ada_signed_in() -> (Wired, TestServer, String) {
     let wired = wiring::a_workbench();
     wired
         .accounts
-        .sign_up(ADA, "Ada", HER_PASSWORD)
+        .sign_up(ADA, "Ada", HER_PASSWORD, Language::English)
         .await
         .expect("signing up should succeed");
     wired

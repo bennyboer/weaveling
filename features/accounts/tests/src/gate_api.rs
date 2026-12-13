@@ -10,6 +10,7 @@ use axum_test::{TestResponse, TestServer};
 use clock::Clock;
 use eventsourcing::Agent;
 use serde_json::Value;
+use speech::Language;
 
 use crate::wiring;
 use crate::wiring::{ADA, HER_PASSWORD, Wired};
@@ -26,7 +27,7 @@ async fn behind_the_gate() -> (Wired, TestServer, TestServer) {
     let wired = wiring::a_workbench();
     wired
         .accounts
-        .sign_up(ADA, "Ada", HER_PASSWORD)
+        .sign_up(ADA, "Ada", HER_PASSWORD, Language::English)
         .await
         .expect("signing up should succeed");
     wired

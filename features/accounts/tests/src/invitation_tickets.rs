@@ -10,6 +10,7 @@ use inbox::{InMemoryInbox, Inboxed};
 use invitations_contract::{ACCEPTED, DECLINED, ISSUED, RETIRED, WITHDRAWN};
 use messaging::{Listener, Message, Publisher, RoutingKey};
 use serde_json::{Value, json};
+use speech::Language;
 use time::Duration;
 use transacting::InMemoryTransactions;
 
@@ -225,7 +226,7 @@ async fn an_invitation_into_a_project_keeps_its_ticket_even_for_an_address_with_
     let wired = wiring::a_workbench();
     wired
         .accounts
-        .sign_up(ADA, "Ada", HER_PASSWORD)
+        .sign_up(ADA, "Ada", HER_PASSWORD, Language::English)
         .await
         .expect("signing up should succeed");
     let holder = wired
@@ -282,7 +283,7 @@ async fn an_issue_to_an_address_with_an_account_already_is_declined_by_that_acco
     let wired = wiring::a_workbench();
     wired
         .accounts
-        .sign_up(ADA, "Ada", HER_PASSWORD)
+        .sign_up(ADA, "Ada", HER_PASSWORD, Language::English)
         .await
         .expect("signing up should succeed");
     let holder = wired
@@ -403,7 +404,7 @@ async fn an_issue_to_an_address_with_an_account_whose_decline_failed_is_declined
     let wired = wiring::a_workbench();
     wired
         .accounts
-        .sign_up(ADA, "Ada", HER_PASSWORD)
+        .sign_up(ADA, "Ada", HER_PASSWORD, Language::English)
         .await
         .expect("signing up should succeed");
     let holder = wired

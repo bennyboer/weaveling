@@ -2,6 +2,7 @@ use accounts_core::{
     AccountError, AccountEvent, AccountId, AccountsError, EmailAddress, EmailAddresses, KIND,
 };
 use eventsourcing::{AggregateId, EventStore, ServiceError, StoreError, Version};
+use speech::Language;
 
 use crate::session_ends;
 use crate::wiring;
@@ -13,7 +14,7 @@ const GRACE: &str = "grace@example.com";
 async fn a_verified_account(wired: &Wired, email: &str) -> AccountId {
     wired
         .accounts
-        .sign_up(email, "Someone", HER_PASSWORD)
+        .sign_up(email, "Someone", HER_PASSWORD, Language::English)
         .await
         .expect("signing up should succeed");
     wired
@@ -245,7 +246,7 @@ async fn a_locked_account_may_set_a_new_password_but_stays_locked() {
     // when: it resets its password
     wired
         .accounts
-        .ask_to_reset_password(ADA)
+        .ask_to_reset_password(ADA, Language::English)
         .await
         .expect("asking is answered alike for everyone");
     wired

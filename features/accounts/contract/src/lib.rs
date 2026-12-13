@@ -9,7 +9,7 @@ pub struct SignUpRequest {
     pub password: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub operator_code: Option<String>,
-    /// The language of the page that asks, as its tag, for the mail this sends.
+    /// The language the mail this sends goes out in, as its tag.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
 }
@@ -40,7 +40,7 @@ pub struct VerifyEmailRequest {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct SendCodeRequest {
     pub email: String,
-    /// The language of the page that asks, as its tag, for the mail this sends.
+    /// The language the mail this sends goes out in, as its tag.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
 }
@@ -48,7 +48,7 @@ pub struct SendCodeRequest {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct PasswordResetRequest {
     pub email: String,
-    /// The language of the page that asks, as its tag, for the mail this sends.
+    /// The language the mail this sends goes out in, as its tag.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
 }

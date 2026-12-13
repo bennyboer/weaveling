@@ -10,6 +10,7 @@ use axum::http::header::{CONTENT_TYPE, COOKIE, SET_COOKIE};
 use axum_test::{TestResponse, TestServer};
 use eventsourcing::{AggregateId, EventStore, Version};
 use serde_json::Value;
+use speech::Language;
 use time::Duration;
 
 use crate::wiring;
@@ -43,7 +44,7 @@ async fn served_with_ada_invited() -> (Wired, TestServer) {
 async fn signed_in(wired: &Wired, server: &TestServer, address: &str) -> String {
     wired
         .accounts
-        .sign_up(address, "Someone", HER_PASSWORD)
+        .sign_up(address, "Someone", HER_PASSWORD, Language::English)
         .await
         .expect("signing up should succeed");
     wired

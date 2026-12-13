@@ -9,6 +9,7 @@ use accounts_core::{
 use chores::Chore;
 use eventsourcing::{AggregateId, Event, EventStore, ServiceError, Version};
 use outbox::Outbox;
+use speech::Language;
 use time::{Duration, OffsetDateTime};
 use trash::Trash;
 
@@ -24,7 +25,7 @@ const A_MINUTE_LATER: i64 = SIGNED_UP_AT + 60;
 async fn a_verified_account(wired: &Wired, email: &str) -> AccountId {
     wired
         .accounts
-        .sign_up(email, "Someone", HER_PASSWORD)
+        .sign_up(email, "Someone", HER_PASSWORD, Language::English)
         .await
         .expect("signing up should succeed");
     wired
@@ -613,7 +614,7 @@ async fn an_account_swept_holds_no_secret_and_its_address_may_sign_up_anew() {
     // and: her address is free, and signs up an account anew
     wired
         .accounts
-        .sign_up(ADA, "Ada", HER_PASSWORD)
+        .sign_up(ADA, "Ada", HER_PASSWORD, Language::English)
         .await
         .expect("signing up should succeed");
     let anew = secrets

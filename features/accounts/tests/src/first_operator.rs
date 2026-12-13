@@ -1,4 +1,5 @@
 use accounts_core::{AccountsCore, AccountsError, EmailAddress, EmailAddresses, SigningUp};
+use speech::Language;
 
 use crate::wiring;
 use crate::wiring::{ADA, HER_PASSWORD, Wired};
@@ -39,7 +40,13 @@ async fn where_signing_up_is_by_invitation_the_code_from_the_log_lets_the_first_
 
     // when: the first account signs up with the code and becomes operator by it
     accounts
-        .sign_up_to_operate(ADA, "Ada", HER_PASSWORD, &format!(" {code}\n"))
+        .sign_up_to_operate(
+            ADA,
+            "Ada",
+            HER_PASSWORD,
+            &format!(" {code}\n"),
+            Language::English,
+        )
         .await
         .expect("whoever reads the log may sign up to run the instance");
     accounts
@@ -58,7 +65,7 @@ async fn where_signing_up_is_by_invitation_the_code_from_the_log_lets_the_first_
     // then: nobody else signs up with the code
     assert!(matches!(
         accounts
-            .sign_up_to_operate(GRACE, "Grace", HER_PASSWORD, &code)
+            .sign_up_to_operate(GRACE, "Grace", HER_PASSWORD, &code, Language::English)
             .await,
         Err(AccountsError::OperatorCodeWrong)
     ));
@@ -72,7 +79,7 @@ async fn operated_by_ada(wired: &Wired) -> String {
     let code = an_operator_code(wired).await;
     let accounts = &wired.accounts;
     accounts
-        .sign_up(ADA, "Ada", HER_PASSWORD)
+        .sign_up(ADA, "Ada", HER_PASSWORD, Language::English)
         .await
         .expect("signing up should succeed");
     accounts
@@ -100,7 +107,7 @@ async fn once_someone_operates_a_code_to_sign_up_by_is_refused_as_wrong() {
 
     // when: another signs up with the code she used, and with a made-up one
     let used = accounts
-        .sign_up_to_operate(GRACE, "Grace", HER_PASSWORD, &code)
+        .sign_up_to_operate(GRACE, "Grace", HER_PASSWORD, &code, Language::English)
         .await;
     let made_up = accounts
         .sign_up_to_operate(
@@ -108,6 +115,7 @@ async fn once_someone_operates_a_code_to_sign_up_by_is_refused_as_wrong() {
             "Grace",
             HER_PASSWORD,
             "0123456789abcdef0123456789abcdef",
+            Language::English,
         )
         .await;
 
@@ -124,7 +132,9 @@ async fn once_someone_operates_a_code_to_sign_up_by_is_refused_as_wrong() {
     assert!(!held(&wired, GRACE).await);
     // and: signing up without a code is still by invitation only
     assert!(matches!(
-        accounts.sign_up(GRACE, "Grace", HER_PASSWORD).await,
+        accounts
+            .sign_up(GRACE, "Grace", HER_PASSWORD, Language::English)
+            .await,
         Err(AccountsError::SigningUpByInvitationOnly)
     ));
 }
@@ -137,7 +147,7 @@ async fn once_someone_operates_becoming_the_operator_by_a_code_is_refused_as_wro
     // and: Grace, signed up and confirmed
     let accounts = &wired.accounts;
     accounts
-        .sign_up(GRACE, "Grace", HER_PASSWORD)
+        .sign_up(GRACE, "Grace", HER_PASSWORD, Language::English)
         .await
         .expect("signing up should succeed");
     accounts
@@ -167,13 +177,13 @@ async fn the_code_from_the_log_lets_only_the_first_account_in_and_only_it_operat
     let accounts = by_invitation(&wired);
     // and: the first account signed up with it
     accounts
-        .sign_up_to_operate(ADA, "Ada", HER_PASSWORD, &code)
+        .sign_up_to_operate(ADA, "Ada", HER_PASSWORD, &code, Language::English)
         .await
         .expect("whoever reads the log may sign up to run the instance");
 
     // when: another signs up with the same code, before anyone operates
     let second = accounts
-        .sign_up_to_operate(GRACE, "Grace", HER_PASSWORD, &code)
+        .sign_up_to_operate(GRACE, "Grace", HER_PASSWORD, &code, Language::English)
         .await;
 
     // then: it is refused, and no account is made
@@ -204,13 +214,13 @@ async fn a_code_held_for_one_makes_nobody_else_the_operator() {
     let code = an_operator_code(&wired).await;
     let by_invitation = by_invitation(&wired);
     by_invitation
-        .sign_up_to_operate(ADA, "Ada", HER_PASSWORD, &code)
+        .sign_up_to_operate(ADA, "Ada", HER_PASSWORD, &code, Language::English)
         .await
         .expect("the first signs up with the code");
     // and: another account, signed up and confirmed
     let accounts = &wired.accounts;
     accounts
-        .sign_up(GRACE, "Grace", HER_PASSWORD)
+        .sign_up(GRACE, "Grace", HER_PASSWORD, Language::English)
         .await
         .expect("signing up should succeed");
     accounts
@@ -241,7 +251,13 @@ async fn a_code_that_is_not_the_logged_one_lets_nobody_in() {
     // then: signing up to operate with another code is refused
     assert!(matches!(
         by_invitation(&wired)
-            .sign_up_to_operate(ADA, "Ada", HER_PASSWORD, "0123456789abcdef0123456789abcdef")
+            .sign_up_to_operate(
+                ADA,
+                "Ada",
+                HER_PASSWORD,
+                "0123456789abcdef0123456789abcdef",
+                Language::English
+            )
             .await,
         Err(AccountsError::OperatorCodeWrong)
     ));
@@ -258,7 +274,13 @@ async fn where_anyone_may_sign_up_a_code_changes_nothing() {
     // when: an account signs up to operate with any code
     wired
         .accounts
-        .sign_up_to_operate(ADA, "Ada", HER_PASSWORD, "whatever was typed")
+        .sign_up_to_operate(
+            ADA,
+            "Ada",
+            HER_PASSWORD,
+            "whatever was typed",
+            Language::English,
+        )
         .await
         .expect("an open instance asks no code");
 

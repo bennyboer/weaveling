@@ -19,17 +19,19 @@ use email::EmailAddress;
 use super::sessions::SignedIn;
 
 impl AccountsCore {
+    /// Signs up, mailing the code that confirms the address in the language asked in.
     pub async fn sign_up(
         &self,
         email: &str,
         name: &str,
         password: &str,
+        language: Language,
     ) -> Result<(), AccountsError> {
         if self.signing_up == SigningUp::ByInvitation {
             return Err(AccountsError::SigningUpByInvitationOnly);
         }
 
-        self.signed_up(email, name, password, None).await
+        self.signed_up(email, name, password, None, language).await
     }
 
     /// Signs up with the operator code, where signing up is by invitation.
@@ -41,6 +43,7 @@ impl AccountsCore {
         name: &str,
         password: &str,
         code: &str,
+        language: Language,
     ) -> Result<(), AccountsError> {
         if self.signing_up == SigningUp::ByInvitation {
             let code = OperatorCode::presented(code).digest();
@@ -48,10 +51,12 @@ impl AccountsCore {
                 return Err(AccountsError::OperatorCodeWrong);
             }
 
-            return self.signed_up(email, name, password, Some(&code)).await;
+            return self
+                .signed_up(email, name, password, Some(&code), language)
+                .await;
         }
 
-        self.signed_up(email, name, password, None).await
+        self.signed_up(email, name, password, None, language).await
     }
 
     pub(super) async fn signed_up(
@@ -60,6 +65,7 @@ impl AccountsCore {
         name: &str,
         password: &str,
         holding: Option<&TokenDigest>,
+        language: Language,
     ) -> Result<(), AccountsError> {
         let email = EmailAddress::new(email)?;
         let name = AccountName::new(name)?;
@@ -90,10 +96,10 @@ impl AccountsCore {
             Ok::<_, AccountsError>(true)
         })?;
         if !claimed {
-            return self.tell_already_signed_up(&email).await;
+            return self.tell_already_signed_up(&email, language).await;
         }
 
-        self.mail_code(&id, &email, CodePurpose::ConfirmAddress)
+        self.mail_code(&id, &email, CodePurpose::ConfirmAddress, language)
             .await
     }
 
@@ -163,9 +169,8 @@ impl AccountsCore {
     pub(super) async fn tell_already_signed_up(
         &self,
         email: &EmailAddress,
+        language: Language,
     ) -> Result<(), AccountsError> {
-        // TODO M3b
-        let language = Language::English;
         let say = |message: &str| MAIL_WORDS.say(language, message, &[]);
         let letter = Letter {
             heading: say("already-heading"),

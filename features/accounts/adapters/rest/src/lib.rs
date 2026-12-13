@@ -292,18 +292,34 @@ async fn sign_up(
     match &request.operator_code {
         Some(code) => {
             accounts
-                .sign_up_to_operate(&request.email, &request.name, &request.password, code)
+                .sign_up_to_operate(
+                    &request.email,
+                    &request.name,
+                    &request.password,
+                    code,
+                    crate::language_or_english(request.language.as_deref()),
+                )
                 .await
         }
         None => {
             accounts
-                .sign_up(&request.email, &request.name, &request.password)
+                .sign_up(
+                    &request.email,
+                    &request.name,
+                    &request.password,
+                    crate::language_or_english(request.language.as_deref()),
+                )
                 .await
         }
     }
     .map_err(problem_of)?;
 
     Ok(StatusCode::ACCEPTED)
+}
+
+/// The language a mail asked for goes out in: the one the request tells, or English where it tells none Weaveling speaks.
+fn language_or_english(language: Option<&str>) -> Language {
+    language.and_then(Language::told).unwrap_or_default()
 }
 
 async fn sign_up_by_invitation(
@@ -340,7 +356,10 @@ async fn send_code_again(
     Json(request): Json<SendCodeRequest>,
 ) -> Result<StatusCode, Problem> {
     accounts
-        .send_code_again(&request.email)
+        .send_code_again(
+            &request.email,
+            crate::language_or_english(request.language.as_deref()),
+        )
         .await
         .map_err(problem_of)?;
 
@@ -352,7 +371,10 @@ async fn ask_to_reset_password(
     Json(request): Json<PasswordResetRequest>,
 ) -> Result<StatusCode, Problem> {
     accounts
-        .ask_to_reset_password(&request.email)
+        .ask_to_reset_password(
+            &request.email,
+            crate::language_or_english(request.language.as_deref()),
+        )
         .await
         .map_err(problem_of)?;
 
