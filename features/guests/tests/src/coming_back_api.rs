@@ -26,6 +26,7 @@ async fn a_guest_comes_back_through_their_own_link_as_themselves() {
             email: None,
             password: None,
             consents: Vec::new(),
+            language: None,
         })
         .await
         .json::<JoinedDTO>()

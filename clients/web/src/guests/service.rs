@@ -13,6 +13,7 @@ use crate::guests::model::{
 use crate::http;
 use crate::http::ApiError;
 use crate::readings::reading_copies::ReadingCopyId;
+use crate::speech::language::Language;
 
 const INVITATIONS: &str = "/api/guests/invitations";
 const INVITATION: &str = "invitation";
@@ -49,8 +50,11 @@ pub async fn invite_by_email(
     copy: &ReadingCopyId,
     emails: Vec<String>,
     password: Option<String>,
+    language: Language,
 ) -> Result<Vec<GuestInvitation>, ApiError> {
-    issued(copy, password, ForWhomDTO::Addresses { emails }).await
+    let language = Some(language.tag().to_owned());
+
+    issued(copy, password, ForWhomDTO::Addresses { emails, language }).await
 }
 
 async fn issued(
@@ -186,6 +190,9 @@ pub async fn join_as_guest(
         } else {
             Vec::new()
         },
+        language: email
+            .as_ref()
+            .map(|_| crate::speech::spoken_here().tag().to_owned()),
         email,
         password,
     };

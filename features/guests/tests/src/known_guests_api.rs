@@ -37,6 +37,7 @@ async fn a_link_for(guests: &Guests, copy: &str, email: &str) -> GuestInvitation
             password: None,
             for_whom: ForWhomDTO::Addresses {
                 emails: vec![email.to_owned()],
+                language: None,
             },
         })
         .await
@@ -65,6 +66,7 @@ async fn joins(
             email: email.map(str::to_owned),
             password: None,
             consents: consents.iter().map(|named| (*named).to_owned()).collect(),
+            language: None,
         })
         .await;
     joined.assert_status(StatusCode::CREATED);

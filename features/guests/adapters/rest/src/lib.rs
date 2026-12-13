@@ -162,7 +162,8 @@ async fn issue(
                 invitation: to_dto(&issued),
             }]
         }
-        ForWhomDTO::Addresses { emails } => {
+        // TODO M4b
+        ForWhomDTO::Addresses { emails, .. } => {
             issued_for_addresses(&guests, &subject, emails, asked.password, &agent).await?
         }
     };

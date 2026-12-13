@@ -43,6 +43,7 @@ async fn priya_on_two_devices() -> (Guests, String, String) {
             email: None,
             password: None,
             consents: Vec::new(),
+            language: None,
         })
         .await;
     let phone = cookie_of(&guest_session_set(&joined).expect("joining begins a session"));
@@ -260,6 +261,7 @@ async fn priya_joined() -> (Guests, String, String) {
             email: None,
             password: None,
             consents: Vec::new(),
+            language: None,
         })
         .await;
     let session = cookie_of(&guest_session_set(&joined).expect("joining begins a session"));

@@ -70,6 +70,7 @@ async fn inviting_addresses_makes_a_link_for_each_that_one_person_joins_through(
                     "lena@example.org".to_owned(),
                     "tomas@example.net".to_owned(),
                 ],
+                language: None,
             },
         })
         .await;
@@ -152,6 +153,7 @@ async fn a_link_made_for_an_address_is_shared_again_while_its_person_has_not_joi
             email: None,
             password: None,
             consents: Vec::new(),
+            language: None,
         })
         .await
         .assert_status(StatusCode::CREATED);
@@ -243,6 +245,7 @@ async fn invited_by_ada(guests: &Guests, copy: &str, emails: &[&str]) -> TestRes
             password: None,
             for_whom: ForWhomDTO::Addresses {
                 emails: emails.iter().map(|email| (*email).to_owned()).collect(),
+                language: None,
             },
         })
         .await
@@ -289,6 +292,7 @@ async fn an_address_whose_link_still_works_gets_that_link_again_and_a_new_one_on
             email: None,
             password: None,
             consents: Vec::new(),
+            language: None,
         })
         .await
         .assert_status(StatusCode::CREATED);
@@ -348,6 +352,7 @@ async fn only_owners_and_authors_invite_addresses_and_only_to_a_copy_still_open(
             password: None,
             for_whom: ForWhomDTO::Addresses {
                 emails: vec!["lena@example.org".to_owned()],
+                language: None,
             },
         })
         .await;
@@ -386,6 +391,7 @@ async fn a_guest_who_joined_through_a_link_made_for_an_address_is_listed_with_th
                 email: None,
                 password: None,
                 consents: Vec::new(),
+                language: None,
             })
             .await
             .assert_status(StatusCode::CREATED);

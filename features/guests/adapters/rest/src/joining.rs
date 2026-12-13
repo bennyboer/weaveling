@@ -54,6 +54,7 @@ pub(crate) async fn join_as_guest(
     State(guests): State<GuestsCore>,
     Json(asked): Json<JoinAsGuestRequest>,
 ) -> Result<(StatusCode, [(HeaderName, String); 1], Json<JoinedDTO>), Problem> {
+    // TODO M4b
     let joined = guests
         .join_as_guest(
             &asked.token,

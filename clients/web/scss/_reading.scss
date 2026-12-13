@@ -2345,6 +2345,29 @@ body.focused {
     font: 300 0.95rem/1.4 var(--reading);
   }
 
+  select {
+    appearance: none;
+    align-self: flex-start;
+    min-width: min(15rem, 100%);
+    min-height: 2.625rem;
+    padding: 0.5rem 2.25rem 0.5rem 0.75rem;
+    border: 1px solid var(--line);
+    border-radius: 0.5rem;
+    background: var(--raised) var(--chevron) no-repeat right 0.75rem center / 0.9rem;
+    color: var(--ink);
+    font: 300 0.95rem/1.4 var(--reading);
+    cursor: pointer;
+
+    &:hover {
+      border-color: var(--muted);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--ink);
+      outline-offset: -1px;
+    }
+  }
+
   .seg {
     display: flex;
     flex-wrap: wrap;

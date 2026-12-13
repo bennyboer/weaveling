@@ -293,8 +293,13 @@ pub enum ForWhomDTO {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         at_most: Option<u32>,
     },
-    /// A link for each address, mailed to it, that one person joins through.
-    Addresses { emails: Vec<String> },
+    /// A link for each address, mailed to it, that one person joins through,
+    /// and the language the mails go out in, as its tag.
+    Addresses {
+        emails: Vec<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        language: Option<String>,
+    },
 }
 
 /// Whether the mail with a guest's own link went out again.
@@ -501,7 +506,7 @@ mod tests {
 
     #[test]
     fn new_invitations_say_whom_they_are_for_beside_the_subject_and_password() {
-        // given: one link for a writing group of eight, and links for two addresses asking a password
+        // given: one link for a writing group of eight, and links for two addresses asking a password, mailed in German
         let for_anyone = MakeGuestInvitationsRequest {
             subject: SubjectDTO::ReadingCopy("copy_1".to_owned()),
             password: None,
@@ -518,6 +523,7 @@ mod tests {
                     "lena@example.org".to_owned(),
                     "tomas@example.net".to_owned(),
                 ],
+                language: Some("de".to_owned()),
             },
         };
 
@@ -542,6 +548,7 @@ mod tests {
                     "password": "weft",
                     "for": "addresses",
                     "emails": ["lena@example.org", "tomas@example.net"],
+                    "language": "de",
                 }),
             )
         );
@@ -617,6 +624,9 @@ pub struct JoinAsGuestRequest {
     /// The purposes the guest consents to, as [`purpose`] names them; kept only with an address.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub consents: Vec<String>,
+    /// The language the guest's mails go out in, as its tag; kept only with an address.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
 }
 
 /// Joining through a link as the account signed in, which is no member of the project.

@@ -92,7 +92,7 @@ test("someone without an account joins through a link under a name, and is given
   expect(joined).toEqual([
     {
       as: "guest",
-      asked: { token: "lena-link", name: "Priya", email: "priya@example.org" },
+      asked: { token: "lena-link", name: "Priya", email: "priya@example.org", language: "en" },
     },
   ]);
   // and: she is given her own link to keep, mailed to her as well
@@ -134,6 +134,7 @@ test("a guest who leaves an address may ask to be told by mail when mentioned", 
         name: "Priya",
         email: "priya@example.org",
         consents: ["mentions-by-mail"],
+        language: "en",
       },
     },
   ]);
@@ -170,6 +171,7 @@ test("a guest who leaves an address may allow the authors to invite them again",
         name: "Priya",
         email: "priya@example.org",
         consents: ["invite-again"],
+        language: "en",
       },
     },
   ]);
@@ -197,7 +199,7 @@ test("a link made for an address fills it in, to be changed before joining", asy
   expect(joined).toEqual([
     {
       as: "guest",
-      asked: { token: "lena-link", name: "Lena", email: "lena.private@example.org" },
+      asked: { token: "lena-link", name: "Lena", email: "lena.private@example.org", language: "en" },
     },
   ]);
 });

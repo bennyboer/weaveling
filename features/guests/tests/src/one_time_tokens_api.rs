@@ -58,6 +58,7 @@ async fn joined(guests: &Guests, name: &str, email: Option<&str>, consents: &[&s
             email: email.map(str::to_owned),
             password: None,
             consents: consents.iter().map(|named| (*named).to_owned()).collect(),
+            language: None,
         })
         .await
         .assert_status(StatusCode::CREATED);

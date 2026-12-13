@@ -267,6 +267,7 @@ async fn an_invitation_deleted_with_its_copy_is_forgotten_whole_once_deleted_lon
             email: None,
             password: None,
             consents: Vec::new(),
+            language: None,
         })
         .await;
     let session = guest_session_set(&joined)

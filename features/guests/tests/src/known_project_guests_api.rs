@@ -38,6 +38,7 @@ async fn priya_joins(
             email: email.map(str::to_owned),
             password: None,
             consents: consents.iter().map(|named| (*named).to_owned()).collect(),
+            language: None,
         })
         .await;
     joined.assert_status(StatusCode::CREATED);

@@ -11,6 +11,8 @@ use crate::guests::service;
 use crate::http::ApiError;
 use crate::readings::reading_copies::ReadingCopyId;
 use crate::speech;
+use crate::speech::Speech;
+use crate::speech::language::Language;
 
 /// The addresses typed so far: those finished, each shown on its own,
 /// and the one still being typed.
@@ -109,6 +111,7 @@ struct Inviting {
     addresses: RwSignal<Addresses>,
     asking_password: RwSignal<bool>,
     password: RwSignal<String>,
+    language: RwSignal<Language>,
     sending: Act,
 }
 
@@ -121,6 +124,7 @@ impl Inviting {
         let addresses = RwSignal::new(Addresses::default());
         let asking_password = RwSignal::new(false);
         let password = RwSignal::new(String::new());
+        let language = RwSignal::new(expect_context::<Speech>().language());
         let copy = StoredValue::new(copy);
         let sending = Act::new(move |(), _: Here| {
             addresses.update(Addresses::finish);
@@ -129,10 +133,11 @@ impl Inviting {
                 .get_untracked()
                 .then(|| password.get_untracked());
             let copy = copy.get_value();
+            let language = language.get_untracked();
             failed.set(None);
 
             async move {
-                match service::invite_by_email(&copy, emails, password).await {
+                match service::invite_by_email(&copy, emails, password, language).await {
                     Ok(made) => invited(made),
                     Err(failure) => _ = failed.try_set(Some(failure)),
                 }
@@ -143,6 +148,7 @@ impl Inviting {
             addresses,
             asking_password,
             password,
+            language,
             sending,
         }
     }
@@ -193,6 +199,7 @@ pub fn invite_by_email(
 
     html::div().class("new-link invite-by-email").child((
         addresses_field(inviting),
+        language_field(inviting),
         password_field(inviting),
         html::p().class("hint").child(speech::said("invite-until")),
         html::div().class("dialog-actions").child((
@@ -293,6 +300,37 @@ fn an_address(address: String, addresses: RwSignal<Addresses>) -> impl IntoView 
                 })
                 .child("×"),
         ))
+}
+
+/// The language the invitations go out in, starting as the one the inviter uses Weaveling in.
+fn language_field(inviting: Inviting) -> impl IntoView {
+    html::div().class("field").child((
+        html::label()
+            .class("label")
+            .r#for("invite-language")
+            .child(speech::said("invite-language")),
+        html::select()
+            .id("invite-language")
+            .on(ev::change, move |event| {
+                if let Some(chosen) = Language::told(&event_target_value(&event)) {
+                    inviting.language.set(chosen);
+                }
+            })
+            .child(
+                Language::EVERY
+                    .into_iter()
+                    .map(|language| {
+                        html::option()
+                            .value(language.tag())
+                            .prop("selected", move || inviting.language.get() == language)
+                            .child(language.own_name())
+                    })
+                    .collect::<Vec<_>>(),
+            ),
+        html::span()
+            .class("hint")
+            .child(speech::said("invite-language-hint")),
+    ))
 }
 
 fn password_field(inviting: Inviting) -> impl IntoView {

@@ -743,6 +743,7 @@ test("an owner invites guests by email, each to a link of their own, and is told
       subject: expect.stringMatching(/^reading_copy:/),
       for: "addresses",
       emails: ["lena@example.org", "priya@example.org"],
+      language: "en",
       password: "weft",
     },
   ]);
@@ -759,6 +760,39 @@ test("an owner invites guests by email, each to a link of their own, and is told
   await expect(linksDialog(page).getByRole("status")).toContainText(
     "2 invitations are on their way.",
   );
+});
+
+test("invitations by email go out in the language picked, starting as the one the owner uses", async ({
+  page,
+}) => {
+  // given: an owner reading a copy, inviting by email
+  const made = await linksAnswered(page, [aLink(1)]);
+  await aCopyReadAs(page, "ReadingInvitesInGerman", "owner");
+  await page.locator(".reading-bar").getByRole("button", { name: "More about this copy" }).click();
+  await page.getByRole("menuitem", { name: "Share…" }).click();
+  await linksDialog(page).getByRole("button", { name: "Invite by email" }).click();
+  const inviting = page.getByRole("dialog", { name: "Invite by email" });
+
+  // then: the language of the invitation starts as the one the owner uses Weaveling in
+  const language = inviting.getByLabel("Language of the invitation");
+  await expect(language).toHaveValue("en");
+
+  // when: German is picked and lena is invited
+  await language.selectOption("de");
+  await inviting.getByLabel("Their email addresses").pressSequentially("lena@example.org");
+  await inviting.getByRole("button", { name: "Send the invitation" }).click();
+
+  // then: the invitation is asked for in German
+  await expect
+    .poll(() => made)
+    .toEqual([
+      {
+        subject: expect.stringMatching(/^reading_copy:/),
+        for: "addresses",
+        emails: ["lena@example.org"],
+        language: "de",
+      },
+    ]);
 });
 
 const forAddress = (n: number, email: string, joined = 0): Link => ({

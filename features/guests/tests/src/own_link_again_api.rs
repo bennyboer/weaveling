@@ -32,6 +32,7 @@ async fn priya_joined() -> (Guests, String, String, String) {
             email: Some("priya@example.org".to_owned()),
             password: None,
             consents: Vec::new(),
+            language: None,
         })
         .await;
     let session = guest_session_set(&joined)
@@ -262,6 +263,7 @@ async fn only_owners_and_authors_send_a_guest_a_new_link_and_only_to_one_who_lef
             email: None,
             password: None,
             consents: Vec::new(),
+            language: None,
         })
         .await
         .assert_status(StatusCode::CREATED);
