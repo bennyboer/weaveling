@@ -464,7 +464,7 @@ impl GuestsCore {
     /// keeps anything of them to let it go; then their events, what was published of them already, their sessions
     /// and their row in the list go too, a tombstone keeping a late word from listing them again.
     /// The project knows them no more, and whom it knew them as goes with the last of their guests.
-    async fn forget_guest(&self, guest: &GuestId) -> Result<(), GuestsError> {
+    pub(crate) async fn forget_guest(&self, guest: &GuestId) -> Result<(), GuestsError> {
         let key = AggregateId::from(guest);
 
         transacting::retrying!(&*self.transactions, |transaction| {

@@ -275,7 +275,7 @@ impl CataloguedFeedback {
 /// `feedback-sweep-deleted-reading-copy` deletes every piece of a deleted reading copy.
 /// `drop-drafts-of-closed-reading-copies` deletes the drafts left in a closed copy.
 /// `feedback-drop-drafts-of-deleted-account` deletes a deleted account's drafts.
-/// `feedback-drop-drafts-of-shut-out-guests` deletes a guest's drafts once their shut-out settled.
+/// `feedback-drop-drafts-of-guests-gone` deletes a guest's drafts once their shut-out settled or they were forgotten.
 /// What a deleted account or a forgotten guest submitted stays, naming nobody.
 #[async_trait]
 pub trait FeedbackCatalog: Send + Sync {

@@ -2,6 +2,7 @@ mod access;
 mod catalog;
 mod coming_back;
 mod error;
+mod forgetting_me;
 mod guest;
 mod guest_name;
 mod guest_session;

@@ -5,7 +5,7 @@ use feedback_contract::{
     MentionedDTO, ReadingCopyPlaceDTO, RewriteFeedbackRequest, refused,
 };
 use feedback_core::ReadingCopyLink;
-use feedback_messaging::DropDraftsOfShutOutGuestsListener;
+use feedback_messaging::DropDraftsOfGuestsGoneListener;
 use guest_access::{HearsGuestAccess, Subject};
 use inbox::{InMemoryInbox, Inboxed};
 use messaging::{Listener, Message, RoutingKey};
@@ -526,6 +526,49 @@ async fn a_guest_s_drafts_on_their_copy_are_dropped_and_what_they_gave_stays() {
 }
 
 #[tokio::test]
+async fn the_feedback_drops_the_drafts_of_a_guest_forgotten_as_the_guests_tell_it() {
+    // given: priya, a guest on the loom's copy, who gave a comment and left a draft there
+    let feedback = priya_joined().await;
+    let priya = as_guest(&feedback, "guest_priya");
+    let given = drafted(&priya, a_passage(), saying("Given.")).await;
+    submitting_on(&priya, READING_COPY).await.assert_status_ok();
+    drafted(&priya, a_passage(), saying("Left unsent.")).await;
+    feedback.settle().await;
+    let listener = Inboxed::new(
+        DropDraftsOfGuestsGoneListener::new((*feedback).clone()),
+        Arc::new(InMemoryTransactions::new()),
+        Arc::new(InMemoryInbox::new(Arc::new(clock::FixedClock::new(
+            clock::at(0),
+        )))),
+    );
+    let forgotten = Message::opening(
+        RoutingKey::parse(guests_contract::FORGOTTEN).expect("a declared key"),
+        json!({
+            "event": { "version": 0, "name": "FORGOTTEN" },
+            "aggregate": { "id": "guest_priya", "kind": "guest", "version": 4 },
+            "agent": { "kind": "system" },
+            "occurred_at": "2023-11-14T22:13:20Z",
+            "context": {
+                "project": "project_loom",
+                "subject": format!("reading_copy:{READING_COPY}"),
+            },
+        }),
+        clock::at(1_700_000_000),
+    );
+
+    // when: the guests tell she was forgotten
+    assert!(listener.hears(&forgotten.routing));
+    listener
+        .handle(&forgotten)
+        .await
+        .expect("a guest forgotten is taken in");
+    feedback.settle().await;
+
+    // then: her draft is gone, and what she gave stays
+    assert_eq!(ids_on_the_copy(&priya).await, vec![given.id]);
+}
+
+#[tokio::test]
 async fn the_feedback_drops_the_drafts_of_an_account_whose_shut_out_settled_as_the_guests_tell_it()
 {
     // given: marta, an account let in to the loom's copy, who left a draft there
@@ -544,7 +587,7 @@ async fn the_feedback_drops_the_drafts_of_an_account_whose_shut_out_settled_as_t
     drafted(&marta, a_passage(), saying("Left unsent.")).await;
     feedback.settle().await;
     let listener = Inboxed::new(
-        DropDraftsOfShutOutGuestsListener::new((*feedback).clone()),
+        DropDraftsOfGuestsGoneListener::new((*feedback).clone()),
         Arc::new(InMemoryTransactions::new()),
         Arc::new(InMemoryInbox::new(Arc::new(clock::FixedClock::new(
             clock::at(0),

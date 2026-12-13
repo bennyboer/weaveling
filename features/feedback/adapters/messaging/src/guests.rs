@@ -166,22 +166,23 @@ impl RememberKnownProjectGuestsListener {
     }
 }
 
-/// Drops the drafts a guest left on the copy they joined, once their shut-out settled, as the guests tell it.
-pub struct DropDraftsOfShutOutGuestsListener {
+/// Drops the drafts a guest left on the copy they joined, once their shut-out settled or they were forgotten,
+/// as the guests tell it.
+pub struct DropDraftsOfGuestsGoneListener {
     feedback: FeedbackCore,
 }
 
-impl DropDraftsOfShutOutGuestsListener {
+impl DropDraftsOfGuestsGoneListener {
     pub fn new(feedback: FeedbackCore) -> Self {
         Self { feedback }
     }
 }
 
 #[async_trait]
-impl KeptHandler for DropDraftsOfShutOutGuestsListener {
-    const NAME: &'static str = "feedback-drop-drafts-of-shut-out-guests";
-    const LISTENS_TO: &'static [&'static str] = &[SHUT_OUT_SETTLED];
-    const WHEN_REFUSED: &'static str = "A guest's shut-out settled, but the feedback was not told. The drafts they left on the copy they joined are kept, though nobody will ever see them.";
+impl KeptHandler for DropDraftsOfGuestsGoneListener {
+    const NAME: &'static str = "feedback-drop-drafts-of-guests-gone";
+    const LISTENS_TO: &'static [&'static str] = &[SHUT_OUT_SETTLED, FORGOTTEN];
+    const WHEN_REFUSED: &'static str = "A guest's shut-out settled, or they were forgotten, but the feedback was not told. The drafts they left on the copy they joined are kept, though nobody will ever see them.";
 
     async fn take_in(
         &self,
@@ -189,8 +190,8 @@ impl KeptHandler for DropDraftsOfShutOutGuestsListener {
         message: &Message,
     ) -> Result<(), Failure> {
         let told = eventpublishing::published_in::<GuestEventDTO>(message)?;
-        let GuestEventDTO::ShutOutSettled = told.event.body else {
-            return Err("this tells of no guest's shut-out settled".into());
+        let (GuestEventDTO::ShutOutSettled | GuestEventDTO::Forgotten) = told.event.body else {
+            return Err("this tells of no guest whose shut-out settled, nor one forgotten".into());
         };
         let subject = told
             .context

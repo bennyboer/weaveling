@@ -378,12 +378,16 @@ async fn forget_known_guest_entirely(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Forgets the guest signed in in the project: their sessions, drafts, names and address.
+/// Forgets the guest signed in, as every guest they joined the project as, and whom it knows them as.
 async fn forget_me(
-    State(_guests): State<GuestsCore>,
-    Extension(_here): Extension<SignedInGuest>,
+    State(guests): State<GuestsCore>,
+    Extension(here): Extension<SignedInGuest>,
 ) -> Result<StatusCode, Problem> {
-    // TODO G12d: nothing is forgotten yet
+    guests
+        .forget_me(&here.guest, &here.joined)
+        .await
+        .map_err(problem_of)?;
+
     Ok(StatusCode::NO_CONTENT)
 }
 

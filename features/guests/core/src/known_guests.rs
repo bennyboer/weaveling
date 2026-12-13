@@ -60,7 +60,18 @@ impl GuestsCore {
             GuestsError::NotKnownToProject,
         )
         .await?;
-        let key = AggregateId::from(&id);
+
+        self.known_forgotten(&id, agent).await
+    }
+
+    /// Forgets a known guest whole, events and what was published of them alike, in a transaction of its own.
+    /// One forgotten already changes nothing.
+    pub(crate) async fn known_forgotten(
+        &self,
+        known: &KnownProjectGuestId,
+        agent: &Agent,
+    ) -> Result<(), GuestsError> {
+        let key = AggregateId::from(known);
 
         transacting::retrying!(&*self.transactions, |transaction| {
             match self
@@ -76,7 +87,7 @@ impl GuestsCore {
         })
     }
 
-    async fn known_project_guest(
+    pub(crate) async fn known_project_guest(
         &self,
         id: &KnownProjectGuestId,
     ) -> Result<Option<KnownProjectGuest>, GuestsError> {

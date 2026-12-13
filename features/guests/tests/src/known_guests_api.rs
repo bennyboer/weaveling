@@ -324,6 +324,96 @@ async fn a_known_guest_without_a_guest_left_is_forgotten_90_days_after_they_were
     );
 }
 
+/// Whether the session still signs its guest in.
+async fn signs_in(guests: &Guests, session: &str) -> bool {
+    guests
+        .anyone()
+        .get("/guests/sessions/current")
+        .add_header(COOKIE, session)
+        .await
+        .status_code()
+        == StatusCode::OK
+}
+
+/// The guest signed in through the session asks to be forgotten.
+async fn forgets_themselves(guests: &Guests, session: &str) {
+    guests
+        .anyone()
+        .delete("/guests/current")
+        .add_header(COOKIE, session)
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+    guests.settle().await;
+}
+
+#[tokio::test]
+async fn a_guest_forgetting_themselves_leaves_every_copy_of_the_project_and_is_known_no_more() {
+    // given: priya joined the loom and the weft of one project by her address, allowing to be invited again
+    let guests = guests().await;
+    heard_of(&guests.core, "copy_weft", "project_loom", None).await;
+    let (loom, weft) = (
+        a_link_to(&guests, "copy_loom").await,
+        a_link_to(&guests, "copy_weft").await,
+    );
+    let on_the_loom = joins(
+        &guests,
+        &loom,
+        "Priya",
+        Some("priya@example.org"),
+        &[purpose::INVITE_AGAIN],
+    )
+    .await;
+    let on_the_weft = joins(&guests, &weft, "Priya", Some("priya@example.org"), &[]).await;
+    // and: lena joined the loom, allowing it too
+    let lenas = joins(
+        &guests,
+        &loom,
+        "Lena",
+        Some("lena@example.org"),
+        &[purpose::INVITE_AGAIN],
+    )
+    .await;
+
+    // when: priya asks to be forgotten on the loom
+    forgets_themselves(&guests, &on_the_loom).await;
+
+    // then: neither of her sessions signs her in any more, while lena's still does
+    assert!(!signs_in(&guests, &on_the_loom).await);
+    assert!(!signs_in(&guests, &on_the_weft).await);
+    assert!(signs_in(&guests, &lenas).await);
+    // and: the owners find only lena among whom they may invite again
+    assert_eq!(
+        names(&known_around(&guests, "account_ada", "copy_loom").await),
+        [Some("Lena".to_owned())]
+    );
+    // and: joining again, unticked, she consents to nothing, as the project knows her no more
+    let again = a_link_to(&guests, "copy_loom").await;
+    let back = joins(&guests, &again, "Priya", Some("priya@example.org"), &[]).await;
+    let signed_in = guests
+        .anyone()
+        .get("/guests/sessions/current")
+        .add_header(COOKIE, &back)
+        .await
+        .json::<SignedInGuestDTO>();
+    assert!(signed_in.consents.is_empty());
+}
+
+#[tokio::test]
+async fn a_guest_without_an_address_forgetting_themselves_forgets_that_guest_alone() {
+    // given: priya joined the loom twice without leaving an address
+    let guests = guests().await;
+    let loom = a_link_to(&guests, "copy_loom").await;
+    let first = joins(&guests, &loom, "Priya", None, &[]).await;
+    let second = joins(&guests, &loom, "Priya", None, &[]).await;
+
+    // when: she asks to be forgotten through the first
+    forgets_themselves(&guests, &first).await;
+
+    // then: the first signs her in no more, while the second, known by nothing that ties them, still does
+    assert!(!signs_in(&guests, &first).await);
+    assert!(signs_in(&guests, &second).await);
+}
+
 #[tokio::test]
 async fn only_the_owners_and_authors_find_the_known_guests() {
     // given: priya joined the loom, allowing to be invited again
