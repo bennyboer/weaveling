@@ -532,14 +532,19 @@ async fn an_account_outside_the_project_is_told_apart_with_the_copy_it_reads_the
         .read_from(&AggregateId::from(piece.as_str()), KIND, Version::ZERO)
         .await
         .expect("reading the stream should succeed");
+    let Some(FeedbackEvent::Mentioned { readers, .. }) =
+        kept.last().map(|recorded| &recorded.event)
+    else {
+        panic!("the last event tells of the mention");
+    };
     assert_eq!(
-        kept.last().map(|recorded| &recorded.event),
-        Some(&FeedbackEvent::Mentioned(vec![
+        readers,
+        &vec![
             MentionedReader::AccountAsGuest {
                 account: AccountId::from("account_marta"),
                 subject: SharedSubject::ReadingCopy(ReadingCopyLink::from(READING_COPY)),
             },
             MentionedReader::Account(AccountId::from("account_bea")),
-        ]))
+        ]
     );
 }

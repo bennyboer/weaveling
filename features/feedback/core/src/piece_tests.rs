@@ -12,6 +12,7 @@ use crate::comment::{Comment, CommentBlock, CommentRun, Mentioned};
 use crate::id::FeedbackId;
 use crate::link::{ProjectLink, ReadingCopyLink, SceneLink};
 use crate::piece::*;
+use crate::quote::{Quote, Quoted};
 
 const DRAFTED_AT: OffsetDateTime = OffsetDateTime::UNIX_EPOCH;
 
@@ -145,6 +146,7 @@ fn nothing_happens_to_feedback_before_it_is_drafted() {
         FeedbackCommand::Reword {
             comment: saying("Hm."),
             mentioned_as_guests: None,
+            thread_passage: None,
         },
         FeedbackCommand::Submit {
             mentioned_as_guests: None,
@@ -179,6 +181,7 @@ fn a_draft_reworded_is_not_edited_but_feedback_given_and_reworded_is() {
         FeedbackCommand::Reword {
             comment: saying("Which ships?"),
             mentioned_as_guests: None,
+            thread_passage: None,
         },
         &ada(),
     )
@@ -193,6 +196,7 @@ fn a_draft_reworded_is_not_edited_but_feedback_given_and_reworded_is() {
         FeedbackCommand::Reword {
             comment: saying("Which ships?"),
             mentioned_as_guests: None,
+            thread_passage: None,
         },
         &ada(),
     )
@@ -210,6 +214,7 @@ fn the_same_words_again_change_nothing() {
             FeedbackCommand::Reword {
                 comment: saying("Which boats?"),
                 mentioned_as_guests: None,
+                thread_passage: None,
             },
             &ada(),
         )
@@ -252,6 +257,7 @@ fn only_its_writer_rewords_submits_or_deletes_a_piece() {
             FeedbackCommand::Reword {
                 comment: saying("Mine now."),
                 mentioned_as_guests: None,
+                thread_passage: None,
             },
             FeedbackCommand::Submit {
                 mentioned_as_guests: None,
@@ -324,6 +330,7 @@ fn a_reply() -> Feedback {
             to: the_root(),
             comment: saying("The fishing boats."),
             mentioned_as_guests: None,
+            thread_passage: None,
         },
         &bea(),
     )
@@ -391,6 +398,7 @@ fn a_reply_is_never_drafted_and_changed_by_its_writer_alone() {
             FeedbackCommand::Reword {
                 comment: saying("Not mine."),
                 mentioned_as_guests: None,
+                thread_passage: None,
             },
             &ada()
         ),
@@ -402,6 +410,7 @@ fn a_reply_is_never_drafted_and_changed_by_its_writer_alone() {
         FeedbackCommand::Reword {
             comment: saying("The fishing boats, at dawn."),
             mentioned_as_guests: None,
+            thread_passage: None,
         },
         &bea(),
     )
@@ -421,6 +430,7 @@ fn a_deleted_piece_accepts_nothing() {
         FeedbackCommand::Reword {
             comment: saying("Again."),
             mentioned_as_guests: None,
+            thread_passage: None,
         },
         FeedbackCommand::Submit {
             mentioned_as_guests: None,
@@ -447,6 +457,7 @@ fn a_snapshot_holds_the_whole_piece() {
         FeedbackCommand::Reword {
             comment: saying("Which ships?"),
             mentioned_as_guests: None,
+            thread_passage: None,
         },
         &ada(),
     )
@@ -536,13 +547,34 @@ fn mentioning(accounts: &[&str]) -> Comment {
     Comment::new(vec![CommentBlock::Paragraph(runs)]).expect("a comment mentioning people is fine")
 }
 
-fn mentioned(accounts: &[&str]) -> FeedbackEvent {
-    FeedbackEvent::Mentioned(
-        accounts
-            .iter()
-            .map(|account| MentionedReader::Account(AccountId::from(*account)))
-            .collect(),
-    )
+fn readers(accounts: &[&str]) -> Vec<MentionedReader> {
+    accounts
+        .iter()
+        .map(|account| MentionedReader::Account(AccountId::from(*account)))
+        .collect()
+}
+
+/// Whom the last of the events tells of being mentioned; nobody where it tells of no mention.
+fn readers_told(events: &[FeedbackEvent]) -> Vec<MentionedReader> {
+    match events.last() {
+        Some(FeedbackEvent::Mentioned { readers, .. }) => readers.clone(),
+        _ => Vec::new(),
+    }
+}
+
+/// What the last of the events quotes; nothing where it tells of no mention.
+fn quote_told(events: &[FeedbackEvent]) -> Option<Quote> {
+    match events.last() {
+        Some(FeedbackEvent::Mentioned { quote, .. }) => Some(quote.clone()),
+        _ => None,
+    }
+}
+
+fn bea_mentioned_saying_look_here() -> Vec<Quoted> {
+    vec![
+        Quoted::Mention(Mentioned::Account(AccountId::from("account_bea"))),
+        Quoted::Text(" look here.".to_owned()),
+    ]
 }
 
 #[test]
@@ -552,6 +584,7 @@ fn a_draft_tells_of_nobody_it_mentions_until_it_is_submitted_and_never_of_its_wr
         FeedbackCommand::Reword {
             comment: mentioning(&["account_bea", "account_ada"]),
             mentioned_as_guests: None,
+            thread_passage: None,
         },
         &ada(),
     );
@@ -567,6 +600,7 @@ fn a_draft_tells_of_nobody_it_mentions_until_it_is_submitted_and_never_of_its_wr
         FeedbackCommand::Reword {
             comment: mentioning(&["account_bea", "account_ada"]),
             mentioned_as_guests: None,
+            thread_passage: None,
         },
         &ada(),
     )
@@ -581,10 +615,8 @@ fn a_draft_tells_of_nobody_it_mentions_until_it_is_submitted_and_never_of_its_wr
         .expect("submitting should succeed");
 
     // then: it tells of bea, not of ada who wrote it
-    assert_eq!(
-        submitting,
-        vec![FeedbackEvent::Submitted, mentioned(&["account_bea"])]
-    );
+    assert_eq!(submitting.first(), Some(&FeedbackEvent::Submitted));
+    assert_eq!(readers_told(&submitting), readers(&["account_bea"]));
 }
 
 #[test]
@@ -595,12 +627,21 @@ fn feedback_given_and_changed_tells_only_of_whom_the_change_mentions_anew() {
             FeedbackCommand::Reword {
                 comment: mentioning(&["account_bea"]),
                 mentioned_as_guests: None,
+                thread_passage: None,
             },
             &ada(),
         )
         .expect("changing should succeed");
     // then: it tells of bea
-    assert_eq!(first.last(), Some(&mentioned(&["account_bea"])));
+    assert_eq!(readers_told(&first), readers(&["account_bea"]));
+    // and: it quotes the comment as it is now, on the passage it is about
+    assert_eq!(
+        quote_told(&first),
+        Some(Quote {
+            passage: Some("boats".to_owned()),
+            said: bea_mentioned_saying_look_here(),
+        })
+    );
 
     // when: it is changed again to mention bea and otto
     let mentioning_bea = decided(
@@ -608,6 +649,7 @@ fn feedback_given_and_changed_tells_only_of_whom_the_change_mentions_anew() {
         FeedbackCommand::Reword {
             comment: mentioning(&["account_bea"]),
             mentioned_as_guests: None,
+            thread_passage: None,
         },
         &ada(),
     )
@@ -617,13 +659,14 @@ fn feedback_given_and_changed_tells_only_of_whom_the_change_mentions_anew() {
             FeedbackCommand::Reword {
                 comment: mentioning(&["account_bea", "account_otto"]),
                 mentioned_as_guests: None,
+                thread_passage: None,
             },
             &ada(),
         )
         .expect("changing should succeed");
 
     // then: it tells of otto alone
-    assert_eq!(second.last(), Some(&mentioned(&["account_otto"])));
+    assert_eq!(readers_told(&second), readers(&["account_otto"]));
 }
 
 #[test]
@@ -635,13 +678,14 @@ fn a_reply_tells_of_whom_it_mentions_at_once_and_never_of_its_writer() {
             to: the_root(),
             comment: mentioning(&["account_otto", "account_bea"]),
             mentioned_as_guests: None,
+            thread_passage: None,
         },
         &bea(),
     )
     .expect("replying should succeed");
 
     // then: sent at once, it tells of otto
-    assert_eq!(replying.last(), Some(&mentioned(&["account_otto"])));
+    assert_eq!(readers_told(&replying), readers(&["account_otto"]));
 }
 
 #[test]
@@ -662,6 +706,7 @@ fn a_reply_tells_of_whom_it_mentions_as_they_read_it_an_account_outside_the_proj
             to: the_root(),
             comment: mentioning(&["account_otto", "account_bea", "account_marta"]),
             mentioned_as_guests: Some(mentioned_as_guests),
+            thread_passage: None,
         },
         &bea(),
     )
@@ -669,13 +714,59 @@ fn a_reply_tells_of_whom_it_mentions_as_they_read_it_an_account_outside_the_proj
 
     // then: it tells of otto, and of marta as a guest, reading it in the loom's copy
     assert_eq!(
-        replying.last(),
-        Some(&FeedbackEvent::Mentioned(vec![
+        readers_told(&replying),
+        vec![
             MentionedReader::Account(AccountId::from("account_otto")),
             MentionedReader::AccountAsGuest {
                 account: AccountId::from("account_marta"),
                 subject: SharedSubject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
             },
-        ]))
+        ]
+    );
+}
+
+#[test]
+fn a_reply_quotes_what_it_says_on_the_passage_its_thread_is_on() {
+    // when: ada replies to the root on the harbour passage, mentioning bea
+    let replying = Feedback::begin(
+        FeedbackCommand::Reply {
+            project: ProjectLink::from("project_loom"),
+            to: the_root(),
+            comment: mentioning(&["account_bea"]),
+            mentioned_as_guests: None,
+            thread_passage: Some("The fishing boats.".to_owned()),
+        },
+        &ada(),
+    )
+    .expect("replying should succeed");
+
+    // then: the mention quotes the reply on the passage its thread is on
+    assert_eq!(
+        quote_told(&replying),
+        Some(Quote {
+            passage: Some("The fishing boats.".to_owned()),
+            said: bea_mentioned_saying_look_here(),
+        })
+    );
+}
+
+#[test]
+fn a_reply_reworded_quotes_the_passage_its_thread_is_on() {
+    // when: bea's reply is reworded to mention otto, its thread on the harbour passage
+    let rewording = a_reply()
+        .decide(
+            FeedbackCommand::Reword {
+                comment: mentioning(&["account_otto"]),
+                mentioned_as_guests: None,
+                thread_passage: Some("The fishing boats.".to_owned()),
+            },
+            &bea(),
+        )
+        .expect("rewording should succeed");
+
+    // then: the mention quotes the passage its thread is on
+    assert_eq!(
+        quote_told(&rewording).and_then(|quote| quote.passage),
+        Some("The fishing boats.".to_owned())
     );
 }

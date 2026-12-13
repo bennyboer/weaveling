@@ -57,7 +57,27 @@ pub enum FeedbackEventDTO {
         guests: Vec<String>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         accounts_as_guests: Vec<AccountAsGuestDTO>,
+        /// What the mention quotes, for whoever mails it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        quote: Option<QuoteDTO>,
     },
+}
+
+/// What a mention quotes: the passage its thread is on, if any, and what the comment said, cut short.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct QuoteDTO {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub passage: Option<String>,
+    pub said: Vec<QuotedDTO>,
+}
+
+/// A stretch of a comment quoted: its text, or an account or a guest it mentions, by their ids.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum QuotedDTO {
+    Text(String),
+    Account(String),
+    Guest(String),
 }
 
 /// An account a piece mentions that reads it as a guest, from outside its project, and the subject shared with it.

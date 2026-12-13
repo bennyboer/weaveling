@@ -63,6 +63,17 @@ impl About {
         }
     }
 
+    /// The text of the passage it is about; none for anything but a passage.
+    pub fn passage(&self) -> Option<&str> {
+        match self {
+            Self::ReadingCopy {
+                place: ReadingCopyPlace::Passage { quote, .. },
+                ..
+            } => Some(quote),
+            Self::ReadingCopy { .. } | Self::Feedback { .. } => None,
+        }
+    }
+
     /// The scene it is about, on the scene itself or a passage in it; none for a section or the whole.
     pub fn in_scene(&self) -> Option<&SceneLink> {
         match self {

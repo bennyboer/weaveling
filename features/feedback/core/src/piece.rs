@@ -10,6 +10,7 @@ use crate::about::About;
 use crate::comment::{Comment, Mentioned};
 use crate::id::FeedbackId;
 use crate::link::{ProjectLink, ReadingCopyLink};
+use crate::quote::Quote;
 
 pub const KIND: AggregateType = AggregateType::of("feedback");
 
@@ -41,10 +42,15 @@ pub enum FeedbackCommand {
         to: FeedbackId,
         comment: Comment,
         mentioned_as_guests: Option<MentionedAsGuests>,
+        /// The passage its thread is on, for the quote of whom it mentions.
+        thread_passage: Option<String>,
     },
     Reword {
         comment: Comment,
         mentioned_as_guests: Option<MentionedAsGuests>,
+        /// The passage its thread is on, where it is a reply, for the quote of whom it newly mentions;
+        /// a piece on a passage quotes its own.
+        thread_passage: Option<String>,
     },
     Submit {
         mentioned_as_guests: Option<MentionedAsGuests>,
@@ -125,7 +131,11 @@ pub enum FeedbackEvent {
     /// Whom the piece newly mentions now that others see it: everyone it mentions once it is submitted or sent,
     /// and whoever a change of it mentions anew; never whoever wrote it.
     /// Each is told as they read it, so those who read it as guests, from outside its project, come with what they read it in.
-    Mentioned(Vec<MentionedReader>),
+    /// It quotes the comment as it was then, and the passage its thread is on.
+    Mentioned {
+        readers: Vec<MentionedReader>,
+        quote: Quote,
+    },
     /// The piece as it stands. Once it is deleted, it holds neither what it was about nor what it said.
     Snapshotted {
         project: ProjectLink,
@@ -261,6 +271,11 @@ impl Feedback {
             .is_some_and(|about| about.replying_to().is_some())
     }
 
+    /// The text of the passage it is on, while it still says what it is about.
+    fn passage(&self) -> Option<&str> {
+        self.about().and_then(About::passage)
+    }
+
     fn not_a_reply(&self) -> Result<(), FeedbackRefused> {
         if self.is_reply() {
             Err(FeedbackRefused::ReplyNotMarked)
@@ -284,6 +299,7 @@ fn told_of(
     mentioned: Vec<Mentioned>,
     writer: &Agent,
     mentioned_as_guests: Option<MentionedAsGuests>,
+    quote: impl FnOnce() -> Quote,
 ) -> Option<FeedbackEvent> {
     let readers: Vec<MentionedReader> = mentioned
         .into_iter()
@@ -291,7 +307,10 @@ fn told_of(
         .map(|who| MentionedReader::of(who, mentioned_as_guests.as_ref()))
         .collect();
 
-    (!readers.is_empty()).then_some(FeedbackEvent::Mentioned(readers))
+    (!readers.is_empty()).then(|| FeedbackEvent::Mentioned {
+        readers,
+        quote: quote(),
+    })
 }
 
 impl Event for FeedbackEvent {
@@ -303,7 +322,7 @@ impl Event for FeedbackEvent {
             Self::MarkedDone => MARKED_DONE,
             Self::MarkedNotDone => MARKED_NOT_DONE,
             Self::Deleted => DELETED,
-            Self::Mentioned(_) => MENTIONED,
+            Self::Mentioned { .. } => MENTIONED,
             Self::Snapshotted { .. } => SNAPSHOTTED,
         }
     }
@@ -356,8 +375,11 @@ impl Aggregate for Feedback {
                 to,
                 comment,
                 mentioned_as_guests,
+                thread_passage,
             } => {
-                let mentioned = told_of(comment.mentioned(), agent, mentioned_as_guests);
+                let mentioned = told_of(comment.mentioned(), agent, mentioned_as_guests, || {
+                    Quote::of(&comment, thread_passage.as_deref())
+                });
 
                 Ok([
                     FeedbackEvent::Drafted {
@@ -434,6 +456,7 @@ impl Aggregate for Feedback {
             FeedbackCommand::Reword {
                 comment: to,
                 mentioned_as_guests,
+                thread_passage,
             } => {
                 self.by_its_writer(agent)?;
                 if self.comment() == Some(&to) {
@@ -444,6 +467,7 @@ impl Aggregate for Feedback {
                         to.newly_mentioned(before),
                         &self.written_by,
                         mentioned_as_guests,
+                        || Quote::of(&to, self.passage().or(thread_passage.as_deref())),
                     ),
                     _ => None,
                 };
@@ -461,7 +485,12 @@ impl Aggregate for Feedback {
                     return Ok(vec![]);
                 }
                 let mentioned = self.comment().and_then(|comment| {
-                    told_of(comment.mentioned(), &self.written_by, mentioned_as_guests)
+                    told_of(
+                        comment.mentioned(),
+                        &self.written_by,
+                        mentioned_as_guests,
+                        || Quote::of(comment, self.passage()),
+                    )
                 });
 
                 Ok([FeedbackEvent::Submitted]
@@ -515,7 +544,7 @@ impl Aggregate for Feedback {
                 self.deleted = true;
                 self.words = None;
             }
-            FeedbackEvent::Mentioned(_) => {}
+            FeedbackEvent::Mentioned { .. } => {}
             FeedbackEvent::Snapshotted {
                 project,
                 about,

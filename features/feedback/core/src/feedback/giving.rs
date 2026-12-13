@@ -225,6 +225,7 @@ impl FeedbackCore {
                         to: root.id,
                         comment: comment.clone(),
                         mentioned_as_guests: mentioned_as_guests.clone(),
+                        thread_passage: root.about.passage().map(str::to_owned),
                     },
                     agent,
                 )
@@ -253,12 +254,22 @@ impl FeedbackCore {
         let mentioned_as_guests = self
             .mentioned_as_guests(&newly, &piece.project, &on)
             .await?;
+        let thread_passage = match piece.about.replying_to() {
+            Some(_) => self
+                .thread_root(feedback, agent)
+                .await?
+                .about
+                .passage()
+                .map(str::to_owned),
+            None => None,
+        };
         let rewritten = self
             .carried_out(
                 piece.id,
                 FeedbackCommand::Reword {
                     comment,
                     mentioned_as_guests,
+                    thread_passage,
                 },
                 agent,
             )

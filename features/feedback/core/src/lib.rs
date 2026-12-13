@@ -10,6 +10,7 @@ mod link;
 mod piece;
 #[cfg(test)]
 mod piece_tests;
+mod quote;
 
 pub use about::{About, ReadingCopyPlace, Subject};
 pub use block_path::BlockPath;
@@ -30,3 +31,4 @@ pub use piece::{
     Deleter, Feedback, FeedbackCommand, FeedbackEvent, FeedbackRefused, KIND, MentionedAsGuests,
     MentionedReader, SharedSubject,
 };
+pub use quote::{Quote, Quoted};

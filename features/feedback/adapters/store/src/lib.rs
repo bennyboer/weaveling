@@ -4,8 +4,8 @@ use std::str::FromStr;
 
 use feedback_core::{
     About, BlockPath, Comment, CommentBlock, CommentRun, FeedbackEvent, FeedbackId, Mentioned,
-    MentionedReader, ProjectLink, ReadingCopyLink, ReadingCopyPlace, SceneLink, SectionLink,
-    SharedSubject,
+    MentionedReader, ProjectLink, Quote, Quoted, ReadingCopyLink, ReadingCopyPlace, SceneLink,
+    SectionLink, SharedSubject,
 };
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -28,6 +28,8 @@ enum StoredFeedbackEvent {
     Deleted,
     Mentioned {
         readers: Vec<StoredMentionedReader>,
+        #[serde(default)]
+        quote: StoredQuote,
     },
     /// Once the piece is deleted, it holds neither what it was about nor what it said.
     Snapshotted {
@@ -90,6 +92,52 @@ enum StoredRun {
     Mention {
         who: StoredMentioned,
     },
+}
+
+/// What a mention quotes: the passage its thread is on, and what the comment said.
+#[derive(Serialize, Deserialize, Default)]
+struct StoredQuote {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    passage: Option<String>,
+    said: Vec<StoredQuoted>,
+}
+
+#[derive(Serialize, Deserialize)]
+enum StoredQuoted {
+    Text(String),
+    Mention(StoredMentioned),
+}
+
+impl From<&Quote> for StoredQuote {
+    fn from(quote: &Quote) -> Self {
+        Self {
+            passage: quote.passage.clone(),
+            said: quote
+                .said
+                .iter()
+                .map(|stretch| match stretch {
+                    Quoted::Text(text) => StoredQuoted::Text(text.clone()),
+                    Quoted::Mention(who) => StoredQuoted::Mention(StoredMentioned::from(who)),
+                })
+                .collect(),
+        }
+    }
+}
+
+impl From<StoredQuote> for Quote {
+    fn from(stored: StoredQuote) -> Self {
+        Self {
+            passage: stored.passage,
+            said: stored
+                .said
+                .into_iter()
+                .map(|stretch| match stretch {
+                    StoredQuoted::Text(text) => Quoted::Text(text),
+                    StoredQuoted::Mention(who) => Quoted::Mention(Mentioned::from(who)),
+                })
+                .collect(),
+        }
+    }
 }
 
 /// Someone a piece mentions, as a reader of it.
@@ -416,8 +464,9 @@ impl From<&FeedbackEvent> for StoredFeedbackEvent {
             FeedbackEvent::MarkedDone => Self::MarkedDone,
             FeedbackEvent::MarkedNotDone => Self::MarkedNotDone,
             FeedbackEvent::Deleted => Self::Deleted,
-            FeedbackEvent::Mentioned(readers) => Self::Mentioned {
+            FeedbackEvent::Mentioned { readers, quote } => Self::Mentioned {
                 readers: readers.iter().map(StoredMentionedReader::from).collect(),
+                quote: StoredQuote::from(quote),
             },
             FeedbackEvent::Snapshotted {
                 project,
@@ -463,9 +512,10 @@ impl TryFrom<StoredFeedbackEvent> for FeedbackEvent {
             StoredFeedbackEvent::MarkedDone => Self::MarkedDone,
             StoredFeedbackEvent::MarkedNotDone => Self::MarkedNotDone,
             StoredFeedbackEvent::Deleted => Self::Deleted,
-            StoredFeedbackEvent::Mentioned { readers } => {
-                Self::Mentioned(readers.into_iter().map(MentionedReader::from).collect())
-            }
+            StoredFeedbackEvent::Mentioned { readers, quote } => Self::Mentioned {
+                readers: readers.into_iter().map(MentionedReader::from).collect(),
+                quote: Quote::from(quote),
+            },
             StoredFeedbackEvent::Snapshotted {
                 project,
                 about,
@@ -562,14 +612,24 @@ mod tests {
             FeedbackEvent::MarkedDone,
             FeedbackEvent::MarkedNotDone,
             FeedbackEvent::Deleted,
-            FeedbackEvent::Mentioned(vec![
-                MentionedReader::Account(AccountId::from("account_bea")),
-                MentionedReader::AccountAsGuest {
-                    account: AccountId::from("account_marta"),
-                    subject: SharedSubject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
+            FeedbackEvent::Mentioned {
+                readers: vec![
+                    MentionedReader::Account(AccountId::from("account_bea")),
+                    MentionedReader::AccountAsGuest {
+                        account: AccountId::from("account_marta"),
+                        subject: SharedSubject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
+                    },
+                    MentionedReader::Guest(GuestId::from("guest_priya")),
+                ],
+                quote: Quote {
+                    passage: Some("boats".to_owned()),
+                    said: vec![
+                        Quoted::Mention(Mentioned::Account(AccountId::from("account_bea"))),
+                        Quoted::Text(" and ".to_owned()),
+                        Quoted::Mention(Mentioned::Guest(GuestId::from("guest_priya"))),
+                    ],
                 },
-                MentionedReader::Guest(GuestId::from("guest_priya")),
-            ]),
+            },
         ];
         for place in [
             ReadingCopyPlace::Passage {

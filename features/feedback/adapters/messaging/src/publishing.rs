@@ -1,13 +1,34 @@
 use eventsourcing::Recorded;
 use feedback_contract::{
-    AboutDTO, AccountAsGuestDTO, FeedbackEventDTO, ReadingCopyPlaceDTO, SharedSubjectDTO,
+    AboutDTO, AccountAsGuestDTO, FeedbackEventDTO, QuoteDTO, QuotedDTO, ReadingCopyPlaceDTO,
+    SharedSubjectDTO,
 };
-use feedback_core::{About, FeedbackEvent, MentionedReader, ReadingCopyPlace, SharedSubject};
+use feedback_core::{
+    About, FeedbackEvent, Mentioned, MentionedReader, Quote, Quoted, ReadingCopyPlace,
+    SharedSubject,
+};
 use messaging::Message;
 
 /// The message a piece of feedback's event goes out as; a snapshot goes out as none.
 pub fn message_for(happened: &Recorded<FeedbackEvent>) -> Option<Message> {
     eventpublishing::message_for(happened, body)
+}
+
+fn quote_dto(quote: &Quote) -> QuoteDTO {
+    QuoteDTO {
+        passage: quote.passage.clone(),
+        said: quote
+            .said
+            .iter()
+            .map(|stretch| match stretch {
+                Quoted::Text(text) => QuotedDTO::Text(text.clone()),
+                Quoted::Mention(Mentioned::Account(account)) => {
+                    QuotedDTO::Account(account.to_string())
+                }
+                Quoted::Mention(Mentioned::Guest(guest)) => QuotedDTO::Guest(guest.to_string()),
+            })
+            .collect(),
+    }
 }
 
 fn body(event: &FeedbackEvent) -> Option<FeedbackEventDTO> {
@@ -20,7 +41,8 @@ fn body(event: &FeedbackEvent) -> Option<FeedbackEventDTO> {
         FeedbackEvent::MarkedDone => FeedbackEventDTO::MarkedDone,
         FeedbackEvent::MarkedNotDone => FeedbackEventDTO::MarkedNotDone,
         FeedbackEvent::Deleted => FeedbackEventDTO::Deleted,
-        FeedbackEvent::Mentioned(readers) => FeedbackEventDTO::Mentioned {
+        FeedbackEvent::Mentioned { readers, quote } => FeedbackEventDTO::Mentioned {
+            quote: Some(crate::publishing::quote_dto(quote)),
             accounts: readers
                 .iter()
                 .filter_map(|who| match who {
@@ -165,9 +187,10 @@ mod tests {
             (FeedbackEvent::MarkedNotDone, MARKED_NOT_DONE),
             (FeedbackEvent::Deleted, DELETED),
             (
-                FeedbackEvent::Mentioned(vec![MentionedReader::Account(AccountId::from(
-                    "account_bea",
-                ))]),
+                FeedbackEvent::Mentioned {
+                    readers: vec![MentionedReader::Account(AccountId::from("account_bea"))],
+                    quote: Quote::default(),
+                },
                 MENTIONED,
             ),
         ]
@@ -176,20 +199,31 @@ mod tests {
     #[test]
     fn whom_a_piece_mentions_is_told_apart_as_accounts_outside_or_not_and_guests() {
         // given: a piece newly mentioning bea and marta, accounts, marta outside the project, and priya, a guest
-        let mentioning = FeedbackEvent::Mentioned(vec![
-            MentionedReader::Account(AccountId::from("account_bea")),
-            MentionedReader::AccountAsGuest {
-                account: AccountId::from("account_marta"),
-                subject: SharedSubject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
+        let mentioning = FeedbackEvent::Mentioned {
+            readers: vec![
+                MentionedReader::Account(AccountId::from("account_bea")),
+                MentionedReader::AccountAsGuest {
+                    account: AccountId::from("account_marta"),
+                    subject: SharedSubject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
+                },
+                MentionedReader::Guest(GuestId::from("guest_priya")),
+            ],
+            quote: Quote {
+                passage: Some("The fishing boats.".to_owned()),
+                said: vec![
+                    Quoted::Mention(Mentioned::Account(AccountId::from("account_bea"))),
+                    Quoted::Text(" and ".to_owned()),
+                    Quoted::Mention(Mentioned::Guest(GuestId::from("guest_priya"))),
+                ],
             },
-            MentionedReader::Guest(GuestId::from("guest_priya")),
-        ]);
+        };
 
         // when: it is published
         let told = eventpublishing::published_in::<FeedbackEventDTO>(&published(mentioning))
             .expect("what we wrote must be readable");
 
         // then: bea and marta are told among the accounts, marta again as a guest with the copy, and priya among the guests
+        // and: the quote, each mention by its id
         assert_eq!(
             told.event.body,
             FeedbackEventDTO::Mentioned {
@@ -199,6 +233,14 @@ mod tests {
                     account: "account_marta".to_owned(),
                     subject: SharedSubjectDTO::ReadingCopy("copy_loom".to_owned()),
                 }],
+                quote: Some(QuoteDTO {
+                    passage: Some("The fishing boats.".to_owned()),
+                    said: vec![
+                        QuotedDTO::Account("account_bea".to_owned()),
+                        QuotedDTO::Text(" and ".to_owned()),
+                        QuotedDTO::Guest("guest_priya".to_owned()),
+                    ],
+                }),
             }
         );
     }
