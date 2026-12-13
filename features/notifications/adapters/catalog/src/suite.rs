@@ -8,8 +8,9 @@ use eventsourcing::{AccountId, Version};
 use notifications_core::{
     About, AddressDigest, CatalogError, Channel, Channels, FeedbackLink, GuestInvitationLink,
     InvitationLink, InvitedInto, NoticeCatalog, NoticeId, NoticeSummary, Person, ProjectLink,
-    ProjectName, ReadingCopyLink, Role, Sharable, Shared, Subject,
+    ProjectName, ReadingCopyLink, Role, Sharable, Shared, SpokenLanguage, Subject,
 };
+use speech::Language;
 use time::OffsetDateTime;
 
 #[async_trait::async_trait]
@@ -81,6 +82,18 @@ impl<C: NoticeCatalog> Committing<'_, C> {
         transacting::retrying!(self.transactions, |transaction| {
             self.catalog
                 .forget_person(transaction, account)
+                .await
+                .map_err(Tried::Refused)?;
+
+            Ok(())
+        })
+        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+    }
+
+    pub async fn remember_language(&self, spoken: &SpokenLanguage) -> Result<(), CatalogError> {
+        transacting::retrying!(self.transactions, |transaction| {
+            self.catalog
+                .remember_language(transaction, spoken)
                 .await
                 .map_err(Tried::Refused)?;
 
@@ -811,6 +824,81 @@ pub async fn every_notice_of_an_account_is_named_dismissed_or_not_and_no_other_s
     );
 }
 
+fn spoken(account: &str, version: u64, language: Language) -> SpokenLanguage {
+    SpokenLanguage {
+        account: AccountId::from(account),
+        version: Version::of(version),
+        language,
+    }
+}
+
+async fn language_of(
+    catalog: &Committing<'_, impl NoticeCatalog>,
+    account: &str,
+) -> Option<Language> {
+    catalog
+        .language_of(&AccountId::from(account))
+        .await
+        .expect("asking should succeed")
+}
+
+pub async fn an_account_keeps_its_newest_language_however_late_an_older_one_is_heard(
+    catalog: &Committing<'_, impl NoticeCatalog>,
+) {
+    // given: an account's languages told out of order
+    for told in [
+        spoken("account_ada", 2, Language::French),
+        spoken("account_ada", 4, Language::Portuguese),
+        spoken("account_ada", 3, Language::German),
+    ] {
+        catalog
+            .remember_language(&told)
+            .await
+            .expect("remembering should succeed");
+    }
+
+    // then: it speaks its newest
+    assert_eq!(
+        language_of(catalog, "account_ada").await,
+        Some(Language::Portuguese)
+    );
+    // and: an account never heard of speaks none
+    assert_eq!(language_of(catalog, "account_nobody").await, None);
+}
+
+pub async fn a_person_forgotten_speaks_no_language_and_nobody_else_loses_theirs(
+    catalog: &Committing<'_, impl NoticeCatalog>,
+) {
+    // given: two people speaking a language each
+    for (account, language) in [
+        ("account_ada", Language::German),
+        ("account_bo", Language::Spanish),
+    ] {
+        catalog
+            .remember_person(&a_person(account, account))
+            .await
+            .expect("remembering should succeed");
+        catalog
+            .remember_language(&spoken(account, 2, language))
+            .await
+            .expect("remembering should succeed");
+    }
+
+    // when: one is forgotten
+    catalog
+        .forget_person(&AccountId::from("account_ada"))
+        .await
+        .expect("forgetting should succeed");
+
+    // then: they speak no language any more
+    assert_eq!(language_of(catalog, "account_ada").await, None);
+    // and: the other still speaks theirs
+    assert_eq!(
+        language_of(catalog, "account_bo").await,
+        Some(Language::Spanish)
+    );
+}
+
 fn a_name(version: u64, name: &str) -> ProjectName {
     ProjectName {
         project: ProjectLink::from("project_1"),
@@ -1439,6 +1527,14 @@ macro_rules! conformance_tests {
         $crate::catalog_conformance_case!(
             $workbench,
             a_project_keeps_its_newest_name_however_late_an_older_one_is_heard
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
+            an_account_keeps_its_newest_language_however_late_an_older_one_is_heard
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
+            a_person_forgotten_speaks_no_language_and_nobody_else_loses_theirs
         );
         $crate::catalog_conformance_case!(
             $workbench,

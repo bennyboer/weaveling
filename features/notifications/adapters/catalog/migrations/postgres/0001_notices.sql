@@ -26,6 +26,12 @@ CREATE TABLE people (
 
 CREATE UNIQUE INDEX people_by_email ON people (email);
 
+CREATE TABLE account_languages (
+    account          TEXT COLLATE "C" PRIMARY KEY,
+    version          BIGINT           NOT NULL,
+    language         TEXT             NOT NULL
+);
+
 CREATE TABLE project_names (
     project          TEXT COLLATE "C" PRIMARY KEY,
     version          BIGINT           NOT NULL,

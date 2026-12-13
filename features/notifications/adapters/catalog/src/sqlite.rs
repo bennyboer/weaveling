@@ -67,6 +67,19 @@ const PEOPLE: &str = "
 
 const FORGET_PERSON: &str = "DELETE FROM people WHERE account = ?1";
 
+const REMEMBER_LANGUAGE: &str = "
+    INSERT INTO account_languages (account, version, language)
+    VALUES (?1, ?2, ?3)
+    ON CONFLICT (account) DO UPDATE
+    SET version  = excluded.version,
+        language = excluded.language
+    WHERE account_languages.version < excluded.version
+";
+
+const LANGUAGE_OF: &str = "SELECT language FROM account_languages WHERE account = ?1";
+
+const FORGET_LANGUAGE: &str = "DELETE FROM account_languages WHERE account = ?1";
+
 const ACCOUNT_AT: &str = "SELECT account FROM people WHERE email = ?1";
 
 const NOTICES_OF: &str = "SELECT notice FROM notices WHERE account = ?1 ORDER BY notice";
@@ -321,22 +334,41 @@ impl NoticeCatalog for SqliteNoticeCatalog {
             .execute(connection(transaction).map_err(unreachable)?)
             .await
             .map_err(unreachable)?;
+        sqlx::query(FORGET_LANGUAGE)
+            .bind(account.to_string())
+            .execute(connection(transaction).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?;
 
         Ok(())
     }
 
     async fn remember_language(
         &self,
-        _transaction: &mut Transaction,
-        _spoken: &SpokenLanguage,
+        transaction: &mut Transaction,
+        spoken: &SpokenLanguage,
     ) -> Result<(), CatalogError> {
-        // TODO M3c2
+        sqlx::query(REMEMBER_LANGUAGE)
+            .bind(spoken.account.to_string())
+            .bind(i64::try_from(spoken.version.count()).map_err(unreachable)?)
+            .bind(spoken.language.tag())
+            .execute(connection(transaction).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?;
+
         Ok(())
     }
 
-    async fn language_of(&self, _account: &AccountId) -> Result<Option<Language>, CatalogError> {
-        // TODO M3c2
-        Ok(None)
+    async fn language_of(&self, account: &AccountId) -> Result<Option<Language>, CatalogError> {
+        sqlx::query_scalar::<_, String>(LANGUAGE_OF)
+            .bind(account.to_string())
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(unreachable)?
+            .map(|tag| {
+                Language::told(&tag).ok_or_else(|| unreadable(format!("{tag:?} is no language")))
+            })
+            .transpose()
     }
 
     async fn notices_of(&self, account: &AccountId) -> Result<Vec<NoticeId>, CatalogError> {

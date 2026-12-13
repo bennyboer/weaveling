@@ -26,6 +26,12 @@ CREATE TABLE people (
 
 CREATE UNIQUE INDEX people_by_email ON people (email);
 
+CREATE TABLE account_languages (
+    account          TEXT    PRIMARY KEY,
+    version          INTEGER NOT NULL,
+    language         TEXT    NOT NULL
+);
+
 CREATE TABLE project_names (
     project          TEXT    PRIMARY KEY,
     version          INTEGER NOT NULL,
