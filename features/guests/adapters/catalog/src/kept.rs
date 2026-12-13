@@ -28,6 +28,31 @@ pub fn subject_read(kind: &str, id: &str) -> Result<Subject, CatalogError> {
     }
 }
 
+/// Subjects as one column: each as its kind and its id, joined by a colon, and set apart by spaces.
+pub fn subjects_column(subjects: &[Subject]) -> String {
+    subjects
+        .iter()
+        .map(|subject| {
+            let (kind, id) = crate::kept::subject_columns(subject);
+            format!("{kind}:{id}")
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Subjects read back from their column.
+pub fn subjects_read(column: &str) -> Result<Vec<Subject>, CatalogError> {
+    column
+        .split_whitespace()
+        .map(|kept| {
+            let (kind, id) = kept
+                .split_once(':')
+                .ok_or_else(|| crate::kept::unreadable(format!("{kept:?} is no subject")))?;
+            crate::kept::subject_read(kind, id)
+        })
+        .collect()
+}
+
 const MEANT_FOR_ANYONE: &str = "anyone";
 const MEANT_FOR_AN_ADDRESS: &str = "address";
 

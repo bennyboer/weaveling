@@ -2,9 +2,10 @@ use std::sync::Arc;
 
 use access::{HearsAccess, InMemoryAccess, KeptAccess, Role};
 use admitting::Routes;
+use axum::http::StatusCode;
 use axum::http::header::SET_COOKIE;
 use axum_test::{TestResponse, TestServer};
-use clock::FixedClock;
+use clock::{Clock, FixedClock};
 use eventsourcing::{AccountId, Agent, AggregateId, EventStore, InMemoryEventStore, Version};
 use guests_catalog::{
     InMemoryAccountNameCatalog, InMemoryGuestCatalog, InMemoryGuestInvitationCatalog,
@@ -24,7 +25,7 @@ use messaging::{DeliveryConsumer, InMemoryDeliveries, InProcessDispatcher};
 use outbox::{InMemoryOutbox, Outbox};
 use serde_json::Value;
 use throttling::InMemoryThrottles;
-use time::OffsetDateTime;
+use time::{Duration, OffsetDateTime};
 use transacting::InMemoryTransactions;
 use wiring::Context;
 
@@ -262,6 +263,38 @@ impl IssuingAnswer for TestResponse {
 }
 
 /// The kind of problem a response tells.
+/// The link withdrawn, and long after deleted and forgotten, and whoever joined through it with it.
+pub async fn forgotten(guests: &Guests, link: &GuestInvitationDTO) {
+    guests
+        .as_("account_ada")
+        .post(&format!("/guests/invitations/{}/withdrawn", link.id))
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+    guests.settle().await;
+    let withdrawn_at = guests.clock.now();
+    guests
+        .clock
+        .set(withdrawn_at + guests_core::ENDED_KEPT_FOR + Duration::days(1));
+    guests
+        .core
+        .delete_ended(100)
+        .await
+        .expect("deleting should succeed");
+    guests.settle().await;
+    guests.clock.set(
+        withdrawn_at
+            + guests_core::ENDED_KEPT_FOR
+            + guests_core::DELETED_KEPT_FOR
+            + Duration::days(2),
+    );
+    guests
+        .core
+        .forget_deleted(100)
+        .await
+        .expect("forgetting should succeed");
+    guests.settle().await;
+}
+
 pub fn refusal(response: &TestResponse) -> String {
     response.json::<Value>()["type"]
         .as_str()

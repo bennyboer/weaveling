@@ -2,29 +2,33 @@ use async_trait::async_trait;
 use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use guests_core::{
-    CatalogError, KnownAs, KnownProjectGuestCatalog, KnownProjectGuestId, KnownProjectGuestSummary,
-    ProjectLink,
+    CatalogError, GuestName, KnownAs, KnownProjectGuestCatalog, KnownProjectGuestId,
+    KnownProjectGuestSummary, ProjectLink,
 };
 use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
 use transacting::Transaction;
 use transacting::postgres::connection;
 
-use crate::kept::{unreachable, unreadable};
+use crate::kept::{self, unreachable, unreadable};
 
 const REMEMBER: &str = "
     INSERT INTO known_project_guests (
-        known, version, project, account, email, reachable, last_contacted_at
+        known, version, project, account, email, name, subjects, invited_address, reachable,
+        last_contacted_at
     )
-    SELECT $1, $2, $3, $4, $5, $6, $7
+    SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10
     WHERE NOT EXISTS (
-        SELECT 1 FROM known_project_guest_tombstones WHERE known = $1 AND laid_at > $7
+        SELECT 1 FROM known_project_guest_tombstones WHERE known = $1 AND laid_at > $10
     )
     ON CONFLICT (known) DO UPDATE
     SET version = excluded.version,
         project = excluded.project,
         account = excluded.account,
         email = excluded.email,
+        name = excluded.name,
+        subjects = excluded.subjects,
+        invited_address = excluded.invited_address,
         reachable = excluded.reachable,
         last_contacted_at = excluded.last_contacted_at
     WHERE known_project_guests.version < excluded.version
@@ -47,7 +51,8 @@ const FORGET_OLD_TOMBSTONES: &str = "
 ";
 
 const REACHABLE_IN: &str = "
-    SELECT known, version, project, account, email, reachable, last_contacted_at
+    SELECT known, version, project, account, email, name, subjects, invited_address, reachable,
+           last_contacted_at
     FROM known_project_guests
     WHERE project = $1 AND reachable = TRUE
     ORDER BY last_contacted_at, known
@@ -81,6 +86,9 @@ impl KnownProjectGuestCatalog for PostgresKnownProjectGuestCatalog {
             .bind(summary.project.as_str())
             .bind(account)
             .bind(email)
+            .bind(summary.name.as_ref().map(GuestName::as_str))
+            .bind(kept::subjects_column(&summary.subjects))
+            .bind(summary.invited_address.as_ref().map(EmailAddress::as_str))
             .bind(summary.reachable)
             .bind(summary.last_contacted_at)
             .execute(connection(transaction).map_err(unreachable)?)
@@ -143,6 +151,10 @@ impl KnownProjectGuestCatalog for PostgresKnownProjectGuestCatalog {
                 let project: String = row.try_get("project").map_err(unreachable)?;
                 let account: Option<String> = row.try_get("account").map_err(unreachable)?;
                 let email: Option<String> = row.try_get("email").map_err(unreachable)?;
+                let name: Option<String> = row.try_get("name").map_err(unreachable)?;
+                let subjects: String = row.try_get("subjects").map_err(unreachable)?;
+                let invited_address: Option<String> =
+                    row.try_get("invited_address").map_err(unreachable)?;
 
                 Ok(KnownProjectGuestSummary {
                     id: known
@@ -162,6 +174,14 @@ impl KnownProjectGuestCatalog for PostgresKnownProjectGuestCatalog {
                             )));
                         }
                     },
+                    name: name.map(GuestName::kept),
+                    subjects: kept::subjects_read(&subjects)?,
+                    invited_address: invited_address
+                        .map(|email| {
+                            EmailAddress::new(&email)
+                                .map_err(|_| unreadable(format!("{email:?} is no address")))
+                        })
+                        .transpose()?,
                     reachable: row.try_get("reachable").map_err(unreachable)?,
                     last_contacted_at: row.try_get("last_contacted_at").map_err(unreachable)?,
                 })

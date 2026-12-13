@@ -1,8 +1,8 @@
 use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use guests_core::{
-    CatalogError, KnownAs, KnownProjectGuestCatalog, KnownProjectGuestId, KnownProjectGuestSummary,
-    ProjectLink,
+    CatalogError, GuestName, KnownAs, KnownProjectGuestCatalog, KnownProjectGuestId,
+    KnownProjectGuestSummary, ProjectLink, ReadingCopyLink, Subject,
 };
 use transacting::{Transactions, Tried};
 
@@ -32,17 +32,32 @@ fn by_address(name: &str) -> KnownAs {
 }
 
 /// Someone the loom knows, as they stand at a version, reachable or not, last contacted at a time.
+/// Someone by address gave a name and was invited at their address; both read the loom and the weft.
 fn known(
     who: KnownAs,
     version: u64,
     reachable: bool,
     last_contacted_at: i64,
 ) -> KnownProjectGuestSummary {
+    let (name, invited_address) = match &who {
+        KnownAs::Address(email) => (
+            Some(GuestName::kept(format!("{} Raman", email.as_str()))),
+            Some(email.clone()),
+        ),
+        KnownAs::Account(_) => (None, None),
+    };
+
     KnownProjectGuestSummary {
         id: KnownProjectGuestId::of(&the_loom(), &who),
         version: Version::of(version),
         project: the_loom(),
         who,
+        name,
+        subjects: vec![
+            Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
+            Subject::ReadingCopy(ReadingCopyLink::from("copy_weft")),
+        ],
+        invited_address,
         reachable,
         last_contacted_at: clock::at(last_contacted_at),
     }

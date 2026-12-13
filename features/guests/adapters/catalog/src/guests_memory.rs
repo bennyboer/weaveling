@@ -7,7 +7,7 @@ use email::EmailAddress;
 use eventsourcing::AccountId;
 use guests_core::{
     AccessTokenDigest, CatalogError, GuestCatalog, GuestId, GuestInvitationId, GuestSummary,
-    Joiner, KnownAs, ProjectLink, Subject,
+    Subject,
 };
 use time::OffsetDateTime;
 use transacting::{Failure, Transaction};
@@ -198,34 +198,6 @@ impl GuestCatalog for InMemoryGuestCatalog {
         joined.sort_by_key(|summary| (summary.joined_at, summary.id));
 
         Ok(joined)
-    }
-
-    async fn guests_known_as(
-        &self,
-        project: &ProjectLink,
-        who: &KnownAs,
-    ) -> Result<Vec<GuestSummary>, CatalogError> {
-        let mut joined: Vec<GuestSummary> = self
-            .held()
-            .listed
-            .values()
-            .filter(|summary| &summary.project == project && joined_as(&summary.who, who))
-            .cloned()
-            .collect();
-        joined.sort_by_key(|summary| (summary.joined_at, summary.id));
-
-        Ok(joined)
-    }
-}
-
-/// Whether someone joined as whom the project knows: as the same account, or leaving the same address.
-fn joined_as(joiner: &Joiner, who: &KnownAs) -> bool {
-    match (joiner, who) {
-        (Joiner::Account(joined), KnownAs::Account(known)) => joined == known,
-        (Joiner::Named { email, .. }, KnownAs::Address(known)) => email.as_ref() == Some(known),
-        (Joiner::Account(_), KnownAs::Address(_)) | (Joiner::Named { .. }, KnownAs::Account(_)) => {
-            false
-        }
     }
 }
 

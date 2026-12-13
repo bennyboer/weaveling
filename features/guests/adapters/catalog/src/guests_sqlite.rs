@@ -4,7 +4,7 @@ use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use guests_core::{
     AccessTokenDigest, CatalogError, GuestCatalog, GuestId, GuestInvitationId, GuestName,
-    GuestSummary, Joiner, KnownAs, ProjectLink, Subject,
+    GuestSummary, Joiner, ProjectLink, Subject,
 };
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqlitePool};
@@ -62,22 +62,6 @@ const GUESTS_ON: &str = "
            email, access_token, joined_at, shut_out_at, shut_out_settled, through_meant, through_email
     FROM guests
     WHERE subject_kind = ?1 AND subject_id = ?2
-    ORDER BY joined_at, guest
-";
-
-const GUESTS_KNOWN_BY_ACCOUNT: &str = "
-    SELECT guest, version, invitation, subject_kind, subject_id, project, through_purpose, account, name,
-           email, access_token, joined_at, shut_out_at, shut_out_settled, through_meant, through_email
-    FROM guests
-    WHERE project = ?1 AND account = ?2
-    ORDER BY joined_at, guest
-";
-
-const GUESTS_KNOWN_BY_ADDRESS: &str = "
-    SELECT guest, version, invitation, subject_kind, subject_id, project, through_purpose, account, name,
-           email, access_token, joined_at, shut_out_at, shut_out_settled, through_meant, through_email
-    FROM guests
-    WHERE project = ?1 AND email = ?2
     ORDER BY joined_at, guest
 ";
 
@@ -323,26 +307,6 @@ impl GuestCatalog for SqliteGuestCatalog {
         sqlx::query(GUESTS_ON)
             .bind(kind)
             .bind(id)
-            .fetch_all(&self.pool)
-            .await
-            .map_err(unreachable)?
-            .iter()
-            .map(summary_of)
-            .collect()
-    }
-
-    async fn guests_known_as(
-        &self,
-        project: &ProjectLink,
-        who: &KnownAs,
-    ) -> Result<Vec<GuestSummary>, CatalogError> {
-        let (asked, by) = match who {
-            KnownAs::Account(account) => (GUESTS_KNOWN_BY_ACCOUNT, account.as_str()),
-            KnownAs::Address(email) => (GUESTS_KNOWN_BY_ADDRESS, email.as_str()),
-        };
-        sqlx::query(asked)
-            .bind(project.as_str())
-            .bind(by)
             .fetch_all(&self.pool)
             .await
             .map_err(unreachable)?

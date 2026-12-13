@@ -1,13 +1,13 @@
 use axum::http::StatusCode;
 use axum::http::header::COOKIE;
 use axum_test::TestResponse;
-use clock::Clock;
 use guests_contract::{
     ConsentRequest, GuestInvitationDTO, JoinAsGuestRequest, SignedInGuestDTO, purpose,
 };
-use time::Duration;
 
-use crate::support::{Guests, IssuingAnswer, an_invitation, guest_session_set, guests, heard_of};
+use crate::support::{
+    Guests, IssuingAnswer, an_invitation, forgotten, guest_session_set, guests, heard_of,
+};
 
 /// A link ada made to the copy.
 async fn a_link_to(guests: &Guests, copy: &str) -> GuestInvitationDTO {
@@ -78,38 +78,6 @@ async fn consenting_to(guests: &Guests, session: &str, named: &str, given: bool)
     guests.settle().await;
 
     consented
-}
-
-/// The link withdrawn, and long after deleted and forgotten, and whoever joined through it with it.
-async fn forgotten(guests: &Guests, link: &GuestInvitationDTO) {
-    guests
-        .as_("account_ada")
-        .post(&format!("/guests/invitations/{}/withdrawn", link.id))
-        .await
-        .assert_status(StatusCode::NO_CONTENT);
-    guests.settle().await;
-    let withdrawn_at = guests.clock.now();
-    guests
-        .clock
-        .set(withdrawn_at + guests_core::ENDED_KEPT_FOR + Duration::days(1));
-    guests
-        .core
-        .delete_ended(100)
-        .await
-        .expect("deleting should succeed");
-    guests.settle().await;
-    guests.clock.set(
-        withdrawn_at
-            + guests_core::ENDED_KEPT_FOR
-            + guests_core::DELETED_KEPT_FOR
-            + Duration::days(2),
-    );
-    guests
-        .core
-        .forget_deleted(100)
-        .await
-        .expect("forgetting should succeed");
-    guests.settle().await;
 }
 
 #[tokio::test]

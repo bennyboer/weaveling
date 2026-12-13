@@ -10,8 +10,8 @@ use guests_contract::refused;
 use time::Duration;
 
 use crate::support::{
-    Guests, IssuingAnswer, an_invitation, guest_session_set, guests, heard_of, named, on, refusal,
-    signed_up,
+    Guests, IssuingAnswer, an_invitation, forgotten, guest_session_set, guests, heard_of, named,
+    on, refusal, signed_up,
 };
 
 /// A link ada made to the copy, for anyone.
@@ -222,6 +222,52 @@ async fn inviting_a_known_guests_address_contacts_them_again() {
     assert_eq!(
         shared_again,
         [Some("Tomas".to_owned()), Some("Priya".to_owned())]
+    );
+}
+
+#[tokio::test]
+async fn a_known_guest_outliving_their_guests_is_listed_by_the_name_they_last_gave() {
+    // given: priya joined the loom, named, through a link made for her address, allowing to be invited again
+    let guests = guests().await;
+    named(&guests.core, "copy_loom", "Chapters 1–3").await;
+    let for_priya = a_link_for(&guests, "copy_loom", "priya@example.org").await;
+    let session = joins(
+        &guests,
+        &for_priya,
+        "Priya",
+        Some("priya@example.org"),
+        &[purpose::INVITE_AGAIN],
+    )
+    .await;
+
+    // when: she renames herself
+    guests
+        .anyone()
+        .put("/guests/current/name")
+        .add_header(COOKIE, &session)
+        .json(&guests_contract::RenameGuestRequest {
+            name: "Priya Raman".to_owned(),
+        })
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+    guests.settle().await;
+
+    // then: the owners find her by her new name
+    assert_eq!(
+        names(&known_around(&guests, "account_ada", "copy_loom").await),
+        [Some("Priya Raman".to_owned())]
+    );
+
+    // when: her link is forgotten, and her only guest with it
+    forgotten(&guests, &for_priya).await;
+
+    // then: she is still listed, by the name she last gave, with the copy she read and the address invited
+    let known = known_around(&guests, "account_ada", "copy_loom").await;
+    assert_eq!(names(&known), [Some("Priya Raman".to_owned())]);
+    assert_eq!(known[0].copies, ["Chapters 1–3"]);
+    assert_eq!(
+        known[0].invited_address.as_deref(),
+        Some("priya@example.org")
     );
 }
 

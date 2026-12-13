@@ -2,12 +2,11 @@ use email::EmailAddress;
 use eventsourcing::{Agent, AggregateId, ServiceError};
 use time::OffsetDateTime;
 
-use crate::catalog::{GuestSummary, KnownProjectGuestSummary};
+use crate::catalog::KnownProjectGuestSummary;
 use crate::error::GuestsError;
-use crate::guest::{Joiner, Through};
 use crate::guests::GuestsCore;
 use crate::id::KnownProjectGuestId;
-use crate::known_project_guest::{KnownProjectGuest, KnownProjectGuestCommand};
+use crate::known_project_guest::{KnownAs, KnownProjectGuest, KnownProjectGuestCommand};
 use crate::subject::Subject;
 
 /// Someone a project's owners and authors may invite again, as they find them in the share dialog.
@@ -39,11 +38,7 @@ impl GuestsCore {
 
         let mut found = Vec::new();
         for known in self.known_project_guests.reachable_in(&project).await? {
-            let joined = self.guests.guests_known_as(&project, &known.who).await?;
-            // TODO G12c2b: a known guest outliving their guests is listed too
-            if !joined.is_empty() {
-                found.push(self.known_guest(&known, &joined).await?);
-            }
+            found.push(self.known_guest(known).await?);
         }
 
         Ok(found)
@@ -96,36 +91,24 @@ impl GuestsCore {
         }
     }
 
-    /// A known guest as the share dialog shows them, from the guests they joined as, the first joined first.
+    /// A known guest as the share dialog shows them: an account by the name it signed up with,
+    /// anyone else by the name they last gave.
     async fn known_guest(
         &self,
-        known: &KnownProjectGuestSummary,
-        joined: &[GuestSummary],
+        known: KnownProjectGuestSummary,
     ) -> Result<KnownGuest, GuestsError> {
-        let last = joined
-            .last()
-            .expect("a known guest is listed only from a guest they joined as");
-        let name = match &last.who {
-            Joiner::Account(account) => self.names.name_of(account).await?,
-            Joiner::Named { name, .. } => Some(name.as_str().to_owned()),
+        let name = match &known.who {
+            KnownAs::Account(account) => self.names.name_of(account).await?,
+            KnownAs::Address(_) => known.name.map(|name| name.as_str().to_owned()),
         };
-        let mut subjects = Vec::new();
-        for summary in joined {
-            if !subjects.contains(&summary.subject) {
-                subjects.push(summary.subject.clone());
-            }
-        }
 
         Ok(KnownGuest {
             id: known.id,
             name,
-            with_account: last.who.account().is_some(),
-            subjects,
+            with_account: matches!(known.who, KnownAs::Account(_)),
+            subjects: known.subjects,
             last_contacted_at: known.last_contacted_at,
-            invited_address: joined.iter().find_map(|summary| match &summary.through {
-                Through::Address(email) => Some(email.clone()),
-                Through::Purpose(_) => None,
-            }),
+            invited_address: known.invited_address,
         })
     }
 }

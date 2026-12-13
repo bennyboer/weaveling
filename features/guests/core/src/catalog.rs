@@ -9,6 +9,7 @@ use transacting::Transaction;
 
 use crate::guest::Through;
 use crate::guest::{Guest, Joiner};
+use crate::guest_name::GuestName;
 use crate::id::{GuestId, GuestInvitationId, KnownProjectGuestId};
 use crate::invitation::{GuestInvitation, Meant};
 use crate::known_project_guest::{KnownAs, KnownProjectGuest};
@@ -60,12 +61,16 @@ pub enum CatalogError {
 
 /// A known guest as the owners and authors find them: whom the project knows,
 /// whether they can be reached again, and when they were last contacted.
+/// Also the name they last gave, none for an account, the copies they joined, and the address last invited.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KnownProjectGuestSummary {
     pub id: KnownProjectGuestId,
     pub version: Version,
     pub project: ProjectLink,
     pub who: KnownAs,
+    pub name: Option<GuestName>,
+    pub subjects: Vec<Subject>,
+    pub invited_address: Option<EmailAddress>,
     pub reachable: bool,
     pub last_contacted_at: OffsetDateTime,
 }
@@ -77,6 +82,9 @@ impl KnownProjectGuestSummary {
             version,
             project: known.project().clone(),
             who: known.who().clone(),
+            name: known.name().cloned(),
+            subjects: known.subjects().to_vec(),
+            invited_address: known.invited_address().cloned(),
             reachable: known.is_reachable(),
             last_contacted_at: known.last_contacted_at(),
         }
@@ -86,11 +94,13 @@ impl KnownProjectGuestSummary {
 /// The guests each project knows, kept by `catalogue-known-project-guest` as their events leave them.
 /// A tombstone keeps when one was forgotten, so what was heard of them before is not listed again,
 /// while they are listed anew once they join again after it.
-/// Personal data: `known_project_guests` keeps the address a known guest left, or their account's id.
+/// Personal data: `known_project_guests` keeps the address a known guest left, or their account's id,
+/// the name they last gave, and the address the owners or authors last invited.
 /// `known_project_guest_tombstones` keeps only ids and times.
 /// Kept so that the owners and authors find whom they may invite again.
 /// Cleaned up: a row goes once its known guest is forgotten.
-/// That is when the last guest they joined as is forgotten, or when the owners forget them.
+/// That is when the last guest they joined as is forgotten and they cannot be reached,
+/// or when the owners forget them.
 /// `forget-old-guests-tombstones` forgets the tombstone later.
 #[async_trait]
 pub trait KnownProjectGuestCatalog: Send + Sync {
@@ -235,14 +245,6 @@ pub trait GuestCatalog: Send + Sync {
 
     /// Whoever joined a subject, with an account or without, the first to join first.
     async fn guests_on(&self, subject: &Subject) -> Result<Vec<GuestSummary>, CatalogError>;
-
-    /// The guests someone joined a project's copies as, by their account or the address they left,
-    /// the first to join first.
-    async fn guests_known_as(
-        &self,
-        project: &ProjectLink,
-        who: &KnownAs,
-    ) -> Result<Vec<GuestSummary>, CatalogError>;
 
     /// The guests who joined through an invitation, to be forgotten with it.
     async fn joined_through(

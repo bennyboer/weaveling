@@ -127,8 +127,6 @@ CREATE INDEX guests_by_account ON guests (account, joined_at) WHERE account IS N
 
 CREATE INDEX guests_by_subject ON guests (subject_kind, subject_id, joined_at);
 
-CREATE INDEX guests_by_project_and_email ON guests (project, email, joined_at);
-
 CREATE TABLE guest_tombstones (
     guest            TEXT    PRIMARY KEY,
     laid_at          TEXT    NOT NULL
@@ -152,6 +150,9 @@ CREATE TABLE known_project_guests (
     project           TEXT NOT NULL,
     account           TEXT,
     email             TEXT,
+    name              TEXT,
+    subjects          TEXT NOT NULL,
+    invited_address   TEXT,
     reachable         INTEGER NOT NULL,
     last_contacted_at TEXT NOT NULL
 );
