@@ -325,20 +325,46 @@ fn problem_of(refusal: GuestsError) -> Problem {
 
 /// The known guests of the project a subject belongs to, for its owners and authors.
 async fn known_guests(
-    State(_guests): State<GuestsCore>,
-    Query(_asked): Query<InvitationsOnQuery>,
+    State(guests): State<GuestsCore>,
+    Extension(agent): Extension<Agent>,
+    Query(asked): Query<InvitationsOnQuery>,
 ) -> Result<Json<Vec<KnownGuestDTO>>, Problem> {
-    // TODO G12b: no known guest is listed yet
-    Ok(Json(Vec::new()))
+    let known = guests
+        .known_guests_around(&crate::subject_of(asked.subject), &agent)
+        .await
+        .map_err(problem_of)?;
+
+    let mut listed = Vec::new();
+    for known in known {
+        let mut copies = Vec::new();
+        for subject in &known.subjects {
+            copies.push(guests.subject_name(subject).await.map_err(problem_of)?);
+        }
+        listed.push(KnownGuestDTO {
+            id: known.id.to_string(),
+            name: known.name,
+            with_account: known.with_account,
+            copies,
+            last_contacted_at: clock::text::serialize(known.last_contacted_at),
+            invited_address: known.invited_address.map(|email| email.as_str().to_owned()),
+        });
+    }
+
+    Ok(Json(listed))
 }
 
 /// Forgets a known guest, for an owner or an author of their project.
 /// Their guests keep reading where they joined.
 async fn forget_known_guest(
-    State(_guests): State<GuestsCore>,
-    Path(_known): Path<String>,
+    State(guests): State<GuestsCore>,
+    Extension(agent): Extension<Agent>,
+    Path(known): Path<String>,
 ) -> Result<StatusCode, Problem> {
-    // TODO G12b: nothing is forgotten yet
+    guests
+        .forget_known_guest(&known, &agent)
+        .await
+        .map_err(problem_of)?;
+
     Ok(StatusCode::NO_CONTENT)
 }
 

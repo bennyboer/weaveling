@@ -543,6 +543,35 @@ pub async fn the_guests_who_joined_through_an_invitation_are_found_forgotten_and
     assert_eq!(forgotten, 1);
 }
 
+pub async fn whoever_joined_a_project_is_found_the_first_to_join_first(
+    catalog: &Committing<'_, impl GuestCatalog>,
+) {
+    // given: priya joined the loom, lena the weft of the same project first, and tomas a copy of another
+    let priya = a_guest("Priya", 3_000, 1);
+    let lena = GuestSummary {
+        subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_weft")),
+        ..a_guest("Lena", 1_000, 1)
+    };
+    let tomas = GuestSummary {
+        subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_shuttle")),
+        project: ProjectLink::from("project_shuttle"),
+        ..a_guest("Tomas", 2_000, 1)
+    };
+    for joined in [&priya, &lena, &tomas] {
+        catalog.remember(joined).await;
+    }
+
+    // when: who joined the loom's project is asked for
+    let found = catalog
+        .catalog
+        .guests_in(&priya.project)
+        .await
+        .expect("asking should succeed");
+
+    // then: lena and priya are found, in the order they joined, and not tomas
+    assert_eq!(found, vec![lena, priya]);
+}
+
 macro_rules! guests_conformance_case {
     ($workbench:ty, $case:ident) => {
         #[tokio::test]
@@ -561,6 +590,10 @@ macro_rules! guests_conformance_tests {
         $crate::guests_suite::guests_conformance_case!(
             $workbench,
             a_guest_is_kept_with_what_they_came_through
+        );
+        $crate::guests_suite::guests_conformance_case!(
+            $workbench,
+            whoever_joined_a_project_is_found_the_first_to_join_first
         );
         $crate::guests_suite::guests_conformance_case!(
             $workbench,

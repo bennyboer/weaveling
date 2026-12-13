@@ -266,3 +266,24 @@ fn someone_is_one_known_guest_in_each_project_however_their_address_is_written()
         Some("account_ada")
     );
 }
+
+#[test]
+fn the_owners_forget_a_known_guest_while_their_guests_stay() {
+    // given: Priya known, with two guests, consenting to mentions by mail
+    let known = known(&[
+        joined(guest(1_000)),
+        joined(guest(2_000)),
+        KnownProjectGuestEvent::ConsentGiven(Consent::MentionsByMail),
+    ]);
+
+    // when: the owners forget her
+    let forgetting = known.decide(KnownProjectGuestCommand::Forget, &Agent::System);
+
+    // then: she is forgotten whole at once, however many guests she has
+    assert_eq!(forgetting, Ok(vec![KnownProjectGuestEvent::Forgotten]));
+    // and: someone never known cannot be forgotten
+    assert_eq!(
+        KnownProjectGuest::begin(KnownProjectGuestCommand::Forget, &Agent::System),
+        Err(KnownProjectGuestRefused::NotKnownYet)
+    );
+}

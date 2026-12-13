@@ -80,6 +80,8 @@ pub enum KnownProjectGuestCommand {
     Withdraw(Consent),
     /// A guest they joined as is forgotten; once the last is, they are forgotten too.
     Leave(GuestId),
+    /// The project's owners or authors forget them, while their guests keep reading.
+    Forget,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -216,7 +218,8 @@ impl Aggregate for KnownProjectGuest {
             }
             KnownProjectGuestCommand::Give(_)
             | KnownProjectGuestCommand::Withdraw(_)
-            | KnownProjectGuestCommand::Leave(_) => Err(KnownProjectGuestRefused::NotKnownYet),
+            | KnownProjectGuestCommand::Leave(_)
+            | KnownProjectGuestCommand::Forget => Err(KnownProjectGuestRefused::NotKnownYet),
         }
     }
 
@@ -286,6 +289,7 @@ impl Aggregate for KnownProjectGuest {
 
                 Ok(vec![KnownProjectGuestEvent::Left(guest)])
             }
+            KnownProjectGuestCommand::Forget => Ok(vec![KnownProjectGuestEvent::Forgotten]),
         }
     }
 

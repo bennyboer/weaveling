@@ -152,22 +152,34 @@ impl GuestsCore {
             .iter()
             .any(|recorded| recorded.event == KnownProjectGuestEvent::Forgotten)
         {
-            self.known_project_guest_store
-                .forget(transaction, &key, KNOWN_PROJECT_GUEST_KIND)
-                .await
-                .map_err(ServiceError::<KnownProjectGuestRefused>::Store)?;
-            self.known_project_guest_store
-                .forget_published(transaction, &key, KNOWN_PROJECT_GUEST_KIND)
-                .await
-                .map_err(ServiceError::<KnownProjectGuestRefused>::Store)?;
+            self.forget_known_whole(transaction, &key).await?;
         }
+
+        Ok(())
+    }
+
+    /// Forgets a known guest's events, within the transaction, and what was published of them,
+    /// once they are forgotten.
+    pub(crate) async fn forget_known_whole(
+        &self,
+        transaction: &mut Transaction,
+        key: &AggregateId,
+    ) -> Result<(), GuestsError> {
+        self.known_project_guest_store
+            .forget(transaction, key, KNOWN_PROJECT_GUEST_KIND)
+            .await
+            .map_err(ServiceError::<KnownProjectGuestRefused>::Store)?;
+        self.known_project_guest_store
+            .forget_published(transaction, key, KNOWN_PROJECT_GUEST_KIND)
+            .await
+            .map_err(ServiceError::<KnownProjectGuestRefused>::Store)?;
 
         Ok(())
     }
 }
 
 /// Whom a project knows a guest as: an account as itself, someone without one by the address they left.
-fn known_as(joiner: &Joiner) -> Option<KnownAs> {
+pub(crate) fn known_as(joiner: &Joiner) -> Option<KnownAs> {
     match joiner {
         Joiner::Account(account) => Some(KnownAs::Account(account.clone())),
         Joiner::Named { email, .. } => email.clone().map(KnownAs::Address),

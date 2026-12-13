@@ -12,6 +12,7 @@ mod id;
 mod invitation;
 mod inviting;
 mod joining;
+mod known_guests;
 mod known_project_guest;
 #[cfg(test)]
 mod known_project_guest_tests;
@@ -47,6 +48,7 @@ pub use invitation::{
     InvalidPurpose, Issuing, KIND, Meant, Purpose, SharedAs,
 };
 pub use joining::{InvitedTo, JoinAsked, Joined, JoinedAsAccount, PASSWORD_TRIES};
+pub use known_guests::KnownGuest;
 pub use known_project_guest::{
     Consent, KNOWN_PROJECT_GUEST_KIND, KnownAs, KnownProjectGuest, KnownProjectGuestCommand,
     KnownProjectGuestEvent, KnownProjectGuestRefused,

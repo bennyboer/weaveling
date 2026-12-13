@@ -20,3 +20,6 @@ mod one_time_tokens_api;
 mod own_link_again_api;
 #[cfg(test)]
 mod support;
+
+#[cfg(test)]
+mod known_guests_api;

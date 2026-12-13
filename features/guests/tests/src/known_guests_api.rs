@@ -1,0 +1,262 @@
+use axum::http::StatusCode;
+use axum::http::header::COOKIE;
+use clock::Clock;
+use guests_contract::{
+    ForWhomDTO, GuestInvitationDTO, IssuedInvitationResponse, JoinAsAccountRequest,
+    JoinAsGuestRequest, KnownGuestDTO, MakeGuestInvitationsRequest, SignedInGuestDTO, purpose,
+};
+
+use guests_contract::refused;
+use time::Duration;
+
+use crate::support::{
+    Guests, IssuingAnswer, an_invitation, guest_session_set, guests, heard_of, named, on, refusal,
+    signed_up,
+};
+
+/// A link ada made to the copy, for anyone.
+async fn a_link_to(guests: &Guests, copy: &str) -> GuestInvitationDTO {
+    let issued = guests
+        .as_("account_ada")
+        .post("/guests/invitations")
+        .json(&an_invitation(copy, "Writing group"))
+        .await
+        .issued();
+    guests.settle().await;
+
+    issued
+}
+
+/// A link ada made to the copy for one address.
+async fn a_link_for(guests: &Guests, copy: &str, email: &str) -> GuestInvitationDTO {
+    let invited = guests
+        .as_("account_ada")
+        .post("/guests/invitations")
+        .json(&MakeGuestInvitationsRequest {
+            subject: on(copy),
+            password: None,
+            for_whom: ForWhomDTO::Addresses {
+                emails: vec![email.to_owned()],
+            },
+        })
+        .await
+        .json::<Vec<IssuedInvitationResponse>>();
+    guests.settle().await;
+
+    invited[0].invitation.clone()
+}
+
+/// Someone joining through the link under a name, with the address and consents given;
+/// the cookie of their session.
+async fn joins(
+    guests: &Guests,
+    link: &GuestInvitationDTO,
+    name: &str,
+    email: Option<&str>,
+    consents: &[&str],
+) -> String {
+    guests.clock.set(guests.clock.now() + Duration::minutes(1));
+    let joined = guests
+        .anyone()
+        .post("/guests/join")
+        .json(&JoinAsGuestRequest {
+            token: link.token.clone().expect("a link made has a token"),
+            name: name.to_owned(),
+            email: email.map(str::to_owned),
+            password: None,
+            consents: consents.iter().map(|named| (*named).to_owned()).collect(),
+        })
+        .await;
+    joined.assert_status(StatusCode::CREATED);
+    guests.settle().await;
+
+    guest_session_set(&joined)
+        .expect("joining begins a session")
+        .split(';')
+        .next()
+        .expect("a cookie set has a name and a value")
+        .to_owned()
+}
+
+/// The known guests around the copy, as an account asks for them.
+async fn known_around(guests: &Guests, account: &str, copy: &str) -> Vec<KnownGuestDTO> {
+    guests
+        .as_(account)
+        .get(&format!("/guests/known?subject=reading_copy:{copy}"))
+        .await
+        .json::<Vec<KnownGuestDTO>>()
+}
+
+fn names(known: &[KnownGuestDTO]) -> Vec<Option<String>> {
+    known.iter().map(|known| known.name.clone()).collect()
+}
+
+#[tokio::test]
+async fn the_owners_find_whom_they_may_invite_again_and_no_one_else() {
+    // given: the loom and the weft of one project, named, and marta's account
+    let guests = guests().await;
+    heard_of(&guests.core, "copy_weft", "project_loom", None).await;
+    named(&guests.core, "copy_loom", "Chapters 1–3").await;
+    named(&guests.core, "copy_weft", "Chapters 4–6").await;
+    signed_up(&guests.core, "account_marta", "Marta Weiss").await;
+    let (loom, weft) = (
+        a_link_to(&guests, "copy_loom").await,
+        a_link_to(&guests, "copy_weft").await,
+    );
+    // and: priya joined both, allowing to be invited again, and lena the loom without allowing it
+    joins(
+        &guests,
+        &loom,
+        "Priya",
+        Some("priya@example.org"),
+        &[purpose::INVITE_AGAIN],
+    )
+    .await;
+    joins(&guests, &weft, "Priya", Some("priya@example.org"), &[]).await;
+    joins(&guests, &loom, "Lena", Some("lena@example.org"), &[]).await;
+    // and: tomas joined through a link made for his address, allowing it, and jonas without an address
+    let for_tomas = a_link_for(&guests, "copy_loom", "tomas@example.net").await;
+    joins(
+        &guests,
+        &for_tomas,
+        "Tomas",
+        Some("tomas@example.net"),
+        &[purpose::INVITE_AGAIN],
+    )
+    .await;
+    joins(&guests, &loom, "Jonas", None, &[]).await;
+    // and: marta joined the weft as her account
+    guests.clock.set(guests.clock.now() + Duration::minutes(1));
+    guests
+        .as_("account_marta")
+        .post("/guests/join/as-account")
+        .json(&JoinAsAccountRequest {
+            token: weft.token.clone().expect("a link made has a token"),
+            password: None,
+        })
+        .await
+        .assert_status(StatusCode::CREATED);
+    guests.settle().await;
+
+    // when: ada, an owner, asks for the known guests around the loom
+    let known = known_around(&guests, "account_ada", "copy_loom").await;
+
+    // then: priya, tomas and marta are listed, the last contacted last
+    assert_eq!(
+        names(&known),
+        [
+            Some("Priya".to_owned()),
+            Some("Tomas".to_owned()),
+            Some("Marta Weiss".to_owned())
+        ]
+    );
+    // and: priya with both copies she read, and no address, as she typed it herself
+    assert_eq!(known[0].copies, ["Chapters 1–3", "Chapters 4–6"]);
+    assert_eq!(known[0].invited_address, None);
+    // and: tomas with the address ada invited
+    assert_eq!(
+        known[1].invited_address.as_deref(),
+        Some("tomas@example.net")
+    );
+    // and: marta as an account
+    assert!(known[2].with_account);
+    // and: otto, an author, finds the same
+    assert_eq!(
+        names(&known_around(&guests, "account_otto", "copy_loom").await),
+        names(&known)
+    );
+}
+
+#[tokio::test]
+async fn only_the_owners_and_authors_find_the_known_guests() {
+    // given: priya joined the loom, allowing to be invited again
+    let guests = guests().await;
+    let loom = a_link_to(&guests, "copy_loom").await;
+    joins(
+        &guests,
+        &loom,
+        "Priya",
+        Some("priya@example.org"),
+        &[purpose::INVITE_AGAIN],
+    )
+    .await;
+
+    // when: bea, a reader, asks for them
+    let by_a_reader = guests
+        .as_("account_bea")
+        .get("/guests/known?subject=reading_copy:copy_loom")
+        .await;
+
+    // then: she is refused, as only owners and authors may
+    assert_eq!(by_a_reader.status_code(), StatusCode::FORBIDDEN);
+    assert_eq!(refusal(&by_a_reader), refused::INVITATIONS_FOR_AUTHORS);
+
+    // when: someone outside the project asks for them
+    let by_a_stranger = guests
+        .as_("account_stranger")
+        .get("/guests/known?subject=reading_copy:copy_loom")
+        .await;
+
+    // then: they are told there is nothing there
+    assert_eq!(by_a_stranger.status_code(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn a_known_guest_forgotten_only_from_the_list_keeps_reading_but_is_offered_no_more() {
+    // given: priya joined the loom, allowing to be invited again and to be mailed when mentioned
+    let guests = guests().await;
+    let loom = a_link_to(&guests, "copy_loom").await;
+    let session = joins(
+        &guests,
+        &loom,
+        "Priya",
+        Some("priya@example.org"),
+        &[purpose::INVITE_AGAIN, purpose::MENTIONS_BY_MAIL],
+    )
+    .await;
+    let priya = known_around(&guests, "account_ada", "copy_loom").await[0]
+        .id
+        .clone();
+
+    // when: bea, a reader, tries to forget her
+    let by_a_reader = guests
+        .as_("account_bea")
+        .delete(&format!("/guests/known/{priya}"))
+        .await;
+
+    // then: she is refused
+    assert_eq!(by_a_reader.status_code(), StatusCode::FORBIDDEN);
+
+    // when: ada forgets her only from the list
+    guests
+        .as_("account_ada")
+        .delete(&format!("/guests/known/{priya}"))
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+    guests.settle().await;
+
+    // then: she is listed no more
+    assert!(
+        known_around(&guests, "account_ada", "copy_loom")
+            .await
+            .is_empty()
+    );
+    // and: she still reads, consenting to nothing any more
+    let signed_in = guests
+        .anyone()
+        .get("/guests/sessions/current")
+        .add_header(COOKIE, &session)
+        .await
+        .json::<SignedInGuestDTO>();
+    assert_eq!(signed_in.name, "Priya");
+    assert!(signed_in.consents.is_empty());
+    // and: forgetting her again finds nobody
+    assert_eq!(
+        guests
+            .as_("account_ada")
+            .delete(&format!("/guests/known/{priya}"))
+            .await
+            .status_code(),
+        StatusCode::NOT_FOUND
+    );
+}

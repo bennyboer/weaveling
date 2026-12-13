@@ -65,6 +65,14 @@ const GUESTS_ON: &str = "
     ORDER BY joined_at, guest
 ";
 
+const GUESTS_IN: &str = "
+    SELECT guest, version, invitation, subject_kind, subject_id, project, through_purpose, account, name,
+           email, access_token, joined_at, shut_out_at, shut_out_settled, through_meant, through_email
+    FROM guests
+    WHERE project = ?1
+    ORDER BY joined_at, guest
+";
+
 const JOINED_THROUGH: &str = "SELECT guest FROM guests WHERE invitation = ?1 ORDER BY guest";
 
 const FORGET_GUEST: &str = "DELETE FROM guests WHERE guest = ?1";
@@ -307,6 +315,17 @@ impl GuestCatalog for SqliteGuestCatalog {
         sqlx::query(GUESTS_ON)
             .bind(kind)
             .bind(id)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(unreachable)?
+            .iter()
+            .map(summary_of)
+            .collect()
+    }
+
+    async fn guests_in(&self, project: &ProjectLink) -> Result<Vec<GuestSummary>, CatalogError> {
+        sqlx::query(GUESTS_IN)
+            .bind(project.as_str())
             .fetch_all(&self.pool)
             .await
             .map_err(unreachable)?

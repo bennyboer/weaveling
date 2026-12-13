@@ -167,6 +167,9 @@ pub trait GuestCatalog: Send + Sync {
     /// Whoever joined a subject, with an account or without, the first to join first.
     async fn guests_on(&self, subject: &Subject) -> Result<Vec<GuestSummary>, CatalogError>;
 
+    /// Whoever joined any subject of a project, with an account or without, the first to join first.
+    async fn guests_in(&self, project: &ProjectLink) -> Result<Vec<GuestSummary>, CatalogError>;
+
     /// The guests who joined through an invitation, to be forgotten with it.
     async fn joined_through(
         &self,
