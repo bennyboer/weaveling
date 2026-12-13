@@ -7,6 +7,7 @@ use eventsourcing::{
 };
 use guests_contract::context as guest_context;
 use projects_contract::context;
+use speech::Language;
 use thiserror::Error;
 use time::{Duration, OffsetDateTime};
 
@@ -47,6 +48,8 @@ pub struct Joining {
     pub project: ProjectLink,
     pub through: Through,
     pub who: Joiner,
+    /// The language the guest's mails go out in; only for a guest without an account who left an address.
+    pub language: Option<Language>,
 }
 
 /// What told apart the invitation a guest came through: what it was for, where it was passed on by hand,

@@ -71,11 +71,12 @@ impl GuestsCore {
         to: &EmailAddress,
         access_token: &AccessToken,
         subject_name: &str,
+        language: Language,
     ) -> bool {
         match self.mailing_admitted().await {
             Some(mailing) => {
                 mailing
-                    .mail_own_link(to, access_token, subject_name, OwnLink::Joined)
+                    .mail_own_link(to, access_token, subject_name, OwnLink::Joined, language)
                     .await
             }
             None => false,
@@ -119,6 +120,7 @@ impl GuestMailing {
         access_token: &AccessToken,
         subject_name: &str,
         why: OwnLink,
+        language: Language,
     ) -> bool {
         match self
             .mailer
@@ -128,8 +130,7 @@ impl GuestMailing {
                 access_token,
                 subject_name,
                 why,
-                // TODO M4
-                Language::English,
+                language,
             ))
             .await
         {

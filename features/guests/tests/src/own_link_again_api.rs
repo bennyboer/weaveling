@@ -12,6 +12,11 @@ use crate::support::{
 /// Priya, joined the loom through ada's link with her address: the link's token, her own link's,
 /// and the cookie of the session begun on the device she joined on.
 async fn priya_joined() -> (Guests, String, String, String) {
+    priya_joined_in(None).await
+}
+
+/// Priya, joined as `priya_joined` tells, on a page speaking a language.
+async fn priya_joined_in(language: Option<&str>) -> (Guests, String, String, String) {
     let guests = guests().await;
     named(&guests.core, "copy_loom", "Chapters 1–3").await;
     let token = guests
@@ -32,7 +37,7 @@ async fn priya_joined() -> (Guests, String, String, String) {
             email: Some("priya@example.org".to_owned()),
             password: None,
             consents: Vec::new(),
-            language: None,
+            language: language.map(str::to_owned),
         })
         .await;
     let session = guest_session_set(&joined)
@@ -136,6 +141,32 @@ async fn a_guest_has_their_own_link_sent_again_and_the_one_before_lets_nobody_in
     // and: the link before lets her in no more, the new one does
     assert_eq!(comes_back(&guests, &before).await, StatusCode::NOT_FOUND);
     assert_eq!(comes_back(&guests, &renewed).await, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn a_guest_s_own_link_goes_out_in_the_language_she_joined_in_each_time() {
+    // given: priya joined on a page speaking German
+    let (guests, token, _, _) = priya_joined_in(Some("de")).await;
+
+    // when: she asks for her own link again
+    sent_again(&guests, &token, "priya@example.org")
+        .await
+        .assert_status(StatusCode::ACCEPTED);
+
+    // then: both her mails are in German
+    let subjects: Vec<String> = guests
+        .mailbox
+        .sent_to("priya@example.org")
+        .into_iter()
+        .map(|mail| mail.subject)
+        .collect();
+    assert_eq!(
+        subjects,
+        [
+            "Dein eigener Link bei Weaveling",
+            "Dein eigener Link bei Weaveling, noch einmal"
+        ]
+    );
 }
 
 #[tokio::test]

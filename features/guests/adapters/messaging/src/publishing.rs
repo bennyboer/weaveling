@@ -516,6 +516,7 @@ mod tests {
             project: ProjectLink::from("project_loom"),
             through: Through::Purpose(Purpose::new("Writing group").expect("a purpose is fine")),
             who,
+            language: None,
         }
     }
 

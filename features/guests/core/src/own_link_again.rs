@@ -112,6 +112,7 @@ impl GuestsCore {
     /// and answers whether the mail went out.
     /// Nothing is renewed where no mail can go out, so nobody is left without a link that works.
     /// The guest's sessions end with it, all but the one kept, as the link before may have been passed on.
+    /// The mail goes out in the language the guest joined in.
     async fn renew_own_link(
         &self,
         guest: &GuestId,
@@ -123,6 +124,12 @@ impl GuestsCore {
         let Some(mailing) = self.mailing_admitted().await else {
             return Ok(false);
         };
+        let language = self
+            .existing_guest(guest)
+            .await?
+            .joined()
+            .language
+            .unwrap_or_default();
         let access_token = AccessToken::drawn();
 
         transacting::retrying!(&*self.transactions, |transaction| {
@@ -143,7 +150,13 @@ impl GuestsCore {
         let subject_name = self.subject_name(subject).await?;
 
         Ok(mailing
-            .mail_own_link(email, &access_token, &subject_name, OwnLink::SentAgain)
+            .mail_own_link(
+                email,
+                &access_token,
+                &subject_name,
+                OwnLink::SentAgain,
+                language,
+            )
             .await)
     }
 }

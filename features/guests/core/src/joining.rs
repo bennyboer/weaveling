@@ -4,6 +4,7 @@ use authorizing::Act;
 use email::EmailAddress;
 use eventsourcing::{AccountId, Agent, AggregateId, ServiceError};
 use ids::Uuid;
+use speech::Language;
 use throttling::Rule;
 use time::OffsetDateTime;
 use transacting::Transaction;
@@ -36,6 +37,8 @@ pub struct JoinAsked {
     pub email: Option<String>,
     pub password: Option<String>,
     pub consents: BTreeSet<Consent>,
+    /// The language the guest's mails are to go out in; kept only with an address, English where none is given.
+    pub language: Option<Language>,
 }
 
 /// A guest who joined: what is open to them now, their access token, told them this once as their own link,
@@ -153,6 +156,7 @@ impl GuestsCore {
         }
         let guest = GuestId::generate(self.clock.now());
         let access_token = AccessToken::drawn();
+        let language = email.as_ref().map(|_| asked.language.unwrap_or_default());
         let session = self
             .let_join(
                 &id,
@@ -167,6 +171,7 @@ impl GuestsCore {
                         email: email.clone(),
                         access_token: access_token.digest(),
                     },
+                    language,
                 },
                 &asked.consents,
             )
@@ -177,7 +182,15 @@ impl GuestsCore {
             .await?
             .unwrap_or_default();
         let mailed = match &email {
-            Some(to) => self.own_link_mailed(to, &access_token, &subject_name).await,
+            Some(to) => {
+                self.own_link_mailed(
+                    to,
+                    &access_token,
+                    &subject_name,
+                    language.unwrap_or_default(),
+                )
+                .await
+            }
             None => false,
         };
 
@@ -227,6 +240,7 @@ impl GuestsCore {
                 project: issued.project.clone(),
                 through: Through::of(&issued.meant),
                 who: Joiner::Account(account.clone()),
+                language: None,
             };
             let acting = Agent::Account(account.clone());
             transacting::retrying!(&*self.transactions, |transaction| {

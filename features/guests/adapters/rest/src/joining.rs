@@ -10,6 +10,7 @@ use guests_contract::{
 };
 use guests_core::{CameBack, GuestsCore, InvitedTo, JoinAsked, JoinedAsAccount};
 use serving::Problem;
+use speech::Language;
 
 use crate::guest_sessions::holding;
 use crate::problem_of;
@@ -54,7 +55,6 @@ pub(crate) async fn join_as_guest(
     State(guests): State<GuestsCore>,
     Json(asked): Json<JoinAsGuestRequest>,
 ) -> Result<(StatusCode, [(HeaderName, String); 1], Json<JoinedDTO>), Problem> {
-    // TODO M4b
     let joined = guests
         .join_as_guest(
             &asked.token,
@@ -67,6 +67,7 @@ pub(crate) async fn join_as_guest(
                     .iter()
                     .filter_map(|named| crate::consent_named(named))
                     .collect(),
+                language: asked.language.as_deref().and_then(Language::told),
             },
         )
         .await

@@ -244,7 +244,7 @@ impl NotificationsCore {
                 self.address_of(account).await?,
                 self.catalog.language_of(account).await?.unwrap_or_default(),
             ),
-            // TODO M4
+            // TODO M4c
             Recipient::Address(email) => (Some(email.clone()), Language::English),
         };
         let names = self.names_about(&[about]).await?;

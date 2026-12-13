@@ -8,6 +8,7 @@ use guests_core::{
     OneTimeTokenDigest, ProjectLink, Purpose, ReadingCopyLink, Subject, Through,
 };
 use serde::{Deserialize, Serialize};
+use speech::Language;
 use time::OffsetDateTime;
 
 use crate::StoredSubject;
@@ -49,6 +50,8 @@ struct StoredJoining {
     project: String,
     through: StoredThrough,
     who: StoredJoiner,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    language: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -189,6 +192,7 @@ impl From<&Joining> for StoredJoining {
                     access_token: access_token.as_str().to_owned(),
                 },
             },
+            language: joined.language.map(|language| language.tag().to_owned()),
         }
     }
 }
@@ -232,6 +236,10 @@ impl TryFrom<StoredJoining> for Joining {
                     access_token: AccessTokenDigest::kept(access_token),
                 },
             },
+            language: stored
+                .language
+                .map(|tag| Language::told(&tag).ok_or(()))
+                .transpose()?,
         })
     }
 }
@@ -263,6 +271,7 @@ mod tests {
             project: ProjectLink::from("project_loom"),
             through: Through::Purpose(Purpose::new("Writing group").expect("a purpose is fine")),
             who,
+            language: None,
         }
     }
 
@@ -277,6 +286,7 @@ mod tests {
                 through: Through::Address(
                     EmailAddress::new("priya@example.org").expect("an address is fine"),
                 ),
+                language: Some(Language::German),
                 ..joining(Some("priya@example.org"))
             }),
             GuestEvent::Joined(joining_as(Joiner::Account(AccountId::from("account_ada")))),

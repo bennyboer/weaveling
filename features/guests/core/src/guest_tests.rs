@@ -27,6 +27,7 @@ fn joining_as(who: Joiner) -> Joining {
         project: ProjectLink::from("project_loom"),
         through: Through::Purpose(Purpose::new("Writing group").expect("a purpose is fine")),
         who,
+        language: None,
     }
 }
 
