@@ -335,17 +335,15 @@ async fn something_shared_is_mailed_as_an_invitation_leading_to_its_link_and_to_
         sent[0].subject,
         "You are invited to read \u{201c}Draft\u{201d}"
     );
-    assert!(
-        sent[0]
-            .body
-            .contains("Start reading: https://weaveling.example/shared/token_for_bo")
-    );
+    assert!(sent[0].body.contains(
+        "Start reading:
+https://weaveling.example/shared/token_for_bo"
+    ));
     // and: it leads to forgetting the invitation and bo's address
-    assert!(
-        sent[0].body.contains(
-            "follow this link: https://weaveling.example/guest/forget#forget_token_for_bo"
-        )
-    );
+    assert!(sent[0].body.contains(
+        "Forget this invitation and my address:
+https://weaveling.example/guest/forget#forget_token_for_bo"
+    ));
     // and: it is recorded as delivered by mail
     assert_eq!(
         delivered_by_mail(&mailing.notifications, &notice).await,
@@ -416,11 +414,10 @@ async fn a_notice_mail_ends_with_the_line_that_stops_every_mail() {
 
     // then: it ends with the line that stops every mail from the instance
     let sent = mailing.mailbox.sent_to(BO);
-    assert!(
-        sent[0]
-            .body
-            .contains("To get no more mails at all from https://weaveling.example, follow this link: https://weaveling.example/unsubscribe#")
-    );
+    assert!(sent[0].body.contains(
+        "No more mails from weaveling.example:
+https://weaveling.example/unsubscribe#"
+    ));
     // and: its link unsubscribes bo's address
     mailing
         .notifications

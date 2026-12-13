@@ -90,6 +90,14 @@ impl Link {
     }
 }
 
+/// The host an instance is served at, as a mail names it, from its origin.
+pub fn host_of(origin: &str) -> &str {
+    origin
+        .split_once("://")
+        .map_or(origin, |(_, host)| host)
+        .trim_end_matches('/')
+}
+
 impl Display for Link {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)
@@ -148,12 +156,7 @@ impl Letter {
     }
 
     fn html(&self, subject: &str, origin: Option<&str>) -> Html {
-        let host = origin.map_or("", |origin| {
-            origin
-                .split_once("://")
-                .map_or(origin, |(_, host)| host)
-                .trim_end_matches('/')
-        });
+        let host = origin.map_or("", crate::letter::host_of);
         let ways_out = self.ways_out().collect::<Vec<_>>();
 
         html! {
