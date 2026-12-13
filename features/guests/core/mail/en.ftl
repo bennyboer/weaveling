@@ -1,0 +1,10 @@
+own-joined-subject = Your own link on Weaveling
+own-joined-heading = Come back to “{ $name }”
+own-joined-told = You joined “{ $name }” on the Weaveling instance at { $host }. Your own link brings you back to it, on any device.
+own-joined-why = You get this mail because you joined with this address.
+own-again-subject = Your own link on Weaveling, again
+own-again-heading = Your own link to “{ $name }”, again
+own-again-told = Here is your own link to “{ $name }” on the Weaveling instance at { $host }, as you asked for it again. The one before lets nobody in any more.
+own-again-why = You get this mail because you asked for your own link again.
+own-open = Open “{ $name }”
+own-keep = Keep it to yourself: whoever has it gets in as you.

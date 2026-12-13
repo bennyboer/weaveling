@@ -29,4 +29,5 @@ projects-contract = { version = "0.1.0", path = "../../projects/contract", packa
 guests-contract = { version = "0.1.0", path = "../contract", package = "weaveling-guests-contract" }
 
 [dev-dependencies]
+speech = { version = "0.1.0", path = "../../../libraries/speech", package = "weaveling-speech", features = ["testing"] }
 tokio = { workspace = true, features = ["macros", "rt"] }

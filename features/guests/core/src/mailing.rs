@@ -1,12 +1,23 @@
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use email::EmailAddress;
 use mailing::{Block, Foot, Letter, Link, Mail, Mailer};
-use speech::Language;
+use speech::{Catalogue, Language};
 use throttling::{Admission, HourlyCap};
 
 use crate::guests::GuestsCore;
 use crate::secrets::AccessToken;
+
+/// The words of the mails guests are sent, in every language.
+static MAIL_WORDS: LazyLock<Catalogue> = LazyLock::new(|| {
+    Catalogue::of(&[
+        (Language::English, include_str!("../mail/en.ftl")),
+        (Language::German, include_str!("../mail/de.ftl")),
+        (Language::Spanish, include_str!("../mail/es.ftl")),
+        (Language::French, include_str!("../mail/fr.ftl")),
+        (Language::Portuguese, include_str!("../mail/pt-BR.ftl")),
+    ])
+});
 
 /// How the guests feature mails guests: through which mailer, with links to the address the instance is served at,
 /// each mail counted in the instance's hourly cap on mail to anyone, if it keeps one.
@@ -111,12 +122,14 @@ impl GuestMailing {
     ) -> bool {
         match self
             .mailer
-            .send(own_link_mail(
+            .send(crate::mailing::own_link_mail(
                 to,
                 &self.links_to,
                 access_token,
                 subject_name,
                 why,
+                // TODO M4
+                Language::English,
             ))
             .await
         {
@@ -135,47 +148,29 @@ fn own_link_mail(
     access_token: &AccessToken,
     subject_name: &str,
     why: OwnLink,
+    language: Language,
 ) -> Mail {
-    let host = mailing::host_of(origin);
-    let named = format!("\u{201c}{subject_name}\u{201d}");
-    let (subject, heading, told, why) = match why {
-        OwnLink::Joined => (
-            "Your own link on Weaveling",
-            format!("Come back to {named}"),
-            format!(
-                "You joined {named} on the Weaveling instance at {host}. Your own link brings you back to it, on any device."
-            ),
-            "You get this mail because you joined with this address.",
-        ),
-        OwnLink::SentAgain => (
-            "Your own link on Weaveling, again",
-            format!("Your own link to {named}, again"),
-            format!(
-                "Here is your own link to {named} on the Weaveling instance at {host}, as you asked for it again. The one before lets nobody in any more."
-            ),
-            "You get this mail because you asked for your own link again.",
-        ),
+    let named = [("name", subject_name), ("host", mailing::host_of(origin))];
+    let why = match why {
+        OwnLink::Joined => "own-joined",
+        OwnLink::SentAgain => "own-again",
     };
+    let say = |message: &str| MAIL_WORDS.say(language, message, &named);
+    let said = |message: &str| say(&format!("{why}-{message}"));
     let letter = Letter {
-        heading,
+        heading: said("heading"),
         blocks: vec![
-            Block::Text(told),
+            Block::Text(said("told")),
             Block::Button {
-                label: format!("Open {named}"),
+                label: say("own-open"),
                 link: Link::into_instance(origin, &format!("/guest/{}", access_token.as_str())),
             },
-            Block::Note("Keep it to yourself: whoever has it gets in as you.".to_owned()),
+            Block::Note(say("own-keep")),
         ],
-        foot: vec![Foot::Why(why.to_owned())],
+        foot: vec![Foot::Why(said("why"))],
     };
 
-    // TODO M2c
-    letter.mail(
-        &to.to_string(),
-        subject.to_owned(),
-        Some(origin),
-        Language::English,
-    )
+    letter.mail(&to.to_string(), said("subject"), Some(origin), language)
 }
 
 #[cfg(test)]
@@ -195,6 +190,7 @@ mod tests {
             &own,
             "Chapters 1\u{2013}3",
             OwnLink::SentAgain,
+            Language::English,
         );
 
         // then: it leads to her own link, says the one before is done, and why she got it
@@ -210,5 +206,34 @@ mod tests {
         );
         // and: no way to stop every mail, as she asked for this one
         assert_eq!(mail.unsubscribe_link, None);
+    }
+
+    #[test]
+    fn every_language_says_what_english_says_in_the_mails() {
+        // expect: the mails' words are alike in every language
+        assert_eq!(MAIL_WORDS.unalike(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_guest_s_own_link_goes_out_in_the_language_asked_for() {
+        // when: priya's own link is mailed in German, as she joined
+        let mail = own_link_mail(
+            &EmailAddress::new("priya@example.org").expect("an address is fine"),
+            "https://weaveling.example",
+            &AccessToken::given("own_link_of_priya"),
+            "Kapitel 1\u{2013}3",
+            OwnLink::Joined,
+            Language::German,
+        );
+
+        // then: it says all in German, with German quotes
+        assert_eq!(mail.subject, "Dein eigener Link bei Weaveling");
+        assert!(
+            mail.body
+                .starts_with("Komm zur\u{fc}ck zu \u{201e}Kapitel 1\u{2013}3\u{201c}\n\n")
+        );
+        assert!(mail.body.contains(
+            "\u{201e}Kapitel 1\u{2013}3\u{201c} \u{f6}ffnen:\nhttps://weaveling.example/guest/own_link_of_priya"
+        ));
     }
 }
