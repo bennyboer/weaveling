@@ -137,75 +137,35 @@ impl KnownProjectGuestCatalog for InMemoryKnownProjectGuestCatalog {
 
 #[cfg(test)]
 mod tests {
-    use email::EmailAddress;
-    use eventsourcing::Version;
-    use guests_core::KnownAs;
+    use async_trait::async_trait;
     use transacting::{InMemoryTransactions, Transactions};
 
     use super::*;
+    use crate::known_suite::Workbench;
 
-    fn priya_at(version: u64, last_contacted_at: i64) -> KnownProjectGuestSummary {
-        let project = ProjectLink::from("project_loom");
-        let who = KnownAs::Address(EmailAddress::new("priya@example.org").expect("an address"));
+    struct InMemory(InMemoryKnownProjectGuestCatalog, InMemoryTransactions);
 
-        KnownProjectGuestSummary {
-            id: KnownProjectGuestId::of(&project, &who),
-            version: Version::of(version),
-            project,
-            who,
-            reachable: true,
-            last_contacted_at: clock::at(last_contacted_at),
+    #[async_trait]
+    impl Workbench for InMemory {
+        type Catalog = InMemoryKnownProjectGuestCatalog;
+
+        async fn setup() -> Self {
+            Self(
+                InMemoryKnownProjectGuestCatalog::new(),
+                InMemoryTransactions::new(),
+            )
         }
+
+        fn catalog(&self) -> &Self::Catalog {
+            &self.0
+        }
+
+        fn transactions(&self) -> &dyn Transactions {
+            &self.1
+        }
+
+        async fn cleanup(self) {}
     }
 
-    async fn listed(catalog: &InMemoryKnownProjectGuestCatalog) -> Vec<Version> {
-        catalog
-            .reachable_in(&ProjectLink::from("project_loom"))
-            .await
-            .expect("asking should succeed")
-            .iter()
-            .map(|summary| summary.version)
-            .collect()
-    }
-
-    #[tokio::test]
-    async fn a_known_guest_heard_of_late_after_being_forgotten_is_listed_only_once_they_join_again()
-    {
-        // given: priya kept at version 2, and forgotten later
-        let catalog = InMemoryKnownProjectGuestCatalog::new();
-        let transactions = InMemoryTransactions::new();
-        let mut transaction = transactions.begin().await.expect("a transaction begins");
-        catalog
-            .remember(&mut transaction, &priya_at(2, 1_000))
-            .await
-            .expect("remembering should succeed");
-        catalog
-            .forget(&mut transaction, &priya_at(2, 1_000).id, clock::at(2_000))
-            .await
-            .expect("forgetting should succeed");
-
-        // when: how she stood at version 3, before she was forgotten, is heard of late
-        catalog
-            .remember(&mut transaction, &priya_at(3, 1_500))
-            .await
-            .expect("remembering should succeed");
-
-        // then: she is not listed again
-        assert!(listed(&catalog).await.is_empty());
-
-        // when: she joins again after it, her events beginning anew
-        catalog
-            .remember(&mut transaction, &priya_at(1, 3_000))
-            .await
-            .expect("remembering should succeed");
-
-        // then: she is listed anew
-        assert_eq!(listed(&catalog).await, [Version::of(1)]);
-        // and: an older version heard of late changes nothing
-        catalog
-            .remember(&mut transaction, &priya_at(0, 2_500))
-            .await
-            .expect("remembering should succeed");
-        assert_eq!(listed(&catalog).await, [Version::of(1)]);
-    }
+    crate::known_suite::known_conformance_tests!(InMemory);
 }

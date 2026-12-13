@@ -1,0 +1,222 @@
+use async_trait::async_trait;
+use email::EmailAddress;
+use eventsourcing::{AccountId, Version};
+use guests_core::{
+    CatalogError, KnownAs, KnownProjectGuestCatalog, KnownProjectGuestId, KnownProjectGuestSummary,
+    ProjectLink,
+};
+use sqlx::{PgPool, Row};
+use time::OffsetDateTime;
+use transacting::Transaction;
+use transacting::postgres::connection;
+
+use crate::kept::{unreachable, unreadable};
+
+const REMEMBER: &str = "
+    INSERT INTO known_project_guests (
+        known, version, project, account, email, reachable, last_contacted_at
+    )
+    SELECT $1, $2, $3, $4, $5, $6, $7
+    WHERE NOT EXISTS (
+        SELECT 1 FROM known_project_guest_tombstones WHERE known = $1 AND laid_at > $7
+    )
+    ON CONFLICT (known) DO UPDATE
+    SET version = excluded.version,
+        project = excluded.project,
+        account = excluded.account,
+        email = excluded.email,
+        reachable = excluded.reachable,
+        last_contacted_at = excluded.last_contacted_at
+    WHERE known_project_guests.version < excluded.version
+";
+
+const FORGET: &str = "DELETE FROM known_project_guests WHERE known = $1";
+
+const LAY_TOMBSTONE: &str = "
+    INSERT INTO known_project_guest_tombstones (known, laid_at) VALUES ($1, $2)
+    ON CONFLICT (known) DO UPDATE SET laid_at = excluded.laid_at
+";
+
+const FORGET_OLD_TOMBSTONES: &str = "
+    DELETE FROM known_project_guest_tombstones WHERE known IN (
+        SELECT known FROM known_project_guest_tombstones
+        WHERE laid_at < $1
+        ORDER BY laid_at, known
+        LIMIT $2
+    )
+";
+
+const REACHABLE_IN: &str = "
+    SELECT known, version, project, account, email, reachable, last_contacted_at
+    FROM known_project_guests
+    WHERE project = $1 AND reachable = TRUE
+    ORDER BY last_contacted_at, known
+";
+
+/// The guests each project knows, on Postgres.
+pub struct PostgresKnownProjectGuestCatalog {
+    pool: PgPool,
+}
+
+impl PostgresKnownProjectGuestCatalog {
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+}
+
+#[async_trait]
+impl KnownProjectGuestCatalog for PostgresKnownProjectGuestCatalog {
+    async fn remember(
+        &self,
+        transaction: &mut Transaction,
+        summary: &KnownProjectGuestSummary,
+    ) -> Result<(), CatalogError> {
+        let (account, email) = match &summary.who {
+            KnownAs::Account(account) => (Some(account.as_str()), None),
+            KnownAs::Address(email) => (None, Some(email.as_str())),
+        };
+        sqlx::query(REMEMBER)
+            .bind(summary.id.to_string())
+            .bind(i64::try_from(summary.version.count()).map_err(unreachable)?)
+            .bind(summary.project.as_str())
+            .bind(account)
+            .bind(email)
+            .bind(summary.reachable)
+            .bind(summary.last_contacted_at)
+            .execute(connection(transaction).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?;
+
+        Ok(())
+    }
+
+    async fn forget(
+        &self,
+        transaction: &mut Transaction,
+        known: &KnownProjectGuestId,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError> {
+        let connection = connection(transaction).map_err(unreachable)?;
+        sqlx::query(FORGET)
+            .bind(known.to_string())
+            .execute(&mut *connection)
+            .await
+            .map_err(unreachable)?;
+        sqlx::query(LAY_TOMBSTONE)
+            .bind(known.to_string())
+            .bind(at)
+            .execute(&mut *connection)
+            .await
+            .map_err(unreachable)?;
+
+        Ok(())
+    }
+
+    async fn forget_tombstones_laid_before(
+        &self,
+        transaction: &mut Transaction,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, CatalogError> {
+        Ok(sqlx::query(FORGET_OLD_TOMBSTONES)
+            .bind(before)
+            .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
+            .execute(connection(transaction).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?
+            .rows_affected())
+    }
+
+    async fn reachable_in(
+        &self,
+        project: &ProjectLink,
+    ) -> Result<Vec<KnownProjectGuestSummary>, CatalogError> {
+        sqlx::query(REACHABLE_IN)
+            .bind(project.as_str())
+            .fetch_all(&self.pool)
+            .await
+            .map_err(unreachable)?
+            .iter()
+            .map(|row| {
+                let known: String = row.try_get("known").map_err(unreachable)?;
+                let version: i64 = row.try_get("version").map_err(unreachable)?;
+                let project: String = row.try_get("project").map_err(unreachable)?;
+                let account: Option<String> = row.try_get("account").map_err(unreachable)?;
+                let email: Option<String> = row.try_get("email").map_err(unreachable)?;
+
+                Ok(KnownProjectGuestSummary {
+                    id: known
+                        .parse()
+                        .map_err(|_| unreadable(format!("{known:?} is no known guest")))?,
+                    version: Version::of(u64::try_from(version).map_err(unreachable)?),
+                    project: ProjectLink::from(project.as_str()),
+                    who: match (account, email) {
+                        (Some(account), _) => KnownAs::Account(AccountId::from(account)),
+                        (None, Some(email)) => KnownAs::Address(
+                            EmailAddress::new(&email)
+                                .map_err(|_| unreadable(format!("{email:?} is no address")))?,
+                        ),
+                        (None, None) => {
+                            return Err(unreadable(format!(
+                                "{known:?} is known by neither an account nor an address"
+                            )));
+                        }
+                    },
+                    reachable: row.try_get("reachable").map_err(unreachable)?,
+                    last_contacted_at: row.try_get("last_contacted_at").map_err(unreachable)?,
+                })
+            })
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use async_trait::async_trait;
+    use test_harness::PostgresFixture;
+    use transacting::{PostgresTransactions, Transactions};
+
+    use super::*;
+    use crate::known_suite::Workbench;
+    use crate::postgres;
+
+    struct OnPostgres {
+        fixture: PostgresFixture,
+        catalog: PostgresKnownProjectGuestCatalog,
+        transactions: PostgresTransactions,
+    }
+
+    #[async_trait]
+    impl Workbench for OnPostgres {
+        type Catalog = PostgresKnownProjectGuestCatalog;
+
+        async fn setup() -> Self {
+            let fixture = PostgresFixture::setup().await;
+            let pool = fixture.create_schema("guests").await;
+            postgres::migrations()
+                .run(&pool)
+                .await
+                .expect("the schema should lay down");
+
+            Self {
+                fixture,
+                transactions: PostgresTransactions::new(pool.clone()),
+                catalog: PostgresKnownProjectGuestCatalog::new(pool),
+            }
+        }
+
+        fn catalog(&self) -> &Self::Catalog {
+            &self.catalog
+        }
+
+        fn transactions(&self) -> &dyn Transactions {
+            &self.transactions
+        }
+
+        async fn cleanup(self) {
+            self.fixture.cleanup().await;
+        }
+    }
+
+    crate::known_suite::known_conformance_tests!(OnPostgres);
+}

@@ -239,8 +239,9 @@ impl Feature for GuestsFeature {
                 pool.clone(),
             )),
             guests: Arc::new(guests_catalog::PostgresGuestCatalog::new(pool.clone())),
-            // TODO G12c1b: the known guests are kept in memory until Postgres keeps them
-            known_project_guests: Arc::new(InMemoryKnownProjectGuestCatalog::new()),
+            known_project_guests: Arc::new(guests_catalog::PostgresKnownProjectGuestCatalog::new(
+                pool.clone(),
+            )),
             sessions: Arc::new(guests_catalog::PostgresGuestSessions::new(pool.clone())),
             invitation_events: events,
             guest_events: Arc::new(eventsourcing::PostgresEventStore::new(
@@ -295,8 +296,9 @@ impl Feature for GuestsFeature {
             names: Arc::new(guests_catalog::SqliteAccountNameCatalog::new(pool.clone())),
             project_names: Arc::new(guests_catalog::SqliteProjectNameCatalog::new(pool.clone())),
             guests: Arc::new(guests_catalog::SqliteGuestCatalog::new(pool.clone())),
-            // TODO G12c1b: the known guests are kept in memory until SQLite keeps them
-            known_project_guests: Arc::new(InMemoryKnownProjectGuestCatalog::new()),
+            known_project_guests: Arc::new(guests_catalog::SqliteKnownProjectGuestCatalog::new(
+                pool.clone(),
+            )),
             sessions: Arc::new(guests_catalog::SqliteGuestSessions::new(pool.clone())),
             invitation_events: events,
             guest_events: Arc::new(eventsourcing::SqliteEventStore::new(

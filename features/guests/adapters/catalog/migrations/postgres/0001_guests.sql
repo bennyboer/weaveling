@@ -145,3 +145,23 @@ CREATE TABLE guest_sessions (
 
 CREATE INDEX guest_sessions_by_runs_until ON guest_sessions (runs_until);
 CREATE INDEX guest_sessions_by_guest ON guest_sessions (guest);
+
+CREATE TABLE known_project_guests (
+    known             TEXT COLLATE "C" PRIMARY KEY,
+    version           BIGINT NOT NULL,
+    project           TEXT COLLATE "C" NOT NULL,
+    account           TEXT COLLATE "C",
+    email             TEXT COLLATE "C",
+    reachable         BOOLEAN NOT NULL,
+    last_contacted_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE INDEX known_project_guests_reachable ON known_project_guests (project, last_contacted_at)
+    WHERE reachable;
+
+CREATE TABLE known_project_guest_tombstones (
+    known             TEXT COLLATE "C" PRIMARY KEY,
+    laid_at           TIMESTAMPTZ NOT NULL
+);
+
+CREATE INDEX known_project_guest_tombstones_by_laid_at ON known_project_guest_tombstones (laid_at);

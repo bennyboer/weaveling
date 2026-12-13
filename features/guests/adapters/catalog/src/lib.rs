@@ -6,6 +6,12 @@ mod guests_sqlite;
 #[cfg(test)]
 mod guests_suite;
 mod known_memory;
+#[cfg(feature = "postgres")]
+mod known_postgres;
+#[cfg(feature = "sqlite")]
+mod known_sqlite;
+#[cfg(test)]
+mod known_suite;
 mod memory;
 mod project_names_memory;
 #[cfg(feature = "postgres")]
@@ -51,6 +57,10 @@ pub use sessions_memory::InMemoryGuestSessions;
 pub use guests_postgres::PostgresGuestCatalog;
 #[cfg(feature = "sqlite")]
 pub use guests_sqlite::SqliteGuestCatalog;
+#[cfg(feature = "postgres")]
+pub use known_postgres::PostgresKnownProjectGuestCatalog;
+#[cfg(feature = "sqlite")]
+pub use known_sqlite::SqliteKnownProjectGuestCatalog;
 #[cfg(feature = "postgres")]
 pub use postgres::{
     PostgresAccountNameCatalog, PostgresGuestInvitationCatalog, PostgresSubjectCatalog,
