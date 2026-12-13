@@ -32,7 +32,7 @@ async fn priya_joined() -> Fed {
         .await
         .expect("hearing of a guest should succeed");
     feedback
-        .guest_named(None, &GuestId::from("guest_priya"), "Priya", 1)
+        .remember_guest_name(None, &GuestId::from("guest_priya"), "Priya", 1)
         .await
         .expect("hearing a guest's name should succeed");
 
@@ -241,7 +241,7 @@ async fn the_authors_find_a_guest_s_feedback_under_the_name_they_go_by_and_among
 
     // when: priya goes by another name
     feedback
-        .guest_named(None, &GuestId::from("guest_priya"), "Priya R.", 2)
+        .remember_guest_name(None, &GuestId::from("guest_priya"), "Priya R.", 2)
         .await
         .expect("hearing a guest renamed should succeed");
 

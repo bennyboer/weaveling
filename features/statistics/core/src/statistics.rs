@@ -59,7 +59,7 @@ impl StatisticsCore {
         self.authorizer.watch_access(project)
     }
 
-    pub async fn counted(
+    pub async fn remember_word_count(
         &self,
         within: Option<&mut Transaction>,
         scene: &str,
@@ -82,7 +82,7 @@ impl StatisticsCore {
         })
     }
 
-    pub async fn scene_deleted(
+    pub async fn forget_scene(
         &self,
         within: Option<&mut Transaction>,
         scene: &str,

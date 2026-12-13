@@ -21,7 +21,7 @@ impl KeepSceneTextsListener {
             TEXT_STATE_CHANGED => {
                 let told: SceneTextStateDTO = message.payload_as()?;
                 self.readings
-                    .text_changed(
+                    .remember_scene_text(
                         Some(transaction),
                         eventpublishing::context_in(message).get(PROJECT),
                         &told.scene,
@@ -33,7 +33,7 @@ impl KeepSceneTextsListener {
             DELETED => {
                 let deleted: SceneDeletedDTO = message.payload_as()?;
                 self.readings
-                    .scene_deleted(Some(transaction), &deleted.scene, message.occurred_at)
+                    .forget_scene_text(Some(transaction), &deleted.scene, message.occurred_at)
                     .await?;
             }
             _ => {}

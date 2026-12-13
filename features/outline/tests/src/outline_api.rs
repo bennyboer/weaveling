@@ -905,7 +905,7 @@ async fn an_idea_of_another_project_is_not_found_by_an_outline() {
     let chapter = a_section(&server, &outline.id, "Chapter 1", None, None).await;
     // and: an idea of another project
     outlines
-        .came_to_be(
+        .remember_attachment_project(
             None,
             &outline_core::Attachment::idea("idea_strange"),
             "project_2",

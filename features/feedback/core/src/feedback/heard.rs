@@ -10,7 +10,7 @@ use crate::link::{KnownProjectGuestLink, ReadingCopyLink};
 
 impl FeedbackCore {
     /// Keeps the name an account signed up with, so its feedback names it.
-    pub async fn name_heard(
+    pub async fn remember_account_name(
         &self,
         within: Option<&mut Transaction>,
         account: &AccountId,
@@ -24,7 +24,7 @@ impl FeedbackCore {
     }
 
     /// Forgets a deleted account's name, so its feedback names nobody from now on.
-    pub async fn account_gone(
+    pub async fn forget_account_name(
         &self,
         within: Option<&mut Transaction>,
         account: &AccountId,
@@ -39,7 +39,7 @@ impl FeedbackCore {
 
     /// Keeps the name a guest without an account goes by, as the guests told it at a version of the guest,
     /// on joining or renamed since.
-    pub async fn guest_named(
+    pub async fn remember_guest_name(
         &self,
         within: Option<&mut Transaction>,
         guest: &GuestId,
@@ -57,7 +57,7 @@ impl FeedbackCore {
 
     /// Forgets the name a guest without an account went by, as the guests forgot them, so what they gave
     /// is named by nobody from then on; what they submitted stays.
-    pub async fn guest_forgotten(
+    pub async fn forget_guest_name(
         &self,
         within: Option<&mut Transaction>,
         guest: &GuestId,
@@ -71,7 +71,7 @@ impl FeedbackCore {
     }
 
     /// Keeps that a guest joined as whom their project knows, as the guests told it at a time.
-    pub async fn known_project_guest_joined(
+    pub async fn remember_guest_known_as(
         &self,
         within: Option<&mut Transaction>,
         known: &KnownProjectGuestLink,
@@ -89,7 +89,7 @@ impl FeedbackCore {
 
     /// Keeps whether whom a project knows consents to be told of mentions by mail,
     /// as the guests told it at a time and a version of them.
-    pub async fn known_project_guest_consents_to_mentions(
+    pub async fn remember_consent_to_mentions(
         &self,
         within: Option<&mut Transaction>,
         known: &KnownProjectGuestLink,
@@ -107,7 +107,7 @@ impl FeedbackCore {
     }
 
     /// Lets go of a guest who left whom their project knows, as the guests forgot them.
-    pub async fn known_project_guest_left(
+    pub async fn let_go_of_guest_known_as(
         &self,
         within: Option<&mut Transaction>,
         known: &KnownProjectGuestLink,
@@ -121,7 +121,7 @@ impl FeedbackCore {
     }
 
     /// Forgets whom a project knows, with every guest they joined as, as the guests forgot them at a time.
-    pub async fn known_project_guest_forgotten(
+    pub async fn forget_known_project_guest(
         &self,
         within: Option<&mut Transaction>,
         known: &KnownProjectGuestLink,
@@ -135,7 +135,7 @@ impl FeedbackCore {
     }
 
     /// Keeps a reading copy as the readings told it at a version of it: its project, and until when it is open.
-    pub async fn reading_copy_heard(
+    pub async fn remember_reading_copy(
         &self,
         within: Option<&mut Transaction>,
         copy: &ReadingCopyLink,
@@ -150,7 +150,7 @@ impl FeedbackCore {
     }
 
     /// Forgets a deleted reading copy, and who was let in to it, so a late message about either does not bring them back.
-    pub async fn reading_copy_deleted(
+    pub async fn forget_reading_copy(
         &self,
         within: Option<&mut Transaction>,
         copy: &ReadingCopyLink,

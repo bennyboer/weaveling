@@ -42,6 +42,7 @@ fn known_project_guest_body(event: &KnownProjectGuestEvent) -> Option<KnownProje
             }
         }
         KnownProjectGuestEvent::Contacted => KnownProjectGuestEventDTO::Contacted,
+        KnownProjectGuestEvent::Renamed(_) => KnownProjectGuestEventDTO::Renamed,
         KnownProjectGuestEvent::Left(guest) => KnownProjectGuestEventDTO::Left {
             guest: guest.to_string(),
         },
@@ -370,13 +371,16 @@ mod tests {
     }
 
     #[test]
-    fn whom_a_project_knows_joined_is_published_by_the_guest_without_the_address() {
+    fn whom_a_project_knows_joined_is_published_by_the_guest_without_the_address_or_name() {
         // given: priya joined the loom by her address
         let guest = GuestId::generate(clock::at(1_700_000_000));
         let joined = known_recorded(KnownProjectGuestEvent::Joined {
             project: ProjectLink::from("project_loom"),
             who: KnownAs::Address(EmailAddress::new("priya@example.org").expect("fine")),
             guest,
+            name: Some(GuestName::kept("Priya Raman".to_owned())),
+            subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
+            invited_address: Some(EmailAddress::new("priya@example.org").expect("fine")),
         });
 
         // when: it is published
@@ -399,12 +403,14 @@ mod tests {
             eventpublishing::context_in(&message).get(projects_contract::context::PROJECT),
             Some("project_loom")
         );
-        // and: her address is nowhere in it
+        // and: her address and her name are nowhere in it
         assert!(!message.payload.to_string().contains("priya@example.org"));
+        assert!(!message.payload.to_string().contains("Priya Raman"));
     }
 
     #[test]
-    fn a_consent_given_withdrawn_contact_a_guest_left_and_forgotten_are_published_on_their_keys() {
+    fn a_consent_given_withdrawn_contact_a_rename_a_guest_left_and_forgotten_are_published_on_their_keys()
+     {
         // given: each of them
         let guest = GuestId::generate(clock::at(1_700_000_000));
         for (event, key, body) in [
@@ -426,6 +432,11 @@ mod tests {
                 KnownProjectGuestEvent::Contacted,
                 guests_contract::known_project_guest::CONTACTED,
                 KnownProjectGuestEventDTO::Contacted,
+            ),
+            (
+                KnownProjectGuestEvent::Renamed(GuestName::kept("Priya Raman".to_owned())),
+                guests_contract::known_project_guest::RENAMED,
+                KnownProjectGuestEventDTO::Renamed,
             ),
             (
                 KnownProjectGuestEvent::Left(guest),

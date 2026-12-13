@@ -71,6 +71,7 @@ pub mod known_project_guest {
     pub const CONSENT_GIVEN: &str = "known-project-guest.consent-given";
     pub const CONSENT_WITHDRAWN: &str = "known-project-guest.consent-withdrawn";
     pub const CONTACTED: &str = "known-project-guest.contacted";
+    pub const RENAMED: &str = "known-project-guest.renamed";
     pub const LEFT: &str = "known-project-guest.left";
     pub const FORGOTTEN: &str = "known-project-guest.forgotten";
     pub const EVERY: &str = "known-project-guest.#";
@@ -91,6 +92,9 @@ pub enum KnownProjectGuestEventDTO {
     /// The owners or authors invited their address again.
     #[serde(rename = "CONTACTED")]
     Contacted,
+    /// A guest they joined as goes by another name; the name stays with them.
+    #[serde(rename = "RENAMED")]
+    Renamed,
     #[serde(rename = "LEFT")]
     Left { guest: String },
     /// They are forgotten whole, with the last guest they joined as: whatever is kept of them is to be let go.

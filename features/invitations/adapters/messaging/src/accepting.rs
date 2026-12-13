@@ -35,7 +35,7 @@ impl KeptHandler for AcceptTakenUpInvitationListener {
 
         Ok(self
             .invitations
-            .taken_up(
+            .accept(
                 Some(transaction),
                 &invitation,
                 &Agent::Account(told.aggregate.id.into()),

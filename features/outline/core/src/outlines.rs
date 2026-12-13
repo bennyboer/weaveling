@@ -310,7 +310,7 @@ impl OutlinesCore {
     }
 
     /// Stores which project an idea or a scene belongs to, so that no outline of another project can attach it.
-    pub async fn came_to_be(
+    pub async fn remember_attachment_project(
         &self,
         within: Option<&mut Transaction>,
         attachment: &Attachment,

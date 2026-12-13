@@ -25,13 +25,13 @@ impl CatalogueScenesListener {
             CREATED => {
                 let created: SceneCreatedDTO = message.payload_as()?;
                 self.scenes
-                    .catalogue_created(Some(transaction), &created.scene, &created.project)
+                    .catalogue_scene(Some(transaction), &created.scene, &created.project)
                     .await?;
             }
             RETITLED => {
                 let retitled: SceneRetitledDTO = message.payload_as()?;
                 self.scenes
-                    .catalogue_retitled(
+                    .catalogue_title(
                         Some(transaction),
                         &retitled.scene,
                         &retitled.project,
@@ -55,7 +55,7 @@ impl CatalogueScenesListener {
             DELETED => {
                 let deleted: SceneDeletedDTO = message.payload_as()?;
                 self.scenes
-                    .catalogue_deleted(Some(transaction), &deleted.scene, message.occurred_at)
+                    .forget_scene(Some(transaction), &deleted.scene, message.occurred_at)
                     .await?;
             }
             _ => {}

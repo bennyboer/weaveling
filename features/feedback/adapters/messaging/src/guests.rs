@@ -60,7 +60,7 @@ impl KeptHandler for RememberGuestNamesListener {
 
                 return Ok(self
                     .feedback
-                    .guest_forgotten(Some(transaction), &guest, message.occurred_at)
+                    .forget_guest_name(Some(transaction), &guest, message.occurred_at)
                     .await?);
             }
             GuestEventDTO::AccessTokenRenewed
@@ -73,7 +73,7 @@ impl KeptHandler for RememberGuestNamesListener {
 
         Ok(self
             .feedback
-            .guest_named(Some(transaction), &guest, &name, version)
+            .remember_guest_name(Some(transaction), &guest, &name, version)
             .await?)
     }
 }
@@ -115,7 +115,7 @@ impl KeptHandler for RememberKnownProjectGuestsListener {
         match told.event.body {
             KnownProjectGuestEventDTO::Joined { guest } => {
                 self.feedback
-                    .known_project_guest_joined(within, &known, &GuestId::from(guest), at)
+                    .remember_guest_known_as(within, &known, &GuestId::from(guest), at)
                     .await?;
             }
             KnownProjectGuestEventDTO::ConsentGiven { purpose } => {
@@ -128,13 +128,13 @@ impl KeptHandler for RememberKnownProjectGuestsListener {
             }
             KnownProjectGuestEventDTO::Left { guest } => {
                 self.feedback
-                    .known_project_guest_left(within, &known, &GuestId::from(guest))
+                    .let_go_of_guest_known_as(within, &known, &GuestId::from(guest))
                     .await?;
             }
-            KnownProjectGuestEventDTO::Contacted => {}
+            KnownProjectGuestEventDTO::Contacted | KnownProjectGuestEventDTO::Renamed => {}
             KnownProjectGuestEventDTO::Forgotten => {
                 self.feedback
-                    .known_project_guest_forgotten(within, &known, at)
+                    .forget_known_project_guest(within, &known, at)
                     .await?;
             }
         }
@@ -161,13 +161,7 @@ impl RememberKnownProjectGuestsListener {
 
         Ok(self
             .feedback
-            .known_project_guest_consents_to_mentions(
-                within,
-                known,
-                consents,
-                message.occurred_at,
-                version,
-            )
+            .remember_consent_to_mentions(within, known, consents, message.occurred_at, version)
             .await?)
     }
 }

@@ -5,7 +5,7 @@ use transacting::Transaction;
 
 use crate::catalog::KnownProjectGuestSummary;
 use crate::error::GuestsError;
-use crate::guest::Joiner;
+use crate::guest::{Joiner, Joining, Through};
 use crate::guests::GuestsCore;
 use crate::id::{GuestId, GuestInvitationId, KnownProjectGuestId};
 use crate::invitation::Meant;
@@ -89,19 +89,27 @@ impl GuestsCore {
         &self,
         transaction: &mut Transaction,
         guest: GuestId,
-        project: &ProjectLink,
-        joiner: &Joiner,
+        joining: &Joining,
         consents: &BTreeSet<Consent>,
         acting: &Agent,
     ) -> Result<(), GuestsError> {
-        let Some(who) = crate::known_project_guests::known_as(joiner) else {
+        let Some(who) = crate::known_project_guests::known_as(&joining.who) else {
             return Ok(());
         };
-        let key = AggregateId::from(&KnownProjectGuestId::of(project, &who));
+        let key = AggregateId::from(&KnownProjectGuestId::of(&joining.project, &who));
         let joined = KnownProjectGuestCommand::Join {
-            project: project.clone(),
+            project: joining.project.clone(),
             who,
             guest,
+            name: match &joining.who {
+                Joiner::Named { name, .. } => Some(name.clone()),
+                Joiner::Account(_) => None,
+            },
+            subject: joining.subject.clone(),
+            invited_address: match &joining.through {
+                Through::Address(email) => Some(email.clone()),
+                Through::Purpose(_) => None,
+            },
             consents: consents.clone(),
         };
 
@@ -122,10 +130,10 @@ impl GuestsCore {
         Ok(())
     }
 
-    /// An invitation was issued or shared again, read back by its id.
-    /// The project's known guest at the address it is meant for was contacted again.
+    /// Lets the project's known guest at the address an invitation is meant for know they were contacted again,
+    /// as the invitation was issued or shared again, read back by its id.
     /// An invitation for anyone, or an address the project knows not, contacts nobody.
-    pub async fn invitation_shared(
+    pub async fn contact_known_guest_through(
         &self,
         within: Option<&mut Transaction>,
         invitation: &GuestInvitationId,
@@ -156,6 +164,41 @@ impl GuestsCore {
                     KnownProjectGuestCommand::Contact,
                     &Agent::System,
                 )
+                .await
+            {
+                Ok(_) | Err(ServiceError::NotFound { .. }) => Ok(()),
+                Err(failure) => Err(GuestsError::from(failure)),
+            }
+        })
+    }
+
+    /// Lets whom the project knows a guest as go by the guest's name, as the guest was renamed,
+    /// read back by their id.
+    /// A guest forgotten, or one the project knows not, renames nobody.
+    pub async fn rename_known_guest_after(
+        &self,
+        within: Option<&mut Transaction>,
+        guest: &GuestId,
+    ) -> Result<(), GuestsError> {
+        let standing = match self.guest_events.latest(&AggregateId::from(guest)).await {
+            Ok(standing) => standing.state,
+            Err(ServiceError::NotFound { .. }) => return Ok(()),
+            Err(failure) => return Err(failure.into()),
+        };
+        let joined = standing.joined();
+        let (Some(name), Some(who)) = (
+            joined.who.name(),
+            crate::known_project_guests::known_as(&joined.who),
+        ) else {
+            return Ok(());
+        };
+        let key = AggregateId::from(&KnownProjectGuestId::of(&joined.project, &who));
+        let renaming = KnownProjectGuestCommand::Rename(name.clone());
+
+        transacting::joining!(&*self.transactions, within, |transaction| {
+            match self
+                .known_project_guest_events
+                .execute(transaction, &key, renaming.clone(), &guest.acting())
                 .await
             {
                 Ok(_) | Err(ServiceError::NotFound { .. }) => Ok(()),

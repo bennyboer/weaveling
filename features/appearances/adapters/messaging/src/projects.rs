@@ -36,7 +36,7 @@ impl KeptHandler for ForgetDeletedProjectListener {
 
         Ok(self
             .appearances
-            .project_deleted(
+            .forget_places_of_project(
                 Some(transaction),
                 &deleted.aggregate.id,
                 message.occurred_at,

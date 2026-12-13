@@ -7,6 +7,7 @@ mod mentions;
 mod project_names;
 mod publishing;
 mod reading_copies;
+mod renaming;
 
 pub use access::{RememberRolesListener, RememberStandingListener};
 pub use account_names::RememberAccountNamesListener;
@@ -19,3 +20,4 @@ pub use mentions::TellMentionedGuestsListener;
 pub use project_names::RememberProjectNamesListener;
 pub use publishing::{guest_message_for, known_project_guest_message_for, message_for};
 pub use reading_copies::RememberReadingCopiesListener;
+pub use renaming::RenameKnownProjectGuestListener;

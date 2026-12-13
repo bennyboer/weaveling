@@ -40,7 +40,7 @@ impl KeptHandler for RememberProjectsOfAttachmentsListener {
 
         Ok(self
             .outlines
-            .came_to_be(Some(transaction), &attachment, &project)
+            .remember_attachment_project(Some(transaction), &attachment, &project)
             .await?)
     }
 }

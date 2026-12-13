@@ -29,7 +29,7 @@ impl KeptHandler for ForgetDiscardedIdeaListener {
 
         Ok(self
             .appearances
-            .idea_discarded(
+            .forget_idea(
                 Some(transaction),
                 &discarded.aggregate.id,
                 message.occurred_at,
@@ -66,7 +66,7 @@ impl KeptHandler for RememberIdeaProjectListener {
 
         Ok(self
             .appearances
-            .captured(Some(transaction), &captured.aggregate.id, &project)
+            .remember_idea_project(Some(transaction), &captured.aggregate.id, &project)
             .await?)
     }
 }

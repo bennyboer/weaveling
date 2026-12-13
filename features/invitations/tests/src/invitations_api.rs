@@ -199,7 +199,7 @@ async fn an_invitation_taken_up_is_not_withdrawn() {
         .id;
     wired
         .invitations
-        .taken_up(None, &id, &Agent::Account("account_ada".into()))
+        .accept(None, &id, &Agent::Account("account_ada".into()))
         .await
         .expect("an open invitation is accepted");
 
@@ -260,7 +260,7 @@ async fn withdrawing_from_a_version_the_invitation_has_moved_past_is_refused_and
     let id = an_invitation_to_ada(&wired).await;
     wired
         .invitations
-        .declined(None, &id, DeclineReason::TurnedDown)
+        .decline(None, &id, DeclineReason::TurnedDown)
         .await
         .expect("an open invitation is declined");
     let before = events_of(&wired, &id).await;

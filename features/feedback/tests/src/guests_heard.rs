@@ -221,7 +221,7 @@ async fn a_guest_who_joined_is_let_in_under_the_name_they_go_by_until_their_copy
     // when: the copy is deleted, and her joining is heard once more, late
     hearing
         .feedback
-        .reading_copy_deleted(
+        .forget_reading_copy(
             None,
             &ReadingCopyLink::from(FOR_LENA),
             clock::at(1_700_000_100),

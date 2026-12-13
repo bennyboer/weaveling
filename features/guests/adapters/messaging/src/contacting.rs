@@ -37,7 +37,7 @@ impl KeptHandler for ContactKnownProjectGuestListener {
 
         Ok(self
             .guests
-            .invitation_shared(Some(transaction), &invitation)
+            .contact_known_guest_through(Some(transaction), &invitation)
             .await?)
     }
 }

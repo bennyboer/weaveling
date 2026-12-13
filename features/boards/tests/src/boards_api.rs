@@ -524,7 +524,7 @@ async fn an_idea_of_another_project_is_not_found_by_a_board() {
     let opened = an_open_board(&server).await;
     // and: an idea of another project
     boards
-        .idea_captured(None, "idea_strange", "project_2")
+        .remember_idea_project(None, "idea_strange", "project_2")
         .await
         .expect("remembering should succeed");
 

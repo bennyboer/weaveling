@@ -59,7 +59,7 @@ async fn a_link_whose_sharer_is_gone_tells_nobody_as_who_shares_it() {
     let (guests, token) = a_link_shared_by_ada(an_invitation("copy_loom", "For Lena")).await;
     guests
         .core
-        .account_gone(None, &AccountId::from("account_ada"), clock::at(NOW))
+        .forget_account_name(None, &AccountId::from("account_ada"), clock::at(NOW))
         .await
         .expect("hearing an account deleted should succeed");
 

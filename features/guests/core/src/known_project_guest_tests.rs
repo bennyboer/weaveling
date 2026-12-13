@@ -7,12 +7,21 @@ use eventsourcing::{
 use guests_contract::context as guest_context;
 use projects_contract::context;
 
+use crate::guest_name::GuestName;
 use crate::id::{GuestId, KnownProjectGuestId};
 use crate::known_project_guest::*;
-use crate::subject::ProjectLink;
+use crate::subject::{ProjectLink, ReadingCopyLink, Subject};
 
 fn priya() -> KnownAs {
     KnownAs::Address(EmailAddress::new("priya@example.org").expect("an address is fine"))
+}
+
+fn priya_name() -> GuestName {
+    GuestName::new("Priya").expect("a name is fine")
+}
+
+fn copy_loom() -> Subject {
+    Subject::ReadingCopy(ReadingCopyLink::from("copy_loom"))
 }
 
 fn guest(seconds: i64) -> GuestId {
@@ -24,6 +33,9 @@ fn joined(guest: GuestId) -> KnownProjectGuestEvent {
         project: ProjectLink::from("project_loom"),
         who: priya(),
         guest,
+        name: Some(priya_name()),
+        subject: copy_loom(),
+        invited_address: None,
     }
 }
 
@@ -64,6 +76,9 @@ fn a_guest_joining_first_makes_them_known_with_what_they_consent_to() {
             project: ProjectLink::from("project_loom"),
             who: priya(),
             guest: joining,
+            name: Some(priya_name()),
+            subject: copy_loom(),
+            invited_address: None,
             consents: mentions_by_mail(),
         },
         &Agent::System,
@@ -78,6 +93,9 @@ fn a_guest_joining_first_makes_them_known_with_what_they_consent_to() {
                 project: ProjectLink::from("project_loom"),
                 who: priya(),
                 guest: joining,
+                name: Some(priya_name()),
+                subject: copy_loom(),
+                invited_address: None,
             },
             KnownProjectGuestEvent::ConsentGiven(Consent::MentionsByMail),
         ]
@@ -111,6 +129,9 @@ fn joining_again_adds_the_guest_and_consents_but_never_withdraws_one() {
             project: ProjectLink::from("project_loom"),
             who: priya(),
             guest: second,
+            name: Some(priya_name()),
+            subject: copy_loom(),
+            invited_address: None,
             consents: BTreeSet::new(),
         },
         &Agent::System,
@@ -125,12 +146,102 @@ fn joining_again_adds_the_guest_and_consents_but_never_withdraws_one() {
                 project: ProjectLink::from("project_loom"),
                 who: priya(),
                 guest: first,
+                name: Some(priya_name()),
+                subject: copy_loom(),
+                invited_address: None,
                 consents: mentions_by_mail(),
             },
             &Agent::System,
         ),
         Ok(vec![])
     );
+}
+
+#[test]
+fn they_keep_the_name_they_last_gave_the_copies_they_joined_and_the_address_last_invited() {
+    // given: Priya joined the loom through a link anyone could use
+    let mut known = known(&[joined(guest(1_000))]);
+    let weft = Subject::ReadingCopy(ReadingCopyLink::from("copy_weft"));
+    let invited = EmailAddress::new("priya@example.org").expect("an address is fine");
+
+    // when: she joins the weft as Priya Raman, through a link made for her address, and the loom once more
+    for (seconds, name, subject, invited_address) in [
+        (2_000, "Priya Raman", weft.clone(), Some(invited.clone())),
+        (3_000, "Priya Raman", copy_loom(), None),
+    ] {
+        let events = known
+            .decide(
+                KnownProjectGuestCommand::Join {
+                    project: ProjectLink::from("project_loom"),
+                    who: priya(),
+                    guest: guest(seconds),
+                    name: Some(GuestName::new(name).expect("a name is fine")),
+                    subject,
+                    invited_address,
+                    consents: BTreeSet::new(),
+                },
+                &Agent::System,
+            )
+            .expect("joining again is fine");
+        for event in &events {
+            known.apply(event, &at(seconds));
+        }
+    }
+
+    // then: she goes by the name she gave last
+    assert_eq!(known.name().map(GuestName::as_str), Some("Priya Raman"));
+    // and: the loom and the weft are kept once each, the first joined first
+    assert_eq!(known.subjects(), [copy_loom(), weft]);
+    // and: the address invited is kept, though she last came through a link for anyone
+    assert_eq!(known.invited_address(), Some(&invited));
+    // and: rebuilt from a snapshot she is as she was
+    assert_eq!(
+        KnownProjectGuest::from_first(&known.snapshot(), &at(4_000)),
+        Some(known)
+    );
+}
+
+#[test]
+fn a_guest_renamed_renames_whom_the_project_knows_but_never_an_account() {
+    // given: Priya known by her address, and ada by her account
+    let mut priya = known(&[joined(guest(1_000))]);
+    let ada = known(&[KnownProjectGuestEvent::Joined {
+        project: ProjectLink::from("project_loom"),
+        who: KnownAs::Account(AccountId::from("account_ada")),
+        guest: guest(1_000),
+        name: None,
+        subject: copy_loom(),
+        invited_address: None,
+    }]);
+    let raman = GuestName::new("Priya Raman").expect("a name is fine");
+
+    // when: a guest of Priya's is renamed
+    let renaming = priya.decide(
+        KnownProjectGuestCommand::Rename(raman.clone()),
+        &Agent::System,
+    );
+    priya.apply(&KnownProjectGuestEvent::Renamed(raman.clone()), &at(2_000));
+
+    // then: she goes by the new name
+    assert_eq!(
+        renaming,
+        Ok(vec![KnownProjectGuestEvent::Renamed(raman.clone())])
+    );
+    assert_eq!(priya.name(), Some(&raman));
+    // and: the same name again changes nothing
+    assert_eq!(
+        priya.decide(
+            KnownProjectGuestCommand::Rename(raman.clone()),
+            &Agent::System
+        ),
+        Ok(vec![])
+    );
+    // and: an account is never renamed, as it goes by its own name
+    assert_eq!(
+        ada.decide(KnownProjectGuestCommand::Rename(raman), &Agent::System),
+        Ok(vec![])
+    );
+    assert_eq!(ada.name(), None);
 }
 
 #[test]
@@ -238,6 +349,9 @@ fn an_account_stays_known_after_the_last_guest_it_joined_as() {
         project: ProjectLink::from("project_loom"),
         who: KnownAs::Account(AccountId::from("account_ada")),
         guest: only,
+        name: None,
+        subject: copy_loom(),
+        invited_address: None,
     }]);
 
     // expect: that guest leaving leaves her known, as an account can always be reached
@@ -269,11 +383,12 @@ fn being_invited_by_address_contacts_them_again() {
 
 #[test]
 fn nothing_is_done_with_them_before_they_are_known() {
-    // expect: consents, contact and leaving refused before anyone joined
+    // expect: consents, contact, renaming and leaving refused before anyone joined
     for command in [
         KnownProjectGuestCommand::Give(Consent::MentionsByMail),
         KnownProjectGuestCommand::Withdraw(Consent::MentionsByMail),
         KnownProjectGuestCommand::Contact,
+        KnownProjectGuestCommand::Rename(priya_name()),
         KnownProjectGuestCommand::Leave(guest(1_000)),
     ] {
         assert_eq!(
@@ -313,6 +428,9 @@ fn someone_is_one_known_guest_in_each_project_however_their_address_is_written()
         project: loom,
         who: ada,
         guest: guest(1_000),
+        name: None,
+        subject: copy_loom(),
+        invited_address: None,
     }]);
     assert_eq!(
         known_ada.context().get(guest_context::ACCOUNT),

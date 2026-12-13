@@ -246,7 +246,7 @@ async fn feedback_publishing(
     }
     for (account, name) in [("account_ada", "Ada"), ("account_bea", "Bea")] {
         feedback
-            .name_heard(None, &AccountId::from(account), name)
+            .remember_account_name(None, &AccountId::from(account), name)
             .await
             .expect("hearing a name should succeed");
     }
@@ -273,7 +273,7 @@ async fn heard_of(
     open_until: Option<OffsetDateTime>,
 ) {
     feedback
-        .reading_copy_heard(
+        .remember_reading_copy(
             None,
             &ReadingCopyLink::from(copy),
             &KnownReadingCopy {

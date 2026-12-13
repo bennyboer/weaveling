@@ -104,7 +104,7 @@ Where an asset appears is not followed live yet: nothing shows it changing.
 All are kept deliveries.
 Each is a `KeptHandler` run through [`inbox::Inboxed`](../../libraries/inbox/README.md).
 It begins the transaction, skips a message the feature's inbox has received before, and hands the transaction on.
-`appeared`, `disappeared`, `place_gone` and `idea_discarded` take it as `within` and join it.
+`remember_appearance`, `forget_appearance`, `forget_place` and `forget_idea` take it as `within` and join it.
 So an appearance and the record of having received the message commit together.
 They also stay idempotent — remembering twice is one row, forgetting what is gone is nothing — for messages that arrive out of order.
 The chore `forget-old-appearance-hearings` forgets the old records of received messages.

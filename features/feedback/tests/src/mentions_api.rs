@@ -223,7 +223,7 @@ async fn someone_mentioned_whose_account_is_gone_is_named_no_more() {
 
     // when: bea's account is deleted
     feedback
-        .account_gone(None, &AccountId::from("account_bea"), clock::at(NOW))
+        .forget_account_name(None, &AccountId::from("account_bea"), clock::at(NOW))
         .await
         .expect("forgetting the name should succeed");
 
@@ -327,14 +327,14 @@ async fn gave_on(feedback: &Fed, copy: &str, who: Agent, name: &str) {
     let server = match &who {
         Agent::Guest(guest) => {
             feedback
-                .guest_named(None, guest, name, 1)
+                .remember_guest_name(None, guest, name, 1)
                 .await
                 .expect("hearing a guest's name should succeed");
             as_guest(feedback, guest.as_str())
         }
         Agent::Account(account) => {
             feedback
-                .name_heard(None, account, name)
+                .remember_account_name(None, account, name)
                 .await
                 .expect("hearing a name should succeed");
             as_(feedback, account.as_str())
@@ -359,11 +359,11 @@ async fn gave_on(feedback: &Fed, copy: &str, who: Agent, name: &str) {
 async fn known_as(feedback: &Fed, guest: &str, consents: bool) {
     let known = KnownProjectGuestLink::from(format!("known_{guest}"));
     feedback
-        .known_project_guest_joined(None, &known, &GuestId::from(guest), clock::at(1_000))
+        .remember_guest_known_as(None, &known, &GuestId::from(guest), clock::at(1_000))
         .await
         .expect("hearing of a known guest should succeed");
     feedback
-        .known_project_guest_consents_to_mentions(None, &known, consents, clock::at(1_000), 2)
+        .remember_consent_to_mentions(None, &known, consents, clock::at(1_000), 2)
         .await
         .expect("hearing a consent should succeed");
 }

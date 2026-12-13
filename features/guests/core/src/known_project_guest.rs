@@ -11,8 +11,9 @@ use projects_contract::context;
 use thiserror::Error;
 use time::OffsetDateTime;
 
+use crate::guest_name::GuestName;
 use crate::id::{GuestId, KnownProjectGuestId};
-use crate::subject::ProjectLink;
+use crate::subject::{ProjectLink, Subject};
 
 pub const KNOWN_PROJECT_GUEST_KIND: AggregateType = AggregateType::of("known-project-guest");
 
@@ -20,6 +21,7 @@ const JOINED: EventName = EventName::of("JOINED");
 const CONSENT_GIVEN: EventName = EventName::of("CONSENT_GIVEN");
 const CONSENT_WITHDRAWN: EventName = EventName::of("CONSENT_WITHDRAWN");
 const CONTACTED: EventName = EventName::of("CONTACTED");
+const RENAMED: EventName = EventName::of("RENAMED");
 const LEFT: EventName = EventName::of("LEFT");
 const FORGOTTEN: EventName = EventName::of("FORGOTTEN");
 const SNAPSHOTTED: EventName = EventName::of("SNAPSHOTTED");
@@ -70,12 +72,19 @@ pub enum Consent {
 pub enum KnownProjectGuestCommand {
     /// A guest joined one of the project's copies as them, consenting to what they ticked;
     /// joining adds consents and never withdraws one.
+    /// The name is the one they gave, none for an account.
+    /// The invited address is the one the link was made for, if it was made for one.
     Join {
         project: ProjectLink,
         who: KnownAs,
         guest: GuestId,
+        name: Option<GuestName>,
+        subject: Subject,
+        invited_address: Option<EmailAddress>,
         consents: BTreeSet<Consent>,
     },
+    /// A guest they joined as goes by another name; an account's name is not theirs to keep.
+    Rename(GuestName),
     /// They consent from now on; a consent given already changes nothing.
     Give(Consent),
     /// They consent no more; a consent not given changes nothing.
@@ -96,10 +105,14 @@ pub enum KnownProjectGuestEvent {
         project: ProjectLink,
         who: KnownAs,
         guest: GuestId,
+        name: Option<GuestName>,
+        subject: Subject,
+        invited_address: Option<EmailAddress>,
     },
     ConsentGiven(Consent),
     ConsentWithdrawn(Consent),
     Contacted,
+    Renamed(GuestName),
     Left(GuestId),
     /// They are forgotten whole, as the last guest they joined as is: whoever keeps anything of them lets it go.
     /// Their events go with this one, so it is the last.
@@ -108,6 +121,9 @@ pub enum KnownProjectGuestEvent {
         project: ProjectLink,
         who: KnownAs,
         guests: BTreeSet<GuestId>,
+        name: Option<GuestName>,
+        subjects: Vec<Subject>,
+        invited_address: Option<EmailAddress>,
         consents: BTreeSet<Consent>,
         last_contacted_at: OffsetDateTime,
     },
@@ -115,8 +131,12 @@ pub enum KnownProjectGuestEvent {
 
 /// Someone a project knows as its guest, by address or by account, whichever of its copies they joined:
 /// the guests they joined as, what they consent to, and when they were last contacted.
-/// Personal data: the address a guest left, or an account's id, and what they consent to.
-/// Kept so that a project knows the same guest on all its reading copies.
+/// They also keep what the owners and authors find of them once their guests are gone:
+/// the name they last gave, the copies they joined, and the address the owners last invited.
+/// Personal data: the address a guest left, or an account's id, the name they gave, the address invited,
+/// and what they consent to.
+/// Kept so that a project knows the same guest on all its reading copies,
+/// and its owners and authors find whom they may invite again.
 /// Cleaned up: forgotten whole when the last guest they joined as is forgotten, unless they can still be reached.
 /// `forget-deleted-guest-invitations` forgets that guest with their invitation.
 // TODO G12c2c: one still reachable is forgotten 90 days after they were last contacted
@@ -125,6 +145,9 @@ pub struct KnownProjectGuest {
     project: ProjectLink,
     who: KnownAs,
     guests: BTreeSet<GuestId>,
+    name: Option<GuestName>,
+    subjects: Vec<Subject>,
+    invited_address: Option<EmailAddress>,
     consents: BTreeSet<Consent>,
     last_contacted_at: OffsetDateTime,
 }
@@ -147,6 +170,21 @@ impl KnownProjectGuest {
     /// The guests they joined as, and are not forgotten.
     pub fn guests(&self) -> &BTreeSet<GuestId> {
         &self.guests
+    }
+
+    /// The name they last gave; none for an account, which goes by its own.
+    pub fn name(&self) -> Option<&GuestName> {
+        self.name.as_ref()
+    }
+
+    /// The copies they joined, the first joined first.
+    pub fn subjects(&self) -> &[Subject] {
+        &self.subjects
+    }
+
+    /// The address the owners or authors last made a link for that they joined through.
+    pub fn invited_address(&self) -> Option<&EmailAddress> {
+        self.invited_address.as_ref()
     }
 
     pub fn consents_to(&self, consent: Consent) -> bool {
@@ -172,11 +210,21 @@ impl KnownProjectGuest {
 
     /// The events a guest joining adds: the guest, unless they joined as them before,
     /// and whatever they consent to that they did not yet.
-    fn joining(&self, guest: GuestId, consents: BTreeSet<Consent>) -> Vec<KnownProjectGuestEvent> {
+    fn joining(
+        &self,
+        guest: GuestId,
+        name: Option<GuestName>,
+        subject: Subject,
+        invited_address: Option<EmailAddress>,
+        consents: &BTreeSet<Consent>,
+    ) -> Vec<KnownProjectGuestEvent> {
         let joined = (!self.guests.contains(&guest)).then(|| KnownProjectGuestEvent::Joined {
             project: self.project.clone(),
             who: self.who.clone(),
             guest,
+            name,
+            subject,
+            invited_address,
         });
 
         joined
@@ -197,6 +245,7 @@ impl Event for KnownProjectGuestEvent {
             Self::ConsentGiven(_) => CONSENT_GIVEN,
             Self::ConsentWithdrawn(_) => CONSENT_WITHDRAWN,
             Self::Contacted => CONTACTED,
+            Self::Renamed(_) => RENAMED,
             Self::Left(_) => LEFT,
             Self::Forgotten => FORGOTTEN,
             Self::Snapshotted { .. } => SNAPSHOTTED,
@@ -228,19 +277,26 @@ impl Aggregate for KnownProjectGuest {
                 project,
                 who,
                 guest,
+                name,
+                subject,
+                invited_address,
                 consents,
             } => {
                 let unknown = Self {
                     project,
                     who,
                     guests: BTreeSet::new(),
+                    name: None,
+                    subjects: Vec::new(),
+                    invited_address: None,
                     consents: BTreeSet::new(),
                     last_contacted_at: OffsetDateTime::UNIX_EPOCH,
                 };
 
-                Ok(unknown.joining(guest, consents))
+                Ok(unknown.joining(guest, name, subject, invited_address, &consents))
             }
-            KnownProjectGuestCommand::Give(_)
+            KnownProjectGuestCommand::Rename(_)
+            | KnownProjectGuestCommand::Give(_)
             | KnownProjectGuestCommand::Withdraw(_)
             | KnownProjectGuestCommand::Contact
             | KnownProjectGuestCommand::Leave(_)
@@ -254,10 +310,16 @@ impl Aggregate for KnownProjectGuest {
                 project,
                 who,
                 guest,
+                name,
+                subject,
+                invited_address,
             } => Some(Self {
                 project: project.clone(),
                 who: who.clone(),
                 guests: BTreeSet::from([*guest]),
+                name: name.clone(),
+                subjects: vec![subject.clone()],
+                invited_address: invited_address.clone(),
                 consents: BTreeSet::new(),
                 last_contacted_at: metadata.occurred_at,
             }),
@@ -265,18 +327,25 @@ impl Aggregate for KnownProjectGuest {
                 project,
                 who,
                 guests,
+                name,
+                subjects,
+                invited_address,
                 consents,
                 last_contacted_at,
             } => Some(Self {
                 project: project.clone(),
                 who: who.clone(),
                 guests: guests.clone(),
+                name: name.clone(),
+                subjects: subjects.clone(),
+                invited_address: invited_address.clone(),
                 consents: consents.clone(),
                 last_contacted_at: *last_contacted_at,
             }),
             KnownProjectGuestEvent::ConsentGiven(_)
             | KnownProjectGuestEvent::ConsentWithdrawn(_)
             | KnownProjectGuestEvent::Contacted
+            | KnownProjectGuestEvent::Renamed(_)
             | KnownProjectGuestEvent::Left(_)
             | KnownProjectGuestEvent::Forgotten => None,
         }
@@ -289,8 +358,20 @@ impl Aggregate for KnownProjectGuest {
     ) -> Result<Vec<KnownProjectGuestEvent>, KnownProjectGuestRefused> {
         match command {
             KnownProjectGuestCommand::Join {
-                guest, consents, ..
-            } => Ok(self.joining(guest, consents)),
+                guest,
+                name,
+                subject,
+                invited_address,
+                consents,
+                ..
+            } => Ok(self.joining(guest, name, subject, invited_address, &consents)),
+            KnownProjectGuestCommand::Rename(name) => {
+                if matches!(self.who, KnownAs::Account(_)) || self.name.as_ref() == Some(&name) {
+                    return Ok(vec![]);
+                }
+
+                Ok(vec![KnownProjectGuestEvent::Renamed(name)])
+            }
             KnownProjectGuestCommand::Give(consent) => {
                 if self.consents_to(consent) {
                     return Ok(vec![]);
@@ -326,9 +407,27 @@ impl Aggregate for KnownProjectGuest {
     fn apply(&mut self, event: &KnownProjectGuestEvent, metadata: &EventMetadata) {
         match event {
             KnownProjectGuestEvent::Forgotten => {}
-            KnownProjectGuestEvent::Joined { guest, .. } => {
+            KnownProjectGuestEvent::Joined {
+                guest,
+                name,
+                subject,
+                invited_address,
+                ..
+            } => {
                 self.guests.insert(*guest);
+                if name.is_some() {
+                    self.name = name.clone();
+                }
+                if !self.subjects.contains(subject) {
+                    self.subjects.push(subject.clone());
+                }
+                if invited_address.is_some() {
+                    self.invited_address = invited_address.clone();
+                }
                 self.last_contacted_at = metadata.occurred_at;
+            }
+            KnownProjectGuestEvent::Renamed(name) => {
+                self.name = Some(name.clone());
             }
             KnownProjectGuestEvent::Contacted => {
                 self.last_contacted_at = metadata.occurred_at;
@@ -346,12 +445,18 @@ impl Aggregate for KnownProjectGuest {
                 project,
                 who,
                 guests,
+                name,
+                subjects,
+                invited_address,
                 consents,
                 last_contacted_at,
             } => {
                 self.project = project.clone();
                 self.who = who.clone();
                 self.guests = guests.clone();
+                self.name = name.clone();
+                self.subjects = subjects.clone();
+                self.invited_address = invited_address.clone();
                 self.consents = consents.clone();
                 self.last_contacted_at = *last_contacted_at;
             }
@@ -363,6 +468,9 @@ impl Aggregate for KnownProjectGuest {
             project: self.project.clone(),
             who: self.who.clone(),
             guests: self.guests.clone(),
+            name: self.name.clone(),
+            subjects: self.subjects.clone(),
+            invited_address: self.invited_address.clone(),
             consents: self.consents.clone(),
             last_contacted_at: self.last_contacted_at,
         }

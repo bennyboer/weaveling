@@ -34,11 +34,11 @@ impl KeptHandler for RememberAccountNamesListener {
             AccountEventDTO::SignedUp { personal }
             | AccountEventDTO::SignedUpByInvitation { personal } => Ok(self
                 .readings
-                .name_heard(Some(transaction), &account, &personal.name)
+                .remember_account_name(Some(transaction), &account, &personal.name)
                 .await?),
             AccountEventDTO::Deleted => Ok(self
                 .readings
-                .account_gone(Some(transaction), &account, message.occurred_at)
+                .forget_account_name(Some(transaction), &account, message.occurred_at)
                 .await?),
             _ => Err("this tells neither a sign-up nor an account deleted".into()),
         }

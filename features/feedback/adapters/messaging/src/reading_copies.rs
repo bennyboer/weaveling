@@ -55,7 +55,7 @@ impl KeptHandler for RememberReadingCopiesListener {
             | ReadingCopyEventDTO::Extended { open_until, .. } => open_until,
             ReadingCopyEventDTO::Deleted => {
                 self.feedback
-                    .reading_copy_deleted(Some(transaction), &copy, message.occurred_at)
+                    .forget_reading_copy(Some(transaction), &copy, message.occurred_at)
                     .await?;
                 self.outbox
                     .enqueue_follow_up_within(
@@ -93,7 +93,7 @@ impl KeptHandler for RememberReadingCopiesListener {
 
         Ok(self
             .feedback
-            .reading_copy_heard(
+            .remember_reading_copy(
                 Some(transaction),
                 &copy,
                 &KnownReadingCopy {

@@ -35,13 +35,13 @@ impl KeptHandler for AssetAppearancesListener {
                 ..
             } => {
                 self.appearances
-                    .asset_uploaded(Some(transaction), asset, &project)
+                    .remember_asset_project(Some(transaction), asset, &project)
                     .await?
             }
             AssetEventDTO::Uploaded { .. } => {}
             AssetEventDTO::Deleted => {
                 self.appearances
-                    .asset_deleted(Some(transaction), asset, message.occurred_at)
+                    .forget_asset(Some(transaction), asset, message.occurred_at)
                     .await?
             }
         }

@@ -222,7 +222,7 @@ async fn a_deleted_copy_takes_its_invitations_with_it() {
     // when: the copy is deleted
     guests
         .core
-        .subject_gone(
+        .forget_subject(
             None,
             &guests_core::Subject::ReadingCopy(guests_core::ReadingCopyLink::from("copy_loom")),
             clock::at(NOW),
@@ -284,7 +284,7 @@ async fn an_invitation_deleted_with_its_copy_is_forgotten_whole_once_deleted_lon
     };
     guests
         .core
-        .subject_gone(
+        .forget_subject(
             None,
             &guests_core::Subject::ReadingCopy(guests_core::ReadingCopyLink::from("copy_loom")),
             clock::at(NOW),

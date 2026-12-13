@@ -41,7 +41,7 @@ impl KeptHandler for ProjectOutlineAppearancesListener {
                 ..
             } => {
                 self.appearances
-                    .appeared(
+                    .remember_appearance(
                         Some(transaction),
                         &id,
                         &a_section(to),
@@ -55,12 +55,12 @@ impl KeptHandler for ProjectOutlineAppearancesListener {
                 from,
             } => {
                 self.appearances
-                    .disappeared(Some(transaction), &id, &a_section(from), version)
+                    .forget_appearance(Some(transaction), &id, &a_section(from), version)
                     .await?
             }
             OutlineEventDTO::SectionRemoved { section } => {
                 self.appearances
-                    .place_gone(Some(transaction), &a_section(section), message.occurred_at)
+                    .forget_place(Some(transaction), &a_section(section), message.occurred_at)
                     .await?;
             }
             _ => {}

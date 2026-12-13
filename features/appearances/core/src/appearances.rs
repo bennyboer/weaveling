@@ -89,7 +89,7 @@ impl AppearancesCore {
     /// Stores which project an idea belongs to.
     /// The project comes only from the ideas feature, never from where the idea is linked.
     /// So a link from another project does not change the idea's project.
-    pub async fn captured(
+    pub async fn remember_idea_project(
         &self,
         within: Option<&mut Transaction>,
         idea: &str,
@@ -107,7 +107,7 @@ impl AppearancesCore {
     /// Stores that an idea appears in a place.
     /// The given project is the place's project.
     /// So an idea linked from another project is stored, but not shown anywhere.
-    pub async fn appeared(
+    pub async fn remember_appearance(
         &self,
         within: Option<&mut Transaction>,
         idea: &str,
@@ -131,7 +131,7 @@ impl AppearancesCore {
 
     /// Stores which project an asset belongs to, as the assets feature told it when the asset was uploaded.
     /// An asset of an account's own has no project, and appears nowhere.
-    pub async fn asset_uploaded(
+    pub async fn remember_asset_project(
         &self,
         within: Option<&mut Transaction>,
         asset: &str,
@@ -149,7 +149,7 @@ impl AppearancesCore {
     /// Stores the assets a scene holds in its text, as the scene told them at a version.
     /// They replace the assets it told before.
     /// The given project is the scene's project.
-    pub async fn assets_changed(
+    pub async fn remember_place_assets(
         &self,
         within: Option<&mut Transaction>,
         place: &Place,
@@ -176,7 +176,7 @@ impl AppearancesCore {
         })
     }
 
-    pub async fn disappeared(
+    pub async fn forget_appearance(
         &self,
         within: Option<&mut Transaction>,
         idea: &str,
@@ -192,7 +192,7 @@ impl AppearancesCore {
         })
     }
 
-    pub async fn place_gone(
+    pub async fn forget_place(
         &self,
         within: Option<&mut Transaction>,
         place: &Place,
@@ -207,7 +207,7 @@ impl AppearancesCore {
 
     /// Forgets every place of a deleted project, sections included.
     /// The outline does not report each of these places as gone when its project is deleted, so they are all forgotten here.
-    pub async fn project_deleted(
+    pub async fn forget_places_of_project(
         &self,
         within: Option<&mut Transaction>,
         project: &str,
@@ -222,7 +222,7 @@ impl AppearancesCore {
         })
     }
 
-    pub async fn idea_discarded(
+    pub async fn forget_idea(
         &self,
         within: Option<&mut Transaction>,
         idea: &str,
@@ -238,7 +238,7 @@ impl AppearancesCore {
     }
 
     /// Forgets every scene a deleted asset appeared in, for good.
-    pub async fn asset_deleted(
+    pub async fn forget_asset(
         &self,
         within: Option<&mut Transaction>,
         asset: &str,

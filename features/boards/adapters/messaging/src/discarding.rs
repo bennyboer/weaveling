@@ -123,7 +123,7 @@ impl KeptHandler for RememberProjectsOfIdeasListener {
 
         Ok(self
             .boards
-            .idea_captured(Some(transaction), &captured.aggregate.id, &project)
+            .remember_idea_project(Some(transaction), &captured.aggregate.id, &project)
             .await?)
     }
 }

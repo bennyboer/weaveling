@@ -145,7 +145,7 @@ async fn the_book_s_sections_and_title_kept_are_told_to_whoever_follows_it() {
     // when: its sections are kept, a part under a chapter, and then its title
     followed
         .readings
-        .outline_changed(
+        .remember_outline(
             None,
             THE_LOOM,
             &[
@@ -168,7 +168,7 @@ async fn the_book_s_sections_and_title_kept_are_told_to_whoever_follows_it() {
         .expect("keeping the outline should succeed");
     followed
         .readings
-        .title_changed(None, THE_LOOM, "The Loom", 1)
+        .remember_book_title(None, THE_LOOM, "The Loom", 1)
         .await
         .expect("keeping the title should succeed");
 
@@ -220,7 +220,7 @@ async fn a_text_whose_project_is_not_named_is_kept_but_told_to_nobody() {
     // when: a scene's text is kept without its project
     followed
         .readings
-        .text_changed(
+        .remember_scene_text(
             None,
             None,
             "scene_harbour",

@@ -288,7 +288,7 @@ impl InvitationsCore {
         }
     }
 
-    pub async fn taken_up(
+    pub async fn accept(
         &self,
         within: Option<&mut Transaction>,
         invitation: &InvitationId,
@@ -301,7 +301,7 @@ impl InvitationsCore {
         })
     }
 
-    pub async fn declined(
+    pub async fn decline(
         &self,
         within: Option<&mut Transaction>,
         invitation: &InvitationId,

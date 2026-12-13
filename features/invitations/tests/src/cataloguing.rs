@@ -121,7 +121,7 @@ async fn an_issue_heard_after_its_invitation_was_taken_up_lists_nothing() {
     listing
         .wired
         .invitations
-        .taken_up(None, &id, &Agent::Account("account_ada".into()))
+        .accept(None, &id, &Agent::Account("account_ada".into()))
         .await
         .expect("an open invitation is accepted");
 
@@ -147,7 +147,7 @@ async fn a_declined_invitation_stays_listed_and_says_why() {
     listing
         .wired
         .invitations
-        .declined(None, &id, DeclineReason::AddressHasAccount)
+        .decline(None, &id, DeclineReason::AddressHasAccount)
         .await
         .expect("an open invitation is declined");
 

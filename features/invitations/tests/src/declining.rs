@@ -172,7 +172,7 @@ async fn an_invitation_withdrawn_or_taken_up_before_it_was_declined_stays_so() {
         .expect("an operator may withdraw");
     wired
         .invitations
-        .taken_up(None, &accepted, &Agent::Account("account_ada".into()))
+        .accept(None, &accepted, &Agent::Account("account_ada".into()))
         .await
         .expect("an open invitation is accepted");
     let listener = listener(&wired);

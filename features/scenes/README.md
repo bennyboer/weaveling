@@ -55,7 +55,7 @@ That is because an idea captured a moment ago may be linked before its capture m
 **Heard once.**
 `catalogue-scene`, `unlink-discarded-idea` and `scenes-remember-projects-of-ideas` are `KeptHandler`s run through [`inbox::Inboxed`](../../libraries/inbox/README.md).
 It begins the transaction, skips a message the feature's inbox has received before, and hands the transaction on.
-`catalogue_created`, `catalogue_retitled`, `catalogue_opening`, `catalogue_deleted` and `unlink_everywhere` take it as `within` and join it.
+`catalogue_scene`, `catalogue_title`, `catalogue_opening`, `forget_scene` and `unlink_everywhere` take it as `within` and join it.
 So the change and the record of having received the message commit together.
 A scene that is compacted after unlinking is compacted once that has committed.
 The sweep `delete-scenes-of-deleted-project` and `restyle-quotation-marks-of-project` stay plain `Handler`s.

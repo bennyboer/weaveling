@@ -92,7 +92,7 @@ async fn a_link_nobody_was_given_or_one_taken_up_or_withdrawn_turns_nothing_down
     let withdrawn_link = the_token(&wired).await;
     wired
         .invitations
-        .taken_up(None, &accepted, &Agent::Account("account_ada".into()))
+        .accept(None, &accepted, &Agent::Account("account_ada".into()))
         .await
         .expect("an open invitation is taken up");
     wired

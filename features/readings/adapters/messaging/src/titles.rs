@@ -32,11 +32,11 @@ impl KeptHandler for KeepBookTitlesListener {
         match told.event.body {
             ProjectEventDTO::Started { name } | ProjectEventDTO::Renamed { name } => Ok(self
                 .readings
-                .title_changed(Some(transaction), project, &name, told.aggregate.version)
+                .remember_book_title(Some(transaction), project, &name, told.aggregate.version)
                 .await?),
             ProjectEventDTO::Deleted => Ok(self
                 .readings
-                .book_gone(Some(transaction), project, message.occurred_at)
+                .forget_book(Some(transaction), project, message.occurred_at)
                 .await?),
             ProjectEventDTO::DetailsChanged { .. }
             | ProjectEventDTO::QuotationChanged { .. }

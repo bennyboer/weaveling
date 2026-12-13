@@ -36,7 +36,7 @@ impl KeptHandler for RememberReadingCopiesListener {
                 name, open_until, ..
             } => {
                 self.guests
-                    .subject_name_heard(Some(transaction), &subject, &name, version)
+                    .remember_subject_name(Some(transaction), &subject, &name, version)
                     .await?;
                 open_until
             }
@@ -44,13 +44,13 @@ impl KeptHandler for RememberReadingCopiesListener {
             ReadingCopyEventDTO::Renamed { name } => {
                 return Ok(self
                     .guests
-                    .subject_name_heard(Some(transaction), &subject, &name, version)
+                    .remember_subject_name(Some(transaction), &subject, &name, version)
                     .await?);
             }
             ReadingCopyEventDTO::Deleted => {
                 return Ok(self
                     .guests
-                    .subject_gone(Some(transaction), &subject, message.occurred_at)
+                    .forget_subject(Some(transaction), &subject, message.occurred_at)
                     .await?);
             }
         };
@@ -67,7 +67,7 @@ impl KeptHandler for RememberReadingCopiesListener {
 
         Ok(self
             .guests
-            .subject_heard(
+            .remember_subject(
                 Some(transaction),
                 &subject,
                 &KnownSubject {

@@ -32,13 +32,13 @@ impl KeptHandler for KeepOutlinesListener {
         if told.discarded {
             return Ok(self
                 .readings
-                .book_gone(Some(transaction), &told.project, message.occurred_at)
+                .forget_book(Some(transaction), &told.project, message.occurred_at)
                 .await?);
         }
 
         Ok(self
             .readings
-            .outline_changed(
+            .remember_outline(
                 Some(transaction),
                 &told.project,
                 &transformer::to_told_sections(&told.sections),

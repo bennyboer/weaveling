@@ -40,7 +40,7 @@ impl KeptHandler for RememberPicturesListener {
                 drop_previous,
             } => Ok(self
                 .assets
-                .picture_changed(
+                .remember_picture(
                     Some(transaction),
                     &account,
                     version,
@@ -50,7 +50,7 @@ impl KeptHandler for RememberPicturesListener {
                 .await?),
             AccountEventDTO::PictureRemoved { picture, drop } => Ok(self
                 .assets
-                .picture_removed(
+                .forget_picture(
                     Some(transaction),
                     &account,
                     version,

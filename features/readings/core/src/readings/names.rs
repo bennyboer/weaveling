@@ -7,7 +7,7 @@ use crate::readings::ReadingsCore;
 
 impl ReadingsCore {
     /// Keeps the name an account signed up with, to name the copies it makes.
-    pub async fn name_heard(
+    pub async fn remember_account_name(
         &self,
         within: Option<&mut Transaction>,
         account: &AccountId,
@@ -21,7 +21,7 @@ impl ReadingsCore {
     }
 
     /// Forgets a deleted account's name; the copies it made stay, as they belong to their project.
-    pub async fn account_gone(
+    pub async fn forget_account_name(
         &self,
         within: Option<&mut Transaction>,
         account: &AccountId,

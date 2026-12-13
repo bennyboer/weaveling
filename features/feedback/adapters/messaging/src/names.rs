@@ -55,11 +55,11 @@ impl KeptHandler for RememberAccountNamesListener {
             AccountEventDTO::SignedUp { personal }
             | AccountEventDTO::SignedUpByInvitation { personal } => Ok(self
                 .feedback
-                .name_heard(Some(transaction), &account, &personal.name)
+                .remember_account_name(Some(transaction), &account, &personal.name)
                 .await?),
             AccountEventDTO::Deleted => {
                 self.feedback
-                    .account_gone(Some(transaction), &account, message.occurred_at)
+                    .forget_account_name(Some(transaction), &account, message.occurred_at)
                     .await?;
                 self.outbox
                     .enqueue_follow_up_within(

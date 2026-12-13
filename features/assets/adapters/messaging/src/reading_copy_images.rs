@@ -42,7 +42,7 @@ impl KeptHandler for RememberReadingCopyImagesListener {
                     .to_owned();
                 Ok(self
                     .assets
-                    .reading_copy_made(
+                    .remember_reading_copy_uses(
                         Some(transaction),
                         &copy,
                         &ProjectLink::from(project.as_str()),
@@ -53,7 +53,7 @@ impl KeptHandler for RememberReadingCopyImagesListener {
             }
             ReadingCopyEventDTO::Deleted => Ok(self
                 .assets
-                .reading_copy_deleted(Some(transaction), &copy, message.occurred_at)
+                .forget_reading_copy(Some(transaction), &copy, message.occurred_at)
                 .await?),
             _ => Err("this tells neither a reading copy made nor one deleted".into()),
         }

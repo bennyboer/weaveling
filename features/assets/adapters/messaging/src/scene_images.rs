@@ -40,7 +40,7 @@ impl KeptHandler for RememberSceneImagesListener {
                     .ok_or("the images of a scene name no project")?;
                 Ok(self
                     .assets
-                    .scene_assets_changed(
+                    .remember_scene_uses(
                         Some(transaction),
                         &SceneLink::from(told.scene.as_str()),
                         &ProjectLink::from(project),
@@ -53,7 +53,7 @@ impl KeptHandler for RememberSceneImagesListener {
                 let deleted: SceneDeletedDTO = message.payload_as()?;
                 Ok(self
                     .assets
-                    .scene_deleted(
+                    .end_scene_uses(
                         Some(transaction),
                         &SceneLink::from(deleted.scene.as_str()),
                         message.occurred_at,

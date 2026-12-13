@@ -9,7 +9,7 @@ use crate::readings::ReadingsCore;
 impl ReadingsCore {
     /// Keeps a scene's text as the scenes feature told it once it had settled, read at its prose version.
     /// Whoever follows the book of the scene's project is told the new text, if the scenes feature named the project.
-    pub async fn text_changed(
+    pub async fn remember_scene_text(
         &self,
         within: Option<&mut Transaction>,
         project: Option<&str>,
@@ -34,7 +34,7 @@ impl ReadingsCore {
     }
 
     /// Forgets the text of a scene that was deleted.
-    pub async fn scene_deleted(
+    pub async fn forget_scene_text(
         &self,
         within: Option<&mut Transaction>,
         scene: &str,

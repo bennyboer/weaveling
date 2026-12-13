@@ -753,7 +753,7 @@ async fn feedback_names_whoever_gave_it_until_their_account_is_deleted() {
 
     // when: ada's account is deleted, and the feedback read again
     feedback
-        .account_gone(None, &AccountId::from("account_ada"), clock::at(NOW))
+        .forget_account_name(None, &AccountId::from("account_ada"), clock::at(NOW))
         .await
         .expect("forgetting a name should succeed");
     let seen = bea
@@ -883,7 +883,7 @@ async fn a_deleted_account_s_drafts_go_and_what_it_gave_stays_naming_nobody() {
 
     // when: ada's account is deleted, and its drafts are dropped as its deletion asks
     feedback
-        .account_gone(None, &account, clock::at(NOW))
+        .forget_account_name(None, &account, clock::at(NOW))
         .await
         .expect("forgetting the name should succeed");
     feedback

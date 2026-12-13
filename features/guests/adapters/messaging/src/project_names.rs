@@ -34,7 +34,7 @@ impl KeptHandler for RememberProjectNamesListener {
         match told.event.body {
             ProjectEventDTO::Started { name } | ProjectEventDTO::Renamed { name } => Ok(self
                 .guests
-                .project_name_heard(
+                .remember_project_name(
                     Some(transaction),
                     &project,
                     &name,
@@ -43,7 +43,7 @@ impl KeptHandler for RememberProjectNamesListener {
                 .await?),
             ProjectEventDTO::Deleted => Ok(self
                 .guests
-                .project_gone(Some(transaction), &project, message.occurred_at)
+                .forget_project_name(Some(transaction), &project, message.occurred_at)
                 .await?),
             _ => Err("this tells neither a project's name nor that it was deleted".into()),
         }

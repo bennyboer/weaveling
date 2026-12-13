@@ -2,9 +2,13 @@ use std::collections::BTreeSet;
 
 use email::EmailAddress;
 use eventsourcing::{AccountId, Codec};
-use guests_core::{Consent, GuestId, KnownAs, KnownProjectGuestEvent, ProjectLink};
+use guests_core::{
+    Consent, GuestId, GuestName, KnownAs, KnownProjectGuestEvent, ProjectLink, Subject,
+};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
+
+use crate::StoredSubject;
 
 #[derive(Serialize, Deserialize)]
 enum StoredKnownProjectGuestEvent {
@@ -12,16 +16,23 @@ enum StoredKnownProjectGuestEvent {
         project: String,
         who: StoredKnownAs,
         guest: String,
+        name: Option<String>,
+        subject: StoredSubject,
+        invited_address: Option<String>,
     },
     ConsentGiven(StoredConsent),
     ConsentWithdrawn(StoredConsent),
     Contacted,
+    Renamed(String),
     Left(String),
     Forgotten,
     Snapshotted {
         project: String,
         who: StoredKnownAs,
         guests: Vec<String>,
+        name: Option<String>,
+        subjects: Vec<StoredSubject>,
+        invited_address: Option<String>,
         consents: Vec<StoredConsent>,
         #[serde(with = "time::serde::rfc3339")]
         last_contacted_at: OffsetDateTime,
@@ -63,10 +74,18 @@ impl From<&KnownProjectGuestEvent> for StoredKnownProjectGuestEvent {
                 project,
                 who,
                 guest,
+                name,
+                subject,
+                invited_address,
             } => Self::Joined {
                 project: project.to_string(),
                 who: StoredKnownAs::from(who),
                 guest: guest.to_string(),
+                name: name.as_ref().map(|name| name.as_str().to_owned()),
+                subject: StoredSubject::from(subject),
+                invited_address: invited_address
+                    .as_ref()
+                    .map(|email| email.as_str().to_owned()),
             },
             KnownProjectGuestEvent::ConsentGiven(consent) => {
                 Self::ConsentGiven(StoredConsent::from(*consent))
@@ -75,18 +94,27 @@ impl From<&KnownProjectGuestEvent> for StoredKnownProjectGuestEvent {
                 Self::ConsentWithdrawn(StoredConsent::from(*consent))
             }
             KnownProjectGuestEvent::Contacted => Self::Contacted,
+            KnownProjectGuestEvent::Renamed(name) => Self::Renamed(name.as_str().to_owned()),
             KnownProjectGuestEvent::Left(guest) => Self::Left(guest.to_string()),
             KnownProjectGuestEvent::Forgotten => Self::Forgotten,
             KnownProjectGuestEvent::Snapshotted {
                 project,
                 who,
                 guests,
+                name,
+                subjects,
+                invited_address,
                 consents,
                 last_contacted_at,
             } => Self::Snapshotted {
                 project: project.to_string(),
                 who: StoredKnownAs::from(who),
                 guests: guests.iter().map(ToString::to_string).collect(),
+                name: name.as_ref().map(|name| name.as_str().to_owned()),
+                subjects: subjects.iter().map(StoredSubject::from).collect(),
+                invited_address: invited_address
+                    .as_ref()
+                    .map(|email| email.as_str().to_owned()),
                 consents: consents.iter().copied().map(StoredConsent::from).collect(),
                 last_contacted_at: *last_contacted_at,
             },
@@ -104,10 +132,16 @@ impl TryFrom<StoredKnownProjectGuestEvent> for KnownProjectGuestEvent {
                 project,
                 who,
                 guest,
+                name,
+                subject,
+                invited_address,
             } => Self::Joined {
                 project: ProjectLink::from(project.as_str()),
                 who: KnownAs::try_from(who)?,
                 guest: guest_of(&guest)?,
+                name: name.map(GuestName::kept),
+                subject: Subject::from(subject),
+                invited_address: invited_address.as_deref().map(address_of).transpose()?,
             },
             StoredKnownProjectGuestEvent::ConsentGiven(consent) => {
                 Self::ConsentGiven(Consent::from(consent))
@@ -116,12 +150,16 @@ impl TryFrom<StoredKnownProjectGuestEvent> for KnownProjectGuestEvent {
                 Self::ConsentWithdrawn(Consent::from(consent))
             }
             StoredKnownProjectGuestEvent::Contacted => Self::Contacted,
+            StoredKnownProjectGuestEvent::Renamed(name) => Self::Renamed(GuestName::kept(name)),
             StoredKnownProjectGuestEvent::Left(guest) => Self::Left(guest_of(&guest)?),
             StoredKnownProjectGuestEvent::Forgotten => Self::Forgotten,
             StoredKnownProjectGuestEvent::Snapshotted {
                 project,
                 who,
                 guests,
+                name,
+                subjects,
+                invited_address,
                 consents,
                 last_contacted_at,
             } => Self::Snapshotted {
@@ -131,6 +169,9 @@ impl TryFrom<StoredKnownProjectGuestEvent> for KnownProjectGuestEvent {
                     .iter()
                     .map(|guest| guest_of(guest))
                     .collect::<Result<BTreeSet<_>, ()>>()?,
+                name: name.map(GuestName::kept),
+                subjects: subjects.into_iter().map(Subject::from).collect(),
+                invited_address: invited_address.as_deref().map(address_of).transpose()?,
                 consents: consents.into_iter().map(Consent::from).collect(),
                 last_contacted_at,
             },
@@ -140,6 +181,10 @@ impl TryFrom<StoredKnownProjectGuestEvent> for KnownProjectGuestEvent {
 
 fn guest_of(stored: &str) -> Result<GuestId, ()> {
     stored.parse::<GuestId>().map_err(|_| ())
+}
+
+fn address_of(stored: &str) -> Result<EmailAddress, ()> {
+    EmailAddress::new(stored).map_err(|_| ())
 }
 
 impl From<&KnownAs> for StoredKnownAs {
@@ -157,9 +202,7 @@ impl TryFrom<StoredKnownAs> for KnownAs {
 
     fn try_from(stored: StoredKnownAs) -> Result<Self, ()> {
         Ok(match stored {
-            StoredKnownAs::Address(email) => {
-                Self::Address(EmailAddress::new(&email).map_err(|_| ())?)
-            }
+            StoredKnownAs::Address(email) => Self::Address(address_of(&email)?),
             StoredKnownAs::Account(account) => Self::Account(AccountId::from(account.as_str())),
         })
     }
@@ -185,6 +228,8 @@ impl From<StoredConsent> for Consent {
 
 #[cfg(test)]
 mod tests {
+    use guests_core::ReadingCopyLink;
+
     use super::*;
 
     fn round_trip(event: KnownProjectGuestEvent) -> Option<KnownProjectGuestEvent> {
@@ -199,28 +244,42 @@ mod tests {
         let loom = ProjectLink::from("project_loom");
         let priya = KnownAs::Address(EmailAddress::new("priya@example.org").expect("fine"));
         let guest = GuestId::generate(clock::at(1_700_000_000));
+        let copy_loom = Subject::ReadingCopy(ReadingCopyLink::from("copy_loom"));
         for event in [
             KnownProjectGuestEvent::Joined {
                 project: loom.clone(),
                 who: priya.clone(),
                 guest,
+                name: Some(GuestName::kept("Priya".to_owned())),
+                subject: copy_loom.clone(),
+                invited_address: Some(EmailAddress::new("priya@example.org").expect("fine")),
             },
             KnownProjectGuestEvent::Joined {
                 project: loom.clone(),
                 who: KnownAs::Account(AccountId::from("account_ada")),
                 guest,
+                name: None,
+                subject: copy_loom.clone(),
+                invited_address: None,
             },
             KnownProjectGuestEvent::ConsentGiven(Consent::MentionsByMail),
             KnownProjectGuestEvent::ConsentWithdrawn(Consent::MentionsByMail),
             KnownProjectGuestEvent::ConsentGiven(Consent::InviteAgain),
             KnownProjectGuestEvent::ConsentWithdrawn(Consent::InviteAgain),
             KnownProjectGuestEvent::Contacted,
+            KnownProjectGuestEvent::Renamed(GuestName::kept("Priya Raman".to_owned())),
             KnownProjectGuestEvent::Left(guest),
             KnownProjectGuestEvent::Forgotten,
             KnownProjectGuestEvent::Snapshotted {
                 project: loom.clone(),
                 who: priya.clone(),
                 guests: BTreeSet::from([guest, GuestId::generate(clock::at(1_700_000_600))]),
+                name: Some(GuestName::kept("Priya".to_owned())),
+                subjects: vec![
+                    copy_loom.clone(),
+                    Subject::ReadingCopy(ReadingCopyLink::from("copy_weft")),
+                ],
+                invited_address: None,
                 consents: BTreeSet::from([Consent::MentionsByMail, Consent::InviteAgain]),
                 last_contacted_at: clock::at(1_700_000_600),
             },
@@ -238,6 +297,9 @@ mod tests {
                 "project": "project_loom",
                 "who": { "Account": "account_ada" },
                 "guest": "not-a-guest",
+                "name": null,
+                "subject": { "ReadingCopy": "copy_loom" },
+                "invited_address": null,
             },
         });
 

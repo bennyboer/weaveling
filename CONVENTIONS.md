@@ -65,6 +65,8 @@ Type names are singular and built on the aggregate's own name: `ProjectSummary` 
 
 A listener is named for what it does. Its name is a verb phrase that ends in **`Listener`**: `CatalogueProjectsListener`, `DeleteOnProjectDeletedListener`, `BroadcastChangesListener`. This way, the wiring reads as a list of what happens. It also makes a listener recognisable as a listener wherever it is used. Do not use a name like `ProjectCatalogProjector`. A role noun says what a thing is, not what it does. Two role nouns in a row say even less.
 
+The core method a listener calls is named the same way, for what it does: `catalogue_known_project_guest`, `rename_known_guest_after`, `forget_reading_copy`. It is never named for the message it was called on, as `reading_copy_deleted` or `name_heard`. Several listeners may hear the same message, and their methods cannot all take its name. *Decided with the user 2026-12-13.*
+
 ### A contract crate has three suffixes and no fourth
 
 Everything in a `contract` crate crosses a process boundary. The suffix says in which direction:

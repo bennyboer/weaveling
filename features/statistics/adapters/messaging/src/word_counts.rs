@@ -18,7 +18,7 @@ impl ProjectWordCountsListener {
             WORDS_COUNTED => {
                 let counted: WordsCountedDTO = message.payload_as()?;
                 self.statistics
-                    .counted(
+                    .remember_word_count(
                         Some(transaction),
                         &counted.scene,
                         &counted.project,
@@ -30,7 +30,7 @@ impl ProjectWordCountsListener {
             DELETED => {
                 let deleted: SceneDeletedDTO = message.payload_as()?;
                 self.statistics
-                    .scene_deleted(Some(transaction), &deleted.scene, message.occurred_at)
+                    .forget_scene(Some(transaction), &deleted.scene, message.occurred_at)
                     .await?;
             }
             _ => {}

@@ -65,6 +65,24 @@ pub(crate) enum StoredSubject {
     ReadingCopy(String),
 }
 
+impl From<&Subject> for StoredSubject {
+    fn from(subject: &Subject) -> Self {
+        match subject {
+            Subject::ReadingCopy(copy) => Self::ReadingCopy(copy.to_string()),
+        }
+    }
+}
+
+impl From<StoredSubject> for Subject {
+    fn from(stored: StoredSubject) -> Self {
+        match stored {
+            StoredSubject::ReadingCopy(copy) => {
+                Self::ReadingCopy(ReadingCopyLink::from(copy.as_str()))
+            }
+        }
+    }
+}
+
 pub use guest::guest_codec;
 pub use known_project_guest::known_project_guest_codec;
 

@@ -20,7 +20,7 @@ pub struct ToldSection {
 impl ReadingsCore {
     /// Keeps a book's sections as the outline told them at a version.
     /// The sections come in reading order, each after its parent.
-    pub async fn outline_changed(
+    pub async fn remember_outline(
         &self,
         within: Option<&mut Transaction>,
         project: &str,
@@ -44,7 +44,7 @@ impl ReadingsCore {
     }
 
     /// Keeps a book's title as the projects feature named the project at a version.
-    pub async fn title_changed(
+    pub async fn remember_book_title(
         &self,
         within: Option<&mut Transaction>,
         project: &str,
@@ -67,7 +67,7 @@ impl ReadingsCore {
     }
 
     /// Forgets the book of a project that was deleted, or whose outline was discarded.
-    pub async fn book_gone(
+    pub async fn forget_book(
         &self,
         within: Option<&mut Transaction>,
         project: &str,

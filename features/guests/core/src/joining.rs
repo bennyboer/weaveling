@@ -360,15 +360,8 @@ impl GuestsCore {
                 acting,
             )
             .await?;
-        self.known_joined(
-            transaction,
-            guest,
-            &joining.project,
-            &joining.who,
-            consents,
-            acting,
-        )
-        .await?;
+        self.known_joined(transaction, guest, &joining, consents, acting)
+            .await?;
         self.guest_events
             .begin(
                 transaction,

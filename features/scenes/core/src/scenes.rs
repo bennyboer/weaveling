@@ -292,7 +292,7 @@ impl ScenesCore {
     }
 
     /// Stores which project an idea belongs to, so that no scene of another project can link it.
-    pub async fn idea_captured(
+    pub async fn remember_idea_project(
         &self,
         within: Option<&mut Transaction>,
         idea: &str,
@@ -376,7 +376,7 @@ impl ScenesCore {
         })
     }
 
-    pub async fn catalogue_created(
+    pub async fn catalogue_scene(
         &self,
         within: Option<&mut Transaction>,
         scene: &str,
@@ -391,7 +391,7 @@ impl ScenesCore {
         })
     }
 
-    pub async fn catalogue_retitled(
+    pub async fn catalogue_title(
         &self,
         within: Option<&mut Transaction>,
         scene: &str,
@@ -437,7 +437,7 @@ impl ScenesCore {
         })
     }
 
-    pub async fn catalogue_deleted(
+    pub async fn forget_scene(
         &self,
         within: Option<&mut Transaction>,
         scene: &str,

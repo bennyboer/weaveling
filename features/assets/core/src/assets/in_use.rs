@@ -19,7 +19,7 @@ impl AssetsCore {
     /// `dropping` is the picture shown before, given only when the account asked for it to be deleted.
     /// It is deleted if it is the account's own and nothing uses it any more.
     /// Its stored bytes are removed later, by the chore that removes stray contents.
-    pub async fn picture_changed(
+    pub async fn remember_picture(
         &self,
         within: Option<&mut Transaction>,
         account: &AccountId,
@@ -57,7 +57,7 @@ impl AssetsCore {
     /// Records that an account shows no picture any more, as the accounts feature reported it at a version.
     /// `dropping` is the picture shown until now, given only when the account asked for it to be deleted.
     /// It is deleted if it is the account's own and nothing uses it any more.
-    pub async fn picture_removed(
+    pub async fn forget_picture(
         &self,
         within: Option<&mut Transaction>,
         account: &AccountId,
@@ -96,7 +96,7 @@ impl AssetsCore {
     ///
     /// Only the images of the scene's own project are kept as its uses. Any other id is not recorded,
     /// so a scene cannot keep an image of another project, or an account's own image, from being deleted.
-    pub async fn scene_assets_changed(
+    pub async fn remember_scene_uses(
         &self,
         within: Option<&mut Transaction>,
         scene: &SceneLink,
@@ -130,7 +130,7 @@ impl AssetsCore {
 
     /// Ends the uses of a deleted scene's images for good.
     /// The tombstone laid at `at` keeps any later report about the scene from bringing them back.
-    pub async fn scene_deleted(
+    pub async fn end_scene_uses(
         &self,
         within: Option<&mut Transaction>,
         scene: &SceneLink,
@@ -156,7 +156,7 @@ impl AssetsCore {
     /// A copy never changes what it shows, so this is told once.
     ///
     /// Only the images of the copy's own project are kept as its uses, as for a scene.
-    pub async fn reading_copy_made(
+    pub async fn remember_reading_copy_uses(
         &self,
         within: Option<&mut Transaction>,
         copy: &ReadingCopyLink,
@@ -190,7 +190,7 @@ impl AssetsCore {
 
     /// Ends the uses of a deleted reading copy's images for good, and forgets who was let in to it.
     /// The tombstones laid at `at` keep a late report of the copy made, or of a guest joining it, from bringing them back.
-    pub async fn reading_copy_deleted(
+    pub async fn forget_reading_copy(
         &self,
         within: Option<&mut Transaction>,
         copy: &ReadingCopyLink,

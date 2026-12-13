@@ -57,7 +57,7 @@ async fn a_workbench() -> Wired {
     );
     for scene in ["scene_harbour", "scene_wall", "scene_stalls"] {
         readings
-            .text_changed(None, None, scene, &saying(scene), 1)
+            .remember_scene_text(None, None, scene, &saying(scene), 1)
             .await
             .expect("keeping a text should succeed");
     }

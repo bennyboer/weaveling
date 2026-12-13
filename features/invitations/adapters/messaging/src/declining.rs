@@ -39,7 +39,7 @@ impl KeptHandler for DeclineInvitationListener {
 
         Ok(self
             .invitations
-            .declined(Some(transaction), &invitation, reason)
+            .decline(Some(transaction), &invitation, reason)
             .await?)
     }
 }

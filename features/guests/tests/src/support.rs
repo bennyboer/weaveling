@@ -205,7 +205,7 @@ pub async fn heard_of(
     open_until: Option<OffsetDateTime>,
 ) {
     guests
-        .subject_heard(
+        .remember_subject(
             None,
             &Subject::ReadingCopy(ReadingCopyLink::from(copy)),
             &KnownSubject {
@@ -272,7 +272,7 @@ pub fn refusal(response: &TestResponse) -> String {
 /// Hears that a copy of the loom project was extended, at a version later than it was heard of.
 pub async fn extended(guests: &GuestsCore, copy: &str, open_until: OffsetDateTime, version: u64) {
     guests
-        .subject_heard(
+        .remember_subject(
             None,
             &Subject::ReadingCopy(ReadingCopyLink::from(copy)),
             &KnownSubject {
@@ -288,7 +288,7 @@ pub async fn extended(guests: &GuestsCore, copy: &str, open_until: OffsetDateTim
 /// Hears the name a copy was given, at a version later than it was heard of.
 pub async fn named(guests: &GuestsCore, copy: &str, name: &str) {
     guests
-        .subject_name_heard(
+        .remember_subject_name(
             None,
             &Subject::ReadingCopy(ReadingCopyLink::from(copy)),
             name,
@@ -301,7 +301,7 @@ pub async fn named(guests: &GuestsCore, copy: &str, name: &str) {
 /// Hears that an account signed up under a name.
 pub async fn signed_up(guests: &GuestsCore, account: &str, name: &str) {
     guests
-        .account_name_heard(None, &AccountId::from(account), name)
+        .remember_account_name(None, &AccountId::from(account), name)
         .await
         .expect("hearing a sign-up should succeed");
 }

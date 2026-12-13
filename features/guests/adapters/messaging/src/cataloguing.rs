@@ -110,6 +110,7 @@ impl KeptHandler for CatalogueKnownProjectGuestListener {
         known_project_guest::CONSENT_GIVEN,
         known_project_guest::CONSENT_WITHDRAWN,
         known_project_guest::CONTACTED,
+        known_project_guest::RENAMED,
         known_project_guest::LEFT,
         known_project_guest::FORGOTTEN,
     ];

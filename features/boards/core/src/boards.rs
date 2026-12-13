@@ -196,7 +196,7 @@ impl BoardsCore {
     }
 
     /// Stores which project an idea belongs to, so that no board of another project can pin it.
-    pub async fn idea_captured(
+    pub async fn remember_idea_project(
         &self,
         within: Option<&mut Transaction>,
         idea: &str,

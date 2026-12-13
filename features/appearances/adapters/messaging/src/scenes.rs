@@ -23,7 +23,7 @@ impl ProjectSceneAppearancesListener {
             IDEA_LINKED => {
                 let link: IdeaLinkDTO = message.payload_as()?;
                 self.appearances
-                    .appeared(
+                    .remember_appearance(
                         Some(transaction),
                         &link.idea,
                         &a_scene(link.scene),
@@ -35,7 +35,7 @@ impl ProjectSceneAppearancesListener {
             IDEA_UNLINKED => {
                 let link: IdeaLinkDTO = message.payload_as()?;
                 self.appearances
-                    .disappeared(
+                    .forget_appearance(
                         Some(transaction),
                         &link.idea,
                         &a_scene(link.scene),
@@ -46,7 +46,7 @@ impl ProjectSceneAppearancesListener {
             ASSETS_CHANGED => {
                 let changed: SceneAssetsChangedDTO = message.payload_as()?;
                 self.appearances
-                    .assets_changed(
+                    .remember_place_assets(
                         Some(transaction),
                         &a_scene(changed.scene),
                         &changed.assets,
@@ -58,7 +58,7 @@ impl ProjectSceneAppearancesListener {
             DELETED => {
                 let deleted: SceneDeletedDTO = message.payload_as()?;
                 self.appearances
-                    .place_gone(
+                    .forget_place(
                         Some(transaction),
                         &a_scene(deleted.scene),
                         message.occurred_at,

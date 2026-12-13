@@ -149,7 +149,7 @@ async fn a_taking_up_that_crossed_a_decline_by_link_changes_nothing() {
     let id = an_open_invitation(&wired).await;
     wired
         .invitations
-        .declined(None, &id, DeclineReason::TurnedDown)
+        .decline(None, &id, DeclineReason::TurnedDown)
         .await
         .expect("an open invitation is declined");
 

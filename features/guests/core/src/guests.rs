@@ -249,7 +249,7 @@ impl GuestsCore {
     }
 
     /// Keeps a subject as its own feature told it at a version: its project, and until when it is open.
-    pub async fn subject_heard(
+    pub async fn remember_subject(
         &self,
         within: Option<&mut Transaction>,
         subject: &Subject,
@@ -266,7 +266,7 @@ impl GuestsCore {
     }
 
     /// Keeps the name a subject was given at a version, as its own feature told it.
-    pub async fn subject_name_heard(
+    pub async fn remember_subject_name(
         &self,
         within: Option<&mut Transaction>,
         subject: &Subject,
@@ -283,7 +283,7 @@ impl GuestsCore {
     }
 
     /// Keeps the name an account signed up with, so whoever follows a link it shared is told who shares it.
-    pub async fn account_name_heard(
+    pub async fn remember_account_name(
         &self,
         within: Option<&mut Transaction>,
         account: &AccountId,
@@ -297,7 +297,7 @@ impl GuestsCore {
     }
 
     /// Forgets the name of an account that is gone; its links then tell nobody as who shares them.
-    pub async fn account_gone(
+    pub async fn forget_account_name(
         &self,
         within: Option<&mut Transaction>,
         account: &AccountId,
@@ -312,7 +312,7 @@ impl GuestsCore {
 
     /// Keeps the name a project goes by, as the projects told it at a version of the project,
     /// so an account finds what was shared with it by the name of the work.
-    pub async fn project_name_heard(
+    pub async fn remember_project_name(
         &self,
         within: Option<&mut Transaction>,
         project: &ProjectLink,
@@ -329,7 +329,7 @@ impl GuestsCore {
     }
 
     /// Forgets a deleted project's name, so a late name does not bring it back.
-    pub async fn project_gone(
+    pub async fn forget_project_name(
         &self,
         within: Option<&mut Transaction>,
         project: &ProjectLink,
@@ -344,7 +344,7 @@ impl GuestsCore {
 
     /// Forgets a subject that is gone, and deletes the invitations to it, as the system: their links lead nowhere any more.
     /// They are forgotten whole once they were deleted long enough ago.
-    pub async fn subject_gone(
+    pub async fn forget_subject(
         &self,
         within: Option<&mut Transaction>,
         subject: &Subject,

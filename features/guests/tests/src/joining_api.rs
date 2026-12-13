@@ -410,7 +410,7 @@ async fn what_an_account_joined_is_shared_with_it_until_it_is_deleted_closed_or_
     signed_up(&guests.core, "account_ada", "Ada Lovelace").await;
     guests
         .core
-        .project_name_heard(None, &ProjectLink::from("project_loom"), "The Loom", 1)
+        .remember_project_name(None, &ProjectLink::from("project_loom"), "The Loom", 1)
         .await
         .expect("hearing a project's name should succeed");
     joins_as(&guests, "account_marta", &token, None)
@@ -436,7 +436,7 @@ async fn what_an_account_joined_is_shared_with_it_until_it_is_deleted_closed_or_
     // when: the loom is renamed, and its copy closes for feedback
     guests
         .core
-        .project_name_heard(
+        .remember_project_name(
             None,
             &ProjectLink::from("project_loom"),
             "The Great Loom",
@@ -462,7 +462,7 @@ async fn what_an_account_joined_is_shared_with_it_until_it_is_deleted_closed_or_
     // when: the loom is deleted
     guests
         .core
-        .subject_gone(
+        .forget_subject(
             None,
             &Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
             clock::at(NOW),

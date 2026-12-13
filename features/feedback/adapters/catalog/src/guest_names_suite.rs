@@ -8,7 +8,7 @@ use transacting::Tried;
 use crate::suite::Committing;
 
 impl<C: GuestNameCatalog> Committing<'_, C> {
-    pub async fn guest_named(
+    pub async fn remember_guest_name(
         &self,
         guest: &str,
         name: &str,
@@ -51,7 +51,7 @@ async fn named(
     version: u64,
 ) {
     catalog
-        .guest_named(guest, name, version)
+        .remember_guest_name(guest, name, version)
         .await
         .expect("keeping a guest's name should succeed");
 }
