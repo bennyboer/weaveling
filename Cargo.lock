@@ -5938,6 +5938,7 @@ dependencies = [
  "weaveling-outbox",
  "weaveling-projects-contract",
  "weaveling-readings-contract",
+ "weaveling-speech",
  "weaveling-throttling",
  "weaveling-transacting",
 ]
@@ -5953,6 +5954,7 @@ dependencies = [
  "weaveling-guests-contract",
  "weaveling-guests-core",
  "weaveling-serving",
+ "weaveling-speech",
 ]
 
 [[package]]
@@ -5966,6 +5968,7 @@ dependencies = [
  "weaveling-email",
  "weaveling-eventsourcing",
  "weaveling-guests-core",
+ "weaveling-speech",
 ]
 
 [[package]]
@@ -5993,6 +5996,7 @@ dependencies = [
  "weaveling-members-contract",
  "weaveling-messaging",
  "weaveling-outbox",
+ "weaveling-speech",
  "weaveling-throttling",
  "weaveling-transacting",
  "weaveling-wiring",

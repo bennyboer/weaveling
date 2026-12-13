@@ -24,6 +24,7 @@ use mailing::FakeMailbox;
 use messaging::{DeliveryConsumer, InMemoryDeliveries, InProcessDispatcher};
 use outbox::{InMemoryOutbox, Outbox};
 use serde_json::Value;
+use speech::Language;
 use throttling::InMemoryThrottles;
 use time::{Duration, OffsetDateTime};
 use transacting::InMemoryTransactions;
@@ -79,6 +80,25 @@ impl Guests {
             .filter_map(|recorded| match recorded.event {
                 GuestInvitationEvent::Issued(issued)
                 | GuestInvitationEvent::SharedAgain(issued) => Some(issued.shared_as),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The languages an invitation was mailed in: as it was issued, then each time it was shared again.
+    pub async fn languages_told(&self, invitation: &str) -> Vec<Option<Language>> {
+        self.invitation_events
+            .read_from(
+                &AggregateId::from(invitation.to_owned()),
+                KIND,
+                Version::of(1),
+            )
+            .await
+            .expect("reading should succeed")
+            .into_iter()
+            .filter_map(|recorded| match recorded.event {
+                GuestInvitationEvent::Issued(issued)
+                | GuestInvitationEvent::SharedAgain(issued) => Some(issued.language),
                 _ => None,
             })
             .collect()

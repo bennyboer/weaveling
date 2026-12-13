@@ -42,6 +42,7 @@ impl KeptHandler for NoteSharedWithYouListener {
         message: &Message,
     ) -> Result<(), Failure> {
         let told = eventpublishing::published_in::<GuestInvitationEventDTO>(message)?;
+        // TODO M4c
         let (GuestInvitationEventDTO::Issued {
             subject: SubjectDTO::ReadingCopy(reading_copy),
             meant,
@@ -50,6 +51,7 @@ impl KeptHandler for NoteSharedWithYouListener {
             forget_token,
             subject_name,
             open_until,
+            ..
         }
         | GuestInvitationEventDTO::SharedAgain {
             subject: SubjectDTO::ReadingCopy(reading_copy),
@@ -59,6 +61,7 @@ impl KeptHandler for NoteSharedWithYouListener {
             forget_token,
             subject_name,
             open_until,
+            ..
         }) = told.event.body
         else {
             return Err("this tells no invitation issued or shared again".into());

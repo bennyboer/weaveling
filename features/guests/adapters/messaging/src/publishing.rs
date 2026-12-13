@@ -96,6 +96,7 @@ fn body(event: &GuestInvitationEvent) -> Option<GuestInvitationEventDTO> {
             forget_token: issued.forget_token.as_ref().map(ForgetToken::written),
             subject_name: issued.shared_as.name.clone(),
             open_until: issued.shared_as.open_until.map(clock::text::serialize),
+            language: issued.language.map(|language| language.tag().to_owned()),
         },
         GuestInvitationEvent::SharedAgain(issued) => GuestInvitationEventDTO::SharedAgain {
             subject: subject_dto(&issued.subject),
@@ -105,6 +106,7 @@ fn body(event: &GuestInvitationEvent) -> Option<GuestInvitationEventDTO> {
             forget_token: issued.forget_token.as_ref().map(ForgetToken::written),
             subject_name: issued.shared_as.name.clone(),
             open_until: issued.shared_as.open_until.map(clock::text::serialize),
+            language: issued.language.map(|language| language.tag().to_owned()),
         },
         GuestInvitationEvent::GuestJoined(guest) => GuestInvitationEventDTO::GuestJoined {
             guest: guest.to_string(),
@@ -186,6 +188,7 @@ mod tests {
                 name: "Draft".to_owned(),
                 open_until: OffsetDateTime::from_unix_timestamp(1_700_000_000).ok(),
             },
+            language: None,
         }
     }
 
@@ -218,6 +221,7 @@ mod tests {
                 forget_token: None,
                 subject_name: "Draft".to_owned(),
                 open_until: Some("2023-11-14T22:13:20Z".to_owned()),
+                language: None,
             }
         );
         // and: neither its token nor its password goes out
@@ -227,18 +231,23 @@ mod tests {
     }
 
     #[test]
-    fn an_invitation_meant_for_an_address_is_published_with_the_address_and_its_tokens() {
-        // given: an invitation issued for lena's address
-        let for_lena = issuing(Meant::ForAddress(
-            EmailAddress::new("lena@example.org").expect("an address is fine"),
-        ));
+    fn an_invitation_meant_for_an_address_is_published_with_the_address_its_tokens_and_its_language()
+     {
+        // given: an invitation issued for lena's address, mailed in German
+        let for_lena = Issuing {
+            language: Some(speech::Language::German),
+            ..issuing(Meant::ForAddress(
+                EmailAddress::new("lena@example.org").expect("an address is fine"),
+            ))
+        };
         let forget_token = for_lena.forget_token.as_ref().map(ForgetToken::written);
         let issued = recorded(GuestInvitationEvent::Issued(for_lena));
 
         // when: it is published
         let message = message_for(&issued).expect("an invitation issued is published");
 
-        // then: it tells the address it is meant for, the token of its link, and the token that forgets her
+        // then: it tells the address it is meant for, the token of its link, the token that forgets her,
+        // and the language it is mailed in
         assert_eq!(
             eventpublishing::published_in::<GuestInvitationEventDTO>(&message)
                 .expect("the body reads back")
@@ -254,6 +263,7 @@ mod tests {
                 forget_token: forget_token.clone(),
                 subject_name: "Draft".to_owned(),
                 open_until: Some("2023-11-14T22:13:20Z".to_owned()),
+                language: Some("de".to_owned()),
             }
         );
         assert!(forget_token.is_some());
@@ -290,6 +300,7 @@ mod tests {
                 forget_token,
                 subject_name: "Draft".to_owned(),
                 open_until: Some("2023-11-14T22:13:20Z".to_owned()),
+                language: None,
             }
         );
         // and: its password does not go out

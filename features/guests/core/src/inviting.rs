@@ -1,6 +1,7 @@
 use email::EmailAddress;
 use eventsourcing::{Agent, AggregateId};
 use guests_contract::MOST_ADDRESSES_AT_ONCE;
+use speech::Language;
 
 use crate::catalog::GuestInvitationSummary;
 use crate::error::GuestsError;
@@ -30,11 +31,13 @@ impl GuestsCore {
     /// and no second one is made for it; the others are issued together, in one transaction.
     /// The links are answered in the order the addresses were given, an address given twice once.
     /// A link kept is shared with its address again; whoever is told of it, and how, is not the guests' to decide.
+    /// Each new link's mails go out in the language given; a link kept keeps the language it was made in.
     pub async fn invite_addresses(
         &self,
         subject: &Subject,
         emails: &[String],
         password: Option<&str>,
+        language: Language,
         agent: &Agent,
     ) -> Result<Vec<GuestInvitationSummary>, GuestsError> {
         let addresses = crate::inviting::addresses_of(emails)?;
@@ -63,6 +66,7 @@ impl GuestsCore {
                     forget_token: Some(ForgetToken::drawn(id)),
                     password: password.clone(),
                     shared_as: shared_as.clone(),
+                    language: Some(language),
                 },
             )
         });
@@ -289,6 +293,7 @@ mod tests {
                 name: "Draft".to_owned(),
                 open_until: None,
             },
+            language: None,
         }
     }
 

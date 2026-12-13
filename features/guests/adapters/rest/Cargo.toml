@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+speech = { version = "0.1.0", path = "../../../../libraries/speech", package = "weaveling-speech" }
 axum = { workspace = true }
 
 clock = { version = "0.1.0", path = "../../../../libraries/clock", package = "weaveling-clock" }

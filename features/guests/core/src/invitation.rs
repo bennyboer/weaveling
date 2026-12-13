@@ -4,6 +4,7 @@ use eventsourcing::{
     EventMetadata, EventName, Version,
 };
 use projects_contract::context;
+use speech::Language;
 use thiserror::Error;
 use time::OffsetDateTime;
 
@@ -83,6 +84,9 @@ pub struct Issuing {
     pub forget_token: Option<ForgetToken>,
     pub password: Option<PasswordDigest>,
     pub shared_as: SharedAs,
+    /// The language its mails go out in; only for an invitation made for an address.
+    /// Shared again, it goes out in the same.
+    pub language: Option<Language>,
 }
 
 /// What an invitation shared, as it was named and until when it was open for feedback when it was issued,
@@ -415,6 +419,7 @@ mod tests {
             forget_token: None,
             password: None,
             shared_as: a_copy_shared_as(),
+            language: None,
         }
     }
 

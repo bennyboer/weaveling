@@ -159,6 +159,9 @@ pub enum GuestInvitationEventDTO {
         /// Until when what it shared was open for feedback when it was issued, in RFC 3339; none for no end.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         open_until: Option<String>,
+        /// The language its mails go out in, as its tag, for a link made for an address alone.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        language: Option<String>,
     },
     /// A guest joined through it; who they are stays with the guest.
     #[serde(rename = "GUEST_JOINED")]
@@ -184,6 +187,9 @@ pub enum GuestInvitationEventDTO {
         subject_name: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         open_until: Option<String>,
+        /// The language its mails go out in, as its tag, for a link made for an address alone.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        language: Option<String>,
     },
 }
 
@@ -446,6 +452,7 @@ mod tests {
             forget_token: None,
             subject_name: "Draft".to_owned(),
             open_until: Some("2026-12-17T23:00:00Z".to_owned()),
+            language: None,
         };
         let for_group = issued(
             PublishedMeantDTO::Anyone {

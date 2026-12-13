@@ -7,6 +7,7 @@ use guests_contract::{
 };
 
 use guests_core::SharedAs;
+use speech::Language;
 
 use crate::support::{
     Guests, IssuingAnswer, NOW, an_invitation, extended, guests, guests_mailing_nobody, named, on,
@@ -237,6 +238,16 @@ async fn a_link_shared_again_tells_the_copy_as_it_is_then() {
 
 /// Ada inviting addresses to a copy, asking no password.
 async fn invited_by_ada(guests: &Guests, copy: &str, emails: &[&str]) -> TestResponse {
+    invited_by_ada_in(guests, copy, emails, None).await
+}
+
+/// Ada inviting addresses to a copy, asking no password, the mails to go out in a language.
+async fn invited_by_ada_in(
+    guests: &Guests,
+    copy: &str,
+    emails: &[&str],
+    language: Option<&str>,
+) -> TestResponse {
     guests
         .as_("account_ada")
         .post("/guests/invitations")
@@ -245,10 +256,46 @@ async fn invited_by_ada(guests: &Guests, copy: &str, emails: &[&str]) -> TestRes
             password: None,
             for_whom: ForWhomDTO::Addresses {
                 emails: emails.iter().map(|email| (*email).to_owned()).collect(),
-                language: None,
+                language: language.map(str::to_owned),
             },
         })
         .await
+}
+
+#[tokio::test]
+async fn an_invitation_keeps_the_language_it_was_made_in_when_shared_again() {
+    // given: ada invited lena in German
+    let guests = guests().await;
+    let invited = invited_by_ada_in(&guests, "copy_loom", &["lena@example.org"], Some("de")).await;
+    let (link, _) = links_of(&invited).remove(0);
+    guests.settle().await;
+
+    // when: she invites lena again, picking French
+    invited_by_ada_in(&guests, "copy_loom", &["lena@example.org"], Some("fr"))
+        .await
+        .assert_status(StatusCode::CREATED);
+
+    // then: the invitation was issued in German, and shared again in German
+    assert_eq!(
+        guests.languages_told(&link).await,
+        [Some(Language::German), Some(Language::German)]
+    );
+}
+
+#[tokio::test]
+async fn an_invitation_asked_in_no_language_weaveling_speaks_goes_out_in_english() {
+    // given: ada inviting lena, asking for Italian
+    let guests = guests().await;
+
+    // when: the invitation is made
+    let invited = invited_by_ada_in(&guests, "copy_loom", &["lena@example.org"], Some("it")).await;
+
+    // then: it goes out in English
+    let (link, _) = links_of(&invited).remove(0);
+    assert_eq!(
+        guests.languages_told(&link).await,
+        [Some(Language::English)]
+    );
 }
 
 fn links_of(response: &TestResponse) -> Vec<(String, Option<String>)> {

@@ -171,6 +171,7 @@ impl GuestsCore {
             forget_token: None,
             password,
             shared_as,
+            language: None,
         };
 
         let issued = transacting::retrying!(&*self.transactions, |transaction| {

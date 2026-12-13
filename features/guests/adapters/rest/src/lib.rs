@@ -22,6 +22,7 @@ use guests_core::{
     InvalidPurpose, InvitationAsked, Meant, ReadingCopyLink, SignedInGuest, Subject,
 };
 use serving::Problem;
+use speech::Language;
 
 /// The guests' routes: the invitations to a subject, joining as itself and what it joined, for an account signed in;
 /// joining a link for anyone; and a guest's own session for the guest.
@@ -162,13 +163,25 @@ async fn issue(
                 invitation: to_dto(&issued),
             }]
         }
-        // TODO M4b
-        ForWhomDTO::Addresses { emails, .. } => {
-            issued_for_addresses(&guests, &subject, emails, asked.password, &agent).await?
+        ForWhomDTO::Addresses { emails, language } => {
+            issued_for_addresses(
+                &guests,
+                &subject,
+                emails,
+                asked.password,
+                crate::language_or_english(language.as_deref()),
+                &agent,
+            )
+            .await?
         }
     };
 
     Ok((StatusCode::CREATED, Json(issued)))
+}
+
+/// The language a mail goes out in: the one the request tells, or English where it tells none Weaveling speaks.
+fn language_or_english(language: Option<&str>) -> Language {
+    language.and_then(Language::told).unwrap_or_default()
 }
 
 async fn issued_for_addresses(
@@ -176,10 +189,11 @@ async fn issued_for_addresses(
     subject: &Subject,
     emails: Vec<String>,
     password: Option<String>,
+    language: Language,
     agent: &Agent,
 ) -> Result<Vec<IssuedInvitationResponse>, Problem> {
     let invited = guests
-        .invite_addresses(subject, &emails, password.as_deref(), agent)
+        .invite_addresses(subject, &emails, password.as_deref(), language, agent)
         .await
         .map_err(problem_of)?;
 

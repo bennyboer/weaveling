@@ -8,6 +8,7 @@ use guests_core::{
     ProjectLink, Purpose, ReadingCopyLink, SharedAs, Subject,
 };
 use serde::{Deserialize, Serialize};
+use speech::Language;
 use time::OffsetDateTime;
 
 #[derive(Serialize, Deserialize)]
@@ -43,6 +44,8 @@ struct StoredIssuing {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     password: Option<String>,
     shared_as: StoredSharedAs,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    language: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -186,6 +189,7 @@ impl From<&Issuing> for StoredIssuing {
                 name: issued.shared_as.name.clone(),
                 open_until: issued.shared_as.open_until,
             },
+            language: issued.language.map(|language| language.tag().to_owned()),
         }
     }
 }
@@ -224,6 +228,10 @@ impl TryFrom<StoredIssuing> for Issuing {
                 name: stored.shared_as.name,
                 open_until: stored.shared_as.open_until,
             },
+            language: stored
+                .language
+                .map(|tag| Language::told(&tag).ok_or(()))
+                .transpose()?,
         })
     }
 }
@@ -256,6 +264,7 @@ mod tests {
                 name: "Draft".to_owned(),
                 open_until: OffsetDateTime::from_unix_timestamp(1_700_000_000).ok(),
             },
+            language: None,
         }
     }
 
@@ -281,6 +290,7 @@ mod tests {
                 forget_token: Some(ForgetToken::drawn(GuestInvitationId::generate(at(
                     1_700_000_000,
                 )))),
+                language: Some(Language::German),
                 ..issuing(Some("$argon2id$digest"))
             }),
             GuestInvitationEvent::GuestJoined(GuestId::generate(at(1_700_000_100))),
