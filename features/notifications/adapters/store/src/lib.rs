@@ -8,6 +8,7 @@ use notifications_core::{
     ProjectLink, ReadingCopyLink, Recipient, Role, Sharable, Shared,
 };
 use serde::{Deserialize, Serialize};
+use speech::Language;
 use time::OffsetDateTime;
 
 use crate::settings::StoredChannel;
@@ -18,7 +19,7 @@ pub use unsubscription::unsubscription_codec;
 #[derive(Serialize, Deserialize)]
 enum StoredRecipient {
     Account(String),
-    Address(String),
+    Address { email: String, language: String },
 }
 
 #[derive(Serialize, Deserialize)]
@@ -187,7 +188,10 @@ impl From<&Recipient> for StoredRecipient {
     fn from(recipient: &Recipient) -> Self {
         match recipient {
             Recipient::Account(account) => Self::Account(account.to_string()),
-            Recipient::Address(email) => Self::Address(email.as_str().to_owned()),
+            Recipient::Address { email, language } => Self::Address {
+                email: email.as_str().to_owned(),
+                language: language.tag().to_owned(),
+            },
         }
     }
 }
@@ -198,7 +202,10 @@ impl TryFrom<StoredRecipient> for Recipient {
     fn try_from(stored: StoredRecipient) -> Result<Self, InvalidEmailAddress> {
         Ok(match stored {
             StoredRecipient::Account(account) => Self::Account(AccountId::from(account)),
-            StoredRecipient::Address(email) => Self::Address(EmailAddress::new(&email)?),
+            StoredRecipient::Address { email, language } => Self::Address {
+                email: EmailAddress::new(&email)?,
+                language: Language::told(&language).unwrap_or_default(),
+            },
         })
     }
 }
@@ -491,9 +498,10 @@ mod tests {
                 },
             },
             NoticeEvent::Noted {
-                recipient: Recipient::Address(
-                    EmailAddress::new("mia@example.org").expect("an address is fine"),
-                ),
+                recipient: Recipient::Address {
+                    email: EmailAddress::new("mia@example.org").expect("an address is fine"),
+                    language: Language::German,
+                },
                 channels: Channels::from([Channel::Mail]),
                 about: About::Invited {
                     into: InvitedInto::Instance,
@@ -503,9 +511,10 @@ mod tests {
                 },
             },
             NoticeEvent::Noted {
-                recipient: Recipient::Address(
-                    EmailAddress::new("tomas@example.net").expect("an address is fine"),
-                ),
+                recipient: Recipient::Address {
+                    email: EmailAddress::new("tomas@example.net").expect("an address is fine"),
+                    language: Language::German,
+                },
                 channels: Channels::from([Channel::Mail]),
                 about: a_role_changed(Role::Reader, None),
             },
@@ -535,9 +544,10 @@ mod tests {
                 },
             },
             NoticeEvent::Noted {
-                recipient: Recipient::Address(
-                    EmailAddress::new("lena@example.org").expect("an address is fine"),
-                ),
+                recipient: Recipient::Address {
+                    email: EmailAddress::new("lena@example.org").expect("an address is fine"),
+                    language: Language::German,
+                },
                 channels: Channels::from([Channel::Mail]),
                 about: About::GuestMentioned {
                     project: ProjectLink::from("project_1"),

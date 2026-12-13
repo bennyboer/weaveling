@@ -5,6 +5,7 @@ use guests_contract::{GuestMentionToldDTO, MENTION_TOLD};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use notifications_core::{About, FeedbackLink, NotificationsCore, ProjectLink, Recipient};
+use speech::Language;
 use transacting::Transaction;
 
 /// Notes a notice for the address a guest without an account left, each time the guests feature tells
@@ -36,7 +37,14 @@ impl KeptHandler for NoteGuestMentionedListener {
         self.notifications
             .note(
                 Some(&mut *transaction),
-                Recipient::Address(EmailAddress::new(&told.email)?),
+                Recipient::Address {
+                    email: EmailAddress::new(&told.email)?,
+                    language: told
+                        .language
+                        .as_deref()
+                        .and_then(Language::told)
+                        .unwrap_or_default(),
+                },
                 About::GuestMentioned {
                     project: ProjectLink::from(told.project.as_str()),
                     feedback: FeedbackLink::from(told.feedback.as_str()),
@@ -118,6 +126,7 @@ mod tests {
                 subject: SubjectDTO::ReadingCopy("copy_1".to_owned()),
                 subject_name: "Chapters 1–3".to_owned(),
                 mentioned_by: Some("account_ada".to_owned()),
+                language: Some("de".to_owned()),
             }),
             OffsetDateTime::UNIX_EPOCH,
         )

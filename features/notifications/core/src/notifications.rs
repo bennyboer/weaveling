@@ -103,7 +103,7 @@ impl NotificationsCore {
                 self.settings_for(account).await?.channels_for(kind)
             }
             (Recipient::Account(_), None) => Channels::from([Channel::Bell]),
-            (Recipient::Address(_), _) => Channels::from([Channel::Mail]),
+            (Recipient::Address { .. }, _) => Channels::from([Channel::Mail]),
         };
         if channels.is_empty() {
             return Ok(None);
@@ -244,8 +244,7 @@ impl NotificationsCore {
                 self.address_of(account).await?,
                 self.catalog.language_of(account).await?.unwrap_or_default(),
             ),
-            // TODO M4c
-            Recipient::Address(email) => (Some(email.clone()), Language::English),
+            Recipient::Address { email, language } => (Some(email.clone()), *language),
         };
         let names = self.names_about(&[about]).await?;
         let delivered = self
@@ -321,6 +320,14 @@ impl NotificationsCore {
 
             Ok(())
         })
+    }
+
+    /// The language an account speaks, if it is known.
+    pub async fn language_of(
+        &self,
+        account: &AccountId,
+    ) -> Result<Option<Language>, NotificationsError> {
+        Ok(self.catalog.language_of(account).await?)
     }
 
     /// Remembers the language an account speaks, so its mails go out in it.
@@ -703,7 +710,7 @@ fn account_of(agent: &Agent) -> Result<AccountId, NotificationsError> {
 /// the account whose doing the notice tells of learns that it did not reach the address,
 /// where the notice lets it learn so.
 fn told_instead(recipient: &Recipient, about: &About) -> Option<(AccountId, About)> {
-    let Recipient::Address(email) = recipient else {
+    let Recipient::Address { email, .. } = recipient else {
         return None;
     };
     if !about.undelivered_is_told() {

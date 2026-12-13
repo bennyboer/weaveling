@@ -1,3 +1,4 @@
+use speech::Language;
 use std::collections::BTreeMap;
 use std::fmt::{self, Display, Formatter};
 
@@ -133,11 +134,14 @@ pub enum About {
 }
 
 /// Whom a notice is for: an account, or a bare address that belongs to none.
-/// A bare address is only ever mailed, and kept no longer than the notice.
+/// A bare address is only ever mailed, in the language it is told, and kept no longer than the notice.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Recipient {
     Account(AccountId),
-    Address(EmailAddress),
+    Address {
+        email: EmailAddress,
+        language: Language,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

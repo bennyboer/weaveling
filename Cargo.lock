@@ -6680,6 +6680,7 @@ dependencies = [
  "weaveling-email",
  "weaveling-eventsourcing",
  "weaveling-notifications-core",
+ "weaveling-speech",
 ]
 
 [[package]]

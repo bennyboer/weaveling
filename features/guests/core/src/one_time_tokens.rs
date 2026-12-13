@@ -1,5 +1,6 @@
 use email::EmailAddress;
 use eventsourcing::{Agent, AggregateId, ServiceError};
+use speech::Language;
 use transacting::Transaction;
 
 use crate::catalog::GuestSummary;
@@ -22,6 +23,8 @@ pub struct MentionMail {
     pub project: ProjectLink,
     pub subject: Subject,
     pub subject_name: String,
+    /// The language the guest joined in, which the mail goes out in.
+    pub language: Language,
 }
 
 impl GuestsCore {
@@ -84,6 +87,7 @@ impl GuestsCore {
             project: joined.project.clone(),
             subject: joined.subject.clone(),
             subject_name,
+            language: joined.language.unwrap_or_default(),
         }))
     }
 

@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+speech = { version = "0.1.0", path = "../../../../libraries/speech", package = "weaveling-speech" }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 time = { workspace = true, features = ["serde", "serde-well-known"] }

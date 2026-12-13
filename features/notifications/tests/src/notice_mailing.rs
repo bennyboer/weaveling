@@ -138,7 +138,14 @@ fn shared_by(by: Option<&str>) -> About {
 
 async fn noted_for_tomas(notifications: &NotificationsCore, about: About) -> NoticeId {
     notifications
-        .note(None, Recipient::Address(tomas()), about)
+        .note(
+            None,
+            Recipient::Address {
+                email: tomas(),
+                language: Language::English,
+            },
+            about,
+        )
         .await
         .expect("noting should succeed")
         .expect("its project is not deleted")
@@ -212,6 +219,35 @@ async fn a_notice_mail_goes_out_in_the_language_its_account_speaks() {
         "Jemand hat dich in einem Projekt erw\u{e4}hnt"
     );
     assert!(sent[0].html.contains("<html lang=\"de\">"));
+}
+
+#[tokio::test]
+async fn a_notice_for_a_bare_address_goes_out_in_the_language_it_is_told() {
+    // given: tomas, whose address belongs to no account, invited in German
+    let mailing = a_workbench();
+    let notice = mailing
+        .notifications
+        .note(
+            None,
+            Recipient::Address {
+                email: tomas(),
+                language: Language::German,
+            },
+            shared_by(None),
+        )
+        .await
+        .expect("noting should succeed")
+        .expect("a bare address is mailed");
+
+    // when: the notice is mailed
+    mailed(&mailing.notifications, &notice).await;
+
+    // then: his mail is in German
+    let sent = mailing.mailbox.sent_to(tomas().as_str());
+    assert_eq!(
+        sent[0].subject,
+        "Du bist eingeladen, \u{201e}Draft\u{201c} zu lesen"
+    );
 }
 
 #[tokio::test]

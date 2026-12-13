@@ -205,7 +205,7 @@ fn told(
             };
             letter.foot = match recipient {
                 Recipient::Account(_) => settings.into_iter().chain([forget]).collect(),
-                Recipient::Address(_) => {
+                Recipient::Address { .. } => {
                     letter
                         .blocks
                         .push(Block::Text(say("shared-no-account", &[])));
@@ -286,7 +286,7 @@ fn told(
                     ],
                     foot: match recipient {
                         Recipient::Account(_) => settings,
-                        Recipient::Address(_) => vec![typed_by(who)],
+                        Recipient::Address { .. } => vec![typed_by(who)],
                     },
                 },
             }
@@ -497,7 +497,10 @@ mod tests {
         notice_mail(
             &lena(),
             ORIGIN,
-            &Recipient::Address(lena()),
+            &Recipient::Address {
+                email: lena(),
+                language,
+            },
             about,
             names,
             &UnsubscribeToken::presented("token_for_the_line"),

@@ -11,6 +11,7 @@ use notifications_core::{
     Sharable, Shared,
 };
 use projects_contract::context::PROJECT;
+use speech::Language;
 use transacting::Transaction;
 
 use crate::noting::AN_ACCOUNT;
@@ -42,7 +43,6 @@ impl KeptHandler for NoteSharedWithYouListener {
         message: &Message,
     ) -> Result<(), Failure> {
         let told = eventpublishing::published_in::<GuestInvitationEventDTO>(message)?;
-        // TODO M4c
         let (GuestInvitationEventDTO::Issued {
             subject: SubjectDTO::ReadingCopy(reading_copy),
             meant,
@@ -51,7 +51,7 @@ impl KeptHandler for NoteSharedWithYouListener {
             forget_token,
             subject_name,
             open_until,
-            ..
+            language,
         }
         | GuestInvitationEventDTO::SharedAgain {
             subject: SubjectDTO::ReadingCopy(reading_copy),
@@ -61,7 +61,7 @@ impl KeptHandler for NoteSharedWithYouListener {
             forget_token,
             subject_name,
             open_until,
-            ..
+            language,
         }) = told.event.body
         else {
             return Err("this tells no invitation issued or shared again".into());
@@ -106,7 +106,16 @@ impl KeptHandler for NoteSharedWithYouListener {
         self.notifications
             .note(
                 Some(transaction),
-                account.map_or(Recipient::Address(email), Recipient::Account),
+                account.map_or(
+                    Recipient::Address {
+                        email,
+                        language: language
+                            .as_deref()
+                            .and_then(Language::told)
+                            .unwrap_or_default(),
+                    },
+                    Recipient::Account,
+                ),
                 about,
             )
             .await?;

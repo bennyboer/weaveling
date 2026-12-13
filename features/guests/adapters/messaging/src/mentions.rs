@@ -76,6 +76,7 @@ impl KeptHandler for TellMentionedGuestsListener {
                         subject: crate::publishing::subject_dto(&mail.subject),
                         subject_name: mail.subject_name.clone(),
                         mentioned_by: mentioned_by.clone(),
+                        language: Some(mail.language.tag().to_owned()),
                     },
                     self.clock.now(),
                 )

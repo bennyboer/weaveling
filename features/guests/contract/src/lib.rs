@@ -120,6 +120,9 @@ pub struct GuestMentionToldDTO {
     pub subject_name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mentioned_by: Option<String>,
+    /// The language the guest joined in, as its tag, which the mail goes out in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
 }
 
 /// Who joined, as it is published: an account outside the project, by its id,

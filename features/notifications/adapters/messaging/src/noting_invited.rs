@@ -7,6 +7,7 @@ use messaging::{Failure, Message};
 use notifications_core::{
     About, InvitationLink, InvitedInto, NotificationsCore, ProjectLink, Recipient, Role,
 };
+use speech::Language;
 use transacting::Transaction;
 
 use crate::noting::AN_ACCOUNT;
@@ -65,13 +66,23 @@ impl KeptHandler for NoteInvitedListener {
             into,
             invitation: InvitationLink::from(told.aggregate.id.as_str()),
             token,
-            by,
+            by: by.clone(),
         };
 
         let recipient = match (account, into_a_project) {
             (Some(account), true) => Recipient::Account(account),
             (Some(_), false) => return Ok(()),
-            (None, _) => Recipient::Address(email),
+            (None, _) => Recipient::Address {
+                email,
+                language: match &by {
+                    Some(by) => self
+                        .notifications
+                        .language_of(by)
+                        .await?
+                        .unwrap_or_default(),
+                    None => Language::English,
+                },
+            },
         };
         self.notifications
             .note(Some(transaction), recipient, about)
@@ -96,12 +107,12 @@ mod tests {
 
     use clock::FixedClock;
     use eventpublishing::published_in;
-    use eventsourcing::{Agent, InMemoryEventStore};
+    use eventsourcing::{Agent, AggregateId, EventStore, InMemoryEventStore, Version};
     use inbox::{InMemoryInbox, Inboxed};
     use messaging::{FakePublisher, Listener, RoutingKey};
     use notifications_catalog::{InMemoryAddressKeys, InMemoryNoticeCatalog};
     use notifications_contract::{NOTED, NoticeEventDTO};
-    use notifications_core::Person;
+    use notifications_core::{KIND, NoticeEvent, Person, SpokenLanguage};
     use outbox::{InMemoryOutbox, Outbox};
     use serde_json::{Value, json};
     use time::OffsetDateTime;
@@ -113,6 +124,7 @@ mod tests {
         told: Arc<InMemoryOutbox>,
         heard: Arc<FakePublisher>,
         notifications: NotificationsCore,
+        notices: Arc<InMemoryEventStore<NoticeEvent>>,
         listener: Inboxed<NoteInvitedListener>,
     }
 
@@ -121,11 +133,12 @@ mod tests {
         let heard = Arc::new(FakePublisher::default());
         let told = Arc::new(InMemoryOutbox::new(heard.clone(), clock.clone()));
         let transactions = Arc::new(InMemoryTransactions::new());
+        let notices = Arc::new(InMemoryEventStore::enqueuing_to(
+            told.clone(),
+            crate::message_for,
+        ));
         let notifications = NotificationsCore::new(
-            Arc::new(InMemoryEventStore::enqueuing_to(
-                told.clone(),
-                crate::message_for,
-            )),
+            notices.clone(),
             Arc::new(InMemoryEventStore::new()),
             Arc::new(InMemoryEventStore::new()),
             transactions.clone(),
@@ -152,6 +165,7 @@ mod tests {
                 Arc::new(InMemoryInbox::new(clock)),
             ),
             notifications,
+            notices,
             told,
             heard,
         }
@@ -263,6 +277,50 @@ mod tests {
                 invitation: InvitationLink::from("invitation_1"),
                 token: "token_1".to_owned(),
                 by: Some(AccountId::from("account_ada")),
+            }
+        );
+    }
+
+    #[tokio::test]
+    async fn an_invitation_for_an_address_of_no_account_goes_out_in_the_language_of_whoever_invited()
+     {
+        // given: ada, who speaks German, inviting tomas, whose address belongs to no account
+        let bench = a_workbench().await;
+        bench
+            .notifications
+            .remember_language(
+                None,
+                &SpokenLanguage {
+                    account: AccountId::from("account_ada"),
+                    version: Version::of(2),
+                    language: Language::German,
+                },
+            )
+            .await
+            .expect("remembering should succeed");
+
+        // when: it is heard
+        heard_twice(
+            &bench,
+            &issued("tomas@example.net", into_the_instance(), Some("token_1")),
+        )
+        .await;
+
+        // then: it is noted for his bare address, to be mailed in German
+        let (notice, _) = noted(&bench).await.remove(0);
+        let recorded = bench
+            .notices
+            .read_from(&AggregateId::from(notice), KIND, Version::of(1))
+            .await
+            .expect("reading should succeed");
+        let NoticeEvent::Noted { recipient, .. } = &recorded[0].event else {
+            panic!("a notice begins noted");
+        };
+        assert_eq!(
+            recipient,
+            &Recipient::Address {
+                email: EmailAddress::new("tomas@example.net").expect("an address is fine"),
+                language: Language::German,
             }
         );
     }

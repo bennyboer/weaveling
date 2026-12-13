@@ -207,7 +207,7 @@ impl NoticeSummary {
             version,
             account: match notice.recipient() {
                 Recipient::Account(account) => Some(account.clone()),
-                Recipient::Address(_) => None,
+                Recipient::Address { .. } => None,
             },
             about: notice.about().clone(),
             channels: notice.channels().clone(),

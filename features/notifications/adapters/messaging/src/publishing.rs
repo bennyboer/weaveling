@@ -29,7 +29,7 @@ fn body(event: &NoticeEvent) -> Option<NoticeEventDTO> {
         } => NoticeEventDTO::Noted {
             account: match recipient {
                 Recipient::Account(account) => Some(account.to_string()),
-                Recipient::Address(_) => None,
+                Recipient::Address { .. } => None,
             },
             about: about_dto(about),
         },
