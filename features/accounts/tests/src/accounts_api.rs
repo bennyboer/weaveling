@@ -20,6 +20,7 @@ fn a_server() -> (Wired, TestServer) {
 
 fn a_sign_up(email: &str, name: &str, password: &str) -> SignUpRequest {
     SignUpRequest {
+        language: None,
         email: email.to_owned(),
         name: name.to_owned(),
         password: password.to_owned(),
@@ -312,6 +313,7 @@ async fn asking_for_a_code_while_the_mail_cannot_be_sent_is_accepted_as_any_othe
     let again = failing
         .post("/accounts/verification/code")
         .json(&SendCodeRequest {
+            language: None,
             email: ADA.to_owned(),
         })
         .await;
@@ -319,6 +321,7 @@ async fn asking_for_a_code_while_the_mail_cannot_be_sent_is_accepted_as_any_othe
     let reset = failing
         .post("/accounts/password-reset")
         .json(&PasswordResetRequest {
+            language: None,
             email: ADA.to_owned(),
         })
         .await;
@@ -343,6 +346,7 @@ async fn asking_for_a_code_again_is_accepted_whoever_asks() {
         server
             .post("/accounts/verification/code")
             .json(&SendCodeRequest {
+                language: None,
                 email: email.to_owned(),
             })
             .await
@@ -377,6 +381,7 @@ async fn a_password_is_reset_by_the_code_sent_for_it() {
     server
         .post("/accounts/password-reset")
         .json(&PasswordResetRequest {
+            language: None,
             email: ADA.to_owned(),
         })
         .await
@@ -442,6 +447,7 @@ async fn asking_to_reset_is_accepted_whoever_asks() {
     server
         .post("/accounts/password-reset")
         .json(&PasswordResetRequest {
+            language: None,
             email: "nobody@example.com".to_owned(),
         })
         .await
@@ -453,6 +459,7 @@ async fn too_many_codes_asked_for_are_answered_with_how_long_to_wait() {
     // given: as many resets asked for an address as are allowed
     let (_wired, server) = a_server();
     let asking = PasswordResetRequest {
+        language: None,
         email: ADA.to_owned(),
     };
     for _ in 0..3 {

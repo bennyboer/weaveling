@@ -3,6 +3,7 @@ use leptos::html;
 use leptos::prelude::*;
 use leptos::{IntoView, ev};
 
+use crate::accounts::CurrentSession;
 use crate::icons;
 use crate::icons::Icon;
 use crate::speech;
@@ -22,11 +23,16 @@ pub fn picker() -> impl IntoView {
 }
 
 fn choices(speech: Speech) -> impl IntoView {
+    let session = use_context::<CurrentSession>();
+
     html::select()
         .attr("aria-label", speech::said("language"))
         .on(ev::change, move |event| {
             if let Some(chosen) = Language::told(&event_target_value(&event)) {
                 speech.speak(chosen);
+                if let Some(session) = session {
+                    session.speaks(chosen);
+                }
             }
         })
         .child(

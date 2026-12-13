@@ -36,6 +36,7 @@ async fn signs_up(server: &TestServer, token: &str) -> TestResponse {
     server
         .post("/accounts/by-invitation")
         .json(&SignUpByInvitationRequest {
+            language: None,
             token: token.to_owned(),
             name: "Ada".to_owned(),
             password: HER_PASSWORD.to_owned(),
@@ -152,6 +153,7 @@ async fn a_sign_up_with_the_operator_code_is_let_in_and_a_wrong_code_refused_by_
         wired.accounts.clone().signing_up(SigningUp::ByInvitation),
     ));
     let signing_up = |code: &str| SignUpRequest {
+        language: None,
         email: ADA.to_owned(),
         name: "Ada".to_owned(),
         password: HER_PASSWORD.to_owned(),
@@ -188,6 +190,7 @@ async fn a_plain_sign_up_where_signing_up_is_by_invitation_only_is_refused_by_it
         server
             .post("/accounts")
             .json(&SignUpRequest {
+                language: None,
                 email: ADA.to_owned(),
                 name: "Ada".to_owned(),
                 password: HER_PASSWORD.to_owned(),

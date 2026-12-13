@@ -28,6 +28,8 @@ use time::OffsetDateTime;
 
 use crate::http;
 use crate::live;
+use crate::speech::Speech;
+use crate::speech::language::Language;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SignedInAccount {
@@ -40,6 +42,8 @@ pub struct SignedInAccount {
     pub deletion: Option<PendingDeletion>,
     /// The id of the image the account shows as its picture, if it shows one.
     pub picture: Option<String>,
+    /// The language the account speaks, once it has one.
+    pub language: Option<Language>,
 }
 
 /// An account that is marked to be deleted on a certain day.
@@ -244,6 +248,25 @@ impl CurrentSession {
         });
     }
 
+    /// Keeps the language as the signed-in account's, so its mails go out in it.
+    /// Nobody signed in keeps nothing.
+    pub fn speaks(self, language: Language) {
+        let SignInState::SignedIn(account) = self.state.get_untracked() else {
+            return;
+        };
+        if account.language == Some(language) {
+            return;
+        }
+        self.state.update(|state| {
+            if let SignInState::SignedIn(account) = state {
+                account.language = Some(language);
+            }
+        });
+        task::spawn_local(async move {
+            _ = service::keep_language(language).await;
+        });
+    }
+
     pub fn became_operator(self) {
         self.state.update(|state| {
             if let SignInState::SignedIn(account) = state {
@@ -259,6 +282,22 @@ impl CurrentSession {
             }
         });
     }
+}
+
+/// Speaks the signed-in account's language, on whichever device it signs in.
+/// An account without one keeps the language the page speaks.
+pub fn follow_the_accounts_language(session: CurrentSession, speech: Speech) {
+    Effect::new(move |_| {
+        let SignInState::SignedIn(account) = session.state() else {
+            return;
+        };
+        let spoken = untrack(|| speech.language());
+        match account.language {
+            Some(language) if language != spoken => speech.speak(language),
+            Some(_) => {}
+            None => session.speaks(spoken),
+        }
+    });
 }
 
 fn screen_for(state: &SignInState) -> Screen {
@@ -312,6 +351,7 @@ mod tests {
                 owes_second_factor: false,
                 deletion: None,
                 picture: None,
+                language: None,
             })),
             Screen::Work
         );
@@ -333,6 +373,7 @@ mod tests {
                     by_the_operator: false,
                 }),
                 picture: None,
+                language: None,
             })),
             Screen::DeletionPending
         );

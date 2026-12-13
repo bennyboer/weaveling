@@ -1,6 +1,6 @@
 use accounts_contract::{
     AccountPageDTO, AddKeyRequest, AddedKeyDTO, BecomeOperatorRequest, DeclineInvitationRequest,
-    KeyAnswerRequest, KeyChallengeDTO, KeyChallengeRequest, KeyDTO, LockRequest,
+    KeyAnswerRequest, KeyChallengeDTO, KeyChallengeRequest, KeyDTO, LanguageRequest, LockRequest,
     NewPasswordRequest, PasskeyChallengeDTO, PasskeySignInRequest, PasswordRequest,
     PasswordResetRequest, PictureRequest, PreferredWayRequest, ProfileDTO, PromoteKeyRequest,
     RecoveryCodesDTO, RenameKeyRequest, SendCodeRequest, ServiceModeDTO, SettingUpTotpDTO,
@@ -19,6 +19,7 @@ use crate::asking;
 use crate::http;
 use crate::http::ApiError;
 use crate::members::person::Profile;
+use crate::speech::language::Language;
 
 const MODE: &str = "/api/service/mode";
 const ACCOUNTS: &str = "/api/accounts";
@@ -39,6 +40,7 @@ const TOTP: &str = "/api/accounts/current/totp";
 const KEYS: &str = "/api/accounts/current/keys";
 const PREFERRED_WAY: &str = "/api/accounts/current/second-step/preferred";
 const PICTURE: &str = "/api/accounts/current/picture";
+const LANGUAGE: &str = "/api/accounts/current/language";
 const KEY_CHALLENGE: &str = "/api/accounts/current/keys/challenge";
 const ANSWERED_BY_KEY: &str = "/api/sessions/current/key";
 const KEY_ASKED: &str = "/api/sessions/current/key/challenge";
@@ -168,6 +170,7 @@ pub async fn sign_up_by_invitation(
         token: token.to_owned(),
         name: name.to_owned(),
         password: password.to_owned(),
+        language: Some(spoken()),
     };
     let response = http::sent_with(Request::post(BY_INVITATION), &payload).await?;
 
@@ -195,6 +198,7 @@ pub async fn sign_up(
         name: name.to_owned(),
         password: password.to_owned(),
         operator_code: operator_code.map(str::to_owned),
+        language: Some(spoken()),
     };
 
     http::checked(
@@ -222,6 +226,7 @@ pub async fn verify(email: &str, code: &str) -> Result<(), ApiError> {
 pub async fn send_code_again(email: &str) -> Result<(), ApiError> {
     let payload = SendCodeRequest {
         email: email.to_owned(),
+        language: Some(spoken()),
     };
 
     http::checked(
@@ -235,6 +240,7 @@ pub async fn send_code_again(email: &str) -> Result<(), ApiError> {
 pub async fn ask_to_reset_password(email: &str) -> Result<(), ApiError> {
     let payload = PasswordResetRequest {
         email: email.to_owned(),
+        language: Some(spoken()),
     };
 
     http::checked(
@@ -416,6 +422,25 @@ pub async fn change_picture(picture: &str, drop_previous: bool) -> Result<(), Ap
     )
     .await
     .map(|_| ())
+}
+
+/// Keeps the language the signed-in account speaks, so its mails go out in it.
+pub async fn keep_language(language: Language) -> Result<(), ApiError> {
+    let payload = LanguageRequest {
+        language: language.tag().to_owned(),
+    };
+
+    http::checked(
+        http::sent_with(Request::put(LANGUAGE), &payload).await?,
+        SUBJECT,
+    )
+    .await
+    .map(|_| ())
+}
+
+/// The tag of the language the page speaks, for a mail asked for from it.
+fn spoken() -> String {
+    crate::speech::spoken_here().tag().to_owned()
 }
 
 /// Shows no picture any more. With `drop`, the image is deleted too, if nothing else uses it.
@@ -621,6 +646,7 @@ fn as_signed_in_account(signed_in: SignedInDTO) -> Result<SignedInAccount, ApiEr
         second_factor,
         owes_second_factor: signed_in.stage == stage::SECOND_FACTOR_OWED,
         picture: signed_in.picture,
+        language: signed_in.language.as_deref().and_then(Language::told),
         deletion: match (signed_in.stage.as_str(), signed_in.deletion) {
             (stage::DELETION_PENDING, Some(deletion)) => Some(PendingDeletion {
                 until: moment(&deletion.until)?,

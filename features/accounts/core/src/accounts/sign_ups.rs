@@ -164,7 +164,7 @@ impl AccountsCore {
         &self,
         email: &EmailAddress,
     ) -> Result<(), AccountsError> {
-        // TODO M3
+        // TODO M3b
         let language = Language::English;
         let say = |message: &str| MAIL_WORDS.say(language, message, &[]);
         let letter = Letter {

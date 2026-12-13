@@ -60,11 +60,13 @@ pub fn App() -> impl IntoView {
     let session = CurrentSession::asked();
     let screen = session.screen();
     provide_context(OpenProject::none());
-    provide_context(Speech::heard());
+    let speech = Speech::heard();
+    provide_context(speech);
     provide_context(QuietNote::none());
     provide_context(session);
     provide_context(Roles::followed());
     provide_context(FollowedFeedback::none());
+    crate::accounts::follow_the_accounts_language(session, speech);
 
     window_event_listener(ev::click, move |_| overlays.close_menu());
     window_event_listener(ev::keydown, move |event| {

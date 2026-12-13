@@ -182,6 +182,9 @@ export type Server = {
   keptAccount: number;
   toHandOver: string[];
   picture: string | null;
+  language: string | null;
+  languagesKept: string[];
+  askedIn: (string | undefined)[];
 };
 
 export type HeldKey = {
@@ -299,6 +302,9 @@ export async function aServerWithAccounts(
     keptAccount: 0,
     toHandOver: [],
     picture: null,
+    language: null,
+    languagesKept: [],
+    askedIn: [],
   };
 
   await page.route(at("/api/service/mode"), (route) =>
@@ -342,6 +348,7 @@ export async function aServerWithAccounts(
             ...(server.signedInAs ?? ADA),
             operator: server.operator,
             ...(server.picture ? { picture: server.picture } : {}),
+            ...(server.language ? { language: server.language } : {}),
             ...(server.secondFactor
               ? { second_factor: secondFactorTold(server) }
               : {}),
@@ -378,8 +385,15 @@ export async function aServerWithAccounts(
         ...ADA,
         operator: server.operator,
         ...(server.picture ? { picture: server.picture } : {}),
+        ...(server.language ? { language: server.language } : {}),
       },
     });
+  });
+  await page.route(at("/api/accounts/current/language"), async (route) => {
+    const { language } = route.request().postDataJSON();
+    server.language = language;
+    server.languagesKept.push(language);
+    return route.fulfill({ status: 204 });
   });
   await page.route(at("/api/accounts/current/deletion"), async (route) => {
     if (route.request().method() === "DELETE") {
@@ -469,9 +483,10 @@ export async function aServerWithAccounts(
     });
   });
   await page.route(at("/api/accounts"), async (route) => {
-    const { email, name, password, operator_code } = route
+    const { email, name, password, operator_code, language } = route
       .request()
       .postDataJSON();
+    server.askedIn.push(language);
     if (server.signingUp === "invitation") {
       if (!operator_code) {
         return refusing(route, 403, "signing-up-by-invitation-only");
@@ -501,10 +516,12 @@ export async function aServerWithAccounts(
     return route.fulfill({ status: 204 });
   });
   await page.route(at("/api/accounts/verification/code"), async (route) => {
+    server.askedIn.push(route.request().postDataJSON().language);
     server.codesSent += 1;
     return route.fulfill({ status: 202 });
   });
   await page.route(at("/api/accounts/password-reset"), async (route) => {
+    server.askedIn.push(route.request().postDataJSON().language);
     server.resetsAsked += 1;
     return route.fulfill({ status: 202 });
   });

@@ -4,8 +4,8 @@ use std::str::FromStr;
 
 use accounts_contract::{
     AccountPageDTO, AddKeyRequest, AddedKeyDTO, BecomeOperatorRequest, DeclineInvitationRequest,
-    DeletionDTO, KeyAnswerRequest, KeyChallengeDTO, KeyChallengeRequest, KeyDTO, LockRequest,
-    NewPasswordRequest, PasskeyChallengeDTO, PasskeySignInRequest, PasswordRequest,
+    DeletionDTO, KeyAnswerRequest, KeyChallengeDTO, KeyChallengeRequest, KeyDTO, LanguageRequest,
+    LockRequest, NewPasswordRequest, PasskeyChallengeDTO, PasskeySignInRequest, PasswordRequest,
     PasswordResetRequest, PictureRequest, PreferredWayRequest, ProfileDTO, PromoteKeyRequest,
     RecoveryCodesDTO, RenameKeyRequest, SESSION_COOKIE, SecondFactorDTO, SendCodeRequest,
     SettingUpTotpDTO, SignInRequest, SignUpByInvitationRequest, SignUpRequest, SignedInDTO,
@@ -172,6 +172,11 @@ pub fn router(accounts: AccountsCore) -> Routes {
         .route(
             "/accounts/current/picture",
             routing::put(change_picture).delete(remove_picture),
+            &[Caller::SignedIn],
+        )
+        .route(
+            "/accounts/current/language",
+            routing::put(keep_language),
             &[Caller::SignedIn],
         )
         .route(
@@ -1008,6 +1013,8 @@ async fn told(accounts: &AccountsCore, signed_in: &SignedIn) -> Result<SignedInD
             .pending_deletion()
             .map(transformer::to_deletion_dto),
         picture: signed_in.account.picture().map(ToString::to_string),
+        // TODO M3b
+        language: None,
         second_factor: signed_in.account.second_factor().zip(asked_way).map(
             |(factor, asked_way)| SecondFactorDTO {
                 since: text::serialize(factor.since),
@@ -1023,6 +1030,14 @@ async fn told(accounts: &AccountsCore, signed_in: &SignedIn) -> Result<SignedInD
             },
         ),
     })
+}
+
+async fn keep_language(
+    Extension(_account): Extension<AccountId>,
+    Json(_request): Json<LanguageRequest>,
+) -> StatusCode {
+    // TODO M3b
+    StatusCode::NO_CONTENT
 }
 
 async fn ask_deletion(

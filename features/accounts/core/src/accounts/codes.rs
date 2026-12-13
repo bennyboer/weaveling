@@ -177,7 +177,7 @@ impl AccountsCore {
                     .await?,
             )
         })?;
-        // TODO M3
+        // TODO M3b
         let language = Language::English;
         let purpose = match purpose {
             CodePurpose::ConfirmAddress => "code-confirm",

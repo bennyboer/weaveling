@@ -93,7 +93,7 @@ pub fn say_about(message: &str, name: &str, value: &str) -> String {
 
 /// The language spoken where the words are asked for.
 /// Outside the page's components, as in a task that ends later, that is the page's language.
-fn spoken_here() -> Language {
+pub fn spoken_here() -> Language {
     use_context::<Speech>().map_or_else(|| SPOKEN_ON_THE_PAGE.get(), Speech::language)
 }
 

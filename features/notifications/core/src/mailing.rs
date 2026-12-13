@@ -78,7 +78,7 @@ impl NotificationsCore {
             notice.about(),
             names,
             &unsubscribe_token,
-            // TODO M3
+            // TODO M3c
             Language::English,
         );
 
