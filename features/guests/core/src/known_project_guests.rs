@@ -64,7 +64,7 @@ impl GuestsCore {
                 .execute(transaction, &key, consenting.clone(), &guest.acting())
                 .await
             {
-                Ok(_) => self.known_catalogued(transaction, &key).await,
+                Ok(_) => Ok(()),
                 Err(ServiceError::NotFound { .. }) => Err(GuestsError::NotKnownToProject),
                 Err(failure) => Err(GuestsError::from(failure)),
             }
@@ -118,7 +118,7 @@ impl GuestsCore {
             Err(failure) => return Err(failure.into()),
         }
 
-        self.known_catalogued(transaction, &key).await
+        Ok(())
     }
 
     /// Lets the project know the guest no more, within the transaction, as they are forgotten;
@@ -156,40 +156,46 @@ impl GuestsCore {
             self.forget_known_whole(transaction, &key).await?;
         }
 
-        self.known_catalogued(transaction, &key).await
+        Ok(())
     }
 
-    /// Keeps the known guest in the list as they now stand, within the transaction;
-    /// one forgotten leaves it.
-    pub(crate) async fn known_catalogued(
+    /// Keeps a known guest in the list as they stand, read back by their id;
+    /// one forgotten leaves it, a tombstone laid for them.
+    pub async fn catalogue_known_project_guest(
         &self,
-        transaction: &mut Transaction,
-        key: &AggregateId,
+        within: Option<&mut Transaction>,
+        id: &KnownProjectGuestId,
     ) -> Result<(), GuestsError> {
-        let id = key
-            .as_str()
-            .parse::<KnownProjectGuestId>()
-            .expect("a known guest's key is its id");
-        match self
+        let standing = match self
             .known_project_guest_events
-            .latest_within(transaction, key)
+            .latest(&AggregateId::from(id))
             .await
         {
-            Ok(standing) => {
-                self.known_project_guests
-                    .remember(
-                        transaction,
-                        &KnownProjectGuestSummary::of(id, &standing.state),
-                    )
-                    .await?
-            }
-            Err(ServiceError::NotFound { .. }) => {
-                self.known_project_guests.forget(transaction, &id).await?
-            }
+            Ok(standing) => Some(standing),
+            Err(ServiceError::NotFound { .. }) => None,
             Err(failure) => return Err(failure.into()),
-        }
+        };
+        let now = self.clock.now();
 
-        Ok(())
+        transacting::joining!(&*self.transactions, within, |transaction| {
+            match &standing {
+                Some(standing) => {
+                    self.known_project_guests
+                        .remember(
+                            transaction,
+                            &KnownProjectGuestSummary::of(*id, standing.version, &standing.state),
+                        )
+                        .await?
+                }
+                None => {
+                    self.known_project_guests
+                        .forget(transaction, id, now)
+                        .await?
+                }
+            }
+
+            Ok(())
+        })
     }
 
     /// Forgets a known guest's events, within the transaction, and what was published of them,

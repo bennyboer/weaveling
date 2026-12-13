@@ -1,9 +1,10 @@
 use async_trait::async_trait;
 use guests_contract::{
     ACCESS_TOKEN_RENEWED, DELETED, GUEST_JOINED, GuestEventDTO, GuestInvitationEventDTO, ISSUED,
-    JOINED, LET_BACK_IN, RENAMED, SHUT_OUT, SHUT_OUT_SETTLED, WITHDRAWN,
+    JOINED, KnownProjectGuestEventDTO, LET_BACK_IN, RENAMED, SHUT_OUT, SHUT_OUT_SETTLED, WITHDRAWN,
+    known_project_guest,
 };
-use guests_core::{GuestId, GuestInvitationId, GuestsCore};
+use guests_core::{GuestId, GuestInvitationId, GuestsCore, KnownProjectGuestId};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use transacting::Transaction;
@@ -85,6 +86,49 @@ impl KeptHandler for CatalogueGuestListener {
         Ok(self
             .guests
             .catalogue_guest(Some(transaction), &guest)
+            .await?)
+    }
+}
+
+/// Keeps each known guest in the list of whom their project knows, read back as they stand,
+/// so the owners and authors find whom they may invite again.
+pub struct CatalogueKnownProjectGuestListener {
+    guests: GuestsCore,
+}
+
+impl CatalogueKnownProjectGuestListener {
+    pub fn new(guests: GuestsCore) -> Self {
+        Self { guests }
+    }
+}
+
+#[async_trait]
+impl KeptHandler for CatalogueKnownProjectGuestListener {
+    const NAME: &'static str = "catalogue-known-project-guest";
+    const LISTENS_TO: &'static [&'static str] = &[
+        known_project_guest::JOINED,
+        known_project_guest::CONSENT_GIVEN,
+        known_project_guest::CONSENT_WITHDRAWN,
+        known_project_guest::LEFT,
+        known_project_guest::FORGOTTEN,
+    ];
+    const WHEN_REFUSED: &'static str = "Someone a project knows as its guest joined, consented, left or was forgotten, but the list of the project's known guests does not show it.";
+
+    async fn take_in(
+        &self,
+        transaction: &mut Transaction,
+        message: &Message,
+    ) -> Result<(), Failure> {
+        let told = eventpublishing::published_in::<KnownProjectGuestEventDTO>(message)?;
+        let known: KnownProjectGuestId = told
+            .aggregate
+            .id
+            .parse()
+            .map_err(|_| "the message names no known guest")?;
+
+        Ok(self
+            .guests
+            .catalogue_known_project_guest(Some(transaction), &known)
             .await?)
     }
 }

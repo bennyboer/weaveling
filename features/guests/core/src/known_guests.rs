@@ -76,8 +76,7 @@ impl GuestsCore {
                 Err(ServiceError::NotFound { .. }) => return Ok(()),
                 Err(failure) => return Err(GuestsError::from(failure)),
             }
-            self.forget_known_whole(transaction, &key).await?;
-            self.known_catalogued(transaction, &key).await
+            self.forget_known_whole(transaction, &key).await
         })
     }
 

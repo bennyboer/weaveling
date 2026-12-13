@@ -288,6 +288,7 @@ async fn a_guest_who_takes_back_being_invited_again_leaves_the_list_until_they_a
                 .json(&guests_contract::ConsentRequest { given })
                 .await
                 .assert_status(StatusCode::NO_CONTENT);
+            guests.settle().await;
         }
     };
 

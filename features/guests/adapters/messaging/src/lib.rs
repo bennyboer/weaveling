@@ -9,7 +9,9 @@ mod reading_copies;
 
 pub use access::{RememberRolesListener, RememberStandingListener};
 pub use account_names::RememberAccountNamesListener;
-pub use cataloguing::{CatalogueGuestInvitationListener, CatalogueGuestListener};
+pub use cataloguing::{
+    CatalogueGuestInvitationListener, CatalogueGuestListener, CatalogueKnownProjectGuestListener,
+};
 pub use members_gone::WithdrawLinksOfMembersGoneListener;
 pub use mentions::TellMentionedGuestsListener;
 pub use project_names::RememberProjectNamesListener;

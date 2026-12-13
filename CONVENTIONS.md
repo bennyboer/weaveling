@@ -269,6 +269,14 @@ These points are checked in the review of every slice that writes data or sends 
 - **Received twice, received late.** A message may arrive a second time. It may also arrive after a newer message. The listener changes nothing the second time, and it keeps the newer version.
 - **Answers out of order.** In the client, asking again keeps only the newest answer (`Asking`). A press cannot start something twice (`Act`).
 
+## A list is kept by listening
+
+*Decided with the user 2026-12-13.* **By default, a catalog is kept by a listener on the feature's own messages, apart from the transaction that changed the aggregate.** The listener takes only the aggregate's id from the message and reads the aggregate back from its store. So a message never needs to carry anything private, such as an address. The catalog keeps the newest version it heard, and a tombstone keeps a message heard late from bringing back what was forgotten.
+
+The list may trail a change by a moment. Tests let it settle before they read it.
+
+Keeping a catalog in the writing transaction instead needs a good reason, written beside it in a comment of its own. One such reason is a check that must read the list in the same transaction it writes in.
+
 ## Client
 
 - What an author changes in an aggregate goes through the aggregate's **`WorkingCopy`**. For a list of aggregates, it goes through **`WorkingCopies`**. See `clients/web/src/working_copy.rs` and [ARCHITECTURE](./ARCHITECTURE.md#what-the-client-changes-and-what-it-is-told--decided). A change is:

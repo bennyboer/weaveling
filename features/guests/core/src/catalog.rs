@@ -63,6 +63,7 @@ pub enum CatalogError {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KnownProjectGuestSummary {
     pub id: KnownProjectGuestId,
+    pub version: Version,
     pub project: ProjectLink,
     pub who: KnownAs,
     pub reachable: bool,
@@ -70,9 +71,10 @@ pub struct KnownProjectGuestSummary {
 }
 
 impl KnownProjectGuestSummary {
-    pub fn of(id: KnownProjectGuestId, known: &KnownProjectGuest) -> Self {
+    pub fn of(id: KnownProjectGuestId, version: Version, known: &KnownProjectGuest) -> Self {
         Self {
             id,
+            version,
             project: known.project().clone(),
             who: known.who().clone(),
             reachable: known.is_reachable(),
@@ -81,25 +83,41 @@ impl KnownProjectGuestSummary {
     }
 }
 
-/// The guests each project knows, kept in the same transaction as their events.
-/// Personal data: the address a known guest left, or their account's id.
+/// The guests each project knows, kept by `catalogue-known-project-guest` as their events leave them.
+/// A tombstone keeps when one was forgotten, so what was heard of them before is not listed again,
+/// while they are listed anew once they join again after it.
+/// Personal data: `known_project_guests` keeps the address a known guest left, or their account's id.
+/// `known_project_guest_tombstones` keeps only ids and times.
 /// Kept so that the owners and authors find whom they may invite again.
-/// Cleaned up: a known guest's row goes in the transaction that forgets them.
+/// Cleaned up: a row goes once its known guest is forgotten.
 /// That is when the last guest they joined as is forgotten, or when the owners forget them.
+/// `forget-old-guests-tombstones` forgets the tombstone later.
 #[async_trait]
 pub trait KnownProjectGuestCatalog: Send + Sync {
-    /// Keeps a known guest as they stand now, in place of how they stood before.
+    /// Keeps a known guest as they stand at a version, unless a newer version is kept already,
+    /// or they were forgotten after they were last contacted.
     async fn remember(
         &self,
         transaction: &mut Transaction,
         summary: &KnownProjectGuestSummary,
     ) -> Result<(), CatalogError>;
 
+    /// Forgets a known guest, laying a tombstone at a time.
     async fn forget(
         &self,
         transaction: &mut Transaction,
         known: &KnownProjectGuestId,
+        at: OffsetDateTime,
     ) -> Result<(), CatalogError>;
+
+    /// Forgets the tombstones laid before a time, the oldest first and no more than asked;
+    /// it answers how many.
+    async fn forget_tombstones_laid_before(
+        &self,
+        transaction: &mut Transaction,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, CatalogError>;
 
     /// The known guests of a project who can be reached again, the longest not contacted first.
     async fn reachable_in(

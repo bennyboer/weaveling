@@ -17,9 +17,10 @@ use guests_core::{
     ProjectNameCatalog, SubjectCatalog,
 };
 use guests_messaging::{
-    CatalogueGuestInvitationListener, CatalogueGuestListener, RememberAccountNamesListener,
-    RememberProjectNamesListener, RememberReadingCopiesListener, RememberRolesListener,
-    RememberStandingListener, TellMentionedGuestsListener, WithdrawLinksOfMembersGoneListener,
+    CatalogueGuestInvitationListener, CatalogueGuestListener, CatalogueKnownProjectGuestListener,
+    RememberAccountNamesListener, RememberProjectNamesListener, RememberReadingCopiesListener,
+    RememberRolesListener, RememberStandingListener, TellMentionedGuestsListener,
+    WithdrawLinksOfMembersGoneListener,
 };
 use inbox::{Hearing, InMemoryInbox, Inbox};
 use mailing::Mailer;
@@ -92,6 +93,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
         .listening(vec![
             Arc::new(hearing.inboxed(CatalogueGuestInvitationListener::new(guests.clone()))),
             Arc::new(hearing.inboxed(CatalogueGuestListener::new(guests.clone()))),
+            Arc::new(hearing.inboxed(CatalogueKnownProjectGuestListener::new(guests.clone()))),
             Arc::new(hearing.inboxed(RememberReadingCopiesListener::new(guests.clone()))),
             Arc::new(hearing.inboxed(RememberAccountNamesListener::new(guests.clone()))),
             Arc::new(hearing.inboxed(RememberProjectNamesListener::new(guests.clone()))),
@@ -369,6 +371,7 @@ mod tests {
             [
                 "catalogue-guest-invitation",
                 "catalogue-guest",
+                "catalogue-known-project-guest",
                 "guests-remember-reading-copies",
                 "guests-remember-account-names",
                 "guests-remember-project-names",

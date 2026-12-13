@@ -527,7 +527,14 @@ impl GuestsCore {
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
 
-            Ok::<_, GuestsError>(invitations + subjects + names + project_names + guests)
+            let known_project_guests = self
+                .known_project_guests
+                .forget_tombstones_laid_before(transaction, before, at_most)
+                .await?;
+
+            Ok::<_, GuestsError>(
+                invitations + subjects + names + project_names + guests + known_project_guests,
+            )
         })
     }
 
