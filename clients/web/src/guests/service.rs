@@ -2,12 +2,14 @@ use gloo_net::http::Request;
 use guests_contract::{
     CameBackDTO, ComeBackRequest, ConsentRequest, ForWhomDTO, GuestInvitationDTO,
     GuestsStatusResponse, InvitedToDTO, IssuedInvitationResponse, JoinAsAccountRequest,
-    JoinAsGuestRequest, JoinedDTO, JoinedGuestDTO, JoinedSubjectDTO, MailedResponse,
+    JoinAsGuestRequest, JoinedDTO, JoinedGuestDTO, JoinedSubjectDTO, KnownGuestDTO, MailedResponse,
     MakeGuestInvitationsRequest, RenameGuestRequest, SendOwnLinkAgainRequest, SignedInGuestDTO,
     SubjectDTO,
 };
 
-use crate::guests::model::{GuestInvitation, InvitedTo, Joined, JoinedGuest, JoinedSubject};
+use crate::guests::model::{
+    GuestInvitation, InvitedTo, Joined, JoinedGuest, JoinedSubject, KnownGuest,
+};
 use crate::http;
 use crate::http::ApiError;
 use crate::readings::reading_copies::ReadingCopyId;
@@ -105,6 +107,25 @@ pub async fn guests_on(copy: &ReadingCopyId) -> Result<Vec<JoinedGuest>, ApiErro
 }
 
 /// Shuts someone who joined out of the copy.
+const KNOWN: &str = "/api/guests/known";
+const KNOWN_GUEST: &str = "known-guest";
+
+/// The known guests of the project the copy belongs to, for its owners and authors.
+pub async fn known_guests_around(copy: &ReadingCopyId) -> Result<Vec<KnownGuest>, ApiError> {
+    let on = SubjectDTO::ReadingCopy(copy.to_string());
+    let response = http::sent(Request::get(&format!("{KNOWN}?subject={on}"))).await?;
+    let listed: Vec<KnownGuestDTO> = http::parsed(response, KNOWN_GUEST).await?;
+
+    listed.into_iter().map(KnownGuest::try_from).collect()
+}
+
+/// Removes a known guest, so they are no longer offered to be invited again.
+pub async fn remove_known_guest(known: &str) -> Result<(), ApiError> {
+    let response = http::sent(Request::delete(&format!("{KNOWN}/{known}"))).await?;
+
+    http::checked(response, KNOWN_GUEST).await.map(|_| ())
+}
+
 pub async fn shut_out(guest: &str) -> Result<(), ApiError> {
     let response = http::sent(Request::put(&format!("{GUESTS}/{guest}/shut-out"))).await?;
 

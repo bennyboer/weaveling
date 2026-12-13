@@ -2201,8 +2201,11 @@ body.focused {
     display: flex;
     flex: 1 1 auto;
     gap: 0.25rem;
+    min-width: 0;
 
     button {
+      flex: none;
+      white-space: nowrap;
       padding: 0.6rem 0.85rem;
       border: none;
       border-bottom: 2px solid transparent;
@@ -2216,6 +2219,35 @@ body.focused {
         border-bottom-color: var(--accent);
         color: var(--ink);
         font-weight: 500;
+      }
+
+      .short,
+      .badge {
+        display: none;
+      }
+
+      .badge {
+        min-width: 1.25rem;
+        margin-left: 0.35rem;
+        padding: 0 0.35rem;
+        border-radius: 99px;
+        background: color-mix(in srgb, var(--muted) 18%, transparent);
+        font-size: 0.75rem;
+        line-height: 1.25rem;
+      }
+
+      @media (max-width: 30rem) {
+        flex: 1 1 0;
+        padding: 0.6rem 0.25rem;
+
+        .long {
+          display: none;
+        }
+
+        .short,
+        .badge {
+          display: inline-block;
+        }
       }
     }
   }
@@ -2372,6 +2404,34 @@ body.focused {
 
       .narrow {
         display: block;
+      }
+    }
+  }
+
+  /* On a narrow screen, who joined and the known guests list their facts as short lines beside the ⋮. */
+  @media (max-width: 40rem) {
+    .links:is(.joined, .known) {
+      .link {
+        flex-wrap: nowrap;
+        align-items: flex-start;
+      }
+
+      .acts:not(.asked) {
+        flex: none;
+      }
+
+      .facts {
+        display: block;
+        color: var(--muted);
+        font-size: 0.85rem;
+        line-height: 1.5;
+      }
+
+      .chip {
+        display: block;
+        padding: 0;
+        border-radius: 0;
+        background: none;
       }
     }
   }

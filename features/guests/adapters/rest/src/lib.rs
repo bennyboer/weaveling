@@ -14,7 +14,8 @@ use axum::{Extension, Json};
 use eventsourcing::Agent;
 use guests_contract::{
     ForWhomDTO, ForgetMeRequest, GuestInvitationDTO, GuestsStatusResponse, InvitationsOnQuery,
-    IssuedInvitationResponse, MakeGuestInvitationsRequest, MeantDTO, SubjectDTO, purpose, refused,
+    IssuedInvitationResponse, KnownGuestDTO, MakeGuestInvitationsRequest, MeantDTO, SubjectDTO,
+    purpose, refused,
 };
 use guests_core::{
     Consent, GuestInvitationSummary, GuestsCore, GuestsError, InvalidGuestName, InvalidPassword,
@@ -43,6 +44,12 @@ pub fn router(guests: GuestsCore) -> Routes {
             &[SignedIn],
         )
         .route("/guests", routing::get(who_joined::guests_on), &[SignedIn])
+        .route("/guests/known", routing::get(known_guests), &[SignedIn])
+        .route(
+            "/guests/known/{known}",
+            routing::delete(remove_known_guest),
+            &[SignedIn],
+        )
         .route(
             "/guests/{guest}/shut-out",
             routing::put(who_joined::shut_out).delete(who_joined::let_back_in),
@@ -309,6 +316,24 @@ fn problem_of(refusal: GuestsError) -> Problem {
         | GuestsError::GuestEvents(_)
         | GuestsError::KnownProjectGuestEvents(_) => Problem::unexpected(refusal),
     }
+}
+
+/// The known guests of the project a subject belongs to, for its owners and authors.
+async fn known_guests(
+    State(_guests): State<GuestsCore>,
+    Query(_asked): Query<InvitationsOnQuery>,
+) -> Result<Json<Vec<KnownGuestDTO>>, Problem> {
+    // TODO G12b: no known guest is listed yet
+    Ok(Json(Vec::new()))
+}
+
+/// Removes a known guest, for an owner or an author of their project.
+async fn remove_known_guest(
+    State(_guests): State<GuestsCore>,
+    Path(_known): Path<String>,
+) -> Result<StatusCode, Problem> {
+    // TODO G12b: nothing is removed yet
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Forgets the guest signed in in the project: their sessions, drafts, names and address.

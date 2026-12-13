@@ -1,6 +1,6 @@
 use guests_contract::{
     GuestInvitationDTO, InvitedToDTO, IssuedInvitationResponse, JoinedDTO, JoinedGuestDTO,
-    JoinedSubjectDTO, MeantDTO, SubjectDTO, ThroughDTO,
+    JoinedSubjectDTO, KnownGuestDTO, MeantDTO, SubjectDTO, ThroughDTO,
 };
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -263,6 +263,34 @@ impl TryFrom<JoinedGuestDTO> for JoinedGuest {
             joined_at: moment(&dto.joined_at)?,
             shut_out_at: dto.shut_out_at.as_deref().map(moment).transpose()?,
             sent_again: None,
+        })
+    }
+}
+
+/// Someone the owners and authors may invite again: the name they joined with, the copies they joined,
+/// when they were last contacted, and the address only where owners or authors invited it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KnownGuest {
+    pub id: String,
+    /// The name they joined with, or an account's; none once that account is deleted.
+    pub name: Option<String>,
+    pub with_account: bool,
+    pub copies: Vec<String>,
+    pub last_contacted_at: OffsetDateTime,
+    pub invited_address: Option<String>,
+}
+
+impl TryFrom<KnownGuestDTO> for KnownGuest {
+    type Error = ApiError;
+
+    fn try_from(dto: KnownGuestDTO) -> Result<Self, ApiError> {
+        Ok(Self {
+            id: dto.id,
+            name: dto.name,
+            with_account: dto.with_account,
+            copies: dto.copies,
+            last_contacted_at: moment(&dto.last_contacted_at)?,
+            invited_address: dto.invited_address,
         })
     }
 }

@@ -313,6 +313,23 @@ pub struct JoinedGuestDTO {
     pub shut_out_at: Option<String>,
 }
 
+/// Someone the owners and authors of a project may invite again, as they find them in the share dialog:
+/// the name they joined with, the copies they joined, and when they were last contacted.
+/// The address is told only where owners or authors invited it themselves, never one a guest typed.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct KnownGuestDTO {
+    pub id: String,
+    /// The name they joined with, or an account's; none once that account is deleted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    pub with_account: bool,
+    /// The names of the copies they joined.
+    pub copies: Vec<String>,
+    pub last_contacted_at: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invited_address: Option<String>,
+}
+
 /// What told apart the link someone came through, written as `{"purpose": …}` or `{"address": …}`:
 /// what it was for, where it was passed on by hand, or the address it was made for.
 /// The address is the one the owners and authors invited, never one a guest typed themselves.

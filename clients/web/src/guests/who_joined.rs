@@ -4,6 +4,7 @@ use leptos::{IntoView, ev, html, task};
 
 use crate::act::{Act, Here};
 use crate::guests::model::{JoinedGuest, Reached};
+use crate::guests::row_menu;
 use crate::guests::service;
 use crate::http::ApiError;
 use crate::moment;
@@ -30,6 +31,7 @@ struct Asked {
 pub(crate) struct WhoJoined {
     listed: RwSignal<Option<Vec<JoinedGuest>>>,
     asking: RwSignal<Option<Asked>>,
+    pub(crate) menu: RwSignal<Option<String>>,
     sending_again: Act<String>,
     pub(crate) failed: RwSignal<Option<ApiError>>,
 }
@@ -41,6 +43,7 @@ impl WhoJoined {
         let joined = Self {
             listed,
             asking: RwSignal::new(None),
+            menu: RwSignal::new(None),
             sending_again: Act::new(move |guest: String, _: Here| async move {
                 match service::send_link_again(&guest).await {
                     Ok(sent) => _ = listed.try_update(|listed| sent_again(listed, &guest, sent)),
@@ -164,6 +167,9 @@ fn someone(guest: JoinedGuest, joined: WhoJoined, mails: Signal<bool>) -> impl I
     let sending_asked = speech::say_with("joined-send-again-asked", &asked_about);
     let shut_out_at = guest.shut_out_at;
     let may_be_sent_again = guest.may_be_sent_link_again();
+    let open =
+        Memo::new(move |_| guest_id.with_value(|guest| joined.menu.get().as_ref() == Some(guest)));
+    let labelled = speech::say_about("links-more", "link", &name);
 
     html::li()
         .class("link")
@@ -210,10 +216,12 @@ fn someone(guest: JoinedGuest, joined: WhoJoined, mails: Signal<bool>) -> impl I
                     .into_any(),
                 (false, None) => html::div()
                     .class("acts")
+                    .on(ev::click, |event| event.stop_propagation())
                     .child((
                         (may_be_sent_again && mails.get()).then(|| {
                             html::button()
                                 .r#type("button")
+                                .class("wide")
                                 .attr("aria-busy", move || {
                                     guest_id.with_value(|guest| joined.sending_again.busy_on(guest))
                                 })
@@ -226,11 +234,36 @@ fn someone(guest: JoinedGuest, joined: WhoJoined, mails: Signal<bool>) -> impl I
                         }),
                         html::button()
                             .r#type("button")
-                            .class("quiet")
+                            .class("quiet wide")
                             .on(ev::click, move |_| {
                                 guest_id.with_value(|guest| joined.ask(guest, Question::ShutOut))
                             })
                             .child(speech::said("joined-shut-out")),
+                        row_menu::row_menu(
+                            labelled.clone(),
+                            open,
+                            move || {
+                                joined.menu.update(|menu| {
+                                    *menu = guest_id.with_value(|guest| {
+                                        (menu.as_ref() != Some(guest)).then(|| guest.clone())
+                                    })
+                                })
+                            },
+                            move || {
+                                let item = move |label, danger, question| {
+                                    row_menu::row_menu_item(label, danger, move || {
+                                        joined.menu.set(None);
+                                        guest_id.with_value(|guest| joined.ask(guest, question));
+                                    })
+                                };
+                                (
+                                    (may_be_sent_again && mails.get_untracked()).then(|| {
+                                        item("joined-send-again", false, Question::SendLinkAgain)
+                                    }),
+                                    item("joined-shut-out", true, Question::ShutOut),
+                                )
+                            },
+                        ),
                     ))
                     .into_any(),
                 (false, Some(Question::ShutOut)) => html::div()

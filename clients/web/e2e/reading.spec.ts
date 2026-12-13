@@ -892,6 +892,147 @@ async function whoJoinedAnswered(page: Page, joined: Joined[], { unmailed = [] a
   return asked;
 }
 
+type Known = {
+  id: string;
+  name?: string;
+  with_account: boolean;
+  copies: string[];
+  last_contacted_at: string;
+  invited_address?: string;
+};
+
+/// Answers the known guests of a copy's project, as the guests would; removing one is kept and told.
+async function knownGuestsAnswered(page: Page, known: Known[]) {
+  const removed: string[] = [];
+  await page.route(
+    (url) => url.pathname === "/api/guests/known",
+    (route) => route.fulfill({ json: known.filter((someone) => !removed.includes(someone.id)) }),
+  );
+  await page.route(
+    (url) => url.pathname.startsWith("/api/guests/known/"),
+    (route) => {
+      removed.push(new URL(route.request().url()).pathname.split("/")[4]);
+      return route.fulfill({ status: 204 });
+    },
+  );
+
+  return removed;
+}
+
+test("an owner sees the known guests, and removes one once asked", async ({ page }) => {
+  // given: an owner reading a copy, priya invited by her address, marta with her account, and lena
+  await linksAnswered(page, [aLink(1)]);
+  const removed = await knownGuestsAnswered(page, [
+    {
+      id: "known_priya",
+      name: "Priya",
+      with_account: false,
+      copies: ["Chapters 1–3", "Chapters 4–6"],
+      last_contacted_at: "2026-11-20T10:00:00Z",
+      invited_address: "priya@example.org",
+    },
+    {
+      id: "known_marta",
+      name: "Marta Weiss",
+      with_account: true,
+      copies: ["Chapters 1–3"],
+      last_contacted_at: "2026-11-21T10:00:00Z",
+    },
+    {
+      id: "known_lena",
+      name: "Lena",
+      with_account: false,
+      copies: ["Chapters 1–3"],
+      last_contacted_at: "2026-11-22T10:00:00Z",
+    },
+  ]);
+  await whoJoinedAnswered(page, []);
+  await aCopyReadAs(page, "ReadingKnownGuests", "owner");
+  await page.locator(".reading-bar").getByRole("button", { name: "More about this copy" }).click();
+  await page.getByRole("menuitem", { name: "Share…" }).click();
+
+  // when: the known guests are shown
+  await linksDialog(page).getByRole("tab", { name: "Known guests · 3" }).click();
+
+  // then: each is listed by name, with the copies they read and when they were last contacted
+  const known = linksDialog(page).locator(".known .link");
+  await expect(known.locator("b")).toHaveText(["Priya", "Marta Weiss", "Lena"]);
+  await expect(known.nth(0)).toContainText("read Chapters 1–3");
+  await expect(known.nth(0)).toContainText("read Chapters 4–6");
+  await expect(known.nth(0)).toContainText("last contacted");
+  // and: the address only where the owners invited it, and an account as such
+  await expect(known.nth(0)).toContainText("priya@example.org");
+  await expect(known.nth(1)).toContainText("has an account");
+  await expect(known.nth(2)).not.toContainText("@");
+
+  // when: lena is to be removed, and the owner thinks again
+  const lena = known.filter({ hasText: "Lena" });
+  await lena.getByRole("button", { name: "Remove" }).click();
+  await expect(lena).toContainText("Remove Lena?");
+  await lena.getByRole("button", { name: "Keep them" }).click();
+  // then: nothing was asked of the guests
+  expect(removed).toEqual([]);
+
+  // when: she is removed after all
+  await lena.getByRole("button", { name: "Remove" }).click();
+  await lena.getByRole("button", { name: "Remove" }).last().click();
+
+  // then: she is gone from the list
+  await expect(known.locator("b")).toHaveText(["Priya", "Marta Weiss"]);
+  expect(removed).toEqual(["known_lena"]);
+});
+
+test("on a phone, a known guest is removed from the menu beside them", async ({ page }) => {
+  // given: an owner on a phone, reading a copy whose project knows lena
+  await page.setViewportSize({ width: 360, height: 800 });
+  await linksAnswered(page, [aLink(1)]);
+  await whoJoinedAnswered(page, []);
+  const removed = await knownGuestsAnswered(page, [
+    {
+      id: "known_lena",
+      name: "Lena",
+      with_account: false,
+      copies: ["Chapters 1–3"],
+      last_contacted_at: "2026-11-22T10:00:00Z",
+    },
+  ]);
+  await aCopyReadAs(page, "ReadingKnownOnPhone", "owner");
+  await page.locator(".reading-bar").getByRole("button", { name: "More about this copy" }).click();
+  await page.getByRole("menuitem", { name: "Share…" }).click();
+
+  // when: the known guests are shown
+  await linksDialog(page).getByRole("tab", { name: "Known 1" }).click();
+  const lena = linksDialog(page).locator(".known .link").filter({ hasText: "Lena" });
+
+  // then: removing her is offered in a menu, not as a button of its own
+  await expect(lena.getByRole("button", { name: "Remove" })).toBeHidden();
+
+  // when: she is removed through the menu, once asked
+  await lena.getByRole("button", { name: "More for Lena" }).click();
+  await lena.getByRole("menuitem", { name: "Remove" }).click();
+  await lena.getByRole("button", { name: "Remove" }).last().click();
+
+  // then: she is gone
+  await expect(linksDialog(page).locator(".known .link")).toHaveCount(0);
+  expect(removed).toEqual(["known_lena"]);
+});
+
+test("an owner is told when nobody can be invited again yet", async ({ page }) => {
+  // given: an owner reading a copy, nobody known yet
+  await linksAnswered(page, [aLink(1)]);
+  await knownGuestsAnswered(page, []);
+  await whoJoinedAnswered(page, []);
+  await aCopyReadAs(page, "ReadingNoKnownGuests", "owner");
+  await page.locator(".reading-bar").getByRole("button", { name: "More about this copy" }).click();
+  await page.getByRole("menuitem", { name: "Share…" }).click();
+
+  // when: the known guests are shown
+  await linksDialog(page).getByRole("tab", { name: "Known guests · 0" }).click();
+
+  // then: it says how guests come to be known
+  await expect(linksDialog(page)).toContainText("Nobody can be invited again yet.");
+});
+
 test("an owner sees who joined through the links, and shuts one out once asked and lets them back in", async ({
   page,
 }) => {

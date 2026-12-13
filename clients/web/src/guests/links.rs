@@ -6,7 +6,10 @@ use crate::act::{Act, Here};
 use crate::copy_button::copy_button;
 use crate::dialog;
 use crate::guests::invite_by_email;
+use crate::guests::known_guests;
+use crate::guests::known_guests::KnownGuests;
 use crate::guests::model::GuestInvitation;
+use crate::guests::row_menu;
 use crate::guests::service;
 use crate::guests::who_joined;
 use crate::guests::who_joined::WhoJoined;
@@ -19,11 +22,13 @@ use crate::readings::reading_copies::ReadingCopyId;
 use crate::route;
 use crate::speech;
 
-/// Which of the dialog's two lists is shown: the links, or who joined through them.
+/// Which of the dialog's lists is shown: the links, who joined through them,
+/// or whom the project may invite again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Tab {
     Links,
     WhoJoined,
+    KnownGuests,
 }
 
 /// How many working links are listed before "Show all" unfolds the rest.
@@ -192,8 +197,13 @@ pub fn links_dialog(
     close: impl Fn() + Copy + Send + Sync + 'static,
 ) -> impl IntoView {
     let joined = WhoJoined::of(copy.clone());
+    let known = KnownGuests::of(copy.clone());
     let invitations = Invitations::of(copy);
-    let clicking_away = window_event_listener(ev::click, move |_| invitations.menu.set(None));
+    let clicking_away = window_event_listener(ev::click, move |_| {
+        invitations.menu.set(None);
+        joined.menu.set(None);
+        known.menu.set(None);
+    });
     on_cleanup(move || clicking_away.remove());
     let tab = RwSignal::new(Tab::Links);
     let title = Signal::derive(move || match invitations.making.get() {
@@ -213,6 +223,7 @@ pub fn links_dialog(
         (
             move || invitations.failed.get().map(problem::problem),
             move || joined.failed.get().map(problem::problem),
+            move || known.failed.get().map(problem::problem),
             move || match (invitations.making.get(), tab.get()) {
                 (Making::Link, _) => new_link(invitations).into_any(),
                 (Making::ByEmail, _) => invite_by_email::invite_by_email(
@@ -222,12 +233,20 @@ pub fn links_dialog(
                     invitations.failed,
                 )
                 .into_any(),
-                (Making::Nothing, Tab::Links) => {
-                    (tabs(tab, invitations, joined), listed(invitations, close)).into_any()
-                }
+                (Making::Nothing, Tab::Links) => (
+                    tabs(tab, invitations, joined, known),
+                    listed(invitations, close),
+                )
+                    .into_any(),
                 (Making::Nothing, Tab::WhoJoined) => (
-                    tabs(tab, invitations, joined),
+                    tabs(tab, invitations, joined, known),
                     who_joined::who_joined(joined, invitations.mails.into()),
+                    closing(close),
+                )
+                    .into_any(),
+                (Making::Nothing, Tab::KnownGuests) => (
+                    tabs(tab, invitations, joined, known),
+                    known_guests::known_guests(known),
                     closing(close),
                 )
                     .into_any(),
@@ -236,27 +255,40 @@ pub fn links_dialog(
     )
 }
 
-/// The dialog's two lists, each with how many it holds once that is known.
-fn tabs(tab: RwSignal<Tab>, invitations: Invitations, joined: WhoJoined) -> impl IntoView {
-    let choice = move |shown: Tab, key: &'static str, count: Signal<Option<usize>>| {
-        html::button()
-            .r#type("button")
-            .role("tab")
-            .attr("aria-selected", move || (tab.get() == shown).to_string())
-            .class(("here", move || tab.get() == shown))
-            .on(ev::click, move |_| tab.set(shown))
-            .child(move || {
-                let mut told = FluentArgs::new();
-                told.set("count", count.get().unwrap_or(0));
-                speech::say_with(key, &told)
-            })
-    };
+/// The dialog's lists, each with how many it holds once that is known.
+fn tabs(
+    tab: RwSignal<Tab>,
+    invitations: Invitations,
+    joined: WhoJoined,
+    known: KnownGuests,
+) -> impl IntoView {
+    let choice =
+        move |shown: Tab, key: &'static str, short: &'static str, count: Signal<Option<usize>>| {
+            html::button()
+                .r#type("button")
+                .role("tab")
+                .attr("aria-selected", move || (tab.get() == shown).to_string())
+                .class(("here", move || tab.get() == shown))
+                .on(ev::click, move |_| tab.set(shown))
+                .child((
+                    html::span().class("long").child(move || {
+                        let mut told = FluentArgs::new();
+                        told.set("count", count.get().unwrap_or(0));
+                        speech::say_with(key, &told)
+                    }),
+                    html::span().class("short").child(speech::said(short)),
+                    html::span()
+                        .class("badge")
+                        .child(move || count.get().unwrap_or(0).to_string()),
+                ))
+        };
 
     html::div().class("links-tabsrow").child((
         html::div().class("links-tabs").role("tablist").child((
             choice(
                 Tab::Links,
                 "links-tab",
+                "links-tab-short",
                 Signal::derive(move || {
                     invitations
                         .listed
@@ -266,7 +298,14 @@ fn tabs(tab: RwSignal<Tab>, invitations: Invitations, joined: WhoJoined) -> impl
             choice(
                 Tab::WhoJoined,
                 "joined-tab",
+                "joined-tab-short",
                 Signal::derive(move || joined.count()),
+            ),
+            choice(
+                Tab::KnownGuests,
+                "known-tab",
+                "known-tab-short",
+                Signal::derive(move || known.count()),
             ),
         )),
         move || (tab.get() == Tab::Links).then(|| making(invitations)),
@@ -528,44 +567,31 @@ fn acts(acting: Acting, address: String, invitations: Invitations) -> impl IntoV
                 .class("quiet wide")
                 .on(ev::click, move |_| ask(Question::Withdraw))
                 .child(speech::said("links-withdraw")),
-            html::div().class("narrow").child((
-                html::button()
-                    .r#type("button")
-                    .class("menu-button")
-                    .attr("aria-label", labelled.clone())
-                    .attr("title", labelled)
-                    .attr("aria-haspopup", "menu")
-                    .attr("aria-expanded", move || open.get().to_string())
-                    .on(ev::click, move |_| {
-                        invitations.menu.update(|menu| {
-                            *menu = invitation.with_value(|invitation| {
-                                (menu.as_ref() != Some(invitation)).then(|| invitation.clone())
-                            })
+            row_menu::row_menu(
+                labelled,
+                open,
+                move || {
+                    invitations.menu.update(|menu| {
+                        *menu = invitation.with_value(|invitation| {
+                            (menu.as_ref() != Some(invitation)).then(|| invitation.clone())
                         })
                     })
-                    .child(icons::mark(Icon::More)),
-                move || {
-                    open.get().then(|| {
-                        let item = move |label: &'static str, danger: bool, question: Question| {
-                            html::button()
-                                .r#type("button")
-                                .role("menuitem")
-                                .class(("danger", danger))
-                                .on(ev::click, move |_| {
-                                    invitations.menu.set(None);
-                                    ask(question);
-                                })
-                                .child(speech::said(label))
-                        };
-                        html::div().class("menu").role("menu").child((
-                            acting
-                                .may_be_mailed_again
-                                .then(|| item("links-mail-again", false, Question::MailAgain)),
-                            item("links-withdraw", true, Question::Withdraw),
-                        ))
-                    })
                 },
-            )),
+                move || {
+                    let item = move |label: &'static str, danger: bool, question: Question| {
+                        row_menu::row_menu_item(label, danger, move || {
+                            invitations.menu.set(None);
+                            ask(question);
+                        })
+                    };
+                    (
+                        acting
+                            .may_be_mailed_again
+                            .then(|| item("links-mail-again", false, Question::MailAgain)),
+                        item("links-withdraw", true, Question::Withdraw),
+                    )
+                },
+            ),
         ))
 }
 
