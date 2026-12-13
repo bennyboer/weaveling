@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use email::EmailAddress;
 use mailing::{Block, Foot, Letter, Link, Mail, Mailer};
+use speech::Language;
 use throttling::{Admission, HourlyCap};
 
 use crate::guests::GuestsCore;
@@ -168,7 +169,13 @@ fn own_link_mail(
         foot: vec![Foot::Why(why.to_owned())],
     };
 
-    letter.mail(&to.to_string(), subject.to_owned(), Some(origin))
+    // TODO M2c
+    letter.mail(
+        &to.to_string(),
+        subject.to_owned(),
+        Some(origin),
+        Language::English,
+    )
 }
 
 #[cfg(test)]

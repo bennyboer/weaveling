@@ -10,6 +10,7 @@ mod id;
 mod key;
 mod key_ceremonies;
 mod lock;
+mod mail_words;
 mod name;
 mod operator;
 mod password;

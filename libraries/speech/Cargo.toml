@@ -1,0 +1,15 @@
+[package]
+name = "weaveling-speech"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+fluent-bundle = { workspace = true }
+fluent-syntax = { workspace = true, optional = true }
+unic-langid = { workspace = true }
+
+[features]
+testing = ["dep:fluent-syntax"]
+
+[dev-dependencies]
+fluent-syntax = { workspace = true }

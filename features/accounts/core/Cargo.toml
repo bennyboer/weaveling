@@ -24,8 +24,12 @@ clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weave
 eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 ids = { version = "0.1.0", path = "../../../libraries/ids", package = "weaveling-ids" }
 mailing = { version = "0.1.0", path = "../../../libraries/mailing", package = "weaveling-mailing" }
+speech = { version = "0.1.0", path = "../../../libraries/speech", package = "weaveling-speech" }
 email = { version = "0.1.0", path = "../../../libraries/email", package = "weaveling-email" }
 throttling = { version = "0.1.0", path = "../../../libraries/throttling", package = "weaveling-throttling" }
 words = { version = "0.1.0", path = "../../../libraries/words", package = "weaveling-words" }
 transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
 trash = { version = "0.1.0", path = "../../../libraries/trash", package = "weaveling-trash" }
+
+[dev-dependencies]
+speech = { version = "0.1.0", path = "../../../libraries/speech", package = "weaveling-speech", features = ["testing"] }

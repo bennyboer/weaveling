@@ -1,10 +1,12 @@
 use mailing::{Block, Foot, Letter};
+use speech::Language;
 
 use super::AccountsCore;
 use crate::account::AccountCommand;
 use crate::code::{CodeDigest, CodePurpose, PendingVerification};
 use crate::error::AccountsError;
 use crate::id::AccountId;
+use crate::mail_words::MAIL_WORDS;
 use crate::password::Password;
 use crate::secrets::Attempt;
 use crate::throttle::Guarded;
@@ -175,35 +177,30 @@ impl AccountsCore {
                     .await?,
             )
         })?;
-        let (subject, heading, told, ignored) = match purpose {
-            CodePurpose::ConfirmAddress => (
-                "Your Weaveling code",
-                "Confirm your address",
-                "Type this code to confirm this address for Weaveling.",
-                "If it was not you, you can ignore this mail.",
-            ),
-            CodePurpose::ResetPassword => (
-                "Setting a new Weaveling password",
-                "Set a new password",
-                "Type this code to set a new password for Weaveling.",
-                "If it was not you, you can ignore this mail, and your password stays as it is.",
-            ),
+        // TODO M3
+        let language = Language::English;
+        let purpose = match purpose {
+            CodePurpose::ConfirmAddress => "code-confirm",
+            CodePurpose::ResetPassword => "code-reset",
         };
+        let say = |message: &str| MAIL_WORDS.say(language, &format!("{purpose}-{message}"), &[]);
         let letter = Letter {
-            heading: heading.to_owned(),
+            heading: say("heading"),
             blocks: vec![
-                Block::Text(told.to_owned()),
+                Block::Text(say("told")),
                 Block::Code(code.as_str().to_owned()),
-                Block::Text("It is good for 15 minutes.".to_owned()),
+                Block::Text(MAIL_WORDS.say(language, "code-good-for", &[])),
             ],
             foot: vec![Foot::Why(format!(
-                "You get this mail because someone asked for a code for this address. {ignored}"
+                "{} {}",
+                MAIL_WORDS.say(language, "code-why", &[]),
+                say("ignored")
             ))],
         };
 
         Ok(self
             .mailer
-            .send(letter.mail(&email.to_string(), subject.to_owned(), None))
+            .send(letter.mail(&email.to_string(), say("subject"), None, language))
             .await?)
     }
 }

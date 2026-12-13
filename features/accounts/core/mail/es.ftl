@@ -1,0 +1,14 @@
+code-confirm-subject = Tu código de Weaveling
+code-confirm-heading = Confirma tu dirección
+code-confirm-told = Escribe este código para confirmar esta dirección en Weaveling.
+code-confirm-ignored = Si no fuiste tú, puedes ignorar este correo.
+code-reset-subject = Nueva contraseña de Weaveling
+code-reset-heading = Elige una contraseña nueva
+code-reset-told = Escribe este código para elegir una contraseña nueva en Weaveling.
+code-reset-ignored = Si no fuiste tú, puedes ignorar este correo, y tu contraseña sigue siendo la misma.
+code-good-for = Es válido durante 15 minutos.
+code-why = Recibes este correo porque alguien pidió un código para esta dirección.
+already-subject = Crear una cuenta en Weaveling
+already-heading = Esta dirección ya tiene una cuenta
+already-told = Alguien intentó crear una cuenta en Weaveling con esta dirección, que ya tiene una. Si fuiste tú, inicia sesión.
+already-why = Recibes este correo porque alguien intentó crear una cuenta con esta dirección. Si no fuiste tú, puedes ignorar este correo.

@@ -1,5 +1,6 @@
 use email::EmailAddress;
 use mailing::{Block, Foot, Letter, Link, Mail};
+use speech::Language;
 use time::OffsetDateTime;
 
 use crate::address_key::UnsubscribeToken;
@@ -33,7 +34,8 @@ pub(crate) fn notice_mail(
             "{origin}/api/notifications/unsubscribe?token={}",
             unsubscribe_token.as_str()
         )),
-        ..letter.mail(&to.to_string(), subject, Some(origin))
+        // TODO M2b
+        ..letter.mail(&to.to_string(), subject, Some(origin), Language::English)
     }
 }
 

@@ -1,11 +1,13 @@
 use eventsourcing::AggregateId;
 use mailing::{Block, Foot, Letter};
+use speech::Language;
 
 use super::AccountsCore;
 use crate::account::AccountCommand;
 use crate::code::CodePurpose;
 use crate::error::AccountsError;
 use crate::id::AccountId;
+use crate::mail_words::MAIL_WORDS;
 use crate::name::AccountName;
 use crate::operator::OperatorCode;
 use crate::password::Password;
@@ -162,25 +164,18 @@ impl AccountsCore {
         &self,
         email: &EmailAddress,
     ) -> Result<(), AccountsError> {
+        // TODO M3
+        let language = Language::English;
+        let say = |message: &str| MAIL_WORDS.say(language, message, &[]);
         let letter = Letter {
-            heading: "This address already has an account".to_owned(),
-            blocks: vec![Block::Text(
-                "Someone tried to sign up to Weaveling with this address, which already has an account. If it was you, sign in instead."
-                    .to_owned(),
-            )],
-            foot: vec![Foot::Why(
-                "You get this mail because someone signed up with this address. If it was not you, you can ignore this mail."
-                    .to_owned(),
-            )],
+            heading: say("already-heading"),
+            blocks: vec![Block::Text(say("already-told"))],
+            foot: vec![Foot::Why(say("already-why"))],
         };
 
         Ok(self
             .mailer
-            .send(letter.mail(
-                &email.to_string(),
-                "Signing up to Weaveling".to_owned(),
-                None,
-            ))
+            .send(letter.mail(&email.to_string(), say("already-subject"), None, language))
             .await?)
     }
 }

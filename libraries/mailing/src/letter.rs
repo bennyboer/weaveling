@@ -1,8 +1,21 @@
 use std::fmt::{self, Display, Formatter};
+use std::sync::LazyLock;
 
 use maud::{DOCTYPE, Html, html};
+use speech::{Catalogue, Language};
 
 use crate::{LOGO_CONTENT_ID, Mail};
+
+/// The few words the layout says itself, in every language.
+static WORDS: LazyLock<Catalogue> = LazyLock::new(|| {
+    Catalogue::of(&[
+        (Language::English, include_str!("../words/en.ftl")),
+        (Language::German, include_str!("../words/de.ftl")),
+        (Language::Spanish, include_str!("../words/es.ftl")),
+        (Language::French, include_str!("../words/fr.ftl")),
+        (Language::Portuguese, include_str!("../words/pt-BR.ftl")),
+    ])
+});
 
 const GROUND: &str = "margin:0;padding:0;background:#efe8dc;";
 const AROUND: &str = "padding:32px 16px;";
@@ -105,13 +118,19 @@ impl Display for Link {
 }
 
 impl Letter {
-    /// The mail this letter goes out as, to an address.
+    /// The mail this letter goes out as, to an address, in the language its words are in.
     /// It names the instance by its host above the card, where `origin` tells where the instance is served.
-    pub fn mail(&self, to: &str, subject: String, origin: Option<&str>) -> Mail {
+    pub fn mail(
+        &self,
+        to: &str,
+        subject: String,
+        origin: Option<&str>,
+        language: Language,
+    ) -> Mail {
         Mail {
             to: to.to_owned(),
             body: self.text(),
-            html: self.html(&subject, origin).into_string(),
+            html: self.html(&subject, origin, language).into_string(),
             subject,
             unsubscribe_link: None,
         }
@@ -155,13 +174,13 @@ impl Letter {
         format!("{}\n\n{blocks}\n\n--\n{foot}", self.heading)
     }
 
-    fn html(&self, subject: &str, origin: Option<&str>) -> Html {
+    fn html(&self, subject: &str, origin: Option<&str>, language: Language) -> Html {
         let host = origin.map_or("", crate::letter::host_of);
         let ways_out = self.ways_out().collect::<Vec<_>>();
 
         html! {
             (DOCTYPE)
-            html lang="en" {
+            html lang=(language.tag()) {
                 head {
                     meta charset="utf-8";
                     meta name="viewport" content="width=device-width";
@@ -186,7 +205,7 @@ impl Letter {
                                 tr { td style=(CARD) {
                                     h1 style=(HEADING) { (self.heading) }
                                     @for block in &self.blocks {
-                                        (crate::letter::block_html(block))
+                                        (crate::letter::block_html(block, language))
                                     }
                                 } }
                                 tr { td style=(FOOT) {
@@ -225,7 +244,7 @@ impl Letter {
     }
 }
 
-fn block_html(block: &Block) -> Html {
+fn block_html(block: &Block, language: Language) -> Html {
     html! {
         @match block {
             Block::Text(text) => p style=(TEXT) { (crate::letter::lines(text)) },
@@ -245,7 +264,7 @@ fn block_html(block: &Block) -> Html {
                     } }
                 }
                 p style=(WRITTEN_OUT) {
-                    "Or open this link: "
+                    (WORDS.say(language, "written-out", &[])) " "
                     a href=(link) style=(WAY_OUT) { (link) }
                 }
             }
@@ -307,6 +326,7 @@ mod tests {
             "lena@example.org",
             "Ada Lovelace invites you".to_owned(),
             Some(ORIGIN),
+            Language::English,
         );
 
         // then: its plain text says it all in order, each link written out after its label
@@ -335,6 +355,7 @@ mod tests {
             "lena@example.org",
             "Ada Lovelace invites you".to_owned(),
             Some(ORIGIN),
+            Language::English,
         );
 
         // then: its HTML shows the logo attached to the mail, and the instance by its host
@@ -372,7 +393,12 @@ mod tests {
         };
 
         // when: it goes out as a mail
-        let mail = letter.mail("ada@example.org", "<script>".to_owned(), None);
+        let mail = letter.mail(
+            "ada@example.org",
+            "<script>".to_owned(),
+            None,
+            Language::English,
+        );
 
         // then: the HTML shows each as text, keeping its lines
         assert!(
@@ -387,6 +413,27 @@ mod tests {
             mail.body,
             "A <b>bold</b> \"title\"\n\nTom & Jerry\nsecond line\n\n123456"
         );
+    }
+
+    #[test]
+    fn a_letter_goes_out_in_the_language_asked_for_whatever_it_says() {
+        // when: an invitation goes out in German
+        let mail = an_invitation().mail(
+            "lena@example.org",
+            "Ada Lovelace invites you".to_owned(),
+            Some(ORIGIN),
+            Language::German,
+        );
+
+        // then: its HTML says it is German, and the layout's own words are German
+        assert!(mail.html.contains("<html lang=\"de\">"));
+        assert!(mail.html.contains("Oder öffne diesen Link: <a"));
+    }
+
+    #[test]
+    fn every_language_says_what_english_says_in_the_layout() {
+        // expect: the layout's words are alike in every language
+        assert_eq!(WORDS.unalike(), Vec::<String>::new());
     }
 
     #[test]
