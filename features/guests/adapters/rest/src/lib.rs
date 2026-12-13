@@ -398,10 +398,14 @@ async fn forget_me(
 
 /// Forgets whoever a guest invitation mail was meant for, by the token of its link.
 async fn forget_by_link(
-    State(_guests): State<GuestsCore>,
-    Query(_link): Query<ForgetMeRequest>,
+    State(guests): State<GuestsCore>,
+    Query(link): Query<ForgetMeRequest>,
 ) -> Result<StatusCode, Problem> {
-    // TODO G12d: nothing is forgotten yet, and every token is taken
+    guests
+        .forget_by_invitation_token(&link.token)
+        .await
+        .map_err(problem_of)?;
+
     Ok(StatusCode::NO_CONTENT)
 }
 

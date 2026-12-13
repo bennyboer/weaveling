@@ -8,7 +8,7 @@ use thiserror::Error;
 use time::OffsetDateTime;
 
 use crate::id::{GuestId, GuestInvitationId};
-use crate::secrets::{LinkToken, PasswordDigest};
+use crate::secrets::{ForgetToken, LinkToken, PasswordDigest};
 use crate::subject::{ProjectLink, Subject};
 
 pub const KIND: AggregateType = AggregateType::of("guest-invitation");
@@ -79,6 +79,8 @@ pub struct Issuing {
     pub issued_by: Option<AccountId>,
     pub meant: Meant,
     pub token: LinkToken,
+    /// The token a mail forgets whoever it was meant for with; only for an invitation made for an address.
+    pub forget_token: Option<ForgetToken>,
     pub password: Option<PasswordDigest>,
     pub shared_as: SharedAs,
 }
@@ -410,6 +412,7 @@ mod tests {
                 at_most: Some(1),
             },
             token: LinkToken::kept("token".to_owned()),
+            forget_token: None,
             password: None,
             shared_as: a_copy_shared_as(),
         }

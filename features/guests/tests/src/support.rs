@@ -84,6 +84,25 @@ impl Guests {
             .collect()
     }
 
+    /// The token a mail forgets whoever an invitation made for an address was meant for with, as it was issued.
+    pub async fn forget_token_of(&self, invitation: &str) -> String {
+        self.invitation_events
+            .read_from(
+                &AggregateId::from(invitation.to_owned()),
+                KIND,
+                Version::of(1),
+            )
+            .await
+            .expect("reading should succeed")
+            .into_iter()
+            .find_map(|recorded| match recorded.event {
+                GuestInvitationEvent::Issued(issued) => issued.forget_token,
+                _ => None,
+            })
+            .expect("an invitation made for an address has a token to forget with")
+            .written()
+    }
+
     /// Delivers what was published, and what that leads to, until nothing is left, as the list is kept by a listener.
     pub async fn settle(&self) {
         loop {

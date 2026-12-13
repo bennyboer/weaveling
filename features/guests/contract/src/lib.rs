@@ -151,6 +151,9 @@ pub enum GuestInvitationEventDTO {
         /// so the account at that address can be led to it. The token of a link passed on by hand never goes out.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         token: Option<String>,
+        /// The token that forgets whoever it was meant for, for a link made for an address alone.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        forget_token: Option<String>,
         /// What it shared, as it was named when it was issued.
         subject_name: String,
         /// Until when what it shared was open for feedback when it was issued, in RFC 3339; none for no end.
@@ -175,6 +178,9 @@ pub enum GuestInvitationEventDTO {
         /// The token its link ends with, so the account at that address can be led to it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         token: Option<String>,
+        /// The token that forgets whoever it was meant for.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        forget_token: Option<String>,
         subject_name: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         open_until: Option<String>,
@@ -432,6 +438,7 @@ mod tests {
             meant,
             asks_password: false,
             token,
+            forget_token: None,
             subject_name: "Draft".to_owned(),
             open_until: Some("2026-12-17T23:00:00Z".to_owned()),
         };
@@ -685,7 +692,6 @@ pub struct ConsentRequest {
     pub given: bool,
 }
 
-/// What a guest may consent to, each on its own: to be told by mail when someone mentions them.
 /// The token from the link in a guest invitation mail that forgets whoever it was meant for, as `?token=`.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct ForgetMeRequest {

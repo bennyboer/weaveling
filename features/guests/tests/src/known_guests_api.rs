@@ -490,6 +490,79 @@ async fn an_owner_removing_a_known_guest_entirely_forgets_them_as_if_they_had_as
     );
 }
 
+/// Someone signed out following the link to forget them in a mail.
+async fn forgetting_by(guests: &Guests, token: &str) -> StatusCode {
+    let forgetting = guests
+        .anyone()
+        .post(&format!("/guests/forget?token={token}"))
+        .await
+        .status_code();
+    guests.settle().await;
+
+    forgetting
+}
+
+#[tokio::test]
+async fn the_link_in_an_invitation_mail_forgets_whoever_it_was_meant_for_as_if_they_had_asked() {
+    // given: priya joined the loom through a link made for her address, allowing to be invited again,
+    // and the weft of the same project through a link for anyone
+    let guests = guests().await;
+    heard_of(&guests.core, "copy_weft", "project_loom", None).await;
+    let for_priya = a_link_for(&guests, "copy_loom", "priya@example.org").await;
+    let weft = a_link_to(&guests, "copy_weft").await;
+    let on_the_loom = joins(
+        &guests,
+        &for_priya,
+        "Priya",
+        Some("priya@example.org"),
+        &[purpose::INVITE_AGAIN],
+    )
+    .await;
+    let on_the_weft = joins(&guests, &weft, "Priya", Some("priya@example.org"), &[]).await;
+    let token = guests.forget_token_of(&for_priya.id).await;
+
+    // when: a token cut short, and one with another secret, are followed
+    let cut_short = forgetting_by(&guests, &token[..token.len() - 4]).await;
+    let made_up = forgetting_by(&guests, &format!("{}.made-up", for_priya.id)).await;
+
+    // then: they lead nowhere, and nothing is forgotten
+    assert_eq!(cut_short, StatusCode::NOT_FOUND);
+    assert_eq!(made_up, StatusCode::NOT_FOUND);
+    assert!(signs_in(&guests, &on_the_loom).await);
+
+    // when: the link in the mail is followed
+    let forgetting = forgetting_by(&guests, &token).await;
+
+    // then: neither of her sessions signs her in any more, and the link made for her address is gone
+    assert_eq!(forgetting, StatusCode::NO_CONTENT);
+    assert!(!signs_in(&guests, &on_the_loom).await);
+    assert!(!signs_in(&guests, &on_the_weft).await);
+    assert!(links_on(&guests, "copy_loom").await.is_empty());
+    // and: she is known no more
+    assert!(
+        known_around(&guests, "account_ada", "copy_loom")
+            .await
+            .is_empty()
+    );
+    // and: the link followed again leads nowhere
+    assert_eq!(forgetting_by(&guests, &token).await, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn the_link_in_an_invitation_mail_forgets_the_invitation_though_nobody_joined_through_it() {
+    // given: ada invited lena's address to the loom, and lena never joined
+    let guests = guests().await;
+    let for_lena = a_link_for(&guests, "copy_loom", "lena@example.org").await;
+    let token = guests.forget_token_of(&for_lena.id).await;
+
+    // when: lena follows the link to forget her
+    let forgetting = forgetting_by(&guests, &token).await;
+
+    // then: the link made for her address is gone
+    assert_eq!(forgetting, StatusCode::NO_CONTENT);
+    assert!(links_on(&guests, "copy_loom").await.is_empty());
+}
+
 #[tokio::test]
 async fn only_the_owners_and_authors_find_the_known_guests() {
     // given: priya joined the loom, allowing to be invited again

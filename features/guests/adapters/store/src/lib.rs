@@ -4,8 +4,8 @@ mod known_project_guest;
 use email::EmailAddress;
 use eventsourcing::{AccountId, Codec};
 use guests_core::{
-    GuestId, GuestInvitationEvent, Issuing, LinkToken, Meant, PasswordDigest, ProjectLink, Purpose,
-    ReadingCopyLink, SharedAs, Subject,
+    ForgetToken, GuestId, GuestInvitationEvent, Issuing, LinkToken, Meant, PasswordDigest,
+    ProjectLink, Purpose, ReadingCopyLink, SharedAs, Subject,
 };
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -38,6 +38,8 @@ struct StoredIssuing {
     issued_by: Option<String>,
     meant: StoredMeant,
     token: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    forget_token: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     password: Option<String>,
     shared_as: StoredSharedAs,
@@ -175,6 +177,7 @@ impl From<&Issuing> for StoredIssuing {
                 Meant::ForAddress(email) => StoredMeant::ForAddress(email.as_str().to_owned()),
             },
             token: issued.token.as_str().to_owned(),
+            forget_token: issued.forget_token.as_ref().map(ForgetToken::written),
             password: issued
                 .password
                 .as_ref()
@@ -212,6 +215,10 @@ impl TryFrom<StoredIssuing> for Issuing {
             issued_by: stored.issued_by.map(AccountId::from),
             meant,
             token: LinkToken::kept(stored.token),
+            forget_token: stored
+                .forget_token
+                .map(|token| ForgetToken::given(&token).ok_or(()))
+                .transpose()?,
             password: stored.password.map(PasswordDigest::kept),
             shared_as: SharedAs {
                 name: stored.shared_as.name,
@@ -223,6 +230,8 @@ impl TryFrom<StoredIssuing> for Issuing {
 
 #[cfg(test)]
 mod tests {
+    use guests_core::GuestInvitationId;
+
     use super::*;
 
     fn round_trip(event: GuestInvitationEvent) -> Option<GuestInvitationEvent> {
@@ -241,6 +250,7 @@ mod tests {
                 at_most: Some(5),
             },
             token: LinkToken::kept("token".to_owned()),
+            forget_token: None,
             password: password.map(|digest| PasswordDigest::kept(digest.to_owned())),
             shared_as: SharedAs {
                 name: "Draft".to_owned(),
@@ -268,6 +278,9 @@ mod tests {
                 meant: Meant::ForAddress(
                     EmailAddress::new("lena@example.org").expect("an address is fine"),
                 ),
+                forget_token: Some(ForgetToken::drawn(GuestInvitationId::generate(at(
+                    1_700_000_000,
+                )))),
                 ..issuing(Some("$argon2id$digest"))
             }),
             GuestInvitationEvent::GuestJoined(GuestId::generate(at(1_700_000_100))),

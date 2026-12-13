@@ -59,8 +59,9 @@ pub use known_project_guest::{
 pub use mailing::GuestMailing;
 pub use one_time_tokens::MentionMail;
 pub use secrets::{
-    AccessToken, AccessTokenDigest, GuestSessionDigest, GuestSessionToken, InvalidPassword,
-    InvitationPassword, LinkToken, OneTimeToken, OneTimeTokenDigest, PasswordDigest,
+    AccessToken, AccessTokenDigest, ForgetToken, GuestSessionDigest, GuestSessionToken,
+    InvalidPassword, InvitationPassword, LinkToken, OneTimeToken, OneTimeTokenDigest,
+    PasswordDigest,
 };
 pub use sessions::SignedInGuest;
 pub use shared::JoinedSubject;

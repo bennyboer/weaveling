@@ -168,6 +168,7 @@ impl GuestsCore {
                 at_most: asked.at_most,
             },
             token: LinkToken::drawn(),
+            forget_token: None,
             password,
             shared_as,
         };

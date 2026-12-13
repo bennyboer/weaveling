@@ -47,6 +47,7 @@ impl KeptHandler for NoteSharedWithYouListener {
             meant,
             asks_password,
             token,
+            forget_token: _,
             subject_name,
             open_until,
         }
@@ -55,6 +56,7 @@ impl KeptHandler for NoteSharedWithYouListener {
             meant,
             asks_password,
             token,
+            forget_token: _,
             subject_name,
             open_until,
         }) = told.event.body

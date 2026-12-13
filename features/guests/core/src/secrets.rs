@@ -7,7 +7,7 @@ use sha2::{Digest, Sha256};
 use thiserror::Error;
 use tokio::sync::Semaphore;
 
-use crate::id::GuestId;
+use crate::id::{GuestId, GuestInvitationId};
 
 /// How many Argon2 hashes run at the same time; each takes a thread and 19 MiB for tens of milliseconds.
 const HASHES_AT_ONCE: usize = 4;
@@ -35,6 +35,16 @@ pub struct GuestSessionToken(String);
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct GuestSessionDigest(String);
 
+/// The token a guest invitation mail forgets whoever it was meant for with. It is drawn for an invitation
+/// made for an address, and written with the invitation before its secret, so the invitation is found by it
+/// without a list. It is kept as it is, as the link's token is, so a mail sent again tells it again.
+/// It never lets anyone in.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ForgetToken {
+    invitation: GuestInvitationId,
+    secret: String,
+}
+
 /// The token a mail signs a guest in with, once: drawn for each mail and told only in it, written with the guest
 /// it is for before its secret, so the guest is found by it without a list. Only the digest of its secret is kept.
 pub struct OneTimeToken {
@@ -46,7 +56,7 @@ pub struct OneTimeToken {
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct OneTimeTokenDigest(String);
 
-/// What stands between the guest and the secret in a one-time token as it is written.
+/// What stands between the guest or the invitation and the secret in a token as it is written.
 const ONE_TIME_TOKEN_SEPARATOR: char = '.';
 
 /// The password an invitation asks for, as whoever issued it gave it, before it is digested.
@@ -166,6 +176,45 @@ impl GuestSessionDigest {
 
     pub fn as_str(&self) -> &str {
         &self.0
+    }
+}
+
+impl ForgetToken {
+    pub fn drawn(invitation: GuestInvitationId) -> Self {
+        Self {
+            invitation,
+            secret: drawn_token(),
+        }
+    }
+
+    /// A forget token as it was kept, or as someone gave it following a mail;
+    /// none where it names no invitation that could be.
+    pub fn given(token: &str) -> Option<Self> {
+        let (invitation, secret) = token.split_once(ONE_TIME_TOKEN_SEPARATOR)?;
+
+        Some(Self {
+            invitation: invitation.parse().ok()?,
+            secret: secret.to_owned(),
+        })
+    }
+
+    /// The invitation it forgets whoever was meant for.
+    pub fn invitation(&self) -> &GuestInvitationId {
+        &self.invitation
+    }
+
+    /// The token as a mail carries it: the invitation, then the secret.
+    pub fn written(&self) -> String {
+        format!(
+            "{}{ONE_TIME_TOKEN_SEPARATOR}{}",
+            self.invitation, self.secret
+        )
+    }
+}
+
+impl Debug for ForgetToken {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.write_str("ForgetToken(…)")
     }
 }
 
@@ -349,6 +398,25 @@ mod tests {
         // and: a token naming no guest that could be is none
         assert!(OneTimeToken::given("guest_nobody.0123").is_none());
         assert!(OneTimeToken::given(&guest.to_string()).is_none());
+    }
+
+    #[test]
+    fn a_forget_token_names_its_invitation_and_reads_back_as_it_was_written() {
+        // given: a forget token drawn for an invitation
+        let invitation = GuestInvitationId::generate(clock::at(1_700_000_000));
+        let forgetting = ForgetToken::drawn(invitation);
+
+        // when: it is given back as a mail carried it
+        let given = ForgetToken::given(&forgetting.written()).expect("a token written reads back");
+
+        // then: it names the invitation, and is the same token, unlike another drawn for it
+        assert_eq!(given.invitation(), &invitation);
+        assert_eq!(given, forgetting);
+        assert_ne!(ForgetToken::drawn(invitation), forgetting);
+        assert_eq!(format!("{forgetting:?}"), "ForgetToken(…)");
+        // and: a token naming no invitation that could be is none
+        assert!(ForgetToken::given("guest_invitation_nothing.0123").is_none());
+        assert!(ForgetToken::given(&invitation.to_string()).is_none());
     }
 
     #[test]

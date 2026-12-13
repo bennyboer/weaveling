@@ -6,6 +6,9 @@ use crate::error::GuestsError;
 use crate::guest::{Joining, Through};
 use crate::guests::GuestsCore;
 use crate::id::{GuestId, KnownProjectGuestId};
+use crate::invitation::Meant;
+use crate::known_project_guest::KnownAs;
+use crate::secrets::ForgetToken;
 
 impl GuestsCore {
     /// Forgets a guest as they asked, leaving the project as a guest.
@@ -22,8 +25,57 @@ impl GuestsCore {
             guests.extend(standing.guests().iter().copied());
         }
 
-        self.forgotten_entirely(known.as_ref(), &guests, &guest.acting())
+        self.forgotten_entirely(known.as_slice(), &guests, &guest.acting())
             .await
+    }
+
+    /// Forgets whoever a guest invitation mail was meant for, by the token in its link, as if they had asked.
+    /// The invitation and its address go, with whoever joined through it and whom the project knows them as.
+    /// A token that leads to no invitation made for an address is not there.
+    pub async fn forget_by_invitation_token(&self, token: &str) -> Result<(), GuestsError> {
+        let given = ForgetToken::given(token).ok_or(GuestsError::InvitationNotThere)?;
+        let invitation = *given.invitation();
+        let issued = match self
+            .invitation_events
+            .latest(&AggregateId::from(&invitation))
+            .await
+        {
+            Ok(standing) => standing.state.issued().clone(),
+            Err(ServiceError::NotFound { .. }) => return Err(GuestsError::InvitationNotThere),
+            Err(failure) => return Err(failure.into()),
+        };
+        let (Some(kept), Meant::ForAddress(email)) = (&issued.forget_token, &issued.meant) else {
+            return Err(GuestsError::InvitationNotThere);
+        };
+        if kept != &given {
+            return Err(GuestsError::InvitationNotThere);
+        }
+
+        let mut known = vec![KnownProjectGuestId::of(
+            &issued.project,
+            &KnownAs::Address(email.clone()),
+        )];
+        let mut guests = BTreeSet::new();
+        for guest in self.guests.joined_through(&invitation).await? {
+            guests.insert(guest);
+            if let Ok(standing) = self.guest_events.latest(&AggregateId::from(&guest)).await
+                && let Some(who) =
+                    crate::known_project_guests::known_as(&standing.state.joined().who)
+            {
+                known.push(KnownProjectGuestId::of(&issued.project, &who));
+            }
+        }
+        known.sort();
+        known.dedup();
+        for each in &known {
+            if let Some(standing) = self.known_project_guest(each).await? {
+                guests.extend(standing.guests().iter().copied());
+            }
+        }
+
+        self.forgotten_entirely(&known, &guests, &Agent::System)
+            .await?;
+        self.forget_invitation(&invitation).await
     }
 
     /// Forgets a known guest entirely, for an owner or an author of their project, as if they had asked:
@@ -47,15 +99,15 @@ impl GuestsCore {
         )
         .await?;
 
-        self.forgotten_entirely(Some(&id), standing.guests(), agent)
+        self.forgotten_entirely(&[id], standing.guests(), agent)
             .await
     }
 
     /// Forgets the guests, then the invitations made for an address that they came through,
-    /// then the known guest, each in a transaction of its own.
+    /// then the known guests, each in a transaction of its own.
     async fn forgotten_entirely(
         &self,
-        known: Option<&KnownProjectGuestId>,
+        known: &[KnownProjectGuestId],
         guests: &BTreeSet<GuestId>,
         agent: &Agent,
     ) -> Result<(), GuestsError> {
@@ -79,8 +131,8 @@ impl GuestsCore {
         for invitation in &invitations {
             self.forget_invitation(invitation).await?;
         }
-        if let Some(known) = known {
-            self.forget_known_project_guest(known, agent).await?;
+        for each in known {
+            self.forget_known_project_guest(each, agent).await?;
         }
 
         Ok(())

@@ -7,7 +7,7 @@ use crate::error::GuestsError;
 use crate::guests::GuestsCore;
 use crate::id::GuestInvitationId;
 use crate::invitation::{GuestInvitation, GuestInvitationCommand, Issuing, Meant, SharedAs};
-use crate::secrets::{InvitationPassword, LinkToken};
+use crate::secrets::{ForgetToken, InvitationPassword, LinkToken};
 use crate::subject::Subject;
 
 /// Where an address invited finds its link: one of its own that still works, kept, or one issued now.
@@ -50,14 +50,17 @@ impl GuestsCore {
             open_until: known.open_until,
         };
         let plan = crate::inviting::planned(addresses, &listed, |meant| {
+            let id = GuestInvitationId::generate(self.clock.now());
+
             (
-                GuestInvitationId::generate(self.clock.now()),
+                id,
                 Issuing {
                     subject: subject.clone(),
                     project: known.project.clone(),
                     issued_by: crate::guests::issued_by(agent),
                     meant,
                     token: LinkToken::drawn(),
+                    forget_token: Some(ForgetToken::drawn(id)),
                     password: password.clone(),
                     shared_as: shared_as.clone(),
                 },
@@ -280,6 +283,7 @@ mod tests {
             issued_by: Some(AccountId::from("account_ada")),
             meant,
             token: LinkToken::drawn(),
+            forget_token: None,
             password: None,
             shared_as: SharedAs {
                 name: "Draft".to_owned(),

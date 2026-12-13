@@ -4,8 +4,8 @@ use guests_contract::{
     PublishedMeantDTO, SubjectDTO, purpose,
 };
 use guests_core::{
-    Consent, GuestEvent, GuestInvitationEvent, Issuing, Joiner, KnownProjectGuestEvent, Meant,
-    Subject,
+    Consent, ForgetToken, GuestEvent, GuestInvitationEvent, Issuing, Joiner,
+    KnownProjectGuestEvent, Meant, Subject,
 };
 use messaging::Message;
 
@@ -93,6 +93,7 @@ fn body(event: &GuestInvitationEvent) -> Option<GuestInvitationEventDTO> {
             meant: meant_dto(&issued.meant),
             asks_password: issued.password.is_some(),
             token: token_told(issued),
+            forget_token: issued.forget_token.as_ref().map(ForgetToken::written),
             subject_name: issued.shared_as.name.clone(),
             open_until: issued.shared_as.open_until.map(clock::text::serialize),
         },
@@ -101,6 +102,7 @@ fn body(event: &GuestInvitationEvent) -> Option<GuestInvitationEventDTO> {
             meant: meant_dto(&issued.meant),
             asks_password: issued.password.is_some(),
             token: token_told(issued),
+            forget_token: issued.forget_token.as_ref().map(ForgetToken::written),
             subject_name: issued.shared_as.name.clone(),
             open_until: issued.shared_as.open_until.map(clock::text::serialize),
         },
@@ -167,13 +169,18 @@ mod tests {
         }
     }
 
+    /// An invitation issued; one for an address has a token to forget whoever it is meant for.
     fn issuing(meant: Meant) -> Issuing {
+        let forget_token = matches!(meant, Meant::ForAddress(_))
+            .then(|| ForgetToken::drawn(GuestInvitationId::generate(OffsetDateTime::UNIX_EPOCH)));
+
         Issuing {
             subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
             project: ProjectLink::from("project_loom"),
             issued_by: Some(AccountId::from("account_ada")),
             meant,
             token: LinkToken::kept("the-secret-token".to_owned()),
+            forget_token,
             password: Some(PasswordDigest::kept("$argon2id$digest".to_owned())),
             shared_as: SharedAs {
                 name: "Draft".to_owned(),
@@ -208,6 +215,7 @@ mod tests {
                 },
                 asks_password: true,
                 token: None,
+                forget_token: None,
                 subject_name: "Draft".to_owned(),
                 open_until: Some("2023-11-14T22:13:20Z".to_owned()),
             }
@@ -219,16 +227,18 @@ mod tests {
     }
 
     #[test]
-    fn an_invitation_meant_for_an_address_is_published_with_the_address_and_its_token() {
+    fn an_invitation_meant_for_an_address_is_published_with_the_address_and_its_tokens() {
         // given: an invitation issued for lena's address
-        let issued = recorded(GuestInvitationEvent::Issued(issuing(Meant::ForAddress(
+        let for_lena = issuing(Meant::ForAddress(
             EmailAddress::new("lena@example.org").expect("an address is fine"),
-        ))));
+        ));
+        let forget_token = for_lena.forget_token.as_ref().map(ForgetToken::written);
+        let issued = recorded(GuestInvitationEvent::Issued(for_lena));
 
         // when: it is published
         let message = message_for(&issued).expect("an invitation issued is published");
 
-        // then: it tells the address it is meant for, and the token of its link
+        // then: it tells the address it is meant for, the token of its link, and the token that forgets her
         assert_eq!(
             eventpublishing::published_in::<GuestInvitationEventDTO>(&message)
                 .expect("the body reads back")
@@ -241,10 +251,12 @@ mod tests {
                 },
                 asks_password: true,
                 token: Some("the-secret-token".to_owned()),
+                forget_token: forget_token.clone(),
                 subject_name: "Draft".to_owned(),
                 open_until: Some("2023-11-14T22:13:20Z".to_owned()),
             }
         );
+        assert!(forget_token.is_some());
         // and: its password does not go out
         assert!(!message.payload.to_string().contains("argon2"));
     }
@@ -252,9 +264,11 @@ mod tests {
     #[test]
     fn an_invitation_shared_again_is_published_as_issued_on_its_own_key() {
         // given: lena's invitation shared again
-        let shared = recorded(GuestInvitationEvent::SharedAgain(issuing(
-            Meant::ForAddress(EmailAddress::new("lena@example.org").expect("an address is fine")),
-        )));
+        let for_lena = issuing(Meant::ForAddress(
+            EmailAddress::new("lena@example.org").expect("an address is fine"),
+        ));
+        let forget_token = for_lena.forget_token.as_ref().map(ForgetToken::written);
+        let shared = recorded(GuestInvitationEvent::SharedAgain(for_lena));
 
         // when: it is published
         let message = message_for(&shared).expect("an invitation shared again is published");
@@ -273,6 +287,7 @@ mod tests {
                 },
                 asks_password: true,
                 token: Some("the-secret-token".to_owned()),
+                forget_token,
                 subject_name: "Draft".to_owned(),
                 open_until: Some("2023-11-14T22:13:20Z".to_owned()),
             }
