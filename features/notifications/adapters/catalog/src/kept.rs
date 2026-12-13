@@ -8,6 +8,8 @@ use notifications_core::{
 };
 use serde::{Deserialize, Serialize};
 
+/// What a notice is about, as the list keeps it for the bell.
+/// A mention's quote is not kept here: only its mail shows it, and the notice holds it.
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum KeptAbout {
@@ -269,6 +271,7 @@ fn read_in(
                     Sharable::ReadingCopy(ReadingCopyLink::from(copy.as_str()))
                 }
             }),
+            quote: None,
         }),
         KeptAbout::GuestMentioned {
             subject_name,
@@ -283,6 +286,7 @@ fn read_in(
             subject_name,
             token,
             by: by.map(AccountId::from),
+            quote: None,
         }),
         KeptAbout::SharedWithYou {
             shared,

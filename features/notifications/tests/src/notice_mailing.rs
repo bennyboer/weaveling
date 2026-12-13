@@ -102,6 +102,7 @@ fn mentioned() -> About {
         feedback: FeedbackLink::from("feedback_1"),
         by: AccountId::from("account_ada"),
         as_guest_in: None,
+        quote: None,
     }
 }
 
@@ -319,6 +320,7 @@ async fn a_guest_s_mention_that_cannot_go_out_is_told_to_nobody() {
             subject_name: "Draft".to_owned(),
             token: "guest_tomas.secret".to_owned(),
             by: Some(AccountId::from("account_ada")),
+            quote: None,
         },
     )
     .await;

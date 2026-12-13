@@ -1,4 +1,3 @@
-use speech::Language;
 use std::collections::BTreeMap;
 use std::fmt::{self, Display, Formatter};
 
@@ -7,6 +6,7 @@ use eventsourcing::{
     AccountId, Agent, Aggregate, AggregateId, AggregateType, Event, EventMetadata, EventName,
     Version,
 };
+use speech::Language;
 use thiserror::Error;
 use time::OffsetDateTime;
 
@@ -97,6 +97,7 @@ pub enum About {
         feedback: FeedbackLink,
         by: AccountId,
         as_guest_in: Option<Sharable>,
+        quote: Option<Quote>,
     },
     /// Someone mentioned a guest without an account in a piece of feedback on what they joined, named as it was then.
     /// It is only ever mailed to the address the guest left, with the one-time token that signs them in once.
@@ -106,6 +107,7 @@ pub enum About {
         subject_name: String,
         token: String,
         by: Option<AccountId>,
+        quote: Option<Quote>,
     },
     /// Someone shared something of a project with the account, by a link made for its address.
     /// The token is the end of that link, so the notice can lead to it; the link may ask a password.
@@ -390,12 +392,45 @@ impl About {
     pub fn accounts(&self) -> Vec<&AccountId> {
         match self {
             Self::RoleChanged { by, .. }
-            | Self::GuestMentioned { by, .. }
             | Self::SharedWithYou { by, .. }
             | Self::Invited { by, .. } => by.iter().collect(),
-            Self::Mentioned { by, .. } => vec![by],
+            Self::GuestMentioned { by, quote, .. } => by
+                .iter()
+                .chain(quote.iter().flat_map(Quote::accounts))
+                .collect(),
+            Self::Mentioned { by, quote, .. } => [by]
+                .into_iter()
+                .chain(quote.iter().flat_map(Quote::accounts))
+                .collect(),
             Self::NotDelivered { about, .. } => about.accounts(),
         }
+    }
+}
+
+/// What a mention quotes, as it was when the comment was given, cut short:
+/// the passage its thread is on, if any, and what the comment said.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Quote {
+    pub passage: Option<String>,
+    pub said: Vec<Quoted>,
+}
+
+/// A stretch of a comment quoted: text, an account mentioned, or a guest mentioned,
+/// by the name they joined with where it is known.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Quoted {
+    Text(String),
+    Account(AccountId),
+    Guest(Option<String>),
+}
+
+impl Quote {
+    /// The accounts it mentions, to be named in the mail.
+    pub fn accounts(&self) -> impl Iterator<Item = &AccountId> {
+        self.said.iter().filter_map(|stretch| match stretch {
+            Quoted::Account(account) => Some(account),
+            Quoted::Text(_) | Quoted::Guest(_) => None,
+        })
     }
 }
 
@@ -611,6 +646,33 @@ mod tests {
     use eventsourcing::{AggregateContext, AggregateId};
 
     use super::*;
+
+    #[test]
+    fn a_mention_names_whoever_wrote_it_and_every_account_its_quote_mentions() {
+        // given: ada's mention, quoting a comment that mentions bo and a guest
+        let about = About::Mentioned {
+            project: ProjectLink::from("project_1"),
+            feedback: FeedbackLink::from("feedback_1"),
+            by: AccountId::from("account_ada"),
+            as_guest_in: None,
+            quote: Some(Quote {
+                passage: None,
+                said: vec![
+                    Quoted::Account(AccountId::from("account_bo")),
+                    Quoted::Guest(None),
+                ],
+            }),
+        };
+
+        // expect: ada and bo are the accounts to name
+        assert_eq!(
+            about.accounts(),
+            [
+                &AccountId::from("account_ada"),
+                &AccountId::from("account_bo")
+            ]
+        );
+    }
 
     fn at() -> EventMetadata {
         EventMetadata {

@@ -5,7 +5,7 @@ use email::{EmailAddress, InvalidEmailAddress};
 use eventsourcing::{AccountId, Codec};
 use notifications_core::{
     About, Channel, FeedbackLink, GuestInvitationLink, InvitationLink, InvitedInto, NoticeEvent,
-    ProjectLink, ReadingCopyLink, Recipient, Role, Sharable, Shared,
+    ProjectLink, Quote, Quoted, ReadingCopyLink, Recipient, Role, Sharable, Shared,
 };
 use serde::{Deserialize, Serialize};
 use speech::Language;
@@ -71,6 +71,8 @@ enum StoredAbout {
         by: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         as_guest_in: Option<StoredSharable>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        quote: Option<StoredQuote>,
     },
     GuestMentioned {
         project: String,
@@ -78,6 +80,8 @@ enum StoredAbout {
         subject_name: String,
         token: String,
         by: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        quote: Option<StoredQuote>,
     },
     SharedWithYou {
         project: String,
@@ -254,6 +258,55 @@ impl TryFrom<StoredNoticeEvent> for NoticeEvent {
     }
 }
 
+#[derive(Serialize, Deserialize)]
+struct StoredQuote {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    passage: Option<String>,
+    said: Vec<StoredQuoted>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum StoredQuoted {
+    Text(String),
+    Account(String),
+    Guest(Option<String>),
+}
+
+impl From<&Quote> for StoredQuote {
+    fn from(quote: &Quote) -> Self {
+        Self {
+            passage: quote.passage.clone(),
+            said: quote
+                .said
+                .iter()
+                .map(|stretch| match stretch {
+                    Quoted::Text(text) => StoredQuoted::Text(text.clone()),
+                    Quoted::Account(account) => StoredQuoted::Account(account.to_string()),
+                    Quoted::Guest(name) => StoredQuoted::Guest(name.clone()),
+                })
+                .collect(),
+        }
+    }
+}
+
+impl From<StoredQuote> for Quote {
+    fn from(stored: StoredQuote) -> Self {
+        Self {
+            passage: stored.passage,
+            said: stored
+                .said
+                .into_iter()
+                .map(|stretch| match stretch {
+                    StoredQuoted::Text(text) => Quoted::Text(text),
+                    StoredQuoted::Account(account) => Quoted::Account(AccountId::from(account)),
+                    StoredQuoted::Guest(name) => Quoted::Guest(name),
+                })
+                .collect(),
+        }
+    }
+}
+
 impl From<&About> for StoredAbout {
     fn from(about: &About) -> Self {
         match about {
@@ -267,6 +320,7 @@ impl From<&About> for StoredAbout {
                 feedback,
                 by,
                 as_guest_in,
+                quote,
             } => Self::Mentioned {
                 project: project.to_string(),
                 feedback: feedback.to_string(),
@@ -274,6 +328,7 @@ impl From<&About> for StoredAbout {
                 as_guest_in: as_guest_in.as_ref().map(|shared| match shared {
                     Sharable::ReadingCopy(copy) => StoredSharable::ReadingCopy(copy.to_string()),
                 }),
+                quote: quote.as_ref().map(StoredQuote::from),
             },
             About::GuestMentioned {
                 project,
@@ -281,12 +336,14 @@ impl From<&About> for StoredAbout {
                 subject_name,
                 token,
                 by,
+                quote,
             } => Self::GuestMentioned {
                 project: project.to_string(),
                 feedback: feedback.to_string(),
                 subject_name: subject_name.clone(),
                 token: token.clone(),
                 by: by.as_ref().map(ToString::to_string),
+                quote: quote.as_ref().map(StoredQuote::from),
             },
             About::SharedWithYou {
                 project,
@@ -354,6 +411,7 @@ impl TryFrom<StoredAbout> for About {
                 feedback,
                 by,
                 as_guest_in,
+                quote,
             } => Self::Mentioned {
                 project: ProjectLink::from(project.as_str()),
                 feedback: FeedbackLink::from(feedback.as_str()),
@@ -363,6 +421,7 @@ impl TryFrom<StoredAbout> for About {
                         Sharable::ReadingCopy(ReadingCopyLink::from(copy.as_str()))
                     }
                 }),
+                quote: quote.map(Quote::from),
             },
             StoredAbout::GuestMentioned {
                 project,
@@ -370,12 +429,14 @@ impl TryFrom<StoredAbout> for About {
                 subject_name,
                 token,
                 by,
+                quote,
             } => Self::GuestMentioned {
                 project: ProjectLink::from(project.as_str()),
                 feedback: FeedbackLink::from(feedback.as_str()),
                 subject_name,
                 token,
                 by: by.map(AccountId::from),
+                quote: quote.map(Quote::from),
             },
             StoredAbout::SharedWithYou {
                 project,
@@ -531,6 +592,7 @@ mod tests {
                     feedback: FeedbackLink::from("feedback_1"),
                     by: AccountId::from("account_ada"),
                     as_guest_in: None,
+                    quote: None,
                 },
             },
             NoticeEvent::Noted {
@@ -541,6 +603,7 @@ mod tests {
                     feedback: FeedbackLink::from("feedback_1"),
                     by: AccountId::from("account_ada"),
                     as_guest_in: Some(Sharable::ReadingCopy(ReadingCopyLink::from("copy_1"))),
+                    quote: None,
                 },
             },
             NoticeEvent::Noted {
@@ -555,6 +618,16 @@ mod tests {
                     subject_name: "Chapters 1–3".to_owned(),
                     token: "guest_lena.secret".to_owned(),
                     by: Some(AccountId::from("account_ada")),
+                    quote: Some(Quote {
+                        passage: Some("The shuttle flew.".to_owned()),
+                        said: vec![
+                            Quoted::Guest(Some("Lena".to_owned())),
+                            Quoted::Text(" and ".to_owned()),
+                            Quoted::Account(AccountId::from("account_bo")),
+                            Quoted::Text(", look here.".to_owned()),
+                            Quoted::Guest(None),
+                        ],
+                    }),
                 },
             },
             NoticeEvent::Noted {

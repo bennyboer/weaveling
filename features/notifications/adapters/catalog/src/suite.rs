@@ -431,6 +431,7 @@ pub async fn a_mention_reads_back_as_it_was_kept(catalog: &Committing<'_, impl N
             feedback: FeedbackLink::from("feedback_1"),
             by: AccountId::from("account_ada"),
             as_guest_in: Some(Sharable::ReadingCopy(ReadingCopyLink::from("copy_1"))),
+            quote: None,
         },
         ..a_summary("account_bo", 1_000, 1, false)
     };
@@ -452,6 +453,7 @@ pub async fn a_guest_s_mention_is_kept_for_no_account_and_found_by_its_comment(
             subject_name: "Chapters 1–3".to_owned(),
             token: "guest_lena.secret".to_owned(),
             by: Some(AccountId::from("account_ada")),
+            quote: None,
         },
         channels: Channels::from([Channel::Mail]),
         ..a_summary("account_bo", 1_000, 1, false)
@@ -616,6 +618,7 @@ pub async fn the_notices_about_a_subject_are_found_for_whomever_dismissed_or_not
         feedback: FeedbackLink::from(feedback),
         by: AccountId::from("account_ada"),
         as_guest_in: None,
+        quote: None,
     };
     let for_bo = NoticeSummary {
         about: mention("feedback_1"),

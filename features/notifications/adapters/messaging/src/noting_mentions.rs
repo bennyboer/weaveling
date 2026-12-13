@@ -72,6 +72,8 @@ impl KeptHandler for NoteMentionedListener {
                         feedback: FeedbackLink::from(told.aggregate.id.as_str()),
                         by: AccountId::from(by.as_str()),
                         as_guest_in,
+                        // TODO M5c
+                        quote: None,
                     },
                 )
                 .await?;
@@ -199,6 +201,7 @@ mod tests {
             feedback: FeedbackLink::from("feedback_1"),
             by: AccountId::from("account_ada"),
             as_guest_in: None,
+            quote: None,
         }
     }
 
@@ -271,6 +274,7 @@ mod tests {
                         feedback: FeedbackLink::from("feedback_1"),
                         by: AccountId::from("account_ada"),
                         as_guest_in: Some(Sharable::ReadingCopy(ReadingCopyLink::from("copy_1"))),
+                        quote: None,
                     }
                 ),
             ]

@@ -51,6 +51,8 @@ impl KeptHandler for NoteGuestMentionedListener {
                     subject_name: told.subject_name,
                     token: told.token,
                     by: told.mentioned_by.map(AccountId::from),
+                    // TODO M5c
+                    quote: None,
                 },
             )
             .await?;

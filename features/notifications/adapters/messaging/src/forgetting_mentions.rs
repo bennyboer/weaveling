@@ -100,6 +100,7 @@ mod tests {
                         feedback: FeedbackLink::from(feedback),
                         by: AccountId::from("account_ada"),
                         as_guest_in: None,
+                        quote: None,
                     },
                 )
                 .await

@@ -31,6 +31,7 @@ fn about_dto(about: &About) -> AboutDTO {
             feedback,
             by,
             as_guest_in,
+            ..
         } => AboutDTO::Mentioned {
             project: project.to_string(),
             feedback: feedback.to_string(),

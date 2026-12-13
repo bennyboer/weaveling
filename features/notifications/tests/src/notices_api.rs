@@ -171,6 +171,7 @@ async fn a_mention_is_listed_with_the_comment_and_who_wrote_it_by_name() {
                 feedback: FeedbackLink::from("feedback_1"),
                 by: AccountId::from("account_ada"),
                 as_guest_in: None,
+                quote: None,
             },
         )
         .await

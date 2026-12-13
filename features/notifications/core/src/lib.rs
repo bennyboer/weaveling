@@ -18,8 +18,8 @@ pub use id::NoticeId;
 pub use mailing::NoticeMailing;
 pub use notice::{
     About, FeedbackLink, GuestInvitationLink, InvitationLink, InvitedInto, KIND, Notice,
-    NoticeCommand, NoticeError, NoticeEvent, ProjectLink, ReadingCopyLink, Recipient, Role,
-    Sharable, Shared, Subject,
+    NoticeCommand, NoticeError, NoticeEvent, ProjectLink, Quote, Quoted, ReadingCopyLink,
+    Recipient, Role, Sharable, Shared, Subject,
 };
 pub use notifications::{
     DISMISSED_KEPT_FOR, Names, NotificationsCore, RESUBSCRIBED_KEPT_FOR, UNDISMISSED_KEPT_FOR,

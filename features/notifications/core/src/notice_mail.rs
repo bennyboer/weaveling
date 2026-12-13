@@ -1,12 +1,12 @@
 use std::sync::LazyLock;
 
 use email::EmailAddress;
-use mailing::{Block, Foot, Letter, Link, Mail};
+use mailing::{Block, Foot, Letter, Link, Mail, Passage, Said};
 use speech::{Catalogue, Language};
 use time::OffsetDateTime;
 
 use crate::address_key::UnsubscribeToken;
-use crate::notice::{About, InvitedInto, Recipient, Role, Sharable, Shared};
+use crate::notice::{About, InvitedInto, Quote, Quoted, Recipient, Role, Sharable, Shared};
 use crate::notifications::Names;
 
 /// The words of the mails notices go out as, in every language.
@@ -102,6 +102,7 @@ fn told(
             feedback,
             by: who,
             as_guest_in,
+            quote,
         } => {
             let who = by(who).unwrap_or(&someone);
             let comment = match as_guest_in {
@@ -116,13 +117,18 @@ fn told(
                 subject: say("mentioned-subject", &named),
                 letter: Letter {
                     heading: say("mentioned-heading", &named),
-                    blocks: vec![
-                        Block::Text(say("mentioned-told", &named)),
-                        Block::Button {
+                    blocks: [Block::Text(say("mentioned-told", &named))]
+                        .into_iter()
+                        .chain(
+                            quote.as_ref().map(|quote| {
+                                crate::notice_mail::quoted(quote, who, names, language)
+                            }),
+                        )
+                        .chain([Block::Button {
                             label: say("open-comment", &[]),
                             link: link(comment),
-                        },
-                    ],
+                        }])
+                        .collect(),
                     foot: settings,
                 },
             }
@@ -160,6 +166,7 @@ fn told(
             subject_name,
             token,
             by: who,
+            quote,
             ..
         } => {
             let who = who.as_ref().and_then(by).unwrap_or(&someone);
@@ -169,14 +176,21 @@ fn told(
                 subject: say("guest-mentioned-subject", &named),
                 letter: Letter {
                     heading: say("mentioned-heading", &named),
-                    blocks: vec![
-                        Block::Text(say("guest-mentioned-told", &named)),
-                        Block::Button {
-                            label: say("open-comment", &[]),
-                            link: link(format!("/guest/sign-in?feedback={feedback}#{token}")),
-                        },
-                        Block::Note(say("guest-mentioned-note", &[])),
-                    ],
+                    blocks: [Block::Text(say("guest-mentioned-told", &named))]
+                        .into_iter()
+                        .chain(
+                            quote.as_ref().map(|quote| {
+                                crate::notice_mail::quoted(quote, who, names, language)
+                            }),
+                        )
+                        .chain([
+                            Block::Button {
+                                label: say("open-comment", &[]),
+                                link: link(format!("/guest/sign-in?feedback={feedback}#{token}")),
+                            },
+                            Block::Note(say("guest-mentioned-note", &[])),
+                        ])
+                        .collect(),
                     foot: vec![Foot::Why(say("guest-mentioned-why", &[]))],
                 },
             }
@@ -379,6 +393,32 @@ fn invitation(origin: &str, token: &str, invited: &Invited, language: Language) 
     }
 }
 
+/// A mention's quote as the mail shows it: the passage under its label, then who wrote what.
+/// An account mentioned is named as notifications knows it, the person mailed too;
+/// a guest by the name they joined with where it is known, and anyone else as a guest.
+fn quoted(quote: &Quote, by: &str, names: &Names, language: Language) -> Block {
+    let a_guest = || MAIL_WORDS.say(language, "quote-a-guest", &[]);
+
+    Block::Quote {
+        passage: quote.passage.as_ref().map(|text| Passage {
+            label: MAIL_WORDS.say(language, "quote-on-passage", &[]),
+            text: text.clone(),
+        }),
+        by: by.to_owned(),
+        said: quote
+            .said
+            .iter()
+            .map(|stretch| match stretch {
+                Quoted::Text(text) => Said::Text(text.clone()),
+                Quoted::Account(account) => {
+                    Said::Mention(names.people.get(account).cloned().unwrap_or_else(a_guest))
+                }
+                Quoted::Guest(name) => Said::Mention(name.clone().unwrap_or_else(a_guest)),
+            })
+            .collect(),
+    }
+}
+
 /// A day as a language writes it, its month by name.
 fn day_of(moment: OffsetDateTime, language: Language) -> String {
     let month = MAIL_WORDS.say(
@@ -415,7 +455,8 @@ mod tests {
 
     use super::*;
     use crate::notice::{
-        FeedbackLink, GuestInvitationLink, InvitationLink, ProjectLink, ReadingCopyLink, Sharable,
+        FeedbackLink, GuestInvitationLink, InvitationLink, ProjectLink, Quote, Quoted,
+        ReadingCopyLink, Sharable,
     };
 
     const ORIGIN: &str = "https://weaveling.example";
@@ -445,6 +486,7 @@ mod tests {
             feedback: FeedbackLink::from("feedback_1"),
             by: AccountId::from("account_ada"),
             as_guest_in: None,
+            quote: None,
         }
     }
 
@@ -585,6 +627,74 @@ mod tests {
         );
     }
 
+    fn on_the_shuttle(said: Vec<Quoted>) -> Option<Quote> {
+        Some(Quote {
+            passage: Some("The shuttle flew back and forth.".to_owned()),
+            said,
+        })
+    }
+
+    #[test]
+    fn a_mention_s_mail_quotes_the_passage_and_the_comment_naming_whoever_it_knows() {
+        // given: ada's mention of bo on a passage, which also mentions grace, whose name is not known, and a guest
+        let about = About::Mentioned {
+            project: ProjectLink::from("project_1"),
+            feedback: FeedbackLink::from("feedback_1"),
+            by: AccountId::from("account_ada"),
+            as_guest_in: None,
+            quote: on_the_shuttle(vec![
+                Quoted::Account(AccountId::from("account_bo")),
+                Quoted::Text(" and ".to_owned()),
+                Quoted::Account(AccountId::from("account_grace")),
+                Quoted::Text(", ask ".to_owned()),
+                Quoted::Guest(None),
+                Quoted::Text("?".to_owned()),
+            ]),
+        };
+        let mut names = known();
+        names
+            .people
+            .insert(AccountId::from("account_bo"), "Bo Chen".to_owned());
+
+        // when: it is mailed
+        let mail = mailed(&about, &names);
+
+        // then: it quotes the passage, then what ada said, bo by name and anyone else as a guest
+        assert!(mail.body.contains(
+            "Ada Lovelace mentioned you in a comment in The Loom.\n\n\
+             On a passage:\n> The shuttle flew back and forth.\n\n\
+             Ada Lovelace:\n> @Bo Chen and @a guest, ask @a guest?\n\n\
+             Open the comment:"
+        ));
+    }
+
+    #[test]
+    fn a_guest_s_mention_quotes_them_by_the_name_they_joined_with_in_their_language() {
+        // given: ada's mention of lena, a guest, quoting the passage, mailed in German
+        let mail = mailed_to_lena_in(
+            &About::GuestMentioned {
+                project: ProjectLink::from("project_1"),
+                feedback: FeedbackLink::from("feedback_1"),
+                subject_name: "Kapitel 1\u{2013}3".to_owned(),
+                token: "guest_lena.secret".to_owned(),
+                by: Some(AccountId::from("account_ada")),
+                quote: on_the_shuttle(vec![
+                    Quoted::Guest(Some("Lena".to_owned())),
+                    Quoted::Text(" und ".to_owned()),
+                    Quoted::Guest(None),
+                ]),
+            },
+            &known(),
+            Language::German,
+        );
+
+        // then: the quote's own words are German, lena named as she joined
+        assert!(mail.body.contains(
+            "Zu einer Stelle:\n> The shuttle flew back and forth.\n\n\
+             Ada Lovelace:\n> @Lena und @ein Gast\n\n"
+        ));
+    }
+
     #[test]
     fn a_guest_s_mention_signs_them_in_once_at_the_comment_and_says_how_to_stop_such_mails() {
         // when: ada's mention of lena, a guest, on the copy she joined is mailed to her address
@@ -595,6 +705,7 @@ mod tests {
                 subject_name: "Chapters 1–3".to_owned(),
                 token: "guest_lena.secret".to_owned(),
                 by: Some(AccountId::from("account_ada")),
+                quote: None,
             },
             &known(),
         );
@@ -683,6 +794,7 @@ mod tests {
             feedback: FeedbackLink::from("feedback_1"),
             by: AccountId::from("account_ada"),
             as_guest_in: Some(Sharable::ReadingCopy(ReadingCopyLink::from("copy_1"))),
+            quote: None,
         };
 
         // when: it is mailed
