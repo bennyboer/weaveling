@@ -1,6 +1,5 @@
 use std::collections::BTreeSet;
 
-use email::EmailAddress;
 use eventsourcing::{Agent, AggregateId, ServiceError};
 use transacting::Transaction;
 
@@ -8,7 +7,8 @@ use crate::catalog::KnownProjectGuestSummary;
 use crate::error::GuestsError;
 use crate::guest::Joiner;
 use crate::guests::GuestsCore;
-use crate::id::{GuestId, KnownProjectGuestId};
+use crate::id::{GuestId, GuestInvitationId, KnownProjectGuestId};
+use crate::invitation::Meant;
 use crate::known_project_guest::{
     Consent, KNOWN_PROJECT_GUEST_KIND, KnownAs, KnownProjectGuestCommand, KnownProjectGuestEvent,
     KnownProjectGuestRefused,
@@ -122,28 +122,46 @@ impl GuestsCore {
         Ok(())
     }
 
-    /// Lets the project's known guest at the address know they were contacted again, within the transaction;
-    /// an address the project knows not is nobody it keeps.
-    pub(crate) async fn known_contacted(
+    /// An invitation was issued or shared again, read back by its id.
+    /// The project's known guest at the address it is meant for was contacted again.
+    /// An invitation for anyone, or an address the project knows not, contacts nobody.
+    pub async fn invitation_shared(
         &self,
-        transaction: &mut Transaction,
-        project: &ProjectLink,
-        email: &EmailAddress,
-        acting: &Agent,
+        within: Option<&mut Transaction>,
+        invitation: &GuestInvitationId,
     ) -> Result<(), GuestsError> {
-        let key = AggregateId::from(&KnownProjectGuestId::of(
-            project,
-            &KnownAs::Address(email.clone()),
-        ));
-
-        match self
-            .known_project_guest_events
-            .execute(transaction, &key, KnownProjectGuestCommand::Contact, acting)
+        let issued = match self
+            .invitation_events
+            .latest(&AggregateId::from(invitation))
             .await
         {
-            Ok(_) | Err(ServiceError::NotFound { .. }) => Ok(()),
-            Err(failure) => Err(failure.into()),
-        }
+            Ok(standing) => standing.state.issued().clone(),
+            Err(ServiceError::NotFound { .. }) => return Ok(()),
+            Err(failure) => return Err(failure.into()),
+        };
+        let Meant::ForAddress(email) = issued.meant else {
+            return Ok(());
+        };
+        let key = AggregateId::from(&KnownProjectGuestId::of(
+            &issued.project,
+            &KnownAs::Address(email),
+        ));
+
+        transacting::joining!(&*self.transactions, within, |transaction| {
+            match self
+                .known_project_guest_events
+                .execute(
+                    transaction,
+                    &key,
+                    KnownProjectGuestCommand::Contact,
+                    &Agent::System,
+                )
+                .await
+            {
+                Ok(_) | Err(ServiceError::NotFound { .. }) => Ok(()),
+                Err(failure) => Err(GuestsError::from(failure)),
+            }
+        })
     }
 
     /// Lets the project know the guest no more, within the transaction, as they are forgotten.

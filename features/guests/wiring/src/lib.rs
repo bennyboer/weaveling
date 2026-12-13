@@ -18,9 +18,9 @@ use guests_core::{
 };
 use guests_messaging::{
     CatalogueGuestInvitationListener, CatalogueGuestListener, CatalogueKnownProjectGuestListener,
-    RememberAccountNamesListener, RememberProjectNamesListener, RememberReadingCopiesListener,
-    RememberRolesListener, RememberStandingListener, TellMentionedGuestsListener,
-    WithdrawLinksOfMembersGoneListener,
+    ContactKnownProjectGuestListener, RememberAccountNamesListener, RememberProjectNamesListener,
+    RememberReadingCopiesListener, RememberRolesListener, RememberStandingListener,
+    TellMentionedGuestsListener, WithdrawLinksOfMembersGoneListener,
 };
 use inbox::{Hearing, InMemoryInbox, Inbox};
 use mailing::Mailer;
@@ -94,6 +94,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             Arc::new(hearing.inboxed(CatalogueGuestInvitationListener::new(guests.clone()))),
             Arc::new(hearing.inboxed(CatalogueGuestListener::new(guests.clone()))),
             Arc::new(hearing.inboxed(CatalogueKnownProjectGuestListener::new(guests.clone()))),
+            Arc::new(hearing.inboxed(ContactKnownProjectGuestListener::new(guests.clone()))),
             Arc::new(hearing.inboxed(RememberReadingCopiesListener::new(guests.clone()))),
             Arc::new(hearing.inboxed(RememberAccountNamesListener::new(guests.clone()))),
             Arc::new(hearing.inboxed(RememberProjectNamesListener::new(guests.clone()))),
@@ -361,7 +362,7 @@ mod tests {
         // when: it is wired
         let wired = GuestsFeature::wire(&GuestsFeature::in_memory(&context), &context);
 
-        // then: it hears the reading copies, the accounts' names, the roles, the projects' standing, the members gone
+        // then: it hears the invitations to contact known guests, the reading copies, the accounts' names, the roles, the projects' standing, the members gone
         // and the guests mentioned
         let named: Vec<String> = wired
             .listeners
@@ -374,6 +375,7 @@ mod tests {
                 "catalogue-guest-invitation",
                 "catalogue-guest",
                 "catalogue-known-project-guest",
+                "guests-contact-known-project-guests",
                 "guests-remember-reading-copies",
                 "guests-remember-account-names",
                 "guests-remember-project-names",
