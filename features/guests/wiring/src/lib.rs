@@ -8,12 +8,13 @@ use chores::ForgetOldTombstones;
 use eventsourcing::{EventStore, InMemoryEventStore};
 use guests_catalog::{
     InMemoryAccountNameCatalog, InMemoryGuestCatalog, InMemoryGuestInvitationCatalog,
-    InMemoryGuestSessions, InMemoryProjectNameCatalog, InMemorySubjectCatalog,
+    InMemoryGuestSessions, InMemoryKnownProjectGuestCatalog, InMemoryProjectNameCatalog,
+    InMemorySubjectCatalog,
 };
 use guests_core::{
     AccountNameCatalog, GuestCatalog, GuestEvent, GuestInvitationCatalog, GuestInvitationEvent,
-    GuestMailing, GuestSessions, GuestsCore, KnownProjectGuestEvent, ProjectNameCatalog,
-    SubjectCatalog,
+    GuestMailing, GuestSessions, GuestsCore, KnownProjectGuestCatalog, KnownProjectGuestEvent,
+    ProjectNameCatalog, SubjectCatalog,
 };
 use guests_messaging::{
     CatalogueGuestInvitationListener, CatalogueGuestListener, RememberAccountNamesListener,
@@ -42,6 +43,7 @@ pub struct Ports {
     pub names: Arc<dyn AccountNameCatalog>,
     pub project_names: Arc<dyn ProjectNameCatalog>,
     pub guests: Arc<dyn GuestCatalog>,
+    pub known_project_guests: Arc<dyn KnownProjectGuestCatalog>,
     pub sessions: Arc<dyn GuestSessions>,
     pub invitation_events: Arc<dyn EventStore<GuestInvitationEvent>>,
     pub guest_events: Arc<dyn EventStore<GuestEvent>>,
@@ -67,6 +69,7 @@ pub fn core(ports: &Ports, context: &Context) -> GuestsCore {
         ports.names.clone(),
         ports.project_names.clone(),
         ports.guests.clone(),
+        ports.known_project_guests.clone(),
         ports.sessions.clone(),
         ports.transactions.clone(),
         ports.access.clone(),
@@ -139,6 +142,7 @@ fn kept_in_memory(context: &Context) -> Ports {
         names: Arc::new(InMemoryAccountNameCatalog::new()),
         project_names: Arc::new(InMemoryProjectNameCatalog::new()),
         guests: Arc::new(InMemoryGuestCatalog::new()),
+        known_project_guests: Arc::new(InMemoryKnownProjectGuestCatalog::new()),
         sessions: Arc::new(InMemoryGuestSessions::new()),
         invitation_events: Arc::new(InMemoryEventStore::enqueuing_to(
             outbox.clone(),
@@ -233,6 +237,8 @@ impl Feature for GuestsFeature {
                 pool.clone(),
             )),
             guests: Arc::new(guests_catalog::PostgresGuestCatalog::new(pool.clone())),
+            // TODO G12c1b: the known guests are kept in memory until Postgres keeps them
+            known_project_guests: Arc::new(InMemoryKnownProjectGuestCatalog::new()),
             sessions: Arc::new(guests_catalog::PostgresGuestSessions::new(pool.clone())),
             invitation_events: events,
             guest_events: Arc::new(eventsourcing::PostgresEventStore::new(
@@ -287,6 +293,8 @@ impl Feature for GuestsFeature {
             names: Arc::new(guests_catalog::SqliteAccountNameCatalog::new(pool.clone())),
             project_names: Arc::new(guests_catalog::SqliteProjectNameCatalog::new(pool.clone())),
             guests: Arc::new(guests_catalog::SqliteGuestCatalog::new(pool.clone())),
+            // TODO G12c1b: the known guests are kept in memory until SQLite keeps them
+            known_project_guests: Arc::new(InMemoryKnownProjectGuestCatalog::new()),
             sessions: Arc::new(guests_catalog::SqliteGuestSessions::new(pool.clone())),
             invitation_events: events,
             guest_events: Arc::new(eventsourcing::SqliteEventStore::new(

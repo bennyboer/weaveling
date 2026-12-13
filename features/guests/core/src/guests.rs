@@ -12,7 +12,7 @@ use transacting::{Transaction, Transactions};
 
 use crate::catalog::{
     AccountNameCatalog, GuestCatalog, GuestInvitationCatalog, GuestInvitationSummary, GuestSummary,
-    ProjectNameCatalog, SubjectCatalog,
+    KnownProjectGuestCatalog, ProjectNameCatalog, SubjectCatalog,
 };
 use crate::error::GuestsError;
 use crate::guest::{GUEST_KIND, Guest, GuestCommand, GuestEvent, GuestRefused};
@@ -57,6 +57,7 @@ pub struct GuestsCore {
     pub(crate) names: Arc<dyn AccountNameCatalog>,
     pub(crate) project_names: Arc<dyn ProjectNameCatalog>,
     pub(crate) guests: Arc<dyn GuestCatalog>,
+    pub(crate) known_project_guests: Arc<dyn KnownProjectGuestCatalog>,
     pub(crate) sessions: Arc<dyn GuestSessions>,
     pub(crate) transactions: Arc<dyn Transactions>,
     pub(crate) access: KeptAccess,
@@ -77,6 +78,7 @@ impl GuestsCore {
         names: Arc<dyn AccountNameCatalog>,
         project_names: Arc<dyn ProjectNameCatalog>,
         guests: Arc<dyn GuestCatalog>,
+        known_project_guests: Arc<dyn KnownProjectGuestCatalog>,
         sessions: Arc<dyn GuestSessions>,
         transactions: Arc<dyn Transactions>,
         access: KeptAccess,
@@ -105,6 +107,7 @@ impl GuestsCore {
             names,
             project_names,
             guests,
+            known_project_guests,
             sessions,
             transactions,
             access,

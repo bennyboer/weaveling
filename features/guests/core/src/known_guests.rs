@@ -1,15 +1,13 @@
-use std::collections::BTreeMap;
-
 use email::EmailAddress;
 use eventsourcing::{Agent, AggregateId, ServiceError};
 use time::OffsetDateTime;
 
-use crate::catalog::GuestSummary;
+use crate::catalog::{GuestSummary, KnownProjectGuestSummary};
 use crate::error::GuestsError;
 use crate::guest::{Joiner, Through};
 use crate::guests::GuestsCore;
 use crate::id::KnownProjectGuestId;
-use crate::known_project_guest::{Consent, KnownAs, KnownProjectGuest, KnownProjectGuestCommand};
+use crate::known_project_guest::{KnownProjectGuest, KnownProjectGuestCommand};
 use crate::subject::Subject;
 
 /// Someone a project's owners and authors may invite again, as they find them in the share dialog.
@@ -39,26 +37,13 @@ impl GuestsCore {
         self.assert_owner_or_author_of_project(agent, &project, GuestsError::SubjectNotThere)
             .await?;
 
-        let mut grouped: BTreeMap<KnownProjectGuestId, Vec<GuestSummary>> = BTreeMap::new();
-        for joined in self.guests.guests_in(&project).await? {
-            if let Some(who) = crate::known_project_guests::known_as(&joined.who) {
-                grouped
-                    .entry(KnownProjectGuestId::of(&project, &who))
-                    .or_default()
-                    .push(joined);
-            }
-        }
-
         let mut found = Vec::new();
-        for (id, joined) in grouped {
-            let Some(known) = self.known_project_guest(&id).await? else {
-                continue;
-            };
-            if crate::known_guests::is_reachable(&known) {
-                found.push(self.known_guest(id, &joined).await?);
+        for known in self.known_project_guests.reachable_in(&project).await? {
+            let joined = self.guests.guests_known_as(&project, &known.who).await?;
+            if !joined.is_empty() {
+                found.push(self.known_guest(&known, &joined).await?);
             }
         }
-        found.sort_by_key(|known| known.last_contacted_at);
 
         Ok(found)
     }
@@ -91,7 +76,8 @@ impl GuestsCore {
                 Err(ServiceError::NotFound { .. }) => return Ok(()),
                 Err(failure) => return Err(GuestsError::from(failure)),
             }
-            self.forget_known_whole(transaction, &key).await
+            self.forget_known_whole(transaction, &key).await?;
+            self.known_catalogued(transaction, &key).await
         })
     }
 
@@ -113,7 +99,7 @@ impl GuestsCore {
     /// A known guest as the share dialog shows them, from the guests they joined as, the first joined first.
     async fn known_guest(
         &self,
-        id: KnownProjectGuestId,
+        known: &KnownProjectGuestSummary,
         joined: &[GuestSummary],
     ) -> Result<KnownGuest, GuestsError> {
         let last = joined
@@ -131,23 +117,15 @@ impl GuestsCore {
         }
 
         Ok(KnownGuest {
-            id,
+            id: known.id,
             name,
             with_account: last.who.account().is_some(),
             subjects,
-            last_contacted_at: last.joined_at,
+            last_contacted_at: known.last_contacted_at,
             invited_address: joined.iter().find_map(|summary| match &summary.through {
                 Through::Address(email) => Some(email.clone()),
                 Through::Purpose(_) => None,
             }),
         })
-    }
-}
-
-/// Whether the owners and authors may reach someone again: an account always, an address once allowed.
-fn is_reachable(known: &KnownProjectGuest) -> bool {
-    match known.who() {
-        KnownAs::Account(_) => true,
-        KnownAs::Address(_) => known.consents_to(Consent::InviteAgain),
     }
 }

@@ -260,3 +260,53 @@ async fn a_known_guest_forgotten_only_from_the_list_keeps_reading_but_is_offered
         StatusCode::NOT_FOUND
     );
 }
+
+#[tokio::test]
+async fn a_guest_who_takes_back_being_invited_again_leaves_the_list_until_they_allow_it_again() {
+    // given: priya joined the loom, allowing to be invited again
+    let guests = guests().await;
+    let loom = a_link_to(&guests, "copy_loom").await;
+    let session = joins(
+        &guests,
+        &loom,
+        "Priya",
+        Some("priya@example.org"),
+        &[purpose::INVITE_AGAIN],
+    )
+    .await;
+    let consenting = |given: bool| {
+        let session = session.clone();
+        let guests = &guests;
+        async move {
+            guests
+                .anyone()
+                .put(&format!(
+                    "/guests/current/consents/{}",
+                    purpose::INVITE_AGAIN
+                ))
+                .add_header(COOKIE, &session)
+                .json(&guests_contract::ConsentRequest { given })
+                .await
+                .assert_status(StatusCode::NO_CONTENT);
+        }
+    };
+
+    // when: she takes it back from her menu
+    consenting(false).await;
+
+    // then: she is listed no more
+    assert!(
+        known_around(&guests, "account_ada", "copy_loom")
+            .await
+            .is_empty()
+    );
+
+    // when: she allows it again
+    consenting(true).await;
+
+    // then: she is listed again
+    assert_eq!(
+        names(&known_around(&guests, "account_ada", "copy_loom").await),
+        [Some("Priya".to_owned())]
+    );
+}

@@ -4,6 +4,7 @@ use email::EmailAddress;
 use eventsourcing::{AccountId, Codec};
 use guests_core::{Consent, GuestId, KnownAs, KnownProjectGuestEvent, ProjectLink};
 use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
 
 #[derive(Serialize, Deserialize)]
 enum StoredKnownProjectGuestEvent {
@@ -21,6 +22,8 @@ enum StoredKnownProjectGuestEvent {
         who: StoredKnownAs,
         guests: Vec<String>,
         consents: Vec<StoredConsent>,
+        #[serde(with = "time::serde::rfc3339")]
+        last_contacted_at: OffsetDateTime,
     },
 }
 
@@ -77,11 +80,13 @@ impl From<&KnownProjectGuestEvent> for StoredKnownProjectGuestEvent {
                 who,
                 guests,
                 consents,
+                last_contacted_at,
             } => Self::Snapshotted {
                 project: project.to_string(),
                 who: StoredKnownAs::from(who),
                 guests: guests.iter().map(ToString::to_string).collect(),
                 consents: consents.iter().copied().map(StoredConsent::from).collect(),
+                last_contacted_at: *last_contacted_at,
             },
         }
     }
@@ -115,6 +120,7 @@ impl TryFrom<StoredKnownProjectGuestEvent> for KnownProjectGuestEvent {
                 who,
                 guests,
                 consents,
+                last_contacted_at,
             } => Self::Snapshotted {
                 project: ProjectLink::from(project.as_str()),
                 who: KnownAs::try_from(who)?,
@@ -123,6 +129,7 @@ impl TryFrom<StoredKnownProjectGuestEvent> for KnownProjectGuestEvent {
                     .map(|guest| guest_of(guest))
                     .collect::<Result<BTreeSet<_>, ()>>()?,
                 consents: consents.into_iter().map(Consent::from).collect(),
+                last_contacted_at,
             },
         })
     }
@@ -211,6 +218,7 @@ mod tests {
                 who: priya.clone(),
                 guests: BTreeSet::from([guest, GuestId::generate(clock::at(1_700_000_600))]),
                 consents: BTreeSet::from([Consent::MentionsByMail, Consent::InviteAgain]),
+                last_contacted_at: clock::at(1_700_000_600),
             },
         ] {
             // then: it reads back as it was written

@@ -2,7 +2,7 @@ use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use guests_core::{
     AccessToken, CatalogError, GuestCatalog, GuestId, GuestInvitationId, GuestName, GuestSummary,
-    Joiner, ProjectLink, Purpose, ReadingCopyLink, Subject, Through,
+    Joiner, KnownAs, ProjectLink, Purpose, ReadingCopyLink, Subject, Through,
 };
 use transacting::{Transaction, Transactions, Tried};
 
@@ -543,33 +543,53 @@ pub async fn the_guests_who_joined_through_an_invitation_are_found_forgotten_and
     assert_eq!(forgotten, 1);
 }
 
-pub async fn whoever_joined_a_project_is_found_the_first_to_join_first(
+pub async fn the_guests_someone_joined_a_project_as_are_found_the_first_to_join_first(
     catalog: &Committing<'_, impl GuestCatalog>,
 ) {
-    // given: priya joined the loom, lena the weft of the same project first, and tomas a copy of another
-    let priya = a_guest("Priya", 3_000, 1);
-    let lena = GuestSummary {
+    // given: priya joined the loom, and the weft of the same project before, leaving her address
+    let priya_as = |token: &str| named("Priya", Some(an_address("Priya")), token);
+    let on_the_loom = a_joiner(priya_as("token-loom"), 3_000, 1);
+    let on_the_weft = GuestSummary {
         subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_weft")),
-        ..a_guest("Lena", 1_000, 1)
+        ..a_joiner(priya_as("token-weft"), 1_000, 1)
     };
-    let tomas = GuestSummary {
+    // and: she joined a copy of another project, and marta joined the loom as her account
+    let elsewhere = GuestSummary {
         subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_shuttle")),
         project: ProjectLink::from("project_shuttle"),
-        ..a_guest("Tomas", 2_000, 1)
+        ..a_joiner(priya_as("token-shuttle"), 2_000, 1)
     };
-    for joined in [&priya, &lena, &tomas] {
+    let marta = a_joiner(Joiner::Account(AccountId::from("account_marta")), 4_000, 1);
+    for joined in [&on_the_loom, &on_the_weft, &elsewhere, &marta] {
         catalog.remember(joined).await;
     }
+    let priya = KnownAs::Address(
+        on_the_loom
+            .who
+            .email()
+            .cloned()
+            .expect("priya left her address"),
+    );
 
-    // when: who joined the loom's project is asked for
-    let found = catalog
+    // when: the guests priya and marta joined the loom's project as are asked for
+    let as_priya = catalog
         .catalog
-        .guests_in(&priya.project)
+        .guests_known_as(&on_the_loom.project, &priya)
+        .await
+        .expect("asking should succeed");
+    let as_marta = catalog
+        .catalog
+        .guests_known_as(
+            &on_the_loom.project,
+            &KnownAs::Account(AccountId::from("account_marta")),
+        )
         .await
         .expect("asking should succeed");
 
-    // then: lena and priya are found, in the order they joined, and not tomas
-    assert_eq!(found, vec![lena, priya]);
+    // then: priya's two in the project are found, in the order she joined, and not the other project's
+    assert_eq!(as_priya, vec![on_the_weft, on_the_loom]);
+    // and: marta's is found as her account
+    assert_eq!(as_marta, vec![marta]);
 }
 
 macro_rules! guests_conformance_case {
@@ -593,7 +613,7 @@ macro_rules! guests_conformance_tests {
         );
         $crate::guests_suite::guests_conformance_case!(
             $workbench,
-            whoever_joined_a_project_is_found_the_first_to_join_first
+            the_guests_someone_joined_a_project_as_are_found_the_first_to_join_first
         );
         $crate::guests_suite::guests_conformance_case!(
             $workbench,

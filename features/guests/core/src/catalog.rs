@@ -9,8 +9,9 @@ use transacting::Transaction;
 
 use crate::guest::Through;
 use crate::guest::{Guest, Joiner};
-use crate::id::{GuestId, GuestInvitationId};
+use crate::id::{GuestId, GuestInvitationId, KnownProjectGuestId};
 use crate::invitation::{GuestInvitation, Meant};
+use crate::known_project_guest::{KnownAs, KnownProjectGuest};
 use crate::secrets::{AccessTokenDigest, LinkToken};
 use crate::subject::{KnownSubject, ProjectLink, Subject};
 
@@ -55,6 +56,56 @@ pub struct GuestSummary {
 pub enum CatalogError {
     #[error("the guests' lists could not be reached")]
     Backend(#[source] Box<dyn Error + Send + Sync>),
+}
+
+/// A known guest as the owners and authors find them: whom the project knows,
+/// whether they can be reached again, and when they were last contacted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KnownProjectGuestSummary {
+    pub id: KnownProjectGuestId,
+    pub project: ProjectLink,
+    pub who: KnownAs,
+    pub reachable: bool,
+    pub last_contacted_at: OffsetDateTime,
+}
+
+impl KnownProjectGuestSummary {
+    pub fn of(id: KnownProjectGuestId, known: &KnownProjectGuest) -> Self {
+        Self {
+            id,
+            project: known.project().clone(),
+            who: known.who().clone(),
+            reachable: known.is_reachable(),
+            last_contacted_at: known.last_contacted_at(),
+        }
+    }
+}
+
+/// The guests each project knows, kept in the same transaction as their events.
+/// Personal data: the address a known guest left, or their account's id.
+/// Kept so that the owners and authors find whom they may invite again.
+/// Cleaned up: a known guest's row goes in the transaction that forgets them.
+/// That is when the last guest they joined as is forgotten, or when the owners forget them.
+#[async_trait]
+pub trait KnownProjectGuestCatalog: Send + Sync {
+    /// Keeps a known guest as they stand now, in place of how they stood before.
+    async fn remember(
+        &self,
+        transaction: &mut Transaction,
+        summary: &KnownProjectGuestSummary,
+    ) -> Result<(), CatalogError>;
+
+    async fn forget(
+        &self,
+        transaction: &mut Transaction,
+        known: &KnownProjectGuestId,
+    ) -> Result<(), CatalogError>;
+
+    /// The known guests of a project who can be reached again, the longest not contacted first.
+    async fn reachable_in(
+        &self,
+        project: &ProjectLink,
+    ) -> Result<Vec<KnownProjectGuestSummary>, CatalogError>;
 }
 
 /// The invitations to each subject, kept as their events leave them.
@@ -167,8 +218,13 @@ pub trait GuestCatalog: Send + Sync {
     /// Whoever joined a subject, with an account or without, the first to join first.
     async fn guests_on(&self, subject: &Subject) -> Result<Vec<GuestSummary>, CatalogError>;
 
-    /// Whoever joined any subject of a project, with an account or without, the first to join first.
-    async fn guests_in(&self, project: &ProjectLink) -> Result<Vec<GuestSummary>, CatalogError>;
+    /// The guests someone joined a project's copies as, by their account or the address they left,
+    /// the first to join first.
+    async fn guests_known_as(
+        &self,
+        project: &ProjectLink,
+        who: &KnownAs,
+    ) -> Result<Vec<GuestSummary>, CatalogError>;
 
     /// The guests who joined through an invitation, to be forgotten with it.
     async fn joined_through(

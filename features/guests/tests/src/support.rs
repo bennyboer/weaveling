@@ -129,6 +129,7 @@ async fn assembled(mails: bool) -> Guests {
         names: Arc::new(InMemoryAccountNameCatalog::new()),
         project_names: Arc::new(InMemoryProjectNameCatalog::new()),
         guests: Arc::new(InMemoryGuestCatalog::new()),
+        known_project_guests: Arc::new(guests_catalog::InMemoryKnownProjectGuestCatalog::new()),
         sessions: Arc::new(InMemoryGuestSessions::new()),
         invitation_events: invitation_events.clone(),
         guest_events: Arc::new(InMemoryEventStore::enqueuing_to(

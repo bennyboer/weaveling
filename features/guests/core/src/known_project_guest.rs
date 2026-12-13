@@ -9,6 +9,7 @@ use guests_contract::context as guest_context;
 use ids::Uuid;
 use projects_contract::context;
 use thiserror::Error;
+use time::OffsetDateTime;
 
 use crate::id::{GuestId, KnownProjectGuestId};
 use crate::subject::ProjectLink;
@@ -103,11 +104,12 @@ pub enum KnownProjectGuestEvent {
         who: KnownAs,
         guests: BTreeSet<GuestId>,
         consents: BTreeSet<Consent>,
+        last_contacted_at: OffsetDateTime,
     },
 }
 
 /// Someone a project knows as its guest, by address or by account, whichever of its copies they joined:
-/// the guests they joined as, and what they consent to.
+/// the guests they joined as, what they consent to, and when they were last contacted.
 /// Personal data: the address a guest left, or an account's id, and what they consent to.
 /// Kept so that a project knows the same guest on all its reading copies.
 /// Cleaned up: forgotten whole when the last guest they joined as is forgotten.
@@ -118,6 +120,7 @@ pub struct KnownProjectGuest {
     who: KnownAs,
     guests: BTreeSet<GuestId>,
     consents: BTreeSet<Consent>,
+    last_contacted_at: OffsetDateTime,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -146,6 +149,19 @@ impl KnownProjectGuest {
 
     pub fn consents(&self) -> &BTreeSet<Consent> {
         &self.consents
+    }
+
+    /// When they last joined one of the project's copies.
+    pub fn last_contacted_at(&self) -> OffsetDateTime {
+        self.last_contacted_at
+    }
+
+    /// Whether the owners and authors may reach them again: an account always, an address once allowed.
+    pub fn is_reachable(&self) -> bool {
+        match &self.who {
+            KnownAs::Account(_) => true,
+            KnownAs::Address(_) => self.consents_to(Consent::InviteAgain),
+        }
     }
 
     /// The events a guest joining adds: the guest, unless they joined as them before,
@@ -212,6 +228,7 @@ impl Aggregate for KnownProjectGuest {
                     who,
                     guests: BTreeSet::new(),
                     consents: BTreeSet::new(),
+                    last_contacted_at: OffsetDateTime::UNIX_EPOCH,
                 };
 
                 Ok(unknown.joining(guest, consents))
@@ -223,7 +240,7 @@ impl Aggregate for KnownProjectGuest {
         }
     }
 
-    fn from_first(event: &KnownProjectGuestEvent, _metadata: &EventMetadata) -> Option<Self> {
+    fn from_first(event: &KnownProjectGuestEvent, metadata: &EventMetadata) -> Option<Self> {
         match event {
             KnownProjectGuestEvent::Joined {
                 project,
@@ -234,17 +251,20 @@ impl Aggregate for KnownProjectGuest {
                 who: who.clone(),
                 guests: BTreeSet::from([*guest]),
                 consents: BTreeSet::new(),
+                last_contacted_at: metadata.occurred_at,
             }),
             KnownProjectGuestEvent::Snapshotted {
                 project,
                 who,
                 guests,
                 consents,
+                last_contacted_at,
             } => Some(Self {
                 project: project.clone(),
                 who: who.clone(),
                 guests: guests.clone(),
                 consents: consents.clone(),
+                last_contacted_at: *last_contacted_at,
             }),
             KnownProjectGuestEvent::ConsentGiven(_)
             | KnownProjectGuestEvent::ConsentWithdrawn(_)
@@ -293,11 +313,12 @@ impl Aggregate for KnownProjectGuest {
         }
     }
 
-    fn apply(&mut self, event: &KnownProjectGuestEvent, _metadata: &EventMetadata) {
+    fn apply(&mut self, event: &KnownProjectGuestEvent, metadata: &EventMetadata) {
         match event {
             KnownProjectGuestEvent::Forgotten => {}
             KnownProjectGuestEvent::Joined { guest, .. } => {
                 self.guests.insert(*guest);
+                self.last_contacted_at = metadata.occurred_at;
             }
             KnownProjectGuestEvent::Left(guest) => {
                 self.guests.remove(guest);
@@ -313,11 +334,13 @@ impl Aggregate for KnownProjectGuest {
                 who,
                 guests,
                 consents,
+                last_contacted_at,
             } => {
                 self.project = project.clone();
                 self.who = who.clone();
                 self.guests = guests.clone();
                 self.consents = consents.clone();
+                self.last_contacted_at = *last_contacted_at;
             }
         }
     }
@@ -328,6 +351,7 @@ impl Aggregate for KnownProjectGuest {
             who: self.who.clone(),
             guests: self.guests.clone(),
             consents: self.consents.clone(),
+            last_contacted_at: self.last_contacted_at,
         }
     }
 

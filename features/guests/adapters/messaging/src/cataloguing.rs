@@ -132,6 +132,7 @@ mod tests {
                 Arc::new(InMemoryAccountNameCatalog::new()),
                 Arc::new(InMemoryProjectNameCatalog::new()),
                 listed.clone(),
+                Arc::new(guests_catalog::InMemoryKnownProjectGuestCatalog::new()),
                 Arc::new(InMemoryGuestSessions::new()),
                 transactions.clone(),
                 access.clone(),

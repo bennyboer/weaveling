@@ -127,7 +127,7 @@ CREATE INDEX guests_by_account ON guests (account, joined_at) WHERE account IS N
 
 CREATE INDEX guests_by_subject ON guests (subject_kind, subject_id, joined_at);
 
-CREATE INDEX guests_by_project ON guests (project, joined_at);
+CREATE INDEX guests_by_project_and_email ON guests (project, email, joined_at);
 
 CREATE TABLE guest_tombstones (
     guest            TEXT COLLATE "C" PRIMARY KEY,

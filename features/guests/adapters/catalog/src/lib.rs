@@ -5,6 +5,7 @@ mod guests_postgres;
 mod guests_sqlite;
 #[cfg(test)]
 mod guests_suite;
+mod known_memory;
 mod memory;
 mod project_names_memory;
 #[cfg(feature = "postgres")]
@@ -39,6 +40,7 @@ mod sqlite_tests;
 mod memory_tests;
 
 pub use guests_memory::InMemoryGuestCatalog;
+pub use known_memory::InMemoryKnownProjectGuestCatalog;
 pub use memory::{
     InMemoryAccountNameCatalog, InMemoryGuestInvitationCatalog, InMemorySubjectCatalog,
 };
