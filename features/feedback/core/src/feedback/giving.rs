@@ -305,6 +305,6 @@ impl FeedbackCore {
                 .await?;
             Deleter::Owner
         };
-        self.erased(piece.id, deleter, agent).await
+        self.erase(piece.id, deleter, agent).await
     }
 }

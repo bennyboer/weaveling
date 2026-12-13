@@ -445,19 +445,56 @@ impl GuestsCore {
                 self.forget_guest(&guest).await?;
             }
             transacting::retrying!(&*self.transactions, |transaction| {
-                self.invitation_store
-                    .forget(transaction, &AggregateId::from(invitation), KIND)
-                    .await
-                    .map_err(ServiceError::<GuestInvitationRefused>::Store)?;
-                self.invitations
-                    .forget(transaction, invitation, self.clock.now())
-                    .await?;
-
-                Ok::<_, GuestsError>(())
+                self.forget_invitation_whole(transaction, invitation).await
             })?;
         }
 
         Ok(due.len())
+    }
+
+    /// Deletes an invitation, as the system, and forgets it whole at once, in a transaction of its own.
+    /// One forgotten already changes nothing.
+    pub(crate) async fn forget_invitation(
+        &self,
+        invitation: &GuestInvitationId,
+    ) -> Result<(), GuestsError> {
+        let key = AggregateId::from(invitation);
+
+        transacting::retrying!(&*self.transactions, |transaction| {
+            match self
+                .invitation_events
+                .execute(
+                    transaction,
+                    &key,
+                    GuestInvitationCommand::Delete,
+                    &Agent::System,
+                )
+                .await
+            {
+                Ok(_) => {}
+                Err(ServiceError::NotFound { .. }) => return Ok(()),
+                Err(failure) => return Err(GuestsError::from(failure)),
+            }
+            self.forget_invitation_whole(transaction, invitation).await
+        })
+    }
+
+    /// Forgets an invitation's events and its row in the list, within the transaction,
+    /// a tombstone keeping a late word from listing it again.
+    async fn forget_invitation_whole(
+        &self,
+        transaction: &mut Transaction,
+        invitation: &GuestInvitationId,
+    ) -> Result<(), GuestsError> {
+        self.invitation_store
+            .forget(transaction, &AggregateId::from(invitation), KIND)
+            .await
+            .map_err(ServiceError::<GuestInvitationRefused>::Store)?;
+        self.invitations
+            .forget(transaction, invitation, self.clock.now())
+            .await?;
+
+        Ok(())
     }
 
     /// Forgets a guest whole, in a transaction of its own, as the system: `guest.forgotten` goes out, for whoever
@@ -475,7 +512,7 @@ impl GuestsCore {
                 .state
                 .joined()
                 .clone();
-            self.known_left(transaction, *guest, &joined.project, &joined.who)
+            self.make_guest_unknown(transaction, *guest, &joined.project, &joined.who)
                 .await?;
             self.guest_events
                 .execute(transaction, &key, GuestCommand::Forget, &Agent::System)

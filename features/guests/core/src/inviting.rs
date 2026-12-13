@@ -63,9 +63,9 @@ impl GuestsCore {
                 },
             )
         });
-        let issued = self.issued_together(&plan.issuing, agent).await?;
+        let issued = self.issue_together(&plan.issuing, agent).await?;
         for kept in plan.kept() {
-            self.shared_again(&kept, &shared_as, agent).await?;
+            self.share_again(&kept, &shared_as, agent).await?;
         }
 
         Ok(plan.answered(issued))
@@ -88,7 +88,7 @@ impl GuestsCore {
         crate::inviting::assert_waiting_for_its_person(&found.state)?;
         let known = self.known_subject(&issued.subject).await?;
 
-        self.shared_again(
+        self.share_again(
             &id,
             &SharedAs {
                 name: self.subject_name(&issued.subject).await?,
@@ -100,7 +100,7 @@ impl GuestsCore {
     }
 
     /// Records that an invitation was shared again with whom it is meant for, telling what it shares as it is now.
-    async fn shared_again(
+    async fn share_again(
         &self,
         invitation: &GuestInvitationId,
         shared_as: &SharedAs,
@@ -123,7 +123,7 @@ impl GuestsCore {
     }
 
     /// Issues the invitations in one transaction, and answers each as it stands once issued.
-    async fn issued_together(
+    async fn issue_together(
         &self,
         issuing: &[(GuestInvitationId, Issuing)],
         agent: &Agent,

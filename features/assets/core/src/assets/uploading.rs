@@ -58,8 +58,7 @@ impl AssetsCore {
         self.authorized(agent, Act::Write, &project, || AssetsError::ProjectNotThere)
             .await?;
 
-        self.uploaded(Owner::Project(project), uploaded, agent)
-            .await
+        self.upload(Owner::Project(project), uploaded, agent).await
     }
 
     /// Uploads an image as the uploading account's own, like its picture.
@@ -74,7 +73,7 @@ impl AssetsCore {
             return Err(AssetsError::NoAccount);
         };
 
-        self.uploaded(Owner::Account(account.clone()), uploaded, agent)
+        self.upload(Owner::Account(account.clone()), uploaded, agent)
             .await
     }
 
@@ -98,8 +97,7 @@ impl AssetsCore {
             .await?
             .ok_or(AssetsError::ContentsMissing)?;
 
-        self.uploaded(Owner::Project(project), original, agent)
-            .await
+        self.upload(Owner::Project(project), original, agent).await
     }
 
     /// Prepares an upload, stores its pieces, and records it as uploaded.
@@ -107,7 +105,7 @@ impl AssetsCore {
     /// The limits are checked once before any piece is stored, so an upload that cannot fit stores nothing at all.
     /// They are checked again in the transaction that records the upload,
     /// because another upload may have taken the room in between.
-    async fn uploaded(
+    async fn upload(
         &self,
         owner: Owner,
         uploaded: Vec<u8>,
@@ -134,13 +132,13 @@ impl AssetsCore {
         })?;
 
         let id = AssetId::generate(self.clock.now());
-        if let Err(failed) = self.kept(&id, &uploaded, &prepared).await {
+        if let Err(failed) = self.store_pieces(&id, &uploaded, &prepared).await {
             self.contents.forget(&id).await?;
             return Err(failed);
         }
 
         if let Err(refused) = self
-            .recorded(&id, owner, &counted_against, prepared, agent)
+            .record_upload(&id, owner, &counted_against, prepared, agent)
             .await
         {
             self.contents.forget(&id).await?;
@@ -174,7 +172,7 @@ impl AssetsCore {
         }
     }
 
-    async fn kept(
+    async fn store_pieces(
         &self,
         id: &AssetId,
         uploaded: &[u8],
@@ -188,7 +186,7 @@ impl AssetsCore {
         Ok(())
     }
 
-    async fn recorded(
+    async fn record_upload(
         &self,
         id: &AssetId,
         owner: Owner,

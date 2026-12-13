@@ -329,7 +329,7 @@ impl ScenesCore {
         restyler: &dyn SceneRestyler,
     ) -> Result<Option<SceneId>, ScenesError> {
         let project = ProjectLink::from(restyling.project.as_str());
-        match self.claimed(&project, restyling, at_most).await? {
+        match self.claim_page(&project, restyling, at_most).await? {
             Claimed::Page => {}
             Claimed::Passed(carried_on_from) => return Ok(carried_on_from),
             Claimed::Superseded => return Ok(None),
@@ -488,7 +488,7 @@ impl ScenesCore {
         })
     }
 
-    async fn claimed(
+    async fn claim_page(
         &self,
         project: &ProjectLink,
         restyling: &QuotationRestyling,

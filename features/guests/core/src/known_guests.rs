@@ -61,12 +61,12 @@ impl GuestsCore {
         )
         .await?;
 
-        self.known_forgotten(&id, agent).await
+        self.forget_known_project_guest(&id, agent).await
     }
 
     /// Forgets a known guest whole, events and what was published of them alike, in a transaction of its own.
     /// One forgotten already changes nothing.
-    pub(crate) async fn known_forgotten(
+    pub(crate) async fn forget_known_project_guest(
         &self,
         known: &KnownProjectGuestId,
         agent: &Agent,

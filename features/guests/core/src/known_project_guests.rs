@@ -85,7 +85,7 @@ impl GuestsCore {
 
     /// Makes the guest who joined known to the project, within the transaction, with what they consent to,
     /// or adds them and their consents to whom it knows already; a guest who left no address it knows not.
-    pub(crate) async fn known_joined(
+    pub(crate) async fn make_guest_known(
         &self,
         transaction: &mut Transaction,
         guest: GuestId,
@@ -210,7 +210,7 @@ impl GuestsCore {
     /// Lets the project know the guest no more, within the transaction, as they are forgotten.
     /// Whom they joined as is forgotten whole with the last of their guests, events and what was published alike,
     /// unless they can still be reached.
-    pub(crate) async fn known_left(
+    pub(crate) async fn make_guest_unknown(
         &self,
         transaction: &mut Transaction,
         guest: GuestId,

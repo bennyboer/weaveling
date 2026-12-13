@@ -1,14 +1,16 @@
 use std::collections::BTreeSet;
 
+use eventsourcing::{Agent, AggregateId, ServiceError};
+
 use crate::error::GuestsError;
-use crate::guest::Joining;
+use crate::guest::{Joining, Through};
 use crate::guests::GuestsCore;
 use crate::id::{GuestId, KnownProjectGuestId};
 
 impl GuestsCore {
     /// Forgets a guest as they asked, leaving the project as a guest.
     /// Every guest they joined its copies as is forgotten, with their sessions, names and addresses.
-    /// Whom the project knows them as is forgotten too, consents included.
+    /// The invitations made for their address go, and whom the project knows them as, consents included.
     /// A guest who left no address is known by nothing else, so they alone are forgotten.
     pub async fn forget_me(&self, guest: &GuestId, joined: &Joining) -> Result<(), GuestsError> {
         let known = crate::known_project_guests::known_as(&joined.who)
@@ -20,11 +22,65 @@ impl GuestsCore {
             guests.extend(standing.guests().iter().copied());
         }
 
-        for each in &guests {
-            self.forget_guest(each).await?;
+        self.forgotten_entirely(known.as_ref(), &guests, &guest.acting())
+            .await
+    }
+
+    /// Forgets a known guest entirely, for an owner or an author of their project, as if they had asked:
+    /// every guest they joined as, the invitations made for their address, and whom the project knows them as.
+    /// Someone never known, or who may not see the project, is not there.
+    pub async fn forget_known_guest_entirely(
+        &self,
+        known: &str,
+        agent: &Agent,
+    ) -> Result<(), GuestsError> {
+        let id = known
+            .parse::<KnownProjectGuestId>()
+            .map_err(|_| GuestsError::NotKnownToProject)?;
+        let Some(standing) = self.known_project_guest(&id).await? else {
+            return Err(GuestsError::NotKnownToProject);
+        };
+        self.assert_owner_or_author_of_project(
+            agent,
+            standing.project(),
+            GuestsError::NotKnownToProject,
+        )
+        .await?;
+
+        self.forgotten_entirely(Some(&id), standing.guests(), agent)
+            .await
+    }
+
+    /// Forgets the guests, then the invitations made for an address that they came through,
+    /// then the known guest, each in a transaction of its own.
+    async fn forgotten_entirely(
+        &self,
+        known: Option<&KnownProjectGuestId>,
+        guests: &BTreeSet<GuestId>,
+        agent: &Agent,
+    ) -> Result<(), GuestsError> {
+        let mut invitations = Vec::new();
+        for guest in guests {
+            match self.guest_events.latest(&AggregateId::from(guest)).await {
+                Ok(standing) => {
+                    let joined = standing.state.joined();
+                    if let Through::Address(_) = joined.through {
+                        invitations.push(joined.invitation);
+                    }
+                }
+                Err(ServiceError::NotFound { .. }) => {}
+                Err(failure) => return Err(failure.into()),
+            }
         }
-        if let Some(known) = &known {
-            self.known_forgotten(known, &guest.acting()).await?;
+
+        for guest in guests {
+            self.forget_guest(guest).await?;
+        }
+        for invitation in &invitations {
+            self.forget_invitation(invitation).await?;
+        }
+        if let Some(known) = known {
+            self.forget_known_project_guest(known, agent).await?;
         }
 
         Ok(())

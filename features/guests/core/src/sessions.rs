@@ -27,7 +27,7 @@ impl GuestId {
 
 impl GuestsCore {
     /// Begins a session for the guest, within the transaction; its token is told this once.
-    pub(crate) async fn session_begun(
+    pub(crate) async fn begin_session(
         &self,
         transaction: &mut Transaction,
         guest: GuestId,

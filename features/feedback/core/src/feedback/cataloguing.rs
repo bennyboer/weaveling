@@ -105,7 +105,7 @@ impl FeedbackCore {
 
     /// Erases, as the system, a piece found about something gone, words and all.
     pub async fn erase_orphan(&self, piece: &FeedbackId) -> Result<(), FeedbackError> {
-        match self.erased(*piece, Deleter::System, &Agent::System).await {
+        match self.erase(*piece, Deleter::System, &Agent::System).await {
             Ok(()) | Err(FeedbackError::FeedbackNotThere) => Ok(()),
             Err(failure) => Err(failure),
         }

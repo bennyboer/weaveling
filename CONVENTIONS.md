@@ -35,6 +35,20 @@ By convention, Rust uses the `to_*` names for methods. But these converters are 
 
 **If two converters in one file both want the same name, that is a signal to keep only one.** `listed` existed only because `to_dto` was already taken by another converter next to it. That other converter was used only once. Inlining it freed the name. After that, each adapter had exactly one converter.
 
+### A method that changes something is named for what it does
+
+A method that writes, deletes, sends or forgets is named by a verb phrase in the imperative. That phrase says what it does.
+
+```rust
+async fn forget_invitation(&self, invitation: &GuestInvitationId)      // yes
+async fn forget_known_project_guest(&self, known: &KnownProjectGuestId) // yes
+
+async fn invitation_forgotten(&self, invitation: &GuestInvitationId)   // no — reads like an event
+async fn known_forgotten(&self, known: &KnownProjectGuestId)           // no — reads like a value
+```
+
+A past participle reads like something that happened, or like a value it hands back. A reader of `self.invitation_forgotten(id)` cannot tell whether it forgets the invitation, asks whether it was forgotten, or reacts to a message saying so. The participle stays for what it suits: an event (`ProjectEvent::Started`), and a method that only answers, named for what it answers (`known_subject`, `existing_invitation`, `password.digested()`). *Decided with the user 2026-12-13.*
+
 ### A type is named for what it is, spelled out
 
 Do not use bare abstract nouns. `Publishing` was once the only bare word in an export list. The other names in that list were `UnreadableProjectEvent`, `CatalogueProjectsListener` and `ProjectSummary`. `Publishing` said less than `ProjectEventPublisher`, which became its new name.

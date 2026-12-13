@@ -234,7 +234,7 @@ impl GuestsCore {
                     return Ok(());
                 }
 
-                self.admitted(
+                self.admit(
                     transaction,
                     &id,
                     guest,
@@ -327,7 +327,7 @@ impl GuestsCore {
         let acting = guest.acting();
 
         transacting::retrying!(&*self.transactions, |transaction| {
-            self.admitted(
+            self.admit(
                 transaction,
                 invitation,
                 guest,
@@ -337,13 +337,13 @@ impl GuestsCore {
             )
             .await?;
 
-            self.session_begun(transaction, guest).await
+            self.begin_session(transaction, guest).await
         })
     }
 
     /// Counts the guest on the invitation, makes them known to the project with what they consent to,
     /// and begins them, within the transaction.
-    async fn admitted(
+    async fn admit(
         &self,
         transaction: &mut Transaction,
         invitation: &GuestInvitationId,
@@ -360,7 +360,7 @@ impl GuestsCore {
                 acting,
             )
             .await?;
-        self.known_joined(transaction, guest, &joining, consents, acting)
+        self.make_guest_known(transaction, guest, &joining, consents, acting)
             .await?;
         self.guest_events
             .begin(

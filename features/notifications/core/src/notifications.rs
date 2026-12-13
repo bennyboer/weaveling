@@ -528,13 +528,13 @@ impl NotificationsCore {
 impl NotificationsCore {
     /// Stops mail to the address the token was made for.
     pub async fn unsubscribe(&self, token: &UnsubscribeToken) -> Result<(), NotificationsError> {
-        self.unsubscription_changed(token, UnsubscriptionCommand::Unsubscribe)
+        self.change_unsubscription(token, UnsubscriptionCommand::Unsubscribe)
             .await
     }
 
     /// Restarts mail to the address the token was made for.
     pub async fn resubscribe(&self, token: &UnsubscribeToken) -> Result<(), NotificationsError> {
-        self.unsubscription_changed(token, UnsubscriptionCommand::Resubscribe)
+        self.change_unsubscription(token, UnsubscriptionCommand::Resubscribe)
             .await
     }
 
@@ -617,7 +617,7 @@ impl NotificationsCore {
         }
     }
 
-    async fn unsubscription_changed(
+    async fn change_unsubscription(
         &self,
         token: &UnsubscribeToken,
         command: UnsubscriptionCommand,

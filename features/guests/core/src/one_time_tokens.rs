@@ -118,7 +118,7 @@ impl GuestsCore {
                     &guest.acting(),
                 )
                 .await?;
-            let session = self.session_begun(transaction, guest).await?;
+            let session = self.begin_session(transaction, guest).await?;
 
             Ok((
                 GuestSummary::of(guest, standing.version, &standing.state),

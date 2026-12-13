@@ -63,7 +63,7 @@ impl GuestsCore {
         match self.mailing_admitted().await {
             Some(mailing) => {
                 mailing
-                    .own_link_sent(to, access_token, subject_name, OwnLink::Joined)
+                    .mail_own_link(to, access_token, subject_name, OwnLink::Joined)
                     .await
             }
             None => false,
@@ -101,7 +101,7 @@ pub(crate) enum OwnLink {
 
 impl GuestMailing {
     /// Sends a guest their own link, admitted already, and answers whether it went out; a failure is logged.
-    pub(crate) async fn own_link_sent(
+    pub(crate) async fn mail_own_link(
         &self,
         to: &EmailAddress,
         access_token: &AccessToken,

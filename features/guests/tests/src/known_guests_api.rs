@@ -414,6 +414,82 @@ async fn a_guest_without_an_address_forgetting_themselves_forgets_that_guest_alo
     assert!(signs_in(&guests, &second).await);
 }
 
+/// The ids of the links to the copy, as ada finds them.
+async fn links_on(guests: &Guests, copy: &str) -> Vec<String> {
+    guests
+        .as_("account_ada")
+        .get(&format!("/guests/invitations?subject=reading_copy:{copy}"))
+        .await
+        .json::<Vec<GuestInvitationDTO>>()
+        .into_iter()
+        .map(|link| link.id)
+        .collect()
+}
+
+#[tokio::test]
+async fn an_owner_removing_a_known_guest_entirely_forgets_them_as_if_they_had_asked() {
+    // given: priya joined the loom through a link made for her address, allowing to be invited again,
+    // and the weft of the same project through a link for anyone
+    let guests = guests().await;
+    heard_of(&guests.core, "copy_weft", "project_loom", None).await;
+    let for_priya = a_link_for(&guests, "copy_loom", "priya@example.org").await;
+    let weft = a_link_to(&guests, "copy_weft").await;
+    let on_the_loom = joins(
+        &guests,
+        &for_priya,
+        "Priya",
+        Some("priya@example.org"),
+        &[purpose::INVITE_AGAIN],
+    )
+    .await;
+    let on_the_weft = joins(&guests, &weft, "Priya", Some("priya@example.org"), &[]).await;
+    let priya = known_around(&guests, "account_ada", "copy_loom").await[0]
+        .id
+        .clone();
+    assert_eq!(
+        links_on(&guests, "copy_loom").await,
+        std::slice::from_ref(&for_priya.id)
+    );
+
+    // when: bea, a reader, tries to remove her entirely
+    let by_a_reader = guests
+        .as_("account_bea")
+        .delete(&format!("/guests/known/{priya}/entirely"))
+        .await;
+
+    // then: she is refused
+    assert_eq!(by_a_reader.status_code(), StatusCode::FORBIDDEN);
+
+    // when: ada removes her entirely
+    guests
+        .as_("account_ada")
+        .delete(&format!("/guests/known/{priya}/entirely"))
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+    guests.settle().await;
+
+    // then: neither of her sessions signs her in any more
+    assert!(!signs_in(&guests, &on_the_loom).await);
+    assert!(!signs_in(&guests, &on_the_weft).await);
+    // and: she is listed no more, nor is the link made for her address, while the link for anyone stays
+    assert!(
+        known_around(&guests, "account_ada", "copy_loom")
+            .await
+            .is_empty()
+    );
+    assert!(links_on(&guests, "copy_loom").await.is_empty());
+    assert_eq!(links_on(&guests, "copy_weft").await, [weft.id]);
+    // and: removing her again finds nobody
+    assert_eq!(
+        guests
+            .as_("account_ada")
+            .delete(&format!("/guests/known/{priya}/entirely"))
+            .await
+            .status_code(),
+        StatusCode::NOT_FOUND
+    );
+}
+
 #[tokio::test]
 async fn only_the_owners_and_authors_find_the_known_guests() {
     // given: priya joined the loom, allowing to be invited again

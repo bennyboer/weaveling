@@ -93,7 +93,7 @@ impl AccountsCore {
             return Ok(None);
         };
         if session.is_over(self.clock.now()) {
-            self.ended(&digest).await?;
+            self.end_session_by_digest(&digest).await?;
             return Ok(None);
         }
         let account = self.get(&session.account).await?.state;
@@ -103,7 +103,7 @@ impl AccountsCore {
             || gone_meanwhile
             || !account.counts_session_begun(session.begun)
         {
-            self.ended(&digest).await?;
+            self.end_session_by_digest(&digest).await?;
             return Ok(None);
         }
 
@@ -111,7 +111,7 @@ impl AccountsCore {
     }
 
     pub async fn end_session(&self, token: &SessionToken) -> Result<(), AccountsError> {
-        self.ended(&token.digest()).await?;
+        self.end_session_by_digest(&token.digest()).await?;
         self.check_sessions();
 
         Ok(())
@@ -147,7 +147,7 @@ impl AccountsCore {
         !matches!(self.signed_in(token).await, Ok(None))
     }
 
-    async fn ended(&self, digest: &TokenDigest) -> Result<(), AccountsError> {
+    async fn end_session_by_digest(&self, digest: &TokenDigest) -> Result<(), AccountsError> {
         transacting::retrying!(&*self.transactions, |transaction| {
             self.sessions.end(transaction, digest).await?;
 

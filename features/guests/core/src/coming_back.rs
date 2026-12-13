@@ -30,7 +30,7 @@ impl GuestsCore {
             .await?
             .unwrap_or_default();
         let session = transacting::retrying!(&*self.transactions, |transaction| {
-            self.session_begun(transaction, guest.id).await
+            self.begin_session(transaction, guest.id).await
         })?;
 
         Ok(CameBack {

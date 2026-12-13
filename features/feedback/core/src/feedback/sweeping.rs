@@ -48,7 +48,7 @@ impl FeedbackCore {
     /// Drops every draft a deleted account left, in every copy, as the system, each erased in a transaction of its own.
     /// What it submitted stays, as the authors' to keep, naming nobody. Asked again, it carries on where it was.
     pub async fn drop_drafts_of(&self, account: &AccountId) -> Result<(), FeedbackError> {
-        self.drafts_dropped(&Agent::Account(account.clone()), &Asked::default())
+        self.drop_drafts(&Agent::Account(account.clone()), &Asked::default())
             .await
     }
 
@@ -65,14 +65,14 @@ impl FeedbackCore {
             ..Asked::default()
         };
 
-        self.drafts_dropped(guest, &on_the_copy).await
+        self.drop_drafts(guest, &on_the_copy).await
     }
 
     /// Erases a writer's drafts where asked, as the system, each in a transaction of its own.
-    async fn drafts_dropped(&self, writer: &Agent, asked: &Asked) -> Result<(), FeedbackError> {
+    async fn drop_drafts(&self, writer: &Agent, asked: &Asked) -> Result<(), FeedbackError> {
         let drafts = self.feedback.drafts_of(asked, writer).await?;
         for draft in drafts {
-            match self.erased(draft.id, Deleter::System, &Agent::System).await {
+            match self.erase(draft.id, Deleter::System, &Agent::System).await {
                 Ok(()) | Err(FeedbackError::FeedbackNotThere) => {}
                 Err(failure) => return Err(failure),
             }
@@ -106,7 +106,7 @@ impl FeedbackCore {
                 return Ok(());
             };
             for piece in batch {
-                match self.erased(piece, Deleter::System, &Agent::System).await {
+                match self.erase(piece, Deleter::System, &Agent::System).await {
                     Ok(()) | Err(FeedbackError::FeedbackNotThere) => {}
                     Err(failure) => return Err(failure),
                 }
@@ -118,7 +118,7 @@ impl FeedbackCore {
     /// Deletes a piece and erases its words: its events collapse into a snapshot that holds neither what it was about
     /// nor what it said, and the messages already sent about it are forgotten, all in one transaction.
     /// What is given on it, its replies, goes first, by the system, so a piece left behind by a failure still leads to them.
-    pub(crate) async fn erased(
+    pub(crate) async fn erase(
         &self,
         piece: FeedbackId,
         deleter: Deleter,

@@ -36,7 +36,7 @@ impl GuestsCore {
             return Ok(());
         };
 
-        self.own_link_renewed(&guest.id, &email, &guest.subject, None, &Agent::System)
+        self.renew_own_link(&guest.id, &email, &guest.subject, None, &Agent::System)
             .await
             .map(|_| ())
     }
@@ -56,7 +56,7 @@ impl GuestsCore {
         };
         self.assert_own_link_may_be_sent_to(email).await?;
 
-        self.own_link_renewed(
+        self.renew_own_link(
             guest,
             email,
             &joined.subject,
@@ -84,7 +84,7 @@ impl GuestsCore {
         };
         self.assert_own_link_may_be_sent_to(email).await?;
 
-        self.own_link_renewed(&id, email, &joined.subject, None, agent)
+        self.renew_own_link(&id, email, &joined.subject, None, agent)
             .await
     }
 
@@ -112,7 +112,7 @@ impl GuestsCore {
     /// and answers whether the mail went out.
     /// Nothing is renewed where no mail can go out, so nobody is left without a link that works.
     /// The guest's sessions end with it, all but the one kept, as the link before may have been passed on.
-    async fn own_link_renewed(
+    async fn renew_own_link(
         &self,
         guest: &GuestId,
         email: &EmailAddress,
@@ -143,7 +143,7 @@ impl GuestsCore {
         let subject_name = self.subject_name(subject).await?;
 
         Ok(mailing
-            .own_link_sent(email, &access_token, &subject_name, OwnLink::SentAgain)
+            .mail_own_link(email, &access_token, &subject_name, OwnLink::SentAgain)
             .await)
     }
 }

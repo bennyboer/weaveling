@@ -165,7 +165,7 @@ impl ReadingsCore {
     /// Deletes a reading copy for good, with what it holds, for whoever made it or an owner of its project.
     pub async fn delete_copy(&self, copy: &str, agent: &Agent) -> Result<(), ReadingsError> {
         // TODO: its feedback deleted with it (slice 2)
-        self.changed(copy, ReadingCopyCommand::Delete, agent)
+        self.change_copy(copy, ReadingCopyCommand::Delete, agent)
             .await?;
 
         Ok(())
@@ -178,14 +178,14 @@ impl ReadingsCore {
         command: ReadingCopyCommand,
         agent: &Agent,
     ) -> Result<ListedReadingCopy, ReadingsError> {
-        let changed = self.changed(copy, command, agent).await?;
+        let changed = self.change_copy(copy, command, agent).await?;
 
         self.listed_for(changed.ok_or(ReadingsError::ReadingCopyNotThere)?, agent)
             .await
     }
 
     /// Changes a copy the agent may change, and answers it as it now stands; one the change deleted is none.
-    async fn changed(
+    async fn change_copy(
         &self,
         copy: &str,
         command: ReadingCopyCommand,

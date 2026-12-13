@@ -371,10 +371,15 @@ async fn forget_known_guest(
 /// Forgets a known guest and their guests, for an owner or an author of their project,
 /// as if they had asked to be forgotten: their sessions end and their drafts are dropped.
 async fn forget_known_guest_entirely(
-    State(_guests): State<GuestsCore>,
-    Path(_known): Path<String>,
+    State(guests): State<GuestsCore>,
+    Extension(agent): Extension<Agent>,
+    Path(known): Path<String>,
 ) -> Result<StatusCode, Problem> {
-    // TODO G12d: nothing is forgotten yet
+    guests
+        .forget_known_guest_entirely(&known, &agent)
+        .await
+        .map_err(problem_of)?;
+
     Ok(StatusCode::NO_CONTENT)
 }
 
