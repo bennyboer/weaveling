@@ -36,7 +36,6 @@ async fn signs_up(server: &TestServer, token: &str) -> TestResponse {
     server
         .post("/accounts/by-invitation")
         .json(&SignUpByInvitationRequest {
-            language: None,
             token: token.to_owned(),
             name: "Ada".to_owned(),
             password: HER_PASSWORD.to_owned(),

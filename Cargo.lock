@@ -4991,6 +4991,7 @@ dependencies = [
  "weaveling-clock",
  "weaveling-eventsourcing",
  "weaveling-serving",
+ "weaveling-speech",
 ]
 
 [[package]]
@@ -5017,6 +5018,7 @@ dependencies = [
  "time",
  "weaveling-accounts-core",
  "weaveling-eventsourcing",
+ "weaveling-speech",
 ]
 
 [[package]]

@@ -78,6 +78,8 @@ fn body(event: &AccountEvent) -> Option<AccountEventDTO> {
             drop: *drop,
         },
         AccountEvent::DeletionCalledOff => AccountEventDTO::DeletionCalledOff,
+        // TODO M3c
+        AccountEvent::LanguageChosen { .. } => return None,
         AccountEvent::Deleted => AccountEventDTO::Deleted,
         AccountEvent::RecoveryCodesDrawn
         | AccountEvent::RecoveryCodeUsed
@@ -453,6 +455,7 @@ mod tests {
             recovery_codes_left: 0,
             preferred_way: accounts_core::PreferredWay::LastUsed,
             picture: None,
+            language: None,
             pending_deletion: None,
             gone: false,
         };

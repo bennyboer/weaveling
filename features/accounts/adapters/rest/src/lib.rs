@@ -34,6 +34,7 @@ use clock::text;
 use eventsourcing::{ServiceError, StoreError};
 use serde::Deserialize;
 use serving::Problem;
+use speech::Language;
 
 pub fn router(accounts: AccountsCore) -> Routes {
     Routes::new()
@@ -1013,8 +1014,10 @@ async fn told(accounts: &AccountsCore, signed_in: &SignedIn) -> Result<SignedInD
             .pending_deletion()
             .map(transformer::to_deletion_dto),
         picture: signed_in.account.picture().map(ToString::to_string),
-        // TODO M3b
-        language: None,
+        language: signed_in
+            .account
+            .language()
+            .map(|language| language.tag().to_owned()),
         second_factor: signed_in.account.second_factor().zip(asked_way).map(
             |(factor, asked_way)| SecondFactorDTO {
                 since: text::serialize(factor.since),
@@ -1033,11 +1036,22 @@ async fn told(accounts: &AccountsCore, signed_in: &SignedIn) -> Result<SignedInD
 }
 
 async fn keep_language(
-    Extension(_account): Extension<AccountId>,
-    Json(_request): Json<LanguageRequest>,
-) -> StatusCode {
-    // TODO M3b
-    StatusCode::NO_CONTENT
+    State(accounts): State<AccountsCore>,
+    Extension(account): Extension<AccountId>,
+    Json(request): Json<LanguageRequest>,
+) -> Result<StatusCode, Problem> {
+    let language = Language::told(&request.language).ok_or_else(|| {
+        Problem::rejected(
+            refused::LANGUAGE_UNKNOWN,
+            "Weaveling does not speak this language",
+        )
+    })?;
+    accounts
+        .choose_language(&account, language)
+        .await
+        .map_err(problem_of)?;
+
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn ask_deletion(

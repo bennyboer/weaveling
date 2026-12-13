@@ -2,6 +2,7 @@ mod codes;
 mod deleting;
 mod invitations;
 mod keys;
+mod languages;
 mod operating;
 mod passkeys;
 mod pictures;

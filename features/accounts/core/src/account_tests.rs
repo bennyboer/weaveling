@@ -14,6 +14,7 @@ use crate::lock::{Lock, LockKind, LockReason};
 use crate::name::AccountName;
 use crate::picture::PictureId;
 use crate::second_factor::{PreferredWay, SecondFactor, SecondStepWay};
+use speech::Language;
 
 fn herself() -> Agent {
     Agent::Account("account_1".into())
@@ -271,6 +272,12 @@ fn a_snapshot_holds_everything_the_account_is() {
     account.apply(
         &deletion_asked_by(DeletionAskedBy::Operator),
         &stamped(11, clock::at(2_970)),
+    );
+    account.apply(
+        &AccountEvent::LanguageChosen {
+            language: Language::German,
+        },
+        &stamped(12, clock::at(2_980)),
     );
 
     // when: an account is born of its snapshot
@@ -1592,6 +1599,50 @@ fn a_picture_is_changed_naming_the_one_shown_before() {
         }]
     );
     assert_eq!(account.picture(), Some(&picture("asset_2")));
+}
+
+#[test]
+fn an_account_speaks_no_language_until_it_chooses_one() {
+    // given: an account just signed up
+    let mut account = a_signed_up_account();
+    assert_eq!(account.language(), None);
+
+    // when: it chooses German
+    let chosen = decided(
+        &mut account,
+        AccountCommand::ChooseLanguage(Language::German),
+        2,
+    );
+
+    // then: it speaks German
+    assert_eq!(
+        chosen,
+        vec![AccountEvent::LanguageChosen {
+            language: Language::German,
+        }]
+    );
+    assert_eq!(account.language(), Some(Language::German));
+}
+
+#[test]
+fn choosing_the_language_spoken_already_changes_nothing() {
+    // given: an account speaking German
+    let mut account = a_signed_up_account();
+    decided(
+        &mut account,
+        AccountCommand::ChooseLanguage(Language::German),
+        2,
+    );
+
+    // when: it chooses German again
+    let again = decided(
+        &mut account,
+        AccountCommand::ChooseLanguage(Language::German),
+        3,
+    );
+
+    // then: nothing is told
+    assert_eq!(again, vec![]);
 }
 
 #[test]

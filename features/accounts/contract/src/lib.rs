@@ -19,9 +19,6 @@ pub struct SignUpByInvitationRequest {
     pub token: String,
     pub name: String,
     pub password: String,
-    /// The language of the page that signs up, as its tag, kept as the account's first.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub language: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
@@ -458,8 +455,9 @@ pub mod refused {
     pub const PROJECTS_TO_HAND_OVER: &str = "projects-to-hand-over";
     pub const NO_DELETION_PENDING: &str = "no-deletion-pending";
     pub const DELETION_ASKED_BY_THE_OPERATOR: &str = "deletion-asked-by-the-operator";
+    pub const LANGUAGE_UNKNOWN: &str = "language-unknown";
 
-    pub const EVERY: [&str; 55] = [
+    pub const EVERY: [&str; 56] = [
         EMAIL_MALFORMED,
         EMAIL_TOO_LONG,
         NAME_BLANK,
@@ -515,5 +513,6 @@ pub mod refused {
         PROJECTS_TO_HAND_OVER,
         NO_DELETION_PENDING,
         DELETION_ASKED_BY_THE_OPERATOR,
+        LANGUAGE_UNKNOWN,
     ];
 }

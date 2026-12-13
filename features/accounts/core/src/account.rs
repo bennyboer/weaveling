@@ -14,6 +14,7 @@ use crate::recovery_code::RecoveryCode;
 use crate::second_factor::{PreferredWay, SecondFactor, SecondStepWay, Totp};
 use crate::session::Stage;
 use email::EmailAddress;
+use speech::Language;
 
 pub const KIND: AggregateType = AggregateType::of("account");
 
@@ -38,6 +39,7 @@ const KEY_DEMOTED: EventName = EventName::of("KEY_DEMOTED");
 const PREFERRED_WAY_CHOSEN: EventName = EventName::of("PREFERRED_WAY_CHOSEN");
 const PICTURE_CHANGED: EventName = EventName::of("PICTURE_CHANGED");
 const PICTURE_REMOVED: EventName = EventName::of("PICTURE_REMOVED");
+const LANGUAGE_CHOSEN: EventName = EventName::of("LANGUAGE_CHOSEN");
 const DELETION_ASKED: EventName = EventName::of("DELETION_ASKED");
 const DELETION_CALLED_OFF: EventName = EventName::of("DELETION_CALLED_OFF");
 const DELETED: EventName = EventName::of("DELETED");
@@ -95,6 +97,8 @@ pub enum AccountCommand {
     RemovePicture {
         drop: bool,
     },
+    /// Speaks another language, which the account's mails go out in.
+    ChooseLanguage(Language),
     AskDeletion {
         until: OffsetDateTime,
         by: DeletionAskedBy,
@@ -164,6 +168,9 @@ pub enum AccountEvent {
         picture: PictureId,
         drop: bool,
     },
+    LanguageChosen {
+        language: Language,
+    },
     DeletionAsked {
         until: OffsetDateTime,
         by: DeletionAskedBy,
@@ -183,6 +190,7 @@ pub enum AccountEvent {
         recovery_codes_left: usize,
         preferred_way: PreferredWay,
         picture: Option<PictureId>,
+        language: Option<Language>,
         pending_deletion: Option<PendingDeletion>,
         gone: bool,
     },
@@ -208,6 +216,7 @@ pub struct Account {
     recovery_codes_left: usize,
     preferred_way: PreferredWay,
     picture: Option<PictureId>,
+    language: Option<Language>,
     pending_deletion: Option<PendingDeletion>,
     gone: bool,
 }
@@ -317,6 +326,11 @@ impl Account {
         self.picture.as_ref()
     }
 
+    /// The language the account speaks, once it chose one.
+    pub fn language(&self) -> Option<Language> {
+        self.language
+    }
+
     /// The way the second step is asked for first.
     ///
     /// This is the way the account chose, or the way that answered last if the account prefers that.
@@ -414,6 +428,7 @@ impl Event for AccountEvent {
             Self::PreferredWayChosen { .. } => PREFERRED_WAY_CHOSEN,
             Self::PictureChanged { .. } => PICTURE_CHANGED,
             Self::PictureRemoved { .. } => PICTURE_REMOVED,
+            Self::LanguageChosen { .. } => LANGUAGE_CHOSEN,
             Self::DeletionAsked { .. } => DELETION_ASKED,
             Self::DeletionCalledOff => DELETION_CALLED_OFF,
             Self::Deleted => DELETED,
@@ -467,6 +482,7 @@ impl Aggregate for Account {
             | AccountCommand::ChoosePreferredWay(_)
             | AccountCommand::ChangePicture { .. }
             | AccountCommand::RemovePicture { .. }
+            | AccountCommand::ChooseLanguage(_)
             | AccountCommand::AskDeletion { .. }
             | AccountCommand::CallOffDeletion { .. }
             | AccountCommand::Delete => Err(AccountError::NotSignedUpYet),
@@ -488,6 +504,7 @@ impl Aggregate for Account {
                 recovery_codes_left: 0,
                 preferred_way: PreferredWay::default(),
                 picture: None,
+                language: None,
                 pending_deletion: None,
                 gone: false,
             }),
@@ -504,6 +521,7 @@ impl Aggregate for Account {
                 recovery_codes_left: 0,
                 preferred_way: PreferredWay::default(),
                 picture: None,
+                language: None,
                 pending_deletion: None,
                 gone: false,
             }),
@@ -520,6 +538,7 @@ impl Aggregate for Account {
                 recovery_codes_left,
                 preferred_way,
                 picture,
+                language,
                 pending_deletion,
                 gone,
             } => Some(Self {
@@ -535,6 +554,7 @@ impl Aggregate for Account {
                 recovery_codes_left: *recovery_codes_left,
                 preferred_way: *preferred_way,
                 picture: picture.clone(),
+                language: *language,
                 pending_deletion: *pending_deletion,
                 gone: *gone,
             }),
@@ -557,6 +577,7 @@ impl Aggregate for Account {
             | AccountEvent::PreferredWayChosen { .. }
             | AccountEvent::PictureChanged { .. }
             | AccountEvent::PictureRemoved { .. }
+            | AccountEvent::LanguageChosen { .. }
             | AccountEvent::DeletionAsked { .. }
             | AccountEvent::DeletionCalledOff
             | AccountEvent::Deleted => None,
@@ -752,6 +773,13 @@ impl Aggregate for Account {
                 .map(|picture| AccountEvent::PictureRemoved { picture, drop })
                 .into_iter()
                 .collect()),
+            AccountCommand::ChooseLanguage(language) => {
+                if self.language == Some(language) {
+                    return Ok(vec![]);
+                }
+
+                Ok(vec![AccountEvent::LanguageChosen { language }])
+            }
             AccountCommand::AskDeletion { until, by } => {
                 if self.pending_deletion.is_some() {
                     return Ok(vec![]);
@@ -851,6 +879,7 @@ impl Aggregate for Account {
             AccountEvent::PreferredWayChosen { way } => self.preferred_way = *way,
             AccountEvent::PictureChanged { picture, .. } => self.picture = Some(picture.clone()),
             AccountEvent::PictureRemoved { .. } => self.picture = None,
+            AccountEvent::LanguageChosen { language } => self.language = Some(*language),
             AccountEvent::DeletionAsked { until, by } => {
                 self.pending_deletion = Some(PendingDeletion {
                     until: *until,
@@ -873,6 +902,7 @@ impl Aggregate for Account {
                     recovery_codes_left: 0,
                     preferred_way: PreferredWay::default(),
                     picture: None,
+                    language: None,
                     pending_deletion: None,
                     gone: true,
                 };
@@ -890,6 +920,7 @@ impl Aggregate for Account {
                 recovery_codes_left,
                 preferred_way,
                 picture,
+                language,
                 pending_deletion,
                 gone,
             } => {
@@ -905,6 +936,7 @@ impl Aggregate for Account {
                 self.recovery_codes_left = *recovery_codes_left;
                 self.preferred_way = *preferred_way;
                 self.picture = picture.clone();
+                self.language = *language;
                 self.pending_deletion = *pending_deletion;
                 self.gone = *gone;
             }
@@ -925,6 +957,7 @@ impl Aggregate for Account {
             recovery_codes_left: self.recovery_codes_left,
             preferred_way: self.preferred_way,
             picture: self.picture.clone(),
+            language: self.language,
             pending_deletion: self.pending_deletion,
             gone: self.gone,
         }

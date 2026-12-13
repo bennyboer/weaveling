@@ -170,7 +170,6 @@ pub async fn sign_up_by_invitation(
         token: token.to_owned(),
         name: name.to_owned(),
         password: password.to_owned(),
-        language: Some(spoken()),
     };
     let response = http::sent_with(Request::post(BY_INVITATION), &payload).await?;
 

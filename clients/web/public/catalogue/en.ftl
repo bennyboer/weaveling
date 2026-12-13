@@ -1281,6 +1281,7 @@ instance-storage-no-projects = No project uses any storage yet.
 instance-storage-no-project-match = No project matches.
 instance-storage-owners = Owners: { $names }
 refused-picture-id-invalid = That is not a valid picture ID.
+refused-language-unknown = Weaveling does not speak that language.
 refused-asset-in-use = This file is still in use, so it cannot be deleted.
 your-account-picture-hint = Shown in the masthead and wherever members are listed.
 your-account-picture-choose = Choose a picture…

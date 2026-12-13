@@ -7,6 +7,7 @@ use accounts_core::{
 };
 use eventsourcing::Codec;
 use serde::{Deserialize, Serialize};
+use speech::Language;
 use time::OffsetDateTime;
 
 #[derive(Serialize, Deserialize)]
@@ -68,6 +69,9 @@ enum StoredAccountEvent {
         picture: String,
         drop: bool,
     },
+    LanguageChosen {
+        language: String,
+    },
     DeletionAsked {
         #[serde(with = "time::serde::rfc3339")]
         until: OffsetDateTime,
@@ -95,6 +99,8 @@ enum StoredAccountEvent {
         preferred_way: StoredPreferredWay,
         #[serde(default)]
         picture: Option<String>,
+        #[serde(default)]
+        language: Option<String>,
         #[serde(default)]
         pending_deletion: Option<StoredPendingDeletion>,
         #[serde(default)]
@@ -366,6 +372,9 @@ impl From<&AccountEvent> for StoredAccountEvent {
                 picture: picture.to_string(),
                 drop: *drop,
             },
+            AccountEvent::LanguageChosen { language } => Self::LanguageChosen {
+                language: language.tag().to_owned(),
+            },
             AccountEvent::DeletionAsked { until, by } => Self::DeletionAsked {
                 until: *until,
                 by: (*by).into(),
@@ -385,6 +394,7 @@ impl From<&AccountEvent> for StoredAccountEvent {
                 recovery_codes_left,
                 preferred_way,
                 picture,
+                language,
                 pending_deletion,
                 gone,
             } => Self::Snapshotted {
@@ -415,6 +425,7 @@ impl From<&AccountEvent> for StoredAccountEvent {
                 recovery_codes_left: *recovery_codes_left,
                 preferred_way: (*preferred_way).into(),
                 picture: picture.as_ref().map(ToString::to_string),
+                language: language.map(|language| language.tag().to_owned()),
                 pending_deletion: pending_deletion.map(Into::into),
                 gone: *gone,
             },
@@ -437,6 +448,10 @@ fn readable(
 
 fn readable_picture(picture: &str) -> Result<PictureId, UnreadableAccountEvent> {
     PictureId::new(picture).map_err(|_| UnreadableAccountEvent)
+}
+
+fn readable_language(language: &str) -> Result<Language, UnreadableAccountEvent> {
+    Language::told(language).ok_or(UnreadableAccountEvent)
 }
 
 fn readable_reason(reason: &str) -> Result<LockReason, UnreadableAccountEvent> {
@@ -519,6 +534,9 @@ impl TryFrom<StoredAccountEvent> for AccountEvent {
                 picture: readable_picture(&picture)?,
                 drop,
             },
+            StoredAccountEvent::LanguageChosen { language } => Self::LanguageChosen {
+                language: readable_language(&language)?,
+            },
             StoredAccountEvent::DeletionAsked { until, by } => Self::DeletionAsked {
                 until,
                 by: by.into(),
@@ -538,6 +556,7 @@ impl TryFrom<StoredAccountEvent> for AccountEvent {
                 recovery_codes_left,
                 preferred_way,
                 picture,
+                language,
                 pending_deletion,
                 gone,
             } => {
@@ -594,6 +613,7 @@ impl TryFrom<StoredAccountEvent> for AccountEvent {
                     recovery_codes_left,
                     preferred_way: preferred_way.into(),
                     picture: picture.as_deref().map(readable_picture).transpose()?,
+                    language: language.as_deref().map(readable_language).transpose()?,
                     pending_deletion: pending_deletion.map(Into::into),
                     gone,
                 }
@@ -698,6 +718,12 @@ mod tests {
                 picture: PictureId::new("asset_2").expect("a plain id"),
                 drop: false,
             },
+            AccountEvent::LanguageChosen {
+                language: Language::German,
+            },
+            AccountEvent::LanguageChosen {
+                language: Language::Portuguese,
+            },
             AccountEvent::DeletionAsked {
                 until: OffsetDateTime::UNIX_EPOCH + Duration::seconds(6_000),
                 by: DeletionAskedBy::Holder,
@@ -736,6 +762,7 @@ mod tests {
                 recovery_codes_left: 7,
                 preferred_way: PreferredWay::Chosen(SecondStepWay::Key),
                 picture: Some(PictureId::new("asset_2").expect("a plain id")),
+                language: Some(Language::French),
                 pending_deletion: Some(PendingDeletion {
                     until: OffsetDateTime::UNIX_EPOCH + Duration::seconds(6_000),
                     asked_by: DeletionAskedBy::Operator,
@@ -756,12 +783,24 @@ mod tests {
             json!({ "SignedUpByInvitation": { "email": "ada", "name": "Ada" } }),
             json!({ "SignedUpByInvitation": { "email": "ada@example.com", "name": "  " } }),
             json!({ "Locked": { "kind": "operator", "reason": " " } }),
+            json!({ "LanguageChosen": { "language": "it" } }),
             json!({ "Snapshotted": { "email": "ada@example.com", "name": "Ada", "verified": true, "signed_up_at": "1970-01-01T00:16:40Z", "operator": false, "locks": [{ "kind": "operator", "reason": " ", "since": "1970-01-01T00:16:40Z" }] } }),
             json!({ "Snapshotted": { "email": "ada", "name": "Ada", "verified": true, "signed_up_at": "1970-01-01T00:16:40Z" } }),
             json!({ "Snapshotted": { "email": "ada@example.com", "name": " ", "verified": true, "signed_up_at": "1970-01-01T00:16:40Z" } }),
         ] {
             assert!((codec().event)(refused.clone()).is_none(), "{refused}");
         }
+    }
+
+    #[test]
+    fn a_language_is_stored_by_its_tag() {
+        // when: a language chosen is written
+        let written = (codec().body)(&AccountEvent::LanguageChosen {
+            language: Language::Portuguese,
+        });
+
+        // then: it is stored by its tag
+        assert_eq!(written["LanguageChosen"]["language"], json!("pt-BR"));
     }
 
     #[test]
@@ -798,6 +837,7 @@ mod tests {
             recovery_codes_left: 0,
             preferred_way: PreferredWay::LastUsed,
             picture: None,
+            language: None,
             pending_deletion: None,
             gone: false,
         });
