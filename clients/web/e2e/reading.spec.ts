@@ -901,17 +901,22 @@ type Known = {
   invited_address?: string;
 };
 
-/// Answers the known guests of a copy's project, as the guests would; removing one is kept and told.
+/// Answers the known guests of a copy's project, as the guests would.
+/// Forgetting one is kept and told, as `known_lena` or, forgotten entirely, as `known_lena entirely`.
 async function knownGuestsAnswered(page: Page, known: Known[]) {
   const removed: string[] = [];
   await page.route(
     (url) => url.pathname === "/api/guests/known",
-    (route) => route.fulfill({ json: known.filter((someone) => !removed.includes(someone.id)) }),
+    (route) =>
+      route.fulfill({
+        json: known.filter((someone) => !removed.some((gone) => gone.startsWith(someone.id))),
+      }),
   );
   await page.route(
     (url) => url.pathname.startsWith("/api/guests/known/"),
     (route) => {
-      removed.push(new URL(route.request().url()).pathname.split("/")[4]);
+      const [, , , , id, entirely] = new URL(route.request().url()).pathname.split("/");
+      removed.push(entirely ? `${id} ${entirely}` : id);
       return route.fulfill({ status: 204 });
     },
   );
@@ -956,7 +961,7 @@ test("an owner sees the known guests, and removes one once asked", async ({ page
 
   // then: each is listed by name, with the copies they read and when they were last contacted
   const known = linksDialog(page).locator(".known .link");
-  await expect(known.locator("b")).toHaveText(["Priya", "Marta Weiss", "Lena"]);
+  await expect(known.locator(".what > b")).toHaveText(["Priya", "Marta Weiss", "Lena"]);
   await expect(known.nth(0)).toContainText("read Chapters 1–3");
   await expect(known.nth(0)).toContainText("read Chapters 4–6");
   await expect(known.nth(0)).toContainText("last contacted");
@@ -968,18 +973,33 @@ test("an owner sees the known guests, and removes one once asked", async ({ page
   // when: lena is to be removed, and the owner thinks again
   const lena = known.filter({ hasText: "Lena" });
   await lena.getByRole("button", { name: "Remove" }).click();
-  await expect(lena).toContainText("Remove Lena?");
-  await lena.getByRole("button", { name: "Keep them" }).click();
-  // then: nothing was asked of the guests
+  const removing = page.getByRole("dialog", { name: "Remove Lena?" });
+  await expect(removing).toContainText("They keep reading where they joined");
+  await expect(removing).toContainText("As if they asked to be forgotten");
+  await removing.getByRole("button", { name: "Keep them" }).click();
+  // then: the list is back, and nothing was asked of the guests
+  await expect(known.locator(".what > b")).toHaveText(["Priya", "Marta Weiss", "Lena"]);
   expect(removed).toEqual([]);
 
-  // when: she is removed after all
+  // when: she is removed after all, only from this list
   await lena.getByRole("button", { name: "Remove" }).click();
-  await lena.getByRole("button", { name: "Remove" }).last().click();
+  await removing.getByRole("button", { name: "Only from this list" }).click();
 
   // then: she is gone from the list
-  await expect(known.locator("b")).toHaveText(["Priya", "Marta Weiss"]);
+  await expect(known.locator(".what > b")).toHaveText(["Priya", "Marta Weiss"]);
   expect(removed).toEqual(["known_lena"]);
+
+  // when: marta is removed entirely
+  const marta = known.filter({ hasText: "Marta Weiss" });
+  await marta.getByRole("button", { name: "Remove" }).click();
+  await page
+    .getByRole("dialog", { name: "Remove Marta Weiss?" })
+    .getByRole("button", { name: "Entirely" })
+    .click();
+
+  // then: she is gone too, forgotten entirely
+  await expect(known.locator(".what > b")).toHaveText(["Priya"]);
+  expect(removed).toEqual(["known_lena", "known_marta entirely"]);
 });
 
 test("on a phone, a known guest is removed from the menu beside them", async ({ page }) => {
@@ -1010,7 +1030,10 @@ test("on a phone, a known guest is removed from the menu beside them", async ({ 
   // when: she is removed through the menu, once asked
   await lena.getByRole("button", { name: "More for Lena" }).click();
   await lena.getByRole("menuitem", { name: "Remove" }).click();
-  await lena.getByRole("button", { name: "Remove" }).last().click();
+  await page
+    .getByRole("dialog", { name: "Remove Lena?" })
+    .getByRole("button", { name: "Only from this list" })
+    .click();
 
   // then: she is gone
   await expect(linksDialog(page).locator(".known .link")).toHaveCount(0);

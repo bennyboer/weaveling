@@ -119,9 +119,17 @@ pub async fn known_guests_around(copy: &ReadingCopyId) -> Result<Vec<KnownGuest>
     listed.into_iter().map(KnownGuest::try_from).collect()
 }
 
-/// Removes a known guest, so they are no longer offered to be invited again.
-pub async fn remove_known_guest(known: &str) -> Result<(), ApiError> {
+/// Forgets a known guest, so they are no longer offered to be invited again.
+/// They keep reading where they joined.
+pub async fn forget_known_guest(known: &str) -> Result<(), ApiError> {
     let response = http::sent(Request::delete(&format!("{KNOWN}/{known}"))).await?;
+
+    http::checked(response, KNOWN_GUEST).await.map(|_| ())
+}
+
+/// Forgets a known guest as if they had asked to be forgotten: their access ends and their drafts go.
+pub async fn forget_known_guest_entirely(known: &str) -> Result<(), ApiError> {
+    let response = http::sent(Request::delete(&format!("{KNOWN}/{known}/entirely"))).await?;
 
     http::checked(response, KNOWN_GUEST).await.map(|_| ())
 }

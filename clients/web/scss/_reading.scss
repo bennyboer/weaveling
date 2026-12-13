@@ -2194,6 +2194,49 @@ body.focused {
         margin: 0;
         font-size: 0.85rem;
       }
+
+      .danger {
+        border-color: var(--alarm);
+        color: var(--alarm);
+      }
+    }
+
+  }
+
+  .removing {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+
+    .choice {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.875rem;
+
+      button {
+        flex: none;
+        min-width: 11rem;
+      }
+
+      .danger {
+        border-color: var(--alarm);
+        color: var(--alarm);
+      }
+
+      p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.9rem;
+      }
+
+      @media (max-width: 40rem) {
+        flex-direction: column;
+        gap: 0.4rem;
+
+        button {
+          width: 100%;
+        }
+      }
     }
   }
 
@@ -2412,8 +2455,11 @@ body.focused {
   @media (max-width: 40rem) {
     .links:is(.joined, .known) {
       .link {
-        flex-wrap: nowrap;
         align-items: flex-start;
+      }
+
+      .what {
+        flex: 1 1 0;
       }
 
       .acts:not(.asked) {

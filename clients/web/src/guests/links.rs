@@ -209,12 +209,13 @@ pub fn links_dialog(
     let title = Signal::derive(move || match invitations.making.get() {
         Making::Link => speech::say("links-new-title"),
         Making::ByEmail => speech::say("invite-title"),
-        Making::Nothing => {
+        Making::Nothing => known.removing_title().unwrap_or_else(|| {
             let mut told = FluentArgs::new();
             told.set("copy", named.clone());
             speech::say_with("links-title", &told)
-        }
+        }),
     });
+    let removing = Memo::new(move |_| known.removing_title().is_some());
 
     dialog::modal(
         title,
@@ -224,27 +225,28 @@ pub fn links_dialog(
             move || invitations.failed.get().map(problem::problem),
             move || joined.failed.get().map(problem::problem),
             move || known.failed.get().map(problem::problem),
-            move || match (invitations.making.get(), tab.get()) {
-                (Making::Link, _) => new_link(invitations).into_any(),
-                (Making::ByEmail, _) => invite_by_email::invite_by_email(
+            move || match (invitations.making.get(), removing.get(), tab.get()) {
+                (Making::Link, _, _) => new_link(invitations).into_any(),
+                (Making::ByEmail, _, _) => invite_by_email::invite_by_email(
                     invitations.copy.get_value(),
                     move |made| invitations.invited(made),
                     move || invitations.making.set(Making::Nothing),
                     invitations.failed,
                 )
                 .into_any(),
-                (Making::Nothing, Tab::Links) => (
+                (Making::Nothing, true, _) => known_guests::removing(known).into_any(),
+                (Making::Nothing, false, Tab::Links) => (
                     tabs(tab, invitations, joined, known),
                     listed(invitations, close),
                 )
                     .into_any(),
-                (Making::Nothing, Tab::WhoJoined) => (
+                (Making::Nothing, false, Tab::WhoJoined) => (
                     tabs(tab, invitations, joined, known),
                     who_joined::who_joined(joined, invitations.mails.into()),
                     closing(close),
                 )
                     .into_any(),
-                (Making::Nothing, Tab::KnownGuests) => (
+                (Making::Nothing, false, Tab::KnownGuests) => (
                     tabs(tab, invitations, joined, known),
                     known_guests::known_guests(known),
                     closing(close),

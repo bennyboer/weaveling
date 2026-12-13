@@ -47,7 +47,12 @@ pub fn router(guests: GuestsCore) -> Routes {
         .route("/guests/known", routing::get(known_guests), &[SignedIn])
         .route(
             "/guests/known/{known}",
-            routing::delete(remove_known_guest),
+            routing::delete(forget_known_guest),
+            &[SignedIn],
+        )
+        .route(
+            "/guests/known/{known}/entirely",
+            routing::delete(forget_known_guest_entirely),
             &[SignedIn],
         )
         .route(
@@ -327,12 +332,23 @@ async fn known_guests(
     Ok(Json(Vec::new()))
 }
 
-/// Removes a known guest, for an owner or an author of their project.
-async fn remove_known_guest(
+/// Forgets a known guest, for an owner or an author of their project.
+/// Their guests keep reading where they joined.
+async fn forget_known_guest(
     State(_guests): State<GuestsCore>,
     Path(_known): Path<String>,
 ) -> Result<StatusCode, Problem> {
-    // TODO G12b: nothing is removed yet
+    // TODO G12b: nothing is forgotten yet
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Forgets a known guest and their guests, for an owner or an author of their project,
+/// as if they had asked to be forgotten: their sessions end and their drafts are dropped.
+async fn forget_known_guest_entirely(
+    State(_guests): State<GuestsCore>,
+    Path(_known): Path<String>,
+) -> Result<StatusCode, Problem> {
+    // TODO G12d: nothing is forgotten yet
     Ok(StatusCode::NO_CONTENT)
 }
 
