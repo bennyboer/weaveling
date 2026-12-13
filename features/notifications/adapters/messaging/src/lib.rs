@@ -18,7 +18,9 @@ pub use forgetting_invited::ForgetNoticesOfEndedInvitationListener;
 pub use forgetting_mentions::ForgetNoticesOfDeletedFeedbackListener;
 pub use forgetting_shared::ForgetNoticesOfEndedGuestInvitationListener;
 pub use mailing::MailNoticeListener;
-pub use naming::{RememberProjectNamesListener, RememberWhoSignedUpListener};
+pub use naming::{
+    RememberLanguagesListener, RememberProjectNamesListener, RememberWhoSignedUpListener,
+};
 pub use noting::NoteRoleChangedListener;
 pub use noting_guest_mentions::NoteGuestMentionedListener;
 pub use noting_invited::NoteInvitedListener;

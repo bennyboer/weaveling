@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use accounts_contract::{SIGNED_UP, SIGNED_UP_BY_INVITATION};
+use accounts_contract::{LANGUAGE_CHOSEN, SIGNED_UP, SIGNED_UP_BY_INVITATION};
 use clock::FixedClock;
 use email::EmailAddress;
 use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
@@ -10,9 +10,12 @@ use notifications_catalog::{InMemoryAddressKeys, InMemoryNoticeCatalog};
 use notifications_core::{
     About, NoticeCatalog, NotificationsCore, Person, ProjectLink, ProjectName, Recipient, Role,
 };
-use notifications_messaging::{RememberProjectNamesListener, RememberWhoSignedUpListener};
+use notifications_messaging::{
+    RememberLanguagesListener, RememberProjectNamesListener, RememberWhoSignedUpListener,
+};
 use projects_contract::{DELETED, DETAILS_CHANGED, RENAMED, STARTED};
 use serde_json::{Value, json};
+use speech::Language;
 use time::OffsetDateTime;
 use transacting::InMemoryTransactions;
 
@@ -20,6 +23,7 @@ struct Naming {
     catalog: Arc<InMemoryNoticeCatalog>,
     notifications: NotificationsCore,
     people: Inboxed<RememberWhoSignedUpListener>,
+    languages: Inboxed<RememberLanguagesListener>,
     projects: Inboxed<RememberProjectNamesListener>,
 }
 
@@ -38,6 +42,13 @@ fn a_workbench() -> Naming {
     Naming {
         people: Inboxed::new(
             RememberWhoSignedUpListener::new(notifications.clone()),
+            Arc::new(InMemoryTransactions::new()),
+            Arc::new(InMemoryInbox::new(Arc::new(FixedClock::new(
+                OffsetDateTime::UNIX_EPOCH,
+            )))),
+        ),
+        languages: Inboxed::new(
+            RememberLanguagesListener::new(notifications.clone()),
             Arc::new(InMemoryTransactions::new()),
             Arc::new(InMemoryInbox::new(Arc::new(FixedClock::new(
                 OffsetDateTime::UNIX_EPOCH,
@@ -91,6 +102,24 @@ fn a_project_change(key: &str, event: &str, version: u64, name: &str) -> Message
         version,
         json!({ "version": 0, "name": event, "project_name": name }),
     )
+}
+
+fn a_language_chosen(version: u64, language: &str) -> Message {
+    a_message(
+        LANGUAGE_CHOSEN,
+        "account",
+        "account_ada",
+        version,
+        json!({ "version": 0, "name": "LANGUAGE_CHOSEN", "language": language }),
+    )
+}
+
+async fn language_spoken(naming: &Naming) -> Option<Language> {
+    naming
+        .catalog
+        .language_of(&AccountId::from("account_ada"))
+        .await
+        .expect("asking should succeed")
 }
 
 async fn person_named(naming: &Naming) -> Vec<Person> {
@@ -162,6 +191,38 @@ async fn a_project_is_known_by_the_name_it_started_with_and_then_by_its_newest()
             name: "Shared Again".to_owned(),
         }]
     );
+}
+
+#[tokio::test]
+async fn an_account_is_known_by_the_newest_language_it_chose() {
+    // given: the listeners remembering names
+    let naming = a_workbench();
+
+    // when: two languages chosen are heard, the older one late
+    for message in [a_language_chosen(4, "de"), a_language_chosen(3, "fr")] {
+        naming
+            .languages
+            .handle(&message)
+            .await
+            .expect("remembering should succeed");
+    }
+
+    // then: the account is known to speak the newer one
+    assert_eq!(language_spoken(&naming).await, Some(Language::German));
+}
+
+#[tokio::test]
+async fn a_language_weaveling_does_not_speak_belongs_in_dead_letters() {
+    // given: the listeners remembering names
+    let naming = a_workbench();
+
+    // when: a language Weaveling does not speak is heard
+    let heard = naming.languages.handle(&a_language_chosen(2, "it")).await;
+
+    // then: it is refused
+    assert!(heard.is_err());
+    // and: no language is known
+    assert_eq!(language_spoken(&naming).await, None);
 }
 
 #[tokio::test]

@@ -10,7 +10,9 @@ mod settings;
 mod unsubscription;
 
 pub use address_key::{AddressDigest, AddressKey, AddressKeys, UnsubscribeToken};
-pub use catalog::{CatalogError, NoticeCatalog, NoticeSummary, Person, ProjectName};
+pub use catalog::{
+    CatalogError, NoticeCatalog, NoticeSummary, Person, ProjectName, SpokenLanguage,
+};
 pub use error::NotificationsError;
 pub use id::NoticeId;
 pub use mailing::NoticeMailing;

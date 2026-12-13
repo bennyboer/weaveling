@@ -4975,6 +4975,7 @@ dependencies = [
  "weaveling-members-contract",
  "weaveling-messaging",
  "weaveling-projects-contract",
+ "weaveling-speech",
  "weaveling-transacting",
 ]
 
@@ -6585,6 +6586,7 @@ dependencies = [
  "weaveling-email",
  "weaveling-eventsourcing",
  "weaveling-notifications-core",
+ "weaveling-speech",
  "weaveling-test-harness",
  "weaveling-transacting",
 ]
@@ -6641,6 +6643,7 @@ dependencies = [
  "weaveling-notifications-core",
  "weaveling-outbox",
  "weaveling-projects-contract",
+ "weaveling-speech",
  "weaveling-transacting",
 ]
 
@@ -6659,6 +6662,7 @@ dependencies = [
  "weaveling-notifications-contract",
  "weaveling-notifications-core",
  "weaveling-serving",
+ "weaveling-speech",
  "weaveling-transacting",
 ]
 
@@ -6699,6 +6703,7 @@ dependencies = [
  "weaveling-notifications-messaging",
  "weaveling-notifications-rest",
  "weaveling-projects-contract",
+ "weaveling-speech",
  "weaveling-throttling",
  "weaveling-transacting",
 ]

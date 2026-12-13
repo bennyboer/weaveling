@@ -78,8 +78,9 @@ fn body(event: &AccountEvent) -> Option<AccountEventDTO> {
             drop: *drop,
         },
         AccountEvent::DeletionCalledOff => AccountEventDTO::DeletionCalledOff,
-        // TODO M3c
-        AccountEvent::LanguageChosen { .. } => return None,
+        AccountEvent::LanguageChosen { language } => AccountEventDTO::LanguageChosen {
+            language: language.tag().to_owned(),
+        },
         AccountEvent::Deleted => AccountEventDTO::Deleted,
         AccountEvent::RecoveryCodesDrawn
         | AccountEvent::RecoveryCodeUsed
@@ -122,9 +123,9 @@ mod tests {
     use accounts_contract::{
         BECAME_OPERATOR, DELETED, DELETION_ASKED, DELETION_CALLED_OFF, EMAIL_VERIFIED,
         EVERY_ACCOUNT, INVITATION_DECLINED, INVITATION_TAKEN_UP, KEY_ADDED, KEY_DEMOTED,
-        KEY_REMOVED, KEY_RENAMED, LOCKED, PASSWORD_RESET, PICTURE_CHANGED, PICTURE_REMOVED,
-        SIGNED_UP, SIGNED_UP_BY_INVITATION, STOPPED_BEING_OPERATOR, TOTP_ADDED, TOTP_REMOVED,
-        UNLOCKED,
+        KEY_REMOVED, KEY_RENAMED, LANGUAGE_CHOSEN, LOCKED, PASSWORD_RESET, PICTURE_CHANGED,
+        PICTURE_REMOVED, SIGNED_UP, SIGNED_UP_BY_INVITATION, STOPPED_BEING_OPERATOR, TOTP_ADDED,
+        TOTP_REMOVED, UNLOCKED,
     };
     use accounts_core::{AccountId, KIND, KeyId, KeyName, LockReason, PictureId};
     use eventsourcing::{AggregateContext, AggregateId, Event, EventMetadata, Version};
@@ -186,6 +187,12 @@ mod tests {
             (AccountEvent::BecameOperator, BECAME_OPERATOR),
             (AccountEvent::StoppedBeingOperator, STOPPED_BEING_OPERATOR),
             (a_lock(), LOCKED),
+            (
+                AccountEvent::LanguageChosen {
+                    language: speech::Language::German,
+                },
+                LANGUAGE_CHOSEN,
+            ),
             (
                 AccountEvent::Unlocked {
                     kind: LockKind::Operator,

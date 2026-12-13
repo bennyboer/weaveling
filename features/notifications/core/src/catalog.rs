@@ -3,6 +3,7 @@ use std::error::Error;
 use async_trait::async_trait;
 use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
+use speech::Language;
 use thiserror::Error;
 use time::OffsetDateTime;
 use transacting::Transaction;
@@ -35,6 +36,15 @@ pub struct Person {
     pub email: EmailAddress,
 }
 
+/// The language an account speaks, as heard last, with the version of the account that told it.
+/// The account's mails go out in it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SpokenLanguage {
+    pub account: AccountId,
+    pub version: Version,
+    pub language: Language,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProjectName {
     pub project: ProjectLink,
@@ -51,12 +61,13 @@ pub enum CatalogError {
 /// Personal data: the names and email addresses of accounts, and whom each notice is for.
 /// `notices` lists each notice: its account, project, subject, and what it is about.
 /// `people` keeps each account's name and email address.
+/// `account_languages` keeps the language each account speaks.
 /// `project_names` keeps each project's name.
 /// `notice_tombstones` and `project_tombstones` keep what is gone, and since when.
 /// `resubscribed_addresses` keeps the digest of each address that resubscribed, and since when.
 /// Kept to show the bell, and to name people and projects in notices and mail.
 /// Cleaned up: a notice's row goes with the notice and leaves a tombstone.
-/// `forget-notices-of-deleted-account` forgets a deleted account's name and address.
+/// `forget-notices-of-deleted-account` forgets a deleted account's name, address and language.
 /// `notifications-remember-project-names` forgets a deleted project's name.
 /// It lays a tombstone for that project.
 /// `forget-old-notification-tombstones` forgets tombstones after a while.
@@ -89,7 +100,17 @@ pub trait NoticeCatalog: Send + Sync {
     /// Returns the account remembered with an address, if there is one.
     async fn account_at(&self, email: &EmailAddress) -> Result<Option<AccountId>, CatalogError>;
 
-    /// Forgets an account's name, once its account is deleted.
+    /// Remembers the language an account speaks, unless a newer one is remembered already.
+    async fn remember_language(
+        &self,
+        transaction: &mut Transaction,
+        spoken: &SpokenLanguage,
+    ) -> Result<(), CatalogError>;
+
+    /// Returns the language an account speaks, if one is remembered.
+    async fn language_of(&self, account: &AccountId) -> Result<Option<Language>, CatalogError>;
+
+    /// Forgets an account's name, address and language, once its account is deleted.
     async fn forget_person(
         &self,
         transaction: &mut Transaction,

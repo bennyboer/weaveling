@@ -3,8 +3,9 @@ use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use notifications_core::{
     AddressDigest, AddressKey, AddressKeys, CatalogError, Channel, NoticeCatalog, NoticeId,
-    NoticeSummary, Person, ProjectLink, ProjectName, Subject,
+    NoticeSummary, Person, ProjectLink, ProjectName, SpokenLanguage, Subject,
 };
+use speech::Language;
 use sqlx::migrate::Migrator;
 use sqlx::postgres::PgRow;
 use sqlx::types::Json;
@@ -313,6 +314,20 @@ impl NoticeCatalog for PostgresNoticeCatalog {
             .map_err(unreachable)?;
 
         Ok(())
+    }
+
+    async fn remember_language(
+        &self,
+        _transaction: &mut Transaction,
+        _spoken: &SpokenLanguage,
+    ) -> Result<(), CatalogError> {
+        // TODO M3c2
+        Ok(())
+    }
+
+    async fn language_of(&self, _account: &AccountId) -> Result<Option<Language>, CatalogError> {
+        // TODO M3c2
+        Ok(None)
     }
 
     async fn notices_of(&self, account: &AccountId) -> Result<Vec<NoticeId>, CatalogError> {

@@ -4,13 +4,15 @@ use async_trait::async_trait;
 use clock::FixedClock;
 use email::EmailAddress;
 use eventsourcing::InMemoryEventStore;
-use eventsourcing::{AccountId, Agent};
+use eventsourcing::{AccountId, Agent, Version};
 use mailing::{FakeMailbox, Mail, Mailer, Unsent};
 use notifications_catalog::{InMemoryAddressKeys, InMemoryNoticeCatalog};
 use notifications_core::{
     About, Channel, FeedbackLink, GuestInvitationLink, NoticeId, NoticeMailing, NotificationsCore,
-    Person, ProjectLink, ReadingCopyLink, Recipient, Role, Sharable, Shared, UnsubscribeToken,
+    Person, ProjectLink, ReadingCopyLink, Recipient, Role, Sharable, Shared, SpokenLanguage,
+    UnsubscribeToken,
 };
+use speech::Language;
 use throttling::{HourlyCap, InMemoryThrottles};
 use time::OffsetDateTime;
 use transacting::InMemoryTransactions;
@@ -179,6 +181,37 @@ async fn a_notice_by_mail_is_mailed_to_its_account_s_address_and_recorded_as_del
         delivered_by_mail(&mailing.notifications, &notice).await,
         Some(true)
     );
+}
+
+#[tokio::test]
+async fn a_notice_mail_goes_out_in_the_language_its_account_speaks() {
+    // given: bo signed up, speaking German, and was mentioned
+    let mailing = a_workbench();
+    bo_signed_up(&mailing.notifications).await;
+    mailing
+        .notifications
+        .remember_language(
+            None,
+            &SpokenLanguage {
+                account: bo(),
+                version: Version::of(2),
+                language: Language::German,
+            },
+        )
+        .await
+        .expect("remembering should succeed");
+    let notice = noted_for_bo(&mailing.notifications, mentioned()).await;
+
+    // when: the notice is mailed
+    mailed(&mailing.notifications, &notice).await;
+
+    // then: bo's mail is in German
+    let sent = mailing.mailbox.sent_to(BO);
+    assert_eq!(
+        sent[0].subject,
+        "Jemand hat dich in einem Projekt erw\u{e4}hnt"
+    );
+    assert!(sent[0].html.contains("<html lang=\"de\">"));
 }
 
 #[tokio::test]

@@ -50,6 +50,7 @@ impl NotificationsCore {
         to: Option<&EmailAddress>,
         notice: &Notice,
         names: &Names,
+        language: Language,
         at: OffsetDateTime,
     ) -> bool {
         let Some(mailing) = &self.mailing else {
@@ -78,8 +79,7 @@ impl NotificationsCore {
             notice.about(),
             names,
             &unsubscribe_token,
-            // TODO M3c
-            Language::English,
+            language,
         );
 
         match mailing.mail_cap.admit(at).await {

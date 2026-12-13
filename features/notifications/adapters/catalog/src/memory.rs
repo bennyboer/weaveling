@@ -7,8 +7,9 @@ use email::EmailAddress;
 use eventsourcing::AccountId;
 use notifications_core::{
     AddressDigest, CatalogError, Channel, NoticeCatalog, NoticeId, NoticeSummary, Person,
-    ProjectLink, ProjectName, Subject,
+    ProjectLink, ProjectName, SpokenLanguage, Subject,
 };
+use speech::Language;
 use time::OffsetDateTime;
 use transacting::{Failure, Transaction};
 
@@ -16,6 +17,7 @@ use transacting::{Failure, Transaction};
 pub struct InMemoryNoticeCatalog {
     kept: Arc<RwLock<HashMap<NoticeId, NoticeSummary>>>,
     people: Arc<RwLock<HashMap<AccountId, Person>>>,
+    languages: Arc<RwLock<HashMap<AccountId, SpokenLanguage>>>,
     project_names: Arc<RwLock<HashMap<ProjectLink, ProjectName>>>,
     tombstones: Arc<RwLock<HashMap<ProjectLink, OffsetDateTime>>>,
     forgotten: Arc<RwLock<HashMap<NoticeId, OffsetDateTime>>>,
@@ -65,6 +67,12 @@ impl InMemoryNoticeCatalog {
             .clone();
         let into_kept = self.kept.clone();
         let into_people = self.people.clone();
+        let languages = self
+            .languages
+            .read()
+            .expect("notice catalog lock poisoned")
+            .clone();
+        let into_languages = self.languages.clone();
         let into_project_names = self.project_names.clone();
         let forgotten = self
             .forgotten
@@ -83,6 +91,9 @@ impl InMemoryNoticeCatalog {
         transacting::memory::undo_on_rollback(transaction, move || {
             *into_kept.write().expect("notice catalog lock poisoned") = kept;
             *into_people.write().expect("notice catalog lock poisoned") = people;
+            *into_languages
+                .write()
+                .expect("notice catalog lock poisoned") = languages;
             *into_project_names
                 .write()
                 .expect("notice catalog lock poisoned") = project_names;
@@ -189,6 +200,35 @@ impl NoticeCatalog for InMemoryNoticeCatalog {
             .map(|person| person.account.clone()))
     }
 
+    async fn remember_language(
+        &self,
+        transaction: &mut Transaction,
+        spoken: &SpokenLanguage,
+    ) -> Result<(), CatalogError> {
+        self.undo_on_rollback(transaction)?;
+        let mut known = self
+            .languages
+            .write()
+            .expect("notice catalog lock poisoned");
+        if known
+            .get(&spoken.account)
+            .is_none_or(|already| already.version < spoken.version)
+        {
+            known.insert(spoken.account.clone(), spoken.clone());
+        }
+
+        Ok(())
+    }
+
+    async fn language_of(&self, account: &AccountId) -> Result<Option<Language>, CatalogError> {
+        Ok(self
+            .languages
+            .read()
+            .expect("notice catalog lock poisoned")
+            .get(account)
+            .map(|spoken| spoken.language))
+    }
+
     async fn forget_person(
         &self,
         transaction: &mut Transaction,
@@ -196,6 +236,10 @@ impl NoticeCatalog for InMemoryNoticeCatalog {
     ) -> Result<(), CatalogError> {
         self.undo_on_rollback(transaction)?;
         self.people
+            .write()
+            .expect("notice catalog lock poisoned")
+            .remove(account);
+        self.languages
             .write()
             .expect("notice catalog lock poisoned")
             .remove(account);

@@ -1,11 +1,12 @@
-use accounts_contract::{AccountEventDTO, SIGNED_UP, SIGNED_UP_BY_INVITATION};
+use accounts_contract::{AccountEventDTO, LANGUAGE_CHOSEN, SIGNED_UP, SIGNED_UP_BY_INVITATION};
 use async_trait::async_trait;
 use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
-use notifications_core::{NotificationsCore, Person, ProjectLink, ProjectName};
+use notifications_core::{NotificationsCore, Person, ProjectLink, ProjectName, SpokenLanguage};
 use projects_contract::{DELETED, ProjectEventDTO, RENAMED, STARTED};
+use speech::Language;
 use transacting::Transaction;
 
 pub struct RememberWhoSignedUpListener {
@@ -44,6 +45,49 @@ impl KeptHandler for RememberWhoSignedUpListener {
                     account: AccountId::from(told.aggregate.id),
                     name: personal.name,
                     email: EmailAddress::new(&personal.email)?,
+                },
+            )
+            .await?)
+    }
+}
+
+pub struct RememberLanguagesListener {
+    notifications: NotificationsCore,
+}
+
+impl RememberLanguagesListener {
+    pub fn new(notifications: NotificationsCore) -> Self {
+        Self { notifications }
+    }
+}
+
+#[async_trait]
+impl KeptHandler for RememberLanguagesListener {
+    const NAME: &'static str = "notifications-remember-languages";
+    const LISTENS_TO: &'static [&'static str] = &[LANGUAGE_CHOSEN];
+    const WHEN_REFUSED: &'static str = "The notifications feature did not learn which language an account speaks. Its mails may go out in another language.";
+
+    async fn take_in(
+        &self,
+        transaction: &mut Transaction,
+        message: &Message,
+    ) -> Result<(), Failure> {
+        let told = eventpublishing::published_in::<AccountEventDTO>(message)?;
+        let AccountEventDTO::LanguageChosen { language } = told.event.body else {
+            return Err("this tells no language chosen".into());
+        };
+        let Some(language) = Language::told(&language) else {
+            return Err("Weaveling does not speak this language".into());
+        };
+
+        Ok(self
+            .notifications
+            .remember_language(
+                Some(transaction),
+                &SpokenLanguage {
+                    account: AccountId::from(told.aggregate.id),
+                    version: Version::of(told.aggregate.version),
+                    language,
                 },
             )
             .await?)

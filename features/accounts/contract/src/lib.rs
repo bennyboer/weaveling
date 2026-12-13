@@ -302,6 +302,7 @@ pub const DELETION_CALLED_OFF: &str = "account.deletion-called-off";
 pub const DELETED: &str = "account.deleted";
 pub const PICTURE_CHANGED: &str = "account.picture-changed";
 pub const PICTURE_REMOVED: &str = "account.picture-removed";
+pub const LANGUAGE_CHOSEN: &str = "account.language-chosen";
 pub const INVITATION_DECLINED: &str = "account.invitation-declined";
 pub const INVITATION_TAKEN_UP: &str = "account.invitation-taken-up";
 pub const EVERY_ACCOUNT: &str = "account.#";
@@ -355,6 +356,9 @@ pub enum AccountEventDTO {
     },
     #[serde(rename = "PICTURE_REMOVED")]
     PictureRemoved { picture: String, drop: bool },
+    /// The language the account speaks now, as its tag.
+    #[serde(rename = "LANGUAGE_CHOSEN")]
+    LanguageChosen { language: String },
     #[serde(rename = "DELETION_ASKED")]
     DeletionAsked { until: String, by: String },
     #[serde(rename = "DELETION_CALLED_OFF")]

@@ -9,11 +9,12 @@ use eventsourcing::{
     AccountId, Agent, AggregateId, EventSourcingService, EventStore, ServiceError, Standing,
     Version,
 };
+use speech::Language;
 use time::{Duration, OffsetDateTime};
 use transacting::{Transaction, Transactions};
 
 use crate::address_key::{AddressDigest, AddressKey, AddressKeys, UnsubscribeToken};
-use crate::catalog::{NoticeCatalog, NoticeSummary, Person, ProjectName};
+use crate::catalog::{NoticeCatalog, NoticeSummary, Person, ProjectName, SpokenLanguage};
 use crate::error::NotificationsError;
 use crate::id::NoticeId;
 use crate::mailing::NoticeMailing;
@@ -238,13 +239,23 @@ impl NotificationsCore {
             return Ok(None);
         }
         let about = standing.state.about();
-        let to = match standing.state.recipient() {
-            Recipient::Account(account) => self.address_of(account).await?,
-            Recipient::Address(email) => Some(email.clone()),
+        let (to, language) = match standing.state.recipient() {
+            Recipient::Account(account) => (
+                self.address_of(account).await?,
+                self.catalog.language_of(account).await?.unwrap_or_default(),
+            ),
+            // TODO M4
+            Recipient::Address(email) => (Some(email.clone()), Language::English),
         };
         let names = self.names_about(&[about]).await?;
         let delivered = self
-            .send_mail(to.as_ref(), &standing.state, &names, self.clock.now())
+            .send_mail(
+                to.as_ref(),
+                &standing.state,
+                &names,
+                language,
+                self.clock.now(),
+            )
             .await;
         let told_instead = if delivered {
             None
@@ -307,6 +318,19 @@ impl NotificationsCore {
     ) -> Result<(), NotificationsError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
             self.catalog.remember_person(transaction, person).await?;
+
+            Ok(())
+        })
+    }
+
+    /// Remembers the language an account speaks, so its mails go out in it.
+    pub async fn remember_language(
+        &self,
+        within: Option<&mut Transaction>,
+        spoken: &SpokenLanguage,
+    ) -> Result<(), NotificationsError> {
+        transacting::joining!(&*self.transactions, within, |transaction| {
+            self.catalog.remember_language(transaction, spoken).await?;
 
             Ok(())
         })

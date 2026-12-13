@@ -17,7 +17,7 @@ use notifications_messaging::{
     ForgetNoticesOfDeletedFeedbackListener, ForgetNoticesOfEndedGuestInvitationListener,
     ForgetNoticesOfEndedInvitationListener, MailNoticeListener, NoteGuestMentionedListener,
     NoteInvitedListener, NoteMentionedListener, NoteRoleChangedListener, NoteSharedWithYouListener,
-    RememberProjectNamesListener, RememberWhoSignedUpListener,
+    RememberLanguagesListener, RememberProjectNamesListener, RememberWhoSignedUpListener,
 };
 use notifications_rest::{NotificationsTopic, TellingNotices};
 use outbox::Outbox;
@@ -134,6 +134,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             Arc::new(hearing.inboxed(CatalogueNoticeListener::new(notifications.clone()))),
             Arc::new(hearing.inboxed(MailNoticeListener::new(notifications.clone()))),
             Arc::new(hearing.inboxed(RememberWhoSignedUpListener::new(notifications.clone()))),
+            Arc::new(hearing.inboxed(RememberLanguagesListener::new(notifications.clone()))),
             Arc::new(hearing.inboxed(RememberProjectNamesListener::new(notifications.clone()))),
             Arc::new(hearing.inboxed(ForgetNoticesOfDeletedAccountListener::new(
                 notifications.clone(),
@@ -344,6 +345,7 @@ mod tests {
                 "catalogue-notice",
                 "mail-notice",
                 "notifications-remember-who-signed-up",
+                "notifications-remember-languages",
                 "notifications-remember-project-names",
                 "forget-notices-of-deleted-account",
                 "forget-notices-of-deleted-feedback",

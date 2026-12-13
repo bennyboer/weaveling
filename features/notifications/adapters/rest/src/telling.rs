@@ -6,8 +6,9 @@ use eventsourcing::AccountId;
 use live::{Broadcaster, Teller};
 use notifications_core::{
     AddressDigest, CatalogError, Channel, NoticeCatalog, NoticeId, NoticeSummary, Person,
-    ProjectLink, ProjectName, Subject,
+    ProjectLink, ProjectName, SpokenLanguage, Subject,
 };
+use speech::Language;
 use time::OffsetDateTime;
 use transacting::Transaction;
 
@@ -68,6 +69,18 @@ impl NoticeCatalog for TellingNotices {
 
     async fn account_at(&self, email: &EmailAddress) -> Result<Option<AccountId>, CatalogError> {
         self.kept.account_at(email).await
+    }
+
+    async fn remember_language(
+        &self,
+        transaction: &mut Transaction,
+        spoken: &SpokenLanguage,
+    ) -> Result<(), CatalogError> {
+        self.kept.remember_language(transaction, spoken).await
+    }
+
+    async fn language_of(&self, account: &AccountId) -> Result<Option<Language>, CatalogError> {
+        self.kept.language_of(account).await
     }
 
     async fn forget_person(
