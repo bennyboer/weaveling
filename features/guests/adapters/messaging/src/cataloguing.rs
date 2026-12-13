@@ -114,7 +114,7 @@ impl KeptHandler for CatalogueKnownProjectGuestListener {
         known_project_guest::LEFT,
         known_project_guest::FORGOTTEN,
     ];
-    const WHEN_REFUSED: &'static str = "Someone a project knows as its guest joined, consented, left or was forgotten, but the list of the project's known guests does not show it.";
+    const WHEN_REFUSED: &'static str = "Someone a project knows as its guest joined, consented, was contacted or renamed, left or was forgotten, but the list of the project's known guests does not show it. They may be listed under an old name, in the wrong order, or forgotten too early or too late.";
 
     async fn take_in(
         &self,

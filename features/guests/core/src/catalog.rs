@@ -71,6 +71,8 @@ pub struct KnownProjectGuestSummary {
     pub name: Option<GuestName>,
     pub subjects: Vec<Subject>,
     pub invited_address: Option<EmailAddress>,
+    /// Whether a guest they joined as is left.
+    pub with_guests: bool,
     pub reachable: bool,
     pub last_contacted_at: OffsetDateTime,
 }
@@ -85,6 +87,7 @@ impl KnownProjectGuestSummary {
             name: known.name().cloned(),
             subjects: known.subjects().to_vec(),
             invited_address: known.invited_address().cloned(),
+            with_guests: !known.guests().is_empty(),
             reachable: known.is_reachable(),
             last_contacted_at: known.last_contacted_at(),
         }
@@ -134,6 +137,14 @@ pub trait KnownProjectGuestCatalog: Send + Sync {
         &self,
         project: &ProjectLink,
     ) -> Result<Vec<KnownProjectGuestSummary>, CatalogError>;
+
+    /// The known guests without a guest left, last contacted before a time,
+    /// the longest not contacted first and no more than asked.
+    async fn guestless_contacted_before(
+        &self,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<Vec<KnownProjectGuestId>, CatalogError>;
 }
 
 /// The invitations to each subject, kept as their events leave them.

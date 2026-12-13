@@ -14,12 +14,12 @@ use crate::kept::{self, unreachable, unreadable};
 
 const REMEMBER: &str = "
     INSERT INTO known_project_guests (
-        known, version, project, account, email, name, subjects, invited_address, reachable,
-        last_contacted_at
+        known, version, project, account, email, name, subjects, invited_address, with_guests,
+        reachable, last_contacted_at
     )
-    SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10
+    SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11
     WHERE NOT EXISTS (
-        SELECT 1 FROM known_project_guest_tombstones WHERE known = ?1 AND laid_at > ?10
+        SELECT 1 FROM known_project_guest_tombstones WHERE known = ?1 AND laid_at > ?11
     )
     ON CONFLICT (known) DO UPDATE
     SET version = excluded.version,
@@ -29,9 +29,17 @@ const REMEMBER: &str = "
         name = excluded.name,
         subjects = excluded.subjects,
         invited_address = excluded.invited_address,
+        with_guests = excluded.with_guests,
         reachable = excluded.reachable,
         last_contacted_at = excluded.last_contacted_at
     WHERE known_project_guests.version < excluded.version
+";
+
+const GUESTLESS_CONTACTED_BEFORE: &str = "
+    SELECT known FROM known_project_guests
+    WHERE with_guests = 0 AND last_contacted_at < ?1
+    ORDER BY last_contacted_at, known
+    LIMIT ?2
 ";
 
 const FORGET: &str = "DELETE FROM known_project_guests WHERE known = ?1";
@@ -51,8 +59,8 @@ const FORGET_OLD_TOMBSTONES: &str = "
 ";
 
 const REACHABLE_IN: &str = "
-    SELECT known, version, project, account, email, name, subjects, invited_address, reachable,
-           last_contacted_at
+    SELECT known, version, project, account, email, name, subjects, invited_address, with_guests,
+           reachable, last_contacted_at
     FROM known_project_guests
     WHERE project = ?1 AND reachable = 1
     ORDER BY last_contacted_at, known
@@ -89,6 +97,7 @@ impl KnownProjectGuestCatalog for SqliteKnownProjectGuestCatalog {
             .bind(summary.name.as_ref().map(GuestName::as_str))
             .bind(kept::subjects_column(&summary.subjects))
             .bind(summary.invited_address.as_ref().map(EmailAddress::as_str))
+            .bind(summary.with_guests)
             .bind(summary.reachable)
             .bind(summary.last_contacted_at)
             .execute(connection(transaction).map_err(unreachable)?)
@@ -133,6 +142,27 @@ impl KnownProjectGuestCatalog for SqliteKnownProjectGuestCatalog {
             .await
             .map_err(unreachable)?
             .rows_affected())
+    }
+
+    async fn guestless_contacted_before(
+        &self,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<Vec<KnownProjectGuestId>, CatalogError> {
+        sqlx::query(GUESTLESS_CONTACTED_BEFORE)
+            .bind(before)
+            .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
+            .fetch_all(&self.pool)
+            .await
+            .map_err(unreachable)?
+            .iter()
+            .map(|row| {
+                let known: String = row.try_get("known").map_err(unreachable)?;
+                known
+                    .parse()
+                    .map_err(|_| unreadable(format!("{known:?} is no known guest")))
+            })
+            .collect()
     }
 
     async fn reachable_in(
@@ -182,6 +212,7 @@ impl KnownProjectGuestCatalog for SqliteKnownProjectGuestCatalog {
                                 .map_err(|_| unreadable(format!("{email:?} is no address")))
                         })
                         .transpose()?,
+                    with_guests: row.try_get("with_guests").map_err(unreachable)?,
                     reachable: row.try_get("reachable").map_err(unreachable)?,
                     last_contacted_at: row.try_get("last_contacted_at").map_err(unreachable)?,
                 })

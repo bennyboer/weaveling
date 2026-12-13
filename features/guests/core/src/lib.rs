@@ -42,6 +42,7 @@ pub use guest_name::{GuestName, InvalidGuestName};
 pub use guest_session::{GuestSession, GuestSessions};
 pub use guests::{
     DELETED_KEPT_FOR, ENDED_KEPT_FOR, GuestsCore, InvitationAsked, SHUT_OUT_SETTLES_AFTER,
+    UNCONTACTED_KEPT_FOR,
 };
 pub use id::{GuestId, GuestInvitationId, KnownProjectGuestId};
 pub use invitation::{

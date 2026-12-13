@@ -362,6 +362,35 @@ fn an_account_stays_known_after_the_last_guest_it_joined_as() {
 }
 
 #[test]
+fn only_someone_without_a_guest_left_and_not_contacted_since_is_forgotten_as_uncontacted() {
+    // given: Priya, allowed to be invited again, joined at 1000 through one guest
+    let only = guest(1_000);
+    let mut known = known(&[
+        joined(only),
+        KnownProjectGuestEvent::ConsentGiven(Consent::InviteAgain),
+    ]);
+    let forgetting = |known: &KnownProjectGuest, since: i64| {
+        known.decide(
+            KnownProjectGuestCommand::ForgetIfUncontactedSince(clock::at(since)),
+            &Agent::System,
+        )
+    };
+
+    // expect: while her guest is left, she is kept however long ago she was contacted
+    assert_eq!(forgetting(&known, 9_000), Ok(vec![]));
+
+    // when: her guest left
+    known.apply(&KnownProjectGuestEvent::Left(only), &at(2_000));
+
+    // then: she is kept if contacted since, and forgotten if not
+    assert_eq!(forgetting(&known, 1_000), Ok(vec![]));
+    assert_eq!(
+        forgetting(&known, 9_000),
+        Ok(vec![KnownProjectGuestEvent::Forgotten])
+    );
+}
+
+#[test]
 fn being_invited_by_address_contacts_them_again() {
     // given: Priya known, having joined at 1000
     let mut known = known(&[joined(guest(1_000))]);
@@ -383,13 +412,14 @@ fn being_invited_by_address_contacts_them_again() {
 
 #[test]
 fn nothing_is_done_with_them_before_they_are_known() {
-    // expect: consents, contact, renaming and leaving refused before anyone joined
+    // expect: consents, contact, renaming, leaving and forgetting refused before anyone joined
     for command in [
         KnownProjectGuestCommand::Give(Consent::MentionsByMail),
         KnownProjectGuestCommand::Withdraw(Consent::MentionsByMail),
         KnownProjectGuestCommand::Contact,
         KnownProjectGuestCommand::Rename(priya_name()),
         KnownProjectGuestCommand::Leave(guest(1_000)),
+        KnownProjectGuestCommand::ForgetIfUncontactedSince(clock::at(1_000)),
     ] {
         assert_eq!(
             KnownProjectGuest::begin(command, &Agent::System),

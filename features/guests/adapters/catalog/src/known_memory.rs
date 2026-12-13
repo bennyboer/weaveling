@@ -118,6 +118,24 @@ impl KnownProjectGuestCatalog for InMemoryKnownProjectGuestCatalog {
         Ok(u64::try_from(due.len()).unwrap_or(u64::MAX))
     }
 
+    async fn guestless_contacted_before(
+        &self,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<Vec<KnownProjectGuestId>, CatalogError> {
+        let mut due: Vec<(OffsetDateTime, KnownProjectGuestId)> = self
+            .read()
+            .kept
+            .values()
+            .filter(|summary| !summary.with_guests && summary.last_contacted_at < before)
+            .map(|summary| (summary.last_contacted_at, summary.id))
+            .collect();
+        due.sort();
+        due.truncate(usize::try_from(at_most).unwrap_or(usize::MAX));
+
+        Ok(due.into_iter().map(|(_, known)| known).collect())
+    }
+
     async fn reachable_in(
         &self,
         project: &ProjectLink,

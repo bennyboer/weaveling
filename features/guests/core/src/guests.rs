@@ -33,6 +33,9 @@ pub const ENDED_KEPT_FOR: Duration = Duration::days(30);
 /// How long an invitation deleted is kept before it is forgotten whole.
 pub const DELETED_KEPT_FOR: Duration = Duration::days(30);
 
+/// How long a known guest without a guest left is kept after they were last contacted.
+pub const UNCONTACTED_KEPT_FOR: Duration = Duration::days(90);
+
 /// How long a guest stays shut out before it is no longer undone as a mistake, and settles.
 pub const SHUT_OUT_SETTLES_AFTER: Duration = Duration::days(7);
 

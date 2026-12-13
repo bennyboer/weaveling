@@ -6,7 +6,7 @@ use transacting::Transaction;
 use crate::catalog::KnownProjectGuestSummary;
 use crate::error::GuestsError;
 use crate::guest::{Joiner, Joining, Through};
-use crate::guests::GuestsCore;
+use crate::guests::{GuestsCore, UNCONTACTED_KEPT_FOR};
 use crate::id::{GuestId, GuestInvitationId, KnownProjectGuestId};
 use crate::invitation::Meant;
 use crate::known_project_guest::{
@@ -244,6 +244,52 @@ impl GuestsCore {
         }
 
         Ok(())
+    }
+
+    /// Forgets whole, events and list alike, no more known guests than asked who have no guest left
+    /// and were last contacted long enough ago. It answers how many it forgot.
+    /// One contacted, or joined again, since the list was read is kept.
+    pub async fn forget_uncontacted_known_guests(&self, at_most: u64) -> Result<u64, GuestsError> {
+        let before = self.clock.now() - UNCONTACTED_KEPT_FOR;
+        let due = self
+            .known_project_guests
+            .guestless_contacted_before(before, at_most)
+            .await?;
+        let mut forgotten = 0;
+        for known in &due {
+            let key = AggregateId::from(known);
+            let let_go = transacting::retrying!(&*self.transactions, |transaction| {
+                let decided = match self
+                    .known_project_guest_events
+                    .execute(
+                        transaction,
+                        &key,
+                        KnownProjectGuestCommand::ForgetIfUncontactedSince(before),
+                        &Agent::System,
+                    )
+                    .await
+                {
+                    Ok(decided) => decided,
+                    Err(ServiceError::NotFound { .. }) => return Ok(false),
+                    Err(failure) => return Err(GuestsError::from(failure)),
+                };
+                if !decided
+                    .events
+                    .iter()
+                    .any(|recorded| recorded.event == KnownProjectGuestEvent::Forgotten)
+                {
+                    return Ok(false);
+                }
+                self.forget_known_whole(transaction, &key).await?;
+
+                Ok(true)
+            })?;
+            if let_go {
+                forgotten += 1;
+            }
+        }
+
+        Ok(forgotten)
     }
 
     /// Keeps a known guest in the list as they stand, read back by their id;

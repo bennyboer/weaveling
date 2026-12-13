@@ -58,6 +58,7 @@ fn known(
             Subject::ReadingCopy(ReadingCopyLink::from("copy_weft")),
         ],
         invited_address,
+        with_guests: true,
         reachable,
         last_contacted_at: clock::at(last_contacted_at),
     }
@@ -175,6 +176,46 @@ pub async fn a_known_guest_heard_of_late_after_being_forgotten_is_listed_only_on
     );
 }
 
+pub async fn those_without_a_guest_left_and_long_not_contacted_are_found_the_longest_first<
+    W: Workbench,
+>(
+    bench: &W,
+) {
+    // given: priya and lena without a guest left, contacted at 1000 and 500, and tomas at 2000
+    let without_guests = |who: KnownAs, last_contacted_at: i64| KnownProjectGuestSummary {
+        with_guests: false,
+        ..known(who, 1, true, last_contacted_at)
+    };
+    let (priya, lena, tomas) = (
+        without_guests(by_address("priya"), 1_000),
+        without_guests(by_address("lena"), 500),
+        without_guests(by_address("tomas"), 2_000),
+    );
+    // and: marta's account, contacted long ago, with a guest left
+    let marta = known(
+        KnownAs::Account(AccountId::from("account_marta")),
+        1,
+        true,
+        100,
+    );
+    for summary in [&priya, &lena, &tomas, &marta] {
+        remembered(bench, summary).await;
+    }
+
+    // when: those last contacted before 1500 are asked for, all of them and one
+    let asked = |at_most: u64| async move {
+        bench
+            .catalog()
+            .guestless_contacted_before(clock::at(1_500), at_most)
+            .await
+            .expect("asking should succeed")
+    };
+
+    // then: lena and priya are found, the longest not contacted first, and lena alone when one is asked
+    assert_eq!(asked(10).await, vec![lena.id, priya.id]);
+    assert_eq!(asked(1).await, vec![lena.id]);
+}
+
 pub async fn old_tombstones_are_let_go_the_oldest_first<W: Workbench>(bench: &W) {
     // given: priya forgotten, and lena later
     let (priya, lena) = (
@@ -230,6 +271,10 @@ macro_rules! known_conformance_tests {
         $crate::known_suite::known_conformance_case!(
             $workbench,
             a_known_guest_heard_of_late_after_being_forgotten_is_listed_only_once_they_join_again
+        );
+        $crate::known_suite::known_conformance_case!(
+            $workbench,
+            those_without_a_guest_left_and_long_not_contacted_are_found_the_longest_first
         );
         $crate::known_suite::known_conformance_case!(
             $workbench,

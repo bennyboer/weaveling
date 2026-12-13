@@ -153,12 +153,16 @@ CREATE TABLE known_project_guests (
     name              TEXT,
     subjects          TEXT NOT NULL,
     invited_address   TEXT,
+    with_guests       BOOLEAN NOT NULL,
     reachable         BOOLEAN NOT NULL,
     last_contacted_at TIMESTAMPTZ NOT NULL
 );
 
 CREATE INDEX known_project_guests_reachable ON known_project_guests (project, last_contacted_at)
     WHERE reachable;
+
+CREATE INDEX known_project_guests_guestless ON known_project_guests (last_contacted_at)
+    WHERE NOT with_guests;
 
 CREATE TABLE known_project_guest_tombstones (
     known             TEXT COLLATE "C" PRIMARY KEY,

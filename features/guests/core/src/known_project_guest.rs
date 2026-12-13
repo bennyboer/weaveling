@@ -96,6 +96,8 @@ pub enum KnownProjectGuestCommand {
     Leave(GuestId),
     /// The project's owners or authors forget them, while their guests keep reading.
     Forget,
+    /// They are forgotten if no guest of theirs is left and they were last contacted before the time.
+    ForgetIfUncontactedSince(OffsetDateTime),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -139,7 +141,8 @@ pub enum KnownProjectGuestEvent {
 /// and its owners and authors find whom they may invite again.
 /// Cleaned up: forgotten whole when the last guest they joined as is forgotten, unless they can still be reached.
 /// `forget-deleted-guest-invitations` forgets that guest with their invitation.
-// TODO G12c2c: one still reachable is forgotten 90 days after they were last contacted
+/// One still reachable without a guest is forgotten by `forget-uncontacted-known-guests`,
+/// 90 days after they were last contacted.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KnownProjectGuest {
     project: ProjectLink,
@@ -300,7 +303,10 @@ impl Aggregate for KnownProjectGuest {
             | KnownProjectGuestCommand::Withdraw(_)
             | KnownProjectGuestCommand::Contact
             | KnownProjectGuestCommand::Leave(_)
-            | KnownProjectGuestCommand::Forget => Err(KnownProjectGuestRefused::NotKnownYet),
+            | KnownProjectGuestCommand::Forget
+            | KnownProjectGuestCommand::ForgetIfUncontactedSince(_) => {
+                Err(KnownProjectGuestRefused::NotKnownYet)
+            }
         }
     }
 
@@ -401,6 +407,13 @@ impl Aggregate for KnownProjectGuest {
                 Ok(vec![KnownProjectGuestEvent::Left(guest)])
             }
             KnownProjectGuestCommand::Forget => Ok(vec![KnownProjectGuestEvent::Forgotten]),
+            KnownProjectGuestCommand::ForgetIfUncontactedSince(since) => {
+                if !self.guests.is_empty() || self.last_contacted_at >= since {
+                    return Ok(vec![]);
+                }
+
+                Ok(vec![KnownProjectGuestEvent::Forgotten])
+            }
         }
     }
 

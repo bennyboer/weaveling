@@ -272,6 +272,59 @@ async fn a_known_guest_outliving_their_guests_is_listed_by_the_name_they_last_ga
 }
 
 #[tokio::test]
+async fn a_known_guest_without_a_guest_left_is_forgotten_90_days_after_they_were_last_contacted() {
+    // given: priya joined the loom through a link made for her address, allowing to be invited again
+    let guests = guests().await;
+    let for_priya = a_link_for(&guests, "copy_loom", "priya@example.org").await;
+    joins(
+        &guests,
+        &for_priya,
+        "Priya",
+        Some("priya@example.org"),
+        &[purpose::INVITE_AGAIN],
+    )
+    .await;
+    let contacted_at = guests.clock.now();
+    // and: her link was forgotten, and her only guest with it
+    forgotten(&guests, &for_priya).await;
+    let forgetting_at = |since_contacted: Duration| {
+        let guests = &guests;
+        async move {
+            guests.clock.set(contacted_at + since_contacted);
+            let forgotten = guests
+                .core
+                .forget_uncontacted_known_guests(100)
+                .await
+                .expect("forgetting should succeed");
+            guests.settle().await;
+
+            forgotten
+        }
+    };
+
+    // when: the chore runs a day before 90 days have passed since she was contacted
+    let early = forgetting_at(guests_core::UNCONTACTED_KEPT_FOR - Duration::days(1)).await;
+
+    // then: she is kept
+    assert_eq!(early, 0);
+    assert_eq!(
+        names(&known_around(&guests, "account_ada", "copy_loom").await),
+        [Some("Priya".to_owned())]
+    );
+
+    // when: it runs a day after
+    let late = forgetting_at(guests_core::UNCONTACTED_KEPT_FOR + Duration::days(1)).await;
+
+    // then: she is forgotten, and listed no more
+    assert_eq!(late, 1);
+    assert!(
+        known_around(&guests, "account_ada", "copy_loom")
+            .await
+            .is_empty()
+    );
+}
+
+#[tokio::test]
 async fn only_the_owners_and_authors_find_the_known_guests() {
     // given: priya joined the loom, allowing to be invited again
     let guests = guests().await;

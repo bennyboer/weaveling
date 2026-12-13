@@ -94,6 +94,35 @@ impl Chore for ForgetDeletedGuestInvitations {
     }
 }
 
+/// Once a day, forgets whole the known guests without a guest left who were last contacted long enough ago.
+pub struct ForgetUncontactedKnownGuests {
+    guests: GuestsCore,
+}
+
+impl ForgetUncontactedKnownGuests {
+    pub fn new(guests: GuestsCore) -> Self {
+        Self { guests }
+    }
+}
+
+#[async_trait]
+impl Chore for ForgetUncontactedKnownGuests {
+    fn named(&self) -> &'static str {
+        "forget-uncontacted-known-guests"
+    }
+
+    fn every(&self) -> Duration {
+        Duration::from_secs(24 * 60 * 60)
+    }
+
+    async fn carry_out(&self) -> Result<u64, Box<dyn Error + Send + Sync>> {
+        Ok(self
+            .guests
+            .forget_uncontacted_known_guests(u64::try_from(AT_MOST_EACH_ROUND)?)
+            .await?)
+    }
+}
+
 /// How many sessions are forgotten in each transaction.
 const SESSIONS_EACH_BATCH: u64 = 500;
 
