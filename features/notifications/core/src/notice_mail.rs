@@ -106,6 +106,8 @@ fn told(
                      You get this mail because you asked to be told by mail when someone mentions you. \
                      To stop these mails, follow the link, open the menu under your name and turn off \"Mail me when I am mentioned\"."
                 ),
+                // TODO M1b
+                html: String::new(),
                 unsubscribe_link: None,
             };
         }
@@ -140,6 +142,8 @@ fn told(
                 to: to.to_string(),
                 subject,
                 body: format!("{body}\n\n{forget}\n\n{ending}"),
+                // TODO M1b
+                html: String::new(),
                 unsubscribe_link: None,
             };
         }
@@ -189,6 +193,8 @@ fn told(
                 body: format!(
                     "{said}\n\nIf you did not expect this, you can ignore this mail.\n\n{ending}"
                 ),
+                // TODO M1b
+                html: String::new(),
                 unsubscribe_link: None,
             };
         }
@@ -205,6 +211,8 @@ fn told(
         to: to.to_string(),
         subject,
         body: format!("{said}\n\n{leads_to}\n\n{settings}"),
+        // TODO M1b
+        html: String::new(),
         unsubscribe_link: None,
     }
 }

@@ -58,6 +58,7 @@ gloo-net = { version = "0.7.0", features = ["json"] }
 leptos = "0.9.0-rc1"
 leptos_router = "0.9.0-rc1"
 indexmap = "2.14.2"
+maud = "0.28.0"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "gif", "webp"] }
 gamut-core = "2.0.1"
 gamut-webp = "0.3.1"

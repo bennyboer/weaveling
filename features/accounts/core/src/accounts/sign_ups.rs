@@ -1,5 +1,5 @@
 use eventsourcing::AggregateId;
-use mailing::Mail;
+use mailing::{Block, Foot, Letter};
 
 use super::AccountsCore;
 use crate::account::AccountCommand;
@@ -162,14 +162,25 @@ impl AccountsCore {
         &self,
         email: &EmailAddress,
     ) -> Result<(), AccountsError> {
+        let letter = Letter {
+            heading: "This address already has an account".to_owned(),
+            blocks: vec![Block::Text(
+                "Someone tried to sign up to Weaveling with this address, which already has an account. If it was you, sign in instead."
+                    .to_owned(),
+            )],
+            foot: vec![Foot::Why(
+                "You get this mail because someone signed up with this address. If it was not you, you can ignore this mail."
+                    .to_owned(),
+            )],
+        };
+
         Ok(self
             .mailer
-            .send(Mail {
-                to: email.to_string(),
-                subject: "Signing up to Weaveling".to_owned(),
-                body: "Someone tried to sign up to Weaveling with this address, which already has an account. If it was you, sign in instead; if not, you can ignore this mail.".to_owned(),
-                unsubscribe_link: None,
-            })
+            .send(letter.mail(
+                &email.to_string(),
+                "Signing up to Weaveling".to_owned(),
+                None,
+            ))
             .await?)
     }
 }

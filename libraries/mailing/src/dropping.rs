@@ -77,6 +77,7 @@ mod tests {
         Mail {
             to: to.to_owned(),
             subject: "Your Weaveling code".to_owned(),
+            html: String::new(),
             body: body.to_owned(),
             unsubscribe_link: None,
         }

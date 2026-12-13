@@ -1,4 +1,5 @@
 mod dropping;
+mod letter;
 
 use std::sync::Mutex;
 
@@ -7,12 +8,24 @@ use serde::Serialize;
 use thiserror::Error;
 
 pub use dropping::DroppingMailer;
+pub use letter::{Block, Foot, Letter, Link};
+
+/// The Weaveling logo every mail shows above its card, as a PNG.
+/// A mailer attaches it inline, named by `LOGO_CONTENT_ID`, as many mail programs show neither SVG nor `data:` images.
+pub const LOGO: &[u8] = include_bytes!("logo.png");
+
+/// The content id the HTML of a mail names the logo by, as `cid:weaveling-logo`.
+pub const LOGO_CONTENT_ID: &str = "weaveling-logo";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Mail {
     pub to: String,
     pub subject: String,
+    /// The plain text part.
     pub body: String,
+    /// The HTML part, saying the same as the plain text.
+    /// It shows the logo by `LOGO_CONTENT_ID`.
+    pub html: String,
     /// Where a mail program unsubscribes the recipient with one click, if it may.
     /// It goes out as the `List-Unsubscribe` header.
     /// Beside it goes `List-Unsubscribe-Post: List-Unsubscribe=One-Click`, as RFC 8058 asks.
@@ -81,6 +94,7 @@ mod tests {
             to: to.to_owned(),
             subject: "Your code".to_owned(),
             body: "123456".to_owned(),
+            html: "<p>123456</p>".to_owned(),
             unsubscribe_link: None,
         }
     }

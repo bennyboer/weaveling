@@ -1,4 +1,4 @@
-use mailing::Mail;
+use mailing::{Block, Foot, Letter};
 
 use super::AccountsCore;
 use crate::account::AccountCommand;
@@ -175,30 +175,35 @@ impl AccountsCore {
                     .await?,
             )
         })?;
-        let code = code.as_str();
-        let (subject, body) = match purpose {
+        let (subject, heading, told, ignored) = match purpose {
             CodePurpose::ConfirmAddress => (
                 "Your Weaveling code",
-                format!(
-                    "{code} is your code to confirm this address for Weaveling. It is good for 15 minutes."
-                ),
+                "Confirm your address",
+                "Type this code to confirm this address for Weaveling.",
+                "If it was not you, you can ignore this mail.",
             ),
             CodePurpose::ResetPassword => (
                 "Setting a new Weaveling password",
-                format!(
-                    "{code} is your code to set a new password for Weaveling. It is good for 15 minutes. If you did not ask for it, you can ignore this mail, and your password stays as it is."
-                ),
+                "Set a new password",
+                "Type this code to set a new password for Weaveling.",
+                "If it was not you, you can ignore this mail, and your password stays as it is.",
             ),
+        };
+        let letter = Letter {
+            heading: heading.to_owned(),
+            blocks: vec![
+                Block::Text(told.to_owned()),
+                Block::Code(code.as_str().to_owned()),
+                Block::Text("It is good for 15 minutes.".to_owned()),
+            ],
+            foot: vec![Foot::Why(format!(
+                "You get this mail because someone asked for a code for this address. {ignored}"
+            ))],
         };
 
         Ok(self
             .mailer
-            .send(Mail {
-                to: email.to_string(),
-                subject: subject.to_owned(),
-                body,
-                unsubscribe_link: None,
-            })
+            .send(letter.mail(&email.to_string(), subject.to_owned(), None))
             .await?)
     }
 }
