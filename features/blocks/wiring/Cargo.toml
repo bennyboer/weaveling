@@ -1,0 +1,32 @@
+[package]
+name = "weaveling-blocks-wiring"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+sqlx = { workspace = true, optional = true }
+
+chores = { version = "0.1.0", path = "../../../libraries/chores", package = "weaveling-chores" }
+eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
+inbox = { version = "0.1.0", path = "../../../libraries/inbox", package = "weaveling-inbox" }
+outbox = { version = "0.1.0", path = "../../../libraries/outbox", package = "weaveling-outbox" }
+registry = { version = "0.1.0", path = "../../../libraries/registry", package = "weaveling-registry" }
+transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
+wiring = { version = "0.1.0", path = "../../../libraries/wiring", package = "weaveling-wiring" }
+
+blocks-catalog = { version = "0.1.0", path = "../adapters/catalog", package = "weaveling-blocks-catalog" }
+blocks-core = { version = "0.1.0", path = "../core", package = "weaveling-blocks-core" }
+blocks-messaging = { version = "0.1.0", path = "../adapters/messaging", package = "weaveling-blocks-messaging" }
+blocks-rest = { version = "0.1.0", path = "../adapters/rest", package = "weaveling-blocks-rest" }
+blocks-store = { version = "0.1.0", path = "../adapters/store", package = "weaveling-blocks-store" }
+
+[features]
+postgres = ["dep:sqlx", "wiring/postgres", "eventsourcing/postgres", "outbox/postgres", "inbox/postgres", "registry/postgres"]
+sqlite = ["dep:sqlx", "wiring/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "inbox/sqlite", "registry/sqlite"]
+
+[dev-dependencies]
+clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weaveling-clock" }
+messaging = { version = "0.1.0", path = "../../../libraries/messaging", package = "weaveling-messaging" }
+time = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }
+transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }

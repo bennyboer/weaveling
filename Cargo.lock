@@ -6276,6 +6276,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "weaveling-blocks-wiring"
+version = "0.1.0"
+dependencies = [
+ "sqlx",
+ "time",
+ "tokio",
+ "weaveling-blocks-catalog",
+ "weaveling-blocks-core",
+ "weaveling-blocks-messaging",
+ "weaveling-blocks-rest",
+ "weaveling-blocks-store",
+ "weaveling-chores",
+ "weaveling-clock",
+ "weaveling-eventsourcing",
+ "weaveling-inbox",
+ "weaveling-messaging",
+ "weaveling-outbox",
+ "weaveling-registry",
+ "weaveling-transacting",
+ "weaveling-wiring",
+]
+
+[[package]]
 name = "weaveling-boards-catalog"
 version = "0.1.0"
 dependencies = [
