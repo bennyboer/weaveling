@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, keepingNoLanguageForTheAccount, type Page } from "./support/test";
 
 import { aBookWithScenes } from "./support/book";
 import { aLooseScene, aNewProject, API, captureIdea, openTheOutline, openThePool, sceneCatalogued } from "./support/shell";
@@ -927,6 +927,7 @@ test.describe("a chapter far longer than the window", () => {
   test.beforeAll(async ({ browser }) => {
     test.setTimeout(180_000);
     const page = await browser.newPage();
+    await keepingNoLanguageForTheAccount(page.context());
     await aNewProject(page, "LongChapter");
     book.scenes = (await aBookWithScenes(page, { "Part One": 250 }))[
       "Part One"

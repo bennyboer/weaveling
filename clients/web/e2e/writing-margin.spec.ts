@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./support/test";
 
 import { aBookShaped, aBookWithScenes } from "./support/book";
 import { aLooseScene, aNewProject, API } from "./support/shell";

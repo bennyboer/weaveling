@@ -21,6 +21,8 @@ thread_local! {
 #[derive(Clone, Copy)]
 pub struct Speech {
     spoken: RwSignal<Language>,
+    /// The language last asked for, spoken already or on its way.
+    asked: StoredValue<Language>,
 }
 
 /// Fetches the catalogue of the page's language before anything is shown.
@@ -42,6 +44,7 @@ impl Speech {
 
         Self {
             spoken: RwSignal::new(spoken),
+            asked: StoredValue::new(spoken),
         }
     }
 
@@ -51,9 +54,17 @@ impl Speech {
 
     /// Switches to the language once its catalogue is fetched.
     /// If the catalogue cannot be fetched, the current language stays.
+    /// A language already asked for is not asked for again, so its catalogue is fetched once.
     pub fn speak(self, language: Language) {
+        if self.asked.get_value() == language {
+            return;
+        }
+        self.asked.set_value(language);
         task::spawn_local(async move {
             if !catalogue::fetched(language).await {
+                if self.asked.get_value() == language {
+                    self.asked.set_value(self.spoken.get_untracked());
+                }
                 return;
             }
             self.spoken.set(language);

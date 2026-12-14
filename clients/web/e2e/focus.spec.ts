@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./support/test";
 
 import { aNewProject, openTheBoard, openView, views } from "./support/shell";
 import { aBookWithScenes } from "./support/book";

@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./support/test";
 
 import { aNewProject } from "./support/shell";
 
@@ -70,10 +70,11 @@ test("the stored theme is applied before the app boots", async ({ page }) => {
   await page.goto("/");
   await theming(page).getByRole("button", { name: "Light" }).click();
 
-  // when: the page begins to load again
-  await page.goto("/", { waitUntil: "commit" });
+  // when: the page loads again, with no Rust let run
+  await page.route("**/*.wasm", (route) => route.abort());
+  await page.goto("/", { waitUntil: "domcontentloaded" });
 
-  // then: the light theme is marked before the app runs
+  // then: the light theme is marked all the same
   expect(
     await marked(page),
     "the root should be marked before any Rust runs, or the page flashes",

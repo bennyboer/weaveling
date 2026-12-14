@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./support/test";
 
 import { aNewProject, openTheOutline } from "./support/shell";
 import { openTheWritingView } from "./support/writing";

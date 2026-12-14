@@ -1,4 +1,4 @@
-import { test, expect, request, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { test, expect, request, type Browser, type BrowserContext, type Page } from "./support/test";
 
 import { aBookInTheWritingView, flow, projectOf, scene } from "./support/writing";
 import { API } from "./support/shell";

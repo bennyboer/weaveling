@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./support/test";
 
 import { ADA, HER_PASSWORD, aServerWithAccounts, signIn } from "./support/accounts";
 import { API } from "./support/shell";

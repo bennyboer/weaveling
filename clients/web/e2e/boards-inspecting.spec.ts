@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./support/test";
 
 import { cardNamed, corkboard, select } from "./support/board";
 import { anOpenProject, API, captureIdea, openTheBoard } from "./support/shell";

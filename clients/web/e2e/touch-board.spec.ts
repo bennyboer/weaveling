@@ -1,4 +1,4 @@
-import { test, expect, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { test, expect, type BrowserContext, type Locator, type Page } from "./support/test";
 
 import { boardOnServer, cardNamed, corkboard, seenAt, zooming } from "./support/board";
 import { aBookWithScenes } from "./support/book";

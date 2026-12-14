@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Route } from "@playwright/test";
+import { test, expect, type Page, type Route } from "./support/test";
 
 import { ADA, HER_PASSWORD, aServerWithAccounts, signIn } from "./support/accounts";
 

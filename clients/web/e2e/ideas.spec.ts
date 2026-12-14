@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./support/test";
 
 import { aNewProject, anOpenProject, catalogued } from "./support/shell";
 import { routingLive } from "./support/live";
