@@ -10,6 +10,9 @@ use thiserror::Error;
 
 use crate::{LOGO, LOGO_CONTENT_ID, Mail, Mailer, Unsent};
 
+/// What the instance is called after the name of whoever caused a mail, where `[mail] from` gives it no name.
+const UNNAMED_INSTANCE: &str = "Weaveling";
+
 /// How the mailer talks to the mail server.
 /// `Tls` speaks TLS from the start, usually at port 465.
 /// `StartTls` begins in plain text and insists on TLS before anything is sent, usually at port 587.
@@ -51,24 +54,25 @@ impl Debug for SmtpLogin {
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum UnfitSmtp {
     #[error("{0} is no address to send mail from; write it as `Weaveling <mail@example.com>`")]
-    Sender(String),
+    FromAddress(String),
     #[error("the mail server {0} cannot be used: {1}")]
     Server(String, String),
 }
 
 /// Sends every mail through a mail server by SMTP, as plain text and HTML together.
 /// The HTML goes with the logo attached inline, named by `LOGO_CONTENT_ID`.
+/// Every mail goes from the instance's own address, as `[mail] from` names it.
 pub struct SmtpMailer<T = AsyncSmtpTransport<Tokio1Executor>> {
     from: Mailbox,
     transport: T,
 }
 
 impl SmtpMailer {
-    /// A mailer sending as `from` through the server.
+    /// A mailer sending from the instance's own address, `from`, through the server.
     /// Nothing is sent and the server is not reached until the first mail.
     /// It is made within a Tokio runtime, as it keeps its connections to the server in a pool there.
     pub fn sending(from: &str, through: SmtpServer) -> Result<Self, UnfitSmtp> {
-        let from = crate::smtp::sender(from)?;
+        let from = crate::smtp::from_address(from)?;
         let unfit = |why: lettre::transport::smtp::Error| {
             UnfitSmtp::Server(through.host.clone(), why.to_string())
         };
@@ -97,6 +101,22 @@ impl SmtpMailer {
 }
 
 impl<T> SmtpMailer<T> {
+    /// Whom a mail goes out as: the instance, as `[mail] from` names it,
+    /// or, where someone caused the mail, them via the instance.
+    /// The address is always the instance's own, so the mail is never sent as them.
+    fn sent_as(&self, caused_by: Option<&str>) -> Mailbox {
+        match caused_by.map(str::trim).filter(|name| !name.is_empty()) {
+            Some(name) => Mailbox::new(
+                Some(format!(
+                    "{name} via {}",
+                    self.from.name.as_deref().unwrap_or(UNNAMED_INSTANCE)
+                )),
+                self.from.email.clone(),
+            ),
+            None => self.from.clone(),
+        }
+    }
+
     fn message(&self, mail: Mail) -> Result<Message, Unsent> {
         let unsent = |because: String| Unsent {
             to: mail.to.clone(),
@@ -107,7 +127,7 @@ impl<T> SmtpMailer<T> {
             .parse()
             .map_err(|_| unsent("it is no address mail can be sent to".to_owned()))?;
         let mut message = Message::builder()
-            .from(self.from.clone())
+            .from(self.sent_as(mail.caused_by.as_deref()))
             .to(to)
             .subject(mail.subject.clone());
         if let Some(link) = mail.unsubscribe_link.clone() {
@@ -152,10 +172,10 @@ where
     }
 }
 
-fn sender(from: &str) -> Result<Mailbox, UnfitSmtp> {
+fn from_address(from: &str) -> Result<Mailbox, UnfitSmtp> {
     from.trim()
         .parse()
-        .map_err(|_| UnfitSmtp::Sender(from.to_owned()))
+        .map_err(|_| UnfitSmtp::FromAddress(from.to_owned()))
 }
 
 /// Where a mail program unsubscribes the recipient, as RFC 2369 asks.
@@ -207,7 +227,8 @@ mod tests {
 
     fn through(transport: AsyncStubTransport) -> SmtpMailer<AsyncStubTransport> {
         SmtpMailer {
-            from: crate::smtp::sender("Weaveling <mail@weaveling.example>").expect("a sender"),
+            from: crate::smtp::from_address("Weaveling <mail@weaveling.example>")
+                .expect("an address to send from"),
             transport,
         }
     }
@@ -219,6 +240,7 @@ mod tests {
             body: "Your code is 123456.".to_owned(),
             html: "<p>Your code is 123456.</p>".to_owned(),
             unsubscribe_link: None,
+            caused_by: None,
         }
     }
 
@@ -235,7 +257,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_mail_goes_from_the_sender_to_its_address() {
+    async fn a_mail_goes_from_the_instance_to_its_address() {
         // given: a mailer sending as Weaveling
         let transport = AsyncStubTransport::new_ok();
         let mailer = through(transport.clone());
@@ -261,6 +283,72 @@ mod tests {
         at(sent, "From: Weaveling <mail@weaveling.example>");
         at(sent, "To: ada@example.com");
         at(sent, "Subject: Your Weaveling code");
+    }
+
+    #[tokio::test]
+    async fn a_mail_someone_caused_goes_as_them_via_the_instance_from_its_own_address() {
+        // given: a mailer sending as Weaveling, and one sending as an address alone
+        let named = AsyncStubTransport::new_ok();
+        let unnamed = AsyncStubTransport::new_ok();
+        let unnamed_mailer = SmtpMailer {
+            from: crate::smtp::from_address("mail@weaveling.example")
+                .expect("an address to send from"),
+            transport: unnamed.clone(),
+        };
+
+        // when: a mail ada caused is sent through both
+        let caused = Mail {
+            caused_by: Some("Ada Lovelace".to_owned()),
+            ..a_mail()
+        };
+        through(named.clone())
+            .send(caused.clone())
+            .await
+            .expect("sending should succeed");
+        unnamed_mailer
+            .send(caused)
+            .await
+            .expect("sending should succeed");
+
+        // then: each goes as ada via the instance, from the instance's own address
+        at(
+            &sent(&named).await,
+            "From: \"Ada Lovelace via Weaveling\" <mail@weaveling.example>",
+        );
+        at(
+            &sent(&unnamed).await,
+            "From: \"Ada Lovelace via Weaveling\" <mail@weaveling.example>",
+        );
+    }
+
+    #[tokio::test]
+    async fn a_name_that_causes_a_mail_adds_no_header_of_its_own() {
+        // given: a mailer
+        let transport = AsyncStubTransport::new_ok();
+        let mailer = through(transport.clone());
+
+        // when: a mail is sent for someone whose name tries to add a header
+        mailer
+            .send(Mail {
+                caused_by: Some("Ada\r\nBcc: eve@example.com".to_owned()),
+                ..a_mail()
+            })
+            .await
+            .expect("sending should succeed");
+
+        // then: no header but those the mail has
+        let sent = sent(&transport).await;
+        assert!(!sent.lines().any(|line| line.starts_with("Bcc:")), "{sent}");
+        let messages = transport.messages().await;
+        assert_eq!(
+            messages[0]
+                .0
+                .to()
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>(),
+            vec!["ada@example.com".to_owned()]
+        );
     }
 
     #[tokio::test]
@@ -363,10 +451,10 @@ mod tests {
             login: None,
         };
 
-        // expect: a sender that is no address is refused
+        // expect: a from that is no address is refused
         assert_eq!(
             SmtpMailer::sending("Weaveling", server.clone()).err(),
-            Some(UnfitSmtp::Sender("Weaveling".to_owned()))
+            Some(UnfitSmtp::FromAddress("Weaveling".to_owned()))
         );
         // and: one that is is taken, with or without a name
         for from in [

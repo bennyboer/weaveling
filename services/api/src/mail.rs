@@ -264,7 +264,9 @@ mod tests {
         // expect: no mailer is made of it
         assert_eq!(
             mailing.mailer().err(),
-            Some(Unmailable::Unfit(UnfitSmtp::Sender("Weaveling".to_owned())))
+            Some(Unmailable::Unfit(UnfitSmtp::FromAddress(
+                "Weaveling".to_owned()
+            )))
         );
     }
 }

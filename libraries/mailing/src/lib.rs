@@ -33,6 +33,10 @@ pub struct Mail {
     /// Beside it goes `List-Unsubscribe-Post: List-Unsubscribe=One-Click`, as RFC 8058 asks.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unsubscribe_link: Option<String>,
+    /// The name of whoever caused the mail, if anyone did.
+    /// It shows as `Ada Lovelace via Weaveling`, still from the instance's own address, so the mail tells who it is from without being sent as them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub caused_by: Option<String>,
 }
 
 #[derive(Debug, Error)]
@@ -98,6 +102,7 @@ mod tests {
             body: "123456".to_owned(),
             html: "<p>123456</p>".to_owned(),
             unsubscribe_link: None,
+            caused_by: None,
         }
     }
 

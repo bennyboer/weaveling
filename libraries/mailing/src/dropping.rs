@@ -80,6 +80,7 @@ mod tests {
             html: String::new(),
             body: body.to_owned(),
             unsubscribe_link: None,
+            caused_by: None,
         }
     }
 

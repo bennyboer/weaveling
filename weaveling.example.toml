@@ -70,8 +70,10 @@
 # set, or the server does not start; a mail server never beside the other two.
 #
 # The mail server every mail is sent through, by SMTP: any provider's, or one
-# of your own. Mail is sent as the sender, an address the provider lets the
-# instance send from, with or without a name.
+# of your own. Every mail is sent from the instance's own address, one the
+# provider lets it send from, with or without a name. A mail someone caused
+# shows as theirs via that name, such as "Ada Lovelace via Weaveling", still
+# from that address.
 # WEAVELING_MAIL_FROM
 # from = "Weaveling <mail@example.com>"
 # WEAVELING_MAIL_SMTP_HOST

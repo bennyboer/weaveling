@@ -52,6 +52,7 @@ pub(crate) fn notice_mail(
             "{origin}/api/notifications/unsubscribe?token={}",
             unsubscribe_token.as_str()
         )),
+        caused_by: about.by().and_then(|by| names.people.get(by)).cloned(),
         ..letter.mail(&to.to_string(), subject, Some(origin), language)
     }
 }
@@ -548,6 +549,19 @@ mod tests {
             &UnsubscribeToken::presented("token_for_the_line"),
             language,
         )
+    }
+
+    #[test]
+    fn a_notice_mail_tells_who_caused_it_where_they_are_known_by_name() {
+        // when: ada's mention is mailed, and a role changed by nobody known
+        let mention = mailed(&mentioned(), &known());
+        let role = mailed(&made_an_author(Some("account_otto")), &known());
+        let unchanged = mailed(&made_an_author(None), &known());
+
+        // then: only the mention tells it was caused by ada
+        assert_eq!(mention.caused_by.as_deref(), Some("Ada Lovelace"));
+        assert_eq!(role.caused_by, None);
+        assert_eq!(unchanged.caused_by, None);
     }
 
     #[test]

@@ -18,9 +18,9 @@ pub enum UnreadableSmtp {
     )]
     NoHost(String),
     #[error(
-        "{0} is set, but not whom mail is sent as; set the sender too ([mail] from, {WEAVELING_MAIL_FROM}), such as `Weaveling <mail@example.com>`"
+        "{0} is set, but not the address mail is sent from; set it too ([mail] from, {WEAVELING_MAIL_FROM}), such as `Weaveling <mail@example.com>`"
     )]
-    NoSender(String),
+    NoFromAddress(String),
     #[error("{0}; set it to the port the mail server listens at, such as 465 or 587")]
     Port(Setting),
     #[error("{0}; set it to tls, starttls or plain")]
@@ -39,7 +39,7 @@ pub enum UnreadableSmtp {
     NoPassword(String),
 }
 
-/// The mail server mail is sent through, as set, and whom it is sent as.
+/// The mail server mail is sent through, as set, and the instance's own address it is sent from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Smtp {
     pub from: String,
@@ -66,7 +66,7 @@ impl Settings {
             };
         };
         let Some(from) = &self.mail_from else {
-            return Err(UnreadableSmtp::NoSender(host.source.clone()));
+            return Err(UnreadableSmtp::NoFromAddress(host.source.clone()));
         };
         let name = host.value.trim().to_owned();
         let security = match &self.mail_smtp_security {

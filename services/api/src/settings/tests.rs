@@ -1049,10 +1049,10 @@ fn a_mail_server_is_read_from_variables_with_tls_and_its_usual_port_unless_set()
 
 #[test]
 fn a_mail_server_set_by_halves_stops_the_start_saying_what_is_missing() {
-    // expect: a server without a sender is refused
+    // expect: a server without an address to send from is refused
     assert_eq!(
         smtp_set_by(&[(WEAVELING_MAIL_SMTP_HOST, "smtp.weaveling.example")]),
-        Err(Unmailable::Smtp(UnreadableSmtp::NoSender(
+        Err(Unmailable::Smtp(UnreadableSmtp::NoFromAddress(
             WEAVELING_MAIL_SMTP_HOST.to_owned()
         )))
     );

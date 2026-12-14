@@ -164,6 +164,7 @@ impl Letter {
             html: self.html(&subject, origin, language).into_string(),
             subject,
             unsubscribe_link: None,
+            caused_by: None,
         }
     }
 
