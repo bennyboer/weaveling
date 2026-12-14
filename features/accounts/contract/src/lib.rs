@@ -31,6 +31,13 @@ pub struct DeclineInvitationRequest {
     pub token: String,
 }
 
+/// An invitation turned down by its link, telling the project it was into, if any.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct DeclinedInvitationDTO {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct VerifyEmailRequest {
     pub email: String,

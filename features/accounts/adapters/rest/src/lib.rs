@@ -4,18 +4,18 @@ use std::str::FromStr;
 
 use accounts_contract::{
     AccountPageDTO, AddKeyRequest, AddedKeyDTO, BecomeOperatorRequest, DeclineInvitationRequest,
-    DeletionDTO, KeyAnswerRequest, KeyChallengeDTO, KeyChallengeRequest, KeyDTO, LanguageRequest,
-    LockRequest, NewPasswordRequest, PasskeyChallengeDTO, PasskeySignInRequest, PasswordRequest,
-    PasswordResetRequest, PictureRequest, PreferredWayRequest, ProfileDTO, PromoteKeyRequest,
-    RecoveryCodesDTO, RenameKeyRequest, SESSION_COOKIE, SecondFactorDTO, SendCodeRequest,
-    SettingUpTotpDTO, SignInRequest, SignUpByInvitationRequest, SignUpRequest, SignedInDTO,
-    TakeUpInvitationRequest, TotpCodeRequest, VerifyEmailRequest, WaysInDTO, key_role, refused,
-    second_step_way, stage,
+    DeclinedInvitationDTO, DeletionDTO, KeyAnswerRequest, KeyChallengeDTO, KeyChallengeRequest,
+    KeyDTO, LanguageRequest, LockRequest, NewPasswordRequest, PasskeyChallengeDTO,
+    PasskeySignInRequest, PasswordRequest, PasswordResetRequest, PictureRequest,
+    PreferredWayRequest, ProfileDTO, PromoteKeyRequest, RecoveryCodesDTO, RenameKeyRequest,
+    SESSION_COOKIE, SecondFactorDTO, SendCodeRequest, SettingUpTotpDTO, SignInRequest,
+    SignUpByInvitationRequest, SignUpRequest, SignedInDTO, TakeUpInvitationRequest,
+    TotpCodeRequest, VerifyEmailRequest, WaysInDTO, key_role, refused, second_step_way, stage,
 };
 use accounts_core::{
     AccountError, AccountId, AccountsCore, AccountsError, AddedKey, InvalidAccountName,
-    InvalidEmailAddress, InvalidKeyName, InvalidLockReason, InvalidPassword, KeyId, KeyRole,
-    PreferredWay, SecondStepWay, Session, SessionToken, SignedIn, SigningIn, Stage,
+    InvalidEmailAddress, InvalidKeyName, InvalidLockReason, InvalidPassword, InvitationScope,
+    KeyId, KeyRole, PreferredWay, SecondStepWay, Session, SessionToken, SignedIn, SigningIn, Stage,
 };
 use acting::Acting;
 use admitting::Caller;
@@ -439,13 +439,18 @@ async fn decline_invitation(
     State(accounts): State<AccountsCore>,
     Extension(account): Extension<AccountId>,
     Json(request): Json<DeclineInvitationRequest>,
-) -> Result<StatusCode, Problem> {
-    accounts
+) -> Result<Json<DeclinedInvitationDTO>, Problem> {
+    let into = accounts
         .decline_invitation(&account, &request.token)
         .await
         .map_err(problem_of)?;
 
-    Ok(StatusCode::NO_CONTENT)
+    Ok(Json(DeclinedInvitationDTO {
+        project: match into {
+            InvitationScope::Project { project } => Some(project),
+            InvitationScope::Instance => None,
+        },
+    }))
 }
 
 async fn decline_invitation_by_id(

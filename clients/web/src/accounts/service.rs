@@ -1,12 +1,12 @@
 use accounts_contract::{
     AccountPageDTO, AddKeyRequest, AddedKeyDTO, BecomeOperatorRequest, DeclineInvitationRequest,
-    KeyAnswerRequest, KeyChallengeDTO, KeyChallengeRequest, KeyDTO, LanguageRequest, LockRequest,
-    NewPasswordRequest, PasskeyChallengeDTO, PasskeySignInRequest, PasswordRequest,
-    PasswordResetRequest, PictureRequest, PreferredWayRequest, ProfileDTO, PromoteKeyRequest,
-    RecoveryCodesDTO, RenameKeyRequest, SendCodeRequest, ServiceModeDTO, SettingUpTotpDTO,
-    SignInRequest, SignUpByInvitationRequest, SignUpRequest, SignedInDTO, TakeUpInvitationRequest,
-    TotpCodeRequest, VerifyEmailRequest, WaysInDTO, deletion_asked_by, key_role, refused,
-    second_step_way, stage,
+    DeclinedInvitationDTO, KeyAnswerRequest, KeyChallengeDTO, KeyChallengeRequest, KeyDTO,
+    LanguageRequest, LockRequest, NewPasswordRequest, PasskeyChallengeDTO, PasskeySignInRequest,
+    PasswordRequest, PasswordResetRequest, PictureRequest, PreferredWayRequest, ProfileDTO,
+    PromoteKeyRequest, RecoveryCodesDTO, RenameKeyRequest, SendCodeRequest, ServiceModeDTO,
+    SettingUpTotpDTO, SignInRequest, SignUpByInvitationRequest, SignUpRequest, SignedInDTO,
+    TakeUpInvitationRequest, TotpCodeRequest, VerifyEmailRequest, WaysInDTO, deletion_asked_by,
+    key_role, refused, second_step_way, stage,
 };
 use gloo_net::http::Request;
 
@@ -107,17 +107,18 @@ pub async fn take_up_invitation(token: &str) -> Result<(), ApiError> {
     .map(|_| ())
 }
 
-pub async fn decline_invitation(token: &str) -> Result<(), ApiError> {
+/// Turns down the invitation the token is for, telling the project it was into, if any.
+pub async fn decline_invitation(token: &str) -> Result<Option<String>, ApiError> {
     let payload = DeclineInvitationRequest {
         token: token.to_owned(),
     };
-
-    http::checked(
+    let declined: DeclinedInvitationDTO = http::parsed(
         http::sent_with(Request::post(TURNED_DOWN), &payload).await?,
         ACCOUNT,
     )
-    .await
-    .map(|_| ())
+    .await?;
+
+    Ok(declined.project)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

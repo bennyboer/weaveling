@@ -115,7 +115,13 @@ test("where anyone may sign up, signing in still offers it", async ({
   ).toBeVisible();
 });
 
-async function signedInFollowingTheLink(page: Page, answered: (route: Route) => Promise<void>) {
+const DECLINED_INTO_THE_LOOM = (route: Route) => route.fulfill({ json: { project: "project_loom" } });
+
+async function signedInFollowingTheLink(
+  page: Page,
+  answered: (route: Route) => Promise<void>,
+  declining: (route: Route) => Promise<void> = answered,
+) {
   const server = await aServerWithAccounts(page);
   const taken: string[] = [];
   const declined: string[] = [];
@@ -130,7 +136,7 @@ async function signedInFollowingTheLink(page: Page, answered: (route: Route) => 
     (url) => url.pathname === "/api/accounts/current/invitations/decline",
     (route) => {
       declined.push(route.request().postDataJSON().token);
-      return answered(route);
+      return declining(route);
     },
   );
   await page.goto("/");
@@ -288,11 +294,21 @@ test("a link opened while signed in is declined there, and leads to one's projec
   page,
 }) => {
   // given: a link opened while signed in
-  const { taken, declined } = await signedInFollowingTheLink(page, (route) =>
-    route.fulfill({ status: 204 }),
+  const { server, taken, declined } = await signedInFollowingTheLink(
+    page,
+    (route) => route.fulfill({ status: 204 }),
+    DECLINED_INTO_THE_LOOM,
   );
 
   // when: it is declined
+  await page.getByRole("button", { name: "Decline" }).click();
+
+  // then: it asks first, the project left free to invite again
+  await expect(page.getByText("Decline the invitation?")).toBeVisible();
+  await expect(
+    page.getByRole("checkbox", { name: "Don't invite me to this project again" }),
+  ).not.toBeChecked();
+  // when: it is declined as asked
   await page.getByRole("button", { name: "Decline" }).click();
 
   // then: the account's projects show, with a note it was declined
@@ -302,6 +318,50 @@ test("a link opened while signed in is declined there, and leads to one's projec
   ).toBeVisible();
   expect(declined).toEqual([THE_INVITATION]);
   expect(taken).toEqual([]);
+  // and: the project is not blocked
+  expect(server.blocked).toEqual([]);
+});
+
+test("a link opened while signed in can keep its project from inviting again", async ({
+  page,
+}) => {
+  // given: a link opened while signed in, declining asked about
+  const { server, declined } = await signedInFollowingTheLink(
+    page,
+    (route) => route.fulfill({ status: 204 }),
+    DECLINED_INTO_THE_LOOM,
+  );
+  await page.getByRole("button", { name: "Decline" }).click();
+
+  // when: the project is not to invite again, and it is declined
+  await page.getByRole("checkbox", { name: "Don't invite me to this project again" }).check();
+  await page.getByRole("button", { name: "Decline" }).click();
+
+  // then: it is turned down, and the project it was into blocked from inviting
+  await expect(page).toHaveURL(/\/$/);
+  expect(declined).toEqual([THE_INVITATION]);
+  expect(server.blocked).toEqual([
+    { subject: { kind: "project", id: "project_loom" }, from: "inviting" },
+  ]);
+});
+
+test("declining a link opened while signed in can be taken back", async ({ page }) => {
+  // given: a link opened while signed in, declining asked about
+  const { server, declined } = await signedInFollowingTheLink(
+    page,
+    (route) => route.fulfill({ status: 204 }),
+    DECLINED_INTO_THE_LOOM,
+  );
+  await page.getByRole("button", { name: "Decline" }).click();
+
+  // when: it goes back
+  await page.getByRole("button", { name: "Back" }).click();
+
+  // then: it may be accepted or declined as before, nothing done
+  await expect(page.getByRole("button", { name: "Accept" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Decline" })).toBeVisible();
+  expect(declined).toEqual([]);
+  expect(server.blocked).toEqual([]);
 });
 
 test("a link run out, opened signed in, says so on declining and stays", async ({
@@ -316,7 +376,8 @@ test("a link run out, opened signed in, says so on declining and stays", async (
     }),
   );
 
-  // when: it is declined
+  // when: it is declined, as asked
+  await page.getByRole("button", { name: "Decline" }).click();
   await page.getByRole("button", { name: "Decline" }).click();
 
   // then: it says it has run out

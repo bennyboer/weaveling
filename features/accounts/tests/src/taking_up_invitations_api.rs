@@ -1,5 +1,6 @@
 use accounts_contract::{
-    DeclineInvitationRequest, SignInRequest, TakeUpInvitationRequest, refused,
+    DeclineInvitationRequest, DeclinedInvitationDTO, SignInRequest, TakeUpInvitationRequest,
+    refused,
 };
 use accounts_core::{
     AccountEvent, DeclineReason, EmailAddress, EmailAddresses, InvitationScope, InvitationTicket,
@@ -286,11 +287,17 @@ async fn the_account_signed_in_turns_down_an_invitation_to_its_address_by_the_li
     let ada = signed_in(&wired, &server, ADA).await;
 
     // when: she turns it down by its link
-    declines(&server, Some(&ada), TOKEN)
-        .await
-        .assert_status(StatusCode::NO_CONTENT);
+    let declined = declines(&server, Some(&ada), TOKEN).await;
 
-    // then: her account turned it down
+    // then: it tells the project it was into
+    declined.assert_status_ok();
+    assert_eq!(
+        declined.json::<DeclinedInvitationDTO>(),
+        DeclinedInvitationDTO {
+            project: Some("project_loom".to_owned())
+        }
+    );
+    // and: her account turned it down
     assert!(turned_down_by(&wired, ADA).await);
     // and: taking it up is refused
     refused_as(

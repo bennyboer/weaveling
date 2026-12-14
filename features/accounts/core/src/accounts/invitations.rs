@@ -31,15 +31,18 @@ impl AccountsCore {
         self.taken_up(id, &digest, &found).await
     }
 
+    /// Turns down the invitation the token is for, and tells what it was into,
+    /// so whoever turned it down may also block its project from inviting them again.
     pub async fn decline_invitation(
         &self,
         id: &AccountId,
         token: &str,
-    ) -> Result<(), AccountsError> {
+    ) -> Result<InvitationScope, AccountsError> {
         let digest = InvitationToken::presented(token).digest();
-        self.found_ticket(id, &digest).await?;
+        let found = self.found_ticket(id, &digest).await?;
+        self.turned_down(id, &digest).await?;
 
-        self.turned_down(id, &digest).await
+        Ok(found.scope)
     }
 
     pub async fn decline_invitation_by_id(
