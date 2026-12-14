@@ -23,11 +23,20 @@ pub struct BlockRequest {
 }
 
 /// Something the account blocks from something, which it can allow again by the id.
+/// What is blocked is named as it was last heard of, where it was.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct BlockDTO {
     pub id: String,
     pub subject: BlockedDTO,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subject_name: Option<String>,
     pub from: BlockedFromDTO,
+}
+
+/// The blocks of the account signed in.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct BlocksDTO {
+    pub blocks: Vec<BlockDTO>,
 }
 
 #[cfg(test)]

@@ -37,6 +37,7 @@ use crate::app::lazy::{
 use crate::app::missing::MissingPage;
 use crate::app::trash::{TrashPage, TrashPageProps};
 use crate::app::workspace::{WorkspacePage, WorkspacePageProps};
+use crate::blocking::blocked::BlockedPage;
 use crate::feedback::followed::FollowedFeedback;
 use crate::guests;
 use crate::guests::reading::SharedSubjectPage;
@@ -191,6 +192,7 @@ fn work(overlays: Overlays, session: CurrentSession) -> impl IntoView {
             <Route path=path!("/account/security") view={Lazy::<SecurityRoute>::new()} />
             <Route path=path!("/account/storage") view={Lazy::<StorageRoute>::new()} />
             <Route path=path!("/account/notifications") view=NotificationSettingsPage />
+            <Route path=path!("/account/blocked") view=BlockedPage />
             <Route path=path!("/instance") view={Lazy::<InstanceRoute>::new()} />
             <Route path=path!("/instance/accounts") view={Lazy::<InstanceAccountsRoute>::new()} />
             <Route path=path!("/instance/invitations") view={Lazy::<InstanceInvitationsRoute>::new()} />

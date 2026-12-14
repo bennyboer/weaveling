@@ -102,6 +102,12 @@ fn account_menu(
                             </A>
                         },
                         view! {
+                            <A href=route::BLOCKED attr:role="menuitem">
+                                {icons::mark(Icon::Blocked)}
+                                {speech::said("blocked-heading")}
+                            </A>
+                        },
+                        view! {
                             <A href=route::STORAGE attr:role="menuitem">
                                 {icons::mark(Icon::Archive)}
                                 {speech::said("storage-heading")}

@@ -129,6 +129,13 @@ export type Subscribed = {
   socket: WebSocketRoute;
 };
 
+export type Block = {
+  id: string;
+  subject: { kind: string; id: string };
+  subject_name?: string;
+  from: string;
+};
+
 export type Server = {
   password: string;
   resetsAsked: number;
@@ -159,6 +166,8 @@ export type Server = {
   notices: Noticed[];
   dismissed: string[];
   blocked: { subject: { kind: string; id: string }; from: string }[];
+  blocks: Block[];
+  allowedAgain: string[];
   totpOffered: boolean;
   secondFactor: {
     since: string;
@@ -285,6 +294,8 @@ export async function aServerWithAccounts(
     notices: [],
     dismissed: [],
     blocked: [],
+    blocks: [],
+    allowedAgain: [],
     totpOffered: false,
     secondFactor: null,
     owing: false,
@@ -1215,6 +1226,9 @@ export async function aServerWithAccounts(
     },
   );
   await page.route(at("/api/blocks"), async (route) => {
+    if (route.request().method() === "GET") {
+      return route.fulfill({ json: { blocks: server.blocks } });
+    }
     const asked = route.request().postDataJSON();
     server.blocked.push(asked);
     return route.fulfill({
@@ -1223,6 +1237,15 @@ export async function aServerWithAccounts(
       body: JSON.stringify({ id: `block_${server.blocked.length}`, ...asked }),
     });
   });
+  await page.route(
+    (url) => /^\/api\/blocks\/[^/]+$/.test(url.pathname),
+    async (route) => {
+      const id = new URL(route.request().url()).pathname.split("/")[3];
+      server.blocks = server.blocks.filter((block) => block.id !== id);
+      server.allowedAgain.push(id);
+      return route.fulfill({ status: 204 });
+    },
+  );
   await page.route(at("/api/projects"), async (route) => {
     server.projectsAsked += 1;
     return server.signedIn

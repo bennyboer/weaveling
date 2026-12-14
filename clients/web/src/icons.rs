@@ -37,6 +37,7 @@ pub enum Icon {
     Person,
     Shield,
     Archive,
+    Blocked,
     SignOut,
     Bold,
     Italic,
@@ -94,6 +95,7 @@ pub fn mark(icon: Icon) -> impl IntoView {
             "M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"
         }
         Icon::Archive => "M21 8v13H3V8M1 3h22v5H1zM10 12h4",
+        Icon::Blocked => "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0zM4.93 4.93l14.14 14.14",
         Icon::Bold => "M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8",
         Icon::Italic => "M19 4h-9M14 20H5M15 4 9 20",
         Icon::Quote => "M7 7h3v4c0 2.5-1 4-3 5M15 7h3v4c0 2.5-1 4-3 5",

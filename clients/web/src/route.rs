@@ -12,6 +12,7 @@ pub const ACCOUNT: &str = "/account";
 pub const SECURITY: &str = "/account/security";
 pub const STORAGE: &str = "/account/storage";
 pub const NOTIFICATION_SETTINGS: &str = "/account/notifications";
+pub const BLOCKED: &str = "/account/blocked";
 pub const INSTANCE_ACCOUNTS: &str = "/instance/accounts";
 pub const INSTANCE_INVITATIONS: &str = "/instance/invitations";
 pub const INSTANCE_STORAGE: &str = "/instance/storage";
