@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use clock::Clock;
-use feedback_contract::{FeedbackEventDTO, MENTIONED};
-use guests_contract::{GuestMentionToldDTO, MENTION_TOLD};
+use feedback_contract::{FeedbackEventDTO, MENTIONED, QuoteDTO, QuotedDTO};
+use guests_contract::{GuestMentionToldDTO, MENTION_TOLD, MentionQuoteDTO, MentionQuotedDTO};
 use guests_core::{GuestId, GuestsCore};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
@@ -32,6 +32,30 @@ impl TellMentionedGuestsListener {
     }
 }
 
+impl TellMentionedGuestsListener {
+    /// The quote told with the mention, each guest it mentions named as they joined.
+    async fn named(&self, quote: QuoteDTO) -> Result<MentionQuoteDTO, Failure> {
+        let mut said = Vec::with_capacity(quote.said.len());
+        for stretch in quote.said {
+            said.push(match stretch {
+                QuotedDTO::Text(text) => MentionQuotedDTO::Text(text),
+                QuotedDTO::Account(account) => MentionQuotedDTO::Account(account),
+                QuotedDTO::Guest(guest) => {
+                    MentionQuotedDTO::Guest(match guest.parse::<GuestId>() {
+                        Ok(guest) => self.guests.name_of_guest(&guest).await?,
+                        Err(_) => None,
+                    })
+                }
+            });
+        }
+
+        Ok(MentionQuoteDTO {
+            passage: quote.passage,
+            said,
+        })
+    }
+}
+
 #[async_trait]
 impl KeptHandler for TellMentionedGuestsListener {
     const NAME: &'static str = "guests-tell-mentioned-guests";
@@ -44,8 +68,12 @@ impl KeptHandler for TellMentionedGuestsListener {
         message: &Message,
     ) -> Result<(), Failure> {
         let told = eventpublishing::published_in::<FeedbackEventDTO>(message)?;
-        let FeedbackEventDTO::Mentioned { guests, .. } = told.event.body else {
+        let FeedbackEventDTO::Mentioned { guests, quote, .. } = told.event.body else {
             return Err("this tells of no mention".into());
+        };
+        let quote = match quote {
+            Some(quote) => Some(self.named(quote).await?),
+            None => None,
         };
         let mentioned_by = (told.agent.kind == AN_ACCOUNT)
             .then_some(told.agent.id)
@@ -77,6 +105,7 @@ impl KeptHandler for TellMentionedGuestsListener {
                         subject_name: mail.subject_name.clone(),
                         mentioned_by: mentioned_by.clone(),
                         language: Some(mail.language.tag().to_owned()),
+                        quote: quote.clone(),
                     },
                     self.clock.now(),
                 )

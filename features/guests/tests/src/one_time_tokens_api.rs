@@ -6,7 +6,7 @@ use std::sync::Arc;
 use feedback_contract::MENTIONED;
 use guests_contract::{
     CameBackDTO, ComeBackRequest, GuestMentionToldDTO, JoinAsGuestRequest, JoinedGuestDTO,
-    MENTION_TOLD, SubjectDTO, purpose, refused,
+    MENTION_TOLD, MentionQuoteDTO, MentionQuotedDTO, SubjectDTO, purpose, refused,
 };
 use guests_core::{GuestId, ONE_TIME_TOKEN_VALID_FOR};
 use guests_messaging::TellMentionedGuestsListener;
@@ -303,6 +303,47 @@ async fn told_of(guests: &Guests, mention: &Message) -> Vec<GuestMentionToldDTO>
             serde_json::from_value(told.payload.clone()).expect("a mention told reads back")
         })
         .collect()
+}
+
+#[tokio::test]
+async fn a_guest_mentioned_is_told_the_quote_each_guest_in_it_named_as_they_joined() {
+    // given: priya joined the loom with her address, consenting to be told of mentions by mail
+    let guests = guests().await;
+    named(&guests.core, "copy_loom", "Chapters 1\u{2013}3").await;
+    let priya = joined(
+        &guests,
+        "Priya",
+        Some("priya@example.org"),
+        &[purpose::MENTIONS_BY_MAIL],
+    )
+    .await;
+    let mut mention = ada_mentioned(&[&priya]);
+    mention.payload["event"]["quote"] = json!({
+        "passage": "The fishing boats.",
+        "said": [
+            { "guest": priya.to_string() },
+            { "text": " and " },
+            { "guest": GuestId::generate(guests.clock.now()).to_string() },
+            { "account": "account_bea" },
+        ],
+    });
+
+    // when: the feedback tells that ada's piece mentions her, quoting it
+    let told = told_of(&guests, &mention).await;
+
+    // then: she is told the quote, herself by her name, a guest never heard of unnamed, bea by her account
+    assert_eq!(
+        told[0].quote,
+        Some(MentionQuoteDTO {
+            passage: Some("The fishing boats.".to_owned()),
+            said: vec![
+                MentionQuotedDTO::Guest(Some("Priya".to_owned())),
+                MentionQuotedDTO::Text(" and ".to_owned()),
+                MentionQuotedDTO::Guest(None),
+                MentionQuotedDTO::Account("account_bea".to_owned()),
+            ],
+        })
+    );
 }
 
 #[tokio::test]

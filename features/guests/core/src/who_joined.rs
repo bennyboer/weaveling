@@ -97,6 +97,19 @@ impl GuestsCore {
         })
     }
 
+    /// The name a guest without an account goes by; none for an account, or a guest never heard of.
+    pub async fn name_of_guest(&self, guest: &GuestId) -> Result<Option<String>, GuestsError> {
+        match self.existing_guest(guest).await {
+            Ok(standing) => Ok(standing
+                .joined()
+                .who
+                .name()
+                .map(|name| name.as_str().to_owned())),
+            Err(GuestsError::GuestNotThere) => Ok(None),
+            Err(failure) => Err(failure),
+        }
+    }
+
     /// A guest as they stand; one never heard of is not there.
     pub(crate) async fn existing_guest(&self, guest: &GuestId) -> Result<Guest, GuestsError> {
         match self.guest_events.latest(&AggregateId::from(guest)).await {

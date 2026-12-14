@@ -123,6 +123,27 @@ pub struct GuestMentionToldDTO {
     /// The language the guest joined in, as its tag, which the mail goes out in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
+    /// What the mention quotes, each guest it mentions named as they joined.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quote: Option<MentionQuoteDTO>,
+}
+
+/// What a guest's mention quotes: the passage its thread is on, if any, and what the comment said.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct MentionQuoteDTO {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub passage: Option<String>,
+    pub said: Vec<MentionQuotedDTO>,
+}
+
+/// A stretch of a comment quoted: its text, an account it mentions by its id,
+/// or a guest it mentions by the name they joined with, none where the guest is gone.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum MentionQuotedDTO {
+    Text(String),
+    Account(String),
+    Guest(Option<String>),
 }
 
 /// Who joined, as it is published: an account outside the project, by its id,

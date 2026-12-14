@@ -1,10 +1,12 @@
 use async_trait::async_trait;
 use email::EmailAddress;
 use eventsourcing::AccountId;
-use guests_contract::{GuestMentionToldDTO, MENTION_TOLD};
+use guests_contract::{GuestMentionToldDTO, MENTION_TOLD, MentionQuoteDTO, MentionQuotedDTO};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
-use notifications_core::{About, FeedbackLink, NotificationsCore, ProjectLink, Recipient};
+use notifications_core::{
+    About, FeedbackLink, NotificationsCore, ProjectLink, Quote, Quoted, Recipient,
+};
 use speech::Language;
 use transacting::Transaction;
 
@@ -51,13 +53,28 @@ impl KeptHandler for NoteGuestMentionedListener {
                     subject_name: told.subject_name,
                     token: told.token,
                     by: told.mentioned_by.map(AccountId::from),
-                    // TODO M5c
-                    quote: None,
+                    quote: told.quote.map(crate::noting_guest_mentions::quote_of),
                 },
             )
             .await?;
 
         Ok(())
+    }
+}
+
+/// The quote a guest's mention tells, as notifications keeps it, each guest by the name the guests feature told.
+fn quote_of(told: MentionQuoteDTO) -> Quote {
+    Quote {
+        passage: told.passage,
+        said: told
+            .said
+            .into_iter()
+            .map(|stretch| match stretch {
+                MentionQuotedDTO::Text(text) => Quoted::Text(text),
+                MentionQuotedDTO::Account(account) => Quoted::Account(AccountId::from(account)),
+                MentionQuotedDTO::Guest(name) => Quoted::Guest(name),
+            })
+            .collect(),
     }
 }
 
@@ -129,6 +146,7 @@ mod tests {
                 subject_name: "Chapters 1–3".to_owned(),
                 mentioned_by: Some("account_ada".to_owned()),
                 language: Some("de".to_owned()),
+                quote: None,
             }),
             OffsetDateTime::UNIX_EPOCH,
         )
@@ -235,6 +253,32 @@ mod tests {
         assert!(
             !listener
                 .hears(&RoutingKey::parse(feedback_contract::MENTIONED).expect("a declared key"))
+        );
+    }
+
+    #[test]
+    fn a_guest_s_mention_s_quote_is_kept_with_every_guest_by_the_name_told() {
+        // given: a quote mentioning priya by her name, a guest gone, and ada
+        let told = MentionQuoteDTO {
+            passage: None,
+            said: vec![
+                MentionQuotedDTO::Guest(Some("Priya".to_owned())),
+                MentionQuotedDTO::Guest(None),
+                MentionQuotedDTO::Account("account_ada".to_owned()),
+            ],
+        };
+
+        // when: it is taken in
+        let quote = crate::noting_guest_mentions::quote_of(told);
+
+        // then: each is kept as told
+        assert_eq!(
+            quote.said,
+            vec![
+                Quoted::Guest(Some("Priya".to_owned())),
+                Quoted::Guest(None),
+                Quoted::Account(AccountId::from("account_ada")),
+            ]
         );
     }
 }

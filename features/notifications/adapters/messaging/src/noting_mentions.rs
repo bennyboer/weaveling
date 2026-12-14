@@ -1,10 +1,11 @@
 use async_trait::async_trait;
 use eventsourcing::AccountId;
-use feedback_contract::{FeedbackEventDTO, MENTIONED, SharedSubjectDTO};
+use feedback_contract::{FeedbackEventDTO, MENTIONED, QuoteDTO, QuotedDTO, SharedSubjectDTO};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use notifications_core::{
-    About, FeedbackLink, NotificationsCore, ProjectLink, ReadingCopyLink, Recipient, Sharable,
+    About, FeedbackLink, NotificationsCore, ProjectLink, Quote, Quoted, ReadingCopyLink, Recipient,
+    Sharable,
 };
 use projects_contract::context::PROJECT;
 use transacting::Transaction;
@@ -40,6 +41,7 @@ impl KeptHandler for NoteMentionedListener {
         let FeedbackEventDTO::Mentioned {
             accounts,
             accounts_as_guests,
+            quote,
             ..
         } = told.event.body
         else {
@@ -53,6 +55,7 @@ impl KeptHandler for NoteMentionedListener {
             .then_some(told.agent.id)
             .flatten()
             .ok_or("a mention is made by no account")?;
+        let quote = quote.map(crate::noting_mentions::quote_of);
 
         for account in accounts {
             let as_guest_in = accounts_as_guests
@@ -72,14 +75,29 @@ impl KeptHandler for NoteMentionedListener {
                         feedback: FeedbackLink::from(told.aggregate.id.as_str()),
                         by: AccountId::from(by.as_str()),
                         as_guest_in,
-                        // TODO M5c
-                        quote: None,
+                        quote: quote.clone(),
                     },
                 )
                 .await?;
         }
 
         Ok(())
+    }
+}
+
+/// The quote a mention tells, as notifications keeps it; a guest mentioned goes unnamed, as notifications knows no guest.
+fn quote_of(told: QuoteDTO) -> Quote {
+    Quote {
+        passage: told.passage,
+        said: told
+            .said
+            .into_iter()
+            .map(|stretch| match stretch {
+                QuotedDTO::Text(text) => Quoted::Text(text),
+                QuotedDTO::Account(account) => Quoted::Account(AccountId::from(account)),
+                QuotedDTO::Guest(_) => Quoted::Guest(None),
+            })
+            .collect(),
     }
 }
 
@@ -314,6 +332,35 @@ mod tests {
         assert!(
             !listener
                 .hears(&RoutingKey::parse(feedback_contract::SUBMITTED).expect("a declared key"))
+        );
+    }
+
+    #[test]
+    fn a_mention_s_quote_is_kept_with_its_accounts_and_every_guest_unnamed() {
+        // given: a quote on a passage, mentioning bo and a guest
+        let told = QuoteDTO {
+            passage: Some("The shuttle flew.".to_owned()),
+            said: vec![
+                QuotedDTO::Account("account_bo".to_owned()),
+                QuotedDTO::Text(" and ".to_owned()),
+                QuotedDTO::Guest("guest_priya".to_owned()),
+            ],
+        };
+
+        // when: it is taken in
+        let quote = crate::noting_mentions::quote_of(told);
+
+        // then: bo is kept as his account, the guest unnamed
+        assert_eq!(
+            quote,
+            Quote {
+                passage: Some("The shuttle flew.".to_owned()),
+                said: vec![
+                    Quoted::Account(AccountId::from("account_bo")),
+                    Quoted::Text(" and ".to_owned()),
+                    Quoted::Guest(None),
+                ],
+            }
         );
     }
 }
