@@ -6,6 +6,7 @@ mod listen;
 mod mail_caps;
 mod public_url;
 mod setting;
+mod smtp;
 #[cfg(test)]
 mod tests;
 mod totp_key;
@@ -37,6 +38,11 @@ pub use mail_caps::{
 };
 pub use public_url::{UnreadablePublicUrl, WEAVELING_PUBLIC_URL};
 pub use setting::Setting;
+pub use smtp::{
+    Smtp, UnreadableSmtp, WEAVELING_MAIL_FROM, WEAVELING_MAIL_SMTP_HOST,
+    WEAVELING_MAIL_SMTP_PASSWORD, WEAVELING_MAIL_SMTP_PASSWORD_FILE, WEAVELING_MAIL_SMTP_PORT,
+    WEAVELING_MAIL_SMTP_SECURITY, WEAVELING_MAIL_SMTP_USER,
+};
 pub use totp_key::{UnreadableTotpKey, WEAVELING_TOTP_KEY, WEAVELING_TOTP_KEY_FILE};
 
 pub const WEAVELING_CONFIG: &str = "WEAVELING_CONFIG";
@@ -91,6 +97,12 @@ pub struct Settings {
     mail_log: Option<Setting>,
     mail_anyone_each_hour: Option<Setting>,
     mail_invitations_each_hour: Option<Setting>,
+    mail_from: Option<Setting>,
+    mail_smtp_host: Option<Setting>,
+    mail_smtp_port: Option<Setting>,
+    mail_smtp_security: Option<Setting>,
+    mail_smtp_user: Option<Setting>,
+    mail_smtp_password: Option<Setting>,
     flaky: Option<Setting>,
     assets_most_each_upload: Option<Setting>,
     assets_most_kept: Option<Setting>,
@@ -151,7 +163,7 @@ impl Settings {
     }
 
     pub fn mailing(&self) -> Result<Mailing, Unmailable> {
-        Mailing::chosen(self.mail_drop.clone(), self.mail_log.clone())
+        Mailing::chosen(self.mail_drop.clone(), self.mail_log.clone(), self.smtp()?)
     }
 
     pub fn flakiness(&self) -> Result<Option<Flakiness>, Unflaky> {
@@ -187,6 +199,11 @@ impl Settings {
                 WEAVELING_MAIL_INVITATIONS_EACH_HOUR,
                 &mut self.mail_invitations_each_hour,
             ),
+            (WEAVELING_MAIL_FROM, &mut self.mail_from),
+            (WEAVELING_MAIL_SMTP_HOST, &mut self.mail_smtp_host),
+            (WEAVELING_MAIL_SMTP_PORT, &mut self.mail_smtp_port),
+            (WEAVELING_MAIL_SMTP_SECURITY, &mut self.mail_smtp_security),
+            (WEAVELING_MAIL_SMTP_USER, &mut self.mail_smtp_user),
             (WEAVELING_FLAKY, &mut self.flaky),
             (
                 WEAVELING_ASSETS_MOST_EACH_UPLOAD,
@@ -215,9 +232,15 @@ impl Settings {
                 variable(client_dir::LEPTOS_RELOAD_PORT).and_then(|port| port.trim().parse().ok());
         }
         if let Some(totp_key) =
-            totp_key::secret(set(WEAVELING_TOTP_KEY), set(WEAVELING_TOTP_KEY_FILE))?
+            setting::secret(set(WEAVELING_TOTP_KEY), set(WEAVELING_TOTP_KEY_FILE))?
         {
             self.totp_key = Some(totp_key);
+        }
+        if let Some(password) = setting::secret(
+            set(WEAVELING_MAIL_SMTP_PASSWORD),
+            set(WEAVELING_MAIL_SMTP_PASSWORD_FILE),
+        )? {
+            self.mail_smtp_password = Some(password);
         }
 
         Ok(())

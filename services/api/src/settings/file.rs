@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
-use super::{Setting, Settings, Unsettled, WEAVELING_CONFIG, totp_key};
+use super::{Setting, Settings, Unsettled, WEAVELING_CONFIG, setting};
 
 pub(super) const BESIDE: &str = "weaveling.toml";
 const CONFIG_FLAG: &str = "--config";
@@ -51,6 +51,13 @@ struct FiledMail {
     log: Option<toml::Value>,
     anyone_each_hour: Option<toml::Value>,
     invitations_each_hour: Option<toml::Value>,
+    from: Option<toml::Value>,
+    smtp_host: Option<toml::Value>,
+    smtp_port: Option<toml::Value>,
+    smtp_security: Option<toml::Value>,
+    smtp_user: Option<toml::Value>,
+    smtp_password: Option<toml::Value>,
+    smtp_password_file: Option<toml::Value>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -97,6 +104,18 @@ impl Settings {
                 key("mail.invitations_each_hour"),
                 filed.mail.invitations_each_hour,
             ),
+            mail_from: setting(key("mail.from"), filed.mail.from),
+            mail_smtp_host: setting(key("mail.smtp_host"), filed.mail.smtp_host),
+            mail_smtp_port: setting(key("mail.smtp_port"), filed.mail.smtp_port),
+            mail_smtp_security: setting(key("mail.smtp_security"), filed.mail.smtp_security),
+            mail_smtp_user: setting(key("mail.smtp_user"), filed.mail.smtp_user),
+            mail_smtp_password: setting::secret(
+                setting(key("mail.smtp_password"), filed.mail.smtp_password),
+                setting(
+                    key("mail.smtp_password_file"),
+                    filed.mail.smtp_password_file,
+                ),
+            )?,
             flaky: setting(key("testing.flaky"), filed.testing.flaky),
             assets_most_each_upload: setting(
                 key("assets.most_each_upload"),
@@ -112,7 +131,7 @@ impl Settings {
                 filed.assets.most_each_project,
             ),
             assets_folder: setting(key("assets.folder"), filed.assets.folder),
-            totp_key: totp_key::secret(
+            totp_key: setting::secret(
                 setting(key("accounts.totp_key"), filed.accounts.totp_key),
                 setting(key("accounts.totp_key_file"), filed.accounts.totp_key_file),
             )?,

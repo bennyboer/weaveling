@@ -66,8 +66,37 @@
 # holds it, such as /etc/weaveling/totp.key. Set one of the two, never both.
 
 [mail]
-# Where mail goes until there is a mail server to send it. With accounts on,
-# one of these must be set, or the server does not start.
+# Where mail goes. With accounts on, a mail server, the drop or the log must be
+# set, or the server does not start; a mail server never beside the other two.
+#
+# The mail server every mail is sent through, by SMTP: any provider's, or one
+# of your own. Mail is sent as the sender, an address the provider lets the
+# instance send from, with or without a name.
+# WEAVELING_MAIL_FROM
+# from = "Weaveling <mail@example.com>"
+# WEAVELING_MAIL_SMTP_HOST
+# smtp_host = "smtp.example.com"
+#
+# How the server is spoken to: "tls" from the start, usually at port 465;
+# "starttls", turning to TLS before anything is sent, usually at port 587; or
+# "plain", never encrypted, only for a mail server on this machine. Left out,
+# "tls"; the port left out, the one usual for it.
+# WEAVELING_MAIL_SMTP_SECURITY
+# smtp_security = "tls"
+# WEAVELING_MAIL_SMTP_PORT
+# smtp_port = 465
+#
+# The user and password the server is signed in to with, both or neither. The
+# password given itself as smtp_password or WEAVELING_MAIL_SMTP_PASSWORD, or,
+# better kept out of this file, as smtp_password_file or
+# WEAVELING_MAIL_SMTP_PASSWORD_FILE, the path of a file that holds it. Set one
+# of the two, never both: smtp_password_file = "/etc/weaveling/smtp.password",
+# or "~/.weaveling/smtp.password" in the home folder of whoever runs the server.
+# WEAVELING_MAIL_SMTP_USER
+# smtp_user = "weaveling"
+#
+# Or keep every mail here instead, to pass on by other means or to read while
+# developing.
 # Each mail as a file in this folder: its address, subject and body, and for a
 # notice also unsubscribe_link, to send as the List-Unsubscribe header beside
 # List-Unsubscribe-Post: List-Unsubscribe=One-Click (RFC 8058).

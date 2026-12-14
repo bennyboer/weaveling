@@ -644,7 +644,7 @@ async fn a_server_with_a_mail_drop_leaves_each_code_there() {
         Adapters::assembled(
             Storage::InMemory,
             Accounts::On,
-            mailing.mailer(),
+            mailing.mailer().expect("a drop needs nothing more"),
             None,
             MailCaps::default(),
             Arc::new(SystemClock),
@@ -725,7 +725,9 @@ async fn an_operator_signed_in_on_a_server_mailing_at_most(
     let adapters = Adapters::assembled(
         Storage::InMemory,
         Accounts::On,
-        Mailing::Dropped { into: drop.clone() }.mailer(),
+        Mailing::Dropped { into: drop.clone() }
+            .mailer()
+            .expect("a drop needs nothing more"),
         Some("https://weaveling.example.com".to_owned()),
         caps,
         clock,

@@ -47,7 +47,7 @@ async fn serving(settings: &Settings) -> (axum::Router, Relays, Vec<Arc<dyn Sett
     let mut adapters = Adapters::keeping_assets(
         storage,
         accounts,
-        mailing.mailer(),
+        or_stop(mailing.mailer()),
         settings.public_url(),
         or_stop(settings.mail_caps()),
         or_stop(settings.assets()).keeping(accounts),

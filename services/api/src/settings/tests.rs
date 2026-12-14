@@ -969,3 +969,227 @@ fn an_account_is_held_to_its_limit_only_where_there_are_accounts() {
     assert_eq!(without.limits.each_upload, Some(5));
     assert_eq!(with_accounts.folder, Some(PathBuf::from("/srv/assets")));
 }
+
+fn smtp_set_by(set: &[(&str, &str)]) -> Result<Mailing, Unmailable> {
+    Settings::read(no_arguments(), variables(set), &a_folder())
+        .expect("the variables are read")
+        .mailing()
+}
+
+#[test]
+fn a_mail_server_is_read_from_the_file_its_password_from_a_file_of_its_own() {
+    // given: a settings file naming a mail server, and a file holding its password
+    let folder = a_folder();
+    let password = a_file(
+        &folder,
+        "smtp.password",
+        "re_secret
+",
+    );
+    a_file(
+        &folder,
+        "weaveling.toml",
+        &format!(
+            "[mail]
+from = 'Weaveling <mail@weaveling.example>'
+smtp_host = 'smtp.weaveling.example'
+smtp_port = 2465
+smtp_security = 'StartTLS'
+smtp_user = 'resend'
+smtp_password_file = '{}'
+",
+            password.display()
+        ),
+    );
+
+    // when: the settings are read
+    let settings =
+        Settings::read(no_arguments(), variables(&[]), &folder).expect("the file beside is read");
+
+    // then: mail is sent through the server, signed in with the password the file holds
+    assert_eq!(
+        settings.mailing(),
+        Ok(Mailing::Smtp {
+            from: "Weaveling <mail@weaveling.example>".to_owned(),
+            server: mailing::SmtpServer {
+                host: "smtp.weaveling.example".to_owned(),
+                port: Some(2465),
+                security: mailing::Security::StartTls,
+                login: Some(mailing::SmtpLogin {
+                    user: "resend".to_owned(),
+                    password: "re_secret".to_owned(),
+                }),
+            },
+        })
+    );
+}
+
+#[test]
+fn a_mail_server_is_read_from_variables_with_tls_and_its_usual_port_unless_set() {
+    // when: a mail server is named by variables alone, without a login
+    let mailing = smtp_set_by(&[
+        (WEAVELING_MAIL_FROM, "mail@weaveling.example"),
+        (WEAVELING_MAIL_SMTP_HOST, "smtp.weaveling.example"),
+    ]);
+
+    // then: mail is sent through it by TLS, at the port usual for it
+    assert_eq!(
+        mailing,
+        Ok(Mailing::Smtp {
+            from: "mail@weaveling.example".to_owned(),
+            server: mailing::SmtpServer {
+                host: "smtp.weaveling.example".to_owned(),
+                port: None,
+                security: mailing::Security::Tls,
+                login: None,
+            },
+        })
+    );
+}
+
+#[test]
+fn a_mail_server_set_by_halves_stops_the_start_saying_what_is_missing() {
+    // expect: a server without a sender is refused
+    assert_eq!(
+        smtp_set_by(&[(WEAVELING_MAIL_SMTP_HOST, "smtp.weaveling.example")]),
+        Err(Unmailable::Smtp(UnreadableSmtp::NoSender(
+            WEAVELING_MAIL_SMTP_HOST.to_owned()
+        )))
+    );
+    // and: a port, a security, a user or a password without a server
+    for (name, value) in [
+        (WEAVELING_MAIL_SMTP_PORT, "465"),
+        (WEAVELING_MAIL_SMTP_SECURITY, "tls"),
+        (WEAVELING_MAIL_SMTP_USER, "resend"),
+        (WEAVELING_MAIL_SMTP_PASSWORD, "re_secret"),
+    ] {
+        assert_eq!(
+            smtp_set_by(&[(name, value)]),
+            Err(Unmailable::Smtp(UnreadableSmtp::NoHost(name.to_owned())))
+        );
+    }
+    // and: a user without a password, and a password without a user
+    let server = [
+        (WEAVELING_MAIL_FROM, "mail@weaveling.example"),
+        (WEAVELING_MAIL_SMTP_HOST, "smtp.weaveling.example"),
+    ];
+    assert_eq!(
+        smtp_set_by(&[server[0], server[1], (WEAVELING_MAIL_SMTP_USER, "resend")]),
+        Err(Unmailable::Smtp(UnreadableSmtp::NoPassword(
+            WEAVELING_MAIL_SMTP_USER.to_owned()
+        )))
+    );
+    assert_eq!(
+        smtp_set_by(&[
+            server[0],
+            server[1],
+            (WEAVELING_MAIL_SMTP_PASSWORD, "re_secret")
+        ]),
+        Err(Unmailable::Smtp(UnreadableSmtp::NoUser(
+            WEAVELING_MAIL_SMTP_PASSWORD.to_owned()
+        )))
+    );
+}
+
+#[test]
+fn a_mail_server_port_or_security_that_cannot_be_read_stops_the_start() {
+    // given: a server
+    let server = [
+        (WEAVELING_MAIL_FROM, "mail@weaveling.example"),
+        (WEAVELING_MAIL_SMTP_HOST, "smtp.weaveling.example"),
+    ];
+
+    // expect: a port that is none is refused
+    for port in ["0", "65536", "smtp"] {
+        assert_eq!(
+            smtp_set_by(&[server[0], server[1], (WEAVELING_MAIL_SMTP_PORT, port)]),
+            Err(Unmailable::Smtp(UnreadableSmtp::Port(Setting::new(
+                WEAVELING_MAIL_SMTP_PORT,
+                port
+            ))))
+        );
+    }
+    // and: a security that is none
+    assert_eq!(
+        smtp_set_by(&[server[0], server[1], (WEAVELING_MAIL_SMTP_SECURITY, "ssl")]),
+        Err(Unmailable::Smtp(UnreadableSmtp::Security(Setting::new(
+            WEAVELING_MAIL_SMTP_SECURITY,
+            "ssl"
+        ))))
+    );
+}
+
+#[test]
+fn mail_is_sent_unencrypted_only_to_a_mail_server_on_this_machine() {
+    // expect: plain to a server elsewhere is refused
+    assert_eq!(
+        smtp_set_by(&[
+            (WEAVELING_MAIL_FROM, "mail@weaveling.example"),
+            (WEAVELING_MAIL_SMTP_HOST, "smtp.weaveling.example"),
+            (WEAVELING_MAIL_SMTP_SECURITY, "plain"),
+        ]),
+        Err(Unmailable::Smtp(UnreadableSmtp::PlainAway(
+            Setting::new(WEAVELING_MAIL_SMTP_SECURITY, "plain"),
+            "smtp.weaveling.example".to_owned()
+        )))
+    );
+    // and: to one on this machine it is fine
+    for host in ["localhost", "127.0.0.1", "::1", "[::1]", "LocalHost"] {
+        assert!(
+            matches!(
+                smtp_set_by(&[
+                    (WEAVELING_MAIL_FROM, "mail@weaveling.example"),
+                    (WEAVELING_MAIL_SMTP_HOST, host),
+                    (WEAVELING_MAIL_SMTP_SECURITY, "plain"),
+                ]),
+                Ok(Mailing::Smtp { .. })
+            ),
+            "{host} is this machine"
+        );
+    }
+}
+
+#[test]
+fn a_mail_server_password_is_shown_nowhere() {
+    // given: a mail server signed in to with a password, by variables
+    let settings = Settings::read(
+        no_arguments(),
+        variables(&[
+            (WEAVELING_MAIL_SMTP_USER, "resend"),
+            (WEAVELING_MAIL_SMTP_PASSWORD, "re_secret"),
+        ]),
+        &a_folder(),
+    )
+    .expect("the variables are read");
+
+    // expect: neither the settings nor the refusal for the missing server show it
+    assert!(!format!("{settings:?}").contains("re_secret"));
+    let refused = settings.mailing().expect_err("no server is named");
+    assert!(!refused.to_string().contains("re_secret"), "{refused}");
+}
+
+#[test]
+fn a_mail_server_password_given_both_itself_and_in_a_file_stops_the_start() {
+    // given: a password and a file of one, both by variables
+    let folder = a_folder();
+    let password = a_file(&folder, "smtp.password", "re_secret");
+
+    // when: the settings are read
+    let refused = Settings::read(
+        no_arguments(),
+        variables(&[
+            (WEAVELING_MAIL_SMTP_PASSWORD, "re_secret"),
+            (
+                WEAVELING_MAIL_SMTP_PASSWORD_FILE,
+                &password.display().to_string(),
+            ),
+        ]),
+        &folder,
+    );
+
+    // then: it is refused, naming both
+    assert!(
+        matches!(&refused, Err(Unsettled::Doubled(one, other)) if one == WEAVELING_MAIL_SMTP_PASSWORD && other == WEAVELING_MAIL_SMTP_PASSWORD_FILE),
+        "{refused:?}"
+    );
+}

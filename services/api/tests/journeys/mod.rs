@@ -168,7 +168,9 @@ impl<B: Backend> Journey<B> {
         let adapters = Adapters::assembled(
             backend.storage(),
             Accounts::On,
-            Mailing::Dropped { into: drop.clone() }.mailer(),
+            Mailing::Dropped { into: drop.clone() }
+                .mailer()
+                .expect("a drop needs nothing more"),
             Some("https://weaveling.example.com".to_owned()),
             MailCaps::default(),
             clock.clone(),
