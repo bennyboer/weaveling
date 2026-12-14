@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use mailing::{
-    DroppingMailer, LoggingMailer, Mail, Mailer, SmtpMailer, SmtpServer, UnfitSmtp, Unsent,
+    DroppingMailer, LoggingMailer, Mail, Mailer, SmtpMailer, SmtpServer, UnfitMailer, Unsent,
 };
 use thiserror::Error;
 
@@ -35,7 +35,7 @@ pub enum Unmailable {
     )]
     Doubled(String, String),
     #[error(transparent)]
-    Unfit(#[from] UnfitSmtp),
+    Unfit(#[from] UnfitMailer),
     #[error(
         "accounts are on, but no mail would reach anyone: set a mail server ([mail] smtp_host, WEAVELING_MAIL_SMTP_HOST), the mail drop ([mail] drop, {WEAVELING_MAIL_DROP}), or, while developing, write mails to the log ([mail] log = true, {WEAVELING_MAIL_LOG}=on), codes and links in them; see weaveling.example.toml"
     )]
@@ -264,7 +264,7 @@ mod tests {
         // expect: no mailer is made of it
         assert_eq!(
             mailing.mailer().err(),
-            Some(Unmailable::Unfit(UnfitSmtp::FromAddress(
+            Some(Unmailable::Unfit(UnfitMailer::FromAddress(
                 "Weaveling".to_owned()
             )))
         );

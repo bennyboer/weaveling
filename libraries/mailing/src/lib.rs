@@ -1,5 +1,7 @@
 mod dropping;
+mod from;
 mod letter;
+mod resend;
 mod smtp;
 
 use std::sync::Mutex;
@@ -10,7 +12,8 @@ use thiserror::Error;
 
 pub use dropping::DroppingMailer;
 pub use letter::{Block, Foot, Letter, Link, Passage, Said, host_of};
-pub use smtp::{Security, SmtpLogin, SmtpMailer, SmtpServer, UnfitSmtp};
+pub use resend::{ResendKey, ResendMailer};
+pub use smtp::{Security, SmtpLogin, SmtpMailer, SmtpServer};
 
 /// The Weaveling logo every mail shows above its card, as a PNG.
 /// A mailer attaches it inline, named by `LOGO_CONTENT_ID`, as many mail programs show neither SVG nor `data:` images.
@@ -44,6 +47,15 @@ pub struct Mail {
 pub struct Unsent {
     pub to: String,
     pub because: String,
+}
+
+/// Why a mailer cannot be made as it is set.
+#[derive(Debug, Error, PartialEq, Eq)]
+pub enum UnfitMailer {
+    #[error("{0} is no address to send mail from; write it as `Weaveling <mail@example.com>`")]
+    FromAddress(String),
+    #[error("the mail server {0} cannot be used: {1}")]
+    Server(String, String),
 }
 
 #[async_trait]

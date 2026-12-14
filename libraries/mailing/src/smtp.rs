@@ -6,12 +6,8 @@ use lettre::message::header::{ContentType, Header, HeaderName, HeaderValue};
 use lettre::message::{Attachment, Mailbox, MultiPart, SinglePart};
 use lettre::transport::smtp::authentication::Credentials;
 use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
-use thiserror::Error;
 
-use crate::{LOGO, LOGO_CONTENT_ID, Mail, Mailer, Unsent};
-
-/// What the instance is called after the name of whoever caused a mail, where `[mail] from` gives it no name.
-const UNNAMED_INSTANCE: &str = "Weaveling";
+use crate::{LOGO, LOGO_CONTENT_ID, Mail, Mailer, UnfitMailer, Unsent};
 
 /// How the mailer talks to the mail server.
 /// `Tls` speaks TLS from the start, usually at port 465.
@@ -51,14 +47,6 @@ impl Debug for SmtpLogin {
     }
 }
 
-#[derive(Debug, Error, PartialEq, Eq)]
-pub enum UnfitSmtp {
-    #[error("{0} is no address to send mail from; write it as `Weaveling <mail@example.com>`")]
-    FromAddress(String),
-    #[error("the mail server {0} cannot be used: {1}")]
-    Server(String, String),
-}
-
 /// Sends every mail through a mail server by SMTP, as plain text and HTML together.
 /// The HTML goes with the logo attached inline, named by `LOGO_CONTENT_ID`.
 /// Every mail goes from the instance's own address, as `[mail] from` names it.
@@ -71,10 +59,10 @@ impl SmtpMailer {
     /// A mailer sending from the instance's own address, `from`, through the server.
     /// Nothing is sent and the server is not reached until the first mail.
     /// It is made within a Tokio runtime, as it keeps its connections to the server in a pool there.
-    pub fn sending(from: &str, through: SmtpServer) -> Result<Self, UnfitSmtp> {
-        let from = crate::smtp::from_address(from)?;
+    pub fn sending(from: &str, through: SmtpServer) -> Result<Self, UnfitMailer> {
+        let from = crate::from::from_address(from)?;
         let unfit = |why: lettre::transport::smtp::Error| {
-            UnfitSmtp::Server(through.host.clone(), why.to_string())
+            UnfitMailer::Server(through.host.clone(), why.to_string())
         };
         let mut builder = match through.security {
             Security::Tls => AsyncSmtpTransport::<Tokio1Executor>::relay(&through.host),
@@ -101,22 +89,6 @@ impl SmtpMailer {
 }
 
 impl<T> SmtpMailer<T> {
-    /// Whom a mail goes out as: the instance, as `[mail] from` names it,
-    /// or, where someone caused the mail, them via the instance.
-    /// The address is always the instance's own, so the mail is never sent as them.
-    fn sent_as(&self, caused_by: Option<&str>) -> Mailbox {
-        match caused_by.map(str::trim).filter(|name| !name.is_empty()) {
-            Some(name) => Mailbox::new(
-                Some(format!(
-                    "{name} via {}",
-                    self.from.name.as_deref().unwrap_or(UNNAMED_INSTANCE)
-                )),
-                self.from.email.clone(),
-            ),
-            None => self.from.clone(),
-        }
-    }
-
     fn message(&self, mail: Mail) -> Result<Message, Unsent> {
         let unsent = |because: String| Unsent {
             to: mail.to.clone(),
@@ -127,7 +99,7 @@ impl<T> SmtpMailer<T> {
             .parse()
             .map_err(|_| unsent("it is no address mail can be sent to".to_owned()))?;
         let mut message = Message::builder()
-            .from(self.sent_as(mail.caused_by.as_deref()))
+            .from(crate::from::sent_as(&self.from, mail.caused_by.as_deref()))
             .to(to)
             .subject(mail.subject.clone());
         if let Some(link) = mail.unsubscribe_link.clone() {
@@ -170,12 +142,6 @@ where
 
         Ok(())
     }
-}
-
-fn from_address(from: &str) -> Result<Mailbox, UnfitSmtp> {
-    from.trim()
-        .parse()
-        .map_err(|_| UnfitSmtp::FromAddress(from.to_owned()))
 }
 
 /// Where a mail program unsubscribes the recipient, as RFC 2369 asks.
@@ -227,7 +193,7 @@ mod tests {
 
     fn through(transport: AsyncStubTransport) -> SmtpMailer<AsyncStubTransport> {
         SmtpMailer {
-            from: crate::smtp::from_address("Weaveling <mail@weaveling.example>")
+            from: crate::from::from_address("Weaveling <mail@weaveling.example>")
                 .expect("an address to send from"),
             transport,
         }
@@ -291,7 +257,7 @@ mod tests {
         let named = AsyncStubTransport::new_ok();
         let unnamed = AsyncStubTransport::new_ok();
         let unnamed_mailer = SmtpMailer {
-            from: crate::smtp::from_address("mail@weaveling.example")
+            from: crate::from::from_address("mail@weaveling.example")
                 .expect("an address to send from"),
             transport: unnamed.clone(),
         };
@@ -454,7 +420,7 @@ mod tests {
         // expect: a from that is no address is refused
         assert_eq!(
             SmtpMailer::sending("Weaveling", server.clone()).err(),
-            Some(UnfitSmtp::FromAddress("Weaveling".to_owned()))
+            Some(UnfitMailer::FromAddress("Weaveling".to_owned()))
         );
         // and: one that is is taken, with or without a name
         for from in [
