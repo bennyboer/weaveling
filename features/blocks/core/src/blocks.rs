@@ -7,7 +7,8 @@ use time::OffsetDateTime;
 use transacting::{Transaction, Transactions};
 
 use crate::block::{
-    Block, BlockCommand, BlockEvent, BlockedBy, BlockedFrom, BlockedSubject, KIND, ProjectLink,
+    Block, BlockCommand, BlockError, BlockEvent, BlockedBy, BlockedFrom, BlockedSubject, KIND,
+    ProjectLink,
 };
 use crate::catalog::{BlockCatalog, BlockSummary, KnownProjects};
 use crate::error::BlocksError;
@@ -35,6 +36,15 @@ pub enum ListedSubject {
 pub enum Blocking {
     Made(ListedBlock),
     Found(ListedBlock),
+}
+
+/// How many blocks a sweep reads at a time, each forgotten in a transaction of its own.
+const SWEPT_EACH_PAGE: usize = 50;
+
+/// What a sweep forgets the blocks of: whoever blocks, or what they keep out.
+enum Swept {
+    Of(BlockedBy),
+    Against(BlockedSubject),
 }
 
 /// A block claimed for its key, and whether it became active now rather than being active already.
@@ -204,6 +214,66 @@ impl BlocksCore {
                 .projects
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?)
+        })
+    }
+
+    /// Forgets every block keeping out a subject that is gone, such as a project heard deleted, page by page.
+    /// A block forgotten already counts as done, so sweeping again is harmless.
+    pub async fn sweep_subject(&self, subject: &BlockedSubject) -> Result<(), BlocksError> {
+        self.swept(Swept::Against(subject.clone())).await
+    }
+
+    /// Forgets every block of a blocker that is gone, such as an account heard deleted, page by page.
+    /// A block forgotten already counts as done, so sweeping again is harmless.
+    pub async fn sweep_blocker(&self, by: &BlockedBy) -> Result<(), BlocksError> {
+        self.swept(Swept::Of(by.clone())).await
+    }
+
+    async fn swept(&self, swept: Swept) -> Result<(), BlocksError> {
+        let mut after = None;
+        loop {
+            let page = match &swept {
+                Swept::Of(by) => {
+                    self.catalog
+                        .of_after(by, after.as_ref(), SWEPT_EACH_PAGE)
+                        .await?
+                }
+                Swept::Against(subject) => {
+                    self.catalog
+                        .against_after(subject, after.as_ref(), SWEPT_EACH_PAGE)
+                        .await?
+                }
+            };
+            for summary in &page {
+                self.forgotten_by_the_system(&summary.id).await?;
+            }
+            let Some(last) = page.last().filter(|_| page.len() == SWEPT_EACH_PAGE) else {
+                return Ok(());
+            };
+            after = Some(last.id);
+        }
+    }
+
+    /// Forgets a block for good, as the system does once its blocker or its subject is gone.
+    async fn forgotten_by_the_system(&self, block: &BlockId) -> Result<(), BlocksError> {
+        transacting::retrying!(&*self.transactions, |transaction| {
+            let forgetting = self
+                .events
+                .execute_at(
+                    transaction,
+                    &AggregateId::from(block),
+                    None,
+                    BlockCommand::Forget,
+                    &Agent::System,
+                )
+                .await;
+            match forgetting {
+                Ok(_) | Err(ServiceError::Refused(BlockError::Forgotten)) => {}
+                Err(failure) => return Err(failure.into()),
+            }
+            self.catalog.forget(transaction, block).await?;
+
+            Ok(())
         })
     }
 

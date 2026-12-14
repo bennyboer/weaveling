@@ -44,6 +44,22 @@ pub trait BlockCatalog: Send + Sync {
 
     /// The active blocks of whoever blocks, the oldest first.
     async fn of(&self, by: &BlockedBy) -> Result<Vec<BlockSummary>, CatalogError>;
+
+    /// At most `at_most` active blocks of whoever blocks, by their ids, after the one given.
+    async fn of_after(
+        &self,
+        by: &BlockedBy,
+        after: Option<&BlockId>,
+        at_most: usize,
+    ) -> Result<Vec<BlockSummary>, CatalogError>;
+
+    /// At most `at_most` active blocks keeping the subject out, by their ids, after the one given.
+    async fn against_after(
+        &self,
+        subject: &BlockedSubject,
+        after: Option<&BlockId>,
+        at_most: usize,
+    ) -> Result<Vec<BlockSummary>, CatalogError>;
 }
 
 /// Personal data: none. Each project's name as of its version, and since when it is deleted.

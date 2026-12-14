@@ -52,7 +52,11 @@ fn a_deletion(version: u64, at: OffsetDateTime) -> Message {
 }
 
 fn listening(wired: &Wired) -> Inboxed<RememberProjectsListener> {
-    wiring::inboxed(RememberProjectsListener::new(wired.blocks.clone()))
+    wiring::inboxed(RememberProjectsListener::new(
+        wired.blocks.clone(),
+        wired.outbox.clone(),
+        wired.clock.clone(),
+    ))
 }
 
 async fn hearing(listener: &Inboxed<RememberProjectsListener>, messages: &[Message]) {

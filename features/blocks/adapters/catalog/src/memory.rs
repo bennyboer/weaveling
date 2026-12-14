@@ -3,7 +3,8 @@ use std::sync::{Arc, RwLock};
 
 use async_trait::async_trait;
 use blocks_core::{
-    BlockCatalog, BlockId, BlockSummary, BlockedBy, CatalogError, KnownProjects, ProjectLink,
+    BlockCatalog, BlockId, BlockSummary, BlockedBy, BlockedSubject, CatalogError, KnownProjects,
+    ProjectLink,
 };
 use eventsourcing::Version;
 use time::OffsetDateTime;
@@ -45,6 +46,29 @@ impl InMemoryBlockCatalog {
             *into.write().expect("block catalog lock poisoned") = before;
         })
         .map_err(unreachable)
+    }
+}
+
+impl InMemoryBlockCatalog {
+    /// At most `at_most` of the active blocks that are wanted, by their ids, after the one given.
+    fn page(
+        &self,
+        wanted: impl Fn(&BlockSummary) -> bool,
+        after: Option<&BlockId>,
+        at_most: usize,
+    ) -> Vec<BlockSummary> {
+        let mut found: Vec<BlockSummary> = self
+            .active
+            .read()
+            .expect("block catalog lock poisoned")
+            .iter()
+            .filter(|held| wanted(held) && after.is_none_or(|after| &held.id > after))
+            .cloned()
+            .collect();
+        found.sort_by_key(|held| held.id);
+        found.truncate(at_most);
+
+        found
     }
 }
 
@@ -100,6 +124,24 @@ impl BlockCatalog for InMemoryBlockCatalog {
             .retain(|held| &held.id != block);
 
         Ok(())
+    }
+
+    async fn of_after(
+        &self,
+        by: &BlockedBy,
+        after: Option<&BlockId>,
+        at_most: usize,
+    ) -> Result<Vec<BlockSummary>, CatalogError> {
+        Ok(self.page(|held| &held.by == by, after, at_most))
+    }
+
+    async fn against_after(
+        &self,
+        subject: &BlockedSubject,
+        after: Option<&BlockId>,
+        at_most: usize,
+    ) -> Result<Vec<BlockSummary>, CatalogError> {
+        Ok(self.page(|held| &held.subject == subject, after, at_most))
     }
 
     async fn of(&self, by: &BlockedBy) -> Result<Vec<BlockSummary>, CatalogError> {

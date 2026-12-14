@@ -5,6 +5,8 @@ use blocks_core::{BlocksCore, KnownProjects, ProjectLink};
 use clock::Clock;
 use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
 use inbox::{InMemoryInbox, Inboxed, KeptHandler};
+use messaging::{FakePublisher, Listener, Message};
+use outbox::{InMemoryOutbox, Outbox};
 use registry::InMemoryRegistry;
 use transacting::{InMemoryTransactions, Transactions};
 
@@ -15,6 +17,8 @@ pub struct Wired {
     pub blocks: BlocksCore,
     pub projects: Arc<InMemoryKnownProjects>,
     pub transactions: Arc<InMemoryTransactions>,
+    pub outbox: Arc<InMemoryOutbox>,
+    pub published: Arc<FakePublisher>,
     pub clock: Arc<dyn Clock>,
 }
 
@@ -31,16 +35,53 @@ pub async fn a_workbench() -> Wired {
         projects.clone(),
         clock.clone(),
     );
+    let published = Arc::new(FakePublisher::default());
     let wired = Wired {
         blocks,
         projects,
         transactions,
+        outbox: Arc::new(InMemoryOutbox::new(published.clone(), clock.clone())),
+        published,
         clock,
     };
     crate::wiring::known(&wired, THE_LOOM, "The Loom").await;
     crate::wiring::known(&wired, THE_SHED, "The Shed").await;
 
     wired
+}
+
+impl Wired {
+    /// The follow-ups asked for so far, once the outbox delivered them.
+    pub async fn follow_ups(&self) -> Vec<Message> {
+        self.outbox
+            .deliver(100)
+            .await
+            .expect("delivering should succeed");
+
+        self.published.heard()
+    }
+
+    /// Hands every follow-up asked for to the listeners that hear it, until none asks for more.
+    pub async fn followed_up_by(&self, listeners: &[&dyn Listener]) {
+        let mut handed = 0;
+        loop {
+            let follow_ups = self.follow_ups().await;
+            if follow_ups.len() == handed {
+                return;
+            }
+            for follow_up in &follow_ups[handed..] {
+                for listener in listeners {
+                    if listener.hears(&follow_up.routing) {
+                        listener
+                            .handle(follow_up)
+                            .await
+                            .expect("a follow-up is taken in");
+                    }
+                }
+            }
+            handed = follow_ups.len();
+        }
+    }
 }
 
 /// Remembers a project by its name, as when it is heard of.

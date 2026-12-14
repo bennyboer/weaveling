@@ -1,21 +1,33 @@
+use std::sync::Arc;
+
 use async_trait::async_trait;
 use blocks_core::{BlocksCore, ProjectLink};
+use clock::Clock;
 use eventsourcing::Version;
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
+use outbox::{Origin, Outbox};
 use projects_contract::{DELETED, ProjectEventDTO, RENAMED, STARTED};
 use transacting::Transaction;
 
+use crate::sweeping::{SWEEP_PROJECT, SweepProjectDTO};
+
 /// Keeps the projects blocks may keep out, by their names as they are started and renamed.
-/// A project deleted leaves a tombstone, laid when it was deleted.
-// TODO G13b2b: a deleted project's blocks forgotten with it
+/// A project deleted leaves a tombstone, laid when it was deleted,
+/// and asks for its blocks to be forgotten, by a sweep of their own.
 pub struct RememberProjectsListener {
     blocks: BlocksCore,
+    outbox: Arc<dyn Outbox>,
+    clock: Arc<dyn Clock>,
 }
 
 impl RememberProjectsListener {
-    pub fn new(blocks: BlocksCore) -> Self {
-        Self { blocks }
+    pub fn new(blocks: BlocksCore, outbox: Arc<dyn Outbox>, clock: Arc<dyn Clock>) -> Self {
+        Self {
+            blocks,
+            outbox,
+            clock,
+        }
     }
 }
 
@@ -43,10 +55,25 @@ impl KeptHandler for RememberProjectsListener {
                     &name,
                 )
                 .await?),
-            ProjectEventDTO::Deleted => Ok(self
-                .blocks
-                .lay_project_tombstone(Some(transaction), &project, message.occurred_at)
-                .await?),
+            ProjectEventDTO::Deleted => {
+                self.blocks
+                    .lay_project_tombstone(Some(&mut *transaction), &project, message.occurred_at)
+                    .await?;
+                self.outbox
+                    .enqueue_follow_up_within(
+                        transaction,
+                        Origin::unversioned(project.as_str(), "project"),
+                        message,
+                        SWEEP_PROJECT,
+                        &SweepProjectDTO {
+                            project: project.to_string(),
+                        },
+                        self.clock.now(),
+                    )
+                    .await?;
+
+                Ok(())
+            }
             ProjectEventDTO::Trashed { .. }
             | ProjectEventDTO::Restored
             | ProjectEventDTO::DetailsChanged { .. }

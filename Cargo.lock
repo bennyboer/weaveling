@@ -6221,11 +6221,15 @@ name = "weaveling-blocks-messaging"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "serde",
+ "weaveling-accounts-contract",
  "weaveling-blocks-core",
+ "weaveling-clock",
  "weaveling-eventpublishing",
  "weaveling-eventsourcing",
  "weaveling-inbox",
  "weaveling-messaging",
+ "weaveling-outbox",
  "weaveling-projects-contract",
  "weaveling-transacting",
 ]
@@ -6246,6 +6250,7 @@ dependencies = [
  "serde_json",
  "time",
  "tokio",
+ "weaveling-accounts-contract",
  "weaveling-blocks-catalog",
  "weaveling-blocks-core",
  "weaveling-blocks-messaging",
@@ -6254,6 +6259,7 @@ dependencies = [
  "weaveling-eventsourcing",
  "weaveling-inbox",
  "weaveling-messaging",
+ "weaveling-outbox",
  "weaveling-projects-contract",
  "weaveling-registry",
  "weaveling-transacting",
