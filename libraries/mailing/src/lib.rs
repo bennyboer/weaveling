@@ -1,5 +1,6 @@
 mod dropping;
 mod letter;
+mod smtp;
 
 use std::sync::Mutex;
 
@@ -9,6 +10,7 @@ use thiserror::Error;
 
 pub use dropping::DroppingMailer;
 pub use letter::{Block, Foot, Letter, Link, Passage, Said, host_of};
+pub use smtp::{Security, SmtpLogin, SmtpMailer, SmtpServer, UnfitSmtp};
 
 /// The Weaveling logo every mail shows above its card, as a PNG.
 /// A mailer attaches it inline, named by `LOGO_CONTENT_ID`, as many mail programs show neither SVG nor `data:` images.
