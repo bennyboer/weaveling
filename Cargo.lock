@@ -6192,6 +6192,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "weaveling-blocks-core"
+version = "0.1.0"
+dependencies = [
+ "thiserror 2.0.21",
+ "weaveling-clock",
+ "weaveling-eventsourcing",
+ "weaveling-ids",
+]
+
+[[package]]
 name = "weaveling-blocks-rest"
 version = "0.1.0"
 dependencies = [

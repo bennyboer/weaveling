@@ -1,4 +1,4 @@
-use blocks_contract::{BlockRequest, BlockedDTO, BlockedFromDTO, BlocksDTO};
+use blocks_contract::{BlockRequest, BlockedFromDTO, BlockedSubjectDTO, BlocksDTO};
 use gloo_net::http::Request;
 
 use crate::http;
@@ -35,7 +35,7 @@ fn projects_in(told: BlocksDTO) -> Vec<BlockedProject> {
         .into_iter()
         .filter(|block| block.from == BlockedFromDTO::Inviting)
         .map(|block| match block.subject {
-            BlockedDTO::Project(project) => BlockedProject {
+            BlockedSubjectDTO::Project(project) => BlockedProject {
                 id: block.id,
                 project,
                 name: block.subject_name,
@@ -47,7 +47,7 @@ fn projects_in(told: BlocksDTO) -> Vec<BlockedProject> {
 /// Blocks a project from inviting the account, or from sharing anything with it.
 pub async fn block_inviting_by(project: &str) -> Result<(), ApiError> {
     let asked = BlockRequest {
-        subject: BlockedDTO::Project(project.to_owned()),
+        subject: BlockedSubjectDTO::Project(project.to_owned()),
         from: BlockedFromDTO::Inviting,
     };
     let response = http::sent_with(Request::post(BLOCKS), &asked).await?;
@@ -68,13 +68,13 @@ mod tests {
             blocks: vec![
                 BlockDTO {
                     id: "block_1".to_owned(),
-                    subject: BlockedDTO::Project("project_1".to_owned()),
+                    subject: BlockedSubjectDTO::Project("project_1".to_owned()),
                     subject_name: Some("The Loom".to_owned()),
                     from: BlockedFromDTO::Inviting,
                 },
                 BlockDTO {
                     id: "block_2".to_owned(),
-                    subject: BlockedDTO::Project("project_2".to_owned()),
+                    subject: BlockedSubjectDTO::Project("project_2".to_owned()),
                     subject_name: None,
                     from: BlockedFromDTO::Inviting,
                 },

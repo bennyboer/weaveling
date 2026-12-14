@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 /// What an account blocks, written as its kind beside its id.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(tag = "kind", content = "id", rename_all = "kebab-case")]
-pub enum BlockedDTO {
+pub enum BlockedSubjectDTO {
     Project(String),
 }
 
@@ -18,7 +18,7 @@ pub enum BlockedFromDTO {
 /// Asks to block something from something, for the account signed in.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct BlockRequest {
-    pub subject: BlockedDTO,
+    pub subject: BlockedSubjectDTO,
     pub from: BlockedFromDTO,
 }
 
@@ -27,7 +27,7 @@ pub struct BlockRequest {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct BlockDTO {
     pub id: String,
-    pub subject: BlockedDTO,
+    pub subject: BlockedSubjectDTO,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subject_name: Option<String>,
     pub from: BlockedFromDTO,
@@ -49,7 +49,7 @@ mod tests {
     fn a_block_is_written_as_the_kind_and_id_of_what_is_blocked_and_the_name_of_what_from() {
         // given: a project blocked from inviting
         let asked = BlockRequest {
-            subject: BlockedDTO::Project("project_1".to_owned()),
+            subject: BlockedSubjectDTO::Project("project_1".to_owned()),
             from: BlockedFromDTO::Inviting,
         };
 
