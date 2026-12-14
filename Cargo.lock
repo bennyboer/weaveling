@@ -6190,6 +6190,7 @@ dependencies = [
  "async-trait",
  "time",
  "weaveling-blocks-core",
+ "weaveling-eventsourcing",
  "weaveling-transacting",
 ]
 
@@ -6216,6 +6217,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "weaveling-blocks-messaging"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "weaveling-blocks-core",
+ "weaveling-eventpublishing",
+ "weaveling-eventsourcing",
+ "weaveling-inbox",
+ "weaveling-messaging",
+ "weaveling-projects-contract",
+ "weaveling-transacting",
+]
+
+[[package]]
 name = "weaveling-blocks-rest"
 version = "0.1.0"
 dependencies = [
@@ -6228,12 +6243,18 @@ dependencies = [
 name = "weaveling-blocks-tests"
 version = "0.1.0"
 dependencies = [
+ "serde_json",
  "time",
  "tokio",
  "weaveling-blocks-catalog",
  "weaveling-blocks-core",
+ "weaveling-blocks-messaging",
  "weaveling-clock",
+ "weaveling-eventpublishing",
  "weaveling-eventsourcing",
+ "weaveling-inbox",
+ "weaveling-messaging",
+ "weaveling-projects-contract",
  "weaveling-registry",
  "weaveling-transacting",
 ]

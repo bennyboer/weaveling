@@ -1,10 +1,11 @@
 use blocks_core::{KnownProjects, ProjectLink};
+use eventsourcing::Version;
 use transacting::Transactions;
 
 use crate::wiring;
 use crate::wiring::{THE_LOOM, THE_SHED, Wired};
 
-async fn named_at(wired: &Wired, name: &str, at: i64) {
+async fn named_at(wired: &Wired, name: &str, version: u64) {
     let mut transaction = wired
         .transactions
         .begin()
@@ -16,7 +17,7 @@ async fn named_at(wired: &Wired, name: &str, at: i64) {
             &mut transaction,
             &ProjectLink::from(THE_LOOM),
             name,
-            clock::at(at),
+            Version::of(version),
         )
         .await
         .expect("the name is remembered");
@@ -36,13 +37,13 @@ async fn name_of_the_loom(wired: &Wired) -> Option<String> {
 
 #[tokio::test]
 async fn a_project_is_named_by_its_newest_name_and_an_older_one_heard_late_changes_nothing() {
-    // given: the loom known as of 1000
+    // given: the loom known as of its first version
     let wired = wiring::a_workbench().await;
 
-    // when: it is renamed later
-    named_at(&wired, "The Great Loom", 2_000).await;
-    // and: an older name is heard late
-    named_at(&wired, "The Small Loom", 1_500).await;
+    // when: it is renamed in its third
+    named_at(&wired, "The Great Loom", 3).await;
+    // and: a name of its second is heard late
+    named_at(&wired, "The Small Loom", 2).await;
 
     // then: it is named by the newest
     assert_eq!(
@@ -58,7 +59,7 @@ async fn a_project_deleted_is_named_no_more_even_by_a_name_heard_late() {
     wiring::deleted(&wired, THE_LOOM).await;
 
     // when: a newer name is heard late
-    named_at(&wired, "The Great Loom", 9_000).await;
+    named_at(&wired, "The Great Loom", 9).await;
 
     // then: it is not named
     assert_eq!(name_of_the_loom(&wired).await, None);
@@ -82,7 +83,7 @@ async fn a_name_remembered_in_a_transaction_that_is_dropped_is_gone() {
                 &mut transaction,
                 &ProjectLink::from(THE_LOOM),
                 "The Great Loom",
-                clock::at(2_000),
+                Version::of(2),
             )
             .await
             .expect("the name is remembered");

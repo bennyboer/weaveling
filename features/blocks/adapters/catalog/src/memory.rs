@@ -5,6 +5,7 @@ use async_trait::async_trait;
 use blocks_core::{
     BlockCatalog, BlockId, BlockSummary, BlockedBy, CatalogError, KnownProjects, ProjectLink,
 };
+use eventsourcing::Version;
 use time::OffsetDateTime;
 use transacting::{Failure, Transaction};
 
@@ -14,17 +15,17 @@ pub struct InMemoryBlockCatalog {
     active: Arc<RwLock<Vec<BlockSummary>>>,
 }
 
-/// A project as known here: its name as of when it was given, or that it is deleted.
+/// A project as known here: its name as of the version that gave it, or since when it is deleted.
 #[derive(Debug, Clone)]
-enum Known {
-    Named { name: String, at: OffsetDateTime },
-    Deleted,
+enum KnownProject {
+    Named { name: String, version: Version },
+    Deleted { laid_at: OffsetDateTime },
 }
 
 /// The projects known to blocks, kept in memory.
 #[derive(Debug, Default)]
 pub struct InMemoryKnownProjects {
-    known: Arc<RwLock<HashMap<ProjectLink, Known>>>,
+    known: Arc<RwLock<HashMap<ProjectLink, KnownProject>>>,
 }
 
 impl InMemoryBlockCatalog {
@@ -120,21 +121,21 @@ impl KnownProjects for InMemoryKnownProjects {
         transaction: &mut Transaction,
         project: &ProjectLink,
         name: &str,
-        at: OffsetDateTime,
+        version: Version,
     ) -> Result<(), CatalogError> {
         self.undo_on_rollback(transaction)?;
         let mut known = self.known.write().expect("known projects lock poisoned");
         let newer = match known.get(project) {
             None => true,
-            Some(Known::Named { at: kept, .. }) => at >= *kept,
-            Some(Known::Deleted) => false,
+            Some(KnownProject::Named { version: kept, .. }) => version > *kept,
+            Some(KnownProject::Deleted { .. }) => false,
         };
         if newer {
             known.insert(
                 project.clone(),
-                Known::Named {
+                KnownProject::Named {
                     name: name.to_owned(),
-                    at,
+                    version,
                 },
             );
         }
@@ -142,19 +143,45 @@ impl KnownProjects for InMemoryKnownProjects {
         Ok(())
     }
 
-    async fn forget(
+    async fn lay_tombstone(
         &self,
         transaction: &mut Transaction,
         project: &ProjectLink,
-        _at: OffsetDateTime,
+        at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
         self.undo_on_rollback(transaction)?;
-        self.known
-            .write()
-            .expect("known projects lock poisoned")
-            .insert(project.clone(), Known::Deleted);
+        let mut known = self.known.write().expect("known projects lock poisoned");
+        if !matches!(known.get(project), Some(KnownProject::Deleted { .. })) {
+            known.insert(project.clone(), KnownProject::Deleted { laid_at: at });
+        }
 
         Ok(())
+    }
+
+    async fn forget_tombstones_laid_before(
+        &self,
+        transaction: &mut Transaction,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, CatalogError> {
+        self.undo_on_rollback(transaction)?;
+        let mut known = self.known.write().expect("known projects lock poisoned");
+        let mut old: Vec<(ProjectLink, OffsetDateTime)> = known
+            .iter()
+            .filter_map(|(project, kept)| match kept {
+                KnownProject::Deleted { laid_at } if *laid_at < before => {
+                    Some((project.clone(), *laid_at))
+                }
+                _ => None,
+            })
+            .collect();
+        old.sort_by_key(|(_, laid_at)| *laid_at);
+        old.truncate(usize::try_from(at_most).unwrap_or(usize::MAX));
+        for (project, _) in &old {
+            known.remove(project);
+        }
+
+        Ok(old.len() as u64)
     }
 
     async fn names_of(
@@ -166,8 +193,8 @@ impl KnownProjects for InMemoryKnownProjects {
         Ok(projects
             .iter()
             .filter_map(|project| match known.get(project) {
-                Some(Known::Named { name, .. }) => Some((project.clone(), name.clone())),
-                Some(Known::Deleted) | None => None,
+                Some(KnownProject::Named { name, .. }) => Some((project.clone(), name.clone())),
+                Some(KnownProject::Deleted { .. }) | None => None,
             })
             .collect())
     }
@@ -180,8 +207,8 @@ impl KnownProjects for InMemoryKnownProjects {
                 .expect("known projects lock poisoned")
                 .get(project)
             {
-                Some(Known::Named { name, .. }) => Some(name.clone()),
-                Some(Known::Deleted) | None => None,
+                Some(KnownProject::Named { name, .. }) => Some(name.clone()),
+                Some(KnownProject::Deleted { .. }) | None => None,
             },
         )
     }

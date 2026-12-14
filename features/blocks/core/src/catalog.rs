@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::error::Error;
 
 use async_trait::async_trait;
+use eventsourcing::Version;
 use thiserror::Error;
 use time::OffsetDateTime;
 use transacting::Transaction;
@@ -45,28 +46,37 @@ pub trait BlockCatalog: Send + Sync {
     async fn of(&self, by: &BlockedBy) -> Result<Vec<BlockSummary>, CatalogError>;
 }
 
-/// Personal data: none. Each project's name, and since when it is deleted.
+/// Personal data: none. Each project's name as of its version, and since when it is deleted.
 /// Kept to block only a project there is, and to name it in the list.
-/// Cleaned up: a deleted project leaves only a tombstone.
-// TODO G13b2: heard from the projects' messages, the tombstones forgotten after a while
+/// Cleaned up: a deleted project leaves only a tombstone, laid when it was deleted.
+/// `forget-old-blocks-tombstones` forgets tombstones once no message about the project can arrive.
 #[async_trait]
 pub trait KnownProjects: Send + Sync {
-    /// Remembers a project by its name as of `at`, a name older than the one kept changing nothing.
+    /// Remembers a project by its name as of its version, a name older than the one kept changing nothing.
     async fn remember(
         &self,
         transaction: &mut Transaction,
         project: &ProjectLink,
         name: &str,
-        at: OffsetDateTime,
+        version: Version,
     ) -> Result<(), CatalogError>;
 
-    /// Forgets a deleted project, leaving a tombstone, so a name heard late does not bring it back.
-    async fn forget(
+    /// Forgets a deleted project's name, leaving a tombstone laid at `at`,
+    /// so a name heard late does not bring it back.
+    async fn lay_tombstone(
         &self,
         transaction: &mut Transaction,
         project: &ProjectLink,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError>;
+
+    /// Forgets at most `at_most` tombstones laid before `before`, telling how many.
+    async fn forget_tombstones_laid_before(
+        &self,
+        transaction: &mut Transaction,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, CatalogError>;
 
     /// The project's name, while it is known and not deleted.
     async fn named(&self, project: &ProjectLink) -> Result<Option<String>, CatalogError>;

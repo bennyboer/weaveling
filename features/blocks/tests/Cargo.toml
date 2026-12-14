@@ -4,13 +4,19 @@ version.workspace = true
 edition.workspace = true
 
 [dev-dependencies]
+serde_json = { workspace = true }
 time = { workspace = true }
 tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros"] }
 
 clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weaveling-clock" }
+eventpublishing = { version = "0.1.0", path = "../../../libraries/eventpublishing", package = "weaveling-eventpublishing", features = ["testing"] }
+inbox = { version = "0.1.0", path = "../../../libraries/inbox", package = "weaveling-inbox" }
+messaging = { version = "0.1.0", path = "../../../libraries/messaging", package = "weaveling-messaging" }
+projects-contract = { version = "0.1.0", path = "../../projects/contract", package = "weaveling-projects-contract" }
 eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing", features = ["testing"] }
 registry = { version = "0.1.0", path = "../../../libraries/registry", package = "weaveling-registry" }
 transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
 
 blocks-catalog = { version = "0.1.0", path = "../adapters/catalog", package = "weaveling-blocks-catalog" }
+blocks-messaging = { version = "0.1.0", path = "../adapters/messaging", package = "weaveling-blocks-messaging" }
 blocks-core = { version = "0.1.0", path = "../core", package = "weaveling-blocks-core" }

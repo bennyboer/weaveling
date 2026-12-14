@@ -3,7 +3,8 @@ use std::sync::Arc;
 use blocks_catalog::{InMemoryBlockCatalog, InMemoryKnownProjects};
 use blocks_core::{BlocksCore, KnownProjects, ProjectLink};
 use clock::Clock;
-use eventsourcing::{AccountId, Agent, InMemoryEventStore};
+use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
+use inbox::{InMemoryInbox, Inboxed, KeptHandler};
 use registry::InMemoryRegistry;
 use transacting::{InMemoryTransactions, Transactions};
 
@@ -55,7 +56,7 @@ pub async fn known(wired: &Wired, project: &str, name: &str) {
             &mut transaction,
             &ProjectLink::from(project),
             name,
-            wired.clock.now(),
+            Version::of(1),
         )
         .await
         .expect("the project is remembered");
@@ -74,7 +75,7 @@ pub async fn deleted(wired: &Wired, project: &str) {
         .expect("a transaction begins");
     wired
         .projects
-        .forget(
+        .lay_tombstone(
             &mut transaction,
             &ProjectLink::from(project),
             wired.clock.now(),
@@ -85,6 +86,17 @@ pub async fn deleted(wired: &Wired, project: &str) {
         .finish()
         .await
         .expect("the transaction finishes");
+}
+
+/// A listener taking its messages in through an inbox of its own, as the feature wires it.
+pub fn inboxed<H: KeptHandler>(handler: H) -> Inboxed<H> {
+    Inboxed::new(
+        handler,
+        Arc::new(InMemoryTransactions::new()),
+        Arc::new(InMemoryInbox::new(Arc::new(clock::FixedClock::new(
+            clock::at(1_000),
+        )))),
+    )
 }
 
 pub fn ada() -> Agent {

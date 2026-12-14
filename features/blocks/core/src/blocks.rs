@@ -1,8 +1,9 @@
 use std::sync::Arc;
 
 use clock::Clock;
-use eventsourcing::{Agent, AggregateId, EventSourcingService, EventStore, ServiceError};
+use eventsourcing::{Agent, AggregateId, EventSourcingService, EventStore, ServiceError, Version};
 use registry::Registry;
+use time::OffsetDateTime;
 use transacting::{Transaction, Transactions};
 
 use crate::block::{
@@ -157,6 +158,53 @@ impl BlocksCore {
                 from: summary.from,
             })
             .collect())
+    }
+
+    /// Remembers a project by its name as of its version, as it is heard to be started or renamed.
+    pub async fn remember_project_name(
+        &self,
+        within: Option<&mut Transaction>,
+        project: &ProjectLink,
+        version: Version,
+        name: &str,
+    ) -> Result<(), BlocksError> {
+        transacting::joining!(&*self.transactions, within, |transaction| {
+            self.projects
+                .remember(transaction, project, name, version)
+                .await?;
+
+            Ok(())
+        })
+    }
+
+    /// Forgets a project heard to be deleted, leaving a tombstone laid at `at`.
+    pub async fn lay_project_tombstone(
+        &self,
+        within: Option<&mut Transaction>,
+        project: &ProjectLink,
+        at: OffsetDateTime,
+    ) -> Result<(), BlocksError> {
+        transacting::joining!(&*self.transactions, within, |transaction| {
+            self.projects
+                .lay_tombstone(transaction, project, at)
+                .await?;
+
+            Ok(())
+        })
+    }
+
+    /// Forgets at most `at_most` tombstones laid before `before`, telling how many.
+    pub async fn forget_tombstones_laid_before(
+        &self,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, BlocksError> {
+        transacting::retrying!(&*self.transactions, |transaction| {
+            Ok(self
+                .projects
+                .forget_tombstones_laid_before(transaction, before, at_most)
+                .await?)
+        })
     }
 
     /// Claims the block for its key and makes it active, unless it is already.

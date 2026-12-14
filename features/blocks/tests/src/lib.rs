@@ -3,4 +3,6 @@ mod blocks_core;
 #[cfg(test)]
 mod known_projects;
 #[cfg(test)]
+mod projects_heard;
+#[cfg(test)]
 mod wiring;
