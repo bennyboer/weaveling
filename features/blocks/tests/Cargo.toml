@@ -1,0 +1,16 @@
+[package]
+name = "weaveling-blocks-tests"
+version.workspace = true
+edition.workspace = true
+
+[dev-dependencies]
+time = { workspace = true }
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros"] }
+
+clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weaveling-clock" }
+eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing", features = ["testing"] }
+registry = { version = "0.1.0", path = "../../../libraries/registry", package = "weaveling-registry" }
+transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
+
+blocks-catalog = { version = "0.1.0", path = "../adapters/catalog", package = "weaveling-blocks-catalog" }
+blocks-core = { version = "0.1.0", path = "../core", package = "weaveling-blocks-core" }

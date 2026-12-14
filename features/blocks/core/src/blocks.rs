@@ -1,0 +1,243 @@
+use std::sync::Arc;
+
+use clock::Clock;
+use eventsourcing::{Agent, AggregateId, EventSourcingService, EventStore, ServiceError};
+use registry::Registry;
+use transacting::{Transaction, Transactions};
+
+use crate::block::{
+    Block, BlockCommand, BlockEvent, BlockedBy, BlockedFrom, BlockedSubject, KIND, ProjectLink,
+};
+use crate::catalog::{BlockCatalog, BlockSummary, KnownProjects};
+use crate::error::BlocksError;
+use crate::id::BlockId;
+
+/// A block as its blocker sees it: what it keeps out, and from what.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ListedBlock {
+    pub id: BlockId,
+    pub subject: ListedSubject,
+    pub from: BlockedFrom,
+}
+
+/// What a block keeps out, named where its name is known.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ListedSubject {
+    Project {
+        id: ProjectLink,
+        name: Option<String>,
+    },
+}
+
+/// A block asked for: made by asking, or found active already.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Blocking {
+    Made(ListedBlock),
+    Found(ListedBlock),
+}
+
+/// A block claimed for its key, and whether it became active now rather than being active already.
+struct ActivatedBlock {
+    id: BlockId,
+    activated_now: bool,
+}
+
+/// The one way into blocks: an account keeps a project out, lifts its blocks and lists them.
+#[derive(Clone)]
+pub struct BlocksCore {
+    events: Arc<EventSourcingService<Block>>,
+    transactions: Arc<dyn Transactions>,
+    registry: Arc<dyn Registry>,
+    catalog: Arc<dyn BlockCatalog>,
+    projects: Arc<dyn KnownProjects>,
+    clock: Arc<dyn Clock>,
+}
+
+impl BlocksCore {
+    pub fn new(
+        store: Arc<dyn EventStore<BlockEvent>>,
+        transactions: Arc<dyn Transactions>,
+        registry: Arc<dyn Registry>,
+        catalog: Arc<dyn BlockCatalog>,
+        projects: Arc<dyn KnownProjects>,
+        clock: Arc<dyn Clock>,
+    ) -> Self {
+        Self {
+            events: Arc::new(EventSourcingService::new(store, clock.clone())),
+            transactions,
+            registry,
+            catalog,
+            projects,
+            clock,
+        }
+    }
+
+    /// Keeps the subject out of what is named, for the account signed in.
+    /// Only a subject that is there is kept out, for a project one known here and not deleted.
+    /// Blocking it again finds the block there.
+    pub async fn block(
+        &self,
+        subject: BlockedSubject,
+        from: BlockedFrom,
+        agent: &Agent,
+    ) -> Result<Blocking, BlocksError> {
+        let by = crate::blocks::blocker_of(agent)?;
+        let listed_subject = match &subject {
+            BlockedSubject::Project(project) => {
+                let Some(name) = self.projects.named(project).await? else {
+                    return Err(BlocksError::ProjectNotThere);
+                };
+                ListedSubject::Project {
+                    id: project.clone(),
+                    name: Some(name),
+                }
+            }
+        };
+        let activated = transacting::retrying!(&*self.transactions, |transaction| {
+            self.activate(transaction, &by, &subject, from, agent).await
+        })?;
+        let block = ListedBlock {
+            id: activated.id,
+            subject: listed_subject,
+            from,
+        };
+
+        Ok(if activated.activated_now {
+            Blocking::Made(block)
+        } else {
+            Blocking::Found(block)
+        })
+    }
+
+    /// Lifts a block of the account signed in; anyone else's is not there for it.
+    pub async fn lift(&self, block: &str, agent: &Agent) -> Result<(), BlocksError> {
+        let by = crate::blocks::blocker_of(agent)?;
+        let id: BlockId = block.parse().map_err(|_| BlocksError::BlockNotThere)?;
+
+        transacting::retrying!(&*self.transactions, |transaction| {
+            let aggregate = AggregateId::from(&id);
+            let standing = match self.events.latest_within(transaction, &aggregate).await {
+                Err(ServiceError::NotFound { .. }) => return Err(BlocksError::BlockNotThere),
+                found => found?,
+            };
+            if standing.state.by() != &by {
+                return Err(BlocksError::BlockNotThere);
+            }
+            self.events
+                .execute_at(transaction, &aggregate, None, BlockCommand::Lift, agent)
+                .await?;
+            self.catalog.forget(transaction, &id).await?;
+
+            Ok(())
+        })
+    }
+
+    /// The active blocks of the account signed in, each named where it is known.
+    pub async fn blocks_of(&self, agent: &Agent) -> Result<Vec<ListedBlock>, BlocksError> {
+        let by = crate::blocks::blocker_of(agent)?;
+        let summaries = self.catalog.of(&by).await?;
+        let projects: Vec<ProjectLink> = summaries
+            .iter()
+            .map(|summary| match &summary.subject {
+                BlockedSubject::Project(project) => project.clone(),
+            })
+            .collect();
+        let names = self.projects.names_of(&projects).await?;
+
+        Ok(summaries
+            .into_iter()
+            .map(|summary| ListedBlock {
+                id: summary.id,
+                subject: match summary.subject {
+                    BlockedSubject::Project(project) => ListedSubject::Project {
+                        name: names.get(&project).cloned(),
+                        id: project,
+                    },
+                },
+                from: summary.from,
+            })
+            .collect())
+    }
+
+    /// Claims the block for its key and makes it active, unless it is already.
+    /// Tells its id, and whether it became active now.
+    async fn activate(
+        &self,
+        transaction: &mut Transaction,
+        by: &BlockedBy,
+        subject: &BlockedSubject,
+        from: BlockedFrom,
+        agent: &Agent,
+    ) -> Result<ActivatedBlock, BlocksError> {
+        let mine = BlockId::generate(self.clock.now());
+        let key = crate::blocks::key_of(by, subject, from);
+        let held: BlockId = self
+            .registry
+            .claim(transaction, KIND.as_str(), &key, &mine.to_string())
+            .await?
+            .parse()?;
+        let aggregate = AggregateId::from(&held);
+        let command = BlockCommand::Block {
+            by: by.clone(),
+            subject: subject.clone(),
+            from,
+        };
+        if held == mine {
+            self.events
+                .begin(transaction, &aggregate, command, agent)
+                .await?;
+        } else {
+            if self
+                .events
+                .latest_within(transaction, &aggregate)
+                .await?
+                .state
+                .is_active()
+            {
+                return Ok(ActivatedBlock {
+                    id: held,
+                    activated_now: false,
+                });
+            }
+            self.events
+                .execute_at(transaction, &aggregate, None, command, agent)
+                .await?;
+        }
+        let summary = BlockSummary {
+            id: held,
+            by: by.clone(),
+            subject: subject.clone(),
+            from,
+        };
+        self.catalog.remember(transaction, &summary).await?;
+
+        Ok(ActivatedBlock {
+            id: held,
+            activated_now: true,
+        })
+    }
+}
+
+/// Who blocks for the agent: only an account signed in.
+fn blocker_of(agent: &Agent) -> Result<BlockedBy, BlocksError> {
+    match agent {
+        Agent::Account(account) => Ok(BlockedBy::Account(account.clone())),
+        Agent::Local | Agent::System | Agent::Guest(_) => Err(BlocksError::NoAccount),
+    }
+}
+
+/// The key one block is claimed by: who keeps what out of what.
+fn key_of(by: &BlockedBy, subject: &BlockedSubject, from: BlockedFrom) -> String {
+    let by = match by {
+        BlockedBy::Account(account) => format!("account:{}", account.as_str()),
+        BlockedBy::Address(digest) => format!("address:{}", digest.as_str()),
+    };
+    let subject = match subject {
+        BlockedSubject::Project(project) => format!("project:{project}"),
+    };
+    let from = match from {
+        BlockedFrom::Inviting => "inviting",
+    };
+
+    format!("{by} {subject} {from}")
+}

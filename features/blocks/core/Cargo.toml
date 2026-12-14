@@ -4,10 +4,13 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+async-trait = { workspace = true }
 thiserror = { workspace = true }
+time = { workspace = true }
+
+clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weaveling-clock" }
+registry = { version = "0.1.0", path = "../../../libraries/registry", package = "weaveling-registry" }
+transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
 
 ids = { version = "0.1.0", path = "../../../libraries/ids", package = "weaveling-ids" }
 eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
-
-[dev-dependencies]
-clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weaveling-clock" }
