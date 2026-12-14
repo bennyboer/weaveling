@@ -33,6 +33,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: allow postgres as many connections as compose.yaml does
+        run: |
+          postgres=${{ job.services.postgres.id }}
+          docker exec "$postgres" psql -U weaveling -d weaveling -c "ALTER SYSTEM SET max_connections = 300"
+          docker restart "$postgres"
+          until docker exec "$postgres" pg_isready -U weaveling -d weaveling; do sleep 1; done
+          docker exec "$postgres" psql -U weaveling -d weaveling -tAc "SHOW max_connections"
+
       - uses: Swatinem/rust-cache@v2
 
       - uses: actions/setup-node@v4
