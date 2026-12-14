@@ -7,6 +7,7 @@ use lettre::message::{Attachment, Mailbox, MultiPart, SinglePart};
 use lettre::transport::smtp::authentication::Credentials;
 use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
 
+use crate::from::FromAddress;
 use crate::{LOGO, LOGO_CONTENT_ID, Mail, Mailer, UnfitMailer, Unsent};
 
 /// How the mailer talks to the mail server.
@@ -51,7 +52,7 @@ impl Debug for SmtpLogin {
 /// The HTML goes with the logo attached inline, named by `LOGO_CONTENT_ID`.
 /// Every mail goes from the instance's own address, as `[mail] from` names it.
 pub struct SmtpMailer<T = AsyncSmtpTransport<Tokio1Executor>> {
-    from: Mailbox,
+    from: FromAddress,
     transport: T,
 }
 
@@ -60,7 +61,7 @@ impl SmtpMailer {
     /// Nothing is sent and the server is not reached until the first mail.
     /// It is made within a Tokio runtime, as it keeps its connections to the server in a pool there.
     pub fn sending(from: &str, through: SmtpServer) -> Result<Self, UnfitMailer> {
-        let from = crate::from::from_address(from)?;
+        let from = FromAddress::parsed(from)?;
         let unfit = |why: lettre::transport::smtp::Error| {
             UnfitMailer::Server(through.host.clone(), why.to_string())
         };
@@ -99,7 +100,7 @@ impl<T> SmtpMailer<T> {
             .parse()
             .map_err(|_| unsent("it is no address mail can be sent to".to_owned()))?;
         let mut message = Message::builder()
-            .from(crate::from::sent_as(&self.from, mail.caused_by.as_deref()))
+            .from(self.from.sent_as(mail.caused_by.as_deref()).mailbox())
             .to(to)
             .subject(mail.subject.clone());
         if let Some(link) = mail.unsubscribe_link.clone() {
@@ -193,7 +194,7 @@ mod tests {
 
     fn through(transport: AsyncStubTransport) -> SmtpMailer<AsyncStubTransport> {
         SmtpMailer {
-            from: crate::from::from_address("Weaveling <mail@weaveling.example>")
+            from: FromAddress::parsed("Weaveling <mail@weaveling.example>")
                 .expect("an address to send from"),
             transport,
         }
@@ -257,8 +258,7 @@ mod tests {
         let named = AsyncStubTransport::new_ok();
         let unnamed = AsyncStubTransport::new_ok();
         let unnamed_mailer = SmtpMailer {
-            from: crate::from::from_address("mail@weaveling.example")
-                .expect("an address to send from"),
+            from: FromAddress::parsed("mail@weaveling.example").expect("an address to send from"),
             transport: unnamed.clone(),
         };
 

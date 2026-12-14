@@ -1,10 +1,10 @@
 use std::fmt::{self, Debug, Formatter};
 
 use async_trait::async_trait;
-use lettre::message::Mailbox;
 use resend_rs::types::{CreateAttachment, CreateEmailBaseOptions};
 use resend_rs::{Config, ConfigBuilder, Resend};
 
+use crate::from::FromAddress;
 use crate::{LOGO, LOGO_CONTENT_ID, Mail, Mailer, UnfitMailer, Unsent};
 
 /// The key Resend's API is called with.
@@ -28,7 +28,7 @@ impl Debug for ResendKey {
 /// The HTML goes with the logo attached inline, named by `LOGO_CONTENT_ID`.
 /// Every mail goes from the instance's own address, as `[mail] from` names it, which Resend must let it send from.
 pub struct ResendMailer {
-    from: Mailbox,
+    from: FromAddress,
     resend: Resend,
 }
 
@@ -37,12 +37,12 @@ impl ResendMailer {
     /// Resend is not called until the first mail.
     pub fn sending(from: &str, key: &ResendKey) -> Result<Self, UnfitMailer> {
         Ok(Self::through(
-            crate::from::from_address(from)?,
+            FromAddress::parsed(from)?,
             Config::builder(&key.0),
         ))
     }
 
-    fn through(from: Mailbox, config: ConfigBuilder) -> Self {
+    fn through(from: FromAddress, config: ConfigBuilder) -> Self {
         Self {
             from,
             resend: Resend::with_config(config.build()),
@@ -55,7 +55,7 @@ impl ResendMailer {
             .with_content_type("image/png")
             .with_content_id(LOGO_CONTENT_ID);
         let email = CreateEmailBaseOptions::new(
-            crate::from::sent_as(&self.from, mail.caused_by.as_deref()).to_string(),
+            self.from.sent_as(mail.caused_by.as_deref()).to_string(),
             [mail.to],
             mail.subject,
         )
@@ -143,7 +143,7 @@ mod tests {
                 async move { Ok(reqwest::Response::from(response)) }
             });
         let mailer = ResendMailer::through(
-            crate::from::from_address("Weaveling <mail@weaveling.example>")
+            FromAddress::parsed("Weaveling <mail@weaveling.example>")
                 .expect("an address to send from"),
             config,
         );
