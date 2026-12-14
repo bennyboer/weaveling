@@ -5,6 +5,7 @@ use leptos::{IntoView, ev, html};
 
 use crate::accounts::service as accounts;
 use crate::accounts::service::Answer;
+use crate::blocking;
 use crate::http::ApiError;
 use crate::invitations::service;
 use crate::invitations::to_you::InvitationToYou;
@@ -23,9 +24,14 @@ struct HeldInvitation {
     turn: u64,
 }
 
+/// The invitations to the account, as the bell holds them.
+/// It holds which invitation's declining is being asked about, whether its project is then blocked
+/// from inviting again, and what last failed.
 #[derive(Clone, Copy)]
 pub struct Invited {
     mine: WorkingCopies<String, HeldInvitation, Answer>,
+    asking: RwSignal<Option<String>>,
+    blocking: RwSignal<bool>,
     refused: RwSignal<Option<ApiError>>,
 }
 
@@ -87,7 +93,12 @@ impl Invited {
             listing,
         ));
 
-        Self { mine, refused }
+        Self {
+            mine,
+            asking: RwSignal::new(None),
+            blocking: RwSignal::new(false),
+            refused,
+        }
     }
 
     pub fn notices(self) -> Vec<Notice> {
@@ -104,9 +115,30 @@ impl Invited {
 
     fn answer(self, id: String, given: Answer) {
         self.refused.set(None);
+        self.asking.set(None);
         let ending = self.mine.ending(&id, given);
         task::spawn_local(async move {
             ending.await;
+        });
+    }
+
+    fn ask_about_declining(self, id: String) {
+        self.blocking.set(false);
+        self.asking.set(Some(id));
+    }
+
+    /// Declines the invitation, blocking its project from inviting again first where that was ticked.
+    fn decline(self, id: String, project: String) {
+        if !self.blocking.get_untracked() {
+            return self.answer(id, Answer::Decline);
+        }
+        self.refused.set(None);
+        self.asking.set(None);
+        task::spawn_local(async move {
+            match blocking::service::block_inviting_by(&project).await {
+                Ok(()) => self.answer(id, Answer::Decline),
+                Err(failure) => _ = self.refused.try_set(Some(failure)),
+            }
         });
     }
 
@@ -162,6 +194,8 @@ fn answered(on: HeldInvitation, given: Answer, turn: u64) -> HeldInvitation {
     }
 }
 
+/// An invitation in the bell, with Join and Decline.
+/// Declining asks first, in place, whether the project may invite the account again.
 pub fn row(invited: Invited, invitation: InvitationToYou) -> impl IntoView {
     let speech = expect_context::<Speech>();
     let named = {
@@ -185,32 +219,80 @@ pub fn row(invited: Invited, invitation: InvitationToYou) -> impl IntoView {
             }
         }
     };
-    let (accepting, declining) = (invitation.id.clone(), invitation.id);
-    let (accepted, declined) = (accepting.clone(), declining.clone());
+    let id = StoredValue::new(invitation.id);
+    let project = StoredValue::new(invitation.project);
+    let asked = Memo::new(move |_| {
+        id.with_value(|id| invited.asking.with(|asking| asking.as_ref() == Some(id)))
+    });
 
     html::li().child((
         html::p().class("project").child(named),
         html::p().class("from").child(from),
+        move || {
+            if asked.get() {
+                crate::notifications::invited::declining(invited, id, project).into_any()
+            } else {
+                crate::notifications::invited::answers(invited, id).into_any()
+            }
+        },
+    ))
+}
+
+fn answers(invited: Invited, id: StoredValue<String>) -> impl IntoView {
+    html::div().class("answers").child((
+        html::button()
+            .r#type("button")
+            .class("primary")
+            .attr("aria-busy", move || {
+                id.with_value(|id| invited.busy_on(id, Answer::Accept))
+            })
+            .on(ev::click, move |_| {
+                invited.answer(id.get_value(), Answer::Accept)
+            })
+            .child(speech::said("notice-invitation-join")),
+        html::button()
+            .r#type("button")
+            .attr("aria-busy", move || {
+                id.with_value(|id| invited.busy_on(id, Answer::Decline))
+            })
+            .on(ev::click, move |_| {
+                invited.ask_about_declining(id.get_value())
+            })
+            .child(speech::said("notice-invitation-decline")),
+    ))
+}
+
+/// What the row shows in place of its answers while declining is asked about:
+/// whether the project may invite again, unticked, then declining or going back.
+fn declining(
+    invited: Invited,
+    id: StoredValue<String>,
+    project: StoredValue<String>,
+) -> impl IntoView {
+    html::div().class("declining").child((
+        html::p()
+            .class("asked")
+            .child(speech::said("notice-invitation-decline-asked")),
+        html::label().class("check").child((
+            html::input()
+                .r#type("checkbox")
+                .prop("checked", move || invited.blocking.get())
+                .on(ev::change, move |event| {
+                    invited.blocking.set(event_target_checked(&event))
+                }),
+            html::span().child(speech::said("notice-invitation-decline-blocking")),
+        )),
         html::div().class("answers").child((
             html::button()
                 .r#type("button")
-                .class("primary")
-                .attr("aria-busy", move || {
-                    invited.busy_on(&accepted, Answer::Accept)
-                })
                 .on(ev::click, move |_| {
-                    invited.answer(accepting.clone(), Answer::Accept)
-                })
-                .child(speech::said("notice-invitation-join")),
-            html::button()
-                .r#type("button")
-                .attr("aria-busy", move || {
-                    invited.busy_on(&declined, Answer::Decline)
-                })
-                .on(ev::click, move |_| {
-                    invited.answer(declining.clone(), Answer::Decline)
+                    invited.decline(id.get_value(), project.get_value())
                 })
                 .child(speech::said("notice-invitation-decline")),
+            html::button()
+                .r#type("button")
+                .on(ev::click, move |_| invited.asking.set(None))
+                .child(speech::said("notice-invitation-decline-back")),
         )),
     ))
 }
@@ -232,6 +314,7 @@ mod tests {
         held(
             InvitationToYou {
                 id: "invitation_7".to_owned(),
+                project: "project_1".to_owned(),
                 project_name: Some("Shared".to_owned()),
                 role: Role::Author,
                 invited_by: Some("Grace".to_owned()),

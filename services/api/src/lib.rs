@@ -385,7 +385,8 @@ pub fn app(adapters: Adapters) -> Router {
         guests: adapters.recognising_guests,
     };
     let routes = match adapters.accounts {
-        Some(accounts) => routes.merge(accounts.routes),
+        // TODO G13b
+        Some(accounts) => routes.merge(accounts.routes).merge(blocks_rest::router()),
         None => routes,
     };
     let api = routes.served().layer(middleware::from_fn_with_state(

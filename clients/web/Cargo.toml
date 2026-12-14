@@ -85,6 +85,7 @@ words = { version = "0.1.0", path = "../../libraries/words", package = "weavelin
 email = { version = "0.1.0", path = "../../libraries/email", package = "weaveling-email" }
 
 accounts-contract = { version = "0.1.0", path = "../../features/accounts/contract", package = "weaveling-accounts-contract" }
+blocks-contract = { version = "0.1.0", path = "../../features/blocks/contract", package = "weaveling-blocks-contract" }
 assets-contract = { version = "0.1.0", path = "../../features/assets/contract", package = "weaveling-assets-contract" }
 appearances-contract = { version = "0.1.0", path = "../../features/appearances/contract", package = "weaveling-appearances-contract" }
 boards-contract = { version = "0.1.0", path = "../../features/boards/contract", package = "weaveling-boards-contract" }

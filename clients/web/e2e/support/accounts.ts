@@ -158,6 +158,7 @@ export type Server = {
   memberships: { project: string; role: string }[] | null;
   notices: Noticed[];
   dismissed: string[];
+  blocked: { subject: { kind: string; id: string }; from: string }[];
   totpOffered: boolean;
   secondFactor: {
     since: string;
@@ -283,6 +284,7 @@ export async function aServerWithAccounts(
     memberships: null,
     notices: [],
     dismissed: [],
+    blocked: [],
     totpOffered: false,
     secondFactor: null,
     owing: false,
@@ -1212,6 +1214,15 @@ export async function aServerWithAccounts(
       return route.fulfill({ status: 204 });
     },
   );
+  await page.route(at("/api/blocks"), async (route) => {
+    const asked = route.request().postDataJSON();
+    server.blocked.push(asked);
+    return route.fulfill({
+      status: 201,
+      contentType: "application/json",
+      body: JSON.stringify({ id: `block_${server.blocked.length}`, ...asked }),
+    });
+  });
   await page.route(at("/api/projects"), async (route) => {
     server.projectsAsked += 1;
     return server.signedIn

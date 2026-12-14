@@ -501,6 +501,27 @@
       margin-top: 0.5rem;
     }
 
+    .declining {
+      margin-top: 0.5rem;
+
+      .asked {
+        margin: 0 0 0.5rem;
+        font-weight: 600;
+      }
+
+      .check {
+        display: flex;
+        gap: 0.5rem;
+        align-items: center;
+        font-size: 0.9rem;
+        line-height: 1.4;
+      }
+
+      .answers {
+        margin-top: 0.75rem;
+      }
+    }
+
     .news {
       display: flex;
       align-items: baseline;

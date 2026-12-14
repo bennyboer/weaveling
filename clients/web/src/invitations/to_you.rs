@@ -6,6 +6,7 @@ use crate::members::listed::Role;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InvitationToYou {
     pub id: String,
+    pub project: String,
     pub project_name: Option<String>,
     pub role: Role,
     pub invited_by: Option<String>,
@@ -17,6 +18,7 @@ pub fn read(told: Vec<InvitationToYouDTO>) -> Result<Vec<InvitationToYou>, ApiEr
             Ok(InvitationToYou {
                 role: Role::of(&invitation.role).ok_or(ApiError::Unexpected)?,
                 id: invitation.id,
+                project: invitation.project,
                 project_name: invitation.project_name,
                 invited_by: invitation.invited_by,
             })
@@ -44,7 +46,7 @@ mod tests {
     }
 
     #[test]
-    fn an_invitation_to_you_is_read_with_its_project_s_name_its_role_and_who_invited() {
+    fn an_invitation_to_you_is_read_with_its_project_its_name_its_role_and_who_invited() {
         // expect: each invitation keeps what it was told, named or not
         assert_eq!(
             read(vec![
@@ -54,12 +56,14 @@ mod tests {
             Ok(vec![
                 InvitationToYou {
                     id: "invitation_1".to_owned(),
+                    project: "project_1".to_owned(),
                     project_name: Some("Shared".to_owned()),
                     role: Role::Author,
                     invited_by: Some("Ada".to_owned()),
                 },
                 InvitationToYou {
                     id: "invitation_1".to_owned(),
+                    project: "project_1".to_owned(),
                     project_name: None,
                     role: Role::Reader,
                     invited_by: None,

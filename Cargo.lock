@@ -6184,6 +6184,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "weaveling-blocks-contract"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "weaveling-blocks-rest"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "weaveling-admitting",
+ "weaveling-blocks-contract",
+]
+
+[[package]]
 name = "weaveling-boards-catalog"
 version = "0.1.0"
 dependencies = [
@@ -6368,6 +6385,7 @@ dependencies = [
  "weaveling-accounts-contract",
  "weaveling-appearances-contract",
  "weaveling-assets-contract",
+ "weaveling-blocks-contract",
  "weaveling-boards-contract",
  "weaveling-email",
  "weaveling-feedback-contract",
@@ -8206,6 +8224,7 @@ dependencies = [
  "weaveling-appearances-wiring",
  "weaveling-assets-wiring",
  "weaveling-authorizing",
+ "weaveling-blocks-rest",
  "weaveling-boards-wiring",
  "weaveling-chores",
  "weaveling-clock",

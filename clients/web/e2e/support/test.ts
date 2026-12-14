@@ -9,8 +9,8 @@ export * from "@playwright/test";
  * would greet every test after it in that language, whatever the browser asks for.
  * So no language is kept for the account: each page keeps the one it speaks to itself.
  * A page that answers for the account's language itself is still asked first.
- * `test` does this for the context every test is given; a context or page made by hand,
- * such as with `browser.newPage()`, is handed here.
+ * `test` does this for every context, the one each test is given and those made by hand,
+ * such as with `browser.newContext()` or `browser.newPage()`.
  */
 export async function keepingNoLanguageForTheAccount(context: BrowserContext) {
   if (withAccounts) {
@@ -20,8 +20,21 @@ export async function keepingNoLanguageForTheAccount(context: BrowserContext) {
   }
 }
 
-/** Playwright's `test`, for every spec, keeping no language for the account. */
-export const test = base.extend({
+/** Playwright's `test`, for every spec, keeping no language for the account in any context. */
+export const test = base.extend<object, { keepingNoLanguage: void }>({
+  keepingNoLanguage: [
+    async ({ browser }, use) => {
+      const made = browser.newContext.bind(browser);
+      browser.newContext = async (options) => {
+        const context = await made(options);
+        await keepingNoLanguageForTheAccount(context);
+
+        return context;
+      };
+      await use();
+    },
+    { scope: "worker", auto: true },
+  ],
   context: async ({ context }, use) => {
     await keepingNoLanguageForTheAccount(context);
     await use(context);

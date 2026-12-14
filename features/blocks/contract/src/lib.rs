@@ -1,0 +1,53 @@
+use serde::{Deserialize, Serialize};
+
+/// What an account blocks, written as its kind beside its id.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(tag = "kind", content = "id", rename_all = "kebab-case")]
+pub enum BlockedDTO {
+    Project(String),
+}
+
+/// What the account blocks it from.
+/// Inviting covers both an invitation into a project and whatever the project shares.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum BlockedFromDTO {
+    Inviting,
+}
+
+/// Asks to block something from something, for the account signed in.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct BlockRequest {
+    pub subject: BlockedDTO,
+    pub from: BlockedFromDTO,
+}
+
+/// Something the account blocks from something, which it can allow again by the id.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct BlockDTO {
+    pub id: String,
+    pub subject: BlockedDTO,
+    pub from: BlockedFromDTO,
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn a_block_is_written_as_the_kind_and_id_of_what_is_blocked_and_the_name_of_what_from() {
+        // given: a project blocked from inviting
+        let asked = BlockRequest {
+            subject: BlockedDTO::Project("project_1".to_owned()),
+            from: BlockedFromDTO::Inviting,
+        };
+
+        // expect: it is written as kind and id, and the purpose by its name
+        assert_eq!(
+            serde_json::to_value(&asked).expect("a request writes"),
+            json!({ "subject": { "kind": "project", "id": "project_1" }, "from": "inviting" })
+        );
+    }
+}

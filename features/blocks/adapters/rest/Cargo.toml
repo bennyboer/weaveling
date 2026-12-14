@@ -1,0 +1,10 @@
+[package]
+name = "weaveling-blocks-rest"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+admitting = { version = "0.1.0", path = "../../../../libraries/admitting", package = "weaveling-admitting" }
+axum = { workspace = true }
+
+blocks-contract = { version = "0.1.0", path = "../../contract", package = "weaveling-blocks-contract" }

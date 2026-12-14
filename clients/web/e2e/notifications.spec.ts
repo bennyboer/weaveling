@@ -142,7 +142,12 @@ test("declining from the bell turns the invitation down and says so quietly", as
   const server = await signedInInvitedTo(page, [SHARED]);
   await bell(page).click();
 
-  // when: it is declined
+  // when: it is declined, the project left free to invite again
+  await notifications(page).getByRole("button", { name: "Decline" }).click();
+  await expect(notifications(page)).toContainText("Decline the invitation?");
+  await expect(
+    notifications(page).getByRole("checkbox", { name: "Don't invite me to this project again" }),
+  ).not.toBeChecked();
   await notifications(page).getByRole("button", { name: "Decline" }).click();
 
   // then: it is turned down, said so quietly
@@ -150,8 +155,53 @@ test("declining from the bell turns the invitation down and says so quietly", as
     "You turned down the invitation to Shared.",
   );
   expect(server.answered).toEqual(["decline:invitation_7"]);
+  // and: the project may still invite again
+  expect(server.blocked).toEqual([]);
   // and: it leaves the bell
   await expect(notifications(page).getByRole("listitem")).toHaveCount(0);
+});
+
+test("declining from the bell can keep the project from inviting again", async ({
+  page,
+}) => {
+  // given: the bell open on an invitation
+  const server = await signedInInvitedTo(page, [SHARED]);
+  await bell(page).click();
+
+  // when: it is declined, and the project is not to invite again
+  await notifications(page).getByRole("button", { name: "Decline" }).click();
+  await notifications(page)
+    .getByRole("checkbox", { name: "Don't invite me to this project again" })
+    .check();
+  await notifications(page).getByRole("button", { name: "Decline" }).click();
+
+  // then: the project is blocked from inviting, and the invitation turned down
+  await expect(page.getByRole("status")).toContainText(
+    "You turned down the invitation to Shared.",
+  );
+  expect(server.blocked).toEqual([
+    { subject: { kind: "project", id: "project_1" }, from: "inviting" },
+  ]);
+  expect(server.answered).toEqual(["decline:invitation_7"]);
+  await expect(notifications(page).getByRole("listitem")).toHaveCount(0);
+});
+
+test("declining from the bell asks first and can be taken back", async ({
+  page,
+}) => {
+  // given: the bell open on an invitation, declining asked about
+  const server = await signedInInvitedTo(page, [SHARED]);
+  await bell(page).click();
+  await notifications(page).getByRole("button", { name: "Decline" }).click();
+
+  // when: it goes back
+  await notifications(page).getByRole("button", { name: "Back" }).click();
+
+  // then: the invitation waits as before, answered by nothing
+  await expect(notifications(page).getByRole("button", { name: "Join" })).toBeVisible();
+  await expect(notifications(page).getByRole("button", { name: "Decline" })).toBeVisible();
+  expect(server.answered).toEqual([]);
+  expect(server.blocked).toEqual([]);
 });
 
 test("an invitation that arrives while the bell is open shows at once", async ({
@@ -238,7 +288,11 @@ test("the bell speaks the reader's language", async ({ browser }) => {
   await expect(page.getByRole("dialog", { name: "Benachrichtigungen" })).toContainText(
     "Von Grace Hopper · Autor:in",
   );
-  // when: it is declined
+  // when: it is declined, asked in german
+  await page.getByRole("button", { name: "Ablehnen" }).click();
+  await expect(page.getByRole("dialog", { name: "Benachrichtigungen" })).toContainText(
+    "Die Einladung ablehnen?",
+  );
   await page.getByRole("button", { name: "Ablehnen" }).click();
   // then: that is told in german
   await expect(page.getByRole("status")).toContainText(
@@ -263,6 +317,13 @@ for (const width of [1280, 320]) {
     expect(shown).not.toBeNull();
     expect(shown!.x).toBeGreaterThanOrEqual(0);
     expect(shown!.x + shown!.width).toBeLessThanOrEqual(width);
+    // when: declining is asked about
+    await notifications(page).getByRole("button", { name: "Decline" }).click();
+
+    // then: what it asks fits within the bell
+    const asked = await notifications(page).locator(".declining").boundingBox();
+    expect(asked).not.toBeNull();
+    expect(asked!.x + asked!.width).toBeLessThanOrEqual(shown!.x + shown!.width);
   });
 }
 
