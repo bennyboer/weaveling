@@ -66,8 +66,9 @@
 # holds it, such as /etc/weaveling/totp.key. Set one of the two, never both.
 
 [mail]
-# Where mail goes. With accounts on, a mail server, the drop or the log must be
-# set, or the server does not start; a mail server never beside the other two.
+# Where mail goes. With accounts on, a mail server, Resend, the drop or the log
+# must be set, or the server does not start; mail is either sent or kept here,
+# never both.
 #
 # The mail server every mail is sent through, by SMTP: any provider's, or one
 # of your own. Every mail is sent from the instance's own address, one the
@@ -96,6 +97,13 @@
 # or "~/.weaveling/smtp.password" in the home folder of whoever runs the server.
 # WEAVELING_MAIL_SMTP_USER
 # smtp_user = "weaveling"
+#
+# Or every mail sent through Resend's API instead of a mail server, from the
+# same address, which Resend must let the instance send from. Its API key given
+# itself as resend_key or WEAVELING_MAIL_RESEND_KEY, or, better kept out of this
+# file, as resend_key_file or WEAVELING_MAIL_RESEND_KEY_FILE, the path of a file
+# that holds it: resend_key_file = "~/.weaveling/resend.key". Set one of the
+# two, never both, and never beside a mail server.
 #
 # Or keep every mail here instead, to pass on by other means or to read while
 # developing.

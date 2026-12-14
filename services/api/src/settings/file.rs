@@ -58,6 +58,8 @@ struct FiledMail {
     smtp_user: Option<toml::Value>,
     smtp_password: Option<toml::Value>,
     smtp_password_file: Option<toml::Value>,
+    resend_key: Option<toml::Value>,
+    resend_key_file: Option<toml::Value>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -115,6 +117,10 @@ impl Settings {
                     key("mail.smtp_password_file"),
                     filed.mail.smtp_password_file,
                 ),
+            )?,
+            mail_resend_key: setting::secret(
+                setting(key("mail.resend_key"), filed.mail.resend_key),
+                setting(key("mail.resend_key_file"), filed.mail.resend_key_file),
             )?,
             flaky: setting(key("testing.flaky"), filed.testing.flaky),
             assets_most_each_upload: setting(

@@ -970,7 +970,7 @@ fn an_account_is_held_to_its_limit_only_where_there_are_accounts() {
     assert_eq!(with_accounts.folder, Some(PathBuf::from("/srv/assets")));
 }
 
-fn smtp_set_by(set: &[(&str, &str)]) -> Result<Mailing, Unmailable> {
+fn mailing_set_by(set: &[(&str, &str)]) -> Result<Mailing, Unmailable> {
     Settings::read(no_arguments(), variables(set), &a_folder())
         .expect("the variables are read")
         .mailing()
@@ -1027,7 +1027,7 @@ smtp_password_file = '{}'
 #[test]
 fn a_mail_server_is_read_from_variables_with_tls_and_its_usual_port_unless_set() {
     // when: a mail server is named by variables alone, without a login
-    let mailing = smtp_set_by(&[
+    let mailing = mailing_set_by(&[
         (WEAVELING_MAIL_FROM, "mail@weaveling.example"),
         (WEAVELING_MAIL_SMTP_HOST, "smtp.weaveling.example"),
     ]);
@@ -1051,8 +1051,8 @@ fn a_mail_server_is_read_from_variables_with_tls_and_its_usual_port_unless_set()
 fn a_mail_server_set_by_halves_stops_the_start_saying_what_is_missing() {
     // expect: a server without an address to send from is refused
     assert_eq!(
-        smtp_set_by(&[(WEAVELING_MAIL_SMTP_HOST, "smtp.weaveling.example")]),
-        Err(Unmailable::Smtp(UnreadableSmtp::NoFromAddress(
+        mailing_set_by(&[(WEAVELING_MAIL_SMTP_HOST, "smtp.weaveling.example")]),
+        Err(Unmailable::Sending(UnreadableSending::NoFromAddress(
             WEAVELING_MAIL_SMTP_HOST.to_owned()
         )))
     );
@@ -1064,8 +1064,10 @@ fn a_mail_server_set_by_halves_stops_the_start_saying_what_is_missing() {
         (WEAVELING_MAIL_SMTP_PASSWORD, "re_secret"),
     ] {
         assert_eq!(
-            smtp_set_by(&[(name, value)]),
-            Err(Unmailable::Smtp(UnreadableSmtp::NoHost(name.to_owned())))
+            mailing_set_by(&[(name, value)]),
+            Err(Unmailable::Sending(UnreadableSending::NoHost(
+                name.to_owned()
+            )))
         );
     }
     // and: a user without a password, and a password without a user
@@ -1074,18 +1076,18 @@ fn a_mail_server_set_by_halves_stops_the_start_saying_what_is_missing() {
         (WEAVELING_MAIL_SMTP_HOST, "smtp.weaveling.example"),
     ];
     assert_eq!(
-        smtp_set_by(&[server[0], server[1], (WEAVELING_MAIL_SMTP_USER, "resend")]),
-        Err(Unmailable::Smtp(UnreadableSmtp::NoPassword(
+        mailing_set_by(&[server[0], server[1], (WEAVELING_MAIL_SMTP_USER, "resend")]),
+        Err(Unmailable::Sending(UnreadableSending::NoPassword(
             WEAVELING_MAIL_SMTP_USER.to_owned()
         )))
     );
     assert_eq!(
-        smtp_set_by(&[
+        mailing_set_by(&[
             server[0],
             server[1],
             (WEAVELING_MAIL_SMTP_PASSWORD, "re_secret")
         ]),
-        Err(Unmailable::Smtp(UnreadableSmtp::NoUser(
+        Err(Unmailable::Sending(UnreadableSending::NoUser(
             WEAVELING_MAIL_SMTP_PASSWORD.to_owned()
         )))
     );
@@ -1102,8 +1104,8 @@ fn a_mail_server_port_or_security_that_cannot_be_read_stops_the_start() {
     // expect: a port that is none is refused
     for port in ["0", "65536", "smtp"] {
         assert_eq!(
-            smtp_set_by(&[server[0], server[1], (WEAVELING_MAIL_SMTP_PORT, port)]),
-            Err(Unmailable::Smtp(UnreadableSmtp::Port(Setting::new(
+            mailing_set_by(&[server[0], server[1], (WEAVELING_MAIL_SMTP_PORT, port)]),
+            Err(Unmailable::Sending(UnreadableSending::Port(Setting::new(
                 WEAVELING_MAIL_SMTP_PORT,
                 port
             ))))
@@ -1111,11 +1113,10 @@ fn a_mail_server_port_or_security_that_cannot_be_read_stops_the_start() {
     }
     // and: a security that is none
     assert_eq!(
-        smtp_set_by(&[server[0], server[1], (WEAVELING_MAIL_SMTP_SECURITY, "ssl")]),
-        Err(Unmailable::Smtp(UnreadableSmtp::Security(Setting::new(
-            WEAVELING_MAIL_SMTP_SECURITY,
-            "ssl"
-        ))))
+        mailing_set_by(&[server[0], server[1], (WEAVELING_MAIL_SMTP_SECURITY, "ssl")]),
+        Err(Unmailable::Sending(UnreadableSending::Security(
+            Setting::new(WEAVELING_MAIL_SMTP_SECURITY, "ssl")
+        )))
     );
 }
 
@@ -1123,12 +1124,12 @@ fn a_mail_server_port_or_security_that_cannot_be_read_stops_the_start() {
 fn mail_is_sent_unencrypted_only_to_a_mail_server_on_this_machine() {
     // expect: plain to a server elsewhere is refused
     assert_eq!(
-        smtp_set_by(&[
+        mailing_set_by(&[
             (WEAVELING_MAIL_FROM, "mail@weaveling.example"),
             (WEAVELING_MAIL_SMTP_HOST, "smtp.weaveling.example"),
             (WEAVELING_MAIL_SMTP_SECURITY, "plain"),
         ]),
-        Err(Unmailable::Smtp(UnreadableSmtp::PlainAway(
+        Err(Unmailable::Sending(UnreadableSending::PlainAway(
             Setting::new(WEAVELING_MAIL_SMTP_SECURITY, "plain"),
             "smtp.weaveling.example".to_owned()
         )))
@@ -1137,7 +1138,7 @@ fn mail_is_sent_unencrypted_only_to_a_mail_server_on_this_machine() {
     for host in ["localhost", "127.0.0.1", "::1", "[::1]", "LocalHost"] {
         assert!(
             matches!(
-                smtp_set_by(&[
+                mailing_set_by(&[
                     (WEAVELING_MAIL_FROM, "mail@weaveling.example"),
                     (WEAVELING_MAIL_SMTP_HOST, host),
                     (WEAVELING_MAIL_SMTP_SECURITY, "plain"),
@@ -1192,4 +1193,88 @@ fn a_mail_server_password_given_both_itself_and_in_a_file_stops_the_start() {
         matches!(&refused, Err(Unsettled::Doubled(one, other)) if one == WEAVELING_MAIL_SMTP_PASSWORD && other == WEAVELING_MAIL_SMTP_PASSWORD_FILE),
         "{refused:?}"
     );
+}
+
+#[test]
+fn resend_is_read_from_the_file_its_key_from_a_file_of_its_own_or_from_a_variable() {
+    // given: a settings file naming resend, and a file holding its key
+    let folder = a_folder();
+    let key = a_file(
+        &folder,
+        "resend.key",
+        "re_secret
+",
+    );
+    a_file(
+        &folder,
+        "weaveling.toml",
+        &format!(
+            "[mail]
+from = 'Weaveling <mail@weaveling.example>'
+resend_key_file = '{}'
+",
+            key.display()
+        ),
+    );
+    let resend = Ok(Mailing::Resend {
+        from: "Weaveling <mail@weaveling.example>".to_owned(),
+        key: mailing::ResendKey::new("re_secret"),
+    });
+
+    // expect: mail is sent through resend with the key the file holds
+    let filed =
+        Settings::read(no_arguments(), variables(&[]), &folder).expect("the file beside is read");
+    assert_eq!(filed.mailing(), resend);
+    // and: by variables alone, too
+    assert_eq!(
+        mailing_set_by(&[
+            (WEAVELING_MAIL_FROM, "Weaveling <mail@weaveling.example>"),
+            (WEAVELING_MAIL_RESEND_KEY, "re_secret"),
+        ]),
+        resend
+    );
+}
+
+#[test]
+fn resend_set_beside_a_mail_server_or_without_an_address_stops_the_start() {
+    // expect: resend and a mail server together are refused, naming both
+    assert_eq!(
+        mailing_set_by(&[
+            (WEAVELING_MAIL_FROM, "mail@weaveling.example"),
+            (WEAVELING_MAIL_SMTP_HOST, "smtp.weaveling.example"),
+            (WEAVELING_MAIL_RESEND_KEY, "re_secret"),
+        ]),
+        Err(Unmailable::Sending(UnreadableSending::BothWays(
+            WEAVELING_MAIL_SMTP_HOST.to_owned(),
+            WEAVELING_MAIL_RESEND_KEY.to_owned()
+        )))
+    );
+    // and: resend without the address mail is sent from
+    assert_eq!(
+        mailing_set_by(&[(WEAVELING_MAIL_RESEND_KEY, "re_secret")]),
+        Err(Unmailable::Sending(UnreadableSending::NoFromAddress(
+            WEAVELING_MAIL_RESEND_KEY.to_owned()
+        )))
+    );
+}
+
+#[test]
+fn a_resend_key_is_shown_nowhere() {
+    // given: resend set by variables, without an address to send from
+    let settings = Settings::read(
+        no_arguments(),
+        variables(&[(WEAVELING_MAIL_RESEND_KEY, "re_secret")]),
+        &a_folder(),
+    )
+    .expect("the variables are read");
+
+    // expect: neither the settings, the refusal nor the mailing set show it
+    assert!(!format!("{settings:?}").contains("re_secret"));
+    let refused = settings.mailing().expect_err("no address to send from");
+    assert!(!refused.to_string().contains("re_secret"), "{refused}");
+    let mailing = Mailing::Resend {
+        from: "mail@weaveling.example".to_owned(),
+        key: mailing::ResendKey::new("re_secret"),
+    };
+    assert!(!format!("{mailing:?} {mailing}").contains("re_secret"));
 }

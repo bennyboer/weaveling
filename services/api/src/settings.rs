@@ -5,8 +5,8 @@ mod hosts;
 mod listen;
 mod mail_caps;
 mod public_url;
+mod sending;
 mod setting;
-mod smtp;
 #[cfg(test)]
 mod tests;
 mod totp_key;
@@ -37,12 +37,13 @@ pub use mail_caps::{
     WEAVELING_MAIL_INVITATIONS_EACH_HOUR,
 };
 pub use public_url::{UnreadablePublicUrl, WEAVELING_PUBLIC_URL};
-pub use setting::Setting;
-pub use smtp::{
-    Smtp, UnreadableSmtp, WEAVELING_MAIL_FROM, WEAVELING_MAIL_SMTP_HOST,
-    WEAVELING_MAIL_SMTP_PASSWORD, WEAVELING_MAIL_SMTP_PASSWORD_FILE, WEAVELING_MAIL_SMTP_PORT,
-    WEAVELING_MAIL_SMTP_SECURITY, WEAVELING_MAIL_SMTP_USER,
+pub use sending::{
+    Sending, Through, UnreadableSending, WEAVELING_MAIL_FROM, WEAVELING_MAIL_RESEND_KEY,
+    WEAVELING_MAIL_RESEND_KEY_FILE, WEAVELING_MAIL_SMTP_HOST, WEAVELING_MAIL_SMTP_PASSWORD,
+    WEAVELING_MAIL_SMTP_PASSWORD_FILE, WEAVELING_MAIL_SMTP_PORT, WEAVELING_MAIL_SMTP_SECURITY,
+    WEAVELING_MAIL_SMTP_USER,
 };
+pub use setting::Setting;
 pub use totp_key::{UnreadableTotpKey, WEAVELING_TOTP_KEY, WEAVELING_TOTP_KEY_FILE};
 
 pub const WEAVELING_CONFIG: &str = "WEAVELING_CONFIG";
@@ -103,6 +104,7 @@ pub struct Settings {
     mail_smtp_security: Option<Setting>,
     mail_smtp_user: Option<Setting>,
     mail_smtp_password: Option<Setting>,
+    mail_resend_key: Option<Setting>,
     flaky: Option<Setting>,
     assets_most_each_upload: Option<Setting>,
     assets_most_kept: Option<Setting>,
@@ -163,7 +165,11 @@ impl Settings {
     }
 
     pub fn mailing(&self) -> Result<Mailing, Unmailable> {
-        Mailing::chosen(self.mail_drop.clone(), self.mail_log.clone(), self.smtp()?)
+        Mailing::chosen(
+            self.mail_drop.clone(),
+            self.mail_log.clone(),
+            self.sending()?,
+        )
     }
 
     pub fn flakiness(&self) -> Result<Option<Flakiness>, Unflaky> {
@@ -241,6 +247,12 @@ impl Settings {
             set(WEAVELING_MAIL_SMTP_PASSWORD_FILE),
         )? {
             self.mail_smtp_password = Some(password);
+        }
+        if let Some(key) = setting::secret(
+            set(WEAVELING_MAIL_RESEND_KEY),
+            set(WEAVELING_MAIL_RESEND_KEY_FILE),
+        )? {
+            self.mail_resend_key = Some(key);
         }
 
         Ok(())

@@ -1,4 +1,4 @@
-use mailing::{Security, SmtpLogin, SmtpServer};
+use mailing::{ResendKey, Security, SmtpLogin, SmtpServer};
 use thiserror::Error;
 
 use super::{Setting, Settings};
@@ -10,9 +10,15 @@ pub const WEAVELING_MAIL_SMTP_SECURITY: &str = "WEAVELING_MAIL_SMTP_SECURITY";
 pub const WEAVELING_MAIL_SMTP_USER: &str = "WEAVELING_MAIL_SMTP_USER";
 pub const WEAVELING_MAIL_SMTP_PASSWORD: &str = "WEAVELING_MAIL_SMTP_PASSWORD";
 pub const WEAVELING_MAIL_SMTP_PASSWORD_FILE: &str = "WEAVELING_MAIL_SMTP_PASSWORD_FILE";
+pub const WEAVELING_MAIL_RESEND_KEY: &str = "WEAVELING_MAIL_RESEND_KEY";
+pub const WEAVELING_MAIL_RESEND_KEY_FILE: &str = "WEAVELING_MAIL_RESEND_KEY_FILE";
 
 #[derive(Debug, Error, PartialEq, Eq)]
-pub enum UnreadableSmtp {
+pub enum UnreadableSending {
+    #[error(
+        "{0} and {1} are both set; mail is sent either through a mail server or through Resend, so set one of them"
+    )]
+    BothWays(String, String),
     #[error(
         "{0} is set, but no mail server is named; set its host too ([mail] smtp_host, {WEAVELING_MAIL_SMTP_HOST})"
     )]
@@ -39,17 +45,47 @@ pub enum UnreadableSmtp {
     NoPassword(String),
 }
 
-/// The mail server mail is sent through, as set, and the instance's own address it is sent from.
+/// How mail is sent, as set: from the instance's own address, through a mail server or through Resend.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Smtp {
+pub struct Sending {
     pub from: String,
-    pub server: SmtpServer,
-    /// Where the server was named, so a refusal can say so.
+    pub through: Through,
+    /// Where the way it is sent was named, so a refusal can say so.
     pub named_by: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Through {
+    Smtp(SmtpServer),
+    Resend(ResendKey),
+}
+
 impl Settings {
-    pub(crate) fn smtp(&self) -> Result<Option<Smtp>, UnreadableSmtp> {
+    pub(crate) fn sending(&self) -> Result<Option<Sending>, UnreadableSending> {
+        let (through, named_by) = match (self.smtp()?, &self.mail_resend_key) {
+            (Some((_, host)), Some(key)) => {
+                return Err(UnreadableSending::BothWays(host, key.source.clone()));
+            }
+            (Some((server, host)), None) => (Through::Smtp(server), host),
+            (None, Some(key)) => (
+                Through::Resend(ResendKey::new(key.value.trim())),
+                key.source.clone(),
+            ),
+            (None, None) => return Ok(None),
+        };
+        let Some(from) = &self.mail_from else {
+            return Err(UnreadableSending::NoFromAddress(named_by));
+        };
+
+        Ok(Some(Sending {
+            from: from.value.trim().to_owned(),
+            through,
+            named_by,
+        }))
+    }
+
+    /// The mail server as set, and where its host was named.
+    fn smtp(&self) -> Result<Option<(SmtpServer, String)>, UnreadableSending> {
         let Some(host) = &self.mail_smtp_host else {
             return match [
                 &self.mail_smtp_port,
@@ -61,20 +97,18 @@ impl Settings {
             .flatten()
             .next()
             {
-                Some(set) => Err(UnreadableSmtp::NoHost(set.source.clone())),
+                Some(set) => Err(UnreadableSending::NoHost(set.source.clone())),
                 None => Ok(None),
             };
-        };
-        let Some(from) = &self.mail_from else {
-            return Err(UnreadableSmtp::NoFromAddress(host.source.clone()));
         };
         let name = host.value.trim().to_owned();
         let security = match &self.mail_smtp_security {
             None => Security::Tls,
             Some(setting) => {
-                let security = crate::settings::smtp::security(setting)?;
-                if security == Security::Plain && !crate::settings::smtp::on_this_machine(&name) {
-                    return Err(UnreadableSmtp::PlainAway(setting.clone(), name));
+                let security = crate::settings::sending::security(setting)?;
+                if security == Security::Plain && !crate::settings::sending::on_this_machine(&name)
+                {
+                    return Err(UnreadableSending::PlainAway(setting.clone(), name));
                 }
                 security
             }
@@ -89,7 +123,7 @@ impl Settings {
                     .parse::<u16>()
                     .ok()
                     .filter(|port| *port > 0)
-                    .ok_or_else(|| UnreadableSmtp::Port(setting.clone()))
+                    .ok_or_else(|| UnreadableSending::Port(setting.clone()))
             })
             .transpose()?;
         let login = match (&self.mail_smtp_user, &self.mail_smtp_password) {
@@ -98,29 +132,30 @@ impl Settings {
                 password: password.value.clone(),
             }),
             (None, None) => None,
-            (Some(user), None) => return Err(UnreadableSmtp::NoPassword(user.source.clone())),
-            (None, Some(password)) => return Err(UnreadableSmtp::NoUser(password.source.clone())),
+            (Some(user), None) => return Err(UnreadableSending::NoPassword(user.source.clone())),
+            (None, Some(password)) => {
+                return Err(UnreadableSending::NoUser(password.source.clone()));
+            }
         };
 
-        Ok(Some(Smtp {
-            from: from.value.trim().to_owned(),
-            server: SmtpServer {
+        Ok(Some((
+            SmtpServer {
                 host: name,
                 port,
                 security,
                 login,
             },
-            named_by: host.source.clone(),
-        }))
+            host.source.clone(),
+        )))
     }
 }
 
-fn security(setting: &Setting) -> Result<Security, UnreadableSmtp> {
+fn security(setting: &Setting) -> Result<Security, UnreadableSending> {
     match setting.value.trim().to_lowercase().as_str() {
         "tls" => Ok(Security::Tls),
         "starttls" => Ok(Security::StartTls),
         "plain" => Ok(Security::Plain),
-        _ => Err(UnreadableSmtp::Security(setting.clone())),
+        _ => Err(UnreadableSending::Security(setting.clone())),
     }
 }
 
