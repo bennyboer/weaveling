@@ -280,7 +280,7 @@ fn declining(
                 .on(ev::change, move |event| {
                     invited.blocking.set(event_target_checked(&event))
                 }),
-            html::span().child(speech::said("notice-invitation-decline-blocking")),
+            html::span().child(speech::said("notice-block-project")),
         )),
         html::div().class("answers").child((
             html::button()
@@ -292,7 +292,7 @@ fn declining(
             html::button()
                 .r#type("button")
                 .on(ev::click, move |_| invited.asking.set(None))
-                .child(speech::said("notice-invitation-decline-back")),
+                .child(speech::said("notice-back")),
         )),
     ))
 }

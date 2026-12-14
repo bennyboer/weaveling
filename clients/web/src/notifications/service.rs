@@ -49,7 +49,11 @@ fn read(told: NoticeDTO) -> Result<News, ApiError> {
         ),
         AboutDTO::SharedWithYou {
             project, token, by, ..
-        } => (Some(project), by, Told::SharedWithYou { token }),
+        } => (
+            Some(project.clone()),
+            by,
+            Told::SharedWithYou { project, token },
+        ),
         AboutDTO::NotDelivered { to, about } => {
             let (project, undelivered) = crate::notifications::service::undelivered(*about)?;
 

@@ -4,6 +4,7 @@ use leptos::task;
 use leptos::{IntoView, ev, html};
 use time::format_description::well_known::Rfc3339;
 
+use crate::blocking;
 use crate::http::ApiError;
 use crate::live::Subscription;
 use crate::moment;
@@ -20,9 +21,14 @@ enum Intent {
     Dismiss,
 }
 
+/// The account's notices, as the bell holds them.
+/// It holds which notice's dismissing is being asked about, whether its project is then blocked
+/// from inviting again, and what last failed.
 #[derive(Clone, Copy)]
 pub struct Noticed {
     open: WorkingCopies<String, News, Intent>,
+    asking: RwSignal<Option<String>>,
+    blocking: RwSignal<bool>,
     refused: RwSignal<Option<ApiError>>,
 }
 
@@ -67,7 +73,12 @@ impl Noticed {
             listing,
         ));
 
-        Self { open, refused }
+        Self {
+            open,
+            asking: RwSignal::new(None),
+            blocking: RwSignal::new(false),
+            refused,
+        }
     }
 
     pub fn notices(self) -> Vec<Notice> {
@@ -80,9 +91,30 @@ impl Noticed {
 
     fn dismiss(self, notice: String) {
         self.refused.set(None);
+        self.asking.set(None);
         let ending = self.open.ending(&notice, Intent::Dismiss);
         task::spawn_local(async move {
             ending.await;
+        });
+    }
+
+    fn ask_about_dismissing(self, notice: String) {
+        self.blocking.set(false);
+        self.asking.set(Some(notice));
+    }
+
+    /// Dismisses the notice, blocking its project from inviting again first where that was ticked.
+    fn dismiss_asked(self, notice: String, project: String) {
+        if !self.blocking.get_untracked() {
+            return self.dismiss(notice);
+        }
+        self.refused.set(None);
+        self.asking.set(None);
+        task::spawn_local(async move {
+            match blocking::service::block_inviting_by(&project).await {
+                Ok(()) => self.dismiss(notice),
+                Err(failure) => _ = self.refused.try_set(Some(failure)),
+            }
         });
     }
 
@@ -111,10 +143,18 @@ fn held(news: News) -> (String, News) {
 
 /// A notice in the bell, with its Dismiss; one that leads somewhere is put away once it is followed,
 /// and the bell closed with `leaving`.
+/// Dismissing what a project shared asks first, in place, whether the project may invite again.
 pub fn row(noticed: Noticed, news: News, leaving: impl Fn() + Clone + 'static) -> impl IntoView {
     let speech = expect_context::<Speech>();
     let noted_at = news.noted_at;
-    let (dismissed, busy) = (news.id.clone(), news.id.clone());
+    let id = StoredValue::new(news.id.clone());
+    let shared_by = StoredValue::new(match &news.told {
+        Told::SharedWithYou { project, .. } => Some(project.clone()),
+        _ => None,
+    });
+    let asked = Memo::new(move |_| {
+        id.with_value(|id| noticed.asking.with(|asking| asking.as_ref() == Some(id)))
+    });
     let told = match &news.told {
         Told::RoleChanged { .. } => {
             let news = news.clone();
@@ -135,7 +175,7 @@ pub fn row(noticed: Noticed, news: News, leaving: impl Fn() + Clone + 'static) -
             leaving,
         )
         .into_any(),
-        Told::SharedWithYou { token } => linked(
+        Told::SharedWithYou { token, .. } => linked(
             noticed,
             &news,
             route::shared_link(token),
@@ -185,15 +225,64 @@ pub fn row(noticed: Noticed, news: News, leaving: impl Fn() + Clone + 'static) -
                 .class("when")
                 .attr("datetime", noted_at.format(&Rfc3339).unwrap_or_default())
                 .child(moment::human_time(noted_at)),
+            move || {
+                asked.get().then(|| {
+                    crate::notifications::noticed::asking_before_dismissing(noticed, id, shared_by)
+                })
+            },
         )),
-        html::button()
-            .r#type("button")
-            .class("dismiss")
-            .attr("aria-label", speech::said("problem-dismiss"))
-            .attr("title", speech::said("problem-dismiss"))
-            .attr("aria-busy", move || noticed.dismissing(&busy))
-            .on(ev::click, move |_| noticed.dismiss(dismissed.clone()))
-            .child(speech::said("problem-dismiss")),
+        move || {
+            (!asked.get()).then(|| {
+                html::button()
+                    .r#type("button")
+                    .class("dismiss")
+                    .attr("aria-label", speech::said("problem-dismiss"))
+                    .attr("title", speech::said("problem-dismiss"))
+                    .attr("aria-busy", move || {
+                        id.with_value(|id| noticed.dismissing(id))
+                    })
+                    .on(ev::click, move |_| match shared_by.get_value() {
+                        Some(_) => noticed.ask_about_dismissing(id.get_value()),
+                        None => noticed.dismiss(id.get_value()),
+                    })
+                    .child(speech::said("problem-dismiss"))
+            })
+        },
+    ))
+}
+
+/// What a notice of something shared shows in place of its Dismiss while dismissing is asked about:
+/// whether the project may invite again, unticked, then dismissing or going back.
+fn asking_before_dismissing(
+    noticed: Noticed,
+    id: StoredValue<String>,
+    shared_by: StoredValue<Option<String>>,
+) -> impl IntoView {
+    html::div().class("declining").child((
+        html::p()
+            .class("asked")
+            .child(speech::said("notice-shared-dismiss-asked")),
+        html::label().class("check").child((
+            html::input()
+                .r#type("checkbox")
+                .prop("checked", move || noticed.blocking.get())
+                .on(ev::change, move |event| {
+                    noticed.blocking.set(event_target_checked(&event))
+                }),
+            html::span().child(speech::said("notice-block-project")),
+        )),
+        html::div().class("answers").child((
+            html::button()
+                .r#type("button")
+                .on(ev::click, move |_| {
+                    noticed.dismiss_asked(id.get_value(), shared_by.get_value().unwrap_or_default())
+                })
+                .child(speech::said("problem-dismiss")),
+            html::button()
+                .r#type("button")
+                .on(ev::click, move |_| noticed.asking.set(None))
+                .child(speech::said("notice-back")),
+        )),
     ))
 }
 

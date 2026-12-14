@@ -30,8 +30,10 @@ pub enum Told {
         feedback: FeedbackId,
         subject: Option<Subject>,
     },
-    /// Something was shared with the account by a link made for its address, which opens the joining page.
+    /// Something of a project was shared with the account by a link made for its address,
+    /// which opens the joining page.
     SharedWithYou {
+        project: String,
         token: String,
     },
     /// A notice for someone else, about what the account did, could not be delivered to them,
