@@ -1094,14 +1094,18 @@ test("a guest asks to be forgotten from their menu, and confirms it", async ({ p
 });
 
 /// Answers the link that forgets a guest, knowing one token.
-/// Tells which tokens were sent.
-async function forgettingAnswered(page: Page, known = "forget-token"): Promise<string[]> {
-  const sent: string[] = [];
+/// Tells which tokens were sent, and whether each asked to keep the project from inviting again.
+async function forgettingAnswered(
+  page: Page,
+  known = "forget-token",
+): Promise<{ token: string; block: boolean }[]> {
+  const sent: { token: string; block: boolean }[] = [];
   await page.route(
     (url) => url.pathname === "/api/guests/forget",
     (route) => {
-      const token = new URL(route.request().url()).searchParams.get("token") ?? "";
-      sent.push(token);
+      const asked = new URL(route.request().url()).searchParams;
+      const token = asked.get("token") ?? "";
+      sent.push({ token, block: asked.get("block") === "true" });
       return token === known
         ? route.fulfill({ status: 204 })
         : route.fulfill({ status: 404, json: { type: "not-found", detail: "no such link" } });
@@ -1122,12 +1126,38 @@ test("the link in an invitation mail forgets its guest once they confirm", async
   await expect(page.getByText("This cannot be undone.", { exact: false })).toBeVisible();
   expect(sent).toEqual([]);
 
+  // and: the project is left free to invite again
+  await expect(
+    page.getByRole("checkbox", { name: "Don't invite me to this work again" }),
+  ).not.toBeChecked();
+
   // when: they confirm
   await page.getByRole("button", { name: "Forget me" }).click();
 
   // then: they are forgotten, and told so
   await expect(page.getByRole("heading", { name: "You are forgotten" })).toBeVisible();
-  expect(sent).toEqual(["forget-token"]);
+  expect(sent).toEqual([{ token: "forget-token", block: false }]);
+});
+
+test("the link in an invitation mail can also keep the project from inviting again", async ({
+  page,
+}) => {
+  // given: the link from an invitation mail, followed signed out
+  await aServerWithAccounts(page);
+  const sent = await forgettingAnswered(page);
+  await page.goto("/guest/forget#forget-token");
+  // and: told that only a fingerprint of the address is kept for it
+  await expect(
+    page.getByText("only a fingerprint of your address is kept", { exact: false }),
+  ).toBeVisible();
+
+  // when: the project is not to invite again, and they confirm
+  await page.getByRole("checkbox", { name: "Don't invite me to this work again" }).check();
+  await page.getByRole("button", { name: "Forget me" }).click();
+
+  // then: they are forgotten, the project asked to keep from inviting them
+  await expect(page.getByRole("heading", { name: "You are forgotten" })).toBeVisible();
+  expect(sent).toEqual([{ token: "forget-token", block: true }]);
 });
 
 test("a link to forget a guest that leads nowhere says so", async ({ page }) => {

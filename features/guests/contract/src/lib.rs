@@ -734,9 +734,12 @@ pub struct ConsentRequest {
 }
 
 /// The token from the link in a guest invitation mail that forgets whoever it was meant for, as `?token=`.
+/// With `?block=true`, the project is also kept from inviting their address again.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct ForgetMeRequest {
     pub token: String,
+    #[serde(default)]
+    pub block: bool,
 }
 
 pub mod purpose {

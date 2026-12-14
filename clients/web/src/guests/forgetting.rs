@@ -20,13 +20,17 @@ enum Forgetting {
 
 /// The page behind the link in a guest invitation mail.
 /// It says what forgetting means, and forgets the guest once they confirm.
+/// They may also keep the project from inviting their address again, unticked at first.
 pub fn forget_page(token: String) -> impl IntoView {
     let forgetting = RwSignal::new(Forgetting::Asking);
+    let keeping_out = RwSignal::new(false);
     let token = StoredValue::new(token);
     let forget = move |_| {
         forgetting.set(Forgetting::Busy);
         task::spawn_local(async move {
-            let shown = match service::forget_by_link(&token.get_value()).await {
+            let forgotten =
+                service::forget_by_link(&token.get_value(), keeping_out.get_untracked()).await;
+            let shown = match forgotten {
                 Ok(()) => Forgetting::Forgotten,
                 Err(ApiError::NotFound(_)) => Forgetting::Nowhere,
                 Err(failure) => Forgetting::Failed(failure),
@@ -41,6 +45,20 @@ pub fn forget_page(token: String) -> impl IntoView {
             html::p()
                 .class("hint")
                 .child(speech::said("guest-forget-hint")),
+            html::div().class("field").child((
+                html::label().class("check").child((
+                    html::input()
+                        .r#type("checkbox")
+                        .prop("checked", move || keeping_out.get())
+                        .on(ev::change, move |event| {
+                            keeping_out.set(event_target_checked(&event))
+                        }),
+                    html::span().child(speech::said("guest-forget-block")),
+                )),
+                html::p()
+                    .class("hint")
+                    .child(speech::said("guest-forget-block-hint")),
+            )),
             html::button()
                 .r#type("button")
                 .class("danger")

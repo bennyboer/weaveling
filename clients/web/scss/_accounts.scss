@@ -1207,6 +1207,23 @@
   color: var(--alarm);
 }
 
+.guest-forget .field {
+  margin-bottom: 1.5rem;
+
+  .check {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+  }
+
+  .hint {
+    margin: 0.25rem 0 0;
+    padding-left: 1.6rem;
+    color: var(--muted);
+    font-size: 0.8rem;
+  }
+}
+
 .signing-in.guest-page {
   flex: none;
   margin: 4rem auto;

@@ -287,10 +287,14 @@ pub async fn forget_me() -> Result<(), ApiError> {
     http::checked(response, SESSION).await.map(|_| ())
 }
 
-/// Forgets whoever a guest invitation mail was meant for, by the token of its link.
-pub async fn forget_by_link(token: &str) -> Result<(), ApiError> {
-    let response =
-        http::sent(Request::post("/api/guests/forget").query([("token", token)])).await?;
+/// Forgets whoever a guest invitation mail was meant for, by the token of its link,
+/// and where asked keeps the project from inviting their address again.
+pub async fn forget_by_link(token: &str, block: bool) -> Result<(), ApiError> {
+    let response = http::sent(Request::post("/api/guests/forget").query([
+        ("token", token),
+        ("block", if block { "true" } else { "false" }),
+    ]))
+    .await?;
 
     http::checked(response, LINK).await.map(|_| ())
 }
