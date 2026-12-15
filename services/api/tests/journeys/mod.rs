@@ -2234,6 +2234,58 @@ pub async fn an_address_allows_a_project_again_through_a_link_mailed_to_it<B: Ba
     journey.end().await;
 }
 
+pub async fn an_account_takes_over_what_an_address_blocks_through_the_link<B: Backend>() {
+    // given: lena's address blocking a project ada started, and a link to it mailed to her address
+    let journey = Journey::<B>::signed_in("address-hand-over").await;
+    let server = &journey.server;
+    let project =
+        crate::journeys::a_project_blocked_by_the_forget_link(&journey, "Handed Over").await;
+    assert!(
+        until(|| async {
+            journey
+                .backend
+                .count(
+                    "blocks",
+                    "SELECT count(*) FROM blocks WHERE blocker_kind = 'address'",
+                )
+                .await
+                == 1
+        })
+        .await,
+        "the blocks feature hears of the block"
+    );
+    server
+        .post("/api/blocks/address/link")
+        .json(&json!({ "email": "lena@example.com" }))
+        .await
+        .assert_status(StatusCode::ACCEPTED);
+    let drop = journey
+        .drop
+        .as_ref()
+        .expect("a journey signed in has a mail drop");
+    let token = crate::journeys::link_mailed_to(drop, "lena@example.com", "/blocked/address#")
+        .await
+        .expect("the link should have been mailed");
+
+    // when: grace, signed in, follows it and takes them over
+    journey.signed_in_as_another("grace@example.com").await;
+    server
+        .post(&format!("/api/blocks/address/hand-over?token={token}"))
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+
+    // then: grace finds the project among her blocks
+    let hers: Value = server.get("/api/blocks").await.json();
+    assert_eq!(hers["blocks"][0]["subject"]["id"], project.as_str());
+    // and: the address blocks it no more
+    let listed: Value = server
+        .get(&format!("/api/blocks/address?token={token}"))
+        .await
+        .json();
+    assert_eq!(listed["blocks"], json!([]));
+    journey.end().await;
+}
+
 #[macro_export]
 macro_rules! journeys {
     ($backend:ty) => {
@@ -2269,6 +2321,7 @@ macro_rules! journeys {
             a_project_an_account_blocks_invites_it_unseen_until_it_is_allowed_again,
             an_address_blocking_a_project_is_not_invited_and_finds_the_block_once_it_signs_up,
             an_address_allows_a_project_again_through_a_link_mailed_to_it,
+            an_account_takes_over_what_an_address_blocks_through_the_link,
         );
     };
     ($backend:ty: $($journey:ident),+ $(,)?) => {

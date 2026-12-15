@@ -156,7 +156,7 @@ impl BlocksCore {
     /// The active blocks of the address a link's token stands for, each named where it is known.
     /// A link run out, cut short, or made with another key leads nowhere.
     pub async fn blocks_of_address(&self, token: &str) -> Result<Vec<ListedBlock>, BlocksError> {
-        let by = self.blocker_behind(token)?;
+        let by = BlockedBy::Address(self.address_behind(token)?);
 
         self.listed_blocks_of(&by).await
     }
@@ -164,16 +164,31 @@ impl BlocksCore {
     /// Lifts a block of the address a link's token stands for, as the system does for an address;
     /// anyone else's is not there for it, and a link run out leads nowhere.
     pub async fn lift_for_address(&self, token: &str, block: &str) -> Result<(), BlocksError> {
-        let by = self.blocker_behind(token)?;
+        let by = BlockedBy::Address(self.address_behind(token)?);
 
         self.lifted(block, &by, &Agent::System).await
     }
 
-    /// Who blocks behind a link's token: the address it was made for, while it lasts.
-    fn blocker_behind(&self, token: &str) -> Result<BlockedBy, BlocksError> {
+    /// Makes the blocks of the address a link's token stands for the account's signed in, as it asks.
+    /// Whoever follows the link has the address's mail, so they may keep its blocks with their account;
+    /// the address's own are forgotten, as when it signs up. Only an account takes them, and a link run out leads nowhere.
+    pub async fn hand_address_blocks_over(
+        &self,
+        token: &str,
+        agent: &Agent,
+    ) -> Result<(), BlocksError> {
+        let Agent::Account(account) = agent else {
+            return Err(BlocksError::NoAccount);
+        };
+        let address = self.address_behind(token)?;
+
+        self.hand_address_blocks_to(None, &address, account).await
+    }
+
+    /// The address a link's token was made for, by its digest, while the link lasts.
+    fn address_behind(&self, token: &str) -> Result<AddressDigest, BlocksError> {
         AddressLinkToken::presented(token)
             .digest_at(&self.address_key, self.clock.now())
-            .map(BlockedBy::Address)
             .ok_or(BlocksError::LinkNowhere)
     }
 

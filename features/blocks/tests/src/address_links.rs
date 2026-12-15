@@ -292,3 +292,70 @@ async fn what_is_no_address_is_refused_and_nothing_is_mailed() {
     assert!(matches!(asked, Err(BlocksError::AddressUnreadable)));
     assert!(mailbox.sent_to("lena at example").is_empty());
 }
+
+#[tokio::test]
+async fn a_link_followed_signed_in_hands_the_address_blocks_to_the_account() {
+    // given: lena's address blocking the loom and the shed, her link, and ada blocking the loom already
+    let wired = wiring::a_workbench().await;
+    crate::address_links::the_address_blocks(&wired, &lena(), THE_LOOM).await;
+    crate::address_links::the_address_blocks(&wired, &lena(), THE_SHED).await;
+    wired
+        .blocks
+        .block(
+            BlockedSubject::Project(ProjectLink::from(THE_LOOM)),
+            BlockedFrom::Inviting,
+            &ada(),
+        )
+        .await
+        .expect("ada blocks the loom");
+    let token = wired.blocks.address_link_token_for(&lena());
+
+    // when: the link is followed signed in as ada, who takes them over
+    wired
+        .blocks
+        .hand_address_blocks_over(token.as_str(), &ada())
+        .await
+        .expect("the blocks are handed over");
+
+    // then: ada blocks both, the loom once
+    assert_eq!(
+        wired.blocks.blocks_of(&ada()).await.expect("listed").len(),
+        2
+    );
+    // and: the address blocks nothing of its own any more
+    assert_eq!(
+        crate::address_links::listed_through(&wired, token.as_str()).await,
+        []
+    );
+}
+
+#[tokio::test]
+async fn only_an_account_takes_an_address_blocks_over_and_only_through_a_link_that_lasts() {
+    // given: lena's address blocking the loom, and her link
+    let wired = wiring::a_workbench().await;
+    crate::address_links::the_address_blocks(&wired, &lena(), THE_LOOM).await;
+    let token = wired.blocks.address_link_token_for(&lena());
+
+    // expect: nobody signed in takes them, nor an account through a link cut short
+    assert!(matches!(
+        wired
+            .blocks
+            .hand_address_blocks_over(token.as_str(), &eventsourcing::Agent::Local)
+            .await,
+        Err(BlocksError::NoAccount)
+    ));
+    assert!(matches!(
+        wired
+            .blocks
+            .hand_address_blocks_over(&token.as_str()[..token.as_str().len() - 2], &ada())
+            .await,
+        Err(BlocksError::LinkNowhere)
+    ));
+    // and: the address still blocks the loom
+    assert_eq!(
+        crate::address_links::listed_through(&wired, token.as_str())
+            .await
+            .len(),
+        1
+    );
+}

@@ -35,6 +35,11 @@ pub fn router(blocks: BlocksCore) -> Routes {
             &[Anyone],
         )
         .route(
+            "/blocks/address/hand-over",
+            routing::post(hand_address_blocks_over),
+            &[SignedIn],
+        )
+        .route(
             "/blocks/address/{block}",
             routing::delete(lift_for_address),
             &[Anyone],
@@ -74,6 +79,20 @@ async fn listed_for_address(
     Ok(Json(BlocksDTO {
         blocks: listed.into_iter().map(crate::to_dto).collect(),
     }))
+}
+
+/// Makes the blocks of the address the link's token stands for the account's signed in.
+async fn hand_address_blocks_over(
+    State(blocks): State<BlocksCore>,
+    Extension(acting): Extension<Agent>,
+    Query(link): Query<AddressTokenRequest>,
+) -> Result<StatusCode, Problem> {
+    blocks
+        .hand_address_blocks_over(&link.token, &acting)
+        .await
+        .map_err(problem_of)?;
+
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Lifts a block of the address the link's token stands for; anyone else's is not there for it.

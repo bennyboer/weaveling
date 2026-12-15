@@ -1,6 +1,7 @@
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
+use crate::accounts::{CurrentSession, SignInState};
 use crate::act::{Act, Here};
 use crate::blocking::blocked::Whose;
 use crate::blocking::service;
@@ -143,9 +144,54 @@ fn listed(token: String) -> impl IntoView {
             speech::said("blocked-address-listed-title"),
             Some("blocked-address-listed-lead"),
             (),
-            crate::blocking::blocked::blocked_projects(Whose::Address { token, nowhere }),
+            (
+                crate::blocking::blocked::blocked_projects(Whose::Address { token, nowhere }),
+                crate::blocking::address::handing_over(token),
+            ),
         )
         .into_any()
+    }
+}
+
+/// For an account signed in, offers to keep the address's blocks with it, then leads to its own.
+fn handing_over(token: StoredValue<String>) -> impl IntoView {
+    let session = expect_context::<CurrentSession>();
+    let refused = RwSignal::new(None::<ApiError>);
+    let handing = Act::new(move |(), here: Here| {
+        let token = token.get_value();
+        refused.set(None);
+
+        async move {
+            match service::hand_address_blocks_over(&token).await {
+                Ok(()) if here.still() => _ = window().location().assign(route::BLOCKED),
+                Ok(()) => {}
+                Err(failure) => _ = refused.try_set(Some(failure)),
+            }
+        }
+    });
+
+    move || {
+        let SignInState::SignedIn(account) = session.state() else {
+            return None;
+        };
+
+        Some(blocks::card(
+            "hand-over",
+            (
+                html::h2().child(speech::said("blocked-address-hand-over")),
+                html::p().class("hint").child(speech::say_about(
+                    "blocked-address-hand-over-hint",
+                    "address",
+                    &account.email,
+                )),
+                move || refused.get().map(problem::problem),
+                html::button()
+                    .r#type("button")
+                    .attr("aria-busy", move || handing.busy())
+                    .on(ev::click, move |_| handing.start(()))
+                    .child(speech::said("blocked-address-hand-over-confirm")),
+            ),
+        ))
     }
 }
 
