@@ -11,6 +11,7 @@ use thiserror::Error;
 use time::OffsetDateTime;
 
 use crate::id::NoticeId;
+use crate::kept_blocks::{Block, BlockedBy, BlockedFrom, BlockedSubject};
 use crate::settings::{Channel, Channels, NoticeKind};
 
 pub const KIND: AggregateType = AggregateType::of("notice");
@@ -374,6 +375,33 @@ impl About {
             Self::Mentioned { by, .. } => Some(by),
             Self::NotDelivered { .. } => None,
         }
+    }
+
+    /// The block that would keep it from whoever blocks, as given:
+    /// an invitation into a project and what a project shares are blocked from inviting;
+    /// nothing else is ever blocked.
+    pub fn blocked_as(&self, by: BlockedBy) -> Option<Block> {
+        let project = match self {
+            Self::Invited {
+                into: InvitedInto::Project { project, .. },
+                ..
+            }
+            | Self::SharedWithYou { project, .. } => project,
+            Self::RoleChanged { .. }
+            | Self::Mentioned { .. }
+            | Self::GuestMentioned { .. }
+            | Self::NotDelivered { .. }
+            | Self::Invited {
+                into: InvitedInto::Instance,
+                ..
+            } => return None,
+        };
+
+        Some(Block {
+            by,
+            subject: BlockedSubject::Project(project.clone()),
+            from: BlockedFrom::Inviting,
+        })
     }
 
     /// Whether the account whose doing it tells of learns when it could not reach a bare address.

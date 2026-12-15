@@ -48,7 +48,7 @@ mod tests {
     use eventsourcing::{Agent, AggregateId, EventStore, InMemoryEventStore, Version};
     use inbox::{InMemoryInbox, Inboxed};
     use messaging::{Listener, RoutingKey};
-    use notifications_catalog::{InMemoryAddressKeys, InMemoryNoticeCatalog};
+    use notifications_catalog::{InMemoryAddressKeys, InMemoryKeptBlocks, InMemoryNoticeCatalog};
     use notifications_core::{
         About, Channel, Channels, KIND, NoticeCatalog, NoticeEvent, NoticeId, NoticeKind, Person,
         ProjectLink, Recipient, Role, SETTINGS_KIND, SettingsEvent,
@@ -79,6 +79,7 @@ mod tests {
             Arc::new(InMemoryEventStore::new()),
             transactions.clone(),
             catalog.clone(),
+            Arc::new(InMemoryKeptBlocks::new()),
             clock.clone(),
             Arc::new(InMemoryAddressKeys::new()),
         );

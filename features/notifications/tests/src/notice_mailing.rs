@@ -6,7 +6,7 @@ use email::EmailAddress;
 use eventsourcing::InMemoryEventStore;
 use eventsourcing::{AccountId, Agent, Version};
 use mailing::{FakeMailbox, Mail, Mailer, Unsent};
-use notifications_catalog::{InMemoryAddressKeys, InMemoryNoticeCatalog};
+use notifications_catalog::{InMemoryAddressKeys, InMemoryKeptBlocks, InMemoryNoticeCatalog};
 use notifications_core::{
     About, Channel, FeedbackLink, GuestInvitationLink, NoticeId, NoticeMailing, NotificationsCore,
     Person, ProjectLink, ReadingCopyLink, Recipient, Role, Sharable, Shared, SpokenLanguage,
@@ -31,6 +31,7 @@ fn unmailing() -> NotificationsCore {
         Arc::new(InMemoryEventStore::new()),
         Arc::new(InMemoryTransactions::new()),
         Arc::new(InMemoryNoticeCatalog::new()),
+        Arc::new(InMemoryKeptBlocks::new()),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
         Arc::new(InMemoryAddressKeys::new()),
     )

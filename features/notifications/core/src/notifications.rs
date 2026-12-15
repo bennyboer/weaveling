@@ -17,6 +17,7 @@ use crate::address_key::{AddressDigest, AddressKey, AddressKeys, UnsubscribeToke
 use crate::catalog::{NoticeCatalog, NoticeSummary, Person, ProjectName, SpokenLanguage};
 use crate::error::NotificationsError;
 use crate::id::NoticeId;
+use crate::kept_blocks::{BlockedBy, KeptBlocks};
 use crate::mailing::NoticeMailing;
 use crate::notice::{
     About, KIND, Notice, NoticeCommand, NoticeError, NoticeEvent, ProjectLink, Recipient, Subject,
@@ -50,17 +51,20 @@ pub struct NotificationsCore {
     unsubscription_events: Arc<EventSourcingService<Unsubscription>>,
     address_keys: Arc<dyn AddressKeys>,
     catalog: Arc<dyn NoticeCatalog>,
+    kept_blocks: Arc<dyn KeptBlocks>,
     clock: Arc<dyn Clock>,
     pub(crate) mailing: Option<NoticeMailing>,
 }
 
 impl NotificationsCore {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         notice_store: Arc<dyn EventStore<NoticeEvent>>,
         settings_store: Arc<dyn EventStore<SettingsEvent>>,
         unsubscription_store: Arc<dyn EventStore<UnsubscriptionEvent>>,
         transactions: Arc<dyn Transactions>,
         catalog: Arc<dyn NoticeCatalog>,
+        kept_blocks: Arc<dyn KeptBlocks>,
         clock: Arc<dyn Clock>,
         address_keys: Arc<dyn AddressKeys>,
     ) -> Self {
@@ -83,6 +87,7 @@ impl NotificationsCore {
             settings_store,
             transactions,
             catalog,
+            kept_blocks,
             clock,
             mailing: None,
         }
@@ -92,12 +97,21 @@ impl NotificationsCore {
     /// An account hears of it by the channels its settings give the notice's kind,
     /// or by the bell where nobody chooses them for it; a bare address only ever by mail.
     /// Nothing is noted where an account's settings give no channel, or where the notice's project is deleted.
+    /// Nor is anything noted for an account that blocks what the notice is about:
+    /// whoever's doing it tells of is told instead that it was not delivered, as for an address not reached,
+    /// so they learn nothing of the block.
     pub async fn note(
         &self,
         within: Option<&mut Transaction>,
         recipient: Recipient,
         about: About,
     ) -> Result<Option<NoticeId>, NotificationsError> {
+        if let Recipient::Account(account) = &recipient
+            && let Some(block) = about.blocked_as(BlockedBy::Account(account.clone()))
+            && self.kept_blocks.is_blocked(&block).await?
+        {
+            return Box::pin(self.not_delivered_instead(within, account, about)).await;
+        }
         let channels = match (&recipient, about.kind()) {
             (Recipient::Account(account), Some(kind)) => {
                 self.settings_for(account).await?.channels_for(kind)
@@ -289,6 +303,32 @@ impl NotificationsCore {
         })
     }
 
+    /// Tells whoever's doing the notice tells of that it was not delivered to the account's address;
+    /// nobody where nobody's doing it is, or the address is not known.
+    async fn not_delivered_instead(
+        &self,
+        within: Option<&mut Transaction>,
+        account: &AccountId,
+        about: About,
+    ) -> Result<Option<NoticeId>, NotificationsError> {
+        let Some(by) = about.by().cloned() else {
+            return Ok(None);
+        };
+        let Some(to) = self.address_of(account).await? else {
+            return Ok(None);
+        };
+
+        self.note(
+            within,
+            Recipient::Account(by),
+            About::NotDelivered {
+                to,
+                about: Box::new(about),
+            },
+        )
+        .await
+    }
+
     async fn address_of(
         &self,
         account: &AccountId,
@@ -466,8 +506,12 @@ impl NotificationsCore {
                 .catalog
                 .forget_notice_tombstones_laid_before(transaction, before, at_most)
                 .await?;
+            let blocks = self
+                .kept_blocks
+                .forget_tombstones_laid_before(transaction, before, at_most)
+                .await?;
 
-            Ok(projects + notices)
+            Ok(projects + notices + blocks)
         })
     }
 

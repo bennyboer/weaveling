@@ -5,7 +5,7 @@ use axum_test::TestServer;
 use clock::FixedClock;
 use email::EmailAddress;
 use eventsourcing::InMemoryEventStore;
-use notifications_catalog::{InMemoryAddressKeys, InMemoryNoticeCatalog};
+use notifications_catalog::{InMemoryAddressKeys, InMemoryKeptBlocks, InMemoryNoticeCatalog};
 use notifications_contract::UnsubscribeLinkRequest;
 use notifications_core::{AddressKeys, NotificationsCore, UnsubscribeToken};
 use time::OffsetDateTime;
@@ -47,6 +47,7 @@ fn a_workbench() -> Served {
             Arc::new(InMemoryEventStore::new()),
             Arc::new(InMemoryTransactions::new()),
             Arc::new(InMemoryNoticeCatalog::new()),
+            Arc::new(InMemoryKeptBlocks::new()),
             Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
             keys.clone(),
         ),

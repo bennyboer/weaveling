@@ -1,4 +1,7 @@
 #[cfg(test)]
+mod blocked_inviting;
+
+#[cfg(test)]
 mod naming;
 
 #[cfg(test)]

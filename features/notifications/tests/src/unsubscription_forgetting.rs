@@ -3,7 +3,7 @@ use std::sync::Arc;
 use clock::FixedClock;
 use email::EmailAddress;
 use eventsourcing::InMemoryEventStore;
-use notifications_catalog::{InMemoryAddressKeys, InMemoryNoticeCatalog};
+use notifications_catalog::{InMemoryAddressKeys, InMemoryKeptBlocks, InMemoryNoticeCatalog};
 use notifications_core::{AddressKeys, NotificationsCore, UnsubscribeToken};
 use time::{Duration, OffsetDateTime};
 use transacting::InMemoryTransactions;
@@ -68,6 +68,7 @@ async fn a_workbench() -> Forgetting {
             Arc::new(InMemoryEventStore::new()),
             Arc::new(InMemoryTransactions::new()),
             Arc::new(InMemoryNoticeCatalog::new()),
+            Arc::new(InMemoryKeptBlocks::new()),
             clock.clone(),
             keys,
         ),

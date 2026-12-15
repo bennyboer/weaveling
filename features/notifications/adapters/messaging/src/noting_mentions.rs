@@ -110,7 +110,7 @@ mod tests {
     use eventsourcing::{Agent, InMemoryEventStore};
     use inbox::{InMemoryInbox, Inboxed};
     use messaging::{FakePublisher, Listener, RoutingKey};
-    use notifications_catalog::{InMemoryAddressKeys, InMemoryNoticeCatalog};
+    use notifications_catalog::{InMemoryAddressKeys, InMemoryKeptBlocks, InMemoryNoticeCatalog};
     use notifications_contract::{NOTED, NoticeEventDTO};
     use outbox::{InMemoryOutbox, Outbox};
     use serde_json::{Value, json};
@@ -140,6 +140,7 @@ mod tests {
             Arc::new(InMemoryEventStore::new()),
             transactions.clone(),
             Arc::new(InMemoryNoticeCatalog::new()),
+            Arc::new(InMemoryKeptBlocks::new()),
             clock.clone(),
             Arc::new(InMemoryAddressKeys::new()),
         );

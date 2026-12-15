@@ -6,7 +6,7 @@ use eventsourcing::{
     AccountId, Agent, AggregateId, EventStore, FailsAppending, InMemoryEventStore, ServiceError,
     StoreError, Version,
 };
-use notifications_catalog::{InMemoryAddressKeys, InMemoryNoticeCatalog};
+use notifications_catalog::{InMemoryAddressKeys, InMemoryKeptBlocks, InMemoryNoticeCatalog};
 use notifications_core::{
     About, Channel, Channels, KIND, NoticeEvent, NoticeId, NoticeKind, NotificationsCore,
     NotificationsError, ProjectLink, Recipient, Role,
@@ -29,6 +29,7 @@ fn a_workbench() -> Kept {
             Arc::new(InMemoryEventStore::new()),
             Arc::new(InMemoryTransactions::new()),
             Arc::new(InMemoryNoticeCatalog::new()),
+            Arc::new(InMemoryKeptBlocks::new()),
             Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
             Arc::new(InMemoryAddressKeys::new()),
         ),
@@ -271,6 +272,7 @@ async fn dismissing_while_losing_races(losses: u8) -> (Result<(), NotificationsE
         Arc::new(InMemoryEventStore::new()),
         Arc::new(InMemoryTransactions::new()),
         Arc::new(InMemoryNoticeCatalog::new()),
+        Arc::new(InMemoryKeptBlocks::new()),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
         Arc::new(InMemoryAddressKeys::new()),
     );

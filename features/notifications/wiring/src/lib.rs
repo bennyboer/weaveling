@@ -7,10 +7,10 @@ use eventsourcing::{EventStore, InMemoryEventStore};
 use inbox::{Hearing, InMemoryInbox, Inbox};
 use live::Broadcaster;
 use mailing::Mailer;
-use notifications_catalog::{InMemoryAddressKeys, InMemoryNoticeCatalog};
+use notifications_catalog::{InMemoryAddressKeys, InMemoryKeptBlocks, InMemoryNoticeCatalog};
 use notifications_core::{
-    AddressKeys, NoticeCatalog, NoticeEvent, NoticeMailing, NotificationsCore, SettingsEvent,
-    UnsubscriptionEvent,
+    AddressKeys, KeptBlocks, NoticeCatalog, NoticeEvent, NoticeMailing, NotificationsCore,
+    SettingsEvent, UnsubscriptionEvent,
 };
 use notifications_messaging::{
     CatalogueNoticeListener, ForgetNoticesOfDeletedAccountListener,
@@ -32,6 +32,7 @@ pub struct Ports {
     pub settings: Arc<dyn EventStore<SettingsEvent>>,
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn NoticeCatalog>,
+    pub kept_blocks: Arc<dyn KeptBlocks>,
     pub inbox: Arc<dyn Inbox>,
     pub outbox: Arc<dyn Outbox>,
     /// How notices are mailed; none where the instance mails nothing.
@@ -48,6 +49,7 @@ pub fn core(ports: &Ports, context: &Context) -> NotificationsCore {
             ports.unsubscriptions.clone(),
             ports.transactions.clone(),
             ports.catalog.clone(),
+            ports.kept_blocks.clone(),
             context.clock.clone(),
             ports.address_keys.clone(),
         ),
@@ -117,6 +119,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
                 ports.catalog.clone(),
                 broadcaster.clone(),
             )),
+            ports.kept_blocks.clone(),
             context.clock.clone(),
             ports.address_keys.clone(),
         ),
@@ -189,6 +192,7 @@ impl Feature for NotificationsFeature {
             settings: Arc::new(InMemoryEventStore::new()),
             transactions,
             catalog: Arc::new(InMemoryNoticeCatalog::new()),
+            kept_blocks: Arc::new(InMemoryKeptBlocks::new()),
             inbox: Arc::new(InMemoryInbox::new(context.clock.clone())),
             outbox,
             mailing: None,
@@ -221,6 +225,7 @@ impl Feature for NotificationsFeature {
             catalog: Arc::new(notifications_catalog::PostgresNoticeCatalog::new(
                 pool.clone(),
             )),
+            kept_blocks: Arc::new(notifications_catalog::PostgresKeptBlocks::new(pool.clone())),
             inbox: Arc::new(inbox::PostgresInbox::new(context.clock.clone())),
             outbox,
             mailing: None,
@@ -269,6 +274,7 @@ impl Feature for NotificationsFeature {
             catalog: Arc::new(notifications_catalog::SqliteNoticeCatalog::new(
                 pool.clone(),
             )),
+            kept_blocks: Arc::new(notifications_catalog::SqliteKeptBlocks::new(pool.clone())),
             inbox: Arc::new(inbox::SqliteInbox::new(context.clock.clone())),
             outbox,
             mailing: None,
