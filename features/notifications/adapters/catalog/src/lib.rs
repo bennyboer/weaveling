@@ -1,3 +1,5 @@
+mod kept_blocks_memory;
+pub mod kept_blocks_suite;
 mod keys;
 mod memory;
 pub mod suite;
@@ -15,6 +17,7 @@ pub mod sqlite;
 #[cfg(all(test, feature = "sqlite"))]
 mod sqlite_tests;
 
+pub use kept_blocks_memory::InMemoryKeptBlocks;
 pub use keys::InMemoryAddressKeys;
 pub use memory::InMemoryNoticeCatalog;
 

@@ -2,6 +2,7 @@ mod address_key;
 mod catalog;
 mod error;
 mod id;
+mod kept_blocks;
 mod mailing;
 mod notice;
 mod notice_mail;
@@ -15,6 +16,7 @@ pub use catalog::{
 };
 pub use error::NotificationsError;
 pub use id::NoticeId;
+pub use kept_blocks::{Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject, KeptBlocks};
 pub use mailing::NoticeMailing;
 pub use notice::{
     About, FeedbackLink, GuestInvitationLink, InvitationLink, InvitedInto, KIND, Notice,
