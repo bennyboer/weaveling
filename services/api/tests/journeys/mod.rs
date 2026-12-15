@@ -1853,6 +1853,125 @@ pub async fn an_account_keeps_a_project_from_inviting_it_and_allows_it_again<B: 
     journey.end().await;
 }
 
+pub async fn a_project_an_account_blocks_invites_it_unseen_until_it_is_allowed_again<B: Backend>() {
+    // given: a project ada started, and grace blocking it from inviting her
+    let journey = Journey::<B>::signed_in("blocked-inviting").await;
+    let project = journey.project("Kept Out").await;
+    let server = &journey.server;
+    journey.signed_in_as_another("grace@example.com").await;
+    let block = journey
+        .posted(
+            "/api/blocks",
+            json!({ "subject": { "kind": "project", "id": project }, "from": "inviting" }),
+            StatusCode::CREATED,
+        )
+        .await;
+    // and: notifications and invitations keeping it, each in its own database
+    for kept in ["notifications", "invitations"] {
+        assert!(
+            until(|| async {
+                journey
+                    .backend
+                    .count(kept, "SELECT count(*) FROM kept_blocks")
+                    .await
+                    == 1
+            })
+            .await,
+            "{kept} hears of the block through the outbox"
+        );
+    }
+
+    // when: ada invites grace into it
+    let as_ada = || async {
+        server
+            .post("/api/sessions")
+            .json(&json!({ "email": "ada@example.com", "password": "correct horse battery" }))
+            .await
+            .assert_status_ok();
+    };
+    as_ada().await;
+    let members = format!("/api/members?project={project}");
+    assert!(
+        until(|| async { server.get(&members).await.status_code() == StatusCode::OK }).await,
+        "its owner may invite once the members have heard of her"
+    );
+    journey
+        .posted(
+            "/api/invitations",
+            json!({
+                "email": "grace@example.com",
+                "scope": { "kind": "project", "project": project, "role": "author" },
+            }),
+            StatusCode::CREATED,
+        )
+        .await;
+
+    // then: ada is told it was not delivered to grace's address, as for any address not reached
+    assert!(
+        until(|| async {
+            let noticed: Value = server.get("/api/notifications?channel=bell").await.json();
+            noticed.as_array().is_some_and(|notices| {
+                notices.iter().any(|notice| {
+                    notice["about"]["kind"] == "not-delivered"
+                        && notice["about"]["to"] == "grace@example.com"
+                        && notice["about"]["about"]["kind"] == "invited"
+                })
+            })
+        })
+        .await,
+        "notifications tells the inviter instead"
+    );
+    // and: the invitation is listed for ada as any other
+    let invited = format!("/api/invitations?project={project}");
+    assert!(
+        until(|| async {
+            server.get(&invited).await.json::<Value>()["invitations"][0]["email"]
+                == "grace@example.com"
+        })
+        .await,
+        "the invitation is issued and listed"
+    );
+
+    // when: grace looks
+    server
+        .post("/api/sessions")
+        .json(&json!({ "email": "grace@example.com", "password": "another long password" }))
+        .await
+        .assert_status_ok();
+
+    // then: she is neither told of it nor sees it among her invitations
+    let noticed: Value = server.get("/api/notifications?channel=bell").await.json();
+    assert!(
+        noticed.as_array().is_some_and(|notices| notices
+            .iter()
+            .all(|notice| notice["about"]["kind"] != "invited")),
+        "nothing is noted for her"
+    );
+    assert_eq!(
+        server.get("/api/invitations/mine").await.json::<Value>(),
+        json!([]),
+        "invitations leaves it out of her list"
+    );
+
+    // when: she allows the project again
+    let block = block["id"].as_str().expect("a block has an id");
+    server
+        .delete(&format!("/api/blocks/{block}"))
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+
+    // then: the invitation still open shows among hers
+    assert!(
+        until(|| async {
+            let mine: Value = server.get("/api/invitations/mine").await.json();
+            mine[0]["project"] == project.as_str()
+        })
+        .await,
+        "invitations hears of the lift and lists it again"
+    );
+    journey.end().await;
+}
+
 #[macro_export]
 macro_rules! journeys {
     ($backend:ty) => {
@@ -1885,6 +2004,7 @@ macro_rules! journeys {
             a_deleted_project_takes_the_feedback_in_its_copies_with_it,
             a_guest_joins_through_an_invitation_kept_in_the_guests_database,
             an_account_keeps_a_project_from_inviting_it_and_allows_it_again,
+            a_project_an_account_blocks_invites_it_unseen_until_it_is_allowed_again,
         );
     };
     ($backend:ty: $($journey:ident),+ $(,)?) => {
