@@ -14,9 +14,9 @@ use invitations_core::{
 };
 use invitations_messaging::{
     AcceptTakenUpInvitationListener, CatalogueInvitationsListener, DeclineInvitationListener,
-    ForgetDeletedAccountListener, RememberProjectNamesListener, RememberRolesListener,
-    RememberStandingListener, RememberWhoSignedUpListener, WithdrawIfProjectGoneListener,
-    WithdrawInvitationsOfDeletedProjectListener,
+    ForgetDeletedAccountListener, RememberBlocksListener, RememberProjectNamesListener,
+    RememberRolesListener, RememberStandingListener, RememberWhoSignedUpListener,
+    WithdrawIfProjectGoneListener, WithdrawInvitationsOfDeletedProjectListener,
 };
 use invitations_rest::{InvitationsTopic, TellingInvitations};
 use live::Broadcaster;
@@ -260,6 +260,7 @@ impl Feature for InvitationFeature {
                 )),
                 Arc::new(hearing.inboxed(RememberRolesListener::new(invitations.clone()))),
                 Arc::new(hearing.inboxed(RememberStandingListener::new(invitations.clone()))),
+                Arc::new(hearing.inboxed(RememberBlocksListener::new(invitations.clone()))),
             ])
             .doing_chores(vec![
                 Arc::new(RetireDueInvitations::new(invitations.clone())),
@@ -485,7 +486,8 @@ mod tests {
         // when: it is wired
         let wired = InvitationFeature::wire(&InvitationFeature::in_memory(&context), &context);
 
-        // then: it hears its invitations issued, taken up, declined and listed, who signed up and the projects' names
+        // then: it hears its invitations issued, taken up, declined and listed, who signed up, the projects' names
+        // and the blocks
         for named in [
             "accept-taken-up-invitation",
             "decline-invitation",
@@ -497,6 +499,7 @@ mod tests {
             "withdraw-invitations-of-deleted-project",
             "invitations-remember-roles",
             "invitations-remember-standing",
+            "invitations-remember-blocks",
         ] {
             assert!(
                 wired

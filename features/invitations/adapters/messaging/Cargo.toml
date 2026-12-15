@@ -6,6 +6,7 @@ edition.workspace = true
 [dependencies]
 access = { version = "0.1.0", path = "../../../../libraries/access", package = "weaveling-access" }
 accounts-contract = { version = "0.1.0", path = "../../../accounts/contract", package = "weaveling-accounts-contract" }
+blocks-contract = { version = "0.1.0", path = "../../../blocks/contract", package = "weaveling-blocks-contract" }
 clock = { version = "0.1.0", path = "../../../../libraries/clock", package = "weaveling-clock" }
 email = { version = "0.1.0", path = "../../../../libraries/email", package = "weaveling-email" }
 eventpublishing = { version = "0.1.0", path = "../../../../libraries/eventpublishing", package = "weaveling-eventpublishing" }

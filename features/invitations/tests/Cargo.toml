@@ -29,6 +29,7 @@ throttling = { version = "0.1.0", path = "../../../libraries/throttling", packag
 
 invitations-contract = { version = "0.1.0", path = "../contract", package = "weaveling-invitations-contract" }
 invitations-catalog = { version = "0.1.0", path = "../adapters/catalog", package = "weaveling-invitations-catalog" }
+blocks-contract = { version = "0.1.0", path = "../../blocks/contract", package = "weaveling-blocks-contract" }
 invitations-core = { version = "0.1.0", path = "../core", package = "weaveling-invitations-core" }
 invitations-rest = { version = "0.1.0", path = "../adapters/rest", package = "weaveling-invitations-rest" }
 invitations-messaging = { version = "0.1.0", path = "../adapters/messaging", package = "weaveling-invitations-messaging" }

@@ -1,5 +1,6 @@
 mod accepting;
 mod access;
+mod blocking;
 mod cataloguing;
 mod declining;
 mod naming;
@@ -9,6 +10,7 @@ mod sweeping;
 
 pub use accepting::AcceptTakenUpInvitationListener;
 pub use access::{RememberRolesListener, RememberStandingListener};
+pub use blocking::RememberBlocksListener;
 pub use cataloguing::{
     CatalogueInvitationsListener, WITHDRAW_IF_PROJECT_GONE, WithdrawIfProjectGoneDTO,
     WithdrawIfProjectGoneListener,

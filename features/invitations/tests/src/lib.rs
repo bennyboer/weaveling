@@ -5,6 +5,9 @@ mod access_heard;
 mod accepting;
 
 #[cfg(test)]
+mod blocks_heard;
+
+#[cfg(test)]
 mod cataloguing;
 
 #[cfg(test)]
