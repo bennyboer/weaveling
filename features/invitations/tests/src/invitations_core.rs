@@ -27,6 +27,7 @@ fn core_committing_with(
         wired.keys.clone(),
         Arc::new(InMemoryThrottles::default()),
         wired.catalog.clone(),
+        wired.blocks.clone(),
         KeptAccess::new(Arc::new(InMemoryAccess::new())),
         Arc::new(AllowingEverything),
         wired.clock.clone(),

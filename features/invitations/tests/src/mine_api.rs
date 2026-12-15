@@ -239,3 +239,34 @@ async fn an_invitation_into_a_project_in_the_trash_is_not_told_until_it_is_resto
         [into_the_loom.to_string()]
     );
 }
+
+#[tokio::test]
+async fn an_invitation_into_a_project_an_account_blocks_is_not_told_to_it_but_others_are() {
+    // given: ada blocking the loom from inviting her, and bo blocking nothing
+    let wired = wiring::a_workbench();
+    known(&wired, "account_ada", "Ada Lovelace", ADA).await;
+    known(&wired, "account_bo", "Bo", "bo@example.com").await;
+    wired.blocks_inviting("account_ada", "project_loom").await;
+
+    // when: both are invited into the loom, and ada into the shed as well
+    a_listed_invitation_into(&wired, "project_loom", Role::Author, ADA).await;
+    let bo_into_the_loom =
+        a_listed_invitation_into(&wired, "project_loom", Role::Author, "bo@example.com").await;
+    a_moment_later(&wired, 1);
+    let ada_into_the_shed =
+        a_listed_invitation_into(&wired, "project_shed", Role::Reader, ADA).await;
+
+    // then: ada is told only the shed's invitation
+    let told = |invitations: Vec<InvitationToYouDTO>| -> Vec<String> {
+        invitations.into_iter().map(|told| told.id).collect()
+    };
+    assert_eq!(
+        told(mine(&wired, as_account("account_ada", false)).await),
+        [ada_into_the_shed.to_string()]
+    );
+    // and: bo is told his into the loom, as the block is ada's alone
+    assert_eq!(
+        told(mine(&wired, as_account("account_bo", false)).await),
+        [bo_into_the_loom.to_string()]
+    );
+}

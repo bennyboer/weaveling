@@ -5,7 +5,7 @@ use authorizing::AllowingEverything;
 use clock::Clock;
 use eventsourcing::{Agent, AggregateId, EventStore, Version};
 use inbox::Inboxed;
-use invitations_catalog::InMemoryInvitationCatalog;
+use invitations_catalog::{InMemoryInvitationCatalog, InMemoryKeptBlocks};
 use invitations_contract::{ACCEPTED, DECLINED, ISSUED, RETIRED, WITHDRAWN};
 use invitations_core::{
     DeclineReason, InvitationCatalog, InvitationEvent, InvitationId, InvitationSummary,
@@ -52,6 +52,7 @@ fn listing() -> Listing {
         wired.keys.clone(),
         Arc::new(InMemoryThrottles::default()),
         catalog.clone(),
+        Arc::new(InMemoryKeptBlocks::new()),
         KeptAccess::new(Arc::new(InMemoryAccess::new())),
         Arc::new(AllowingEverything),
         wired.clock.clone(),

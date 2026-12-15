@@ -8,14 +8,17 @@ use authorizing::{AllowingEverything, Authorizer};
 use clock::FixedClock;
 use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
 use inbox::{InMemoryInbox, Inboxed, KeptHandler};
-use invitations_catalog::{InMemoryInvitationCatalog, InMemoryTokenKeys};
+use invitations_catalog::{InMemoryInvitationCatalog, InMemoryKeptBlocks, InMemoryTokenKeys};
 use invitations_contract::{ISSUED, InvitationEventDTO};
-use invitations_core::{InvitationEvent, InvitationToken, InvitationsCore};
+use invitations_core::{
+    Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject, InvitationEvent, InvitationToken,
+    InvitationsCore, KeptBlocks, ProjectLink,
+};
 use messaging::{FakePublisher, Listener, Message};
 use outbox::{InMemoryOutbox, Outbox};
 use throttling::InMemoryThrottles;
 use time::OffsetDateTime;
-use transacting::{InMemoryTransactions, Transaction};
+use transacting::{InMemoryTransactions, Transaction, Transactions};
 
 pub const ORIGIN: &str = "https://weaveling.example.com";
 
@@ -23,6 +26,7 @@ pub struct Wired {
     pub invitations: InvitationsCore,
     pub store: Arc<InMemoryEventStore<InvitationEvent>>,
     pub catalog: Arc<InMemoryInvitationCatalog>,
+    pub blocks: Arc<InMemoryKeptBlocks>,
     pub clock: Arc<FixedClock>,
     pub outbox: Arc<InMemoryOutbox>,
     pub published: Arc<FakePublisher>,
@@ -188,6 +192,7 @@ fn a_workbench_with(with_accounts: bool) -> Wired {
     ));
     let keys = Arc::new(InMemoryTokenKeys::new());
     let catalog = Arc::new(InMemoryInvitationCatalog::new());
+    let blocks = Arc::new(InMemoryKeptBlocks::new());
     let published = Arc::new(FakePublisher::default());
     let outbox = Arc::new(InMemoryOutbox::new(published.clone(), clock.clone()));
     let access = Arc::new(Unreliable::default());
@@ -204,6 +209,7 @@ fn a_workbench_with(with_accounts: bool) -> Wired {
         keys.clone(),
         Arc::new(InMemoryThrottles::default()),
         catalog.clone(),
+        blocks.clone(),
         kept,
         authorizer,
         clock.clone(),
@@ -213,6 +219,7 @@ fn a_workbench_with(with_accounts: bool) -> Wired {
         invitations,
         store,
         catalog,
+        blocks,
         clock,
         outbox,
         published,
@@ -253,6 +260,31 @@ pub fn no_operator() -> Acting {
 }
 
 impl Wired {
+    /// The account blocking the project from inviting it, as the blocks feature would report it.
+    pub async fn blocks_inviting(&self, account: &str, project: &str) {
+        let mut transaction = InMemoryTransactions::new()
+            .begin()
+            .await
+            .expect("beginning should succeed");
+        self.blocks
+            .remember_blocked(
+                &mut transaction,
+                &BlockLink::from(format!("block_{account}_{project}").as_str()),
+                &Block {
+                    by: BlockedBy::Account(AccountId::from(account)),
+                    subject: BlockedSubject::Project(ProjectLink::from(project)),
+                    from: BlockedFrom::Inviting,
+                },
+                Version::of(1),
+            )
+            .await
+            .expect("remembering the block should succeed");
+        transaction
+            .finish()
+            .await
+            .expect("committing should succeed");
+    }
+
     /// Gives an account a role in a project, or takes the role away with none, as the members feature would report it.
     pub async fn give(&self, project: &str, account: &str, role: Option<Role>) {
         let version = self.versions.fetch_add(1, Ordering::SeqCst) + 1;

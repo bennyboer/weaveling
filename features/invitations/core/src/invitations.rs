@@ -18,6 +18,7 @@ use crate::catalog::{
 use crate::error::InvitationsError;
 use crate::id::InvitationId;
 use crate::invitation::{DeclineReason, InvitationError, InvitationEvent, KIND};
+use crate::kept_blocks::{Block, BlockedBy, BlockedFrom, BlockedSubject, KeptBlocks};
 use crate::scope::{ProjectLink, Role, Scope};
 use crate::service::InvitationService;
 use crate::token::{InvitationToken, TokenKeys};
@@ -28,6 +29,7 @@ pub struct InvitationsCore {
     transactions: Arc<dyn Transactions>,
     keys: Arc<dyn TokenKeys>,
     catalog: Arc<dyn InvitationCatalog>,
+    kept_blocks: Arc<dyn KeptBlocks>,
     access: KeptAccess,
     authorizer: Arc<dyn Authorizer>,
     clock: Arc<dyn Clock>,
@@ -42,6 +44,7 @@ impl InvitationsCore {
         keys: Arc<dyn TokenKeys>,
         throttles: Arc<dyn Throttles>,
         catalog: Arc<dyn InvitationCatalog>,
+        kept_blocks: Arc<dyn KeptBlocks>,
         access: KeptAccess,
         authorizer: Arc<dyn Authorizer>,
         clock: Arc<dyn Clock>,
@@ -51,6 +54,7 @@ impl InvitationsCore {
             transactions,
             keys,
             catalog,
+            kept_blocks,
             access,
             authorizer,
             clock,
@@ -146,6 +150,8 @@ impl InvitationsCore {
             .map(|you| you.email))
     }
 
+    /// The invitations into projects still open to the account acting,
+    /// but none into a project in the trash, or one the account blocks from inviting it.
     pub async fn invitations_to(
         &self,
         by: &Acting,
@@ -167,7 +173,9 @@ impl InvitationsCore {
             .collect();
         let mut waiting = Vec::new();
         for (summary, project, role) in open {
-            if !self.catalog.is_in_the_trash(&project).await? {
+            if !self.catalog.is_in_the_trash(&project).await?
+                && !self.blocks_inviting(&by.agent, &project).await?
+            {
                 waiting.push((summary, project, role));
             }
         }
@@ -198,6 +206,26 @@ impl InvitationsCore {
                 until: summary.until,
             })
             .collect())
+    }
+
+    /// Whether the account acting blocks the project from inviting it.
+    async fn blocks_inviting(
+        &self,
+        agent: &Agent,
+        project: &ProjectLink,
+    ) -> Result<bool, InvitationsError> {
+        let Agent::Account(account) = agent else {
+            return Ok(false);
+        };
+
+        Ok(self
+            .kept_blocks
+            .is_blocked(&Block {
+                by: BlockedBy::Account(account.clone()),
+                subject: BlockedSubject::Project(project.clone()),
+                from: BlockedFrom::Inviting,
+            })
+            .await?)
     }
 
     pub async fn withdraw(
@@ -410,8 +438,12 @@ impl InvitationsCore {
                 .access
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
+            let blocks = self
+                .kept_blocks
+                .forget_tombstones_laid_before(transaction, before, at_most)
+                .await?;
 
-            Ok(projects + invitations + access)
+            Ok(projects + invitations + access + blocks)
         })
     }
 

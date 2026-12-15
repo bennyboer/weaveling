@@ -7,7 +7,7 @@ use axum_test::TestServer;
 use clock::FixedClock;
 use email::EmailAddress;
 use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
-use invitations_catalog::{InMemoryInvitationCatalog, InMemoryTokenKeys};
+use invitations_catalog::{InMemoryInvitationCatalog, InMemoryKeptBlocks, InMemoryTokenKeys};
 use invitations_core::{
     InvitationCatalog, InvitationId, InvitationsCore, Person, ProjectLink, ProjectName, Role,
 };
@@ -38,6 +38,7 @@ fn a_workbench() -> Told {
                 Arc::new(InMemoryInvitationCatalog::new()),
                 broadcaster.clone(),
             )),
+            Arc::new(InMemoryKeptBlocks::new()),
             KeptAccess::new(Arc::new(InMemoryAccess::new())),
             Arc::new(AllowingEverything),
             Arc::new(FixedClock::new(clock::at(1_700_000_000))),

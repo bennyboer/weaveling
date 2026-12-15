@@ -7,9 +7,10 @@ use authorizing::{AllowingEverything, Authorizer};
 use chores::ForgetOldTombstones;
 use eventsourcing::EventStore;
 use inbox::{Hearing, InMemoryInbox, Inbox};
-use invitations_catalog::{InMemoryInvitationCatalog, InMemoryTokenKeys};
+use invitations_catalog::{InMemoryInvitationCatalog, InMemoryKeptBlocks, InMemoryTokenKeys};
 use invitations_core::{
-    INVITATIONS_EACH_HOUR, InvitationCatalog, InvitationEvent, InvitationsCore, TokenKeys,
+    INVITATIONS_EACH_HOUR, InvitationCatalog, InvitationEvent, InvitationsCore, KeptBlocks,
+    TokenKeys,
 };
 use invitations_messaging::{
     AcceptTakenUpInvitationListener, CatalogueInvitationsListener, DeclineInvitationListener,
@@ -32,6 +33,7 @@ pub struct Ports {
     pub keys: Arc<dyn TokenKeys>,
     pub throttles: Arc<dyn Throttles>,
     pub catalog: Arc<dyn InvitationCatalog>,
+    pub kept_blocks: Arc<dyn KeptBlocks>,
     pub access: KeptAccess,
     pub inbox: Arc<dyn Inbox>,
     pub outbox: Arc<dyn Outbox>,
@@ -54,6 +56,7 @@ pub fn core(ports: &Ports, context: &Context) -> InvitationsCore {
         ports.keys.clone(),
         ports.throttles.clone(),
         ports.catalog.clone(),
+        ports.kept_blocks.clone(),
         ports.access.clone(),
         crate::authorizer(ports, context),
         context.clock.clone(),
@@ -113,6 +116,7 @@ impl Feature for InvitationFeature {
             keys: Arc::new(InMemoryTokenKeys::new()),
             throttles: Arc::new(InMemoryThrottles::default()),
             catalog: Arc::new(InMemoryInvitationCatalog::new()),
+            kept_blocks: Arc::new(InMemoryKeptBlocks::new()),
             access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
             inbox: Arc::new(InMemoryInbox::new(context.clock.clone())),
             links_to: None,
@@ -142,6 +146,7 @@ impl Feature for InvitationFeature {
             catalog: Arc::new(invitations_catalog::PostgresInvitationCatalog::new(
                 pool.clone(),
             )),
+            kept_blocks: Arc::new(invitations_catalog::PostgresKeptBlocks::new(pool.clone())),
             access: KeptAccess::new(Arc::new(access::PostgresAccess::new(pool))),
             inbox: Arc::new(inbox::PostgresInbox::new(context.clock.clone())),
             links_to: None,
@@ -183,6 +188,7 @@ impl Feature for InvitationFeature {
             catalog: Arc::new(invitations_catalog::SqliteInvitationCatalog::new(
                 pool.clone(),
             )),
+            kept_blocks: Arc::new(invitations_catalog::SqliteKeptBlocks::new(pool.clone())),
             access: KeptAccess::new(Arc::new(access::SqliteAccess::new(pool))),
             inbox: Arc::new(inbox::SqliteInbox::new(context.clock.clone())),
             links_to: None,
@@ -219,6 +225,7 @@ impl Feature for InvitationFeature {
                 ports.catalog.clone(),
                 broadcaster.clone(),
             )),
+            ports.kept_blocks.clone(),
             ports.access.clone(),
             crate::authorizer(ports, context),
             context.clock.clone(),
