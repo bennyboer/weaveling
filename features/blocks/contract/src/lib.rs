@@ -100,6 +100,12 @@ pub struct AddressTokenRequest {
 pub mod refused {
     /// Only an account signed in blocks, lifts its blocks and lists them.
     pub const FOR_ACCOUNTS: &str = "blocks-for-accounts";
+    /// What was given as an address is none.
+    pub const EMAIL_INVALID: &str = "blocks-email-invalid";
+    /// A link was asked for the address too often lately.
+    pub const TRIES_HELD_BACK: &str = "blocks-tries-held-back";
+
+    pub const EVERY: [&str; 3] = [FOR_ACCOUNTS, EMAIL_INVALID, TRIES_HELD_BACK];
 }
 
 #[cfg(test)]

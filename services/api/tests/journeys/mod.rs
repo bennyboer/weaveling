@@ -1974,12 +1974,13 @@ pub async fn a_project_an_account_blocks_invites_it_unseen_until_it_is_allowed_a
     journey.end().await;
 }
 
-pub async fn an_address_blocking_a_project_is_not_invited_and_finds_the_block_once_it_signs_up<
-    B: Backend,
->() {
-    // given: a reading copy of a project ada started, shared with lena's address
-    let journey = Journey::<B>::signed_in("address-blocked").await;
-    let project = journey.project("Kept Out By Address").await;
+/// A project ada started, its reading copy shared with lena's address,
+/// and lena asking from the forget link in that mail that the project not invite her again.
+async fn a_project_blocked_by_the_forget_link<B: Backend>(
+    journey: &Journey<B>,
+    named: &str,
+) -> String {
+    let project = journey.project(named).await;
     let copy = journey.reading_copy(&project).await;
     let server = &journey.server;
     journey
@@ -2001,12 +2002,26 @@ pub async fn an_address_blocking_a_project_is_not_invited_and_finds_the_block_on
         .await
         .expect("the share should have been mailed with a link to forget");
 
-    // when: lena follows it, asking the project not to invite her again
     server
         .post(&format!("/api/guests/forget?token={token}&block=true"))
         .clear_cookies()
         .await
         .assert_status(StatusCode::NO_CONTENT);
+
+    project
+}
+
+pub async fn an_address_blocking_a_project_is_not_invited_and_finds_the_block_once_it_signs_up<
+    B: Backend,
+>() {
+    // given: a reading copy of a project ada started, shared with lena's address
+    let journey = Journey::<B>::signed_in("address-blocked").await;
+    let server = &journey.server;
+
+    // when: lena follows the forget link in its mail, asking the project not to invite her again
+    let project =
+        crate::journeys::a_project_blocked_by_the_forget_link(&journey, "Kept Out By Address")
+            .await;
 
     // then: the block is kept by her address's digest alone, by the blocks and by notifications
     for (kept, counted) in [
@@ -2113,8 +2128,13 @@ pub async fn an_address_blocking_a_project_is_not_invited_and_finds_the_block_on
 
 /// The token of the link to forget, in a mail that shared something with the address.
 async fn forget_token_mailed_to(drop: &Path, address: &str) -> Option<String> {
+    crate::journeys::link_mailed_to(drop, address, "/guest/forget#").await
+}
+
+/// The token of the link leading past `leading` in a mail sent to the address, once it is there.
+async fn link_mailed_to(drop: &Path, address: &str, leading: &str) -> Option<String> {
     for _ in 0..1_000 {
-        if let Some(token) = crate::journeys::link_dropped_for(drop, address, "/guest/forget#") {
+        if let Some(token) = crate::journeys::link_dropped_for(drop, address, leading) {
             return Some(token);
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
@@ -2143,6 +2163,75 @@ fn link_dropped_for(drop: &Path, address: &str, leading: &str) -> Option<String>
                 })
             })
         })
+}
+
+pub async fn an_address_allows_a_project_again_through_a_link_mailed_to_it<B: Backend>() {
+    // given: lena's address blocking a project ada started, from the forget link
+    let journey = Journey::<B>::signed_in("address-allows-again").await;
+    let server = &journey.server;
+    let project =
+        crate::journeys::a_project_blocked_by_the_forget_link(&journey, "Allowed Again").await;
+    let active = "SELECT count(*) FROM kept_blocks WHERE active";
+    assert!(
+        until(|| async { journey.backend.count("notifications", active).await == 1 }).await,
+        "notifications hears of the block"
+    );
+
+    // when: someone signed out asks for a link to what her address blocks
+    server
+        .post("/api/blocks/address/link")
+        .clear_cookies()
+        .json(&json!({ "email": "lena@example.com", "language": "en" }))
+        .await
+        .assert_status(StatusCode::ACCEPTED);
+
+    // then: a link is mailed to her address, leading to the project blocked
+    let drop = journey
+        .drop
+        .as_ref()
+        .expect("a journey signed in has a mail drop");
+    let token = crate::journeys::link_mailed_to(drop, "lena@example.com", "/blocked/address#")
+        .await
+        .expect("the link should have been mailed");
+    let listed: Value = server
+        .get(&format!("/api/blocks/address?token={token}"))
+        .clear_cookies()
+        .await
+        .json();
+    assert_eq!(listed["blocks"][0]["subject"]["id"], project.as_str());
+
+    // when: she allows the project again through it
+    let block = listed["blocks"][0]["id"]
+        .as_str()
+        .expect("a block has an id");
+    server
+        .delete(&format!("/api/blocks/address/{block}?token={token}"))
+        .clear_cookies()
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+
+    // then: the link lists nothing any more
+    let listed: Value = server
+        .get(&format!("/api/blocks/address?token={token}"))
+        .clear_cookies()
+        .await
+        .json();
+    assert_eq!(listed["blocks"], json!([]));
+    // and: notifications lets the project reach her address again
+    assert!(
+        until(|| async { journey.backend.count("notifications", active).await == 0 }).await,
+        "notifications hears the block lifted"
+    );
+    // and: a link cut short leads nowhere
+    server
+        .get(&format!(
+            "/api/blocks/address?token={}",
+            &token[..token.len() - 2]
+        ))
+        .clear_cookies()
+        .await
+        .assert_status(StatusCode::NOT_FOUND);
+    journey.end().await;
 }
 
 #[macro_export]
@@ -2179,6 +2268,7 @@ macro_rules! journeys {
             an_account_keeps_a_project_from_inviting_it_and_allows_it_again,
             a_project_an_account_blocks_invites_it_unseen_until_it_is_allowed_again,
             an_address_blocking_a_project_is_not_invited_and_finds_the_block_once_it_signs_up,
+            an_address_allows_a_project_again_through_a_link_mailed_to_it,
         );
     };
     ($backend:ty: $($journey:ident),+ $(,)?) => {

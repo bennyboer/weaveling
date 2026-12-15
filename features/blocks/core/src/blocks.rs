@@ -6,6 +6,7 @@ use eventsourcing::{
     AccountId, Agent, AggregateId, EventSourcingService, EventStore, ServiceError, Version,
 };
 use registry::Registry;
+use throttling::Throttles;
 use time::OffsetDateTime;
 use transacting::{Transaction, Transactions};
 
@@ -17,6 +18,7 @@ use crate::block::{
 use crate::catalog::{BlockCatalog, BlockSummary, KnownProjects};
 use crate::error::BlocksError;
 use crate::id::BlockId;
+use crate::mailing::AddressLinkMailing;
 
 /// A block as its blocker sees it: what it keeps out, and from what.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,17 +69,21 @@ pub struct BlocksCore {
     registry: Arc<dyn Registry>,
     catalog: Arc<dyn BlockCatalog>,
     projects: Arc<dyn KnownProjects>,
-    clock: Arc<dyn Clock>,
-    address_key: AddressKey,
+    pub(crate) throttles: Arc<dyn Throttles>,
+    pub(crate) mailing: Option<AddressLinkMailing>,
+    pub(crate) clock: Arc<dyn Clock>,
+    pub(crate) address_key: AddressKey,
 }
 
 impl BlocksCore {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         store: Arc<dyn EventStore<BlockEvent>>,
         transactions: Arc<dyn Transactions>,
         registry: Arc<dyn Registry>,
         catalog: Arc<dyn BlockCatalog>,
         projects: Arc<dyn KnownProjects>,
+        throttles: Arc<dyn Throttles>,
         clock: Arc<dyn Clock>,
         address_key: AddressKey,
     ) -> Self {
@@ -87,6 +93,8 @@ impl BlocksCore {
             registry,
             catalog,
             projects,
+            throttles,
+            mailing: None,
             clock,
             address_key,
         }
@@ -137,7 +145,7 @@ impl BlocksCore {
     }
 
     /// The token of a link to what an address blocks, lasting a day from now.
-    pub fn address_link_for(&self, address: &EmailAddress) -> AddressLinkToken {
+    pub fn address_link_token_for(&self, address: &EmailAddress) -> AddressLinkToken {
         AddressLinkToken::for_address(
             address,
             &self.address_key,

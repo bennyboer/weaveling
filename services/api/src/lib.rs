@@ -26,7 +26,6 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::{Json, Router};
 use axum::{middleware, routing};
-use blocks_wiring::BlockFeature;
 use boards_wiring::BoardFeature;
 use clock::Clock;
 use eventsourcing::Agent;
@@ -192,13 +191,22 @@ impl Adapters {
                 let guests = guests_wiring::assembled_guests(
                     &storage,
                     &context,
-                    mailer,
-                    links_to,
+                    mailer.clone(),
+                    links_to.clone(),
                     accounts.core.mail_cap(),
                 )
                 .await?;
                 features.push(guests.assembled);
-                features.push(wiring::assemble::<BlockFeature>(&storage, &context).await?);
+                features.push(
+                    blocks_wiring::assembled_blocks(
+                        &storage,
+                        &context,
+                        mailer,
+                        links_to,
+                        accounts.core.mail_cap(),
+                    )
+                    .await?,
+                );
                 (Some(accounts), Some(guests.recognising))
             }
             Accounts::Off => (None, None),

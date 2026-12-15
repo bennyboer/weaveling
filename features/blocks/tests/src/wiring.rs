@@ -8,6 +8,7 @@ use inbox::{InMemoryInbox, Inboxed, KeptHandler};
 use messaging::{FakePublisher, Listener, Message};
 use outbox::{InMemoryOutbox, Outbox};
 use registry::InMemoryRegistry;
+use throttling::InMemoryThrottles;
 use transacting::{InMemoryTransactions, Transactions};
 
 pub const THE_LOOM: &str = "project_loom";
@@ -29,12 +30,14 @@ pub async fn a_workbench() -> Wired {
     let transactions = Arc::new(InMemoryTransactions::new());
     let projects = Arc::new(InMemoryKnownProjects::new());
     let address_key = AddressKey::drawn();
+    let throttles = Arc::new(InMemoryThrottles::default());
     let blocks = BlocksCore::new(
         Arc::new(InMemoryEventStore::new()),
         transactions.clone(),
         Arc::new(InMemoryRegistry::new()),
         Arc::new(InMemoryBlockCatalog::new()),
         projects.clone(),
+        throttles.clone(),
         clock.clone(),
         address_key.clone(),
     );

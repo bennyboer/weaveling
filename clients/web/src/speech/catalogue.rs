@@ -339,6 +339,7 @@ mod tests {
             .chain(scenes_contract::refused::EVERY)
             .chain(messaging_contract::refused::EVERY)
             .chain(assets_contract::refused::EVERY)
+            .chain(blocks_contract::refused::EVERY)
             .chain(readings_contract::refused::EVERY)
             .chain(feedback_contract::refused::EVERY)
             .chain(guests_contract::refused::EVERY)

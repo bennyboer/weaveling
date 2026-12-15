@@ -27,6 +27,7 @@ guests-contract = { version = "0.1.0", path = "../../../guests/contract", packag
 serde_json = { workspace = true }
 time = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt"] }
+throttling = { version = "0.1.0", path = "../../../../libraries/throttling", package = "weaveling-throttling" }
 
 registry = { version = "0.1.0", path = "../../../../libraries/registry", package = "weaveling-registry" }
 

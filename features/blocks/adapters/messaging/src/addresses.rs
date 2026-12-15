@@ -112,6 +112,7 @@ mod tests {
     use messaging::{Listener, RoutingKey};
     use registry::InMemoryRegistry;
     use serde_json::{Value, json};
+    use throttling::InMemoryThrottles;
     use time::OffsetDateTime;
     use transacting::InMemoryTransactions;
 
@@ -135,6 +136,7 @@ mod tests {
             Arc::new(InMemoryRegistry::new()),
             Arc::new(InMemoryBlockCatalog::new()),
             Arc::new(InMemoryKnownProjects::new()),
+            Arc::new(InMemoryThrottles::default()),
             clock.clone(),
             address_key.clone(),
         );

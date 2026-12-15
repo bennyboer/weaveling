@@ -4,6 +4,7 @@ mod blocks;
 mod catalog;
 mod error;
 mod id;
+mod mailing;
 
 #[cfg(test)]
 mod block_tests;
@@ -18,3 +19,4 @@ pub use catalog::{BlockCatalog, BlockSummary, CatalogError, KnownProjects};
 pub use email::{AddressDigest, AddressKey};
 pub use error::BlocksError;
 pub use id::BlockId;
+pub use mailing::AddressLinkMailing;

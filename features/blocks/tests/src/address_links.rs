@@ -1,8 +1,12 @@
+use std::sync::Arc;
+
 use blocks_core::{
-    ADDRESS_LINK_LASTS, AddressDigest, BlockedFrom, BlockedSubject, BlocksError, ListedSubject,
-    ProjectLink,
+    ADDRESS_LINK_LASTS, AddressDigest, AddressLinkMailing, BlockedFrom, BlockedSubject,
+    BlocksError, ListedSubject, ProjectLink,
 };
 use email::EmailAddress;
+use mailing::FakeMailbox;
+use speech::Language;
 use time::Duration;
 
 use crate::wiring;
@@ -63,7 +67,7 @@ async fn a_link_lists_what_its_address_blocks_and_lifts_it() {
         )
         .await
         .expect("ada blocks the loom");
-    let token = wired.blocks.address_link_for(&lena());
+    let token = wired.blocks.address_link_token_for(&lena());
 
     // when: her link lists what her address blocks
     let listed = wired
@@ -114,11 +118,11 @@ async fn a_link_lifts_no_block_of_another_address_or_of_an_account() {
         .expect("ada blocks the loom");
     let bos_block = wired
         .blocks
-        .blocks_of_address(wired.blocks.address_link_for(&bos()).as_str())
+        .blocks_of_address(wired.blocks.address_link_token_for(&bos()).as_str())
         .await
         .expect("bo's link leads to his blocks")
         .remove(0);
-    let lenas = wired.blocks.address_link_for(&lena());
+    let lenas = wired.blocks.address_link_token_for(&lena());
 
     // expect: lena's link lists nothing, and finds neither block there to lift
     assert_eq!(
@@ -144,7 +148,7 @@ async fn a_link_run_out_or_not_whole_leads_nowhere() {
     // given: lena's address blocking the loom, and her link
     let wired = wiring::a_workbench().await;
     crate::address_links::the_address_blocks(&wired, &lena(), THE_LOOM).await;
-    let token = wired.blocks.address_link_for(&lena());
+    let token = wired.blocks.address_link_token_for(&lena());
     let block = wired
         .blocks
         .blocks_of_address(token.as_str())
@@ -176,10 +180,115 @@ async fn a_link_run_out_or_not_whole_leads_nowhere() {
     assert_eq!(
         wired
             .blocks
-            .blocks_of_address(wired.blocks.address_link_for(&lena()).as_str())
+            .blocks_of_address(wired.blocks.address_link_token_for(&lena()).as_str())
             .await
             .expect("a new link leads to her blocks")
             .len(),
         1
     );
+}
+
+/// Blocks mailing links to what an address blocks into a mailbox the test reads.
+fn mailing_into(wired: Wired) -> (Wired, Arc<FakeMailbox>) {
+    let mailbox = Arc::new(FakeMailbox::default());
+    let blocks = wired
+        .blocks
+        .clone()
+        .mailing_address_links(AddressLinkMailing::through(
+            mailbox.clone(),
+            "https://weaveling.example",
+        ));
+
+    (Wired { blocks, ..wired }, mailbox)
+}
+
+/// The token of the link in the last mail sent to the address.
+fn the_token_mailed_to(mailbox: &FakeMailbox, address: &str) -> String {
+    let mail = mailbox
+        .sent_to(address)
+        .pop()
+        .expect("a link should have been mailed");
+    let (_, after) = mail
+        .body
+        .split_once("/blocked/address#")
+        .expect("the mail leads to the page");
+
+    after
+        .split_whitespace()
+        .next()
+        .expect("the token follows")
+        .to_owned()
+}
+
+#[tokio::test]
+async fn the_link_mailed_to_an_address_leads_to_what_it_blocks_and_one_is_mailed_whatever_it_blocks()
+ {
+    // given: lena's address blocking the loom, bo's blocking nothing, and blocks that mail
+    let (wired, mailbox) = crate::address_links::mailing_into(wiring::a_workbench().await);
+    crate::address_links::the_address_blocks(&wired, &lena(), THE_LOOM).await;
+
+    // when: a link is asked for each address
+    for address in ["lena@example.org", "bo@example.org"] {
+        wired
+            .blocks
+            .ask_address_link(address, Language::English)
+            .await
+            .expect("a link is asked for");
+    }
+
+    // then: each address is mailed a link
+    assert_eq!(mailbox.sent_to("bo@example.org").len(), 1);
+    // and: lena's leads to the loom
+    let token = crate::address_links::the_token_mailed_to(&mailbox, "lena@example.org");
+    assert_eq!(
+        crate::address_links::listed_through(&wired, &token)
+            .await
+            .len(),
+        1
+    );
+}
+
+#[tokio::test]
+async fn asking_too_often_for_one_address_is_held_back_and_no_more_is_mailed() {
+    // given: blocks that mail, and three links asked for lena's address
+    let (wired, mailbox) = crate::address_links::mailing_into(wiring::a_workbench().await);
+    for _ in 0..3 {
+        wired
+            .blocks
+            .ask_address_link("lena@example.org", Language::English)
+            .await
+            .expect("a link is asked for");
+    }
+
+    // when: a fourth is asked for her, and one for bo
+    let fourth = wired
+        .blocks
+        .ask_address_link("lena@example.org", Language::English)
+        .await;
+    let bos = wired
+        .blocks
+        .ask_address_link("bo@example.org", Language::English)
+        .await;
+
+    // then: hers is held back, and only three went out to her
+    assert!(matches!(fourth, Err(BlocksError::TriesHeldBack { .. })));
+    assert_eq!(mailbox.sent_to("lena@example.org").len(), 3);
+    // and: bo's is not held back by hers
+    assert!(bos.is_ok(), "each address is counted on its own");
+}
+
+#[tokio::test]
+async fn what_is_no_address_is_refused_and_nothing_is_mailed() {
+    // given: blocks that mail
+    let (wired, mailbox) = crate::address_links::mailing_into(wiring::a_workbench().await);
+
+    // when: a link is asked for what is no address
+    let asked = wired
+        .blocks
+        .ask_address_link("lena at example", Language::English)
+        .await;
+
+    // then: it is refused, and nothing is mailed
+    assert!(matches!(asked, Err(BlocksError::AddressUnreadable)));
+    assert!(mailbox.sent_to("lena at example").is_empty());
 }

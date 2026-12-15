@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use blocks_catalog::{InMemoryBlockCatalog, InMemoryKnownProjects};
-use blocks_core::{BlockCatalog, BlockEvent, BlocksCore, KnownProjects};
+use blocks_core::{AddressLinkMailing, BlockCatalog, BlockEvent, BlocksCore, KnownProjects};
 use blocks_messaging::{
     BlockProjectsForAddressesListener, ForgetBlocksOfTheGoneListener,
     ForgetDeletedAccountsListener, HandAddressBlocksToAccountsListener, RememberProjectsListener,
@@ -9,10 +9,12 @@ use blocks_messaging::{
 use chores::ForgetOldTombstones;
 use eventsourcing::EventStore;
 use inbox::{Hearing, InMemoryInbox, Inbox};
+use mailing::Mailer;
 use outbox::Outbox;
 use registry::{InMemoryRegistry, Registry};
+use throttling::{ForgetOldTries, HourlyCap, InMemoryThrottles, Throttles};
 use transacting::Transactions;
-use wiring::{Context, EventSourced, Feature, Wired};
+use wiring::{Assembled, Context, EventSourced, Feature, Storage, Unprepared, Wired};
 
 pub struct Ports {
     pub events: Arc<dyn EventStore<BlockEvent>>,
@@ -20,20 +22,54 @@ pub struct Ports {
     pub catalog: Arc<dyn BlockCatalog>,
     pub projects: Arc<dyn KnownProjects>,
     pub registry: Arc<dyn Registry>,
+    pub throttles: Arc<dyn Throttles>,
+    pub mailing: Option<AddressLinkMailing>,
     pub inbox: Arc<dyn Inbox>,
     pub outbox: Arc<dyn Outbox>,
 }
 
 pub fn core(ports: &Ports, context: &Context) -> BlocksCore {
-    BlocksCore::new(
+    let blocks = BlocksCore::new(
         ports.events.clone(),
         ports.transactions.clone(),
         ports.registry.clone(),
         ports.catalog.clone(),
         ports.projects.clone(),
+        ports.throttles.clone(),
         context.clock.clone(),
         context.secrets.address_key.clone(),
-    )
+    );
+    match &ports.mailing {
+        Some(mailing) => blocks.mailing_address_links(mailing.clone()),
+        None => blocks,
+    }
+}
+
+/// The blocks feature, assembled to mail links to what an address blocks through the instance's mailer,
+/// leading to the address the instance is served at, if it knows it, and counted in its hourly cap on mail to anyone.
+pub async fn assembled_blocks(
+    storage: &Storage,
+    context: &Context,
+    mailer: Arc<dyn Mailer>,
+    links_to: Option<String>,
+    mail_cap: HourlyCap,
+) -> Result<Assembled, Unprepared> {
+    let ports = Ports {
+        mailing: links_to.map(|public_url| {
+            AddressLinkMailing::through(mailer, &public_url).counted_in(mail_cap)
+        }),
+        ..wiring::ports::<BlockFeature>(storage, context).await?
+    };
+    let wired = BlockFeature::wire(&ports, context);
+
+    Ok(Assembled {
+        outbox: Some(ports.outbox.clone()),
+        routes: wired.routes,
+        topics: wired.topics,
+        listeners: wired.listeners,
+        settling: wired.settling,
+        chores: wired.chores,
+    })
 }
 
 pub fn wire(ports: &Ports, context: &Context) -> Wired {
@@ -76,6 +112,11 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
                 }),
                 context.clock.clone(),
             )),
+            Arc::new(ForgetOldTries::new(
+                "forget-old-blocks-tries",
+                ports.throttles.clone(),
+                context.clock.clone(),
+            )),
             Arc::new(hearing.forgetting("forget-old-blocks-hearings", context.clock.clone())),
         ])
 }
@@ -100,6 +141,8 @@ impl Feature for BlockFeature {
             catalog: Arc::new(InMemoryBlockCatalog::new()),
             projects: Arc::new(InMemoryKnownProjects::new()),
             registry: Arc::new(InMemoryRegistry::new()),
+            throttles: Arc::new(InMemoryThrottles::default()),
+            mailing: None,
             inbox: Arc::new(InMemoryInbox::new(context.clock.clone())),
             outbox,
         }
@@ -123,7 +166,9 @@ impl Feature for BlockFeature {
             transactions,
             catalog: Arc::new(blocks_catalog::PostgresBlockCatalog::new(pool.clone())),
             projects: Arc::new(blocks_catalog::PostgresKnownProjects::new(pool.clone())),
-            registry: Arc::new(registry::PostgresRegistry::new(pool)),
+            registry: Arc::new(registry::PostgresRegistry::new(pool.clone())),
+            throttles: Arc::new(throttling::PostgresThrottles::new(pool)),
+            mailing: None,
             inbox: Arc::new(inbox::PostgresInbox::new(context.clock.clone())),
             outbox,
         })
@@ -137,6 +182,7 @@ impl Feature for BlockFeature {
             blocks_catalog::postgres::migrations(),
             registry::postgres::migrations(),
             inbox::postgres::migrations(),
+            throttling::postgres::migrations(),
         ]
     }
 
@@ -158,7 +204,9 @@ impl Feature for BlockFeature {
             transactions,
             catalog: Arc::new(blocks_catalog::SqliteBlockCatalog::new(pool.clone())),
             projects: Arc::new(blocks_catalog::SqliteKnownProjects::new(pool.clone())),
-            registry: Arc::new(registry::SqliteRegistry::new(pool)),
+            registry: Arc::new(registry::SqliteRegistry::new(pool.clone())),
+            throttles: Arc::new(throttling::SqliteThrottles::new(pool)),
+            mailing: None,
             inbox: Arc::new(inbox::SqliteInbox::new(context.clock.clone())),
             outbox,
         })
@@ -172,6 +220,7 @@ impl Feature for BlockFeature {
             blocks_catalog::sqlite::migrations(),
             registry::sqlite::migrations(),
             inbox::sqlite::migrations(),
+            throttling::sqlite::migrations(),
         ]
     }
 
@@ -290,7 +339,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_feature_forgets_its_old_tombstones_and_hearings_as_chores() {
+    async fn the_feature_forgets_its_old_tombstones_tries_and_hearings_as_chores() {
         // given: the wired feature with a tombstone past keeping and one not
         let context = a_context();
         let ports = BlockFeature::in_memory(&context);
@@ -306,12 +355,13 @@ mod tests {
         }
 
         // when: its chores are taken
-        let [chore, hearings] = wired.chores.as_slice() else {
-            panic!("the feature hands over two chores");
+        let [chore, tries, hearings] = wired.chores.as_slice() else {
+            panic!("the feature hands over three chores");
         };
 
-        // then: one forgets old hearings
+        // then: one forgets old hearings, and one the old tries at asking for an address's link
         assert_eq!(hearings.named(), "forget-old-blocks-hearings");
+        assert_eq!(tries.named(), "forget-old-blocks-tries");
         // and: one forgets the tombstones past keeping
         assert_eq!(chore.named(), "forget-old-blocks-tombstones");
         assert_eq!(

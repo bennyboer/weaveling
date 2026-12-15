@@ -16,6 +16,7 @@ use blocks_core::{
 };
 use eventsourcing::Agent;
 use serving::Problem;
+use speech::Language;
 
 /// The blocks of the account signed in: listed, made and lifted.
 /// And for anyone, those of an address: a link to them mailed to it, and through that link listed and lifted.
@@ -41,11 +42,23 @@ pub fn router(blocks: BlocksCore) -> Routes {
         .with_state(blocks)
 }
 
-/// Mails a link to what the address blocks, answering alike whatever the address,
+/// Mails a link to what the address blocks, in the language asked for, answering alike whatever the address,
 /// so the answer tells nobody whether it blocks anything.
-async fn mail_address_link(Json(_asked): Json<AddressLinkRequest>) -> StatusCode {
-    // TODO G13e3: draw the link's token and have it mailed; nothing is mailed yet
-    StatusCode::ACCEPTED
+async fn mail_address_link(
+    State(blocks): State<BlocksCore>,
+    Json(asked): Json<AddressLinkRequest>,
+) -> Result<StatusCode, Problem> {
+    let language = asked
+        .language
+        .as_deref()
+        .and_then(Language::told)
+        .unwrap_or_default();
+    blocks
+        .ask_address_link(&asked.email, language)
+        .await
+        .map_err(problem_of)?;
+
+    Ok(StatusCode::ACCEPTED)
 }
 
 /// The blocks of the address the link's token stands for.
@@ -143,6 +156,10 @@ fn problem_of(refusal: BlocksError) -> Problem {
             Problem::not_found(serving::NOT_FOUND, refusal)
         }
         BlocksError::NoAccount => Problem::forbidden(refused::FOR_ACCOUNTS, refusal),
+        BlocksError::AddressUnreadable => Problem::unprocessable(refused::EMAIL_INVALID, refusal),
+        BlocksError::TriesHeldBack { wait } => {
+            Problem::waiting(refused::TRIES_HELD_BACK, refusal, wait)
+        }
         unserveable => Problem::unexpected(unserveable),
     }
 }

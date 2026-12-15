@@ -2,6 +2,8 @@ use eventsourcing::ServiceError;
 use ids::InvalidId;
 use registry::RegistryError;
 use thiserror::Error;
+use throttling::ThrottlesError;
+use time::Duration;
 use transacting::{Failure, LostRace};
 
 use crate::block::BlockError;
@@ -25,6 +27,12 @@ pub enum BlocksError {
     NoAccount,
     #[error("the link leads nowhere: it ran out, is not whole, or was never made here")]
     LinkNowhere,
+    #[error("what was given is no address")]
+    AddressUnreadable,
+    #[error("a link was asked for this address too often lately; ask again in {wait}")]
+    TriesHeldBack { wait: Duration },
+    #[error(transparent)]
+    Throttles(#[from] ThrottlesError),
     #[error("the transaction around the change failed")]
     Transaction(#[from] Failure),
 }

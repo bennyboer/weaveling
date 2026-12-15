@@ -6,12 +6,19 @@ edition.workspace = true
 [dependencies]
 async-trait = { workspace = true }
 thiserror = { workspace = true }
+tracing = { workspace = true }
 time = { workspace = true }
 
 clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weaveling-clock" }
 email = { version = "0.1.0", path = "../../../libraries/email", package = "weaveling-email", features = ["digest"] }
+mailing = { version = "0.1.0", path = "../../../libraries/mailing", package = "weaveling-mailing" }
 registry = { version = "0.1.0", path = "../../../libraries/registry", package = "weaveling-registry" }
+speech = { version = "0.1.0", path = "../../../libraries/speech", package = "weaveling-speech" }
+throttling = { version = "0.1.0", path = "../../../libraries/throttling", package = "weaveling-throttling" }
 transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
 
 ids = { version = "0.1.0", path = "../../../libraries/ids", package = "weaveling-ids" }
 eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
+
+[dev-dependencies]
+speech = { version = "0.1.0", path = "../../../libraries/speech", package = "weaveling-speech", features = ["testing"] }

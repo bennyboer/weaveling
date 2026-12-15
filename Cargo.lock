@@ -6213,11 +6213,15 @@ dependencies = [
  "async-trait",
  "thiserror 2.0.21",
  "time",
+ "tracing",
  "weaveling-clock",
  "weaveling-email",
  "weaveling-eventsourcing",
  "weaveling-ids",
+ "weaveling-mailing",
  "weaveling-registry",
+ "weaveling-speech",
+ "weaveling-throttling",
  "weaveling-transacting",
 ]
 
@@ -6244,6 +6248,7 @@ dependencies = [
  "weaveling-outbox",
  "weaveling-projects-contract",
  "weaveling-registry",
+ "weaveling-throttling",
  "weaveling-transacting",
 ]
 
@@ -6257,6 +6262,7 @@ dependencies = [
  "weaveling-blocks-core",
  "weaveling-eventsourcing",
  "weaveling-serving",
+ "weaveling-speech",
 ]
 
 [[package]]
@@ -6285,10 +6291,13 @@ dependencies = [
  "weaveling-eventpublishing",
  "weaveling-eventsourcing",
  "weaveling-inbox",
+ "weaveling-mailing",
  "weaveling-messaging",
  "weaveling-outbox",
  "weaveling-projects-contract",
  "weaveling-registry",
+ "weaveling-speech",
+ "weaveling-throttling",
  "weaveling-transacting",
 ]
 
@@ -6309,9 +6318,11 @@ dependencies = [
  "weaveling-clock",
  "weaveling-eventsourcing",
  "weaveling-inbox",
+ "weaveling-mailing",
  "weaveling-messaging",
  "weaveling-outbox",
  "weaveling-registry",
+ "weaveling-throttling",
  "weaveling-transacting",
  "weaveling-wiring",
 ]
