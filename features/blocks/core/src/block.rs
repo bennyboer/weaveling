@@ -32,17 +32,20 @@ pub enum BlockedBy {
     Address(AddressDigest),
 }
 
-/// What is blocked.
+/// What is blocked: a project, or the instance as a whole.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum BlockedSubject {
     Project(ProjectLink),
+    Instance,
 }
 
 /// What it is blocked from.
-/// Inviting covers both an invitation into a project and whatever the project shares.
+/// Inviting covers both an invitation into a project and whatever the project shares;
+/// mailing covers every mail someone did not ask for themselves.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BlockedFrom {
     Inviting,
+    Mailing,
 }
 
 /// Where a block stands: active once blocked, until lifted,

@@ -32,12 +32,14 @@ fn blocker_dto(by: &BlockedBy) -> BlockedByDTO {
 fn subject_dto(subject: &BlockedSubject) -> BlockedSubjectDTO {
     match subject {
         BlockedSubject::Project(project) => BlockedSubjectDTO::Project(project.as_str().to_owned()),
+        BlockedSubject::Instance => BlockedSubjectDTO::Instance,
     }
 }
 
 fn from_dto(from: BlockedFrom) -> BlockedFromDTO {
     match from {
         BlockedFrom::Inviting => BlockedFromDTO::Inviting,
+        BlockedFrom::Mailing => BlockedFromDTO::Mailing,
     }
 }
 

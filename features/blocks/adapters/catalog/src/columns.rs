@@ -6,7 +6,9 @@ use eventsourcing::AccountId;
 const ACCOUNT: &str = "account";
 const ADDRESS: &str = "address";
 const PROJECT: &str = "project";
+const INSTANCE: &str = "instance";
 const INVITING: &str = "inviting";
+const MAILING: &str = "mailing";
 
 /// Who blocks, as the kind and id the columns keep.
 pub(crate) fn blocker(by: &BlockedBy) -> (&'static str, String) {
@@ -20,6 +22,7 @@ pub(crate) fn blocker(by: &BlockedBy) -> (&'static str, String) {
 pub(crate) fn subject(subject: &BlockedSubject) -> (&'static str, String) {
     match subject {
         BlockedSubject::Project(project) => (PROJECT, project.as_str().to_owned()),
+        BlockedSubject::Instance => (INSTANCE, String::new()),
     }
 }
 
@@ -27,6 +30,7 @@ pub(crate) fn subject(subject: &BlockedSubject) -> (&'static str, String) {
 pub(crate) fn from(from: BlockedFrom) -> &'static str {
     match from {
         BlockedFrom::Inviting => INVITING,
+        BlockedFrom::Mailing => MAILING,
     }
 }
 
@@ -49,10 +53,12 @@ impl Row {
         };
         let subject = match self.subject_kind.as_str() {
             PROJECT => BlockedSubject::Project(ProjectLink::from(self.subject)),
+            INSTANCE => BlockedSubject::Instance,
             unknown => return Err(crate::columns::unreadable("subject", unknown)),
         };
         let from = match self.blocked_from.as_str() {
             INVITING => BlockedFrom::Inviting,
+            MAILING => BlockedFrom::Mailing,
             unknown => return Err(crate::columns::unreadable("purpose", unknown)),
         };
 

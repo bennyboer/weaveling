@@ -359,3 +359,81 @@ async fn only_an_account_takes_an_address_blocks_over_and_only_through_a_link_th
         1
     );
 }
+
+#[tokio::test]
+async fn an_address_blocking_mail_from_the_instance_finds_it_through_its_link_and_lifts_it() {
+    // given: lena's address blocking mail from the instance, and the loom from inviting it
+    let wired = wiring::a_workbench().await;
+    wired
+        .blocks
+        .block_for_address(
+            None,
+            &AddressDigest::of(&lena(), &wired.address_key),
+            BlockedSubject::Instance,
+            BlockedFrom::Mailing,
+        )
+        .await
+        .expect("the instance is blocked from mailing");
+    crate::address_links::the_address_blocks(&wired, &lena(), THE_LOOM).await;
+    let token = wired.blocks.address_link_token_for(&lena());
+
+    // then: her link lists both, the instance from mailing
+    let listed = wired
+        .blocks
+        .blocks_of_address(token.as_str())
+        .await
+        .expect("the link leads to her blocks");
+    let no_mail = listed
+        .iter()
+        .find(|block| block.subject == ListedSubject::Instance)
+        .expect("the instance is listed");
+    assert_eq!(no_mail.from, BlockedFrom::Mailing);
+    assert_eq!(listed.len(), 2);
+
+    // when: mail is allowed again through it
+    wired
+        .blocks
+        .lift_for_address(token.as_str(), &no_mail.id.to_string())
+        .await
+        .expect("her block is lifted");
+
+    // then: only the loom is left
+    assert_eq!(
+        crate::address_links::listed_through(&wired, token.as_str())
+            .await
+            .len(),
+        1
+    );
+}
+
+#[tokio::test]
+async fn a_project_is_blocked_only_from_inviting_and_the_instance_only_from_mailing() {
+    // given: blocks knowing the loom
+    let wired = wiring::a_workbench().await;
+
+    // expect: the loom from mailing, and the instance from inviting, are refused, for an account and an address
+    for (subject, from) in [
+        (
+            BlockedSubject::Project(ProjectLink::from(THE_LOOM)),
+            BlockedFrom::Mailing,
+        ),
+        (BlockedSubject::Instance, BlockedFrom::Inviting),
+    ] {
+        assert!(matches!(
+            wired.blocks.block(subject.clone(), from, &ada()).await,
+            Err(BlocksError::NotBlockable)
+        ));
+        assert!(matches!(
+            wired
+                .blocks
+                .block_for_address(
+                    None,
+                    &AddressDigest::of(&lena(), &wired.address_key),
+                    subject,
+                    from,
+                )
+                .await,
+            Err(BlocksError::NotBlockable)
+        ));
+    }
+}

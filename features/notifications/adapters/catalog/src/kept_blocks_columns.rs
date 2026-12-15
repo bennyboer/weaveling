@@ -3,7 +3,9 @@ use notifications_core::{BlockedBy, BlockedFrom, BlockedSubject};
 const ACCOUNT: &str = "account";
 const ADDRESS: &str = "address";
 const PROJECT: &str = "project";
+const INSTANCE: &str = "instance";
 const INVITING: &str = "inviting";
+const MAILING: &str = "mailing";
 
 /// Who blocks, as the kind and id the columns keep.
 pub(crate) fn blocker(by: &BlockedBy) -> (&'static str, &str) {
@@ -17,6 +19,7 @@ pub(crate) fn blocker(by: &BlockedBy) -> (&'static str, &str) {
 pub(crate) fn subject(subject: &BlockedSubject) -> (&'static str, &str) {
     match subject {
         BlockedSubject::Project(project) => (PROJECT, project.as_str()),
+        BlockedSubject::Instance => (INSTANCE, ""),
     }
 }
 
@@ -24,5 +27,6 @@ pub(crate) fn subject(subject: &BlockedSubject) -> (&'static str, &str) {
 pub(crate) fn from(from: BlockedFrom) -> &'static str {
     match from {
         BlockedFrom::Inviting => INVITING,
+        BlockedFrom::Mailing => MAILING,
     }
 }

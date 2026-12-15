@@ -128,9 +128,11 @@ async fn block(
 ) -> Result<Response, Problem> {
     let subject = match asked.subject {
         BlockedSubjectDTO::Project(project) => BlockedSubject::Project(ProjectLink::from(project)),
+        BlockedSubjectDTO::Instance => BlockedSubject::Instance,
     };
     let from = match asked.from {
         BlockedFromDTO::Inviting => BlockedFrom::Inviting,
+        BlockedFromDTO::Mailing => BlockedFrom::Mailing,
     };
     let (status, block) = match blocks
         .block(subject, from, &acting)
@@ -162,9 +164,11 @@ fn to_dto(block: ListedBlock) -> BlockDTO {
                 id: id.to_string(),
                 name,
             },
+            ListedSubject::Instance => ListedSubjectDTO::Instance,
         },
         from: match block.from {
             BlockedFrom::Inviting => BlockedFromDTO::Inviting,
+            BlockedFrom::Mailing => BlockedFromDTO::Mailing,
         },
     }
 }
@@ -175,6 +179,7 @@ fn problem_of(refusal: BlocksError) -> Problem {
             Problem::not_found(serving::NOT_FOUND, refusal)
         }
         BlocksError::NoAccount => Problem::forbidden(refused::FOR_ACCOUNTS, refusal),
+        BlocksError::NotBlockable => Problem::unprocessable(refused::NOT_BLOCKABLE, refusal),
         BlocksError::AddressUnreadable => Problem::unprocessable(refused::EMAIL_INVALID, refusal),
         BlocksError::TriesHeldBack { wait } => {
             Problem::waiting(refused::TRIES_HELD_BACK, refusal, wait)

@@ -181,6 +181,32 @@ test("someone signed out is not offered to keep the blocks with an account", asy
   await expect(page.getByRole("heading", { name: "Keep them with your account" })).toHaveCount(0);
 });
 
+test("the link shows mail from the instance blocked by the address, and mails it again", async ({
+  page,
+}) => {
+  // given: the address blocking mail from the instance
+  const server = await anAddressKeepingOut(page, [
+    { id: "block_3", subject: { kind: "instance" }, from: "mailing" },
+  ]);
+
+  // when: the link mailed to it is followed
+  await page.goto("/blocked/address#address-token");
+
+  // then: the mail is shown as stopped, and no project as blocked
+  const mail = page.locator("section").filter({
+    has: page.getByRole("heading", { name: "Mail from this instance" }),
+  });
+  await expect(mail).toContainText(/No mail from /);
+  await expect(keptOut(page)).toContainText("None.");
+
+  // when: mail is asked for again
+  await mail.getByRole("button", { name: "Mail me again" }).click();
+
+  // then: its block is lifted through the link
+  await expect(mail).toHaveCount(0);
+  expect(server.allowedAgain).toEqual([{ block: "block_3", token: "address-token" }]);
+});
+
 test("a link run out or cut short says so, and leads to asking anew", async ({ page }) => {
   // given: a link that leads nowhere
   await anAddressKeepingOut(page, [THE_LOOM_KEPT_OUT]);

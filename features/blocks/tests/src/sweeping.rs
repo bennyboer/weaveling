@@ -89,8 +89,9 @@ impl Listening {
             .await
             .expect("listed")
             .into_iter()
-            .map(|block| match block.subject {
-                blocks_core::ListedSubject::Project { id, .. } => id.to_string(),
+            .filter_map(|block| match block.subject {
+                blocks_core::ListedSubject::Project { id, .. } => Some(id.to_string()),
+                blocks_core::ListedSubject::Instance => None,
             })
             .collect()
     }

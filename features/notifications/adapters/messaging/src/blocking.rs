@@ -82,12 +82,14 @@ fn subject(subject: BlockedSubjectDTO) -> BlockedSubject {
         BlockedSubjectDTO::Project(project) => {
             BlockedSubject::Project(ProjectLink::from(project.as_str()))
         }
+        BlockedSubjectDTO::Instance => BlockedSubject::Instance,
     }
 }
 
 fn from(from: BlockedFromDTO) -> BlockedFrom {
     match from {
         BlockedFromDTO::Inviting => BlockedFrom::Inviting,
+        BlockedFromDTO::Mailing => BlockedFrom::Mailing,
     }
 }
 

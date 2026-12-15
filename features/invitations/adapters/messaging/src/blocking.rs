@@ -13,7 +13,8 @@ use transacting::Transaction;
 /// Keeps a copy of the blocks accounts made, so that an invitation into a project an account blocks
 /// is not listed for it; settled by each block's newest version,
 /// and a block forgotten is not kept again by what is heard of it late.
-/// A block by an address is left out, as invitations lists invitations to accounts alone.
+/// A block by an address is left out, as invitations lists invitations to accounts alone,
+/// and so is any block that keeps no project from inviting.
 pub struct RememberBlocksListener {
     invitations: InvitationsCore,
 }
@@ -40,23 +41,23 @@ impl KeptHandler for RememberBlocksListener {
         let version = Version::of(told.aggregate.version);
 
         match told.event.body {
-            BlockEventDTO::Blocked {
-                by: BlockedByDTO::Address(_),
-                ..
-            } => {}
-            BlockEventDTO::Blocked {
-                by: BlockedByDTO::Account(account),
-                subject,
-                from,
-            } => {
+            BlockEventDTO::Blocked { by, subject, from } => {
+                let (
+                    BlockedByDTO::Account(account),
+                    BlockedSubjectDTO::Project(project),
+                    BlockedFromDTO::Inviting,
+                ) = (by, subject, from)
+                else {
+                    return Ok(());
+                };
                 self.invitations
                     .remember_blocked(
                         Some(transaction),
                         &id,
                         &Block {
                             by: BlockedBy::Account(AccountId::from(account)),
-                            subject: crate::blocking::subject(subject),
-                            from: crate::blocking::from(from),
+                            subject: BlockedSubject::Project(ProjectLink::from(project.as_str())),
+                            from: BlockedFrom::Inviting,
                         },
                         version,
                     )
@@ -75,19 +76,5 @@ impl KeptHandler for RememberBlocksListener {
         }
 
         Ok(())
-    }
-}
-
-fn subject(subject: BlockedSubjectDTO) -> BlockedSubject {
-    match subject {
-        BlockedSubjectDTO::Project(project) => {
-            BlockedSubject::Project(ProjectLink::from(project.as_str()))
-        }
-    }
-}
-
-fn from(from: BlockedFromDTO) -> BlockedFrom {
-    match from {
-        BlockedFromDTO::Inviting => BlockedFrom::Inviting,
     }
 }

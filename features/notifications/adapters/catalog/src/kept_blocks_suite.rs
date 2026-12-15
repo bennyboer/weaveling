@@ -168,6 +168,30 @@ pub async fn a_block_by_an_address_is_told_apart_from_one_by_an_account(
     );
 }
 
+pub async fn an_address_blocking_mail_from_the_instance_is_told_apart_from_its_project_blocks(
+    kept: &Committing<'_, impl KeptBlocks>,
+) {
+    // given: an address blocking mail from the instance, by its digest
+    let lena = BlockedBy::Address(AddressDigest::kept("digest_lena".to_owned()));
+    let no_mail = Block {
+        by: lena.clone(),
+        subject: BlockedSubject::Instance,
+        from: BlockedFrom::Mailing,
+    };
+    kept.blocked("block_1", &no_mail, 1).await;
+
+    // expect: its block of mail is active, and it keeps no project out by it
+    assert!(kept.is_blocked(&no_mail).await);
+    assert!(
+        !kept
+            .is_blocked(&Block {
+                by: lena,
+                ..crate::kept_blocks_suite::by_account("account_ada", "project_loom")
+            })
+            .await
+    );
+}
+
 pub async fn a_block_lifted_is_not_active_until_blocked_again(
     kept: &Committing<'_, impl KeptBlocks>,
 ) {
@@ -300,6 +324,10 @@ macro_rules! kept_blocks_conformance_tests {
         $crate::kept_blocks_conformance_case!(
             $workbench,
             a_block_by_an_address_is_told_apart_from_one_by_an_account
+        );
+        $crate::kept_blocks_conformance_case!(
+            $workbench,
+            an_address_blocking_mail_from_the_instance_is_told_apart_from_its_project_blocks
         );
         $crate::kept_blocks_conformance_case!(
             $workbench,

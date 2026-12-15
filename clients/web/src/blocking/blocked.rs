@@ -3,7 +3,7 @@ use leptos::{IntoView, component, ev, html, task};
 
 use crate::accounts::{CurrentSession, SignInState};
 use crate::blocking::service;
-use crate::blocking::service::BlockedProject;
+use crate::blocking::service::{Blocked, BlockedProject};
 use crate::blocks;
 use crate::http::ApiError;
 use crate::problem;
@@ -43,13 +43,14 @@ pub fn BlockedPage() -> impl IntoView {
     )
 }
 
-/// The projects kept from inviting the account or the address, each with Allow again.
+/// What the account or the address blocks: the projects kept from inviting, each with Allow again,
+/// and mail from the instance, where it is blocked, with Mail me again.
 pub(crate) fn blocked_projects(whose: Whose) -> impl IntoView {
-    let held = RwSignal::new(None::<Vec<BlockedProject>>);
+    let held = RwSignal::new(None::<Blocked>);
     let refused = RwSignal::new(None::<ApiError>);
     task::spawn_local(async move {
         let found = match whose {
-            Whose::Account => service::blocked_projects().await,
+            Whose::Account => service::blocked().await,
             Whose::Address { token, .. } => service::blocked_for_address(&token.get_value()).await,
         };
         match (found, whose) {
@@ -65,29 +66,38 @@ pub(crate) fn blocked_projects(whose: Whose) -> impl IntoView {
         Whose::Address { .. } => "blocked-address-projects-none",
     };
 
-    blocks::list_card(
-        "blocked-projects",
-        speech::said("blocked-projects"),
-        (),
-        (
-            move || refused.get().map(problem::problem),
-            move || match held.get() {
-                None => ().into_any(),
-                Some(blocked) if blocked.is_empty() => {
-                    html::p().class("hint").child(speech::said(none)).into_any()
-                }
-                Some(blocked) => blocks::rows(
-                    blocked
-                        .into_iter()
-                        .map(|project| {
-                            crate::blocking::blocked::blocked_project(project, whose, held, refused)
-                        })
-                        .collect_view(),
-                )
-                .into_any(),
-            },
+    (
+        blocks::list_card(
+            "blocked-projects",
+            speech::said("blocked-projects"),
+            (),
+            (
+                move || refused.get().map(problem::problem),
+                move || match held.get().map(|blocked| blocked.projects) {
+                    None => ().into_any(),
+                    Some(projects) if projects.is_empty() => {
+                        html::p().class("hint").child(speech::said(none)).into_any()
+                    }
+                    Some(projects) => blocks::rows(
+                        projects
+                            .into_iter()
+                            .map(|project| {
+                                crate::blocking::blocked::blocked_project(
+                                    project, whose, held, refused,
+                                )
+                            })
+                            .collect_view(),
+                    )
+                    .into_any(),
+                },
+            ),
+            (),
         ),
-        (),
+        move || {
+            held.get()
+                .and_then(|blocked| blocked.mail)
+                .map(|block| crate::blocking::blocked::blocked_mail(block, whose, held, refused))
+        },
     )
 }
 
@@ -95,7 +105,7 @@ pub(crate) fn blocked_projects(whose: Whose) -> impl IntoView {
 fn blocked_project(
     project: BlockedProject,
     whose: Whose,
-    held: RwSignal<Option<Vec<BlockedProject>>>,
+    held: RwSignal<Option<Blocked>>,
     refused: RwSignal<Option<ApiError>>,
 ) -> impl IntoView {
     let note = expect_context::<QuietNote>();
@@ -106,17 +116,11 @@ fn blocked_project(
     let allowing = move |_| {
         refused.set(None);
         task::spawn_local(async move {
-            let allowed = match whose {
-                Whose::Account => service::allow_again(&id.get_value()).await,
-                Whose::Address { token, .. } => {
-                    service::allow_again_for_address(&token.get_value(), &id.get_value()).await
-                }
-            };
-            match allowed {
+            match crate::blocking::blocked::allowed_again(whose, &id.get_value()).await {
                 Ok(()) => {
                     _ = held.try_update(|held| {
                         if let Some(held) = held {
-                            id.with_value(|id| held.retain(|blocked| &blocked.id != id));
+                            id.with_value(|id| held.projects.retain(|blocked| &blocked.id != id));
                         }
                     });
                     note.tell(speech::say("blocked-projects-allowed"));
@@ -136,4 +140,59 @@ fn blocked_project(
             .on(ev::click, allowing)
             .child(speech::said("blocked-projects-allow")),
     )
+}
+
+/// Mail from the instance, blocked, with Mail me again.
+fn blocked_mail(
+    block: String,
+    whose: Whose,
+    held: RwSignal<Option<Blocked>>,
+    refused: RwSignal<Option<ApiError>>,
+) -> impl IntoView {
+    let note = expect_context::<QuietNote>();
+    let block = StoredValue::new(block);
+    let instance = window().location().host().unwrap_or_default();
+    let allowing = move |_| {
+        refused.set(None);
+        task::spawn_local(async move {
+            match crate::blocking::blocked::allowed_again(whose, &block.get_value()).await {
+                Ok(()) => {
+                    _ = held.try_update(|held| {
+                        if let Some(held) = held {
+                            held.mail = None;
+                        }
+                    });
+                    note.tell(speech::say("blocked-mail-allowed"));
+                }
+                Err(failure) => _ = refused.try_set(Some(failure)),
+            }
+        });
+    };
+
+    blocks::list_card(
+        "blocked-mail",
+        speech::said("blocked-mail"),
+        (),
+        blocks::rows(blocks::row(
+            (),
+            speech::say_about("blocked-mail-stopped", "instance", &instance),
+            speech::said("blocked-mail-hint"),
+            (),
+            html::button()
+                .r#type("button")
+                .on(ev::click, allowing)
+                .child(speech::said("blocked-mail-allow")),
+        )),
+        (),
+    )
+}
+
+/// Lifts a block of the account, or of the address through its link.
+async fn allowed_again(whose: Whose, block: &str) -> Result<(), ApiError> {
+    match whose {
+        Whose::Account => service::allow_again(block).await,
+        Whose::Address { token, .. } => {
+            service::allow_again_for_address(&token.get_value(), block).await
+        }
+    }
 }

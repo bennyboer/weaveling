@@ -131,7 +131,7 @@ export type Subscribed = {
 
 export type Block = {
   id: string;
-  subject: { kind: string; id: string; name?: string };
+  subject: { kind: string; id?: string; name?: string };
   from: string;
 };
 

@@ -15,6 +15,12 @@ const THE_LOOM_KEPT_OUT: Block = {
   from: "inviting",
 };
 
+const NO_MAIL_FROM_THE_INSTANCE: Block = {
+  id: "block_3",
+  subject: { kind: "instance" },
+  from: "mailing",
+};
+
 const AN_UNNAMED_PROJECT_KEPT_OUT: Block = {
   id: "block_2",
   subject: { kind: "project", id: "project_2" },
@@ -74,6 +80,39 @@ test("with no project kept from inviting, it says how one comes to be", async ({
   await expect(keptOut(page)).toContainText(
     "None yet. You can block a project when you decline its invitation.",
   );
+});
+
+test("mail from the instance, blocked, is shown beside the projects and allowed again", async ({
+  page,
+}) => {
+  // given: the loom kept from inviting, and mail from the instance blocked
+  const server = await signedInKeepingOut(page, [THE_LOOM_KEPT_OUT, NO_MAIL_FROM_THE_INSTANCE]);
+  const mail = page.locator("section").filter({
+    has: page.getByRole("heading", { name: "Mail from this instance" }),
+  });
+
+  // then: the mail is shown as stopped, apart from the projects
+  await expect(mail).toContainText(/No mail from /);
+  await expect(keptOut(page).getByRole("listitem")).toHaveCount(1);
+
+  // when: mail is asked for again
+  await mail.getByRole("button", { name: "Mail me again" }).click();
+
+  // then: its block is lifted, and the card goes, said so quietly
+  await expect(page.getByRole("status")).toContainText(
+    "You get mail from this Weaveling instance again.",
+  );
+  expect(server.allowedAgain).toEqual(["block_3"]);
+  await expect(mail).toHaveCount(0);
+});
+
+test("without mail from the instance blocked, nothing says so", async ({ page }) => {
+  // given: only the loom kept from inviting
+  await signedInKeepingOut(page, [THE_LOOM_KEPT_OUT]);
+  await expect(keptOut(page).getByRole("listitem")).toHaveCount(1);
+
+  // then: no card speaks of mail
+  await expect(page.getByRole("heading", { name: "Mail from this instance" })).toHaveCount(0);
 });
 
 test("the account menu leads to what is blocked", async ({ page }) => {

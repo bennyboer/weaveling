@@ -25,6 +25,8 @@ pub enum BlocksError {
     BlockNotThere,
     #[error("only an account signed in blocks")]
     NoAccount,
+    #[error("a project is blocked only from inviting, and the instance only from mailing")]
+    NotBlockable,
     #[error("the link leads nowhere: it ran out, is not whole, or was never made here")]
     LinkNowhere,
     #[error("what was given is no address")]

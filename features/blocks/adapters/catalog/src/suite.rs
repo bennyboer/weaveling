@@ -188,6 +188,31 @@ pub async fn the_blocks_remembered_are_listed_for_their_blocker_each_whole_oldes
     assert!(catalog.of(&grace()).await.is_empty());
 }
 
+pub async fn mail_from_the_instance_blocked_is_listed_whole_beside_the_projects(
+    catalog: &Committing<'_, impl BlockCatalog, impl KnownProjects>,
+) {
+    // given: lena blocking the loom from inviting her, and mail from the instance, by her address
+    let the_loom = a_block(1_000, lena(), project("project_loom"));
+    let no_mail = BlockSummary {
+        subject: BlockedSubject::Instance,
+        from: BlockedFrom::Mailing,
+        ..a_block(2_000, lena(), project("project_shed"))
+    };
+    for block in [&the_loom, &no_mail] {
+        catalog.remember(block).await;
+    }
+
+    // expect: both are listed whole, the instance from mailing as it was remembered
+    assert_eq!(
+        catalog
+            .catalog
+            .of(&lena())
+            .await
+            .expect("listing should succeed"),
+        vec![the_loom, no_mail]
+    );
+}
+
 pub async fn a_block_remembered_again_is_listed_once_and_one_forgotten_no_more(
     catalog: &Committing<'_, impl BlockCatalog, impl KnownProjects>,
 ) {
@@ -409,6 +434,10 @@ macro_rules! conformance_tests {
         $crate::catalog_conformance_case!(
             $workbench,
             the_blocks_remembered_are_listed_for_their_blocker_each_whole_oldest_first
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
+            mail_from_the_instance_blocked_is_listed_whole_beside_the_projects
         );
         $crate::catalog_conformance_case!(
             $workbench,

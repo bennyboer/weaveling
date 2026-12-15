@@ -21,11 +21,19 @@ pub struct BlockedProject {
     pub name: Option<String>,
 }
 
-/// The projects the account keeps from inviting it.
-pub async fn blocked_projects() -> Result<Vec<BlockedProject>, ApiError> {
+/// What is blocked, as a page lists it: the projects kept from inviting,
+/// and the block of mail from the instance by its id, if there is one.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Blocked {
+    pub projects: Vec<BlockedProject>,
+    pub mail: Option<String>,
+}
+
+/// What the account blocks.
+pub async fn blocked() -> Result<Blocked, ApiError> {
     let told: BlocksDTO = http::parsed(http::sent(Request::get(BLOCKS)).await?, BLOCK).await?;
 
-    Ok(crate::blocking::service::projects_in(told))
+    Ok(crate::blocking::service::blocked_in(told))
 }
 
 /// Allows again what a block kept out.
@@ -47,12 +55,12 @@ pub async fn mail_address_link(email: &str) -> Result<(), ApiError> {
     http::checked(response, BLOCK).await.map(|_| ())
 }
 
-/// The projects kept from inviting the address the link's token stands for.
-pub async fn blocked_for_address(token: &str) -> Result<Vec<BlockedProject>, ApiError> {
+/// What the address the link's token stands for blocks.
+pub async fn blocked_for_address(token: &str) -> Result<Blocked, ApiError> {
     let response = http::sent(Request::get(ADDRESS).query([("token", token)])).await?;
     let told: BlocksDTO = http::parsed(response, BLOCK).await?;
 
-    Ok(crate::blocking::service::projects_in(told))
+    Ok(crate::blocking::service::blocked_in(told))
 }
 
 /// Makes the blocks of the address the link's token stands for the account's signed in.
@@ -73,18 +81,24 @@ pub async fn allow_again_for_address(token: &str, block: &str) -> Result<(), Api
     http::checked(response, BLOCK).await.map(|_| ())
 }
 
-fn projects_in(told: BlocksDTO) -> Vec<BlockedProject> {
-    told.blocks
-        .into_iter()
-        .filter(|block| block.from == BlockedFromDTO::Inviting)
-        .map(|block| match block.subject {
-            ListedSubjectDTO::Project { id, name } => BlockedProject {
-                id: block.id,
-                project: id,
-                name,
-            },
-        })
-        .collect()
+fn blocked_in(told: BlocksDTO) -> Blocked {
+    let mut blocked = Blocked::default();
+    for block in told.blocks {
+        match (block.subject, block.from) {
+            (ListedSubjectDTO::Project { id, name }, BlockedFromDTO::Inviting) => {
+                blocked.projects.push(BlockedProject {
+                    id: block.id,
+                    project: id,
+                    name,
+                });
+            }
+            (ListedSubjectDTO::Instance, BlockedFromDTO::Mailing) => blocked.mail = Some(block.id),
+            (ListedSubjectDTO::Project { .. }, BlockedFromDTO::Mailing)
+            | (ListedSubjectDTO::Instance, BlockedFromDTO::Inviting) => {}
+        }
+    }
+
+    blocked
 }
 
 /// Blocks a project from inviting the account, or from sharing anything with it.
@@ -105,8 +119,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_project_blocked_from_inviting_is_read_with_its_name_or_without() {
-        // given: two projects blocked from inviting, one named
+    fn projects_blocked_from_inviting_are_read_by_name_beside_the_block_of_mail() {
+        // given: two projects blocked from inviting, one named, and mail from the instance blocked
         let told = BlocksDTO {
             blocks: vec![
                 BlockDTO {
@@ -125,24 +139,32 @@ mod tests {
                     },
                     from: BlockedFromDTO::Inviting,
                 },
+                BlockDTO {
+                    id: "block_3".to_owned(),
+                    subject: ListedSubjectDTO::Instance,
+                    from: BlockedFromDTO::Mailing,
+                },
             ],
         };
 
-        // expect: each is read with its id, its project and its name where told
+        // expect: each project is read with its id, its project and its name where told, and the mail by its block
         assert_eq!(
-            crate::blocking::service::projects_in(told),
-            vec![
-                BlockedProject {
-                    id: "block_1".to_owned(),
-                    project: "project_1".to_owned(),
-                    name: Some("The Loom".to_owned()),
-                },
-                BlockedProject {
-                    id: "block_2".to_owned(),
-                    project: "project_2".to_owned(),
-                    name: None,
-                },
-            ]
+            crate::blocking::service::blocked_in(told),
+            Blocked {
+                projects: vec![
+                    BlockedProject {
+                        id: "block_1".to_owned(),
+                        project: "project_1".to_owned(),
+                        name: Some("The Loom".to_owned()),
+                    },
+                    BlockedProject {
+                        id: "block_2".to_owned(),
+                        project: "project_2".to_owned(),
+                        name: None,
+                    },
+                ],
+                mail: Some("block_3".to_owned()),
+            }
         );
     }
 }

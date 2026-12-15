@@ -35,6 +35,7 @@ pub enum ListedSubject {
         id: ProjectLink,
         name: Option<String>,
     },
+    Instance,
 }
 
 /// A block asked for: made by asking, or found active already.
@@ -110,6 +111,7 @@ impl BlocksCore {
         agent: &Agent,
     ) -> Result<Blocking, BlocksError> {
         let by = crate::blocks::blocker_of(agent)?;
+        crate::blocks::assert_blockable(&subject, from)?;
         let listed_subject = match &subject {
             BlockedSubject::Project(project) => {
                 let Some(name) = self.projects.named(project).await? else {
@@ -120,6 +122,7 @@ impl BlocksCore {
                     name: Some(name),
                 }
             }
+            BlockedSubject::Instance => ListedSubject::Instance,
         };
         let activated = transacting::retrying!(&*self.transactions, |transaction| {
             self.activate(transaction, &by, &subject, from, agent).await
@@ -225,12 +228,14 @@ impl BlocksCore {
         subject: BlockedSubject,
         from: BlockedFrom,
     ) -> Result<(), BlocksError> {
+        crate::blocks::assert_blockable(&subject, from)?;
         match &subject {
             BlockedSubject::Project(project) => {
                 if self.projects.named(project).await?.is_none() {
                     return Ok(());
                 }
             }
+            BlockedSubject::Instance => {}
         }
         let by = BlockedBy::Address(address.clone());
 
@@ -282,8 +287,9 @@ impl BlocksCore {
         let summaries = self.catalog.of(by).await?;
         let projects: Vec<ProjectLink> = summaries
             .iter()
-            .map(|summary| match &summary.subject {
-                BlockedSubject::Project(project) => project.clone(),
+            .filter_map(|summary| match &summary.subject {
+                BlockedSubject::Project(project) => Some(project.clone()),
+                BlockedSubject::Instance => None,
             })
             .collect();
         let names = self.projects.names_of(&projects).await?;
@@ -297,6 +303,7 @@ impl BlocksCore {
                         name: names.get(&project).cloned(),
                         id: project,
                     },
+                    BlockedSubject::Instance => ListedSubject::Instance,
                 },
                 from: summary.from,
             })
@@ -478,6 +485,16 @@ impl BlocksCore {
     }
 }
 
+/// Refuses what makes no sense to block: a project only from inviting, the instance only from mailing.
+fn assert_blockable(subject: &BlockedSubject, from: BlockedFrom) -> Result<(), BlocksError> {
+    match (subject, from) {
+        (BlockedSubject::Project(_), BlockedFrom::Inviting)
+        | (BlockedSubject::Instance, BlockedFrom::Mailing) => Ok(()),
+        (BlockedSubject::Project(_), BlockedFrom::Mailing)
+        | (BlockedSubject::Instance, BlockedFrom::Inviting) => Err(BlocksError::NotBlockable),
+    }
+}
+
 /// Who blocks for the agent: only an account signed in.
 fn blocker_of(agent: &Agent) -> Result<BlockedBy, BlocksError> {
     match agent {
@@ -494,9 +511,11 @@ fn key_of(by: &BlockedBy, subject: &BlockedSubject, from: BlockedFrom) -> String
     };
     let subject = match subject {
         BlockedSubject::Project(project) => format!("project:{project}"),
+        BlockedSubject::Instance => "instance".to_owned(),
     };
     let from = match from {
         BlockedFrom::Inviting => "inviting",
+        BlockedFrom::Mailing => "mailing",
     };
 
     format!("{by} {subject} {from}")

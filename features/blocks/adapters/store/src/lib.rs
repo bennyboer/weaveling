@@ -30,11 +30,13 @@ enum StoredBlockedBy {
 #[derive(Serialize, Deserialize)]
 enum StoredBlockedSubject {
     Project(String),
+    Instance,
 }
 
 #[derive(Serialize, Deserialize)]
 enum StoredBlockedFrom {
     Inviting,
+    Mailing,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -80,6 +82,7 @@ impl From<&BlockedSubject> for StoredBlockedSubject {
     fn from(subject: &BlockedSubject) -> Self {
         match subject {
             BlockedSubject::Project(project) => Self::Project(project.as_str().to_owned()),
+            BlockedSubject::Instance => Self::Instance,
         }
     }
 }
@@ -88,6 +91,7 @@ impl From<StoredBlockedSubject> for BlockedSubject {
     fn from(stored: StoredBlockedSubject) -> Self {
         match stored {
             StoredBlockedSubject::Project(project) => Self::Project(ProjectLink::from(project)),
+            StoredBlockedSubject::Instance => Self::Instance,
         }
     }
 }
@@ -96,6 +100,7 @@ impl From<BlockedFrom> for StoredBlockedFrom {
     fn from(from: BlockedFrom) -> Self {
         match from {
             BlockedFrom::Inviting => Self::Inviting,
+            BlockedFrom::Mailing => Self::Mailing,
         }
     }
 }
@@ -104,6 +109,7 @@ impl From<StoredBlockedFrom> for BlockedFrom {
     fn from(stored: StoredBlockedFrom) -> Self {
         match stored {
             StoredBlockedFrom::Inviting => Self::Inviting,
+            StoredBlockedFrom::Mailing => Self::Mailing,
         }
     }
 }
@@ -209,9 +215,14 @@ mod tests {
                 from: BlockedFrom::Inviting,
             },
             BlockEvent::Blocked {
-                by: by_address,
+                by: by_address.clone(),
                 subject: the_loom(),
                 from: BlockedFrom::Inviting,
+            },
+            BlockEvent::Blocked {
+                by: by_address,
+                subject: BlockedSubject::Instance,
+                from: BlockedFrom::Mailing,
             },
             BlockEvent::Lifted,
             BlockEvent::Forgotten,
