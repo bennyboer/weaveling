@@ -10,7 +10,7 @@ time = { workspace = true }
 tracing = { workspace = true }
 
 clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weaveling-clock" }
-email = { version = "0.1.0", path = "../../../libraries/email", package = "weaveling-email" }
+email = { version = "0.1.0", path = "../../../libraries/email", package = "weaveling-email", features = ["digest"] }
 eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 mailing = { version = "0.1.0", path = "../../../libraries/mailing", package = "weaveling-mailing" }
 speech = { version = "0.1.0", path = "../../../libraries/speech", package = "weaveling-speech" }

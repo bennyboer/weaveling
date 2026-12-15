@@ -16,6 +16,7 @@ struct Filed {
     accounts: FiledAccounts,
     mail: FiledMail,
     assets: FiledAssets,
+    secrets: FiledSecrets,
     testing: FiledTesting,
 }
 
@@ -70,6 +71,13 @@ struct FiledAssets {
     most_each_account: Option<toml::Value>,
     most_each_project: Option<toml::Value>,
     folder: Option<toml::Value>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct FiledSecrets {
+    address_key: Option<toml::Value>,
+    address_key_file: Option<toml::Value>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -140,6 +148,13 @@ impl Settings {
             totp_key: setting::secret(
                 setting(key("accounts.totp_key"), filed.accounts.totp_key),
                 setting(key("accounts.totp_key_file"), filed.accounts.totp_key_file),
+            )?,
+            address_key: setting::secret(
+                setting(key("secrets.address_key"), filed.secrets.address_key),
+                setting(
+                    key("secrets.address_key_file"),
+                    filed.secrets.address_key_file,
+                ),
             )?,
         })
     }

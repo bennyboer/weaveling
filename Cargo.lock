@@ -8338,6 +8338,7 @@ dependencies = [
  "weaveling-boards-wiring",
  "weaveling-chores",
  "weaveling-clock",
+ "weaveling-email",
  "weaveling-ending",
  "weaveling-eventsourcing",
  "weaveling-feedback-wiring",

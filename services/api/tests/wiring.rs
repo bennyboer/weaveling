@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 use time::OffsetDateTime;
 use tower::ServiceExt;
 use weaveling_service_api::{
-    Accounts, Adapters, MailCaps, Mailing, Relays, ServedClient, SignUp, Storage,
+    Accounts, Adapters, MailCaps, Mailing, Relays, Secrets, ServedClient, SignUp, Storage,
 };
 
 async fn an_app() -> Router {
@@ -647,6 +647,7 @@ async fn a_server_with_a_mail_drop_leaves_each_code_there() {
             mailing.mailer().expect("a drop needs nothing more"),
             None,
             MailCaps::default(),
+            Secrets::drawn(),
             Arc::new(SystemClock),
         )
         .await
@@ -730,6 +731,7 @@ async fn an_operator_signed_in_on_a_server_mailing_at_most(
             .expect("a drop needs nothing more"),
         Some("https://weaveling.example.com".to_owned()),
         caps,
+        Secrets::drawn(),
         clock,
     )
     .await

@@ -14,7 +14,7 @@ use mailing::LoggingMailer;
 use outbox::Cadence;
 use serde_json::{Value, json};
 use time::OffsetDateTime;
-use weaveling_service_api::{Accounts, Adapters, MailCaps, Mailing, Relays, Storage};
+use weaveling_service_api::{Accounts, Adapters, MailCaps, Mailing, Relays, Secrets, Storage};
 
 pub const DATABASES: [&str; 17] = [
     "messaging",
@@ -86,6 +86,7 @@ async fn adapters_on<B: Backend>(backend: &B, accounts: Accounts, clock: Arc<Lat
         Arc::new(LoggingMailer),
         Some("https://weaveling.example.com".to_owned()),
         MailCaps::default(),
+        Secrets::drawn(),
         clock,
     )
     .await
@@ -174,6 +175,7 @@ impl<B: Backend> Journey<B> {
                 .expect("a drop needs nothing more"),
             Some("https://weaveling.example.com".to_owned()),
             MailCaps::default(),
+            Secrets::drawn(),
             clock.clone(),
         )
         .await

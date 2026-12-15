@@ -160,6 +160,18 @@
 # WEAVELING_ASSETS_FOLDER
 # folder = "/var/lib/weaveling/assets"
 
+[secrets]
+# The key every address's digest is drawn with: 64 hexadecimal digits, such as
+# `openssl rand -hex 32` prints. The instance keeps a digest, never the address,
+# of whoever unsubscribed or blocked a project, so it knows them again without
+# knowing who they are. With the work kept in a database or in files, the
+# server does not start without it; lost, every address that unsubscribed or
+# blocked a project may be reached again. Kept in memory, a key is drawn for
+# each run. Given itself as address_key or WEAVELING_ADDRESS_KEY, or, better
+# kept out of this file, as address_key_file or WEAVELING_ADDRESS_KEY_FILE, the
+# path of a file that holds it, such as /etc/weaveling/address.key. Set one of
+# the two, never both.
+
 [testing]
 # The share of messages every listener refuses on purpose, from 0 to 1, so the
 # alarm and its dialog can be tried by hand. Never for an author.

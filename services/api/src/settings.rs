@@ -5,6 +5,7 @@ mod hosts;
 mod listen;
 mod mail_caps;
 mod public_url;
+mod secrets;
 mod sending;
 mod setting;
 #[cfg(test)]
@@ -37,6 +38,7 @@ pub use mail_caps::{
     WEAVELING_MAIL_INVITATIONS_EACH_HOUR,
 };
 pub use public_url::{UnreadablePublicUrl, WEAVELING_PUBLIC_URL};
+pub use secrets::{UnsetSecrets, WEAVELING_ADDRESS_KEY, WEAVELING_ADDRESS_KEY_FILE};
 pub use sending::{
     Sending, Through, UnreadableSending, WEAVELING_MAIL_FROM, WEAVELING_MAIL_RESEND_KEY,
     WEAVELING_MAIL_RESEND_KEY_FILE, WEAVELING_MAIL_SMTP_HOST, WEAVELING_MAIL_SMTP_PASSWORD,
@@ -112,6 +114,7 @@ pub struct Settings {
     assets_most_each_project: Option<Setting>,
     assets_folder: Option<Setting>,
     totp_key: Option<Setting>,
+    address_key: Option<Setting>,
 }
 
 impl Settings {
@@ -241,6 +244,11 @@ impl Settings {
             setting::secret(set(WEAVELING_TOTP_KEY), set(WEAVELING_TOTP_KEY_FILE))?
         {
             self.totp_key = Some(totp_key);
+        }
+        if let Some(address_key) =
+            setting::secret(set(WEAVELING_ADDRESS_KEY), set(WEAVELING_ADDRESS_KEY_FILE))?
+        {
+            self.address_key = Some(address_key);
         }
         if let Some(password) = setting::secret(
             set(WEAVELING_MAIL_SMTP_PASSWORD),

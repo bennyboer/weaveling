@@ -42,7 +42,7 @@ use readings_wiring::ReadingsFeature;
 use scenes_wiring::SceneFeature;
 use statistics_wiring::StatisticsFeature;
 use tower_http::trace::TraceLayer;
-use wiring::{Assembled, Context, Secrets};
+use wiring::{Assembled, Context};
 
 use crate::flaky::FlakyListener;
 use crate::refusals::{RefusalChanges, TellingDeliveries};
@@ -59,7 +59,8 @@ pub use relays::Relays;
 pub use settings::{
     AssetSettings, MailCaps, Sending, Setting, Settings, Through, UnfitSize, Unlistenable,
     UnreadableAssets, UnreadableHosts, UnreadableMailCap, UnreadablePublicUrl, UnreadableSending,
-    UnreadableTotpKey, Unsettled, WEAVELING_ASSETS_FOLDER, WEAVELING_ASSETS_MOST_EACH_ACCOUNT,
+    UnreadableTotpKey, UnsetSecrets, Unsettled, WEAVELING_ADDRESS_KEY, WEAVELING_ADDRESS_KEY_FILE,
+    WEAVELING_ASSETS_FOLDER, WEAVELING_ASSETS_MOST_EACH_ACCOUNT,
     WEAVELING_ASSETS_MOST_EACH_PROJECT, WEAVELING_ASSETS_MOST_EACH_UPLOAD,
     WEAVELING_ASSETS_MOST_KEPT, WEAVELING_CLIENT_DIR, WEAVELING_CONFIG, WEAVELING_HOSTS,
     WEAVELING_LISTEN, WEAVELING_MAIL_ANYONE_EACH_HOUR, WEAVELING_MAIL_FROM,
@@ -70,7 +71,7 @@ pub use settings::{
 };
 pub use shielding::shielded;
 pub use sign_up::{SignUp, UnreadableSignUp, WEAVELING_SIGN_UP};
-pub use wiring::{Settling, Storage, Unprepared};
+pub use wiring::{Secrets, Settling, Storage, Unprepared};
 
 #[cfg(any(feature = "postgres", feature = "sqlite"))]
 const MESSAGING: &str = "messaging";
@@ -95,6 +96,7 @@ impl Adapters {
         mailer: Arc<dyn Mailer>,
         links_to: Option<String>,
         caps: MailCaps,
+        secrets: Secrets,
         clock: Arc<dyn Clock>,
     ) -> Result<Self, Unprepared> {
         Self::keeping_assets(
@@ -104,12 +106,14 @@ impl Adapters {
             links_to,
             caps,
             AssetSettings::default().keeping(accounts),
+            secrets,
             clock,
         )
         .await
     }
 
     /// Assembled like `assembled`, but with the asset limits the operator chose.
+    #[allow(clippy::too_many_arguments)]
     pub async fn keeping_assets(
         storage: Storage,
         accounts: Accounts,
@@ -117,6 +121,7 @@ impl Adapters {
         links_to: Option<String>,
         caps: MailCaps,
         assets: Keeping,
+        secrets: Secrets,
         clock: Arc<dyn Clock>,
     ) -> Result<Self, Unprepared> {
         let refusals = Broadcaster::new();
@@ -141,8 +146,7 @@ impl Adapters {
             with_accounts,
             clock: clock.clone(),
             publisher: dispatcher.clone(),
-            // TODO G13d1b: the secrets configured
-            secrets: Secrets::drawn(),
+            secrets,
         };
 
         let mut features = vec![
@@ -221,6 +225,7 @@ impl Adapters {
             Arc::new(LoggingMailer),
             None,
             MailCaps::default(),
+            Secrets::drawn(),
             clock,
         )
         .await

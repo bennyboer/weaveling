@@ -22,6 +22,7 @@ async fn serving(settings: &Settings) -> (axum::Router, Relays, Vec<Arc<dyn Sett
     let sign_up = or_stop(settings.sign_up());
     let totp_key = or_stop(settings.totp_key());
     let key_ceremonies = or_stop(settings.key_ceremonies());
+    let secrets = or_stop(settings.secrets(&backend));
     match accounts {
         Accounts::On => {
             tracing::info!("keeping the work {backend}, {accounts}, {sign_up}, {mailing}");
@@ -51,6 +52,7 @@ async fn serving(settings: &Settings) -> (axum::Router, Relays, Vec<Arc<dyn Sett
         settings.public_url(),
         or_stop(settings.mail_caps()),
         or_stop(settings.assets()).keeping(accounts),
+        secrets,
         Arc::new(SystemClock),
     )
     .await

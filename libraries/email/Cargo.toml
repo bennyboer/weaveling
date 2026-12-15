@@ -4,7 +4,10 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
-getrandom = { workspace = true }
-hmac = { workspace = true }
-sha2 = { workspace = true }
+getrandom = { workspace = true, optional = true }
+hmac = { workspace = true, optional = true }
+sha2 = { workspace = true, optional = true }
 thiserror = { workspace = true }
+
+[features]
+digest = ["dep:getrandom", "dep:hmac", "dep:sha2"]

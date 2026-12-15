@@ -1,6 +1,9 @@
+#[cfg(feature = "digest")]
 mod digest;
+#[cfg(feature = "digest")]
 pub mod hex;
 
+#[cfg(feature = "digest")]
 pub use digest::{AddressDigest, AddressKey};
 
 use std::fmt::{self, Display, Formatter};

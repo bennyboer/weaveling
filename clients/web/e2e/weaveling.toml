@@ -11,6 +11,11 @@ listen = "127.0.0.1:3100"
 # instance with real accounts.
 totp_key = "7e57000000000000000000000000000000000000000000000000000000007e57"
 
+[secrets]
+# A key for tests alone, written here for anyone to read: never for an
+# instance with real addresses.
+address_key = "ad0000000000000000000000000000000000000000000000000000000000ad00"
+
 [mail]
 # Every browser test with accounts mails one server, and invites from one
 # account, far more than an instance's hour would allow.
