@@ -22,14 +22,22 @@ pub struct BlockRequest {
     pub from: BlockedFromDTO,
 }
 
+/// What a block keeps out, as listed: its kind beside its id, and its name as last heard of, where it was.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum ListedSubjectDTO {
+    Project {
+        id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+    },
+}
+
 /// Something the account blocks from something, which it can allow again by the id.
-/// What is blocked is named as it was last heard of, where it was.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct BlockDTO {
     pub id: String,
-    pub subject: BlockedSubjectDTO,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub subject_name: Option<String>,
+    pub subject: ListedSubjectDTO,
     pub from: BlockedFromDTO,
 }
 
@@ -39,11 +47,50 @@ pub struct BlocksDTO {
     pub blocks: Vec<BlockDTO>,
 }
 
+pub mod refused {
+    /// Only an account signed in blocks, lifts its blocks and lists them.
+    pub const FOR_ACCOUNTS: &str = "blocks-for-accounts";
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn a_listed_block_names_its_subject_beside_its_kind_and_id_where_known() {
+        // given: a block of the loom, named, and one of a project not named
+        let named = BlockDTO {
+            id: "block_1".to_owned(),
+            subject: ListedSubjectDTO::Project {
+                id: "project_loom".to_owned(),
+                name: Some("The Loom".to_owned()),
+            },
+            from: BlockedFromDTO::Inviting,
+        };
+        let unnamed = BlockDTO {
+            subject: ListedSubjectDTO::Project {
+                id: "project_2".to_owned(),
+                name: None,
+            },
+            ..named.clone()
+        };
+
+        // expect: the name stands beside the kind and the id, and is left out where unknown
+        assert_eq!(
+            serde_json::to_value(&named).expect("a block writes"),
+            json!({
+                "id": "block_1",
+                "subject": { "kind": "project", "id": "project_loom", "name": "The Loom" },
+                "from": "inviting",
+            })
+        );
+        assert_eq!(
+            serde_json::to_value(&unnamed).expect("a block writes")["subject"],
+            json!({ "kind": "project", "id": "project_2" })
+        );
+    }
 
     #[test]
     fn a_block_is_written_as_the_kind_and_id_of_what_is_blocked_and_the_name_of_what_from() {

@@ -26,6 +26,7 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::{Json, Router};
 use axum::{middleware, routing};
+use blocks_wiring::BlockFeature;
 use boards_wiring::BoardFeature;
 use clock::Clock;
 use eventsourcing::Agent;
@@ -191,6 +192,7 @@ impl Adapters {
                 )
                 .await?;
                 features.push(guests.assembled);
+                features.push(wiring::assemble::<BlockFeature>(&storage, &context).await?);
                 (Some(accounts), Some(guests.recognising))
             }
             Accounts::Off => (None, None),
@@ -385,8 +387,7 @@ pub fn app(adapters: Adapters) -> Router {
         guests: adapters.recognising_guests,
     };
     let routes = match adapters.accounts {
-        // TODO G13b
-        Some(accounts) => routes.merge(accounts.routes).merge(blocks_rest::router()),
+        Some(accounts) => routes.merge(accounts.routes),
         None => routes,
     };
     let api = routes.served().layer(middleware::from_fn_with_state(

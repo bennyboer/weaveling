@@ -10,7 +10,7 @@ use eventsourcing::Version;
 use time::OffsetDateTime;
 use transacting::{Failure, Transaction};
 
-/// The active blocks, in the order they were made, kept in memory.
+/// The active blocks, kept in memory.
 #[derive(Debug, Default)]
 pub struct InMemoryBlockCatalog {
     active: Arc<RwLock<Vec<BlockSummary>>>,
@@ -145,14 +145,7 @@ impl BlockCatalog for InMemoryBlockCatalog {
     }
 
     async fn of(&self, by: &BlockedBy) -> Result<Vec<BlockSummary>, CatalogError> {
-        Ok(self
-            .active
-            .read()
-            .expect("block catalog lock poisoned")
-            .iter()
-            .filter(|held| &held.by == by)
-            .cloned()
-            .collect())
+        Ok(self.page(|held| &held.by == by, None, usize::MAX))
     }
 }
 
@@ -254,4 +247,49 @@ impl KnownProjects for InMemoryKnownProjects {
             },
         )
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use async_trait::async_trait;
+    use transacting::{InMemoryTransactions, Transactions};
+
+    use super::*;
+    use crate::suite::Workbench;
+
+    struct InMemory {
+        catalog: InMemoryBlockCatalog,
+        projects: InMemoryKnownProjects,
+        transactions: InMemoryTransactions,
+    }
+
+    #[async_trait]
+    impl Workbench for InMemory {
+        type Catalog = InMemoryBlockCatalog;
+        type Projects = InMemoryKnownProjects;
+
+        async fn setup() -> Self {
+            Self {
+                catalog: InMemoryBlockCatalog::new(),
+                projects: InMemoryKnownProjects::new(),
+                transactions: InMemoryTransactions::new(),
+            }
+        }
+
+        fn catalog(&self) -> &Self::Catalog {
+            &self.catalog
+        }
+
+        fn projects(&self) -> &Self::Projects {
+            &self.projects
+        }
+
+        fn transactions(&self) -> &dyn Transactions {
+            &self.transactions
+        }
+
+        async fn cleanup(self) {}
+    }
+
+    crate::conformance_tests!(InMemory);
 }

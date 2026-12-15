@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use time::OffsetDateTime;
 use weaveling_service_api::{Accounts, Adapters, MailCaps, Mailing, Relays, Storage};
 
-pub const DATABASES: [&str; 16] = [
+pub const DATABASES: [&str; 17] = [
     "messaging",
     "accounts",
     "invitations",
@@ -33,6 +33,7 @@ pub const DATABASES: [&str; 16] = [
     "readings",
     "feedback",
     "guests",
+    "blocks",
 ];
 
 #[async_trait]
@@ -1801,6 +1802,57 @@ pub async fn a_guest_joins_through_an_invitation_kept_in_the_guests_database<B: 
     journey.end().await;
 }
 
+pub async fn an_account_keeps_a_project_from_inviting_it_and_allows_it_again<B: Backend>() {
+    // given: a project ada started
+    let journey = Journey::<B>::signed_in("blocking").await;
+    let project = journey.project("Kept Out").await;
+    let server = &journey.server;
+    // and: grace signed in
+    journey.signed_in_as_another("grace@example.com").await;
+    let asked = json!({ "subject": { "kind": "project", "id": project }, "from": "inviting" });
+
+    // when: she keeps the project from inviting her, once the blocks have heard of it
+    let made = journey
+        .posted("/api/blocks", asked.clone(), StatusCode::CREATED)
+        .await;
+
+    // then: it is listed by the project's name
+    let listed = server.get("/api/blocks").await.json::<Value>();
+    assert_eq!(
+        listed["blocks"],
+        json!([{
+            "id": made["id"],
+            "subject": { "kind": "project", "id": project, "name": "Kept Out" },
+            "from": "inviting",
+        }])
+    );
+    // and: blocking it again finds the block there
+    let again = journey.posted("/api/blocks", asked, StatusCode::OK).await;
+    assert_eq!(again["id"], made["id"]);
+    // and: the block is kept in the blocks' own database
+    assert_eq!(
+        journey
+            .backend
+            .count("blocks", "SELECT count(*) FROM events")
+            .await,
+        1
+    );
+
+    // when: she allows the project again
+    let block = made["id"].as_str().expect("a block has an id");
+    server
+        .delete(&format!("/api/blocks/{block}"))
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+
+    // then: nothing is listed
+    assert_eq!(
+        server.get("/api/blocks").await.json::<Value>()["blocks"],
+        json!([])
+    );
+    journey.end().await;
+}
+
 #[macro_export]
 macro_rules! journeys {
     ($backend:ty) => {
@@ -1832,6 +1884,7 @@ macro_rules! journeys {
             a_deleted_reading_copy_takes_its_feedback_with_it,
             a_deleted_project_takes_the_feedback_in_its_copies_with_it,
             a_guest_joins_through_an_invitation_kept_in_the_guests_database,
+            an_account_keeps_a_project_from_inviting_it_and_allows_it_again,
         );
     };
     ($backend:ty: $($journey:ident),+ $(,)?) => {

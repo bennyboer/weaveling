@@ -1,44 +1,95 @@
 use admitting::Caller::SignedIn;
 use admitting::Routes;
+use axum::Extension;
 use axum::Json;
-use axum::extract::Path;
+use axum::extract::{Path, State};
 use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
 use axum::routing;
-use blocks_contract::{BlockDTO, BlockRequest, BlocksDTO};
+use blocks_contract::{
+    BlockDTO, BlockRequest, BlockedFromDTO, BlockedSubjectDTO, BlocksDTO, ListedSubjectDTO, refused,
+};
+use blocks_core::{
+    BlockedFrom, BlockedSubject, Blocking, BlocksCore, BlocksError, ListedBlock, ListedSubject,
+    ProjectLink,
+};
+use eventsourcing::Agent;
+use serving::Problem;
 
-/// The blocks of the account signed in.
-/// It is mounted on its own until the feature can be assembled with its storage.
-pub fn router() -> Routes {
+/// The blocks of the account signed in: listed, made and lifted.
+pub fn router(blocks: BlocksCore) -> Routes {
     Routes::new()
-        .route("/blocks", routing::get(blocks).post(block), &[SignedIn])
-        .route("/blocks/{block}", routing::delete(allow_again), &[SignedIn])
+        .route("/blocks", routing::get(listed).post(block), &[SignedIn])
+        .route("/blocks/{block}", routing::delete(lift), &[SignedIn])
+        .with_state(blocks)
 }
 
-/// The blocks of the account signed in.
-/// Nothing is kept yet, so there are none.
-async fn blocks() -> Json<BlocksDTO> {
-    // TODO G13b
-    Json(BlocksDTO { blocks: Vec::new() })
+async fn listed(
+    State(blocks): State<BlocksCore>,
+    Extension(acting): Extension<Agent>,
+) -> Result<Json<BlocksDTO>, Problem> {
+    let listed = blocks.blocks_of(&acting).await.map_err(problem_of)?;
+
+    Ok(Json(BlocksDTO {
+        blocks: listed.into_iter().map(crate::to_dto).collect(),
+    }))
 }
 
-/// Lifts a block of the account signed in, allowing again what it blocked.
-/// Nothing is kept yet, so there is nothing to lift.
-async fn allow_again(Path(_block): Path<String>) -> StatusCode {
-    // TODO G13b
-    StatusCode::NO_CONTENT
+/// Blocks what is asked for: `201` where asking made it, `200` where it was active already.
+async fn block(
+    State(blocks): State<BlocksCore>,
+    Extension(acting): Extension<Agent>,
+    Json(asked): Json<BlockRequest>,
+) -> Result<Response, Problem> {
+    let subject = match asked.subject {
+        BlockedSubjectDTO::Project(project) => BlockedSubject::Project(ProjectLink::from(project)),
+    };
+    let from = match asked.from {
+        BlockedFromDTO::Inviting => BlockedFrom::Inviting,
+    };
+    let (status, block) = match blocks
+        .block(subject, from, &acting)
+        .await
+        .map_err(problem_of)?
+    {
+        Blocking::Made(block) => (StatusCode::CREATED, block),
+        Blocking::Found(block) => (StatusCode::OK, block),
+    };
+
+    Ok((status, Json(crate::to_dto(block))).into_response())
 }
 
-/// Blocks what the request names, from what it names, for the account signed in.
-/// Nothing is kept yet, so it answers as if it were blocked anew.
-async fn block(Json(asked): Json<BlockRequest>) -> (StatusCode, Json<BlockDTO>) {
-    // TODO G13b
-    (
-        StatusCode::CREATED,
-        Json(BlockDTO {
-            id: "block_unkept".to_owned(),
-            subject: asked.subject,
-            subject_name: None,
-            from: asked.from,
-        }),
-    )
+async fn lift(
+    State(blocks): State<BlocksCore>,
+    Extension(acting): Extension<Agent>,
+    Path(block): Path<String>,
+) -> Result<StatusCode, Problem> {
+    blocks.lift(&block, &acting).await.map_err(problem_of)?;
+
+    Ok(StatusCode::NO_CONTENT)
+}
+
+fn to_dto(block: ListedBlock) -> BlockDTO {
+    BlockDTO {
+        id: block.id.to_string(),
+        subject: match block.subject {
+            ListedSubject::Project { id, name } => ListedSubjectDTO::Project {
+                id: id.to_string(),
+                name,
+            },
+        },
+        from: match block.from {
+            BlockedFrom::Inviting => BlockedFromDTO::Inviting,
+        },
+    }
+}
+
+fn problem_of(refusal: BlocksError) -> Problem {
+    match refusal {
+        BlocksError::ProjectNotThere | BlocksError::BlockNotThere => {
+            Problem::not_found(serving::NOT_FOUND, refusal)
+        }
+        BlocksError::NoAccount => Problem::forbidden(refused::FOR_ACCOUNTS, refusal),
+        unserveable => Problem::unexpected(unserveable),
+    }
 }

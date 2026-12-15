@@ -6188,9 +6188,13 @@ name = "weaveling-blocks-catalog"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "sqlx",
  "time",
+ "tokio",
  "weaveling-blocks-core",
+ "weaveling-clock",
  "weaveling-eventsourcing",
+ "weaveling-test-harness",
  "weaveling-transacting",
 ]
 
@@ -6241,6 +6245,9 @@ dependencies = [
  "axum",
  "weaveling-admitting",
  "weaveling-blocks-contract",
+ "weaveling-blocks-core",
+ "weaveling-eventsourcing",
+ "weaveling-serving",
 ]
 
 [[package]]
@@ -8322,7 +8329,7 @@ dependencies = [
  "weaveling-appearances-wiring",
  "weaveling-assets-wiring",
  "weaveling-authorizing",
- "weaveling-blocks-rest",
+ "weaveling-blocks-wiring",
  "weaveling-boards-wiring",
  "weaveling-chores",
  "weaveling-clock",

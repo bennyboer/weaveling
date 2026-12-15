@@ -48,8 +48,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
     ));
     let sweep = ForgetBlocksOfTheGoneListener::new(blocks.clone());
 
-    // TODO G13b3c: the routes for real, served from here rather than mounted by the service
-    Wired::serving(blocks_rest::router())
+    Wired::serving(blocks_rest::router(blocks.clone()))
         .listening(vec![
             Arc::new(remember_projects),
             Arc::new(forget_deleted_accounts),
@@ -71,15 +70,6 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
         ])
 }
 
-/// The catalogs kept in memory on every backend for now.
-// TODO G13b4: the catalogs on PostgreSQL and SQLite
-fn catalogs() -> (Arc<dyn BlockCatalog>, Arc<dyn KnownProjects>) {
-    (
-        Arc::new(InMemoryBlockCatalog::new()),
-        Arc::new(InMemoryKnownProjects::new()),
-    )
-}
-
 pub struct BlockFeature;
 
 impl Feature for BlockFeature {
@@ -93,13 +83,12 @@ impl Feature for BlockFeature {
             transactions,
             outbox,
         } = EventSourced::in_memory(blocks_messaging::message_for, context);
-        let (catalog, projects) = crate::catalogs();
 
         Ports {
             events,
             transactions,
-            catalog,
-            projects,
+            catalog: Arc::new(InMemoryBlockCatalog::new()),
+            projects: Arc::new(InMemoryKnownProjects::new()),
             registry: Arc::new(InMemoryRegistry::new()),
             inbox: Arc::new(InMemoryInbox::new(context.clock.clone())),
             outbox,
@@ -118,13 +107,12 @@ impl Feature for BlockFeature {
             blocks_messaging::message_for,
             context,
         );
-        let (catalog, projects) = crate::catalogs();
 
         Ok(Ports {
             events,
             transactions,
-            catalog,
-            projects,
+            catalog: Arc::new(blocks_catalog::PostgresBlockCatalog::new(pool.clone())),
+            projects: Arc::new(blocks_catalog::PostgresKnownProjects::new(pool.clone())),
             registry: Arc::new(registry::PostgresRegistry::new(pool)),
             inbox: Arc::new(inbox::PostgresInbox::new(context.clock.clone())),
             outbox,
@@ -136,6 +124,7 @@ impl Feature for BlockFeature {
         vec![
             eventsourcing::postgres::migrations(),
             outbox::postgres::migrations(),
+            blocks_catalog::postgres::migrations(),
             registry::postgres::migrations(),
             inbox::postgres::migrations(),
         ]
@@ -153,13 +142,12 @@ impl Feature for BlockFeature {
             blocks_messaging::message_for,
             context,
         );
-        let (catalog, projects) = crate::catalogs();
 
         Ok(Ports {
             events,
             transactions,
-            catalog,
-            projects,
+            catalog: Arc::new(blocks_catalog::SqliteBlockCatalog::new(pool.clone())),
+            projects: Arc::new(blocks_catalog::SqliteKnownProjects::new(pool.clone())),
             registry: Arc::new(registry::SqliteRegistry::new(pool)),
             inbox: Arc::new(inbox::SqliteInbox::new(context.clock.clone())),
             outbox,
@@ -171,6 +159,7 @@ impl Feature for BlockFeature {
         vec![
             eventsourcing::sqlite::migrations(),
             outbox::sqlite::migrations(),
+            blocks_catalog::sqlite::migrations(),
             registry::sqlite::migrations(),
             inbox::sqlite::migrations(),
         ]

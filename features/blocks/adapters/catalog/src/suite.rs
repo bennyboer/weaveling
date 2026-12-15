@@ -1,0 +1,446 @@
+use blocks_core::{
+    AddressDigest, BlockCatalog, BlockId, BlockSummary, BlockedBy, BlockedFrom, BlockedSubject,
+    KnownProjects, ProjectLink,
+};
+use eventsourcing::{AccountId, Version};
+use time::{Duration, OffsetDateTime};
+use transacting::{Transaction, Transactions};
+
+/// Where the conformance cases run: both catalogs on one backend, and its transactions.
+#[async_trait::async_trait]
+pub trait Workbench: Sized {
+    type Catalog: BlockCatalog;
+    type Projects: KnownProjects;
+
+    async fn setup() -> Self;
+
+    fn catalog(&self) -> &Self::Catalog;
+
+    fn projects(&self) -> &Self::Projects;
+
+    fn transactions(&self) -> &dyn Transactions;
+
+    fn committing(&self) -> Committing<'_, Self::Catalog, Self::Projects> {
+        Committing {
+            catalog: self.catalog(),
+            projects: self.projects(),
+            transactions: self.transactions(),
+        }
+    }
+
+    async fn cleanup(self);
+}
+
+/// Both catalogs, each write committed in a transaction of its own unless a case hands one over.
+pub struct Committing<'a, C, P> {
+    pub catalog: &'a C,
+    pub projects: &'a P,
+    transactions: &'a dyn Transactions,
+}
+
+impl<C: BlockCatalog, P: KnownProjects> Committing<'_, C, P> {
+    pub async fn begun(&self) -> Transaction {
+        self.transactions
+            .begin()
+            .await
+            .expect("beginning should succeed")
+    }
+
+    pub async fn remember(&self, summary: &BlockSummary) {
+        let mut transaction = self.begun().await;
+        self.catalog
+            .remember(&mut transaction, summary)
+            .await
+            .expect("remembering should succeed");
+        transaction
+            .finish()
+            .await
+            .expect("committing should succeed");
+    }
+
+    pub async fn forget(&self, block: &BlockId) {
+        let mut transaction = self.begun().await;
+        self.catalog
+            .forget(&mut transaction, block)
+            .await
+            .expect("forgetting should succeed");
+        transaction
+            .finish()
+            .await
+            .expect("committing should succeed");
+    }
+
+    pub async fn name(&self, project: &str, name: &str, version: u64) {
+        let mut transaction = self.begun().await;
+        self.projects
+            .remember(
+                &mut transaction,
+                &ProjectLink::from(project),
+                name,
+                Version::of(version),
+            )
+            .await
+            .expect("remembering should succeed");
+        transaction
+            .finish()
+            .await
+            .expect("committing should succeed");
+    }
+
+    pub async fn lay_tombstone(&self, project: &str, at: OffsetDateTime) {
+        let mut transaction = self.begun().await;
+        self.projects
+            .lay_tombstone(&mut transaction, &ProjectLink::from(project), at)
+            .await
+            .expect("laying a tombstone should succeed");
+        transaction
+            .finish()
+            .await
+            .expect("committing should succeed");
+    }
+
+    pub async fn forget_tombstones_laid_before(&self, before: OffsetDateTime, at_most: u64) -> u64 {
+        let mut transaction = self.begun().await;
+        let forgotten = self
+            .projects
+            .forget_tombstones_laid_before(&mut transaction, before, at_most)
+            .await
+            .expect("forgetting should succeed");
+        transaction
+            .finish()
+            .await
+            .expect("committing should succeed");
+
+        forgotten
+    }
+
+    pub async fn named(&self, project: &str) -> Option<String> {
+        self.projects
+            .named(&ProjectLink::from(project))
+            .await
+            .expect("the name is read")
+    }
+
+    pub async fn of(&self, by: &BlockedBy) -> Vec<BlockId> {
+        self.catalog
+            .of(by)
+            .await
+            .expect("listing should succeed")
+            .into_iter()
+            .map(|summary| summary.id)
+            .collect()
+    }
+}
+
+fn ada() -> BlockedBy {
+    BlockedBy::Account(AccountId::from("account_ada"))
+}
+
+fn grace() -> BlockedBy {
+    BlockedBy::Account(AccountId::from("account_grace"))
+}
+
+fn lena() -> BlockedBy {
+    BlockedBy::Address(AddressDigest::from("digest_lena".to_owned()))
+}
+
+fn project(id: &str) -> BlockedSubject {
+    BlockedSubject::Project(ProjectLink::from(id))
+}
+
+/// A block made at the given second, so blocks made later sort after it.
+fn a_block(at: i64, by: BlockedBy, subject: BlockedSubject) -> BlockSummary {
+    BlockSummary {
+        id: BlockId::generate(clock::at(at)),
+        by,
+        subject,
+        from: BlockedFrom::Inviting,
+    }
+}
+
+fn day(day: i64) -> OffsetDateTime {
+    OffsetDateTime::UNIX_EPOCH + Duration::days(day)
+}
+
+pub async fn the_blocks_remembered_are_listed_for_their_blocker_each_whole_oldest_first(
+    catalog: &Committing<'_, impl BlockCatalog, impl KnownProjects>,
+) {
+    // given: ada keeping out the loom and the shed, and lena the loom, by her address
+    let later = a_block(2_000, ada(), project("project_shed"));
+    let earlier = a_block(1_000, ada(), project("project_loom"));
+    let lenas = a_block(1_500, lena(), project("project_loom"));
+    for block in [&later, &earlier, &lenas] {
+        catalog.remember(block).await;
+    }
+
+    // expect: ada's are listed whole, the oldest first
+    assert_eq!(
+        catalog
+            .catalog
+            .of(&ada())
+            .await
+            .expect("listing should succeed"),
+        vec![earlier, later]
+    );
+    // and: lena's by her address alone
+    assert_eq!(catalog.of(&lena()).await, vec![lenas.id]);
+    // and: grace has none
+    assert!(catalog.of(&grace()).await.is_empty());
+}
+
+pub async fn a_block_remembered_again_is_listed_once_and_one_forgotten_no_more(
+    catalog: &Committing<'_, impl BlockCatalog, impl KnownProjects>,
+) {
+    // given: ada keeping the loom out, remembered twice
+    let block = a_block(1_000, ada(), project("project_loom"));
+    catalog.remember(&block).await;
+    catalog.remember(&block).await;
+
+    // then: it is listed once
+    assert_eq!(catalog.of(&ada()).await, vec![block.id]);
+    // when: it is forgotten
+    catalog.forget(&block.id).await;
+
+    // then: it is listed no more
+    assert!(catalog.of(&ada()).await.is_empty());
+}
+
+pub async fn the_blocks_of_a_blocker_or_against_a_subject_are_read_page_by_page(
+    catalog: &Committing<'_, impl BlockCatalog, impl KnownProjects>,
+) {
+    // given: ada keeping out three projects, and grace one of them
+    let adas: Vec<BlockSummary> = (1..=3)
+        .map(|each| a_block(each * 1_000, ada(), project(&format!("project_{each}"))))
+        .collect();
+    let graces = a_block(500, grace(), project("project_2"));
+    for block in adas.iter().chain([&graces]) {
+        catalog.remember(block).await;
+    }
+
+    // expect: ada's are read two at a time, by their ids, after the one given
+    let first = catalog
+        .catalog
+        .of_after(&ada(), None, 2)
+        .await
+        .expect("reading should succeed");
+    assert_eq!(
+        first.iter().map(|block| block.id).collect::<Vec<_>>(),
+        vec![adas[0].id, adas[1].id]
+    );
+    let rest = catalog
+        .catalog
+        .of_after(&ada(), Some(&adas[1].id), 2)
+        .await
+        .expect("reading should succeed");
+    assert_eq!(
+        rest.iter().map(|block| block.id).collect::<Vec<_>>(),
+        vec![adas[2].id]
+    );
+    // and: those against the second project are grace's and ada's, by their ids
+    let against = catalog
+        .catalog
+        .against_after(&project("project_2"), None, 10)
+        .await
+        .expect("reading should succeed");
+    assert_eq!(
+        against.iter().map(|block| block.id).collect::<Vec<_>>(),
+        vec![graces.id, adas[1].id]
+    );
+}
+
+pub async fn a_block_remembered_in_a_transaction_that_is_dropped_is_gone(
+    catalog: &Committing<'_, impl BlockCatalog, impl KnownProjects>,
+) {
+    // given: ada keeping the loom out
+    let kept = a_block(1_000, ada(), project("project_loom"));
+    catalog.remember(&kept).await;
+
+    // when: in a transaction that is dropped, it is forgotten and another remembered
+    {
+        let mut transaction = catalog.begun().await;
+        catalog
+            .catalog
+            .forget(&mut transaction, &kept.id)
+            .await
+            .expect("forgetting should succeed");
+        catalog
+            .catalog
+            .remember(
+                &mut transaction,
+                &a_block(2_000, ada(), project("project_shed")),
+            )
+            .await
+            .expect("remembering should succeed");
+    }
+
+    // then: what was kept is all there is
+    assert_eq!(catalog.of(&ada()).await, vec![kept.id]);
+}
+
+pub async fn a_project_is_named_by_its_newest_name_and_an_older_one_heard_late_changes_nothing(
+    catalog: &Committing<'_, impl BlockCatalog, impl KnownProjects>,
+) {
+    // given: the loom named in its first version
+    catalog.name("project_loom", "The Loom", 1).await;
+
+    // when: it is renamed in its third, and a name of its second is heard late
+    catalog.name("project_loom", "The Great Loom", 3).await;
+    catalog.name("project_loom", "The Small Loom", 2).await;
+
+    // then: it is named by the newest
+    assert_eq!(
+        catalog.named("project_loom").await.as_deref(),
+        Some("The Great Loom")
+    );
+    // and: a project never heard of is not named
+    assert_eq!(catalog.named("project_nowhere").await, None);
+}
+
+pub async fn a_project_deleted_is_named_no_more_even_by_a_name_heard_late(
+    catalog: &Committing<'_, impl BlockCatalog, impl KnownProjects>,
+) {
+    // given: the loom known, then deleted
+    catalog.name("project_loom", "The Loom", 1).await;
+    catalog.lay_tombstone("project_loom", day(1)).await;
+
+    // when: a newer name is heard late
+    catalog.name("project_loom", "The Great Loom", 9).await;
+
+    // then: it is not named
+    assert_eq!(catalog.named("project_loom").await, None);
+}
+
+pub async fn the_names_asked_for_at_once_are_those_of_the_projects_known_and_not_deleted(
+    catalog: &Committing<'_, impl BlockCatalog, impl KnownProjects>,
+) {
+    // given: the loom and the shed known, the shed deleted
+    catalog.name("project_loom", "The Loom", 1).await;
+    catalog.name("project_shed", "The Shed", 1).await;
+    catalog.lay_tombstone("project_shed", day(1)).await;
+
+    // when: the names of the loom, the shed and one never heard of are asked for at once
+    let names = catalog
+        .projects
+        .names_of(&[
+            ProjectLink::from("project_loom"),
+            ProjectLink::from("project_shed"),
+            ProjectLink::from("project_nowhere"),
+        ])
+        .await
+        .expect("the names are read");
+
+    // then: only the loom is named
+    assert_eq!(names.len(), 1);
+    assert_eq!(
+        names
+            .get(&ProjectLink::from("project_loom"))
+            .map(String::as_str),
+        Some("The Loom")
+    );
+}
+
+pub async fn tombstones_are_forgotten_no_more_than_asked_the_oldest_first(
+    catalog: &Committing<'_, impl BlockCatalog, impl KnownProjects>,
+) {
+    // given: the shed deleted on the second day and the loom on the first, laid again on the third
+    catalog.lay_tombstone("project_shed", day(2)).await;
+    catalog.lay_tombstone("project_loom", day(1)).await;
+    catalog.lay_tombstone("project_loom", day(3)).await;
+
+    // expect: none is forgotten of those laid before the first day
+    assert_eq!(catalog.forget_tombstones_laid_before(day(1), 10).await, 0);
+    // and: of those laid before the third day, one at most is forgotten, the loom's, laid first
+    assert_eq!(catalog.forget_tombstones_laid_before(day(3), 1).await, 1);
+    // and: then only the shed's is left
+    assert_eq!(catalog.forget_tombstones_laid_before(day(3), 10).await, 1);
+    // and: a project whose tombstone is forgotten may be named again
+    catalog.name("project_loom", "The Loom Again", 9).await;
+    assert_eq!(
+        catalog.named("project_loom").await.as_deref(),
+        Some("The Loom Again")
+    );
+}
+
+pub async fn a_name_remembered_in_a_transaction_that_is_dropped_is_gone(
+    catalog: &Committing<'_, impl BlockCatalog, impl KnownProjects>,
+) {
+    // given: the loom known
+    catalog.name("project_loom", "The Loom", 1).await;
+
+    // when: a newer name is remembered in a transaction that is dropped
+    {
+        let mut transaction = catalog.begun().await;
+        catalog
+            .projects
+            .remember(
+                &mut transaction,
+                &ProjectLink::from("project_loom"),
+                "The Great Loom",
+                Version::of(2),
+            )
+            .await
+            .expect("the name is remembered");
+    }
+
+    // then: the name kept is the one before
+    assert_eq!(
+        catalog.named("project_loom").await.as_deref(),
+        Some("The Loom")
+    );
+}
+
+#[macro_export]
+macro_rules! catalog_conformance_case {
+    ($workbench:ty, $case:ident) => {
+        #[tokio::test]
+        async fn $case() {
+            use $crate::suite::Workbench;
+
+            let bench = <$workbench>::setup().await;
+            $crate::suite::$case(&bench.committing()).await;
+            bench.cleanup().await;
+        }
+    };
+}
+
+#[macro_export]
+macro_rules! conformance_tests {
+    ($workbench:ty) => {
+        $crate::catalog_conformance_case!(
+            $workbench,
+            the_blocks_remembered_are_listed_for_their_blocker_each_whole_oldest_first
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
+            a_block_remembered_again_is_listed_once_and_one_forgotten_no_more
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
+            the_blocks_of_a_blocker_or_against_a_subject_are_read_page_by_page
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
+            a_block_remembered_in_a_transaction_that_is_dropped_is_gone
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
+            a_project_is_named_by_its_newest_name_and_an_older_one_heard_late_changes_nothing
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
+            a_project_deleted_is_named_no_more_even_by_a_name_heard_late
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
+            the_names_asked_for_at_once_are_those_of_the_projects_known_and_not_deleted
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
+            tombstones_are_forgotten_no_more_than_asked_the_oldest_first
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
+            a_name_remembered_in_a_transaction_that_is_dropped_is_gone
+        );
+    };
+}

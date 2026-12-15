@@ -1,4 +1,6 @@
-use blocks_contract::{BlockRequest, BlockedFromDTO, BlockedSubjectDTO, BlocksDTO};
+use blocks_contract::{
+    BlockRequest, BlockedFromDTO, BlockedSubjectDTO, BlocksDTO, ListedSubjectDTO,
+};
 use gloo_net::http::Request;
 
 use crate::http;
@@ -35,10 +37,10 @@ fn projects_in(told: BlocksDTO) -> Vec<BlockedProject> {
         .into_iter()
         .filter(|block| block.from == BlockedFromDTO::Inviting)
         .map(|block| match block.subject {
-            BlockedSubjectDTO::Project(project) => BlockedProject {
+            ListedSubjectDTO::Project { id, name } => BlockedProject {
                 id: block.id,
-                project,
-                name: block.subject_name,
+                project: id,
+                name,
             },
         })
         .collect()
@@ -68,14 +70,18 @@ mod tests {
             blocks: vec![
                 BlockDTO {
                     id: "block_1".to_owned(),
-                    subject: BlockedSubjectDTO::Project("project_1".to_owned()),
-                    subject_name: Some("The Loom".to_owned()),
+                    subject: ListedSubjectDTO::Project {
+                        id: "project_1".to_owned(),
+                        name: Some("The Loom".to_owned()),
+                    },
                     from: BlockedFromDTO::Inviting,
                 },
                 BlockDTO {
                     id: "block_2".to_owned(),
-                    subject: BlockedSubjectDTO::Project("project_2".to_owned()),
-                    subject_name: None,
+                    subject: ListedSubjectDTO::Project {
+                        id: "project_2".to_owned(),
+                        name: None,
+                    },
                     from: BlockedFromDTO::Inviting,
                 },
             ],

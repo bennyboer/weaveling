@@ -11,8 +11,7 @@ import {
 
 const THE_LOOM_KEPT_OUT: Block = {
   id: "block_1",
-  subject: { kind: "project", id: "project_1" },
-  subject_name: "The Loom",
+  subject: { kind: "project", id: "project_1", name: "The Loom" },
   from: "inviting",
 };
 

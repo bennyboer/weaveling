@@ -7,4 +7,8 @@ edition.workspace = true
 admitting = { version = "0.1.0", path = "../../../../libraries/admitting", package = "weaveling-admitting" }
 axum = { workspace = true }
 
+eventsourcing = { version = "0.1.0", path = "../../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
+serving = { version = "0.1.0", path = "../../../../libraries/serving", package = "weaveling-serving" }
+
 blocks-contract = { version = "0.1.0", path = "../../contract", package = "weaveling-blocks-contract" }
+blocks-core = { version = "0.1.0", path = "../../core", package = "weaveling-blocks-core" }

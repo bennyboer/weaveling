@@ -1,0 +1,282 @@
+use std::collections::HashMap;
+
+use async_trait::async_trait;
+use blocks_core::{
+    BlockCatalog, BlockId, BlockSummary, BlockedBy, BlockedSubject, CatalogError, KnownProjects,
+    ProjectLink,
+};
+use eventsourcing::Version;
+use sqlx::migrate::Migrator;
+use sqlx::sqlite::SqliteRow;
+use sqlx::types::Json;
+use sqlx::{Row, SqlitePool};
+use time::OffsetDateTime;
+use transacting::Transaction;
+use transacting::sqlite::connection;
+
+use crate::columns;
+
+const OF: &str = "
+    SELECT block, blocker_kind, blocker, subject_kind, subject, blocked_from FROM blocks
+    WHERE blocker_kind = ?1 AND blocker = ?2 AND (?3 IS NULL OR block > ?3)
+    ORDER BY block
+    LIMIT ?4
+";
+
+const AGAINST: &str = "
+    SELECT block, blocker_kind, blocker, subject_kind, subject, blocked_from FROM blocks
+    WHERE subject_kind = ?1 AND subject = ?2 AND (?3 IS NULL OR block > ?3)
+    ORDER BY block
+    LIMIT ?4
+";
+
+const REMEMBER: &str = "
+    INSERT INTO blocks (block, blocker_kind, blocker, subject_kind, subject, blocked_from)
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+    ON CONFLICT (block) DO NOTHING
+";
+
+const FORGET: &str = "DELETE FROM blocks WHERE block = ?1";
+
+const REMEMBER_PROJECT: &str = "
+    INSERT INTO known_projects (project, name, version)
+    SELECT ?1, ?2, ?3
+    WHERE NOT EXISTS (SELECT 1 FROM known_project_tombstones WHERE project = ?1)
+    ON CONFLICT (project) DO UPDATE SET name = excluded.name, version = excluded.version
+    WHERE known_projects.version < excluded.version
+";
+
+const LAY_PROJECT_TOMBSTONE: &str = "
+    INSERT INTO known_project_tombstones (project, laid_at) VALUES (?1, ?2)
+    ON CONFLICT DO NOTHING
+";
+
+const FORGET_PROJECT: &str = "DELETE FROM known_projects WHERE project = ?1";
+
+const FORGET_OLD_PROJECT_TOMBSTONES: &str = "
+    DELETE FROM known_project_tombstones WHERE project IN (
+        SELECT project FROM known_project_tombstones
+        WHERE laid_at < ?1
+        ORDER BY laid_at, project
+        LIMIT ?2
+    )
+";
+
+const NAMED: &str = "SELECT name FROM known_projects WHERE project = ?1";
+
+const NAMES_OF: &str = "
+    SELECT project, name FROM known_projects
+    WHERE project IN (SELECT value FROM json_each(?1))
+";
+
+pub fn migrations() -> Migrator {
+    sqlx::migrate!("./migrations/sqlite")
+}
+
+/// The active blocks, kept in SQLite.
+pub struct SqliteBlockCatalog {
+    pool: SqlitePool,
+}
+
+/// The projects known to blocks, kept in SQLite.
+pub struct SqliteKnownProjects {
+    pool: SqlitePool,
+}
+
+impl SqliteBlockCatalog {
+    pub fn new(pool: SqlitePool) -> Self {
+        Self { pool }
+    }
+
+    /// At most `at_most` active blocks the query finds by the kind and id given,
+    /// by their ids, after the one given.
+    async fn page(
+        &self,
+        query: &'static str,
+        (kind, id): (&str, String),
+        after: Option<&BlockId>,
+        at_most: Option<usize>,
+    ) -> Result<Vec<BlockSummary>, CatalogError> {
+        let found = sqlx::query(query)
+            .bind(kind)
+            .bind(id)
+            .bind(after.map(ToString::to_string))
+            .bind(at_most.map_or(-1, |at_most| i64::try_from(at_most).unwrap_or(i64::MAX)))
+            .fetch_all(&self.pool)
+            .await
+            .map_err(unreachable)?;
+
+        found.iter().map(crate::sqlite::summary_in).collect()
+    }
+}
+
+impl SqliteKnownProjects {
+    pub fn new(pool: SqlitePool) -> Self {
+        Self { pool }
+    }
+}
+
+fn summary_in(row: &SqliteRow) -> Result<BlockSummary, CatalogError> {
+    columns::Row {
+        block: row.try_get("block").map_err(unreachable)?,
+        blocker_kind: row.try_get("blocker_kind").map_err(unreachable)?,
+        blocker: row.try_get("blocker").map_err(unreachable)?,
+        subject_kind: row.try_get("subject_kind").map_err(unreachable)?,
+        subject: row.try_get("subject").map_err(unreachable)?,
+        blocked_from: row.try_get("blocked_from").map_err(unreachable)?,
+    }
+    .summary()
+}
+
+fn unreachable(failure: impl std::error::Error + Send + Sync + 'static) -> CatalogError {
+    CatalogError::Backend(Box::new(failure))
+}
+
+#[async_trait]
+impl BlockCatalog for SqliteBlockCatalog {
+    async fn remember(
+        &self,
+        transaction: &mut Transaction,
+        summary: &BlockSummary,
+    ) -> Result<(), CatalogError> {
+        let (blocker_kind, blocker) = columns::blocker(&summary.by);
+        let (subject_kind, subject) = columns::subject(&summary.subject);
+        sqlx::query(REMEMBER)
+            .bind(summary.id.to_string())
+            .bind(blocker_kind)
+            .bind(blocker)
+            .bind(subject_kind)
+            .bind(subject)
+            .bind(columns::from(summary.from))
+            .execute(connection(transaction).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?;
+
+        Ok(())
+    }
+
+    async fn forget(
+        &self,
+        transaction: &mut Transaction,
+        block: &BlockId,
+    ) -> Result<(), CatalogError> {
+        sqlx::query(FORGET)
+            .bind(block.to_string())
+            .execute(connection(transaction).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?;
+
+        Ok(())
+    }
+
+    async fn of(&self, by: &BlockedBy) -> Result<Vec<BlockSummary>, CatalogError> {
+        self.page(OF, columns::blocker(by), None, None).await
+    }
+
+    async fn of_after(
+        &self,
+        by: &BlockedBy,
+        after: Option<&BlockId>,
+        at_most: usize,
+    ) -> Result<Vec<BlockSummary>, CatalogError> {
+        self.page(OF, columns::blocker(by), after, Some(at_most))
+            .await
+    }
+
+    async fn against_after(
+        &self,
+        subject: &BlockedSubject,
+        after: Option<&BlockId>,
+        at_most: usize,
+    ) -> Result<Vec<BlockSummary>, CatalogError> {
+        self.page(AGAINST, columns::subject(subject), after, Some(at_most))
+            .await
+    }
+}
+
+#[async_trait]
+impl KnownProjects for SqliteKnownProjects {
+    async fn remember(
+        &self,
+        transaction: &mut Transaction,
+        project: &ProjectLink,
+        name: &str,
+        version: Version,
+    ) -> Result<(), CatalogError> {
+        sqlx::query(REMEMBER_PROJECT)
+            .bind(project.as_str())
+            .bind(name)
+            .bind(i64::try_from(version.count()).unwrap_or(i64::MAX))
+            .execute(connection(transaction).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?;
+
+        Ok(())
+    }
+
+    async fn lay_tombstone(
+        &self,
+        transaction: &mut Transaction,
+        project: &ProjectLink,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError> {
+        sqlx::query(LAY_PROJECT_TOMBSTONE)
+            .bind(project.as_str())
+            .bind(clock::text::written(at))
+            .execute(connection(transaction).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?;
+        sqlx::query(FORGET_PROJECT)
+            .bind(project.as_str())
+            .execute(connection(transaction).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?;
+
+        Ok(())
+    }
+
+    async fn forget_tombstones_laid_before(
+        &self,
+        transaction: &mut Transaction,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, CatalogError> {
+        Ok(sqlx::query(FORGET_OLD_PROJECT_TOMBSTONES)
+            .bind(clock::text::written(before))
+            .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
+            .execute(connection(transaction).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?
+            .rows_affected())
+    }
+
+    async fn named(&self, project: &ProjectLink) -> Result<Option<String>, CatalogError> {
+        sqlx::query_scalar(NAMED)
+            .bind(project.as_str())
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(unreachable)
+    }
+
+    async fn names_of(
+        &self,
+        projects: &[ProjectLink],
+    ) -> Result<HashMap<ProjectLink, String>, CatalogError> {
+        let asked: Vec<&str> = projects.iter().map(ProjectLink::as_str).collect();
+        let found = sqlx::query(NAMES_OF)
+            .bind(Json(&asked))
+            .fetch_all(&self.pool)
+            .await
+            .map_err(unreachable)?;
+
+        found
+            .iter()
+            .map(|row| {
+                let project: String = row.try_get("project").map_err(unreachable)?;
+                let name: String = row.try_get("name").map_err(unreachable)?;
+
+                Ok((ProjectLink::from(project), name))
+            })
+            .collect()
+    }
+}
