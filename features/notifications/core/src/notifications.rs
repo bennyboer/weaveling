@@ -17,7 +17,7 @@ use crate::address_key::{AddressDigest, AddressKey, AddressKeys, UnsubscribeToke
 use crate::catalog::{NoticeCatalog, NoticeSummary, Person, ProjectName, SpokenLanguage};
 use crate::error::NotificationsError;
 use crate::id::NoticeId;
-use crate::kept_blocks::{BlockedBy, KeptBlocks};
+use crate::kept_blocks::{Block, BlockLink, BlockedBy, KeptBlocks};
 use crate::mailing::NoticeMailing;
 use crate::notice::{
     About, KIND, Notice, NoticeCommand, NoticeError, NoticeEvent, ProjectLink, Recipient, Subject,
@@ -487,6 +487,53 @@ impl NotificationsCore {
                     .map_err(ServiceError::<NoticeError>::Store)?;
                 self.catalog.forget(transaction, notice, now).await?;
             }
+
+            Ok(())
+        })
+    }
+
+    /// Keeps a block as made, as of its version, unless it was forgotten.
+    pub async fn remember_blocked(
+        &self,
+        within: Option<&mut Transaction>,
+        id: &BlockLink,
+        block: &Block,
+        version: Version,
+    ) -> Result<(), NotificationsError> {
+        transacting::joining!(&*self.transactions, within, |transaction| {
+            self.kept_blocks
+                .remember_blocked(transaction, id, block, version)
+                .await?;
+
+            Ok(())
+        })
+    }
+
+    /// Keeps a block as lifted, as of its version, unless it was forgotten.
+    pub async fn remember_lifted(
+        &self,
+        within: Option<&mut Transaction>,
+        id: &BlockLink,
+        version: Version,
+    ) -> Result<(), NotificationsError> {
+        transacting::joining!(&*self.transactions, within, |transaction| {
+            self.kept_blocks
+                .remember_lifted(transaction, id, version)
+                .await?;
+
+            Ok(())
+        })
+    }
+
+    /// Lets go of a block forgotten, so that nothing heard of it later keeps it again.
+    pub async fn forget_block(
+        &self,
+        within: Option<&mut Transaction>,
+        id: &BlockLink,
+        at: OffsetDateTime,
+    ) -> Result<(), NotificationsError> {
+        transacting::joining!(&*self.transactions, within, |transaction| {
+            self.kept_blocks.forget(transaction, id, at).await?;
 
             Ok(())
         })
