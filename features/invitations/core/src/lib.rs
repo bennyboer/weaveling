@@ -3,6 +3,7 @@ mod error;
 mod id;
 mod invitation;
 mod invitations;
+mod kept_blocks;
 mod scope;
 mod service;
 mod token;
@@ -20,6 +21,7 @@ pub use invitation::{
     DeclineReason, Invitation, InvitationCommand, InvitationError, InvitationEvent, KIND, Outcome,
 };
 pub use invitations::InvitationsCore;
+pub use kept_blocks::{Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject, KeptBlocks};
 pub use scope::{ProjectLink, Role, Scope};
 pub use service::INVITATIONS_EACH_HOUR;
 pub use token::{InvitationToken, InvitationTokenDigest, TokenKey, TokenKeys};

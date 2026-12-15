@@ -1,7 +1,10 @@
+mod kept_blocks_memory;
+pub mod kept_blocks_suite;
 mod keys;
 mod memory;
 pub mod suite;
 
+pub use kept_blocks_memory::InMemoryKeptBlocks;
 pub use keys::InMemoryTokenKeys;
 pub use memory::InMemoryInvitationCatalog;
 
