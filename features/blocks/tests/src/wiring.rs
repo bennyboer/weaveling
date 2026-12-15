@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use blocks_catalog::{InMemoryBlockCatalog, InMemoryKnownProjects};
-use blocks_core::{BlocksCore, KnownProjects, ProjectLink};
-use clock::Clock;
+use blocks_core::{AddressKey, BlocksCore, KnownProjects, ProjectLink};
+use clock::{Clock, FixedClock};
 use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
 use inbox::{InMemoryInbox, Inboxed, KeptHandler};
 use messaging::{FakePublisher, Listener, Message};
@@ -19,14 +19,16 @@ pub struct Wired {
     pub transactions: Arc<InMemoryTransactions>,
     pub outbox: Arc<InMemoryOutbox>,
     pub published: Arc<FakePublisher>,
-    pub clock: Arc<dyn Clock>,
+    pub clock: Arc<FixedClock>,
+    pub address_key: AddressKey,
 }
 
 /// Blocks kept in memory, knowing the loom and the shed by their names.
 pub async fn a_workbench() -> Wired {
-    let clock: Arc<dyn Clock> = Arc::new(clock::FixedClock::new(clock::at(1_000)));
+    let clock = Arc::new(FixedClock::new(clock::at(1_000)));
     let transactions = Arc::new(InMemoryTransactions::new());
     let projects = Arc::new(InMemoryKnownProjects::new());
+    let address_key = AddressKey::drawn();
     let blocks = BlocksCore::new(
         Arc::new(InMemoryEventStore::new()),
         transactions.clone(),
@@ -34,6 +36,7 @@ pub async fn a_workbench() -> Wired {
         Arc::new(InMemoryBlockCatalog::new()),
         projects.clone(),
         clock.clone(),
+        address_key.clone(),
     );
     let published = Arc::new(FakePublisher::default());
     let wired = Wired {
@@ -43,6 +46,7 @@ pub async fn a_workbench() -> Wired {
         outbox: Arc::new(InMemoryOutbox::new(published.clone(), clock.clone())),
         published,
         clock,
+        address_key,
     };
     crate::wiring::known(&wired, THE_LOOM, "The Loom").await;
     crate::wiring::known(&wired, THE_SHED, "The Shed").await;

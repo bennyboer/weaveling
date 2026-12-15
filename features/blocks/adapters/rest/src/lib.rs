@@ -50,25 +50,31 @@ async fn mail_address_link(Json(_asked): Json<AddressLinkRequest>) -> StatusCode
 
 /// The blocks of the address the link's token stands for.
 async fn listed_for_address(
-    Query(_link): Query<AddressTokenRequest>,
+    State(blocks): State<BlocksCore>,
+    Query(link): Query<AddressTokenRequest>,
 ) -> Result<Json<BlocksDTO>, Problem> {
-    // TODO G13e2: read the blocks by the digest the token carries; no token is drawn yet, so none leads anywhere
-    Err(Problem::not_found(
-        serving::NOT_FOUND,
-        "there is no such link",
-    ))
+    let listed = blocks
+        .blocks_of_address(&link.token)
+        .await
+        .map_err(problem_of)?;
+
+    Ok(Json(BlocksDTO {
+        blocks: listed.into_iter().map(crate::to_dto).collect(),
+    }))
 }
 
 /// Lifts a block of the address the link's token stands for; anyone else's is not there for it.
 async fn lift_for_address(
-    Path(_block): Path<String>,
-    Query(_link): Query<AddressTokenRequest>,
+    State(blocks): State<BlocksCore>,
+    Path(block): Path<String>,
+    Query(link): Query<AddressTokenRequest>,
 ) -> Result<StatusCode, Problem> {
-    // TODO G13e2: lift the block where the token's digest blocks it; no token is drawn yet, so none leads anywhere
-    Err(Problem::not_found(
-        serving::NOT_FOUND,
-        "there is no such link",
-    ))
+    blocks
+        .lift_for_address(&link.token, &block)
+        .await
+        .map_err(problem_of)?;
+
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn listed(
@@ -133,7 +139,7 @@ fn to_dto(block: ListedBlock) -> BlockDTO {
 
 fn problem_of(refusal: BlocksError) -> Problem {
     match refusal {
-        BlocksError::ProjectNotThere | BlocksError::BlockNotThere => {
+        BlocksError::ProjectNotThere | BlocksError::BlockNotThere | BlocksError::LinkNowhere => {
             Problem::not_found(serving::NOT_FOUND, refusal)
         }
         BlocksError::NoAccount => Problem::forbidden(refused::FOR_ACCOUNTS, refusal),

@@ -1,3 +1,4 @@
+mod address_link;
 mod block;
 mod blocks;
 mod catalog;
@@ -7,6 +8,7 @@ mod id;
 #[cfg(test)]
 mod block_tests;
 
+pub use address_link::{ADDRESS_LINK_LASTS, AddressLinkToken};
 pub use block::{
     Block, BlockCommand, BlockError, BlockEvent, BlockState, BlockedBy, BlockedFrom,
     BlockedSubject, KIND, ProjectLink,

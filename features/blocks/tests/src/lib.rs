@@ -1,4 +1,6 @@
 #[cfg(test)]
+mod address_links;
+#[cfg(test)]
 mod blocks_core;
 #[cfg(test)]
 mod projects_heard;

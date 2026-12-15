@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use clock::Clock;
-use email::AddressDigest;
+use email::{AddressDigest, AddressKey, EmailAddress};
 use eventsourcing::{
     AccountId, Agent, AggregateId, EventSourcingService, EventStore, ServiceError, Version,
 };
@@ -9,6 +9,7 @@ use registry::Registry;
 use time::OffsetDateTime;
 use transacting::{Transaction, Transactions};
 
+use crate::address_link::{ADDRESS_LINK_LASTS, AddressLinkToken};
 use crate::block::{
     Block, BlockCommand, BlockError, BlockEvent, BlockedBy, BlockedFrom, BlockedSubject, KIND,
     ProjectLink,
@@ -67,6 +68,7 @@ pub struct BlocksCore {
     catalog: Arc<dyn BlockCatalog>,
     projects: Arc<dyn KnownProjects>,
     clock: Arc<dyn Clock>,
+    address_key: AddressKey,
 }
 
 impl BlocksCore {
@@ -77,6 +79,7 @@ impl BlocksCore {
         catalog: Arc<dyn BlockCatalog>,
         projects: Arc<dyn KnownProjects>,
         clock: Arc<dyn Clock>,
+        address_key: AddressKey,
     ) -> Self {
         Self {
             events: Arc::new(EventSourcingService::new(store, clock.clone())),
@@ -85,6 +88,7 @@ impl BlocksCore {
             catalog,
             projects,
             clock,
+            address_key,
         }
     }
 
@@ -128,6 +132,45 @@ impl BlocksCore {
     /// Lifts a block of the account signed in; anyone else's is not there for it.
     pub async fn lift(&self, block: &str, agent: &Agent) -> Result<(), BlocksError> {
         let by = crate::blocks::blocker_of(agent)?;
+
+        self.lifted(block, &by, agent).await
+    }
+
+    /// The token of a link to what an address blocks, lasting a day from now.
+    pub fn address_link_for(&self, address: &EmailAddress) -> AddressLinkToken {
+        AddressLinkToken::for_address(
+            address,
+            &self.address_key,
+            self.clock.now() + ADDRESS_LINK_LASTS,
+        )
+    }
+
+    /// The active blocks of the address a link's token stands for, each named where it is known.
+    /// A link run out, cut short, or made with another key leads nowhere.
+    pub async fn blocks_of_address(&self, token: &str) -> Result<Vec<ListedBlock>, BlocksError> {
+        let by = self.blocker_behind(token)?;
+
+        self.listed_blocks_of(&by).await
+    }
+
+    /// Lifts a block of the address a link's token stands for, as the system does for an address;
+    /// anyone else's is not there for it, and a link run out leads nowhere.
+    pub async fn lift_for_address(&self, token: &str, block: &str) -> Result<(), BlocksError> {
+        let by = self.blocker_behind(token)?;
+
+        self.lifted(block, &by, &Agent::System).await
+    }
+
+    /// Who blocks behind a link's token: the address it was made for, while it lasts.
+    fn blocker_behind(&self, token: &str) -> Result<BlockedBy, BlocksError> {
+        AddressLinkToken::presented(token)
+            .digest_at(&self.address_key, self.clock.now())
+            .map(BlockedBy::Address)
+            .ok_or(BlocksError::LinkNowhere)
+    }
+
+    /// Lifts a block of whoever blocks, acting as the agent given; anyone else's is not there.
+    async fn lifted(&self, block: &str, by: &BlockedBy, agent: &Agent) -> Result<(), BlocksError> {
         let id: BlockId = block.parse().map_err(|_| BlocksError::BlockNotThere)?;
 
         transacting::retrying!(&*self.transactions, |transaction| {
@@ -136,7 +179,7 @@ impl BlocksCore {
                 Err(ServiceError::NotFound { .. }) => return Err(BlocksError::BlockNotThere),
                 found => found?,
             };
-            if standing.state.by() != &by {
+            if standing.state.by() != by {
                 return Err(BlocksError::BlockNotThere);
             }
             self.events
@@ -208,7 +251,12 @@ impl BlocksCore {
     /// The active blocks of the account signed in, each named where it is known.
     pub async fn blocks_of(&self, agent: &Agent) -> Result<Vec<ListedBlock>, BlocksError> {
         let by = crate::blocks::blocker_of(agent)?;
-        let summaries = self.catalog.of(&by).await?;
+
+        self.listed_blocks_of(&by).await
+    }
+
+    async fn listed_blocks_of(&self, by: &BlockedBy) -> Result<Vec<ListedBlock>, BlocksError> {
+        let summaries = self.catalog.of(by).await?;
         let projects: Vec<ProjectLink> = summaries
             .iter()
             .map(|summary| match &summary.subject {

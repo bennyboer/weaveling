@@ -23,6 +23,8 @@ pub enum BlocksError {
     BlockNotThere,
     #[error("only an account signed in blocks")]
     NoAccount,
+    #[error("the link leads nowhere: it ran out, is not whole, or was never made here")]
+    LinkNowhere,
     #[error("the transaction around the change failed")]
     Transaction(#[from] Failure),
 }

@@ -128,6 +128,7 @@ mod tests {
     async fn a_workbench() -> Wired {
         let clock = Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH));
         let transactions = Arc::new(InMemoryTransactions::new());
+        let address_key = AddressKey::drawn();
         let blocks = BlocksCore::new(
             Arc::new(InMemoryEventStore::new()),
             transactions.clone(),
@@ -135,6 +136,7 @@ mod tests {
             Arc::new(InMemoryBlockCatalog::new()),
             Arc::new(InMemoryKnownProjects::new()),
             clock.clone(),
+            address_key.clone(),
         );
         blocks
             .remember_project_name(
@@ -145,7 +147,6 @@ mod tests {
             )
             .await
             .expect("the loom is remembered");
-        let address_key = AddressKey::drawn();
 
         Wired {
             blocked_for_address: Inboxed::new(

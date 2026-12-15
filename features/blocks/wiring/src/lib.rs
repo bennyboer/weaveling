@@ -32,6 +32,7 @@ pub fn core(ports: &Ports, context: &Context) -> BlocksCore {
         ports.catalog.clone(),
         ports.projects.clone(),
         context.clock.clone(),
+        context.secrets.address_key.clone(),
     )
 }
 
