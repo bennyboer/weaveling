@@ -1,4 +1,4 @@
-use email::EmailAddress;
+use email::{AddressDigest, EmailAddress};
 use eventsourcing::{
     AccountId, Agent, Aggregate, AggregateContext, AggregateId, AggregateType, Event,
     EventMetadata, EventName, Version,
@@ -18,6 +18,7 @@ const ISSUED: EventName = EventName::of("ISSUED");
 const WITHDRAWN: EventName = EventName::of("WITHDRAWN");
 const DELETED: EventName = EventName::of("DELETED");
 const SHARED_AGAIN: EventName = EventName::of("SHARED_AGAIN");
+const INVITING_AGAIN_PREVENTED: EventName = EventName::of("INVITING_AGAIN_PREVENTED");
 const GUEST_JOINED: EventName = EventName::of("GUEST_JOINED");
 const SNAPSHOTTED: EventName = EventName::of("SNAPSHOTTED");
 
@@ -108,6 +109,9 @@ pub enum GuestInvitationCommand {
     /// Shares it again with whom it is meant for, while it lets someone in,
     /// telling what it shares as it is now.
     ShareAgain(SharedAs),
+    /// Tells that the address it was meant for prevents its project from inviting it again,
+    /// by the address's digest alone.
+    PreventInvitingAgain(AddressDigest),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -118,6 +122,11 @@ pub enum GuestInvitationEvent {
     Deleted,
     /// It was shared again with whom it is meant for, as issued but for what it shares, told as it was then.
     SharedAgain(Issuing),
+    /// The address it was meant for prevents its project from inviting it again, told by the address's digest.
+    InvitingAgainPrevented {
+        project: ProjectLink,
+        by: AddressDigest,
+    },
     Snapshotted {
         issued: Issuing,
         issued_at: OffsetDateTime,
@@ -239,6 +248,7 @@ impl Event for GuestInvitationEvent {
             Self::Withdrawn => WITHDRAWN,
             Self::Deleted => DELETED,
             Self::SharedAgain(_) => SHARED_AGAIN,
+            Self::InvitingAgainPrevented { .. } => INVITING_AGAIN_PREVENTED,
             Self::Snapshotted { .. } => SNAPSHOTTED,
         }
     }
@@ -270,7 +280,10 @@ impl Aggregate for GuestInvitation {
             GuestInvitationCommand::Admit(_)
             | GuestInvitationCommand::Withdraw
             | GuestInvitationCommand::Delete
-            | GuestInvitationCommand::ShareAgain(_) => Err(GuestInvitationRefused::NotIssuedYet),
+            | GuestInvitationCommand::ShareAgain(_)
+            | GuestInvitationCommand::PreventInvitingAgain(_) => {
+                Err(GuestInvitationRefused::NotIssuedYet)
+            }
         }
     }
 
@@ -299,7 +312,8 @@ impl Aggregate for GuestInvitation {
             GuestInvitationEvent::GuestJoined(_)
             | GuestInvitationEvent::Withdrawn
             | GuestInvitationEvent::Deleted
-            | GuestInvitationEvent::SharedAgain(_) => None,
+            | GuestInvitationEvent::SharedAgain(_)
+            | GuestInvitationEvent::InvitingAgainPrevented { .. } => None,
         }
     }
 
@@ -347,6 +361,12 @@ impl Aggregate for GuestInvitation {
                     ..self.issued.clone()
                 })])
             }
+            GuestInvitationCommand::PreventInvitingAgain(digest) => {
+                Ok(vec![GuestInvitationEvent::InvitingAgainPrevented {
+                    project: self.issued.project.clone(),
+                    by: digest,
+                }])
+            }
         }
     }
 
@@ -356,7 +376,8 @@ impl Aggregate for GuestInvitation {
             GuestInvitationEvent::GuestJoined(_) => self.joined += 1,
             GuestInvitationEvent::Withdrawn => self.withdrawn_at = Some(metadata.occurred_at),
             GuestInvitationEvent::Deleted => self.deleted_at = Some(metadata.occurred_at),
-            GuestInvitationEvent::SharedAgain(_) => {}
+            GuestInvitationEvent::SharedAgain(_)
+            | GuestInvitationEvent::InvitingAgainPrevented { .. } => {}
             GuestInvitationEvent::Snapshotted {
                 issued,
                 issued_at,
@@ -599,6 +620,31 @@ mod tests {
         ] {
             assert_eq!(invitation.decide(command, &Agent::System), Ok(vec![]));
         }
+    }
+
+    #[test]
+    fn an_invitation_tells_inviting_again_prevented_even_once_deleted_and_stands_as_it_did() {
+        // given: an invitation deleted
+        let mut invitation = an_invitation();
+        invitation.apply(&GuestInvitationEvent::Deleted, &at(2_000));
+        let digest = AddressDigest::kept("digest_lena".to_owned());
+
+        // when: inviting its address again is prevented
+        let decided = invitation.decide(
+            GuestInvitationCommand::PreventInvitingAgain(digest.clone()),
+            &Agent::System,
+        );
+
+        // then: it tells so of its project, by the digest alone
+        let prevented = GuestInvitationEvent::InvitingAgainPrevented {
+            project: issuing().project,
+            by: digest,
+        };
+        assert_eq!(decided, Ok(vec![prevented.clone()]));
+        // and: it stands as it did
+        let before = invitation.clone();
+        invitation.apply(&prevented, &at(2_500));
+        assert_eq!(invitation, before);
     }
 
     #[test]

@@ -2,8 +2,9 @@ use eventsourcing::{
     AccountId, Agent, Aggregate, AggregateContext, AggregateId, Event, EventMetadata, Version,
 };
 
+use crate::AddressDigest;
 use crate::block::{
-    AddressDigest, Block, BlockCommand, BlockError, BlockEvent, BlockState, BlockedBy, BlockedFrom,
+    Block, BlockCommand, BlockError, BlockEvent, BlockState, BlockedBy, BlockedFrom,
     BlockedSubject, KIND, ProjectLink,
 };
 
@@ -87,7 +88,7 @@ fn an_account_blocks_only_for_itself() {
 fn an_address_blocks_only_through_the_system() {
     // given: an address keeping the loom out
     let by_address = || BlockCommand::Block {
-        by: BlockedBy::Address(AddressDigest::from("digest_lena".to_owned())),
+        by: BlockedBy::Address(AddressDigest::kept("digest_lena".to_owned())),
         subject: the_loom(),
         from: BlockedFrom::Inviting,
     };

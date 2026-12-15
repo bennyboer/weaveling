@@ -117,10 +117,14 @@ fn making_a_copy(
                     reading_copy: made.id.clone(),
                     place,
                 };
-                if let Err(failure) = feedback::draft_in_new_copy(&about, &comment).await {
-                    _ = failed.try_set(Some(failure));
-                    return;
-                }
+                let drafted = match feedback::draft_in_new_copy(&about, &comment).await {
+                    Ok(drafted) => drafted,
+                    Err(failure) => {
+                        _ = failed.try_set(Some(failure));
+                        return;
+                    }
+                };
+                feedback::until_listed_among_your_drafts(&made.id, &drafted.id).await;
                 if here_still.still() {
                     close();
                     Drawer::as_last_left(view::FEEDBACK_KEPT, true).open();

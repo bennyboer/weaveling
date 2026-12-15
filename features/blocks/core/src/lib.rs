@@ -8,10 +8,11 @@ mod id;
 mod block_tests;
 
 pub use block::{
-    AddressDigest, Block, BlockCommand, BlockError, BlockEvent, BlockState, BlockedBy, BlockedFrom,
+    Block, BlockCommand, BlockError, BlockEvent, BlockState, BlockedBy, BlockedFrom,
     BlockedSubject, KIND, ProjectLink,
 };
 pub use blocks::{Blocking, BlocksCore, ListedBlock, ListedSubject};
 pub use catalog::{BlockCatalog, BlockSummary, CatalogError, KnownProjects};
+pub use email::{AddressDigest, AddressKey};
 pub use error::BlocksError;
 pub use id::BlockId;

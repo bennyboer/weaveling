@@ -113,6 +113,12 @@ fn body(event: &GuestInvitationEvent) -> Option<GuestInvitationEventDTO> {
         },
         GuestInvitationEvent::Withdrawn => GuestInvitationEventDTO::Withdrawn,
         GuestInvitationEvent::Deleted => GuestInvitationEventDTO::Deleted,
+        GuestInvitationEvent::InvitingAgainPrevented { project, by } => {
+            GuestInvitationEventDTO::InvitingAgainPrevented {
+                project: project.to_string(),
+                address_digest: by.as_str().to_owned(),
+            }
+        }
         GuestInvitationEvent::Snapshotted { .. } => return None,
     })
 }

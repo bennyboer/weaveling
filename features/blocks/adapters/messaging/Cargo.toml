@@ -11,6 +11,7 @@ accounts-contract = { version = "0.1.0", path = "../../../accounts/contract", pa
 clock = { version = "0.1.0", path = "../../../../libraries/clock", package = "weaveling-clock" }
 outbox = { version = "0.1.0", path = "../../../../libraries/outbox", package = "weaveling-outbox" }
 eventpublishing = { version = "0.1.0", path = "../../../../libraries/eventpublishing", package = "weaveling-eventpublishing" }
+email = { version = "0.1.0", path = "../../../../libraries/email", package = "weaveling-email", features = ["digest"] }
 eventsourcing = { version = "0.1.0", path = "../../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 inbox = { version = "0.1.0", path = "../../../../libraries/inbox", package = "weaveling-inbox" }
 messaging = { version = "0.1.0", path = "../../../../libraries/messaging", package = "weaveling-messaging" }
@@ -20,5 +21,13 @@ projects-contract = { version = "0.1.0", path = "../../../projects/contract", pa
 blocks-contract = { version = "0.1.0", path = "../../contract", package = "weaveling-blocks-contract" }
 blocks-core = { version = "0.1.0", path = "../../core", package = "weaveling-blocks-core" }
 
+guests-contract = { version = "0.1.0", path = "../../../guests/contract", package = "weaveling-guests-contract" }
+
 [dev-dependencies]
+serde_json = { workspace = true }
 time = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt"] }
+
+registry = { version = "0.1.0", path = "../../../../libraries/registry", package = "weaveling-registry" }
+
+blocks-catalog = { version = "0.1.0", path = "../catalog", package = "weaveling-blocks-catalog" }

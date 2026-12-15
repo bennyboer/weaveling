@@ -141,7 +141,7 @@ fn grace() -> BlockedBy {
 }
 
 fn lena() -> BlockedBy {
-    BlockedBy::Address(AddressDigest::from("digest_lena".to_owned()))
+    BlockedBy::Address(AddressDigest::kept("digest_lena".to_owned()))
 }
 
 fn project(id: &str) -> BlockedSubject {

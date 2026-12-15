@@ -1,7 +1,7 @@
 mod guest;
 mod known_project_guest;
 
-use email::EmailAddress;
+use email::{AddressDigest, EmailAddress};
 use eventsourcing::{AccountId, Codec};
 use guests_core::{
     ForgetToken, GuestId, GuestInvitationEvent, Issuing, LinkToken, Meant, PasswordDigest,
@@ -18,6 +18,10 @@ enum StoredGuestInvitationEvent {
     Withdrawn,
     Deleted,
     SharedAgain(StoredIssuing),
+    InvitingAgainPrevented {
+        project: String,
+        by: String,
+    },
     Snapshotted {
         issued: StoredIssuing,
         #[serde(with = "time::serde::rfc3339")]
@@ -115,6 +119,12 @@ impl From<&GuestInvitationEvent> for StoredGuestInvitationEvent {
             GuestInvitationEvent::SharedAgain(issued) => {
                 Self::SharedAgain(StoredIssuing::from(issued))
             }
+            GuestInvitationEvent::InvitingAgainPrevented { project, by } => {
+                Self::InvitingAgainPrevented {
+                    project: project.to_string(),
+                    by: by.as_str().to_owned(),
+                }
+            }
             GuestInvitationEvent::Snapshotted {
                 issued,
                 issued_at,
@@ -146,6 +156,12 @@ impl TryFrom<StoredGuestInvitationEvent> for GuestInvitationEvent {
             StoredGuestInvitationEvent::Deleted => Self::Deleted,
             StoredGuestInvitationEvent::SharedAgain(issued) => {
                 Self::SharedAgain(Issuing::try_from(issued)?)
+            }
+            StoredGuestInvitationEvent::InvitingAgainPrevented { project, by } => {
+                Self::InvitingAgainPrevented {
+                    project: ProjectLink::from(project.as_str()),
+                    by: AddressDigest::kept(by),
+                }
             }
             StoredGuestInvitationEvent::Snapshotted {
                 issued,
@@ -297,6 +313,10 @@ mod tests {
             GuestInvitationEvent::Withdrawn,
             GuestInvitationEvent::Deleted,
             GuestInvitationEvent::SharedAgain(issuing(None)),
+            GuestInvitationEvent::InvitingAgainPrevented {
+                project: ProjectLink::from("project_loom"),
+                by: AddressDigest::kept("digest_lena".to_owned()),
+            },
             GuestInvitationEvent::Snapshotted {
                 issued: issuing(None),
                 issued_at: at(1_700_000_000),

@@ -74,9 +74,10 @@ async function aPoolFollowedLive(page: Page) {
 test("an idea another author captures joins the pool without the ideas asked for again", async ({
   page,
 }) => {
-  // given: a pool followed live
+  // given: a pool followed live, read while still empty
   await aNewProject(page, "PoolLiveCaptured");
   const { asks } = await aPoolFollowedLive(page);
+  await expect(page.getByText(/^No ideas yet/)).toBeVisible();
 
   // when: another author captures an idea
   await anIdea(page, "The loom remembers");

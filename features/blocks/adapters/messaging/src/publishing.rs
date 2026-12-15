@@ -104,7 +104,7 @@ mod tests {
     fn a_block_by_an_address_is_published_by_its_digest() {
         // given: an address blocking the loom, kept only as its digest
         let blocked = recorded(
-            the_loom_blocked_by(BlockedBy::Address(AddressDigest::from(
+            the_loom_blocked_by(BlockedBy::Address(AddressDigest::kept(
                 "digest-of-lena".to_owned(),
             ))),
             1,

@@ -1,7 +1,10 @@
 use std::sync::Arc;
 
 use clock::Clock;
-use eventsourcing::{Agent, AggregateId, EventSourcingService, EventStore, ServiceError, Version};
+use email::AddressDigest;
+use eventsourcing::{
+    AccountId, Agent, AggregateId, EventSourcingService, EventStore, ServiceError, Version,
+};
 use registry::Registry;
 use time::OffsetDateTime;
 use transacting::{Transaction, Transactions};
@@ -53,7 +56,9 @@ struct ActivatedBlock {
     activated_now: bool,
 }
 
-/// The one way into blocks: an account keeps a project out, lifts its blocks and lists them.
+/// The one way into blocks: an account keeps a project out, lifts its blocks and lists them;
+/// an address without an account keeps a project out by its digest, and its blocks become the account's
+/// once it signs up.
 #[derive(Clone)]
 pub struct BlocksCore {
     events: Arc<EventSourcingService<Block>>,
@@ -138,6 +143,63 @@ impl BlocksCore {
                 .execute_at(transaction, &aggregate, None, BlockCommand::Lift, agent)
                 .await?;
             self.catalog.forget(transaction, &id).await?;
+
+            Ok(())
+        })
+    }
+
+    /// Blocks the subject from what is named for an address, known by its digest alone,
+    /// as the system does once the address asked.
+    /// Only a subject that is there is blocked, for a project one known here and not deleted;
+    /// asked for another, nothing is blocked. Asked again, the block is found active.
+    pub async fn block_for_address(
+        &self,
+        within: Option<&mut Transaction>,
+        address: &AddressDigest,
+        subject: BlockedSubject,
+        from: BlockedFrom,
+    ) -> Result<(), BlocksError> {
+        match &subject {
+            BlockedSubject::Project(project) => {
+                if self.projects.named(project).await?.is_none() {
+                    return Ok(());
+                }
+            }
+        }
+        let by = BlockedBy::Address(address.clone());
+
+        transacting::joining!(&*self.transactions, within, |transaction| {
+            self.activate(transaction, &by, &subject, from, &Agent::System)
+                .await?;
+
+            Ok(())
+        })
+    }
+
+    /// Makes the active blocks of an address the account's, as the system does once the address signs up:
+    /// each becomes the account's own, found active where the account has it already,
+    /// and the address's is forgotten.
+    pub async fn hand_address_blocks_to(
+        &self,
+        within: Option<&mut Transaction>,
+        address: &AddressDigest,
+        account: &AccountId,
+    ) -> Result<(), BlocksError> {
+        let handed = self
+            .catalog
+            .of(&BlockedBy::Address(address.clone()))
+            .await?;
+        if handed.is_empty() {
+            return Ok(());
+        }
+        let to = BlockedBy::Account(account.clone());
+
+        transacting::joining!(&*self.transactions, within, |transaction| {
+            for block in &handed {
+                self.activate(transaction, &to, &block.subject, block.from, &Agent::System)
+                    .await?;
+                self.forget_within(transaction, &block.id).await?;
+            }
 
             Ok(())
         })
@@ -257,24 +319,33 @@ impl BlocksCore {
     /// Forgets a block for good, as the system does once its blocker or its subject is gone.
     async fn forgotten_by_the_system(&self, block: &BlockId) -> Result<(), BlocksError> {
         transacting::retrying!(&*self.transactions, |transaction| {
-            let forgetting = self
-                .events
-                .execute_at(
-                    transaction,
-                    &AggregateId::from(block),
-                    None,
-                    BlockCommand::Forget,
-                    &Agent::System,
-                )
-                .await;
-            match forgetting {
-                Ok(_) | Err(ServiceError::Refused(BlockError::Forgotten)) => {}
-                Err(failure) => return Err(failure.into()),
-            }
-            self.catalog.forget(transaction, block).await?;
-
-            Ok(())
+            self.forget_within(transaction, block).await
         })
+    }
+
+    /// Forgets a block for good within the transaction, as the system; one forgotten already counts as done.
+    async fn forget_within(
+        &self,
+        transaction: &mut Transaction,
+        block: &BlockId,
+    ) -> Result<(), BlocksError> {
+        let forgetting = self
+            .events
+            .execute_at(
+                transaction,
+                &AggregateId::from(block),
+                None,
+                BlockCommand::Forget,
+                &Agent::System,
+            )
+            .await;
+        match forgetting {
+            Ok(_) | Err(ServiceError::Refused(BlockError::Forgotten)) => {}
+            Err(failure) => return Err(failure.into()),
+        }
+        self.catalog.forget(transaction, block).await?;
+
+        Ok(())
     }
 
     /// Claims the block for its key and makes it active, unless it is already.

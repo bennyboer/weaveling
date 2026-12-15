@@ -108,11 +108,8 @@ impl NotificationsCore {
         recipient: Recipient,
         about: About,
     ) -> Result<Option<NoticeId>, NotificationsError> {
-        if let Recipient::Account(account) = &recipient
-            && let Some(block) = about.blocked_as(BlockedBy::Account(account.clone()))
-            && self.kept_blocks.is_blocked(&block).await?
-        {
-            return Box::pin(self.not_delivered_instead(within, account, about)).await;
+        if self.is_blocked_from_inviting(&recipient, &about).await? {
+            return Box::pin(self.not_delivered_instead(within, &recipient, about)).await;
         }
         let channels = match (&recipient, about.kind()) {
             (Recipient::Account(account), Some(kind)) => {
@@ -307,16 +304,50 @@ impl NotificationsCore {
 
     /// Tells whoever's doing the notice tells of that it was not delivered to the account's address;
     /// nobody where nobody's doing it is, or the address is not known.
+    /// Whether whoever a notice is for blocks its project from inviting them:
+    /// an account by its own block or by its address's, a bare address by its digest.
+    async fn is_blocked_from_inviting(
+        &self,
+        recipient: &Recipient,
+        about: &About,
+    ) -> Result<bool, NotificationsError> {
+        let address = match recipient {
+            Recipient::Account(account) => {
+                let Some(block) = about.blocked_as(BlockedBy::Account(account.clone())) else {
+                    return Ok(false);
+                };
+                if self.kept_blocks.is_blocked(&block).await? {
+                    return Ok(true);
+                }
+                let Some(address) = self.address_of(account).await? else {
+                    return Ok(false);
+                };
+                address
+            }
+            Recipient::Address { email, .. } => email.clone(),
+        };
+        let digest = AddressDigest::of(&address, &self.address_key);
+        let Some(block) = about.blocked_as(BlockedBy::Address(digest)) else {
+            return Ok(false);
+        };
+
+        Ok(self.kept_blocks.is_blocked(&block).await?)
+    }
+
     async fn not_delivered_instead(
         &self,
         within: Option<&mut Transaction>,
-        account: &AccountId,
+        recipient: &Recipient,
         about: About,
     ) -> Result<Option<NoticeId>, NotificationsError> {
         let Some(by) = about.by().cloned() else {
             return Ok(None);
         };
-        let Some(to) = self.address_of(account).await? else {
+        let to = match recipient {
+            Recipient::Account(account) => self.address_of(account).await?,
+            Recipient::Address { email, .. } => Some(email.clone()),
+        };
+        let Some(to) = to else {
             return Ok(None);
         };
 

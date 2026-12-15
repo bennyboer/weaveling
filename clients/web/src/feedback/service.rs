@@ -320,6 +320,20 @@ pub async fn draft_in_new_copy(
     }
 }
 
+/// Waits a few seconds at most until your drafts in a reading copy list the draft,
+/// as the list hears of each draft a moment after it is begun; a page read before then would miss it.
+pub async fn until_listed_among_your_drafts(copy: &ReadingCopyId, draft: &FeedbackId) {
+    let asked = Asked::in_copy(copy);
+    for _ in 0..ASKED_AGAIN_AT_MOST {
+        if let Ok(drafts) = drafts(&asked).await
+            && drafts.iter().any(|listed| &listed.id == draft)
+        {
+            return;
+        }
+        http::a_moment(ASKED_AGAIN_AFTER_MILLISECONDS).await;
+    }
+}
+
 /// Starts a draft, which only you see until you submit it.
 pub async fn draft(about: &About, comment: &[CommentBlock]) -> Result<Feedback, ApiError> {
     let payload = DraftFeedbackRequest {

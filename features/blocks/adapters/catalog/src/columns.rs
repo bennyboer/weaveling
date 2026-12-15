@@ -44,7 +44,7 @@ impl Row {
     pub(crate) fn summary(self) -> Result<BlockSummary, CatalogError> {
         let by = match self.blocker_kind.as_str() {
             ACCOUNT => BlockedBy::Account(AccountId::from(self.blocker)),
-            ADDRESS => BlockedBy::Address(AddressDigest::from(self.blocker)),
+            ADDRESS => BlockedBy::Address(AddressDigest::kept(self.blocker)),
             unknown => return Err(crate::columns::unreadable("blocker", unknown)),
         };
         let subject = match self.subject_kind.as_str() {

@@ -3,6 +3,7 @@ use std::sync::Arc;
 use access::KeptAccess;
 use authorizing::{Act, Authorizer};
 use clock::Clock;
+use email::{AddressDigest, AddressKey};
 use eventsourcing::{
     AccountId, Agent, AggregateId, EventSourcingService, EventStore, ServiceError, Standing,
 };
@@ -68,6 +69,7 @@ pub struct GuestsCore {
     pub(crate) throttles: Arc<dyn Throttles>,
     pub(crate) mailing: Option<GuestMailing>,
     pub(crate) clock: Arc<dyn Clock>,
+    pub(crate) address_key: AddressKey,
 }
 
 impl GuestsCore {
@@ -88,6 +90,7 @@ impl GuestsCore {
         authorizer: Arc<dyn Authorizer>,
         throttles: Arc<dyn Throttles>,
         clock: Arc<dyn Clock>,
+        address_key: AddressKey,
     ) -> Self {
         Self {
             invitation_events: Arc::new(EventSourcingService::new(
@@ -118,6 +121,7 @@ impl GuestsCore {
             throttles,
             mailing: None,
             clock,
+            address_key,
         }
     }
 
@@ -455,14 +459,32 @@ impl GuestsCore {
     }
 
     /// Deletes an invitation, as the system, and forgets it whole at once, in a transaction of its own.
+    /// Given a digest, it first tells that the address it was meant for prevents its project from inviting it again.
     /// One forgotten already changes nothing.
     pub(crate) async fn forget_invitation(
         &self,
         invitation: &GuestInvitationId,
+        prevented_by: Option<&AddressDigest>,
     ) -> Result<(), GuestsError> {
         let key = AggregateId::from(invitation);
 
         transacting::retrying!(&*self.transactions, |transaction| {
+            if let Some(digest) = prevented_by {
+                match self
+                    .invitation_events
+                    .execute(
+                        transaction,
+                        &key,
+                        GuestInvitationCommand::PreventInvitingAgain(digest.clone()),
+                        &Agent::System,
+                    )
+                    .await
+                {
+                    Ok(_) => {}
+                    Err(ServiceError::NotFound { .. }) => return Ok(()),
+                    Err(failure) => return Err(GuestsError::from(failure)),
+                }
+            }
             match self
                 .invitation_events
                 .execute(

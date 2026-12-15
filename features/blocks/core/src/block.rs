@@ -1,5 +1,6 @@
 use std::fmt::{self, Display, Formatter};
 
+use email::AddressDigest;
 use eventsourcing::{
     AccountId, Agent, Aggregate, AggregateId, AggregateType, Event, EventMetadata, EventName,
     Version,
@@ -23,10 +24,6 @@ const SNAPSHOTTED: EventName = EventName::of("SNAPSHOTTED");
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ProjectLink(String);
-
-/// The keyed digest of an address's normalised form, never the address itself.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct AddressDigest(String);
 
 /// Who blocks: an account, or an address without one, known only by its digest.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -88,6 +85,8 @@ pub enum BlockEvent {
 /// Personal data: who blocks, an account's id or an address's digest, beside the project they keep out.
 /// Kept so the project neither invites them nor shares anything with them.
 /// Cleaned up: forgotten with the account, or with the project, when either is deleted.
+/// An address's block is forgotten once the address signs up, as the block becomes the account's;
+/// until then it lasts as long as the project, as the address asked to stay out of it.
 /// Its events stay in the event store.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Block {
@@ -130,18 +129,6 @@ impl From<String> for ProjectLink {
 impl Display for ProjectLink {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         Display::fmt(&self.0, f)
-    }
-}
-
-impl AddressDigest {
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl From<String> for AddressDigest {
-    fn from(given: String) -> Self {
-        Self(given)
     }
 }
 

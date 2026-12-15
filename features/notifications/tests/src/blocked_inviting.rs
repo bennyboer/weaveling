@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use clock::FixedClock;
-use email::EmailAddress;
+use email::{AddressDigest, EmailAddress};
 use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
 use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
 use notifications_core::{
@@ -9,6 +9,7 @@ use notifications_core::{
     GuestInvitationLink, InvitationLink, InvitedInto, KeptBlocks, NoticeCatalog, NoticeId,
     NotificationsCore, Person, ProjectLink, ReadingCopyLink, Recipient, Role, Sharable, Shared,
 };
+use speech::Language;
 use time::OffsetDateTime;
 use transacting::{InMemoryTransactions, Transactions};
 
@@ -19,6 +20,7 @@ struct Bench {
     notifications: NotificationsCore,
     blocks: Arc<InMemoryKeptBlocks>,
     transactions: Arc<InMemoryTransactions>,
+    address_key: AddressKey,
 }
 
 /// Notifications knowing bo by his address.
@@ -26,6 +28,7 @@ async fn a_workbench() -> Bench {
     let transactions = Arc::new(InMemoryTransactions::new());
     let catalog = Arc::new(InMemoryNoticeCatalog::new());
     let blocks = Arc::new(InMemoryKeptBlocks::new());
+    let address_key = AddressKey::drawn();
     let notifications = NotificationsCore::new(
         Arc::new(InMemoryEventStore::new()),
         Arc::new(InMemoryEventStore::new()),
@@ -34,7 +37,7 @@ async fn a_workbench() -> Bench {
         catalog.clone(),
         blocks.clone(),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
-        AddressKey::drawn(),
+        address_key.clone(),
     );
     let mut transaction = transactions.begin().await.expect("beginning");
     catalog
@@ -54,7 +57,12 @@ async fn a_workbench() -> Bench {
         notifications,
         blocks,
         transactions,
+        address_key,
     }
+}
+
+fn lenas_address() -> EmailAddress {
+    EmailAddress::new("lena@example.org").expect("an address is fine")
 }
 
 fn bos_address() -> EmailAddress {
@@ -63,6 +71,25 @@ fn bos_address() -> EmailAddress {
 
 /// Bo blocking the project from inviting him.
 async fn bo_blocks(bench: &Bench, project: &str) {
+    crate::blocked_inviting::blocks(
+        bench,
+        BlockedBy::Account(AccountId::from("account_bo")),
+        project,
+    )
+    .await;
+}
+
+/// An address blocking the project from inviting it, known by its digest alone.
+async fn the_address_blocks(bench: &Bench, address: &EmailAddress, project: &str) {
+    crate::blocked_inviting::blocks(
+        bench,
+        BlockedBy::Address(AddressDigest::of(address, &bench.address_key)),
+        project,
+    )
+    .await;
+}
+
+async fn blocks(bench: &Bench, by: BlockedBy, project: &str) {
     let mut transaction = bench.transactions.begin().await.expect("beginning");
     bench
         .blocks
@@ -70,7 +97,7 @@ async fn bo_blocks(bench: &Bench, project: &str) {
             &mut transaction,
             &BlockLink::from("block_1"),
             &Block {
-                by: BlockedBy::Account(AccountId::from("account_bo")),
+                by,
                 subject: BlockedSubject::Project(ProjectLink::from(project)),
                 from: BlockedFrom::Inviting,
             },
@@ -79,6 +106,21 @@ async fn bo_blocks(bench: &Bench, project: &str) {
         .await
         .expect("the block is remembered");
     transaction.finish().await.expect("committing");
+}
+
+async fn noted_for_lena(bench: &Bench, about: About) -> Option<NoticeId> {
+    bench
+        .notifications
+        .note(
+            None,
+            Recipient::Address {
+                email: lenas_address(),
+                language: Language::English,
+            },
+            about,
+        )
+        .await
+        .expect("noting should succeed")
 }
 
 fn invited_by(project: &str, by: Option<&str>) -> About {
@@ -222,6 +264,84 @@ async fn bo_is_still_invited_by_another_project_and_told_of_all_else_by_the_one_
         (
             Recipient::Account(AccountId::from("account_bo")),
             role_changed
+        )
+    );
+}
+
+#[tokio::test]
+async fn an_invitation_into_a_project_an_address_blocks_reaches_the_inviter_as_not_delivered_to_it()
+{
+    // given: lena's address blocking the loom from inviting it
+    let bench = a_workbench().await;
+    the_address_blocks(&bench, &lenas_address(), THE_LOOM).await;
+
+    // when: ada invites the address into the loom
+    let invited = crate::blocked_inviting::invited_by(THE_LOOM, Some("account_ada"));
+    let noted = noted_for_lena(&bench, invited.clone())
+        .await
+        .expect("something is noted");
+
+    // then: it is noted for ada alone, telling her it did not reach lena's address
+    assert_eq!(
+        read_by(&bench, noted, "account_ada").await,
+        (
+            Recipient::Account(AccountId::from("account_ada")),
+            About::NotDelivered {
+                to: lenas_address(),
+                about: Box::new(invited),
+            }
+        )
+    );
+}
+
+#[tokio::test]
+async fn an_address_blocking_a_project_is_still_shared_with_by_another() {
+    // given: lena's address blocking the loom from inviting it
+    let bench = a_workbench().await;
+    the_address_blocks(&bench, &lenas_address(), THE_LOOM).await;
+
+    // when: ada shares a reading copy of the shed with it
+    let shared = crate::blocked_inviting::shared_by_ada(THE_SHED);
+    let noted = noted_for_lena(&bench, shared.clone())
+        .await
+        .expect("the share is noted");
+
+    // then: it is noted for lena's address, not told to ada as undelivered
+    assert!(
+        bench
+            .notifications
+            .read(
+                &noted.to_string(),
+                &Agent::Account(AccountId::from("account_ada"))
+            )
+            .await
+            .is_err(),
+        "a notice ada may read would be one telling her it was not delivered"
+    );
+}
+
+#[tokio::test]
+async fn what_a_project_shares_with_an_account_whose_address_blocks_it_reaches_the_sharer_as_not_delivered()
+ {
+    // given: bo's address blocking the loom from inviting it, as before he had an account
+    let bench = a_workbench().await;
+    the_address_blocks(&bench, &bos_address(), THE_LOOM).await;
+
+    // when: ada shares a reading copy of the loom with bo
+    let shared = crate::blocked_inviting::shared_by_ada(THE_LOOM);
+    let noted = noted_for_bo(&bench, shared.clone())
+        .await
+        .expect("something is noted");
+
+    // then: it is noted for ada alone, telling her it did not reach bo's address
+    assert_eq!(
+        read_by(&bench, noted, "account_ada").await,
+        (
+            Recipient::Account(AccountId::from("account_ada")),
+            About::NotDelivered {
+                to: bos_address(),
+                about: Box::new(shared),
+            }
         )
     );
 }

@@ -2,8 +2,9 @@ use axum::http::StatusCode;
 use axum::http::header::COOKIE;
 use clock::Clock;
 use guests_contract::{
-    ForWhomDTO, GuestInvitationDTO, IssuedInvitationResponse, JoinAsAccountRequest,
-    JoinAsGuestRequest, KnownGuestDTO, MakeGuestInvitationsRequest, SignedInGuestDTO, purpose,
+    ForWhomDTO, GuestInvitationDTO, GuestInvitationEventDTO, IssuedInvitationResponse,
+    JoinAsAccountRequest, JoinAsGuestRequest, KnownGuestDTO, MakeGuestInvitationsRequest,
+    SignedInGuestDTO, purpose,
 };
 
 use guests_contract::refused;
@@ -492,6 +493,18 @@ async fn an_owner_removing_a_known_guest_entirely_forgets_them_as_if_they_had_as
     );
 }
 
+/// Someone signed out following the link to forget them in a mail, asking the project not to invite them again.
+async fn forgetting_and_blocking_by(guests: &Guests, token: &str) -> StatusCode {
+    let forgetting = guests
+        .anyone()
+        .post(&format!("/guests/forget?token={token}&block=true"))
+        .await
+        .status_code();
+    guests.settle().await;
+
+    forgetting
+}
+
 /// Someone signed out following the link to forget them in a mail.
 async fn forgetting_by(guests: &Guests, token: &str) -> StatusCode {
     let forgetting = guests
@@ -563,6 +576,32 @@ async fn the_link_in_an_invitation_mail_forgets_the_invitation_though_nobody_joi
     // then: the link made for her address is gone
     assert_eq!(forgetting, StatusCode::NO_CONTENT);
     assert!(links_on(&guests, "copy_loom").await.is_empty());
+    // and: no project is told it may not invite her again
+    assert_eq!(guests.prevented_from_inviting_again(), []);
+}
+
+#[tokio::test]
+async fn the_link_in_an_invitation_mail_followed_not_to_be_invited_again_tells_inviting_again_prevented_by_the_digest_alone()
+ {
+    // given: ada invited lena's address to the loom
+    let guests = guests().await;
+    let for_lena = a_link_for(&guests, "copy_loom", "lena@example.org").await;
+    let token = guests.forget_token_of(&for_lena.id).await;
+
+    // when: lena follows the link to forget her, asking the loom not to invite her again
+    let forgetting = forgetting_and_blocking_by(&guests, &token).await;
+
+    // then: the link made for her address is gone
+    assert_eq!(forgetting, StatusCode::NO_CONTENT);
+    assert!(links_on(&guests, "copy_loom").await.is_empty());
+    // and: the loom is told it may not invite her again, by her address's digest, never by her address
+    assert_eq!(
+        guests.prevented_from_inviting_again(),
+        [GuestInvitationEventDTO::InvitingAgainPrevented {
+            project: "project_loom".to_owned(),
+            address_digest: guests.digest_of("lena@example.org"),
+        }]
+    );
 }
 
 #[tokio::test]

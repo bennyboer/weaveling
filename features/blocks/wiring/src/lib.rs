@@ -3,7 +3,8 @@ use std::sync::Arc;
 use blocks_catalog::{InMemoryBlockCatalog, InMemoryKnownProjects};
 use blocks_core::{BlockCatalog, BlockEvent, BlocksCore, KnownProjects};
 use blocks_messaging::{
-    ForgetBlocksOfTheGoneListener, ForgetDeletedAccountsListener, RememberProjectsListener,
+    BlockProjectsForAddressesListener, ForgetBlocksOfTheGoneListener,
+    ForgetDeletedAccountsListener, HandAddressBlocksToAccountsListener, RememberProjectsListener,
 };
 use chores::ForgetOldTombstones;
 use eventsourcing::EventStore;
@@ -46,12 +47,20 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
         ports.outbox.clone(),
         context.clock.clone(),
     ));
+    let block_for_addresses =
+        hearing.inboxed(BlockProjectsForAddressesListener::new(blocks.clone()));
+    let hand_address_blocks = hearing.inboxed(HandAddressBlocksToAccountsListener::new(
+        blocks.clone(),
+        context.secrets.address_key.clone(),
+    ));
     let sweep = ForgetBlocksOfTheGoneListener::new(blocks.clone());
 
     Wired::serving(blocks_rest::router(blocks.clone()))
         .listening(vec![
             Arc::new(remember_projects),
             Arc::new(forget_deleted_accounts),
+            Arc::new(block_for_addresses),
+            Arc::new(hand_address_blocks),
             Arc::new(sweep),
         ])
         .doing_chores(vec![
@@ -205,13 +214,14 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_feature_hears_projects_and_deleted_accounts_and_sweeps_their_blocks() {
+    async fn the_feature_hears_projects_accounts_and_addresses_and_sweeps_blocks() {
         // given: the wired feature
         let context = a_context();
         let ports = BlockFeature::in_memory(&context);
         let wired = BlockFeature::wire(&ports, &context);
 
-        // then: it listens to remember projects, to forget deleted accounts, and to sweep
+        // then: it listens to remember projects, to forget deleted accounts, to block projects for addresses,
+        // to hand an address's blocks to its account, and to sweep
         let mut named: Vec<String> = wired
             .listeners
             .iter()
@@ -221,7 +231,9 @@ mod tests {
         assert_eq!(
             named,
             vec![
+                "blocks-block-projects-for-addresses",
                 "blocks-forget-deleted-accounts",
+                "blocks-hand-address-blocks-to-accounts",
                 "blocks-remember-projects",
                 "forget-blocks-of-the-gone",
             ]

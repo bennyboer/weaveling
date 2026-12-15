@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 
+use email::AddressDigest;
 use eventsourcing::{Agent, AggregateId, ServiceError};
 
 use crate::error::GuestsError;
@@ -32,7 +33,13 @@ impl GuestsCore {
     /// Forgets whoever a guest invitation mail was meant for, by the token in its link, as if they had asked.
     /// The invitation and its address go, with whoever joined through it and whom the project knows them as.
     /// A token that leads to no invitation made for an address is not there.
-    pub async fn forget_by_invitation_token(&self, token: &str) -> Result<(), GuestsError> {
+    /// Where they ask the project to be kept from inviting their address again,
+    /// the invitation tells so before it goes, by the address's digest alone.
+    pub async fn forget_by_invitation_token(
+        &self,
+        token: &str,
+        prevent_from_being_invited_again: bool,
+    ) -> Result<(), GuestsError> {
         let given = ForgetToken::given(token).ok_or(GuestsError::InvitationNotThere)?;
         let invitation = *given.invitation();
         let issued = match self
@@ -75,7 +82,10 @@ impl GuestsCore {
 
         self.forgotten_entirely(&known, &guests, &Agent::System)
             .await?;
-        self.forget_invitation(&invitation).await
+        let prevented_by =
+            prevent_from_being_invited_again.then(|| AddressDigest::of(email, &self.address_key));
+        self.forget_invitation(&invitation, prevented_by.as_ref())
+            .await
     }
 
     /// Forgets a known guest entirely, for an owner or an author of their project, as if they had asked:
@@ -129,7 +139,7 @@ impl GuestsCore {
             self.forget_guest(guest).await?;
         }
         for invitation in &invitations {
-            self.forget_invitation(invitation).await?;
+            self.forget_invitation(invitation, None).await?;
         }
         for each in known {
             self.forget_known_project_guest(each, agent).await?;

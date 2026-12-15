@@ -1,19 +1,21 @@
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use access::{HearsAccess, InMemoryAccess, KeptAccess, Role};
 use admitting::Routes;
+use async_trait::async_trait;
 use axum::http::StatusCode;
 use axum::http::header::SET_COOKIE;
 use axum_test::{TestResponse, TestServer};
 use clock::{Clock, FixedClock};
+use email::{AddressDigest, EmailAddress};
 use eventsourcing::{AccountId, Agent, AggregateId, EventStore, InMemoryEventStore, Version};
 use guests_catalog::{
     InMemoryAccountNameCatalog, InMemoryGuestCatalog, InMemoryGuestInvitationCatalog,
     InMemoryGuestSessions, InMemoryProjectNameCatalog, InMemorySubjectCatalog,
 };
 use guests_contract::{
-    ForWhomDTO, GUEST_SESSION_COOKIE, GuestInvitationDTO, IssuedInvitationResponse,
-    MakeGuestInvitationsRequest, SubjectDTO,
+    ForWhomDTO, GUEST_SESSION_COOKIE, GuestInvitationDTO, GuestInvitationEventDTO,
+    INVITING_AGAIN_PREVENTED, IssuedInvitationResponse, MakeGuestInvitationsRequest, SubjectDTO,
 };
 use guests_core::{
     GuestInvitationEvent, GuestMailing, GuestsCore, KIND, KnownSubject, ProjectLink,
@@ -21,7 +23,10 @@ use guests_core::{
 };
 use inbox::InMemoryInbox;
 use mailing::FakeMailbox;
-use messaging::{DeliveryConsumer, InMemoryDeliveries, InProcessDispatcher};
+use messaging::{
+    DeliveryConsumer, Failure, Handler, InMemoryDeliveries, InProcessDispatcher, Message,
+    WithoutInbox,
+};
 use outbox::{InMemoryOutbox, Outbox};
 use serde_json::Value;
 use speech::Language;
@@ -46,9 +51,54 @@ pub struct Guests {
     outbox: Arc<InMemoryOutbox>,
     consuming: DeliveryConsumer,
     invitation_events: Arc<InMemoryEventStore<GuestInvitationEvent>>,
+    secrets: Secrets,
+    prevented: Arc<HeardInvitingAgainPrevented>,
+}
+
+/// Hears each inviting again prevented, as it went out.
+#[derive(Default)]
+struct HeardInvitingAgainPrevented {
+    heard: Mutex<Vec<GuestInvitationEventDTO>>,
+}
+
+#[async_trait]
+impl Handler for HeardInvitingAgainPrevented {
+    const NAME: &'static str = "tests-hear-inviting-again-prevented";
+    const LISTENS_TO: &'static [&'static str] = &[INVITING_AGAIN_PREVENTED];
+    const WHEN_REFUSED: &'static str = "An inviting again prevented was not heard by the tests.";
+    const WITHOUT_INBOX: WithoutInbox = WithoutInbox::Fleeting;
+
+    async fn take_in(&self, message: &Message) -> Result<(), Failure> {
+        let told = eventpublishing::published_in::<GuestInvitationEventDTO>(message)?;
+        self.heard
+            .lock()
+            .expect("what was heard is never poisoned")
+            .push(told.event.body);
+
+        Ok(())
+    }
 }
 
 impl Guests {
+    /// Each inviting again told prevented, as it went out.
+    pub fn prevented_from_inviting_again(&self) -> Vec<GuestInvitationEventDTO> {
+        self.prevented
+            .heard
+            .lock()
+            .expect("what was heard is never poisoned")
+            .clone()
+    }
+
+    /// The digest of an address, as the instance's address key draws it.
+    pub fn digest_of(&self, address: &str) -> String {
+        AddressDigest::of(
+            &EmailAddress::new(address).expect("an address is fine"),
+            &self.secrets.address_key,
+        )
+        .as_str()
+        .to_owned()
+    }
+
     /// Its routes, as an account calls them.
     pub fn as_(&self, account: &str) -> TestServer {
         TestServer::new(
@@ -197,6 +247,8 @@ async fn assembled(mails: bool) -> Guests {
     for listener in &wired.listeners {
         dispatcher.listen(listener.clone());
     }
+    let prevented = Arc::new(HeardInvitingAgainPrevented::default());
+    dispatcher.listen(prevented.clone());
     let guests = Guests {
         core: guests_wiring::core(&ports, &context),
         clock: clock.clone(),
@@ -205,6 +257,8 @@ async fn assembled(mails: bool) -> Guests {
         outbox,
         consuming: DeliveryConsumer::new(dispatcher, deliveries, clock),
         invitation_events,
+        secrets: context.secrets.clone(),
+        prevented,
     };
     for (version, project, account, role) in [
         (1, "project_loom", "account_ada", Role::Owner),

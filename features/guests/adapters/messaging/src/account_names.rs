@@ -52,6 +52,7 @@ mod tests {
 
     use access::{InMemoryAccess, KeptAccess};
     use clock::FixedClock;
+    use email::AddressKey;
     use eventsourcing::InMemoryEventStore;
     use guests_catalog::{
         InMemoryAccountNameCatalog, InMemoryGuestCatalog, InMemoryGuestInvitationCatalog,
@@ -105,6 +106,7 @@ mod tests {
                 Arc::new(access),
                 Arc::new(InMemoryThrottles::default()),
                 clock.clone(),
+                AddressKey::drawn(),
             )),
             transactions,
             Arc::new(InMemoryInbox::new(clock)),

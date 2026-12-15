@@ -1,6 +1,6 @@
 use std::fs;
 use std::future::Future;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -1974,6 +1974,177 @@ pub async fn a_project_an_account_blocks_invites_it_unseen_until_it_is_allowed_a
     journey.end().await;
 }
 
+pub async fn an_address_blocking_a_project_is_not_invited_and_finds_the_block_once_it_signs_up<
+    B: Backend,
+>() {
+    // given: a reading copy of a project ada started, shared with lena's address
+    let journey = Journey::<B>::signed_in("address-blocked").await;
+    let project = journey.project("Kept Out By Address").await;
+    let copy = journey.reading_copy(&project).await;
+    let server = &journey.server;
+    journey
+        .posted(
+            "/api/guests/invitations",
+            json!({
+                "subject": format!("reading_copy:{copy}"),
+                "for": "addresses",
+                "emails": ["lena@example.com"],
+            }),
+            StatusCode::CREATED,
+        )
+        .await;
+    let drop = journey
+        .drop
+        .as_ref()
+        .expect("a journey signed in has a mail drop");
+    let token = crate::journeys::forget_token_mailed_to(drop, "lena@example.com")
+        .await
+        .expect("the share should have been mailed with a link to forget");
+
+    // when: lena follows it, asking the project not to invite her again
+    server
+        .post(&format!("/api/guests/forget?token={token}&block=true"))
+        .clear_cookies()
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+
+    // then: the block is kept by her address's digest alone, by the blocks and by notifications
+    for (kept, counted) in [
+        (
+            "blocks",
+            "SELECT count(*) FROM blocks WHERE blocker_kind = 'address'",
+        ),
+        ("notifications", "SELECT count(*) FROM kept_blocks"),
+    ] {
+        assert!(
+            until(|| async { journey.backend.count(kept, counted).await == 1 }).await,
+            "{kept} hears of the block"
+        );
+    }
+    assert!(
+        journey
+            .backend
+            .read("blocks", "SELECT blocker FROM blocks")
+            .await
+            .iter()
+            .all(|blocker| !blocker.contains('@')),
+        "the address itself is never kept"
+    );
+
+    // when: ada invites her address into the project
+    let members = format!("/api/members?project={project}");
+    assert!(
+        until(|| async { server.get(&members).await.status_code() == StatusCode::OK }).await,
+        "its owner may invite once the members have heard of her"
+    );
+    journey
+        .posted(
+            "/api/invitations",
+            json!({
+                "email": "lena@example.com",
+                "scope": { "kind": "project", "project": project, "role": "author" },
+            }),
+            StatusCode::CREATED,
+        )
+        .await;
+
+    // then: ada is told it was not delivered to lena's address
+    assert!(
+        until(|| async {
+            let noticed: Value = server.get("/api/notifications?channel=bell").await.json();
+            noticed.as_array().is_some_and(|notices| {
+                notices.iter().any(|notice| {
+                    notice["about"]["kind"] == "not-delivered"
+                        && notice["about"]["to"] == "lena@example.com"
+                        && notice["about"]["about"]["kind"] == "invited"
+                })
+            })
+        })
+        .await,
+        "notifications tells the inviter instead"
+    );
+
+    // when: lena signs up with that address
+    journey.signed_in_as_another("lena@example.com").await;
+
+    // then: she finds the project among her blocks
+    assert!(
+        until(|| async {
+            let blocks: Value = server.get("/api/blocks").await.json();
+            blocks["blocks"][0]["subject"]["id"] == project.as_str()
+        })
+        .await,
+        "the address's block becomes her account's"
+    );
+    // and: the block is kept by her address no more
+    assert!(
+        until(|| async {
+            journey
+                .backend
+                .count(
+                    "blocks",
+                    "SELECT count(*) FROM blocks WHERE blocker_kind = 'address'",
+                )
+                .await
+                == 0
+        })
+        .await,
+        "the address's block is forgotten once it is the account's"
+    );
+    // and: the invitation is not among hers
+    assert!(
+        until(|| async {
+            journey
+                .backend
+                .count("invitations", "SELECT count(*) FROM kept_blocks")
+                .await
+                == 1
+        })
+        .await,
+        "invitations hears of her account's block"
+    );
+    assert_eq!(
+        server.get("/api/invitations/mine").await.json::<Value>(),
+        json!([]),
+        "invitations leaves it out of her list"
+    );
+    journey.end().await;
+}
+
+/// The token of the link to forget, in a mail that shared something with the address.
+async fn forget_token_mailed_to(drop: &Path, address: &str) -> Option<String> {
+    for _ in 0..1_000 {
+        if let Some(token) = crate::journeys::link_dropped_for(drop, address, "/guest/forget#") {
+            return Some(token);
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+
+    None
+}
+
+fn link_dropped_for(drop: &Path, address: &str, leading: &str) -> Option<String> {
+    fs::read_dir(drop)
+        .expect("the drop should have been made")
+        .map(|entry| {
+            serde_json::from_slice::<Value>(
+                &fs::read(entry.expect("an entry").path()).expect("readable"),
+            )
+            .expect("a mail as JSON")
+        })
+        .filter(|mail| mail["to"] == address)
+        .find_map(|mail| {
+            mail["body"].as_str().and_then(|body| {
+                body.split_once(leading).map(|(_, rest)| {
+                    rest.split_whitespace()
+                        .next()
+                        .unwrap_or_default()
+                        .to_owned()
+                })
+            })
+        })
+}
+
 #[macro_export]
 macro_rules! journeys {
     ($backend:ty) => {
@@ -2007,6 +2178,7 @@ macro_rules! journeys {
             a_guest_joins_through_an_invitation_kept_in_the_guests_database,
             an_account_keeps_a_project_from_inviting_it_and_allows_it_again,
             a_project_an_account_blocks_invites_it_unseen_until_it_is_allowed_again,
+            an_address_blocking_a_project_is_not_invited_and_finds_the_block_once_it_signs_up,
         );
     };
     ($backend:ty: $($journey:ident),+ $(,)?) => {

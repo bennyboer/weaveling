@@ -78,6 +78,7 @@ pub fn core(ports: &Ports, context: &Context) -> GuestsCore {
         authorizer,
         ports.throttles.clone(),
         context.clock.clone(),
+        context.secrets.address_key.clone(),
     );
 
     match &ports.mailing {

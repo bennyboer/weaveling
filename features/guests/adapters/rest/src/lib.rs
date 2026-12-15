@@ -412,16 +412,15 @@ async fn forget_me(
 }
 
 /// Forgets whoever a guest invitation mail was meant for, by the token of its link.
-/// Where asked, the project is also to be kept from inviting their address again, which nothing keeps yet.
+/// Where asked, the project is also kept from inviting their address again.
 async fn forget_by_link(
     State(guests): State<GuestsCore>,
     Query(link): Query<ForgetMeRequest>,
 ) -> Result<StatusCode, Problem> {
     guests
-        .forget_by_invitation_token(&link.token)
+        .forget_by_invitation_token(&link.token, link.block)
         .await
         .map_err(problem_of)?;
-    // TODO G13d: link.block
 
     Ok(StatusCode::NO_CONTENT)
 }

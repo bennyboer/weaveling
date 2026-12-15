@@ -9,6 +9,7 @@ thiserror = { workspace = true }
 time = { workspace = true }
 
 clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weaveling-clock" }
+email = { version = "0.1.0", path = "../../../libraries/email", package = "weaveling-email", features = ["digest"] }
 registry = { version = "0.1.0", path = "../../../libraries/registry", package = "weaveling-registry" }
 transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
 

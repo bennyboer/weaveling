@@ -428,7 +428,8 @@ const daysFromNow = (days: number) =>
 /// the list is kept by a listener, and catches up a moment after a draft is made.
 const draftsMade = new WeakMap<Page, string[]>();
 
-async function draftsSubmitted(page: Page, copy: string) {
+/// Waits until every draft made is listed, as the list hears of each a moment after it is begun; tells those listed.
+async function draftsListed(page: Page, copy: string) {
   const made = draftsMade.get(page) ?? [];
   let shown: { id: string }[] = [];
   await expect
@@ -442,9 +443,15 @@ async function draftsSubmitted(page: Page, copy: string) {
 
         return made.filter((id) => !shown.some((draft) => draft.id === id));
       },
-      { message: "every draft made is listed before they are submitted" },
+      { message: "every draft made is listed" },
     )
     .toEqual([]);
+
+  return shown;
+}
+
+async function draftsSubmitted(page: Page, copy: string) {
+  const shown = await draftsListed(page, copy);
   draftsMade.set(page, []);
   const submitted = await page.request.post(`${API}/feedback/submitted`, {
     data: { drafts: shown.map((draft) => draft.id) },
@@ -2951,6 +2958,7 @@ test("the switcher shows how much of each copy's feedback is not done, and your 
   const submitted = await draftsSubmitted(page, copy);
   expect(submitted.ok(), await submitted.text()).toBe(true);
   await aDraftOn(page, { kind: "whole" }, "One more thought.");
+  await draftsListed(page, copy);
 
   // when: what to read is chosen
   await switcher(page).click();

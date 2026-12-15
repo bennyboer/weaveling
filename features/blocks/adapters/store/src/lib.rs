@@ -71,7 +71,7 @@ impl From<StoredBlockedBy> for BlockedBy {
     fn from(stored: StoredBlockedBy) -> Self {
         match stored {
             StoredBlockedBy::Account(account) => Self::Account(AccountId::from(account)),
-            StoredBlockedBy::Address(digest) => Self::Address(AddressDigest::from(digest)),
+            StoredBlockedBy::Address(digest) => Self::Address(AddressDigest::kept(digest)),
         }
     }
 }
@@ -201,7 +201,7 @@ mod tests {
     #[test]
     fn every_event_survives_the_journey_through_the_column() {
         // given: every kind of event, by an account and by an address, in every state
-        let by_address = BlockedBy::Address(AddressDigest::from("digest_lena".to_owned()));
+        let by_address = BlockedBy::Address(AddressDigest::kept("digest_lena".to_owned()));
         let mut events = vec![
             BlockEvent::Blocked {
                 by: ada(),

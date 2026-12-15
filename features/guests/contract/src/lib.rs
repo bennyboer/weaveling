@@ -11,6 +11,7 @@ pub const GUEST_JOINED: &str = "guest-invitation.guest-joined";
 pub const WITHDRAWN: &str = "guest-invitation.withdrawn";
 pub const DELETED: &str = "guest-invitation.deleted";
 pub const SHARED_AGAIN: &str = "guest-invitation.shared-again";
+pub const INVITING_AGAIN_PREVENTED: &str = "guest-invitation.inviting-again-prevented";
 pub const EVERY_GUEST_INVITATION: &str = "guest-invitation.#";
 
 /// The cookie a guest's session is held in. The `__Host-` prefix makes browsers take it
@@ -214,6 +215,13 @@ pub enum GuestInvitationEventDTO {
         /// The language its mails go out in, as its tag, for a link made for an address alone.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         language: Option<String>,
+    },
+    /// The address it was meant for prevents its project from inviting it again.
+    /// The address never goes out, only its keyed digest, as the instance's address key draws it.
+    #[serde(rename = "INVITING_AGAIN_PREVENTED")]
+    InvitingAgainPrevented {
+        project: String,
+        address_digest: String,
     },
 }
 
