@@ -89,6 +89,10 @@ pub const GUEST_SIGN_IN: &str = "/guest/sign-in";
 /// The page that stops mail. The token comes after the `#`, so it never reaches a log.
 pub const UNSUBSCRIBE: &str = "/unsubscribe";
 
+/// The page where an address sees what it blocks, without an account.
+/// The token of the link mailed to it comes after the `#`, so it never reaches a log.
+pub const BLOCKED_ADDRESS: &str = "/blocked/address";
+
 /// The page that forgets a guest, from the link in a guest invitation mail.
 /// The token comes after the `#`, so it never reaches a log.
 pub const GUEST_FORGET: &str = "/guest/forget";

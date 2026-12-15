@@ -1,13 +1,14 @@
-use admitting::Caller::SignedIn;
+use admitting::Caller::{Anyone, SignedIn};
 use admitting::Routes;
 use axum::Extension;
 use axum::Json;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing;
 use blocks_contract::{
-    BlockDTO, BlockRequest, BlockedFromDTO, BlockedSubjectDTO, BlocksDTO, ListedSubjectDTO, refused,
+    AddressLinkRequest, AddressTokenRequest, BlockDTO, BlockRequest, BlockedFromDTO,
+    BlockedSubjectDTO, BlocksDTO, ListedSubjectDTO, refused,
 };
 use blocks_core::{
     BlockedFrom, BlockedSubject, Blocking, BlocksCore, BlocksError, ListedBlock, ListedSubject,
@@ -17,11 +18,57 @@ use eventsourcing::Agent;
 use serving::Problem;
 
 /// The blocks of the account signed in: listed, made and lifted.
+/// And for anyone, those of an address: a link to them mailed to it, and through that link listed and lifted.
 pub fn router(blocks: BlocksCore) -> Routes {
     Routes::new()
         .route("/blocks", routing::get(listed).post(block), &[SignedIn])
         .route("/blocks/{block}", routing::delete(lift), &[SignedIn])
+        .route(
+            "/blocks/address/link",
+            routing::post(mail_address_link),
+            &[Anyone],
+        )
+        .route(
+            "/blocks/address",
+            routing::get(listed_for_address),
+            &[Anyone],
+        )
+        .route(
+            "/blocks/address/{block}",
+            routing::delete(lift_for_address),
+            &[Anyone],
+        )
         .with_state(blocks)
+}
+
+/// Mails a link to what the address blocks, answering alike whatever the address,
+/// so the answer tells nobody whether it blocks anything.
+async fn mail_address_link(Json(_asked): Json<AddressLinkRequest>) -> StatusCode {
+    // TODO G13e3: draw the link's token and have it mailed; nothing is mailed yet
+    StatusCode::ACCEPTED
+}
+
+/// The blocks of the address the link's token stands for.
+async fn listed_for_address(
+    Query(_link): Query<AddressTokenRequest>,
+) -> Result<Json<BlocksDTO>, Problem> {
+    // TODO G13e2: read the blocks by the digest the token carries; no token is drawn yet, so none leads anywhere
+    Err(Problem::not_found(
+        serving::NOT_FOUND,
+        "there is no such link",
+    ))
+}
+
+/// Lifts a block of the address the link's token stands for; anyone else's is not there for it.
+async fn lift_for_address(
+    Path(_block): Path<String>,
+    Query(_link): Query<AddressTokenRequest>,
+) -> Result<StatusCode, Problem> {
+    // TODO G13e2: lift the block where the token's digest blocks it; no token is drawn yet, so none leads anywhere
+    Err(Problem::not_found(
+        serving::NOT_FOUND,
+        "there is no such link",
+    ))
 }
 
 async fn listed(

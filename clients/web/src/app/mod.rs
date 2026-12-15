@@ -87,7 +87,7 @@ pub fn App() -> impl IntoView {
 }
 
 /// A page that is shown the same whether someone is signed in or not.
-/// These are the guests' pages and the page that stops mail.
+/// These are the guests' pages, the page that stops mail and the one where an address sees what it blocks.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Following {
     Shared(String),
@@ -97,6 +97,7 @@ enum Following {
     GuestForget,
     GuestForgotten,
     Unsubscribe,
+    BlockedAddress,
 }
 
 /// What fills the window: the page a link to a reading copy, or a guest's own link, leads to, or the guest's view,
@@ -120,6 +121,9 @@ fn Screens(overlays: Overlays, session: CurrentSession, screen: Memo<Screen>) ->
             }
             if path == route::UNSUBSCRIBE {
                 return Some(Following::Unsubscribe);
+            }
+            if path == route::BLOCKED_ADDRESS {
+                return Some(Following::BlockedAddress);
             }
             path.strip_prefix("/shared/")
                 .map(|token| Following::Shared(token.to_owned()))
@@ -158,6 +162,11 @@ fn Screens(overlays: Overlays, session: CurrentSession, screen: Memo<Screen>) ->
                 token.trim_start_matches('#').to_owned(),
             )
             .into_any()
+        }
+        (_, Some(Following::BlockedAddress)) => {
+            let token = location.hash.get_untracked();
+            crate::blocking::address::blocked_address_page(token.trim_start_matches('#').to_owned())
+                .into_any()
         }
         (Screen::SignIn, None) => view! { <SignInPage /> }.into_any(),
         (Screen::DeletionPending, None) => view! { <DeletionPendingPage /> }.into_any(),

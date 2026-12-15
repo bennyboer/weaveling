@@ -82,6 +82,21 @@ pub enum BlockEventDTO {
     Forgotten,
 }
 
+/// Asks for a link to what an address blocks, mailed to that address in the language told, as its tag.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct AddressLinkRequest {
+    pub email: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
+}
+
+/// The token from the link mailed to an address, as `?token=`.
+/// It stands for the address, so the address itself is never sent.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct AddressTokenRequest {
+    pub token: String,
+}
+
 pub mod refused {
     /// Only an account signed in blocks, lifts its blocks and lists them.
     pub const FOR_ACCOUNTS: &str = "blocks-for-accounts";

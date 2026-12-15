@@ -1,5 +1,6 @@
 use blocks_contract::{
-    BlockRequest, BlockedFromDTO, BlockedSubjectDTO, BlocksDTO, ListedSubjectDTO,
+    AddressLinkRequest, BlockRequest, BlockedFromDTO, BlockedSubjectDTO, BlocksDTO,
+    ListedSubjectDTO,
 };
 use gloo_net::http::Request;
 
@@ -7,6 +8,8 @@ use crate::http;
 use crate::http::ApiError;
 
 const BLOCKS: &str = "/api/blocks";
+const ADDRESS: &str = "/api/blocks/address";
+const ADDRESS_LINK: &str = "/api/blocks/address/link";
 const PROJECT: &str = "project";
 const BLOCK: &str = "block";
 
@@ -28,6 +31,35 @@ pub async fn blocked_projects() -> Result<Vec<BlockedProject>, ApiError> {
 /// Allows again what a block kept out.
 pub async fn allow_again(block: &str) -> Result<(), ApiError> {
     let response = http::sent(Request::delete(&format!("{BLOCKS}/{block}"))).await?;
+
+    http::checked(response, BLOCK).await.map(|_| ())
+}
+
+/// Has a link to what the address blocks mailed to it, in the language the page speaks.
+/// The answer is the same whatever the address.
+pub async fn mail_address_link(email: &str) -> Result<(), ApiError> {
+    let asked = AddressLinkRequest {
+        email: email.to_owned(),
+        language: Some(crate::speech::spoken_here().tag().to_owned()),
+    };
+    let response = http::sent_with(Request::post(ADDRESS_LINK), &asked).await?;
+
+    http::checked(response, BLOCK).await.map(|_| ())
+}
+
+/// The projects kept from inviting the address the link's token stands for.
+pub async fn blocked_for_address(token: &str) -> Result<Vec<BlockedProject>, ApiError> {
+    let response = http::sent(Request::get(ADDRESS).query([("token", token)])).await?;
+    let told: BlocksDTO = http::parsed(response, BLOCK).await?;
+
+    Ok(crate::blocking::service::projects_in(told))
+}
+
+/// Allows again what a block of the address the link's token stands for kept out.
+pub async fn allow_again_for_address(token: &str, block: &str) -> Result<(), ApiError> {
+    let response =
+        http::sent(Request::delete(&format!("{ADDRESS}/{block}")).query([("token", token)]))
+            .await?;
 
     http::checked(response, BLOCK).await.map(|_| ())
 }
