@@ -1901,16 +1901,24 @@ const commentField = (page: Page) =>
   feedback(page).getByRole("textbox", { name: "Your comment" });
 
 /// The feedback on the copy being read, as the server keeps it: what was submitted, then your drafts.
-async function draftsKept(page: Page) {
+/// It waits until the server keeps as many as are awaited, since a draft is shown before it is kept.
+async function draftsKept(page: Page, awaited: number) {
   const copy = new URL(page.url()).pathname.split("/").pop()!;
-  const kept: { comment: unknown; about: unknown }[] = [];
-  for (const route of ["on", "drafts"]) {
-    const listed = await page.request.get(
-      `${API}/feedback/${route}?subjects=reading_copy:${copy}`,
-    );
-    expect(listed.ok(), await listed.text()).toBe(true);
-    kept.push(...(await listed.json()));
-  }
+  let kept: { comment: unknown; about: unknown }[] = [];
+  await expect
+    .poll(async () => {
+      kept = [];
+      for (const route of ["on", "drafts"]) {
+        const listed = await page.request.get(
+          `${API}/feedback/${route}?subjects=reading_copy:${copy}`,
+        );
+        expect(listed.ok(), await listed.text()).toBe(true);
+        kept.push(...(await listed.json()));
+      }
+
+      return kept.length;
+    })
+    .toBe(awaited);
 
   return kept;
 }
@@ -1956,7 +1964,7 @@ test("a comment on the whole copy is written with bold, italics and paragraphs, 
     "Keep it.",
   ]);
   // and: kept on the server as blocks and runs, about the whole copy
-  const [kept] = await draftsKept(page);
+  const [kept] = await draftsKept(page, 1);
   expect(kept.about).toMatchObject({
     kind: "reading_copy",
     place: { kind: "whole" },
@@ -2013,7 +2021,7 @@ test("a link is set on what is selected, and an address that leads nowhere safe 
   await expect(
     feedback(page).locator(".drafts .note a", { hasText: "here" }),
   ).toHaveAttribute("href", "https://example.org/notes");
-  const [kept] = await draftsKept(page);
+  const [kept] = await draftsKept(page, 1);
   expect(kept.comment).toEqual([
     {
       kind: "paragraph",
@@ -2129,7 +2137,7 @@ test("a comment holds lists begun as they are typed, broken lines, and undoes wh
     "first",
     "second",
   ]);
-  const [kept] = await draftsKept(page);
+  const [kept] = await draftsKept(page, 1);
   expect(kept.comment).toEqual([
     {
       kind: "list",
@@ -2250,7 +2258,7 @@ test("a section or a scene of a copy is commented on from the text, the feedback
     "On “Morning”",
     "On a scene in “Morning”",
   ]);
-  const kept = await draftsKept(page);
+  const kept = await draftsKept(page, 2);
   expect(kept.map((draft) => draft.about)).toEqual([
     {
       kind: "reading_copy",
@@ -2375,7 +2383,7 @@ test("a passage selected in a copy is commented on from the offer beside it", as
     "“came in one by one”",
   );
   // and: it is kept as a stretch of the scene's first block, counted in characters
-  const [kept] = await draftsKept(page);
+  const [kept] = await draftsKept(page, 1);
   expect(kept.about).toEqual({
     kind: "reading_copy",
     reading_copy: expect.any(String),
@@ -2798,10 +2806,13 @@ test("your drafts are submitted together, then shown as feedback given, not done
     "You",
   );
   // and: they are kept so, read again
-  const kept = await draftsKept(page);
-  expect(kept.every((piece) => !(piece as { draft: boolean }).draft)).toBe(
-    true,
-  );
+  await expect
+    .poll(async () =>
+      (await draftsKept(page, 2)).every(
+        (piece) => !(piece as { draft: boolean }).draft,
+      ),
+    )
+    .toBe(true);
 
   // when: what is done is shown
   await given.getByRole("button", { name: "Done · 0" }).click();
