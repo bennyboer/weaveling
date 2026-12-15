@@ -17,6 +17,7 @@ pub use postgres::{Databases, ServerDatabases};
 
 use std::sync::Arc;
 
+use addresses::AddressKey;
 use admitting::Routes;
 use async_trait::async_trait;
 use chores::Chore;
@@ -31,6 +32,24 @@ pub struct Context {
     /// If there are, a feature decides who may do what from the access updates it received itself.
     /// If there are none, it allows everyone.
     pub with_accounts: bool,
+    /// What the instance keeps secret, the same for every feature.
+    pub secrets: Secrets,
+}
+
+/// What the instance keeps secret, the same for every feature.
+#[derive(Debug, Clone)]
+pub struct Secrets {
+    /// The key for addresses, so every feature draws the same digest of an address.
+    pub address_key: AddressKey,
+}
+
+impl Secrets {
+    /// Secrets drawn anew, kept only for as long as the instance runs.
+    pub fn drawn() -> Self {
+        Self {
+            address_key: AddressKey::drawn(),
+        }
+    }
 }
 
 #[async_trait]

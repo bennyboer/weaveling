@@ -42,7 +42,7 @@ use readings_wiring::ReadingsFeature;
 use scenes_wiring::SceneFeature;
 use statistics_wiring::StatisticsFeature;
 use tower_http::trace::TraceLayer;
-use wiring::{Assembled, Context};
+use wiring::{Assembled, Context, Secrets};
 
 use crate::flaky::FlakyListener;
 use crate::refusals::{RefusalChanges, TellingDeliveries};
@@ -141,6 +141,8 @@ impl Adapters {
             with_accounts,
             clock: clock.clone(),
             publisher: dispatcher.clone(),
+            // TODO G13d1b: the secrets configured
+            secrets: Secrets::drawn(),
         };
 
         let mut features = vec![

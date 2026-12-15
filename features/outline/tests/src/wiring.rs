@@ -20,7 +20,7 @@ use outline_core::{OutlineEvent, OutlinesCore};
 use registry::InMemoryRegistry;
 use time::OffsetDateTime;
 use transacting::{InMemoryTransactions, Transaction};
-use wiring::Context;
+use wiring::{Context, Secrets};
 
 const CATALOGUING: &str = "catalogue-outline";
 const INDEXING: &str = "index-attachments";
@@ -288,6 +288,7 @@ fn a_workbench_on(clock: Arc<dyn Clock>, with_accounts: bool) -> Wired {
         with_accounts,
         clock,
         publisher: dispatcher.clone(),
+        secrets: Secrets::drawn(),
     };
     let wired = outline_wiring::wire(&ports, &context);
     let afresh = {
@@ -316,6 +317,7 @@ fn a_workbench_on(clock: Arc<dyn Clock>, with_accounts: bool) -> Wired {
                     with_accounts,
                     clock: clock.clone(),
                     publisher: publisher.clone(),
+                    secrets: Secrets::drawn(),
                 },
             )
         }

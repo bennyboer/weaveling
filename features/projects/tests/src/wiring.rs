@@ -16,7 +16,7 @@ use projects_core::ProjectsCore;
 use time::OffsetDateTime;
 use transacting::{InMemoryTransactions, Transaction};
 use trash::InMemoryTrash;
-use wiring::Context;
+use wiring::{Context, Secrets};
 
 const CATALOGUING: &str = "catalogue-project";
 const PURGING: &str = "purge-the-projects-trash";
@@ -206,6 +206,7 @@ fn a_workbench_with(clock: Arc<dyn Clock>, with_accounts: bool) -> Wired {
         clock,
         publisher: dispatcher.clone(),
         with_accounts,
+        secrets: Secrets::drawn(),
     };
     let wired = projects_wiring::wire(&ports, &context);
 

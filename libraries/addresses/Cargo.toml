@@ -1,0 +1,11 @@
+[package]
+name = "weaveling-addresses"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+getrandom = { workspace = true }
+hmac = { workspace = true }
+sha2 = { workspace = true }
+
+email = { version = "0.1.0", path = "../email", package = "weaveling-email" }

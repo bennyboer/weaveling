@@ -302,6 +302,8 @@ mod tests {
     use messaging::{InMemoryDeliveries, InProcessDispatcher};
     use time::OffsetDateTime;
 
+    use wiring::Secrets;
+
     use super::*;
 
     pub(super) fn a_context() -> Context {
@@ -311,6 +313,7 @@ mod tests {
             publisher: Arc::new(InProcessDispatcher::queueing_to(Arc::new(
                 InMemoryDeliveries::new(),
             ))),
+            secrets: Secrets::drawn(),
         }
     }
 

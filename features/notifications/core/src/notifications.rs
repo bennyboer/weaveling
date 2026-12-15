@@ -13,7 +13,9 @@ use speech::Language;
 use time::{Duration, OffsetDateTime};
 use transacting::{Transaction, Transactions};
 
-use crate::address_key::{AddressDigest, AddressKey, AddressKeys, UnsubscribeToken};
+use addresses::{AddressDigest, AddressKey};
+
+use crate::address_key::{AddressKeys, UnsubscribeToken};
 use crate::catalog::{NoticeCatalog, NoticeSummary, Person, ProjectName, SpokenLanguage};
 use crate::error::NotificationsError;
 use crate::id::NoticeId;

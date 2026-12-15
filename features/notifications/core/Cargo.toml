@@ -5,13 +5,11 @@ edition.workspace = true
 
 [dependencies]
 async-trait = { workspace = true }
-getrandom = { workspace = true }
-hmac = { workspace = true }
-sha2 = { workspace = true }
 thiserror = { workspace = true }
 time = { workspace = true }
 tracing = { workspace = true }
 
+addresses = { version = "0.1.0", path = "../../../libraries/addresses", package = "weaveling-addresses" }
 clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weaveling-clock" }
 email = { version = "0.1.0", path = "../../../libraries/email", package = "weaveling-email" }
 eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }

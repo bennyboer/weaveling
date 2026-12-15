@@ -283,6 +283,8 @@ mod tests {
     use messaging::{InMemoryDeliveries, InProcessDispatcher};
     use time::{Duration, OffsetDateTime};
 
+    use wiring::Secrets;
+
     use super::*;
 
     const NOW: OffsetDateTime = OffsetDateTime::UNIX_EPOCH;
@@ -299,6 +301,7 @@ mod tests {
             publisher: Arc::new(InProcessDispatcher::queueing_to(Arc::new(
                 InMemoryDeliveries::new(),
             ))),
+            secrets: Secrets::drawn(),
         };
         let ports = ReadingsFeature::in_memory(&context);
         let wired = ReadingsFeature::wire(&ports, &context);

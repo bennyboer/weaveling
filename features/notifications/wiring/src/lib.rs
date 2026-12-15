@@ -314,6 +314,8 @@ mod tests {
     use clock::SystemClock;
     use messaging::{InMemoryDeliveries, InProcessDispatcher};
 
+    use wiring::Secrets;
+
     use super::*;
 
     pub(super) fn a_context() -> Context {
@@ -323,6 +325,7 @@ mod tests {
                 InMemoryDeliveries::new(),
             ))),
             with_accounts: false,
+            secrets: Secrets::drawn(),
         }
     }
 

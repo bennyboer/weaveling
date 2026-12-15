@@ -351,6 +351,8 @@ mod tests {
     use messaging::FakePublisher;
     use time::OffsetDateTime;
 
+    use wiring::Secrets;
+
     use super::*;
 
     #[test]
@@ -360,6 +362,7 @@ mod tests {
             with_accounts: true,
             clock: Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
             publisher: Arc::new(FakePublisher::default()),
+            secrets: Secrets::drawn(),
         };
 
         // when: it is wired

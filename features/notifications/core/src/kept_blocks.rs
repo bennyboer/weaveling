@@ -5,9 +5,9 @@ use eventsourcing::{AccountId, Version};
 use time::OffsetDateTime;
 use transacting::Transaction;
 
-use crate::address_key::AddressDigest;
 use crate::catalog::CatalogError;
 use crate::notice::ProjectLink;
+use addresses::AddressDigest;
 
 /// A block, as the blocks feature names it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

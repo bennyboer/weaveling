@@ -24,7 +24,7 @@ use throttling::InMemoryThrottles;
 use time::OffsetDateTime;
 use transacting::{InMemoryTransactions, Transaction, Transactions};
 use trash::InMemoryTrash;
-use wiring::Context;
+use wiring::{Context, Secrets};
 
 pub const ADA: &str = "ada@example.com";
 pub const HER_PASSWORD: &str = "correct horse battery";
@@ -84,6 +84,7 @@ pub fn a_workbench() -> Wired {
         with_accounts: false,
         clock: clock.clone(),
         publisher: dispatcher.clone(),
+        secrets: Secrets::drawn(),
     };
     let wired = accounts_wiring::wire(&ports, &context);
     for listener in &wired.listeners {

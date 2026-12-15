@@ -18,7 +18,7 @@ use members_messaging::{
 use messaging::Publisher;
 use outbox::Outbox;
 use transacting::Transactions;
-use wiring::{Assembled, Context, EventSourced, Feature, Storage, Unprepared, Wired};
+use wiring::{Assembled, Context, EventSourced, Feature, Secrets, Storage, Unprepared, Wired};
 
 pub const LIVE: &str = "broadcast-membership-changes";
 
@@ -55,6 +55,7 @@ pub async fn assembled_members(
         with_accounts: true,
         clock,
         publisher,
+        secrets: Secrets::drawn(),
     };
     let ports = wiring::ports::<MembersFeature>(storage, &context).await?;
     let authorizer = ports.authorizer.clone();
@@ -234,6 +235,7 @@ mod tests {
             publisher: Arc::new(InProcessDispatcher::queueing_to(Arc::new(
                 InMemoryDeliveries::new(),
             ))),
+            secrets: Secrets::drawn(),
         }
     }
 

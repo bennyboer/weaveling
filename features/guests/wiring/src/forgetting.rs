@@ -175,7 +175,7 @@ mod tests {
     use clock::FixedClock;
     use guests_core::{GuestId, GuestSession, GuestSessionToken};
     use messaging::FakePublisher;
-    use wiring::{Context, Feature};
+    use wiring::{Context, Feature, Secrets};
 
     use super::*;
     use crate::GuestsFeature;
@@ -189,6 +189,7 @@ mod tests {
             with_accounts: true,
             clock: clock.clone(),
             publisher: Arc::new(FakePublisher::default()),
+            secrets: Secrets::drawn(),
         };
         let ports = GuestsFeature::in_memory(&context);
         let begun_for_running_out_at = |at| GuestSession {

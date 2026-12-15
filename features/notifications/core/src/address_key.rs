@@ -1,21 +1,14 @@
 use std::fmt::{self, Debug, Formatter};
 
+use addresses::{AddressDigest, AddressKey};
 use async_trait::async_trait;
 use email::EmailAddress;
-use hmac::{Hmac, KeyInit, Mac};
-use sha2::Sha256;
 
 use crate::catalog::CatalogError;
 
-const ADDRESS: &[u8] = b"address";
 const LINK: &[u8] = b"unsubscribe-link";
 const DIGEST_BYTES: usize = 32;
 const SEAL_BYTES: usize = 16;
-
-/// The instance's key for addresses.
-/// It makes an address's digest, and seals the tokens made for the address.
-#[derive(Clone, PartialEq, Eq)]
-pub struct AddressKey([u8; AddressKey::BYTES]);
 
 /// Where the instance keeps its key for addresses.
 /// The first time the key is asked for, one is drawn.
@@ -29,77 +22,21 @@ pub trait AddressKeys: Send + Sync {
     async fn key(&self) -> Result<AddressKey, CatalogError>;
 }
 
-/// An address as the instance keeps it for unsubscribing.
-/// It is a keyed digest, so the address itself is never kept.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct AddressDigest(String);
-
 /// The token in an unsubscribe link.
 /// It holds the address's digest and a seal, so nobody without the key can make one.
 #[derive(Clone, PartialEq, Eq)]
 pub struct UnsubscribeToken(String);
 
-impl AddressKey {
-    pub const BYTES: usize = 32;
-
-    pub fn drawn() -> Self {
-        let mut drawn = [0_u8; Self::BYTES];
-        getrandom::fill(&mut drawn).expect("the system draws random bytes");
-
-        Self(drawn)
-    }
-
-    pub fn kept(bytes: &[u8]) -> Option<Self> {
-        Some(Self(bytes.try_into().ok()?))
-    }
-
-    pub fn as_bytes(&self) -> &[u8] {
-        &self.0
-    }
-
-    fn mac(&self, purpose: &[u8], data: &[u8]) -> Hmac<Sha256> {
-        let mut mac =
-            Hmac::<Sha256>::new_from_slice(&self.0).expect("an HMAC takes a key of any length");
-        mac.update(purpose);
-        mac.update(data);
-
-        mac
-    }
-}
-
-impl Debug for AddressKey {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.write_str("AddressKey(…)")
-    }
-}
-
-impl AddressDigest {
-    /// The digest of an address under the key.
-    pub fn of(address: &EmailAddress, key: &AddressKey) -> Self {
-        Self(crate::address_key::hex(&crate::address_key::digest_bytes(
-            address, key,
-        )))
-    }
-
-    pub fn kept(digest: String) -> Self {
-        Self(digest)
-    }
-
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
 impl UnsubscribeToken {
     /// The token for an address's unsubscribe link.
     pub fn for_address(address: &EmailAddress, key: &AddressKey) -> Self {
-        let digest = crate::address_key::digest_bytes(address, key);
-        let seal = key.mac(LINK, &digest).finalize().into_bytes();
+        let digest = AddressDigest::of(address, key);
+        let seal = key.seal(LINK, &digest.bytes().unwrap_or_default());
 
         Self(format!(
             "{}{}",
-            crate::address_key::hex(&digest),
-            crate::address_key::hex(&seal[..SEAL_BYTES])
+            digest.as_str(),
+            addresses::hex(&seal[..SEAL_BYTES])
         ))
     }
 
@@ -114,14 +51,16 @@ impl UnsubscribeToken {
     /// The digest of the address the token was made for.
     /// A token cut short, or not made with this key, gives none.
     pub fn digest(&self, key: &AddressKey) -> Option<AddressDigest> {
-        let bytes = crate::address_key::unhex(&self.0)?;
+        let bytes = addresses::unhex(&self.0)?;
         if bytes.len() != DIGEST_BYTES + SEAL_BYTES {
             return None;
         }
         let (digest, seal) = bytes.split_at(DIGEST_BYTES);
-        key.mac(LINK, digest).verify_truncated_left(seal).ok()?;
+        if !key.sealed(LINK, digest, seal) {
+            return None;
+        }
 
-        Some(AddressDigest(crate::address_key::hex(digest)))
+        Some(AddressDigest::from_bytes(digest))
     }
 }
 
@@ -129,28 +68,6 @@ impl Debug for UnsubscribeToken {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         f.write_str("UnsubscribeToken(…)")
     }
-}
-
-fn digest_bytes(address: &EmailAddress, key: &AddressKey) -> Vec<u8> {
-    key.mac(ADDRESS, address.as_str().as_bytes())
-        .finalize()
-        .into_bytes()
-        .to_vec()
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
-}
-
-fn unhex(text: &str) -> Option<Vec<u8>> {
-    if !text.is_ascii() || !text.len().is_multiple_of(2) {
-        return None;
-    }
-
-    (0..text.len())
-        .step_by(2)
-        .map(|at| u8::from_str_radix(&text[at..at + 2], 16).ok())
-        .collect()
 }
 
 #[cfg(test)]
@@ -171,19 +88,6 @@ mod tests {
 
         // then: it gives the digest of her address
         assert_eq!(token.digest(&key), Some(AddressDigest::of(&ada(), &key)));
-    }
-
-    #[test]
-    fn an_address_has_the_same_digest_however_it_is_written() {
-        // given: the instance's key
-        let key = AddressKey::drawn();
-        let shouting = EmailAddress::new(" ADA@Example.com ").expect("a valid address");
-
-        // expect: the same digest for both ways of writing it
-        assert_eq!(
-            AddressDigest::of(&shouting, &key),
-            AddressDigest::of(&ada(), &key)
-        );
     }
 
     #[test]

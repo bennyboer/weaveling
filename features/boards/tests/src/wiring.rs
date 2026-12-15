@@ -16,7 +16,7 @@ use outbox::{InMemoryOutbox, Outbox};
 use registry::InMemoryRegistry;
 use time::OffsetDateTime;
 use transacting::{InMemoryTransactions, Transaction};
-use wiring::Context;
+use wiring::{Context, Secrets};
 
 const CATALOGUING: &str = "catalogue-board";
 const INDEXING: &str = "index-pinned-ideas";
@@ -95,6 +95,7 @@ pub fn a_workbench_keeping(
         with_accounts,
         clock,
         publisher: dispatcher.clone(),
+        secrets: Secrets::drawn(),
     };
     let wired = boards_wiring::wire(&ports, &context);
 

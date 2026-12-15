@@ -8,10 +8,10 @@ use thiserror::Error;
 use time::OffsetDateTime;
 use transacting::Transaction;
 
-use crate::address_key::AddressDigest;
 use crate::id::NoticeId;
 use crate::notice::{About, Notice, ProjectLink, Recipient, Subject};
 use crate::settings::{Channel, Channels};
+use addresses::AddressDigest;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NoticeSummary {
