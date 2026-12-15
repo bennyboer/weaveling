@@ -13,7 +13,7 @@ use speech::Language;
 use time::{Duration, OffsetDateTime};
 use transacting::{Transaction, Transactions};
 
-use addresses::{AddressDigest, AddressKey};
+use email::{AddressDigest, AddressKey};
 
 use crate::address_key::{AddressKeys, UnsubscribeToken};
 use crate::catalog::{NoticeCatalog, NoticeSummary, Person, ProjectName, SpokenLanguage};

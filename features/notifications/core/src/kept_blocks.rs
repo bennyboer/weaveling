@@ -7,7 +7,7 @@ use transacting::Transaction;
 
 use crate::catalog::CatalogError;
 use crate::notice::ProjectLink;
-use addresses::AddressDigest;
+use email::AddressDigest;
 
 /// A block, as the blocks feature names it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

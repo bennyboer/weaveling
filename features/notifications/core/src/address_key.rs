@@ -1,8 +1,8 @@
 use std::fmt::{self, Debug, Formatter};
 
-use addresses::{AddressDigest, AddressKey};
 use async_trait::async_trait;
 use email::EmailAddress;
+use email::{AddressDigest, AddressKey};
 
 use crate::catalog::CatalogError;
 
@@ -36,7 +36,7 @@ impl UnsubscribeToken {
         Self(format!(
             "{}{}",
             digest.as_str(),
-            addresses::hex(&seal[..SEAL_BYTES])
+            email::hex::written(&seal[..SEAL_BYTES])
         ))
     }
 
@@ -51,7 +51,7 @@ impl UnsubscribeToken {
     /// The digest of the address the token was made for.
     /// A token cut short, or not made with this key, gives none.
     pub fn digest(&self, key: &AddressKey) -> Option<AddressDigest> {
-        let bytes = addresses::unhex(&self.0)?;
+        let bytes = email::hex::read(&self.0)?;
         if bytes.len() != DIGEST_BYTES + SEAL_BYTES {
             return None;
         }

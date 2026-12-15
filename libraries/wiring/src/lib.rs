@@ -17,11 +17,11 @@ pub use postgres::{Databases, ServerDatabases};
 
 use std::sync::Arc;
 
-use addresses::AddressKey;
 use admitting::Routes;
 use async_trait::async_trait;
 use chores::Chore;
 use clock::Clock;
+use email::AddressKey;
 use live::Topic;
 use messaging::{Listener, Publisher};
 

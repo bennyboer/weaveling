@@ -1,3 +1,8 @@
+mod digest;
+pub mod hex;
+
+pub use digest::{AddressDigest, AddressKey};
+
 use std::fmt::{self, Display, Formatter};
 
 use thiserror::Error;

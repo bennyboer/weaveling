@@ -11,10 +11,10 @@ mod settings;
 mod unsubscription;
 
 pub use address_key::{AddressKeys, UnsubscribeToken};
-pub use addresses::{AddressDigest, AddressKey};
 pub use catalog::{
     CatalogError, NoticeCatalog, NoticeSummary, Person, ProjectName, SpokenLanguage,
 };
+pub use email::{AddressDigest, AddressKey};
 pub use error::NotificationsError;
 pub use id::NoticeId;
 pub use kept_blocks::{Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject, KeptBlocks};

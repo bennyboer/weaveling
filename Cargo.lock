@@ -5844,16 +5844,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "weaveling-addresses"
-version = "0.1.0"
-dependencies = [
- "getrandom 0.4.3",
- "hmac",
- "sha2 0.11.1",
- "weaveling-email",
-]
-
-[[package]]
 name = "weaveling-admitting"
 version = "0.1.0"
 dependencies = [
@@ -6535,6 +6525,9 @@ dependencies = [
 name = "weaveling-email"
 version = "0.1.0"
 dependencies = [
+ "getrandom 0.4.3",
+ "hmac",
+ "sha2 0.11.1",
  "thiserror 2.0.21",
 ]
 
@@ -7495,7 +7488,6 @@ dependencies = [
  "thiserror 2.0.21",
  "time",
  "tracing",
- "weaveling-addresses",
  "weaveling-clock",
  "weaveling-email",
  "weaveling-eventsourcing",
@@ -8591,11 +8583,11 @@ dependencies = [
  "tokio",
  "tracing",
  "uuid",
- "weaveling-addresses",
  "weaveling-admitting",
  "weaveling-authorizing",
  "weaveling-chores",
  "weaveling-clock",
+ "weaveling-email",
  "weaveling-eventsourcing",
  "weaveling-live",
  "weaveling-messaging",

@@ -1,8 +1,9 @@
 use std::fmt::{self, Debug, Formatter};
 
-use email::EmailAddress;
 use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
+
+use crate::EmailAddress;
 
 const ADDRESS: &[u8] = b"address";
 
@@ -64,7 +65,9 @@ impl Debug for AddressKey {
 impl AddressDigest {
     /// The digest of an address under the key.
     pub fn of(address: &EmailAddress, key: &AddressKey) -> Self {
-        Self(crate::hex(&key.seal(ADDRESS, address.as_str().as_bytes())))
+        Self(crate::hex::written(
+            &key.seal(ADDRESS, address.as_str().as_bytes()),
+        ))
     }
 
     /// A digest as it was written, read back.
@@ -74,7 +77,7 @@ impl AddressDigest {
 
     /// A digest from its bytes.
     pub fn from_bytes(bytes: &[u8]) -> Self {
-        Self(crate::hex(bytes))
+        Self(crate::hex::written(bytes))
     }
 
     pub fn as_str(&self) -> &str {
@@ -83,25 +86,8 @@ impl AddressDigest {
 
     /// Its bytes; none for a digest kept that is no hex at all.
     pub fn bytes(&self) -> Option<Vec<u8>> {
-        crate::unhex(&self.0)
+        crate::hex::read(&self.0)
     }
-}
-
-/// Bytes written as lowercase hex.
-pub fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
-}
-
-/// Hex read back as bytes; none for text that is no hex.
-pub fn unhex(text: &str) -> Option<Vec<u8>> {
-    if !text.is_ascii() || !text.len().is_multiple_of(2) {
-        return None;
-    }
-
-    (0..text.len())
-        .step_by(2)
-        .map(|at| u8::from_str_radix(&text[at..at + 2], 16).ok())
-        .collect()
 }
 
 #[cfg(test)]
@@ -158,13 +144,5 @@ mod tests {
         assert!(!key.sealed(b"purpose", b"other", &seal));
         assert!(!key.sealed(b"other", b"data", &seal));
         assert!(!AddressKey::drawn().sealed(b"purpose", b"data", &seal));
-    }
-
-    #[test]
-    fn hex_is_read_back_and_what_is_no_hex_is_not() {
-        // expect: bytes come back, while odd lengths and other letters do not
-        assert_eq!(unhex(&hex(&[0, 15, 255])), Some(vec![0, 15, 255]));
-        assert_eq!(unhex("abc"), None);
-        assert_eq!(unhex("zz"), None);
     }
 }

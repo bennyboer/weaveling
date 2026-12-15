@@ -11,7 +11,7 @@ use transacting::Transaction;
 use crate::id::NoticeId;
 use crate::notice::{About, Notice, ProjectLink, Recipient, Subject};
 use crate::settings::{Channel, Channels};
-use addresses::AddressDigest;
+use email::AddressDigest;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NoticeSummary {
