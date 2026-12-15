@@ -6,6 +6,12 @@ pub mod suite;
 
 #[cfg(any(feature = "postgres", feature = "sqlite"))]
 mod kept;
+#[cfg(any(feature = "postgres", feature = "sqlite"))]
+mod kept_blocks_columns;
+#[cfg(feature = "postgres")]
+mod kept_blocks_postgres;
+#[cfg(feature = "sqlite")]
+mod kept_blocks_sqlite;
 
 #[cfg(feature = "postgres")]
 pub mod postgres;
@@ -22,7 +28,11 @@ pub use keys::InMemoryAddressKeys;
 pub use memory::InMemoryNoticeCatalog;
 
 #[cfg(feature = "postgres")]
+pub use kept_blocks_postgres::PostgresKeptBlocks;
+#[cfg(feature = "postgres")]
 pub use postgres::{PostgresAddressKeys, PostgresNoticeCatalog};
 
+#[cfg(feature = "sqlite")]
+pub use kept_blocks_sqlite::SqliteKeptBlocks;
 #[cfg(feature = "sqlite")]
 pub use sqlite::{SqliteAddressKeys, SqliteNoticeCatalog};
