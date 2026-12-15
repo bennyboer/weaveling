@@ -3,8 +3,8 @@ use std::sync::Arc;
 use clock::FixedClock;
 use email::EmailAddress;
 use eventsourcing::InMemoryEventStore;
-use notifications_catalog::{InMemoryAddressKeys, InMemoryKeptBlocks, InMemoryNoticeCatalog};
-use notifications_core::{AddressKeys, NotificationsCore, UnsubscribeToken};
+use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
+use notifications_core::{AddressKey, NotificationsCore, UnsubscribeToken};
 use time::{Duration, OffsetDateTime};
 use transacting::InMemoryTransactions;
 
@@ -58,8 +58,8 @@ fn ada() -> EmailAddress {
 
 async fn a_workbench() -> Forgetting {
     let clock = Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH));
-    let keys = Arc::new(InMemoryAddressKeys::new());
-    let token = UnsubscribeToken::for_address(&ada(), &keys.key().await.expect("a key"));
+    let key = AddressKey::drawn();
+    let token = UnsubscribeToken::for_address(&ada(), &key);
 
     Forgetting {
         notifications: NotificationsCore::new(
@@ -70,7 +70,7 @@ async fn a_workbench() -> Forgetting {
             Arc::new(InMemoryNoticeCatalog::new()),
             Arc::new(InMemoryKeptBlocks::new()),
             clock.clone(),
-            keys,
+            key,
         ),
         clock,
         token,

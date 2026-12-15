@@ -56,8 +56,10 @@ mod tests {
     use inbox::{InMemoryInbox, Inboxed};
     use invitations_contract::ISSUED;
     use messaging::{Listener, RoutingKey};
-    use notifications_catalog::{InMemoryAddressKeys, InMemoryKeptBlocks, InMemoryNoticeCatalog};
-    use notifications_core::{About, InvitedInto, NoticeId, ProjectLink, Recipient, Role};
+    use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
+    use notifications_core::{
+        About, AddressKey, InvitedInto, NoticeId, ProjectLink, Recipient, Role,
+    };
     use serde_json::{Value, json};
     use time::OffsetDateTime;
     use transacting::InMemoryTransactions;
@@ -80,7 +82,7 @@ mod tests {
             Arc::new(InMemoryNoticeCatalog::new()),
             Arc::new(InMemoryKeptBlocks::new()),
             clock.clone(),
-            Arc::new(InMemoryAddressKeys::new()),
+            AddressKey::drawn(),
         );
 
         Bench {

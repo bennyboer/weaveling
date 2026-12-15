@@ -5,15 +5,15 @@ use axum_test::TestServer;
 use clock::FixedClock;
 use email::EmailAddress;
 use eventsourcing::InMemoryEventStore;
-use notifications_catalog::{InMemoryAddressKeys, InMemoryKeptBlocks, InMemoryNoticeCatalog};
+use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
 use notifications_contract::UnsubscribeLinkRequest;
-use notifications_core::{AddressKeys, NotificationsCore, UnsubscribeToken};
+use notifications_core::{AddressKey, NotificationsCore, UnsubscribeToken};
 use time::OffsetDateTime;
 use transacting::InMemoryTransactions;
 
 struct Served {
     notifications: NotificationsCore,
-    keys: Arc<InMemoryAddressKeys>,
+    key: AddressKey,
 }
 
 impl Served {
@@ -21,10 +21,8 @@ impl Served {
         TestServer::new(notifications_rest::router(self.notifications.clone()).served())
     }
 
-    async fn token_for(&self, address: &EmailAddress) -> String {
-        let key = self.keys.key().await.expect("a key is at hand");
-
-        UnsubscribeToken::for_address(address, &key)
+    fn token_for(&self, address: &EmailAddress) -> String {
+        UnsubscribeToken::for_address(address, &self.key)
             .as_str()
             .to_owned()
     }
@@ -38,7 +36,7 @@ impl Served {
 }
 
 fn a_workbench() -> Served {
-    let keys = Arc::new(InMemoryAddressKeys::new());
+    let key = AddressKey::drawn();
 
     Served {
         notifications: NotificationsCore::new(
@@ -49,9 +47,9 @@ fn a_workbench() -> Served {
             Arc::new(InMemoryNoticeCatalog::new()),
             Arc::new(InMemoryKeptBlocks::new()),
             Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
-            keys.clone(),
+            key.clone(),
         ),
-        keys,
+        key,
     }
 }
 
@@ -71,7 +69,7 @@ fn the_link(token: String) -> UnsubscribeLinkRequest {
 async fn the_link_unsubscribes_its_address_and_no_other() {
     // given: the link from a mail to Ada, followed signed out
     let served = a_workbench();
-    let token = served.token_for(&ada()).await;
+    let token = served.token_for(&ada());
 
     // when: it unsubscribes
     let answer = served
@@ -90,7 +88,7 @@ async fn the_link_unsubscribes_its_address_and_no_other() {
 async fn the_same_link_resubscribes_and_unsubscribes_again() {
     // given: Ada unsubscribed by the link
     let served = a_workbench();
-    let token = served.token_for(&ada()).await;
+    let token = served.token_for(&ada());
     let server = served.signed_out();
     server
         .post("/notifications/unsubscribe")
@@ -123,7 +121,7 @@ async fn the_same_link_resubscribes_and_unsubscribes_again() {
 async fn asking_twice_for_the_same_changes_nothing() {
     // given: Ada's link
     let served = a_workbench();
-    let token = served.token_for(&ada()).await;
+    let token = served.token_for(&ada());
     let server = served.signed_out();
 
     // when: she resubscribes without having unsubscribed, then unsubscribes twice
@@ -147,17 +145,11 @@ async fn asking_twice_for_the_same_changes_nothing() {
 async fn a_link_not_made_by_the_instance_leads_nowhere() {
     // given: a link cut short, and one made with another key
     let served = a_workbench();
-    let whole = served.token_for(&ada()).await;
+    let whole = served.token_for(&ada());
     let cut_short = whole[..whole.len() - 2].to_owned();
-    let foreign = UnsubscribeToken::for_address(
-        &ada(),
-        &InMemoryAddressKeys::new()
-            .key()
-            .await
-            .expect("a key is at hand"),
-    )
-    .as_str()
-    .to_owned();
+    let foreign = UnsubscribeToken::for_address(&ada(), &AddressKey::drawn())
+        .as_str()
+        .to_owned();
     let server = served.signed_out();
 
     for token in [cut_short, foreign] {
@@ -180,7 +172,7 @@ async fn a_link_not_made_by_the_instance_leads_nowhere() {
 async fn a_mail_program_unsubscribes_with_one_click() {
     // given: the List-Unsubscribe address of a mail to Ada
     let served = a_workbench();
-    let token = served.token_for(&ada()).await;
+    let token = served.token_for(&ada());
 
     // when: a mail program posts to it, as RFC 8058 asks
     let answer = served
@@ -198,7 +190,7 @@ async fn a_mail_program_unsubscribes_with_one_click() {
 async fn a_one_click_address_not_made_by_the_instance_leads_nowhere() {
     // given: a token cut short
     let served = a_workbench();
-    let whole = served.token_for(&ada()).await;
+    let whole = served.token_for(&ada());
 
     // when: a mail program posts to it
     let answer = served
@@ -219,7 +211,7 @@ async fn a_one_click_address_not_made_by_the_instance_leads_nowhere() {
 async fn following_the_one_click_address_unsubscribes_nobody() {
     // given: the List-Unsubscribe address of a mail to Ada
     let served = a_workbench();
-    let token = served.token_for(&ada()).await;
+    let token = served.token_for(&ada());
 
     // when: something follows it, as a link checker in a mail program would
     let answer = served

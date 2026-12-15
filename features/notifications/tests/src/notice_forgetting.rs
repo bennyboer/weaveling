@@ -4,9 +4,9 @@ use clock::FixedClock;
 use eventsourcing::{
     AccountId, Agent, AggregateId, EventStore, InMemoryEventStore, ServiceError, Version,
 };
-use notifications_catalog::{InMemoryAddressKeys, InMemoryKeptBlocks, InMemoryNoticeCatalog};
+use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
 use notifications_core::{
-    About, Channel, DISMISSED_KEPT_FOR, KIND, NoticeCatalog, NoticeEvent, NoticeId,
+    About, AddressKey, Channel, DISMISSED_KEPT_FOR, KIND, NoticeCatalog, NoticeEvent, NoticeId,
     NotificationsCore, NotificationsError, ProjectLink, Recipient, Role, UNDISMISSED_KEPT_FOR,
 };
 use time::{Duration, OffsetDateTime};
@@ -35,7 +35,7 @@ fn a_workbench() -> Kept {
             catalog.clone(),
             Arc::new(InMemoryKeptBlocks::new()),
             clock.clone(),
-            Arc::new(InMemoryAddressKeys::new()),
+            AddressKey::drawn(),
         ),
         store,
         catalog,

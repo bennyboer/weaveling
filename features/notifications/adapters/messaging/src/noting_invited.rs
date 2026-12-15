@@ -110,9 +110,9 @@ mod tests {
     use eventsourcing::{Agent, AggregateId, EventStore, InMemoryEventStore, Version};
     use inbox::{InMemoryInbox, Inboxed};
     use messaging::{FakePublisher, Listener, RoutingKey};
-    use notifications_catalog::{InMemoryAddressKeys, InMemoryKeptBlocks, InMemoryNoticeCatalog};
+    use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
     use notifications_contract::{NOTED, NoticeEventDTO};
-    use notifications_core::{KIND, NoticeEvent, Person, SpokenLanguage};
+    use notifications_core::{AddressKey, KIND, NoticeEvent, Person, SpokenLanguage};
     use outbox::{InMemoryOutbox, Outbox};
     use serde_json::{Value, json};
     use time::OffsetDateTime;
@@ -145,7 +145,7 @@ mod tests {
             Arc::new(InMemoryNoticeCatalog::new()),
             Arc::new(InMemoryKeptBlocks::new()),
             clock.clone(),
-            Arc::new(InMemoryAddressKeys::new()),
+            AddressKey::drawn(),
         );
         notifications
             .remember_person(

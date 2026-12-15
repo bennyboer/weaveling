@@ -1,6 +1,5 @@
 mod kept_blocks_memory;
 pub mod kept_blocks_suite;
-mod keys;
 mod memory;
 pub mod suite;
 
@@ -24,15 +23,14 @@ pub mod sqlite;
 mod sqlite_tests;
 
 pub use kept_blocks_memory::InMemoryKeptBlocks;
-pub use keys::InMemoryAddressKeys;
 pub use memory::InMemoryNoticeCatalog;
 
 #[cfg(feature = "postgres")]
 pub use kept_blocks_postgres::PostgresKeptBlocks;
 #[cfg(feature = "postgres")]
-pub use postgres::{PostgresAddressKeys, PostgresNoticeCatalog};
+pub use postgres::PostgresNoticeCatalog;
 
 #[cfg(feature = "sqlite")]
 pub use kept_blocks_sqlite::SqliteKeptBlocks;
 #[cfg(feature = "sqlite")]
-pub use sqlite::{SqliteAddressKeys, SqliteNoticeCatalog};
+pub use sqlite::SqliteNoticeCatalog;

@@ -7459,7 +7459,6 @@ name = "weaveling-notifications-catalog"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "futures-util",
  "serde",
  "sqlx",
  "time",

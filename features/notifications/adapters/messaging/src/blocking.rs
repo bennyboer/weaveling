@@ -99,8 +99,8 @@ mod tests {
     use eventsourcing::InMemoryEventStore;
     use inbox::{InMemoryInbox, Inboxed};
     use messaging::{Listener, RoutingKey};
-    use notifications_catalog::{InMemoryAddressKeys, InMemoryKeptBlocks, InMemoryNoticeCatalog};
-    use notifications_core::KeptBlocks;
+    use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
+    use notifications_core::{AddressKey, KeptBlocks};
     use serde_json::{Value, json};
     use time::OffsetDateTime;
     use transacting::InMemoryTransactions;
@@ -124,7 +124,7 @@ mod tests {
             Arc::new(InMemoryNoticeCatalog::new()),
             blocks.clone(),
             clock.clone(),
-            Arc::new(InMemoryAddressKeys::new()),
+            AddressKey::drawn(),
         );
 
         Bench {

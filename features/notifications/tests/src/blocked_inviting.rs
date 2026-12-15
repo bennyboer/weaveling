@@ -3,11 +3,11 @@ use std::sync::Arc;
 use clock::FixedClock;
 use email::EmailAddress;
 use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
-use notifications_catalog::{InMemoryAddressKeys, InMemoryKeptBlocks, InMemoryNoticeCatalog};
+use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
 use notifications_core::{
-    About, Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject, GuestInvitationLink,
-    InvitationLink, InvitedInto, KeptBlocks, NoticeCatalog, NoticeId, NotificationsCore, Person,
-    ProjectLink, ReadingCopyLink, Recipient, Role, Sharable, Shared,
+    About, AddressKey, Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject,
+    GuestInvitationLink, InvitationLink, InvitedInto, KeptBlocks, NoticeCatalog, NoticeId,
+    NotificationsCore, Person, ProjectLink, ReadingCopyLink, Recipient, Role, Sharable, Shared,
 };
 use time::OffsetDateTime;
 use transacting::{InMemoryTransactions, Transactions};
@@ -34,7 +34,7 @@ async fn a_workbench() -> Bench {
         catalog.clone(),
         blocks.clone(),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
-        Arc::new(InMemoryAddressKeys::new()),
+        AddressKey::drawn(),
     );
     let mut transaction = transactions.begin().await.expect("beginning");
     catalog

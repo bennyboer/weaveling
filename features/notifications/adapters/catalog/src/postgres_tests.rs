@@ -1,10 +1,6 @@
-use std::sync::Arc;
-
 use async_trait::async_trait;
 use eventsourcing::Version;
-use notifications_core::{
-    AddressKeys, Channel, NoticeCatalog, NoticeSummary, ProjectLink, ProjectName,
-};
+use notifications_core::{Channel, NoticeCatalog, NoticeSummary, ProjectLink, ProjectName};
 use test_harness::PostgresFixture;
 use time::OffsetDateTime;
 use transacting::{PostgresTransactions, Transactions, Tried};
@@ -164,40 +160,4 @@ async fn a_notice_forgotten_while_its_cataloguing_is_under_way_stays_forgotten()
         "a forget that did not wait would leave the row the cataloguing was writing"
     );
     bench.cleanup().await;
-}
-
-#[tokio::test]
-async fn the_address_key_is_drawn_once_and_kept_however_many_ask_at_once() {
-    // given: the address keys on postgres
-    let fixture = PostgresFixture::setup().await;
-    let pool = fixture.create_schema("notifications").await;
-    postgres::migrations()
-        .run(&pool)
-        .await
-        .expect("the schema should lay down");
-    let keys = Arc::new(postgres::PostgresAddressKeys::new(pool.clone()));
-
-    // when: many ask for the key at once
-    let asked: Vec<_> = futures_util::future::join_all((0..8).map(|_| {
-        let keys = keys.clone();
-        async move { keys.key().await.expect("a key is at hand") }
-    }))
-    .await;
-
-    // then: all are told the one key
-    assert!(
-        asked.iter().all(|key| *key == asked[0]),
-        "every address's digest and every unsubscribe token are made with the one key"
-    );
-    // and: a restart finds it
-    assert_eq!(
-        postgres::PostgresAddressKeys::new(pool.clone())
-            .key()
-            .await
-            .expect("a key is at hand"),
-        asked[0],
-        "a restart must find the key, or unsubscribed addresses would get mail again"
-    );
-
-    fixture.cleanup().await;
 }

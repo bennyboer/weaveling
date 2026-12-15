@@ -3,8 +3,8 @@ use clock::text;
 use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use notifications_core::{
-    AddressDigest, AddressKey, AddressKeys, CatalogError, Channel, NoticeCatalog, NoticeId,
-    NoticeSummary, Person, ProjectLink, ProjectName, SpokenLanguage, Subject,
+    AddressDigest, CatalogError, Channel, NoticeCatalog, NoticeId, NoticeSummary, Person,
+    ProjectLink, ProjectName, SpokenLanguage, Subject,
 };
 use speech::Language;
 use sqlx::migrate::Migrator;
@@ -603,47 +603,5 @@ impl NoticeCatalog for SqliteNoticeCatalog {
             .map_err(unreachable)?;
 
         Ok(due.into_iter().map(AddressDigest::kept).collect())
-    }
-}
-
-const DRAW_KEY: &str =
-    "INSERT INTO address_key (only_one, key) VALUES (1, ?1) ON CONFLICT (only_one) DO NOTHING";
-
-const KEPT_KEY: &str = "SELECT key FROM address_key";
-
-pub struct SqliteAddressKeys {
-    pool: SqlitePool,
-}
-
-impl SqliteAddressKeys {
-    pub fn new(pool: SqlitePool) -> Self {
-        Self { pool }
-    }
-}
-
-#[async_trait]
-impl AddressKeys for SqliteAddressKeys {
-    async fn key(&self) -> Result<AddressKey, CatalogError> {
-        let kept: Option<Vec<u8>> = sqlx::query_scalar(KEPT_KEY)
-            .fetch_optional(&self.pool)
-            .await
-            .map_err(unreachable)?;
-        let kept = match kept {
-            Some(kept) => kept,
-            None => {
-                sqlx::query(DRAW_KEY)
-                    .bind(AddressKey::drawn().as_bytes())
-                    .execute(&self.pool)
-                    .await
-                    .map_err(unreachable)?;
-                sqlx::query_scalar(KEPT_KEY)
-                    .fetch_one(&self.pool)
-                    .await
-                    .map_err(unreachable)?
-            }
-        };
-
-        AddressKey::kept(&kept)
-            .ok_or_else(|| CatalogError::Backend("the address key kept is not 32 bytes".into()))
     }
 }

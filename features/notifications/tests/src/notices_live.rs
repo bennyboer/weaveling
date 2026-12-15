@@ -5,10 +5,10 @@ use clock::FixedClock;
 use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
 use live::Broadcaster;
 use live::testing::Subscriber;
-use notifications_catalog::{InMemoryAddressKeys, InMemoryKeptBlocks, InMemoryNoticeCatalog};
+use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
 use notifications_core::{
-    About, Channel, Channels, NoticeCatalog, NoticeId, NoticeSummary, NotificationsCore,
-    ProjectLink, Recipient, Role,
+    About, AddressKey, Channel, Channels, NoticeCatalog, NoticeId, NoticeSummary,
+    NotificationsCore, ProjectLink, Recipient, Role,
 };
 use notifications_rest::{NoticeChanges, NotificationsTopic, TellingNotices};
 use time::OffsetDateTime;
@@ -34,7 +34,7 @@ fn a_workbench() -> Told {
             )),
             Arc::new(InMemoryKeptBlocks::new()),
             Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
-            Arc::new(InMemoryAddressKeys::new()),
+            AddressKey::drawn(),
         ),
         broadcaster,
     }

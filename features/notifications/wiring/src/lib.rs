@@ -7,10 +7,10 @@ use eventsourcing::{EventStore, InMemoryEventStore};
 use inbox::{Hearing, InMemoryInbox, Inbox};
 use live::Broadcaster;
 use mailing::Mailer;
-use notifications_catalog::{InMemoryAddressKeys, InMemoryKeptBlocks, InMemoryNoticeCatalog};
+use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
 use notifications_core::{
-    AddressKeys, KeptBlocks, NoticeCatalog, NoticeEvent, NoticeMailing, NotificationsCore,
-    SettingsEvent, UnsubscriptionEvent,
+    KeptBlocks, NoticeCatalog, NoticeEvent, NoticeMailing, NotificationsCore, SettingsEvent,
+    UnsubscriptionEvent,
 };
 use notifications_messaging::{
     CatalogueNoticeListener, ForgetNoticesOfDeletedAccountListener,
@@ -39,7 +39,6 @@ pub struct Ports {
     /// How notices are mailed; none where the instance mails nothing.
     pub mailing: Option<NoticeMailing>,
     pub unsubscriptions: Arc<dyn EventStore<UnsubscriptionEvent>>,
-    pub address_keys: Arc<dyn AddressKeys>,
 }
 
 pub fn core(ports: &Ports, context: &Context) -> NotificationsCore {
@@ -52,25 +51,10 @@ pub fn core(ports: &Ports, context: &Context) -> NotificationsCore {
             ports.catalog.clone(),
             ports.kept_blocks.clone(),
             context.clock.clone(),
-            ports.address_keys.clone(),
+            context.secrets.address_key.clone(),
         ),
         ports,
     )
-}
-
-/// Draws the address key before anything runs, so asking for it later only reads it.
-/// A first draw inside a listener's transaction would wait on SQLite's one writer.
-async fn init_address_key(ports: &Ports) -> Result<(), Unprepared> {
-    ports
-        .address_keys
-        .key()
-        .await
-        .map_err(|failure| Unprepared::Unreachable {
-            database: NotificationsFeature::NAME.to_owned(),
-            why: failure.to_string(),
-        })?;
-
-    Ok(())
 }
 
 fn mailing_as_set_up(notifications: NotificationsCore, ports: &Ports) -> NotificationsCore {
@@ -94,7 +78,6 @@ pub async fn assembled_notifications(
         mailing: links_to.map(|public_url| NoticeMailing::through(mailer, &public_url, mail_cap)),
         ..wiring::ports::<NotificationsFeature>(storage, context).await?
     };
-    crate::init_address_key(&ports).await?;
     let wired = NotificationsFeature::wire(&ports, context);
 
     Ok(Assembled {
@@ -122,7 +105,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             )),
             ports.kept_blocks.clone(),
             context.clock.clone(),
-            ports.address_keys.clone(),
+            context.secrets.address_key.clone(),
         ),
         ports,
     );
@@ -199,7 +182,6 @@ impl Feature for NotificationsFeature {
             outbox,
             mailing: None,
             unsubscriptions: Arc::new(InMemoryEventStore::new()),
-            address_keys: Arc::new(InMemoryAddressKeys::new()),
         }
     }
 
@@ -235,9 +217,6 @@ impl Feature for NotificationsFeature {
                 pool.clone(),
                 notifications_store::unsubscription_codec(),
                 notifications_messaging::unsubscription_message_for,
-            )),
-            address_keys: Arc::new(notifications_catalog::PostgresAddressKeys::new(
-                pool.clone(),
             )),
         })
     }
@@ -285,7 +264,6 @@ impl Feature for NotificationsFeature {
                 notifications_store::unsubscription_codec(),
                 notifications_messaging::unsubscription_message_for,
             )),
-            address_keys: Arc::new(notifications_catalog::SqliteAddressKeys::new(pool.clone())),
         })
     }
 

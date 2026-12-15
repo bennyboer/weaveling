@@ -1,26 +1,11 @@
 use std::fmt::{self, Debug, Formatter};
 
-use async_trait::async_trait;
 use email::EmailAddress;
 use email::{AddressDigest, AddressKey};
-
-use crate::catalog::CatalogError;
 
 const LINK: &[u8] = b"unsubscribe-link";
 const DIGEST_BYTES: usize = 32;
 const SEAL_BYTES: usize = 16;
-
-/// Where the instance keeps its key for addresses.
-/// The first time the key is asked for, one is drawn.
-/// The instance asks for it as it starts, so asking later only reads it.
-/// Personal data: none. The key itself says nothing about anyone.
-/// Kept for as long as the instance exists, so digests and tokens stay the same.
-/// Losing it would let every unsubscribed address get mail again.
-/// Cleaned up: never, since it holds no personal data.
-#[async_trait]
-pub trait AddressKeys: Send + Sync {
-    async fn key(&self) -> Result<AddressKey, CatalogError>;
-}
 
 /// The token in an unsubscribe link.
 /// It holds the address's digest and a seal, so nobody without the key can make one.

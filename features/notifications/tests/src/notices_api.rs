@@ -6,15 +6,15 @@ use axum_test::TestServer;
 use clock::FixedClock;
 use email::EmailAddress;
 use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
-use notifications_catalog::{InMemoryAddressKeys, InMemoryKeptBlocks, InMemoryNoticeCatalog};
+use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
 use notifications_contract::{
     AboutDTO, ChannelDTO, ChooseChannelsRequest, InvitedIntoDTO, NoticeDTO, NotificationSettingDTO,
     NotificationSettingsDTO, SharedDTO, refused,
 };
 use notifications_core::{
-    About, Channels, FeedbackLink, GuestInvitationLink, InvitationLink, InvitedInto, NoticeId,
-    NoticeKind, NotificationsCore, Person, ProjectLink, ProjectName, ReadingCopyLink, Recipient,
-    Role, Sharable, Shared,
+    About, AddressKey, Channels, FeedbackLink, GuestInvitationLink, InvitationLink, InvitedInto,
+    NoticeId, NoticeKind, NotificationsCore, Person, ProjectLink, ProjectName, ReadingCopyLink,
+    Recipient, Role, Sharable, Shared,
 };
 use serde_json::Value;
 use time::OffsetDateTime;
@@ -86,7 +86,7 @@ fn a_workbench() -> Served {
             Arc::new(FixedClock::new(
                 OffsetDateTime::from_unix_timestamp(1_700_000_000).expect("a plausible moment"),
             )),
-            Arc::new(InMemoryAddressKeys::new()),
+            AddressKey::drawn(),
         ),
     }
 }

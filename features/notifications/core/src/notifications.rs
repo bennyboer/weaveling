@@ -15,7 +15,7 @@ use transacting::{Transaction, Transactions};
 
 use email::{AddressDigest, AddressKey};
 
-use crate::address_key::{AddressKeys, UnsubscribeToken};
+use crate::address_key::UnsubscribeToken;
 use crate::catalog::{NoticeCatalog, NoticeSummary, Person, ProjectName, SpokenLanguage};
 use crate::error::NotificationsError;
 use crate::id::NoticeId;
@@ -51,7 +51,7 @@ pub struct NotificationsCore {
     settings_events: Arc<EventSourcingService<NotificationSettings>>,
     unsubscription_store: Arc<dyn EventStore<UnsubscriptionEvent>>,
     unsubscription_events: Arc<EventSourcingService<Unsubscription>>,
-    address_keys: Arc<dyn AddressKeys>,
+    address_key: AddressKey,
     catalog: Arc<dyn NoticeCatalog>,
     kept_blocks: Arc<dyn KeptBlocks>,
     clock: Arc<dyn Clock>,
@@ -68,7 +68,7 @@ impl NotificationsCore {
         catalog: Arc<dyn NoticeCatalog>,
         kept_blocks: Arc<dyn KeptBlocks>,
         clock: Arc<dyn Clock>,
-        address_keys: Arc<dyn AddressKeys>,
+        address_key: AddressKey,
     ) -> Self {
         Self {
             unsubscription_events: Arc::new(EventSourcingService::new(
@@ -76,7 +76,7 @@ impl NotificationsCore {
                 clock.clone(),
             )),
             unsubscription_store,
-            address_keys,
+            address_key,
             notice_events: Arc::new(EventSourcingService::new(
                 notice_store.clone(),
                 clock.clone(),
@@ -667,8 +667,7 @@ impl NotificationsCore {
         &self,
         address: &EmailAddress,
     ) -> Result<bool, NotificationsError> {
-        self.is_unsubscribed_under(address, &self.address_keys.key().await?)
-            .await
+        self.is_unsubscribed_under(address, &self.address_key).await
     }
 
     /// The token for the address's unsubscribe link.
@@ -677,12 +676,17 @@ impl NotificationsCore {
         &self,
         address: &EmailAddress,
     ) -> Result<Option<UnsubscribeToken>, NotificationsError> {
-        let key = self.address_keys.key().await?;
-        if self.is_unsubscribed_under(address, &key).await? {
+        if self
+            .is_unsubscribed_under(address, &self.address_key)
+            .await?
+        {
             return Ok(None);
         }
 
-        Ok(Some(UnsubscribeToken::for_address(address, &key)))
+        Ok(Some(UnsubscribeToken::for_address(
+            address,
+            &self.address_key,
+        )))
     }
 
     /// Forgets the unsubscriptions of addresses that resubscribed 90 days ago or longer.
@@ -747,7 +751,7 @@ impl NotificationsCore {
         command: UnsubscriptionCommand,
     ) -> Result<(), NotificationsError> {
         let digest = token
-            .digest(&self.address_keys.key().await?)
+            .digest(&self.address_key)
             .ok_or(NotificationsError::UnknownLink)?;
         let key = AggregateId::from(digest.as_str().to_owned());
 

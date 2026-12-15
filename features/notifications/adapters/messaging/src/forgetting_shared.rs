@@ -55,9 +55,9 @@ mod tests {
     use guests_contract::ISSUED;
     use inbox::{InMemoryInbox, Inboxed};
     use messaging::{Listener, RoutingKey};
-    use notifications_catalog::{InMemoryAddressKeys, InMemoryKeptBlocks, InMemoryNoticeCatalog};
+    use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
     use notifications_core::{
-        About, NoticeId, ProjectLink, ReadingCopyLink, Recipient, Sharable, Shared,
+        About, AddressKey, NoticeId, ProjectLink, ReadingCopyLink, Recipient, Sharable, Shared,
     };
     use serde_json::{Value, json};
     use time::OffsetDateTime;
@@ -81,7 +81,7 @@ mod tests {
             Arc::new(InMemoryNoticeCatalog::new()),
             Arc::new(InMemoryKeptBlocks::new()),
             clock.clone(),
-            Arc::new(InMemoryAddressKeys::new()),
+            AddressKey::drawn(),
         );
 
         Bench {

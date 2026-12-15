@@ -88,12 +88,14 @@ mod tests {
     use guests_contract::SubjectDTO;
     use inbox::{InMemoryInbox, Inboxed};
     use messaging::{FakePublisher, Listener, RoutingKey};
-    use notifications_catalog::{InMemoryAddressKeys, InMemoryKeptBlocks, InMemoryNoticeCatalog};
+    use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
     use notifications_contract::{AboutDTO, NOTED, NoticeEventDTO};
     use outbox::{InMemoryOutbox, Outbox};
     use serde_json::json;
     use time::OffsetDateTime;
     use transacting::InMemoryTransactions;
+
+    use notifications_core::AddressKey;
 
     use super::*;
 
@@ -119,7 +121,7 @@ mod tests {
             Arc::new(InMemoryNoticeCatalog::new()),
             Arc::new(InMemoryKeptBlocks::new()),
             clock.clone(),
-            Arc::new(InMemoryAddressKeys::new()),
+            AddressKey::drawn(),
         );
 
         Bench {

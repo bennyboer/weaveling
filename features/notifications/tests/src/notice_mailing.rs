@@ -6,11 +6,11 @@ use email::EmailAddress;
 use eventsourcing::InMemoryEventStore;
 use eventsourcing::{AccountId, Agent, Version};
 use mailing::{FakeMailbox, Mail, Mailer, Unsent};
-use notifications_catalog::{InMemoryAddressKeys, InMemoryKeptBlocks, InMemoryNoticeCatalog};
+use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
 use notifications_core::{
-    About, Channel, FeedbackLink, GuestInvitationLink, NoticeId, NoticeMailing, NotificationsCore,
-    Person, ProjectLink, ReadingCopyLink, Recipient, Role, Sharable, Shared, SpokenLanguage,
-    UnsubscribeToken,
+    About, AddressKey, Channel, FeedbackLink, GuestInvitationLink, NoticeId, NoticeMailing,
+    NotificationsCore, Person, ProjectLink, ReadingCopyLink, Recipient, Role, Sharable, Shared,
+    SpokenLanguage, UnsubscribeToken,
 };
 use speech::Language;
 use throttling::{HourlyCap, InMemoryThrottles};
@@ -33,7 +33,7 @@ fn unmailing() -> NotificationsCore {
         Arc::new(InMemoryNoticeCatalog::new()),
         Arc::new(InMemoryKeptBlocks::new()),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
-        Arc::new(InMemoryAddressKeys::new()),
+        AddressKey::drawn(),
     )
 }
 
