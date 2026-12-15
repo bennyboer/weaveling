@@ -178,10 +178,11 @@ impl Feature for BlockFeature {
 mod tests {
     use std::sync::Arc;
 
-    use blocks_core::ProjectLink;
+    use blocks_core::{BlockedFrom, BlockedSubject, Blocking, ProjectLink};
     use chores::TOMBSTONES_KEPT_FOR;
     use clock::FixedClock;
-    use messaging::{InMemoryDeliveries, InProcessDispatcher};
+    use eventsourcing::{AccountId, Agent, Version};
+    use messaging::{FakePublisher, InMemoryDeliveries, InProcessDispatcher};
     use time::{Duration, OffsetDateTime};
 
     use super::*;
@@ -222,6 +223,54 @@ mod tests {
                 "forget-blocks-of-the-gone",
             ]
         );
+    }
+
+    #[tokio::test]
+    async fn the_feature_publishes_a_block_made_and_lifted() {
+        // given: the wired feature knowing the loom, publishing what happens
+        let published = Arc::new(FakePublisher::default());
+        let context = Context {
+            publisher: published.clone(),
+            ..a_context()
+        };
+        let ports = BlockFeature::in_memory(&context);
+        let blocks = crate::core(&ports, &context);
+        let the_loom = ProjectLink::from("project_loom");
+        blocks
+            .remember_project_name(None, &the_loom, Version::of(1), "The Loom")
+            .await
+            .expect("the loom is remembered");
+        let ada = Agent::Account(AccountId::from("account_ada"));
+
+        // when: ada blocks the loom from inviting her, then allows it again
+        let Blocking::Made(block) = blocks
+            .block(
+                BlockedSubject::Project(the_loom),
+                BlockedFrom::Inviting,
+                &ada,
+            )
+            .await
+            .expect("a known project is blocked")
+        else {
+            panic!("the block should have been made");
+        };
+        blocks
+            .lift(&block.id.to_string(), &ada)
+            .await
+            .expect("her block is lifted");
+        ports
+            .outbox
+            .deliver(10)
+            .await
+            .expect("delivering should succeed");
+
+        // then: both went out, each on its key
+        let keys: Vec<String> = published
+            .heard()
+            .iter()
+            .map(|message| message.routing.to_string())
+            .collect();
+        assert_eq!(keys, [blocks_contract::BLOCKED, blocks_contract::LIFTED]);
     }
 
     #[tokio::test]

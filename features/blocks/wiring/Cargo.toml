@@ -25,6 +25,7 @@ postgres = ["dep:sqlx", "wiring/postgres", "eventsourcing/postgres", "outbox/pos
 sqlite = ["dep:sqlx", "wiring/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "inbox/sqlite", "registry/sqlite", "blocks-catalog/sqlite"]
 
 [dev-dependencies]
+blocks-contract = { version = "0.1.0", path = "../contract", package = "weaveling-blocks-contract" }
 clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weaveling-clock" }
 messaging = { version = "0.1.0", path = "../../../libraries/messaging", package = "weaveling-messaging" }
 time = { workspace = true }

@@ -47,6 +47,41 @@ pub struct BlocksDTO {
     pub blocks: Vec<BlockDTO>,
 }
 
+pub const BLOCKED: &str = "block.blocked";
+pub const LIFTED: &str = "block.lifted";
+pub const FORGOTTEN: &str = "block.forgotten";
+pub const EVERY_BLOCK: &str = "block.#";
+
+/// Who blocks, written as its kind beside its id: an account's id, or the digest of an address.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(tag = "kind", content = "id", rename_all = "kebab-case")]
+pub enum BlockedByDTO {
+    Account(String),
+    Address(String),
+}
+
+/// What happened to a block, as it is published.
+/// The block's id and its version stand in the envelope, so a copy kept elsewhere
+/// settles a block lifted and made again by the newest version.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(tag = "name")]
+pub enum BlockEventDTO {
+    /// Blocked anew, or again after it was lifted.
+    #[serde(rename = "BLOCKED")]
+    Blocked {
+        by: BlockedByDTO,
+        subject: BlockedSubjectDTO,
+        from: BlockedFromDTO,
+    },
+    /// Allowed again; it may be blocked again later.
+    #[serde(rename = "LIFTED")]
+    Lifted,
+    /// Gone for good, with whoever blocked: a copy is to let go of it,
+    /// and nothing told of it later is to bring it back.
+    #[serde(rename = "FORGOTTEN")]
+    Forgotten,
+}
+
 pub mod refused {
     /// Only an account signed in blocks, lifts its blocks and lists them.
     pub const FOR_ACCOUNTS: &str = "blocks-for-accounts";

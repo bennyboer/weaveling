@@ -6226,7 +6226,9 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "serde",
+ "time",
  "weaveling-accounts-contract",
+ "weaveling-blocks-contract",
  "weaveling-blocks-core",
  "weaveling-clock",
  "weaveling-eventpublishing",
@@ -6290,6 +6292,7 @@ dependencies = [
  "time",
  "tokio",
  "weaveling-blocks-catalog",
+ "weaveling-blocks-contract",
  "weaveling-blocks-core",
  "weaveling-blocks-messaging",
  "weaveling-blocks-rest",

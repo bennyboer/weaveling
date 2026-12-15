@@ -17,4 +17,8 @@ messaging = { version = "0.1.0", path = "../../../../libraries/messaging", packa
 transacting = { version = "0.1.0", path = "../../../../libraries/transacting", package = "weaveling-transacting" }
 projects-contract = { version = "0.1.0", path = "../../../projects/contract", package = "weaveling-projects-contract" }
 
+blocks-contract = { version = "0.1.0", path = "../../contract", package = "weaveling-blocks-contract" }
 blocks-core = { version = "0.1.0", path = "../../core", package = "weaveling-blocks-core" }
+
+[dev-dependencies]
+time = { workspace = true }
