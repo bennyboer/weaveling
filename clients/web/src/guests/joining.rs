@@ -34,7 +34,8 @@ enum Joining {
 }
 
 /// The page a link to a reading copy leads to, signed in or not: what it leads to and who shares it,
-/// joining as a guest, under a name, or as oneself; or, where the link lets nobody in, only that.
+/// joining as a guest, under a name, or as oneself; only as oneself where the link was made for an account;
+/// or, where the link lets nobody in, only that.
 pub fn invited_page(token: String) -> impl IntoView {
     let asked = RwSignal::new(Asked::Asking);
     let joined = RwSignal::new(None::<Joined>);
@@ -79,10 +80,18 @@ pub fn invited_page(token: String) -> impl IntoView {
                         open_until,
                         asks_password,
                         email,
+                        for_account,
                     }) => (
                         shared(shared_by, subject_name, open_until),
-                        joining_form(token.clone(), asks_password, email, joined),
-                        own_link_again(token.clone()),
+                        if for_account {
+                            for_an_account(token.clone(), asks_password, joined).into_any()
+                        } else {
+                            (
+                                joining_form(token.clone(), asks_password, email, false, joined),
+                                own_link_again(token.clone()),
+                            )
+                                .into_any()
+                        },
                     )
                         .into_any(),
                 }
@@ -120,13 +129,42 @@ fn shared(
     ))
 }
 
+/// A link made for an account: joining as itself once signed in; signed out, only asked to sign in,
+/// as the notice that brought the link waits in the account's notifications.
+fn for_an_account(
+    token: String,
+    asks_password: bool,
+    joined: RwSignal<Option<Joined>>,
+) -> impl IntoView {
+    let session = expect_context::<CurrentSession>();
+
+    move || match session.state() {
+        SignInState::Unknown => ().into_any(),
+        SignInState::SignedIn(_) => {
+            joining_form(token.clone(), asks_password, None, true, joined).into_any()
+        }
+        _ => (
+            html::p()
+                .class("hint")
+                .child(speech::said("guest-for-account")),
+            html::a()
+                .class("button primary")
+                .attr("href", route::WORKSPACE)
+                .child(speech::said("guest-for-account-sign-in")),
+        )
+            .into_any(),
+    }
+}
+
 /// Joining: a password where the link asks one; then a name and perhaps an address, as a guest,
 /// or, for an account signed in, as itself, unless it would rather join as a guest.
 /// A link made for an address fills that address in, to be kept, changed or cleared.
+/// A link made for an account offers no joining as a guest.
 fn joining_form(
     token: String,
     asks_password: bool,
     invited_as: Option<String>,
+    for_account: bool,
     joined: RwSignal<Option<Joined>>,
 ) -> impl IntoView {
     let session = expect_context::<CurrentSession>();
@@ -205,11 +243,13 @@ fn joining_form(
                         html::p()
                             .class("hint")
                             .child(speech::said("guest-as-yourself-hint")),
-                        html::button()
-                            .r#type("button")
-                            .class("quiet")
-                            .on(ev::click, move |_| joining.set(Joining::AsGuest))
-                            .child(speech::said("guest-as-guest-instead")),
+                        (!for_account).then(|| {
+                            html::button()
+                                .r#type("button")
+                                .class("quiet")
+                                .on(ev::click, move |_| joining.set(Joining::AsGuest))
+                                .child(speech::said("guest-as-guest-instead"))
+                        }),
                     )
                         .into_any()
                 }

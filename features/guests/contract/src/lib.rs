@@ -679,6 +679,9 @@ pub enum InvitedToDTO {
         /// told only to whoever holds that link, and none for a link passed on by hand.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         email: Option<String>,
+        /// Whether it was made for an account, which alone may join through it, as itself, never as a guest.
+        #[serde(default)]
+        for_account: bool,
     },
     /// Everyone the link was made for has joined.
     Full,

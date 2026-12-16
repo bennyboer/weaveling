@@ -11,6 +11,7 @@ type Invited =
       open_until?: string;
       asks_password: boolean;
       email?: string;
+      for_account?: boolean;
     }
   | { kind: "full" }
   | { kind: "closed" };
@@ -294,6 +295,40 @@ test("someone signed in joins as themselves, or as a guest instead", async ({ pa
     "href",
     "/shared-with-you/reading-copy/copy_lena",
   );
+});
+
+test("a link made for an account joins only as that account, signing in first", async ({ page }) => {
+  // given: a link made for Ada's account, followed signed out, as from the mail of its notice
+  await aServerWithAccounts(page);
+  const joined = await linksAnswered(page, { "ada-link": { ...OPEN, for_account: true } });
+  await page.goto("/shared/ada-link");
+
+  // then: it tells who shares what, asks no name, and asks her to sign in
+  await expect(page.getByRole("heading", { name: "Chapters 1–3" })).toBeVisible();
+  await expect(page.getByLabel("Your name")).toHaveCount(0);
+  await expect(
+    page.getByText("This invitation was made for your account. Sign in, and you find it in"),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/");
+  // and: no link of her own is offered again, as there is none
+  await expect(page.getByText("Joined on another device?")).toHaveCount(0);
+
+  // when: she signs in and follows it again
+  await page.goto("/");
+  await signIn(page, ADA.email, HER_PASSWORD);
+  await expect(page.getByRole("heading", { name: "Sign in" })).toHaveCount(0);
+  await page.goto("/shared/ada-link");
+
+  // then: she may read as herself, and not join as a guest instead
+  await expect(page.getByRole("button", { name: "Read as Ada Lovelace" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Join as a guest instead" })).toHaveCount(0);
+
+  // when: she reads as herself
+  await page.getByRole("button", { name: "Read as Ada Lovelace" }).click();
+
+  // then: she joined as her account
+  expect(joined).toEqual([{ as: "account", asked: { token: "ada-link" } }]);
+  await expect(page.getByRole("status")).toHaveText("You joined “Chapters 1–3”.");
 });
 
 test("what an account joined is shared with it, beside its projects, a copy closed for feedback greyed", async ({

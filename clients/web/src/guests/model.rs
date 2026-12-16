@@ -142,6 +142,8 @@ pub enum InvitedTo {
         asks_password: bool,
         /// The address the link was made for; none for a link passed on by hand.
         email: Option<String>,
+        /// Whether it was made for an account, which alone may join through it, as itself.
+        for_account: bool,
     },
     Full,
     Closed,
@@ -208,12 +210,14 @@ impl TryFrom<InvitedToDTO> for InvitedTo {
                 open_until,
                 asks_password,
                 email,
+                for_account,
             } => Self::Open {
                 shared_by,
                 subject_name,
                 open_until: open_until.as_deref().map(moment).transpose()?,
                 asks_password,
                 email,
+                for_account,
             },
             InvitedToDTO::Full => Self::Full,
             InvitedToDTO::Closed => Self::Closed,

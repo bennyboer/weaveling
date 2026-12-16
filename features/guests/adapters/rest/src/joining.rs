@@ -44,6 +44,8 @@ pub(crate) async fn invited_to(
                 open_until: open_until.map(clock::text::serialize),
                 asks_password,
                 email: email.map(|email| email.to_string()),
+                // TODO G15c3: tell a link made for an account
+                for_account: false,
             },
             InvitedTo::Full => InvitedToDTO::Full,
             InvitedTo::Closed => InvitedToDTO::Closed,
