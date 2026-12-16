@@ -14,12 +14,13 @@ use axum::{Extension, Json};
 use eventsourcing::Agent;
 use guests_contract::{
     ForWhomDTO, ForgetCurrentRequest, ForgetMeRequest, GuestInvitationDTO, GuestsStatusResponse,
-    InvitationsOnQuery, IssuedInvitationResponse, KnownGuestDTO, MakeGuestInvitationsRequest,
-    MeantDTO, SubjectDTO, purpose, refused,
+    InSubjectDTO, InvitationsOnQuery, IssuedInvitationResponse, KnownGuestDTO,
+    MakeGuestInvitationsRequest, MeantDTO, SubjectDTO, purpose, refused,
 };
 use guests_core::{
-    Consent, GuestInvitationSummary, GuestsCore, GuestsError, InvalidGuestName, InvalidPassword,
-    InvalidPurpose, InvitationAsked, Meant, ReadingCopyLink, SignedInGuest, Subject,
+    Consent, GuestInvitationSummary, GuestsCore, GuestsError, InSubject, InvalidGuestName,
+    InvalidPassword, InvalidPurpose, InvitationAsked, Meant, ReadingCopyLink, SignedInGuest,
+    Subject,
 };
 use serving::Problem;
 use speech::Language;
@@ -394,8 +395,10 @@ async fn known_guests(
             copies,
             last_contacted_at: clock::text::serialize(known.last_contacted_at),
             invited_address: known.invited_address.map(|email| email.as_str().to_owned()),
-            // TODO G15b: tell where they stand in the subject asked around
-            in_subject: None,
+            in_subject: known.in_subject.map(|standing| match standing {
+                InSubject::Invited => InSubjectDTO::Invited,
+                InSubject::Joined => InSubjectDTO::Joined,
+            }),
         });
     }
 

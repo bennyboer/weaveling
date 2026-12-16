@@ -51,7 +51,7 @@ pub use invitation::{
     InvalidPurpose, InvitedKnownGuest, Issuing, KIND, Meant, Purpose, SharedAs,
 };
 pub use joining::{InvitedTo, JoinAsked, Joined, JoinedAsAccount, PASSWORD_TRIES};
-pub use known_guests::KnownGuest;
+pub use known_guests::{InSubject, KnownGuest};
 pub use known_project_guest::{
     Consent, KNOWN_PROJECT_GUEST_KIND, KnownAs, KnownProjectGuest, KnownProjectGuestCommand,
     KnownProjectGuestEvent, KnownProjectGuestRefused,

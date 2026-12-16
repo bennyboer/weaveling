@@ -2,10 +2,11 @@ use email::EmailAddress;
 use eventsourcing::{Agent, AggregateId, ServiceError};
 use time::OffsetDateTime;
 
-use crate::catalog::KnownProjectGuestSummary;
+use crate::catalog::{GuestInvitationSummary, KnownProjectGuestSummary};
 use crate::error::GuestsError;
 use crate::guests::GuestsCore;
 use crate::id::KnownProjectGuestId;
+use crate::invitation::Meant;
 use crate::known_project_guest::{KnownAs, KnownProjectGuest, KnownProjectGuestCommand};
 use crate::subject::Subject;
 
@@ -21,11 +22,21 @@ pub struct KnownGuest {
     pub subjects: Vec<Subject>,
     pub last_contacted_at: OffsetDateTime,
     pub invited_address: Option<EmailAddress>,
+    /// Where they stand in the subject the list was asked around; none if neither invited to it nor joined.
+    pub in_subject: Option<InSubject>,
+}
+
+/// Where a known guest stands in a subject: invited to it by a link that still lets them in, or joined it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InSubject {
+    Invited,
+    Joined,
 }
 
 impl GuestsCore {
     /// The known guests of the project a subject belongs to, for its owners and authors.
     /// Only those who can be reached are listed: an account, or someone who allowed to be invited again.
+    /// Each tells whether they joined the subject, or are invited to it by a link that still lets them in.
     /// Someone who may not see the project is told the subject is not there.
     pub async fn known_guests_around(
         &self,
@@ -36,9 +47,11 @@ impl GuestsCore {
         self.assert_owner_or_author_of_project(agent, &project, GuestsError::SubjectNotThere)
             .await?;
 
+        let invitations = self.invitations.invitations_on(subject).await?;
         let mut found = Vec::new();
         for known in self.known_project_guests.reachable_in(&project).await? {
-            found.push(self.known_guest(known).await?);
+            let in_subject = crate::known_guests::standing_in(&known, subject, &invitations);
+            found.push(self.known_guest(known, in_subject).await?);
         }
 
         Ok(found)
@@ -118,6 +131,7 @@ impl GuestsCore {
     async fn known_guest(
         &self,
         known: KnownProjectGuestSummary,
+        in_subject: Option<InSubject>,
     ) -> Result<KnownGuest, GuestsError> {
         let name = match &known.who {
             KnownAs::Account(account) => self.names.name_of(account).await?,
@@ -131,6 +145,34 @@ impl GuestsCore {
             subjects: known.subjects,
             last_contacted_at: known.last_contacted_at,
             invited_address: known.invited_address,
+            in_subject,
         })
     }
+}
+
+/// Where a known guest stands in a subject: joined, where a guest of theirs joined it; else invited,
+/// where a link on it that still lets someone in was made for them or for the address they are known by.
+fn standing_in(
+    known: &KnownProjectGuestSummary,
+    subject: &Subject,
+    invitations: &[GuestInvitationSummary],
+) -> Option<InSubject> {
+    if known.subjects.contains(subject) {
+        return Some(InSubject::Joined);
+    }
+    let meant_for = |invitation: &GuestInvitationSummary| {
+        invitation
+            .known
+            .as_ref()
+            .is_some_and(|invited| invited.known == known.id)
+            || matches!(
+                (&invitation.meant, &known.who),
+                (Meant::ForAddress(email), KnownAs::Address(address)) if email == address
+            )
+    };
+
+    invitations
+        .iter()
+        .any(|invitation| invitation.stands() && !invitation.is_full() && meant_for(invitation))
+        .then_some(InSubject::Invited)
 }

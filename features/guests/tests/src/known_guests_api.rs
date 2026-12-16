@@ -2,9 +2,9 @@ use axum::http::StatusCode;
 use axum::http::header::COOKIE;
 use clock::Clock;
 use guests_contract::{
-    ForWhomDTO, GuestInvitationDTO, GuestInvitationEventDTO, IssuedInvitationResponse,
-    JoinAsAccountRequest, JoinAsGuestRequest, KnownGuestDTO, MakeGuestInvitationsRequest, MeantDTO,
-    SignedInGuestDTO, purpose,
+    ForWhomDTO, GuestInvitationDTO, GuestInvitationEventDTO, InSubjectDTO,
+    IssuedInvitationResponse, JoinAsAccountRequest, JoinAsGuestRequest, KnownGuestDTO,
+    MakeGuestInvitationsRequest, MeantDTO, SignedInGuestDTO, purpose,
 };
 
 use guests_contract::refused;
@@ -982,6 +982,68 @@ async fn someone_picked_who_is_no_known_guest_of_the_project_is_refused_and_noth
     }
     // and: no link is made on the shuttle
     assert!(links_on_as_listed(&guests, "copy_shuttle").await.is_empty());
+}
+
+#[tokio::test]
+async fn each_known_guest_tells_whether_they_joined_the_copy_asked_around_or_are_invited_to_it() {
+    // given: priya and lena joined the loom through links made for their addresses,
+    // allowing to be invited again, and the weft of the same project
+    let guests = guests().await;
+    heard_of(&guests.core, "copy_weft", "project_loom", None).await;
+    for (name, email) in [("Priya", "priya@example.org"), ("Lena", "lena@example.org")] {
+        let link = a_link_for(&guests, "copy_loom", email).await;
+        joins(&guests, &link, name, Some(email), &[purpose::INVITE_AGAIN]).await;
+    }
+    let priya = standing_around(&guests, "copy_loom", "Priya").await;
+
+    // expect: both joined the loom, and neither stands anywhere in the weft yet
+    assert_eq!(priya.in_subject, Some(InSubjectDTO::Joined));
+    assert_eq!(
+        standing_around(&guests, "copy_weft", "Lena")
+            .await
+            .in_subject,
+        None
+    );
+
+    // when: ada picks priya for the weft and types lena's address
+    let picked = known_invited(&guests, "copy_weft", &[&priya.id]).await;
+    a_link_for(&guests, "copy_weft", "lena@example.org").await;
+
+    // then: both are invited to the weft
+    for name in ["Priya", "Lena"] {
+        assert_eq!(
+            standing_around(&guests, "copy_weft", name).await.in_subject,
+            Some(InSubjectDTO::Invited)
+        );
+    }
+
+    // when: the link made for priya is withdrawn
+    let made = picked.json::<Vec<IssuedInvitationResponse>>();
+    guests
+        .as_("account_ada")
+        .post(&format!(
+            "/guests/invitations/{}/withdrawn",
+            made[0].invitation.id
+        ))
+        .await;
+    guests.settle().await;
+
+    // then: she stands nowhere in the weft again
+    assert_eq!(
+        standing_around(&guests, "copy_weft", "Priya")
+            .await
+            .in_subject,
+        None
+    );
+}
+
+/// The known guest of that name as ada finds them around the copy.
+async fn standing_around(guests: &Guests, copy: &str, name: &str) -> KnownGuestDTO {
+    known_around(guests, "account_ada", copy)
+        .await
+        .into_iter()
+        .find(|known| known.name.as_deref() == Some(name))
+        .expect("the known guest is listed")
 }
 
 /// The links to the copy as ada finds them listed.

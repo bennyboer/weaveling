@@ -489,25 +489,27 @@ mod tests {
     }
 
     #[test]
-    fn addresses_are_refused_when_none_is_given_one_is_none_or_too_many_are_given() {
-        // expect: nobody to invite is refused
-        assert!(matches!(addresses_of(&[]), Err(GuestsError::NobodyMayJoin)));
-        // and: something that is no address is refused
+    fn something_that_is_no_address_is_refused() {
+        // expect: an address among them that is none refuses them all
         assert!(matches!(
             addresses_of(&given(&["lena@example.org", "jonas@example"])),
             Err(GuestsError::InvalidEmail(_))
         ));
-        // and: one more than may be invited at once is refused, as many as may are not
-        let many = |count: usize| {
-            (0..count)
-                .map(|n| format!("reader{n}@example.org"))
-                .collect::<Vec<_>>()
-        };
+    }
+
+    #[test]
+    fn inviting_nobody_or_more_than_may_be_invited_at_once_is_refused() {
+        // expect: nobody to invite is refused
         assert!(matches!(
-            addresses_of(&many(MOST_ADDRESSES_AT_ONCE + 1)),
+            assert_may_be_invited_at_once(0),
+            Err(GuestsError::NobodyMayJoin)
+        ));
+        // and: one more than may be invited at once is refused, as many as may are not
+        assert!(matches!(
+            assert_may_be_invited_at_once(MOST_ADDRESSES_AT_ONCE + 1),
             Err(GuestsError::TooManyAddresses { max, actual })
                 if max == MOST_ADDRESSES_AT_ONCE && actual == MOST_ADDRESSES_AT_ONCE + 1
         ));
-        assert!(addresses_of(&many(MOST_ADDRESSES_AT_ONCE)).is_ok());
+        assert!(assert_may_be_invited_at_once(MOST_ADDRESSES_AT_ONCE).is_ok());
     }
 }
