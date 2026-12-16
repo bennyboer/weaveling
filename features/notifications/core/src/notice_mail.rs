@@ -5,7 +5,9 @@ use mailing::{Block, Foot, Letter, Link, Mail, Passage, Said};
 use speech::{Catalogue, Language};
 use time::OffsetDateTime;
 
-use crate::notice::{About, InvitedInto, Quote, Quoted, Recipient, Role, Sharable, Shared};
+use crate::notice::{
+    About, InvitedInto, Quote, Quoted, Recipient, Role, Sharable, Shared, Undelivered,
+};
 use crate::notifications::Names;
 use email::UnsubscribeToken;
 
@@ -309,7 +311,15 @@ fn told(
         About::NotDelivered {
             to: undelivered, ..
         } => {
-            let named = [("to", undelivered.as_str()), ("project", project)];
+            let to = match undelivered {
+                Undelivered::Address(email) => email.as_str(),
+                Undelivered::Account(account) => names
+                    .people
+                    .get(account)
+                    .map(String::as_str)
+                    .unwrap_or_default(),
+            };
+            let named = [("to", to), ("project", project)];
 
             Told {
                 subject: say("not-delivered-subject", &named),
@@ -517,6 +527,7 @@ mod tests {
             forget_token: Some("forget_token".to_owned()),
             asks_password,
             by: by.map(AccountId::from),
+            for_account: false,
         }
     }
 
@@ -751,6 +762,7 @@ mod tests {
                 invitation: InvitationLink::from("invitation_1"),
                 token: "token_for_lena".to_owned(),
                 by: Some(AccountId::from("account_ada")),
+                for_account: false,
             },
             &known(),
         );
@@ -781,6 +793,7 @@ mod tests {
                 invitation: InvitationLink::from("invitation_1"),
                 token: "token_for_bo".to_owned(),
                 by: None,
+                for_account: false,
             },
             &known(),
         );
@@ -968,6 +981,7 @@ mod tests {
                 forget_token: None,
                 asks_password,
                 by,
+                for_account: false,
             },
             _ => unreachable!("the draft shared is shared"),
         };

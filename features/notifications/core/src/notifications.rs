@@ -21,6 +21,7 @@ use crate::kept_blocks::{Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubjec
 use crate::mailing::NoticeMailing;
 use crate::notice::{
     About, KIND, Notice, NoticeCommand, NoticeError, NoticeEvent, ProjectLink, Recipient, Subject,
+    Undelivered,
 };
 use crate::settings::{
     Channel, Channels, NoticeKind, NotificationSettings, SETTINGS_KIND, SettingsCommand,
@@ -331,8 +332,13 @@ impl NotificationsCore {
             return Ok(None);
         };
         let to = match recipient {
-            Recipient::Account(account) => self.address_of(account).await?,
-            Recipient::Address { email, .. } => Some(email.clone()),
+            Recipient::Account(account) if about.is_for_an_account_picked() => {
+                Some(Undelivered::Account(account.clone()))
+            }
+            Recipient::Account(account) => {
+                self.address_of(account).await?.map(Undelivered::Address)
+            }
+            Recipient::Address { email, .. } => Some(Undelivered::Address(email.clone())),
         };
         let Some(to) = to else {
             return Ok(None);
@@ -730,7 +736,7 @@ fn told_instead(recipient: &Recipient, about: &About) -> Option<(AccountId, Abou
     Some((
         about.by()?.clone(),
         About::NotDelivered {
-            to: email.clone(),
+            to: Undelivered::Address(email.clone()),
             about: Box::new(about.clone()),
         },
     ))

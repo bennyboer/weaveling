@@ -214,6 +214,7 @@ pub fn a_summary(id: InvitationId, to: &str) -> InvitationSummary {
         until: clock::at(605_800),
         outcome: Outcome::Open,
         retire_after: clock::at(605_800),
+        for_account: None,
     }
 }
 
@@ -349,6 +350,22 @@ pub async fn a_remembered_invitation_is_listed_as_it_was(
     remembered(catalog, &summary).await;
 
     // then: it is listed as it was
+    assert_eq!(listed(catalog).await, vec![summary]);
+}
+
+pub async fn an_invitation_made_for_an_account_picked_is_listed_as_made_for_it(
+    catalog: &Committing<'_, impl InvitationCatalog>,
+) {
+    // given: a summary of an invitation made for grace's account, picked by its name
+    let summary = InvitationSummary {
+        for_account: Some(AccountId::from("account_grace")),
+        ..a_summary(an_id_at(1_000), "grace@example.com")
+    };
+
+    // when: it is remembered
+    remembered(catalog, &summary).await;
+
+    // then: it is listed as made for her account
     assert_eq!(listed(catalog).await, vec![summary]);
 }
 
@@ -1240,6 +1257,10 @@ macro_rules! conformance_tests {
             tombstones_forgotten_in_a_transaction_that_is_dropped_still_stand
         );
         $crate::catalog_conformance_case!($workbench, a_remembered_invitation_is_listed_as_it_was);
+        $crate::catalog_conformance_case!(
+            $workbench,
+            an_invitation_made_for_an_account_picked_is_listed_as_made_for_it
+        );
         $crate::catalog_conformance_case!(
             $workbench,
             a_project_is_in_the_trash_by_its_newest_word_only

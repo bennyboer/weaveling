@@ -22,13 +22,12 @@ enum Intent {
 }
 
 /// The account's notices, as the bell holds them.
-/// It holds which notice's dismissing is being asked about, whether its project is then blocked
-/// from inviting again, and what last failed.
+/// It holds which notice's project is being asked about keeping from inviting again,
+/// and what last failed.
 #[derive(Clone, Copy)]
 pub struct Noticed {
     open: WorkingCopies<String, News, Intent>,
     asking: RwSignal<Option<String>>,
-    blocking: RwSignal<bool>,
     refused: RwSignal<Option<ApiError>>,
 }
 
@@ -76,7 +75,6 @@ impl Noticed {
         Self {
             open,
             asking: RwSignal::new(None),
-            blocking: RwSignal::new(false),
             refused,
         }
     }
@@ -98,16 +96,12 @@ impl Noticed {
         });
     }
 
-    fn ask_about_dismissing(self, notice: String) {
-        self.blocking.set(false);
+    fn ask_about_blocking(self, notice: String) {
         self.asking.set(Some(notice));
     }
 
-    /// Dismisses the notice, blocking its project from inviting again first where that was ticked.
-    fn dismiss_asked(self, notice: String, project: String) {
-        if !self.blocking.get_untracked() {
-            return self.dismiss(notice);
-        }
+    /// Keeps the notice's project from inviting again, then dismisses the notice.
+    fn block_and_dismiss(self, notice: String, project: String) {
         self.refused.set(None);
         self.asking.set(None);
         task::spawn_local(async move {
@@ -143,7 +137,7 @@ fn held(news: News) -> (String, News) {
 
 /// A notice in the bell, with its Dismiss; one that leads somewhere is put away once it is followed,
 /// and the bell closed with `leaving`.
-/// Dismissing what a project shared asks first, in place, whether the project may invite again.
+/// What a project shared also offers to keep the project from inviting again, asked in place.
 pub fn row(noticed: Noticed, news: News, leaving: impl Fn() + Clone + 'static) -> impl IntoView {
     let speech = expect_context::<Speech>();
     let noted_at = news.noted_at;
@@ -226,8 +220,22 @@ pub fn row(noticed: Noticed, news: News, leaving: impl Fn() + Clone + 'static) -
                 .attr("datetime", noted_at.format(&Rfc3339).unwrap_or_default())
                 .child(moment::human_time(noted_at)),
             move || {
-                asked.get().then(|| {
-                    crate::notifications::noticed::asking_before_dismissing(noticed, id, shared_by)
+                shared_by.with_value(Option::is_some).then(|| {
+                    if asked.get() {
+                        crate::notifications::noticed::asking_before_blocking(
+                            noticed, id, shared_by,
+                        )
+                        .into_any()
+                    } else {
+                        html::button()
+                            .r#type("button")
+                            .class("blocking-offer")
+                            .on(ev::click, move |_| {
+                                noticed.ask_about_blocking(id.get_value())
+                            })
+                            .child(speech::said("notice-block-offer"))
+                            .into_any()
+                    }
                 })
             },
         )),
@@ -241,19 +249,16 @@ pub fn row(noticed: Noticed, news: News, leaving: impl Fn() + Clone + 'static) -
                     .attr("aria-busy", move || {
                         id.with_value(|id| noticed.dismissing(id))
                     })
-                    .on(ev::click, move |_| match shared_by.get_value() {
-                        Some(_) => noticed.ask_about_dismissing(id.get_value()),
-                        None => noticed.dismiss(id.get_value()),
-                    })
+                    .on(ev::click, move |_| noticed.dismiss(id.get_value()))
                     .child(speech::said("problem-dismiss"))
             })
         },
     ))
 }
 
-/// What a notice of something shared shows in place of its Dismiss while dismissing is asked about:
-/// whether the project may invite again, unticked, then dismissing or going back.
-fn asking_before_dismissing(
+/// What a notice of something shared asks in place of its Dismiss before keeping its project
+/// from inviting again: doing so, which dismisses the notice too, or going back.
+fn asking_before_blocking(
     noticed: Noticed,
     id: StoredValue<String>,
     shared_by: StoredValue<Option<String>>,
@@ -261,23 +266,17 @@ fn asking_before_dismissing(
     html::div().class("declining").child((
         html::p()
             .class("asked")
-            .child(speech::said("notice-shared-dismiss-asked")),
-        html::label().class("check").child((
-            html::input()
-                .r#type("checkbox")
-                .prop("checked", move || noticed.blocking.get())
-                .on(ev::change, move |event| {
-                    noticed.blocking.set(event_target_checked(&event))
-                }),
-            html::span().child(speech::said("notice-block-project")),
-        )),
+            .child(speech::said("notice-block-asked")),
         html::div().class("answers").child((
             html::button()
                 .r#type("button")
                 .on(ev::click, move |_| {
-                    noticed.dismiss_asked(id.get_value(), shared_by.get_value().unwrap_or_default())
+                    noticed.block_and_dismiss(
+                        id.get_value(),
+                        shared_by.get_value().unwrap_or_default(),
+                    )
                 })
-                .child(speech::said("problem-dismiss")),
+                .child(speech::said("notice-block-confirm")),
             html::button()
                 .r#type("button")
                 .on(ev::click, move |_| noticed.asking.set(None))

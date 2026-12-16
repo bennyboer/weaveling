@@ -1,0 +1,237 @@
+use std::collections::{BTreeSet, HashMap};
+
+use acting::Acting;
+use email::EmailAddress;
+use eventsourcing::{AccountId, Agent};
+
+use crate::catalog::{InvitationSummary, ListedInvitation, Person};
+use crate::error::InvitationsError;
+use crate::invitations::InvitationsCore;
+use crate::scope::{ProjectLink, Role, Scope};
+
+/// How many people may be invited into a project at once, addresses typed and accounts picked together.
+pub const MOST_INVITED_AT_ONCE: usize = 20;
+
+/// Someone the inviter works with, as the project's share dialog offers them to pick:
+/// the account, its name, and the names of the projects the two share now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorkedWith {
+    pub account: AccountId,
+    pub name: String,
+    pub projects: Vec<String>,
+}
+
+impl InvitationsCore {
+    /// Invites people at once: into the instance, for an operator, each address typed;
+    /// into a project, for one of its owners, each address typed and each account picked among those
+    /// the owner works with, at the address the account is known by, which is never told.
+    /// An account whose address was typed too is invited once, by that address, as the owner knows it.
+    /// Nobody, more than may be invited at once, or an account nobody may pick, is refused,
+    /// before anything is issued; nobody may be picked into the instance.
+    pub async fn invite_people(
+        &self,
+        by: &Acting,
+        scope: Scope,
+        emails: &[String],
+        accounts: &[String],
+    ) -> Result<Vec<InvitationSummary>, InvitationsError> {
+        match &scope {
+            Scope::Instance => {
+                crate::invitations::operating(by)?;
+                if !accounts.is_empty() {
+                    return Err(InvitationsError::NotWorkedWith);
+                }
+            }
+            Scope::Project { project, .. } => {
+                self.owning(by, project).await?;
+                if self.catalog.has_project_tombstone(project).await? {
+                    return Err(InvitationsError::ProjectNotThere);
+                }
+            }
+        }
+        let mut invited: Vec<(EmailAddress, Option<AccountId>)> = Vec::new();
+        for email in emails {
+            let address = EmailAddress::new(email)?;
+            if !invited.iter().any(|(held, _)| held == &address) {
+                invited.push((address, None));
+            }
+        }
+        for person in self.picked_among_worked_with(&by.agent, accounts).await? {
+            if !invited.iter().any(|(held, _)| held == &person.email) {
+                invited.push((person.email, Some(person.account)));
+            }
+        }
+        crate::inviting_people::assert_may_be_invited_at_once(invited.len())?;
+        let by_an_operator = match scope {
+            Scope::Instance => true,
+            Scope::Project { .. } => by.operator,
+        };
+
+        let mut issued = Vec::with_capacity(invited.len());
+        for (to, for_account) in invited {
+            issued.push(
+                self.issued(&to, scope.clone(), by_an_operator, for_account, &by.agent)
+                    .await?,
+            );
+        }
+
+        Ok(issued)
+    }
+
+    /// The accounts picked, by their ids, as they are invited: each must be one the agent works with,
+    /// known by its name and address, or it is refused as nobody the agent works with.
+    async fn picked_among_worked_with(
+        &self,
+        agent: &Agent,
+        accounts: &[String],
+    ) -> Result<Vec<Person>, InvitationsError> {
+        if accounts.is_empty() {
+            return Ok(Vec::new());
+        }
+        let worked_with = self.accounts_worked_with(agent).await?;
+        let mut picked: Vec<AccountId> = Vec::with_capacity(accounts.len());
+        for account in accounts {
+            let account = AccountId::from(account.as_str());
+            if !picked.contains(&account) {
+                picked.push(account);
+            }
+        }
+        if picked
+            .iter()
+            .any(|account| !worked_with.contains_key(account))
+        {
+            return Err(InvitationsError::NotWorkedWith);
+        }
+        let people = self.catalog.people(&picked).await?;
+        if people.len() < picked.len() {
+            return Err(InvitationsError::NotWorkedWith);
+        }
+
+        Ok(people)
+    }
+
+    /// Invites one address into the instance, for an operator, as inviting people does.
+    pub async fn invite_to_instance(
+        &self,
+        by: &Acting,
+        to: &str,
+    ) -> Result<InvitationSummary, InvitationsError> {
+        let mut issued = self
+            .invite_people(by, Scope::Instance, &[to.to_owned()], &[])
+            .await?;
+
+        Ok(issued.remove(0))
+    }
+
+    /// Invites one address into a project, for one of its owners, as inviting people does.
+    pub async fn invite_to_project(
+        &self,
+        by: &Acting,
+        project: &str,
+        role: Role,
+        to: &str,
+    ) -> Result<InvitationSummary, InvitationsError> {
+        let scope = Scope::Project {
+            project: ProjectLink::from(project),
+            role,
+        };
+        let mut issued = self.invite_people(by, scope, &[to.to_owned()], &[]).await?;
+
+        Ok(issued.remove(0))
+    }
+
+    /// The people an owner of the project may pick to invite into it: the accounts the owner shares
+    /// another project with now, each with the names of the projects they share, by name;
+    /// neither the project's members nor anyone with an invitation into it still open.
+    pub async fn people_to_pick(
+        &self,
+        by: &Acting,
+        project: &str,
+    ) -> Result<Vec<WorkedWith>, InvitationsError> {
+        let project = ProjectLink::from(project);
+        self.owning(by, &project).await?;
+        let mut worked_with = self.accounts_worked_with(&by.agent).await?;
+        for member in self.access.members_of(project.as_str()).await? {
+            worked_with.remove(&member);
+        }
+        let accounts: Vec<AccountId> = worked_with.keys().cloned().collect();
+        let people = self.catalog.people(&accounts).await?;
+        let invited_already = self.catalog.open_into(&project).await?;
+        let shared: Vec<ProjectLink> = worked_with
+            .values()
+            .flatten()
+            .cloned()
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        let names = self.catalog.project_names(&shared).await?;
+        let named = |project: &ProjectLink| {
+            names
+                .iter()
+                .find(|named| &named.project == project)
+                .map(|named| named.name.clone())
+        };
+
+        let mut offered: Vec<WorkedWith> = people
+            .into_iter()
+            .filter(|person| !invited_already.contains(&person.email))
+            .map(|person| WorkedWith {
+                projects: worked_with
+                    .get(&person.account)
+                    .map(|projects| projects.iter().filter_map(named).collect())
+                    .unwrap_or_default(),
+                account: person.account,
+                name: person.name,
+            })
+            .collect();
+        offered.sort_by(|one, other| one.name.cmp(&other.name));
+
+        Ok(offered)
+    }
+
+    /// Invitations just issued, as their owners find them listed, each made for an account picked named so.
+    pub async fn listed_as_issued(
+        &self,
+        issued: Vec<InvitationSummary>,
+    ) -> Result<Vec<ListedInvitation>, InvitationsError> {
+        self.listed(issued).await
+    }
+
+    /// The accounts the agent shares a project with now, each with the projects they share.
+    async fn accounts_worked_with(
+        &self,
+        agent: &Agent,
+    ) -> Result<HashMap<AccountId, BTreeSet<ProjectLink>>, InvitationsError> {
+        let Agent::Account(account) = agent else {
+            return Ok(HashMap::new());
+        };
+        let mut worked_with: HashMap<AccountId, BTreeSet<ProjectLink>> = HashMap::new();
+        for project in self.access.projects_of(account).await? {
+            for member in self.access.members_of(&project).await? {
+                if &member != account {
+                    worked_with
+                        .entry(member)
+                        .or_default()
+                        .insert(ProjectLink::from(project.as_str()));
+                }
+            }
+        }
+
+        Ok(worked_with)
+    }
+}
+
+/// Refuses inviting nobody, or more at once than may be invited.
+fn assert_may_be_invited_at_once(count: usize) -> Result<(), InvitationsError> {
+    if count == 0 {
+        return Err(InvitationsError::NobodyInvited);
+    }
+    if count > MOST_INVITED_AT_ONCE {
+        return Err(InvitationsError::TooManyInvited {
+            max: MOST_INVITED_AT_ONCE,
+            actual: count,
+        });
+    }
+
+    Ok(())
+}

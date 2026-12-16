@@ -2,7 +2,9 @@ use std::sync::Arc;
 
 use clock::Clock;
 use email::EmailAddress;
-use eventsourcing::{Agent, AggregateId, EventSourcingService, EventStore, Standing, Version};
+use eventsourcing::{
+    AccountId, Agent, AggregateId, EventSourcingService, EventStore, Standing, Version,
+};
 use throttling::{Admission, Rule, Throttles};
 use transacting::Transaction;
 
@@ -50,6 +52,7 @@ impl InvitationService {
         to: &EmailAddress,
         scope: Scope,
         by_an_operator: bool,
+        for_account: Option<AccountId>,
         agent: &Agent,
     ) -> Result<InvitationSummary, InvitationsError> {
         let now = self.clock.now();
@@ -66,6 +69,7 @@ impl InvitationService {
                     until,
                     scope: scope.clone(),
                     by_an_operator,
+                    for_account: for_account.clone(),
                 },
                 agent,
             )
@@ -77,6 +81,7 @@ impl InvitationService {
             to: to.clone(),
             digest: token.digest(),
             scope,
+            for_account,
             issued_by: match agent {
                 Agent::Account(account) => Some(account.clone()),
                 _ => None,

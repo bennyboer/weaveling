@@ -110,6 +110,7 @@ mod tests {
                         invitation: InvitationLink::from(invitation),
                         token: format!("token_of_{invitation}"),
                         by: Some(AccountId::from("account_ada")),
+                        for_account: false,
                     },
                 )
                 .await

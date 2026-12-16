@@ -17,7 +17,7 @@ fn body(event: &InvitationEvent) -> Option<InvitationEventDTO> {
             until,
             scope,
             by_an_operator,
-            ..
+            for_account,
         } => InvitationEventDTO::Issued {
             to: to.to_string(),
             digest: digest.as_str().to_owned(),
@@ -25,6 +25,7 @@ fn body(event: &InvitationEvent) -> Option<InvitationEventDTO> {
             until: text::serialize(*until),
             scope: to_scope_dto(scope),
             by_an_operator: *by_an_operator,
+            for_account: for_account.as_ref().map(ToString::to_string),
         },
         InvitationEvent::Accepted { scope } => InvitationEventDTO::Accepted {
             scope: to_scope_dto(scope),
@@ -103,6 +104,7 @@ mod tests {
             until: clock::at(1_000) + Duration::days(7),
             scope: Scope::Instance,
             by_an_operator: true,
+            for_account: None,
         }
     }
 
@@ -167,6 +169,7 @@ mod tests {
                 until: "1970-01-08T00:16:40Z".to_owned(),
                 scope: ScopeDTO::Instance,
                 by_an_operator: true,
+                for_account: None,
             },
             "an invitation issued tells its address and its link's token, judged so, as notifications mails it"
         );
@@ -240,6 +243,7 @@ mod tests {
                         role,
                     },
                     by_an_operator: false,
+                    for_account: None,
                 },
             ));
 
@@ -256,6 +260,7 @@ mod tests {
                         role: named.to_owned(),
                     },
                     by_an_operator: false,
+                    for_account: None,
                 }
             );
         }
@@ -329,6 +334,7 @@ mod tests {
                     outcome: Outcome::Open,
                     settled_at: None,
                     retired: false,
+                    for_account: None,
                 }
             ))
             .is_none()

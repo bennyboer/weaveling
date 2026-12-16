@@ -144,6 +144,11 @@ impl KeptAccess {
         self.catalog.share_a_project(one, other).await
     }
 
+    /// The projects the account is a member of, neither disbanded nor in the trash.
+    pub async fn projects_of(&self, account: &AccountId) -> Result<Vec<String>, AccessError> {
+        self.catalog.projects_of(account).await
+    }
+
     /// The account ids of a project's owners, unless the project is disbanded.
     pub async fn owners_of(&self, project: &str) -> Result<Vec<AccountId>, AccessError> {
         self.catalog.owners_of(project).await

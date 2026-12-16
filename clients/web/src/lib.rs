@@ -27,6 +27,7 @@ mod nearness;
 mod notifications;
 mod outline;
 mod path;
+mod people_field;
 mod problem;
 mod projects;
 mod quiet_note;

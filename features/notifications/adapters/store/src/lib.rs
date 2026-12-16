@@ -4,7 +4,7 @@ use email::{EmailAddress, InvalidEmailAddress};
 use eventsourcing::{AccountId, Codec};
 use notifications_core::{
     About, Channel, FeedbackLink, GuestInvitationLink, InvitationLink, InvitedInto, NoticeEvent,
-    ProjectLink, Quote, Quoted, ReadingCopyLink, Recipient, Role, Sharable, Shared,
+    ProjectLink, Quote, Quoted, ReadingCopyLink, Recipient, Role, Sharable, Shared, Undelivered,
 };
 use serde::{Deserialize, Serialize};
 use speech::Language;
@@ -90,9 +90,14 @@ enum StoredAbout {
         forget_token: Option<String>,
         asks_password: bool,
         by: Option<String>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        for_account: bool,
     },
     NotDelivered {
-        to: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        to: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        to_account: Option<String>,
         about: Box<StoredAbout>,
     },
     Invited {
@@ -100,6 +105,8 @@ enum StoredAbout {
         invitation: String,
         token: String,
         by: Option<String>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        for_account: bool,
     },
 }
 
@@ -352,6 +359,7 @@ impl From<&About> for StoredAbout {
                 forget_token,
                 asks_password,
                 by,
+                for_account,
             } => Self::SharedWithYou {
                 project: project.to_string(),
                 shared: StoredShared {
@@ -368,9 +376,17 @@ impl From<&About> for StoredAbout {
                 forget_token: forget_token.clone(),
                 asks_password: *asks_password,
                 by: by.as_ref().map(ToString::to_string),
+                for_account: *for_account,
             },
             About::NotDelivered { to, about } => Self::NotDelivered {
-                to: to.as_str().to_owned(),
+                to: match to {
+                    Undelivered::Address(email) => Some(email.as_str().to_owned()),
+                    Undelivered::Account(_) => None,
+                },
+                to_account: match to {
+                    Undelivered::Account(account) => Some(account.to_string()),
+                    Undelivered::Address(_) => None,
+                },
                 about: Box::new(Self::from(&**about)),
             },
             About::Invited {
@@ -378,6 +394,7 @@ impl From<&About> for StoredAbout {
                 invitation,
                 token,
                 by,
+                for_account,
             } => Self::Invited {
                 into: match into {
                     InvitedInto::Instance => StoredInvitedInto::Instance,
@@ -389,6 +406,7 @@ impl From<&About> for StoredAbout {
                 invitation: invitation.to_string(),
                 token: token.clone(),
                 by: by.as_ref().map(ToString::to_string),
+                for_account: *for_account,
             },
         }
     }
@@ -445,6 +463,7 @@ impl TryFrom<StoredAbout> for About {
                 forget_token,
                 asks_password,
                 by,
+                for_account,
             } => Self::SharedWithYou {
                 project: ProjectLink::from(project.as_str()),
                 shared: Shared {
@@ -461,9 +480,20 @@ impl TryFrom<StoredAbout> for About {
                 forget_token,
                 asks_password,
                 by: by.map(AccountId::from),
+                for_account,
             },
-            StoredAbout::NotDelivered { to, about } => Self::NotDelivered {
-                to: EmailAddress::new(&to)?,
+            StoredAbout::NotDelivered {
+                to,
+                to_account,
+                about,
+            } => Self::NotDelivered {
+                to: match (to, to_account) {
+                    (Some(email), None) => Undelivered::Address(EmailAddress::new(&email)?),
+                    (None, Some(account)) => {
+                        Undelivered::Account(AccountId::from(account.as_str()))
+                    }
+                    _ => return Err(InvalidEmailAddress::Malformed),
+                },
                 about: Box::new(Self::try_from(*about)?),
             },
             StoredAbout::Invited {
@@ -471,6 +501,7 @@ impl TryFrom<StoredAbout> for About {
                 invitation,
                 token,
                 by,
+                for_account,
             } => Self::Invited {
                 into: match into {
                     StoredInvitedInto::Instance => InvitedInto::Instance,
@@ -482,6 +513,7 @@ impl TryFrom<StoredAbout> for About {
                 invitation: InvitationLink::from(invitation.as_str()),
                 token,
                 by: by.map(AccountId::from),
+                for_account,
             },
         })
     }
@@ -540,7 +572,9 @@ mod tests {
                 recipient: Recipient::Account(AccountId::from("account_ada")),
                 channels: Channels::from([Channel::Bell]),
                 about: About::NotDelivered {
-                    to: EmailAddress::new("tomas@example.net").expect("an address is fine"),
+                    to: Undelivered::Address(
+                        EmailAddress::new("tomas@example.net").expect("an address is fine"),
+                    ),
                     about: Box::new(a_role_changed(Role::Reader, Some("account_ada"))),
                 },
             },
@@ -555,6 +589,7 @@ mod tests {
                     invitation: InvitationLink::from("invitation_1"),
                     token: "token_for_bo".to_owned(),
                     by: Some(AccountId::from("account_ada")),
+                    for_account: false,
                 },
             },
             NoticeEvent::Noted {
@@ -568,6 +603,7 @@ mod tests {
                     invitation: InvitationLink::from("invitation_2"),
                     token: "token_for_mia".to_owned(),
                     by: None,
+                    for_account: false,
                 },
             },
             NoticeEvent::Noted {
@@ -644,6 +680,7 @@ mod tests {
                     forget_token: Some("forget_token".to_owned()),
                     asks_password: false,
                     by: Some(AccountId::from("account_ada")),
+                    for_account: false,
                 },
             },
             NoticeEvent::Dismissed,

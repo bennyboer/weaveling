@@ -361,7 +361,7 @@ test("a notice dismissed is put away for good", async ({ page }) => {
   expect(server.dismissed).toEqual(["notice_1"]);
 });
 
-test("dismissing what a project shared asks first and leaves the project free to invite again", async ({
+test("what a project shared is dismissed at once, the project left free to invite again", async ({
   page,
 }) => {
   // given: the bell open on what ada shared
@@ -371,33 +371,28 @@ test("dismissing what a project shared asks first and leaves the project free to
   // when: it is dismissed
   await notifications(page).getByRole("button", { name: "Dismiss" }).click();
 
-  // then: it asks first, the project left free to invite again
-  await expect(notifications(page)).toContainText("Dismiss the notice?");
-  await expect(
-    notifications(page).getByRole("checkbox", { name: "Don't invite me to this project again" }),
-  ).not.toBeChecked();
-  // when: it is dismissed as asked
-  await notifications(page).getByRole("button", { name: "Dismiss" }).click();
-
-  // then: it is put away, the project not blocked
+  // then: it is put away without asking, the project not blocked
   await expect(notifications(page).getByRole("listitem")).toHaveCount(0);
   expect(server.dismissed).toEqual(["notice_5"]);
   expect(server.blocked).toEqual([]);
 });
 
-test("dismissing what a project shared can keep the project from inviting again", async ({
+test("what a project shared can keep the project from inviting again, asked first", async ({
   page,
 }) => {
-  // given: the bell open on what ada shared, dismissing asked about
+  // given: the bell open on what ada shared
   const server = await signedInNoticed(page, [SHARED_BY_ADA]);
   await bell(page).click();
-  await notifications(page).getByRole("button", { name: "Dismiss" }).click();
 
-  // when: the project is not to invite again, and it is dismissed
-  await notifications(page)
-    .getByRole("checkbox", { name: "Don't invite me to this project again" })
-    .check();
-  await notifications(page).getByRole("button", { name: "Dismiss" }).click();
+  // when: the project is not to invite again
+  await notifications(page).getByRole("button", { name: "Don’t invite me again…" }).click();
+
+  // then: it asks first, saying the notice goes with it
+  await expect(notifications(page)).toContainText(
+    "Keep this project from inviting you again? The notice is dismissed with it.",
+  );
+  // when: that is confirmed
+  await notifications(page).getByRole("button", { name: "Don’t invite me again" }).click();
 
   // then: the project is blocked from inviting, and the notice put away
   await expect(notifications(page).getByRole("listitem")).toHaveCount(0);
@@ -407,18 +402,20 @@ test("dismissing what a project shared can keep the project from inviting again"
   expect(server.dismissed).toEqual(["notice_5"]);
 });
 
-test("dismissing what a project shared can be taken back", async ({ page }) => {
-  // given: the bell open on what ada shared, dismissing asked about
+test("keeping a project from inviting again can be taken back", async ({ page }) => {
+  // given: the bell open on what ada shared, keeping the project from inviting asked about
   const server = await signedInNoticed(page, [SHARED_BY_ADA]);
   await bell(page).click();
-  await notifications(page).getByRole("button", { name: "Dismiss" }).click();
+  await notifications(page).getByRole("button", { name: "Don’t invite me again…" }).click();
 
   // when: it goes back
   await notifications(page).getByRole("button", { name: "Back" }).click();
 
   // then: the notice stays as it was, nothing done
   await expect(notifications(page).getByRole("listitem")).toHaveCount(1);
-  await expect(notifications(page)).not.toContainText("Dismiss the notice?");
+  await expect(
+    notifications(page).getByRole("button", { name: "Don’t invite me again…" }),
+  ).toBeVisible();
   expect(server.dismissed).toEqual([]);
   expect(server.blocked).toEqual([]);
 });

@@ -5,7 +5,7 @@ use leptos::{IntoView, ev, html};
 use crate::avatar;
 use crate::blocks;
 use crate::invitations::invited::{Invited, Inviting};
-use crate::invitations::listed::{DeclineReason, ListedInvitation, Scope, Status};
+use crate::invitations::listed::{DeclineReason, InvitedPerson, ListedInvitation, Scope, Status};
 use crate::invitations::service::InvitedInto;
 use crate::members::listed::Role;
 use crate::moment;
@@ -81,7 +81,7 @@ pub fn invited_list(invited: Invited) -> impl IntoView {
 }
 
 fn inviting(invited: Invited) -> impl IntoView {
-    let (email, role) = (invited.email, invited.role);
+    let role = invited.role;
     let into_a_project = matches!(invited.into.get_value(), InvitedInto::Project(_));
 
     html::form()
@@ -91,17 +91,25 @@ fn inviting(invited: Invited) -> impl IntoView {
             invited.inviting.start(Inviting::Typed);
         })
         .child((
-            html::label().class("field").child((
-                html::span().child(speech::said("instance-invite-email")),
-                html::input()
-                    .r#type("email")
-                    .attr("autocomplete", "off")
-                    .required(true)
-                    .prop("value", move || email.get())
-                    .on(ev::input, move |event| {
-                        email.set(event_target_value(&event))
-                    }),
-            )),
+            if into_a_project {
+                crate::people_field::people_field(
+                    invited.people,
+                    "invite-people",
+                    "members-invite-people",
+                    None,
+                    move || crate::invitations::listing::suggestions(invited),
+                )
+                .into_any()
+            } else {
+                crate::people_field::people_field(
+                    invited.people,
+                    "invite-instance",
+                    "instance-invite-emails",
+                    None,
+                    || None,
+                )
+                .into_any()
+            },
             into_a_project.then(|| {
                 html::label().class("field as").child((
                     html::span().child(speech::said("members-invite-as")),
@@ -127,11 +135,53 @@ fn inviting(invited: Invited) -> impl IntoView {
             html::button()
                 .r#type("submit")
                 .class("primary")
+                .disabled(move || !invited.people.may_be_invited())
                 .attr("aria-busy", move || {
                     invited.inviting.busy_on(&Inviting::Typed)
                 })
                 .child(speech::said("instance-invite-confirm")),
+            html::p()
+                .class("hint invite-hint")
+                .child(speech::said(if into_a_project {
+                    "members-invite-people-hint"
+                } else {
+                    "instance-invite-emails-hint"
+                })),
         ))
+}
+
+/// The people the inviter works with whose name fits what is typed, each picked by choosing it,
+/// with the projects the two share; none already picked.
+fn suggestions(invited: Invited) -> Option<AnyView> {
+    let typed = invited.people.typing();
+    let picked = untrack(|| invited.people.picked_ids());
+    let suggested = invited.worked_with.with(|offered| {
+        offered
+            .iter()
+            .filter(|each| !picked.contains(&each.account))
+            .filter(|each| crate::people_field::name_fits(&each.name, &typed))
+            .take(crate::people_field::SUGGESTED_AT_MOST)
+            .cloned()
+            .collect::<Vec<_>>()
+    });
+
+    crate::people_field::suggestions(
+        "members-worked-with",
+        suggested
+            .into_iter()
+            .map(|offered| {
+                let facts = said_with(
+                    "members-worked-with-in",
+                    &[("projects", offered.projects.join(", "))],
+                );
+                let (id, name) = (offered.account.clone(), offered.name.clone());
+
+                crate::people_field::a_suggestion(offered.name, facts, move || {
+                    invited.people.pick(id.clone(), name.clone())
+                })
+            })
+            .collect(),
+    )
 }
 
 fn listed(invited: Invited, invitation: ListedInvitation) -> impl IntoView {
@@ -162,11 +212,26 @@ fn listed(invited: Invited, invitation: ListedInvitation) -> impl IntoView {
         ),
     };
 
+    let (seed, shown, by_notice) = match &invitation.to {
+        InvitedPerson::Address(email) => (email.clone(), email.clone(), false),
+        InvitedPerson::Account { id, name } => (
+            id.clone(),
+            name.clone()
+                .unwrap_or_else(|| speech::say("joined-former-account")),
+            true,
+        ),
+    };
+
     blocks::row(
-        avatar::avatar(&invitation.email, Some(&invitation.email), None),
-        invitation.email.clone(),
+        avatar::avatar(&seed, Some(&shown), None),
+        shown.clone(),
         issued,
         (
+            by_notice.then(|| {
+                html::span()
+                    .class("mark")
+                    .child(speech::said("links-told-by-notice"))
+            }),
             html::span().class(mark).child(told),
             match &invitation.scope {
                 Scope::Instance => None,

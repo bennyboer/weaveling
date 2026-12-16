@@ -40,7 +40,11 @@ impl KeptHandler for NoteInvitedListener {
     ) -> Result<(), Failure> {
         let told = eventpublishing::published_in::<InvitationEventDTO>(message)?;
         let InvitationEventDTO::Issued {
-            to, token, scope, ..
+            to,
+            token,
+            scope,
+            for_account,
+            ..
         } = told.event.body
         else {
             return Err("this tells no invitation issued".into());
@@ -55,7 +59,11 @@ impl KeptHandler for NoteInvitedListener {
             },
         };
         let email = EmailAddress::new(&to)?;
-        let account = self.notifications.account_at(&email).await?;
+        let picked = for_account.as_deref().map(AccountId::from);
+        let account = match &picked {
+            Some(picked) => Some(picked.clone()),
+            None => self.notifications.account_at(&email).await?,
+        };
         let by = (told.agent.kind == AN_ACCOUNT)
             .then_some(told.agent.id)
             .flatten()
@@ -67,6 +75,7 @@ impl KeptHandler for NoteInvitedListener {
             invitation: InvitationLink::from(told.aggregate.id.as_str()),
             token,
             by: by.clone(),
+            for_account: picked.is_some(),
         };
 
         let recipient = match (account, into_a_project) {
@@ -277,8 +286,40 @@ mod tests {
                 invitation: InvitationLink::from("invitation_1"),
                 token: "token_1".to_owned(),
                 by: Some(AccountId::from("account_ada")),
+                for_account: false,
             }
         );
+    }
+
+    #[tokio::test]
+    async fn an_invitation_made_for_an_account_picked_is_noted_for_that_account_as_picked() {
+        // given: ada picking marta's account, issued to the address it is known by, which notifications knows not
+        let bench = a_workbench().await;
+        let mut message = issued("marta@example.org", into_project_1(), Some("token_1"));
+        message.payload["event"]["for_account"] = json!("account_marta");
+
+        // when: it is heard twice
+        heard_twice(&bench, &message).await;
+
+        // then: marta's account is noted it once, as picked by its name
+        let noted = noted(&bench).await;
+        assert_eq!(noted.len(), 1, "a message heard before is not noted again");
+        assert_eq!(noted[0].1.as_deref(), Some("account_marta"));
+        let standing = bench
+            .notifications
+            .read(
+                &noted[0].0,
+                &Agent::Account(AccountId::from("account_marta")),
+            )
+            .await
+            .expect("the notice is marta's to read");
+        assert!(matches!(
+            standing.state.about(),
+            About::Invited {
+                for_account: true,
+                ..
+            }
+        ));
     }
 
     #[tokio::test]

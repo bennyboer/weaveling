@@ -23,7 +23,8 @@ fn served_to(wired: &Wired, acting: Acting) -> TestServer {
 
 fn inviting(email: &str) -> InviteRequest {
     InviteRequest {
-        email: email.to_owned(),
+        emails: vec![email.to_owned()],
+        accounts: Vec::new(),
         scope: ScopeDTO::Instance,
     }
 }
@@ -51,10 +52,10 @@ async fn an_operator_invites_and_the_link_is_made_from_the_page_it_was_sent_from
 
     // then: the invitation is told as the list will show it
     response.assert_status(StatusCode::CREATED);
-    let invited: InvitationSummaryDTO = response.json();
+    let invited: InvitationSummaryDTO = response.json::<Vec<InvitationSummaryDTO>>().remove(0);
     assert_eq!(
         (
-            invited.email.as_str(),
+            invited.email.as_deref().unwrap_or_default(),
             invited.issued_at.as_str(),
             invited.until.as_str(),
             invited.status.as_str(),

@@ -297,9 +297,6 @@ fn in_copy(
     }
 }
 
-/// How many known guests are suggested at once.
-const SUGGESTED_AT_MOST: usize = 5;
-
 /// The known guests whose name, or a word of it, begins with what is typed, whatever its case,
 /// leaving out those picked already and those invited to the copy or in it.
 /// Only the name is matched, never an address, so typing an address never tells that someone is known.
@@ -317,13 +314,12 @@ pub(crate) fn suggested_among(
         .iter()
         .filter(|guest| guest.in_copy.is_none() && !picked.contains(&guest.id))
         .filter(|guest| {
-            guest.name.as_deref().is_some_and(|name| {
-                name.to_lowercase()
-                    .split_whitespace()
-                    .any(|word| word.starts_with(&typed))
-            })
+            guest
+                .name
+                .as_deref()
+                .is_some_and(|name| crate::people_field::name_fits(name, &typed))
         })
-        .take(SUGGESTED_AT_MOST)
+        .take(crate::people_field::SUGGESTED_AT_MOST)
         .cloned()
         .collect()
 }

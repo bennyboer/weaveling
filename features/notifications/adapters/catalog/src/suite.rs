@@ -8,7 +8,7 @@ use eventsourcing::{AccountId, Version};
 use notifications_core::{
     About, CatalogError, Channel, Channels, FeedbackLink, GuestInvitationLink, InvitationLink,
     InvitedInto, NoticeCatalog, NoticeId, NoticeSummary, Person, ProjectLink, ProjectName,
-    ReadingCopyLink, Role, Sharable, Shared, SpokenLanguage, Subject,
+    ReadingCopyLink, Role, Sharable, Shared, SpokenLanguage, Subject, Undelivered,
 };
 use speech::Language;
 use time::OffsetDateTime;
@@ -458,6 +458,7 @@ pub async fn a_copy_shared_reads_back_as_it_was_kept_and_is_found_by_its_invitat
         forget_token: Some("forget_token".to_owned()),
         asks_password: false,
         by: by.map(AccountId::from),
+        for_account: false,
     };
     let by_ada = NoticeSummary {
         about: shared("guest_invitation_1", Some("account_ada")),
@@ -494,7 +495,9 @@ pub async fn a_notice_that_could_not_be_delivered_reads_back_as_it_was_kept_with
     // given: a notice for ada that her link for tomas could not be delivered
     let not_delivered = NoticeSummary {
         about: About::NotDelivered {
-            to: EmailAddress::new("tomas@example.net").expect("an address is fine"),
+            to: Undelivered::Address(
+                EmailAddress::new("tomas@example.net").expect("an address is fine"),
+            ),
             about: Box::new(About::SharedWithYou {
                 project: ProjectLink::from("project_1"),
                 shared: Shared {
@@ -507,6 +510,7 @@ pub async fn a_notice_that_could_not_be_delivered_reads_back_as_it_was_kept_with
                 forget_token: Some("forget_token".to_owned()),
                 asks_password: true,
                 by: Some(AccountId::from("account_ada")),
+                for_account: false,
             }),
         },
         ..a_summary("account_ada", 1_000, 1, false)
@@ -536,12 +540,15 @@ pub async fn an_invitation_into_the_instance_names_no_project_and_reads_back_wit
     // given: a notice that ada could not be told of an invitation into the instance, and one into a project
     let into_the_instance = NoticeSummary {
         about: About::NotDelivered {
-            to: EmailAddress::new("mia@example.org").expect("an address is fine"),
+            to: Undelivered::Address(
+                EmailAddress::new("mia@example.org").expect("an address is fine"),
+            ),
             about: Box::new(About::Invited {
                 into: InvitedInto::Instance,
                 invitation: InvitationLink::from("invitation_1"),
                 token: "token_for_mia".to_owned(),
                 by: Some(AccountId::from("account_ada")),
+                for_account: false,
             }),
         },
         ..a_summary("account_ada", 2_000, 1, false)
@@ -555,6 +562,7 @@ pub async fn an_invitation_into_the_instance_names_no_project_and_reads_back_wit
             invitation: InvitationLink::from("invitation_2"),
             token: "token_for_ada".to_owned(),
             by: None,
+            for_account: false,
         },
         ..a_summary("account_ada", 1_000, 1, false)
     };

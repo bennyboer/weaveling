@@ -1,8 +1,18 @@
 use clock::text;
 use invitations_contract::{
-    InvitationSummaryDTO, InvitationToYouDTO, ScopeDTO, decline_reason, role, status,
+    InvitationSummaryDTO, InvitationToYouDTO, ScopeDTO, WorkedWithDTO, decline_reason, role, status,
 };
-use invitations_core::{DeclineReason, InvitationToYou, ListedInvitation, Role, Scope, Status};
+use invitations_core::{
+    DeclineReason, InvitationToYou, ListedInvitation, Role, Scope, Status, WorkedWith,
+};
+
+pub(crate) fn worked_with_dto(offered: &WorkedWith) -> WorkedWithDTO {
+    WorkedWithDTO {
+        account: offered.account.to_string(),
+        name: offered.name.clone(),
+        projects: offered.projects.clone(),
+    }
+}
 
 pub(crate) fn to_you_dto(yours: &InvitationToYou) -> InvitationToYouDTO {
     InvitationToYouDTO {
@@ -32,7 +42,13 @@ pub(crate) fn to_summary_dto(listed: &ListedInvitation) -> InvitationSummaryDTO 
     InvitationSummaryDTO {
         id: listed.summary.id.to_string(),
         version: listed.summary.version.count(),
-        email: listed.summary.to.to_string(),
+        email: listed
+            .summary
+            .for_account
+            .is_none()
+            .then(|| listed.summary.to.to_string()),
+        account: listed.summary.for_account.as_ref().map(ToString::to_string),
+        name: listed.name.clone(),
         issued_at: text::serialize(listed.summary.issued_at),
         until: text::serialize(listed.summary.until),
         status: told.to_owned(),

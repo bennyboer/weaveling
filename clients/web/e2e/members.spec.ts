@@ -421,20 +421,24 @@ async function projectInvitationsServed(page: Page, held: ProjectInvitation[]) {
         const sent = request.postDataJSON();
         asked.sent.push(sent);
         const issued = new Date();
-        const invitation: ProjectInvitation = {
-          id: `invitation_${100 + held.length}`,
-          email: sent.email,
+        const made: ProjectInvitation[] = sent.emails.map((email: string, n: number) => ({
+          id: `invitation_${100 + held.length + n}`,
+          email,
           issued_at: issued.toISOString(),
           until: new Date(issued.getTime() + 7 * 86_400_000).toISOString(),
           status: "open",
           scope: sent.scope,
-        };
-        held.unshift(invitation);
-        return route.fulfill({ status: 201, json: invitation });
+        }));
+        held.unshift(...made);
+        return route.fulfill({ status: 201, json: made });
       }
       asked.listed.push(new URL(request.url()).searchParams.get("project") ?? "");
       return route.fulfill({ json: { invitations: held, next: null } });
     },
+  );
+  await page.route(
+    (url) => url.pathname === "/api/invitations/worked-with",
+    (route) => route.fulfill({ json: [] }),
   );
 
   return asked;
@@ -470,7 +474,7 @@ test("an owner invites into the project as a role and invites a lapsed invitatio
   expect(asked.listed).toEqual([project]);
 
   // when: an address is invited as an owner
-  await page.getByLabel("Email address").fill("ken@example.com");
+  await page.getByLabel("Email addresses or people you work with").fill("ken@example.com");
   await page.getByLabel("As").selectOption("Owner");
   await page.getByRole("button", { name: "Invite", exact: true }).click();
 
@@ -483,8 +487,8 @@ test("an owner invites into the project as a role and invites a lapsed invitatio
   // then: it is sent again as it was
   await expect(invitations).toHaveCount(3);
   expect(asked.sent).toEqual([
-    { email: "ken@example.com", scope: { kind: "project", project, role: "owner" } },
-    { email: "lin@example.com", scope: { kind: "project", project: "", role: "reader" } },
+    { emails: ["ken@example.com"], scope: { kind: "project", project, role: "owner" } },
+    { emails: ["lin@example.com"], scope: { kind: "project", project: "", role: "reader" } },
   ]);
 });
 
@@ -677,7 +681,7 @@ test("Share opens a dialog to invite, with who has access and who is invited", a
   expect(mark!.height, "a mark is as tall as its line").toBeGreaterThan(20);
 
   // when: an address is invited as a reader
-  await dialog.getByLabel("Email address").fill("mary@example.com");
+  await dialog.getByLabel("Email addresses or people you work with").fill("mary@example.com");
   await dialog.getByLabel("As").selectOption("reader");
   await dialog.getByRole("button", { name: "Invite", exact: true }).click();
 
@@ -688,6 +692,87 @@ test("Share opens a dialog to invite, with who has access and who is invited", a
   await page.keyboard.press("Escape");
   // then: the dialog closes
   await expect(shareDialog(page)).toHaveCount(0);
+});
+
+test("people the owner works with are picked by name beside addresses typed, and invited together", async ({
+  page,
+}) => {
+  // given: an owner of a project, who works with grace and marta elsewhere
+  const { server, project } = await aProjectToShare(page, [
+    { account: ADA.account, role: "owner", name: ADA.name, email: ADA.email },
+  ]);
+  server.workedWith = [
+    { account: "account_grace", name: "Grace Hopper", projects: ["The Map"] },
+    { account: "account_marta", name: "Marta Grün", projects: ["The Map", "Weft"] },
+  ];
+  await page.getByRole("button", { name: "Share", exact: true }).click();
+  const dialog = shareDialog(page);
+  const field = dialog.getByLabel("Email addresses or people you work with");
+
+  // when: an address is typed, then the start of a name
+  await field.pressSequentially("lena@example.org gr");
+
+  // then: whoever's name has a word beginning so is suggested, with the projects they share
+  const suggested = dialog.getByRole("group", { name: "People you work with" });
+  await expect(suggested.getByRole("button")).toHaveText([
+    /Grace Hopper.*With you in The Map/,
+    /Marta Grün.*With you in The Map, Weft/,
+  ]);
+
+  // when: grace is picked, as an author
+  await suggested.getByRole("button", { name: /Grace Hopper/ }).click();
+  await dialog.getByLabel("As").selectOption("author");
+  await dialog.getByRole("button", { name: "Invite", exact: true }).click();
+
+  // then: lena's address and grace's account are invited at once
+  expect(server.pickedInvited).toEqual([
+    {
+      project,
+      role: "author",
+      emails: ["lena@example.org"],
+      accounts: ["account_grace"],
+    },
+  ]);
+  // and: grace is listed by her name, told by a notice, and her address is shown nowhere
+  const graces = dialog.locator(".invitations li", { hasText: "Grace Hopper" });
+  await expect(graces).toContainText("told by a notice");
+  await expect(dialog.locator(".invitations")).toContainText("lena@example.org");
+  await expect(dialog.locator(".invitations")).not.toContainText("grace@");
+  // and: the field is emptied
+  await expect(dialog.locator(".addresses .address")).toHaveCount(0);
+});
+
+test("the field, its role and its button are one height, and suggestions move nothing below", async ({
+  page,
+}) => {
+  // given: an owner of a project, who works with grace elsewhere, sharing it
+  const { server } = await aProjectToShare(page, [
+    { account: ADA.account, role: "owner", name: ADA.name, email: ADA.email },
+  ]);
+  server.workedWith = [{ account: "account_grace", name: "Grace Hopper", projects: ["The Map"] }];
+  await page.getByRole("button", { name: "Share", exact: true }).click();
+  const dialog = shareDialog(page);
+  const field = dialog.locator(".invite .addresses");
+  const role = dialog.getByLabel("As");
+  const invite = dialog.getByRole("button", { name: "Invite", exact: true });
+  const hint = dialog.locator(".invite-hint");
+  await expect(field).toBeVisible();
+
+  // then: the field, the role and the button are as tall as each other
+  const heights = await Promise.all(
+    [field, role, invite].map(async (each) => Math.round((await each.boundingBox())!.height)),
+  );
+  expect(Math.max(...heights) - Math.min(...heights), `heights ${heights}`).toBeLessThanOrEqual(1);
+
+  // when: the start of a name is typed
+  const before = (await dialog.boundingBox())!;
+  const hintBefore = (await hint.boundingBox())!;
+  await dialog.getByLabel("Email addresses or people you work with").pressSequentially("gr");
+  await expect(dialog.getByRole("group", { name: "People you work with" })).toBeVisible();
+
+  // then: neither the dialog nor what follows the field moves
+  expect(await dialog.boundingBox()).toEqual(before);
+  expect(await hint.boundingBox()).toEqual(hintBefore);
 });
 
 test("someone who does not own the project sees who has access, and asks for no invitations", async ({
@@ -706,7 +791,7 @@ test("someone who does not own the project sees who has access, and asks for no 
   const dialog = shareDialog(page);
   await expect(dialog.locator(".members li")).toHaveCount(2);
   // and: offers no inviting and asks for no invitations
-  await expect(dialog.getByLabel("Email address")).toHaveCount(0);
+  await expect(dialog.getByLabel("Email addresses or people you work with")).toHaveCount(0);
   await expect(dialog.getByRole("heading", { name: "Invited" })).toHaveCount(0);
   expect(invitationsAsked).toEqual([]);
 });

@@ -79,7 +79,15 @@ pub enum AboutDTO {
     },
     /// A notice for someone else, about what the account did, could not be delivered to them;
     /// only the account is told, so it can reach them another way. `to` is where it was to go, such as an address.
-    NotDelivered { to: String, about: Box<AboutDTO> },
+    /// `to` is the address it was to go to; `to_account` the account it was for, picked by its name,
+    /// whose name is told among the notice's names, never its address.
+    NotDelivered {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        to: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        to_account: Option<String>,
+        about: Box<AboutDTO>,
+    },
     /// The account's address was invited into the instance or into a project.
     /// It is only ever mailed, so the bell shows it only inside a notice that it could not be delivered.
     Invited {

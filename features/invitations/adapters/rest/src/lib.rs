@@ -12,10 +12,10 @@ use email::{EmailAddress, InvalidEmailAddress};
 use eventsourcing::{ServiceError, StoreError};
 use invitations_contract::{
     DeclineInvitationRequest, InvitationPageDTO, InvitationSummaryDTO, InvitationToYouDTO,
-    InviteRequest, ScopeDTO, refused,
+    InviteRequest, ScopeDTO, WorkedWithDTO, refused,
 };
 use invitations_core::{
-    InvitationError, InvitationId, InvitationsCore, InvitationsError, ListedInvitation, Status,
+    InvitationError, InvitationId, InvitationsCore, InvitationsError, ProjectLink, Scope,
 };
 use serde::Deserialize;
 use serving::Problem;
@@ -31,6 +31,11 @@ pub fn router(invitations: InvitationsCore) -> Routes {
         .route("/invitations", routing::post(invite).get(list), &[SignedIn])
         .route("/invitations/mine", routing::get(mine), &[SignedIn])
         .route(
+            "/invitations/worked-with",
+            routing::get(worked_with),
+            &[SignedIn],
+        )
+        .route(
             "/invitations/{invitation}",
             routing::delete(withdraw),
             &[SignedIn],
@@ -43,45 +48,64 @@ pub fn router(invitations: InvitationsCore) -> Routes {
         .with_state(invitations)
 }
 
+/// Invites several people at once, into the instance or into a project as one role:
+/// addresses typed and, into a project, accounts picked.
 async fn invite(
     State(invitations): State<InvitationsCore>,
     Extension(acting): Extension<Acting>,
     Json(request): Json<InviteRequest>,
-) -> Result<(StatusCode, Json<InvitationSummaryDTO>), Problem> {
+) -> Result<(StatusCode, Json<Vec<InvitationSummaryDTO>>), Problem> {
     if invitations.links_to().is_none() {
         return Err(Problem::refused(
             refused::PUBLIC_URL_MISSING,
             "an invitation's link leads to where the instance is served, which it is not told",
         ));
     }
-
-    let summary = match &request.scope {
-        ScopeDTO::Instance => {
-            invitations
-                .invite_to_instance(&acting, &request.email)
-                .await
-        }
-        ScopeDTO::Project { project, role } => {
-            let as_whom = transformer::to_role(role).ok_or_else(|| {
+    let scope = match request.scope {
+        ScopeDTO::Instance => Scope::Instance,
+        ScopeDTO::Project { project, role } => Scope::Project {
+            role: transformer::to_role(&role).ok_or_else(|| {
                 Problem::unprocessable(
                     refused::ROLE_UNKNOWN,
                     "an invitation into a project invites as an owner, an author or a reader",
                 )
-            })?;
-
-            invitations
-                .invite_to_project(&acting, project, as_whom, &request.email)
-                .await
-        }
-    }
-    .map_err(problem_of)?;
+            })?,
+            project: ProjectLink::from(project.as_str()),
+        },
+    };
+    let issued = invitations
+        .invite_people(&acting, scope, &request.emails, &request.accounts)
+        .await
+        .map_err(problem_of)?;
+    let listed = invitations
+        .listed_as_issued(issued)
+        .await
+        .map_err(problem_of)?;
 
     Ok((
         StatusCode::CREATED,
-        Json(transformer::to_summary_dto(&ListedInvitation {
-            summary,
-            status: Status::Open,
-        })),
+        Json(listed.iter().map(transformer::to_summary_dto).collect()),
+    ))
+}
+
+#[derive(Deserialize)]
+struct AroundProject {
+    project: String,
+}
+
+/// The people an owner of the project may pick to invite into it, among those they work with.
+async fn worked_with(
+    State(invitations): State<InvitationsCore>,
+    Extension(acting): Extension<Acting>,
+    Query(around): Query<AroundProject>,
+) -> Result<Json<Vec<WorkedWithDTO>>, Problem> {
+    let offered = invitations
+        .people_to_pick(&acting, &around.project)
+        .await
+        .map_err(problem_of)?;
+
+    Ok(Json(
+        offered.iter().map(transformer::worked_with_dto).collect(),
     ))
 }
 
@@ -180,6 +204,13 @@ fn problem_of(refusal: InvitationsError) -> Problem {
         InvitationsError::InvitationExpired => {
             Problem::unprocessable(refused::INVITATION_EXPIRED, refusal)
         }
+        InvitationsError::NobodyInvited => Problem::rejected(refused::NOBODY_INVITED, refusal),
+        InvitationsError::TooManyInvited { max, actual } => {
+            Problem::rejected(refused::TOO_MANY_INVITED, refusal)
+                .with("max", max)
+                .with("actual", actual)
+        }
+        InvitationsError::NotWorkedWith => Problem::not_found(serving::NOT_FOUND, refusal),
         InvitationsError::InvalidEmail(reason) => match reason {
             InvalidEmailAddress::Malformed => {
                 Problem::unprocessable(refused::EMAIL_MALFORMED, reason)

@@ -48,15 +48,32 @@ impl Scope {
     }
 }
 
+/// Whom an invitation was made for: the address typed, or an account picked by its name,
+/// whose address is never told; its name is none once the account is deleted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InvitedPerson {
+    Address(String),
+    Account { id: String, name: Option<String> },
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ListedInvitation {
     pub id: String,
     pub version: u64,
-    pub email: String,
+    pub to: InvitedPerson,
     pub issued_at: OffsetDateTime,
     pub until: OffsetDateTime,
     pub status: Status,
     pub scope: Scope,
+}
+
+/// Someone the inviter works with, offered to be picked: the account, its name,
+/// and the names of the projects the two share now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorkedWith {
+    pub account: String,
+    pub name: String,
+    pub projects: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -89,9 +106,16 @@ pub fn listed(summary: InvitationSummaryDTO) -> Result<ListedInvitation, ApiErro
         status: status_of(&summary.status, summary.declined_for.as_deref())?,
         issued_at: moment(&summary.issued_at)?,
         until: moment(&summary.until)?,
+        to: match (summary.email, summary.account) {
+            (Some(email), None) => InvitedPerson::Address(email),
+            (None, Some(id)) => InvitedPerson::Account {
+                id,
+                name: summary.name,
+            },
+            _ => return Err(ApiError::Unexpected),
+        },
         id: summary.id,
         version: summary.version,
-        email: summary.email,
     })
 }
 
@@ -118,7 +142,9 @@ mod tests {
         InvitationSummaryDTO {
             id: "invitation_1".to_owned(),
             version: 3,
-            email: "grace@example.com".to_owned(),
+            email: Some("grace@example.com".to_owned()),
+            account: None,
+            name: None,
             issued_at: "2026-10-23T08:00:00Z".to_owned(),
             until: "2026-10-30T08:00:00Z".to_owned(),
             status: status.to_owned(),
@@ -151,7 +177,7 @@ mod tests {
                 invitations: vec![ListedInvitation {
                     id: "invitation_1".to_owned(),
                     version: 3,
-                    email: "grace@example.com".to_owned(),
+                    to: InvitedPerson::Address("grace@example.com".to_owned()),
                     issued_at: datetime!(2026-10-23 08:00 UTC),
                     until: datetime!(2026-10-30 08:00 UTC),
                     status: Status::Open,

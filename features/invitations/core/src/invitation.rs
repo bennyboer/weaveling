@@ -25,6 +25,7 @@ pub enum InvitationCommand {
         until: OffsetDateTime,
         scope: Scope,
         by_an_operator: bool,
+        for_account: Option<AccountId>,
     },
     Accept,
     Withdraw,
@@ -38,6 +39,7 @@ pub enum InvitationCommand {
 pub enum InvitationEvent {
     /// The link's token is carried as it is issued, so it is published with it,
     /// and is never stored: read back, it is none, and only its digest is kept.
+    /// An invitation made for an account picked by its name names it, and its address is never told.
     Issued {
         to: EmailAddress,
         digest: InvitationTokenDigest,
@@ -45,6 +47,7 @@ pub enum InvitationEvent {
         until: OffsetDateTime,
         scope: Scope,
         by_an_operator: bool,
+        for_account: Option<AccountId>,
     },
     Accepted {
         scope: Scope,
@@ -59,6 +62,7 @@ pub enum InvitationEvent {
         digest: InvitationTokenDigest,
         scope: Scope,
         by_an_operator: bool,
+        for_account: Option<AccountId>,
         issued_by: Option<AccountId>,
         issued_at: OffsetDateTime,
         until: OffsetDateTime,
@@ -97,6 +101,7 @@ pub struct Invitation {
     digest: InvitationTokenDigest,
     scope: Scope,
     by_an_operator: bool,
+    for_account: Option<AccountId>,
     issued_by: Option<AccountId>,
     issued_at: OffsetDateTime,
     until: OffsetDateTime,
@@ -132,6 +137,11 @@ impl Invitation {
 
     pub fn scope(&self) -> &Scope {
         &self.scope
+    }
+
+    /// The account it was made for, where the inviter picked it by its name; its address is then never told.
+    pub fn for_account(&self) -> Option<&AccountId> {
+        self.for_account.as_ref()
     }
 
     pub fn is_by_an_operator(&self) -> bool {
@@ -211,6 +221,7 @@ impl Aggregate for Invitation {
                 until,
                 scope,
                 by_an_operator,
+                for_account,
             } => Ok(vec![InvitationEvent::Issued {
                 to,
                 digest: token.digest(),
@@ -218,6 +229,7 @@ impl Aggregate for Invitation {
                 until,
                 scope,
                 by_an_operator,
+                for_account,
             }]),
             InvitationCommand::Accept
             | InvitationCommand::Withdraw
@@ -234,12 +246,14 @@ impl Aggregate for Invitation {
                 until,
                 scope,
                 by_an_operator,
+                for_account,
                 ..
             } => Some(Self {
                 to: to.clone(),
                 digest: digest.clone(),
                 scope: scope.clone(),
                 by_an_operator: *by_an_operator,
+                for_account: for_account.clone(),
                 issued_by: match &metadata.agent {
                     Agent::Account(account) => Some(account.clone()),
                     _ => None,
@@ -255,6 +269,7 @@ impl Aggregate for Invitation {
                 digest,
                 scope,
                 by_an_operator,
+                for_account,
                 issued_by,
                 issued_at,
                 until,
@@ -266,6 +281,7 @@ impl Aggregate for Invitation {
                 digest: digest.clone(),
                 scope: scope.clone(),
                 by_an_operator: *by_an_operator,
+                for_account: for_account.clone(),
                 issued_by: issued_by.clone(),
                 issued_at: *issued_at,
                 until: *until,
@@ -329,6 +345,7 @@ impl Aggregate for Invitation {
                 digest,
                 scope,
                 by_an_operator,
+                for_account,
                 issued_by,
                 issued_at,
                 until,
@@ -340,6 +357,7 @@ impl Aggregate for Invitation {
                 self.digest = digest.clone();
                 self.scope = scope.clone();
                 self.by_an_operator = *by_an_operator;
+                self.for_account = for_account.clone();
                 self.issued_by = issued_by.clone();
                 self.issued_at = *issued_at;
                 self.until = *until;
@@ -356,6 +374,7 @@ impl Aggregate for Invitation {
             digest: self.digest.clone(),
             scope: self.scope.clone(),
             by_an_operator: self.by_an_operator,
+            for_account: self.for_account.clone(),
             issued_by: self.issued_by.clone(),
             issued_at: self.issued_at,
             until: self.until,

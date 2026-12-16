@@ -844,7 +844,7 @@ async fn an_operator_signed_in_on_the_server_invites_and_the_link_goes_where_the
     signed_in
         .server
         .post("/api/invitations")
-        .json(&json!({ "email": "grace@example.com" }))
+        .json(&json!({ "emails": ["grace@example.com"] }))
         .await
         .assert_status(StatusCode::CREATED);
 
@@ -896,7 +896,7 @@ async fn an_invitation_past_the_cap_on_mail_is_issued_unmailed_and_its_inviter_t
     signed_in
         .server
         .post("/api/invitations")
-        .json(&json!({ "email": "grace@example.com" }))
+        .json(&json!({ "emails": ["grace@example.com"] }))
         .await
         .assert_status(StatusCode::CREATED);
     mail_drop::invitation_token_mailed_to(&signed_in.drop, "grace@example.com")
@@ -907,7 +907,7 @@ async fn an_invitation_past_the_cap_on_mail_is_issued_unmailed_and_its_inviter_t
     signed_in
         .server
         .post("/api/invitations")
-        .json(&json!({ "email": "bea@example.com" }))
+        .json(&json!({ "emails": ["bea@example.com"] }))
         .await
         .assert_status(StatusCode::CREATED);
 
@@ -945,7 +945,7 @@ async fn whoever_follows_an_invitations_link_signs_up_and_in_at_once() {
     signed_in
         .server
         .post("/api/invitations")
-        .json(&json!({ "email": "grace@example.com" }))
+        .json(&json!({ "emails": ["grace@example.com"] }))
         .await
         .assert_status(StatusCode::CREATED);
     let token = mail_drop::invitation_token_mailed_to(&signed_in.drop, "grace@example.com")
@@ -1007,7 +1007,7 @@ async fn an_invitation_is_listed_open_until_whoever_was_invited_signs_up() {
     signed_in
         .server
         .post("/api/invitations")
-        .json(&json!({ "email": "grace@example.com" }))
+        .json(&json!({ "emails": ["grace@example.com"] }))
         .await
         .assert_status(StatusCode::CREATED);
 
@@ -1068,7 +1068,7 @@ async fn an_invitation_to_an_address_that_has_an_account_is_listed_as_declined_a
     signed_in
         .server
         .post("/api/invitations")
-        .json(&json!({ "email": "ada@example.com" }))
+        .json(&json!({ "emails": ["ada@example.com"] }))
         .await
         .assert_status(StatusCode::CREATED);
 
@@ -1101,7 +1101,7 @@ async fn invitations_are_made_only_where_there_are_accounts_and_only_behind_sign
         // then: making an invitation asks for signing in, or is not found without accounts
         server
             .post("/api/invitations")
-            .json(&json!({ "email": "grace@example.com" }))
+            .json(&json!({ "emails": ["grace@example.com"] }))
             .await
             .assert_status(status);
     }
@@ -1336,7 +1336,7 @@ async fn on_a_server_one_socket_tells_an_account_of_an_invitation_to_its_address
     let issued: Value = server
         .post("/api/invitations")
         .json(&json!({
-            "email": ada["email"],
+            "emails": [ada["email"]],
             "scope": { "kind": "project", "project": started["id"], "role": "reader" },
         }))
         .await
@@ -1349,7 +1349,7 @@ async fn on_a_server_one_socket_tells_an_account_of_an_invitation_to_its_address
     )
     .expect("told as JSON");
     assert_eq!(invited["id"], "bell");
-    assert_eq!(invited["frame"]["of"], issued["id"]);
+    assert_eq!(invited["frame"]["of"], issued[0]["id"]);
 
     signed_in.end().await;
 }
@@ -1597,7 +1597,7 @@ async fn on_a_server_a_member_whose_role_was_changed_finds_it_in_their_notificat
     // and: an account that joined it as author
     server
         .post("/api/invitations")
-        .json(&json!({ "email": "grace@example.com", "scope": { "kind": "project", "project": project, "role": "author" } }))
+        .json(&json!({ "emails": ["grace@example.com"], "scope": { "kind": "project", "project": project, "role": "author" } }))
         .await
         .assert_status(StatusCode::CREATED);
     let token = mail_drop::invitation_token_mailed_to(&signed_in.drop, "grace@example.com")

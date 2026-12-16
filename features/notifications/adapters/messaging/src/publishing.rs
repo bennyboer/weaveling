@@ -4,7 +4,7 @@ use notifications_contract::{
     AboutDTO, ChannelDTO, InvitedIntoDTO, NoticeEventDTO, SharedDTO, role,
 };
 use notifications_core::{
-    About, Channel, InvitedInto, NoticeEvent, Recipient, Role, SettingsEvent, Sharable,
+    About, Channel, InvitedInto, NoticeEvent, Recipient, Role, SettingsEvent, Sharable, Undelivered,
 };
 
 pub fn message_for(happened: &Recorded<NoticeEvent>) -> Option<Message> {
@@ -95,7 +95,14 @@ pub(crate) fn about_dto(about: &About) -> AboutDTO {
             by: by.as_ref().map(ToString::to_string),
         },
         About::NotDelivered { to, about } => AboutDTO::NotDelivered {
-            to: to.to_string(),
+            to: match to {
+                Undelivered::Address(email) => Some(email.to_string()),
+                Undelivered::Account(_) => None,
+            },
+            to_account: match to {
+                Undelivered::Account(account) => Some(account.to_string()),
+                Undelivered::Address(_) => None,
+            },
             about: Box::new(crate::publishing::about_dto(about)),
         },
         About::Invited {

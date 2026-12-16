@@ -18,8 +18,8 @@ use crate::{outcome, scope};
 
 const REMEMBER: &str = "
     INSERT INTO invitation_summaries
-        (invitation, version, email, issued_at, until, outcome, declined_for, retire_after, project, project_role, issued_by, digest)
-    SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12
+        (invitation, version, email, issued_at, until, outcome, declined_for, retire_after, project, project_role, issued_by, digest, for_account)
+    SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13
     WHERE NOT EXISTS (SELECT 1 FROM invitation_tombstones WHERE invitation = $1)
     ON CONFLICT (invitation) DO UPDATE
     SET version      = EXCLUDED.version,
@@ -35,7 +35,7 @@ const REMEMBER: &str = "
 ";
 
 const LISTED_AFTER: &str = "
-    SELECT invitation, version, email, issued_at, until, outcome, declined_for, retire_after, project, project_role, issued_by, digest
+    SELECT invitation, version, email, issued_at, until, outcome, declined_for, retire_after, project, project_role, issued_by, digest, for_account
     FROM invitation_summaries
     WHERE outcome IN ('open', 'declined')
       AND project IS NULL
@@ -45,7 +45,7 @@ const LISTED_AFTER: &str = "
 ";
 
 const IN_PROJECT_AFTER: &str = "
-    SELECT invitation, version, email, issued_at, until, outcome, declined_for, retire_after, project, project_role, issued_by, digest
+    SELECT invitation, version, email, issued_at, until, outcome, declined_for, retire_after, project, project_role, issued_by, digest, for_account
     FROM invitation_summaries
     WHERE outcome IN ('open', 'declined')
       AND project = $1
@@ -55,7 +55,7 @@ const IN_PROJECT_AFTER: &str = "
 ";
 
 const OPEN_TO: &str = "
-    SELECT invitation, version, email, issued_at, until, outcome, declined_for, retire_after, project, project_role, issued_by, digest
+    SELECT invitation, version, email, issued_at, until, outcome, declined_for, retire_after, project, project_role, issued_by, digest, for_account
     FROM invitation_summaries
     WHERE email = $1 AND outcome = 'open'
     ORDER BY invitation DESC
@@ -69,7 +69,7 @@ const OPEN_INTO: &str = "
 ";
 
 const WITH_DIGEST: &str = "
-    SELECT invitation, version, email, issued_at, until, outcome, declined_for, retire_after, project, project_role, issued_by, digest
+    SELECT invitation, version, email, issued_at, until, outcome, declined_for, retire_after, project, project_role, issued_by, digest, for_account
     FROM invitation_summaries
     WHERE digest = $1
 ";
@@ -236,6 +236,7 @@ fn to_summary(row: &PgRow) -> Result<InvitationSummary, CatalogError> {
     let project: Option<String> = row.try_get("project").map_err(unreachable)?;
     let project_role: Option<String> = row.try_get("project_role").map_err(unreachable)?;
     let issued_by: Option<String> = row.try_get("issued_by").map_err(unreachable)?;
+    let for_account: Option<String> = row.try_get("for_account").map_err(unreachable)?;
     let digest: String = row.try_get("digest").map_err(unreachable)?;
     let retire_after: OffsetDateTime = row.try_get("retire_after").map_err(unreachable)?;
 
@@ -245,6 +246,7 @@ fn to_summary(row: &PgRow) -> Result<InvitationSummary, CatalogError> {
         to: EmailAddress::new(&email).map_err(unreachable)?,
         digest: InvitationTokenDigest::kept(digest),
         scope: scope::read(project, project_role.as_deref())?,
+        for_account: for_account.map(AccountId::from),
         issued_by: issued_by.map(AccountId::from),
         issued_at,
         until,
@@ -276,6 +278,7 @@ impl InvitationCatalog for PostgresInvitationCatalog {
             .bind(project_role)
             .bind(summary.issued_by.as_ref().map(AccountId::as_str))
             .bind(summary.digest.as_str())
+            .bind(summary.for_account.as_ref().map(AccountId::as_str))
             .execute(connection(transaction).map_err(unreachable)?)
             .await
             .map_err(unreachable)?;

@@ -1,0 +1,150 @@
+/* The field of people to invite at once: addresses typed and people picked, held as chips,
+   and the people suggested for what is typed. */
+.people-field {
+  .addresses {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem;
+    min-height: 5.5rem;
+    box-sizing: border-box;
+    padding: 0.5rem;
+    border: 1px solid var(--line);
+    border-radius: 0.5rem;
+    background: var(--raised);
+    align-content: flex-start;
+
+    &:focus-within {
+      border-color: var(--accent);
+    }
+
+    input[type="text"] {
+      flex: 1 1 10rem;
+      width: auto;
+      min-height: 2rem;
+      border: none;
+      outline: none;
+      background: none;
+    }
+  }
+
+  .address {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    max-width: 100%;
+    padding: 0.2rem 0.25rem 0.2rem 0.625rem;
+    border-radius: 99px;
+    background: color-mix(in srgb, var(--muted) 16%, transparent);
+    font-size: 0.85rem;
+
+    span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    button {
+      width: 1.75rem;
+      height: 1.75rem;
+      padding: 0;
+      border: none;
+      border-radius: 50%;
+      background: none;
+      line-height: 1;
+    }
+
+    &.broken {
+      background: color-mix(in srgb, var(--alarm) 18%, transparent);
+    }
+
+    /* A known guest picked, told apart from an address typed by their initial and a tint of the accent. */
+    &.known-pick {
+      padding-left: 0.2rem;
+      background: color-mix(in srgb, var(--accent) 16%, transparent);
+
+      .initial {
+        display: grid;
+        place-items: center;
+        width: 1.4rem;
+        height: 1.4rem;
+        border-radius: 50%;
+        background: color-mix(in srgb, var(--accent) 70%, var(--ink));
+        color: var(--paper);
+        font-size: 0.7rem;
+      }
+    }
+  }
+
+  .typing {
+    position: relative;
+  }
+
+  /* The people suggested for what is being typed, each a row to choose, laid over what follows
+     the field so that nothing below it moves while typing. */
+  .suggestions {
+    position: absolute;
+    top: calc(100% + 0.25rem);
+    right: 0;
+    left: 0;
+    z-index: 30;
+    max-height: 16rem;
+    overflow-y: auto;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--line);
+    border-radius: 0.5rem;
+    background: var(--raised);
+
+    > .hint {
+      padding: 0.5rem 0.75rem 0.25rem;
+    }
+
+    .suggestion {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0.15rem;
+      padding: 0.5rem 0.75rem;
+      border: none;
+      border-top: 1px solid var(--line);
+      border-radius: 0;
+      background: none;
+      text-align: left;
+
+      &:hover,
+      &:focus-visible {
+        background: color-mix(in srgb, var(--accent) 10%, transparent);
+      }
+
+      .facts {
+        color: var(--muted);
+        font-size: 0.8rem;
+      }
+    }
+  }
+
+  .hint.problem {
+    color: var(--alarm);
+  }
+}
+
+/* Where people are invited into a project or the instance, the field is a line beside its button,
+   and what it says of itself goes below them both. */
+.invite {
+  .people-field .addresses {
+    min-height: 0;
+    padding: 0.25rem 0.5rem;
+
+    input[type="text"] {
+      min-height: 0;
+      padding: 0.35rem 0.25rem;
+    }
+  }
+
+  > .invite-hint {
+    flex-basis: 100%;
+    margin: 0;
+  }
+}

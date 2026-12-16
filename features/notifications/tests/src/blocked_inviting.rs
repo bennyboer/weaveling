@@ -8,6 +8,7 @@ use notifications_core::{
     About, AddressKey, Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject,
     GuestInvitationLink, InvitationLink, InvitedInto, KeptBlocks, NoticeCatalog, NoticeId,
     NotificationsCore, Person, ProjectLink, ReadingCopyLink, Recipient, Role, Sharable, Shared,
+    Undelivered,
 };
 use speech::Language;
 use time::OffsetDateTime;
@@ -131,6 +132,7 @@ fn invited_by(project: &str, by: Option<&str>) -> About {
         invitation: InvitationLink::from("invitation_1"),
         token: "the-token".to_owned(),
         by: by.map(AccountId::from),
+        for_account: false,
     }
 }
 
@@ -147,6 +149,45 @@ fn shared_by_ada(project: &str) -> About {
         forget_token: Some("the-forget-token".to_owned()),
         asks_password: false,
         by: Some(AccountId::from("account_ada")),
+        for_account: false,
+    }
+}
+
+/// The same invitation, made for the account picked by its name, which has nobody to forget.
+fn picked_by_name(about: About) -> About {
+    match about {
+        About::Invited {
+            into,
+            invitation,
+            token,
+            by,
+            ..
+        } => About::Invited {
+            into,
+            invitation,
+            token,
+            by,
+            for_account: true,
+        },
+        About::SharedWithYou {
+            project,
+            shared,
+            invitation,
+            token,
+            asks_password,
+            by,
+            ..
+        } => About::SharedWithYou {
+            project,
+            shared,
+            invitation,
+            token,
+            forget_token: None,
+            asks_password,
+            by,
+            for_account: true,
+        },
+        other => other,
     }
 }
 
@@ -198,7 +239,7 @@ async fn an_invitation_into_a_project_bo_blocks_reaches_the_inviter_as_not_deliv
         (
             Recipient::Account(AccountId::from("account_ada")),
             About::NotDelivered {
-                to: bos_address(),
+                to: Undelivered::Address(bos_address()),
                 about: Box::new(invited),
             }
         )
@@ -223,11 +264,43 @@ async fn what_a_project_bo_blocks_shares_with_him_reaches_its_sharer_as_not_deli
         (
             Recipient::Account(AccountId::from("account_ada")),
             About::NotDelivered {
-                to: bos_address(),
+                to: Undelivered::Address(bos_address()),
                 about: Box::new(shared),
             }
         )
     );
+}
+
+#[tokio::test]
+async fn bo_picked_by_his_name_reaches_the_inviter_as_not_delivered_to_him_never_to_his_address() {
+    // given: bo blocking the loom from inviting him
+    let bench = a_workbench().await;
+    bo_blocks(&bench, THE_LOOM).await;
+
+    // when: ada picks him by his name, inviting him into the loom and sharing a copy of it with him
+    for picked in [
+        crate::blocked_inviting::picked_by_name(crate::blocked_inviting::invited_by(
+            THE_LOOM,
+            Some("account_ada"),
+        )),
+        crate::blocked_inviting::picked_by_name(crate::blocked_inviting::shared_by_ada(THE_LOOM)),
+    ] {
+        let noted = noted_for_bo(&bench, picked.clone())
+            .await
+            .expect("something is noted");
+
+        // then: it is noted for ada alone, telling her it did not reach bo's account, and nothing of his address
+        assert_eq!(
+            read_by(&bench, noted, "account_ada").await,
+            (
+                Recipient::Account(AccountId::from("account_ada")),
+                About::NotDelivered {
+                    to: Undelivered::Account(AccountId::from("account_bo")),
+                    about: Box::new(picked),
+                }
+            )
+        );
+    }
 }
 
 #[tokio::test]
@@ -286,7 +359,7 @@ async fn an_invitation_into_a_project_an_address_blocks_reaches_the_inviter_as_n
         (
             Recipient::Account(AccountId::from("account_ada")),
             About::NotDelivered {
-                to: lenas_address(),
+                to: Undelivered::Address(lenas_address()),
                 about: Box::new(invited),
             }
         )
@@ -338,7 +411,7 @@ async fn what_a_project_shares_with_an_account_whose_address_blocks_it_reaches_t
         (
             Recipient::Account(AccountId::from("account_ada")),
             About::NotDelivered {
-                to: bos_address(),
+                to: Undelivered::Address(bos_address()),
                 about: Box::new(shared),
             }
         )

@@ -14,7 +14,7 @@ use notifications_contract::{
 use notifications_core::{
     About, AddressKey, Channels, FeedbackLink, GuestInvitationLink, InvitationLink, InvitedInto,
     NoticeId, NoticeKind, NotificationsCore, Person, ProjectLink, ProjectName, ReadingCopyLink,
-    Recipient, Role, Sharable, Shared,
+    Recipient, Role, Sharable, Shared, Undelivered,
 };
 use serde_json::Value;
 use time::OffsetDateTime;
@@ -229,7 +229,9 @@ async fn a_notice_that_could_not_be_delivered_comes_by_the_bell_whatever_one_cho
             None,
             Recipient::Account(AccountId::from("account_ada")),
             About::NotDelivered {
-                to: EmailAddress::new("tomas@example.net").expect("an address is fine"),
+                to: Undelivered::Address(
+                    EmailAddress::new("tomas@example.net").expect("an address is fine"),
+                ),
                 about: Box::new(About::SharedWithYou {
                     project: ProjectLink::from("project_1"),
                     shared: Shared {
@@ -242,6 +244,7 @@ async fn a_notice_that_could_not_be_delivered_comes_by_the_bell_whatever_one_cho
                     forget_token: Some("forget_token".to_owned()),
                     asks_password: false,
                     by: Some(AccountId::from("account_ada")),
+                    for_account: false,
                 }),
             },
         )
@@ -255,7 +258,8 @@ async fn a_notice_that_could_not_be_delivered_comes_by_the_bell_whatever_one_cho
     assert_eq!(
         listed[0].about,
         AboutDTO::NotDelivered {
-            to: "tomas@example.net".to_owned(),
+            to: Some("tomas@example.net".to_owned()),
+            to_account: None,
             about: Box::new(AboutDTO::SharedWithYou {
                 project: "project_1".to_owned(),
                 shared: SharedDTO::ReadingCopy("reading_copy_1".to_owned()),
@@ -277,12 +281,15 @@ async fn an_invitation_into_the_instance_that_could_not_be_delivered_is_listed_i
             None,
             Recipient::Account(AccountId::from("account_ada")),
             About::NotDelivered {
-                to: EmailAddress::new("mia@example.org").expect("an address is fine"),
+                to: Undelivered::Address(
+                    EmailAddress::new("mia@example.org").expect("an address is fine"),
+                ),
                 about: Box::new(About::Invited {
                     into: InvitedInto::Instance,
                     invitation: InvitationLink::from("invitation_1"),
                     token: "token_for_mia".to_owned(),
                     by: Some(AccountId::from("account_ada")),
+                    for_account: false,
                 }),
             },
         )
@@ -296,7 +303,8 @@ async fn an_invitation_into_the_instance_that_could_not_be_delivered_is_listed_i
     assert_eq!(
         listed[0].about,
         AboutDTO::NotDelivered {
-            to: "mia@example.org".to_owned(),
+            to: Some("mia@example.org".to_owned()),
+            to_account: None,
             about: Box::new(AboutDTO::Invited {
                 into: InvitedIntoDTO::Instance,
                 invitation: "invitation_1".to_owned(),
@@ -327,6 +335,7 @@ async fn a_copy_shared_is_listed_with_the_token_of_its_link_and_who_shares_it_by
                 forget_token: Some("forget_token".to_owned()),
                 asks_password: false,
                 by: Some(AccountId::from("account_ada")),
+                for_account: false,
             },
         )
         .await

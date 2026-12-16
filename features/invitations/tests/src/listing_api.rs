@@ -37,6 +37,7 @@ fn a_summary(seconds: i64, to: &str, outcome: Outcome) -> InvitationSummary {
         outcome,
         retire_after: clock::at(seconds) + Duration::days(7),
         scope: Scope::Instance,
+        for_account: None,
     }
 }
 
@@ -97,7 +98,9 @@ async fn an_operator_sees_the_open_the_expired_and_the_declined_newest_first() {
                 InvitationSummaryDTO {
                     id: open.id.to_string(),
                     version: 1,
-                    email: "grace@example.com".to_owned(),
+                    email: Some("grace@example.com".to_owned()),
+                    account: None,
+                    name: None,
                     issued_at: "2023-11-14T22:12:20Z".to_owned(),
                     until: "2023-11-21T22:12:20Z".to_owned(),
                     status: "open".to_owned(),
@@ -107,7 +110,9 @@ async fn an_operator_sees_the_open_the_expired_and_the_declined_newest_first() {
                 InvitationSummaryDTO {
                     id: declined.id.to_string(),
                     version: 1,
-                    email: "ada@example.com".to_owned(),
+                    email: Some("ada@example.com".to_owned()),
+                    account: None,
+                    name: None,
                     issued_at: "2023-11-14T21:13:20Z".to_owned(),
                     until: "2023-11-21T21:13:20Z".to_owned(),
                     status: "declined".to_owned(),
@@ -117,7 +122,9 @@ async fn an_operator_sees_the_open_the_expired_and_the_declined_newest_first() {
                 InvitationSummaryDTO {
                     id: expired.id.to_string(),
                     version: 1,
-                    email: "old@example.com".to_owned(),
+                    email: Some("old@example.com".to_owned()),
+                    account: None,
+                    name: None,
                     issued_at: "2023-11-06T22:13:20Z".to_owned(),
                     until: "2023-11-13T22:13:20Z".to_owned(),
                     status: "expired".to_owned(),
@@ -160,7 +167,10 @@ async fn a_long_list_comes_in_pages_and_the_next_goes_on_after_the_last() {
     assert_eq!(first.invitations.len(), PAGE);
     // and: the next holds the oldest alone and promises no more
     assert_eq!(next.invitations.len(), 1);
-    assert_eq!(next.invitations[0].email, "someone0@example.com");
+    assert_eq!(
+        next.invitations[0].email.as_deref(),
+        Some("someone0@example.com")
+    );
     assert_eq!(next.next, None);
 }
 
@@ -247,7 +257,7 @@ async fn an_operator_sees_why_each_invitation_was_declined() {
         .iter()
         .map(|summary| {
             (
-                summary.email.as_str(),
+                summary.email.as_deref().unwrap_or_default(),
                 summary.status.as_str(),
                 summary.declined_for.as_deref(),
             )

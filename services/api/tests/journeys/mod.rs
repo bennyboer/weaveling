@@ -1027,7 +1027,7 @@ pub async fn an_account_invited_into_a_project_joins_it_by_taking_the_invitation
         .posted(
             "/api/invitations",
             json!({
-                "email": "grace@example.com",
+                "emails": ["grace@example.com"],
                 "scope": { "kind": "project", "project": project, "role": "author" },
             }),
             StatusCode::CREATED,
@@ -1104,7 +1104,7 @@ pub async fn a_deleted_project_s_owner_neither_lists_its_members_nor_invites_int
             server
                 .post("/api/invitations")
                 .json(&json!({
-                    "email": "grace@example.com",
+                    "emails": ["grace@example.com"],
                     "scope": { "kind": "project", "project": project, "role": "author" },
                 }))
                 .await
@@ -1140,7 +1140,7 @@ pub async fn an_account_is_told_in_the_application_what_it_is_invited_into_and_j
         .posted(
             "/api/invitations",
             json!({
-                "email": "grace@example.com",
+                "emails": ["grace@example.com"],
                 "scope": { "kind": "project", "project": project, "role": "author" },
             }),
             StatusCode::CREATED,
@@ -1207,6 +1207,125 @@ pub async fn an_account_is_told_in_the_application_what_it_is_invited_into_and_j
     journey.end().await;
 }
 
+pub async fn an_owner_picks_someone_she_works_with_into_another_project_who_joins_there<
+    B: Backend,
+>() {
+    // given: grace, invited by her address into ada's map, and joined it
+    let journey = Journey::<B>::signed_in("picked").await;
+    let map = journey.project("Map").await;
+    let server = &journey.server;
+    let inviting = |project: &str| format!("/api/invitations?project={project}");
+    let map_inviting = inviting(&map);
+    assert!(
+        until(|| async { server.get(&map_inviting).await.status_code() == StatusCode::OK }).await,
+        "its owner may invite once the invitations have heard of her"
+    );
+    journey
+        .posted(
+            "/api/invitations",
+            json!({
+                "emails": ["grace@example.com"],
+                "scope": { "kind": "project", "project": map, "role": "author" },
+            }),
+            StatusCode::CREATED,
+        )
+        .await;
+    journey.signed_in_as_another("grace@example.com").await;
+    crate::journeys::accepted_in_the_application(server, "Map").await;
+    let as_ada = || async {
+        server
+            .post("/api/sessions")
+            .json(&json!({ "email": "ada@example.com", "password": "correct horse battery" }))
+            .await
+            .assert_status_ok();
+    };
+
+    // when: ada starts the loom and asks whom she may pick for it
+    as_ada().await;
+    let loom = journey.project("Loom").await;
+    let offered_for_loom = format!("/api/invitations/worked-with?project={loom}");
+    let mut offered = Value::Null;
+    for _ in 0..1_000 {
+        offered = server.get(&offered_for_loom).await.json::<Value>();
+        if offered[0]["name"] == "Another" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+
+    // then: grace is offered, by her name and the map they share, never her address
+    assert_eq!(
+        offered[0]["name"], "Another",
+        "invitations hears she joined the map"
+    );
+    assert_eq!(offered[0]["projects"], json!(["Map"]));
+    assert!(!offered.to_string().contains('@'));
+
+    // when: ada picks her into the loom as a reader
+    let picked = server
+        .post("/api/invitations")
+        .json(&json!({
+            "accounts": [offered[0]["account"]],
+            "scope": { "kind": "project", "project": loom, "role": "reader" },
+        }))
+        .await;
+
+    // then: grace is invited by her name, her address untold
+    picked.assert_status(StatusCode::CREATED);
+    let made = picked.json::<Value>();
+    assert_eq!(
+        (&made[0]["name"], &made[0]["email"]),
+        (&json!("Another"), &Value::Null)
+    );
+
+    // when: grace signs in and takes it up where she is told of it
+    server
+        .post("/api/sessions")
+        .json(&json!({ "email": "grace@example.com", "password": "another long password" }))
+        .await
+        .assert_status_ok();
+    crate::journeys::accepted_in_the_application(server, "Loom").await;
+
+    // then: she reads the loom as she was invited
+    let members = format!("/api/members?project={loom}");
+    assert!(
+        until(|| async {
+            let listed: Value = server.get(&members).await.json();
+            listed
+                .as_array()
+                .is_some_and(|members| members.iter().any(|member| member["role"] == "reader"))
+        })
+        .await,
+        "picked by her name, she joins as she was invited"
+    );
+    journey.end().await;
+}
+
+/// Takes up, in the application, the invitation into the project of that name, once it is told there.
+async fn accepted_in_the_application(server: &TestServer, project_name: &str) {
+    let mut mine = Value::Null;
+    for _ in 0..1_000 {
+        mine = server.get("/api/invitations/mine").await.json::<Value>();
+        if mine[0]["project_name"] == project_name {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(
+        mine[0]["project_name"], project_name,
+        "invitations hear of the invitation, the account and the project's name"
+    );
+    let accept = format!(
+        "/api/accounts/current/invitations/{}/accept",
+        mine[0]["id"].as_str().unwrap_or_default()
+    );
+    assert!(
+        until(|| async { server.post(&accept).await.status_code() == StatusCode::NO_CONTENT })
+            .await,
+        "taken up once the accounts have kept the invitation's ticket"
+    );
+}
+
 pub async fn an_account_turns_down_in_the_application_what_it_is_invited_into<B: Backend>() {
     // given: a project its owner may invite into
     let journey = Journey::<B>::signed_in("turned-down").await;
@@ -1223,7 +1342,7 @@ pub async fn an_account_turns_down_in_the_application_what_it_is_invited_into<B:
         .posted(
             "/api/invitations",
             json!({
-                "email": "grace@example.com",
+                "emails": ["grace@example.com"],
                 "scope": { "kind": "project", "project": project, "role": "author" },
             }),
             StatusCode::CREATED,
@@ -1323,7 +1442,7 @@ pub async fn an_account_signed_out_turns_down_by_the_link_what_it_is_invited_int
         .posted(
             "/api/invitations",
             json!({
-                "email": "grace@example.com",
+                "emails": ["grace@example.com"],
                 "scope": { "kind": "project", "project": project, "role": "author" },
             }),
             StatusCode::CREATED,
@@ -1905,7 +2024,7 @@ pub async fn a_project_an_account_blocks_invites_it_unseen_until_it_is_allowed_a
         .posted(
             "/api/invitations",
             json!({
-                "email": "grace@example.com",
+                "emails": ["grace@example.com"],
                 "scope": { "kind": "project", "project": project, "role": "author" },
             }),
             StatusCode::CREATED,
@@ -2183,7 +2302,7 @@ pub async fn an_address_blocking_a_project_is_not_invited_and_finds_the_block_on
         .posted(
             "/api/invitations",
             json!({
-                "email": "lena@example.com",
+                "emails": ["lena@example.com"],
                 "scope": { "kind": "project", "project": project, "role": "author" },
             }),
             StatusCode::CREATED,
@@ -2569,6 +2688,7 @@ macro_rules! journeys {
             an_account_blocking_by_the_forget_link_finds_the_block_with_its_account,
             an_address_unsubscribed_by_the_line_in_a_mail_is_mailed_nothing_until_it_resubscribes,
             a_known_account_picked_is_told_by_a_notice_and_joins_through_it_as_itself,
+            an_owner_picks_someone_she_works_with_into_another_project_who_joins_there,
         );
     };
     ($backend:ty: $($journey:ident),+ $(,)?) => {

@@ -122,10 +122,12 @@ pub enum About {
         forget_token: Option<String>,
         asks_password: bool,
         by: Option<AccountId>,
+        /// Whether the link was made for the account, picked by its name, whose address is then never told.
+        for_account: bool,
     },
     /// A notice for someone else, about what the account did, could not be delivered to them.
-    /// It comes to the account alone, by the bell, so it reaches them another way; `to` is where it was to go.
-    NotDelivered { to: EmailAddress, about: Box<About> },
+    /// It comes to the account alone, by the bell, so it reaches them another way; `to` is whom it was for.
+    NotDelivered { to: Undelivered, about: Box<About> },
     /// The address was invited into the instance or into a project, by a link ending with the token.
     /// It is only ever mailed: an invitation into a project waits in the account's bell anyway,
     /// and one into the instance is only ever for an address that belongs to no account.
@@ -134,7 +136,17 @@ pub enum About {
         invitation: InvitationLink,
         token: String,
         by: Option<AccountId>,
+        /// Whether it was made for the account, picked by its name, whose address is then never told.
+        for_account: bool,
     },
+}
+
+/// Whom a notice could not reach, as the account that acted is told: the address it was to go to,
+/// or the account it picked by its name, never that account's address.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Undelivered {
+    Address(EmailAddress),
+    Account(AccountId),
 }
 
 /// Whom a notice is for: an account, or a bare address that belongs to none.
@@ -431,8 +443,27 @@ impl About {
                 .into_iter()
                 .chain(quote.iter().flat_map(Quote::accounts))
                 .collect(),
-            Self::NotDelivered { about, .. } => about.accounts(),
+            Self::NotDelivered { to, about } => match to {
+                Undelivered::Account(account) => {
+                    [account].into_iter().chain(about.accounts()).collect()
+                }
+                Undelivered::Address(_) => about.accounts(),
+            },
         }
+    }
+
+    /// Whether it tells of something made for its account, picked by its name, so its address is never told.
+    pub fn is_for_an_account_picked(&self) -> bool {
+        matches!(
+            self,
+            Self::Invited {
+                for_account: true,
+                ..
+            } | Self::SharedWithYou {
+                for_account: true,
+                ..
+            }
+        )
     }
 }
 

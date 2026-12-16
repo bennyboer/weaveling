@@ -28,9 +28,9 @@ pub struct InvitationsCore {
     service: InvitationService,
     transactions: Arc<dyn Transactions>,
     keys: Arc<dyn TokenKeys>,
-    catalog: Arc<dyn InvitationCatalog>,
+    pub(crate) catalog: Arc<dyn InvitationCatalog>,
     kept_blocks: Arc<dyn KeptBlocks>,
-    access: KeptAccess,
+    pub(crate) access: KeptAccess,
     authorizer: Arc<dyn Authorizer>,
     clock: Arc<dyn Clock>,
     links_to: Option<String>,
@@ -85,52 +85,33 @@ impl InvitationsCore {
         self.links_to.as_deref()
     }
 
-    pub async fn invite_to_instance(
+    pub(crate) async fn issued(
         &self,
-        by: &Acting,
-        to: &str,
-    ) -> Result<InvitationSummary, InvitationsError> {
-        operating(by)?;
-
-        self.issued(to, Scope::Instance, true, &by.agent).await
-    }
-
-    async fn issued(
-        &self,
-        to: &str,
+        to: &EmailAddress,
         scope: Scope,
         by_an_operator: bool,
+        for_account: Option<AccountId>,
         agent: &Agent,
     ) -> Result<InvitationSummary, InvitationsError> {
-        let to = EmailAddress::new(to)?;
-        self.service.admitted(&to, agent).await?;
+        self.service.admitted(to, agent).await?;
         let key = self.keys.key().await?;
 
         transacting::retrying!(&*self.transactions, |transaction| {
             let summary = self
                 .service
-                .issue(transaction, &key, &to, scope.clone(), by_an_operator, agent)
+                .issue(
+                    transaction,
+                    &key,
+                    to,
+                    scope.clone(),
+                    by_an_operator,
+                    for_account.clone(),
+                    agent,
+                )
                 .await?;
 
             Ok(summary)
         })
-    }
-
-    pub async fn invite_to_project(
-        &self,
-        by: &Acting,
-        project: &str,
-        role: Role,
-        to: &str,
-    ) -> Result<InvitationSummary, InvitationsError> {
-        let project = ProjectLink::from(project);
-        self.owning(by, &project).await?;
-        if self.catalog.has_project_tombstone(&project).await? {
-            return Err(InvitationsError::ProjectNotThere);
-        }
-
-        self.issued(to, Scope::Project { project, role }, by.operator, &by.agent)
-            .await
     }
 
     pub async fn address_of(
@@ -265,7 +246,8 @@ impl InvitationsCore {
     ) -> Result<Vec<ListedInvitation>, InvitationsError> {
         operating(by)?;
 
-        Ok(self.listed(self.catalog.listed_after(after, at_most).await?))
+        self.listed(self.catalog.listed_after(after, at_most).await?)
+            .await
     }
 
     pub async fn project_invitations(
@@ -278,27 +260,49 @@ impl InvitationsCore {
         let project = ProjectLink::from(project);
         self.owning(by, &project).await?;
 
-        Ok(self.listed(
+        self.listed(
             self.catalog
                 .in_project_after(&project, after, at_most)
                 .await?,
-        ))
+        )
+        .await
     }
 
-    fn listed(&self, summaries: Vec<InvitationSummary>) -> Vec<ListedInvitation> {
+    /// The invitations as they stand now, each made for an account picked by its name named so.
+    pub(crate) async fn listed(
+        &self,
+        summaries: Vec<InvitationSummary>,
+    ) -> Result<Vec<ListedInvitation>, InvitationsError> {
         let now = self.clock.now();
+        let picked: Vec<AccountId> = summaries
+            .iter()
+            .filter_map(|summary| summary.for_account.clone())
+            .collect();
+        let people = self.catalog.people(&picked).await?;
 
-        summaries
+        Ok(summaries
             .into_iter()
             .filter_map(|summary| {
-                summary
-                    .status(now)
-                    .map(|status| ListedInvitation { summary, status })
+                let name = summary.for_account.as_ref().and_then(|account| {
+                    people
+                        .iter()
+                        .find(|person| &person.account == account)
+                        .map(|person| person.name.clone())
+                });
+                summary.status(now).map(|status| ListedInvitation {
+                    summary,
+                    status,
+                    name,
+                })
             })
-            .collect()
+            .collect())
     }
 
-    async fn owning(&self, by: &Acting, project: &ProjectLink) -> Result<(), InvitationsError> {
+    pub(crate) async fn owning(
+        &self,
+        by: &Acting,
+        project: &ProjectLink,
+    ) -> Result<(), InvitationsError> {
         if self
             .authorizer
             .may(&by.agent, Act::Manage, project.as_str())
@@ -682,7 +686,7 @@ fn not_found(invitation: &InvitationId) -> InvitationsError {
     })
 }
 
-fn operating(by: &Acting) -> Result<(), InvitationsError> {
+pub(crate) fn operating(by: &Acting) -> Result<(), InvitationsError> {
     if by.operator {
         Ok(())
     } else {

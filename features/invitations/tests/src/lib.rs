@@ -45,6 +45,9 @@ mod mine_live;
 mod naming;
 
 #[cfg(test)]
+mod picking_people;
+
+#[cfg(test)]
 mod remembering;
 
 #[cfg(test)]

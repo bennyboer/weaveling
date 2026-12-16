@@ -96,6 +96,7 @@ impl KeptHandler for NoteSharedWithYouListener {
             }
             None => None,
         };
+        let for_account = matches!(meant_for, Meant::Account(_));
         let recipient = match meant_for {
             Meant::Account(account) => Recipient::Account(account),
             Meant::Address(email) => match self.notifications.account_at(&email).await? {
@@ -126,6 +127,7 @@ impl KeptHandler for NoteSharedWithYouListener {
             forget_token,
             asks_password,
             by,
+            for_account,
         };
 
         self.notifications
@@ -318,6 +320,7 @@ mod tests {
                     forget_token: Some("forget_token".to_owned()),
                     asks_password: false,
                     by: Some(AccountId::from("account_ada")),
+                    for_account: false,
                 }
             )],
             "a message heard before is not noted again"
@@ -366,6 +369,7 @@ mod tests {
                     forget_token: None,
                     asks_password: false,
                     by: Some(AccountId::from("account_ada")),
+                    for_account: true,
                 }
             )],
             "a message heard before is not noted again"

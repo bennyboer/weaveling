@@ -106,12 +106,17 @@ export const HEDY: Listed = {
 
 export type Invited = {
   id: string;
-  email: string;
+  email?: string;
+  account?: string;
+  name?: string;
   issued_at: string;
   until: string;
   status: string;
   declined_for?: string;
 };
+
+/// Someone the inviter works with, offered to be picked into a project.
+export type WorkedWith = { account: string; name: string; projects: string[] };
 
 export type ToYou = {
   id: string;
@@ -157,6 +162,8 @@ export type Server = {
   subscribed: Subscribed[];
   subscribing: number;
   liveSockets: WebSocketRoute[];
+  workedWith: WorkedWith[];
+  pickedInvited: { project: string; role: string; emails: string[]; accounts: string[] }[];
   mineListed: number;
   toYou: ToYou[];
   answered: string[];
@@ -286,6 +293,8 @@ export async function aServerWithAccounts(
     subscribed: [],
     subscribing: 0,
     liveSockets: [],
+    workedWith: [],
+    pickedInvited: [],
     mineListed: 0,
     toYou: [],
     answered: [],
@@ -948,17 +957,34 @@ export async function aServerWithAccounts(
           minutes: server.invitingWaits,
         });
       }
-      const { email } = route.request().postDataJSON();
+      const asked = route.request().postDataJSON();
+      const emails: string[] = asked.emails ?? [];
+      const accounts: string[] = asked.accounts ?? [];
+      if (asked.scope?.kind === "project") {
+        server.pickedInvited.push({
+          project: asked.scope.project,
+          role: asked.scope.role,
+          emails,
+          accounts,
+        });
+      }
       const issued = new Date();
-      const invitation: Invited = {
-        id: `invitation_${100 + server.invited.length}`,
-        email: email.trim().toLowerCase(),
+      const made: Invited[] = [
+        ...emails.map((email) => ({ email: email.trim().toLowerCase() })),
+        ...accounts.map((account) => ({
+          account,
+          name: server.workedWith.find((each) => each.account === account)?.name,
+        })),
+      ].map((whom, n) => ({
+        id: `invitation_${100 + server.invited.length + n}`,
+        ...whom,
         issued_at: issued.toISOString(),
         until: new Date(issued.getTime() + 7 * 86_400_000).toISOString(),
         status: "open",
-      };
-      server.invited.unshift(invitation);
-      return route.fulfill({ status: 201, json: invitation });
+        ...(asked.scope?.kind === "project" ? { scope: asked.scope } : {}),
+      }));
+      server.invited.unshift(...made);
+      return route.fulfill({ status: 201, json: made });
     }
     const after = new URL(route.request().url()).searchParams.get("after");
     const from = after
@@ -971,6 +997,9 @@ export async function aServerWithAccounts(
         : null;
     return route.fulfill({ json: { invitations, next } });
   });
+  await page.route(at("/api/invitations/worked-with"), (route) =>
+    route.fulfill({ json: server.workedWith }),
+  );
   await page.route(
     (url) => /^\/api\/invitations\/[^/]+$/.test(url.pathname),
     async (route) => {

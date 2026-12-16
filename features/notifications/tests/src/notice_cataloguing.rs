@@ -5,7 +5,7 @@ use eventsourcing::{AccountId, Agent, AggregateId, EventStore, InMemoryEventStor
 use inbox::{InMemoryInbox, Inboxed};
 use messaging::{Listener, RoutingKey};
 use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
-use notifications_contract::{DISMISSED, NOTED};
+use notifications_contract::{DELIVERED, DISMISSED, NOT_DELIVERED, NOTED};
 use notifications_core::{
     About, AddressKey, Channel, KIND, NoticeEvent, NoticeId, NotificationsCore, ProjectLink,
     Recipient, Role,
@@ -146,13 +146,52 @@ async fn a_noted_notice_is_listed_for_its_account_alone_until_it_is_dismissed() 
     );
 }
 
+#[tokio::test]
+async fn a_notice_tried_by_mail_is_listed_as_it_now_stands_and_dismissed_from_the_list() {
+    // given: a notice noted for bo, heard by the list
+    let listed = a_workbench();
+    let notice = listed
+        .notifications
+        .note(
+            None,
+            Recipient::Account(AccountId::from("account_bo")),
+            made_an_author(),
+        )
+        .await
+        .expect("noting should succeed")
+        .expect("its project is not deleted");
+    hearing(&listed, &notice, 1).await;
+
+    // when: it is tried by mail afterwards, and that is heard
+    listed
+        .notifications
+        .deliver_by_mail(None, &notice)
+        .await
+        .expect("delivering should succeed");
+    hearing(&listed, &notice, 2).await;
+
+    // then: the list holds it as it now stands
+    let open = listed
+        .notifications
+        .open_for(&bo(), Channel::Bell)
+        .await
+        .expect("listing should succeed");
+    assert_eq!(open[0].version, Version::of(2));
+    // and: bo dismisses it at the version listed
+    listed
+        .notifications
+        .dismiss(&notice.to_string(), Some(open[0].version), &bo())
+        .await
+        .expect("dismissing at the version listed should succeed");
+}
+
 #[test]
 fn the_list_hears_every_change_to_a_notice() {
     // given: the list's listener
     let listener = a_workbench().listener;
 
     // then: it hears every change to a notice
-    for key in [NOTED, DISMISSED] {
+    for key in [NOTED, DISMISSED, DELIVERED, NOT_DELIVERED] {
         assert!(listener.hears(&RoutingKey::parse(key).expect("a declared key")));
     }
 }

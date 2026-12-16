@@ -19,6 +19,8 @@ pub struct InvitationSummary {
     pub to: EmailAddress,
     pub digest: InvitationTokenDigest,
     pub scope: Scope,
+    /// The account it was made for, where the inviter picked it by its name; its address is then never told.
+    pub for_account: Option<AccountId>,
     pub issued_by: Option<AccountId>,
     pub issued_at: OffsetDateTime,
     pub until: OffsetDateTime,
@@ -37,6 +39,8 @@ pub enum Status {
 pub struct ListedInvitation {
     pub summary: InvitationSummary,
     pub status: Status,
+    /// The name of the account it was made for, where one was picked; none once that account is deleted.
+    pub name: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -194,6 +198,7 @@ impl InvitationSummary {
             to: invitation.to().clone(),
             digest: invitation.digest().clone(),
             scope: invitation.scope().clone(),
+            for_account: invitation.for_account().cloned(),
             issued_by: invitation.issued_by().cloned(),
             issued_at: invitation.issued_at(),
             until: invitation.until(),
@@ -267,6 +272,7 @@ mod tests {
                 until: clock::at(5_000),
                 scope: Scope::Instance,
                 by_an_operator: true,
+                for_account: None,
             },
             &EventMetadata {
                 agent: Agent::Account(AccountId::from("account_grace")),
@@ -290,6 +296,7 @@ mod tests {
                 outcome: Outcome::Open,
                 retire_after: clock::at(5_000) + Duration::days(30),
                 scope: Scope::Instance,
+                for_account: None,
             }
         );
 
@@ -322,6 +329,7 @@ mod tests {
             outcome,
             retire_after: clock::at(5_000),
             scope: Scope::Instance,
+            for_account: None,
         };
 
         // then: the open and the declined stay listed
@@ -346,6 +354,7 @@ mod tests {
             outcome: Outcome::Open,
             retire_after: clock::at(5_000),
             scope: Scope::Instance,
+            for_account: None,
         };
 
         // then: it is open to its last moment
@@ -368,6 +377,7 @@ mod tests {
             outcome,
             retire_after: clock::at(5_000),
             scope: Scope::Instance,
+            for_account: None,
         };
         let declined = Outcome::Declined(DeclineReason::AddressHasAccount);
 
@@ -396,6 +406,7 @@ mod tests {
                     until: clock::at(5_000),
                     scope: Scope::Instance,
                     by_an_operator: true,
+                    for_account: None,
                 },
                 &stamped(1, 1_000),
             )
@@ -447,6 +458,7 @@ mod tests {
                     until: clock::at(500_000),
                     scope: Scope::Instance,
                     by_an_operator: true,
+                    for_account: None,
                 },
                 &stamped(1, 1_000),
             )

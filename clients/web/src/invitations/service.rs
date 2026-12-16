@@ -1,18 +1,19 @@
 use gloo_net::http::Request;
 use invitations_contract::{
     DeclineInvitationRequest, InvitationPageDTO, InvitationSummaryDTO, InvitationToYouDTO,
-    InviteRequest,
+    InviteRequest, WorkedWithDTO,
 };
 
 use crate::http;
 use crate::http::ApiError;
 use crate::invitations::listed;
-use crate::invitations::listed::{InvitationPage, ListedInvitation, Scope};
+use crate::invitations::listed::{InvitationPage, ListedInvitation, Scope, WorkedWith};
 use crate::invitations::to_you;
 use crate::invitations::to_you::InvitationToYou;
 
 const INVITATIONS: &str = "/api/invitations";
 const MINE: &str = "/api/invitations/mine";
+const WORKED_WITH: &str = "/api/invitations/worked-with";
 const TURNED_DOWN: &str = "/api/invitations/decline";
 const INVITATION: &str = "invitation";
 
@@ -91,18 +92,43 @@ pub async fn decline_by_token(token: &str) -> Result<(), ApiError> {
     .map(|_| ())
 }
 
-pub async fn invite(email: &str, scope: &Scope) -> Result<ListedInvitation, ApiError> {
+/// Invites several people at once, into the instance or into a project as one role:
+/// the addresses typed and, into a project, the accounts picked.
+pub async fn invite(
+    emails: Vec<String>,
+    accounts: Vec<String>,
+    scope: &Scope,
+) -> Result<Vec<ListedInvitation>, ApiError> {
     let payload = InviteRequest {
-        email: email.to_owned(),
+        emails,
+        accounts,
         scope: scope.told(),
     };
-    let invited: InvitationSummaryDTO = http::parsed(
+    let invited: Vec<InvitationSummaryDTO> = http::parsed(
         http::sent_with(Request::post(INVITATIONS), &payload).await?,
         INVITATION,
     )
     .await?;
 
-    listed::listed(invited)
+    invited.into_iter().map(listed::listed).collect()
+}
+
+/// The people the inviter works with who may be picked to invite into the project.
+pub async fn worked_with(project: &str) -> Result<Vec<WorkedWith>, ApiError> {
+    let offered: Vec<WorkedWithDTO> = http::parsed(
+        http::sent(Request::get(&format!("{WORKED_WITH}?project={project}"))).await?,
+        INVITATION,
+    )
+    .await?;
+
+    Ok(offered
+        .into_iter()
+        .map(|offered| WorkedWith {
+            account: offered.account,
+            name: offered.name,
+            projects: offered.projects,
+        })
+        .collect())
 }
 
 pub async fn withdraw(id: &str, on: u64) -> Result<(), ApiError> {

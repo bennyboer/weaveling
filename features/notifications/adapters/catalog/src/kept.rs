@@ -4,7 +4,7 @@ use email::EmailAddress;
 use eventsourcing::AccountId;
 use notifications_core::{
     About, CatalogError, Channel, Channels, FeedbackLink, GuestInvitationLink, InvitationLink,
-    InvitedInto, ProjectLink, ReadingCopyLink, Role, Sharable, Shared, Subject,
+    InvitedInto, ProjectLink, ReadingCopyLink, Role, Sharable, Shared, Subject, Undelivered,
 };
 use serde::{Deserialize, Serialize};
 
@@ -37,9 +37,14 @@ pub enum KeptAbout {
         asks_password: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         by: Option<String>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        for_account: bool,
     },
     NotDelivered {
-        to: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        to: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        to_account: Option<String>,
         about: Box<KeptAbout>,
     },
     Invited {
@@ -47,6 +52,8 @@ pub enum KeptAbout {
         token: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         by: Option<String>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        for_account: bool,
     },
 }
 
@@ -198,6 +205,7 @@ pub fn kept_as(about: &About) -> KeptAbout {
             forget_token,
             asks_password,
             by,
+            for_account,
             ..
         } => KeptAbout::SharedWithYou {
             shared: KeptShared {
@@ -211,13 +219,25 @@ pub fn kept_as(about: &About) -> KeptAbout {
             forget_token: forget_token.clone(),
             asks_password: *asks_password,
             by: by.as_ref().map(ToString::to_string),
+            for_account: *for_account,
         },
         About::NotDelivered { to, about } => KeptAbout::NotDelivered {
-            to: to.as_str().to_owned(),
+            to: match to {
+                Undelivered::Address(email) => Some(email.as_str().to_owned()),
+                Undelivered::Account(_) => None,
+            },
+            to_account: match to {
+                Undelivered::Account(account) => Some(account.to_string()),
+                Undelivered::Address(_) => None,
+            },
             about: Box::new(crate::kept::kept_as(about)),
         },
         About::Invited {
-            into, token, by, ..
+            into,
+            token,
+            by,
+            for_account,
+            ..
         } => KeptAbout::Invited {
             into: match into {
                 InvitedInto::Instance => KeptInvitedInto::Instance,
@@ -227,6 +247,7 @@ pub fn kept_as(about: &About) -> KeptAbout {
             },
             token: token.clone(),
             by: by.as_ref().map(ToString::to_string),
+            for_account: *for_account,
         },
     }
 }
@@ -295,6 +316,7 @@ fn read_in(
             forget_token,
             asks_password,
             by,
+            for_account,
         } => Ok(About::SharedWithYou {
             project: crate::kept::named(project)?,
             shared: Shared {
@@ -319,12 +341,33 @@ fn read_in(
             forget_token,
             asks_password,
             by: by.map(AccountId::from),
+            for_account,
         }),
-        KeptAbout::NotDelivered { to, about } => Ok(About::NotDelivered {
-            to: EmailAddress::new(&to).map_err(|_| unreadable(format!("{to:?} is no address")))?,
+        KeptAbout::NotDelivered {
+            to,
+            to_account,
+            about,
+        } => Ok(About::NotDelivered {
+            to: match (to, to_account) {
+                (Some(email), None) => Undelivered::Address(
+                    EmailAddress::new(&email)
+                        .map_err(|_| unreadable(format!("{email:?} is no address")))?,
+                ),
+                (None, Some(account)) => Undelivered::Account(AccountId::from(account.as_str())),
+                _ => {
+                    return Err(unreadable(
+                        "a notice not delivered is to an address or an account".to_owned(),
+                    ));
+                }
+            },
             about: Box::new(crate::kept::read_in(project, subject, *about)?),
         }),
-        KeptAbout::Invited { into, token, by } => Ok(About::Invited {
+        KeptAbout::Invited {
+            into,
+            token,
+            by,
+            for_account,
+        } => Ok(About::Invited {
             into: match into {
                 KeptInvitedInto::Instance => InvitedInto::Instance,
                 KeptInvitedInto::Project { role } => InvitedInto::Project {
@@ -338,6 +381,7 @@ fn read_in(
             },
             token,
             by: by.map(AccountId::from),
+            for_account,
         }),
     }
 }

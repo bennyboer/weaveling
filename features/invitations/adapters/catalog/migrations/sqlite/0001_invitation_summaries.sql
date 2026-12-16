@@ -10,7 +10,9 @@ CREATE TABLE invitation_summaries (
     project          TEXT,
     project_role     TEXT,
     retire_after     TEXT    NOT NULL,
-    digest           TEXT    NOT NULL
+    digest           TEXT    NOT NULL,
+    -- The account it was made for, where the inviter picked it by its name; its address is then never told.
+    for_account      TEXT
 );
 
 CREATE INDEX invitation_summaries_by_project ON invitation_summaries (project, invitation);

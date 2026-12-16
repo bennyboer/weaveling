@@ -17,6 +17,8 @@ enum StoredInvitationEvent {
         scope: StoredScope,
         #[serde(default)]
         by_an_operator: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        for_account: Option<String>,
     },
     Accepted {
         #[serde(default)]
@@ -34,6 +36,8 @@ enum StoredInvitationEvent {
         scope: StoredScope,
         #[serde(default)]
         by_an_operator: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        for_account: Option<String>,
         issued_by: Option<String>,
         #[serde(with = "time::serde::rfc3339")]
         issued_at: OffsetDateTime,
@@ -189,6 +193,7 @@ impl From<&InvitationEvent> for StoredInvitationEvent {
                 until,
                 scope,
                 by_an_operator,
+                for_account,
                 ..
             } => Self::Issued {
                 to: to.to_string(),
@@ -196,6 +201,7 @@ impl From<&InvitationEvent> for StoredInvitationEvent {
                 until: *until,
                 scope: scope.into(),
                 by_an_operator: *by_an_operator,
+                for_account: for_account.as_ref().map(ToString::to_string),
             },
             InvitationEvent::Accepted { scope } => Self::Accepted {
                 scope: scope.into(),
@@ -210,6 +216,7 @@ impl From<&InvitationEvent> for StoredInvitationEvent {
                 digest,
                 scope,
                 by_an_operator,
+                for_account,
                 issued_by,
                 issued_at,
                 until,
@@ -221,6 +228,7 @@ impl From<&InvitationEvent> for StoredInvitationEvent {
                 digest: digest.as_str().to_owned(),
                 scope: scope.into(),
                 by_an_operator: *by_an_operator,
+                for_account: for_account.as_ref().map(ToString::to_string),
                 issued_by: issued_by.as_ref().map(ToString::to_string),
                 issued_at: *issued_at,
                 until: *until,
@@ -250,6 +258,7 @@ impl TryFrom<StoredInvitationEvent> for InvitationEvent {
                 until,
                 scope,
                 by_an_operator,
+                for_account,
             } => Self::Issued {
                 to: readable(&to)?,
                 digest: InvitationTokenDigest::kept(digest),
@@ -257,6 +266,7 @@ impl TryFrom<StoredInvitationEvent> for InvitationEvent {
                 until,
                 scope: scope.into(),
                 by_an_operator,
+                for_account: for_account.as_deref().map(AccountId::from),
             },
             StoredInvitationEvent::Accepted { scope } => Self::Accepted {
                 scope: scope.into(),
@@ -271,6 +281,7 @@ impl TryFrom<StoredInvitationEvent> for InvitationEvent {
                 digest,
                 scope,
                 by_an_operator,
+                for_account,
                 issued_by,
                 issued_at,
                 until,
@@ -282,6 +293,7 @@ impl TryFrom<StoredInvitationEvent> for InvitationEvent {
                 digest: InvitationTokenDigest::kept(digest),
                 scope: scope.into(),
                 by_an_operator,
+                for_account: for_account.as_deref().map(AccountId::from),
                 issued_by: issued_by.map(AccountId::from),
                 issued_at,
                 until,
@@ -336,6 +348,7 @@ mod tests {
                     until: OffsetDateTime::UNIX_EPOCH + Duration::seconds(2_000),
                     scope: Scope::Instance,
                     by_an_operator: true,
+                    for_account: None,
                 },
                 InvitationEvent::Issued {
                     to: ada(),
@@ -344,6 +357,16 @@ mod tests {
                     until: OffsetDateTime::UNIX_EPOCH + Duration::seconds(2_000),
                     scope: a_project_s(Role::Reader),
                     by_an_operator: false,
+                    for_account: None,
+                },
+                InvitationEvent::Issued {
+                    to: ada(),
+                    digest: InvitationTokenDigest::kept("ab12".to_owned()),
+                    token: None,
+                    until: OffsetDateTime::UNIX_EPOCH + Duration::seconds(2_000),
+                    scope: a_project_s(Role::Author),
+                    by_an_operator: false,
+                    for_account: Some(AccountId::from("account_ada")),
                 },
                 InvitationEvent::Accepted {
                     scope: Scope::Instance,
@@ -369,6 +392,7 @@ mod tests {
                     outcome,
                     settled_at: Some(OffsetDateTime::UNIX_EPOCH + Duration::seconds(3_000)),
                     retired: true,
+                    for_account: Some(AccountId::from("account_ada")),
                 },
                 InvitationEvent::Snapshotted {
                     to: ada(),
@@ -381,6 +405,7 @@ mod tests {
                     outcome,
                     settled_at: None,
                     retired: false,
+                    for_account: None,
                 },
                 InvitationEvent::Retired,
             ] {
@@ -400,6 +425,7 @@ mod tests {
             until: OffsetDateTime::UNIX_EPOCH,
             scope: Scope::Instance,
             by_an_operator: true,
+            for_account: None,
         };
         let carrying = issued(Some(InvitationToken::presented("token_for_ada")));
 
@@ -423,6 +449,7 @@ mod tests {
                 until: OffsetDateTime::UNIX_EPOCH,
                 scope: a_project_s(role),
                 by_an_operator: true,
+                for_account: None,
             };
             // then: it survives the journey through the column
             assert_eq!(round_trip(issued.clone()), issued);
@@ -440,6 +467,7 @@ mod tests {
                 until: OffsetDateTime::UNIX_EPOCH + Duration::seconds(2_000),
                 scope: Scope::Instance,
                 by_an_operator: false,
+                for_account: None,
             })
         );
     }
@@ -477,6 +505,7 @@ mod tests {
                 outcome: Outcome::Open,
                 settled_at: None,
                 retired: false,
+                for_account: None,
             })
         );
     }

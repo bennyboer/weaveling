@@ -19,7 +19,7 @@ pub use mailing::NoticeMailing;
 pub use notice::{
     About, FeedbackLink, GuestInvitationLink, InvitationLink, InvitedInto, KIND, Notice,
     NoticeCommand, NoticeError, NoticeEvent, ProjectLink, Quote, Quoted, ReadingCopyLink,
-    Recipient, Role, Sharable, Shared, Subject,
+    Recipient, Role, Sharable, Shared, Subject, Undelivered,
 };
 pub use notifications::{DISMISSED_KEPT_FOR, Names, NotificationsCore, UNDISMISSED_KEPT_FOR};
 pub use settings::{

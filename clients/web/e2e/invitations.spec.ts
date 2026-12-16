@@ -158,7 +158,7 @@ test("an operator invites an address and sees it on the list at once", async ({
 }) => {
   // given: an operator who invited nobody
   const server = await anOperatorInviting(page, []);
-  const address = page.getByLabel("Email address");
+  const address = page.getByLabel("Email addresses");
 
   // when: they invite an address
   await address.fill("Grace@Example.com");
@@ -173,6 +173,25 @@ test("an operator invites an address and sees it on the list at once", async ({
   ]);
 });
 
+test("an operator invites several addresses at once", async ({ page }) => {
+  // given: an operator who invited nobody
+  const server = await anOperatorInviting(page, []);
+
+  // when: they paste two addresses and invite them
+  await page.getByLabel("Email addresses").fill("Grace@Example.com, hedy@example.com");
+  await page.getByRole("button", { name: "Invite" }).click();
+
+  // then: both are listed open at once
+  await expect(row(page, "grace@example.com")).toContainText("Open until");
+  await expect(row(page, "hedy@example.com")).toContainText("Open until");
+  expect(server.invited.map((invitation) => invitation.email).sort()).toEqual([
+    "grace@example.com",
+    "hedy@example.com",
+  ]);
+  // and: the field is emptied
+  await expect(page.locator(".invite .addresses .address")).toHaveCount(0);
+});
+
 test("an address invited too often is told how long to wait", async ({
   page,
 }) => {
@@ -181,7 +200,7 @@ test("an address invited too often is told how long to wait", async ({
   server.invitingWaits = 3;
 
   // when: they invite an address
-  await page.getByLabel("Email address").fill("grace@example.com");
+  await page.getByLabel("Email addresses").fill("grace@example.com");
   await page.getByRole("button", { name: "Invite" }).click();
 
   // then: they are told how long to wait
@@ -189,9 +208,7 @@ test("an address invited too often is told how long to wait", async ({
     "Please wait 3 minutes before trying again.",
   );
   // and: the address is kept, nothing listed
-  await expect(page.getByLabel("Email address")).toHaveValue(
-    "grace@example.com",
-  );
+  await expect(page.locator(".invite .addresses .address")).toHaveText(["grace@example.com×"]);
   await expect(row(page, "grace@example.com")).toHaveCount(0);
 });
 
@@ -239,7 +256,7 @@ for (const width of [1280, 320]) {
     await anOperatorInviting(page, []);
 
     // then: the address is one line, its button beside it on a wide window and below on a phone
-    const field = await page.getByLabel("Email address").boundingBox();
+    const field = await page.locator(".invite .addresses").boundingBox();
     const button = await page
       .getByRole("button", { name: "Invite" })
       .boundingBox();
@@ -252,9 +269,10 @@ for (const width of [1280, 320]) {
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(sideways, "the page does not scroll sideways").toBe(0);
-    expect(field!.height, "an address is a line, not a box").toBeLessThan(
-      button!.height * 1.5,
-    );
+    expect(
+      Math.abs(field!.height - button!.height),
+      "an address is a line as tall as its button, not a box",
+    ).toBeLessThanOrEqual(1);
     expect(Math.round(field!.x), "the field begins where the card's heading does").toBe(
       Math.round(heading!.x),
     );

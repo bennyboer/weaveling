@@ -113,6 +113,7 @@ mod tests {
                         forget_token: Some("forget_token".to_owned()),
                         asks_password: false,
                         by: Some(AccountId::from("account_ada")),
+                        for_account: false,
                     },
                 )
                 .await

@@ -22,6 +22,12 @@ pub enum InvitationsError {
     InvitationInvalid,
     #[error("this invitation has run out")]
     InvitationExpired,
+    #[error("nobody is named to invite")]
+    NobodyInvited,
+    #[error("at most {max} people are invited at once, got {actual}")]
+    TooManyInvited { max: usize, actual: usize },
+    #[error("whoever was picked is nobody the inviter works with")]
+    NotWorkedWith,
     #[error(transparent)]
     Authorizer(#[from] AuthorizerError),
     #[error(transparent)]

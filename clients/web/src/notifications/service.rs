@@ -51,8 +51,19 @@ fn read(told: NoticeDTO) -> Result<News, ApiError> {
             by,
             Told::SharedWithYou { project, token },
         ),
-        AboutDTO::NotDelivered { to, about } => {
+        AboutDTO::NotDelivered {
+            to,
+            to_account,
+            about,
+        } => {
             let (project, undelivered) = crate::notifications::service::undelivered(*about)?;
+            let to = match (to, to_account) {
+                (Some(address), None) => address,
+                (None, Some(account)) => {
+                    name_of(&account).unwrap_or_else(|| crate::speech::say("joined-former-account"))
+                }
+                _ => return Err(ApiError::Unexpected),
+            };
 
             (project, None, Told::NotDelivered { to, undelivered })
         }

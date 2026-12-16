@@ -10,7 +10,7 @@ use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
 use notifications_core::{
     About, AddressDigest, AddressKey, Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject,
     Channel, FeedbackLink, GuestInvitationLink, NoticeId, NoticeMailing, NotificationsCore, Person,
-    ProjectLink, ReadingCopyLink, Recipient, Role, Sharable, Shared, SpokenLanguage,
+    ProjectLink, ReadingCopyLink, Recipient, Role, Sharable, Shared, SpokenLanguage, Undelivered,
     UnsubscribeToken,
 };
 use speech::Language;
@@ -169,6 +169,7 @@ fn shared_by(by: Option<&str>) -> About {
         forget_token: Some("forget_token".to_owned()),
         asks_password: false,
         by: by.map(AccountId::from),
+        for_account: false,
     }
 }
 
@@ -322,7 +323,7 @@ async fn a_notice_for_a_bare_address_that_cannot_go_out_is_told_by_the_bell_to_w
     assert_eq!(
         standing.state.about(),
         &About::NotDelivered {
-            to: tomas(),
+            to: Undelivered::Address(tomas()),
             about: Box::new(shared_by(Some("account_ada"))),
         }
     );
@@ -427,6 +428,7 @@ async fn something_shared_is_mailed_as_an_invitation_leading_to_its_link_and_to_
             forget_token: Some("forget_token_for_bo".to_owned()),
             asks_password: false,
             by: None,
+            for_account: false,
         },
     )
     .await;

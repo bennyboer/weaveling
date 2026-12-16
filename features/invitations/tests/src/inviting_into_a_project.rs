@@ -55,7 +55,8 @@ async fn inviting(server: &TestServer, as_whom: &str) -> TestResponse {
     server
         .post("/invitations")
         .json(&InviteRequest {
-            email: BO.to_owned(),
+            emails: vec![BO.to_owned()],
+            accounts: Vec::new(),
             scope: ScopeDTO::Project {
                 project: PROJECT.to_owned(),
                 role: as_whom.to_owned(),
@@ -90,7 +91,7 @@ async fn an_owner_invites_into_the_project_for_a_role() {
 
     // then: the invitation is told as into the project for that role
     response.assert_status(StatusCode::CREATED);
-    let summary: InvitationSummaryDTO = response.json();
+    let summary: InvitationSummaryDTO = response.json::<Vec<InvitationSummaryDTO>>().remove(0);
     assert_eq!(
         summary.scope,
         ScopeDTO::Project {
@@ -141,8 +142,7 @@ async fn an_owner_who_runs_the_instance_issues_an_invitation_that_may_bring_in_a
 
     // then: the invitation is issued as by an operator
     response.assert_status(StatusCode::CREATED);
-    let id: InvitationId = response
-        .json::<InvitationSummaryDTO>()
+    let id: InvitationId = response.json::<Vec<InvitationSummaryDTO>>()[0]
         .id
         .parse()
         .expect("an invitation's id");

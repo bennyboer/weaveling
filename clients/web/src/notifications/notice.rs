@@ -37,7 +37,7 @@ pub enum Told {
         token: String,
     },
     /// A notice for someone else, about what the account did, could not be delivered to them,
-    /// so the account reaches them another way.
+    /// so the account reaches them another way: `to` is the address typed, or the name of the account picked.
     NotDelivered {
         to: String,
         undelivered: Undelivered,

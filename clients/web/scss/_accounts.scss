@@ -507,6 +507,20 @@
       margin-top: 0.5rem;
     }
 
+    .blocking-offer {
+      display: block;
+      margin-top: 0.25rem;
+      padding: 0;
+      border: none;
+      color: var(--muted);
+      font-size: 0.85rem;
+      text-decoration: underline;
+
+      &:hover {
+        color: var(--ink);
+      }
+    }
+
     .declining {
       margin-top: 0.5rem;
 
