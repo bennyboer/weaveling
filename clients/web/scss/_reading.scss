@@ -788,6 +788,16 @@
       font-weight: 400;
       color: var(--muted);
     }
+
+    /* Something erased names nobody: its initial an empty ring, and its label as quiet as its marker. */
+    &.erased {
+      color: var(--muted);
+
+      .initial {
+        border: 1px dashed var(--muted);
+        background: transparent;
+      }
+    }
   }
 
   .note-foot {

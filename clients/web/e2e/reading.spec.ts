@@ -2290,9 +2290,10 @@ test("a comment whose words went with its writer keeps its place, its replies st
     await feedbackTab(page).click();
   }
 
-  // then: the comment is in its place, saying only that it was deleted
+  // then: the comment is in its place, saying only that it was deleted, naming nobody
   const erased = feedback(page).locator('.note[data-feedback="feedback_erased"]');
   await expect(erased.locator(".comment").first()).toHaveText("Comment deleted");
+  await expect(erased.locator(".who b").first()).toHaveText("Deleted");
 
   // when: its replies are opened
   const thread = erased.getByRole("region", { name: "Replies" });
@@ -2305,6 +2306,7 @@ test("a comment whose words went with its writer keeps its place, its replies st
   // and: the reply erased says only that it was deleted, offering nothing to reply to
   const erasedReply = thread.locator('.reply[data-feedback="feedback_erased_reply"]');
   await expect(erasedReply.locator(".comment")).toHaveText("Comment deleted");
+  await expect(erasedReply.locator(".who b")).toHaveText("Deleted");
   await expect(erasedReply.getByRole("button", { name: "Reply to this reply" })).toHaveCount(0);
 });
 

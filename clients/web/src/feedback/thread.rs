@@ -416,7 +416,7 @@ fn a_reply(reply: Reply, thread: Thread) -> impl IntoView {
         .attr("data-feedback", id.to_string())
         .child((
             column::who_wrote(
-                column::named(reply.by_you, reply.written_by.as_ref()),
+                (!reply.erased).then(|| column::named(reply.by_you, reply.written_by.as_ref())),
                 reply.by_a_guest && !reply.by_you,
                 reply.written_at,
                 reply.edited,

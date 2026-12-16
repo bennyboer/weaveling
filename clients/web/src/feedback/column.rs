@@ -632,8 +632,12 @@ fn notes(shown: Memo<Vec<Feedback>>, column: Column) -> impl IntoView {
 }
 
 /// Who wrote a piece of feedback, as the column names them: you, their name, or a member where it is not known.
+/// Whoever wrote a piece, as feedback names them; a piece erased names nobody, saying it was deleted.
 fn writer_of(piece: &Feedback) -> String {
-    named(piece.by_you, piece.written_by.as_ref())
+    match piece.erased {
+        true => speech::say("feedback-erased-writer"),
+        false => named(piece.by_you, piece.written_by.as_ref()),
+    }
 }
 
 /// Whoever wrote something, as feedback names them: you, their name, or a former member where it is not known any more.
@@ -984,9 +988,12 @@ pub(crate) fn piece_links(page: String, opening: bool) -> impl IntoView + use<> 
 /// What is asked before a piece of feedback given is deleted: whether yours goes for good,
 /// or, as an owner deletes someone else's, whether theirs does, naming them.
 pub(crate) fn deleting_asked_of(piece: &Feedback) -> String {
-    match piece.by_you {
-        true => speech::say("feedback-delete-yours-asked"),
-        false => speech::say_about("feedback-delete-theirs-asked", "who", &writer_of(piece)),
+    match (piece.by_you, piece.erased) {
+        (true, _) => speech::say("feedback-delete-yours-asked"),
+        (false, true) => speech::say("feedback-delete-erased-asked"),
+        (false, false) => {
+            speech::say_about("feedback-delete-theirs-asked", "who", &writer_of(piece))
+        }
     }
 }
 
@@ -1112,7 +1119,7 @@ fn check() -> impl IntoView {
 /// Who gave a piece of feedback and when it was submitted, and whether it was edited since.
 pub(crate) fn who(piece: &Feedback) -> impl IntoView + use<> {
     who_wrote(
-        writer_of(piece),
+        (!piece.erased).then(|| writer_of(piece)),
         piece.by_a_guest && !piece.by_you,
         piece.submitted_at.unwrap_or(piece.written_at),
         piece.edited,
@@ -1123,7 +1130,7 @@ pub(crate) fn who(piece: &Feedback) -> impl IntoView + use<> {
 /// Who gave a piece of feedback and when, the time leading to the piece's own page, so it can be linked to.
 pub(crate) fn who_leading_to(piece: &Feedback, page: String) -> impl IntoView + use<> {
     who_wrote(
-        writer_of(piece),
+        (!piece.erased).then(|| writer_of(piece)),
         piece.by_a_guest && !piece.by_you,
         piece.submitted_at.unwrap_or(piece.written_at),
         piece.edited,
@@ -1133,14 +1140,21 @@ pub(crate) fn who_leading_to(piece: &Feedback, page: String) -> impl IntoView + 
 
 /// Who wrote something, marked where they are a guest, and when, and whether it was edited since;
 /// the time leads to a page of its own where there is one.
+/// Something erased has no writer left: it says it was deleted, its initial left empty.
 pub(crate) fn who_wrote(
-    writer: String,
+    writer: Option<String>,
     a_guest: bool,
     at: OffsetDateTime,
     edited: bool,
     page: Option<String>,
 ) -> impl IntoView + use<> {
-    let initial = writer.chars().next().map(String::from).unwrap_or_default();
+    let erased = writer.is_none();
+    let initial = writer
+        .as_deref()
+        .and_then(|writer| writer.chars().next())
+        .map(String::from)
+        .unwrap_or_default();
+    let writer = writer.unwrap_or_else(|| speech::say("feedback-erased-writer"));
     let when = match page {
         Some(page) => html::a()
             .class("on-its-page")
@@ -1151,7 +1165,7 @@ pub(crate) fn who_wrote(
         None => moment::human_time(at).into_any(),
     };
 
-    html::div().class("who").child((
+    html::div().class("who").class(("erased", erased)).child((
         html::span()
             .class("initial")
             .attr("aria-hidden", "true")
