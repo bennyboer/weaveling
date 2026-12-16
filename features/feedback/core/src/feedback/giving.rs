@@ -115,7 +115,7 @@ impl FeedbackCore {
         for draft in &drafts {
             mentioned_as_guests.push(
                 self.mentioned_as_guests(
-                    &draft.comment.mentioned(),
+                    &draft.mentioned(),
                     &draft.project,
                     &draft.about.subject(),
                 )
@@ -247,7 +247,8 @@ impl FeedbackCore {
     ) -> Result<ListedFeedback, FeedbackError> {
         let comment = Comment::new(comment)?;
         let piece = self.found(feedback, agent).await?;
-        let newly = comment.newly_mentioned(&piece.comment);
+        let before = piece.comment.as_ref().ok_or(FeedbackError::NotYours)?;
+        let newly = comment.newly_mentioned(before);
         let on = piece.about.subject();
         self.assert_mentioning_only_the_mentionable(agent, newly.clone(), &piece.project, &on)
             .await?;

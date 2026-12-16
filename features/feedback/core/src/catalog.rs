@@ -8,7 +8,7 @@ use time::OffsetDateTime;
 use transacting::Transaction;
 
 use crate::about::{About, Subject};
-use crate::comment::Comment;
+use crate::comment::{Comment, Mentioned};
 use crate::feedback::{Asked, Counted, Page, Pending, Status};
 use crate::id::FeedbackId;
 use crate::link::{KnownProjectGuestLink, ProjectLink, ReadingCopyLink};
@@ -240,12 +240,14 @@ pub trait KnownProjectGuestCatalog: Send + Sync {
 
 /// A piece of feedback as the catalog keeps it, to be found and counted:
 /// its project and what it is about, what it says, who wrote it and when, and how far it was worked through.
+/// A piece erased keeps its place but says nothing, its writer the system.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CataloguedFeedback {
     pub id: FeedbackId,
     pub project: ProjectLink,
     pub about: About,
-    pub comment: Comment,
+    /// What it says; none once it was erased.
+    pub comment: Option<Comment>,
     pub written_by: Agent,
     pub written_at: OffsetDateTime,
     /// When it was submitted; until then it is a draft, which only whoever wrote it sees.
@@ -259,6 +261,19 @@ pub struct CataloguedFeedback {
 impl CataloguedFeedback {
     pub fn is_draft(&self) -> bool {
         self.submitted_at.is_none()
+    }
+
+    /// Whether its words and its writer were taken away as its writer left.
+    pub fn is_erased(&self) -> bool {
+        self.comment.is_none()
+    }
+
+    /// Whom what it says mentions; nobody once it was erased.
+    pub fn mentioned(&self) -> Vec<Mentioned> {
+        self.comment
+            .as_ref()
+            .map(Comment::mentioned)
+            .unwrap_or_default()
     }
 }
 
@@ -276,7 +291,9 @@ impl CataloguedFeedback {
 /// `drop-drafts-of-closed-reading-copies` deletes the drafts left in a closed copy.
 /// `feedback-drop-drafts-of-deleted-account` deletes a deleted account's drafts.
 /// `feedback-drop-drafts-of-guests-gone` deletes a guest's drafts once their shut-out settled or they were forgotten.
-/// What a deleted account or a forgotten guest submitted stays, naming nobody.
+/// What a deleted account or a forgotten guest submitted stays, naming nobody,
+/// unless they asked for their comments to go: then it is kept erased, saying nothing, its writer the system.
+/// A piece erased gave nothing of anyone's, so it is among no givers.
 #[async_trait]
 pub trait FeedbackCatalog: Send + Sync {
     /// Keeps a piece as it now stands, in place of what was kept of it before.
@@ -335,10 +352,10 @@ pub trait FeedbackCatalog: Send + Sync {
         at_most: usize,
     ) -> Result<Vec<FeedbackId>, CatalogError>;
 
-    /// Whoever submitted feedback in a project, in the order they first submitted any.
+    /// Whoever submitted feedback in a project, in the order they first submitted any, what was erased left out.
     async fn givers_in(&self, project: &ProjectLink) -> Result<Vec<Agent>, CatalogError>;
 
-    /// Whoever submitted feedback on a subject, or a reply in a thread there, each once, in no order:
+    /// Whoever submitted feedback on a subject, or a reply in a thread there, each once, in no order, what was erased left out:
     /// on a reading copy its comments and their replies, on a piece of feedback the replies to it.
     async fn givers_on(&self, subject: &Subject) -> Result<Vec<Agent>, CatalogError>;
 

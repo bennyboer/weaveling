@@ -76,7 +76,7 @@ fn a_draft(about: About, written_at: i64) -> CataloguedFeedback {
         id: FeedbackId::generate(at(written_at)),
         project: ProjectLink::from("project_loom"),
         about,
-        comment: saying("Slow."),
+        comment: Some(saying("Slow.")),
         written_by: ada(),
         written_at: at(written_at),
         submitted_at: None,
@@ -184,7 +184,7 @@ pub async fn a_piece_kept_again_stands_as_kept_last_and_a_forgotten_one_is_gone(
 
     // when: the first is kept again, reworded
     let mut reworded = draft.clone();
-    reworded.comment = saying("Too slow.");
+    reworded.comment = Some(saying("Too slow."));
     kept(catalog, &[&reworded]).await;
 
     // then: it is found as kept last
@@ -542,6 +542,62 @@ pub async fn the_givers_follow_their_pieces_as_they_are_submitted_and_deleted(
     assert_eq!(givers().await, [ada(), otto]);
 }
 
+pub async fn a_piece_erased_keeps_its_place_without_its_words_and_is_among_no_givers(
+    catalog: &Committing<'_, impl FeedbackCatalog>,
+) {
+    // given: ada's piece given on the loom copy, bea's reply on it, and bea's own piece
+    let adas = submitted_at(
+        a_draft(in_copy("copy_loom", ReadingCopyPlace::Whole), 1),
+        10,
+    );
+    let beas_reply = a_reply(&adas, 20);
+    let beas = by(
+        submitted_at(
+            a_draft(in_copy("copy_loom", ReadingCopyPlace::Whole), 3),
+            30,
+        ),
+        bea(),
+    );
+    kept(catalog, &[&adas, &beas_reply, &beas]).await;
+
+    // when: ada's piece is kept again, erased, saying nothing and written by nobody
+    let mut erased = adas.clone();
+    erased.comment = None;
+    erased.written_by = Agent::System;
+    kept(catalog, &[&erased]).await;
+
+    // then: it is found as erased, in its place among what was given on the copy
+    assert_eq!(
+        catalog
+            .uncommitted()
+            .piece(&adas.id)
+            .await
+            .expect("asking should succeed"),
+        Some(erased.clone())
+    );
+    assert_eq!(
+        submitted(catalog, &in_the_loom(), None, &Page::default()).await,
+        [adas.id, beas.id]
+    );
+    // and: ada gave nothing any more, nor did the system, in the project or on the copy
+    assert_eq!(
+        catalog
+            .uncommitted()
+            .givers_in(&ProjectLink::from("project_loom"))
+            .await
+            .expect("asking should succeed"),
+        [bea()]
+    );
+    assert_eq!(
+        catalog
+            .uncommitted()
+            .givers_on(&Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")))
+            .await
+            .expect("asking should succeed"),
+        [bea()]
+    );
+}
+
 pub async fn a_subject_s_pieces_are_found_in_batches_drafts_and_all(
     catalog: &Committing<'_, impl FeedbackCatalog>,
 ) {
@@ -710,7 +766,7 @@ fn a_reply(to: &CataloguedFeedback, sent_at: i64) -> CataloguedFeedback {
         id: FeedbackId::generate(at(sent_at)),
         project: to.project.clone(),
         about: About::Feedback { feedback: to.id },
-        comment: saying("Agreed."),
+        comment: Some(saying("Agreed.")),
         written_by: bea(),
         written_at: at(sent_at),
         submitted_at: Some(at(sent_at)),
@@ -988,6 +1044,10 @@ macro_rules! feedback_conformance_tests {
         $crate::feedback_suite::feedback_conformance_case!(
             $workbench,
             the_givers_on_a_subject_are_whoever_gave_feedback_or_replied_there
+        );
+        $crate::feedback_suite::feedback_conformance_case!(
+            $workbench,
+            a_piece_erased_keeps_its_place_without_its_words_and_is_among_no_givers
         );
         $crate::feedback_suite::feedback_conformance_case!(
             $workbench,

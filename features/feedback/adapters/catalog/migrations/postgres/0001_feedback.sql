@@ -6,7 +6,8 @@ CREATE TABLE feedback (
     place_kind TEXT,
     place_id TEXT,
     about TEXT NOT NULL,
-    comment TEXT NOT NULL,
+    -- NULL once the piece was erased, keeping its place without its words.
+    comment TEXT,
     written_by TEXT NOT NULL,
     written_at BIGINT NOT NULL,
     submitted_at BIGINT,

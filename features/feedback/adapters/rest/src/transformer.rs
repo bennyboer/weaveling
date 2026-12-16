@@ -48,7 +48,11 @@ pub fn to_dto(feedback: &ListedFeedback, asking: &Agent) -> FeedbackDTO {
     FeedbackDTO {
         id: feedback.id.to_string(),
         about: to_about_dto(&feedback.about),
-        comment: to_comment_dto(&feedback.comment, &feedback.mentioned),
+        comment: feedback
+            .comment
+            .as_ref()
+            .map(|comment| to_comment_dto(comment, &feedback.mentioned))
+            .unwrap_or_default(),
         draft: feedback.is_draft(),
         by_you: &feedback.written_by == asking,
         written_by: feedback.written_by_name.clone(),
@@ -58,8 +62,7 @@ pub fn to_dto(feedback: &ListedFeedback, asking: &Agent) -> FeedbackDTO {
         edited: feedback.edited,
         done: feedback.done,
         replies: u32::try_from(feedback.replies).unwrap_or(u32::MAX),
-        // TODO G14d: tell whether the piece's words were erased with its writer
-        erased: false,
+        erased: feedback.is_erased(),
     }
 }
 

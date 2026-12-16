@@ -20,7 +20,8 @@ pub struct ListedFeedback {
     pub id: FeedbackId,
     pub project: ProjectLink,
     pub about: About,
-    pub comment: Comment,
+    /// What it says; none once it was erased, as its writer left.
+    pub comment: Option<Comment>,
     /// When it was submitted; until then it is a draft, which only whoever wrote it sees.
     pub submitted_at: Option<OffsetDateTime>,
     /// Whether what it says was changed after it was submitted.
@@ -53,6 +54,11 @@ impl ListedFeedback {
         self.submitted_at.is_none()
     }
 
+    /// Whether its words and its writer were taken away as its writer left.
+    pub fn is_erased(&self) -> bool {
+        self.comment.is_none()
+    }
+
     pub(crate) fn of(
         piece: CataloguedFeedback,
         names: &Names,
@@ -61,7 +67,6 @@ impl ListedFeedback {
         by_guests: &HashSet<FeedbackId>,
     ) -> Self {
         let mentioned = piece
-            .comment
             .mentioned()
             .into_iter()
             .map(|who| {
@@ -98,13 +103,14 @@ impl ListedFeedback {
 }
 
 impl CataloguedFeedback {
-    /// The piece as the catalog keeps it, while it still holds its words; a deleted one is kept no more.
+    /// The piece as the catalog keeps it, while it still holds its place; a deleted one is kept no more,
+    /// and an erased one is kept without its words.
     pub(crate) fn of(id: FeedbackId, piece: &Feedback) -> Option<Self> {
         Some(Self {
             id,
             project: piece.project().clone(),
             about: piece.about()?.clone(),
-            comment: piece.comment()?.clone(),
+            comment: piece.comment().cloned(),
             written_by: piece.written_by().clone(),
             written_at: piece.written_at(),
             submitted_at: piece.submitted_at(),
@@ -188,7 +194,7 @@ impl FeedbackCore {
     ) -> Result<Vec<ListedFeedback>, FeedbackError> {
         let mentioned: Vec<Agent> = pieces
             .iter()
-            .flat_map(|piece| piece.comment.mentioned())
+            .flat_map(CataloguedFeedback::mentioned)
             .map(|who| Agent::from(&who))
             .collect();
         let names = self
@@ -278,7 +284,7 @@ impl FeedbackCore {
         let mut asked: HashSet<(ProjectLink, AccountId)> = HashSet::new();
         let mut in_projects = HashSet::new();
         for piece in pieces {
-            for who in piece.comment.mentioned() {
+            for who in piece.mentioned() {
                 let Mentioned::Account(account) = who else {
                     continue;
                 };

@@ -31,6 +31,9 @@ const KEEP: &str = "
         submitted_at = excluded.submitted_at, edited = excluded.edited, done = excluded.done
 ";
 
+/// Who wrote a piece as it was kept before, so the givers they were among are found again as it changes hands.
+const WRITTEN_BY: &str = "SELECT written_by FROM feedback WHERE feedback = $1";
+
 const FORGET: &str = "DELETE FROM feedback WHERE feedback = $1 RETURNING project, written_by, subject_kind, subject_id";
 
 /// Which pieces are asked for, as the first seven parameters name them: the project;
@@ -50,7 +53,7 @@ const GIVERS_IN: &str =
 
 const GIVERS_ON: &str = "
     SELECT DISTINCT written_by FROM feedback
-    WHERE submitted_at IS NOT NULL
+    WHERE submitted_at IS NOT NULL AND comment IS NOT NULL
       AND (
         (subject_kind = $1 AND subject_id = $2)
         OR (subject_kind = 'feedback' AND subject_id COLLATE \"C\" IN (
@@ -67,7 +70,7 @@ const FIND_GIVER: &str = "
     SELECT project, written_by, submitted_at, written_at, feedback
     FROM feedback
     WHERE project = $1 AND written_by = $2 AND submitted_at IS NOT NULL
-      AND subject_kind <> 'feedback'
+      AND subject_kind <> 'feedback' AND comment IS NOT NULL
     ORDER BY submitted_at, written_at, feedback
     LIMIT 1
 ";
@@ -155,7 +158,7 @@ fn catalogued(row: &PgRow) -> Result<CataloguedFeedback, CatalogError> {
     let id: String = row.try_get("feedback").map_err(unreachable)?;
     let project: String = row.try_get("project").map_err(unreachable)?;
     let about: String = row.try_get("about").map_err(unreachable)?;
-    let comment: String = row.try_get("comment").map_err(unreachable)?;
+    let comment: Option<String> = row.try_get("comment").map_err(unreachable)?;
     let written_by: String = row.try_get("written_by").map_err(unreachable)?;
     let written_at: i64 = row.try_get("written_at").map_err(unreachable)?;
     let submitted_at: Option<i64> = row.try_get("submitted_at").map_err(unreachable)?;
@@ -164,7 +167,10 @@ fn catalogued(row: &PgRow) -> Result<CataloguedFeedback, CatalogError> {
         id: FeedbackId::from_str(&id).map_err(unreachable)?,
         project: ProjectLink::from(project),
         about: kept::about_from_json(&about)?,
-        comment: kept::comment_from_json(&comment)?,
+        comment: comment
+            .as_deref()
+            .map(kept::comment_from_json)
+            .transpose()?,
         written_by: kept::agent_from_text(&written_by)?,
         written_at: kept::from_microseconds(written_at)?,
         submitted_at: submitted_at.map(kept::from_microseconds).transpose()?,
@@ -186,6 +192,12 @@ impl FeedbackCatalog for PostgresFeedbackCatalog {
     ) -> Result<(), CatalogError> {
         let (subject_kind, subject_id) = kept::subject_columns(&piece.about.subject());
         let (place_kind, place_id) = kept::place_columns(&piece.about);
+        let written_by = kept::agent_to_text(&piece.written_by);
+        let written_before: Option<String> = sqlx::query_scalar(WRITTEN_BY)
+            .bind(piece.id.to_string())
+            .fetch_optional(connection(transaction).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?;
         sqlx::query(KEEP)
             .bind(piece.id.to_string())
             .bind(piece.project.as_str())
@@ -194,8 +206,8 @@ impl FeedbackCatalog for PostgresFeedbackCatalog {
             .bind(place_kind)
             .bind(place_id)
             .bind(kept::about_to_json(&piece.about))
-            .bind(kept::comment_to_json(&piece.comment))
-            .bind(kept::agent_to_text(&piece.written_by))
+            .bind(piece.comment.as_ref().map(kept::comment_to_json))
+            .bind(&written_by)
             .bind(kept::in_microseconds(piece.written_at))
             .bind(piece.submitted_at.map(kept::in_microseconds))
             .bind(piece.edited)
@@ -204,12 +216,13 @@ impl FeedbackCatalog for PostgresFeedbackCatalog {
             .await
             .map_err(unreachable)?;
 
-        giver_found_again(
-            transaction,
-            piece.project.as_str(),
-            &kept::agent_to_text(&piece.written_by),
-        )
-        .await
+        giver_found_again(transaction, piece.project.as_str(), &written_by).await?;
+        match written_before {
+            Some(before) if before != written_by => {
+                giver_found_again(transaction, piece.project.as_str(), &before).await
+            }
+            _ => Ok(()),
+        }
     }
 
     async fn forget(

@@ -57,7 +57,9 @@ pub enum FeedbackError {
 impl From<ServiceError<FeedbackRefused>> for FeedbackError {
     fn from(failure: ServiceError<FeedbackRefused>) -> Self {
         match failure {
-            ServiceError::Refused(FeedbackRefused::NotYours) => FeedbackError::NotYours,
+            ServiceError::Refused(FeedbackRefused::NotYours | FeedbackRefused::Erased) => {
+                FeedbackError::NotYours
+            }
             ServiceError::Refused(FeedbackRefused::PassageEmpty) => FeedbackError::PassageEmpty,
             ServiceError::Refused(FeedbackRefused::ReplyNotMarked) => FeedbackError::ReplyNotMarked,
             ServiceError::Refused(FeedbackRefused::RepliesSentAtOnce) => {

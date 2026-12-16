@@ -194,6 +194,7 @@ impl FeedbackCatalog for InMemoryFeedbackCatalog {
             .iter()
             .filter(|piece| {
                 !piece.is_draft()
+                    && !piece.is_erased()
                     && !piece.about.subject().is_feedback()
                     && &piece.project == project
             })
@@ -219,6 +220,7 @@ impl FeedbackCatalog for InMemoryFeedbackCatalog {
         let mut givers: Vec<Agent> = Vec::new();
         for piece in pieces.iter().filter(|piece| {
             !piece.is_draft()
+                && !piece.is_erased()
                 && (piece.about.subject() == *subject || threads.contains(&piece.about.subject()))
         }) {
             if !givers.contains(&piece.written_by) {
