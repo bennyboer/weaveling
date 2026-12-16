@@ -45,9 +45,7 @@ pub(crate) fn point_at(place: &ReadingCopyPlace) {
     let Some(found) = element_of(place) else {
         return;
     };
-    let in_the_middle = ScrollIntoViewOptions::new();
-    in_the_middle.set_block(ScrollLogicalPosition::Center);
-    found.scroll_into_view_with_scroll_into_view_options(&in_the_middle);
+    crate::readings::pointing::centred(&found);
 
     let painted = match place {
         ReadingCopyPlace::Passage { from, to, .. } => stretch_in(&found, *from, *to)
@@ -55,6 +53,19 @@ pub(crate) fn point_at(place: &ReadingCopyPlace) {
         _ => false,
     };
     pulsing(found, if painted { POINTING } else { POINTED_AT });
+}
+
+/// Brings a place in the copy into the middle of sight, without making it pulse.
+pub(crate) fn bring_into_sight(place: &ReadingCopyPlace) {
+    if let Some(found) = element_of(place) {
+        crate::readings::pointing::centred(&found);
+    }
+}
+
+fn centred(found: &Element) {
+    let in_the_middle = ScrollIntoViewOptions::new();
+    in_the_middle.set_block(ScrollLogicalPosition::Center);
+    found.scroll_into_view_with_scroll_into_view_options(&in_the_middle);
 }
 
 /// Brings an element into sight, as little scrolled as it can be, and makes it pulse a moment, ending the pulse before it.

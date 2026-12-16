@@ -5,6 +5,8 @@ mod who_joined;
 
 pub use guest_sessions::{RecognisingGuests, recognising};
 
+use std::collections::BTreeMap;
+
 use admitting::Caller::{Anyone, Guest, SignedIn};
 use admitting::Routes;
 use axum::extract::{Path, Query, State};
@@ -382,12 +384,20 @@ async fn known_guests(
         .await
         .map_err(problem_of)?;
 
+    let mut names = BTreeMap::new();
+    for subject in known.iter().flat_map(|known| &known.subjects) {
+        if !names.contains_key(subject) {
+            let name = guests.subject_name(subject).await.map_err(problem_of)?;
+            names.insert(subject.clone(), name);
+        }
+    }
     let mut listed = Vec::new();
     for known in known {
-        let mut copies = Vec::new();
-        for subject in &known.subjects {
-            copies.push(guests.subject_name(subject).await.map_err(problem_of)?);
-        }
+        let copies = known
+            .subjects
+            .iter()
+            .filter_map(|subject| names.get(subject).cloned())
+            .collect();
         listed.push(KnownGuestDTO {
             id: known.id.to_string(),
             name: known.name,

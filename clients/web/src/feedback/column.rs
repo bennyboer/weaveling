@@ -407,7 +407,8 @@ fn asked_anew(copy: ReadingCopyId, column: Column) {
 
 /// Where the copy was opened at a piece of its feedback (`?feedback=`), as from the writing view or a mail,
 /// brings that piece's place into sight once the feedback and the text are there, and makes it pulse;
-/// a reply opens the column at its thread, pointed out there.
+/// a reply opens the column at its thread, pointed out there, its piece's place only brought into sight,
+/// so pointing at it does not end the reply's pulse.
 fn pointed_at_when_asked(column: Column) {
     let Some(asked) =
         untrack(|| hooks::use_query_map().read().get("feedback")).map(FeedbackId::from)
@@ -415,21 +416,22 @@ fn pointed_at_when_asked(column: Column) {
         return;
     };
     let threads = expect_context::<thread::Threads>();
-    let root = RwSignal::new(None::<FeedbackId>);
+    let root = RwSignal::new(None::<(FeedbackId, bool)>);
     leptos::task::spawn_local(async move {
         if let Ok(Some((piece, reply))) = service::on_its_page(&asked).await {
+            let to_a_reply = reply.is_some();
             if let Some(reply) = reply {
                 threads.opened_at(piece.id.clone(), piece.replies, reply);
                 column.drawer.open();
             }
-            _ = root.try_set(Some(piece.id));
+            _ = root.try_set(Some((piece.id, to_a_reply)));
         }
     });
     Effect::new(move |pointed: Option<bool>| {
         if pointed == Some(true) {
             return true;
         }
-        let Some(asked) = root.get() else {
+        let Some((asked, to_a_reply)) = root.get() else {
             return false;
         };
         let place = column.feedback.with(|feedback| {
@@ -445,7 +447,13 @@ fn pointed_at_when_asked(column: Column) {
             return false;
         }
         _ = request_animation_frame(move || {
-            _ = request_animation_frame(move || readings::pointing::point_at(&place));
+            _ = request_animation_frame(move || {
+                if to_a_reply {
+                    readings::pointing::bring_into_sight(&place);
+                } else {
+                    readings::pointing::point_at(&place);
+                }
+            });
         });
 
         true
