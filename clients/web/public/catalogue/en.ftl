@@ -679,6 +679,9 @@ share-row-kept-ever = never, kept for good
 share-row-change = Change
 share-later = Once it is made, you share it with its readers from the copy’s menu.
 share-who-hint = Optional: leave it empty to only make the copy, and share it later from its menu. Everyone named here gets a link of their own, by mail or, for an account, by a notice.
+share-known-accounts = Known guests with an account
+share-who-hint-no-mail = Optional: this instance sends no mail, so only known guests with an account can be picked; they are told by a notice. Leave it empty to only make the copy.
+share-no-mail-addresses = This instance sends no mail, so addresses cannot be invited. Pick a known guest by name instead.
 share-make-and-invite = Make the copy and invite { $count }
 share-made-invited = { $count ->
         [one] The copy is made and 1 person is invited.

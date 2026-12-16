@@ -16,13 +16,13 @@ use axum::{Extension, Json};
 use eventsourcing::Agent;
 use guests_contract::{
     ForWhomDTO, ForgetCurrentRequest, ForgetMeRequest, GuestInvitationDTO, GuestsStatusResponse,
-    InSubjectDTO, InvitationsOnQuery, IssuedInvitationResponse, KnownGuestDTO,
+    InSubjectDTO, InvitationsOnQuery, IssuedInvitationResponse, KnownGuestDTO, KnownGuestsQuery,
     MakeGuestInvitationsRequest, MeantDTO, SubjectDTO, purpose, refused,
 };
 use guests_core::{
     Consent, GuestInvitationSummary, GuestsCore, GuestsError, InSubject, InvalidGuestName,
-    InvalidPassword, InvalidPurpose, InvitationAsked, Meant, ReadingCopyLink, SignedInGuest,
-    Subject,
+    InvalidPassword, InvalidPurpose, InvitationAsked, KnownGuest, Meant, ProjectLink,
+    ReadingCopyLink, SignedInGuest, Subject,
 };
 use serving::Problem;
 use speech::Language;
@@ -378,17 +378,35 @@ fn problem_of(refusal: GuestsError) -> Problem {
     }
 }
 
-/// The known guests of the project a subject belongs to, for its owners and authors.
+/// The known guests of a project, for its owners and authors: around a subject of it, each standing in it or not,
+/// or of the project itself, before any copy of it is made.
 async fn known_guests(
     State(guests): State<GuestsCore>,
     Extension(agent): Extension<Agent>,
-    Query(asked): Query<InvitationsOnQuery>,
+    Query(asked): Query<KnownGuestsQuery>,
 ) -> Result<Json<Vec<KnownGuestDTO>>, Problem> {
-    let known = guests
-        .known_guests_around(&crate::subject_of(asked.subject), &agent)
-        .await
-        .map_err(problem_of)?;
+    let known = match asked {
+        KnownGuestsQuery::Around(around) => {
+            guests
+                .known_guests_around(&crate::subject_of(around.subject), &agent)
+                .await
+        }
+        KnownGuestsQuery::OfProject(of) => {
+            guests
+                .known_guests_of_project(&ProjectLink::from(of.project.as_str()), &agent)
+                .await
+        }
+    }
+    .map_err(problem_of)?;
 
+    Ok(Json(crate::listed_known_guests(&guests, known).await?))
+}
+
+/// Known guests as owners and authors find them listed, each with the names of the copies they joined.
+async fn listed_known_guests(
+    guests: &GuestsCore,
+    known: Vec<KnownGuest>,
+) -> Result<Vec<KnownGuestDTO>, Problem> {
     let mut names = BTreeMap::new();
     for subject in known.iter().flat_map(|known| &known.subjects) {
         if !names.contains_key(subject) {
@@ -417,7 +435,7 @@ async fn known_guests(
         });
     }
 
-    Ok(Json(listed))
+    Ok(listed)
 }
 
 /// Forgets a known guest, for an owner or an author of their project.

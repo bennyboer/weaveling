@@ -697,6 +697,66 @@ async fn only_the_owners_and_authors_find_the_known_guests() {
 }
 
 #[tokio::test]
+async fn known_guests_of_a_project_are_found_without_a_copy_by_its_owners_and_authors() {
+    // given: priya joined the loom, allowing to be invited again, and lena without allowing it
+    let guests = guests().await;
+    let loom = a_link_to(&guests, "copy_loom").await;
+    joins(
+        &guests,
+        &loom,
+        "Priya",
+        Some("priya@example.org"),
+        &[purpose::INVITE_AGAIN],
+    )
+    .await;
+    joins(&guests, &loom, "Lena", Some("lena@example.org"), &[]).await;
+
+    // when: ada asks for the known guests of the project, no copy named
+    let known = guests
+        .as_("account_ada")
+        .get("/guests/known?project=project_loom")
+        .await
+        .json::<Vec<KnownGuestDTO>>();
+
+    // then: priya is found, as she may be invited again, standing in no copy as none was asked around
+    assert_eq!(names(&known), [Some("Priya".to_owned())]);
+    assert_eq!(known[0].in_subject, None);
+
+    // when: bea, a reader, and someone outside the project ask
+    let by_a_reader = guests
+        .as_("account_bea")
+        .get("/guests/known?project=project_loom")
+        .await;
+    let by_a_stranger = guests
+        .as_("account_stranger")
+        .get("/guests/known?project=project_loom")
+        .await;
+
+    // then: the reader is refused, and the stranger told there is nothing there
+    assert_eq!(by_a_reader.status_code(), StatusCode::FORBIDDEN);
+    assert_eq!(refusal(&by_a_reader), refused::INVITATIONS_FOR_AUTHORS);
+    assert_eq!(by_a_stranger.status_code(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn known_guests_are_asked_around_a_subject_or_of_a_project_never_both_nor_neither() {
+    // given: the loom
+    let guests = guests().await;
+    a_link_to(&guests, "copy_loom").await;
+
+    // when: ada asks naming both, and naming neither
+    let both = guests
+        .as_("account_ada")
+        .get("/guests/known?subject=reading_copy:copy_loom&project=project_loom")
+        .await;
+    let neither = guests.as_("account_ada").get("/guests/known").await;
+
+    // then: each is a bad request
+    assert_eq!(both.status_code(), StatusCode::BAD_REQUEST);
+    assert_eq!(neither.status_code(), StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
 async fn a_known_guest_forgotten_only_from_the_list_keeps_reading_but_is_offered_no_more() {
     // given: priya joined the loom, allowing to be invited again and to be mailed when mentioned
     let guests = guests().await;

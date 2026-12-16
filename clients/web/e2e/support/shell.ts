@@ -44,7 +44,7 @@ export async function aNewProject(
     .poll(async () => {
       const listed = await (await page.request.get(`${API}/projects`)).json();
       return listed.some((project: { id: string }) => project.id === id);
-    })
+    }, { timeout: 15_000 })
     .toBe(true);
 
   await page.goto(`/projects/${slugOf(title)}-${id}/board`);

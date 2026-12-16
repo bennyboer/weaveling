@@ -676,6 +676,9 @@ share-row-kept-ever = jamais, gardée pour de bon
 share-row-change = Modifier
 share-later = Une fois faite, vous la partagez avec ses lecteurs depuis le menu de la copie.
 share-who-hint = Facultatif : laissez vide pour seulement faire la copie, et la partager plus tard depuis son menu. Chaque personne indiquée ici reçoit un lien à elle, par e-mail ou, pour un compte, par une notification.
+share-known-accounts = Invités connus avec un compte
+share-who-hint-no-mail = Facultatif : cette instance n’envoie pas d’e-mails, seuls des invités connus avec un compte peuvent donc être choisis ; ils sont prévenus par une notification. Laissez vide pour seulement faire la copie.
+share-no-mail-addresses = Cette instance n’envoie pas d’e-mails, des adresses ne peuvent donc pas être invitées. Choisissez plutôt un invité connu par son nom.
 share-make-and-invite = Faire la copie et inviter { $count }
 share-made-invited = { $count ->
         [one] La copie est faite et 1 personne est invitée.

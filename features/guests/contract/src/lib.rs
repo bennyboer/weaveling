@@ -448,6 +448,27 @@ impl ThroughDTO {
     }
 }
 
+/// Whose known guests are listed: those around a subject, each standing in it or not, as `?subject=` names it;
+/// or those of a project, before any copy of it is made, as `?project=` names it. One or the other, never both.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(untagged)]
+pub enum KnownGuestsQuery {
+    Around(KnownAround),
+    OfProject(KnownOfProject),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct KnownAround {
+    pub subject: SubjectDTO,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct KnownOfProject {
+    pub project: String,
+}
+
 /// The subject whose invitations are listed, as `?subject=` names it.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct InvitationsOnQuery {

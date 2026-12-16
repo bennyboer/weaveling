@@ -676,6 +676,9 @@ share-row-kept-ever = nie, bleibt für immer
 share-row-change = Ändern
 share-later = Ist sie erstellt, teilst du sie über das Menü der Kopie mit ihren Lesern.
 share-who-hint = Optional: Lass das Feld leer, um die Kopie nur zu erstellen; teilen kannst du sie später über ihr Menü. Wer hier steht, bekommt einen eigenen Link, per Mail oder, mit Konto, per Benachrichtigung.
+share-known-accounts = Bekannte Gäste mit Konto
+share-who-hint-no-mail = Optional: Diese Instanz verschickt keine Mails, darum lassen sich nur bekannte Gäste mit Konto wählen; sie erfahren es per Benachrichtigung. Lass das Feld leer, um die Kopie nur zu erstellen.
+share-no-mail-addresses = Diese Instanz verschickt keine Mails, darum lassen sich keine Adressen einladen. Wähle stattdessen bekannte Gäste beim Namen.
 share-make-and-invite = Kopie erstellen und { $count } einladen
 share-made-invited = { $count ->
         [one] Die Kopie ist erstellt und 1 Person ist eingeladen.

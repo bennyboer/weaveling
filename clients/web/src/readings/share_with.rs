@@ -12,7 +12,8 @@ use crate::speech::Speech;
 use crate::speech::language::Language;
 
 /// Whom a reading copy is shared with as it is made: addresses typed and known guests picked,
-/// and the language the invitations go out in. Where the instance mails nobody, nobody is asked for.
+/// and the language the invitations go out in. Where the instance mails nobody, only known guests
+/// with an account may be picked, as a notice reaches them; no address is invited.
 #[derive(Clone, Copy)]
 pub(crate) struct Whom {
     people: PeopleField,
@@ -49,27 +50,35 @@ impl Whom {
         whom
     }
 
-    /// How many are to be invited; nobody where the instance mails nobody.
+    /// How many are to be invited: everyone named, or where the instance mails nobody, those picked.
     pub(crate) fn count(self) -> usize {
         if self.mails.get() {
             self.people.count()
         } else {
-            0
+            self.people.picked_ids_tracked().len()
         }
     }
 
-    /// Whether whoever is named may be invited, as nobody may.
+    /// Whether whoever is named may be invited: anyone may, as nobody may,
+    /// but no address where the instance mails nobody.
     pub(crate) fn may_be_invited(self) -> bool {
-        self.count() == 0 || self.people.may_be_invited()
+        if self.mails.get() {
+            self.count() == 0 || self.people.may_be_invited()
+        } else {
+            !self.people.has_addresses()
+        }
     }
 
-    /// Whom to invite, if anyone, the address being typed finished first.
+    /// Whom to invite, if anyone, the address being typed finished first;
+    /// where the instance mails nobody, only those picked.
     pub(crate) fn asked(self) -> Option<Asked> {
-        if !self.mails.get_untracked() {
-            return None;
-        }
+        let mails = self.mails.get_untracked();
         let asked = Asked {
-            emails: self.people.emails(),
+            emails: if mails {
+                self.people.emails()
+            } else {
+                Vec::new()
+            },
             known: self.people.picked_ids(),
             language: self.language.get_untracked(),
         };
@@ -77,14 +86,38 @@ impl Whom {
         (!asked.emails.is_empty() || !asked.known.is_empty()).then_some(asked)
     }
 
-    /// The field to name them in, with the language once an address is typed;
-    /// where the instance mails nobody, only how the copy is shared once made.
+    /// The field to name them in, with the language once an address is typed.
+    /// Where the instance mails nobody, the field offers known guests with an account, if there are any,
+    /// and tells that no address can be invited; with none, only how the copy is shared once made.
     pub(crate) fn field(self) -> impl IntoView {
         move || {
             if !self.mails.get() {
-                return html::p()
-                    .class("hint")
-                    .child(speech::said("share-later"))
+                if !self
+                    .known
+                    .with(|known| known.iter().any(|guest| guest.with_account))
+                {
+                    return html::p()
+                        .class("hint")
+                        .child(speech::said("share-later"))
+                        .into_any();
+                }
+
+                return (
+                    crate::people_field::people_field(
+                        self.people,
+                        "share-invite-addresses",
+                        "share-known-accounts",
+                        Some("share-who-hint-no-mail"),
+                        move || self.suggested(),
+                    ),
+                    move || {
+                        self.people.has_addresses().then(|| {
+                            html::p()
+                                .class("hint problem")
+                                .child(speech::said("share-no-mail-addresses"))
+                        })
+                    },
+                )
                     .into_any();
             }
 
@@ -108,8 +141,15 @@ impl Whom {
 
     fn suggested(self) -> Option<AnyView> {
         let picked = untrack(|| self.people.picked_ids());
+        let mails = self.mails.get();
         let suggested = self.known.with(|known| {
-            crate::guests::known_guests::suggested_among(known, &self.people.typing(), &picked)
+            let reached: Vec<KnownGuest> = known
+                .iter()
+                .filter(|guest| mails || guest.with_account)
+                .cloned()
+                .collect();
+
+            crate::guests::known_guests::suggested_among(&reached, &self.people.typing(), &picked)
         });
 
         crate::people_field::suggestions(

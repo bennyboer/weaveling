@@ -177,6 +177,12 @@ impl PeopleField {
             .with_untracked(|picked| picked.iter().map(|each| each.id.clone()).collect())
     }
 
+    /// The ids of the people picked, followed as they change.
+    pub(crate) fn picked_ids_tracked(self) -> Vec<String> {
+        self.picked
+            .with(|picked| picked.iter().map(|each| each.id.clone()).collect())
+    }
+
     /// What is being typed now, to suggest people for.
     pub(crate) fn typing(self) -> String {
         self.addresses.with(|addresses| addresses.typing.clone())

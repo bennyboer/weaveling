@@ -1775,6 +1775,91 @@ test("people named on the last step are invited into the copy once it is made, a
   );
 });
 
+/// Answers the known guests of the project a copy is being made of, before the copy is there.
+async function knownInProjectAnswered(page: Page, known: object[]) {
+  await page.route(
+    (url) => url.pathname === "/api/guests/known" && url.searchParams.has("project"),
+    (route) => route.fulfill({ json: known }),
+  );
+}
+
+const PRIYA_WITH_AN_ACCOUNT = {
+  id: "known_priya",
+  name: "Priya",
+  with_account: true,
+  copies: ["Draft 1"],
+  last_contacted_at: "2026-12-01T09:00:00Z",
+};
+
+const PRIM_BY_ADDRESS = {
+  id: "known_prim",
+  name: "Prim",
+  with_account: false,
+  copies: ["Draft 1"],
+  last_contacted_at: "2026-12-02T09:00:00Z",
+};
+
+test("a known guest of the project is picked by name on the last step and invited into the copy made", async ({
+  page,
+}) => {
+  // given: an instance that mails guests, priya and prim known to the project, the share dialog on its last step
+  const invited = await linksAnswered(page, [], { mails: true });
+  await knownInProjectAnswered(page, [PRIYA_WITH_AN_ACCOUNT, PRIM_BY_ADDRESS]);
+  await aReadingView(page, "ReadingShareKnown");
+  await openTheShareDialog(page);
+  await toTheLastStep(page);
+
+  // when: the start of a name is typed
+  await sharing(page).getByLabel("Email addresses or known guests").pressSequentially("pri");
+
+  // then: both are suggested, by name
+  const suggested = sharing(page).getByRole("group", { name: "Known guests" });
+  await expect(suggested.getByRole("button")).toHaveText([/^Priya/, /^Prim/]);
+
+  // when: priya is picked, and the copy made
+  await suggested.getByRole("button", { name: /^Priya/ }).click();
+  await sharing(page).getByRole("button", { name: "Make the copy and invite 1" }).click();
+
+  // then: she is invited into it as the known guest she is
+  await expect.poll(() => invited.length).toBe(1);
+  expect(invited[0]).toMatchObject({ for: "people", emails: [], known: ["known_priya"] });
+});
+
+test("where the instance mails nobody, only known guests with an account are offered, and no address", async ({
+  page,
+}) => {
+  // given: an instance that mails nobody, priya known with an account and prim by address
+  const invited = await linksAnswered(page, [], { mails: false });
+  await knownInProjectAnswered(page, [PRIYA_WITH_AN_ACCOUNT, PRIM_BY_ADDRESS]);
+  await aReadingView(page, "ReadingShareNoMail");
+  await openTheShareDialog(page);
+  await toTheLastStep(page);
+  const field = sharing(page).getByLabel("Known guests with an account");
+
+  // when: an address is typed
+  await field.pressSequentially("lena@example.org ");
+
+  // then: it cannot be invited, and the copy cannot be made with it
+  await expect(sharing(page)).toContainText("This instance sends no mail, so addresses cannot be invited.");
+  await expect(sharing(page).getByRole("button", { name: /^Make the copy/ })).toBeDisabled();
+
+  // when: it is taken out, and the start of a name typed
+  await sharing(page).getByRole("button", { name: "Remove lena@example.org" }).click();
+  await field.pressSequentially("pri");
+
+  // then: only priya, who has an account, is offered
+  const suggested = sharing(page).getByRole("group", { name: "Known guests" });
+  await expect(suggested.getByRole("button")).toHaveText([/^Priya/]);
+
+  // when: she is picked and the copy made
+  await suggested.getByRole("button", { name: /^Priya/ }).click();
+  await sharing(page).getByRole("button", { name: "Make the copy and invite 1" }).click();
+
+  // then: she is invited, told by a notice
+  await expect.poll(() => invited.length).toBe(1);
+  expect(invited[0]).toMatchObject({ emails: [], known: ["known_priya"] });
+});
+
 test("scenes in a row are shared from the first ticked to the last, across their sections", async ({
   page,
 }) => {

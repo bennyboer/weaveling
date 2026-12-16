@@ -8,7 +8,7 @@ use crate::guests::GuestsCore;
 use crate::id::KnownProjectGuestId;
 use crate::invitation::Meant;
 use crate::known_project_guest::{KnownAs, KnownProjectGuest, KnownProjectGuestCommand};
-use crate::subject::Subject;
+use crate::subject::{ProjectLink, Subject};
 
 /// Someone a project's owners and authors may invite again, as they find them in the share dialog.
 /// The address is told only where owners or authors invited it themselves, never one a guest typed.
@@ -52,6 +52,25 @@ impl GuestsCore {
         for known in self.known_project_guests.reachable_in(&project).await? {
             let in_subject = crate::known_guests::standing_in(&known, subject, &invitations);
             found.push(self.known_guest(known, in_subject).await?);
+        }
+
+        Ok(found)
+    }
+
+    /// The known guests of a project, for its owners and authors, before any copy of it is shared with them,
+    /// as when a copy is made and shared at once. Only those who can be reached are listed, as around a subject;
+    /// none stands in a subject, as none is asked around. Someone who may not see the project is told it is not there.
+    pub async fn known_guests_of_project(
+        &self,
+        project: &ProjectLink,
+        agent: &Agent,
+    ) -> Result<Vec<KnownGuest>, GuestsError> {
+        self.assert_owner_or_author_of_project(agent, project, GuestsError::SubjectNotThere)
+            .await?;
+
+        let mut found = Vec::new();
+        for known in self.known_project_guests.reachable_in(project).await? {
+            found.push(self.known_guest(known, None).await?);
         }
 
         Ok(found)
