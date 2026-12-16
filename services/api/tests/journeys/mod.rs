@@ -1017,9 +1017,10 @@ pub async fn an_account_invited_into_a_project_joins_it_by_taking_the_invitation
     let project = journey.project("Shared").await;
     let server = &journey.server;
     let at = format!("/api/members?project={project}");
+    let inviting = format!("/api/invitations?project={project}");
     assert!(
-        until(|| async { server.get(&at).await.status_code() == StatusCode::OK }).await,
-        "its owner may invite once the members have heard of her"
+        until(|| async { server.get(&inviting).await.status_code() == StatusCode::OK }).await,
+        "its owner may invite once the invitations have heard of her"
     );
     // and: an account invited into it as author
     journey
@@ -1129,9 +1130,10 @@ pub async fn an_account_is_told_in_the_application_what_it_is_invited_into_and_j
     let project = journey.project("Shared").await;
     let server = &journey.server;
     let members = format!("/api/members?project={project}");
+    let inviting = format!("/api/invitations?project={project}");
     assert!(
-        until(|| async { server.get(&members).await.status_code() == StatusCode::OK }).await,
-        "its owner may invite once the members have heard of her"
+        until(|| async { server.get(&inviting).await.status_code() == StatusCode::OK }).await,
+        "its owner may invite once the invitations have heard of her"
     );
     // and: an account invited into it as author
     journey
@@ -1211,9 +1213,10 @@ pub async fn an_account_turns_down_in_the_application_what_it_is_invited_into<B:
     let project = journey.project("Shared").await;
     let server = &journey.server;
     let members = format!("/api/members?project={project}");
+    let inviting = format!("/api/invitations?project={project}");
     assert!(
-        until(|| async { server.get(&members).await.status_code() == StatusCode::OK }).await,
-        "its owner may invite once the members have heard of her"
+        until(|| async { server.get(&inviting).await.status_code() == StatusCode::OK }).await,
+        "its owner may invite once the invitations have heard of her"
     );
     // and: an account invited into it as author
     journey
@@ -1303,10 +1306,10 @@ pub async fn an_account_signed_out_turns_down_by_the_link_what_it_is_invited_int
     let journey = Journey::<B>::signed_in("turned-down-by-link").await;
     let project = journey.project("Shared").await;
     let server = &journey.server;
-    let members = format!("/api/members?project={project}");
+    let inviting = format!("/api/invitations?project={project}");
     assert!(
-        until(|| async { server.get(&members).await.status_code() == StatusCode::OK }).await,
-        "its owner may invite once the members have heard of her"
+        until(|| async { server.get(&inviting).await.status_code() == StatusCode::OK }).await,
+        "its owner may invite once the invitations have heard of her"
     );
     // and: an account for the address to invite
     journey.signed_in_as_another("grace@example.com").await;
@@ -1892,10 +1895,10 @@ pub async fn a_project_an_account_blocks_invites_it_unseen_until_it_is_allowed_a
             .assert_status_ok();
     };
     as_ada().await;
-    let members = format!("/api/members?project={project}");
+    let inviting = format!("/api/invitations?project={project}");
     assert!(
-        until(|| async { server.get(&members).await.status_code() == StatusCode::OK }).await,
-        "its owner may invite once the members have heard of her"
+        until(|| async { server.get(&inviting).await.status_code() == StatusCode::OK }).await,
+        "its owner may invite once the invitations have heard of her"
     );
     journey
         .posted(
@@ -2047,10 +2050,10 @@ pub async fn an_address_blocking_a_project_is_not_invited_and_finds_the_block_on
     );
 
     // when: ada invites her address into the project
-    let members = format!("/api/members?project={project}");
+    let inviting = format!("/api/invitations?project={project}");
     assert!(
-        until(|| async { server.get(&members).await.status_code() == StatusCode::OK }).await,
-        "its owner may invite once the members have heard of her"
+        until(|| async { server.get(&inviting).await.status_code() == StatusCode::OK }).await,
+        "its owner may invite once the invitations have heard of her"
     );
     journey
         .posted(

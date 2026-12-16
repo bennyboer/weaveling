@@ -1578,17 +1578,22 @@ async fn on_a_server_a_member_whose_role_was_changed_finds_it_in_their_notificat
         .await
         .json();
     let project = started["id"].as_str().expect("an id").to_owned();
+    let mut inviting = false;
     for _ in 0..1_000 {
-        if signed_in
-            .authorizer
-            .may(&Agent::Account(ada.as_str().into()), Act::Manage, &project)
+        inviting = server
+            .get(&format!("/api/invitations?project={project}"))
             .await
-            .expect("asking should succeed")
-        {
+            .status_code()
+            == StatusCode::OK;
+        if inviting {
             break;
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
+    assert!(
+        inviting,
+        "the invitations keep their own word of who manages a project, which trails its start"
+    );
     // and: an account that joined it as author
     server
         .post("/api/invitations")
