@@ -89,6 +89,7 @@ async fn inviting_addresses_makes_a_link_for_each_that_one_person_joins_through(
         .collect();
     let for_address = |email: &str| MeantDTO::Address {
         email: email.to_owned(),
+        known: false,
     };
     assert_eq!(
         made,

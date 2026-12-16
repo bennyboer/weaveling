@@ -1422,6 +1422,8 @@ invite-send = { $count ->
        *[other] Send { $count } invitations
     }
 links-for-one = for one person
+links-known = known guest
+links-told-by-notice = told by a notice
 links-mail-again = Mail again
 links-mail-again-asked = Mail the invitation to { $address } again? It holds the same link as before.
 links-mail-again-confirm = Mail it again

@@ -1422,6 +1422,8 @@ invite-send = { $count ->
        *[other] Enviar { $count } invitaciones
     }
 links-for-one = para una persona
+links-known = invitado conocido
+links-told-by-notice = avisado por una notificación
 links-mail-again = Enviar de nuevo
 links-mail-again-asked = ¿Enviar de nuevo la invitación a { $address }? Lleva el mismo enlace que antes.
 links-mail-again-confirm = Enviarla de nuevo

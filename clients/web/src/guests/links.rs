@@ -425,7 +425,11 @@ fn an_invitation(invitation: GuestInvitation, invitations: Invitations) -> impl 
             }
         }
     };
-    let named = invitation.meant.named().to_owned();
+    let named = invitation
+        .meant
+        .named()
+        .map(str::to_owned)
+        .unwrap_or_else(|| speech::say("joined-former-account"));
     let day = |key: &'static str, at| {
         let mut told = FluentArgs::new();
         told.set("day", moment::human_day(at));
@@ -438,6 +442,9 @@ fn an_invitation(invitation: GuestInvitation, invitations: Invitations) -> impl 
             route::shared_link(token)
         )
     });
+    let copied = address
+        .clone()
+        .filter(|_| !invitation.meant.is_told_by_a_notice());
     let id = invitation.id.clone();
     let asked = Memo::new(move |_| {
         invitations
@@ -465,6 +472,16 @@ fn an_invitation(invitation: GuestInvitation, invitations: Invitations) -> impl 
                         .class("chip")
                         .class(("full", invitation.is_full()))
                         .child(joined),
+                    invitation.meant.is_for_a_known_guest().then(|| {
+                        html::span()
+                            .class("chip")
+                            .child(speech::said("links-known"))
+                    }),
+                    invitation.meant.is_told_by_a_notice().then(|| {
+                        html::span()
+                            .class("chip")
+                            .child(speech::said("links-told-by-notice"))
+                    }),
                     invitation.asks_password.then(|| {
                         html::span()
                             .class("chip")
@@ -480,48 +497,46 @@ fn an_invitation(invitation: GuestInvitation, invitations: Invitations) -> impl 
                     },
                 )),
             )),
-            address.map(|address| {
-                move || match asked.get() {
-                    None => acts(acting.clone(), address.clone(), invitations).into_any(),
-                    Some(Question::Withdraw) => html::div()
+            address.is_some().then_some(move || match asked.get() {
+                None => acts(acting.clone(), copied.clone(), invitations).into_any(),
+                Some(Question::Withdraw) => html::div()
+                    .class("acts asked")
+                    .child((
+                        html::p().child(speech::said("links-withdraw-asked")),
+                        html::button()
+                            .r#type("button")
+                            .on(ev::click, move |_| invitations.asking.set(None))
+                            .child(speech::said("links-keep")),
+                        html::button()
+                            .r#type("button")
+                            .class("danger")
+                            .on(ev::click, move |_| {
+                                invitations.withdraw(invitation_id.get_value())
+                            })
+                            .child(speech::said("links-withdraw-confirm")),
+                    ))
+                    .into_any(),
+                Some(Question::MailAgain) => {
+                    let mut told = FluentArgs::new();
+                    told.set("address", address_named.clone());
+                    html::div()
                         .class("acts asked")
                         .child((
-                            html::p().child(speech::said("links-withdraw-asked")),
+                            html::p().child(speech::say_with("links-mail-again-asked", &told)),
                             html::button()
                                 .r#type("button")
                                 .on(ev::click, move |_| invitations.asking.set(None))
-                                .child(speech::said("links-keep")),
+                                .child(speech::said("share-cancel")),
                             html::button()
                                 .r#type("button")
-                                .class("danger")
+                                .class("primary")
                                 .on(ev::click, move |_| {
-                                    invitations.withdraw(invitation_id.get_value())
+                                    invitations.asking.set(None);
+                                    invitations.mailing_again.start(invitation_id.get_value());
                                 })
-                                .child(speech::said("links-withdraw-confirm")),
+                                .child(speech::said("links-mail-again-confirm")),
                         ))
-                        .into_any(),
-                    Some(Question::MailAgain) => {
-                        let mut told = FluentArgs::new();
-                        told.set("address", address_named.clone());
-                        html::div()
-                            .class("acts asked")
-                            .child((
-                                html::p().child(speech::say_with("links-mail-again-asked", &told)),
-                                html::button()
-                                    .r#type("button")
-                                    .on(ev::click, move |_| invitations.asking.set(None))
-                                    .child(speech::said("share-cancel")),
-                                html::button()
-                                    .r#type("button")
-                                    .class("primary")
-                                    .on(ev::click, move |_| {
-                                        invitations.asking.set(None);
-                                        invitations.mailing_again.start(invitation_id.get_value());
-                                    })
-                                    .child(speech::said("links-mail-again-confirm")),
-                            ))
-                            .into_any()
-                    }
+                        .into_any()
                 }
             }),
         ))
@@ -536,10 +551,10 @@ struct Acting {
     may_be_mailed_again: bool,
 }
 
-/// What may be done with a link that works: its address copied, mailed again where it was made for an address
-/// nobody joined from yet, and withdrawn, asked first.
+/// What may be done with a link that works: its address copied, unless only the account it was made for
+/// may follow it, mailed again where it was made for an address nobody joined from yet, and withdrawn, asked first.
 /// On a narrow screen, all but the copying go into a menu of their own.
-fn acts(acting: Acting, address: String, invitations: Invitations) -> impl IntoView {
+fn acts(acting: Acting, address: Option<String>, invitations: Invitations) -> impl IntoView {
     let invitation = StoredValue::new(acting.invitation.clone());
     let ask = move |question: Question| {
         invitations.asking.set(Some(Asked {
@@ -558,7 +573,7 @@ fn acts(acting: Acting, address: String, invitations: Invitations) -> impl IntoV
         .class("acts")
         .on(ev::click, |event| event.stop_propagation())
         .child((
-            copy_button("links-copy", address),
+            address.map(|address| copy_button("links-copy", address)),
             acting.may_be_mailed_again.then(|| {
                 html::button()
                     .r#type("button")

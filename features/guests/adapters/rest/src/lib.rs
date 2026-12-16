@@ -262,8 +262,10 @@ fn to_dto(invitation: &GuestInvitationSummary) -> GuestInvitationDTO {
                 purpose: purpose.as_str().to_owned(),
                 at_most: *at_most,
             },
+            // TODO G15b: tell an invitation to a known guest so
             Meant::ForAddress(email) => MeantDTO::Address {
                 email: email.as_str().to_owned(),
+                known: false,
             },
         },
         token: invitation

@@ -21,31 +21,57 @@ pub struct GuestInvitation {
 }
 
 /// Whom an invitation is meant for: whoever its link is passed on to by hand, told apart by what it is for
-/// and perhaps letting only so many join; or the one person at an address it is mailed to.
+/// and perhaps letting only so many join; the one person at an address it is mailed to, marked where they are
+/// a known guest; a known guest at an address they gave themselves, shown by the name they joined with;
+/// or an account, told by a notice, shown by its name. A name is none once its account is deleted.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Meant {
-    ForAnyone {
+    Anyone {
         purpose: String,
         at_most: Option<u32>,
     },
-    ForAddress(String),
+    Address {
+        email: String,
+        known: bool,
+    },
+    KnownGuest {
+        name: Option<String>,
+    },
+    Account {
+        name: Option<String>,
+    },
 }
 
 impl Meant {
-    /// How many may join through it at most: one for an address, none for anyone without a limit.
+    /// How many may join through it at most: one for a person, none for anyone without a limit.
     pub fn at_most(&self) -> Option<u32> {
         match self {
-            Self::ForAnyone { at_most, .. } => *at_most,
-            Self::ForAddress(_) => Some(1),
+            Self::Anyone { at_most, .. } => *at_most,
+            Self::Address { .. } | Self::KnownGuest { .. } | Self::Account { .. } => Some(1),
         }
     }
 
-    /// What tells it apart among the others: what it is for, or the address it was made for.
-    pub fn named(&self) -> &str {
+    /// What tells it apart among the others: what it is for, the address it was made for,
+    /// or the name of whom it was made for; none once that account is deleted.
+    pub fn named(&self) -> Option<&str> {
         match self {
-            Self::ForAnyone { purpose, .. } => purpose,
-            Self::ForAddress(email) => email,
+            Self::Anyone { purpose, .. } => Some(purpose),
+            Self::Address { email, .. } => Some(email),
+            Self::KnownGuest { name } | Self::Account { name } => name.as_deref(),
         }
+    }
+
+    /// Whether it was made for a known guest.
+    pub fn is_for_a_known_guest(&self) -> bool {
+        matches!(
+            self,
+            Self::Address { known: true, .. } | Self::KnownGuest { .. }
+        )
+    }
+
+    /// Whether it is told by a notice rather than mailed, as it was made for an account.
+    pub fn is_told_by_a_notice(&self) -> bool {
+        matches!(self, Self::Account { .. })
     }
 }
 
@@ -62,9 +88,9 @@ impl GuestInvitation {
             .is_some_and(|at_most| self.joined >= at_most)
     }
 
-    /// Whether it was made for one address, and nobody joined through it yet.
+    /// Whether it was mailed to one address, and nobody joined through it yet.
     pub fn awaits_its_person(&self) -> bool {
-        matches!(self.meant, Meant::ForAddress(_)) && self.joined == 0
+        matches!(self.meant, Meant::Address { .. } | Meant::KnownGuest { .. }) && self.joined == 0
     }
 }
 
@@ -83,8 +109,10 @@ impl TryFrom<GuestInvitationDTO> for GuestInvitation {
         Ok(Self {
             id: dto.id,
             meant: match dto.meant {
-                MeantDTO::Anyone { purpose, at_most } => Meant::ForAnyone { purpose, at_most },
-                MeantDTO::Address { email } => Meant::ForAddress(email),
+                MeantDTO::Anyone { purpose, at_most } => Meant::Anyone { purpose, at_most },
+                MeantDTO::Address { email, known } => Meant::Address { email, known },
+                MeantDTO::KnownGuest { name } => Meant::KnownGuest { name },
+                MeantDTO::Account { name } => Meant::Account { name },
             },
             token: dto.token,
             joined: dto.joined,
@@ -359,7 +387,7 @@ mod tests {
     fn an_invitation(joined: u32, at_most: Option<u32>) -> GuestInvitation {
         GuestInvitation {
             id: "invitation_1".to_owned(),
-            meant: Meant::ForAnyone {
+            meant: Meant::Anyone {
                 purpose: "For Lena".to_owned(),
                 at_most,
             },
@@ -395,7 +423,10 @@ mod tests {
     fn an_invitation_awaits_its_person_while_meant_for_an_address_and_nobody_joined() {
         // given: an invitation meant for lena's address, nobody joined yet
         let for_lena = GuestInvitation {
-            meant: Meant::ForAddress("lena@example.org".to_owned()),
+            meant: Meant::Address {
+                email: "lena@example.org".to_owned(),
+                known: false,
+            },
             ..an_invitation(0, None)
         };
 
@@ -410,6 +441,25 @@ mod tests {
             .awaits_its_person()
         );
         assert!(!an_invitation(0, Some(1)).awaits_its_person());
+        // and: one for a known guest's own address awaits them too, while one for an account is told by a notice
+        assert!(
+            GuestInvitation {
+                meant: Meant::KnownGuest {
+                    name: Some("Prim".to_owned())
+                },
+                ..an_invitation(0, None)
+            }
+            .awaits_its_person()
+        );
+        assert!(
+            !GuestInvitation {
+                meant: Meant::Account {
+                    name: Some("Priya".to_owned())
+                },
+                ..an_invitation(0, None)
+            }
+            .awaits_its_person()
+        );
     }
 
     #[test]
@@ -422,22 +472,56 @@ mod tests {
         .expect("one for anyone reads");
         let for_lena = GuestInvitation::try_from(listed(MeantDTO::Address {
             email: "lena@example.org".to_owned(),
+            known: false,
         }))
         .expect("one for an address reads");
 
         // expect: each is meant for whom it says, named so
         assert_eq!(
             for_group.meant,
-            Meant::ForAnyone {
+            Meant::Anyone {
                 purpose: "Writing group".to_owned(),
                 at_most: Some(3)
             }
         );
-        assert_eq!(for_group.meant.named(), "Writing group");
+        assert_eq!(for_group.meant.named(), Some("Writing group"));
         assert_eq!(
             for_lena.meant,
-            Meant::ForAddress("lena@example.org".to_owned())
+            Meant::Address {
+                email: "lena@example.org".to_owned(),
+                known: false
+            }
         );
-        assert_eq!(for_lena.meant.named(), "lena@example.org");
+        assert_eq!(for_lena.meant.named(), Some("lena@example.org"));
+    }
+
+    #[test]
+    fn an_invitation_to_a_known_guest_is_named_by_whom_it_was_made_for_and_told_so() {
+        // given: one listed for priyanka's address, known, one for prim's own address, and one for priya's account
+        let read = |meant| {
+            GuestInvitation::try_from(listed(meant))
+                .expect("one for a known guest reads")
+                .meant
+        };
+        let for_priyanka = read(MeantDTO::Address {
+            email: "priyanka@example.org".to_owned(),
+            known: true,
+        });
+        let for_prim = read(MeantDTO::KnownGuest {
+            name: Some("Prim".to_owned()),
+        });
+        let for_priya = read(MeantDTO::Account {
+            name: Some("Priya".to_owned()),
+        });
+        let for_one_gone = read(MeantDTO::Account { name: None });
+
+        // expect: each is named by the address invited, or by the name, and none once the account is gone
+        assert_eq!(for_priyanka.named(), Some("priyanka@example.org"));
+        assert_eq!(for_prim.named(), Some("Prim"));
+        assert_eq!(for_priya.named(), Some("Priya"));
+        assert_eq!(for_one_gone.named(), None);
+        // and: the two by address are for known guests, the account told by a notice
+        assert!(for_priyanka.is_for_a_known_guest() && for_prim.is_for_a_known_guest());
+        assert!(for_priya.is_told_by_a_notice() && !for_prim.is_told_by_a_notice());
     }
 }

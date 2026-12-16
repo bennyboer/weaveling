@@ -263,7 +263,9 @@ pub struct GuestInvitationDTO {
 
 /// Whom an invitation is meant for, as its owners and authors find it listed, written as `"for"` beside
 /// what that needs: anyone its link is passed on to by hand, with what it is for and perhaps how many may join;
-/// or the one person at an address it was made for and mailed to.
+/// the one person at an address it was made for and mailed to, marked where they are a known guest;
+/// a known guest at an address they gave themselves, never told, so by the name they joined with;
+/// or an account, told by a notice, by its name. A name is none once its account is deleted.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(tag = "for", rename_all = "snake_case")]
 pub enum MeantDTO {
@@ -274,15 +276,29 @@ pub enum MeantDTO {
     },
     Address {
         email: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        known: bool,
+    },
+    KnownGuest {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+    },
+    Account {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
     },
 }
 
 impl MeantDTO {
-    /// What tells it apart among the others: what it is for, or the address it was made for.
+    /// What tells it apart among the others: what it is for, the address it was made for, or the name of whom
+    /// it was made for; nothing once that account is deleted.
     pub fn named(&self) -> &str {
         match self {
             Self::Anyone { purpose, .. } => purpose,
-            Self::Address { email } => email,
+            Self::Address { email, .. } => email,
+            Self::KnownGuest { name } | Self::Account { name } => {
+                name.as_deref().unwrap_or_default()
+            }
         }
     }
 }

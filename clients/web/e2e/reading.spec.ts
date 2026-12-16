@@ -538,7 +538,9 @@ async function aReadingView(page: Page, named: string) {
 
 type Link = {
   id: string;
-  for: "anyone" | "address";
+  for: "anyone" | "address" | "known_guest" | "account";
+  name?: string;
+  known?: boolean;
   purpose?: string;
   token?: string;
   joined: number;
@@ -888,6 +890,39 @@ const forAddress = (n: number, email: string, joined = 0): Link => ({
   at_most: undefined,
   joined,
   email,
+});
+
+test("links to known guests show whom they are for, an account's told by a notice and not to be copied", async ({
+  page,
+}) => {
+  // given: links for priyanka's address, known, for prim at an address of her own, and for priya's account
+  await linksAnswered(page, [
+    { ...forAddress(1, "priyanka@example.org"), known: true },
+    { ...aLink(2), for: "known_guest", purpose: undefined, at_most: undefined, joined: 0, name: "Prim" },
+    { ...aLink(3), for: "account", purpose: undefined, at_most: undefined, joined: 0, name: "Priya" },
+  ]);
+  await whoJoinedAnswered(page, []);
+  await knownGuestsAnswered(page, []);
+  await aCopyReadAs(page, "ReadingKnownLinks", "owner");
+  await page.locator(".reading-bar").getByRole("button", { name: "More about this copy" }).click();
+  await page.getByRole("menuitem", { name: "Share…" }).click();
+  const listed = linksDialog(page).locator(".link");
+  const named = (name: string) =>
+    listed.filter({ has: page.locator(".what > b").getByText(name, { exact: true }) });
+
+  // then: priyanka's is shown by the address invited, as a known guest's, and may be copied
+  await expect(named("priyanka@example.org")).toContainText("known guest");
+  await expect(named("priyanka@example.org").getByRole("button", { name: "Copy link" })).toBeVisible();
+  // and: prim's by her name alone, as a known guest's, mailed again to her own address if asked
+  await expect(named("Prim")).toContainText("known guest");
+  await expect(named("Prim")).not.toContainText("@");
+  await expect(named("Prim").getByRole("button", { name: "Mail again" })).toBeVisible();
+  // and: priya's by her name, told by a notice, withdrawn but never copied nor mailed again
+  const priya = named("Priya");
+  await expect(priya).toContainText("told by a notice");
+  await expect(priya.getByRole("button", { name: "Copy link" })).toHaveCount(0);
+  await expect(priya.getByRole("button", { name: "Mail again" })).toHaveCount(0);
+  await expect(priya.getByRole("button", { name: "Withdraw" })).toBeVisible();
 });
 
 test("an owner mails a link again to its address while nobody joined through it", async ({
