@@ -3,11 +3,13 @@ mod forgetting;
 use std::sync::Arc;
 
 use crate::forgetting::ForgetOldLiftedBlocks;
-use blocks_catalog::{InMemoryBlockCatalog, InMemoryKnownProjects};
-use blocks_core::{AddressLinkMailing, BlockCatalog, BlockEvent, BlocksCore, KnownProjects};
+use blocks_catalog::{InMemoryBlockCatalog, InMemoryKnownAccounts, InMemoryKnownProjects};
+use blocks_core::{
+    AddressLinkMailing, BlockCatalog, BlockEvent, BlocksCore, KnownAccounts, KnownProjects,
+};
 use blocks_messaging::{
     BlockProjectsForAddressesListener, ForgetBlocksOfTheGoneListener,
-    ForgetDeletedAccountsListener, HandAddressBlocksToAccountsListener, RememberProjectsListener,
+    ForgetDeletedAccountsListener, RememberAccountAddressesListener, RememberProjectsListener,
 };
 use chores::ForgetOldTombstones;
 use eventsourcing::EventStore;
@@ -24,6 +26,7 @@ pub struct Ports {
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn BlockCatalog>,
     pub projects: Arc<dyn KnownProjects>,
+    pub accounts: Arc<dyn KnownAccounts>,
     pub registry: Arc<dyn Registry>,
     pub throttles: Arc<dyn Throttles>,
     pub mailing: Option<AddressLinkMailing>,
@@ -38,6 +41,7 @@ pub fn core(ports: &Ports, context: &Context) -> BlocksCore {
         ports.registry.clone(),
         ports.catalog.clone(),
         ports.projects.clone(),
+        ports.accounts.clone(),
         ports.throttles.clone(),
         context.clock.clone(),
         context.secrets.address_key.clone(),
@@ -84,12 +88,13 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
         context.clock.clone(),
     ));
     let forget_deleted_accounts = hearing.inboxed(ForgetDeletedAccountsListener::new(
+        blocks.clone(),
         ports.outbox.clone(),
         context.clock.clone(),
     ));
     let block_for_addresses =
         hearing.inboxed(BlockProjectsForAddressesListener::new(blocks.clone()));
-    let hand_address_blocks = hearing.inboxed(HandAddressBlocksToAccountsListener::new(
+    let hand_address_blocks = hearing.inboxed(RememberAccountAddressesListener::new(
         blocks.clone(),
         context.secrets.address_key.clone(),
     ));
@@ -144,6 +149,7 @@ impl Feature for BlockFeature {
             transactions,
             catalog: Arc::new(InMemoryBlockCatalog::new()),
             projects: Arc::new(InMemoryKnownProjects::new()),
+            accounts: Arc::new(InMemoryKnownAccounts::new()),
             registry: Arc::new(InMemoryRegistry::new()),
             throttles: Arc::new(InMemoryThrottles::default()),
             mailing: None,
@@ -170,6 +176,7 @@ impl Feature for BlockFeature {
             transactions,
             catalog: Arc::new(blocks_catalog::PostgresBlockCatalog::new(pool.clone())),
             projects: Arc::new(blocks_catalog::PostgresKnownProjects::new(pool.clone())),
+            accounts: Arc::new(blocks_catalog::PostgresKnownAccounts::new(pool.clone())),
             registry: Arc::new(registry::PostgresRegistry::new(pool.clone())),
             throttles: Arc::new(throttling::PostgresThrottles::new(pool)),
             mailing: None,
@@ -208,6 +215,7 @@ impl Feature for BlockFeature {
             transactions,
             catalog: Arc::new(blocks_catalog::SqliteBlockCatalog::new(pool.clone())),
             projects: Arc::new(blocks_catalog::SqliteKnownProjects::new(pool.clone())),
+            accounts: Arc::new(blocks_catalog::SqliteKnownAccounts::new(pool.clone())),
             registry: Arc::new(registry::SqliteRegistry::new(pool.clone())),
             throttles: Arc::new(throttling::SqliteThrottles::new(pool)),
             mailing: None,
@@ -287,7 +295,7 @@ mod tests {
             vec![
                 "blocks-block-projects-for-addresses",
                 "blocks-forget-deleted-accounts",
-                "blocks-hand-address-blocks-to-accounts",
+                "blocks-remember-account-addresses",
                 "blocks-remember-projects",
                 "forget-blocks-of-the-gone",
             ]

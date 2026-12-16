@@ -5,7 +5,7 @@ mod publishing;
 mod sweeping;
 
 pub use accounts::ForgetDeletedAccountsListener;
-pub use addresses::{BlockProjectsForAddressesListener, HandAddressBlocksToAccountsListener};
+pub use addresses::{BlockProjectsForAddressesListener, RememberAccountAddressesListener};
 pub use projects::RememberProjectsListener;
 pub use publishing::message_for;
 pub use sweeping::{

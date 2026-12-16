@@ -1,16 +1,17 @@
 use blocks_core::{
     AddressDigest, BlockCatalog, BlockId, BlockSummary, BlockedBy, BlockedFrom, BlockedSubject,
-    KnownProjects, ProjectLink,
+    KnownAccounts, KnownProjects, ProjectLink,
 };
 use eventsourcing::{AccountId, Version};
 use time::{Duration, OffsetDateTime};
 use transacting::{Transaction, Transactions};
 
-/// Where the conformance cases run: both catalogs on one backend, and its transactions.
+/// Where the conformance cases run: the catalogs on one backend, and its transactions.
 #[async_trait::async_trait]
 pub trait Workbench: Sized {
     type Catalog: BlockCatalog;
     type Projects: KnownProjects;
+    type Accounts: KnownAccounts;
 
     async fn setup() -> Self;
 
@@ -18,12 +19,21 @@ pub trait Workbench: Sized {
 
     fn projects(&self) -> &Self::Projects;
 
+    fn accounts(&self) -> &Self::Accounts;
+
     fn transactions(&self) -> &dyn Transactions;
 
     fn committing(&self) -> Committing<'_, Self::Catalog, Self::Projects> {
         Committing {
             catalog: self.catalog(),
             projects: self.projects(),
+            transactions: self.transactions(),
+        }
+    }
+
+    fn accounts_committing(&self) -> Accounting<'_, Self::Accounts> {
+        Accounting {
+            accounts: self.accounts(),
             transactions: self.transactions(),
         }
     }
@@ -36,6 +46,186 @@ pub struct Committing<'a, C, P> {
     pub catalog: &'a C,
     pub projects: &'a P,
     transactions: &'a dyn Transactions,
+}
+
+/// The accounts' addresses known, each write committed in a transaction of its own unless a case hands one over.
+pub struct Accounting<'a, A> {
+    pub accounts: &'a A,
+    transactions: &'a dyn Transactions,
+}
+
+impl<A: KnownAccounts> Accounting<'_, A> {
+    pub async fn remember(&self, account: &str, address: &str) {
+        let mut transaction = self
+            .transactions
+            .begin()
+            .await
+            .expect("beginning should succeed");
+        self.accounts
+            .remember(
+                &mut transaction,
+                &AccountId::from(account),
+                &AddressDigest::kept(address.to_owned()),
+            )
+            .await
+            .expect("remembering should succeed");
+        transaction
+            .finish()
+            .await
+            .expect("committing should succeed");
+    }
+
+    pub async fn forget(&self, account: &str, at: OffsetDateTime) {
+        let mut transaction = self
+            .transactions
+            .begin()
+            .await
+            .expect("beginning should succeed");
+        self.accounts
+            .forget(&mut transaction, &AccountId::from(account), at)
+            .await
+            .expect("forgetting should succeed");
+        transaction
+            .finish()
+            .await
+            .expect("committing should succeed");
+    }
+
+    pub async fn forget_tombstones_laid_before(&self, before: OffsetDateTime, at_most: u64) -> u64 {
+        let mut transaction = self
+            .transactions
+            .begin()
+            .await
+            .expect("beginning should succeed");
+        let forgotten = self
+            .accounts
+            .forget_tombstones_laid_before(&mut transaction, before, at_most)
+            .await
+            .expect("forgetting should succeed");
+        transaction
+            .finish()
+            .await
+            .expect("committing should succeed");
+
+        forgotten
+    }
+
+    pub async fn at(&self, address: &str) -> Option<String> {
+        self.accounts
+            .account_at(&AddressDigest::kept(address.to_owned()))
+            .await
+            .expect("asking should succeed")
+            .map(|account| account.as_str().to_owned())
+    }
+}
+
+pub async fn an_account_address_names_the_account_and_no_other_address_does(
+    known: &Accounting<'_, impl KnownAccounts>,
+) {
+    // given: ada's address and bo's remembered
+    known.remember("account_ada", "digest_ada").await;
+    known.remember("account_bo", "digest_bo").await;
+
+    // expect: each address names its account, and an address of nobody names none
+    assert_eq!(known.at("digest_ada").await.as_deref(), Some("account_ada"));
+    assert_eq!(known.at("digest_bo").await.as_deref(), Some("account_bo"));
+    assert_eq!(known.at("digest_lena").await, None);
+}
+
+pub async fn an_account_remembered_again_keeps_its_address_and_no_other_takes_it(
+    known: &Accounting<'_, impl KnownAccounts>,
+) {
+    // given: ada's address remembered
+    known.remember("account_ada", "digest_ada").await;
+
+    // when: ada is heard again with another, and bo with hers
+    known.remember("account_ada", "digest_other").await;
+    known.remember("account_bo", "digest_ada").await;
+
+    // then: her address still names her alone
+    assert_eq!(known.at("digest_ada").await.as_deref(), Some("account_ada"));
+    assert_eq!(known.at("digest_other").await, None);
+}
+
+pub async fn an_account_forgotten_is_at_its_address_no_more(
+    known: &Accounting<'_, impl KnownAccounts>,
+) {
+    // given: ada's address and bo's remembered
+    known.remember("account_ada", "digest_ada").await;
+    known.remember("account_bo", "digest_bo").await;
+
+    // when: ada is forgotten
+    known.forget("account_ada", day(1)).await;
+
+    // then: her address names nobody, and bo's still names him
+    assert_eq!(known.at("digest_ada").await, None);
+    assert_eq!(known.at("digest_bo").await.as_deref(), Some("account_bo"));
+}
+
+pub async fn an_account_forgotten_is_not_remembered_again_by_a_sign_up_heard_late(
+    known: &Accounting<'_, impl KnownAccounts>,
+) {
+    // given: ada's address remembered, then forgotten as she is deleted
+    known.remember("account_ada", "digest_ada").await;
+    known.forget("account_ada", day(1)).await;
+
+    // when: her sign-up is heard again, late
+    known.remember("account_ada", "digest_ada").await;
+
+    // then: her address names nobody
+    assert_eq!(
+        known.at("digest_ada").await,
+        None,
+        "a deleted account kept by its address would have every block by that address made as it"
+    );
+}
+
+pub async fn account_tombstones_are_forgotten_oldest_first_and_no_more_than_asked(
+    known: &Accounting<'_, impl KnownAccounts>,
+) {
+    // given: three accounts forgotten on three days
+    for (account, laid) in [("account_ada", 2), ("account_bo", 1), ("account_cy", 3)] {
+        known.forget(account, day(laid)).await;
+    }
+
+    // when: one tombstone laid before the third day is forgotten, then all of them
+    let first = known.forget_tombstones_laid_before(day(3), 1).await;
+    let rest = known.forget_tombstones_laid_before(day(3), 10).await;
+
+    // then: bo's went first, then ada's, and cy's stays
+    assert_eq!((first, rest), (1, 1));
+    known.remember("account_bo", "digest_bo").await;
+    known.remember("account_cy", "digest_cy").await;
+    assert_eq!(
+        known.at("digest_bo").await.as_deref(),
+        Some("account_bo"),
+        "a tombstone forgotten no longer keeps the account out"
+    );
+    assert_eq!(known.at("digest_cy").await, None);
+}
+
+pub async fn an_account_remembered_in_a_transaction_that_is_dropped_is_not_known(
+    known: &Accounting<'_, impl KnownAccounts>,
+) {
+    // given: ada's address remembered in a transaction that is dropped
+    let mut transaction = known
+        .transactions
+        .begin()
+        .await
+        .expect("beginning should succeed");
+    known
+        .accounts
+        .remember(
+            &mut transaction,
+            &AccountId::from("account_ada"),
+            &AddressDigest::kept("digest_ada".to_owned()),
+        )
+        .await
+        .expect("remembering should succeed");
+    drop(transaction);
+
+    // expect: her address names nobody
+    assert_eq!(known.at("digest_ada").await, None);
 }
 
 impl<C: BlockCatalog, P: KnownProjects> Committing<'_, C, P> {
@@ -498,6 +688,21 @@ pub async fn a_name_remembered_in_a_transaction_that_is_dropped_is_gone(
     );
 }
 
+#[doc(hidden)]
+#[macro_export]
+macro_rules! accounts_conformance_case {
+    ($workbench:ty, $case:ident) => {
+        #[tokio::test]
+        async fn $case() {
+            use $crate::suite::Workbench;
+
+            let bench = <$workbench>::setup().await;
+            $crate::suite::$case(&bench.accounts_committing()).await;
+            bench.cleanup().await;
+        }
+    };
+}
+
 #[macro_export]
 macro_rules! catalog_conformance_case {
     ($workbench:ty, $case:ident) => {
@@ -515,6 +720,30 @@ macro_rules! catalog_conformance_case {
 #[macro_export]
 macro_rules! conformance_tests {
     ($workbench:ty) => {
+        $crate::accounts_conformance_case!(
+            $workbench,
+            an_account_address_names_the_account_and_no_other_address_does
+        );
+        $crate::accounts_conformance_case!(
+            $workbench,
+            an_account_remembered_again_keeps_its_address_and_no_other_takes_it
+        );
+        $crate::accounts_conformance_case!(
+            $workbench,
+            an_account_forgotten_is_at_its_address_no_more
+        );
+        $crate::accounts_conformance_case!(
+            $workbench,
+            an_account_forgotten_is_not_remembered_again_by_a_sign_up_heard_late
+        );
+        $crate::accounts_conformance_case!(
+            $workbench,
+            account_tombstones_are_forgotten_oldest_first_and_no_more_than_asked
+        );
+        $crate::accounts_conformance_case!(
+            $workbench,
+            an_account_remembered_in_a_transaction_that_is_dropped_is_not_known
+        );
         $crate::catalog_conformance_case!(
             $workbench,
             the_blocks_remembered_are_listed_for_their_blocker_each_whole_oldest_first

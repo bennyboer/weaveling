@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "./support/test";
 
-import { ADA, HER_PASSWORD, aServerWithAccounts, signIn, type Block } from "./support/accounts";
+import { aServerWithAccounts, type Block } from "./support/accounts";
 
 const THE_LOOM_KEPT_OUT: Block = {
   id: "block_1",
@@ -11,7 +11,6 @@ const THE_LOOM_KEPT_OUT: Block = {
 type AddressServer = {
   asked: { email: string; language?: string }[];
   allowedAgain: { block: string; token: string }[];
-  handedOver: string[];
 };
 
 /** The server's answers about an address's blocks: a link asked for is always mailed,
@@ -22,7 +21,7 @@ async function anAddressKeepingOut(
   known = "address-token",
 ): Promise<AddressServer> {
   await aServerWithAccounts(page);
-  const server: AddressServer = { asked: [], allowedAgain: [], handedOver: [] };
+  const server: AddressServer = { asked: [], allowedAgain: [] };
   let kept = [...blocks];
   const nowhere = { status: 404, json: { code: "not-found", detail: "there is no such link" } };
   await page.route(
@@ -39,12 +38,6 @@ async function anAddressKeepingOut(
       const token = asked.searchParams.get("token") ?? "";
       if (token !== known) {
         await route.fulfill(nowhere);
-        return;
-      }
-      if (asked.pathname === "/api/blocks/address/hand-over") {
-        server.handedOver.push(token);
-        kept = [];
-        await route.fulfill({ status: 204 });
         return;
       }
       if (route.request().method() === "DELETE") {
@@ -141,70 +134,6 @@ test("the link mailed lists what the address blocks, each allowed again", async 
   await expect(keptOut(page)).toContainText(
     "None. A project is blocked from the link in a mail it sent you, when you ask to be forgotten.",
   );
-});
-
-test("an account following the link keeps the address's blocks with it, and finds them there", async ({
-  page,
-}) => {
-  // given: the loom kept out by the address, and ada signed in
-  const server = await anAddressKeepingOut(page, [THE_LOOM_KEPT_OUT]);
-  await page.goto("/");
-  await signIn(page, ADA.email, HER_PASSWORD);
-  await expect(page.getByRole("heading", { name: "Sign in" })).toHaveCount(0);
-
-  // when: she follows the link mailed to the address
-  await page.goto("/blocked/address#address-token");
-
-  // then: she is offered to keep them with her account, named by its address
-  const handing = page.locator("section").filter({
-    has: page.getByRole("heading", { name: "Keep them with your account" }),
-  });
-  await expect(handing).toContainText(`You’re signed in as ${ADA.email}.`);
-
-  // when: she moves them to her account
-  await handing.getByRole("button", { name: "Move them to my account" }).click();
-
-  // then: they are handed over through the link, and her own blocks are shown
-  await expect(page).toHaveURL(/\/account\/blocked$/);
-  expect(server.handedOver).toEqual(["address-token"]);
-});
-
-test("someone signed out is not offered to keep the blocks with an account", async ({ page }) => {
-  // given: the loom kept out by the address
-  await anAddressKeepingOut(page, [THE_LOOM_KEPT_OUT]);
-
-  // when: the link is followed signed out
-  await page.goto("/blocked/address#address-token");
-
-  // then: the blocks are listed, and nothing offers to move them
-  await expect(keptOut(page).getByRole("listitem")).toHaveCount(1);
-  await expect(page.getByRole("heading", { name: "Keep them with your account" })).toHaveCount(0);
-});
-
-test("the link shows mail from the instance blocked by the address, and mails it again", async ({
-  page,
-}) => {
-  // given: the address blocking mail from the instance
-  const server = await anAddressKeepingOut(page, [
-    { id: "block_3", subject: { kind: "instance" }, from: "mailing" },
-  ]);
-
-  // when: the link mailed to it is followed
-  await page.goto("/blocked/address#address-token");
-
-  // then: the mail is shown as stopped, and no project as blocked
-  const mail = page.locator("section").filter({
-    has: page.getByRole("heading", { name: "Mail from this instance" }),
-  });
-  await expect(mail).toContainText(/No mail from /);
-  await expect(keptOut(page)).toContainText("None.");
-
-  // when: mail is asked for again
-  await mail.getByRole("button", { name: "Mail me again" }).click();
-
-  // then: its block is lifted through the link
-  await expect(mail).toHaveCount(0);
-  expect(server.allowedAgain).toEqual([{ block: "block_3", token: "address-token" }]);
 });
 
 test("a link run out or cut short says so, and leads to asking anew", async ({ page }) => {

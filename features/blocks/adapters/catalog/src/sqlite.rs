@@ -2,10 +2,10 @@ use std::collections::HashMap;
 
 use async_trait::async_trait;
 use blocks_core::{
-    BlockCatalog, BlockId, BlockSummary, BlockedBy, BlockedSubject, CatalogError, KnownProjects,
-    ProjectLink,
+    AddressDigest, BlockCatalog, BlockId, BlockSummary, BlockedBy, BlockedSubject, CatalogError,
+    KnownAccounts, KnownProjects, ProjectLink,
 };
-use eventsourcing::Version;
+use eventsourcing::{AccountId, Version};
 use sqlx::migrate::Migrator;
 use sqlx::sqlite::SqliteRow;
 use sqlx::types::Json;
@@ -77,6 +77,31 @@ const FORGET_OLD_PROJECT_TOMBSTONES: &str = "
 ";
 
 const NAMED: &str = "SELECT name FROM known_projects WHERE project = ?1";
+
+const REMEMBER_ACCOUNT: &str = "
+    INSERT INTO known_accounts (account, address)
+    SELECT ?1, ?2
+    WHERE NOT EXISTS (SELECT 1 FROM known_account_tombstones WHERE account = ?1)
+    ON CONFLICT DO NOTHING
+";
+
+const FORGET_ACCOUNT: &str = "DELETE FROM known_accounts WHERE account = ?1";
+
+const LAY_ACCOUNT_TOMBSTONE: &str = "
+    INSERT INTO known_account_tombstones (account, laid_at) VALUES (?1, ?2)
+    ON CONFLICT DO NOTHING
+";
+
+const FORGET_OLD_ACCOUNT_TOMBSTONES: &str = "
+    DELETE FROM known_account_tombstones WHERE account IN (
+        SELECT account FROM known_account_tombstones
+        WHERE laid_at < ?1
+        ORDER BY laid_at, account
+        LIMIT ?2
+    )
+";
+
+const ACCOUNT_AT: &str = "SELECT account FROM known_accounts WHERE address = ?1";
 
 const NAMES_OF: &str = "
     SELECT project, name FROM known_projects
@@ -343,5 +368,81 @@ impl KnownProjects for SqliteKnownProjects {
                 Ok((ProjectLink::from(project), name))
             })
             .collect()
+    }
+}
+
+/// Each account's address, by its digest, kept in a table.
+pub struct SqliteKnownAccounts {
+    pool: SqlitePool,
+}
+
+impl SqliteKnownAccounts {
+    pub fn new(pool: SqlitePool) -> Self {
+        Self { pool }
+    }
+}
+
+#[async_trait]
+impl KnownAccounts for SqliteKnownAccounts {
+    async fn remember(
+        &self,
+        transaction: &mut Transaction,
+        account: &AccountId,
+        address: &AddressDigest,
+    ) -> Result<(), CatalogError> {
+        sqlx::query(REMEMBER_ACCOUNT)
+            .bind(account.as_str())
+            .bind(address.as_str())
+            .execute(connection(transaction).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?;
+
+        Ok(())
+    }
+
+    async fn forget(
+        &self,
+        transaction: &mut Transaction,
+        account: &AccountId,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError> {
+        sqlx::query(FORGET_ACCOUNT)
+            .bind(account.as_str())
+            .execute(connection(transaction).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?;
+        sqlx::query(LAY_ACCOUNT_TOMBSTONE)
+            .bind(account.as_str())
+            .bind(clock::text::written(at))
+            .execute(connection(transaction).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?;
+
+        Ok(())
+    }
+
+    async fn forget_tombstones_laid_before(
+        &self,
+        transaction: &mut Transaction,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, CatalogError> {
+        Ok(sqlx::query(FORGET_OLD_ACCOUNT_TOMBSTONES)
+            .bind(clock::text::written(before))
+            .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
+            .execute(connection(transaction).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?
+            .rows_affected())
+    }
+
+    async fn account_at(&self, address: &AddressDigest) -> Result<Option<AccountId>, CatalogError> {
+        let found: Option<String> = sqlx::query_scalar(ACCOUNT_AT)
+            .bind(address.as_str())
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(unreachable)?;
+
+        Ok(found.map(AccountId::from))
     }
 }

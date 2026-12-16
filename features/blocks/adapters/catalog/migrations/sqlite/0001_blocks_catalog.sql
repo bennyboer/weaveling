@@ -30,3 +30,15 @@ CREATE TABLE lifted_blocks (
 );
 
 CREATE INDEX lifted_blocks_by_lifted_at ON lifted_blocks (lifted_at, block);
+
+CREATE TABLE known_accounts (
+    account     TEXT PRIMARY KEY,
+    address     TEXT NOT NULL UNIQUE
+);
+
+CREATE TABLE known_account_tombstones (
+    account     TEXT PRIMARY KEY,
+    laid_at     TEXT NOT NULL
+);
+
+CREATE INDEX known_account_tombstones_by_laid_at ON known_account_tombstones (laid_at, account);

@@ -2,7 +2,8 @@ use std::collections::HashMap;
 use std::error::Error;
 
 use async_trait::async_trait;
-use eventsourcing::Version;
+use email::AddressDigest;
+use eventsourcing::{AccountId, Version};
 use thiserror::Error;
 use time::OffsetDateTime;
 use transacting::Transaction;
@@ -127,4 +128,42 @@ pub trait KnownProjects: Send + Sync {
         &self,
         projects: &[ProjectLink],
     ) -> Result<HashMap<ProjectLink, String>, CatalogError>;
+}
+
+/// Personal data: each account's id beside its address's digest, never the address itself.
+/// `known_accounts` keeps them, so that whatever an address blocks, while it is an account's,
+/// is that account's, shown and lifted where the account finds its blocks.
+/// `known_account_tombstones` keeps the id of each account deleted, and since when,
+/// so a sign-up heard late does not remember it again.
+/// Cleaned up: an account's address is forgotten when it is deleted, leaving a tombstone;
+/// `forget-old-blocks-tombstones` forgets those once no message about the account can arrive.
+#[async_trait]
+pub trait KnownAccounts: Send + Sync {
+    /// Remembers the digest of an account's address; an account remembered already keeps the one it had,
+    /// and one forgotten is not remembered again.
+    async fn remember(
+        &self,
+        transaction: &mut Transaction,
+        account: &AccountId,
+        address: &AddressDigest,
+    ) -> Result<(), CatalogError>;
+
+    /// Forgets an account's address, leaving a tombstone laid at `at`.
+    async fn forget(
+        &self,
+        transaction: &mut Transaction,
+        account: &AccountId,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError>;
+
+    /// Forgets at most `at_most` tombstones laid before `before`, the oldest first, telling how many.
+    async fn forget_tombstones_laid_before(
+        &self,
+        transaction: &mut Transaction,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, CatalogError>;
+
+    /// The account whose address the digest is, if any.
+    async fn account_at(&self, address: &AddressDigest) -> Result<Option<AccountId>, CatalogError>;
 }

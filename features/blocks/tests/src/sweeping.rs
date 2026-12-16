@@ -30,6 +30,7 @@ async fn listening() -> Listening {
             wired.clock.clone(),
         )),
         accounts: wiring::inboxed(ForgetDeletedAccountsListener::new(
+            wired.blocks.clone(),
             wired.outbox.clone(),
             wired.clock.clone(),
         )),

@@ -5,7 +5,7 @@ mod catalog;
 mod error;
 mod id;
 mod mailing;
-mod unsubscribing;
+mod mailing_by_link;
 
 #[cfg(test)]
 mod block_tests;
@@ -16,7 +16,7 @@ pub use block::{
     BlockedSubject, KIND, ProjectLink,
 };
 pub use blocks::{Blocking, BlocksCore, LIFTED_KEPT_FOR, ListedBlock, ListedSubject};
-pub use catalog::{BlockCatalog, BlockSummary, CatalogError, KnownProjects};
+pub use catalog::{BlockCatalog, BlockSummary, CatalogError, KnownAccounts, KnownProjects};
 pub use email::{AddressDigest, AddressKey, UnsubscribeToken};
 pub use error::BlocksError;
 pub use id::BlockId;

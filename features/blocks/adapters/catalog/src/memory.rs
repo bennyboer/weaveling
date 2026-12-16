@@ -3,10 +3,10 @@ use std::sync::{Arc, RwLock};
 
 use async_trait::async_trait;
 use blocks_core::{
-    BlockCatalog, BlockId, BlockSummary, BlockedBy, BlockedSubject, CatalogError, KnownProjects,
-    ProjectLink,
+    AddressDigest, BlockCatalog, BlockId, BlockSummary, BlockedBy, BlockedSubject, CatalogError,
+    KnownAccounts, KnownProjects, ProjectLink,
 };
-use eventsourcing::Version;
+use eventsourcing::{AccountId, Version};
 use time::OffsetDateTime;
 use transacting::{Failure, Transaction};
 
@@ -97,6 +97,126 @@ impl InMemoryKnownProjects {
             *into.write().expect("known projects lock poisoned") = before;
         })
         .map_err(unreachable)
+    }
+}
+
+/// Each account's address, by its digest, kept in memory.
+#[derive(Debug, Default)]
+pub struct InMemoryKnownAccounts {
+    known: Arc<RwLock<HashMap<AccountId, AddressDigest>>>,
+    tombstones: Arc<RwLock<HashMap<AccountId, OffsetDateTime>>>,
+}
+
+impl InMemoryKnownAccounts {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    fn undo_on_rollback(&self, transaction: &mut Transaction) -> Result<(), CatalogError> {
+        let before = self
+            .known
+            .read()
+            .expect("known accounts lock poisoned")
+            .clone();
+        let into = self.known.clone();
+        let tombstones_before = self
+            .tombstones
+            .read()
+            .expect("known accounts lock poisoned")
+            .clone();
+        let into_tombstones = self.tombstones.clone();
+
+        transacting::memory::undo_on_rollback(transaction, move || {
+            *into.write().expect("known accounts lock poisoned") = before;
+            *into_tombstones
+                .write()
+                .expect("known accounts lock poisoned") = tombstones_before;
+        })
+        .map_err(unreachable)
+    }
+}
+
+#[async_trait]
+impl KnownAccounts for InMemoryKnownAccounts {
+    async fn remember(
+        &self,
+        transaction: &mut Transaction,
+        account: &AccountId,
+        address: &AddressDigest,
+    ) -> Result<(), CatalogError> {
+        self.undo_on_rollback(transaction)?;
+        if self
+            .tombstones
+            .read()
+            .expect("known accounts lock poisoned")
+            .contains_key(account)
+        {
+            return Ok(());
+        }
+        let mut known = self.known.write().expect("known accounts lock poisoned");
+        if !known.contains_key(account) && !known.values().any(|held| held == address) {
+            known.insert(account.clone(), address.clone());
+        }
+
+        Ok(())
+    }
+
+    async fn forget(
+        &self,
+        transaction: &mut Transaction,
+        account: &AccountId,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError> {
+        self.undo_on_rollback(transaction)?;
+        self.known
+            .write()
+            .expect("known accounts lock poisoned")
+            .remove(account);
+        self.tombstones
+            .write()
+            .expect("known accounts lock poisoned")
+            .entry(account.clone())
+            .or_insert(at);
+
+        Ok(())
+    }
+
+    async fn forget_tombstones_laid_before(
+        &self,
+        transaction: &mut Transaction,
+        before: OffsetDateTime,
+        at_most: u64,
+    ) -> Result<u64, CatalogError> {
+        self.undo_on_rollback(transaction)?;
+        let mut tombstones = self
+            .tombstones
+            .write()
+            .expect("known accounts lock poisoned");
+        let mut due: Vec<(OffsetDateTime, AccountId)> = tombstones
+            .iter()
+            .filter(|(_, laid)| **laid < before)
+            .map(|(account, laid)| (*laid, account.clone()))
+            .collect();
+        due.sort_by(|(one, first), (other, second)| {
+            one.cmp(other)
+                .then_with(|| first.as_str().cmp(second.as_str()))
+        });
+        due.truncate(usize::try_from(at_most).unwrap_or(usize::MAX));
+        for (_, account) in &due {
+            tombstones.remove(account);
+        }
+
+        Ok(due.len() as u64)
+    }
+
+    async fn account_at(&self, address: &AddressDigest) -> Result<Option<AccountId>, CatalogError> {
+        Ok(self
+            .known
+            .read()
+            .expect("known accounts lock poisoned")
+            .iter()
+            .find(|(_, held)| *held == address)
+            .map(|(account, _)| account.clone()))
     }
 }
 
@@ -316,17 +436,20 @@ mod tests {
     struct InMemory {
         catalog: InMemoryBlockCatalog,
         projects: InMemoryKnownProjects,
+        accounts: InMemoryKnownAccounts,
         transactions: InMemoryTransactions,
     }
 
     #[async_trait]
     impl Workbench for InMemory {
         type Catalog = InMemoryBlockCatalog;
+        type Accounts = InMemoryKnownAccounts;
         type Projects = InMemoryKnownProjects;
 
         async fn setup() -> Self {
             Self {
                 catalog: InMemoryBlockCatalog::new(),
+                accounts: InMemoryKnownAccounts::new(),
                 projects: InMemoryKnownProjects::new(),
                 transactions: InMemoryTransactions::new(),
             }
@@ -338,6 +461,10 @@ mod tests {
 
         fn projects(&self) -> &Self::Projects {
             &self.projects
+        }
+
+        fn accounts(&self) -> &Self::Accounts {
+            &self.accounts
         }
 
         fn transactions(&self) -> &dyn Transactions {

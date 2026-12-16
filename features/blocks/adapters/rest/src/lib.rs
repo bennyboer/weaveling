@@ -34,11 +34,6 @@ pub fn router(blocks: BlocksCore) -> Routes {
             routing::get(listed_for_address),
             &[Anyone],
         )
-        .route(
-            "/blocks/address/hand-over",
-            routing::post(hand_address_blocks_over),
-            &[SignedIn],
-        )
         .route("/blocks/unsubscribe", routing::post(unsubscribe), &[Anyone])
         .route("/blocks/resubscribe", routing::post(resubscribe), &[Anyone])
         .route(
@@ -89,7 +84,10 @@ async fn unsubscribe(
     State(blocks): State<BlocksCore>,
     Query(link): Query<AddressTokenRequest>,
 ) -> Result<StatusCode, Problem> {
-    blocks.unsubscribe(&link.token).await.map_err(problem_of)?;
+    blocks
+        .block_mailing_by_link(&link.token)
+        .await
+        .map_err(problem_of)?;
 
     Ok(StatusCode::NO_CONTENT)
 }
@@ -99,19 +97,8 @@ async fn resubscribe(
     State(blocks): State<BlocksCore>,
     Query(link): Query<AddressTokenRequest>,
 ) -> Result<StatusCode, Problem> {
-    blocks.resubscribe(&link.token).await.map_err(problem_of)?;
-
-    Ok(StatusCode::NO_CONTENT)
-}
-
-/// Makes the blocks of the address the link's token stands for the account's signed in.
-async fn hand_address_blocks_over(
-    State(blocks): State<BlocksCore>,
-    Extension(acting): Extension<Agent>,
-    Query(link): Query<AddressTokenRequest>,
-) -> Result<StatusCode, Problem> {
     blocks
-        .hand_address_blocks_over(&link.token, &acting)
+        .lift_mailing_block_by_link(&link.token)
         .await
         .map_err(problem_of)?;
 

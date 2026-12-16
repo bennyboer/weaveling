@@ -3,7 +3,7 @@ use test_harness::PostgresFixture;
 use transacting::{PostgresTransactions, Transactions};
 
 use crate::postgres;
-use crate::postgres::{PostgresBlockCatalog, PostgresKnownProjects};
+use crate::postgres::{PostgresBlockCatalog, PostgresKnownAccounts, PostgresKnownProjects};
 use crate::suite::Workbench;
 
 struct OnPostgres {
@@ -11,11 +11,13 @@ struct OnPostgres {
     transactions: PostgresTransactions,
     catalog: PostgresBlockCatalog,
     projects: PostgresKnownProjects,
+    accounts: PostgresKnownAccounts,
 }
 
 #[async_trait]
 impl Workbench for OnPostgres {
     type Catalog = PostgresBlockCatalog;
+    type Accounts = PostgresKnownAccounts;
     type Projects = PostgresKnownProjects;
 
     async fn setup() -> Self {
@@ -30,6 +32,7 @@ impl Workbench for OnPostgres {
             fixture,
             transactions: PostgresTransactions::new(pool.clone()),
             catalog: PostgresBlockCatalog::new(pool.clone()),
+            accounts: PostgresKnownAccounts::new(pool.clone()),
             projects: PostgresKnownProjects::new(pool),
         }
     }
@@ -40,6 +43,10 @@ impl Workbench for OnPostgres {
 
     fn projects(&self) -> &Self::Projects {
         &self.projects
+    }
+
+    fn accounts(&self) -> &Self::Accounts {
+        &self.accounts
     }
 
     fn transactions(&self) -> &dyn Transactions {

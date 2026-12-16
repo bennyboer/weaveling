@@ -15,7 +15,7 @@ use crate::block::{
     Block, BlockCommand, BlockError, BlockEvent, BlockState, BlockedBy, BlockedFrom,
     BlockedSubject, KIND, ProjectLink,
 };
-use crate::catalog::{BlockCatalog, BlockSummary, KnownProjects};
+use crate::catalog::{BlockCatalog, BlockSummary, KnownAccounts, KnownProjects};
 use crate::error::BlocksError;
 use crate::id::BlockId;
 use crate::mailing::AddressLinkMailing;
@@ -64,8 +64,8 @@ struct ActivatedBlock {
 }
 
 /// The one way into blocks: an account keeps a project out, lifts its blocks and lists them;
-/// an address without an account keeps a project out by its digest, and its blocks become the account's
-/// once it signs up.
+/// an address keeps a project out by its digest, as the account's whose address it is,
+/// or its own until an account signs up with it.
 #[derive(Clone)]
 pub struct BlocksCore {
     events: Arc<EventSourcingService<Block>>,
@@ -74,6 +74,7 @@ pub struct BlocksCore {
     registry: Arc<dyn Registry>,
     pub(crate) catalog: Arc<dyn BlockCatalog>,
     projects: Arc<dyn KnownProjects>,
+    accounts: Arc<dyn KnownAccounts>,
     pub(crate) throttles: Arc<dyn Throttles>,
     pub(crate) mailing: Option<AddressLinkMailing>,
     pub(crate) clock: Arc<dyn Clock>,
@@ -88,6 +89,7 @@ impl BlocksCore {
         registry: Arc<dyn Registry>,
         catalog: Arc<dyn BlockCatalog>,
         projects: Arc<dyn KnownProjects>,
+        accounts: Arc<dyn KnownAccounts>,
         throttles: Arc<dyn Throttles>,
         clock: Arc<dyn Clock>,
         address_key: AddressKey,
@@ -99,6 +101,7 @@ impl BlocksCore {
             registry,
             catalog,
             projects,
+            accounts,
             throttles,
             mailing: None,
             clock,
@@ -164,7 +167,7 @@ impl BlocksCore {
     /// The active blocks of the address a link's token stands for, each named where it is known.
     /// A link run out, cut short, or made with another key leads nowhere.
     pub async fn blocks_of_address(&self, token: &str) -> Result<Vec<ListedBlock>, BlocksError> {
-        let by = BlockedBy::Address(self.address_behind(token)?);
+        let by = self.blocker_at(&self.address_behind(token)?).await?;
 
         self.listed_blocks_of(&by).await
     }
@@ -172,25 +175,20 @@ impl BlocksCore {
     /// Lifts a block of the address a link's token stands for, as the system does for an address;
     /// anyone else's is not there for it, and a link run out leads nowhere.
     pub async fn lift_for_address(&self, token: &str, block: &str) -> Result<(), BlocksError> {
-        let by = BlockedBy::Address(self.address_behind(token)?);
+        let by = self.blocker_at(&self.address_behind(token)?).await?;
 
         self.lifted(block, &by, &Agent::System).await
     }
 
-    /// Makes the blocks of the address a link's token stands for the account's signed in, as it asks.
-    /// Whoever follows the link has the address's mail, so they may keep its blocks with their account;
-    /// the address's own are forgotten, as when it signs up. Only an account takes them, and a link run out leads nowhere.
-    pub async fn hand_address_blocks_over(
+    /// Who blocks for an address: the account it is the address of, or else the address itself, by its digest.
+    pub(crate) async fn blocker_at(
         &self,
-        token: &str,
-        agent: &Agent,
-    ) -> Result<(), BlocksError> {
-        let Agent::Account(account) = agent else {
-            return Err(BlocksError::NoAccount);
-        };
-        let address = self.address_behind(token)?;
-
-        self.hand_address_blocks_to(None, &address, account).await
+        address: &AddressDigest,
+    ) -> Result<BlockedBy, BlocksError> {
+        Ok(match self.accounts.account_at(address).await? {
+            Some(account) => BlockedBy::Account(account),
+            None => BlockedBy::Address(address.clone()),
+        })
     }
 
     /// The address a link's token was made for, by its digest, while the link lasts.
@@ -284,7 +282,7 @@ impl BlocksCore {
             }
             BlockedSubject::Instance => {}
         }
-        let by = BlockedBy::Address(address.clone());
+        let by = self.blocker_at(address).await?;
 
         transacting::joining!(&*self.transactions, within, |transaction| {
             self.activate(transaction, &by, &subject, from, &Agent::System)
@@ -294,30 +292,46 @@ impl BlocksCore {
         })
     }
 
-    /// Makes the active blocks of an address the account's, as the system does once the address signs up:
-    /// each becomes the account's own, found active where the account has it already,
-    /// and the address's is forgotten.
-    pub async fn hand_address_blocks_to(
+    /// Remembers an account's address, by its digest, as the account signs up with it,
+    /// so whatever the address blocks from now on is the account's:
+    /// and makes what the address blocked before the account's own, found active where the account has it already,
+    /// the address's forgotten.
+    pub async fn remember_account_address(
         &self,
         within: Option<&mut Transaction>,
-        address: &AddressDigest,
         account: &AccountId,
+        address: &AddressDigest,
     ) -> Result<(), BlocksError> {
         let handed = self
             .catalog
             .of(&BlockedBy::Address(address.clone()))
             .await?;
-        if handed.is_empty() {
-            return Ok(());
-        }
         let to = BlockedBy::Account(account.clone());
 
         transacting::joining!(&*self.transactions, within, |transaction| {
+            self.accounts
+                .remember(transaction, account, address)
+                .await?;
             for block in &handed {
                 self.activate(transaction, &to, &block.subject, block.from, &Agent::System)
                     .await?;
                 self.forget_within(transaction, &block.id).await?;
             }
+
+            Ok(())
+        })
+    }
+
+    /// Forgets an account's address, as the account is heard deleted at `at`, leaving a tombstone,
+    /// so a sign-up heard late does not bring it back; its blocks are swept apart.
+    pub async fn forget_account_address(
+        &self,
+        within: Option<&mut Transaction>,
+        account: &AccountId,
+        at: OffsetDateTime,
+    ) -> Result<(), BlocksError> {
+        transacting::joining!(&*self.transactions, within, |transaction| {
+            self.accounts.forget(transaction, account, at).await?;
 
             Ok(())
         })
@@ -397,10 +411,16 @@ impl BlocksCore {
         at_most: u64,
     ) -> Result<u64, BlocksError> {
         transacting::retrying!(&*self.transactions, |transaction| {
-            Ok(self
+            let projects = self
                 .projects
                 .forget_tombstones_laid_before(transaction, before, at_most)
-                .await?)
+                .await?;
+            let accounts = self
+                .accounts
+                .forget_tombstones_laid_before(transaction, before, at_most)
+                .await?;
+
+            Ok(projects + accounts)
         })
     }
 

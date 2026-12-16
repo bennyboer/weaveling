@@ -13,10 +13,10 @@ pub mod sqlite;
 #[cfg(all(test, feature = "sqlite"))]
 mod sqlite_tests;
 
-pub use memory::{InMemoryBlockCatalog, InMemoryKnownProjects};
+pub use memory::{InMemoryBlockCatalog, InMemoryKnownAccounts, InMemoryKnownProjects};
 
 #[cfg(feature = "postgres")]
-pub use postgres::{PostgresBlockCatalog, PostgresKnownProjects};
+pub use postgres::{PostgresBlockCatalog, PostgresKnownAccounts, PostgresKnownProjects};
 
 #[cfg(feature = "sqlite")]
-pub use sqlite::{SqliteBlockCatalog, SqliteKnownProjects};
+pub use sqlite::{SqliteBlockCatalog, SqliteKnownAccounts, SqliteKnownProjects};

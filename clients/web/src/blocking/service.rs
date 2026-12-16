@@ -66,15 +66,6 @@ pub async fn blocked_for_address(token: &str) -> Result<Blocked, ApiError> {
     Ok(crate::blocking::service::blocked_in(told))
 }
 
-/// Makes the blocks of the address the link's token stands for the account's signed in.
-pub async fn hand_address_blocks_over(token: &str) -> Result<(), ApiError> {
-    let response =
-        http::sent(Request::post(&format!("{ADDRESS}/hand-over")).query([("token", token)]))
-            .await?;
-
-    http::checked(response, BLOCK).await.map(|_| ())
-}
-
 /// Allows again what a block of the address the link's token stands for kept out.
 pub async fn allow_again_for_address(token: &str, block: &str) -> Result<(), ApiError> {
     let response =

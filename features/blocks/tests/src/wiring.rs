@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use blocks_catalog::{InMemoryBlockCatalog, InMemoryKnownProjects};
+use blocks_catalog::{InMemoryBlockCatalog, InMemoryKnownAccounts, InMemoryKnownProjects};
 use blocks_core::{AddressKey, BlockEvent, BlocksCore, KnownProjects, ProjectLink};
 use clock::{Clock, FixedClock};
 use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
@@ -39,6 +39,7 @@ pub async fn a_workbench() -> Wired {
         Arc::new(InMemoryRegistry::new()),
         Arc::new(InMemoryBlockCatalog::new()),
         projects.clone(),
+        Arc::new(InMemoryKnownAccounts::new()),
         throttles.clone(),
         clock.clone(),
         address_key.clone(),

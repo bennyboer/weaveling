@@ -1,7 +1,7 @@
 use email::{AddressDigest, UnsubscribeToken};
 use eventsourcing::Agent;
 
-use crate::block::{BlockedBy, BlockedFrom, BlockedSubject};
+use crate::block::{BlockedFrom, BlockedSubject};
 use crate::blocks::BlocksCore;
 use crate::error::BlocksError;
 
@@ -10,8 +10,8 @@ impl BlocksCore {
     /// blocking the instance from mailing it, as the system does for an address.
     /// Unsubscribing again finds the block there.
     /// A token cut short, changed, or made with another key leads nowhere.
-    pub async fn unsubscribe(&self, token: &str) -> Result<(), BlocksError> {
-        let address = self.unsubscribing(token)?;
+    pub async fn block_mailing_by_link(&self, token: &str) -> Result<(), BlocksError> {
+        let address = self.address_behind_unsubscribe_link(token)?;
 
         self.block_for_address(
             None,
@@ -24,8 +24,10 @@ impl BlocksCore {
 
     /// Mails the address the token was made for again, lifting its block of mail from the instance.
     /// An address that gets mail already is left as it is.
-    pub async fn resubscribe(&self, token: &str) -> Result<(), BlocksError> {
-        let by = BlockedBy::Address(self.unsubscribing(token)?);
+    pub async fn lift_mailing_block_by_link(&self, token: &str) -> Result<(), BlocksError> {
+        let by = self
+            .blocker_at(&self.address_behind_unsubscribe_link(token)?)
+            .await?;
         let Some(block) = self.catalog.of(&by).await?.into_iter().find(|block| {
             block.subject == BlockedSubject::Instance && block.from == BlockedFrom::Mailing
         }) else {
@@ -37,7 +39,7 @@ impl BlocksCore {
     }
 
     /// The address an unsubscribe token was made for, by its digest.
-    fn unsubscribing(&self, token: &str) -> Result<AddressDigest, BlocksError> {
+    fn address_behind_unsubscribe_link(&self, token: &str) -> Result<AddressDigest, BlocksError> {
         UnsubscribeToken::presented(token)
             .digest(&self.address_key)
             .ok_or(BlocksError::LinkNowhere)

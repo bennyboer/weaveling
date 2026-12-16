@@ -55,13 +55,14 @@ impl KeptHandler for BlockProjectsForAddressesListener {
     }
 }
 
-/// Makes the blocks of an address the account's, as the account is heard to sign up with that address.
-pub struct HandAddressBlocksToAccountsListener {
+/// Remembers an account's address, by its digest, as the account is heard to sign up with it,
+/// so what the address blocks from then on is the account's; what it blocked before becomes the account's too.
+pub struct RememberAccountAddressesListener {
     blocks: BlocksCore,
     address_key: AddressKey,
 }
 
-impl HandAddressBlocksToAccountsListener {
+impl RememberAccountAddressesListener {
     pub fn new(blocks: BlocksCore, address_key: AddressKey) -> Self {
         Self {
             blocks,
@@ -71,10 +72,10 @@ impl HandAddressBlocksToAccountsListener {
 }
 
 #[async_trait]
-impl KeptHandler for HandAddressBlocksToAccountsListener {
-    const NAME: &'static str = "blocks-hand-address-blocks-to-accounts";
+impl KeptHandler for RememberAccountAddressesListener {
+    const NAME: &'static str = "blocks-remember-account-addresses";
     const LISTENS_TO: &'static [&'static str] = &[SIGNED_UP, SIGNED_UP_BY_INVITATION];
-    const WHEN_REFUSED: &'static str = "An account signed up, and the blocks its address made did not become its own. They still keep their projects out, but the account does not find them under Blocked.";
+    const WHEN_REFUSED: &'static str = "An account signed up, and the blocks feature did not learn its address. What its address blocked stays the address's, still keeping its projects out, but the account does not find it under Blocked.";
 
     async fn take_in(
         &self,
@@ -91,10 +92,10 @@ impl KeptHandler for HandAddressBlocksToAccountsListener {
 
         Ok(self
             .blocks
-            .hand_address_blocks_to(
+            .remember_account_address(
                 Some(transaction),
-                &AddressDigest::of(&address, &self.address_key),
                 &AccountId::from(told.aggregate.id),
+                &AddressDigest::of(&address, &self.address_key),
             )
             .await?)
     }
@@ -104,7 +105,7 @@ impl KeptHandler for HandAddressBlocksToAccountsListener {
 mod tests {
     use std::sync::Arc;
 
-    use blocks_catalog::{InMemoryBlockCatalog, InMemoryKnownProjects};
+    use blocks_catalog::{InMemoryBlockCatalog, InMemoryKnownAccounts, InMemoryKnownProjects};
     use blocks_core::ListedSubject;
     use clock::FixedClock;
     use eventsourcing::{Agent, InMemoryEventStore, Version};
@@ -122,7 +123,7 @@ mod tests {
         blocks: BlocksCore,
         address_key: AddressKey,
         blocked_for_address: Inboxed<BlockProjectsForAddressesListener>,
-        handed: Inboxed<HandAddressBlocksToAccountsListener>,
+        handed: Inboxed<RememberAccountAddressesListener>,
     }
 
     /// Blocks knowing the loom, and not the shed.
@@ -136,6 +137,7 @@ mod tests {
             Arc::new(InMemoryRegistry::new()),
             Arc::new(InMemoryBlockCatalog::new()),
             Arc::new(InMemoryKnownProjects::new()),
+            Arc::new(InMemoryKnownAccounts::new()),
             Arc::new(InMemoryThrottles::default()),
             clock.clone(),
             address_key.clone(),
@@ -157,7 +159,7 @@ mod tests {
                 Arc::new(InMemoryInbox::new(clock.clone())),
             ),
             handed: Inboxed::new(
-                HandAddressBlocksToAccountsListener::new(blocks.clone(), address_key.clone()),
+                RememberAccountAddressesListener::new(blocks.clone(), address_key.clone()),
                 transactions,
                 Arc::new(InMemoryInbox::new(clock)),
             ),
