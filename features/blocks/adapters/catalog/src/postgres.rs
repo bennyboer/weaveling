@@ -37,6 +37,20 @@ const REMEMBER: &str = "
 
 const FORGET: &str = "DELETE FROM blocks WHERE block = $1";
 
+const REMEMBER_LIFTED: &str = "
+    INSERT INTO lifted_blocks (block, lifted_at) VALUES ($1, $2)
+    ON CONFLICT (block) DO UPDATE SET lifted_at = EXCLUDED.lifted_at
+";
+
+const FORGET_LIFTED: &str = "DELETE FROM lifted_blocks WHERE block = $1";
+
+const LIFTED_BEFORE: &str = "
+    SELECT block FROM lifted_blocks
+    WHERE lifted_at < $1
+    ORDER BY lifted_at, block
+    LIMIT $2
+";
+
 const REMEMBER_PROJECT: &str = "
     INSERT INTO known_projects (project, name, version)
     SELECT $1, $2, $3
@@ -163,6 +177,57 @@ impl BlockCatalog for PostgresBlockCatalog {
             .map_err(unreachable)?;
 
         Ok(())
+    }
+
+    async fn remember_lifted(
+        &self,
+        transaction: &mut Transaction,
+        block: &BlockId,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError> {
+        sqlx::query(REMEMBER_LIFTED)
+            .bind(block.to_string())
+            .bind(at)
+            .execute(connection(transaction).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?;
+
+        Ok(())
+    }
+
+    async fn forget_lifted(
+        &self,
+        transaction: &mut Transaction,
+        block: &BlockId,
+    ) -> Result<(), CatalogError> {
+        sqlx::query(FORGET_LIFTED)
+            .bind(block.to_string())
+            .execute(connection(transaction).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?;
+
+        Ok(())
+    }
+
+    async fn lifted_before(
+        &self,
+        before: OffsetDateTime,
+        at_most: usize,
+    ) -> Result<Vec<BlockId>, CatalogError> {
+        let due: Vec<String> = sqlx::query_scalar(LIFTED_BEFORE)
+            .bind(before)
+            .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
+            .fetch_all(&self.pool)
+            .await
+            .map_err(unreachable)?;
+
+        due.iter()
+            .map(|block| {
+                block
+                    .parse()
+                    .map_err(|_| crate::columns::unreadable("block", block))
+            })
+            .collect()
     }
 
     async fn of(&self, by: &BlockedBy) -> Result<Vec<BlockSummary>, CatalogError> {

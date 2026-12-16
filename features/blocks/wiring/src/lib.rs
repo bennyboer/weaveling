@@ -1,5 +1,8 @@
+mod forgetting;
+
 use std::sync::Arc;
 
+use crate::forgetting::ForgetOldLiftedBlocks;
 use blocks_catalog::{InMemoryBlockCatalog, InMemoryKnownProjects};
 use blocks_core::{AddressLinkMailing, BlockCatalog, BlockEvent, BlocksCore, KnownProjects};
 use blocks_messaging::{
@@ -112,6 +115,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
                 }),
                 context.clock.clone(),
             )),
+            Arc::new(ForgetOldLiftedBlocks::new(blocks.clone())),
             Arc::new(ForgetOldTries::new(
                 "forget-old-blocks-tries",
                 ports.throttles.clone(),
@@ -355,9 +359,11 @@ mod tests {
         }
 
         // when: its chores are taken
-        let [chore, tries, hearings] = wired.chores.as_slice() else {
-            panic!("the feature hands over three chores");
+        let [chore, lifted, tries, hearings] = wired.chores.as_slice() else {
+            panic!("the feature hands over four chores");
         };
+        // and: one forgets the blocks by an address lifted long ago
+        assert_eq!(lifted.named(), "forget-old-lifted-blocks");
 
         // then: one forgets old hearings, and one the old tries at asking for an address's link
         assert_eq!(hearings.named(), "forget-old-blocks-hearings");

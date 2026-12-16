@@ -26,8 +26,11 @@ pub enum CatalogError {
 }
 
 /// Personal data: who blocks, an account's id or an address's digest, beside what they keep out.
-/// Kept to list someone's blocks, and to find whether one holds.
-/// Cleaned up: a block lifted or forgotten is forgotten here at once.
+/// `blocks` keeps each active block, to list someone's blocks and to find whether one holds.
+/// `lifted_blocks` keeps, by its id alone, since when a block by an address is lifted,
+/// to forget it once it has been lifted long enough.
+/// Cleaned up: a block lifted or forgotten leaves `blocks` at once; it leaves `lifted_blocks`
+/// once it is blocked again or forgotten, `forget-old-lifted-blocks` forgetting it 90 days after it was lifted.
 #[async_trait]
 pub trait BlockCatalog: Send + Sync {
     async fn remember(
@@ -60,6 +63,28 @@ pub trait BlockCatalog: Send + Sync {
         after: Option<&BlockId>,
         at_most: usize,
     ) -> Result<Vec<BlockSummary>, CatalogError>;
+
+    /// Remembers since when a block is lifted; lifted again, it is since then.
+    async fn remember_lifted(
+        &self,
+        transaction: &mut Transaction,
+        block: &BlockId,
+        at: OffsetDateTime,
+    ) -> Result<(), CatalogError>;
+
+    /// Lets go of since when a block is lifted, as it is blocked again or forgotten.
+    async fn forget_lifted(
+        &self,
+        transaction: &mut Transaction,
+        block: &BlockId,
+    ) -> Result<(), CatalogError>;
+
+    /// At most `at_most` blocks lifted before the time given, those lifted longest ago first.
+    async fn lifted_before(
+        &self,
+        before: OffsetDateTime,
+        at_most: usize,
+    ) -> Result<Vec<BlockId>, CatalogError>;
 }
 
 /// Personal data: none. Each project's name as of its version, and since when it is deleted.

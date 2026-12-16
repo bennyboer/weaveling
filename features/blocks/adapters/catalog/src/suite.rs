@@ -70,6 +70,37 @@ impl<C: BlockCatalog, P: KnownProjects> Committing<'_, C, P> {
             .expect("committing should succeed");
     }
 
+    pub async fn lifted(&self, block: &BlockId, at: OffsetDateTime) {
+        let mut transaction = self.begun().await;
+        self.catalog
+            .remember_lifted(&mut transaction, block, at)
+            .await
+            .expect("remembering a lift should succeed");
+        transaction
+            .finish()
+            .await
+            .expect("committing should succeed");
+    }
+
+    pub async fn blocked_again(&self, block: &BlockId) {
+        let mut transaction = self.begun().await;
+        self.catalog
+            .forget_lifted(&mut transaction, block)
+            .await
+            .expect("forgetting a lift should succeed");
+        transaction
+            .finish()
+            .await
+            .expect("committing should succeed");
+    }
+
+    pub async fn lifted_before(&self, before: OffsetDateTime, at_most: usize) -> Vec<BlockId> {
+        self.catalog
+            .lifted_before(before, at_most)
+            .await
+            .expect("asking should succeed")
+    }
+
     pub async fn name(&self, project: &str, name: &str, version: u64) {
         let mut transaction = self.begun().await;
         self.projects
@@ -211,6 +242,59 @@ pub async fn mail_from_the_instance_blocked_is_listed_whole_beside_the_projects(
             .expect("listing should succeed"),
         vec![the_loom, no_mail]
     );
+}
+
+pub async fn blocks_lifted_before_a_moment_are_due_longest_lifted_first_and_no_more_than_asked(
+    catalog: &Committing<'_, impl BlockCatalog, impl KnownProjects>,
+) {
+    // given: three blocks lifted on three days, and the newest lifted again later still
+    let blocks: Vec<BlockId> = (1..=3).map(|at| BlockId::generate(clock::at(at))).collect();
+    for (block, lifted_on) in blocks.iter().zip([3, 1, 2]) {
+        catalog.lifted(block, day(lifted_on)).await;
+    }
+    catalog.lifted(&blocks[0], day(9)).await;
+
+    // expect: those lifted before the fifth day are due, longest lifted first, no more than asked
+    assert_eq!(
+        catalog.lifted_before(day(5), 10).await,
+        vec![blocks[1], blocks[2]]
+    );
+    assert_eq!(catalog.lifted_before(day(5), 1).await, vec![blocks[1]]);
+    // and: lifted again, a block is due from its last lift
+    assert_eq!(catalog.lifted_before(day(10), 10).await.len(), 3);
+}
+
+pub async fn a_block_blocked_again_is_due_no_more(
+    catalog: &Committing<'_, impl BlockCatalog, impl KnownProjects>,
+) {
+    // given: two blocks lifted
+    let again = BlockId::generate(clock::at(1));
+    let still = BlockId::generate(clock::at(2));
+    for block in [&again, &still] {
+        catalog.lifted(block, day(1)).await;
+    }
+
+    // when: one is blocked again
+    catalog.blocked_again(&again).await;
+
+    // then: only the other is due
+    assert_eq!(catalog.lifted_before(day(5), 10).await, vec![still]);
+}
+
+pub async fn a_lift_remembered_in_a_transaction_that_is_dropped_is_not_due(
+    catalog: &Committing<'_, impl BlockCatalog, impl KnownProjects>,
+) {
+    // given: a lift remembered in a transaction that is dropped
+    let mut transaction = catalog.begun().await;
+    catalog
+        .catalog
+        .remember_lifted(&mut transaction, &BlockId::generate(clock::at(1)), day(1))
+        .await
+        .expect("remembering a lift should succeed");
+    drop(transaction);
+
+    // expect: nothing is due
+    assert!(catalog.lifted_before(day(5), 10).await.is_empty());
 }
 
 pub async fn a_block_remembered_again_is_listed_once_and_one_forgotten_no_more(
@@ -438,6 +522,15 @@ macro_rules! conformance_tests {
         $crate::catalog_conformance_case!(
             $workbench,
             mail_from_the_instance_blocked_is_listed_whole_beside_the_projects
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
+            blocks_lifted_before_a_moment_are_due_longest_lifted_first_and_no_more_than_asked
+        );
+        $crate::catalog_conformance_case!($workbench, a_block_blocked_again_is_due_no_more);
+        $crate::catalog_conformance_case!(
+            $workbench,
+            a_lift_remembered_in_a_transaction_that_is_dropped_is_not_due
         );
         $crate::catalog_conformance_case!(
             $workbench,

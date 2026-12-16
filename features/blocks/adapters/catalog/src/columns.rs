@@ -74,6 +74,6 @@ impl Row {
     }
 }
 
-fn unreadable(what: &str, kind: &str) -> CatalogError {
+pub(crate) fn unreadable(what: &str, kind: &str) -> CatalogError {
     CatalogError::Backend(format!("a block keeps a {what} of no known kind: {kind}").into())
 }

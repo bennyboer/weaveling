@@ -7,13 +7,13 @@ use eventsourcing::{
 };
 use registry::Registry;
 use throttling::Throttles;
-use time::OffsetDateTime;
+use time::{Duration, OffsetDateTime};
 use transacting::{Transaction, Transactions};
 
 use crate::address_link::{ADDRESS_LINK_LASTS, AddressLinkToken};
 use crate::block::{
-    Block, BlockCommand, BlockError, BlockEvent, BlockedBy, BlockedFrom, BlockedSubject, KIND,
-    ProjectLink,
+    Block, BlockCommand, BlockError, BlockEvent, BlockState, BlockedBy, BlockedFrom,
+    BlockedSubject, KIND, ProjectLink,
 };
 use crate::catalog::{BlockCatalog, BlockSummary, KnownProjects};
 use crate::error::BlocksError;
@@ -45,6 +45,9 @@ pub enum Blocking {
     Found(ListedBlock),
 }
 
+/// How long a block by an address is kept once lifted, before it is forgotten whole.
+pub const LIFTED_KEPT_FOR: Duration = Duration::days(90);
+
 /// How many blocks a sweep reads at a time, each forgotten in a transaction of its own.
 const SWEPT_EACH_PAGE: usize = 50;
 
@@ -66,6 +69,7 @@ struct ActivatedBlock {
 #[derive(Clone)]
 pub struct BlocksCore {
     events: Arc<EventSourcingService<Block>>,
+    store: Arc<dyn EventStore<BlockEvent>>,
     transactions: Arc<dyn Transactions>,
     registry: Arc<dyn Registry>,
     pub(crate) catalog: Arc<dyn BlockCatalog>,
@@ -89,7 +93,8 @@ impl BlocksCore {
         address_key: AddressKey,
     ) -> Self {
         Self {
-            events: Arc::new(EventSourcingService::new(store, clock.clone())),
+            events: Arc::new(EventSourcingService::new(store.clone(), clock.clone())),
+            store,
             transactions,
             registry,
             catalog,
@@ -217,9 +222,46 @@ impl BlocksCore {
                 .execute_at(transaction, &aggregate, None, BlockCommand::Lift, agent)
                 .await?;
             self.catalog.forget(transaction, &id).await?;
+            if let BlockedBy::Address(_) = by {
+                self.catalog
+                    .remember_lifted(transaction, &id, self.clock.now())
+                    .await?;
+            }
 
             Ok(())
         })
+    }
+
+    /// Forgets whole the blocks by an address lifted `LIFTED_KEPT_FOR` ago or longer, at most `at_most` of them:
+    /// their events, their claims and their rows, as nobody can lift or name them any more.
+    /// A block blocked again since is left as it is. Tells how many were looked at.
+    pub async fn forget_old_lifted_blocks(&self, at_most: usize) -> Result<usize, BlocksError> {
+        let due = self
+            .catalog
+            .lifted_before(self.clock.now() - LIFTED_KEPT_FOR, at_most)
+            .await?;
+        for block in &due {
+            transacting::retrying!(&*self.transactions, |transaction| {
+                let aggregate = AggregateId::from(block);
+                let still_lifted = match self.events.latest_within(transaction, &aggregate).await {
+                    Ok(standing) => standing.state.state() == BlockState::Lifted,
+                    Err(ServiceError::NotFound { .. }) => false,
+                    Err(failure) => return Err(BlocksError::from(failure)),
+                };
+                if still_lifted {
+                    self.forget_within(transaction, block).await?;
+                    self.store
+                        .forget(transaction, &aggregate, KIND)
+                        .await
+                        .map_err(ServiceError::<BlockError>::Store)?;
+                }
+                self.catalog.forget_lifted(transaction, block).await?;
+
+                Ok::<_, BlocksError>(())
+            })?;
+        }
+
+        Ok(due.len())
     }
 
     /// Blocks the subject from what is named for an address, known by its digest alone,
@@ -442,6 +484,7 @@ impl BlocksCore {
             )
             .await?;
         self.catalog.forget(transaction, block).await?;
+        self.catalog.forget_lifted(transaction, block).await?;
 
         Ok(())
     }
@@ -497,6 +540,7 @@ impl BlocksCore {
             from,
         };
         self.catalog.remember(transaction, &summary).await?;
+        self.catalog.forget_lifted(transaction, &held).await?;
 
         Ok(ActivatedBlock {
             id: held,

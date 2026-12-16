@@ -23,3 +23,10 @@ CREATE TABLE known_project_tombstones (
 );
 
 CREATE INDEX known_project_tombstones_by_laid_at ON known_project_tombstones (laid_at, project);
+
+CREATE TABLE lifted_blocks (
+    block       TEXT PRIMARY KEY,
+    lifted_at   TEXT NOT NULL
+);
+
+CREATE INDEX lifted_blocks_by_lifted_at ON lifted_blocks (lifted_at, block);

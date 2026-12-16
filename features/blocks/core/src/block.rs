@@ -90,7 +90,8 @@ pub enum BlockEvent {
 /// Cleaned up: forgotten with the account, or with the project, when either is deleted.
 /// An address's block is forgotten once the address signs up, as the block becomes the account's;
 /// until then it lasts as long as the project, as the address asked to stay out of it.
-/// Its events stay in the event store.
+/// An address's block lifted 90 days ago is forgotten whole, its events and its claim,
+/// by `forget-old-lifted-blocks`. The events of any other block forgotten stay in the event store.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Block {
     by: BlockedBy,

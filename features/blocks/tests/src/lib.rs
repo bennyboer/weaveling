@@ -3,6 +3,8 @@ mod address_links;
 #[cfg(test)]
 mod blocks_core;
 #[cfg(test)]
+mod lifted_forgetting;
+#[cfg(test)]
 mod projects_heard;
 #[cfg(test)]
 mod sweeping;
