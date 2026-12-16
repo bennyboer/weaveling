@@ -11,8 +11,8 @@ pub use cataloguing::{
     EraseOrphanedFeedbackListener,
 };
 pub use guests::{
-    DropDraftsOfGuestsGoneListener, LetGuestsGiveFeedbackListener, RememberGuestNamesListener,
-    RememberKnownProjectGuestsListener,
+    DropDraftsOfGuestsGoneListener, EraseCommentsOfGuestsForgottenListener,
+    LetGuestsGiveFeedbackListener, RememberGuestNamesListener, RememberKnownProjectGuestsListener,
 };
 pub use names::{
     DROP_ACCOUNT_DRAFTS, DropAccountDraftsDTO, DropDraftsOfDeletedAccountListener,

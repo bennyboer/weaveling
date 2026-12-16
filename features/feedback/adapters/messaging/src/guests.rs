@@ -211,3 +211,43 @@ impl KeptHandler for DropDraftsOfGuestsGoneListener {
         Ok(self.feedback.drop_drafts_of_guest(&guest, &copy).await?)
     }
 }
+
+/// Erases what a guest without an account submitted, once they were forgotten asking for their comments to go,
+/// as the guests tell it: each piece keeps its place, so the replies of others on it still read.
+/// A guest with an account keeps what it wrote, as it wrote it as the account, which deleting the account decides:
+/// nothing was written as the guest it joined as, so nothing is found to erase.
+pub struct EraseCommentsOfGuestsForgottenListener {
+    feedback: FeedbackCore,
+}
+
+impl EraseCommentsOfGuestsForgottenListener {
+    pub fn new(feedback: FeedbackCore) -> Self {
+        Self { feedback }
+    }
+}
+
+#[async_trait]
+impl KeptHandler for EraseCommentsOfGuestsForgottenListener {
+    const NAME: &'static str = "feedback-erase-comments-of-guests-forgotten";
+    const LISTENS_TO: &'static [&'static str] = &[FORGOTTEN];
+    const WHEN_REFUSED: &'static str = "A guest was forgotten asking for their comments to be deleted, but the feedback was not told. What they gave still says what they wrote, without their name.";
+
+    async fn take_in(
+        &self,
+        _transaction: &mut Transaction,
+        message: &Message,
+    ) -> Result<(), Failure> {
+        let told = eventpublishing::published_in::<GuestEventDTO>(message)?;
+        let GuestEventDTO::Forgotten { delete_comments } = told.event.body else {
+            return Err("this tells of no guest forgotten".into());
+        };
+        if !delete_comments {
+            return Ok(());
+        }
+
+        Ok(self
+            .feedback
+            .erase_comments_of(&Agent::Guest(GuestId::from(told.aggregate.id)))
+            .await?)
+    }
+}

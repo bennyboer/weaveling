@@ -5,7 +5,7 @@ use feedback_contract::{
     MentionedDTO, ReadingCopyPlaceDTO, RewriteFeedbackRequest, refused,
 };
 use feedback_core::ReadingCopyLink;
-use feedback_messaging::DropDraftsOfGuestsGoneListener;
+use feedback_messaging::{DropDraftsOfGuestsGoneListener, EraseCommentsOfGuestsForgottenListener};
 use guest_access::{HearsGuestAccess, Subject};
 use inbox::{InMemoryInbox, Inboxed};
 use messaging::{Listener, Message, RoutingKey};
@@ -619,4 +619,134 @@ async fn the_feedback_drops_the_drafts_of_an_account_whose_shut_out_settled_as_t
 
     // then: her draft is gone
     assert_eq!(ids_on_the_copy(&marta).await, Vec::<String>::new());
+}
+
+/// `guest.forgotten` for a guest of the loom's copy, saying whether their comments are to be deleted,
+/// and, for an account let in as a guest, naming it.
+fn forgotten(guest: &str, delete_comments: bool, account: Option<&str>) -> Message {
+    let mut context = json!({
+        "project": "project_loom",
+        "subject": format!("reading_copy:{READING_COPY}"),
+    });
+    if let Some(account) = account {
+        context["account"] = json!(account);
+    }
+
+    Message::opening(
+        RoutingKey::parse(guests_contract::FORGOTTEN).expect("a declared key"),
+        json!({
+            "event": { "version": 0, "name": "FORGOTTEN", "delete_comments": delete_comments },
+            "aggregate": { "id": guest, "kind": "guest", "version": 4 },
+            "agent": { "kind": "system" },
+            "occurred_at": "2023-11-14T22:13:20Z",
+            "context": context,
+        }),
+        clock::at(1_700_000_000),
+    )
+}
+
+/// The listener erasing the comments of guests forgotten, on an inbox of its own.
+fn erasing_listener(feedback: &Fed) -> Inboxed<EraseCommentsOfGuestsForgottenListener> {
+    Inboxed::new(
+        EraseCommentsOfGuestsForgottenListener::new((**feedback).clone()),
+        Arc::new(InMemoryTransactions::new()),
+        Arc::new(InMemoryInbox::new(Arc::new(clock::FixedClock::new(
+            clock::at(0),
+        )))),
+    )
+}
+
+#[tokio::test]
+async fn a_guest_forgotten_asking_for_their_comments_to_go_finds_them_erased_and_the_replies_on_them_stay()
+ {
+    // given: priya, a guest on the loom's copy, who gave a comment there, and ada's reply on it
+    let feedback = priya_joined().await;
+    let priya = as_guest(&feedback, "guest_priya");
+    let ada = as_(&feedback, "account_ada");
+    drafted(&priya, a_passage(), saying("Which boats?")).await;
+    submitting_on(&priya, READING_COPY).await.assert_status_ok();
+    let given = on_the_copy(&ada).await.remove(0);
+    let reply = ada
+        .post("/feedback")
+        .json(&DraftFeedbackRequest {
+            about: AboutDTO::Feedback {
+                feedback: given.id.clone(),
+            },
+            comment: saying("The fishing boats."),
+        })
+        .await;
+    reply.assert_status(StatusCode::CREATED);
+    let listener = erasing_listener(&feedback);
+    let told = forgotten("guest_priya", true, None);
+
+    // when: the guests tell she was forgotten, asking for her comments to go
+    assert!(listener.hears(&told.routing));
+    listener
+        .handle(&told)
+        .await
+        .expect("a guest forgotten is taken in");
+    feedback.settle().await;
+
+    // then: her comment keeps its place, saying nothing and naming nobody
+    let seen = on_the_copy(&ada).await;
+    assert_eq!(seen.len(), 1);
+    assert_eq!(seen[0].id, given.id);
+    assert!(seen[0].erased);
+    assert!(seen[0].comment.is_empty());
+    assert_eq!(seen[0].written_by, None);
+    // and: ada's reply on it still reads
+    let replies = ada
+        .get(&format!("/feedback/on?subjects=feedback:{}", given.id))
+        .await
+        .json::<Vec<FeedbackDTO>>();
+    assert_eq!(replies.len(), 1);
+    assert_eq!(replies[0].comment, saying("The fishing boats."));
+}
+
+#[tokio::test]
+async fn a_guest_forgotten_keeping_their_comments_and_an_account_forgotten_as_a_guest_find_nothing_erased()
+ {
+    // given: priya, a guest on the loom's copy, and marta, an account let in to it, each having given a comment
+    let feedback = priya_joined().await;
+    feedback
+        .let_guest_in(
+            None,
+            &Agent::Account(AccountId::from("account_marta")),
+            &Subject::new("reading_copy", READING_COPY),
+            1,
+            clock::at(1_000),
+        )
+        .await
+        .expect("hearing of an account let in should succeed");
+    for (server, said) in [
+        (as_guest(&feedback, "guest_priya"), "Which boats?"),
+        (as_(&feedback, "account_marta"), "Lovely."),
+    ] {
+        drafted(&server, a_passage(), saying(said)).await;
+        submitting_on(&server, READING_COPY)
+            .await
+            .assert_status_ok();
+    }
+    let listener = erasing_listener(&feedback);
+
+    // when: the guests tell priya was forgotten keeping her comments,
+    // and marta forgotten as a guest asking for hers to go
+    for told in [
+        forgotten("guest_priya", false, None),
+        forgotten("guest_of_marta", true, Some("account_marta")),
+    ] {
+        listener
+            .handle(&told)
+            .await
+            .expect("a guest forgotten is taken in");
+    }
+    feedback.settle().await;
+
+    // then: both comments still say what they said
+    let seen = on_the_copy(&as_(&feedback, "account_ada")).await;
+    assert_eq!(seen.len(), 2);
+    assert!(
+        seen.iter()
+            .all(|piece| !piece.erased && !piece.comment.is_empty())
+    );
 }
