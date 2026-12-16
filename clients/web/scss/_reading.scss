@@ -2591,6 +2591,60 @@ body.focused {
     &.broken {
       background: color-mix(in srgb, var(--alarm) 18%, transparent);
     }
+
+    /* A known guest picked, told apart from an address typed by their initial and a tint of the accent. */
+    &.known-pick {
+      padding-left: 0.2rem;
+      background: color-mix(in srgb, var(--accent) 16%, transparent);
+
+      .initial {
+        display: grid;
+        place-items: center;
+        width: 1.4rem;
+        height: 1.4rem;
+        border-radius: 50%;
+        background: color-mix(in srgb, var(--accent) 70%, var(--ink));
+        color: var(--paper);
+        font-size: 0.7rem;
+      }
+    }
+  }
+
+  /* The known guests suggested for what is being typed, each a row to choose. */
+  .suggestions {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--line);
+    border-radius: 0.5rem;
+    background: var(--raised);
+    overflow: hidden;
+
+    > .hint {
+      padding: 0.5rem 0.75rem 0.25rem;
+    }
+
+    .suggestion {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0.15rem;
+      padding: 0.5rem 0.75rem;
+      border: none;
+      border-top: 1px solid var(--line);
+      border-radius: 0;
+      background: none;
+      text-align: left;
+
+      &:hover,
+      &:focus-visible {
+        background: color-mix(in srgb, var(--accent) 10%, transparent);
+      }
+
+      .facts {
+        color: var(--muted);
+        font-size: 0.8rem;
+      }
+    }
   }
 
   .hint.problem {

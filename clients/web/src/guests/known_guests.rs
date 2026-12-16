@@ -51,6 +51,17 @@ impl KnownGuests {
         known
     }
 
+    /// Those to suggest for what is being typed, leaving out those picked already.
+    pub(crate) fn suggested(self, typed: &str, picked: &[String]) -> Vec<KnownGuest> {
+        self.listed.with(|listed| {
+            crate::guests::known_guests::suggested_among(
+                listed.as_deref().unwrap_or_default(),
+                typed,
+                picked,
+            )
+        })
+    }
+
     /// How many there are, once it is known.
     pub(crate) fn count(self) -> Option<usize> {
         self.listed.with(|listed| listed.as_ref().map(Vec::len))
@@ -283,5 +294,117 @@ fn in_copy(
             .on(ev::click, move |_| known.invite(id.get_value(), made))
             .child(speech::say_about("known-invite", "copy", &named))
             .into_any(),
+    }
+}
+
+/// How many known guests are suggested at once.
+const SUGGESTED_AT_MOST: usize = 5;
+
+/// The known guests whose name, or a word of it, begins with what is typed, whatever its case,
+/// leaving out those picked already and those invited to the copy or in it.
+/// Only the name is matched, never an address, so typing an address never tells that someone is known.
+pub(crate) fn suggested_among(
+    listed: &[KnownGuest],
+    typed: &str,
+    picked: &[String],
+) -> Vec<KnownGuest> {
+    let typed = typed.trim().to_lowercase();
+    if typed.is_empty() {
+        return Vec::new();
+    }
+
+    listed
+        .iter()
+        .filter(|guest| guest.in_copy.is_none() && !picked.contains(&guest.id))
+        .filter(|guest| {
+            guest.name.as_deref().is_some_and(|name| {
+                name.to_lowercase()
+                    .split_whitespace()
+                    .any(|word| word.starts_with(&typed))
+            })
+        })
+        .take(SUGGESTED_AT_MOST)
+        .cloned()
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use time::OffsetDateTime;
+
+    use super::*;
+
+    fn known(id: &str, name: Option<&str>, in_copy: Option<InCopy>) -> KnownGuest {
+        KnownGuest {
+            id: id.to_owned(),
+            name: name.map(str::to_owned),
+            with_account: false,
+            copies: Vec::new(),
+            last_contacted_at: OffsetDateTime::UNIX_EPOCH,
+            invited_address: Some(format!("{id}@example.org")),
+            in_copy,
+        }
+    }
+
+    fn ids(suggested: &[KnownGuest]) -> Vec<&str> {
+        suggested.iter().map(|guest| guest.id.as_str()).collect()
+    }
+
+    #[test]
+    fn a_known_guest_is_suggested_by_the_start_of_any_word_of_their_name_whatever_its_case() {
+        // given: priya sharma, prim, and lena
+        let listed = [
+            known("priya", Some("Priya Sharma"), None),
+            known("prim", Some("Prim"), None),
+            known("lena", Some("Lena"), None),
+        ];
+
+        // expect: the start of a first name or a last name finds them, in any case
+        assert_eq!(
+            ids(&suggested_among(&listed, "pri", &[])),
+            ["priya", "prim"]
+        );
+        assert_eq!(ids(&suggested_among(&listed, "SHAR", &[])), ["priya"]);
+        // and: nothing typed, or the middle of a name, finds nobody
+        assert!(suggested_among(&listed, "  ", &[]).is_empty());
+        assert!(suggested_among(&listed, "riya", &[]).is_empty());
+    }
+
+    #[test]
+    fn an_address_finds_nobody_even_one_a_known_guest_was_invited_by() {
+        // given: priya, invited by her address
+        let listed = [known("priya", Some("Priya"), None)];
+
+        // expect: typing her address suggests nobody
+        assert!(suggested_among(&listed, "priya@example.org", &[]).is_empty());
+    }
+
+    #[test]
+    fn whoever_is_picked_invited_or_in_the_copy_or_nameless_is_not_suggested() {
+        // given: priya picked already, prim invited, pia in the copy, and an account deleted since
+        let listed = [
+            known("priya", Some("Priya"), None),
+            known("prim", Some("Prim"), Some(InCopy::Invited)),
+            known("pia", Some("Pia"), Some(InCopy::Joined)),
+            known("gone", None, None),
+            known("pino", Some("Pino"), None),
+        ];
+
+        // expect: only pino is suggested
+        assert_eq!(
+            ids(&suggested_among(&listed, "p", &["priya".to_owned()])),
+            ["pino"]
+        );
+    }
+
+    #[test]
+    fn no_more_than_five_are_suggested() {
+        // given: seven named alike
+        let listed: Vec<KnownGuest> = (0..7)
+            .map(|at| known(&format!("ann_{at}"), Some("Ann"), None))
+            .collect();
+
+        // expect: five are suggested
+        assert_eq!(suggested_among(&listed, "an", &[]).len(), 5);
     }
 }

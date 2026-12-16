@@ -723,7 +723,7 @@ test("an owner invites guests by email, each to a link of their own, and is told
   // when: guests are to be invited by email, and two addresses are typed, one of them none
   await linksDialog(page).getByRole("button", { name: "Invite by email" }).click();
   const inviting = page.getByRole("dialog", { name: "Invite by email" });
-  const addresses = inviting.getByLabel("Their email addresses");
+  const addresses = inviting.getByLabel("Email addresses or known guests");
   await addresses.pressSequentially("lena@example.org, jonas@example ");
 
   // then: each is shown on its own, the broken one told, and nothing may be sent
@@ -786,7 +786,7 @@ test("invitations by email go out in the language picked, starting as the one th
 
   // when: German is picked and lena is invited
   await language.selectOption("de");
-  await inviting.getByLabel("Their email addresses").pressSequentially("lena@example.org");
+  await inviting.getByLabel("Email addresses or known guests").pressSequentially("lena@example.org");
   await inviting.getByRole("button", { name: "Send the invitation" }).click();
 
   // then: the invitation is asked for in German
@@ -798,6 +798,85 @@ test("invitations by email go out in the language picked, starting as the one th
         for: "addresses",
         emails: ["lena@example.org"],
         language: "de",
+      },
+    ]);
+});
+
+test("known guests are suggested by name while inviting by email, and picked beside the addresses typed", async ({
+  page,
+}) => {
+  // given: an owner reading a copy, priya and priyanka known, and pia in the copy already
+  const made = await linksAnswered(page, [aLink(1)]);
+  await knownGuestsAnswered(page, [
+    {
+      id: "known_priya",
+      name: "Priya",
+      with_account: true,
+      copies: ["Chapters 1–3"],
+      last_contacted_at: "2026-11-20T10:00:00Z",
+    },
+    {
+      id: "known_priyanka",
+      name: "Priyanka",
+      with_account: false,
+      copies: ["Chapters 1–3"],
+      last_contacted_at: "2026-11-28T10:00:00Z",
+      invited_address: "priyanka@example.org",
+    },
+    {
+      id: "known_pia",
+      name: "Pia",
+      with_account: false,
+      copies: ["Draft for Lena"],
+      last_contacted_at: "2026-12-14T10:00:00Z",
+      in_subject: "joined",
+    },
+  ]);
+  await whoJoinedAnswered(page, []);
+  await aCopyReadAs(page, "ReadingSuggestsKnown", "owner");
+  await page.locator(".reading-bar").getByRole("button", { name: "More about this copy" }).click();
+  await page.getByRole("menuitem", { name: "Share…" }).click();
+  await linksDialog(page).getByRole("button", { name: "Invite by email" }).click();
+  const inviting = page.getByRole("dialog", { name: "Invite by email" });
+  const field = inviting.getByLabel("Email addresses or known guests");
+  const suggested = inviting.getByRole("group", { name: "Known guests" });
+
+  // when: the start of a name is typed
+  await field.pressSequentially("p");
+
+  // then: those known by it are suggested, with how they are reached, but not pia, who is in the copy
+  await expect(suggested.locator(".suggestion .name")).toHaveText(["Priya", "Priyanka"]);
+  await expect(suggested.locator(".suggestion").first()).toContainText("has an account");
+
+  // when: an address of someone known is typed instead
+  await field.fill("");
+  await field.pressSequentially("priyanka@example.org");
+  // then: nobody is suggested, as only names are matched
+  await expect(suggested).toHaveCount(0);
+
+  // when: priya is picked by her name, and lena's address typed beside her
+  await field.fill("");
+  await field.pressSequentially("pri");
+  await suggested.getByRole("button", { name: /^Priya / }).click();
+  await field.pressSequentially("lena@example.org");
+
+  // then: priya is held by her name, and told she is invited in her own language
+  await expect(inviting.locator(".known-pick")).toHaveText(/Priya/);
+  await expect(inviting).toContainText("Known guests are told in the language they joined with.");
+
+  // when: both are invited
+  await inviting.getByRole("button", { name: "Send 2 invitations" }).click();
+
+  // then: lena is asked for by her address, priya by her id alone
+  await expect
+    .poll(() => made)
+    .toEqual([
+      {
+        subject: expect.stringMatching(/^reading_copy:/),
+        for: "addresses",
+        emails: ["lena@example.org"],
+        language: "en",
+        known: ["known_priya"],
       },
     ]);
 });

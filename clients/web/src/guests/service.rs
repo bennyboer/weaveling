@@ -45,10 +45,12 @@ pub async fn issue_invitation(
         .ok_or(ApiError::Unexpected)
 }
 
-/// Invites each address to a copy by a link of its own, mailed to it where the mail can go out.
+/// Invites each address, and each known guest picked by their id, to a copy by a link of its own,
+/// mailed to an address where the mail can go out, in the language given; a known guest is told in theirs.
 pub async fn invite_by_email(
     copy: &ReadingCopyId,
     emails: Vec<String>,
+    known: Vec<String>,
     password: Option<String>,
     language: Language,
 ) -> Result<Vec<GuestInvitation>, ApiError> {
@@ -60,7 +62,7 @@ pub async fn invite_by_email(
         ForWhomDTO::Addresses {
             emails,
             language,
-            known: Vec::new(),
+            known,
         },
     )
     .await

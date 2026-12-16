@@ -234,6 +234,7 @@ pub fn links_dialog(
                 (Making::Link, _, _) => new_link(invitations).into_any(),
                 (Making::ByEmail, _, _) => invite_by_email::invite_by_email(
                     invitations.copy.get_value(),
+                    known,
                     move |made| invitations.invited(made),
                     move || invitations.making.set(Making::Nothing),
                     invitations.failed,
