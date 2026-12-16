@@ -4,7 +4,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use clock::Clock;
 use feedback_contract::{
-    DELETED, DRAFTED, FeedbackEventDTO, MARKED_DONE, MARKED_NOT_DONE, REWORDED, SUBMITTED,
+    DELETED, DRAFTED, ERASED, FeedbackEventDTO, MARKED_DONE, MARKED_NOT_DONE, REWORDED, SUBMITTED,
 };
 use feedback_core::{Catalogued, FeedbackCore, FeedbackId};
 use inbox::KeptHandler;
@@ -51,8 +51,9 @@ impl KeptHandler for CatalogueFeedbackListener {
         MARKED_DONE,
         MARKED_NOT_DONE,
         DELETED,
+        ERASED,
     ];
-    const WHEN_REFUSED: &'static str = "A piece of feedback was written, changed or deleted, but the lists of feedback do not show it.";
+    const WHEN_REFUSED: &'static str = "A piece of feedback was written, changed, deleted or erased, but the lists of feedback do not show it.";
 
     async fn take_in(
         &self,

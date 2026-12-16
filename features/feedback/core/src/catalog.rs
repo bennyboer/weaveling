@@ -352,6 +352,16 @@ pub trait FeedbackCatalog: Send + Sync {
         at_most: usize,
     ) -> Result<Vec<FeedbackId>, CatalogError>;
 
+    /// What a writer submitted, comments and replies in every project, in the order of their ids,
+    /// after the one given if any, no more than asked, to be erased as they leave asking for their comments to go.
+    /// Going on after the last one found walks them all once, however soon the catalog shows them erased.
+    async fn given_by(
+        &self,
+        writer: &Agent,
+        after: Option<&FeedbackId>,
+        at_most: usize,
+    ) -> Result<Vec<FeedbackId>, CatalogError>;
+
     /// Whoever submitted feedback in a project, in the order they first submitted any, what was erased left out.
     async fn givers_in(&self, project: &ProjectLink) -> Result<Vec<Agent>, CatalogError>;
 

@@ -68,6 +68,54 @@ impl FeedbackCore {
         self.drop_drafts(guest, &on_the_copy).await
     }
 
+    /// Erases everything a writer submitted, comments and replies in every project, as they leave asking for their
+    /// comments to go, as the system, each piece in a transaction of its own. Each keeps its place, so the replies
+    /// of others on it still read. Their drafts are dropped apart. Asked again, it carries on where it was.
+    pub async fn erase_comments_of(&self, writer: &Agent) -> Result<(), FeedbackError> {
+        let mut after: Option<FeedbackId> = None;
+        loop {
+            let batch = self
+                .feedback
+                .given_by(writer, after.as_ref(), SWEPT_AT_ONCE)
+                .await?;
+            let Some(last) = batch.last().copied() else {
+                return Ok(());
+            };
+            for piece in batch {
+                match self.erase_words_of(piece).await {
+                    Ok(()) | Err(FeedbackError::FeedbackNotThere) => {}
+                    Err(failure) => return Err(failure),
+                }
+            }
+            after = Some(last);
+        }
+    }
+
+    /// Takes a piece's words and its writer away and collapses its events into a snapshot without them,
+    /// forgetting the messages already sent about it, all in one transaction.
+    async fn erase_words_of(&self, piece: FeedbackId) -> Result<(), FeedbackError> {
+        let aggregate = AggregateId::from(&piece);
+
+        transacting::retrying!(&*self.transactions, |transaction| {
+            self.events
+                .execute(
+                    transaction,
+                    &aggregate,
+                    FeedbackCommand::Erase,
+                    &Agent::System,
+                )
+                .await?;
+            self.events
+                .compact(transaction, &aggregate, &Agent::System)
+                .await?;
+            self.events
+                .forget_published(transaction, &aggregate)
+                .await?;
+
+            Ok::<_, FeedbackError>(())
+        })
+    }
+
     /// Erases a writer's drafts where asked, as the system, each in a transaction of its own.
     async fn drop_drafts(&self, writer: &Agent, asked: &Asked) -> Result<(), FeedbackError> {
         let drafts = self.feedback.drafts_of(asked, writer).await?;

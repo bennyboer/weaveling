@@ -77,6 +77,8 @@ const FIND_GIVER: &str = "
 
 const DRAFTS_ON: &str = "SELECT feedback FROM feedback WHERE subject_kind = $1 AND subject_id = $2 AND submitted_at IS NULL AND ($3::TEXT IS NULL OR feedback > $3) ORDER BY feedback LIMIT $4";
 
+const GIVEN_BY: &str = "SELECT feedback FROM feedback WHERE written_by = $1 AND submitted_at IS NOT NULL AND ($2 IS NULL OR feedback > $2) ORDER BY feedback LIMIT $3";
+
 const PIECES_ON: &str = "SELECT feedback FROM feedback WHERE subject_kind = $1 AND subject_id = $2 AND ($3::TEXT IS NULL OR feedback > $3) ORDER BY feedback LIMIT $4";
 
 const COUNTED_ON: &str = "
@@ -386,6 +388,28 @@ impl FeedbackCatalog for PostgresFeedbackCatalog {
         sqlx::query(PIECES_ON)
             .bind(kind)
             .bind(id)
+            .bind(after.map(ToString::to_string))
+            .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
+            .fetch_all(&self.pool)
+            .await
+            .map_err(unreachable)?
+            .iter()
+            .map(|row| {
+                let piece: String = row.try_get("feedback").map_err(unreachable)?;
+
+                FeedbackId::from_str(&piece).map_err(unreachable)
+            })
+            .collect()
+    }
+
+    async fn given_by(
+        &self,
+        writer: &Agent,
+        after: Option<&FeedbackId>,
+        at_most: usize,
+    ) -> Result<Vec<FeedbackId>, CatalogError> {
+        sqlx::query(GIVEN_BY)
+            .bind(kept::agent_to_text(writer))
             .bind(after.map(ToString::to_string))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
             .fetch_all(&self.pool)

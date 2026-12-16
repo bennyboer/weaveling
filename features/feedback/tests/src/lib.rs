@@ -3,6 +3,8 @@ mod access_api;
 #[cfg(test)]
 mod drafts_api;
 #[cfg(test)]
+mod erasing_api;
+#[cfg(test)]
 mod followed_live;
 #[cfg(test)]
 mod guests_api;

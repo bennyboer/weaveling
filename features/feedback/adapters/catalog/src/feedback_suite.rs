@@ -598,6 +598,56 @@ pub async fn a_piece_erased_keeps_its_place_without_its_words_and_is_among_no_gi
     );
 }
 
+pub async fn what_a_writer_gave_is_found_in_batches_in_every_project_replies_and_all(
+    catalog: &Committing<'_, impl FeedbackCatalog>,
+) {
+    // given: ada's piece in the loom, her piece in the weft project, her reply to bea, and her draft
+    let beas = by(
+        submitted_at(
+            a_draft(in_copy("copy_loom", ReadingCopyPlace::Whole), 1),
+            10,
+        ),
+        bea(),
+    );
+    let in_the_loom = submitted_at(
+        a_draft(in_copy("copy_loom", ReadingCopyPlace::Whole), 2),
+        20,
+    );
+    let in_the_weft = in_project(
+        submitted_at(
+            a_draft(in_copy("copy_weft", ReadingCopyPlace::Whole), 3),
+            30,
+        ),
+        "project_weft",
+    );
+    let reply = by(a_reply(&beas, 40), ada());
+    let draft = a_draft(in_copy("copy_loom", ReadingCopyPlace::Whole), 50);
+    kept(
+        catalog,
+        &[&beas, &in_the_loom, &in_the_weft, &reply, &draft],
+    )
+    .await;
+    let given_by = |after: Option<FeedbackId>, at_most: usize| async move {
+        catalog
+            .uncommitted()
+            .given_by(&ada(), after.as_ref(), at_most)
+            .await
+            .expect("asking should succeed")
+    };
+    let mut adas = [in_the_loom.id, in_the_weft.id, reply.id];
+    adas.sort();
+
+    // when: what ada gave is asked for two at a time
+    let first = given_by(None, 2).await;
+    let rest = given_by(first.last().copied(), 2).await;
+
+    // then: everything she submitted is found once, in the order of the ids, neither her draft nor bea's
+    assert_eq!(first, adas[..2]);
+    assert_eq!(rest, adas[2..]);
+    // and: going on after the last finds nothing more
+    assert!(given_by(rest.last().copied(), 2).await.is_empty());
+}
+
 pub async fn a_subject_s_pieces_are_found_in_batches_drafts_and_all(
     catalog: &Committing<'_, impl FeedbackCatalog>,
 ) {
@@ -1048,6 +1098,10 @@ macro_rules! feedback_conformance_tests {
         $crate::feedback_suite::feedback_conformance_case!(
             $workbench,
             a_piece_erased_keeps_its_place_without_its_words_and_is_among_no_givers
+        );
+        $crate::feedback_suite::feedback_conformance_case!(
+            $workbench,
+            what_a_writer_gave_is_found_in_batches_in_every_project_replies_and_all
         );
         $crate::feedback_suite::feedback_conformance_case!(
             $workbench,
