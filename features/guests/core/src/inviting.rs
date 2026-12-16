@@ -1,20 +1,34 @@
+use std::collections::BTreeSet;
+
 use email::EmailAddress;
-use eventsourcing::{Agent, AggregateId};
+use eventsourcing::{Agent, AggregateId, ServiceError};
 use guests_contract::MOST_ADDRESSES_AT_ONCE;
 use speech::Language;
 
 use crate::catalog::GuestInvitationSummary;
 use crate::error::GuestsError;
 use crate::guests::GuestsCore;
-use crate::id::GuestInvitationId;
-use crate::invitation::{GuestInvitation, GuestInvitationCommand, Issuing, Meant, SharedAs};
+use crate::id::{GuestId, GuestInvitationId, KnownProjectGuestId};
+use crate::invitation::{
+    GuestInvitation, GuestInvitationCommand, InvitedKnownGuest, Issuing, Meant, SharedAs,
+};
+use crate::known_project_guest::KnownAs;
 use crate::secrets::{ForgetToken, InvitationPassword, LinkToken};
+use crate::subject::ProjectLink;
 use crate::subject::Subject;
 
 /// Where an address invited finds its link: one of its own that still works, kept, or one issued now.
 enum Found {
     Kept(Box<GuestInvitationSummary>),
     Issued(GuestInvitationId),
+}
+
+/// A known guest picked to be invited at the address they are known by: the address, whom it was picked as,
+/// and the language they joined with.
+struct Picked {
+    email: EmailAddress,
+    invited: InvitedKnownGuest,
+    language: Option<Language>,
 }
 
 /// What inviting addresses comes to before anything is issued: where each address finds its link,
@@ -32,17 +46,30 @@ impl GuestsCore {
     /// The links are answered in the order the addresses were given, an address given twice once.
     /// A link kept is shared with its address again; whoever is told of it, and how, is not the guests' to decide.
     /// Each new link's mails go out in the language given; a link kept keeps the language it was made in.
+    /// The known guests picked, by their ids, are invited at the addresses they are known by, after those typed,
+    /// each told in the language they joined with; an invitation made for one keeps whom it was made for, and
+    /// whether its address may be told, as only an address the owners or authors invited themselves may.
+    /// One who is not a known guest of the subject's project who may be reached is refused as not known.
     pub async fn invite_addresses(
         &self,
         subject: &Subject,
         emails: &[String],
+        known: &[String],
         password: Option<&str>,
         language: Language,
         agent: &Agent,
     ) -> Result<Vec<GuestInvitationSummary>, GuestsError> {
-        let addresses = crate::inviting::addresses_of(emails)?;
+        let typed = crate::inviting::addresses_of(emails)?;
         let password = password.map(InvitationPassword::new).transpose()?;
-        let known = self.subject_open_to_invite(subject, agent).await?;
+        let open = self.subject_open_to_invite(subject, agent).await?;
+        let picked = self.known_guests_picked(&open.project, known).await?;
+        let mut addresses = typed.clone();
+        for each in &picked {
+            if !addresses.contains(&each.email) {
+                addresses.push(each.email.clone());
+            }
+        }
+        crate::inviting::assert_may_be_invited_at_once(addresses.len())?;
         let password = match password {
             Some(password) => Some(password.digested().await),
             None => None,
@@ -50,24 +77,32 @@ impl GuestsCore {
         let listed = self.invitations.invitations_on(subject).await?;
         let shared_as = SharedAs {
             name: self.subject_name(subject).await?,
-            open_until: known.open_until,
+            open_until: open.open_until,
         };
         let plan = crate::inviting::planned(addresses, &listed, |meant| {
             let id = GuestInvitationId::generate(self.clock.now());
+            let picked = match &meant {
+                Meant::ForAddress(email) => picked.iter().find(|each| &each.email == email),
+                Meant::ForAnyone { .. } => None,
+            };
+            let typed_too = picked.is_some_and(|each| typed.contains(&each.email));
 
             (
                 id,
                 Issuing {
                     subject: subject.clone(),
-                    project: known.project.clone(),
+                    project: open.project.clone(),
                     issued_by: crate::guests::issued_by(agent),
                     meant,
                     token: LinkToken::drawn(),
                     forget_token: Some(ForgetToken::drawn(id)),
                     password: password.clone(),
                     shared_as: shared_as.clone(),
-                    language: Some(language),
-                    known: None,
+                    language: Some(picked.and_then(|each| each.language).unwrap_or(language)),
+                    known: picked.map(|each| InvitedKnownGuest {
+                        known: each.invited.known,
+                        address_told: each.invited.address_told || typed_too,
+                    }),
                 },
             )
         });
@@ -77,6 +112,60 @@ impl GuestsCore {
         }
 
         Ok(plan.answered(issued))
+    }
+
+    /// The known guests picked, by their ids, as they are invited at the address they are known by.
+    /// Each must be a known guest of the project who may be reached; else it is refused as not known.
+    async fn known_guests_picked(
+        &self,
+        project: &ProjectLink,
+        known: &[String],
+    ) -> Result<Vec<Picked>, GuestsError> {
+        let mut picked = Vec::with_capacity(known.len());
+        for id in known {
+            let id = id
+                .parse::<KnownProjectGuestId>()
+                .map_err(|_| GuestsError::NotKnownToProject)?;
+            let standing = self
+                .known_project_guest(&id)
+                .await?
+                .filter(|standing| standing.project() == project && standing.is_reachable())
+                .ok_or(GuestsError::NotKnownToProject)?;
+            match standing.who() {
+                KnownAs::Address(email) => picked.push(Picked {
+                    email: email.clone(),
+                    invited: InvitedKnownGuest {
+                        known: id,
+                        address_told: standing.invited_address() == Some(email),
+                    },
+                    language: self.language_joined_with(standing.guests()).await?,
+                }),
+                // TODO G15c: invite a known account, told by a notice
+                KnownAs::Account(_) => {}
+            }
+        }
+
+        Ok(picked)
+    }
+
+    /// The language the newest of these guests joined with, where one left it.
+    async fn language_joined_with(
+        &self,
+        guests: &BTreeSet<GuestId>,
+    ) -> Result<Option<Language>, GuestsError> {
+        for guest in guests.iter().rev() {
+            match self.guest_events.latest(&AggregateId::from(guest)).await {
+                Ok(standing) => {
+                    if let Some(language) = standing.state.joined().language {
+                        return Ok(Some(language));
+                    }
+                }
+                Err(ServiceError::NotFound { .. }) => {}
+                Err(failure) => return Err(failure.into()),
+            }
+        }
+
+        Ok(None)
     }
 
     /// Shares an invitation's link again with the address it is meant for, for an owner or an author of its project,
@@ -217,8 +306,7 @@ fn planned(
     plan
 }
 
-/// The addresses to invite, each one an email address, an address given twice kept once in the order first given;
-/// refused where none is given, or more than may be invited at once.
+/// The addresses typed to invite, each one an email address, an address given twice kept once in the order first given.
 fn addresses_of(emails: &[String]) -> Result<Vec<EmailAddress>, GuestsError> {
     let mut addresses: Vec<EmailAddress> = Vec::with_capacity(emails.len());
     for email in emails {
@@ -227,17 +315,23 @@ fn addresses_of(emails: &[String]) -> Result<Vec<EmailAddress>, GuestsError> {
             addresses.push(address);
         }
     }
-    if addresses.is_empty() {
+
+    Ok(addresses)
+}
+
+/// Refuses inviting nobody, or more at once than may be invited.
+fn assert_may_be_invited_at_once(count: usize) -> Result<(), GuestsError> {
+    if count == 0 {
         return Err(GuestsError::NobodyMayJoin);
     }
-    if addresses.len() > MOST_ADDRESSES_AT_ONCE {
+    if count > MOST_ADDRESSES_AT_ONCE {
         return Err(GuestsError::TooManyAddresses {
             max: MOST_ADDRESSES_AT_ONCE,
-            actual: addresses.len(),
+            actual: count,
         });
     }
 
-    Ok(addresses)
+    Ok(())
 }
 
 /// Holds while an invitation is meant for an address and still lets its person in; refused for one meant for anyone,

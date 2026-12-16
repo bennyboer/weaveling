@@ -136,7 +136,7 @@ async fn invitations_on(
         .await
         .map_err(problem_of)?;
 
-    Ok(Json(listed.iter().map(to_dto).collect()))
+    Ok(Json(crate::listed(&guests, &listed).await?))
 }
 
 async fn issue(
@@ -160,19 +160,19 @@ async fn issue(
                 .await
                 .map_err(problem_of)?;
             vec![IssuedInvitationResponse {
-                invitation: to_dto(&issued),
+                invitation: to_dto(&issued, None),
             }]
         }
         ForWhomDTO::Addresses {
             emails,
             language,
-            known: _,
+            known,
         } => {
-            // TODO G15b: invite the known guests picked too
             issued_for_addresses(
                 &guests,
                 &subject,
-                emails,
+                &emails,
+                &known,
                 asked.password,
                 crate::language_or_english(language.as_deref()),
                 &agent,
@@ -192,22 +192,43 @@ fn language_or_english(language: Option<&str>) -> Language {
 async fn issued_for_addresses(
     guests: &GuestsCore,
     subject: &Subject,
-    emails: Vec<String>,
+    emails: &[String],
+    known: &[String],
     password: Option<String>,
     language: Language,
     agent: &Agent,
 ) -> Result<Vec<IssuedInvitationResponse>, Problem> {
     let invited = guests
-        .invite_addresses(subject, &emails, password.as_deref(), language, agent)
+        .invite_addresses(subject, emails, known, password.as_deref(), language, agent)
         .await
         .map_err(problem_of)?;
 
-    Ok(invited
-        .iter()
-        .map(|invitation| IssuedInvitationResponse {
-            invitation: to_dto(invitation),
-        })
+    Ok(crate::listed(guests, &invited)
+        .await?
+        .into_iter()
+        .map(|invitation| IssuedInvitationResponse { invitation })
         .collect())
+}
+
+/// The invitations as owners and authors find them listed, each made for a known guest whose address
+/// may not be told shown by the name that known guest last gave.
+async fn listed(
+    guests: &GuestsCore,
+    invitations: &[GuestInvitationSummary],
+) -> Result<Vec<GuestInvitationDTO>, Problem> {
+    let mut listed = Vec::with_capacity(invitations.len());
+    for invitation in invitations {
+        let name = match &invitation.known {
+            Some(known) if !known.address_told => guests
+                .name_of_known_guest(&known.known)
+                .await
+                .map_err(problem_of)?,
+            Some(_) | None => None,
+        };
+        listed.push(crate::to_dto(invitation, name));
+    }
+
+    Ok(listed)
 }
 
 async fn mail_again(
@@ -254,7 +275,9 @@ fn subject_dto(subject: &Subject) -> SubjectDTO {
     }
 }
 
-fn to_dto(invitation: &GuestInvitationSummary) -> GuestInvitationDTO {
+/// An invitation as owners and authors find it listed; one made for a known guest whose address may not be told
+/// is shown by the name given, never by the address.
+fn to_dto(invitation: &GuestInvitationSummary, name: Option<String>) -> GuestInvitationDTO {
     GuestInvitationDTO {
         id: invitation.id.to_string(),
         meant: match &invitation.meant {
@@ -262,10 +285,12 @@ fn to_dto(invitation: &GuestInvitationSummary) -> GuestInvitationDTO {
                 purpose: purpose.as_str().to_owned(),
                 at_most: *at_most,
             },
-            // TODO G15b: tell an invitation to a known guest so
-            Meant::ForAddress(email) => MeantDTO::Address {
-                email: email.as_str().to_owned(),
-                known: false,
+            Meant::ForAddress(email) => match &invitation.known {
+                Some(known) if !known.address_told => MeantDTO::KnownGuest { name },
+                known => MeantDTO::Address {
+                    email: email.as_str().to_owned(),
+                    known: known.is_some(),
+                },
             },
         },
         token: invitation

@@ -87,6 +87,17 @@ impl GuestsCore {
         })
     }
 
+    /// The name a known guest last gave, as an invitation made for them shows it; none once they are forgotten.
+    pub async fn name_of_known_guest(
+        &self,
+        known: &KnownProjectGuestId,
+    ) -> Result<Option<String>, GuestsError> {
+        Ok(self
+            .known_project_guest(known)
+            .await?
+            .and_then(|standing| standing.name().map(|name| name.as_str().to_owned())))
+    }
+
     pub(crate) async fn known_project_guest(
         &self,
         id: &KnownProjectGuestId,
