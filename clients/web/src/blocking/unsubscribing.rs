@@ -1,8 +1,8 @@
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html, task};
 
+use crate::blocking::service;
 use crate::http::ApiError;
-use crate::notifications::service;
 use crate::problem;
 use crate::shell;
 use crate::speech;
@@ -22,7 +22,7 @@ enum Mailed {
 pub fn unsubscribed_page(token: String) -> impl IntoView {
     let mailed = RwSignal::new(Mailed::Asking);
     let token = StoredValue::new(token);
-    crate::notifications::unsubscribing::unsubscribe(mailed, token.get_value());
+    crate::blocking::unsubscribing::unsubscribe(mailed, token.get_value());
     let instance = window().location().host().unwrap_or_default();
 
     (
@@ -51,10 +51,7 @@ pub fn unsubscribed_page(token: String) -> impl IntoView {
                     html::button()
                         .r#type("button")
                         .on(ev::click, move |_| {
-                            crate::notifications::unsubscribing::resubscribe(
-                                mailed,
-                                token.get_value(),
-                            );
+                            crate::blocking::unsubscribing::resubscribe(mailed, token.get_value());
                         })
                         .child(speech::said("unsubscribed-undo")),
                 )
@@ -72,10 +69,7 @@ pub fn unsubscribed_page(token: String) -> impl IntoView {
                         .r#type("button")
                         .class("quiet")
                         .on(ev::click, move |_| {
-                            crate::notifications::unsubscribing::unsubscribe(
-                                mailed,
-                                token.get_value(),
-                            );
+                            crate::blocking::unsubscribing::unsubscribe(mailed, token.get_value());
                         })
                         .child(speech::said("unsubscribed-redo")),
                 )
@@ -88,7 +82,7 @@ pub fn unsubscribed_page(token: String) -> impl IntoView {
 fn unsubscribe(mailed: RwSignal<Mailed>, token: String) {
     task::spawn_local(async move {
         let answer = service::unsubscribe(&token).await;
-        _ = mailed.try_set(crate::notifications::unsubscribing::shown(
+        _ = mailed.try_set(crate::blocking::unsubscribing::shown(
             answer,
             Mailed::Stopped,
         ));
@@ -99,10 +93,7 @@ fn unsubscribe(mailed: RwSignal<Mailed>, token: String) {
 fn resubscribe(mailed: RwSignal<Mailed>, token: String) {
     task::spawn_local(async move {
         let answer = service::resubscribe(&token).await;
-        _ = mailed.try_set(crate::notifications::unsubscribing::shown(
-            answer,
-            Mailed::Again,
-        ));
+        _ = mailed.try_set(crate::blocking::unsubscribing::shown(answer, Mailed::Again));
     });
 }
 

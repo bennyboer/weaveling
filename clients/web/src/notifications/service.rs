@@ -19,9 +19,6 @@ const NOTICE: &str = "notice";
 const IN_THE_BELL: &str = "/api/notifications?channel=bell";
 const SETTINGS: &str = "/api/notifications/settings";
 const SETTING: &str = "notification-setting";
-const UNSUBSCRIBE: &str = "/api/notifications/unsubscribe";
-const RESUBSCRIBE: &str = "/api/notifications/resubscribe";
-const UNSUBSCRIBING: &str = "unsubscribing";
 
 fn read(told: NoticeDTO) -> Result<News, ApiError> {
     let name_of = |id: &str| told.names.get(id).cloned();
@@ -150,25 +147,6 @@ pub async fn choose_way(kind: Kind, way: Way) -> Result<(), ApiError> {
         )
         .await?,
         SETTING,
-    )
-    .await
-    .map(|_| ())
-}
-
-/// Stops mail to the address behind the token.
-pub async fn unsubscribe(token: &str) -> Result<(), ApiError> {
-    crate::notifications::service::sent_link(UNSUBSCRIBE, token).await
-}
-
-/// Restarts mail to the address behind the token.
-pub async fn resubscribe(token: &str) -> Result<(), ApiError> {
-    crate::notifications::service::sent_link(RESUBSCRIBE, token).await
-}
-
-async fn sent_link(to: &str, token: &str) -> Result<(), ApiError> {
-    http::checked(
-        http::sent(Request::post(to).query([("token", token)])).await?,
-        UNSUBSCRIBING,
     )
     .await
     .map(|_| ())

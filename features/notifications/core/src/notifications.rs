@@ -15,11 +15,10 @@ use transacting::{Transaction, Transactions};
 
 use email::{AddressDigest, AddressKey};
 
-use crate::address_key::UnsubscribeToken;
 use crate::catalog::{NoticeCatalog, NoticeSummary, Person, ProjectName, SpokenLanguage};
 use crate::error::NotificationsError;
 use crate::id::NoticeId;
-use crate::kept_blocks::{Block, BlockLink, BlockedBy, KeptBlocks};
+use crate::kept_blocks::{Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject, KeptBlocks};
 use crate::mailing::NoticeMailing;
 use crate::notice::{
     About, KIND, Notice, NoticeCommand, NoticeError, NoticeEvent, ProjectLink, Recipient, Subject,
@@ -28,9 +27,8 @@ use crate::settings::{
     Channel, Channels, NoticeKind, NotificationSettings, SETTINGS_KIND, SettingsCommand,
     SettingsError, SettingsEvent,
 };
-use crate::unsubscription::{
-    UNSUBSCRIPTION_KIND, Unsubscription, UnsubscriptionCommand, UnsubscriptionEvent,
-};
+use crate::unsubscription::{UNSUBSCRIPTION_KIND, Unsubscription, UnsubscriptionEvent};
+use email::UnsubscribeToken;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Names {
@@ -681,34 +679,31 @@ impl NotificationsCore {
 }
 
 impl NotificationsCore {
-    /// Stops mail to the address the token was made for.
-    pub async fn unsubscribe(&self, token: &UnsubscribeToken) -> Result<(), NotificationsError> {
-        self.change_unsubscription(token, UnsubscriptionCommand::Unsubscribe)
-            .await
-    }
-
-    /// Restarts mail to the address the token was made for.
-    pub async fn resubscribe(&self, token: &UnsubscribeToken) -> Result<(), NotificationsError> {
-        self.change_unsubscription(token, UnsubscriptionCommand::Resubscribe)
-            .await
-    }
-
-    /// Whether the address unsubscribed from mail.
-    pub async fn is_unsubscribed(
-        &self,
-        address: &EmailAddress,
-    ) -> Result<bool, NotificationsError> {
-        self.is_unsubscribed_under(address, &self.address_key).await
-    }
-
-    /// The token for the address's unsubscribe link.
-    /// There is none where the address unsubscribed, as it gets no mail.
+    /// The token for the address's unsubscribe link, for whoever a notice is for.
+    /// There is none where they stopped mail from the instance, as they get no mail:
+    /// an account by its own block or by its address's, a bare address by its digest.
     pub(crate) async fn unsubscribe_token_for(
         &self,
+        recipient: &Recipient,
         address: &EmailAddress,
     ) -> Result<Option<UnsubscribeToken>, NotificationsError> {
+        let no_mail = |by| Block {
+            by,
+            subject: BlockedSubject::Instance,
+            from: BlockedFrom::Mailing,
+        };
+        if let Recipient::Account(account) = recipient
+            && self
+                .kept_blocks
+                .is_blocked(&no_mail(BlockedBy::Account(account.clone())))
+                .await?
+        {
+            return Ok(None);
+        }
+        let digest = AddressDigest::of(address, &self.address_key);
         if self
-            .is_unsubscribed_under(address, &self.address_key)
+            .kept_blocks
+            .is_blocked(&no_mail(BlockedBy::Address(digest)))
             .await?
         {
             return Ok(None);
@@ -757,69 +752,6 @@ impl NotificationsCore {
         }
 
         Ok(due.len())
-    }
-
-    async fn is_unsubscribed_under(
-        &self,
-        address: &EmailAddress,
-        key: &AddressKey,
-    ) -> Result<bool, NotificationsError> {
-        let digest = AddressDigest::of(address, key);
-        match self
-            .unsubscription_events
-            .latest(&AggregateId::from(digest.as_str().to_owned()))
-            .await
-        {
-            Ok(standing) => Ok(standing.state.is_unsubscribed()),
-            Err(ServiceError::NotFound { .. }) => Ok(false),
-            Err(failure) => Err(failure.into()),
-        }
-    }
-
-    async fn change_unsubscription(
-        &self,
-        token: &UnsubscribeToken,
-        command: UnsubscriptionCommand,
-    ) -> Result<(), NotificationsError> {
-        let digest = token
-            .digest(&self.address_key)
-            .ok_or(NotificationsError::UnknownLink)?;
-        let key = AggregateId::from(digest.as_str().to_owned());
-
-        transacting::retrying!(
-            &*self.transactions,
-            eventsourcing::tries_for(None),
-            |transaction| {
-                match self
-                    .unsubscription_events
-                    .execute(transaction, &key, command, &Agent::System)
-                    .await
-                {
-                    Err(ServiceError::NotFound { .. }) => {
-                        self.unsubscription_events
-                            .begin(transaction, &key, command, &Agent::System)
-                            .await?;
-                    }
-                    changed => {
-                        changed?;
-                        match command {
-                            UnsubscriptionCommand::Unsubscribe => {
-                                self.catalog
-                                    .forget_resubscribed(transaction, &digest)
-                                    .await?;
-                            }
-                            UnsubscriptionCommand::Resubscribe => {
-                                self.catalog
-                                    .remember_resubscribed(transaction, &digest, self.clock.now())
-                                    .await?;
-                            }
-                        }
-                    }
-                }
-
-                Ok(())
-            }
-        )
     }
 }
 

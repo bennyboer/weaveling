@@ -1,7 +1,7 @@
 use std::fmt::{self, Debug, Formatter};
 
-use email::EmailAddress;
-use email::{AddressDigest, AddressKey};
+use crate::EmailAddress;
+use crate::digest::{AddressDigest, AddressKey};
 
 const LINK: &[u8] = b"unsubscribe-link";
 const DIGEST_BYTES: usize = 32;
@@ -21,7 +21,7 @@ impl UnsubscribeToken {
         Self(format!(
             "{}{}",
             digest.as_str(),
-            email::hex::written(&seal[..SEAL_BYTES])
+            crate::hex::written(&seal[..SEAL_BYTES])
         ))
     }
 
@@ -36,7 +36,7 @@ impl UnsubscribeToken {
     /// The digest of the address the token was made for.
     /// A token cut short, or not made with this key, gives none.
     pub fn digest(&self, key: &AddressKey) -> Option<AddressDigest> {
-        let bytes = email::hex::read(&self.0)?;
+        let bytes = crate::hex::read(&self.0)?;
         if bytes.len() != DIGEST_BYTES + SEAL_BYTES {
             return None;
         }

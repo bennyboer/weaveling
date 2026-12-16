@@ -5,9 +5,9 @@ use mailing::{Block, Foot, Letter, Link, Mail, Passage, Said};
 use speech::{Catalogue, Language};
 use time::OffsetDateTime;
 
-use crate::address_key::UnsubscribeToken;
 use crate::notice::{About, InvitedInto, Quote, Quoted, Recipient, Role, Sharable, Shared};
 use crate::notifications::Names;
+use email::UnsubscribeToken;
 
 /// The words of the mails notices go out as, in every language.
 static MAIL_WORDS: LazyLock<Catalogue> = LazyLock::new(|| {
@@ -49,7 +49,7 @@ pub(crate) fn notice_mail(
 
     Mail {
         unsubscribe_link: Some(format!(
-            "{origin}/api/notifications/unsubscribe?token={}",
+            "{origin}/api/blocks/unsubscribe?token={}",
             unsubscribe_token.as_str()
         )),
         caused_by: about.by().and_then(|by| names.people.get(by)).cloned(),
@@ -615,7 +615,7 @@ mod tests {
             assert_eq!(
                 mail.unsubscribe_link.as_deref(),
                 Some(
-                    "https://weaveling.example/api/notifications/unsubscribe\
+                    "https://weaveling.example/api/blocks/unsubscribe\
                      ?token=token_for_the_line"
                 )
             );

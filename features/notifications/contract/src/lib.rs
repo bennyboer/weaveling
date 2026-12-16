@@ -140,13 +140,6 @@ pub struct ChooseChannelsRequest {
     pub channels: Vec<ChannelDTO>,
 }
 
-/// The token from the unsubscribe link at the end of a mail, as `?token=`.
-/// It stands for the address, so the address itself is never sent.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
-pub struct UnsubscribeLinkRequest {
-    pub token: String,
-}
-
 /// The kinds of notice channels are chosen for, as the settings and the path name them.
 pub mod kind {
     pub const MENTIONED: &str = "mentioned";

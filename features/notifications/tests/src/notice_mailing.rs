@@ -8,9 +8,10 @@ use eventsourcing::{AccountId, Agent, Version};
 use mailing::{FakeMailbox, Mail, Mailer, Unsent};
 use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
 use notifications_core::{
-    About, AddressKey, Channel, FeedbackLink, GuestInvitationLink, NoticeId, NoticeMailing,
-    NotificationsCore, Person, ProjectLink, ReadingCopyLink, Recipient, Role, Sharable, Shared,
-    SpokenLanguage, UnsubscribeToken,
+    About, AddressDigest, AddressKey, Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject,
+    Channel, FeedbackLink, GuestInvitationLink, NoticeId, NoticeMailing, NotificationsCore, Person,
+    ProjectLink, ReadingCopyLink, Recipient, Role, Sharable, Shared, SpokenLanguage,
+    UnsubscribeToken,
 };
 use speech::Language;
 use throttling::{HourlyCap, InMemoryThrottles};
@@ -22,9 +23,14 @@ const BO: &str = "bo@example.org";
 struct Mailing {
     mailbox: Arc<FakeMailbox>,
     notifications: NotificationsCore,
+    key: AddressKey,
 }
 
 fn unmailing() -> NotificationsCore {
+    crate::notice_mailing::unmailing_under(AddressKey::drawn())
+}
+
+fn unmailing_under(key: AddressKey) -> NotificationsCore {
     NotificationsCore::new(
         Arc::new(InMemoryEventStore::new()),
         Arc::new(InMemoryEventStore::new()),
@@ -33,7 +39,7 @@ fn unmailing() -> NotificationsCore {
         Arc::new(InMemoryNoticeCatalog::new()),
         Arc::new(InMemoryKeptBlocks::new()),
         Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
-        AddressKey::drawn(),
+        key,
     )
 }
 
@@ -60,11 +66,40 @@ fn mailing_through(mailer: Arc<dyn Mailer>, mail_cap: HourlyCap) -> Notification
 
 fn a_workbench() -> Mailing {
     let mailbox = Arc::new(FakeMailbox::default());
+    let key = AddressKey::drawn();
 
     Mailing {
-        notifications: mailing_through(mailbox.clone(), a_cap()),
+        notifications: crate::notice_mailing::unmailing_under(key.clone()).mailing_notices(
+            NoticeMailing::through(mailbox.clone(), "https://weaveling.example/", a_cap()),
+        ),
         mailbox,
+        key,
     }
+}
+
+/// Mail from the instance blocked, by whoever is told: an account, or an address by its digest.
+async fn mail_blocked_by(mailing: &Mailing, by: BlockedBy) {
+    mailing
+        .notifications
+        .remember_blocked(
+            None,
+            &BlockLink::from("block_mail"),
+            &Block {
+                by,
+                subject: BlockedSubject::Instance,
+                from: BlockedFrom::Mailing,
+            },
+            Version::of(1),
+        )
+        .await
+        .expect("the block is remembered");
+}
+
+fn bos_digest(mailing: &Mailing) -> AddressDigest {
+    AddressDigest::of(
+        &EmailAddress::new(BO).expect("an address is fine"),
+        &mailing.key,
+    )
 }
 
 struct FailingMailer;
@@ -490,34 +525,36 @@ async fn a_notice_mail_ends_with_the_line_that_stops_every_mail() {
         "No more mails from weaveling.example:
 https://weaveling.example/unsubscribe#"
     ));
-    // and: its link unsubscribes bo's address
-    mailing
-        .notifications
-        .unsubscribe(&the_unsubscribe_token_in(&sent[0]))
-        .await
-        .expect("the link in the mail works");
-    assert!(
-        mailing
-            .notifications
-            .is_unsubscribed(&EmailAddress::new(BO).expect("an address is fine"))
-            .await
-            .expect("asking should succeed")
+    // and: its link stands for bo's address, under the instance's key
+    assert_eq!(
+        the_unsubscribe_token_in(&sent[0]).digest(&mailing.key),
+        Some(crate::notice_mailing::bos_digest(&mailing))
+    );
+    // and: a mail program unsubscribes with one click by the same token
+    assert_eq!(
+        sent[0].unsubscribe_link.as_deref(),
+        Some(
+            format!(
+                "https://weaveling.example/api/blocks/unsubscribe?token={}",
+                the_unsubscribe_token_in(&sent[0]).as_str()
+            )
+            .as_str()
+        )
     );
 }
 
 #[tokio::test]
 async fn an_address_that_unsubscribed_gets_no_notice_mail_until_it_resubscribes() {
-    // given: bo signed up, and unsubscribed by the link in a mail
+    // given: bo signed up, mailed once, and his address blocking mail from the instance
     let mailing = a_workbench();
     bo_signed_up(&mailing.notifications).await;
     let first = noted_for_bo(&mailing.notifications, mentioned()).await;
     mailed(&mailing.notifications, &first).await;
-    let token = the_unsubscribe_token_in(&mailing.mailbox.sent_to(BO)[0]);
-    mailing
-        .notifications
-        .unsubscribe(&token)
-        .await
-        .expect("unsubscribing should succeed");
+    crate::notice_mailing::mail_blocked_by(
+        &mailing,
+        BlockedBy::Address(crate::notice_mailing::bos_digest(&mailing)),
+    )
+    .await;
 
     // when: bo is mentioned again
     let second = noted_for_bo(&mailing.notifications, mentioned()).await;
@@ -533,12 +570,31 @@ async fn an_address_that_unsubscribed_gets_no_notice_mail_until_it_resubscribes(
     // when: bo resubscribes, and is mentioned once more
     mailing
         .notifications
-        .resubscribe(&token)
+        .remember_lifted(None, &BlockLink::from("block_mail"), Version::of(2))
         .await
-        .expect("resubscribing should succeed");
+        .expect("the lift is remembered");
     let third = noted_for_bo(&mailing.notifications, mentioned()).await;
     mailed(&mailing.notifications, &third).await;
 
     // then: the mail goes out again
     assert_eq!(mailing.mailbox.sent_to(BO).len(), 2);
+}
+
+#[tokio::test]
+async fn an_account_that_stopped_mail_from_the_instance_gets_no_notice_mail() {
+    // given: bo signed up, and his account blocking mail from the instance, as when his address's block became his
+    let mailing = a_workbench();
+    bo_signed_up(&mailing.notifications).await;
+    crate::notice_mailing::mail_blocked_by(&mailing, BlockedBy::Account(bo())).await;
+
+    // when: bo is mentioned
+    let notice = noted_for_bo(&mailing.notifications, mentioned()).await;
+    mailed(&mailing.notifications, &notice).await;
+
+    // then: no mail goes out, and the notice is recorded as not delivered by mail
+    assert!(mailing.mailbox.sent_to(BO).is_empty());
+    assert_eq!(
+        delivered_by_mail(&mailing.notifications, &notice).await,
+        Some(false)
+    );
 }

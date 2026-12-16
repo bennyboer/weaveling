@@ -158,7 +158,7 @@ fn Screens(overlays: Overlays, session: CurrentSession, screen: Memo<Screen>) ->
         (_, Some(Following::GuestForgotten)) => guests::forgetting::forgotten_page().into_any(),
         (_, Some(Following::Unsubscribe)) => {
             let token = location.hash.get_untracked();
-            crate::notifications::unsubscribing::unsubscribed_page(
+            crate::blocking::unsubscribing::unsubscribed_page(
                 token.trim_start_matches('#').to_owned(),
             )
             .into_any()

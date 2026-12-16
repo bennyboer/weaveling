@@ -2,9 +2,13 @@
 mod digest;
 #[cfg(feature = "digest")]
 pub mod hex;
+#[cfg(feature = "digest")]
+mod unsubscribe;
 
 #[cfg(feature = "digest")]
 pub use digest::{AddressDigest, AddressKey};
+#[cfg(feature = "digest")]
+pub use unsubscribe::UnsubscribeToken;
 
 use std::fmt::{self, Display, Formatter};
 

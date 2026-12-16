@@ -4,6 +4,8 @@ version.workspace = true
 edition.workspace = true
 
 [dev-dependencies]
+axum = { workspace = true }
+axum-test = { workspace = true }
 serde_json = { workspace = true }
 time = { workspace = true }
 tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros"] }
@@ -25,4 +27,5 @@ mailing = { version = "0.1.0", path = "../../../libraries/mailing", package = "w
 speech = { version = "0.1.0", path = "../../../libraries/speech", package = "weaveling-speech" }
 blocks-catalog = { version = "0.1.0", path = "../adapters/catalog", package = "weaveling-blocks-catalog" }
 blocks-messaging = { version = "0.1.0", path = "../adapters/messaging", package = "weaveling-blocks-messaging" }
+blocks-rest = { version = "0.1.0", path = "../adapters/rest", package = "weaveling-blocks-rest" }
 blocks-core = { version = "0.1.0", path = "../core", package = "weaveling-blocks-core" }

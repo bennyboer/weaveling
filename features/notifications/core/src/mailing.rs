@@ -42,7 +42,7 @@ impl NotificationsCore {
     /// Sends a notice's mail to its recipient's address, and answers whether it went out.
     /// The mail ends with the link that stops every mail to the address.
     /// It does not go out where the instance mails nothing, or the address is not known.
-    /// It does not go out to an address that unsubscribed.
+    /// It does not go out to whoever stopped mail from the instance.
     /// It does not go out when the hour's cap on mail is used up, or the mailer fails.
     /// Each of these is logged.
     pub(crate) async fn send_mail(
@@ -61,7 +61,7 @@ impl NotificationsCore {
             tracing::warn!("a notice was not mailed: its account's address is not known");
             return false;
         };
-        let unsubscribe_token = match self.unsubscribe_token_for(to).await {
+        let unsubscribe_token = match self.unsubscribe_token_for(notice.recipient(), to).await {
             Ok(Some(unsubscribe_token)) => unsubscribe_token,
             Ok(None) => {
                 tracing::info!("a notice was not mailed: its address unsubscribed");

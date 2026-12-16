@@ -2,7 +2,7 @@ mod telling;
 mod topic;
 mod transformer;
 
-use admitting::Caller::{Anyone, SignedIn};
+use admitting::Caller::SignedIn;
 use admitting::Routes;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
@@ -10,10 +10,9 @@ use axum::routing;
 use axum::{Extension, Json};
 use eventsourcing::{AccountId, Agent, ServiceError, StoreError};
 use notifications_contract::{
-    ChooseChannelsRequest, NoticeDTO, NotificationSettingsDTO, OpenNoticesQuery,
-    UnsubscribeLinkRequest, refused,
+    ChooseChannelsRequest, NoticeDTO, NotificationSettingsDTO, OpenNoticesQuery, refused,
 };
-use notifications_core::{NotificationsCore, NotificationsError, SettingsError, UnsubscribeToken};
+use notifications_core::{NotificationsCore, NotificationsError, SettingsError};
 use serving::Problem;
 
 pub use telling::TellingNotices;
@@ -39,16 +38,6 @@ pub fn router(notifications: NotificationsCore) -> Routes {
             "/notifications/settings/{kind}",
             routing::put(choose_channels),
             &[SignedIn],
-        )
-        .route(
-            "/notifications/unsubscribe",
-            routing::post(unsubscribe),
-            &[Anyone],
-        )
-        .route(
-            "/notifications/resubscribe",
-            routing::post(resubscribe),
-            &[Anyone],
         )
         .with_state(notifications)
 }
@@ -111,42 +100,6 @@ async fn choose_channels(
         .map_err(settings_problem_of)?;
 
     Ok(StatusCode::NO_CONTENT)
-}
-
-/// Unsubscribes for the page the mail's link leads to, and for a mail program with one click.
-/// The token comes in the address, as the mail's `List-Unsubscribe` header gives it (RFC 8058).
-/// Any body, such as a mail program's `List-Unsubscribe=One-Click`, is ignored.
-async fn unsubscribe(
-    State(notifications): State<NotificationsCore>,
-    Query(link): Query<UnsubscribeLinkRequest>,
-) -> Result<StatusCode, Problem> {
-    notifications
-        .unsubscribe(&UnsubscribeToken::presented(&link.token))
-        .await
-        .map_err(unsubscribing_problem_of)?;
-
-    Ok(StatusCode::NO_CONTENT)
-}
-
-async fn resubscribe(
-    State(notifications): State<NotificationsCore>,
-    Query(link): Query<UnsubscribeLinkRequest>,
-) -> Result<StatusCode, Problem> {
-    notifications
-        .resubscribe(&UnsubscribeToken::presented(&link.token))
-        .await
-        .map_err(unsubscribing_problem_of)?;
-
-    Ok(StatusCode::NO_CONTENT)
-}
-
-fn unsubscribing_problem_of(failure: NotificationsError) -> Problem {
-    match failure {
-        NotificationsError::UnknownLink => {
-            Problem::not_found(serving::NOT_FOUND, "there is no such unsubscribe link")
-        }
-        beyond_reach => Problem::unexpected(beyond_reach),
-    }
 }
 
 fn settings_problem_of(failure: NotificationsError) -> Problem {

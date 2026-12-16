@@ -39,6 +39,8 @@ pub fn router(blocks: BlocksCore) -> Routes {
             routing::post(hand_address_blocks_over),
             &[SignedIn],
         )
+        .route("/blocks/unsubscribe", routing::post(unsubscribe), &[Anyone])
+        .route("/blocks/resubscribe", routing::post(resubscribe), &[Anyone])
         .route(
             "/blocks/address/{block}",
             routing::delete(lift_for_address),
@@ -79,6 +81,27 @@ async fn listed_for_address(
     Ok(Json(BlocksDTO {
         blocks: listed.into_iter().map(crate::to_dto).collect(),
     }))
+}
+
+/// Stops every mail to the address the token stands for, for the page an unsubscribe link leads to,
+/// and for a mail program with one click (RFC 8058): the token comes in the address, and any body is ignored.
+async fn unsubscribe(
+    State(blocks): State<BlocksCore>,
+    Query(link): Query<AddressTokenRequest>,
+) -> Result<StatusCode, Problem> {
+    blocks.unsubscribe(&link.token).await.map_err(problem_of)?;
+
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Mails the address the token stands for again.
+async fn resubscribe(
+    State(blocks): State<BlocksCore>,
+    Query(link): Query<AddressTokenRequest>,
+) -> Result<StatusCode, Problem> {
+    blocks.resubscribe(&link.token).await.map_err(problem_of)?;
+
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Makes the blocks of the address the link's token stands for the account's signed in.

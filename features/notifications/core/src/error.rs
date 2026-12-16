@@ -19,8 +19,6 @@ pub enum NotificationsError {
     Settings(#[from] ServiceError<SettingsError>),
     #[error(transparent)]
     Unsubscription(#[from] ServiceError<Infallible>),
-    #[error("the unsubscribe link was not made by this instance")]
-    UnknownLink,
     #[error(transparent)]
     Catalog(#[from] CatalogError),
     #[error("the transaction around the change failed")]

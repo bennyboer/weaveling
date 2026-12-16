@@ -8,8 +8,8 @@ async function unsubscribingAnswered(page: Page, known = "mail-token"): Promise<
   const chosen: Chosen[] = [];
   await page.route(
     (url) =>
-      url.pathname === "/api/notifications/unsubscribe" ||
-      url.pathname === "/api/notifications/resubscribe",
+      url.pathname === "/api/blocks/unsubscribe" ||
+      url.pathname === "/api/blocks/resubscribe",
     async (route) => {
       const asked = new URL(route.request().url());
       const token = asked.searchParams.get("token") ?? "";
@@ -38,7 +38,7 @@ test("the link at the end of a mail stops the mails at once", async ({ page }) =
 
   // then: the mails stop, without anything more to do
   await expect(page.getByRole("heading", { name: /You get no more mails from/ })).toBeVisible();
-  expect(chosen).toEqual([{ route: "/api/notifications/unsubscribe", token: "mail-token" }]);
+  expect(chosen).toEqual([{ route: "/api/blocks/unsubscribe", token: "mail-token" }]);
 });
 
 test("mails stopped by a link come again, and stop again", async ({ page }) => {
@@ -53,7 +53,7 @@ test("mails stopped by a link come again, and stop again", async ({ page }) => {
   // then: they come again
   await expect(page.getByRole("heading", { name: /You get mails from .* again/ })).toBeVisible();
   expect(chosen.at(-1)).toEqual({
-    route: "/api/notifications/resubscribe",
+    route: "/api/blocks/resubscribe",
     token: "mail-token",
   });
 
@@ -63,7 +63,7 @@ test("mails stopped by a link come again, and stop again", async ({ page }) => {
   // then: they stop again
   await expect(page.getByRole("heading", { name: /You get no more mails from/ })).toBeVisible();
   expect(chosen.at(-1)).toEqual({
-    route: "/api/notifications/unsubscribe",
+    route: "/api/blocks/unsubscribe",
     token: "mail-token",
   });
 });

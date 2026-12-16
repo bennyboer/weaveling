@@ -68,7 +68,7 @@ pub struct BlocksCore {
     events: Arc<EventSourcingService<Block>>,
     transactions: Arc<dyn Transactions>,
     registry: Arc<dyn Registry>,
-    catalog: Arc<dyn BlockCatalog>,
+    pub(crate) catalog: Arc<dyn BlockCatalog>,
     projects: Arc<dyn KnownProjects>,
     pub(crate) throttles: Arc<dyn Throttles>,
     pub(crate) mailing: Option<AddressLinkMailing>,
@@ -196,7 +196,12 @@ impl BlocksCore {
     }
 
     /// Lifts a block of whoever blocks, acting as the agent given; anyone else's is not there.
-    async fn lifted(&self, block: &str, by: &BlockedBy, agent: &Agent) -> Result<(), BlocksError> {
+    pub(crate) async fn lifted(
+        &self,
+        block: &str,
+        by: &BlockedBy,
+        agent: &Agent,
+    ) -> Result<(), BlocksError> {
         let id: BlockId = block.parse().map_err(|_| BlocksError::BlockNotThere)?;
 
         transacting::retrying!(&*self.transactions, |transaction| {

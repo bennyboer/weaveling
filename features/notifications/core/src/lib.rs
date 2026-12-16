@@ -1,4 +1,3 @@
-mod address_key;
 mod catalog;
 mod error;
 mod id;
@@ -10,11 +9,10 @@ mod notifications;
 mod settings;
 mod unsubscription;
 
-pub use address_key::UnsubscribeToken;
 pub use catalog::{
     CatalogError, NoticeCatalog, NoticeSummary, Person, ProjectName, SpokenLanguage,
 };
-pub use email::{AddressDigest, AddressKey};
+pub use email::{AddressDigest, AddressKey, UnsubscribeToken};
 pub use error::NotificationsError;
 pub use id::NoticeId;
 pub use kept_blocks::{Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject, KeptBlocks};

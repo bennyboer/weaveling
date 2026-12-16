@@ -6279,6 +6279,8 @@ dependencies = [
 name = "weaveling-blocks-tests"
 version = "0.1.0"
 dependencies = [
+ "axum",
+ "axum-test",
  "serde_json",
  "time",
  "tokio",
@@ -6286,6 +6288,7 @@ dependencies = [
  "weaveling-blocks-catalog",
  "weaveling-blocks-core",
  "weaveling-blocks-messaging",
+ "weaveling-blocks-rest",
  "weaveling-clock",
  "weaveling-email",
  "weaveling-eventpublishing",

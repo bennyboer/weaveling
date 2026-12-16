@@ -10,6 +10,9 @@ use crate::http::ApiError;
 const BLOCKS: &str = "/api/blocks";
 const ADDRESS: &str = "/api/blocks/address";
 const ADDRESS_LINK: &str = "/api/blocks/address/link";
+const UNSUBSCRIBE: &str = "/api/blocks/unsubscribe";
+const RESUBSCRIBE: &str = "/api/blocks/resubscribe";
+const UNSUBSCRIBING: &str = "unsubscribing";
 const PROJECT: &str = "project";
 const BLOCK: &str = "block";
 
@@ -79,6 +82,25 @@ pub async fn allow_again_for_address(token: &str, block: &str) -> Result<(), Api
             .await?;
 
     http::checked(response, BLOCK).await.map(|_| ())
+}
+
+/// Stops mail to the address behind the token from an unsubscribe link.
+pub async fn unsubscribe(token: &str) -> Result<(), ApiError> {
+    crate::blocking::service::sent_link(UNSUBSCRIBE, token).await
+}
+
+/// Restarts mail to the address behind the token from an unsubscribe link.
+pub async fn resubscribe(token: &str) -> Result<(), ApiError> {
+    crate::blocking::service::sent_link(RESUBSCRIBE, token).await
+}
+
+async fn sent_link(to: &str, token: &str) -> Result<(), ApiError> {
+    http::checked(
+        http::sent(Request::post(to).query([("token", token)])).await?,
+        UNSUBSCRIBING,
+    )
+    .await
+    .map(|_| ())
 }
 
 fn blocked_in(told: BlocksDTO) -> Blocked {

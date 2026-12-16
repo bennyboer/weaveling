@@ -7,4 +7,6 @@ mod projects_heard;
 #[cfg(test)]
 mod sweeping;
 #[cfg(test)]
+mod unsubscribing_api;
+#[cfg(test)]
 mod wiring;

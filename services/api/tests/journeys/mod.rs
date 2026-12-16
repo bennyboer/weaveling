@@ -2286,6 +2286,102 @@ pub async fn an_account_takes_over_what_an_address_blocks_through_the_link<B: Ba
     journey.end().await;
 }
 
+/// How many mails were dropped for the address so far.
+fn mails_dropped_for(drop: &Path, address: &str) -> usize {
+    fs::read_dir(drop)
+        .expect("the drop should have been made")
+        .filter(|entry| {
+            let mail: Value = serde_json::from_slice(
+                &fs::read(entry.as_ref().expect("an entry").path()).expect("readable"),
+            )
+            .expect("a mail as JSON");
+            mail["to"] == address
+        })
+        .count()
+}
+
+/// Ada sharing a new reading copy of the project with lena's address.
+async fn a_copy_shared_with_lena<B: Backend>(journey: &Journey<B>, project: &str) {
+    let copy = journey.reading_copy(project).await;
+    journey
+        .posted(
+            "/api/guests/invitations",
+            json!({
+                "subject": format!("reading_copy:{copy}"),
+                "for": "addresses",
+                "emails": ["lena@example.com"],
+            }),
+            StatusCode::CREATED,
+        )
+        .await;
+}
+
+pub async fn an_address_unsubscribed_by_the_line_in_a_mail_is_mailed_nothing_until_it_resubscribes<
+    B: Backend,
+>() {
+    // given: a reading copy shared with lena's address, its mail ending with the line that stops every mail
+    let journey = Journey::<B>::signed_in("unsubscribed").await;
+    let server = &journey.server;
+    let project = journey.project("Unsubscribed").await;
+    crate::journeys::a_copy_shared_with_lena(&journey, &project).await;
+    let drop = journey
+        .drop
+        .as_ref()
+        .expect("a journey signed in has a mail drop");
+    let token = crate::journeys::link_mailed_to(drop, "lena@example.com", "/unsubscribe#")
+        .await
+        .expect("the share should have been mailed with the line to stop every mail");
+
+    // when: she follows it, signed out
+    server
+        .post(&format!("/api/blocks/unsubscribe?token={token}"))
+        .clear_cookies()
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+
+    // then: notifications hears that her address blocks mail from the instance
+    let mail_blocked =
+        "SELECT count(*) FROM kept_blocks WHERE subject_kind = 'instance' AND active";
+    assert!(
+        until(|| async { journey.backend.count("notifications", mail_blocked).await == 1 }).await,
+        "notifications hears of the block"
+    );
+
+    // when: ada shares another copy with her
+    crate::journeys::a_copy_shared_with_lena(&journey, &project).await;
+
+    // then: the share is noted as not delivered by mail, and no second mail goes out
+    let not_mailed = "SELECT count(*) FROM events \
+         WHERE CAST(body AS TEXT) LIKE '%NotDelivered%' AND CAST(body AS TEXT) NOT LIKE '%Noted%'";
+    assert!(
+        until(|| async { journey.backend.count("notifications", not_mailed).await == 1 }).await,
+        "the share's mail is held back"
+    );
+    assert_eq!(
+        crate::journeys::mails_dropped_for(drop, "lena@example.com"),
+        1
+    );
+
+    // when: she asks to be mailed again, and ada shares a third copy
+    server
+        .post(&format!("/api/blocks/resubscribe?token={token}"))
+        .clear_cookies()
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+    assert!(
+        until(|| async { journey.backend.count("notifications", mail_blocked).await == 0 }).await,
+        "notifications hears the block lifted"
+    );
+    crate::journeys::a_copy_shared_with_lena(&journey, &project).await;
+
+    // then: it is mailed to her again
+    assert!(
+        until(|| async { crate::journeys::mails_dropped_for(drop, "lena@example.com") == 2 }).await,
+        "the third share is mailed"
+    );
+    journey.end().await;
+}
+
 #[macro_export]
 macro_rules! journeys {
     ($backend:ty) => {
@@ -2322,6 +2418,7 @@ macro_rules! journeys {
             an_address_blocking_a_project_is_not_invited_and_finds_the_block_once_it_signs_up,
             an_address_allows_a_project_again_through_a_link_mailed_to_it,
             an_account_takes_over_what_an_address_blocks_through_the_link,
+            an_address_unsubscribed_by_the_line_in_a_mail_is_mailed_nothing_until_it_resubscribes,
         );
     };
     ($backend:ty: $($journey:ident),+ $(,)?) => {
