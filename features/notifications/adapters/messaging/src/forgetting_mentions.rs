@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use feedback_contract::{DELETED, FeedbackEventDTO};
+use feedback_contract::{DELETED, ERASED, FeedbackEventDTO};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use notifications_core::{FeedbackLink, NotificationsCore, Subject};
@@ -7,6 +7,8 @@ use transacting::Transaction;
 
 /// Forgets the notices about a deleted piece of feedback, however it went: deleted by its writer or an owner,
 /// swept with its reading copy, or dropped as a draft. So no mention leads to a comment that is gone.
+/// A piece erased as its writer left goes the same way: its notices quote its words and name its writer,
+/// which erasing took away.
 pub struct ForgetNoticesOfDeletedFeedbackListener {
     notifications: NotificationsCore,
 }
@@ -20,8 +22,8 @@ impl ForgetNoticesOfDeletedFeedbackListener {
 #[async_trait]
 impl KeptHandler for ForgetNoticesOfDeletedFeedbackListener {
     const NAME: &'static str = "forget-notices-of-deleted-feedback";
-    const LISTENS_TO: &'static [&'static str] = &[DELETED];
-    const WHEN_REFUSED: &'static str = "The notices about a deleted comment were not deleted. They stay in the bell until they are dismissed or deleted for being old.";
+    const LISTENS_TO: &'static [&'static str] = &[DELETED, ERASED];
+    const WHEN_REFUSED: &'static str = "The notices about a deleted or erased comment were not deleted. They stay in the bell until they are dismissed or deleted for being old.";
 
     async fn take_in(
         &self,
@@ -29,8 +31,8 @@ impl KeptHandler for ForgetNoticesOfDeletedFeedbackListener {
         message: &Message,
     ) -> Result<(), Failure> {
         let told = eventpublishing::published_in::<FeedbackEventDTO>(message)?;
-        let FeedbackEventDTO::Deleted = told.event.body else {
-            return Err("this tells no feedback deleted".into());
+        let (FeedbackEventDTO::Deleted | FeedbackEventDTO::Erased) = told.event.body else {
+            return Err("this tells no feedback deleted nor erased".into());
         };
 
         Ok(self
@@ -134,8 +136,12 @@ mod tests {
     }
 
     fn deleted(feedback: &str, body: Value) -> Message {
+        told_on(DELETED, feedback, body)
+    }
+
+    fn told_on(routing: &str, feedback: &str, body: Value) -> Message {
         Message::opening(
-            RoutingKey::parse(DELETED).expect("a declared key"),
+            RoutingKey::parse(routing).expect("a declared key"),
             json!({
                 "event": body,
                 "aggregate": { "id": feedback, "kind": "feedback", "version": 5 },
@@ -175,6 +181,32 @@ mod tests {
         // and: the mention in feedback 2 stays
         assert!(bench.is_there("account_cy", &cy_in_2).await);
         assert_eq!(bench.listed_for("account_cy").await, 1);
+    }
+
+    #[tokio::test]
+    async fn the_mentions_in_an_erased_comment_are_forgotten_as_its_words_and_writer_went() {
+        // given: bo mentioned in feedback 1, and in feedback 2
+        let bench = a_workbench();
+        let in_1 = bench.mentioned("account_bo", "feedback_1").await;
+        let in_2 = bench.mentioned("account_bo", "feedback_2").await;
+
+        // when: feedback 1 is erased, as its writer left asking for their comments to go
+        let erased = told_on(
+            ERASED,
+            "feedback_1",
+            json!({ "version": 0, "name": "ERASED" }),
+        );
+        assert!(bench.listener.hears(&erased.routing));
+        bench
+            .listener
+            .handle(&erased)
+            .await
+            .expect("an erasure is taken in");
+
+        // then: the mention in it is gone, and the one in feedback 2 stays
+        assert!(!bench.is_there("account_bo", &in_1).await);
+        assert!(bench.is_there("account_bo", &in_2).await);
+        assert_eq!(bench.listed_for("account_bo").await, 1);
     }
 
     #[tokio::test]
