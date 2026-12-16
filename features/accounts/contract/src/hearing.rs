@@ -36,7 +36,7 @@ macro_rules! access_operators_listener {
                 let operator = match told.event.body {
                     $crate::AccountEventDTO::BecameOperator => true,
                     $crate::AccountEventDTO::StoppedBeingOperator
-                    | $crate::AccountEventDTO::Deleted => false,
+                    | $crate::AccountEventDTO::Deleted { .. } => false,
                     _ => return Err("this tells nothing of who runs the instance".into()),
                 };
 

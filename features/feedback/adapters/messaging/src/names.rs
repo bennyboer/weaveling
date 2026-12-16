@@ -57,7 +57,7 @@ impl KeptHandler for RememberAccountNamesListener {
                 .feedback
                 .remember_account_name(Some(transaction), &account, &personal.name)
                 .await?),
-            AccountEventDTO::Deleted => {
+            AccountEventDTO::Deleted { .. } => {
                 self.feedback
                     .forget_account_name(Some(transaction), &account, message.occurred_at)
                     .await?;

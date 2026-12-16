@@ -379,8 +379,13 @@ pub enum AccountEventDTO {
     DeletionAsked { until: String, by: String },
     #[serde(rename = "DELETION_CALLED_OFF")]
     DeletionCalledOff,
+    /// The account is deleted for good. Where its holder asked for it, their comments are to be deleted too;
+    /// a message from before this was told reads as keeping them.
     #[serde(rename = "DELETED")]
-    Deleted,
+    Deleted {
+        #[serde(default)]
+        delete_comments: bool,
+    },
 }
 
 pub mod deletion_asked_by {

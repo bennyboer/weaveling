@@ -1,13 +1,17 @@
+use std::sync::{Arc, Mutex};
+
 use accounts_contract::{
-    AccountPageDTO, AccountSummaryDTO, DeletionDTO, PasswordRequest, SignInRequest, SignedInDTO,
-    deletion_asked_by, refused, stage,
+    AccountEventDTO, AccountPageDTO, AccountSummaryDTO, DELETED, DeletionDTO, DeletionRequest,
+    PasswordRequest, SignInRequest, SignedInDTO, deletion_asked_by, refused, stage,
 };
 use accounts_core::{AccountId, InProject, KEPT_BEFORE_DELETION};
+use async_trait::async_trait;
 use axum::http::StatusCode;
 use axum::http::header::{COOKIE, SET_COOKIE};
 use axum_test::TestResponse;
 use clock::text;
 use eventsourcing::Version;
+use messaging::{Failure, Handler, Message, WithoutInbox};
 
 use crate::totp_bench::{Served, cookie_set_by, refused_as, served};
 use crate::wiring::{ADA, HER_PASSWORD};
@@ -436,4 +440,75 @@ async fn an_account_swept_is_there_no_more_to_mark() {
         StatusCode::NOT_FOUND,
         refused::ACCOUNT_NOT_FOUND,
     );
+}
+
+/// Hears each account deleted, as it went out, by whether its comments are to be deleted too.
+#[derive(Default)]
+struct HeardAccountsDeleted {
+    heard: Mutex<Vec<bool>>,
+}
+
+#[async_trait]
+impl Handler for HeardAccountsDeleted {
+    const NAME: &'static str = "tests-hear-accounts-deleted";
+    const LISTENS_TO: &'static [&'static str] = &[DELETED];
+    const WHEN_REFUSED: &'static str = "An account deleted was not heard by the tests.";
+    const WITHOUT_INBOX: WithoutInbox = WithoutInbox::Fleeting;
+
+    async fn take_in(&self, message: &Message) -> Result<(), Failure> {
+        let told = eventpublishing::published_in::<AccountEventDTO>(message)?;
+        let AccountEventDTO::Deleted { delete_comments } = told.event.body else {
+            return Err("this tells of no account deleted".into());
+        };
+        self.heard
+            .lock()
+            .expect("what was heard is never poisoned")
+            .push(delete_comments);
+
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn the_holder_asking_for_their_comments_to_go_finds_it_told_as_the_account_is_deleted() {
+    // given: ada signed in, and whoever hears accounts deleted
+    let served = served(|wired| wired.accounts.clone()).await;
+    let heard = Arc::new(HeardAccountsDeleted::default());
+    served.wired.publisher.listen(heard.clone());
+    let cookie = served.signed_in().await;
+
+    // when: she asks for her account to be deleted, her comments too
+    served
+        .server
+        .post("/accounts/current/deletion")
+        .add_header(COOKIE, cookie)
+        .json(&DeletionRequest {
+            password: HER_PASSWORD.to_owned(),
+            delete_comments: true,
+        })
+        .await
+        .assert_status_ok();
+    served.wired.settle().await;
+
+    // then: nothing is told deleted yet, as her account is kept for thirty days
+    assert!(heard.heard.lock().expect("never poisoned").is_empty());
+
+    // when: the thirty days are over, and the sweep runs
+    served
+        .wired
+        .clock
+        .set(clock::at(1_700_000_000) + KEPT_BEFORE_DELETION);
+    served
+        .wired
+        .chores
+        .iter()
+        .find(|chore| chore.named() == "sweep-deleted-accounts")
+        .expect("accounts sweep those deleted")
+        .carry_out()
+        .await
+        .expect("sweeping should succeed");
+    served.wired.settle().await;
+
+    // then: her account is told deleted, her comments to be deleted too
+    assert_eq!(*heard.heard.lock().expect("never poisoned"), [true]);
 }

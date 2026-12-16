@@ -65,7 +65,7 @@ impl KeptHandler for RememberPeopleListener {
                     version,
                 )
                 .await?),
-            AccountEventDTO::Deleted => {
+            AccountEventDTO::Deleted { .. } => {
                 self.assets
                     .forget_person(Some(&mut *transaction), &account, version)
                     .await?;

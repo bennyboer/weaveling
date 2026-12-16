@@ -81,8 +81,9 @@ fn body(event: &AccountEvent) -> Option<AccountEventDTO> {
         AccountEvent::LanguageChosen { language } => AccountEventDTO::LanguageChosen {
             language: language.tag().to_owned(),
         },
-        // TODO G14g2: tell whether the holder asked for their comments to be deleted too
-        AccountEvent::Deleted { .. } => AccountEventDTO::Deleted,
+        AccountEvent::Deleted { delete_comments } => AccountEventDTO::Deleted {
+            delete_comments: *delete_comments,
+        },
         AccountEvent::RecoveryCodesDrawn
         | AccountEvent::RecoveryCodeUsed
         | AccountEvent::PreferredWayChosen { .. }
@@ -258,7 +259,7 @@ mod tests {
             (AccountEvent::DeletionCalledOff, DELETION_CALLED_OFF),
             (
                 AccountEvent::Deleted {
-                    delete_comments: false,
+                    delete_comments: true,
                 },
                 DELETED,
             ),

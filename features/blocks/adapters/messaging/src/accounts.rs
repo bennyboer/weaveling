@@ -41,7 +41,7 @@ impl KeptHandler for ForgetDeletedAccountsListener {
         message: &Message,
     ) -> Result<(), Failure> {
         let told = eventpublishing::published_in::<AccountEventDTO>(message)?;
-        let AccountEventDTO::Deleted = told.event.body else {
+        let AccountEventDTO::Deleted { .. } = told.event.body else {
             return Err("this tells no account deleted".into());
         };
         self.blocks
