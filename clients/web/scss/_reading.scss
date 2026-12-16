@@ -2202,6 +2202,12 @@ body.focused {
       color: var(--alarm);
     }
 
+    /* Where a known guest stands in the copy, in place of the way to invite them. */
+    .in-copy {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
     &.asked {
       flex: 1 1 100%;
 

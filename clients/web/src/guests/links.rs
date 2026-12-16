@@ -155,11 +155,16 @@ impl Invitations {
     /// and tells they are on their way.
     fn invited(self, made: Vec<GuestInvitation>) {
         self.invited.set(Some(Invited { count: made.len() }));
+        self.added(made);
+        self.making.set(Making::Nothing);
+    }
+
+    /// Puts links just made on top of the list held here, in the order they were given.
+    fn added(self, made: Vec<GuestInvitation>) {
         self.listed.update(|listed| {
             let listed = listed.get_or_insert_with(Vec::new);
             listed.splice(0..0, made);
         });
-        self.making.set(Making::Nothing);
     }
 
     /// Withdraws a link, and marks it so in the list held here, as the server's list catches up only a moment later.
@@ -197,7 +202,7 @@ pub fn links_dialog(
     close: impl Fn() + Copy + Send + Sync + 'static,
 ) -> impl IntoView {
     let joined = WhoJoined::of(copy.clone());
-    let known = KnownGuests::of(copy.clone());
+    let known = KnownGuests::of(copy.clone(), named.clone());
     let invitations = Invitations::of(copy);
     let clicking_away = window_event_listener(ev::click, move |_| {
         invitations.menu.set(None);
@@ -248,7 +253,7 @@ pub fn links_dialog(
                     .into_any(),
                 (Making::Nothing, false, Tab::KnownGuests) => (
                     tabs(tab, invitations, joined, known),
-                    known_guests::known_guests(known),
+                    known_guests::known_guests(known, move |made| invitations.added(made)),
                     closing(close),
                 )
                     .into_any(),

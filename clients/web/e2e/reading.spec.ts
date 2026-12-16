@@ -940,6 +940,7 @@ type Known = {
   copies: string[];
   last_contacted_at: string;
   invited_address?: string;
+  in_subject?: "invited" | "joined";
 };
 
 /// Answers the known guests of a copy's project, as the guests would.
@@ -1012,7 +1013,7 @@ test("an owner sees the known guests, and removes one once asked", async ({ page
   await expect(known.nth(2)).not.toContainText("@");
 
   // when: lena is to be removed, and the owner thinks again
-  const lena = known.filter({ hasText: "Lena" });
+  const lena = known.filter({ has: page.getByText("Lena", { exact: true }) });
   await lena.getByRole("button", { name: "Remove" }).click();
   const removing = page.getByRole("dialog", { name: "Remove Lena?" });
   await expect(removing).toContainText("They keep reading where they joined");
@@ -1041,6 +1042,65 @@ test("an owner sees the known guests, and removes one once asked", async ({ page
   // then: she is gone too, forgotten entirely
   await expect(known.locator(".what > b")).toHaveText(["Priya"]);
   expect(removed).toEqual(["known_lena", "known_marta entirely"]);
+});
+
+test("an owner invites a known guest to the copy from their row, and sees who is invited or in it already", async ({
+  page,
+}) => {
+  // given: an owner reading a copy, priya known from another copy, lena invited to this one, and jonas in it
+  const made = await linksAnswered(page, [aLink(1)]);
+  await knownGuestsAnswered(page, [
+    {
+      id: "known_priya",
+      name: "Priya",
+      with_account: true,
+      copies: ["Chapters 1–3"],
+      last_contacted_at: "2026-11-20T10:00:00Z",
+    },
+    {
+      id: "known_lena",
+      name: "Lena",
+      with_account: false,
+      copies: ["Chapters 1–3"],
+      last_contacted_at: "2026-11-22T10:00:00Z",
+      in_subject: "invited",
+    },
+    {
+      id: "known_jonas",
+      name: "Jonas",
+      with_account: false,
+      copies: ["Chapters 1–3", "Draft for Lena"],
+      last_contacted_at: "2026-12-14T10:00:00Z",
+      in_subject: "joined",
+    },
+  ]);
+  await whoJoinedAnswered(page, []);
+  await aCopyReadAs(page, "ReadingKnownInvite", "owner");
+  await page.locator(".reading-bar").getByRole("button", { name: "More about this copy" }).click();
+  await page.getByRole("menuitem", { name: "Share…" }).click();
+
+  // when: the known guests are shown
+  await linksDialog(page).getByRole("tab", { name: "Known guests · 3" }).click();
+  const known = linksDialog(page).locator(".known .link");
+
+  // then: priya may be invited to this copy, lena is invited already, and jonas is in it
+  const named = (name: string) => known.filter({ has: page.getByText(name, { exact: true }) });
+  const priya = named("Priya");
+  const invite = priya.getByRole("button", { name: "Invite to Draft for Lena" });
+  await expect(invite).toBeVisible();
+  await expect(named("Lena")).toContainText("Invited");
+  await expect(named("Jonas")).toContainText("In Draft for Lena");
+  await expect(known.getByRole("button", { name: /^Invite to/ })).toHaveCount(1);
+
+  // when: priya is invited
+  await invite.click();
+
+  // then: she is asked for by her id alone, and shows as invited
+  await expect(priya).toContainText("Invited");
+  await expect(invite).toHaveCount(0);
+  expect(made).toEqual([
+    { subject: expect.any(String), for: "addresses", emails: [], known: ["known_priya"] },
+  ]);
 });
 
 test("on a phone, a known guest is removed from the menu beside them", async ({ page }) => {

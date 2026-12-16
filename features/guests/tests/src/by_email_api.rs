@@ -72,6 +72,7 @@ async fn inviting_addresses_makes_a_link_for_each_that_one_person_joins_through(
                     "tomas@example.net".to_owned(),
                 ],
                 language: None,
+                known: Vec::new(),
             },
         })
         .await;
@@ -257,6 +258,7 @@ async fn invited_by_ada_in(
             for_whom: ForWhomDTO::Addresses {
                 emails: emails.iter().map(|email| (*email).to_owned()).collect(),
                 language: language.map(str::to_owned),
+                known: Vec::new(),
             },
         })
         .await
@@ -400,6 +402,7 @@ async fn only_owners_and_authors_invite_addresses_and_only_to_a_copy_still_open(
             for_whom: ForWhomDTO::Addresses {
                 emails: vec!["lena@example.org".to_owned()],
                 language: None,
+                known: Vec::new(),
             },
         })
         .await;

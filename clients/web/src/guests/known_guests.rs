@@ -2,7 +2,7 @@ use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html, task};
 
-use crate::guests::model::KnownGuest;
+use crate::guests::model::{GuestInvitation, InCopy, KnownGuest};
 use crate::guests::row_menu;
 use crate::guests::service;
 use crate::http::ApiError;
@@ -18,9 +18,12 @@ struct Removing {
 }
 
 /// The project's known guests as the links dialog holds them.
-/// It holds the list once asked for, whose removal is being asked, and what last failed.
+/// It holds the copy they may be invited to and its name, the list once asked for,
+/// whose removal is being asked, and what last failed.
 #[derive(Clone, Copy)]
 pub(crate) struct KnownGuests {
+    copy: StoredValue<ReadingCopyId>,
+    copy_name: StoredValue<String>,
     listed: RwSignal<Option<Vec<KnownGuest>>>,
     asking: RwSignal<Option<Removing>>,
     pub(crate) menu: RwSignal<Option<String>>,
@@ -29,8 +32,10 @@ pub(crate) struct KnownGuests {
 
 impl KnownGuests {
     /// Asks for the known guests of the project the copy belongs to.
-    pub(crate) fn of(copy: ReadingCopyId) -> Self {
+    pub(crate) fn of(copy: ReadingCopyId, copy_name: String) -> Self {
         let known = Self {
+            copy: StoredValue::new(copy.clone()),
+            copy_name: StoredValue::new(copy_name),
             listed: RwSignal::new(None),
             asking: RwSignal::new(None),
             menu: RwSignal::new(None),
@@ -63,6 +68,28 @@ impl KnownGuests {
     fn ask_about(self, id: String, name: String) {
         self.menu.set(None);
         self.asking.set(Some(Removing { id, name }));
+    }
+
+    /// Invites someone to the copy, marks them invited in the list held here,
+    /// and hands on the links made for them, as the server's lists catch up only a moment later.
+    fn invite(self, known: String, made: impl Fn(Vec<GuestInvitation>) + 'static) {
+        self.failed.set(None);
+        let copy = self.copy.get_value();
+        task::spawn_local(async move {
+            match service::invite_known_guest(&copy, &known).await {
+                Ok(invitations) => {
+                    _ = self.listed.try_update(|listed| {
+                        if let Some(invited) =
+                            listed.iter_mut().flatten().find(|held| held.id == known)
+                        {
+                            invited.in_copy = Some(InCopy::Invited);
+                        }
+                    });
+                    made(invitations);
+                }
+                Err(failure) => _ = self.failed.try_set(Some(failure)),
+            }
+        });
     }
 
     /// Forgets someone, who keeps reading where they joined.
@@ -99,8 +126,12 @@ impl KnownGuests {
 }
 
 /// The project's known guests: whom its owners and authors may invite again.
-/// Each one can be removed, which is asked first.
-pub(crate) fn known_guests(known: KnownGuests) -> impl IntoView {
+/// Each one can be invited to the copy, unless they are in it already, and removed, which is asked first.
+/// The links made by inviting are handed on.
+pub(crate) fn known_guests(
+    known: KnownGuests,
+    made: impl Fn(Vec<GuestInvitation>) + Copy + Send + Sync + 'static,
+) -> impl IntoView {
     move || match known.listed.get() {
         None => ().into_any(),
         Some(listed) => {
@@ -116,7 +147,7 @@ pub(crate) fn known_guests(known: KnownGuests) -> impl IntoView {
                 .child(
                     listed
                         .into_iter()
-                        .map(|guest| crate::guests::known_guests::someone(guest, known))
+                        .map(|guest| crate::guests::known_guests::someone(guest, known, made))
                         .collect::<Vec<_>>(),
                 )
                 .into_any()
@@ -160,8 +191,12 @@ pub(crate) fn removing(known: KnownGuests) -> impl IntoView {
 }
 
 /// One known guest: their name, the copies they joined, when they were last contacted,
-/// and how they are reached.
-fn someone(guest: KnownGuest, known: KnownGuests) -> impl IntoView {
+/// and how they are reached; and whether they are invited to the copy or in it, or else a way to invite them.
+fn someone(
+    guest: KnownGuest,
+    known: KnownGuests,
+    made: impl Fn(Vec<GuestInvitation>) + Copy + Send + Sync + 'static,
+) -> impl IntoView {
     let name = guest
         .name
         .clone()
@@ -204,6 +239,7 @@ fn someone(guest: KnownGuest, known: KnownGuests) -> impl IntoView {
             .class("acts")
             .on(ev::click, |event| event.stop_propagation())
             .child((
+                crate::guests::known_guests::in_copy(guest.in_copy, id, known, made),
                 html::button()
                     .r#type("button")
                     .class("quiet wide")
@@ -222,4 +258,30 @@ fn someone(guest: KnownGuest, known: KnownGuests) -> impl IntoView {
                 ),
             )),
     ))
+}
+
+/// Where a known guest stands in the copy: in it, invited to it, or else a way to invite them.
+fn in_copy(
+    standing: Option<InCopy>,
+    id: StoredValue<String>,
+    known: KnownGuests,
+    made: impl Fn(Vec<GuestInvitation>) + Copy + Send + Sync + 'static,
+) -> impl IntoView {
+    let named = known.copy_name.get_value();
+
+    match standing {
+        Some(InCopy::Joined) => html::span()
+            .class("in-copy")
+            .child(speech::say_about("known-in-copy", "copy", &named))
+            .into_any(),
+        Some(InCopy::Invited) => html::span()
+            .class("in-copy invited")
+            .child(speech::said("known-invited"))
+            .into_any(),
+        None => html::button()
+            .r#type("button")
+            .on(ev::click, move |_| known.invite(id.get_value(), made))
+            .child(speech::say_about("known-invite", "copy", &named))
+            .into_any(),
+    }
 }

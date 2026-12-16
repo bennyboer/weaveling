@@ -54,7 +54,33 @@ pub async fn invite_by_email(
 ) -> Result<Vec<GuestInvitation>, ApiError> {
     let language = Some(language.tag().to_owned());
 
-    issued(copy, password, ForWhomDTO::Addresses { emails, language }).await
+    issued(
+        copy,
+        password,
+        ForWhomDTO::Addresses {
+            emails,
+            language,
+            known: Vec::new(),
+        },
+    )
+    .await
+}
+
+/// Invites a known guest to a copy by a link of their own, told in the language they joined with.
+pub async fn invite_known_guest(
+    copy: &ReadingCopyId,
+    known: &str,
+) -> Result<Vec<GuestInvitation>, ApiError> {
+    issued(
+        copy,
+        None,
+        ForWhomDTO::Addresses {
+            emails: Vec::new(),
+            language: None,
+            known: vec![known.to_owned()],
+        },
+    )
+    .await
 }
 
 async fn issued(

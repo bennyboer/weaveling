@@ -1,6 +1,6 @@
 use guests_contract::{
-    GuestInvitationDTO, InvitedToDTO, IssuedInvitationResponse, JoinedDTO, JoinedGuestDTO,
-    JoinedSubjectDTO, KnownGuestDTO, MeantDTO, SubjectDTO, ThroughDTO,
+    GuestInvitationDTO, InSubjectDTO, InvitedToDTO, IssuedInvitationResponse, JoinedDTO,
+    JoinedGuestDTO, JoinedSubjectDTO, KnownGuestDTO, MeantDTO, SubjectDTO, ThroughDTO,
 };
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -278,6 +278,24 @@ pub struct KnownGuest {
     pub copies: Vec<String>,
     pub last_contacted_at: OffsetDateTime,
     pub invited_address: Option<String>,
+    /// Where they stand in the copy the dialog is about; none if they are neither invited to it nor in it.
+    pub in_copy: Option<InCopy>,
+}
+
+/// Where a known guest stands in a copy: invited to it and not joined yet, or joined it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InCopy {
+    Invited,
+    Joined,
+}
+
+impl From<InSubjectDTO> for InCopy {
+    fn from(dto: InSubjectDTO) -> Self {
+        match dto {
+            InSubjectDTO::Invited => Self::Invited,
+            InSubjectDTO::Joined => Self::Joined,
+        }
+    }
 }
 
 impl TryFrom<KnownGuestDTO> for KnownGuest {
@@ -291,6 +309,7 @@ impl TryFrom<KnownGuestDTO> for KnownGuest {
             copies: dto.copies,
             last_contacted_at: moment(&dto.last_contacted_at)?,
             invited_address: dto.invited_address,
+            in_copy: dto.in_subject.map(InCopy::from),
         })
     }
 }

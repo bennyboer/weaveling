@@ -39,6 +39,7 @@ async fn a_link_for(guests: &Guests, copy: &str, email: &str) -> GuestInvitation
             for_whom: ForWhomDTO::Addresses {
                 emails: vec![email.to_owned()],
                 language: None,
+                known: Vec::new(),
             },
         })
         .await

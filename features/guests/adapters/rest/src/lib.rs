@@ -163,7 +163,12 @@ async fn issue(
                 invitation: to_dto(&issued),
             }]
         }
-        ForWhomDTO::Addresses { emails, language } => {
+        ForWhomDTO::Addresses {
+            emails,
+            language,
+            known: _,
+        } => {
+            // TODO G15b: invite the known guests picked too
             issued_for_addresses(
                 &guests,
                 &subject,
@@ -362,6 +367,8 @@ async fn known_guests(
             copies,
             last_contacted_at: clock::text::serialize(known.last_contacted_at),
             invited_address: known.invited_address.map(|email| email.as_str().to_owned()),
+            // TODO G15b: tell where they stand in the subject asked around
+            in_subject: None,
         });
     }
 

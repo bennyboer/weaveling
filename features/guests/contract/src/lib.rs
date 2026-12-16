@@ -337,11 +337,14 @@ pub enum ForWhomDTO {
         at_most: Option<u32>,
     },
     /// A link for each address, mailed to it, that one person joins through,
-    /// and the language the mails go out in, as its tag.
+    /// and the language the mails go out in, as its tag;
+    /// and one for each known guest picked, by their id, told in the language they joined with.
     Addresses {
         emails: Vec<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         language: Option<String>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        known: Vec<String>,
     },
 }
 
@@ -390,6 +393,17 @@ pub struct KnownGuestDTO {
     pub last_contacted_at: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub invited_address: Option<String>,
+    /// Where they stand in the subject the list was asked around: invited to it, or joined it; none if neither.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub in_subject: Option<InSubjectDTO>,
+}
+
+/// Where a known guest stands in a subject: invited to it and not joined yet, or joined it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InSubjectDTO {
+    Invited,
+    Joined,
 }
 
 /// What told apart the link someone came through, written as `{"purpose": …}` or `{"address": …}`:
@@ -568,6 +582,7 @@ mod tests {
                     "tomas@example.net".to_owned(),
                 ],
                 language: Some("de".to_owned()),
+                known: vec!["known_priya".to_owned()],
             },
         };
 
@@ -593,6 +608,7 @@ mod tests {
                     "for": "addresses",
                     "emails": ["lena@example.org", "tomas@example.net"],
                     "language": "de",
+                    "known": ["known_priya"],
                 }),
             )
         );
