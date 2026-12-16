@@ -529,6 +529,123 @@ fn the_system_deletes_drafts_and_feedback_given_alike() {
     }
 }
 
+/// A piece given, erased by the system as its writer left, asking for their comments to go.
+fn erased(feedback: &Feedback) -> Feedback {
+    decided(feedback, FeedbackCommand::Erase, &Agent::System).expect("erasing should succeed")
+}
+
+#[test]
+fn feedback_erased_keeps_its_place_without_its_words_or_its_writer() {
+    // when: what ada gave is erased
+    let erased = erased(&given());
+
+    // then: it is about the same passage, but says nothing and names nobody
+    assert!(erased.is_erased());
+    assert!(!erased.is_deleted());
+    assert_eq!(erased.about(), Some(&a_passage("boats")));
+    assert_eq!(erased.comment(), None);
+    assert_eq!(erased.written_by(), &Agent::System);
+    // and: it is still given, when it was
+    assert_eq!(erased.submitted_at(), given().submitted_at());
+}
+
+#[test]
+fn an_erased_piece_s_snapshot_holds_its_place_alone_and_grows_it_again() {
+    // given: what ada gave, erased
+    let erased = erased(&given());
+
+    // when: it is snapshotted
+    let snapshot = erased.snapshot();
+
+    // then: the snapshot holds where it is, but no words and no writer
+    match &snapshot {
+        FeedbackEvent::Snapshotted {
+            about,
+            comment,
+            written_by,
+            deleted,
+            erased,
+            ..
+        } => {
+            assert_eq!(about, &Some(a_passage("boats")));
+            assert_eq!(comment, &None);
+            assert_eq!(written_by, &Agent::System);
+            assert!(*erased);
+            assert!(!*deleted);
+        }
+        other => panic!("a snapshot was expected, not {other:?}"),
+    }
+    // and: grown again from it, it is the same piece
+    let grown = Feedback::from_first(&snapshot, &stamped(9, 120)).expect("a snapshot makes it");
+    assert_eq!(grown, erased);
+}
+
+#[test]
+fn a_reply_erased_stays_on_its_root() {
+    // when: bea's reply is erased
+    let erased = erased(&a_reply());
+
+    // then: it still replies to its root, saying nothing
+    assert_eq!(
+        erased.about().and_then(About::replying_to),
+        Some(&the_root())
+    );
+    assert_eq!(erased.comment(), None);
+}
+
+#[test]
+fn a_draft_is_dropped_rather_than_erased_and_erasing_again_changes_nothing() {
+    // when: ada's draft is to be erased
+    let refused = a_draft().decide(FeedbackCommand::Erase, &Agent::System);
+    // then: it is refused, as a draft is dropped instead
+    assert_eq!(refused, Err(FeedbackRefused::NotSubmitted));
+
+    // when: what ada gave is erased again
+    let again = erased(&given()).decide(FeedbackCommand::Erase, &Agent::System);
+    // then: nothing happens
+    assert_eq!(again, Ok(vec![]));
+}
+
+#[test]
+fn an_erased_piece_has_no_writer_left_to_change_or_delete_it_but_is_still_worked_through() {
+    // given: what ada gave, erased
+    let erased = erased(&given());
+
+    // expect: nobody rewords, submits or deletes it as its writer, not ada, not the system
+    for by in [ada(), Agent::System] {
+        for command in [
+            FeedbackCommand::Reword {
+                comment: saying("Again."),
+                mentioned_as_guests: None,
+                thread_passage: None,
+            },
+            FeedbackCommand::Submit {
+                mentioned_as_guests: None,
+            },
+            FeedbackCommand::Delete(Deleter::Writer),
+        ] {
+            assert_eq!(
+                erased.decide(command.clone(), &by),
+                Err(FeedbackRefused::Erased),
+                "{command:?} by {by:?}"
+            );
+        }
+    }
+    // and: it is still marked done, and deleted by an owner or the system
+    assert!(
+        decided(&erased, FeedbackCommand::MarkDone, &bea())
+            .expect("marking done should succeed")
+            .is_done()
+    );
+    for (deleter, by) in [(Deleter::Owner, bea()), (Deleter::System, Agent::System)] {
+        assert!(
+            decided(&erased, FeedbackCommand::Delete(deleter), &by)
+                .expect("deleting should succeed")
+                .is_deleted()
+        );
+    }
+}
+
 /// A comment mentioning each account given, in that order, then saying a few words.
 fn mentioning(accounts: &[&str]) -> Comment {
     let mut runs: Vec<CommentRun> = accounts

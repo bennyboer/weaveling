@@ -26,6 +26,7 @@ const SUBMITTED: EventName = EventName::of("SUBMITTED");
 const MARKED_DONE: EventName = EventName::of("MARKED_DONE");
 const MARKED_NOT_DONE: EventName = EventName::of("MARKED_NOT_DONE");
 const DELETED: EventName = EventName::of("DELETED");
+const ERASED: EventName = EventName::of("ERASED");
 const MENTIONED: EventName = EventName::of("MENTIONED");
 const SNAPSHOTTED: EventName = EventName::of("SNAPSHOTTED");
 
@@ -58,6 +59,9 @@ pub enum FeedbackCommand {
     MarkDone,
     MarkNotDone,
     Delete(Deleter),
+    /// Takes its words and its writer away as its writer leaves, asking for their comments to go,
+    /// as the system; it keeps its place, so the replies on it still read.
+    Erase,
 }
 
 /// The accounts a piece mentions that read it as guests, from outside its project, as the service found them,
@@ -128,6 +132,8 @@ pub enum FeedbackEvent {
     MarkedDone,
     MarkedNotDone,
     Deleted,
+    /// Its words and its writer were taken away as its writer left; it keeps what it is about.
+    Erased,
     /// Whom the piece newly mentions now that others see it: everyone it mentions once it is submitted or sent,
     /// and whoever a change of it mentions anew; never whoever wrote it.
     /// Each is told as they read it, so those who read it as guests, from outside its project, come with what they read it in.
@@ -136,7 +142,8 @@ pub enum FeedbackEvent {
         readers: Vec<MentionedReader>,
         quote: Quote,
     },
-    /// The piece as it stands. Once it is deleted, it holds neither what it was about nor what it said.
+    /// The piece as it stands. Once it is deleted, it holds neither what it was about nor what it said;
+    /// once it is erased, it holds what it is about, but neither what it said nor who wrote it.
     Snapshotted {
         project: ProjectLink,
         about: Option<About>,
@@ -147,6 +154,7 @@ pub enum FeedbackEvent {
         edited: bool,
         done: bool,
         deleted: bool,
+        erased: bool,
     },
 }
 
@@ -162,7 +170,8 @@ pub enum FeedbackEvent {
 /// `drop-drafts-of-closed-reading-copies` deletes the drafts left in a closed copy.
 /// `feedback-drop-drafts-of-deleted-account` deletes a deleted account's drafts.
 /// `feedback-drop-drafts-of-guests-gone` deletes a guest's drafts once their shut-out settled or they were forgotten.
-/// What a deleted account or a forgotten guest submitted stays.
+/// What a deleted account or a forgotten guest submitted stays, unless they asked for their comments to go:
+/// then it is erased, keeping its place without its words or its writer, so the replies on it still read.
 // TODO D2: forget the stream 90 days after a piece is deleted
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Feedback {
@@ -174,20 +183,21 @@ pub struct Feedback {
     edited: bool,
     done: bool,
     deleted: bool,
+    erased: bool,
 }
 
-/// What a piece is about and what it says, as long as it is not deleted.
+/// What a piece is about, as long as it is not deleted, and what it says, as long as it is not erased either.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Words {
     about: About,
-    comment: Comment,
+    comment: Option<Comment>,
 }
 
 impl Words {
     fn of(about: Option<&About>, comment: Option<&Comment>) -> Option<Self> {
         Some(Self {
             about: about?.clone(),
-            comment: comment?.clone(),
+            comment: comment.cloned(),
         })
     }
 }
@@ -206,6 +216,8 @@ pub enum FeedbackRefused {
     NotSubmitted,
     #[error("a deleted piece of feedback accepts no changes")]
     Deleted,
+    #[error("an erased piece of feedback has no writer left to change it")]
+    Erased,
     #[error("a reply is sent at once, never drafted")]
     RepliesSentAtOnce,
     #[error("a reply is never marked done, as being done stays with the comment it replies to")]
@@ -222,9 +234,9 @@ impl Feedback {
         self.words.as_ref().map(|words| &words.about)
     }
 
-    /// What it says; none once it is deleted.
+    /// What it says; none once it is deleted or erased.
     pub fn comment(&self) -> Option<&Comment> {
-        self.words.as_ref().map(|words| &words.comment)
+        self.words.as_ref().and_then(|words| words.comment.as_ref())
     }
 
     pub fn written_by(&self) -> &Agent {
@@ -257,7 +269,15 @@ impl Feedback {
         self.deleted
     }
 
+    /// Whether its words and its writer were taken away as its writer left; it still holds its place.
+    pub fn is_erased(&self) -> bool {
+        self.erased
+    }
+
     fn by_its_writer(&self, agent: &Agent) -> Result<(), FeedbackRefused> {
+        if self.erased {
+            return Err(FeedbackRefused::Erased);
+        }
         if agent == &self.written_by {
             Ok(())
         } else {
@@ -322,6 +342,7 @@ impl Event for FeedbackEvent {
             Self::MarkedDone => MARKED_DONE,
             Self::MarkedNotDone => MARKED_NOT_DONE,
             Self::Deleted => DELETED,
+            Self::Erased => ERASED,
             Self::Mentioned { .. } => MENTIONED,
             Self::Snapshotted { .. } => SNAPSHOTTED,
         }
@@ -407,7 +428,7 @@ impl Aggregate for Feedback {
                 project: project.clone(),
                 words: Some(Words {
                     about: about.clone(),
-                    comment: comment.clone(),
+                    comment: Some(comment.clone()),
                 }),
                 written_by: metadata.agent.clone(),
                 written_at: metadata.occurred_at,
@@ -415,6 +436,7 @@ impl Aggregate for Feedback {
                 edited: false,
                 done: false,
                 deleted: false,
+                erased: false,
             }),
             FeedbackEvent::Snapshotted {
                 project,
@@ -426,6 +448,7 @@ impl Aggregate for Feedback {
                 edited,
                 done,
                 deleted,
+                erased,
             } => Some(Self {
                 project: project.clone(),
                 words: Words::of(about.as_ref(), comment.as_ref()),
@@ -435,6 +458,7 @@ impl Aggregate for Feedback {
                 edited: *edited,
                 done: *done,
                 deleted: *deleted,
+                erased: *erased,
             }),
             _ => None,
         }
@@ -525,6 +549,14 @@ impl Aggregate for Feedback {
 
                 Ok(vec![FeedbackEvent::Deleted])
             }
+            FeedbackCommand::Erase => {
+                self.submitted()?;
+                if self.erased {
+                    return Ok(vec![]);
+                }
+
+                Ok(vec![FeedbackEvent::Erased])
+            }
         }
     }
 
@@ -533,7 +565,7 @@ impl Aggregate for Feedback {
             FeedbackEvent::Drafted { .. } => {}
             FeedbackEvent::Reworded(to) => {
                 if let Some(words) = &mut self.words {
-                    words.comment = to.clone();
+                    words.comment = Some(to.clone());
                 }
                 self.edited |= !self.is_draft();
             }
@@ -543,6 +575,13 @@ impl Aggregate for Feedback {
             FeedbackEvent::Deleted => {
                 self.deleted = true;
                 self.words = None;
+            }
+            FeedbackEvent::Erased => {
+                self.erased = true;
+                if let Some(words) = &mut self.words {
+                    words.comment = None;
+                }
+                self.written_by = Agent::System;
             }
             FeedbackEvent::Mentioned { .. } => {}
             FeedbackEvent::Snapshotted {
@@ -555,6 +594,7 @@ impl Aggregate for Feedback {
                 edited,
                 done,
                 deleted,
+                erased,
             } => {
                 self.project = project.clone();
                 self.words = Words::of(about.as_ref(), comment.as_ref());
@@ -564,6 +604,7 @@ impl Aggregate for Feedback {
                 self.edited = *edited;
                 self.done = *done;
                 self.deleted = *deleted;
+                self.erased = *erased;
             }
         }
     }
@@ -579,6 +620,7 @@ impl Aggregate for Feedback {
             edited: self.edited,
             done: self.done,
             deleted: self.deleted,
+            erased: self.erased,
         }
     }
 }

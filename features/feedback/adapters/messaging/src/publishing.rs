@@ -41,6 +41,7 @@ fn body(event: &FeedbackEvent) -> Option<FeedbackEventDTO> {
         FeedbackEvent::MarkedDone => FeedbackEventDTO::MarkedDone,
         FeedbackEvent::MarkedNotDone => FeedbackEventDTO::MarkedNotDone,
         FeedbackEvent::Deleted => FeedbackEventDTO::Deleted,
+        FeedbackEvent::Erased => FeedbackEventDTO::Erased,
         FeedbackEvent::Mentioned { readers, quote } => FeedbackEventDTO::Mentioned {
             quote: Some(crate::publishing::quote_dto(quote)),
             accounts: readers
@@ -123,8 +124,8 @@ mod tests {
         AccountId, Agent, AggregateContext, AggregateId, Event, EventMetadata, GuestId, Version,
     };
     use feedback_contract::{
-        DELETED, DRAFTED, EVERY_FEEDBACK, MARKED_DONE, MARKED_NOT_DONE, MENTIONED, REWORDED,
-        SUBMITTED,
+        DELETED, DRAFTED, ERASED, EVERY_FEEDBACK, MARKED_DONE, MARKED_NOT_DONE, MENTIONED,
+        REWORDED, SUBMITTED,
     };
     use feedback_core::{
         Comment, CommentBlock, CommentRun, KIND, ProjectLink, ReadingCopyLink, SceneLink,
@@ -186,6 +187,7 @@ mod tests {
             (FeedbackEvent::MarkedDone, MARKED_DONE),
             (FeedbackEvent::MarkedNotDone, MARKED_NOT_DONE),
             (FeedbackEvent::Deleted, DELETED),
+            (FeedbackEvent::Erased, ERASED),
             (
                 FeedbackEvent::Mentioned {
                     readers: vec![MentionedReader::Account(AccountId::from("account_bea"))],
@@ -318,6 +320,7 @@ mod tests {
             edited: false,
             done: false,
             deleted: false,
+            erased: false,
         };
 
         // then: it makes no message

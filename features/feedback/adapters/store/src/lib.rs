@@ -26,12 +26,14 @@ enum StoredFeedbackEvent {
     MarkedDone,
     MarkedNotDone,
     Deleted,
+    Erased,
     Mentioned {
         readers: Vec<StoredMentionedReader>,
         #[serde(default)]
         quote: StoredQuote,
     },
-    /// Once the piece is deleted, it holds neither what it was about nor what it said.
+    /// Once the piece is deleted, it holds neither what it was about nor what it said;
+    /// once it is erased, it holds what it is about, but neither what it said nor who wrote it.
     Snapshotted {
         project: String,
         about: Option<StoredAbout>,
@@ -42,6 +44,7 @@ enum StoredFeedbackEvent {
         edited: bool,
         done: bool,
         deleted: bool,
+        erased: bool,
     },
 }
 
@@ -464,6 +467,7 @@ impl From<&FeedbackEvent> for StoredFeedbackEvent {
             FeedbackEvent::MarkedDone => Self::MarkedDone,
             FeedbackEvent::MarkedNotDone => Self::MarkedNotDone,
             FeedbackEvent::Deleted => Self::Deleted,
+            FeedbackEvent::Erased => Self::Erased,
             FeedbackEvent::Mentioned { readers, quote } => Self::Mentioned {
                 readers: readers.iter().map(StoredMentionedReader::from).collect(),
                 quote: StoredQuote::from(quote),
@@ -478,6 +482,7 @@ impl From<&FeedbackEvent> for StoredFeedbackEvent {
                 edited,
                 done,
                 deleted,
+                erased,
             } => Self::Snapshotted {
                 project: project.to_string(),
                 about: about.as_ref().map(StoredAbout::from),
@@ -488,6 +493,7 @@ impl From<&FeedbackEvent> for StoredFeedbackEvent {
                 edited: *edited,
                 done: *done,
                 deleted: *deleted,
+                erased: *erased,
             },
         }
     }
@@ -512,6 +518,7 @@ impl TryFrom<StoredFeedbackEvent> for FeedbackEvent {
             StoredFeedbackEvent::MarkedDone => Self::MarkedDone,
             StoredFeedbackEvent::MarkedNotDone => Self::MarkedNotDone,
             StoredFeedbackEvent::Deleted => Self::Deleted,
+            StoredFeedbackEvent::Erased => Self::Erased,
             StoredFeedbackEvent::Mentioned { readers, quote } => Self::Mentioned {
                 readers: readers.into_iter().map(MentionedReader::from).collect(),
                 quote: Quote::from(quote),
@@ -526,6 +533,7 @@ impl TryFrom<StoredFeedbackEvent> for FeedbackEvent {
                 edited,
                 done,
                 deleted,
+                erased,
             } => Self::Snapshotted {
                 project: ProjectLink::from(project),
                 about: about.map(About::try_from).transpose()?,
@@ -536,6 +544,7 @@ impl TryFrom<StoredFeedbackEvent> for FeedbackEvent {
                 edited,
                 done,
                 deleted,
+                erased,
             },
         })
     }
@@ -612,6 +621,7 @@ mod tests {
             FeedbackEvent::MarkedDone,
             FeedbackEvent::MarkedNotDone,
             FeedbackEvent::Deleted,
+            FeedbackEvent::Erased,
             FeedbackEvent::Mentioned {
                 readers: vec![
                     MentionedReader::Account(AccountId::from("account_bea")),
@@ -665,6 +675,7 @@ mod tests {
                 edited: true,
                 done: true,
                 deleted: false,
+                erased: false,
             });
         }
 
@@ -687,6 +698,21 @@ mod tests {
             edited: false,
             done: false,
             deleted: false,
+            erased: false,
+        });
+
+        // and: an erased piece's snapshot, which holds what it is about but no words and no writer
+        every.push(FeedbackEvent::Snapshotted {
+            project: ProjectLink::from("project_loom"),
+            about: Some(in_the_copy(ReadingCopyPlace::Whole)),
+            comment: None,
+            written_by: Agent::System,
+            written_at: AT,
+            submitted_at: Some(AT),
+            edited: false,
+            done: true,
+            deleted: false,
+            erased: true,
         });
 
         // and: a deleted piece's snapshot, which holds no words
@@ -700,6 +726,7 @@ mod tests {
             edited: false,
             done: false,
             deleted: true,
+            erased: false,
         });
 
         // expect: each reads back as it was kept

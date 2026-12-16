@@ -25,6 +25,8 @@ pub const SUBMITTED: &str = "feedback.submitted";
 pub const MARKED_DONE: &str = "feedback.marked-done";
 pub const MARKED_NOT_DONE: &str = "feedback.marked-not-done";
 pub const DELETED: &str = "feedback.deleted";
+/// A piece's words and writer were taken away as its writer left; it keeps its place, its replies with it.
+pub const ERASED: &str = "feedback.erased";
 /// Whom a piece newly mentions now that others see it, never whoever wrote it.
 pub const MENTIONED: &str = "feedback.mentioned";
 pub const EVERY_FEEDBACK: &str = "feedback.#";
@@ -47,6 +49,8 @@ pub enum FeedbackEventDTO {
     MarkedNotDone,
     #[serde(rename = "DELETED")]
     Deleted,
+    #[serde(rename = "ERASED")]
+    Erased,
     /// Whom the piece newly mentions now that others see it, never whoever wrote it:
     /// accounts by their ids, and guests without one by theirs.
     /// The accounts among them that read it as guests, from outside the project, are told again,
