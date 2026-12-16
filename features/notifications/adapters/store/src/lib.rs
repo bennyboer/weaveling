@@ -86,7 +86,8 @@ enum StoredAbout {
         shared: StoredShared,
         invitation: String,
         token: String,
-        forget_token: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        forget_token: Option<String>,
         asks_password: bool,
         by: Option<String>,
     },
@@ -640,7 +641,7 @@ mod tests {
                     },
                     invitation: GuestInvitationLink::from("guest_invitation_1"),
                     token: "token_for_bo".to_owned(),
-                    forget_token: "forget_token".to_owned(),
+                    forget_token: Some("forget_token".to_owned()),
                     asks_password: false,
                     by: Some(AccountId::from("account_ada")),
                 },

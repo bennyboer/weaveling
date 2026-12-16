@@ -144,7 +144,7 @@ fn shared_by_ada(project: &str) -> About {
         },
         invitation: GuestInvitationLink::from("guest_invitation_1"),
         token: "the-token".to_owned(),
-        forget_token: "the-forget-token".to_owned(),
+        forget_token: Some("the-forget-token".to_owned()),
         asks_password: false,
         by: Some(AccountId::from("account_ada")),
     }

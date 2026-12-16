@@ -16,12 +16,18 @@ use transacting::Transaction;
 
 use crate::noting::AN_ACCOUNT;
 
-/// Notes a notice for the account at the address a link was made for, each time it is issued or shared again,
-/// leading to the link,
-/// naming its project and who shares it; or, for an address belonging to no account, one for the bare address,
+/// Notes a notice for the account a link was made for, or the one at the address it was made for,
+/// each time it is issued or shared again, leading to the link and naming its project and who shares it;
+/// or, for an address belonging to no account, one for the bare address,
 /// which is only ever mailed and kept no longer than its notice.
 pub struct NoteSharedWithYouListener {
     notifications: NotificationsCore,
+}
+
+/// Whom a link shared was made for: an address, perhaps an account's, or an account itself.
+enum Meant {
+    Address(EmailAddress),
+    Account(AccountId),
 }
 
 impl NoteSharedWithYouListener {
@@ -66,12 +72,20 @@ impl KeptHandler for NoteSharedWithYouListener {
         else {
             return Err("this tells no invitation issued or shared again".into());
         };
-        let PublishedMeantDTO::Address { email } = meant else {
-            return Ok(());
+        let (meant_for, forget_token) = match meant {
+            PublishedMeantDTO::Anyone { .. } => return Ok(()),
+            PublishedMeantDTO::Address { email } => (
+                Meant::Address(EmailAddress::new(&email)?),
+                Some(
+                    forget_token
+                        .ok_or("a link made for an address tells no token to forget with")?,
+                ),
+            ),
+            PublishedMeantDTO::Account { account } => {
+                (Meant::Account(AccountId::from(account.as_str())), None)
+            }
         };
-        let token = token.ok_or("a link made for an address tells no token")?;
-        let forget_token =
-            forget_token.ok_or("a link made for an address tells no token to forget with")?;
+        let token = token.ok_or("a link made for someone tells no token")?;
         let project = told
             .context
             .get(PROJECT)
@@ -82,8 +96,19 @@ impl KeptHandler for NoteSharedWithYouListener {
             }
             None => None,
         };
-        let email = EmailAddress::new(&email)?;
-        let account = self.notifications.account_at(&email).await?;
+        let recipient = match meant_for {
+            Meant::Account(account) => Recipient::Account(account),
+            Meant::Address(email) => match self.notifications.account_at(&email).await? {
+                Some(account) => Recipient::Account(account),
+                None => Recipient::Address {
+                    email,
+                    language: language
+                        .as_deref()
+                        .and_then(Language::told)
+                        .unwrap_or_default(),
+                },
+            },
+        };
         let by = (told.agent.kind == AN_ACCOUNT)
             .then_some(told.agent.id)
             .flatten()
@@ -104,20 +129,7 @@ impl KeptHandler for NoteSharedWithYouListener {
         };
 
         self.notifications
-            .note(
-                Some(transaction),
-                account.map_or(
-                    Recipient::Address {
-                        email,
-                        language: language
-                            .as_deref()
-                            .and_then(Language::told)
-                            .unwrap_or_default(),
-                    },
-                    Recipient::Account,
-                ),
-                about,
-            )
+            .note(Some(transaction), recipient, about)
             .await?;
 
         Ok(())
@@ -303,13 +315,63 @@ mod tests {
                     },
                     invitation: GuestInvitationLink::from("guest_invitation_1"),
                     token: "token_for_lena".to_owned(),
-                    forget_token: "forget_token".to_owned(),
+                    forget_token: Some("forget_token".to_owned()),
                     asks_password: false,
                     by: Some(AccountId::from("account_ada")),
                 }
             )],
             "a message heard before is not noted again"
         );
+    }
+
+    #[tokio::test]
+    async fn the_account_a_link_was_made_for_is_noted_it_once_with_no_way_to_forget_it() {
+        // given: ada making a link for marta's account, which the listener knows no address of
+        let bench = a_workbench().await;
+        let message = issued(
+            json!({
+                "for": "account",
+                "account": "account_marta",
+                "asks_password": false,
+                "token": "token_for_marta",
+                "open_until": "2026-12-17T23:00:00Z",
+            }),
+            ada(),
+            in_project_1(),
+        );
+
+        // when: it is heard twice
+        for _ in 0..2 {
+            bench
+                .listener
+                .handle(&message)
+                .await
+                .expect("messages come at least once");
+        }
+
+        // then: marta's account is noted it once, leading to the link, by ada, with nothing to forget
+        assert_eq!(
+            noted(&bench).await,
+            [(
+                "account_marta".to_owned(),
+                About::SharedWithYou {
+                    project: ProjectLink::from("project_1"),
+                    shared: Shared {
+                        what: Sharable::ReadingCopy(ReadingCopyLink::from("copy_1")),
+                        name: "Draft".to_owned(),
+                        open_until: clock::text::read("2026-12-17T23:00:00Z")
+                    },
+                    invitation: GuestInvitationLink::from("guest_invitation_1"),
+                    token: "token_for_marta".to_owned(),
+                    forget_token: None,
+                    asks_password: false,
+                    by: Some(AccountId::from("account_ada")),
+                }
+            )],
+            "a message heard before is not noted again"
+        );
+        // and: no bare address is noted it
+        assert!(noted_for_bare_addresses(&bench).await.is_empty());
     }
 
     /// What was noted for bare addresses, in the order noted; their addresses never go out.

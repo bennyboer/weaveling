@@ -214,17 +214,17 @@ fn told(
                 asks_password: *asks_password,
             };
             let mut letter = crate::notice_mail::invitation(origin, token, &invited, language);
-            let forget = Foot::WayOut {
+            let forget = forget_token.as_ref().map(|forget_token| Foot::WayOut {
                 label: say("forget-way-out", &[]),
                 link: link(format!("/guest/forget#{forget_token}")),
-            };
+            });
             letter.foot = match recipient {
-                Recipient::Account(_) => settings.into_iter().chain([forget]).collect(),
+                Recipient::Account(_) => settings.into_iter().chain(forget).collect(),
                 Recipient::Address { .. } => {
                     letter
                         .blocks
                         .push(Block::Text(say("shared-no-account", &[])));
-                    vec![typed_by(invited.by), forget]
+                    [typed_by(invited.by)].into_iter().chain(forget).collect()
                 }
             };
 
@@ -514,7 +514,7 @@ mod tests {
             },
             invitation: GuestInvitationLink::from("guest_invitation_1"),
             token: "token".to_owned(),
-            forget_token: "forget_token".to_owned(),
+            forget_token: Some("forget_token".to_owned()),
             asks_password,
             by: by.map(AccountId::from),
         }
@@ -946,5 +946,42 @@ mod tests {
         )));
         // and: does not tell bo that no account is needed
         assert!(!mail.body.contains("You need no account"));
+    }
+
+    #[test]
+    fn an_invitation_made_for_an_account_offers_no_forgetting() {
+        // given: ada's invitation made for bo's account, which has no guest to forget
+        let shared = match the_draft_shared(Some("account_ada"), false) {
+            About::SharedWithYou {
+                project,
+                shared,
+                invitation,
+                token,
+                asks_password,
+                by,
+                ..
+            } => About::SharedWithYou {
+                project,
+                shared,
+                invitation,
+                token,
+                forget_token: None,
+                asks_password,
+                by,
+            },
+            _ => unreachable!("the draft shared is shared"),
+        };
+
+        // when: it is mailed to bo
+        let mail = mailed(&shared, &known());
+
+        // then: its foot leads to bo's settings and to stopping every mail, and to no forgetting
+        assert!(mail.body.ends_with(&format!(
+            "please don't pass it on.
+
+--
+{SETTINGS}{NO_MORE}"
+        )));
+        assert!(!mail.body.contains("/guest/forget"));
     }
 }

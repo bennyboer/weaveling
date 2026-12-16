@@ -2,9 +2,9 @@ use axum::http::StatusCode;
 use axum::http::header::COOKIE;
 use clock::Clock;
 use guests_contract::{
-    ForWhomDTO, GuestInvitationDTO, GuestInvitationEventDTO, InSubjectDTO,
-    IssuedInvitationResponse, JoinAsAccountRequest, JoinAsGuestRequest, KnownGuestDTO,
-    MakeGuestInvitationsRequest, MeantDTO, SignedInGuestDTO, purpose,
+    ForWhomDTO, GuestInvitationDTO, GuestInvitationEventDTO, InSubjectDTO, InvitedToDTO,
+    IssuedInvitationResponse, JoinAsAccountRequest, JoinAsGuestRequest, JoinedGuestDTO,
+    KnownGuestDTO, MakeGuestInvitationsRequest, MeantDTO, SignedInGuestDTO, ThroughDTO, purpose,
 };
 
 use guests_contract::refused;
@@ -1090,6 +1090,106 @@ async fn a_known_account_picked_is_invited_as_itself_by_its_name_once_however_of
         made[0].invitation.id
     );
     assert_eq!(links_on_as_listed(&guests, "copy_weft").await.len(), 1);
+}
+
+#[tokio::test]
+async fn a_link_made_for_a_known_account_lets_in_that_account_alone_as_itself() {
+    // given: marta, who joined the loom as her account, picked by ada to read the weft,
+    // and tomas, an account of the instance outside the project
+    let guests = guests().await;
+    heard_of(&guests.core, "copy_weft", "project_loom", None).await;
+    signed_up(&guests.core, "account_marta", "Marta Weiss").await;
+    signed_up(&guests.core, "account_tomas", "Tomas").await;
+    let loom = a_link_to(&guests, "copy_loom").await;
+    guests
+        .as_("account_marta")
+        .post("/guests/join/as-account")
+        .json(&JoinAsAccountRequest {
+            token: loom.token.clone().expect("a link made has a token"),
+            password: None,
+        })
+        .await
+        .assert_status(StatusCode::CREATED);
+    guests.settle().await;
+    let marta = standing_around(&guests, "copy_loom", "Marta Weiss").await;
+    let made = known_invited(&guests, "copy_weft", &[&marta.id])
+        .await
+        .json::<Vec<IssuedInvitationResponse>>();
+    let token = made[0]
+        .invitation
+        .token
+        .clone()
+        .expect("a link made has a token");
+    let link = format!("/guests/invitations/{token}");
+
+    // expect: marta, and someone signed out who would be asked to sign in, are told it is made for an account
+    for following in [guests.as_("account_marta"), guests.anyone()] {
+        assert!(matches!(
+            following.get(&link).await.json::<InvitedToDTO>(),
+            InvitedToDTO::Open {
+                for_account: true,
+                ..
+            }
+        ));
+    }
+    // and: to tomas it is not there
+    guests
+        .as_("account_tomas")
+        .get(&link)
+        .await
+        .assert_status(StatusCode::NOT_FOUND);
+
+    // when: someone joins through it as a guest, and tomas as himself
+    let as_a_guest = guests
+        .anyone()
+        .post("/guests/join")
+        .json(&JoinAsGuestRequest {
+            token: token.clone(),
+            name: "Priya".to_owned(),
+            email: None,
+            password: None,
+            consents: Vec::new(),
+            language: None,
+        })
+        .await;
+    let as_tomas = guests
+        .as_("account_tomas")
+        .post("/guests/join/as-account")
+        .json(&JoinAsAccountRequest {
+            token: token.clone(),
+            password: None,
+        })
+        .await;
+
+    // then: neither is let in, the link not being there for them
+    as_a_guest.assert_status(StatusCode::NOT_FOUND);
+    as_tomas.assert_status(StatusCode::NOT_FOUND);
+
+    // when: marta joins through it as herself
+    guests
+        .as_("account_marta")
+        .post("/guests/join/as-account")
+        .json(&JoinAsAccountRequest {
+            token,
+            password: None,
+        })
+        .await
+        .assert_status(StatusCode::CREATED);
+    guests.settle().await;
+
+    // then: she alone joined the weft, through a link made for her account
+    let joined = guests
+        .as_("account_ada")
+        .get("/guests?subject=reading_copy:copy_weft")
+        .await
+        .json::<Vec<JoinedGuestDTO>>();
+    assert_eq!(
+        joined
+            .iter()
+            .map(|guest| (guest.name.clone(), guest.through.clone()))
+            .collect::<Vec<_>>(),
+        [(Some("Marta Weiss".to_owned()), ThroughDTO::Account)]
+    );
 }
 
 /// The known guest of that name as ada finds them around the copy.

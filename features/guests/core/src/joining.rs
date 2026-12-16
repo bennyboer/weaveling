@@ -78,6 +78,8 @@ pub enum InvitedTo {
         /// The address the link was made for, told to whoever holds it to join with;
         /// none for a link passed on by hand.
         email: Option<EmailAddress>,
+        /// Whether it was made for an account, which alone may join through it, as itself.
+        for_account: bool,
     },
     /// As many joined as it lets in.
     Full,
@@ -88,7 +90,8 @@ pub enum InvitedTo {
 impl GuestsCore {
     /// What the link ending with the token leads to, for whoever follows it, signed in or not:
     /// a member of the project is told so first, as the subject is theirs to read anyway.
-    /// A link withdrawn, deleted or never made leads nowhere, and is not there.
+    /// A link withdrawn, deleted or never made leads nowhere, and is not there;
+    /// nor is one made for an account to any other account, which learns nothing of it.
     pub async fn invited_to(
         &self,
         token: &str,
@@ -107,6 +110,12 @@ impl GuestsCore {
                 project: invitation.project,
                 subject: invitation.subject,
             });
+        }
+        if let (Meant::ForAccount(meant), Some(Agent::Account(account))) =
+            (&invitation.meant, following)
+            && meant != account
+        {
+            return Err(GuestsError::InvitationNotThere);
         }
         let known_subject = self
             .subjects
@@ -133,6 +142,7 @@ impl GuestsCore {
                 .unwrap_or_default(),
             open_until: known_subject.open_until,
             asks_password: invitation.asks_password,
+            for_account: matches!(invitation.meant, Meant::ForAccount(_)),
             email: match invitation.meant {
                 Meant::ForAddress(email) => Some(email),
                 Meant::ForAnyone { .. } | Meant::ForAccount(_) => None,
@@ -142,6 +152,7 @@ impl GuestsCore {
 
     /// Lets someone without an account join through the link ending with the token, as a guest under the name
     /// they give: while the link works, its subject is open and it is not full, and with the password it asks.
+    /// A link made for an account lets in that account alone, so to a guest it is not there.
     pub async fn join_as_guest(
         &self,
         token: &str,
@@ -150,6 +161,9 @@ impl GuestsCore {
         let (name, email) = guest_as_asked(&asked)?;
         let (id, invitation) = self.joinable_invitation(token).await?;
         let issued = invitation.issued();
+        if let Meant::ForAccount(_) = issued.meant {
+            return Err(GuestsError::InvitationNotThere);
+        }
         if let Some(digest) = &issued.password {
             self.assert_password_fits(&id, digest, asked.password.as_deref())
                 .await?;
@@ -209,6 +223,7 @@ impl GuestsCore {
     /// An account that joined the subject already is in, and joining again changes nothing, whatever the link,
     /// unless it was shut out;
     /// a member of the project joins nothing, as the subject is theirs to read anyway.
+    /// A link made for an account lets in that account alone; to any other it is not there.
     pub async fn join_as_account(
         &self,
         token: &str,
@@ -220,6 +235,10 @@ impl GuestsCore {
             .with_token(&LinkToken::kept(token.to_owned()))
             .await?
             .filter(|invitation| invitation.stands() && invitation.deleted_at.is_none())
+            .filter(|invitation| match &invitation.meant {
+                Meant::ForAccount(meant) => meant == account,
+                Meant::ForAnyone { .. } | Meant::ForAddress(_) => true,
+            })
             .ok_or(GuestsError::InvitationNotThere)?;
         if self.is_member(account, &listed_invitation.project).await? {
             return Err(GuestsError::AlreadyMember);

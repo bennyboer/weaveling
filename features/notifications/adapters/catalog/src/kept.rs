@@ -32,7 +32,8 @@ pub enum KeptAbout {
     SharedWithYou {
         shared: KeptShared,
         token: String,
-        forget_token: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        forget_token: Option<String>,
         asks_password: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         by: Option<String>,

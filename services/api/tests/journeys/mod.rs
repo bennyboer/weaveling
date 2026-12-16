@@ -1978,6 +1978,129 @@ pub async fn a_project_an_account_blocks_invites_it_unseen_until_it_is_allowed_a
     journey.end().await;
 }
 
+pub async fn a_known_account_picked_is_told_by_a_notice_and_joins_through_it_as_itself<
+    B: Backend,
+>() {
+    // given: ada's project with two reading copies, a link to the first for anyone
+    let journey = Journey::<B>::signed_in("known-account").await;
+    let server = &journey.server;
+    let project = journey.project("Known").await;
+    let first = journey.reading_copy(&project).await;
+    let second = journey.reading_copy(&project).await;
+    let asked = json!({
+        "subject": format!("reading_copy:{first}"),
+        "for": "anyone",
+        "purpose": "Beta readers",
+    });
+    let mut issued = None;
+    for _ in 0..1_000 {
+        let response = server.post("/api/guests/invitations").json(&asked).await;
+        if response.status_code() == StatusCode::CREATED {
+            issued = Some(response.json::<Value>()[0]["invitation"].clone());
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let issued = issued.expect("the guests should hear of the copy and of her role, and issue it");
+    let token = issued["token"].as_str().expect("a link made has a token");
+    // and: grace, who joined the first as herself
+    journey.signed_in_as_another("grace@example.com").await;
+    crate::journeys::joined_as_herself(server, token).await;
+
+    // when: ada picks grace among the known guests of the second copy
+    server
+        .post("/api/sessions")
+        .json(&json!({ "email": "ada@example.com", "password": "correct horse battery" }))
+        .await
+        .assert_status_ok();
+    let around = format!("/api/guests/known?subject=reading_copy:{second}");
+    let mut known = Value::Null;
+    for _ in 0..1_000 {
+        known = server.get(&around).await.json::<Value>();
+        if known[0]["with_account"] == true && known[0]["name"] == "Another" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(
+        (&known[0]["with_account"], &known[0]["name"]),
+        (&json!(true), &json!("Another")),
+        "the guests learn that grace joined as herself, and her account's name"
+    );
+    let picked = server
+        .post("/api/guests/invitations")
+        .json(&json!({
+            "subject": format!("reading_copy:{second}"),
+            "for": "people",
+            "emails": [],
+            "known": [known[0]["id"]],
+        }))
+        .await;
+
+    // then: the link is made for her account, shown by her name
+    picked.assert_status(StatusCode::CREATED);
+    let made = picked.json::<Value>()[0]["invitation"].clone();
+    assert_eq!(
+        (&made["for"], &made["name"]),
+        (&json!("account"), &json!("Another"))
+    );
+
+    // when: grace looks at her notifications
+    server
+        .post("/api/sessions")
+        .json(&json!({ "email": "grace@example.com", "password": "another long password" }))
+        .await
+        .assert_status_ok();
+    let mut shared = Value::Null;
+    for _ in 0..1_000 {
+        let noticed: Value = server.get("/api/notifications?channel=bell").await.json();
+        if let Some(found) = noticed.as_array().and_then(|notices| {
+            notices
+                .iter()
+                .find(|notice| notice["about"]["kind"] == "shared-with-you")
+        }) {
+            shared = found.clone();
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(
+        !shared.is_null(),
+        "notifications hears of the invitation made for her account and tells her by the bell"
+    );
+    let link = shared["about"]["token"]
+        .as_str()
+        .expect("the notice leads to the link")
+        .to_owned();
+
+    // then: its link is told her as made for her account, once the guests list it
+    let told = format!("/api/guests/invitations/{link}");
+    assert!(
+        until(|| async { server.get(&told).await.json::<Value>()["for_account"] == true }).await,
+        "the guests list the link, which the notice may outrun"
+    );
+    // and: through it she joins the second copy as herself
+    crate::journeys::joined_as_herself(server, &link).await;
+    journey.end().await;
+}
+
+/// Joins through the link as the account signed in, once the guests list the link, which trails its making.
+async fn joined_as_herself(server: &TestServer, token: &str) {
+    let mut joined = StatusCode::NOT_FOUND;
+    for _ in 0..1_000 {
+        joined = server
+            .post("/api/guests/join/as-account")
+            .json(&json!({ "token": token }))
+            .await
+            .status_code();
+        if joined != StatusCode::NOT_FOUND {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(joined, StatusCode::CREATED, "she joins as herself");
+}
+
 /// A project ada started, its reading copy shared with lena's address,
 /// and lena asking from the forget link in that mail that the project not invite her again.
 async fn a_project_blocked_by_the_forget_link<B: Backend>(
@@ -2445,6 +2568,7 @@ macro_rules! journeys {
             an_address_allows_a_project_again_through_a_link_mailed_to_it,
             an_account_blocking_by_the_forget_link_finds_the_block_with_its_account,
             an_address_unsubscribed_by_the_line_in_a_mail_is_mailed_nothing_until_it_resubscribes,
+            a_known_account_picked_is_told_by_a_notice_and_joins_through_it_as_itself,
         );
     };
     ($backend:ty: $($journey:ident),+ $(,)?) => {
