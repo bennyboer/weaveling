@@ -1086,9 +1086,8 @@ async fn ask_deletion(
     Extension(account): Extension<AccountId>,
     Json(request): Json<DeletionRequest>,
 ) -> Result<Response, Problem> {
-    // TODO G14g: keep `request.delete_comments` with the deletion asked
     let pending = accounts
-        .ask_deletion(&account, &request.password)
+        .ask_deletion(&account, &request.password, request.delete_comments)
         .await
         .map_err(problem_of)?;
 

@@ -76,9 +76,12 @@ enum StoredAccountEvent {
         #[serde(with = "time::serde::rfc3339")]
         until: OffsetDateTime,
         by: StoredDeletionAskedBy,
+        delete_comments: bool,
     },
     DeletionCalledOff,
-    Deleted,
+    Deleted {
+        delete_comments: bool,
+    },
     Snapshotted {
         email: String,
         name: String,
@@ -103,6 +106,7 @@ enum StoredAccountEvent {
         language: Option<String>,
         #[serde(default)]
         pending_deletion: Option<StoredPendingDeletion>,
+        delete_comments: bool,
         #[serde(default)]
         gone: bool,
     },
@@ -375,12 +379,19 @@ impl From<&AccountEvent> for StoredAccountEvent {
             AccountEvent::LanguageChosen { language } => Self::LanguageChosen {
                 language: language.tag().to_owned(),
             },
-            AccountEvent::DeletionAsked { until, by } => Self::DeletionAsked {
+            AccountEvent::DeletionAsked {
+                until,
+                by,
+                delete_comments,
+            } => Self::DeletionAsked {
                 until: *until,
                 by: (*by).into(),
+                delete_comments: *delete_comments,
             },
             AccountEvent::DeletionCalledOff => Self::DeletionCalledOff,
-            AccountEvent::Deleted => Self::Deleted,
+            AccountEvent::Deleted { delete_comments } => Self::Deleted {
+                delete_comments: *delete_comments,
+            },
             AccountEvent::Snapshotted {
                 email,
                 name,
@@ -396,6 +407,7 @@ impl From<&AccountEvent> for StoredAccountEvent {
                 picture,
                 language,
                 pending_deletion,
+                delete_comments,
                 gone,
             } => Self::Snapshotted {
                 email: email.to_string(),
@@ -427,6 +439,7 @@ impl From<&AccountEvent> for StoredAccountEvent {
                 picture: picture.as_ref().map(ToString::to_string),
                 language: language.map(|language| language.tag().to_owned()),
                 pending_deletion: pending_deletion.map(Into::into),
+                delete_comments: *delete_comments,
                 gone: *gone,
             },
         }
@@ -537,12 +550,17 @@ impl TryFrom<StoredAccountEvent> for AccountEvent {
             StoredAccountEvent::LanguageChosen { language } => Self::LanguageChosen {
                 language: readable_language(&language)?,
             },
-            StoredAccountEvent::DeletionAsked { until, by } => Self::DeletionAsked {
+            StoredAccountEvent::DeletionAsked {
+                until,
+                by,
+                delete_comments,
+            } => Self::DeletionAsked {
                 until,
                 by: by.into(),
+                delete_comments,
             },
             StoredAccountEvent::DeletionCalledOff => Self::DeletionCalledOff,
-            StoredAccountEvent::Deleted => Self::Deleted,
+            StoredAccountEvent::Deleted { delete_comments } => Self::Deleted { delete_comments },
             StoredAccountEvent::Snapshotted {
                 email,
                 name,
@@ -558,6 +576,7 @@ impl TryFrom<StoredAccountEvent> for AccountEvent {
                 picture,
                 language,
                 pending_deletion,
+                delete_comments,
                 gone,
             } => {
                 let (email, name) = readable(&email, &name)?;
@@ -615,6 +634,7 @@ impl TryFrom<StoredAccountEvent> for AccountEvent {
                     picture: picture.as_deref().map(readable_picture).transpose()?,
                     language: language.as_deref().map(readable_language).transpose()?,
                     pending_deletion: pending_deletion.map(Into::into),
+                    delete_comments,
                     gone,
                 }
             }
@@ -727,13 +747,20 @@ mod tests {
             AccountEvent::DeletionAsked {
                 until: OffsetDateTime::UNIX_EPOCH + Duration::seconds(6_000),
                 by: DeletionAskedBy::Holder,
+                delete_comments: true,
             },
             AccountEvent::DeletionAsked {
                 until: OffsetDateTime::UNIX_EPOCH + Duration::seconds(6_000),
                 by: DeletionAskedBy::Operator,
+                delete_comments: false,
             },
             AccountEvent::DeletionCalledOff,
-            AccountEvent::Deleted,
+            AccountEvent::Deleted {
+                delete_comments: false,
+            },
+            AccountEvent::Deleted {
+                delete_comments: true,
+            },
             AccountEvent::Snapshotted {
                 email,
                 name,
@@ -767,6 +794,7 @@ mod tests {
                     until: OffsetDateTime::UNIX_EPOCH + Duration::seconds(6_000),
                     asked_by: DeletionAskedBy::Operator,
                 }),
+                delete_comments: true,
                 gone: false,
             },
         ] {
@@ -839,6 +867,7 @@ mod tests {
             picture: None,
             language: None,
             pending_deletion: None,
+            delete_comments: false,
             gone: false,
         });
 

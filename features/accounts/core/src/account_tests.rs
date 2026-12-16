@@ -1306,6 +1306,7 @@ fn deletion_asked_by(by: DeletionAskedBy) -> AccountEvent {
     AccountEvent::DeletionAsked {
         until: clock::at(9_000),
         by,
+        delete_comments: false,
     }
 }
 
@@ -1328,6 +1329,7 @@ fn an_account_asked_to_be_deleted_is_kept_until_then_its_sessions_ended_and_sign
             AccountCommand::AskDeletion {
                 until: clock::at(9_000),
                 by: DeletionAskedBy::Holder,
+                delete_comments: false,
             },
             &herself(),
         )
@@ -1353,6 +1355,7 @@ fn an_account_asked_to_be_deleted_is_kept_until_then_its_sessions_ended_and_sign
             AccountCommand::AskDeletion {
                 until: clock::at(99_000),
                 by: DeletionAskedBy::Operator,
+                delete_comments: false,
             },
             &herself()
         ),
@@ -1372,6 +1375,7 @@ fn an_operator_asking_to_be_deleted_stops_being_one_in_the_same_step() {
             AccountCommand::AskDeletion {
                 until: clock::at(9_000),
                 by: DeletionAskedBy::Holder,
+                delete_comments: false,
             },
             &herself(),
         )
@@ -1454,6 +1458,7 @@ fn nobody_asks_for_an_account_to_be_deleted_before_signing_up() {
             AccountCommand::AskDeletion {
                 until: clock::at(9_000),
                 by: DeletionAskedBy::Holder,
+                delete_comments: false,
             },
             &herself()
         ),
@@ -1485,8 +1490,13 @@ fn an_account_deleted_keeps_nothing_of_who_held_it_and_refuses_everything_after(
     let deleted = account
         .decide(AccountCommand::Delete, &Agent::System)
         .expect("an account asked to be deleted is deleted");
-    assert_eq!(deleted, vec![AccountEvent::Deleted]);
-    account.apply(&AccountEvent::Deleted, &stamped(7, clock::at(9_000)));
+    assert_eq!(
+        deleted,
+        vec![AccountEvent::Deleted {
+            delete_comments: false
+        }]
+    );
+    account.apply(&deleted[0], &stamped(7, clock::at(9_000)));
 
     // then: neither its name nor its address is left, nor any way in
     assert!(account.is_gone());
@@ -1525,6 +1535,82 @@ fn an_account_deleted_keeps_nothing_of_who_held_it_and_refuses_everything_after(
     assert_eq!(
         account.decide(AccountCommand::Delete, &Agent::System),
         Ok(vec![])
+    );
+}
+
+/// An account its holder asked to delete, asking for their comments to go too or not.
+fn asked_to_be_deleted_with_comments(delete_comments: bool) -> Account {
+    let account = a_verified_account();
+    let asked = account
+        .decide(
+            AccountCommand::AskDeletion {
+                until: clock::at(9_000),
+                by: DeletionAskedBy::Holder,
+                delete_comments,
+            },
+            &herself(),
+        )
+        .expect("an account may ask to be deleted");
+    let mut asking = account;
+    for event in &asked {
+        asking.apply(event, &stamped(3, clock::at(3_000)));
+    }
+
+    asking
+}
+
+fn deleted_with(account: &Account) -> Vec<AccountEvent> {
+    account
+        .decide(AccountCommand::Delete, &Agent::System)
+        .expect("an account asked to be deleted is deleted")
+}
+
+#[test]
+fn the_holder_s_wish_for_their_comments_is_kept_until_the_account_is_deleted_and_told_then() {
+    // given: an account whose holder asked for their comments to be deleted with it
+    let asking = asked_to_be_deleted_with_comments(true);
+
+    // when: it is kept through a snapshot, and deleted
+    let grown = Account::from_first(&asking.snapshot(), &stamped(4, clock::at(4_000)))
+        .expect("a snapshot gives birth");
+
+    // then: its deletion tells the comments to be deleted too
+    assert_eq!(
+        deleted_with(&grown),
+        vec![AccountEvent::Deleted {
+            delete_comments: true
+        }]
+    );
+    // and: an account whose holder kept their comments tells so
+    assert_eq!(
+        deleted_with(&asked_to_be_deleted_with_comments(false)),
+        vec![AccountEvent::Deleted {
+            delete_comments: false
+        }]
+    );
+}
+
+#[test]
+fn calling_a_deletion_off_forgets_the_wish_for_the_comments() {
+    // given: an account whose holder asked for their comments to be deleted with it, then kept it after all
+    let mut account = asked_to_be_deleted_with_comments(true);
+    account.apply(
+        &AccountEvent::DeletionCalledOff,
+        &stamped(4, clock::at(4_000)),
+    );
+
+    // when: the operator marks it for deletion later
+    account.apply(
+        &deletion_asked_by(DeletionAskedBy::Operator),
+        &stamped(5, clock::at(5_000)),
+    );
+
+    // then: its deletion keeps the comments, as only the holder may ask for them to go
+    assert_eq!(
+        deleted_with(&account),
+        vec![AccountEvent::Deleted {
+            delete_comments: false
+        }]
     );
 }
 
@@ -1727,7 +1813,12 @@ fn a_picture_survives_a_snapshot_and_goes_with_the_account() {
     // then: it still shows the picture
     assert_eq!(rebuilt.picture(), Some(&picture("asset_1")));
     // when: the account is deleted
-    account.apply(&AccountEvent::Deleted, &stamped(4, clock::at(7_000)));
+    account.apply(
+        &AccountEvent::Deleted {
+            delete_comments: false,
+        },
+        &stamped(4, clock::at(7_000)),
+    );
     // then: it shows no picture any more
     assert_eq!(account.picture(), None);
 }

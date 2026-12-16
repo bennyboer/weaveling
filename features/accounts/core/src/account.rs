@@ -99,9 +99,11 @@ pub enum AccountCommand {
     },
     /// Speaks another language, which the account's mails go out in.
     ChooseLanguage(Language),
+    /// Asks for the account to be deleted once `until` comes; its holder may ask for their comments to go with it.
     AskDeletion {
         until: OffsetDateTime,
         by: DeletionAskedBy,
+        delete_comments: bool,
     },
     CallOffDeletion {
         by: DeletionAskedBy,
@@ -174,9 +176,13 @@ pub enum AccountEvent {
     DeletionAsked {
         until: OffsetDateTime,
         by: DeletionAskedBy,
+        delete_comments: bool,
     },
     DeletionCalledOff,
-    Deleted,
+    /// The account is deleted for good; where its holder asked for it, its comments are to be deleted too.
+    Deleted {
+        delete_comments: bool,
+    },
     Snapshotted {
         email: EmailAddress,
         name: AccountName,
@@ -192,6 +198,7 @@ pub enum AccountEvent {
         picture: Option<PictureId>,
         language: Option<Language>,
         pending_deletion: Option<PendingDeletion>,
+        delete_comments: bool,
         gone: bool,
     },
 }
@@ -218,6 +225,8 @@ pub struct Account {
     picture: Option<PictureId>,
     language: Option<Language>,
     pending_deletion: Option<PendingDeletion>,
+    /// Whether its holder asked for their comments to be deleted with it, while its deletion is pending.
+    delete_comments: bool,
     gone: bool,
 }
 
@@ -431,7 +440,7 @@ impl Event for AccountEvent {
             Self::LanguageChosen { .. } => LANGUAGE_CHOSEN,
             Self::DeletionAsked { .. } => DELETION_ASKED,
             Self::DeletionCalledOff => DELETION_CALLED_OFF,
-            Self::Deleted => DELETED,
+            Self::Deleted { .. } => DELETED,
             Self::Snapshotted { .. } => SNAPSHOTTED,
         }
     }
@@ -506,6 +515,7 @@ impl Aggregate for Account {
                 picture: None,
                 language: None,
                 pending_deletion: None,
+                delete_comments: false,
                 gone: false,
             }),
             AccountEvent::SignedUpByInvitation { email, name } => Some(Self {
@@ -523,6 +533,7 @@ impl Aggregate for Account {
                 picture: None,
                 language: None,
                 pending_deletion: None,
+                delete_comments: false,
                 gone: false,
             }),
             AccountEvent::Snapshotted {
@@ -540,6 +551,7 @@ impl Aggregate for Account {
                 picture,
                 language,
                 pending_deletion,
+                delete_comments,
                 gone,
             } => Some(Self {
                 email: email.clone(),
@@ -556,6 +568,7 @@ impl Aggregate for Account {
                 picture: picture.clone(),
                 language: *language,
                 pending_deletion: *pending_deletion,
+                delete_comments: *delete_comments,
                 gone: *gone,
             }),
             AccountEvent::EmailVerified
@@ -580,7 +593,7 @@ impl Aggregate for Account {
             | AccountEvent::LanguageChosen { .. }
             | AccountEvent::DeletionAsked { .. }
             | AccountEvent::DeletionCalledOff
-            | AccountEvent::Deleted => None,
+            | AccountEvent::Deleted { .. } => None,
         }
     }
 
@@ -780,18 +793,24 @@ impl Aggregate for Account {
 
                 Ok(vec![AccountEvent::LanguageChosen { language }])
             }
-            AccountCommand::AskDeletion { until, by } => {
+            AccountCommand::AskDeletion {
+                until,
+                by,
+                delete_comments,
+            } => {
                 if self.pending_deletion.is_some() {
                     return Ok(vec![]);
                 }
+                let asked = AccountEvent::DeletionAsked {
+                    until,
+                    by,
+                    delete_comments,
+                };
                 if self.operator {
-                    return Ok(vec![
-                        AccountEvent::StoppedBeingOperator,
-                        AccountEvent::DeletionAsked { until, by },
-                    ]);
+                    return Ok(vec![AccountEvent::StoppedBeingOperator, asked]);
                 }
 
-                Ok(vec![AccountEvent::DeletionAsked { until, by }])
+                Ok(vec![asked])
             }
             AccountCommand::CallOffDeletion { by } => {
                 let Some(pending) = self.pending_deletion else {
@@ -808,7 +827,9 @@ impl Aggregate for Account {
                     return Err(AccountError::NotAskedToBeDeleted);
                 }
 
-                Ok(vec![AccountEvent::Deleted])
+                Ok(vec![AccountEvent::Deleted {
+                    delete_comments: self.delete_comments,
+                }])
             }
         }
     }
@@ -880,15 +901,23 @@ impl Aggregate for Account {
             AccountEvent::PictureChanged { picture, .. } => self.picture = Some(picture.clone()),
             AccountEvent::PictureRemoved { .. } => self.picture = None,
             AccountEvent::LanguageChosen { language } => self.language = Some(*language),
-            AccountEvent::DeletionAsked { until, by } => {
+            AccountEvent::DeletionAsked {
+                until,
+                by,
+                delete_comments,
+            } => {
                 self.pending_deletion = Some(PendingDeletion {
                     until: *until,
                     asked_by: *by,
                 });
+                self.delete_comments = *delete_comments;
                 self.sessions_since = Some(metadata.occurred_at);
             }
-            AccountEvent::DeletionCalledOff => self.pending_deletion = None,
-            AccountEvent::Deleted => {
+            AccountEvent::DeletionCalledOff => {
+                self.pending_deletion = None;
+                self.delete_comments = false;
+            }
+            AccountEvent::Deleted { .. } => {
                 *self = Self {
                     email: gone_address(),
                     name: gone_name(),
@@ -904,6 +933,7 @@ impl Aggregate for Account {
                     picture: None,
                     language: None,
                     pending_deletion: None,
+                    delete_comments: false,
                     gone: true,
                 };
             }
@@ -922,6 +952,7 @@ impl Aggregate for Account {
                 picture,
                 language,
                 pending_deletion,
+                delete_comments,
                 gone,
             } => {
                 self.email = email.clone();
@@ -938,6 +969,7 @@ impl Aggregate for Account {
                 self.picture = picture.clone();
                 self.language = *language;
                 self.pending_deletion = *pending_deletion;
+                self.delete_comments = *delete_comments;
                 self.gone = *gone;
             }
         }
@@ -959,6 +991,7 @@ impl Aggregate for Account {
             picture: self.picture.clone(),
             language: self.language,
             pending_deletion: self.pending_deletion,
+            delete_comments: self.delete_comments,
             gone: self.gone,
         }
     }

@@ -108,7 +108,7 @@ async fn the_last_owner_of_a_project_others_are_in_hands_it_over_before_the_acco
     }
 
     // when: ada asks for her account to be deleted
-    let refused = wired.accounts.ask_deletion(&ada, HER_PASSWORD).await;
+    let refused = wired.accounts.ask_deletion(&ada, HER_PASSWORD, false).await;
 
     // then: it is refused, naming the project
     assert!(matches!(
@@ -128,7 +128,7 @@ async fn the_last_owner_of_a_project_others_are_in_hands_it_over_before_the_acco
     // then: ada may ask
     wired
         .accounts
-        .ask_deletion(&ada, HER_PASSWORD)
+        .ask_deletion(&ada, HER_PASSWORD, false)
         .await
         .expect("with another owner, nothing is left to hand over");
 }
@@ -159,7 +159,7 @@ async fn a_project_in_the_trash_or_deleted_is_nothing_to_hand_over() {
         // then: ada may ask for her account to be deleted
         wired
             .accounts
-            .ask_deletion(&ada, HER_PASSWORD)
+            .ask_deletion(&ada, HER_PASSWORD, false)
             .await
             .unwrap_or_else(|refused| panic!("a project {gone} keeps nothing back: {refused}"));
     }

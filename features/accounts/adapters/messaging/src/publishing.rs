@@ -56,7 +56,7 @@ fn body(event: &AccountEvent) -> Option<AccountEventDTO> {
         AccountEvent::KeyDemoted { key } => AccountEventDTO::KeyDemoted {
             key: key.to_string(),
         },
-        AccountEvent::DeletionAsked { until, by } => AccountEventDTO::DeletionAsked {
+        AccountEvent::DeletionAsked { until, by, .. } => AccountEventDTO::DeletionAsked {
             until: text::serialize(*until),
             by: match by {
                 DeletionAskedBy::Holder => deletion_asked_by::HOLDER,
@@ -81,7 +81,8 @@ fn body(event: &AccountEvent) -> Option<AccountEventDTO> {
         AccountEvent::LanguageChosen { language } => AccountEventDTO::LanguageChosen {
             language: language.tag().to_owned(),
         },
-        AccountEvent::Deleted => AccountEventDTO::Deleted,
+        // TODO G14g2: tell whether the holder asked for their comments to be deleted too
+        AccountEvent::Deleted { .. } => AccountEventDTO::Deleted,
         AccountEvent::RecoveryCodesDrawn
         | AccountEvent::RecoveryCodeUsed
         | AccountEvent::PreferredWayChosen { .. }
@@ -250,11 +251,17 @@ mod tests {
                 AccountEvent::DeletionAsked {
                     until: clock::at(9_000),
                     by: accounts_core::DeletionAskedBy::Holder,
+                    delete_comments: false,
                 },
                 DELETION_ASKED,
             ),
             (AccountEvent::DeletionCalledOff, DELETION_CALLED_OFF),
-            (AccountEvent::Deleted, DELETED),
+            (
+                AccountEvent::Deleted {
+                    delete_comments: false,
+                },
+                DELETED,
+            ),
         ]
     }
 
@@ -464,6 +471,7 @@ mod tests {
             picture: None,
             language: None,
             pending_deletion: None,
+            delete_comments: false,
             gone: false,
         };
 

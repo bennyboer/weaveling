@@ -11,6 +11,14 @@ use crate::id::AccountId;
 use crate::secrets::Dismissal;
 use crate::session::{SessionToken, Stage};
 
+/// A deletion as it is asked for: until when the account is kept, who asked,
+/// and whether its comments are to be deleted with it.
+struct Asking {
+    until: OffsetDateTime,
+    by: DeletionAskedBy,
+    delete_comments: bool,
+}
+
 impl AccountsCore {
     /// Asks for one's own account to be deleted, which needs the account's password.
     ///
@@ -18,10 +26,12 @@ impl AccountsCore {
     /// Every session of the account ends at once.
     /// An operator stops being an operator, but the last operator cannot ask for deletion.
     /// If the deletion was already asked for, the first request stands.
+    /// Where the holder asks for it, their comments are deleted with the account, kept until then.
     pub async fn ask_deletion(
         &self,
         account: &AccountId,
         password: &str,
+        delete_comments: bool,
     ) -> Result<PendingDeletion, AccountsError> {
         self.password_confirmed(account, password).await?;
         self.nothing_to_hand_over(account).await?;
@@ -32,8 +42,11 @@ impl AccountsCore {
                 transaction,
                 account,
                 None,
-                until,
-                DeletionAskedBy::Holder,
+                Asking {
+                    until,
+                    by: DeletionAskedBy::Holder,
+                    delete_comments,
+                },
                 &account.acting(),
             )
             .await
@@ -64,8 +77,11 @@ impl AccountsCore {
                     transaction,
                     account,
                     expected,
-                    until,
-                    DeletionAskedBy::Operator,
+                    Asking {
+                        until,
+                        by: DeletionAskedBy::Operator,
+                        delete_comments: false,
+                    },
                     &by.acting(),
                 )
                 .await
@@ -252,10 +268,14 @@ impl AccountsCore {
         transaction: &mut Transaction,
         account: &AccountId,
         expected: Option<Version>,
-        until: OffsetDateTime,
-        asked_by: DeletionAskedBy,
+        asking: Asking,
         agent: &Agent,
     ) -> Result<PendingDeletion, AccountsError> {
+        let Asking {
+            until,
+            by: asked_by,
+            delete_comments,
+        } = asking;
         if let Some(pending) = self.get(account).await?.state.pending_deletion() {
             return Ok(pending);
         }
@@ -270,6 +290,7 @@ impl AccountsCore {
             AccountCommand::AskDeletion {
                 until,
                 by: asked_by,
+                delete_comments,
             },
             agent,
         )

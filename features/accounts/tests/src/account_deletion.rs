@@ -100,7 +100,10 @@ async fn the_holder_asks_for_their_account_to_be_deleted_for_its_password_and_is
         .expect("she signs in");
 
     // when: she asks for her account to be deleted with a wrong password
-    let refused = wired.accounts.ask_deletion(&ada, "not her password").await;
+    let refused = wired
+        .accounts
+        .ask_deletion(&ada, "not her password", false)
+        .await;
 
     // then: it is refused, and nothing is asked
     assert!(matches!(refused, Err(AccountsError::PasswordWrong)));
@@ -109,7 +112,7 @@ async fn the_holder_asks_for_their_account_to_be_deleted_for_its_password_and_is
     wired.clock.set(clock::at(A_MINUTE_LATER));
     let until = wired
         .accounts
-        .ask_deletion(&ada, HER_PASSWORD)
+        .ask_deletion(&ada, HER_PASSWORD, false)
         .await
         .expect("her password asks for it")
         .until;
@@ -140,7 +143,10 @@ async fn an_operator_deleting_their_account_stops_being_one_unless_the_last() {
     let grace = the_operator(&wired, GRACE).await;
 
     // when: she asks for her account to be deleted
-    let refused = wired.accounts.ask_deletion(&grace, HER_PASSWORD).await;
+    let refused = wired
+        .accounts
+        .ask_deletion(&grace, HER_PASSWORD, false)
+        .await;
 
     // then: it is refused, as the last operator, and she stays one
     assert!(matches!(refused, Err(AccountsError::LastOperator)));
@@ -151,7 +157,7 @@ async fn an_operator_deleting_their_account_stops_being_one_unless_the_last() {
     // when: she asks again
     wired
         .accounts
-        .ask_deletion(&grace, HER_PASSWORD)
+        .ask_deletion(&grace, HER_PASSWORD, false)
         .await
         .expect("no longer the last operator, she may");
     // then: she is no operator any more, her account to be deleted
@@ -160,7 +166,7 @@ async fn an_operator_deleting_their_account_stops_being_one_unless_the_last() {
     // and: the other is the last operator now, and may not go too
     assert!(is_operator(&wired, &ada).await);
     assert!(matches!(
-        wired.accounts.ask_deletion(&ada, HER_PASSWORD).await,
+        wired.accounts.ask_deletion(&ada, HER_PASSWORD, false).await,
         Err(AccountsError::LastOperator)
     ));
 }
@@ -225,7 +231,7 @@ async fn the_holder_keeps_the_account_they_asked_to_delete() {
     let ada = a_verified_account(&wired, ADA).await;
     wired
         .accounts
-        .ask_deletion(&ada, HER_PASSWORD)
+        .ask_deletion(&ada, HER_PASSWORD, false)
         .await
         .expect("her password asks for it");
 
@@ -293,7 +299,7 @@ async fn only_an_operator_marks_another_account_or_keeps_it() {
     let grace = a_verified_account(&wired, GRACE).await;
     wired
         .accounts
-        .ask_deletion(&grace, HER_PASSWORD)
+        .ask_deletion(&grace, HER_PASSWORD, false)
         .await
         .expect("her password asks for it");
 
@@ -320,7 +326,7 @@ async fn an_account_with_a_second_step_answers_it_before_it_is_offered_to_be_kep
     served
         .wired
         .accounts
-        .ask_deletion(&served.ada, HER_PASSWORD)
+        .ask_deletion(&served.ada, HER_PASSWORD, false)
         .await
         .expect("her password asks for it");
 
@@ -353,7 +359,7 @@ async fn a_session_signed_in_the_moment_deletion_is_asked_ends_with_the_others()
     // when: her account is asked to be deleted at that very moment
     wired
         .accounts
-        .ask_deletion(&ada, HER_PASSWORD)
+        .ask_deletion(&ada, HER_PASSWORD, false)
         .await
         .expect("her password asks for it");
 
@@ -396,14 +402,14 @@ async fn an_account_asked_to_be_deleted_is_due_on_its_day_and_asking_again_moves
     // when: it is asked to be deleted, and asked again a day later
     let until = wired
         .accounts
-        .ask_deletion(&ada, HER_PASSWORD)
+        .ask_deletion(&ada, HER_PASSWORD, false)
         .await
         .expect("her password asks for it")
         .until;
     wired.clock.set(clock::at(SIGNED_UP_AT) + Duration::days(1));
     let again = wired
         .accounts
-        .ask_deletion(&ada, HER_PASSWORD)
+        .ask_deletion(&ada, HER_PASSWORD, false)
         .await
         .expect("asking again changes nothing");
 
@@ -428,7 +434,7 @@ async fn an_account_kept_by_its_holder_or_the_operator_is_due_no_more() {
         let grace = the_operator(&wired, GRACE).await;
         let until = wired
             .accounts
-            .ask_deletion(&ada, HER_PASSWORD)
+            .ask_deletion(&ada, HER_PASSWORD, false)
             .await
             .expect("her password asks for it")
             .until;
@@ -469,7 +475,7 @@ async fn the_sweep_takes_an_account_whose_day_has_come_and_none_before() {
     let grace = the_operator(&wired, GRACE).await;
     let until = wired
         .accounts
-        .ask_deletion(&ada, HER_PASSWORD)
+        .ask_deletion(&ada, HER_PASSWORD, false)
         .await
         .expect("her password asks for it")
         .until;
@@ -503,7 +509,7 @@ async fn an_account_swept_keeps_nothing_of_its_holder_and_is_listed_no_more() {
     let ada = a_verified_account(&wired, ADA).await;
     let until = wired
         .accounts
-        .ask_deletion(&ada, HER_PASSWORD)
+        .ask_deletion(&ada, HER_PASSWORD, false)
         .await
         .expect("her password asks for it")
         .until;
@@ -562,7 +568,7 @@ async fn an_account_swept_holds_no_secret_and_its_address_may_sign_up_anew() {
     let ada = set_up.served.ada;
     let until = wired
         .accounts
-        .ask_deletion(&ada, HER_PASSWORD)
+        .ask_deletion(&ada, HER_PASSWORD, false)
         .await
         .expect("her password asks for it")
         .until;
