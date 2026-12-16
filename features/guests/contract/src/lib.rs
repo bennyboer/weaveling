@@ -321,6 +321,9 @@ pub enum PublishedMeantDTO {
     Address {
         email: String,
     },
+    Account {
+        account: String,
+    },
 }
 
 /// What the guests feature of this Weaveling instance can do, as owners and authors sharing a subject need to know.
@@ -430,14 +433,17 @@ pub enum InSubjectDTO {
 pub enum ThroughDTO {
     Purpose(String),
     Address(String),
+    /// Made for the account that joined, told by a notice; written as `"account"`.
+    Account,
 }
 
 impl ThroughDTO {
-    /// The purpose, or the address, as it is shown.
+    /// The purpose, or the address, as it is shown; nothing for an account, named as whoever joined.
     pub fn named(&self) -> &str {
         match self {
             Self::Purpose(purpose) => purpose,
             Self::Address(email) => email,
+            Self::Account => "",
         }
     }
 }

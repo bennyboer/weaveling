@@ -221,12 +221,15 @@ async fn listed(
 ) -> Result<Vec<GuestInvitationDTO>, Problem> {
     let mut listed = Vec::with_capacity(invitations.len());
     for invitation in invitations {
-        let name = match &invitation.known {
-            Some(known) if !known.address_told => guests
+        let name = match (&invitation.meant, &invitation.known) {
+            (Meant::ForAccount(account), _) => {
+                guests.name_of_account(account).await.map_err(problem_of)?
+            }
+            (_, Some(known)) if !known.address_told => guests
                 .name_of_known_guest(&known.known)
                 .await
                 .map_err(problem_of)?,
-            Some(_) | None => None,
+            _ => None,
         };
         listed.push(crate::to_dto(invitation, name));
     }
@@ -295,6 +298,7 @@ fn to_dto(invitation: &GuestInvitationSummary, name: Option<String>) -> GuestInv
                     known: known.is_some(),
                 },
             },
+            Meant::ForAccount(_) => MeantDTO::Account { name },
         },
         token: invitation
             .stands()

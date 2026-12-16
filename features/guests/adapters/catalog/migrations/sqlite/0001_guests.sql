@@ -14,17 +14,20 @@ CREATE TABLE guest_invitations (
     withdrawn_at     TEXT,
     deleted_at       TEXT,
     email            TEXT,
-    meant            TEXT NOT NULL CHECK (meant IN ('anyone', 'address')),
+    meant            TEXT NOT NULL CHECK (meant IN ('anyone', 'address', 'account')),
+    account          TEXT,
     -- The known guest it was made for, where one was picked, and whether its address may be told.
     known            TEXT,
     address_told     INTEGER,
     CHECK (
         (meant = 'anyone' AND purpose IS NOT NULL AND email IS NULL)
         OR (meant = 'address' AND email IS NOT NULL AND purpose IS NULL AND at_most IS NULL)
+        OR (meant = 'account' AND email IS NULL AND purpose IS NULL AND at_most IS NULL)
     ),
+    CHECK ((meant = 'account') = (account IS NOT NULL)),
     CHECK (
         (known IS NULL AND address_told IS NULL)
-        OR (meant = 'address' AND known IS NOT NULL AND address_told IS NOT NULL)
+        OR (meant IN ('address', 'account') AND known IS NOT NULL AND address_told IS NOT NULL)
     )
 );
 
@@ -117,12 +120,13 @@ CREATE TABLE guests (
     joined_at        TEXT    NOT NULL,
     shut_out_at      TEXT   ,
     shut_out_settled INTEGER NOT NULL DEFAULT 0,
-    through_meant    TEXT NOT NULL CHECK (through_meant IN ('anyone', 'address')),
+    through_meant    TEXT NOT NULL CHECK (through_meant IN ('anyone', 'address', 'account')),
     through_email    TEXT,
     CHECK ((account IS NULL) = (name IS NOT NULL AND access_token IS NOT NULL)),
     CHECK (
         (through_meant = 'anyone' AND through_purpose IS NOT NULL AND through_email IS NULL)
         OR (through_meant = 'address' AND through_email IS NOT NULL AND through_purpose IS NULL)
+        OR (through_meant = 'account' AND through_email IS NULL AND through_purpose IS NULL)
     )
 );
 

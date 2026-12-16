@@ -30,6 +30,7 @@ pub(crate) async fn guests_on(
                 through: match &joined.through {
                     Through::Purpose(purpose) => ThroughDTO::Purpose(purpose.as_str().to_owned()),
                     Through::Address(email) => ThroughDTO::Address(email.as_str().to_owned()),
+                    Through::Account => ThroughDTO::Account,
                 },
                 joined_at: clock::text::serialize(joined.joined_at),
                 shut_out_at: joined.shut_out_at.map(clock::text::serialize),

@@ -308,16 +308,27 @@ pub async fn an_invitation_is_kept_with_whom_it_is_meant_for(
         }),
         ..an_invitation("copy_loom", 3_000, 1)
     };
+    // and: one made for marta's account, a known guest too
+    let for_marta = GuestInvitationSummary {
+        meant: Meant::ForAccount(AccountId::from("account_marta")),
+        known: Some(InvitedKnownGuest {
+            known: KnownProjectGuestId::generate(clock::at(600)),
+            address_told: false,
+        }),
+        ..an_invitation("copy_loom", 4_000, 1)
+    };
 
     // when: all are kept
     catalog.remember(&for_lena).await;
     catalog.remember(&for_anyone).await;
     catalog.remember(&for_priya).await;
+    catalog.remember(&for_marta).await;
 
-    // then: each is listed meant for whom it was, lena's letting one join, priya's as made for her
+    // then: each is listed meant for whom it was, lena's and marta's letting one join, priya's as made for her
     let listed = catalog.on("copy_loom").await;
-    assert_eq!(listed, vec![for_priya, for_anyone, for_lena]);
-    assert_eq!(listed[2].meant.at_most(), Some(1));
+    assert_eq!(listed, vec![for_marta, for_priya, for_anyone, for_lena]);
+    assert_eq!(listed[0].meant.at_most(), Some(1));
+    assert_eq!(listed[3].meant.at_most(), Some(1));
 }
 
 pub async fn a_version_heard_late_changes_nothing(

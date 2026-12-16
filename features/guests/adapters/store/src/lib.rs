@@ -69,12 +69,13 @@ struct StoredSharedAs {
 
 #[derive(Serialize, Deserialize)]
 enum StoredMeant {
-    ForAnyone {
+    Anyone {
         purpose: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         at_most: Option<u32>,
     },
-    ForAddress(String),
+    Address(String),
+    Account(String),
 }
 
 #[derive(Serialize, Deserialize)]
@@ -197,11 +198,12 @@ impl From<&Issuing> for StoredIssuing {
             project: issued.project.to_string(),
             issued_by: issued.issued_by.as_ref().map(ToString::to_string),
             meant: match &issued.meant {
-                Meant::ForAnyone { purpose, at_most } => StoredMeant::ForAnyone {
+                Meant::ForAnyone { purpose, at_most } => StoredMeant::Anyone {
                     purpose: purpose.as_str().to_owned(),
                     at_most: *at_most,
                 },
-                Meant::ForAddress(email) => StoredMeant::ForAddress(email.as_str().to_owned()),
+                Meant::ForAddress(email) => StoredMeant::Address(email.as_str().to_owned()),
+                Meant::ForAccount(account) => StoredMeant::Account(account.to_string()),
             },
             token: issued.token.as_str().to_owned(),
             forget_token: issued.forget_token.as_ref().map(ForgetToken::written),
@@ -231,13 +233,14 @@ impl TryFrom<StoredIssuing> for Issuing {
 
     fn try_from(stored: StoredIssuing) -> Result<Self, ()> {
         let meant = match stored.meant {
-            StoredMeant::ForAnyone { purpose, at_most } => Meant::ForAnyone {
+            StoredMeant::Anyone { purpose, at_most } => Meant::ForAnyone {
                 purpose: Purpose::kept(purpose),
                 at_most,
             },
-            StoredMeant::ForAddress(email) => {
+            StoredMeant::Address(email) => {
                 Meant::ForAddress(EmailAddress::new(&email).map_err(|_| ())?)
             }
+            StoredMeant::Account(account) => Meant::ForAccount(AccountId::from(account.as_str())),
         };
 
         Ok(Self {
@@ -344,6 +347,14 @@ mod tests {
                 language: Some(Language::French),
                 known: Some(InvitedKnownGuest {
                     known: KnownProjectGuestId::generate(at(1_700_000_050)),
+                    address_told: false,
+                }),
+                ..issuing(None)
+            }),
+            GuestInvitationEvent::Issued(Issuing {
+                meant: Meant::ForAccount(AccountId::from("account_marta")),
+                known: Some(InvitedKnownGuest {
+                    known: KnownProjectGuestId::generate(at(1_700_000_060)),
                     address_told: false,
                 }),
                 ..issuing(None)

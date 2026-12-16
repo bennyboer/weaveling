@@ -3,7 +3,7 @@ use leptos::prelude::*;
 use leptos::{IntoView, ev, html, task};
 
 use crate::act::{Act, Here};
-use crate::guests::model::{JoinedGuest, Reached};
+use crate::guests::model::{JoinedGuest, Reached, Through};
 use crate::guests::row_menu;
 use crate::guests::service;
 use crate::http::ApiError;
@@ -145,8 +145,14 @@ fn someone(guest: JoinedGuest, joined: WhoJoined, mails: Signal<bool>) -> impl I
         .name
         .clone()
         .unwrap_or_else(|| speech::say("joined-former-account"));
-    let mut through = FluentArgs::new();
-    through.set("purpose", guest.through.named().to_owned());
+    let through = match &guest.through {
+        Through::Purpose(named) | Through::Address(named) => {
+            let mut through = FluentArgs::new();
+            through.set("purpose", named.clone());
+            speech::say_with("joined-through", &through)
+        }
+        Through::Account => speech::say("links-told-by-notice"),
+    };
     let reached = match guest.reached {
         Reached::WithAccount => "joined-with-account",
         Reached::ByEmail => "joined-by-email",
@@ -178,9 +184,7 @@ fn someone(guest: JoinedGuest, joined: WhoJoined, mails: Signal<bool>) -> impl I
             html::div().class("what").child((
                 html::b().child(name),
                 html::div().class("facts").child((
-                    html::span()
-                        .class("chip")
-                        .child(speech::say_with("joined-through", &through)),
+                    html::span().class("chip").child(through),
                     html::span()
                         .class("chip")
                         .child(day("joined-on", guest.joined_at)),

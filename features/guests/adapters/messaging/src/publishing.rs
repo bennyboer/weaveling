@@ -134,14 +134,17 @@ fn meant_dto(meant: &Meant) -> PublishedMeantDTO {
         Meant::ForAddress(email) => PublishedMeantDTO::Address {
             email: email.to_string(),
         },
+        Meant::ForAccount(account) => PublishedMeantDTO::Account {
+            account: account.to_string(),
+        },
     }
 }
 
-/// The token an invitation's link ends with, told only for a link made for an address.
+/// The token an invitation's link ends with, told only for a link made for an address or an account.
 fn token_told(issued: &Issuing) -> Option<String> {
     match &issued.meant {
         Meant::ForAnyone { .. } => None,
-        Meant::ForAddress(_) => Some(issued.token.as_str().to_owned()),
+        Meant::ForAddress(_) | Meant::ForAccount(_) => Some(issued.token.as_str().to_owned()),
     }
 }
 

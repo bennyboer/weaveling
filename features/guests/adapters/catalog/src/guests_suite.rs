@@ -206,12 +206,13 @@ pub async fn a_version_heard_late_changes_nothing(catalog: &Committing<'_, impl 
 pub async fn what_an_account_joined_is_found_the_latest_first_and_nobody_else_s(
     catalog: &Committing<'_, impl GuestCatalog>,
 ) {
-    // given: marta joined two subjects as herself, the second later, priya joined without an account,
-    // and ada joined one as herself
+    // given: marta joined two subjects as herself, the second later through a link made for her account,
+    // priya joined without an account, and ada joined one as herself
     let marta = || Joiner::Account(AccountId::from("account_marta"));
     let first = a_joiner(marta(), 2_000, 1);
     let later = GuestSummary {
         subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_weft")),
+        through: Through::Account,
         ..a_joiner(marta(), 3_000, 1)
     };
     let adas = a_joiner(Joiner::Account(AccountId::from("account_ada")), 4_000, 1);

@@ -43,7 +43,8 @@ pub enum InvalidPurpose {
 }
 
 /// Whom an invitation is meant for: whoever its link is passed on to by hand, told apart by what it is for
-/// and perhaps letting only so many join; or the one person at an address it is mailed to.
+/// and perhaps letting only so many join; the one person at an address it is mailed to;
+/// or an account, told by a notice, which alone may join through it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Meant {
     ForAnyone {
@@ -51,22 +52,24 @@ pub enum Meant {
         at_most: Option<u32>,
     },
     ForAddress(EmailAddress),
+    ForAccount(AccountId),
 }
 
 impl Meant {
-    /// How many may join through it at most: one for an address, none for anyone without a limit.
+    /// How many may join through it at most: one for an address or an account, none for anyone without a limit.
     pub fn at_most(&self) -> Option<u32> {
         match self {
             Self::ForAnyone { at_most, .. } => *at_most,
-            Self::ForAddress(_) => Some(1),
+            Self::ForAddress(_) | Self::ForAccount(_) => Some(1),
         }
     }
 
-    /// What tells it apart among the others: what it is for, or the address it was made for.
+    /// What tells it apart among the others: what it is for, the address or the account it was made for.
     pub fn named(&self) -> &str {
         match self {
             Self::ForAnyone { purpose, .. } => purpose.as_str(),
             Self::ForAddress(email) => email.as_str(),
+            Self::ForAccount(account) => account.as_str(),
         }
     }
 }

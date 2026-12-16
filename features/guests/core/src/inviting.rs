@@ -83,7 +83,7 @@ impl GuestsCore {
             let id = GuestInvitationId::generate(self.clock.now());
             let picked = match &meant {
                 Meant::ForAddress(email) => picked.iter().find(|each| &each.email == email),
-                Meant::ForAnyone { .. } => None,
+                Meant::ForAnyone { .. } | Meant::ForAccount(_) => None,
             };
             let typed_too = picked.is_some_and(|each| typed.contains(&each.email));
 
@@ -140,7 +140,7 @@ impl GuestsCore {
                     },
                     language: self.language_joined_with(standing.guests()).await?,
                 }),
-                // TODO G15c: invite a known account, told by a notice
+                // TODO G15c3: invite a known account, told by a notice
                 KnownAs::Account(_) => {}
             }
         }

@@ -135,7 +135,7 @@ impl GuestsCore {
             asks_password: invitation.asks_password,
             email: match invitation.meant {
                 Meant::ForAddress(email) => Some(email),
-                Meant::ForAnyone { .. } => None,
+                Meant::ForAnyone { .. } | Meant::ForAccount(_) => None,
             },
         })
     }

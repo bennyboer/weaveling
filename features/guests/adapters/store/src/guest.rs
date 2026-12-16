@@ -60,6 +60,7 @@ struct StoredJoining {
 enum StoredThrough {
     Purpose(String),
     Address(String),
+    Account,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -183,6 +184,7 @@ impl From<&Joining> for StoredJoining {
             through: match &joined.through {
                 Through::Purpose(purpose) => StoredThrough::Purpose(purpose.as_str().to_owned()),
                 Through::Address(email) => StoredThrough::Address(email.as_str().to_owned()),
+                Through::Account => StoredThrough::Account,
             },
             who: match &joined.who {
                 Joiner::Account(account) => StoredJoiner::Account(account.to_string()),
@@ -221,6 +223,7 @@ impl TryFrom<StoredJoining> for Joining {
                 StoredThrough::Address(email) => {
                     Through::Address(EmailAddress::new(&email).map_err(|_| ())?)
                 }
+                StoredThrough::Account => Through::Account,
             },
             who: match stored.who {
                 StoredJoiner::Account(account) => {
@@ -294,6 +297,10 @@ mod tests {
                 ..joining(Some("priya@example.org"))
             }),
             GuestEvent::Joined(joining_as(Joiner::Account(AccountId::from("account_ada")))),
+            GuestEvent::Joined(Joining {
+                through: Through::Account,
+                ..joining_as(Joiner::Account(AccountId::from("account_marta")))
+            }),
             GuestEvent::AccessTokenRenewed(AccessToken::given("priyas-access-token").digest()),
             GuestEvent::Renamed(GuestName::new("Priya R.").expect("a name is fine")),
             GuestEvent::ShutOut,

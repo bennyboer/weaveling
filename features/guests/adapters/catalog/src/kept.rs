@@ -1,6 +1,7 @@
 use std::error::Error;
 
 use email::EmailAddress;
+use eventsourcing::AccountId;
 use guests_core::{
     CatalogError, InvitedKnownGuest, KnownProjectGuestId, Meant, Purpose, ReadingCopyLink, Subject,
     Through,
@@ -58,15 +59,17 @@ pub fn subjects_read(column: &str) -> Result<Vec<Subject>, CatalogError> {
 
 const MEANT_FOR_ANYONE: &str = "anyone";
 const MEANT_FOR_AN_ADDRESS: &str = "address";
+const MEANT_FOR_AN_ACCOUNT: &str = "account";
 
-/// Whom an invitation is meant for, as its four columns: `anyone` or `address`, what it is for,
-/// the address it is meant for, and how many may join through it at most.
-/// A purpose and a limit are kept only for anyone, an address only for one person.
+/// Whom an invitation is meant for, as its five columns: `anyone`, `address` or `account`, what it is for,
+/// the address it is meant for, how many may join through it at most, and the account it is meant for.
+/// A purpose and a limit are kept only for anyone, an address only for one person, an account only for one.
 pub struct MeantColumns<'a> {
     pub meant: &'static str,
     pub purpose: Option<&'a str>,
     pub email: Option<&'a str>,
     pub at_most: Option<i32>,
+    pub account: Option<&'a str>,
 }
 
 pub fn meant_columns(meant: &Meant) -> Result<MeantColumns<'_>, CatalogError> {
@@ -76,29 +79,42 @@ pub fn meant_columns(meant: &Meant) -> Result<MeantColumns<'_>, CatalogError> {
             purpose: Some(purpose.as_str()),
             email: None,
             at_most: at_most.map(stored).transpose()?,
+            account: None,
         },
         Meant::ForAddress(email) => MeantColumns {
             meant: MEANT_FOR_AN_ADDRESS,
             purpose: None,
             email: Some(email.as_str()),
             at_most: None,
+            account: None,
+        },
+        Meant::ForAccount(account) => MeantColumns {
+            meant: MEANT_FOR_AN_ACCOUNT,
+            purpose: None,
+            email: None,
+            at_most: None,
+            account: Some(account.as_str()),
         },
     })
 }
 
-/// Whom an invitation is meant for, read back from its four columns.
+/// Whom an invitation is meant for, read back from its five columns.
 pub fn meant_read(
     meant: &str,
     purpose: Option<String>,
     email: Option<String>,
     at_most: Option<i32>,
+    account: Option<String>,
 ) -> Result<Meant, CatalogError> {
-    match (meant, purpose, email) {
-        (MEANT_FOR_ANYONE, Some(purpose), None) => Ok(Meant::ForAnyone {
+    match (meant, purpose, email, account) {
+        (MEANT_FOR_AN_ACCOUNT, None, None, Some(account)) => {
+            Ok(Meant::ForAccount(AccountId::from(account.as_str())))
+        }
+        (MEANT_FOR_ANYONE, Some(purpose), None, None) => Ok(Meant::ForAnyone {
             purpose: Purpose::kept(purpose),
             at_most: at_most.map(counted).transpose()?,
         }),
-        (MEANT_FOR_AN_ADDRESS, None, Some(email)) => EmailAddress::new(&email)
+        (MEANT_FOR_AN_ADDRESS, None, Some(email), None) => EmailAddress::new(&email)
             .map(Meant::ForAddress)
             .map_err(|_| {
                 unreadable(format!(
@@ -106,12 +122,12 @@ pub fn meant_read(
                 ))
             }),
         _ => Err(unreadable(
-            "an invitation is meant for anyone or for an address".to_owned(),
+            "an invitation is meant for anyone, an address or an account".to_owned(),
         )),
     }
 }
 
-/// What told apart the invitation a guest came through, as its three columns: `anyone` or `address`,
+/// What told apart the invitation a guest came through, as its three columns: `anyone`, `address` or `account`,
 /// the purpose it had, and the address it was made for.
 pub struct ThroughColumns<'a> {
     pub meant: &'static str,
@@ -131,6 +147,11 @@ pub fn through_columns(through: &Through) -> ThroughColumns<'_> {
             purpose: None,
             email: Some(email.as_str()),
         },
+        Through::Account => ThroughColumns {
+            meant: MEANT_FOR_AN_ACCOUNT,
+            purpose: None,
+            email: None,
+        },
     }
 }
 
@@ -142,11 +163,12 @@ pub fn through_read(
 ) -> Result<Through, CatalogError> {
     match (meant, purpose, email) {
         (MEANT_FOR_ANYONE, Some(purpose), None) => Ok(Through::Purpose(Purpose::kept(purpose))),
+        (MEANT_FOR_AN_ACCOUNT, None, None) => Ok(Through::Account),
         (MEANT_FOR_AN_ADDRESS, None, Some(email)) => EmailAddress::new(&email)
             .map(Through::Address)
             .map_err(|_| unreadable(format!("{email:?} is no address a guest came through"))),
         _ => Err(unreadable(
-            "a guest came through a purpose or an address".to_owned(),
+            "a guest came through a purpose, an address or a notice to an account".to_owned(),
         )),
     }
 }

@@ -1,5 +1,5 @@
 use email::EmailAddress;
-use eventsourcing::{Agent, AggregateId, ServiceError};
+use eventsourcing::{AccountId, Agent, AggregateId, ServiceError};
 use time::OffsetDateTime;
 
 use crate::catalog::{GuestInvitationSummary, KnownProjectGuestSummary};
@@ -109,6 +109,14 @@ impl GuestsCore {
             .known_project_guest(known)
             .await?
             .and_then(|standing| standing.name().map(|name| name.as_str().to_owned())))
+    }
+
+    /// The name an account signed up with, as an invitation made for it shows it; none once it is deleted.
+    pub async fn name_of_account(
+        &self,
+        account: &AccountId,
+    ) -> Result<Option<String>, GuestsError> {
+        Ok(self.names.name_of(account).await?)
     }
 
     pub(crate) async fn known_project_guest(

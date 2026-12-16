@@ -108,7 +108,7 @@ impl GuestsCore {
             subject: joining.subject.clone(),
             invited_address: match &joining.through {
                 Through::Address(email) => Some(email.clone()),
-                Through::Purpose(_) => None,
+                Through::Purpose(_) | Through::Account => None,
             },
             consents: consents.clone(),
         };

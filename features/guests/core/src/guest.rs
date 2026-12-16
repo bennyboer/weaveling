@@ -53,11 +53,12 @@ pub struct Joining {
 }
 
 /// What told apart the invitation a guest came through: what it was for, where it was passed on by hand,
-/// or the address it was made for.
+/// the address it was made for, or that it was made for the account that joined, told by a notice.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Through {
     Purpose(Purpose),
     Address(EmailAddress),
+    Account,
 }
 
 impl Through {
@@ -66,14 +67,16 @@ impl Through {
         match meant {
             Meant::ForAnyone { purpose, .. } => Self::Purpose(purpose.clone()),
             Meant::ForAddress(email) => Self::Address(email.clone()),
+            Meant::ForAccount(_) => Self::Account,
         }
     }
 
-    /// The purpose, or the address, as it is shown.
+    /// The purpose, or the address, as it is shown; nothing for an account, named as whoever joined.
     pub fn named(&self) -> &str {
         match self {
             Self::Purpose(purpose) => purpose.as_str(),
             Self::Address(email) => email.as_str(),
+            Self::Account => "",
         }
     }
 }

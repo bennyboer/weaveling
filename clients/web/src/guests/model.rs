@@ -240,21 +240,13 @@ pub struct JoinedGuest {
     pub sent_again: Option<bool>,
 }
 
-/// What told apart the link someone came through: what it was for, or the address it was made for.
+/// What told apart the link someone came through: what it was for, the address it was made for,
+/// or that it was made for the account that joined, told by a notice.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Through {
     Purpose(String),
     Address(String),
-}
-
-impl Through {
-    /// The purpose, or the address, as it is shown.
-    pub fn named(&self) -> &str {
-        match self {
-            Self::Purpose(purpose) => purpose,
-            Self::Address(email) => email,
-        }
-    }
+    Account,
 }
 
 /// How someone who joined may be reached: through their account, by the address they left, or not at all.
@@ -291,6 +283,7 @@ impl TryFrom<JoinedGuestDTO> for JoinedGuest {
             through: match dto.through {
                 ThroughDTO::Purpose(purpose) => Through::Purpose(purpose),
                 ThroughDTO::Address(email) => Through::Address(email),
+                ThroughDTO::Account => Through::Account,
             },
             joined_at: moment(&dto.joined_at)?,
             shut_out_at: dto.shut_out_at.as_deref().map(moment).transpose()?,
