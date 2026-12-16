@@ -1,6 +1,6 @@
 import { test, expect } from "./support/test";
 
-import { boardSaves, corkboard, dragBy, pinHeld } from "./support/board";
+import { boardOnServer, boardSaves, corkboard, dragBy, pinHeld } from "./support/board";
 import {
   anOpenProject,
   captureIdea,
@@ -43,7 +43,6 @@ test("a card nudged by a held key ends where the last nudge put it, though the s
   // given: a card on the board
   await anOpenProject(page, "NudgingHeld");
   await captureIdea(page, "The loom remembers");
-  const saved = boardSaves(page);
   await openTheBoard(page);
   await page.getByRole("button", { name: "Pin The loom remembers" }).click();
   await pinHeld(page);
@@ -71,8 +70,13 @@ test("a card nudged by a held key ends where the last nudge put it, though the s
 
   // then: it shows where the last nudge put it
   await expect(card).toHaveAttribute("style", /top: 140px/);
+  // and: the server holds where the last nudge put it
+  await expect
+    .poll(async () => (await boardOnServer(page)).ideas[0].spot.y, {
+      message: "the nudges are sent one after another, so the board is saved only once the last is",
+    })
+    .toBe(140);
   // and: fewer moves were sent than were made
-  await saved();
   expect(moves, "nudges made while one is on its way are sent as one").toBeLessThan(20);
   // when: the board is reloaded
   await page.reload();

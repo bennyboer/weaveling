@@ -67,21 +67,33 @@ async fn delivering(outbox: Arc<dyn Outbox>, cadence: Cadence, mut stopped: watc
     };
 
     loop {
-        match outbox.deliver(cadence.deliver_at_most).await {
-            Ok(delivered) => {
-                if delivered.refused > 0 {
-                    tracing::warn!(
-                        published = delivered.published,
-                        refused = delivered.refused,
-                        "the outbox could not hand everything over"
-                    );
-                }
-            }
-            Err(why) => tracing::error!(error = %why, "the outbox could not be drained"),
+        if delivered_a_full_batch(outbox.as_ref(), cadence).await && !*stopped.borrow() {
+            continue;
         }
 
         if !notified(cadence.deliver_every, notifications.as_mut(), &mut stopped).await {
             break;
+        }
+    }
+}
+
+async fn delivered_a_full_batch(outbox: &dyn Outbox, cadence: Cadence) -> bool {
+    match outbox.deliver(cadence.deliver_at_most).await {
+        Ok(delivered) => {
+            if delivered.refused > 0 {
+                tracing::warn!(
+                    published = delivered.published,
+                    refused = delivered.refused,
+                    "the outbox could not hand everything over"
+                );
+            }
+
+            delivered.published as i64 >= cadence.deliver_at_most
+        }
+        Err(why) => {
+            tracing::error!(error = %why, "the outbox could not be drained");
+
+            false
         }
     }
 }
@@ -139,6 +151,67 @@ async fn waiting(every: std::time::Duration, stopped: &mut watch::Receiver<bool>
     tokio::select! {
         _ = stopped.changed() => false,
         _ = tokio::time::sleep(every) => true,
+    }
+}
+
+#[cfg(test)]
+mod in_memory_tests {
+    use std::sync::Arc;
+
+    use clock::FixedClock;
+    use messaging::{FakePublisher, Message, RoutingKey};
+
+    use super::*;
+    use crate::InMemoryOutbox;
+
+    fn a_waiting_message() -> Message {
+        Message::opening(
+            RoutingKey::parse("scene.idea.linked").expect("a plain key is fine"),
+            serde_json::json!({ "scene": "scene_1", "idea": "idea_1" }),
+            OffsetDateTime::UNIX_EPOCH,
+        )
+    }
+
+    async fn until(what: impl Fn() -> bool) -> bool {
+        for _ in 0..200 {
+            if what() {
+                return true;
+            }
+
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+
+        false
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_backlog_larger_than_one_batch_is_relayed_without_waiting_for_the_poll() {
+        // given: more messages waiting than one batch takes
+        let heard = Arc::new(FakePublisher::default());
+        let outbox = Arc::new(InMemoryOutbox::new(
+            heard.clone(),
+            Arc::new(FixedClock::new(clock::at(2_000))),
+        ));
+        for _ in 0..5 {
+            outbox.enqueue(a_waiting_message());
+        }
+
+        // when: a relay starts that takes two at a time and polls once an hour
+        let relay = RelayTask::started(
+            outbox,
+            Cadence {
+                deliver_every: std::time::Duration::from_secs(60 * 60),
+                deliver_at_most: 2,
+                ..Cadence::default()
+            },
+        );
+
+        // then: it publishes all of them
+        assert!(
+            until(|| heard.heard().len() == 5).await,
+            "the enqueueing woke the relay once, so what one batch left would wait for the poll"
+        );
+        relay.stop().await;
     }
 }
 

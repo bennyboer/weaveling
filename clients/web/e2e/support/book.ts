@@ -7,10 +7,23 @@ export async function aBookShaped(
   sections: { title: string; under?: string; after?: string }[],
 ) {
   const project = new URL(page.url()).pathname.split("/")[2].split("-").pop();
-  const opened = await page.request.post(`${API}/outlines`, {
-    data: { project },
-  });
-  const outline = (await opened.json()).id;
+  let outline = "";
+  await expect
+    .poll(
+      async () => {
+        const opened = await page.request.post(`${API}/outlines`, {
+          data: { project },
+        });
+        outline = opened.ok() ? (await opened.json()).id : "";
+
+        return opened.status();
+      },
+      {
+        message:
+          "the outline keeps its own word of the projects it may open, which trails their start",
+      },
+    )
+    .toBe(200);
   const ids: Record<string, string> = {};
 
   for (const { title, under, after } of sections) {

@@ -73,7 +73,11 @@ impl DeliveryConsumer {
         };
 
         loop {
-            self.drain(self.at_most).await;
+            let taken = self.drain(self.at_most).await;
+
+            if taken as i64 >= self.at_most && !*stopped.borrow() {
+                continue;
+            }
 
             if !self.waited(notifications.as_mut(), &mut stopped).await {
                 break;
@@ -325,6 +329,44 @@ mod tests {
         async fn dead(&self) -> Vec<DeadLetter> {
             self.deliveries.dead_letters().await.expect("reading")
         }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_backlog_larger_than_one_batch_is_handled_without_waiting_for_the_next_look() {
+        // given: a listener
+        let wired = a_workbench();
+        let coping = Fussy::refusing("catalogue-idea", 0);
+        wired.dispatcher.listen(coping.clone());
+        // and: more messages for it than one batch takes
+        let backlog = 3 * AT_MOST as usize;
+        for _ in 0..backlog {
+            wired.publish("idea.captured").await;
+        }
+
+        // when: a consumer starts that looks only once an hour
+        let (stopping, stopped) = watch::channel(false);
+        let running = tokio::spawn(
+            wired
+                .consumer()
+                .looking_every(std::time::Duration::from_secs(60 * 60))
+                .run(stopped),
+        );
+
+        // then: the listener hears all of them
+        let mut heard = 0;
+        for _ in 0..200 {
+            heard = coping.how_many();
+            if heard == backlog {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        assert_eq!(
+            heard, backlog,
+            "the messages woke the consumer once, so what one batch left would wait for the next look"
+        );
+        stopping.send(true).expect("the consumer still runs");
+        running.await.expect("the consumer stops");
     }
 
     #[tokio::test]
