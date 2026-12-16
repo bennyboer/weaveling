@@ -143,6 +143,12 @@ const KNOWN: &str = "/api/guests/known";
 const KNOWN_GUEST: &str = "known-guest";
 
 /// The known guests of the project the copy belongs to, for its owners and authors.
+/// The known guests of a project, before any copy of it is made, to pick among when making one.
+pub async fn known_guests_in_project(_project: &str) -> Result<Vec<KnownGuest>, ApiError> {
+    // TODO G17c
+    Ok(Vec::new())
+}
+
 pub async fn known_guests_around(copy: &ReadingCopyId) -> Result<Vec<KnownGuest>, ApiError> {
     let on = SubjectDTO::ReadingCopy(copy.to_string());
     let response = http::sent(Request::get(&format!("{KNOWN}?subject={on}"))).await?;

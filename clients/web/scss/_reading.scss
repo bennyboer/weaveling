@@ -638,28 +638,75 @@
     }
   }
 
+  .tree + .hint {
+    margin-top: 0.625rem;
+  }
+
+  /* What the last step sums up, a row each, every row leading back to its step. */
   .summary {
-    margin: 0 0 0.75rem;
-    padding: 0.75rem 0.875rem;
+    margin: 0 0 1.25rem;
+    padding: 0;
+    list-style: none;
+    border: 1px solid var(--line);
     border-radius: 0.625rem;
-    background: color-mix(in srgb, var(--muted) 12%, transparent);
-    color: var(--ink);
-    font-size: 0.9rem;
-    line-height: 1.6;
+    background: var(--raised);
+
+    li + li {
+      border-top: 1px solid var(--line);
+    }
   }
 
   .back-to {
-    padding: 0;
+    display: grid;
+    grid-template-columns: 1.25rem minmax(0, 1fr) auto;
+    grid-template-areas:
+      "icon about change"
+      "icon chosen change";
+    align-items: center;
+    column-gap: 0.75rem;
+    width: 100%;
+    min-height: 3.25rem;
+    padding: 0.5rem 0.875rem;
     border: none;
+    border-radius: 0;
     background: none;
-    color: inherit;
+    color: var(--ink);
     font: inherit;
-    text-decoration: underline;
-    text-decoration-color: var(--muted);
-    text-underline-offset: 0.2em;
+    text-align: left;
 
-    &:hover {
-      color: var(--accent);
+    &:hover,
+    &:focus-visible {
+      background: color-mix(in srgb, var(--accent) 8%, transparent);
+
+      .change {
+        color: var(--accent);
+      }
+    }
+
+    svg {
+      grid-area: icon;
+      width: 1.1rem;
+      height: 1.1rem;
+      color: var(--muted);
+    }
+
+    .about {
+      grid-area: about;
+      color: var(--muted);
+      font-size: 0.75rem;
+    }
+
+    .chosen {
+      grid-area: chosen;
+      font-size: 0.95rem;
+    }
+
+    .change {
+      grid-area: change;
+      color: var(--muted);
+      font-size: 0.8125rem;
+      text-decoration: underline;
+      text-underline-offset: 0.2em;
     }
   }
 }
@@ -2194,13 +2241,14 @@ body.focused {
   overflow-y: auto;
   box-sizing: border-box;
 
+  /* The tabs on a line of their own, what can be made beneath them, the same in every language,
+     so a longer word never pushes the buttons under the tabs' line. */
   .links-tabsrow {
     display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    gap: 0.5rem 1rem;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.875rem;
     margin: -0.25rem 0 1rem;
-    border-bottom: 1px solid var(--line);
   }
 
   .links-making {
@@ -2356,9 +2404,10 @@ body.focused {
 
   .links-tabs {
     display: flex;
-    flex: 1 1 auto;
     gap: 0.25rem;
+    flex-wrap: wrap;
     min-width: 0;
+    border-bottom: 1px solid var(--line);
 
     button {
       flex: none;

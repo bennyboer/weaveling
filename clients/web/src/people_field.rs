@@ -153,6 +153,12 @@ impl PeopleField {
             .with(|addresses| addresses.may_be_invited(picked, self.most.get_value()))
     }
 
+    /// Whether any address is typed, finished or still being typed.
+    pub(crate) fn has_addresses(self) -> bool {
+        self.addresses
+            .with(|addresses| !addresses.all().is_empty() || !addresses.typing.trim().is_empty())
+    }
+
     /// Whether anyone is picked by name.
     pub(crate) fn has_picked(self) -> bool {
         self.picked.with(|picked| !picked.is_empty())

@@ -1710,15 +1710,17 @@ test("a copy is made in three steps, the last summing up the others and leading 
   await toTheLastStep(page);
 
   // then: the last step sums up what was chosen, each part leading back
-  const chosen = sharing(page).getByRole("group", { name: "What you chose" });
+  const chosen = sharing(page).getByRole("list", { name: "What you chose" });
   await expect(chosen.getByRole("button")).toHaveText([
-    "The whole work",
-    /^open until /,
-    /^deleted on /,
+    /^SharedThe whole workChange$/,
+    /^Open until.*Change$/,
+    /^Deleted on.*Change$/,
   ]);
+  // and: that sharing it with anyone is up to the author
+  await expect(sharing(page)).toContainText("Step 3 of 3 · Who you share it with (optional)");
 
   // when: how long it is open is followed back
-  await chosen.getByRole("button", { name: /^open until / }).click();
+  await chosen.getByRole("button", { name: /^Open until / }).click();
 
   // then: it is on how long again, as it was left
   await expect(sharing(page)).toContainText("Step 2 of 3 · How long");
@@ -1727,6 +1729,50 @@ test("a copy is made in three steps, the last summing up the others and leading 
       .getByRole("group", { name: "Open for feedback" })
       .getByRole("button", { name: "7 days" }),
   ).toHaveAttribute("aria-pressed", "true");
+});
+
+test("people named on the last step are invited into the copy once it is made, and told so quietly", async ({
+  page,
+}) => {
+  // given: an instance that mails guests, and a project's share dialog on its last step
+  const invited = await linksAnswered(page, [], { mails: true });
+  await aReadingView(page, "ReadingShareInvite");
+  await openTheShareDialog(page);
+  await toTheLastStep(page);
+
+  // then: nobody is named yet, so it only makes the copy, and asks no language
+  await expect(sharing(page).getByRole("button", { name: "Make the copy", exact: true })).toBeVisible();
+  await expect(sharing(page).getByLabel("Language of the invitation")).toHaveCount(0);
+
+  // when: two addresses are typed
+  await sharing(page)
+    .getByLabel("Email addresses or known guests")
+    .pressSequentially("lena@example.org otto@example.org");
+
+  // then: the language is asked, and the button says whom it invites
+  await expect(sharing(page).getByLabel("Language of the invitation")).toBeVisible();
+  const making = sharing(page).getByRole("button", { name: "Make the copy and invite 2" });
+  await expect(making).toBeEnabled();
+
+  // when: the copy is made
+  const asked = copyAskedFor(page);
+  await making.click();
+  await asked;
+
+  // then: it is opened, and both are invited into it, in the language the author uses
+  await expect(page).toHaveURL(/\/read\/copy_\w+$/);
+  const copy = page.url().split("/").pop()!;
+  await expect.poll(() => invited.length).toBe(1);
+  expect(invited[0]).toMatchObject({
+    for: "people",
+    emails: ["lena@example.org", "otto@example.org"],
+    language: "en",
+  });
+  expect(JSON.stringify(invited[0])).toContain(copy);
+  // and: a quiet note tells so
+  await expect(page.getByRole("status")).toContainText(
+    "The copy is made and 2 people are invited.",
+  );
 });
 
 test("scenes in a row are shared from the first ticked to the last, across their sections", async ({

@@ -620,7 +620,7 @@ copy-delete-title = ¿Eliminar la copia?
 copy-delete-told = «{ $name }» se elimina para siempre, con todos sus comentarios. Esto no se puede deshacer.
 copy-delete-confirm = Eliminar para siempre
 share-copy = Compartir una copia de lectura
-share-copy-intro = La copia se congela tal como está ahora la obra. Los cambios posteriores no están en ella; para compartirlos, haz una copia nueva.
+share-copy-intro = La copia muestra la obra tal como está ahora. Lo que cambies después no entra en ella.
 share-what = Qué compartir
 share-whole = Toda la obra
 share-sections = Secciones seguidas
@@ -658,7 +658,7 @@ share-cancel = Cancelar
 share-make = Hacer la copia
 share-step-what = Qué compartes
 share-step-how-long = Cuánto tiempo
-share-step-who = Con quién la compartes
+share-step-who = Con quién la compartes (opcional)
 share-whole-hint = Todo lo que hay en la obra, tal como está ahora
 share-sections-hint = De una sección a otra
 share-scenes-hint = De una escena a otra
@@ -670,12 +670,21 @@ share-summary-scenes = { $count ->
         [one] 1 escena
        *[other] { $count } escenas
     }
-share-summary-open = abierta hasta el { $day }
-share-summary-open-no-end = abierta sin fin
-share-summary-kept = se elimina el { $day }
-share-summary-kept-ever = guardada para siempre
 share-summary = Lo que elegiste
+share-row-what = Se comparte
+share-row-open = Abierta hasta
+share-row-open-no-end = sin fin
+share-row-kept = Se elimina el
+share-row-kept-ever = nunca, se guarda para siempre
+share-row-change = Cambiar
 share-later = Una vez hecha, la compartes con sus lectores desde el menú de la copia.
+share-who-hint = Opcional: déjalo vacío para solo hacer la copia y compartirla más tarde desde su menú. Cada persona que pongas aquí recibe un enlace propio, por correo o, si tiene cuenta, por una notificación.
+share-make-and-invite = Hacer la copia e invitar a { $count }
+share-made-invited = { $count ->
+        [one] La copia está hecha y 1 persona está invitada.
+       *[other] La copia está hecha y { $count } personas están invitadas.
+    }
+share-made-not-invited = La copia está hecha, pero las invitaciones no salieron. Invítalas desde el menú de la copia.
 this-section = Esta sección
 inspector-nothing-yet = Pon el cursor en una escena o un encabezado para verlo aquí.
 inspector-section-removed = Esta sección se quitó.

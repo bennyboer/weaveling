@@ -12,10 +12,14 @@ use time::{Date, Duration, OffsetDateTime, UtcOffset};
 use crate::act::{Act, Here};
 use crate::dialog;
 use crate::http::ApiError;
+use crate::icons;
+use crate::icons::Icon;
 use crate::moment;
 use crate::problem;
+use crate::quiet_note::QuietNote;
 use crate::readings::model::OutlinedSection;
 use crate::readings::service;
+use crate::readings::share_with::Whom;
 use crate::readings::sharing;
 use crate::readings::sharing::{KeptFor, OpenFor};
 use crate::route;
@@ -74,7 +78,8 @@ fn day_read(written: &str) -> Option<Date> {
 
 /// The dialog an author makes a reading copy in, in three steps: what of the work to share and its name,
 /// how long it is open and kept, and last who it is shared with, summing up the steps before.
-/// Back keeps what was chosen. Once made, the copy is opened.
+/// Back keeps what was chosen. Once made, whoever was named is invited into it, the copy is opened,
+/// and a quiet note tells how the inviting went.
 pub fn share_dialog(
     slug: String,
     close: impl Fn() + Copy + Send + Sync + 'static,
@@ -124,6 +129,8 @@ pub fn share_dialog(
     let kept = RwSignal::new(KeptFor::Days(KEPT_BY_DEFAULT));
     let times = Memo::new(move |_| sharing::times(now, here, open.get(), kept.get()));
     let failed = RwSignal::new(None::<ApiError>);
+    let whom = Whom::of(project.to_string());
+    let note = expect_context::<QuietNote>();
     let navigate = hooks::use_navigate();
     let making = Act::new(move |(), here_still: Here| {
         let project = project.clone();
@@ -137,6 +144,7 @@ pub fn share_dialog(
         );
         let named = name.get_untracked();
         let (open_until, deleted_on) = times.get_untracked();
+        let asked = whom.asked();
 
         async move {
             let Some(shared) = shared else {
@@ -144,12 +152,21 @@ pub fn share_dialog(
             };
             match service::make_copy(&project, named.trim(), shared, open_until, deleted_on).await {
                 Ok(made) => {
+                    let invited = match asked {
+                        Some(asked) => {
+                            Some(crate::readings::share_with::invited_into(&made.id, asked).await)
+                        }
+                        None => None,
+                    };
                     if here_still.still() {
                         close();
                         navigate(
                             &route::reading_copy(&slug, &made.id.to_string()),
                             NavigateOptions::default(),
                         );
+                    }
+                    if let Some(invited) = invited {
+                        note.tell(invited);
                     }
                 }
                 Err(failure) => _ = failed.try_set(Some(failure)),
@@ -207,7 +224,11 @@ pub fn share_dialog(
                     how_long_kept(kept, today, times),
                 )
                     .into_any(),
-                Step::Who => crate::readings::share_dialog::summed_up(chosen, step).into_any(),
+                Step::Who => (
+                    crate::readings::share_dialog::summed_up(chosen, step),
+                    whom.field(),
+                )
+                    .into_any(),
             },
             move || failed.get().map(problem::problem),
             wizard::way_through(
@@ -218,10 +239,15 @@ pub fn share_dialog(
                     html::button()
                         .r#type("button")
                         .class("primary")
-                        .disabled(unusable)
+                        .disabled(move || unusable() || !whom.may_be_invited())
                         .attr("aria-busy", move || making.busy())
                         .on(ev::click, move |_| making.start(()))
-                        .child(speech::said("share-make"))
+                        .child(move || match whom.count() {
+                            0 => speech::say("share-make"),
+                            count => {
+                                said_with("share-make-and-invite", &[("count", count.to_string())])
+                            }
+                        })
                         .into_any()
                 },
             ),
@@ -238,7 +264,8 @@ struct Chosen {
     times: Memo<(Option<OffsetDateTime>, Option<OffsetDateTime>)>,
 }
 
-/// The last step: what is shared, how long it is open and when it is deleted, each leading back to its step.
+/// What the last step sums up, a row each: what is shared, until when it is open, and when it is deleted.
+/// Each row leads back to the step it was chosen on.
 fn summed_up(chosen: Chosen, step: RwSignal<Step>) -> impl IntoView {
     let what = move || match chosen.what.get() {
         What::Book => speech::say("share-whole"),
@@ -250,40 +277,64 @@ fn summed_up(chosen: Chosen, step: RwSignal<Step>) -> impl IntoView {
         }
     };
     let open = move || match chosen.times.get().0 {
-        Some(until) => said_with("share-summary-open", &[("day", moment::human_day(until))]),
-        None => speech::say("share-summary-open-no-end"),
+        Some(until) => moment::human_day(until),
+        None => speech::say("share-row-open-no-end"),
     };
     let kept = move || match chosen.times.get().1 {
-        Some(on) => said_with("share-summary-kept", &[("day", moment::human_day(on))]),
-        None => speech::say("share-summary-kept-ever"),
+        Some(on) => moment::human_day(on),
+        None => speech::say("share-row-kept-ever"),
     };
-    (
-        html::p()
-            .class("summary")
-            .role("group")
-            .attr("aria-label", speech::said("share-summary"))
-            .child((
-                crate::readings::share_dialog::back_to(what, Step::What, step),
-                " · ",
-                crate::readings::share_dialog::back_to(open, Step::HowLong, step),
-                " · ",
-                crate::readings::share_dialog::back_to(kept, Step::HowLong, step),
-            )),
-        html::p().class("hint").child(speech::said("share-later")),
-    )
+
+    html::ul()
+        .class("summary")
+        .attr("aria-label", speech::said("share-summary"))
+        .child((
+            crate::readings::share_dialog::back_to(
+                Icon::Book,
+                "share-row-what",
+                what,
+                Step::What,
+                step,
+            ),
+            crate::readings::share_dialog::back_to(
+                Icon::Clock,
+                "share-row-open",
+                open,
+                Step::HowLong,
+                step,
+            ),
+            crate::readings::share_dialog::back_to(
+                Icon::Trash,
+                "share-row-kept",
+                kept,
+                Step::HowLong,
+                step,
+            ),
+        ))
 }
 
-/// A part of the summing up, leading back to the step it was chosen on.
+/// One row of the summing up: what it is about, what was chosen, and a way back to the step it was chosen on.
 fn back_to(
-    words: impl Fn() -> String + Send + Sync + 'static,
+    icon: Icon,
+    label: &'static str,
+    chosen: impl Fn() -> String + Send + Sync + 'static,
     to: Step,
     step: RwSignal<Step>,
 ) -> impl IntoView {
-    html::button()
-        .r#type("button")
-        .class("back-to")
-        .on(ev::click, move |_| step.set(to))
-        .child(words)
+    html::li().child(
+        html::button()
+            .r#type("button")
+            .class("back-to")
+            .on(ev::click, move |_| step.set(to))
+            .child((
+                icons::mark(icon),
+                html::span().class("about").child(speech::said(label)),
+                html::span().class("chosen").child(chosen),
+                html::span()
+                    .class("change")
+                    .child(speech::said("share-row-change")),
+            )),
+    )
 }
 
 /// How many sections or scenes a run holds, in words.

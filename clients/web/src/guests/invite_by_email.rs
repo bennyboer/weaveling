@@ -82,7 +82,7 @@ impl Inviting {
             "invite-suggested",
             suggested
                 .into_iter()
-                .map(|guest| crate::guests::invite_by_email::a_suggestion(guest, self))
+                .map(|guest| crate::guests::invite_by_email::a_suggestion(guest, self.people))
                 .collect(),
         )
     }
@@ -107,7 +107,7 @@ pub fn invite_by_email(
             Some("invite-addresses-hint"),
             move || inviting.suggested(),
         ),
-        language_field(inviting),
+        language_field(inviting.language, inviting.people),
         password_field(inviting),
         html::p().class("hint").child(speech::said("invite-until")),
         html::div().class("dialog-actions").child((
@@ -131,7 +131,7 @@ pub fn invite_by_email(
 }
 
 /// One known guest suggested: their name, the copies they joined, and how they are reached.
-fn a_suggestion(guest: KnownGuest, inviting: Inviting) -> AnyView {
+pub(crate) fn a_suggestion(guest: KnownGuest, people: PeopleField) -> AnyView {
     let name = guest
         .name
         .clone()
@@ -150,12 +150,12 @@ fn a_suggestion(guest: KnownGuest, inviting: Inviting) -> AnyView {
     let picked = name.clone();
 
     crate::people_field::a_suggestion(name, facts.join(" · "), move || {
-        inviting.people.pick(id.clone(), picked.clone())
+        people.pick(id.clone(), picked.clone())
     })
 }
 
 /// The language the invitations go out in, starting as the one the inviter uses Weaveling in.
-fn language_field(inviting: Inviting) -> impl IntoView {
+pub(crate) fn language_field(language: RwSignal<Language>, people: PeopleField) -> impl IntoView {
     html::div().class("field").child((
         html::label()
             .class("label")
@@ -165,17 +165,17 @@ fn language_field(inviting: Inviting) -> impl IntoView {
             .id("invite-language")
             .on(ev::change, move |event| {
                 if let Some(chosen) = Language::told(&event_target_value(&event)) {
-                    inviting.language.set(chosen);
+                    language.set(chosen);
                 }
             })
             .child(
                 Language::EVERY
                     .into_iter()
-                    .map(|language| {
+                    .map(|each| {
                         html::option()
-                            .value(language.tag())
-                            .prop("selected", move || inviting.language.get() == language)
-                            .child(language.own_name())
+                            .value(each.tag())
+                            .prop("selected", move || language.get() == each)
+                            .child(each.own_name())
                     })
                     .collect::<Vec<_>>(),
             ),
@@ -183,7 +183,7 @@ fn language_field(inviting: Inviting) -> impl IntoView {
             .class("hint")
             .child(speech::said("invite-language-hint")),
         move || {
-            inviting.people.has_picked().then(|| {
+            people.has_picked().then(|| {
                 html::span()
                     .class("hint")
                     .child(speech::said("invite-known-told"))

@@ -1,14 +1,14 @@
 pub mod coming_back;
 mod consents;
 pub mod forgetting;
-mod invite_by_email;
+pub(crate) mod invite_by_email;
 pub mod joining;
-mod known_guests;
+pub(crate) mod known_guests;
 pub mod links;
 mod menu;
 pub mod model;
 pub mod reading;
 mod row_menu;
-mod service;
+pub(crate) mod service;
 pub mod shared_with_you;
 mod who_joined;

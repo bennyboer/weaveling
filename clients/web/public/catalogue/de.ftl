@@ -617,7 +617,7 @@ copy-delete-title = Kopie löschen?
 copy-delete-told = „{ $name }“ wird mit all ihren Kommentaren endgültig gelöscht. Das lässt sich nicht rückgängig machen.
 copy-delete-confirm = Endgültig löschen
 share-copy = Eine Lesekopie teilen
-share-copy-intro = Die Kopie wird eingefroren, wie das Werk jetzt ist. Spätere Änderungen sind nicht darin; um sie zu teilen, erstellst du eine neue Kopie.
+share-copy-intro = Die Kopie zeigt das Werk, wie es jetzt ist. Was du danach änderst, kommt nicht mehr hinein.
 share-what = Was du teilst
 share-whole = Das ganze Werk
 share-sections = Abschnitte am Stück
@@ -655,7 +655,7 @@ share-cancel = Abbrechen
 share-make = Kopie erstellen
 share-step-what = Was du teilst
 share-step-how-long = Wie lange
-share-step-who = Mit wem du teilst
+share-step-who = Mit wem du teilst (optional)
 share-whole-hint = Alles im Werk, wie es jetzt ist
 share-sections-hint = Von einem Abschnitt bis zu einem anderen
 share-scenes-hint = Von einer Szene bis zu einer anderen
@@ -667,12 +667,21 @@ share-summary-scenes = { $count ->
         [one] 1 Szene
        *[other] { $count } Szenen
     }
-share-summary-open = offen bis { $day }
-share-summary-open-no-end = offen ohne Ende
-share-summary-kept = gelöscht am { $day }
-share-summary-kept-ever = für immer behalten
 share-summary = Was du gewählt hast
+share-row-what = Geteilt
+share-row-open = Offen bis
+share-row-open-no-end = ohne Ende
+share-row-kept = Gelöscht am
+share-row-kept-ever = nie, bleibt für immer
+share-row-change = Ändern
 share-later = Ist sie erstellt, teilst du sie über das Menü der Kopie mit ihren Lesern.
+share-who-hint = Optional: Lass das Feld leer, um die Kopie nur zu erstellen; teilen kannst du sie später über ihr Menü. Wer hier steht, bekommt einen eigenen Link, per Mail oder, mit Konto, per Benachrichtigung.
+share-make-and-invite = Kopie erstellen und { $count } einladen
+share-made-invited = { $count ->
+        [one] Die Kopie ist erstellt und 1 Person ist eingeladen.
+       *[other] Die Kopie ist erstellt und { $count } Personen sind eingeladen.
+    }
+share-made-not-invited = Die Kopie ist erstellt, aber die Einladungen sind nicht rausgegangen. Lade sie über das Menü der Kopie ein.
 this-section = Dieser Abschnitt
 inspector-nothing-yet = Setz den Cursor in eine Szene oder eine Überschrift, um sie hier zu sehen.
 inspector-section-removed = Dieser Abschnitt wurde entfernt.

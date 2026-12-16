@@ -620,7 +620,7 @@ copy-delete-title = Delete the copy?
 copy-delete-told = “{ $name }” is deleted for good, with all its comments. This cannot be undone.
 copy-delete-confirm = Delete for good
 share-copy = Share a reading copy
-share-copy-intro = The copy is frozen as the work is now. Later changes are not in it; to share them, make a new copy.
+share-copy-intro = The copy shows the work as it is now. What you change afterwards does not go into it.
 share-what = What to share
 share-whole = The whole work
 share-sections = Sections in a row
@@ -658,7 +658,7 @@ share-cancel = Cancel
 share-make = Make the copy
 share-step-what = What you share
 share-step-how-long = How long
-share-step-who = Who you share it with
+share-step-who = Who you share it with (optional)
 share-whole-hint = Everything in the work, as it is now
 share-sections-hint = From one section to another
 share-scenes-hint = From one scene to another
@@ -670,12 +670,21 @@ share-summary-scenes = { $count ->
         [one] 1 scene
        *[other] { $count } scenes
     }
-share-summary-open = open until { $day }
-share-summary-open-no-end = open with no end
-share-summary-kept = deleted on { $day }
-share-summary-kept-ever = kept for good
 share-summary = What you chose
+share-row-what = Shared
+share-row-open = Open until
+share-row-open-no-end = no end
+share-row-kept = Deleted on
+share-row-kept-ever = never, kept for good
+share-row-change = Change
 share-later = Once it is made, you share it with its readers from the copy’s menu.
+share-who-hint = Optional: leave it empty to only make the copy, and share it later from its menu. Everyone named here gets a link of their own, by mail or, for an account, by a notice.
+share-make-and-invite = Make the copy and invite { $count }
+share-made-invited = { $count ->
+        [one] The copy is made and 1 person is invited.
+       *[other] The copy is made and { $count } people are invited.
+    }
+share-made-not-invited = The copy is made, but the invitations did not go out. Invite them from the copy’s menu.
 this-section = This section
 inspector-nothing-yet = Put the cursor in a scene or a heading to see it here.
 inspector-section-removed = This section was removed.
