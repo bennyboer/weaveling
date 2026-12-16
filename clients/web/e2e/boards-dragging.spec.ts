@@ -1,6 +1,6 @@
 import { test, expect } from "./support/test";
 
-import { boardOnServer, boardSaves, corkboard, dragBy, pinHeld } from "./support/board";
+import { boardSaved, corkboard, dragBy, pinHeld } from "./support/board";
 import {
   anOpenProject,
   captureIdea,
@@ -71,11 +71,7 @@ test("a card nudged by a held key ends where the last nudge put it, though the s
   // then: it shows where the last nudge put it
   await expect(card).toHaveAttribute("style", /top: 140px/);
   // and: the server holds where the last nudge put it
-  await expect
-    .poll(async () => (await boardOnServer(page)).ideas[0].spot.y, {
-      message: "the nudges are sent one after another, so the board is saved only once the last is",
-    })
-    .toBe(140);
+  await boardSaved(page, ([card]) => card?.spot.y === 140);
   // and: fewer moves were sent than were made
   expect(moves, "nudges made while one is on its way are sent as one").toBeLessThan(20);
   // when: the board is reloaded
@@ -92,7 +88,6 @@ test("a nudge survives a reload", async ({ page }) => {
   // given: a card nudged on the board
   await anOpenProject(page, "NudgeLasts");
   await captureIdea(page, "The loom remembers");
-  const saved = boardSaves(page);
   await openTheBoard(page);
   await page.getByRole("button", { name: "Pin The loom remembers" }).click();
   await pinHeld(page);
@@ -104,7 +99,7 @@ test("a nudge survives a reload", async ({ page }) => {
   );
 
   // when: the board is reloaded
-  await saved();
+  await boardSaved(page, ([card]) => card?.spot.x === 45);
   await page.reload();
   await onTheBoard(page);
 
@@ -121,7 +116,6 @@ test("a card dragged anywhere on its body lands where it was dropped and stays t
   // given: a card on the board
   await anOpenProject(page, "Dragging");
   await captureIdea(page, "The loom remembers");
-  const saved = boardSaves(page);
   await openTheBoard(page);
   await page.getByRole("button", { name: "Pin The loom remembers" }).click();
 
@@ -134,7 +128,7 @@ test("a card dragged anywhere on its body lands where it was dropped and stays t
     /left: 160px; top: 130px;/,
   );
   // and: stays there after a reload
-  await saved();
+  await boardSaved(page, ([card]) => card?.spot.x === 160 && card.spot.y === 130);
   await page.reload();
   await onTheBoard(page);
   await expect(corkboard(page).locator(".pinned")).toHaveAttribute(
@@ -340,7 +334,6 @@ test("a dragged card stays in front after it is dropped", async ({ page }) => {
   await anOpenProject(page, "StaysInFront");
   await captureIdea(page, "The loom remembers");
   await captureIdea(page, "She never returned");
-  const saved = boardSaves(page);
   await openTheBoard(page);
   await page.getByRole("button", { name: "Pin The loom remembers" }).click();
   await page.getByRole("button", { name: "Pin She never returned" }).click();
@@ -364,7 +357,7 @@ test("a dragged card stays in front after it is dropped", async ({ page }) => {
   ).toBe("The loom remembers");
 
   // and: still is after a reload
-  await saved();
+  await boardSaved(page, (ideas) => ideas.length === 2 && ideas[1].spot.x === 200);
   await page.reload();
   await onTheBoard(page);
   await expect(cards).toHaveCount(2);

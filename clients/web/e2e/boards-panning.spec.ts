@@ -2,7 +2,7 @@ import { test, expect } from "./support/test";
 
 import {
   boardOnServer,
-  boardSaves,
+  boardSaved,
   bar,
   cardNamed,
   corkboard,
@@ -439,7 +439,6 @@ test("a card can be dragged past the origin onto negative ground", async ({
   // given: a card on the board
   await anOpenProject(page, "BehindOrigin");
   await captureIdea(page, "The loom remembers");
-  const saved = boardSaves(page);
   await openTheBoard(page);
   await page.getByRole("button", { name: "Pin The loom remembers" }).click();
   await expect(cardNamed(page, "The loom remembers")).toHaveAttribute(
@@ -457,7 +456,7 @@ test("a card can be dragged past the origin onto negative ground", async ({
   ).toHaveAttribute("style", /left: -55px; top: -30px;/);
 
   // and: stays there after a reload
-  await saved();
+  await boardSaved(page, ([card]) => card?.spot.x === -55 && card.spot.y === -30);
   await page.reload();
   await onTheBoard(page);
   await expect(cardNamed(page, "The loom remembers")).toHaveAttribute(

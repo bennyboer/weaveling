@@ -73,7 +73,7 @@ pub fn section_heading(
         titled => titled.to_owned(),
     };
     let kept = KeptTitle {
-        saved: StoredValue::new(written.clone()),
+        saved: StoredValue::new(written.trim().to_owned()),
         basis: StoredValue::new(section.title.clone()),
     };
     let waiting = StoredValue::new(None::<TimeoutHandle>);

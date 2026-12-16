@@ -26,6 +26,18 @@ async function aProject(
   });
   expect(made.ok()).toBe(true);
   const { id } = await made.json();
+  await expect
+    .poll(
+      async () =>
+        ((await (await page.request.get(`${API}/projects`)).json()) as { id: string }[]).some(
+          (listed) => listed.id === id,
+        ),
+      {
+        message:
+          "the projects are listed from a catalog that trails their start, and the live socket here is the test's own",
+      },
+    )
+    .toBe(true);
 
   return { id, title };
 }

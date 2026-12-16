@@ -1,9 +1,4 @@
-import {
-  expect,
-  type Locator,
-  type Page,
-  type Request,
-} from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 export const corkboard = (page: Page) =>
   page.getByRole("region", { name: "Board" });
@@ -113,29 +108,6 @@ export async function pullBy(
   await page.mouse.up();
 }
 
-export function boardSaves(page: Page): () => Promise<void> {
-  let inFlight = 0;
-  const writing = (request: Request) =>
-    request.method() !== "GET" && request.url().includes("/api/boards");
-  const done = (request: Request) => {
-    if (writing(request)) inFlight -= 1;
-  };
-
-  page.on("request", (request) => {
-    if (writing(request)) inFlight += 1;
-  });
-  page.on("requestfinished", done);
-  page.on("requestfailed", done);
-
-  return () =>
-    expect
-      .poll(() => inFlight, {
-        message:
-          "the board shows a change before it is saved, so a reload has to wait for the save",
-      })
-      .toBe(0);
-}
-
 export const boardOnServer = (page: Page) =>
   page.evaluate(async () => {
     const project = window.location.pathname.split("/")[2].split("-").pop();
@@ -146,6 +118,21 @@ export const boardOnServer = (page: Page) =>
       body: JSON.stringify({ project }),
     }).then((it) => it.json());
   });
+
+type Placed = {
+  spot: { x: number; y: number };
+  size: { width: number; height: number };
+};
+
+/// Waits until the server holds the board as the test expects, as the board shows a change before it is saved.
+/// Counting the requests on their way says nothing until the first one is seen, nor between one and the next.
+export async function boardSaved(page: Page, holds: (ideas: Placed[]) => boolean) {
+  await expect
+    .poll(async () => holds((await boardOnServer(page)).ideas), {
+      message: "the board shows a change before it is saved, so a reload has to wait for the save",
+    })
+    .toBe(true);
+}
 
 export async function pinHeld(page: Page) {
   await expect(corkboard(page).locator(".pinned")).toHaveCount(1);

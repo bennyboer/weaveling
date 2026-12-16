@@ -386,6 +386,29 @@ test("words typed while the first section is being made are kept", async ({
   await expect.poll(() => savedTitles(page)).toEqual(["The Workshop"]);
 });
 
+test("a first section saved while its title ends in a space goes on being saved", async ({
+  page,
+}) => {
+  // given: an empty book open in the writing view
+  await aNewProject(page, "Spaced");
+  await openTheWritingView(page);
+
+  // when: its first heading is typed into up to a space, and saved so
+  await flow(page).getByRole("heading").click();
+  await page.keyboard.type("Part ");
+  await expect.poll(() => savedTitles(page)).toEqual(["Part"]);
+  // and: typed on
+  await page.keyboard.type("One");
+
+  // then: the title is saved as typed, not taken for a rename by someone else
+  await expect
+    .poll(() => savedTitles(page), {
+      message: "the server keeps a title trimmed, so the heading compares it trimmed too",
+    })
+    .toEqual(["Part One"]);
+  await expect(page.getByRole("heading", { name: "Renamed in the meantime" })).toHaveCount(0);
+});
+
 test("a heading is renamed where it stands", async ({ page }) => {
   // given: a section open in the writing view
   await aNewProject(page, "Renaming");

@@ -1,7 +1,7 @@
 import { test, expect } from "./support/test";
 
 import {
-  boardSaves,
+  boardSaved,
   bar,
   boxOf,
   corkboard,
@@ -72,7 +72,6 @@ test("dragging the right edge widens a card without moving it", async ({
   // given: a selected card
   await anOpenProject(page, "Widen");
   await captureIdea(page, "The loom remembers");
-  const saved = boardSaves(page);
   await openTheBoard(page);
   await page.getByRole("button", { name: "Pin The loom remembers" }).click();
   await select(page, "The loom remembers");
@@ -87,7 +86,7 @@ test("dragging the right edge widens a card without moving it", async ({
   );
 
   // and: stays so after a reload
-  await saved();
+  await boardSaved(page, ([card]) => card?.size.width === 230);
   await page.reload();
   await onTheBoard(page);
   await expect(corkboard(page).locator(".pinned")).toHaveAttribute(
@@ -120,7 +119,6 @@ test("dragging the top-left corner moves and resizes in one gesture", async ({
   // given: a selected card
   await anOpenProject(page, "Corner");
   await captureIdea(page, "The loom remembers");
-  const saved = boardSaves(page);
   await openTheBoard(page);
   await page.getByRole("button", { name: "Pin The loom remembers" }).click();
   await select(page, "The loom remembers");
@@ -138,7 +136,10 @@ test("dragging the top-left corner moves and resizes in one gesture", async ({
   );
 
   // and: stays so after a reload
-  await saved();
+  await boardSaved(
+    page,
+    ([card]) => card?.spot.x === 15 && card.spot.y === 20 && card.size.height === 104,
+  );
   await page.reload();
   await onTheBoard(page);
   await expect(corkboard(page).locator(".pinned")).toHaveAttribute(

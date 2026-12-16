@@ -1,9 +1,10 @@
 import { test, expect } from "./support/test";
 
 import {
-  boardSaves,
+  boardSaved,
   corkboard,
   laidOut,
+  pinHeld,
   select,
   waitingIdeas,
 } from "./support/board";
@@ -89,13 +90,12 @@ test("pinned ideas survive a reload", async ({ page }) => {
   // given: an idea pinned to the board
   await anOpenProject(page, "Survives");
   await captureIdea(page, "The loom remembers");
-  const saved = boardSaves(page);
   await openTheBoard(page);
   await page.getByRole("button", { name: "Pin The loom remembers" }).click();
   await expect(corkboard(page).getByText("The loom remembers")).toBeVisible();
 
   // when: the board is reloaded
-  await saved();
+  await boardSaved(page, (ideas) => ideas.length === 1);
   await page.reload();
 
   // then: the idea is still pinned
@@ -359,15 +359,15 @@ test("an unpinned idea stays off the board after a reload", async ({
   // given: an idea pinned and unpinned again
   await anOpenProject(page, "UnpinLasts");
   await captureIdea(page, "The loom remembers");
-  const saved = boardSaves(page);
   await openTheBoard(page);
   await page.getByRole("button", { name: "Pin The loom remembers" }).click();
+  await pinHeld(page);
   await select(page, "The loom remembers");
   await page.getByRole("button", { name: "Unpin The loom remembers" }).click();
   await expect(corkboard(page).locator(".pinned")).toHaveCount(0);
 
   // when: the board is reloaded
-  await saved();
+  await boardSaved(page, (ideas) => ideas.length === 0);
   await page.reload();
   await onTheBoard(page);
 

@@ -173,7 +173,7 @@ impl Beginnings {
                 Ok(section) => {
                     let typed = self.section_words.get_value();
                     if !typed.trim().is_empty() {
-                        self.structure.retitle(section, typed);
+                        self.structure.retitle(section, typed.trim().to_owned());
                     }
                 }
                 Err(failure) => {
