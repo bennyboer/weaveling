@@ -687,6 +687,7 @@ refusals-told = Ces modifications ont été enregistrées, mais toutes les parti
 refusals-none = Il n’y a plus rien à voir.
 refusals-list = Modifications refusées
 close = Fermer
+dialog-close = Fermer la boîte de dialogue
 refusal-wordless = Une modification n’est pas parvenue à toutes les parties de Weaveling.
 refusal-given-up = Abandonnée le { $when }
 refusal-details = Détails

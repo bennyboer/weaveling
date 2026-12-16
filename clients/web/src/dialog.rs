@@ -1,13 +1,17 @@
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
+use crate::icons;
+use crate::icons::Icon;
+use crate::speech;
+
+/// A dialog over the page, closed by its ×, by Escape, or by a click beside it.
 pub fn modal(
     title: impl Into<Signal<String>>,
     style_class: &'static str,
     close: impl Fn() + Copy + Send + Sync + 'static,
     body: impl IntoView + 'static,
 ) -> impl IntoView {
-    let title = title.into();
     let escaping = window_event_listener(ev::keydown, move |event| {
         if event.key() == "Escape" {
             close();
@@ -18,13 +22,48 @@ pub fn modal(
     html::div()
         .class("overlay")
         .on(ev::click, move |_| close())
-        .child(
-            html::div()
-                .class(format!("dialog {style_class}").trim_end().to_owned())
-                .role("dialog")
-                .attr("aria-modal", "true")
-                .attr("aria-label", title)
-                .on(ev::click, |event| event.stop_propagation())
-                .child((html::h2().child(title), body)),
-        )
+        .child(crate::dialog::framed(
+            title.into(),
+            style_class,
+            Some(
+                html::button()
+                    .r#type("button")
+                    .class("dialog-close")
+                    .attr("aria-label", speech::said("dialog-close"))
+                    .attr("title", speech::said("dialog-close"))
+                    .on(ev::click, move |_| close())
+                    .child(icons::mark(Icon::Remove)),
+            ),
+            body,
+        ))
+}
+
+/// A dialog over the page that only its own answers end, as each of them is a way on
+/// and there is no way back: it has no ×, and neither Escape nor a click beside it closes it.
+pub fn unclosable(
+    title: impl Into<Signal<String>>,
+    style_class: &'static str,
+    body: impl IntoView + 'static,
+) -> impl IntoView {
+    html::div().class("overlay").child(crate::dialog::framed(
+        title.into(),
+        style_class,
+        None::<html::HtmlElement<html::Button, (), ()>>,
+        body,
+    ))
+}
+
+fn framed(
+    title: Signal<String>,
+    style_class: &'static str,
+    closing: Option<impl IntoView + 'static>,
+    body: impl IntoView + 'static,
+) -> impl IntoView {
+    html::div()
+        .class(format!("dialog {style_class}").trim_end().to_owned())
+        .role("dialog")
+        .attr("aria-modal", "true")
+        .attr("aria-label", title)
+        .on(ev::click, |event| event.stop_propagation())
+        .child((closing, html::h2().child(title), body))
 }

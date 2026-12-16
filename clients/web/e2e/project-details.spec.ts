@@ -339,7 +339,7 @@ test("a quotation style chosen for the book is kept", async ({ page }) => {
     .selectOption({ label: "„…“" });
   await projectDetails(page).getByRole("button", { name: "Save" }).click();
   await changeTheMarks(page).click();
-  await projectDetails(page).getByRole("button", { name: "Close" }).click();
+  await projectDetails(page).getByRole("button", { name: "Close", exact: true }).click();
   await expect(projectDetails(page)).toBeHidden();
 
   // then: it is kept

@@ -201,7 +201,7 @@ test.describe("a browser asking for German, about a project's details", () => {
     // then: that is told in german
     await expect(details).toContainText("Jede Szene setzt jetzt »…«.");
     // when: the details are closed
-    await details.getByRole("button", { name: "Schließen" }).click();
+    await details.getByRole("button", { name: "Schließen", exact: true }).click();
     // then: they close
     await expect(details).toHaveCount(0);
   });
@@ -586,7 +586,7 @@ test("the writing view speaks the language chosen, at once", async ({
       "Hält die Zeile, in der du schreibst, in der Mitte des Fensters.",
     ),
   ).toBeVisible();
-  await settings.getByRole("button", { name: "Schließen" }).click();
+  await settings.getByRole("button", { name: "Schließen", exact: true }).click();
 
   // when: focus mode is turned on
   await page.getByRole("button", { name: "Fokusmodus" }).click();
@@ -633,7 +633,7 @@ test("the writing view's menus and questions speak the language chosen", async (
   await expect(deleting).toContainText(
     "Diese Szene und alles, was darin steht, ist dann für immer weg. Löschen lässt sich nicht rückgängig machen.",
   );
-  await expect(deleting.getByRole("button")).toHaveText([
+  await expect(deleting.locator(".dialog-actions").getByRole("button")).toHaveText([
     "Abbrechen",
     "Löschen",
   ]);
@@ -673,7 +673,7 @@ test("the writing view's menus and questions speak the language chosen", async (
   await expect(removing).toContainText(
     "2 Szenen sind gewählt. Nimmst du sie aus dem Werk, kommen die Szenen zu denen, die nicht im Werk stehen.",
   );
-  await expect(removing.getByRole("button")).toHaveText([
+  await expect(removing.locator(".dialog-actions").getByRole("button")).toHaveText([
     "Abbrechen",
     "Aus dem Werk nehmen",
     "Endgültig löschen",
@@ -902,7 +902,7 @@ test.describe("a browser asking for German, about what went wrong", () => {
     await expect(status.getByRole("status")).toContainText(
       "Einige Änderungen konnten nicht übernommen werden.",
     );
-    await expect(status.getByRole("button", { name: "Schließen" })).toHaveCount(
+    await expect(status.getByRole("button", { name: "Schließen", exact: true })).toHaveCount(
       1,
     );
     // when: it is opened
@@ -935,7 +935,7 @@ test.describe("a browser asking for German, about what went wrong", () => {
       "Bestätigen",
     ]);
     await expect(
-      refused.getByRole("button", { name: "Schließen" }).last(),
+      refused.getByRole("button", { name: "Schließen", exact: true }).last(),
     ).toBeVisible();
     await expect(
       status.getByRole("button", {

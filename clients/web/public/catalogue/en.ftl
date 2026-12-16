@@ -690,6 +690,7 @@ refusals-told = These changes were saved, but not every part of Weaveling receiv
 refusals-none = Nothing is left to look at.
 refusals-list = Refused changes
 close = Close
+dialog-close = Close dialog
 refusal-wordless = A change did not reach every part of Weaveling.
 refusal-given-up = Given up on { $when }
 refusal-details = Details

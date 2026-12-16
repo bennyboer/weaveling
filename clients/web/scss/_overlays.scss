@@ -13,6 +13,7 @@
 }
 
 .dialog {
+  position: relative;
   max-width: 26rem;
   padding: 1.5rem;
   border: 1px solid var(--line);
@@ -23,6 +24,34 @@
   h2 {
     font: 500 1.5rem/1.15 var(--heading);
     margin: 0 0 0.5rem;
+  }
+
+  > h2 {
+    padding-right: 2.5rem;
+  }
+
+  /* Closes the dialog from its corner, as Escape and a click beside it do, for a phone has neither. */
+  > .dialog-close {
+    position: absolute;
+    top: 0.75rem;
+    right: 0.75rem;
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0;
+    border: none;
+    border-radius: 0.5rem;
+    color: var(--muted);
+
+    &:hover {
+      color: var(--ink);
+    }
+
+    svg {
+      width: 1.25rem;
+      height: 1.25rem;
+    }
   }
 
   p {

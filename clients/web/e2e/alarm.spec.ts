@@ -344,7 +344,7 @@ test("the dialog closes by its button, by Escape and by clicking outside", async
 
   // when: the dialog is opened and closed by its button
   await lookingAtTheRefusals(page);
-  await dialog(page).getByRole("button", { name: "Close" }).click();
+  await dialog(page).getByRole("button", { name: "Close", exact: true }).click();
   // then: it closes
   await expect(dialog(page)).toHaveCount(0);
 

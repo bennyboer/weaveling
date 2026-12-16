@@ -62,40 +62,50 @@ pub fn asking(state: WriteViewState) -> impl IntoView {
             let question = StoredValue::new(question);
             let choices = untrack(|| question.with_value(|question| offered(question, state)));
             let cancel = move || state.margin.return_to_writing();
-
-            dialog::modal(
-                speech::say(title),
-                "",
-                cancel,
-                (
-                    html::p().child(told),
-                    html::div().class("dialog-actions").child((
-                        untrack(|| question.with_value(way_back)).map(|way_back| {
+            let way_back = untrack(|| question.with_value(way_back));
+            let closable = way_back.is_some();
+            let body = (
+                html::p().child(told),
+                html::div().class("dialog-actions").child((
+                    way_back.map(|way_back| {
+                        html::button()
+                            .on(ev::click, move |_| cancel())
+                            .child(speech::said(way_back))
+                    }),
+                    choices
+                        .into_iter()
+                        .map(|(label, answer)| {
                             html::button()
-                                .on(ev::click, move |_| cancel())
-                                .child(speech::said(way_back))
-                        }),
-                        choices
-                            .into_iter()
-                            .map(|(label, answer)| {
-                                html::button()
-                                    .class(("danger", answer == Answer::DeletedForGood))
-                                    .on(ev::click, move |_| {
-                                        state.margin.return_to_writing();
-                                        answered(question.get_value(), answer, state, |to| {
-                                            navigate.with_value(|navigate| {
-                                                navigate(to, NavigateOptions::default())
-                                            })
-                                        });
-                                    })
-                                    .child(speech::said(label))
-                            })
-                            .collect::<Vec<_>>(),
-                    )),
-                ),
-            )
+                                .class(("danger", answer == Answer::DeletedForGood))
+                                .on(ev::click, move |_| {
+                                    state.margin.return_to_writing();
+                                    answered(question.get_value(), answer, state, |to| {
+                                        navigate.with_value(|navigate| {
+                                            navigate(to, NavigateOptions::default())
+                                        })
+                                    });
+                                })
+                                .child(speech::said(label))
+                        })
+                        .collect::<Vec<_>>(),
+                )),
+            );
+
+            if closable {
+                dialog::modal(speech::say(title), "", cancel, body).into_any()
+            } else {
+                dialog::unclosable(speech::say(title), "", body).into_any()
+            }
         })
     }
+}
+
+/// Whether writing may be returned to, leaving what is asked: not from a question with no way back.
+pub fn may_be_left(state: WriteViewState) -> bool {
+    state
+        .margin
+        .asked_untracked()
+        .is_none_or(|question| crate::writing::question::way_back(&question).is_some())
 }
 
 fn way_back(question: &Question) -> Option<&'static str> {

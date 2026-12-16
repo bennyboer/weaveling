@@ -143,7 +143,7 @@ test("an operator sees how someone signs in, and turns off their authenticator a
   await expect(dialog).toContainText("Password");
   expect(server.listed[1].second_factor).toBe(false);
   // when: they close the dialog
-  await dialog.getByRole("button", { name: "Close" }).click();
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
   // then: Grace is no longer marked
   await expect(row(page, "Grace Hopper")).not.toContainText("Two-step sign-in");
 });

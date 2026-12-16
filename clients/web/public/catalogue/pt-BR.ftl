@@ -690,6 +690,7 @@ refusals-told = Estas alterações foram salvas, mas nem todas as partes do Weav
 refusals-none = Não há mais nada para ver.
 refusals-list = Alterações recusadas
 close = Fechar
+dialog-close = Fechar a caixa de diálogo
 refusal-wordless = Uma alteração não chegou a todas as partes do Weaveling.
 refusal-given-up = Abandonada em { $when }
 refusal-details = Detalhes

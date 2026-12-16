@@ -56,7 +56,7 @@ test("a scene taken out of the work can be brought back below another", async ({
   await menuItem(page, "Bring back a scene…").click();
   // then: only the scene outside the book is offered
   await expect(
-    bringingBack(page).getByRole("button"),
+    bringingBack(page).locator("button:not(.dialog-close)"),
     "only scenes outside the book are offered",
   ).toHaveText(["The arrival", "Cancel"]);
   // when: it is chosen

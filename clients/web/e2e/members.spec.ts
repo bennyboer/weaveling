@@ -844,6 +844,16 @@ test("on a phone, Share is in the More menu and the dialog fits the screen", asy
   expect(shown).not.toBeNull();
   expect(shown!.x).toBeGreaterThanOrEqual(0);
   expect(shown!.x + shown!.width).toBeLessThanOrEqual(360);
+  // and: its × sits inside it, in its top corner
+  const closing = (await shareDialog(page).getByRole("button", { name: "Close dialog" }).boundingBox())!;
+  expect(closing.x + closing.width).toBeLessThanOrEqual(shown!.x + shown!.width);
+  expect(closing.y).toBeLessThan(shown!.y + 32);
+
+  // when: it is tapped
+  await shareDialog(page).getByRole("button", { name: "Close dialog" }).click();
+
+  // then: the dialog is closed
+  await expect(shareDialog(page)).toHaveCount(0);
 });
 
 test("a member with a picture is shown by it, one without by the initial, in the list and the masthead", async ({

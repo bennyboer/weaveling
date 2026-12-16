@@ -289,7 +289,7 @@ pub fn WriteView(
 
 fn writing(event: &KeyboardEvent, state: WriteViewState) {
     match event.key().as_str() {
-        "Escape" => state.margin.return_to_writing(),
+        "Escape" if question::may_be_left(state) => state.margin.return_to_writing(),
         "F10" if event.shift_key() => menus::open_menu_where_writing(event, state),
         "F" | "f" if event.shift_key() && (event.ctrl_key() || event.meta_key()) => {
             event.prevent_default();

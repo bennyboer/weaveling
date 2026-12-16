@@ -116,6 +116,10 @@ impl Margin {
         self.asking.get()
     }
 
+    pub fn asked_untracked(self) -> Option<Question> {
+        self.asking.get_untracked()
+    }
+
     pub fn asking_untracked(self) -> bool {
         self.asking.with_untracked(Option::is_some)
     }

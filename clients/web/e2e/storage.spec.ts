@@ -217,7 +217,7 @@ test("an upload is shown bigger in a dialog when its thumbnail is clicked", asyn
     `/api/assets/${THE_PORTRAIT.id}/content?width=1536`,
   );
   // when: she closes it
-  await viewing.getByRole("button", { name: "Close" }).click();
+  await viewing.getByRole("button", { name: "Close", exact: true }).click();
   // then: the dialog is gone
   await expect(viewing).toHaveCount(0);
 });

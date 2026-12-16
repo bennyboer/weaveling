@@ -34,7 +34,7 @@ async function anotherAccount(browser: Browser, named: string): Promise<{ email:
 /// Has the owner invite the account into the project as an author, and the account take the invitation up.
 async function madeAnAuthor(owner: Page, author: BrowserContext, email: string, project: string) {
   const invited = await owner.request.post(`${API}/invitations`, {
-    data: { email, scope: { kind: "project", project, role: "author" } },
+    data: { emails: [email], scope: { kind: "project", project, role: "author" } },
   });
   expect(invited.ok(), await invited.text()).toBe(true);
   const mine = await (await author.request.get(`${API}/invitations/mine`)).json();

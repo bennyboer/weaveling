@@ -687,6 +687,7 @@ refusals-told = Diese Änderungen wurden gespeichert, aber nicht alle Teile von 
 refusals-none = Hier gibt es nichts mehr zu sehen.
 refusals-list = Abgewiesene Änderungen
 close = Schließen
+dialog-close = Dialog schließen
 refusal-wordless = Eine Änderung ist nicht in allen Teilen von Weaveling angekommen.
 refusal-given-up = Aufgegeben am { $when }
 refusal-details = Details

@@ -92,7 +92,7 @@ test("spelling switched off in the writing settings stays off for every scene, a
     .getByRole("button", { name: "Writing settings" })
     .click();
   await writingSettings(page).getByLabel("Check spelling").uncheck();
-  await writingSettings(page).getByRole("button", { name: "Close" }).click();
+  await writingSettings(page).getByRole("button", { name: "Close", exact: true }).click();
 
   // then: no scene is checked for spelling
   await expect(writingSettings(page)).toBeHidden();
@@ -309,7 +309,7 @@ test("a quotation style chosen while writing redraws what is already said", asyn
     .getByRole("button", { name: "Change the marks" })
     .click();
   await expect(projectDetails).toContainText("Every scene now quotes „…“.");
-  await projectDetails.getByRole("button", { name: "Close" }).click();
+  await projectDetails.getByRole("button", { name: "Close", exact: true }).click();
   await expect(projectDetails).toBeHidden();
   // and: more is said in the scene
   await scene(page, only).click();
@@ -359,7 +359,7 @@ test("a style chosen while writing is not taken back by undoing what was typed",
     .getByRole("button", { name: "Change the marks" })
     .click();
   await expect(projectDetails).toContainText("Every scene now quotes „…“.");
-  await projectDetails.getByRole("button", { name: "Close" }).click();
+  await projectDetails.getByRole("button", { name: "Close", exact: true }).click();
   await expect.poll(() => shown(page, only)).toBe("„Eins“ zwei");
   await scene(page, only).click();
 

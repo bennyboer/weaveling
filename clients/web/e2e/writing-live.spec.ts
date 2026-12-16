@@ -790,6 +790,10 @@ test("a new scene whose place is removed while it begins asks where its words go
     placeGone(page).getByRole("button"),
     "the words have to go somewhere, so there is no way back",
   ).toHaveText(["Discard", "Put it at the end of the work"]);
+  // and: nothing else closes it, neither a × nor Escape
+  await expect(placeGone(page).getByRole("button", { name: "Close dialog" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(placeGone(page)).toBeVisible();
 });
 
 test("a new scene put at the end of the book keeps its words", async ({

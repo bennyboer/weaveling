@@ -405,7 +405,7 @@ test("Delete asks first, naming what is chosen, and Cancel keeps it chosen", asy
 
   // then: the question names what is chosen and how it can go
   await expect(removing(page)).toContainText("2 scenes are chosen.");
-  await expect(removing(page).getByRole("button")).toHaveText([
+  await expect(removing(page).locator(".dialog-actions").getByRole("button")).toHaveText([
     "Cancel",
     "Take out of the work",
     "Delete for good",
@@ -584,7 +584,7 @@ test("outside the book, chosen scenes can only be deleted for good", async ({
   await expect(removing(page).locator("p")).toHaveText(
     "1 scene is chosen. If you delete them, they and everything written in them are gone for good. This cannot be undone.",
   );
-  await expect(removing(page).getByRole("button")).toHaveText([
+  await expect(removing(page).locator(".dialog-actions").getByRole("button")).toHaveText([
     "Cancel",
     "Delete for good",
   ]);
