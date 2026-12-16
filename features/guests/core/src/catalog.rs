@@ -11,7 +11,7 @@ use crate::guest::Through;
 use crate::guest::{Guest, Joiner};
 use crate::guest_name::GuestName;
 use crate::id::{GuestId, GuestInvitationId, KnownProjectGuestId};
-use crate::invitation::{GuestInvitation, Meant};
+use crate::invitation::{GuestInvitation, InvitedKnownGuest, Meant};
 use crate::known_project_guest::{KnownAs, KnownProjectGuest};
 use crate::secrets::{AccessTokenDigest, LinkToken};
 use crate::subject::{KnownSubject, ProjectLink, Subject};
@@ -33,6 +33,8 @@ pub struct GuestInvitationSummary {
     pub withdrawn_at: Option<OffsetDateTime>,
     /// When it was deleted, with what it invites to; it is not listed then, and forgotten whole a while later.
     pub deleted_at: Option<OffsetDateTime>,
+    /// The known guest it was made for, where one was picked, and whether its address may be told.
+    pub known: Option<InvitedKnownGuest>,
 }
 
 /// A guest as the guests who joined are listed: through which invitation, to what, and who joined;
@@ -434,6 +436,7 @@ impl GuestInvitationSummary {
             issued_at: invitation.issued_at(),
             withdrawn_at: invitation.withdrawn_at(),
             deleted_at: invitation.deleted_at(),
+            known: issued.known.clone(),
         }
     }
 

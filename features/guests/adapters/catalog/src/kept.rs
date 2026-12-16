@@ -1,7 +1,10 @@
 use std::error::Error;
 
 use email::EmailAddress;
-use guests_core::{CatalogError, Meant, Purpose, ReadingCopyLink, Subject, Through};
+use guests_core::{
+    CatalogError, InvitedKnownGuest, KnownProjectGuestId, Meant, Purpose, ReadingCopyLink, Subject,
+    Through,
+};
 
 const A_READING_COPY: &str = "reading_copy";
 
@@ -156,4 +159,23 @@ pub fn counted(stored: i32) -> Result<u32, CatalogError> {
 /// A count to keep in an `INTEGER` column.
 pub fn stored(count: u32) -> Result<i32, CatalogError> {
     i32::try_from(count).map_err(unreachable)
+}
+
+/// The known guest an invitation was made for, read back from its two columns; none where none was picked.
+pub fn known_read(
+    known: Option<String>,
+    address_told: Option<bool>,
+) -> Result<Option<InvitedKnownGuest>, CatalogError> {
+    match (known, address_told) {
+        (None, None) => Ok(None),
+        (Some(known), Some(address_told)) => Ok(Some(InvitedKnownGuest {
+            known: known
+                .parse::<KnownProjectGuestId>()
+                .map_err(|_| unreadable(format!("{known:?} is no known guest")))?,
+            address_told,
+        })),
+        _ => Err(unreadable(
+            "a known guest is kept with whether its address may be told".to_owned(),
+        )),
+    }
 }

@@ -197,6 +197,7 @@ mod tests {
                 open_until: OffsetDateTime::from_unix_timestamp(1_700_000_000).ok(),
             },
             language: None,
+            known: None,
         }
     }
 

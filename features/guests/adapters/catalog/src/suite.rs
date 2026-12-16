@@ -4,8 +4,8 @@ use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use guests_core::{
     AccountNameCatalog, CatalogError, GuestInvitationCatalog, GuestInvitationId,
-    GuestInvitationSummary, KnownSubject, LinkToken, Meant, ProjectLink, Purpose, ReadingCopyLink,
-    Subject, SubjectCatalog,
+    GuestInvitationSummary, InvitedKnownGuest, KnownProjectGuestId, KnownSubject, LinkToken, Meant,
+    ProjectLink, Purpose, ReadingCopyLink, Subject, SubjectCatalog,
 };
 use time::OffsetDateTime;
 
@@ -230,6 +230,7 @@ fn an_invitation(copy: &str, issued_at: i64, version: u64) -> GuestInvitationSum
         issued_at: clock::at(issued_at),
         withdrawn_at: None,
         deleted_at: None,
+        known: None,
     }
 }
 
@@ -296,14 +297,27 @@ pub async fn an_invitation_is_kept_with_whom_it_is_meant_for(
         ..an_invitation("copy_loom", 2_000, 1)
     };
 
-    // when: both are kept
+    // and: one made for priya, a known guest, at an address the owners may not be told
+    let for_priya = GuestInvitationSummary {
+        meant: Meant::ForAddress(
+            EmailAddress::new("priya@example.org").expect("an address is fine"),
+        ),
+        known: Some(InvitedKnownGuest {
+            known: KnownProjectGuestId::generate(clock::at(500)),
+            address_told: false,
+        }),
+        ..an_invitation("copy_loom", 3_000, 1)
+    };
+
+    // when: all are kept
     catalog.remember(&for_lena).await;
     catalog.remember(&for_anyone).await;
+    catalog.remember(&for_priya).await;
 
-    // then: each is listed meant for whom it was, lena's letting one join
+    // then: each is listed meant for whom it was, lena's letting one join, priya's as made for her
     let listed = catalog.on("copy_loom").await;
-    assert_eq!(listed, vec![for_anyone, for_lena]);
-    assert_eq!(listed[1].meant.at_most(), Some(1));
+    assert_eq!(listed, vec![for_priya, for_anyone, for_lena]);
+    assert_eq!(listed[2].meant.at_most(), Some(1));
 }
 
 pub async fn a_version_heard_late_changes_nothing(

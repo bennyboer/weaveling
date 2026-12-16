@@ -17,9 +17,10 @@ use crate::kept::{unreachable, unreadable};
 const REMEMBER: &str = "
     INSERT INTO guest_invitations (
         invitation, version, subject_kind, subject_id, project, issued_by, purpose, token, joined,
-        at_most, asks_password, issued_at, withdrawn_at, deleted_at, email, meant
+        at_most, asks_password, issued_at, withdrawn_at, deleted_at, email, meant, known,
+        address_told
     )
-    SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16
+    SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18
     WHERE NOT EXISTS (SELECT 1 FROM guest_invitation_tombstones WHERE invitation = $1)
     ON CONFLICT (invitation) DO UPDATE
     SET version       = EXCLUDED.version,
@@ -34,7 +35,8 @@ const REMEMBER: &str = "
 
 const INVITATIONS_ON: &str = "
     SELECT invitation, version, subject_kind, subject_id, project, issued_by, purpose, token, joined,
-           at_most, asks_password, issued_at, withdrawn_at, deleted_at, email, meant
+           at_most, asks_password, issued_at, withdrawn_at, deleted_at, email, meant, known,
+           address_told
     FROM guest_invitations
     WHERE subject_kind = $1 AND subject_id = $2 AND deleted_at IS NULL
     ORDER BY withdrawn_at IS NOT NULL, issued_at DESC, invitation DESC
@@ -42,7 +44,8 @@ const INVITATIONS_ON: &str = "
 
 const WITH_TOKEN: &str = "
     SELECT invitation, version, subject_kind, subject_id, project, issued_by, purpose, token, joined,
-           at_most, asks_password, issued_at, withdrawn_at, deleted_at, email, meant
+           at_most, asks_password, issued_at, withdrawn_at, deleted_at, email, meant, known,
+           address_told
     FROM guest_invitations
     WHERE token = $1
 ";
@@ -236,6 +239,10 @@ fn summary_of(row: &PgRow) -> Result<GuestInvitationSummary, CatalogError> {
         issued_at: row.try_get("issued_at").map_err(unreachable)?,
         withdrawn_at: row.try_get("withdrawn_at").map_err(unreachable)?,
         deleted_at: row.try_get("deleted_at").map_err(unreachable)?,
+        known: kept::known_read(
+            row.try_get("known").map_err(unreachable)?,
+            row.try_get("address_told").map_err(unreachable)?,
+        )?,
     })
 }
 
@@ -274,6 +281,13 @@ impl GuestInvitationCatalog for PostgresGuestInvitationCatalog {
             .bind(summary.deleted_at)
             .bind(meant.email)
             .bind(meant.meant)
+            .bind(
+                summary
+                    .known
+                    .as_ref()
+                    .map(|invited| invited.known.to_string()),
+            )
+            .bind(summary.known.as_ref().map(|invited| invited.address_told))
             .execute(connection(transaction).map_err(unreachable)?)
             .await
             .map_err(unreachable)?;

@@ -4,8 +4,8 @@ mod known_project_guest;
 use email::{AddressDigest, EmailAddress};
 use eventsourcing::{AccountId, Codec};
 use guests_core::{
-    ForgetToken, GuestId, GuestInvitationEvent, Issuing, LinkToken, Meant, PasswordDigest,
-    ProjectLink, Purpose, ReadingCopyLink, SharedAs, Subject,
+    ForgetToken, GuestId, GuestInvitationEvent, InvitedKnownGuest, Issuing, KnownProjectGuestId,
+    LinkToken, Meant, PasswordDigest, ProjectLink, Purpose, ReadingCopyLink, SharedAs, Subject,
 };
 use serde::{Deserialize, Serialize};
 use speech::Language;
@@ -50,6 +50,14 @@ struct StoredIssuing {
     shared_as: StoredSharedAs,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     language: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    known: Option<StoredInvitedKnownGuest>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct StoredInvitedKnownGuest {
+    known: String,
+    address_told: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -206,6 +214,13 @@ impl From<&Issuing> for StoredIssuing {
                 open_until: issued.shared_as.open_until,
             },
             language: issued.language.map(|language| language.tag().to_owned()),
+            known: issued
+                .known
+                .as_ref()
+                .map(|invited| StoredInvitedKnownGuest {
+                    known: invited.known.to_string(),
+                    address_told: invited.address_told,
+                }),
         }
     }
 }
@@ -248,6 +263,18 @@ impl TryFrom<StoredIssuing> for Issuing {
                 .language
                 .map(|tag| Language::told(&tag).ok_or(()))
                 .transpose()?,
+            known: stored
+                .known
+                .map(|invited| {
+                    Ok::<_, ()>(InvitedKnownGuest {
+                        known: invited
+                            .known
+                            .parse::<KnownProjectGuestId>()
+                            .map_err(|_| ())?,
+                        address_told: invited.address_told,
+                    })
+                })
+                .transpose()?,
         })
     }
 }
@@ -281,6 +308,7 @@ mod tests {
                 open_until: OffsetDateTime::from_unix_timestamp(1_700_000_000).ok(),
             },
             language: None,
+            known: None,
         }
     }
 
@@ -308,6 +336,17 @@ mod tests {
                 )))),
                 language: Some(Language::German),
                 ..issuing(Some("$argon2id$digest"))
+            }),
+            GuestInvitationEvent::Issued(Issuing {
+                meant: Meant::ForAddress(
+                    EmailAddress::new("priya@example.org").expect("an address is fine"),
+                ),
+                language: Some(Language::French),
+                known: Some(InvitedKnownGuest {
+                    known: KnownProjectGuestId::generate(at(1_700_000_050)),
+                    address_told: false,
+                }),
+                ..issuing(None)
             }),
             GuestInvitationEvent::GuestJoined(GuestId::generate(at(1_700_000_100))),
             GuestInvitationEvent::Withdrawn,

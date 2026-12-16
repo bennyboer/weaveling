@@ -13,7 +13,7 @@ use crate::subject::Subject;
 
 /// Where an address invited finds its link: one of its own that still works, kept, or one issued now.
 enum Found {
-    Kept(GuestInvitationSummary),
+    Kept(Box<GuestInvitationSummary>),
     Issued(GuestInvitationId),
 }
 
@@ -67,6 +67,7 @@ impl GuestsCore {
                     password: password.clone(),
                     shared_as: shared_as.clone(),
                     language: Some(language),
+                    known: None,
                 },
             )
         });
@@ -143,7 +144,7 @@ impl GuestsCore {
                     .begin(
                         transaction,
                         &key,
-                        GuestInvitationCommand::Issue(issuing.clone()),
+                        GuestInvitationCommand::Issue(Box::new(issuing.clone())),
                         agent,
                     )
                     .await?;
@@ -180,7 +181,7 @@ impl Plan {
         self.found
             .into_iter()
             .filter_map(|found| match found {
-                Found::Kept(kept) => Some(kept),
+                Found::Kept(kept) => Some(*kept),
                 Found::Issued(id) => issued
                     .iter()
                     .position(|made| made.id == id)
@@ -204,7 +205,7 @@ fn planned(
     for email in addresses {
         let meant = Meant::ForAddress(email);
         match crate::inviting::still_working_for(listed, &meant) {
-            Some(kept) => plan.found.push(Found::Kept(kept.clone())),
+            Some(kept) => plan.found.push(Found::Kept(Box::new(kept.clone()))),
             None => {
                 let (id, issued) = issuing(meant);
                 plan.found.push(Found::Issued(id));
@@ -294,6 +295,7 @@ mod tests {
                 open_until: None,
             },
             language: None,
+            known: None,
         }
     }
 
@@ -312,6 +314,7 @@ mod tests {
             issued_at: clock::at(at),
             withdrawn_at: withdrawn.then(|| clock::at(at + 10)),
             deleted_at: None,
+            known: None,
         }
     }
 

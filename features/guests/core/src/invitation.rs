@@ -8,7 +8,7 @@ use speech::Language;
 use thiserror::Error;
 use time::OffsetDateTime;
 
-use crate::id::{GuestId, GuestInvitationId};
+use crate::id::{GuestId, GuestInvitationId, KnownProjectGuestId};
 use crate::secrets::{ForgetToken, LinkToken, PasswordDigest};
 use crate::subject::{ProjectLink, Subject};
 
@@ -88,6 +88,16 @@ pub struct Issuing {
     /// The language its mails go out in; only for an invitation made for an address.
     /// Shared again, it goes out in the same.
     pub language: Option<Language>,
+    /// The known guest it was made for, where one was picked; only for an invitation made for an address.
+    pub known: Option<InvitedKnownGuest>,
+}
+
+/// The known guest an invitation was made for, and whether the address it goes to may be told to the owners
+/// and authors: only where they invited that address themselves, never where the guest gave it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InvitedKnownGuest {
+    pub known: KnownProjectGuestId,
+    pub address_told: bool,
 }
 
 /// What an invitation shared, as it was named and until when it was open for feedback when it was issued,
@@ -100,7 +110,7 @@ pub struct SharedAs {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GuestInvitationCommand {
-    Issue(Issuing),
+    Issue(Box<Issuing>),
     /// Lets a guest join through it, while it works and is not full.
     Admit(GuestId),
     Withdraw,
@@ -275,7 +285,7 @@ impl Aggregate for GuestInvitation {
     ) -> Result<Vec<GuestInvitationEvent>, GuestInvitationRefused> {
         match command {
             GuestInvitationCommand::Issue(issuing) => {
-                Ok(vec![GuestInvitationEvent::Issued(issuing)])
+                Ok(vec![GuestInvitationEvent::Issued(*issuing)])
             }
             GuestInvitationCommand::Admit(_)
             | GuestInvitationCommand::Withdraw
@@ -441,6 +451,7 @@ mod tests {
             password: None,
             shared_as: a_copy_shared_as(),
             language: None,
+            known: None,
         }
     }
 
@@ -465,12 +476,12 @@ mod tests {
     fn an_invitation_is_issued_once_and_withdrawn_once() {
         // expect: issuing issues it
         assert_eq!(
-            GuestInvitation::begin(GuestInvitationCommand::Issue(issuing()), &ada()),
+            GuestInvitation::begin(GuestInvitationCommand::Issue(Box::new(issuing())), &ada()),
             Ok(vec![GuestInvitationEvent::Issued(issuing())])
         );
         // and: an invitation issued is not issued again
         assert_eq!(
-            an_invitation().decide(GuestInvitationCommand::Issue(issuing()), &ada()),
+            an_invitation().decide(GuestInvitationCommand::Issue(Box::new(issuing())), &ada()),
             Err(GuestInvitationRefused::AlreadyIssued)
         );
 

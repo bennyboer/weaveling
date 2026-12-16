@@ -176,6 +176,7 @@ impl GuestsCore {
             password,
             shared_as,
             language: None,
+            known: None,
         };
 
         let issued = transacting::retrying!(&*self.transactions, |transaction| {
@@ -184,7 +185,7 @@ impl GuestsCore {
                 .begin(
                     transaction,
                     &key,
-                    GuestInvitationCommand::Issue(issuing.clone()),
+                    GuestInvitationCommand::Issue(Box::new(issuing.clone())),
                     agent,
                 )
                 .await?;

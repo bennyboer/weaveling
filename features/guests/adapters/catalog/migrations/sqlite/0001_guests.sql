@@ -15,9 +15,16 @@ CREATE TABLE guest_invitations (
     deleted_at       TEXT,
     email            TEXT,
     meant            TEXT NOT NULL CHECK (meant IN ('anyone', 'address')),
+    -- The known guest it was made for, where one was picked, and whether its address may be told.
+    known            TEXT,
+    address_told     INTEGER,
     CHECK (
         (meant = 'anyone' AND purpose IS NOT NULL AND email IS NULL)
         OR (meant = 'address' AND email IS NOT NULL AND purpose IS NULL AND at_most IS NULL)
+    ),
+    CHECK (
+        (known IS NULL AND address_told IS NULL)
+        OR (meant = 'address' AND known IS NOT NULL AND address_told IS NOT NULL)
     )
 );
 
