@@ -58,6 +58,8 @@ pub fn to_dto(feedback: &ListedFeedback, asking: &Agent) -> FeedbackDTO {
         edited: feedback.edited,
         done: feedback.done,
         replies: u32::try_from(feedback.replies).unwrap_or(u32::MAX),
+        // TODO G14d: tell whether the piece's words were erased with its writer
+        erased: false,
     }
 }
 

@@ -846,6 +846,7 @@ fn a_note(piece: Feedback, column: Column) -> impl IntoView {
     let root = piece.id.clone();
     let replies = piece.replies;
     let held = piece.comment.clone();
+    let erased = piece.erased;
     let yours = piece.by_you;
     let asked = deleting_asked_of(&piece);
     let (change, delete) = match piece.draft {
@@ -879,7 +880,7 @@ fn a_note(piece: Feedback, column: Column) -> impl IntoView {
                         .map(|project| route::feedback_piece(&project, &id));
 
                     (
-                        html::div().class("comment").child(comment(&held)),
+                        said(&held, erased),
                         html::div().class("note-foot").child((
                             yours.then(|| {
                                 html::div().class("note-actions").child((
@@ -1274,6 +1275,19 @@ pub(crate) fn mentioned(name: Option<&str>) -> String {
         "@{}",
         name.map_or_else(|| speech::say("feedback-by-a-former-member"), str::to_owned)
     )
+}
+
+/// What a piece of feedback says, or that it was deleted where its words were erased as its writer left.
+pub(crate) fn said(blocks: &[CommentBlock], erased: bool) -> impl IntoView + use<> {
+    let shown = match erased {
+        true => vec![html::p().child(speech::said("feedback-erased")).into_any()],
+        false => comment(blocks),
+    };
+
+    html::div()
+        .class("comment")
+        .class(("erased", erased))
+        .child(shown)
 }
 
 /// What a comment says, drawn as a reading copy's text is: never as markup it brought along.

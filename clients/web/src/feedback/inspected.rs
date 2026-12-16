@@ -348,9 +348,7 @@ fn a_piece(
         .child((
             column::who(&piece),
             about,
-            html::div()
-                .class("comment")
-                .child(column::comment(&piece.comment)),
+            column::said(&piece.comment, piece.erased),
             html::div().class("note-foot").child((
                 html::a()
                     .class("open-in-copy")
@@ -392,6 +390,7 @@ mod tests {
             edited: false,
             done: false,
             replies: 0,
+            erased: false,
         }
     }
 

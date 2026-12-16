@@ -413,6 +413,10 @@ pub struct FeedbackDTO {
     /// How many replies it has; a reply has none, as threads are flat.
     #[serde(default, skip_serializing_if = "is_none_replied")]
     pub replies: u32,
+    /// Whether its words were erased as its writer left, asking for their comments to go;
+    /// it keeps its place, so the replies on it still read, but says nothing and names nobody.
+    #[serde(default, skip_serializing_if = "is_unset")]
+    pub erased: bool,
 }
 
 fn is_none_replied(replies: &u32) -> bool {

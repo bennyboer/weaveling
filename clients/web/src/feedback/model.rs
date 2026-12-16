@@ -205,6 +205,8 @@ pub struct Feedback {
     pub done: bool,
     /// How many replies it has.
     pub replies: u32,
+    /// Whether its words were erased as its writer left; it keeps its place, saying nothing.
+    pub erased: bool,
 }
 
 /// A reply on a piece of feedback given, its root, sent at once; threads on a reading copy are flat.
@@ -221,6 +223,8 @@ pub struct Reply {
     pub written_at: OffsetDateTime,
     /// Whether what it says was changed after it was sent.
     pub edited: bool,
+    /// Whether its words were erased as its writer left; it keeps its place, saying nothing.
+    pub erased: bool,
 }
 
 impl TryFrom<FeedbackDTO> for Reply {
@@ -241,6 +245,7 @@ impl TryFrom<FeedbackDTO> for Reply {
             by_a_guest: dto.by_a_guest,
             written_at: moment(&dto.written_at)?,
             edited: dto.edited,
+            erased: dto.erased,
         })
     }
 }
@@ -266,6 +271,7 @@ impl TryFrom<FeedbackDTO> for Feedback {
             edited: dto.edited,
             done: dto.done,
             replies: dto.replies,
+            erased: dto.erased,
         })
     }
 }

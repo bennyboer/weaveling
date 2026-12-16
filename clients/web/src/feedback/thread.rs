@@ -395,6 +395,7 @@ fn a_reply(reply: Reply, thread: Thread) -> impl IntoView {
     let held = reply.comment.clone();
     let yours = reply.by_you;
     let quoting = quoted(&reply);
+    let erased = reply.erased;
     let drawn = NodeRef::<html::Article>::new();
     Effect::new({
         let id = id.clone();
@@ -434,9 +435,11 @@ fn a_reply(reply: Reply, thread: Thread) -> impl IntoView {
                     let id = id.clone();
 
                     (
-                        html::div().class("comment").child(column::comment(&held)),
+                        column::said(&held, erased),
                         html::div().class("note-actions").child((
-                            replying(thread, quoting.clone(), "feedback-reply-to-reply"),
+                            (!erased).then(|| {
+                                replying(thread, quoting.clone(), "feedback-reply-to-reply")
+                            }),
                             yours.then(|| {
                                 (
                                     html::button()

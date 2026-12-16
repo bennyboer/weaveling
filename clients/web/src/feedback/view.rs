@@ -608,9 +608,7 @@ fn a_piece(
                 about,
             )),
             said_on,
-            html::div()
-                .class("comment")
-                .child(column::comment(&piece.comment)),
+            column::said(&piece.comment, piece.erased),
             html::div().class("note-foot").child((
                 opened,
                 column::piece_links(route::feedback_piece(&project, &piece.id), true),

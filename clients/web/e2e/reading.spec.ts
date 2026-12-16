@@ -2229,6 +2229,85 @@ test("feedback a guest gave is marked as a guest's", async ({ page }) => {
   ).toHaveCount(0);
 });
 
+test("a comment whose words went with its writer keeps its place, its replies still read", async ({
+  page,
+}) => {
+  // given: a copy of a written book
+  await aCopyOfABookWritten(page, "ReadingErased");
+  const copy = new URL(page.url()).pathname.split("/").pop();
+  // and: a comment given on it whose words were erased, Lena's reply on it, and a reply erased too
+  const wrote = (text: string) => [{ kind: "paragraph", runs: [{ kind: "text", text }] }];
+  await page.route(
+    (url) => url.pathname === "/api/feedback/on",
+    (route) => {
+      const subjects = new URL(route.request().url()).searchParams.get("subjects") ?? "";
+      const at = { written_at: "2026-12-03T10:00:00Z", submitted_at: "2026-12-03T10:05:00Z" };
+      if (subjects.startsWith("feedback:")) {
+        return route.fulfill({
+          json: [
+            {
+              id: "feedback_lenas",
+              about: { kind: "feedback", feedback: "feedback_erased" },
+              comment: wrote("Still a fair point."),
+              draft: false,
+              by_you: false,
+              written_by: "Lena",
+              ...at,
+            },
+            {
+              id: "feedback_erased_reply",
+              about: { kind: "feedback", feedback: "feedback_erased" },
+              comment: [],
+              draft: false,
+              by_you: false,
+              erased: true,
+              ...at,
+            },
+          ],
+        });
+      }
+
+      return route.fulfill({
+        json: [
+          {
+            id: "feedback_erased",
+            about: { kind: "reading_copy", reading_copy: copy, place: { kind: "whole" } },
+            comment: [],
+            draft: false,
+            by_you: false,
+            erased: true,
+            replies: 2,
+            ...at,
+          },
+        ],
+      });
+    },
+  );
+
+  // when: the copy's feedback is read
+  await page.reload();
+  if ((await feedbackTab(page).getAttribute("aria-expanded")) === "false") {
+    await feedbackTab(page).click();
+  }
+
+  // then: the comment is in its place, saying only that it was deleted
+  const erased = feedback(page).locator('.note[data-feedback="feedback_erased"]');
+  await expect(erased.locator(".comment").first()).toHaveText("Comment deleted");
+
+  // when: its replies are opened
+  const thread = erased.getByRole("region", { name: "Replies" });
+  await thread.getByRole("button", { name: "2 replies" }).click();
+
+  // then: Lena's reply reads as she wrote it, and offers a reply to it
+  const lenas = thread.locator('.reply[data-feedback="feedback_lenas"]');
+  await expect(lenas.locator(".comment")).toHaveText("Still a fair point.");
+  await expect(lenas.getByRole("button", { name: "Reply to this reply" })).toBeVisible();
+  // and: the reply erased says only that it was deleted, offering nothing to reply to
+  const erasedReply = thread.locator('.reply[data-feedback="feedback_erased_reply"]');
+  await expect(erasedReply.locator(".comment")).toHaveText("Comment deleted");
+  await expect(erasedReply.getByRole("button", { name: "Reply to this reply" })).toHaveCount(0);
+});
+
 test("a section or a scene of a copy is commented on from the text, the feedback opening for it", async ({
   page,
 }) => {

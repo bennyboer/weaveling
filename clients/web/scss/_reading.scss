@@ -662,6 +662,12 @@
   .comment {
     font: 300 0.875rem/1.5 var(--reading);
 
+    /* A comment whose words went with its writer keeps its place, saying only that it was deleted. */
+    &.erased {
+      color: var(--muted);
+      font-style: italic;
+    }
+
     .mention {
       color: var(--accent);
       font-weight: 500;

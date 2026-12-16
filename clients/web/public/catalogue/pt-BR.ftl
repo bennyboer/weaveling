@@ -478,6 +478,7 @@ feedback-none-not-done = Nada mais pendente.
 feedback-none-done = Nada marcado como feito ainda.
 feedback-you = Você
 feedback-by-a-former-member = Um ex-membro
+feedback-erased = Comentário apagado
 feedback-guest = Convidado
 feedback-giver-guest = { $name } (convidado)
 feedback-edited = editado
