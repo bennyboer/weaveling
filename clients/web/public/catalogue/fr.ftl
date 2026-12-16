@@ -368,6 +368,9 @@ keys-tab = Tab
 keys-shift-tab = Maj+Tab
 keys-shift-f10 = Maj+F10
 cancel = Annuler
+wizard-step = Étape { $step } sur { $count } · { $named }
+wizard-next = Suivant
+wizard-back = Retour
 asked-keep-writing = Continuer d’écrire
 answer-delete = Supprimer
 answer-remove = Retirer
@@ -650,6 +653,26 @@ share-kept-hint = Le { $day }. Les membres peuvent la lire, avec ses commentaire
 share-kept-hint-ever = Gardée pour de bon, avec ses commentaires.
 share-cancel = Annuler
 share-make = Faire la copie
+share-step-what = Ce que vous partagez
+share-step-how-long = Combien de temps
+share-step-who = Avec qui vous la partagez
+share-whole-hint = Tout ce qu’il y a dans l’œuvre, tel quel
+share-sections-hint = D’une section à une autre
+share-scenes-hint = D’une scène à une autre
+share-summary-sections = { $count ->
+        [one] 1 section
+       *[other] { $count } sections
+    }
+share-summary-scenes = { $count ->
+        [one] 1 scène
+       *[other] { $count } scènes
+    }
+share-summary-open = ouverte jusqu’au { $day }
+share-summary-open-no-end = ouverte sans fin
+share-summary-kept = supprimée le { $day }
+share-summary-kept-ever = gardée pour de bon
+share-summary = Ce que vous avez choisi
+share-later = Une fois faite, vous la partagez avec ses lecteurs depuis le menu de la copie.
 this-section = Cette section
 inspector-nothing-yet = Placez le curseur dans une scène ou un titre pour le voir ici.
 inspector-section-removed = Cette section a été supprimée.

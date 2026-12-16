@@ -43,6 +43,7 @@ mod speech;
 mod statistics;
 mod theme;
 mod tray;
+mod wizard;
 mod working_copy;
 mod writing;
 

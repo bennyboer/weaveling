@@ -60,6 +60,30 @@
   }
 }
 
+/* A wizard's steps: where it stands told under the title, and drawn as a bar of them all. */
+.dialog .wizard-step {
+  margin: 0 0 0.6rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.dialog .wizard-bar {
+  display: flex;
+  gap: 0.25rem;
+  margin-bottom: 1.25rem;
+
+  span {
+    flex: 1;
+    height: 0.25rem;
+    border-radius: 0.125rem;
+    background: var(--line);
+
+    &.done {
+      background: var(--accent);
+    }
+  }
+}
+
 .dialog.refusals {
   width: 100%;
   max-width: 34rem;

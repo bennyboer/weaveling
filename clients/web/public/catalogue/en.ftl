@@ -368,6 +368,9 @@ keys-tab = Tab
 keys-shift-tab = Shift+Tab
 keys-shift-f10 = Shift+F10
 cancel = Cancel
+wizard-step = Step { $step } of { $count } · { $named }
+wizard-next = Next
+wizard-back = Back
 asked-keep-writing = Keep writing
 answer-delete = Delete
 answer-remove = Remove
@@ -653,6 +656,26 @@ share-kept-hint = On { $day }. Members can read it and its comments until then.
 share-kept-hint-ever = Kept for good, with its comments.
 share-cancel = Cancel
 share-make = Make the copy
+share-step-what = What you share
+share-step-how-long = How long
+share-step-who = Who you share it with
+share-whole-hint = Everything in the work, as it is now
+share-sections-hint = From one section to another
+share-scenes-hint = From one scene to another
+share-summary-sections = { $count ->
+        [one] 1 section
+       *[other] { $count } sections
+    }
+share-summary-scenes = { $count ->
+        [one] 1 scene
+       *[other] { $count } scenes
+    }
+share-summary-open = open until { $day }
+share-summary-open-no-end = open with no end
+share-summary-kept = deleted on { $day }
+share-summary-kept-ever = kept for good
+share-summary = What you chose
+share-later = Once it is made, you share it with its readers from the copy’s menu.
 this-section = This section
 inspector-nothing-yet = Put the cursor in a scene or a heading to see it here.
 inspector-section-removed = This section was removed.

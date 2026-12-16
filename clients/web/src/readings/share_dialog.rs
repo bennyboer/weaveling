@@ -22,6 +22,7 @@ use crate::route;
 use crate::scenes::model::SceneId;
 use crate::scenes::service as scenes;
 use crate::speech;
+use crate::wizard;
 
 const OPEN_BY_DEFAULT: i64 = 30;
 const KEPT_BY_DEFAULT: i64 = 90;
@@ -31,6 +32,26 @@ enum What {
     Book,
     Sections,
     Scenes,
+}
+
+/// The steps a reading copy is made in, one after the other, so each fits a phone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Step {
+    What,
+    HowLong,
+    Who,
+}
+
+impl wizard::Step for Step {
+    const ALL: &'static [Self] = &[Step::What, Step::HowLong, Step::Who];
+
+    fn named(self) -> &'static str {
+        match self {
+            Step::What => "share-step-what",
+            Step::HowLong => "share-step-how-long",
+            Step::Who => "share-step-who",
+        }
+    }
 }
 
 pub(crate) fn said_with(key: &'static str, args: &[(&'static str, String)]) -> String {
@@ -51,8 +72,9 @@ fn day_read(written: &str) -> Option<Date> {
     Date::parse(written, format_description!("[year]-[month]-[day]")).ok()
 }
 
-/// The dialog an author makes a reading copy in: what of the work to share, its name, and how long it is open and kept.
-/// Once made, the copy is opened.
+/// The dialog an author makes a reading copy in, in three steps: what of the work to share and its name,
+/// how long it is open and kept, and last who it is shared with, summing up the steps before.
+/// Back keeps what was chosen. Once made, the copy is opened.
 pub fn share_dialog(
     slug: String,
     close: impl Fn() + Copy + Send + Sync + 'static,
@@ -142,26 +164,33 @@ pub fn share_dialog(
                 What::Scenes => scene_run.get().is_none(),
             }
     };
+    let step = RwSignal::new(Step::What);
+    let chosen = Chosen {
+        what,
+        run,
+        scene_run,
+        times,
+    };
 
     dialog::modal(
         Signal::derive(speech::said("share-copy")),
         "share-copy",
         close,
         (
-            html::p()
-                .class("intro")
-                .child(speech::said("share-copy-intro")),
-            html::div().class("halves").child((
-                html::div()
-                    .class("half")
-                    .child((what_to_share(what), move || match what.get() {
+            wizard::where_it_stands(step),
+            move || match step.get() {
+                Step::What => (
+                    html::p()
+                        .class("intro")
+                        .child(speech::said("share-copy-intro")),
+                    what_to_share(what),
+                    move || match what.get() {
                         What::Book => None,
                         What::Sections => Some(sections_to_share(sections, run).into_any()),
                         What::Scenes => {
                             Some(scenes_to_share(sections, names, scene_run).into_any())
                         }
-                    })),
-                html::div().class("half").child((
+                    },
                     html::label().class("field").child((
                         html::span()
                             .class("label")
@@ -171,26 +200,98 @@ pub fn share_dialog(
                             .prop("value", move || name.get())
                             .on(ev::input, move |event| name.set(event_target_value(&event))),
                     )),
+                )
+                    .into_any(),
+                Step::HowLong => (
                     how_long_open(open, today, times),
                     how_long_kept(kept, today, times),
-                )),
-            )),
+                )
+                    .into_any(),
+                Step::Who => crate::readings::share_dialog::summed_up(chosen, step).into_any(),
+            },
             move || failed.get().map(problem::problem),
-            html::div().class("dialog-actions").child((
-                html::button()
-                    .r#type("button")
-                    .on(ev::click, move |_| close())
-                    .child(speech::said("share-cancel")),
-                html::button()
-                    .r#type("button")
-                    .class("primary")
-                    .disabled(unusable)
-                    .attr("aria-busy", move || making.busy())
-                    .on(ev::click, move |_| making.start(()))
-                    .child(speech::said("share-make")),
-            )),
+            wizard::way_through(
+                step,
+                close,
+                move || !unusable(),
+                move || {
+                    html::button()
+                        .r#type("button")
+                        .class("primary")
+                        .disabled(unusable)
+                        .attr("aria-busy", move || making.busy())
+                        .on(ev::click, move |_| making.start(()))
+                        .child(speech::said("share-make"))
+                        .into_any()
+                },
+            ),
         ),
     )
+}
+
+/// What was chosen on the steps before the last, as the last sums it up.
+#[derive(Clone, Copy)]
+struct Chosen {
+    what: RwSignal<What>,
+    run: RwSignal<Option<(usize, usize)>>,
+    scene_run: RwSignal<Option<(usize, usize)>>,
+    times: Memo<(Option<OffsetDateTime>, Option<OffsetDateTime>)>,
+}
+
+/// The last step: what is shared, how long it is open and when it is deleted, each leading back to its step.
+fn summed_up(chosen: Chosen, step: RwSignal<Step>) -> impl IntoView {
+    let what = move || match chosen.what.get() {
+        What::Book => speech::say("share-whole"),
+        What::Sections => {
+            crate::readings::share_dialog::counted("share-summary-sections", chosen.run.get())
+        }
+        What::Scenes => {
+            crate::readings::share_dialog::counted("share-summary-scenes", chosen.scene_run.get())
+        }
+    };
+    let open = move || match chosen.times.get().0 {
+        Some(until) => said_with("share-summary-open", &[("day", moment::human_day(until))]),
+        None => speech::say("share-summary-open-no-end"),
+    };
+    let kept = move || match chosen.times.get().1 {
+        Some(on) => said_with("share-summary-kept", &[("day", moment::human_day(on))]),
+        None => speech::say("share-summary-kept-ever"),
+    };
+    (
+        html::p()
+            .class("summary")
+            .role("group")
+            .attr("aria-label", speech::said("share-summary"))
+            .child((
+                crate::readings::share_dialog::back_to(what, Step::What, step),
+                " · ",
+                crate::readings::share_dialog::back_to(open, Step::HowLong, step),
+                " · ",
+                crate::readings::share_dialog::back_to(kept, Step::HowLong, step),
+            )),
+        html::p().class("hint").child(speech::said("share-later")),
+    )
+}
+
+/// A part of the summing up, leading back to the step it was chosen on.
+fn back_to(
+    words: impl Fn() -> String + Send + Sync + 'static,
+    to: Step,
+    step: RwSignal<Step>,
+) -> impl IntoView {
+    html::button()
+        .r#type("button")
+        .class("back-to")
+        .on(ev::click, move |_| step.set(to))
+        .child(words)
+}
+
+/// How many sections or scenes a run holds, in words.
+fn counted(key: &'static str, run: Option<(usize, usize)>) -> String {
+    let mut told = FluentArgs::new();
+    told.set("count", run.map_or(0, |(first, last)| last - first + 1));
+
+    speech::say_with(key, &told)
 }
 
 /// What to send for the choice: the whole work, or the run of sections or of scenes from its first to its last.
@@ -255,38 +356,42 @@ pub(crate) fn chosen_among<T: Copy + PartialEq + Send + Sync + 'static>(
         )
 }
 
+/// The three things that can be shared, each a card to choose.
 fn what_to_share(what: RwSignal<What>) -> impl IntoView {
     let options = [
-        ("book", "share-whole", What::Book),
-        ("sections", "share-sections", What::Sections),
-        ("scenes", "share-scenes", What::Scenes),
+        ("share-whole", "share-whole-hint", What::Book),
+        ("share-sections", "share-sections-hint", What::Sections),
+        ("share-scenes", "share-scenes-hint", What::Scenes),
     ];
 
-    html::label().class("field").child((
-        html::span()
+    html::fieldset().class("what").child((
+        html::legend()
             .class("label")
             .child(speech::said("share-what")),
-        html::select()
-            .on(ev::change, move |event| {
-                let chosen = event_target_value(&event);
-                if let Some((_, _, option)) = options.iter().find(|(named, _, _)| *named == chosen)
-                {
-                    what.set(*option);
-                }
-            })
-            .child(
-                options
-                    .iter()
-                    .map(|(named, label, option)| {
-                        let option = *option;
-
-                        html::option()
-                            .value(*named)
-                            .prop("selected", move || what.get() == option)
-                            .child(speech::said(label))
+        options
+            .into_iter()
+            .map(|(label, hint, option)| {
+                html::label()
+                    .class(move || {
+                        if what.get() == option {
+                            "what-option chosen"
+                        } else {
+                            "what-option"
+                        }
                     })
-                    .collect::<Vec<_>>(),
-            ),
+                    .child((
+                        html::input()
+                            .r#type("radio")
+                            .name("share-what")
+                            .prop("checked", move || what.get() == option)
+                            .on(ev::change, move |_| what.set(option)),
+                        html::span().class("words").child((
+                            html::span().class("named").child(speech::said(label)),
+                            html::span().class("hint").child(speech::said(hint)),
+                        )),
+                    ))
+            })
+            .collect::<Vec<_>>(),
     ))
 }
 

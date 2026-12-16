@@ -1550,6 +1550,15 @@ async function openTheShareDialog(page: Page) {
   await expect(sharing(page)).toBeVisible();
 }
 
+const next = (page: Page) => sharing(page).getByRole("button", { name: "Next" });
+
+/// Goes on from the first step to the last, taking what each step holds.
+async function toTheLastStep(page: Page) {
+  await next(page).click();
+  await next(page).click();
+  await expect(sharing(page)).toContainText("Step 3 of 3");
+}
+
 function copyAskedFor(page: Page) {
   return page.waitForRequest(
     (asked) =>
@@ -1567,10 +1576,11 @@ test("an author shares the whole work as a reading copy, and is taken to it", as
   // expect: the copy is named for the day, the whole work shared
   const name = sharing(page).getByLabel("Name of the copy");
   await expect(name).toHaveValue(/^Reading copy, /);
-  await expect(sharing(page).getByLabel("What to share")).toHaveValue("book");
+  await expect(sharing(page).getByRole("radio", { name: /^The whole work/ })).toBeChecked();
 
-  // when: it is named and made
+  // when: it is named, taken through the steps, and made
   await name.fill("For Lena");
+  await toTheLastStep(page);
   const asked = copyAskedFor(page);
   await sharing(page).getByRole("button", { name: "Make the copy" }).click();
 
@@ -1599,7 +1609,7 @@ test("sections in a row are shared from the first ticked to the last", async ({
   await readable(page);
   await openTheReadingView(page);
   await openTheShareDialog(page);
-  await sharing(page).getByLabel("What to share").selectOption("sections");
+  await sharing(page).getByRole("radio", { name: /^Sections in a row/ }).check();
 
   // when: the first and the third are ticked
   await sharing(page).getByRole("checkbox", { name: "One" }).check();
@@ -1621,6 +1631,7 @@ test("sections in a row are shared from the first ticked to the last", async ({
   await expect(sharing(page)).toContainText("3 sections chosen.");
 
   // when: the copy is made
+  await toTheLastStep(page);
   const asked = copyAskedFor(page);
   await sharing(page).getByRole("button", { name: "Make the copy" }).click();
 
@@ -1635,9 +1646,10 @@ test("sections in a row are shared from the first ticked to the last", async ({
 test("a copy open with no end closes when it is deleted, unless it is kept for good", async ({
   page,
 }) => {
-  // given: a project's share dialog
+  // given: a project's share dialog, on how long
   await aReadingView(page, "ReadingShareTimes");
   await openTheShareDialog(page);
+  await next(page).click();
   const open = sharing(page).getByRole("group", { name: "Open for feedback" });
   const kept = sharing(page).getByRole("group", {
     name: "Deleted with its comments",
@@ -1666,6 +1678,57 @@ test("a copy open with no end closes when it is deleted, unless it is kept for g
   ).toBeVisible();
 });
 
+test("a copy is made in three steps, the last summing up the others and leading back to them", async ({
+  page,
+}) => {
+  // given: a project's share dialog
+  await aReadingView(page, "ReadingShareSteps");
+  await openTheShareDialog(page);
+
+  // then: it is on its first step, nothing to go back to
+  await expect(sharing(page)).toContainText("Step 1 of 3 · What you share");
+  await expect(sharing(page).getByRole("button", { name: "Back" })).toHaveCount(0);
+
+  // when: sections in a row are chosen
+  await sharing(page).getByRole("radio", { name: /^Sections in a row/ }).check();
+
+  // then: it cannot go on until they are ticked
+  await expect(next(page)).toBeDisabled();
+
+  // when: the whole work is chosen after all, and it goes on to how long
+  await sharing(page).getByRole("radio", { name: /^The whole work/ }).check();
+  await next(page).click();
+  await expect(sharing(page)).toContainText("Step 2 of 3 · How long");
+  await sharing(page)
+    .getByRole("group", { name: "Open for feedback" })
+    .getByRole("button", { name: "7 days" })
+    .click();
+
+  // and: back to the first step and on again
+  await sharing(page).getByRole("button", { name: "Back" }).click();
+  await expect(sharing(page).getByRole("radio", { name: /^The whole work/ })).toBeChecked();
+  await toTheLastStep(page);
+
+  // then: the last step sums up what was chosen, each part leading back
+  const chosen = sharing(page).getByRole("group", { name: "What you chose" });
+  await expect(chosen.getByRole("button")).toHaveText([
+    "The whole work",
+    /^open until /,
+    /^deleted on /,
+  ]);
+
+  // when: how long it is open is followed back
+  await chosen.getByRole("button", { name: /^open until / }).click();
+
+  // then: it is on how long again, as it was left
+  await expect(sharing(page)).toContainText("Step 2 of 3 · How long");
+  await expect(
+    sharing(page)
+      .getByRole("group", { name: "Open for feedback" })
+      .getByRole("button", { name: "7 days" }),
+  ).toHaveAttribute("aria-pressed", "true");
+});
+
 test("scenes in a row are shared from the first ticked to the last, across their sections", async ({
   page,
 }) => {
@@ -1684,7 +1747,7 @@ test("scenes in a row are shared from the first ticked to the last, across their
   await readable(page);
   await openTheReadingView(page);
   await openTheShareDialog(page);
-  await sharing(page).getByLabel("What to share").selectOption("scenes");
+  await sharing(page).getByRole("radio", { name: /^Scenes in a row/ }).check();
 
   // expect: the scenes stand under their sections, which cannot be ticked
   await expect(sharing(page).locator(".tree li.heading")).toHaveText([
@@ -1704,6 +1767,7 @@ test("scenes in a row are shared from the first ticked to the last, across their
   await expect(sharing(page)).toContainText("3 scenes chosen.");
 
   // when: the copy is made
+  await toTheLastStep(page);
   const asked = copyAskedFor(page);
   await sharing(page).getByRole("button", { name: "Make the copy" }).click();
 
