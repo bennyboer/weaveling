@@ -18,10 +18,10 @@ use feedback_core::{
 };
 use feedback_messaging::{
     CatalogueFeedbackListener, DropDraftsOfDeletedAccountListener, DropDraftsOfGuestsGoneListener,
-    EraseCommentsOfGuestsForgottenListener, EraseOrphanedFeedbackListener,
-    LetGuestsGiveFeedbackListener, RememberAccountNamesListener, RememberGuestNamesListener,
-    RememberKnownProjectGuestsListener, RememberReadingCopiesListener, RememberRolesListener,
-    RememberStandingListener, SweepFeedbackOfDeletedReadingCopyListener,
+    EraseCommentsOfDeletedAccountListener, EraseCommentsOfGuestsForgottenListener,
+    EraseOrphanedFeedbackListener, LetGuestsGiveFeedbackListener, RememberAccountNamesListener,
+    RememberGuestNamesListener, RememberKnownProjectGuestsListener, RememberReadingCopiesListener,
+    RememberRolesListener, RememberStandingListener, SweepFeedbackOfDeletedReadingCopyListener,
 };
 use inbox::{Hearing, InMemoryInbox, Inbox};
 use live::Broadcaster;
@@ -130,6 +130,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             ))),
             Arc::new(hearing.inboxed(LetGuestsGiveFeedbackListener::new(feedback.clone()))),
             Arc::new(DropDraftsOfDeletedAccountListener::new(feedback.clone())),
+            Arc::new(EraseCommentsOfDeletedAccountListener::new(feedback.clone())),
             Arc::new(hearing.inboxed(RememberRolesListener::new(feedback.clone()))),
             Arc::new(hearing.inboxed(RememberStandingListener::new(feedback.clone()))),
         ])

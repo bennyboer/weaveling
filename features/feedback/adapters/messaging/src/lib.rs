@@ -16,6 +16,7 @@ pub use guests::{
 };
 pub use names::{
     DROP_ACCOUNT_DRAFTS, DropAccountDraftsDTO, DropDraftsOfDeletedAccountListener,
+    ERASE_ACCOUNT_COMMENTS, EraseAccountCommentsDTO, EraseCommentsOfDeletedAccountListener,
     RememberAccountNamesListener,
 };
 pub use publishing::message_for;

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use accounts_contract::{AccountEventDTO, DELETED, SIGNED_UP, SIGNED_UP_BY_INVITATION};
 use clock::Clock;
-use eventsourcing::AccountId;
+use eventsourcing::{AccountId, Agent};
 use feedback_core::FeedbackCore;
 use inbox::KeptHandler;
 use messaging::{Failure, Handler, Message, WithoutInbox};
@@ -18,8 +18,17 @@ pub struct DropAccountDraftsDTO {
     pub account: String,
 }
 
+pub const ERASE_ACCOUNT_COMMENTS: &str = "follow-up.feedback.erase-account-comments";
+
+/// A deleted account whose holder asked for their comments to go, still to be erased.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct EraseAccountCommentsDTO {
+    pub account: String,
+}
+
 /// Hears the names accounts sign up with, so feedback names whoever gave it.
-/// Once an account is deleted, it forgets its name and asks for its drafts to be dropped, in one transaction.
+/// Once an account is deleted, it forgets its name and asks for its drafts to be dropped, in one transaction,
+/// and, where its holder asked for their comments to go, for those to be erased too.
 pub struct RememberAccountNamesListener {
     feedback: FeedbackCore,
     outbox: Arc<dyn Outbox>,
@@ -57,18 +66,19 @@ impl KeptHandler for RememberAccountNamesListener {
                 .feedback
                 .remember_account_name(Some(transaction), &account, &personal.name)
                 .await?),
-            AccountEventDTO::Deleted { .. } => {
+            AccountEventDTO::Deleted { delete_comments } => {
                 self.feedback
                     .forget_account_name(Some(transaction), &account, message.occurred_at)
                     .await?;
+                let origin = Origin {
+                    aggregate: &account.to_string(),
+                    kind: "account",
+                    version: Some(told.aggregate.version),
+                };
                 self.outbox
                     .enqueue_follow_up_within(
                         transaction,
-                        Origin {
-                            aggregate: &account.to_string(),
-                            kind: "account",
-                            version: Some(told.aggregate.version),
-                        },
+                        origin,
                         message,
                         DROP_ACCOUNT_DRAFTS,
                         &DropAccountDraftsDTO {
@@ -77,6 +87,20 @@ impl KeptHandler for RememberAccountNamesListener {
                         self.clock.now(),
                     )
                     .await?;
+                if delete_comments {
+                    self.outbox
+                        .enqueue_follow_up_within(
+                            transaction,
+                            origin,
+                            message,
+                            ERASE_ACCOUNT_COMMENTS,
+                            &EraseAccountCommentsDTO {
+                                account: account.to_string(),
+                            },
+                            self.clock.now(),
+                        )
+                        .await?;
+                }
 
                 Ok(())
             }
@@ -109,6 +133,35 @@ impl Handler for DropDraftsOfDeletedAccountListener {
         Ok(self
             .feedback
             .drop_drafts_of(&AccountId::from(asked.account))
+            .await?)
+    }
+}
+
+/// Erases what a deleted account submitted, comments and replies alike, as its holder asked:
+/// each piece keeps its place, so the replies of others on it still read.
+pub struct EraseCommentsOfDeletedAccountListener {
+    feedback: FeedbackCore,
+}
+
+impl EraseCommentsOfDeletedAccountListener {
+    pub fn new(feedback: FeedbackCore) -> Self {
+        Self { feedback }
+    }
+}
+
+#[async_trait::async_trait]
+impl Handler for EraseCommentsOfDeletedAccountListener {
+    const NAME: &'static str = "feedback-erase-comments-of-deleted-account";
+    const LISTENS_TO: &'static [&'static str] = &[ERASE_ACCOUNT_COMMENTS];
+    const WHEN_REFUSED: &'static str = "A deleted account's holder asked for their comments to be deleted, but they were not. What they gave still says what they wrote, without their name.";
+    const WITHOUT_INBOX: WithoutInbox = WithoutInbox::Sweep;
+
+    async fn take_in(&self, message: &Message) -> Result<(), Failure> {
+        let asked: EraseAccountCommentsDTO = message.payload_as()?;
+
+        Ok(self
+            .feedback
+            .erase_comments_of(&Agent::Account(AccountId::from(asked.account)))
             .await?)
     }
 }

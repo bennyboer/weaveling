@@ -1,8 +1,15 @@
+use std::sync::Arc;
+
 use axum::http::StatusCode;
 use axum_test::TestServer;
 use eventsourcing::{AccountId, Agent, AggregateId, EventStore, Version};
 use feedback_contract::{AboutDTO, DraftFeedbackRequest, FeedbackDTO};
 use feedback_core::{FeedbackEvent, KIND};
+use feedback_messaging::RememberAccountNamesListener;
+use inbox::{InMemoryInbox, Inboxed};
+use messaging::{Listener, Message, RoutingKey};
+use serde_json::json;
+use transacting::InMemoryTransactions;
 
 use crate::support::{
     READING_COPY, a_passage, as_, drafted, feedback, feedback_with_events, saying,
@@ -163,4 +170,83 @@ async fn erasing_again_changes_nothing_and_leaves_drafts_to_be_dropped_apart() {
     assert_eq!(drafts.len(), 1);
     assert_eq!(drafts[0].id, draft.id);
     assert_eq!(drafts[0].comment, saying("Still thinking."));
+}
+
+/// `account.deleted` for ada, saying whether her comments are to be deleted too.
+fn ada_deleted(delete_comments: bool) -> Message {
+    Message::opening(
+        RoutingKey::parse(accounts_contract::DELETED).expect("a declared key"),
+        json!({
+            "event": { "version": 0, "name": "DELETED", "delete_comments": delete_comments },
+            "aggregate": { "id": "account_ada", "kind": "account", "version": 9 },
+            "agent": { "kind": "system" },
+            "occurred_at": "2023-11-14T22:13:20Z",
+            "context": {},
+        }),
+        clock::at(1_700_000_000),
+    )
+}
+
+/// The feedback hearing ada's account deleted, as its listener of account names does, and settling after.
+async fn hears_ada_deleted(feedback: &crate::support::Fed, delete_comments: bool) {
+    let listener = Inboxed::new(
+        RememberAccountNamesListener::new(
+            (**feedback).clone(),
+            feedback.outbox(),
+            Arc::new(clock::FixedClock::new(clock::at(1_700_000_000))),
+        ),
+        Arc::new(InMemoryTransactions::new()),
+        Arc::new(InMemoryInbox::new(Arc::new(clock::FixedClock::new(
+            clock::at(0),
+        )))),
+    );
+    listener
+        .handle(&ada_deleted(delete_comments))
+        .await
+        .expect("an account deleted is taken in");
+    feedback.settle().await;
+}
+
+#[tokio::test]
+async fn an_account_deleted_asking_for_its_comments_to_go_finds_them_erased_and_the_replies_on_them_stay()
+ {
+    // given: ada's comment, and bea's reply on it
+    let feedback = feedback().await;
+    let (ada_s, bea_s) = (as_(&feedback, "account_ada"), as_(&feedback, "account_bea"));
+    let adas = given(&ada_s, "Which boats?").await;
+    let beas_reply = replied(&bea_s, &adas.id, "The fishing boats.").await;
+
+    // when: ada's account is deleted, her comments asked to go with it
+    hears_ada_deleted(&feedback, true).await;
+
+    // then: her comment keeps its place, saying nothing and naming nobody
+    let on_the_copy = listed_on(&bea_s, &format!("reading_copy:{READING_COPY}")).await;
+    let erased = found(&on_the_copy, &adas);
+    assert!(erased.erased);
+    assert!(erased.comment.is_empty());
+    assert_eq!(erased.written_by, None);
+    // and: bea's reply on it still reads
+    let on_adas = listed_on(&bea_s, &format!("feedback:{}", adas.id)).await;
+    assert_eq!(
+        found(&on_adas, &beas_reply).comment,
+        saying("The fishing boats.")
+    );
+}
+
+#[tokio::test]
+async fn an_account_deleted_keeping_its_comments_leaves_them_saying_what_they_said_naming_nobody() {
+    // given: ada's comment
+    let feedback = feedback().await;
+    let adas = given(&as_(&feedback, "account_ada"), "Which boats?").await;
+
+    // when: ada's account is deleted, her comments kept
+    hears_ada_deleted(&feedback, false).await;
+
+    // then: her comment still says what it said, naming nobody
+    let bea_s = as_(&feedback, "account_bea");
+    let on_the_copy = listed_on(&bea_s, &format!("reading_copy:{READING_COPY}")).await;
+    let kept = found(&on_the_copy, &adas);
+    assert!(!kept.erased);
+    assert_eq!(kept.comment, saying("Which boats?"));
+    assert_eq!(kept.written_by, None);
 }

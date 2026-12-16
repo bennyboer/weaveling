@@ -88,6 +88,11 @@ impl Deref for Fed {
 }
 
 impl Fed {
+    /// The outbox the feature publishes through, for a listener under test to ask its follow-ups with.
+    pub fn outbox(&self) -> Arc<dyn Outbox> {
+        self.outbox.clone()
+    }
+
     /// Delivers what was published, and what that leads to, until nothing is left.
     pub async fn settle(&self) {
         loop {
@@ -220,6 +225,9 @@ async fn feedback_publishing(
     dispatcher.listen(cataloguing);
     dispatcher.listen(Arc::new(
         feedback_messaging::EraseOrphanedFeedbackListener::new(core.clone()),
+    ));
+    dispatcher.listen(Arc::new(
+        feedback_messaging::EraseCommentsOfDeletedAccountListener::new(core.clone()),
     ));
     let feedback = Fed {
         core,

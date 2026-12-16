@@ -6704,6 +6704,7 @@ dependencies = [
  "time",
  "tokio",
  "weaveling-access",
+ "weaveling-accounts-contract",
  "weaveling-admitting",
  "weaveling-clock",
  "weaveling-eventsourcing",
