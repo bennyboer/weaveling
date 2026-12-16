@@ -6,9 +6,9 @@ use transacting::{Transaction, Transactions, Tried};
 use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use notifications_core::{
-    About, AddressDigest, CatalogError, Channel, Channels, FeedbackLink, GuestInvitationLink,
-    InvitationLink, InvitedInto, NoticeCatalog, NoticeId, NoticeSummary, Person, ProjectLink,
-    ProjectName, ReadingCopyLink, Role, Sharable, Shared, SpokenLanguage, Subject,
+    About, CatalogError, Channel, Channels, FeedbackLink, GuestInvitationLink, InvitationLink,
+    InvitedInto, NoticeCatalog, NoticeId, NoticeSummary, Person, ProjectLink, ProjectName,
+    ReadingCopyLink, Role, Sharable, Shared, SpokenLanguage, Subject,
 };
 use speech::Language;
 use time::OffsetDateTime;
@@ -180,34 +180,6 @@ impl<C: NoticeCatalog> Committing<'_, C> {
                 .map_err(Tried::Refused)?;
 
             Ok(done)
-        })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
-    }
-
-    pub async fn remember_resubscribed(
-        &self,
-        address: &AddressDigest,
-        at: OffsetDateTime,
-    ) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
-            self.catalog
-                .remember_resubscribed(transaction, address, at)
-                .await
-                .map_err(Tried::Refused)?;
-
-            Ok(())
-        })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
-    }
-
-    pub async fn forget_resubscribed(&self, address: &AddressDigest) -> Result<(), CatalogError> {
-        transacting::retrying!(self.transactions, |transaction| {
-            self.catalog
-                .forget_resubscribed(transaction, address)
-                .await
-                .map_err(Tried::Refused)?;
-
-            Ok(())
         })
         .map_err(|tried: Tried<_>| tried.answered(unreachable))
     }
@@ -1255,110 +1227,6 @@ pub async fn notice_tombstones_are_forgotten_oldest_first_and_no_more_than_asked
     assert_eq!(open, forgotten_first, "the oldest tombstones went first");
 }
 
-fn a_digest(named: &str) -> AddressDigest {
-    AddressDigest::kept(named.to_owned())
-}
-
-async fn resubscribed_before(
-    catalog: &Committing<'_, impl NoticeCatalog>,
-    seconds: i64,
-    at_most: usize,
-) -> Vec<AddressDigest> {
-    catalog
-        .resubscribed_before(clock::at(seconds), at_most)
-        .await
-        .expect("listing should succeed")
-}
-
-pub async fn resubscribed_addresses_are_due_oldest_first_and_no_more_than_asked(
-    catalog: &Committing<'_, impl NoticeCatalog>,
-) {
-    // given: three addresses resubscribed at different moments
-    for (address, seconds) in [
-        ("digest_b", 3_000),
-        ("digest_a", 1_000),
-        ("digest_c", 2_000),
-    ] {
-        catalog
-            .remember_resubscribed(&a_digest(address), clock::at(seconds))
-            .await
-            .expect("remembering should succeed");
-    }
-
-    // expect: those resubscribed before a moment are due, the oldest first
-    assert_eq!(
-        resubscribed_before(catalog, 2_500, 10).await,
-        vec![a_digest("digest_a"), a_digest("digest_c")]
-    );
-    // and: no more than asked
-    assert_eq!(
-        resubscribed_before(catalog, 9_000, 1).await,
-        vec![a_digest("digest_a")]
-    );
-}
-
-pub async fn an_address_resubscribed_again_keeps_the_first_moment(
-    catalog: &Committing<'_, impl NoticeCatalog>,
-) {
-    // given: an address resubscribed, and remembered again later
-    catalog
-        .remember_resubscribed(&a_digest("digest_a"), clock::at(1_000))
-        .await
-        .expect("remembering should succeed");
-    catalog
-        .remember_resubscribed(&a_digest("digest_a"), clock::at(5_000))
-        .await
-        .expect("remembering should succeed");
-
-    // expect: it is due from the first moment
-    assert_eq!(
-        resubscribed_before(catalog, 2_000, 10).await,
-        vec![a_digest("digest_a")]
-    );
-}
-
-pub async fn an_address_forgotten_is_due_no_more_and_nobody_else_with_it(
-    catalog: &Committing<'_, impl NoticeCatalog>,
-) {
-    // given: two addresses resubscribed
-    for address in ["digest_a", "digest_b"] {
-        catalog
-            .remember_resubscribed(&a_digest(address), clock::at(1_000))
-            .await
-            .expect("remembering should succeed");
-    }
-
-    // when: one is forgotten
-    catalog
-        .forget_resubscribed(&a_digest("digest_a"))
-        .await
-        .expect("forgetting should succeed");
-
-    // then: only the other is due
-    assert_eq!(
-        resubscribed_before(catalog, 9_000, 10).await,
-        vec![a_digest("digest_b")]
-    );
-}
-
-pub async fn a_resubscribed_address_remembered_in_a_transaction_that_is_dropped_is_not_due(
-    catalog: &Committing<'_, impl NoticeCatalog>,
-) {
-    // given: a transaction remembering an address resubscribed
-    let mut transaction = catalog.begun().await;
-    catalog
-        .uncommitted()
-        .remember_resubscribed(&mut transaction, &a_digest("digest_a"), clock::at(1_000))
-        .await
-        .expect("remembering should succeed");
-
-    // when: it is dropped
-    drop(transaction);
-
-    // then: nothing is due
-    assert!(resubscribed_before(catalog, 9_000, 10).await.is_empty());
-}
-
 pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
     catalog: &Committing<'_, impl NoticeCatalog>,
 ) {
@@ -1574,22 +1442,6 @@ macro_rules! conformance_tests {
         $crate::catalog_conformance_case!(
             $workbench,
             every_notice_of_an_account_is_named_dismissed_or_not_and_no_other_s
-        );
-        $crate::catalog_conformance_case!(
-            $workbench,
-            resubscribed_addresses_are_due_oldest_first_and_no_more_than_asked
-        );
-        $crate::catalog_conformance_case!(
-            $workbench,
-            an_address_resubscribed_again_keeps_the_first_moment
-        );
-        $crate::catalog_conformance_case!(
-            $workbench,
-            an_address_forgotten_is_due_no_more_and_nobody_else_with_it
-        );
-        $crate::catalog_conformance_case!(
-            $workbench,
-            a_resubscribed_address_remembered_in_a_transaction_that_is_dropped_is_not_due
         );
     };
 }

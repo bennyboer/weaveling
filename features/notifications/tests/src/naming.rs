@@ -33,7 +33,6 @@ fn a_workbench() -> Naming {
     let notifications = NotificationsCore::new(
         Arc::new(InMemoryEventStore::new()),
         Arc::new(InMemoryEventStore::new()),
-        Arc::new(InMemoryEventStore::new()),
         Arc::new(InMemoryTransactions::new()),
         catalog.clone(),
         Arc::new(InMemoryKeptBlocks::new()),

@@ -5,7 +5,6 @@ use notifications_contract::{
 };
 use notifications_core::{
     About, Channel, InvitedInto, NoticeEvent, Recipient, Role, SettingsEvent, Sharable,
-    UnsubscriptionEvent,
 };
 
 pub fn message_for(happened: &Recorded<NoticeEvent>) -> Option<Message> {
@@ -14,11 +13,6 @@ pub fn message_for(happened: &Recorded<NoticeEvent>) -> Option<Message> {
 
 /// An account's notification settings are not published: nothing outside notifications reads them.
 pub fn settings_message_for(_happened: &Recorded<SettingsEvent>) -> Option<Message> {
-    None
-}
-
-/// An address's unsubscription is not published: nothing outside notifications reads it.
-pub fn unsubscription_message_for(_happened: &Recorded<UnsubscriptionEvent>) -> Option<Message> {
     None
 }
 

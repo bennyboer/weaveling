@@ -51,6 +51,33 @@ impl Registry for InMemoryRegistry {
 
         Ok(claimed.get(&(kind.to_owned(), key.to_owned())).cloned())
     }
+
+    async fn release(
+        &self,
+        transaction: &mut Transaction,
+        kind: &str,
+        key: &str,
+        id: &str,
+    ) -> Result<(), RegistryError> {
+        let key = (kind.to_owned(), key.to_owned());
+        let mut claimed = self.claimed.lock().expect("registry lock poisoned");
+        if claimed.get(&key).map(String::as_str) != Some(id) {
+            return Ok(());
+        }
+
+        let undone = (key.clone(), id.to_owned());
+        let registry = self.claimed.clone();
+        memory::undo_on_rollback(transaction, move || {
+            registry
+                .lock()
+                .expect("registry lock poisoned")
+                .insert(undone.0, undone.1);
+        })
+        .map_err(|failure| RegistryError::Backend(Box::new(failure)))?;
+        claimed.remove(&key);
+
+        Ok(())
+    }
 }
 
 #[cfg(test)]

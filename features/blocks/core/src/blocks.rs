@@ -407,16 +407,18 @@ impl BlocksCore {
     }
 
     /// Forgets a block for good within the transaction, as the system; one forgotten already counts as done.
+    /// Its claim goes with it, as its key names who blocked, so the same may be blocked anew.
     async fn forget_within(
         &self,
         transaction: &mut Transaction,
         block: &BlockId,
     ) -> Result<(), BlocksError> {
+        let aggregate = AggregateId::from(block);
         let forgetting = self
             .events
             .execute_at(
                 transaction,
-                &AggregateId::from(block),
+                &aggregate,
                 None,
                 BlockCommand::Forget,
                 &Agent::System,
@@ -426,6 +428,19 @@ impl BlocksCore {
             Ok(_) | Err(ServiceError::Refused(BlockError::Forgotten)) => {}
             Err(failure) => return Err(failure.into()),
         }
+        let forgotten = self
+            .events
+            .latest_within(transaction, &aggregate)
+            .await?
+            .state;
+        self.registry
+            .release(
+                transaction,
+                KIND.as_str(),
+                &crate::blocks::key_of(forgotten.by(), forgotten.subject(), forgotten.from()),
+                &block.to_string(),
+            )
+            .await?;
         self.catalog.forget(transaction, block).await?;
 
         Ok(())

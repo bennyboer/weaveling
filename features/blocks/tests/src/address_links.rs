@@ -437,3 +437,28 @@ async fn a_project_is_blocked_only_from_inviting_and_the_instance_only_from_mail
         ));
     }
 }
+
+#[tokio::test]
+async fn an_address_whose_blocks_an_account_took_over_may_block_the_same_project_anew() {
+    // given: lena's address blocking the loom, its block taken over by ada's account
+    let wired = wiring::a_workbench().await;
+    crate::address_links::the_address_blocks(&wired, &lena(), THE_LOOM).await;
+    let token = wired.blocks.address_link_token_for(&lena());
+    wired
+        .blocks
+        .hand_address_blocks_over(token.as_str(), &ada())
+        .await
+        .expect("the blocks are handed over");
+
+    // when: the address blocks the loom once more
+    crate::address_links::the_address_blocks(&wired, &lena(), THE_LOOM).await;
+
+    // then: it blocks it again, as a block of its own
+    assert_eq!(
+        crate::address_links::listed_through(&wired, token.as_str())
+            .await
+            .len(),
+        1,
+        "the block forgotten let go of its key, or the address could never block the loom again"
+    );
+}

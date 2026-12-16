@@ -79,7 +79,6 @@ fn a_workbench() -> Served {
         notifications: NotificationsCore::new(
             Arc::new(InMemoryEventStore::new()),
             Arc::new(InMemoryEventStore::new()),
-            Arc::new(InMemoryEventStore::new()),
             Arc::new(InMemoryTransactions::new()),
             Arc::new(InMemoryNoticeCatalog::new()),
             Arc::new(InMemoryKeptBlocks::new()),

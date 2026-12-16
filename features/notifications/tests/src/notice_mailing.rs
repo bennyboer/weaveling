@@ -34,7 +34,6 @@ fn unmailing_under(key: AddressKey) -> NotificationsCore {
     NotificationsCore::new(
         Arc::new(InMemoryEventStore::new()),
         Arc::new(InMemoryEventStore::new()),
-        Arc::new(InMemoryEventStore::new()),
         Arc::new(InMemoryTransactions::new()),
         Arc::new(InMemoryNoticeCatalog::new()),
         Arc::new(InMemoryKeptBlocks::new()),

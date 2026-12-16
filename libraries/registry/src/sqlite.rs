@@ -14,6 +14,8 @@ const CLAIM: &str = "
 
 const HOLDER: &str = "SELECT id FROM claims WHERE kind = ?1 AND key = ?2";
 
+const RELEASE: &str = "DELETE FROM claims WHERE kind = ?1 AND key = ?2 AND id = ?3";
+
 const LEDGER: &str = "_sqlx_migrations_claims";
 
 pub fn migrations() -> Migrator {
@@ -64,5 +66,23 @@ impl Registry for SqliteRegistry {
             .fetch_optional(&self.pool)
             .await
             .map_err(unreachable)
+    }
+
+    async fn release(
+        &self,
+        transaction: &mut Transaction,
+        kind: &str,
+        key: &str,
+        id: &str,
+    ) -> Result<(), RegistryError> {
+        sqlx::query(RELEASE)
+            .bind(kind)
+            .bind(key)
+            .bind(id)
+            .execute(transacting::sqlite::connection(transaction).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?;
+
+        Ok(())
     }
 }

@@ -10,7 +10,6 @@ use mailing::Mailer;
 use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
 use notifications_core::{
     KeptBlocks, NoticeCatalog, NoticeEvent, NoticeMailing, NotificationsCore, SettingsEvent,
-    UnsubscriptionEvent,
 };
 use notifications_messaging::{
     CatalogueNoticeListener, ForgetNoticesOfDeletedAccountListener,
@@ -26,7 +25,7 @@ use throttling::HourlyCap;
 use transacting::Transactions;
 use wiring::{Assembled, Context, EventSourced, Feature, Storage, Unprepared, Wired};
 
-use crate::forgetting::{ForgetOldNotices, ForgetOldUnsubscriptions};
+use crate::forgetting::ForgetOldNotices;
 
 pub struct Ports {
     pub events: Arc<dyn EventStore<NoticeEvent>>,
@@ -38,7 +37,6 @@ pub struct Ports {
     pub outbox: Arc<dyn Outbox>,
     /// How notices are mailed; none where the instance mails nothing.
     pub mailing: Option<NoticeMailing>,
-    pub unsubscriptions: Arc<dyn EventStore<UnsubscriptionEvent>>,
 }
 
 pub fn core(ports: &Ports, context: &Context) -> NotificationsCore {
@@ -46,7 +44,6 @@ pub fn core(ports: &Ports, context: &Context) -> NotificationsCore {
         NotificationsCore::new(
             ports.events.clone(),
             ports.settings.clone(),
-            ports.unsubscriptions.clone(),
             ports.transactions.clone(),
             ports.catalog.clone(),
             ports.kept_blocks.clone(),
@@ -97,7 +94,6 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
         NotificationsCore::new(
             ports.events.clone(),
             ports.settings.clone(),
-            ports.unsubscriptions.clone(),
             ports.transactions.clone(),
             Arc::new(TellingNotices::around(
                 ports.catalog.clone(),
@@ -141,7 +137,6 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
         ])
         .doing_chores(vec![
             Arc::new(ForgetOldNotices::new(notifications.clone())),
-            Arc::new(ForgetOldUnsubscriptions::new(notifications.clone())),
             Arc::new(ForgetOldTombstones::new(
                 "forget-old-notification-tombstones",
                 chores::tombstones_by(move |before, at_most| {
@@ -181,7 +176,6 @@ impl Feature for NotificationsFeature {
             inbox: Arc::new(InMemoryInbox::new(context.clock.clone())),
             outbox,
             mailing: None,
-            unsubscriptions: Arc::new(InMemoryEventStore::new()),
         }
     }
 
@@ -213,11 +207,6 @@ impl Feature for NotificationsFeature {
             inbox: Arc::new(inbox::PostgresInbox::new(context.clock.clone())),
             outbox,
             mailing: None,
-            unsubscriptions: Arc::new(eventsourcing::PostgresEventStore::new(
-                pool.clone(),
-                notifications_store::unsubscription_codec(),
-                notifications_messaging::unsubscription_message_for,
-            )),
         })
     }
 
@@ -259,11 +248,6 @@ impl Feature for NotificationsFeature {
             inbox: Arc::new(inbox::SqliteInbox::new(context.clock.clone())),
             outbox,
             mailing: None,
-            unsubscriptions: Arc::new(eventsourcing::SqliteEventStore::new(
-                pool.clone(),
-                notifications_store::unsubscription_codec(),
-                notifications_messaging::unsubscription_message_for,
-            )),
         })
     }
 
@@ -308,8 +292,7 @@ mod tests {
     }
 
     #[test]
-    fn the_feature_notes_lists_names_tells_live_and_forgets_old_notices_unsubscriptions_tombstones_and_hearings()
-     {
+    fn the_feature_notes_lists_names_tells_live_and_forgets_old_notices_tombstones_and_hearings() {
         // given: what the feature is wired with
         let context = a_context();
 
@@ -352,7 +335,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["notifications"]
         );
-        // and: forgets old notices, unsubscriptions, tombstones and hearings as chores
+        // and: forgets old notices, tombstones and hearings as chores
         assert_eq!(
             wired
                 .chores
@@ -361,7 +344,6 @@ mod tests {
                 .collect::<Vec<_>>(),
             [
                 "forget-old-notices",
-                "forget-old-unsubscriptions",
                 "forget-old-notification-tombstones",
                 "forget-old-notification-hearings"
             ]

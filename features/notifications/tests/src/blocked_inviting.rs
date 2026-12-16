@@ -32,7 +32,6 @@ async fn a_workbench() -> Bench {
     let notifications = NotificationsCore::new(
         Arc::new(InMemoryEventStore::new()),
         Arc::new(InMemoryEventStore::new()),
-        Arc::new(InMemoryEventStore::new()),
         transactions.clone(),
         catalog.clone(),
         blocks.clone(),

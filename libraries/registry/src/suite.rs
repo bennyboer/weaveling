@@ -44,6 +44,19 @@ impl<R: Registry> Committing<'_, R> {
 
         Ok(held)
     }
+
+    pub async fn release(&self, kind: &str, key: &str, id: &str) -> Result<(), RegistryError> {
+        let mut transaction = self
+            .transactions
+            .begin()
+            .await
+            .map_err(|failure| RegistryError::Backend(Box::new(failure)))?;
+        self.store.release(&mut transaction, kind, key, id).await?;
+        transaction
+            .finish()
+            .await
+            .map_err(|failure| RegistryError::Backend(Box::new(failure)))
+    }
 }
 
 impl<R> Deref for Committing<'_, R> {
@@ -132,6 +145,100 @@ pub async fn two_kinds_do_not_share_a_key(registry: &Committing<'_, impl Registr
         (board.as_str(), outline.as_str()),
         ("board_1", "outline_1"),
         "a project has one board and one outline, and neither claim may shadow the other"
+    );
+}
+
+pub async fn a_key_released_by_its_holder_is_claimed_anew(
+    registry: &Committing<'_, impl Registry>,
+) {
+    // given: a claimed key
+    registry
+        .claim("block", "address:digest_lena", "block_1")
+        .await
+        .expect("claiming should succeed");
+
+    // when: its holder lets go of it
+    registry
+        .release("block", "address:digest_lena", "block_1")
+        .await
+        .expect("releasing should succeed");
+
+    // then: it has no holder, and whoever claims it next holds it
+    assert_eq!(
+        registry
+            .holder("block", "address:digest_lena")
+            .await
+            .expect("asking should succeed"),
+        None
+    );
+    assert_eq!(
+        registry
+            .claim("block", "address:digest_lena", "block_2")
+            .await
+            .expect("claiming should succeed"),
+        "block_2"
+    );
+}
+
+pub async fn a_key_is_released_only_by_the_id_that_holds_it(
+    registry: &Committing<'_, impl Registry>,
+) {
+    // given: a key held by one id
+    registry
+        .claim("block", "address:digest_lena", "block_2")
+        .await
+        .expect("claiming should succeed");
+
+    // when: another id, and then a key never claimed, are released
+    registry
+        .release("block", "address:digest_lena", "block_1")
+        .await
+        .expect("releasing should succeed");
+    registry
+        .release("block", "address:digest_bo", "block_1")
+        .await
+        .expect("releasing nothing should succeed");
+
+    // then: the key is still held by its holder
+    assert_eq!(
+        registry
+            .holder("block", "address:digest_lena")
+            .await
+            .expect("asking should succeed")
+            .as_deref(),
+        Some("block_2"),
+        "a holder forgotten late must never free a key a newer holder took"
+    );
+}
+
+pub async fn a_key_released_in_a_dropped_transaction_is_still_held(
+    registry: &Committing<'_, impl Registry>,
+) {
+    // given: a claimed key, released in a transaction that is dropped
+    registry
+        .claim("block", "address:digest_lena", "block_1")
+        .await
+        .expect("claiming should succeed");
+    let mut transaction = registry
+        .transactions
+        .begin()
+        .await
+        .expect("beginning should succeed");
+    registry
+        .store
+        .release(&mut transaction, "block", "address:digest_lena", "block_1")
+        .await
+        .expect("releasing should succeed");
+    drop(transaction);
+
+    // then: it is still held
+    assert_eq!(
+        registry
+            .holder("block", "address:digest_lena")
+            .await
+            .expect("asking should succeed")
+            .as_deref(),
+        Some("block_1")
     );
 }
 
@@ -246,6 +353,18 @@ macro_rules! registry_conformance_case {
 macro_rules! conformance_tests {
     ($workbench:ty) => {
         $crate::registry_conformance_case!($workbench, an_unclaimed_key_is_taken_by_whoever_asks);
+        $crate::registry_conformance_case!(
+            $workbench,
+            a_key_released_by_its_holder_is_claimed_anew
+        );
+        $crate::registry_conformance_case!(
+            $workbench,
+            a_key_is_released_only_by_the_id_that_holds_it
+        );
+        $crate::registry_conformance_case!(
+            $workbench,
+            a_key_released_in_a_dropped_transaction_is_still_held
+        );
         $crate::registry_conformance_case!(
             $workbench,
             a_key_claimed_in_a_dropped_transaction_was_never_claimed

@@ -53,13 +53,6 @@ CREATE TABLE notice_tombstones (
 CREATE INDEX notice_tombstones_by_laid_at ON notice_tombstones (laid_at);
 
 
-CREATE TABLE resubscribed_addresses (
-    address          TEXT PRIMARY KEY,
-    resubscribed_at  TEXT NOT NULL
-);
-
-CREATE INDEX resubscribed_addresses_by_time ON resubscribed_addresses (resubscribed_at);
-
 CREATE TABLE kept_blocks (
     block            TEXT    PRIMARY KEY,
     blocker_kind     TEXT,

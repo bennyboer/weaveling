@@ -7,37 +7,6 @@ use notifications_core::NotificationsCore;
 
 const AT_MOST_EACH_ROUND: usize = 100;
 
-/// Forgets the unsubscriptions of addresses that resubscribed 90 days ago or longer.
-pub struct ForgetOldUnsubscriptions {
-    notifications: NotificationsCore,
-}
-
-impl ForgetOldUnsubscriptions {
-    pub fn new(notifications: NotificationsCore) -> Self {
-        Self { notifications }
-    }
-}
-
-#[async_trait]
-impl Chore for ForgetOldUnsubscriptions {
-    fn named(&self) -> &'static str {
-        "forget-old-unsubscriptions"
-    }
-
-    fn every(&self) -> Duration {
-        Duration::from_secs(60 * 60)
-    }
-
-    async fn carry_out(&self) -> Result<u64, Box<dyn Error + Send + Sync>> {
-        let forgotten = self
-            .notifications
-            .forget_old_unsubscriptions(AT_MOST_EACH_ROUND)
-            .await?;
-
-        Ok(u64::try_from(forgotten)?)
-    }
-}
-
 pub struct ForgetOldNotices {
     notifications: NotificationsCore,
 }

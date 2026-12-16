@@ -2,8 +2,8 @@ use async_trait::async_trait;
 use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use notifications_core::{
-    AddressDigest, CatalogError, Channel, NoticeCatalog, NoticeId, NoticeSummary, Person,
-    ProjectLink, ProjectName, SpokenLanguage, Subject,
+    CatalogError, Channel, NoticeCatalog, NoticeId, NoticeSummary, Person, ProjectLink,
+    ProjectName, SpokenLanguage, Subject,
 };
 use speech::Language;
 use sqlx::migrate::Migrator;
@@ -205,20 +205,6 @@ fn summary_of(row: &PgRow) -> Result<NoticeSummary, CatalogError> {
         dismissed_at: row.try_get("dismissed_at").map_err(unreachable)?,
     })
 }
-
-const REMEMBER_RESUBSCRIBED: &str = "
-    INSERT INTO resubscribed_addresses (address, resubscribed_at) VALUES ($1, $2)
-    ON CONFLICT (address) DO NOTHING
-";
-
-const FORGET_RESUBSCRIBED: &str = "DELETE FROM resubscribed_addresses WHERE address = $1";
-
-const RESUBSCRIBED_BEFORE: &str = "
-    SELECT address FROM resubscribed_addresses
-    WHERE resubscribed_at < $1
-    ORDER BY resubscribed_at, address
-    LIMIT $2
-";
 
 #[async_trait]
 impl NoticeCatalog for PostgresNoticeCatalog {
@@ -547,50 +533,5 @@ impl NoticeCatalog for PostgresNoticeCatalog {
             .await
             .map_err(unreachable)?
             .rows_affected())
-    }
-
-    async fn remember_resubscribed(
-        &self,
-        transaction: &mut Transaction,
-        address: &AddressDigest,
-        at: OffsetDateTime,
-    ) -> Result<(), CatalogError> {
-        sqlx::query(REMEMBER_RESUBSCRIBED)
-            .bind(address.as_str())
-            .bind(at)
-            .execute(connection(transaction).map_err(unreachable)?)
-            .await
-            .map_err(unreachable)?;
-
-        Ok(())
-    }
-
-    async fn forget_resubscribed(
-        &self,
-        transaction: &mut Transaction,
-        address: &AddressDigest,
-    ) -> Result<(), CatalogError> {
-        sqlx::query(FORGET_RESUBSCRIBED)
-            .bind(address.as_str())
-            .execute(connection(transaction).map_err(unreachable)?)
-            .await
-            .map_err(unreachable)?;
-
-        Ok(())
-    }
-
-    async fn resubscribed_before(
-        &self,
-        before: OffsetDateTime,
-        at_most: usize,
-    ) -> Result<Vec<AddressDigest>, CatalogError> {
-        let due: Vec<String> = sqlx::query_scalar(RESUBSCRIBED_BEFORE)
-            .bind(before)
-            .bind(i64::try_from(at_most).map_err(unreachable)?)
-            .fetch_all(&self.pool)
-            .await
-            .map_err(unreachable)?;
-
-        Ok(due.into_iter().map(AddressDigest::kept).collect())
     }
 }

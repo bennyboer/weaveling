@@ -29,7 +29,6 @@ fn a_workbench() -> Listed {
     let notifications = NotificationsCore::new(
         store.clone(),
         Arc::new(InMemoryEventStore::new()),
-        Arc::new(InMemoryEventStore::new()),
         Arc::new(InMemoryTransactions::new()),
         Arc::new(InMemoryNoticeCatalog::new()),
         Arc::new(InMemoryKeptBlocks::new()),

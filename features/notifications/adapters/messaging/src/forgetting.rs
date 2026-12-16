@@ -76,7 +76,6 @@ mod tests {
         let notifications = NotificationsCore::new(
             store.clone(),
             settings.clone(),
-            Arc::new(InMemoryEventStore::new()),
             transactions.clone(),
             catalog.clone(),
             Arc::new(InMemoryKeptBlocks::new()),

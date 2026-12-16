@@ -26,7 +26,6 @@ fn a_workbench() -> Told {
         notifications: NotificationsCore::new(
             Arc::new(InMemoryEventStore::new()),
             Arc::new(InMemoryEventStore::new()),
-            Arc::new(InMemoryEventStore::new()),
             Arc::new(InMemoryTransactions::new()),
             Arc::new(TellingNotices::around(
                 Arc::new(InMemoryNoticeCatalog::new()),

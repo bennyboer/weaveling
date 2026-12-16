@@ -28,4 +28,4 @@ pub use noting_guest_mentions::NoteGuestMentionedListener;
 pub use noting_invited::NoteInvitedListener;
 pub use noting_mentions::NoteMentionedListener;
 pub use noting_shared::NoteSharedWithYouListener;
-pub use publishing::{message_for, settings_message_for, unsubscription_message_for};
+pub use publishing::{message_for, settings_message_for};
