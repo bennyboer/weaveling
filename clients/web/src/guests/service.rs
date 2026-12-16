@@ -280,23 +280,38 @@ pub async fn send_own_link() -> Result<(), ApiError> {
     http::checked(response, SESSION).await.map(|_| ())
 }
 
-/// Forgets the guest signed in in the project, ending their sessions on every device.
-pub async fn forget_me() -> Result<(), ApiError> {
-    let response = http::sent(Request::delete("/api/guests/current")).await?;
+/// Forgets the guest signed in in the project, ending their sessions on every device,
+/// and where asked takes the words from what they submitted.
+pub async fn forget_me(delete_comments: bool) -> Result<(), ApiError> {
+    let response = http::sent(
+        Request::delete("/api/guests/current").query([("delete_comments", flag(delete_comments))]),
+    )
+    .await?;
 
     http::checked(response, SESSION).await.map(|_| ())
 }
 
 /// Forgets whoever a guest invitation mail was meant for, by the token of its link,
-/// and where asked keeps the project from inviting their address again.
-pub async fn forget_by_link(token: &str, block: bool) -> Result<(), ApiError> {
+/// and where asked keeps the project from inviting their address again
+/// and takes the words from what they submitted.
+pub async fn forget_by_link(
+    token: &str,
+    block: bool,
+    delete_comments: bool,
+) -> Result<(), ApiError> {
     let response = http::sent(Request::post("/api/guests/forget").query([
         ("token", token),
-        ("block", if block { "true" } else { "false" }),
+        ("block", flag(block)),
+        ("delete_comments", flag(delete_comments)),
     ]))
     .await?;
 
     http::checked(response, LINK).await.map(|_| ())
+}
+
+/// A yes or no as a query gives it.
+fn flag(set: bool) -> &'static str {
+    if set { "true" } else { "false" }
 }
 
 /// Ends the guest's session on this device, their others left as they are.

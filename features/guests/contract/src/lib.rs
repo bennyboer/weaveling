@@ -743,11 +743,22 @@ pub struct ConsentRequest {
 
 /// The token from the link in a guest invitation mail that forgets whoever it was meant for, as `?token=`.
 /// With `?block=true`, the project is also kept from inviting their address again.
+/// With `?delete_comments=true`, what they submitted keeps its place but loses its words.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct ForgetMeRequest {
     pub token: String,
     #[serde(default)]
     pub block: bool,
+    #[serde(default)]
+    pub delete_comments: bool,
+}
+
+/// How the guest signed in asks to be forgotten, as the query of `DELETE /api/guests/current`.
+/// With `?delete_comments=true`, what they submitted keeps its place but loses its words.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub struct ForgetCurrentRequest {
+    #[serde(default)]
+    pub delete_comments: bool,
 }
 
 pub mod purpose {

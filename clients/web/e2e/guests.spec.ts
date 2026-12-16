@@ -690,14 +690,14 @@ async function guestReadingAnswered(
     left: number;
     mentions: boolean[];
     invitedAgain: boolean[];
-    forgotten: number;
+    forgotten: { deleteComments: boolean }[];
   } = {
     renamed: [],
     linksSent: 0,
     left: 0,
     mentions: [],
     invitedAgain: [],
-    forgotten: 0,
+    forgotten: [],
   };
   const noSession = {
     status: 401,
@@ -749,7 +749,8 @@ async function guestReadingAnswered(
   await page.route(
     (url) => url.pathname === "/api/guests/current",
     (route) => {
-      asked.forgotten += 1;
+      const query = new URL(route.request().url()).searchParams;
+      asked.forgotten.push({ deleteComments: query.get("delete_comments") === "true" });
       signedIn = false;
       return route.fulfill({ status: 204 });
     },
@@ -1076,21 +1077,41 @@ test("a guest asks to be forgotten from their menu, and confirms it", async ({ p
   await page.getByRole("button", { name: "Menu for Priya" }).click();
   await page.getByRole("menuitem", { name: "Forget me" }).click();
   const asking = page.getByRole("dialog", { name: "Leave and be forgotten?" });
-  await expect(asking).toContainText("What you sent stays with the authors, without your name.");
+  await expect(asking).toContainText("Your comments stay with the authors, without your name, unless you delete them below.");
   await asking.getByRole("button", { name: "Cancel" }).click();
 
   // then: nothing is forgotten
   await expect(asking).toHaveCount(0);
-  expect(asked.forgotten).toBe(0);
+  expect(asked.forgotten).toEqual([]);
 
   // when: she asks again, and confirms
   await page.getByRole("button", { name: "Menu for Priya" }).click();
   await page.getByRole("menuitem", { name: "Forget me" }).click();
+  await expect(asking.getByRole("checkbox", { name: "Delete my comments" })).not.toBeChecked();
   await asking.getByRole("button", { name: "Forget me" }).click();
 
-  // then: she is forgotten, and told so
+  // then: she is forgotten, her comments kept, and told so
   await expect(page.getByRole("heading", { name: "You are forgotten" })).toBeVisible();
-  expect(asked.forgotten).toBe(1);
+  expect(asked.forgotten).toEqual([{ deleteComments: false }]);
+});
+
+test("a guest forgotten from their menu can also delete their comments", async ({ page }) => {
+  // given: Priya reading in the guest's view
+  await aServerWithAccounts(page);
+  const asked = await guestReadingAnswered(page);
+  await page.goto("/guest/reading");
+
+  // when: she asks to be forgotten with her comments, and confirms
+  await page.getByRole("button", { name: "Menu for Priya" }).click();
+  await page.getByRole("menuitem", { name: "Forget me" }).click();
+  const asking = page.getByRole("dialog", { name: "Leave and be forgotten?" });
+  await expect(asking).toContainText("Replies from others stay.");
+  await asking.getByRole("checkbox", { name: "Delete my comments" }).check();
+  await asking.getByRole("button", { name: "Forget me" }).click();
+
+  // then: she is forgotten, her comments asked to be deleted
+  await expect(page.getByRole("heading", { name: "You are forgotten" })).toBeVisible();
+  expect(asked.forgotten).toEqual([{ deleteComments: true }]);
 });
 
 /// Answers the link that forgets a guest, knowing one token.
@@ -1098,14 +1119,18 @@ test("a guest asks to be forgotten from their menu, and confirms it", async ({ p
 async function forgettingAnswered(
   page: Page,
   known = "forget-token",
-): Promise<{ token: string; block: boolean }[]> {
-  const sent: { token: string; block: boolean }[] = [];
+): Promise<{ token: string; block: boolean; deleteComments: boolean }[]> {
+  const sent: { token: string; block: boolean; deleteComments: boolean }[] = [];
   await page.route(
     (url) => url.pathname === "/api/guests/forget",
     (route) => {
       const asked = new URL(route.request().url()).searchParams;
       const token = asked.get("token") ?? "";
-      sent.push({ token, block: asked.get("block") === "true" });
+      sent.push({
+        token,
+        block: asked.get("block") === "true",
+        deleteComments: asked.get("delete_comments") === "true",
+      });
       return token === known
         ? route.fulfill({ status: 204 })
         : route.fulfill({ status: 404, json: { type: "not-found", detail: "no such link" } });
@@ -1126,17 +1151,18 @@ test("the link in an invitation mail forgets its guest once they confirm", async
   await expect(page.getByText("This cannot be undone.", { exact: false })).toBeVisible();
   expect(sent).toEqual([]);
 
-  // and: the project is left free to invite again
+  // and: the project is left free to invite again, and the comments are kept
   await expect(
     page.getByRole("checkbox", { name: "Don't invite me to this work again" }),
   ).not.toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "Delete my comments" })).not.toBeChecked();
 
   // when: they confirm
   await page.getByRole("button", { name: "Forget me" }).click();
 
   // then: they are forgotten, and told so
   await expect(page.getByRole("heading", { name: "You are forgotten" })).toBeVisible();
-  expect(sent).toEqual([{ token: "forget-token", block: false }]);
+  expect(sent).toEqual([{ token: "forget-token", block: false, deleteComments: false }]);
 });
 
 test("the link in an invitation mail can also keep the project from inviting again", async ({
@@ -1157,7 +1183,22 @@ test("the link in an invitation mail can also keep the project from inviting aga
 
   // then: they are forgotten, the project asked to keep from inviting them
   await expect(page.getByRole("heading", { name: "You are forgotten" })).toBeVisible();
-  expect(sent).toEqual([{ token: "forget-token", block: true }]);
+  expect(sent).toEqual([{ token: "forget-token", block: true, deleteComments: false }]);
+});
+
+test("the link in an invitation mail can also delete the guest's comments", async ({ page }) => {
+  // given: the link from an invitation mail, followed signed out
+  await aServerWithAccounts(page);
+  const sent = await forgettingAnswered(page);
+  await page.goto("/guest/forget#forget-token");
+
+  // when: their comments are to go too, and they confirm
+  await page.getByRole("checkbox", { name: "Delete my comments" }).check();
+  await page.getByRole("button", { name: "Forget me" }).click();
+
+  // then: they are forgotten, their comments asked to be deleted
+  await expect(page.getByRole("heading", { name: "You are forgotten" })).toBeVisible();
+  expect(sent).toEqual([{ token: "forget-token", block: false, deleteComments: true }]);
 });
 
 test("a link to forget a guest that leads nowhere says so", async ({ page }) => {

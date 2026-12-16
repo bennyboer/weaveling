@@ -13,9 +13,9 @@ use axum::routing;
 use axum::{Extension, Json};
 use eventsourcing::Agent;
 use guests_contract::{
-    ForWhomDTO, ForgetMeRequest, GuestInvitationDTO, GuestsStatusResponse, InvitationsOnQuery,
-    IssuedInvitationResponse, KnownGuestDTO, MakeGuestInvitationsRequest, MeantDTO, SubjectDTO,
-    purpose, refused,
+    ForWhomDTO, ForgetCurrentRequest, ForgetMeRequest, GuestInvitationDTO, GuestsStatusResponse,
+    InvitationsOnQuery, IssuedInvitationResponse, KnownGuestDTO, MakeGuestInvitationsRequest,
+    MeantDTO, SubjectDTO, purpose, refused,
 };
 use guests_core::{
     Consent, GuestInvitationSummary, GuestsCore, GuestsError, InvalidGuestName, InvalidPassword,
@@ -399,10 +399,13 @@ async fn forget_known_guest_entirely(
 }
 
 /// Forgets the guest signed in, as every guest they joined the project as, and whom it knows them as.
+/// Where asked, what they submitted keeps its place but loses its words.
 async fn forget_me(
     State(guests): State<GuestsCore>,
     Extension(here): Extension<SignedInGuest>,
+    Query(_asked): Query<ForgetCurrentRequest>,
 ) -> Result<StatusCode, Problem> {
+    // TODO G14f: delete the guest's comments where `delete_comments` asks for it
     guests
         .forget_me(&here.guest, &here.joined)
         .await
@@ -412,11 +415,13 @@ async fn forget_me(
 }
 
 /// Forgets whoever a guest invitation mail was meant for, by the token of its link.
-/// Where asked, the project is also kept from inviting their address again.
+/// Where asked, the project is also kept from inviting their address again,
+/// and what they submitted keeps its place but loses its words.
 async fn forget_by_link(
     State(guests): State<GuestsCore>,
     Query(link): Query<ForgetMeRequest>,
 ) -> Result<StatusCode, Problem> {
+    // TODO G14f: delete the guest's comments where `link.delete_comments` asks for it
     guests
         .forget_by_invitation_token(&link.token, link.block)
         .await
