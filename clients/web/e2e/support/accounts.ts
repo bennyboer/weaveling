@@ -187,6 +187,7 @@ export type Server = {
   replacing: string | null;
   answeredLastBy: "totp" | "key" | null;
   deletion: { until: string; by: "holder" | "operator" } | null;
+  deletionDeletesComments: boolean[];
   deletionPending: boolean;
   keptAccount: number;
   toHandOver: string[];
@@ -310,6 +311,7 @@ export async function aServerWithAccounts(
     replacing: null,
     answeredLastBy: null,
     deletion: null,
+    deletionDeletesComments: [],
     deletionPending: false,
     keptAccount: 0,
     toHandOver: [],
@@ -426,7 +428,7 @@ export async function aServerWithAccounts(
         },
       });
     }
-    const { password } = route.request().postDataJSON();
+    const { password, delete_comments } = route.request().postDataJSON();
     if (password !== server.password) {
       return refusing(route, 422, "password-wrong");
     }
@@ -446,6 +448,7 @@ export async function aServerWithAccounts(
       until: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
       by: "holder",
     };
+    server.deletionDeletesComments.push(delete_comments === true);
     server.signedIn = false;
     return route.fulfill({ json: server.deletion });
   });

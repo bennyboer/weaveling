@@ -21,6 +21,26 @@ input {
   }
 }
 
+/* A box with its label beside it, level with the label's first line, and its hint set in under the label. */
+.field > label.check {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  font-size: 0.9rem;
+  line-height: 1.4;
+
+  input {
+    margin-top: calc((0.9rem * 1.4 - 1.1rem) / 2);
+  }
+
+  + .hint {
+    margin: 0.25rem 0 0;
+    padding-left: 1.6rem;
+    color: var(--muted);
+    font-size: 0.8rem;
+  }
+}
+
 button,
 a.button {
   display: inline-block;

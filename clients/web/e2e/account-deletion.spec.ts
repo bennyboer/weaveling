@@ -118,15 +118,37 @@ test("she deletes her account from its own page for her password, and signing in
   // when: she asks with her password
   await askedToDelete(page, HER_PASSWORD);
 
-  // then: she is signed out
+  // then: she is signed out, her comments kept
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   expect(server.deletion?.by).toBe("holder");
+  expect(server.deletionDeletesComments).toEqual([false]);
 
   // when: she signs in again
   await signIn(page, ADA.email, HER_PASSWORD);
 
   // then: her account shows as to be deleted
   await expect(page.getByRole("heading", { name: "Your account is to be deleted" })).toBeVisible();
+});
+
+test("she deletes her account with her comments", async ({ page }) => {
+  // given: she is signed in, on her account's page
+  const server = await aServerWithAccounts(page);
+  await page.goto("/");
+  await signIn(page, ADA.email, HER_PASSWORD);
+  await onHerAccountPage(page);
+
+  // when: she asks to delete it, her comments too
+  await page.getByRole("button", { name: "Delete this account…" }).click();
+  const asking = page.getByRole("dialog", { name: "Delete your account?" });
+  const comments = asking.getByRole("checkbox", { name: "Delete my comments" });
+  await expect(comments).not.toBeChecked();
+  await expect(asking).toContainText("Otherwise they stay with the authors, without your name.");
+  await comments.check();
+  await askedToDelete(page, HER_PASSWORD);
+
+  // then: she is signed out, her comments asked to be deleted
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  expect(server.deletionDeletesComments).toEqual([true]);
 });
 
 test("the last owner of a shared project is shown it to hand over first, linking to its members", async ({

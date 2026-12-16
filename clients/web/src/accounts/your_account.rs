@@ -168,13 +168,15 @@ fn asking(
     close: impl Fn() + Copy + Send + Sync + 'static,
 ) -> impl IntoView {
     let password = RwSignal::new(String::new());
+    let deleting_comments = RwSignal::new(false);
     let refused = RwSignal::new(None::<ApiError>);
     let deletion = Act::new(move |(), _: Here| {
         refused.set(None);
         let typed = password.get_untracked();
+        let comments_too = deleting_comments.get_untracked();
 
         async move {
-            match service::ask_deletion(&typed).await {
+            match service::ask_deletion(&typed, comments_too).await {
                 Ok(()) => session.state.set(SignInState::SignedOut),
                 Err(failed) => match to_hand_over(&failed) {
                     Some(projects) => deleting.set(Deleting::HandingOver(named(projects).await)),
@@ -203,6 +205,20 @@ fn asking(
                 html::p()
                     .class("hint")
                     .child(speech::said("your-account-delete-alone")),
+                html::div().class("field").child((
+                    html::label().class("check").child((
+                        html::input()
+                            .r#type("checkbox")
+                            .prop("checked", move || deleting_comments.get())
+                            .on(ev::change, move |event| {
+                                deleting_comments.set(event_target_checked(&event))
+                            }),
+                        html::span().child(speech::said("your-account-delete-comments")),
+                    )),
+                    html::p()
+                        .class("hint")
+                        .child(speech::said("your-account-delete-comments-hint")),
+                )),
                 html::label().class("field").child((
                     html::span().child(speech::said("your-account-delete-password")),
                     html::input()

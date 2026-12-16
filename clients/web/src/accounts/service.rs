@@ -1,12 +1,12 @@
 use accounts_contract::{
     AccountPageDTO, AddKeyRequest, AddedKeyDTO, BecomeOperatorRequest, DeclineInvitationRequest,
-    DeclinedInvitationDTO, KeyAnswerRequest, KeyChallengeDTO, KeyChallengeRequest, KeyDTO,
-    LanguageRequest, LockRequest, NewPasswordRequest, PasskeyChallengeDTO, PasskeySignInRequest,
-    PasswordRequest, PasswordResetRequest, PictureRequest, PreferredWayRequest, ProfileDTO,
-    PromoteKeyRequest, RecoveryCodesDTO, RenameKeyRequest, SendCodeRequest, ServiceModeDTO,
-    SettingUpTotpDTO, SignInRequest, SignUpByInvitationRequest, SignUpRequest, SignedInDTO,
-    TakeUpInvitationRequest, TotpCodeRequest, VerifyEmailRequest, WaysInDTO, deletion_asked_by,
-    key_role, refused, second_step_way, stage,
+    DeclinedInvitationDTO, DeletionRequest, KeyAnswerRequest, KeyChallengeDTO, KeyChallengeRequest,
+    KeyDTO, LanguageRequest, LockRequest, NewPasswordRequest, PasskeyChallengeDTO,
+    PasskeySignInRequest, PasswordRequest, PasswordResetRequest, PictureRequest,
+    PreferredWayRequest, ProfileDTO, PromoteKeyRequest, RecoveryCodesDTO, RenameKeyRequest,
+    SendCodeRequest, ServiceModeDTO, SettingUpTotpDTO, SignInRequest, SignUpByInvitationRequest,
+    SignUpRequest, SignedInDTO, TakeUpInvitationRequest, TotpCodeRequest, VerifyEmailRequest,
+    WaysInDTO, deletion_asked_by, key_role, refused, second_step_way, stage,
 };
 use gloo_net::http::Request;
 
@@ -594,9 +594,11 @@ pub async fn draw_recovery_codes(password: &str) -> Result<Vec<String>, ApiError
 /// Asks for the signed-in account to be deleted.
 /// The account's password is needed for this.
 /// Every session of the account ends with the deletion.
-pub async fn ask_deletion(password: &str) -> Result<(), ApiError> {
-    let payload = PasswordRequest {
+/// With `delete_comments`, what it submitted loses its words once the account is deleted.
+pub async fn ask_deletion(password: &str, delete_comments: bool) -> Result<(), ApiError> {
+    let payload = DeletionRequest {
         password: password.to_owned(),
+        delete_comments,
     };
 
     http::checked(

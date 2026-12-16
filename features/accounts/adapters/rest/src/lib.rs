@@ -4,12 +4,12 @@ use std::str::FromStr;
 
 use accounts_contract::{
     AccountPageDTO, AddKeyRequest, AddedKeyDTO, BecomeOperatorRequest, DeclineInvitationRequest,
-    DeclinedInvitationDTO, DeletionDTO, KeyAnswerRequest, KeyChallengeDTO, KeyChallengeRequest,
-    KeyDTO, LanguageRequest, LockRequest, NewPasswordRequest, PasskeyChallengeDTO,
-    PasskeySignInRequest, PasswordRequest, PasswordResetRequest, PictureRequest,
-    PreferredWayRequest, ProfileDTO, PromoteKeyRequest, RecoveryCodesDTO, RenameKeyRequest,
-    SESSION_COOKIE, SecondFactorDTO, SendCodeRequest, SettingUpTotpDTO, SignInRequest,
-    SignUpByInvitationRequest, SignUpRequest, SignedInDTO, TakeUpInvitationRequest,
+    DeclinedInvitationDTO, DeletionDTO, DeletionRequest, KeyAnswerRequest, KeyChallengeDTO,
+    KeyChallengeRequest, KeyDTO, LanguageRequest, LockRequest, NewPasswordRequest,
+    PasskeyChallengeDTO, PasskeySignInRequest, PasswordRequest, PasswordResetRequest,
+    PictureRequest, PreferredWayRequest, ProfileDTO, PromoteKeyRequest, RecoveryCodesDTO,
+    RenameKeyRequest, SESSION_COOKIE, SecondFactorDTO, SendCodeRequest, SettingUpTotpDTO,
+    SignInRequest, SignUpByInvitationRequest, SignUpRequest, SignedInDTO, TakeUpInvitationRequest,
     TotpCodeRequest, VerifyEmailRequest, WaysInDTO, key_role, refused, second_step_way, stage,
 };
 use accounts_core::{
@@ -1084,8 +1084,9 @@ async fn keep_language(
 async fn ask_deletion(
     State(accounts): State<AccountsCore>,
     Extension(account): Extension<AccountId>,
-    Json(request): Json<PasswordRequest>,
+    Json(request): Json<DeletionRequest>,
 ) -> Result<Response, Problem> {
+    // TODO G14g: keep `request.delete_comments` with the deletion asked
     let pending = accounts
         .ask_deletion(&account, &request.password)
         .await

@@ -285,6 +285,15 @@ pub struct PasswordRequest {
     pub password: String,
 }
 
+/// The holder asking for their own account to be deleted, for their password.
+/// With `delete_comments`, what they submitted keeps its place but loses its words once the account is deleted.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct DeletionRequest {
+    pub password: String,
+    #[serde(default)]
+    pub delete_comments: bool,
+}
+
 /// The name starts with `__Host-`.
 /// Browsers then accept this cookie only from this host itself, only over https, and only when it is valid for every path and no other domain.
 /// So no sibling subdomain can set a session cookie of its own in its place.
