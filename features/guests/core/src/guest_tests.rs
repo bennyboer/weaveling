@@ -245,16 +245,23 @@ fn a_guest_is_forgotten_whatever_became_of_them() {
     let mut shut_out = joined.clone();
     shut_out.apply(&GuestEvent::ShutOut, &at(3_000));
 
-    // then: each is forgotten
+    // then: each is forgotten, saying whether their comments are to be deleted too
     for guest in [joined, shut_out] {
-        assert_eq!(
-            guest.decide(GuestCommand::Forget, &Agent::System),
-            Ok(vec![GuestEvent::Forgotten])
-        );
+        for delete_comments in [false, true] {
+            assert_eq!(
+                guest.decide(GuestCommand::Forget { delete_comments }, &Agent::System),
+                Ok(vec![GuestEvent::Forgotten { delete_comments }])
+            );
+        }
     }
     // and: nobody is forgotten who never joined
     assert_eq!(
-        Guest::begin(GuestCommand::Forget, &Agent::System),
+        Guest::begin(
+            GuestCommand::Forget {
+                delete_comments: false
+            },
+            &Agent::System
+        ),
         Err(GuestRefused::NotJoinedYet)
     );
 }

@@ -21,7 +21,9 @@ enum StoredGuestEvent {
     ShutOut,
     LetBackIn,
     ShutOutSettled,
-    Forgotten,
+    Forgotten {
+        delete_comments: bool,
+    },
     OneTimeTokenIssued(String),
     OneTimeTokenUsed(String),
     Snapshotted {
@@ -97,7 +99,9 @@ impl From<&GuestEvent> for StoredGuestEvent {
             GuestEvent::ShutOut => Self::ShutOut,
             GuestEvent::LetBackIn => Self::LetBackIn,
             GuestEvent::ShutOutSettled => Self::ShutOutSettled,
-            GuestEvent::Forgotten => Self::Forgotten,
+            GuestEvent::Forgotten { delete_comments } => Self::Forgotten {
+                delete_comments: *delete_comments,
+            },
             GuestEvent::OneTimeTokenIssued(digest) => {
                 Self::OneTimeTokenIssued(digest.as_str().to_owned())
             }
@@ -141,7 +145,7 @@ impl TryFrom<StoredGuestEvent> for GuestEvent {
             StoredGuestEvent::ShutOut => Self::ShutOut,
             StoredGuestEvent::LetBackIn => Self::LetBackIn,
             StoredGuestEvent::ShutOutSettled => Self::ShutOutSettled,
-            StoredGuestEvent::Forgotten => Self::Forgotten,
+            StoredGuestEvent::Forgotten { delete_comments } => Self::Forgotten { delete_comments },
             StoredGuestEvent::OneTimeTokenIssued(digest) => {
                 Self::OneTimeTokenIssued(OneTimeTokenDigest::kept(digest))
             }
@@ -302,6 +306,12 @@ mod tests {
                 one_time_tokens: BTreeMap::from([(once.digest(), clock::at(1_700_000_800))]),
             },
             GuestEvent::ShutOutSettled,
+            GuestEvent::Forgotten {
+                delete_comments: false,
+            },
+            GuestEvent::Forgotten {
+                delete_comments: true,
+            },
             GuestEvent::OneTimeTokenIssued(once.digest()),
             GuestEvent::OneTimeTokenUsed(once.digest()),
         ] {

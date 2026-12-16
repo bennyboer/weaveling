@@ -448,7 +448,7 @@ impl GuestsCore {
             .await?;
         for invitation in &due {
             for guest in self.guests.joined_through(invitation).await? {
-                self.forget_guest(&guest).await?;
+                self.forget_guest(&guest, false).await?;
             }
             transacting::retrying!(&*self.transactions, |transaction| {
                 self.forget_invitation_whole(transaction, invitation).await
@@ -525,7 +525,12 @@ impl GuestsCore {
     /// keeps anything of them to let it go; then their events, what was published of them already, their sessions
     /// and their row in the list go too, a tombstone keeping a late word from listing them again.
     /// The project knows them no more, and whom it knew them as goes with the last of their guests.
-    pub(crate) async fn forget_guest(&self, guest: &GuestId) -> Result<(), GuestsError> {
+    /// Where they asked for their comments to be deleted, `guest.forgotten` says so.
+    pub(crate) async fn forget_guest(
+        &self,
+        guest: &GuestId,
+        delete_comments: bool,
+    ) -> Result<(), GuestsError> {
         let key = AggregateId::from(guest);
 
         transacting::retrying!(&*self.transactions, |transaction| {
@@ -539,7 +544,12 @@ impl GuestsCore {
             self.make_guest_unknown(transaction, *guest, &joined.project, &joined.who)
                 .await?;
             self.guest_events
-                .execute(transaction, &key, GuestCommand::Forget, &Agent::System)
+                .execute(
+                    transaction,
+                    &key,
+                    GuestCommand::Forget { delete_comments },
+                    &Agent::System,
+                )
                 .await?;
             self.guest_store
                 .forget(transaction, &key, GUEST_KIND)

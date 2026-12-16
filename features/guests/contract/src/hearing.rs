@@ -78,7 +78,7 @@ macro_rules! guest_access_listener {
                         let (subject, account) = in_context()?;
                         (subject, as_guest(account), Word::ShutOut)
                     }
-                    $crate::GuestEventDTO::Forgotten => {
+                    $crate::GuestEventDTO::Forgotten { .. } => {
                         let (subject, account) = in_context()?;
                         (subject, as_guest(account), Word::Forgotten)
                     }

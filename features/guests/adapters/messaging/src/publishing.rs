@@ -79,7 +79,9 @@ fn guest_body(event: &GuestEvent) -> Option<GuestEventDTO> {
         GuestEvent::ShutOut => Some(GuestEventDTO::ShutOut),
         GuestEvent::LetBackIn => Some(GuestEventDTO::LetBackIn),
         GuestEvent::ShutOutSettled => Some(GuestEventDTO::ShutOutSettled),
-        GuestEvent::Forgotten => Some(GuestEventDTO::Forgotten),
+        GuestEvent::Forgotten { delete_comments } => Some(GuestEventDTO::Forgotten {
+            delete_comments: *delete_comments,
+        }),
         GuestEvent::OneTimeTokenIssued(_)
         | GuestEvent::OneTimeTokenUsed(_)
         | GuestEvent::Snapshotted { .. } => None,
@@ -386,7 +388,9 @@ mod tests {
     #[test]
     fn a_guest_forgotten_is_published() {
         // given: a guest forgotten
-        let forgotten = guest_recorded(GuestEvent::Forgotten);
+        let forgotten = guest_recorded(GuestEvent::Forgotten {
+            delete_comments: true,
+        });
 
         // when: it is published
         let message = guest_message_for(&forgotten).expect("a guest forgotten is published");
@@ -398,7 +402,9 @@ mod tests {
                 .expect("the body reads back")
                 .event
                 .body,
-            GuestEventDTO::Forgotten
+            GuestEventDTO::Forgotten {
+                delete_comments: true
+            }
         );
     }
 

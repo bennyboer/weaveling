@@ -142,7 +142,10 @@ pub enum GuestCommand {
     /// changes nothing.
     SettleShutOut,
     /// The guest is forgotten whole, as the invitation they joined through is, whatever became of them.
-    Forget,
+    /// Where they asked for it themselves, they may ask for their comments to be deleted too.
+    Forget {
+        delete_comments: bool,
+    },
     /// Issues a one-time token for a mail to sign the guest in with; where the mail leads, its link tells.
     /// An account signs in as itself and is issued none.
     IssueOneTimeToken(OneTimeTokenDigest),
@@ -164,7 +167,10 @@ pub enum GuestEvent {
     ShutOutSettled,
     /// The guest is forgotten whole, with the invitation they joined through: whoever keeps anything of them lets it go,
     /// and nothing told of them later brings them back. Their events go with this one, so it is the last.
-    Forgotten,
+    /// Where they asked for their comments to be deleted, it says so, for the feedback to take their words away.
+    Forgotten {
+        delete_comments: bool,
+    },
     OneTimeTokenIssued(OneTimeTokenDigest),
     OneTimeTokenUsed(OneTimeTokenDigest),
     Snapshotted {
@@ -253,7 +259,7 @@ impl Event for GuestEvent {
             Self::ShutOut => SHUT_OUT,
             Self::LetBackIn => LET_BACK_IN,
             Self::ShutOutSettled => SHUT_OUT_SETTLED,
-            Self::Forgotten => FORGOTTEN,
+            Self::Forgotten { .. } => FORGOTTEN,
             Self::OneTimeTokenIssued(_) => ONE_TIME_TOKEN_ISSUED,
             Self::OneTimeTokenUsed(_) => ONE_TIME_TOKEN_USED,
             Self::Snapshotted { .. } => SNAPSHOTTED,
@@ -284,7 +290,7 @@ impl Aggregate for Guest {
             | GuestCommand::ShutOut
             | GuestCommand::LetBackIn
             | GuestCommand::SettleShutOut
-            | GuestCommand::Forget
+            | GuestCommand::Forget { .. }
             | GuestCommand::IssueOneTimeToken(_)
             | GuestCommand::UseOneTimeToken(_) => Err(GuestRefused::NotJoinedYet),
         }
@@ -317,7 +323,7 @@ impl Aggregate for Guest {
             | GuestEvent::ShutOut
             | GuestEvent::LetBackIn
             | GuestEvent::ShutOutSettled
-            | GuestEvent::Forgotten
+            | GuestEvent::Forgotten { .. }
             | GuestEvent::OneTimeTokenIssued(_)
             | GuestEvent::OneTimeTokenUsed(_) => None,
         }
@@ -330,7 +336,9 @@ impl Aggregate for Guest {
     ) -> Result<Vec<GuestEvent>, GuestRefused> {
         match (command, &self.joined.who) {
             (GuestCommand::Join(_), _) => Err(GuestRefused::AlreadyJoined),
-            (GuestCommand::Forget, _) => Ok(vec![GuestEvent::Forgotten]),
+            (GuestCommand::Forget { delete_comments }, _) => {
+                Ok(vec![GuestEvent::Forgotten { delete_comments }])
+            }
             (GuestCommand::ShutOut, _) => {
                 if self.is_shut_out() {
                     return Ok(vec![]);
@@ -383,7 +391,7 @@ impl Aggregate for Guest {
 
     fn apply(&mut self, event: &GuestEvent, metadata: &EventMetadata) {
         match event {
-            GuestEvent::Joined(_) | GuestEvent::Forgotten => {}
+            GuestEvent::Joined(_) | GuestEvent::Forgotten { .. } => {}
             GuestEvent::ShutOut => {
                 self.shut_out_at = Some(metadata.occurred_at);
                 self.shut_out_settled = false;

@@ -402,6 +402,38 @@ async fn a_guest_forgetting_themselves_leaves_every_copy_of_the_project_and_is_k
 }
 
 #[tokio::test]
+async fn a_guest_forgetting_themselves_tells_whether_their_comments_are_to_be_deleted_too() {
+    // given: priya joined the loom and the weft of one project by her address, and lena joined the loom
+    let guests = guests().await;
+    heard_of(&guests.core, "copy_weft", "project_loom", None).await;
+    let (loom, weft) = (
+        a_link_to(&guests, "copy_loom").await,
+        a_link_to(&guests, "copy_weft").await,
+    );
+    let priyas = joins(&guests, &loom, "Priya", Some("priya@example.org"), &[]).await;
+    joins(&guests, &weft, "Priya", Some("priya@example.org"), &[]).await;
+    let lenas = joins(&guests, &loom, "Lena", Some("lena@example.org"), &[]).await;
+
+    // when: priya asks to be forgotten with her comments
+    guests
+        .anyone()
+        .delete("/guests/current?delete_comments=true")
+        .add_header(COOKIE, &priyas)
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+    guests.settle().await;
+
+    // then: both guests she joined as are told forgotten, their comments to be deleted
+    assert_eq!(guests.forgotten_deleting_comments(), [true, true]);
+
+    // when: lena asks to be forgotten, keeping hers
+    forgets_themselves(&guests, &lenas).await;
+
+    // then: she is told forgotten, her comments kept
+    assert_eq!(guests.forgotten_deleting_comments(), [true, true, false]);
+}
+
+#[tokio::test]
 async fn a_guest_without_an_address_forgetting_themselves_forgets_that_guest_alone() {
     // given: priya joined the loom twice without leaving an address
     let guests = guests().await;
@@ -474,6 +506,8 @@ async fn an_owner_removing_a_known_guest_entirely_forgets_them_as_if_they_had_as
     // then: neither of her sessions signs her in any more
     assert!(!signs_in(&guests, &on_the_loom).await);
     assert!(!signs_in(&guests, &on_the_weft).await);
+    // and: what she gave stays with the authors, as only she may ask for it to go
+    assert_eq!(guests.forgotten_deleting_comments(), [false, false]);
     // and: she is listed no more, nor is the link made for her address, while the link for anyone stays
     assert!(
         known_around(&guests, "account_ada", "copy_loom")
@@ -515,6 +549,28 @@ async fn forgetting_by(guests: &Guests, token: &str) -> StatusCode {
     guests.settle().await;
 
     forgetting
+}
+
+#[tokio::test]
+async fn the_link_in_an_invitation_mail_tells_the_comments_to_be_deleted_where_asked() {
+    // given: priya joined the loom through a link made for her address
+    let guests = guests().await;
+    let for_priya = a_link_for(&guests, "copy_loom", "priya@example.org").await;
+    joins(&guests, &for_priya, "Priya", Some("priya@example.org"), &[]).await;
+    let token = guests.forget_token_of(&for_priya.id).await;
+
+    // when: the link in the mail is followed, asking for her comments to be deleted
+    guests
+        .anyone()
+        .post(&format!(
+            "/guests/forget?token={token}&delete_comments=true"
+        ))
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+    guests.settle().await;
+
+    // then: she is told forgotten, her comments to be deleted
+    assert_eq!(guests.forgotten_deleting_comments(), [true]);
 }
 
 #[tokio::test]

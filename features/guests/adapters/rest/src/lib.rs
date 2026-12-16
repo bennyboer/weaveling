@@ -403,11 +403,10 @@ async fn forget_known_guest_entirely(
 async fn forget_me(
     State(guests): State<GuestsCore>,
     Extension(here): Extension<SignedInGuest>,
-    Query(_asked): Query<ForgetCurrentRequest>,
+    Query(asked): Query<ForgetCurrentRequest>,
 ) -> Result<StatusCode, Problem> {
-    // TODO G14f: delete the guest's comments where `delete_comments` asks for it
     guests
-        .forget_me(&here.guest, &here.joined)
+        .forget_me(&here.guest, &here.joined, asked.delete_comments)
         .await
         .map_err(problem_of)?;
 
@@ -421,9 +420,8 @@ async fn forget_by_link(
     State(guests): State<GuestsCore>,
     Query(link): Query<ForgetMeRequest>,
 ) -> Result<StatusCode, Problem> {
-    // TODO G14f: delete the guest's comments where `link.delete_comments` asks for it
     guests
-        .forget_by_invitation_token(&link.token, link.block)
+        .forget_by_invitation_token(&link.token, link.block, link.delete_comments)
         .await
         .map_err(problem_of)?;
 

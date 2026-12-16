@@ -16,7 +16,13 @@ impl GuestsCore {
     /// Every guest they joined its copies as is forgotten, with their sessions, names and addresses.
     /// The invitations made for their address go, and whom the project knows them as, consents included.
     /// A guest who left no address is known by nothing else, so they alone are forgotten.
-    pub async fn forget_me(&self, guest: &GuestId, joined: &Joining) -> Result<(), GuestsError> {
+    /// Where they ask for it, their comments are to be deleted too, as each guest forgotten tells.
+    pub async fn forget_me(
+        &self,
+        guest: &GuestId,
+        joined: &Joining,
+        delete_comments: bool,
+    ) -> Result<(), GuestsError> {
         let known = crate::known_project_guests::known_as(&joined.who)
             .map(|who| KnownProjectGuestId::of(&joined.project, &who));
         let mut guests = BTreeSet::from([*guest]);
@@ -26,7 +32,7 @@ impl GuestsCore {
             guests.extend(standing.guests().iter().copied());
         }
 
-        self.forgotten_entirely(known.as_slice(), &guests, &guest.acting())
+        self.forgotten_entirely(known.as_slice(), &guests, &guest.acting(), delete_comments)
             .await
     }
 
@@ -35,10 +41,12 @@ impl GuestsCore {
     /// A token that leads to no invitation made for an address is not there.
     /// Where they ask the project to be kept from inviting their address again,
     /// the invitation tells so before it goes, by the address's digest alone.
+    /// Where they ask for it, their comments are to be deleted too, as each guest forgotten tells.
     pub async fn forget_by_invitation_token(
         &self,
         token: &str,
         prevent_from_being_invited_again: bool,
+        delete_comments: bool,
     ) -> Result<(), GuestsError> {
         let given = ForgetToken::given(token).ok_or(GuestsError::InvitationNotThere)?;
         let invitation = *given.invitation();
@@ -80,7 +88,7 @@ impl GuestsCore {
             }
         }
 
-        self.forgotten_entirely(&known, &guests, &Agent::System)
+        self.forgotten_entirely(&known, &guests, &Agent::System, delete_comments)
             .await?;
         let prevented_by =
             prevent_from_being_invited_again.then(|| AddressDigest::of(email, &self.address_key));
@@ -109,17 +117,19 @@ impl GuestsCore {
         )
         .await?;
 
-        self.forgotten_entirely(&[id], standing.guests(), agent)
+        self.forgotten_entirely(&[id], standing.guests(), agent, false)
             .await
     }
 
     /// Forgets the guests, then the invitations made for an address that they came through,
-    /// then the known guests, each in a transaction of its own.
+    /// then the known guests, each in a transaction of its own; each guest forgotten tells whether their comments
+    /// are to be deleted too.
     async fn forgotten_entirely(
         &self,
         known: &[KnownProjectGuestId],
         guests: &BTreeSet<GuestId>,
         agent: &Agent,
+        delete_comments: bool,
     ) -> Result<(), GuestsError> {
         let mut invitations = Vec::new();
         for guest in guests {
@@ -136,7 +146,7 @@ impl GuestsCore {
         }
 
         for guest in guests {
-            self.forget_guest(guest).await?;
+            self.forget_guest(guest, delete_comments).await?;
         }
         for invitation in &invitations {
             self.forget_invitation(invitation, None).await?;

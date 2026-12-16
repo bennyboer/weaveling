@@ -14,8 +14,9 @@ use guests_catalog::{
     InMemoryGuestSessions, InMemoryProjectNameCatalog, InMemorySubjectCatalog,
 };
 use guests_contract::{
-    ForWhomDTO, GUEST_SESSION_COOKIE, GuestInvitationDTO, GuestInvitationEventDTO,
-    INVITING_AGAIN_PREVENTED, IssuedInvitationResponse, MakeGuestInvitationsRequest, SubjectDTO,
+    FORGOTTEN, ForWhomDTO, GUEST_SESSION_COOKIE, GuestEventDTO, GuestInvitationDTO,
+    GuestInvitationEventDTO, INVITING_AGAIN_PREVENTED, IssuedInvitationResponse,
+    MakeGuestInvitationsRequest, SubjectDTO,
 };
 use guests_core::{
     GuestInvitationEvent, GuestMailing, GuestsCore, KIND, KnownSubject, ProjectLink,
@@ -53,6 +54,34 @@ pub struct Guests {
     invitation_events: Arc<InMemoryEventStore<GuestInvitationEvent>>,
     secrets: Secrets,
     prevented: Arc<HeardInvitingAgainPrevented>,
+    forgotten: Arc<HeardGuestsForgotten>,
+}
+
+/// Hears each guest forgotten, as it went out, by whether their comments are to be deleted too.
+#[derive(Default)]
+struct HeardGuestsForgotten {
+    heard: Mutex<Vec<bool>>,
+}
+
+#[async_trait]
+impl Handler for HeardGuestsForgotten {
+    const NAME: &'static str = "tests-hear-guests-forgotten";
+    const LISTENS_TO: &'static [&'static str] = &[FORGOTTEN];
+    const WHEN_REFUSED: &'static str = "A guest forgotten was not heard by the tests.";
+    const WITHOUT_INBOX: WithoutInbox = WithoutInbox::Fleeting;
+
+    async fn take_in(&self, message: &Message) -> Result<(), Failure> {
+        let told = eventpublishing::published_in::<GuestEventDTO>(message)?;
+        let GuestEventDTO::Forgotten { delete_comments } = told.event.body else {
+            return Err("this tells of no guest forgotten".into());
+        };
+        self.heard
+            .lock()
+            .expect("what was heard is never poisoned")
+            .push(delete_comments);
+
+        Ok(())
+    }
 }
 
 /// Hears each inviting again prevented, as it went out.
@@ -80,6 +109,15 @@ impl Handler for HeardInvitingAgainPrevented {
 }
 
 impl Guests {
+    /// Each guest forgotten, as it went out, by whether their comments are to be deleted too.
+    pub fn forgotten_deleting_comments(&self) -> Vec<bool> {
+        self.forgotten
+            .heard
+            .lock()
+            .expect("what was heard is never poisoned")
+            .clone()
+    }
+
     /// Each inviting again told prevented, as it went out.
     pub fn prevented_from_inviting_again(&self) -> Vec<GuestInvitationEventDTO> {
         self.prevented
@@ -249,6 +287,8 @@ async fn assembled(mails: bool) -> Guests {
     }
     let prevented = Arc::new(HeardInvitingAgainPrevented::default());
     dispatcher.listen(prevented.clone());
+    let forgotten = Arc::new(HeardGuestsForgotten::default());
+    dispatcher.listen(forgotten.clone());
     let guests = Guests {
         core: guests_wiring::core(&ports, &context),
         clock: clock.clone(),
@@ -259,6 +299,7 @@ async fn assembled(mails: bool) -> Guests {
         invitation_events,
         secrets: context.secrets.clone(),
         prevented,
+        forgotten,
     };
     for (version, project, account, role) in [
         (1, "project_loom", "account_ada", Role::Owner),

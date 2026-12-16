@@ -62,8 +62,13 @@ pub enum GuestEventDTO {
     ShutOutSettled,
     /// The guest is forgotten whole, with the invitation they joined through: whatever is kept of them is to be let go,
     /// and nothing told of them later is to bring them back. Whom it is about, the context tells.
+    /// Where they asked for their comments to be deleted, it says so; a guest with an account keeps them,
+    /// as what an account wrote is deleted only with the account.
     #[serde(rename = "FORGOTTEN")]
-    Forgotten,
+    Forgotten {
+        #[serde(default)]
+        delete_comments: bool,
+    },
 }
 
 /// Whom a project knows as its guest joined, consented, left and forgotten, published for whoever needs to hear of it.

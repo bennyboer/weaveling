@@ -53,7 +53,7 @@ impl KeptHandler for RememberGuestNamesListener {
                 who: JoinerDTO::Account { .. },
                 ..
             } => return Ok(()),
-            GuestEventDTO::Forgotten => {
+            GuestEventDTO::Forgotten { .. } => {
                 if told.context.contains_key(context::ACCOUNT) {
                     return Ok(());
                 }
@@ -190,7 +190,8 @@ impl KeptHandler for DropDraftsOfGuestsGoneListener {
         message: &Message,
     ) -> Result<(), Failure> {
         let told = eventpublishing::published_in::<GuestEventDTO>(message)?;
-        let (GuestEventDTO::ShutOutSettled | GuestEventDTO::Forgotten) = told.event.body else {
+        let (GuestEventDTO::ShutOutSettled | GuestEventDTO::Forgotten { .. }) = told.event.body
+        else {
             return Err("this tells of no guest whose shut-out settled, nor one forgotten".into());
         };
         let subject = told
