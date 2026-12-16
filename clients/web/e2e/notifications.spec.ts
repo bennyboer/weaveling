@@ -65,15 +65,15 @@ test("the bell tells how many invitations wait, and each says into what, from wh
   // when: it is opened
   await bell(page).click();
 
-  // then: each says into what, from whom when known, and as what
-  await expect(notifications(page).getByRole("heading", { name: "Invitations" })).toBeVisible();
+  // then: each says into what, from whom when known, as what, and until when
   const listed = notifications(page).getByRole("listitem");
-  await expect(listed).toHaveCount(2);
-  await expect(listed.nth(0)).toContainText("Shared");
-  await expect(listed.nth(0)).toContainText("From Grace Hopper · Author");
-  await expect(listed.nth(1)).toContainText("a project");
-  await expect(listed.nth(1)).toContainText("Reader");
-  await expect(listed.nth(1)).not.toContainText("From");
+  await expect(listed).toHaveText([
+    /Grace Hopper invites you into Shared as an author\.Open until 5 Nov 2026/,
+    /You are invited into a project as a reader\.Open until 5 Nov 2026/,
+  ]);
+  // and: each is led by who invited, or by the bell where nobody is named
+  await expect(listed.nth(0).locator(".avatar")).toHaveText("G");
+  await expect(listed.nth(1).locator(".avatar.marked")).toBeVisible();
 });
 
 test("joining from the bell takes the invitation up and says so quietly", async ({
@@ -286,7 +286,7 @@ test("the bell speaks the reader's language", async ({ browser }) => {
   await bell(page).click();
   // then: the invitation is told in german
   await expect(page.getByRole("dialog", { name: "Benachrichtigungen" })).toContainText(
-    "Von Grace Hopper · Autor:in",
+    "Grace Hopper lädt dich als Autor:in in Shared ein.",
   );
   // when: it is declined, asked in german
   await page.getByRole("button", { name: "Ablehnen" }).click();

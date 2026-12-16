@@ -77,6 +77,7 @@ fn read(told: NoticeDTO) -> Result<News, ApiError> {
             .map_err(|_| ApiError::Unexpected)?,
         project_name: project.as_deref().and_then(name_of),
         by_name: by.as_deref().and_then(name_of),
+        by,
         told: what,
         id: told.id,
         version: told.version,

@@ -143,12 +143,18 @@ test("a role changed while one was away is in the bell, saying who changed it an
   // when: it is opened
   await bell(page).click();
 
-  // then: each says who changed it and where, when known
-  const roles = notifications(page).locator("section", { hasText: "Roles" });
-  await expect(roles.getByRole("listitem")).toHaveText([
+  // then: each says who changed it and where, when known, the names set apart
+  const listed = notifications(page).getByRole("listitem");
+  await expect(listed).toHaveText([
     /Ada Lovelace made you an author of Shared\./,
     /You are now a reader of a project\./,
   ]);
+  await expect(listed.first().locator("b")).toHaveText(["Ada Lovelace", "Shared"]);
+  // and: each is led by who changed it, or by the bell where nobody is named
+  await expect(listed.first().locator(".avatar")).toHaveText("A");
+  await expect(listed.nth(1).locator(".avatar.marked")).toBeVisible();
+  // and: there are no groups, only the notices
+  await expect(notifications(page).getByRole("heading", { level: 3 })).toHaveCount(0);
 });
 
 test("a mention is in the bell, saying who mentioned one and where, leading to the comment", async ({
@@ -164,23 +170,18 @@ test("a mention is in the bell, saying who mentioned one and where, leading to t
   // when: the bell is opened
   await bell(page).click();
 
-  // then: the mentions are a group of their own, before the roles
-  await expect(notifications(page).getByRole("heading", { level: 3 })).toHaveText([
-    "Mentions",
-    "Roles",
-  ]);
-  // and: each says who mentioned one and where, when known
-  const mentions = notifications(page).locator("section", { hasText: "Mentions" });
-  await expect(mentions.getByRole("listitem")).toHaveText([
+  // then: the mentions come before the roles, each saying who mentioned one and where, when known
+  await expect(notifications(page).getByRole("listitem")).toHaveText([
     /Ada Lovelace mentioned you in a comment in Shared\./,
     /You were mentioned in a comment in a project\./,
+    /Ada Lovelace made you an author of Shared\./,
   ]);
-
-  // and: only the words naming the comment lead to it
-  await expect(mentions.getByRole("link")).toHaveText(["in a comment", "in a comment"]);
+  // and: each mention leads to its comment, the role nowhere
+  const showing = notifications(page).getByRole("link", { name: "Show the comment" });
+  await expect(showing).toHaveCount(2);
 
   // when: the first is followed
-  await mentions.getByRole("link").first().click();
+  await showing.first().click();
 
   // then: it leads to the comment's own page
   await expect(page).toHaveURL(/\/projects\/project_1\/feedback\/feedback_1$/);
@@ -198,11 +199,10 @@ test("a mention in a copy read from outside its project leads to the comment in 
 
   // when: the bell is opened, and the mention followed
   await bell(page).click();
-  const mentions = notifications(page).locator("section", { hasText: "Mentions" });
-  await expect(mentions.getByRole("listitem")).toHaveText([
+  await expect(notifications(page).getByRole("listitem")).toHaveText([
     /Ada Lovelace mentioned you in a comment in The Loom\./,
   ]);
-  await mentions.getByRole("link").click();
+  await notifications(page).getByRole("link", { name: "Show the comment" }).click();
 
   // then: it leads to the comment in the copy, read as the account itself
   await expect(page).toHaveURL(
@@ -225,21 +225,17 @@ test("a copy shared with one's address is in the bell, saying who shares it, lea
   // when: the bell is opened
   await bell(page).click();
 
-  // then: what is shared is a group of its own, before the mentions
-  await expect(notifications(page).getByRole("heading", { level: 3 })).toHaveText([
-    "Shared with you",
-    "Mentions",
-  ]);
-  // and: each says who shares it and of which work, when known
-  const shared = notifications(page).locator("section", { hasText: "Shared with you" });
-  await expect(shared.getByRole("listitem")).toHaveText([
+  // then: what is shared comes before the mentions, each saying who shares it and of which work
+  await expect(notifications(page).getByRole("listitem")).toHaveText([
     /Ada Lovelace shares a reading copy of The Loom with you\./,
     /Someone shares a reading copy of a project with you\./,
+    /Ada Lovelace mentioned you in a comment in Shared\./,
   ]);
-  await expect(shared.getByRole("link")).toHaveText(["a reading copy", "a reading copy"]);
+  const reading = notifications(page).getByRole("link", { name: "Read the copy" });
+  await expect(reading).toHaveCount(2);
 
   // when: the first is followed
-  await shared.getByRole("link").first().click();
+  await reading.first().click();
 
   // then: it leads to joining the copy, the bell closed and the notice put away
   await expect(page).toHaveURL(/\/shared\/token_for_you$/);
@@ -256,19 +252,17 @@ test("a link that could not be delivered is in the bell first, leading to the co
   // when: the bell is opened
   await bell(page).click();
 
-  // then: what could not be delivered is a group of its own, first
-  await expect(notifications(page).getByRole("heading", { level: 3 })).toHaveText([
-    "Could not be delivered",
-    "Shared with you",
-  ]);
-  // and: it says for whom, to what, and what to do
-  const unmailed = notifications(page).locator("section", { hasText: "Could not be delivered" });
-  await expect(unmailed.getByRole("listitem")).toHaveText([
+  // then: what could not be delivered comes first, saying for whom, to what, and what to do
+  const listed = notifications(page).getByRole("listitem");
+  await expect(listed).toHaveText([
     /The invitation for lena@example\.org to a reading copy of The Loom could not be delivered\. Pass its link on by hand\./,
+    /Ada Lovelace shares a reading copy of The Loom with you\./,
   ]);
+  // and: it is marked as gone wrong
+  await expect(listed.first().locator(".avatar.marked.alarm")).toBeVisible();
 
   // when: it is followed
-  await unmailed.getByRole("link", { name: "a reading copy" }).click();
+  await notifications(page).getByRole("link", { name: "Open the reading copy" }).click();
 
   // then: it leads to the copy, the bell closed and the notice put away
   await expect(page).toHaveURL(/\/projects\/project_1\/read\/reading_copy_1$/);
@@ -289,14 +283,13 @@ test("an invitation that could not be delivered leads to the invitations it is a
   await bell(page).click();
 
   // then: each says for whom, into what, and what to do
-  const unmailed = notifications(page).locator("section", { hasText: "Could not be delivered" });
-  await expect(unmailed.getByRole("listitem")).toHaveText([
+  await expect(notifications(page).getByRole("listitem")).toHaveText([
     /The invitation for otto@example\.org to The Loom could not be delivered\. Withdraw it under the invitations and invite again later\./,
     /The invitation for mia@example\.org to this Weaveling instance could not be delivered\. Withdraw it under the invitations and invite again later\./,
   ]);
 
   // when: the one into the project is followed
-  await unmailed.getByRole("link", { name: "the invitations" }).first().click();
+  await notifications(page).getByRole("link", { name: "Open the invitations" }).first().click();
 
   // then: it leads to the project's invitations, the bell closed and the notice put away
   await expect(page).toHaveURL(/\/projects\/project_1\/members\/invited$/);
@@ -320,7 +313,7 @@ test("a mention is told in the reader's language", async ({ browser }) => {
 
   // then: the mentions are told in german
   const told = page.getByRole("dialog", { name: "Benachrichtigungen" });
-  await expect(told.getByRole("heading", { name: "Erwähnungen" })).toBeVisible();
+  await expect(told.getByRole("link", { name: "Kommentar ansehen" })).toHaveCount(2);
   await expect(told.getByRole("listitem")).toHaveText([
     /Ada Lovelace hat dich in einem Kommentar in Shared erwähnt\./,
     /Du wurdest in einem Kommentar in einem Projekt erwähnt\./,
@@ -331,15 +324,26 @@ test("a mention is told in the reader's language", async ({ browser }) => {
 test.describe("in UTC", () => {
   test.use({ timezoneId: "UTC" });
 
-  test("each notice says when it was noted", async ({ page }) => {
-    // given: the bell open on a notice
+  test("a notice from days ago says the day, the moment told on hovering", async ({ page }) => {
+    // given: the bell open on a notice noted days ago
     await signedInNoticed(page, [MADE_AN_AUTHOR]);
     await bell(page).click();
 
-    // then: it says when it was noted
+    // then: it says the day it was noted, and the moment in full on hovering
     const when = notifications(page).getByRole("listitem").locator("time");
-    await expect(when).toHaveText("30 Oct 2026, 09:00");
+    await expect(when).toHaveText("30 Oct 2026");
+    await expect(when).toHaveAttribute("title", "30 Oct 2026, 09:00");
     await expect(when).toHaveAttribute("datetime", "2026-10-30T09:00:00Z");
+  });
+
+  test("a notice from lately says how long ago it was", async ({ page }) => {
+    // given: the bell open on a notice noted two hours ago
+    const lately = new Date(Date.now() - 2 * 60 * 60 * 1000 - 60 * 1000).toISOString();
+    await signedInNoticed(page, [{ ...MADE_AN_AUTHOR, noted_at: lately }]);
+    await bell(page).click();
+
+    // then: it says how long ago
+    await expect(notifications(page).getByRole("listitem").locator("time")).toHaveText("2 h ago");
   });
 });
 
@@ -484,7 +488,6 @@ test("a changed role is told in the reader's language", async ({ browser }) => {
 
   // then: the changes are told in german
   const told = page.getByRole("dialog", { name: "Benachrichtigungen" });
-  await expect(told.getByRole("heading", { name: "Rollen" })).toBeVisible();
   await expect(told.getByRole("listitem")).toHaveText([
     /Ada Lovelace hat deine Rolle in Shared zu Autor:in geändert\./,
     /Deine Rolle in einem Projekt ist jetzt Leser:in\./,

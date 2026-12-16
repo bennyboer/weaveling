@@ -5,11 +5,13 @@ use leptos::{IntoView, ev, html};
 
 use crate::accounts::service as accounts;
 use crate::accounts::service::Answer;
+use crate::avatar;
 use crate::blocking;
 use crate::http::ApiError;
 use crate::invitations::service;
 use crate::invitations::to_you::InvitationToYou;
 use crate::live::Subscription;
+use crate::moment;
 use crate::notifications::notice::Notice;
 use crate::quiet_note::QuietNote;
 use crate::speech;
@@ -194,29 +196,43 @@ fn answered(on: HeldInvitation, given: Answer, turn: u64) -> HeldInvitation {
     }
 }
 
-/// An invitation in the bell, with Join and Decline.
+/// An invitation in the bell: who invites, into what and as what, until when, with Join and Decline.
 /// Declining asks first, in place, whether the project may invite the account again.
 pub fn row(invited: Invited, invitation: InvitationToYou) -> impl IntoView {
     let speech = expect_context::<Speech>();
-    let named = {
-        let invitation = invitation.clone();
-        move || project_named(&invitation, speech)
+    let lead = match &invitation.invited_by {
+        Some(by) => avatar::avatar(by, Some(by), None).into_any(),
+        None => crate::notifications::noticed::marked("quiet"),
     };
-    let from = {
+    let said = {
         let invitation = invitation.clone();
         move || {
-            let role = speech.say(invitation.role.message());
-            match &invitation.invited_by {
+            let mut told = FluentArgs::new();
+            told.set(
+                "project",
+                invitation.project_name.as_deref().map_or_else(
+                    || speech.say("notice-invitation-unnamed-project"),
+                    crate::notifications::noticed::named,
+                ),
+            );
+            told.set("role", invitation.role.named());
+            let said = match &invitation.invited_by {
                 Some(by) => {
-                    let mut told = FluentArgs::new();
-                    told.set("by", by.clone());
-                    format!(
-                        "{} · {role}",
-                        speech.say_with("notice-invitation-from", &told)
-                    )
+                    told.set("by", crate::notifications::noticed::named(by));
+                    speech.say_with("notice-invitation-by", &told)
                 }
-                None => role,
-            }
+                None => speech.say_with("notice-invitation", &told),
+            };
+
+            crate::notifications::noticed::emphasised(&said)
+        }
+    };
+    let until = {
+        let until = invitation.until;
+        move || {
+            let mut told = FluentArgs::new();
+            told.set("day", moment::human_day(until));
+            speech.say_with("notice-invitation-until", &told)
         }
     };
     let id = StoredValue::new(invitation.id);
@@ -225,16 +241,19 @@ pub fn row(invited: Invited, invitation: InvitationToYou) -> impl IntoView {
         id.with_value(|id| invited.asking.with(|asking| asking.as_ref() == Some(id)))
     });
 
-    html::li().child((
-        html::p().class("project").child(named),
-        html::p().class("from").child(from),
-        move || {
-            if asked.get() {
-                crate::notifications::invited::declining(invited, id, project).into_any()
-            } else {
-                crate::notifications::invited::answers(invited, id).into_any()
-            }
-        },
+    html::li().class("notice").child((
+        lead,
+        html::div().class("body").child((
+            html::p().class("said").child(said),
+            html::p().class("when").child(until),
+            move || {
+                if asked.get() {
+                    crate::notifications::invited::declining(invited, id, project).into_any()
+                } else {
+                    crate::notifications::invited::answers(invited, id).into_any()
+                }
+            },
+        )),
     ))
 }
 
@@ -242,7 +261,7 @@ fn answers(invited: Invited, id: StoredValue<String>) -> impl IntoView {
     html::div().class("answers").child((
         html::button()
             .r#type("button")
-            .class("primary")
+            .class("act primary")
             .attr("aria-busy", move || {
                 id.with_value(|id| invited.busy_on(id, Answer::Accept))
             })
@@ -252,6 +271,7 @@ fn answers(invited: Invited, id: StoredValue<String>) -> impl IntoView {
             .child(speech::said("notice-invitation-join")),
         html::button()
             .r#type("button")
+            .class("act")
             .attr("aria-busy", move || {
                 id.with_value(|id| invited.busy_on(id, Answer::Decline))
             })
@@ -318,6 +338,7 @@ mod tests {
                 project_name: Some("Shared".to_owned()),
                 role: Role::Author,
                 invited_by: Some("Grace".to_owned()),
+                until: time::macros::datetime!(2026-11-05 08:00 UTC),
             },
             1,
         )

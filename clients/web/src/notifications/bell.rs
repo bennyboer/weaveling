@@ -106,10 +106,11 @@ fn bell() -> impl IntoView {
                                             .class("none")
                                             .child(speech::said("notifications-none"))
                                     }),
-                                    Group::ALL
-                                        .into_iter()
-                                        .map(|group| grouped(group, &held, invited, noticed, open))
-                                        .collect::<Vec<_>>(),
+                                    (!held.is_empty()).then(|| {
+                                        crate::notifications::bell::listed(
+                                            held, invited, noticed, open,
+                                        )
+                                    }),
                                 )
                             },
                         ))
@@ -118,35 +119,24 @@ fn bell() -> impl IntoView {
         ))
 }
 
-fn grouped(
-    group: Group,
-    held: &[Notice],
+/// The notices in one list, what asks to be done first: what could not be delivered,
+/// then invitations, then what was shared, mentions and roles.
+fn listed(
+    mut held: Vec<Notice>,
     invited: Invited,
     noticed: Noticed,
     open: RwSignal<bool>,
 ) -> impl IntoView + use<> {
-    let in_group: Vec<Notice> = held
-        .iter()
-        .filter(|notice| notice.group() == group)
-        .cloned()
-        .collect();
+    held.sort_by_key(|notice| Group::ALL.iter().position(|group| *group == notice.group()));
 
-    (!in_group.is_empty()).then(|| {
-        html::section().class("notices").child((
-            html::h3().child(speech::said(group.message())),
-            html::ul().child(
-                in_group
-                    .into_iter()
-                    .map(|notice| match notice {
-                        Notice::Invitation(invitation) => {
-                            invited::row(invited, invitation).into_any()
-                        }
-                        Notice::News(news) => {
-                            noticed::row(noticed, news, move || open.set(false)).into_any()
-                        }
-                    })
-                    .collect::<Vec<_>>(),
-            ),
-        ))
-    })
+    html::ul().class("notices").child(
+        held.into_iter()
+            .map(|notice| match notice {
+                Notice::Invitation(invitation) => invited::row(invited, invitation).into_any(),
+                Notice::News(news) => {
+                    noticed::row(noticed, news, move || open.set(false)).into_any()
+                }
+            })
+            .collect::<Vec<_>>(),
+    )
 }

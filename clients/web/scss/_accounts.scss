@@ -413,15 +413,18 @@
     line-height: 1;
   }
 
+  /* The notices as the drafts draw them: a quiet head, then rows edge to edge, each led by
+     who it is from, its names set apart, how long ago, and what it leads to as a small button. */
   .bell-menu {
     position: absolute;
     top: calc(100% + 0.4rem);
     right: 0;
     z-index: 20;
-    width: min(22rem, calc(100vw - 2rem));
-    padding: 0.6rem 0.75rem 0.75rem;
+    width: min(27rem, calc(100vw - 2rem));
+    max-height: min(36rem, calc(100vh - 6rem));
+    overflow-y: auto;
     border: 1px solid var(--line);
-    border-radius: 0.5rem;
+    border-radius: 0.625rem;
     background: var(--paper);
     box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
 
@@ -430,7 +433,8 @@
       align-items: center;
       justify-content: space-between;
       gap: 0.5rem;
-      margin: 0 0 0.5rem;
+      padding: 0.35rem 0.5rem 0.35rem 1rem;
+      border-bottom: 1px solid var(--line);
 
       .settings {
         display: grid;
@@ -448,72 +452,132 @@
 
     h2 {
       margin: 0;
-      font-size: 0.95rem;
-    }
-
-    h3 {
-      margin: 0 0 0.4rem;
       color: var(--muted);
-      font-size: 0.75rem;
-      font-weight: 600;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
+      font-size: 0.85rem;
+      font-weight: 400;
     }
 
-    .notices + .notices {
-      margin-top: 0.75rem;
-      padding-top: 0.75rem;
-      border-top: 1px solid var(--line);
+    > .problem {
+      margin: 0.75rem 1rem 0;
     }
 
     .none {
       margin: 0;
+      padding: 1rem;
       color: var(--muted);
       font-size: 0.9rem;
     }
 
-    ul {
-      display: flex;
-      flex-direction: column;
-      gap: 0.75rem;
+    .notices {
       margin: 0;
       padding: 0;
       list-style: none;
     }
 
-    li + li {
-      padding-top: 0.75rem;
-      border-top: 1px solid var(--line);
-    }
-
-    p {
-      margin: 0;
-      overflow-wrap: anywhere;
-    }
-
-    .project {
-      font-weight: 600;
-    }
-
-    .from {
-      color: var(--muted);
-      font-size: 0.85rem;
-    }
-
-    .answers {
+    .notice {
+      position: relative;
       display: flex;
-      flex-wrap: wrap;
-      gap: 0.5rem;
-      margin-top: 0.5rem;
+      align-items: flex-start;
+      gap: 0.75rem;
+      padding: 0.875rem 2.75rem 0.875rem 1rem;
+
+      + .notice {
+        border-top: 1px solid var(--line);
+      }
+
+      > .avatar {
+        flex: none;
+        width: 2rem;
+        height: 2rem;
+        font-size: 0.8rem;
+      }
+
+      .marked {
+        background: color-mix(in srgb, var(--muted) 18%, transparent);
+        color: var(--muted);
+
+        &.alarm {
+          background: color-mix(in srgb, var(--alarm) 18%, transparent);
+          color: var(--alarm);
+        }
+
+        svg {
+          width: 1rem;
+          height: 1rem;
+        }
+      }
+
+      .body {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.35rem;
+      }
+
+      .said {
+        margin: 0;
+        font-size: 0.9rem;
+        line-height: 1.45;
+        overflow-wrap: anywhere;
+
+        b {
+          font-weight: 500;
+        }
+      }
+
+      .when {
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.8rem;
+      }
+
+      .act {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        margin-top: 0.15rem;
+        padding: 0.4rem 0.8rem;
+        font-size: 0.85rem;
+        line-height: 1.2;
+      }
+
+      .answers {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+      }
+
+      .dismiss {
+        position: absolute;
+        top: 0.6rem;
+        right: 0.5rem;
+        display: grid;
+        place-items: center;
+        width: 2rem;
+        height: 2rem;
+        padding: 0;
+        border: none;
+        border-radius: 0.4rem;
+        color: var(--muted);
+
+        &:hover {
+          color: var(--ink);
+        }
+
+        svg {
+          width: 1rem;
+          height: 1rem;
+        }
+      }
     }
 
     .blocking-offer {
-      display: block;
-      margin-top: 0.25rem;
       padding: 0;
       border: none;
       color: var(--muted);
-      font-size: 0.85rem;
+      font-size: 0.8rem;
       text-decoration: underline;
 
       &:hover {
@@ -522,44 +586,33 @@
     }
 
     .declining {
-      margin-top: 0.5rem;
+      margin-top: 0.25rem;
 
       .asked {
         margin: 0 0 0.5rem;
-        font-weight: 600;
+        font-size: 0.9rem;
+        font-weight: 500;
       }
 
       .check {
         display: flex;
         gap: 0.5rem;
         align-items: center;
-        font-size: 0.9rem;
+        font-size: 0.85rem;
         line-height: 1.4;
       }
 
       .answers {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
         margin-top: 0.75rem;
       }
-    }
 
-    .news {
-      display: flex;
-      align-items: baseline;
-      gap: 0.75rem;
-
-      .told {
-        flex: 1;
-      }
-
-      .when {
-        display: block;
-        margin-top: 0.2rem;
-        color: var(--muted);
-        font-size: 0.8rem;
-      }
-
-      .dismiss {
-        flex-shrink: 0;
+      button {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.4rem 0.8rem;
         font-size: 0.85rem;
       }
     }
@@ -573,7 +626,20 @@
     right: 1rem;
     left: 1rem;
     width: auto;
+    max-height: calc(100dvh - 5rem);
     margin-top: 0.4rem;
+
+    .notice .act,
+    .notice .declining button {
+      min-height: 2.75rem;
+    }
+
+    .notice .dismiss {
+      top: 0.35rem;
+      right: 0.25rem;
+      width: 2.75rem;
+      height: 2.75rem;
+    }
   }
 }
 

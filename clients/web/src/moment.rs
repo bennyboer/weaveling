@@ -29,6 +29,35 @@ pub fn human_day(moment: OffsetDateTime) -> String {
     speech::say_with("day", &args)
 }
 
+/// How long ago a moment was, for something noted lately: just now, minutes or hours ago,
+/// and from a day on, the day it fell on.
+pub fn how_long_ago(moment: OffsetDateTime) -> String {
+    let here = UtcOffset::current_local_offset().unwrap_or(UtcOffset::UTC);
+
+    crate::moment::ago(moment.to_offset(here), crate::moment::now())
+}
+
+fn ago(moment: OffsetDateTime, now: OffsetDateTime) -> String {
+    let gone = now - moment;
+    let mut args = FluentArgs::new();
+    if gone.whole_minutes() < 1 {
+        return speech::say("ago-just-now");
+    }
+    if gone.whole_hours() < 1 {
+        args.set("minutes", gone.whole_minutes());
+        return speech::say_with("ago-minutes", &args);
+    }
+    if gone.whole_days() < 1 {
+        args.set("hours", gone.whole_hours());
+        return speech::say_with("ago-hours", &args);
+    }
+    args.set("day", moment.day());
+    args.set("month", u8::from(moment.month()));
+    args.set("year", moment.year().to_string());
+
+    speech::say_with("day", &args)
+}
+
 fn told(moment: OffsetDateTime) -> String {
     let mut args = FluentArgs::new();
     args.set("day", moment.day());
@@ -50,6 +79,29 @@ mod tests {
     fn a_moment_is_told_by_its_day_month_year_and_time() {
         // expect: the day, the month by name, the year and the time to the minute
         assert_eq!(told(datetime!(2026-10-10 09:01 UTC)), "10 Oct 2026, 09:01");
+    }
+
+    #[test]
+    fn a_moment_lately_is_told_by_how_long_ago_it_was() {
+        // given: now
+        let now = datetime!(2026-12-16 22:30 UTC);
+
+        // expect: just now within a minute, then minutes, then hours
+        assert_eq!(ago(datetime!(2026-12-16 22:29:30 UTC), now), "just now");
+        assert_eq!(ago(datetime!(2026-12-16 22:28 UTC), now), "2 min ago");
+        assert_eq!(ago(datetime!(2026-12-16 20:00 UTC), now), "2 h ago");
+    }
+
+    #[test]
+    fn a_moment_a_day_or_more_ago_is_told_by_its_day() {
+        // expect: the day it fell on, without the time
+        assert_eq!(
+            ago(
+                datetime!(2026-12-15 22:30 UTC),
+                datetime!(2026-12-16 22:30 UTC)
+            ),
+            "15 Dec 2026"
+        );
     }
 
     #[test]

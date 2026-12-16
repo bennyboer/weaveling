@@ -801,6 +801,24 @@ invitation-declined-hint = Du hast sie abgelehnt. Die Person, die dich eingelade
 notifications = Benachrichtigungen
 notifications-waiting = Benachrichtigungen: { $count } neu
 notifications-none = Gerade gibt es nichts Neues.
+ago-just-now = gerade eben
+ago-minutes = vor { $minutes } Min.
+ago-hours = vor { $hours } Std.
+notice-invitation-by = { $by } lädt dich als { $role ->
+        [owner] Eigentümer:in
+        [author] Autor:in
+       *[reader] Leser:in
+    } in { $project } ein.
+notice-invitation = Du bist als { $role ->
+        [owner] Eigentümer:in
+        [author] Autor:in
+       *[reader] Leser:in
+    } in { $project } eingeladen.
+notice-invitation-until = Offen bis { $day }
+notice-mentioned-open = Kommentar ansehen
+notice-shared-read = Leseexemplar lesen
+notice-not-delivered-open-copy = Zum Leseexemplar
+notice-not-delivered-open-invitations = Zu den Einladungen
 notification-settings-heading = Benachrichtigungseinstellungen
 notification-settings-lead = Wähle, wie du von jeder Art Benachrichtigung erfährst.
 notification-settings-kinds = Worüber du benachrichtigt wirst
@@ -847,8 +865,6 @@ notification-way-bell = Glocke
 notification-way-mail = Mail
 notification-way-both = Glocke und Mail
 notification-way-nothing = Gar nicht
-notifications-invitations = Einladungen
-notice-invitation-from = Von { $by }
 notice-invitation-unnamed-project = ein Projekt
 notice-invitation-join = Beitreten
 notice-invitation-decline = Ablehnen
@@ -860,21 +876,17 @@ notice-block-asked = Soll dich dieses Projekt nicht wieder einladen? Die Benachr
 notice-block-confirm = Nicht mehr einladen
 notice-invitation-joined = Du bist { $project } beigetreten. Es erscheint gleich in deiner Liste.
 notice-invitation-declined = Du hast die Einladung zu { $project } abgelehnt.
-notifications-not-delivered = Nicht zugestellt
 notice-not-delivered-shared-copy = einem Leseexemplar
 notice-not-delivered-shared = Die Einladung für { $to } zu { $copy } von { $project } konnte nicht zugestellt werden. Gib ihren Link selbst weiter.
 notice-not-delivered-invitations = den Einladungen
 notice-not-delivered-invited-project = Die Einladung für { $to } zu { $project } konnte nicht zugestellt werden. Zieh sie bei { $invitations } zurück und lade später erneut ein.
 notice-not-delivered-invited-instance = Die Einladung für { $to } zu dieser Weaveling-Instanz konnte nicht zugestellt werden. Zieh sie bei { $invitations } zurück und lade später erneut ein.
-notifications-shared = Mit dir geteilt
 notice-shared-copy = ein Leseexemplar
 notice-shared-by = { $by } teilt { $copy } von { $project } mit dir.
 notice-shared = Jemand teilt { $copy } von { $project } mit dir.
-notifications-mentions = Erwähnungen
 notice-mentioned-comment = in einem Kommentar
 notice-mentioned-by = { $by } hat dich { $comment } in { $project } erwähnt.
 notice-mentioned = Du wurdest { $comment } in { $project } erwähnt.
-notifications-roles = Rollen
 notice-unnamed-project = einem Projekt
 notice-role-changed-by = { $by } hat deine Rolle in { $project } zu { $role ->
         [owner] Eigentümer:in

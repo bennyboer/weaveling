@@ -13,6 +13,7 @@ pub struct News {
     pub version: u64,
     pub noted_at: OffsetDateTime,
     pub project_name: Option<String>,
+    pub by: Option<String>,
     pub by_name: Option<String>,
     pub told: Told,
 }
@@ -66,6 +67,7 @@ pub enum Notice {
     News(News),
 }
 
+/// What kind of notice it is, in the order the bell shows them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Group {
     NotDelivered,
@@ -83,16 +85,6 @@ impl Group {
         Group::Mentions,
         Group::Roles,
     ];
-
-    pub fn message(self) -> &'static str {
-        match self {
-            Self::NotDelivered => "notifications-not-delivered",
-            Self::Invitations => "notifications-invitations",
-            Self::Shared => "notifications-shared",
-            Self::Mentions => "notifications-mentions",
-            Self::Roles => "notifications-roles",
-        }
-    }
 }
 
 impl Notice {
