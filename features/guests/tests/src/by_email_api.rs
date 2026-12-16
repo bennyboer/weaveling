@@ -2,8 +2,8 @@ use axum::http::StatusCode;
 use axum_test::TestResponse;
 use guests_contract::{
     ForWhomDTO, GuestInvitationDTO, GuestsStatusResponse, InvitedToDTO, IssuedInvitationResponse,
-    JoinAsGuestRequest, JoinedGuestDTO, MOST_ADDRESSES_AT_ONCE, MakeGuestInvitationsRequest,
-    MeantDTO, ThroughDTO, refused,
+    JoinAsGuestRequest, JoinedGuestDTO, MOST_PEOPLE_AT_ONCE, MakeGuestInvitationsRequest, MeantDTO,
+    ThroughDTO, refused,
 };
 
 use guests_core::SharedAs;
@@ -66,7 +66,7 @@ async fn inviting_addresses_makes_a_link_for_each_that_one_person_joins_through(
         .json(&MakeGuestInvitationsRequest {
             subject: on("copy_loom"),
             password: Some("weft".to_owned()),
-            for_whom: ForWhomDTO::Addresses {
+            for_whom: ForWhomDTO::People {
                 emails: vec![
                     "lena@example.org".to_owned(),
                     "tomas@example.net".to_owned(),
@@ -256,7 +256,7 @@ async fn invited_by_ada_in(
         .json(&MakeGuestInvitationsRequest {
             subject: on(copy),
             password: None,
-            for_whom: ForWhomDTO::Addresses {
+            for_whom: ForWhomDTO::People {
                 emails: emails.iter().map(|email| (*email).to_owned()).collect(),
                 language: language.map(str::to_owned),
                 known: Vec::new(),
@@ -358,7 +358,7 @@ async fn an_address_whose_link_still_works_gets_that_link_again_and_a_new_one_on
 async fn inviting_addresses_is_refused_for_none_one_that_is_no_address_or_too_many() {
     // given: ada, an owner of the loom project
     let guests = guests().await;
-    let too_many: Vec<String> = (0..=MOST_ADDRESSES_AT_ONCE)
+    let too_many: Vec<String> = (0..=MOST_PEOPLE_AT_ONCE)
         .map(|n| format!("reader{n}@example.org"))
         .collect();
     let too_many: Vec<&str> = too_many.iter().map(String::as_str).collect();
@@ -370,7 +370,7 @@ async fn inviting_addresses_is_refused_for_none_one_that_is_no_address_or_too_ma
             vec!["lena@example.org", "jonas@example"],
             refused::EMAIL_INVALID,
         ),
-        (too_many, refused::TOO_MANY_ADDRESSES),
+        (too_many, refused::TOO_MANY_PEOPLE),
     ] {
         let response = invited_by_ada(&guests, "copy_loom", &emails).await;
         response.assert_status(StatusCode::BAD_REQUEST);
@@ -389,7 +389,7 @@ async fn inviting_addresses_is_refused_for_none_one_that_is_no_address_or_too_ma
 }
 
 #[tokio::test]
-async fn only_owners_and_authors_invite_addresses_and_only_to_a_copy_still_open() {
+async fn only_owners_and_authors_invite_people_and_only_to_a_copy_still_open() {
     // given: bea, a reader of the loom project
     let guests = guests().await;
 
@@ -400,7 +400,7 @@ async fn only_owners_and_authors_invite_addresses_and_only_to_a_copy_still_open(
         .json(&MakeGuestInvitationsRequest {
             subject: on("copy_loom"),
             password: None,
-            for_whom: ForWhomDTO::Addresses {
+            for_whom: ForWhomDTO::People {
                 emails: vec!["lena@example.org".to_owned()],
                 language: None,
                 known: Vec::new(),

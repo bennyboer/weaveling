@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use email::EmailAddress;
 use eventsourcing::{Agent, AggregateId, ServiceError};
-use guests_contract::MOST_ADDRESSES_AT_ONCE;
+use guests_contract::MOST_PEOPLE_AT_ONCE;
 use speech::Language;
 
 use crate::catalog::GuestInvitationSummary;
@@ -17,21 +17,21 @@ use crate::secrets::{ForgetToken, InvitationPassword, LinkToken};
 use crate::subject::ProjectLink;
 use crate::subject::Subject;
 
-/// Where an address invited finds its link: one of its own that still works, kept, or one issued now.
+/// Where someone invited finds their link: one of their own that still works, kept, or one issued now.
 enum Found {
     Kept(Box<GuestInvitationSummary>),
     Issued(GuestInvitationId),
 }
 
-/// A known guest picked to be invited at the address they are known by: the address, whom it was picked as,
-/// and the language they joined with.
+/// A known guest picked to be invited: at the address they are known by, or as their account;
+/// whom they were picked as, and the language they joined with.
 struct Picked {
-    email: EmailAddress,
+    meant: Meant,
     invited: InvitedKnownGuest,
     language: Option<Language>,
 }
 
-/// What inviting addresses comes to before anything is issued: where each address finds its link,
+/// What inviting people comes to before anything is issued: where each one finds their link,
 /// in the order given, and the invitations to issue for those without one.
 struct Plan {
     found: Vec<Found>,
@@ -39,18 +39,19 @@ struct Plan {
 }
 
 impl GuestsCore {
-    /// Invites each address to a subject that is still open, for an owner or an author of its project:
-    /// a link of its own that one person joins through, every one asking the same password if one is given.
-    /// An address whose link still works, neither withdrawn nor joined through yet, keeps that link,
-    /// and no second one is made for it; the others are issued together, in one transaction.
+    /// Invites each person to a subject that is still open, for an owner or an author of its project:
+    /// a link of their own that only they join through, every one asking the same password if one is given.
+    /// Someone whose link still works, neither withdrawn nor joined through yet, keeps that link,
+    /// and no second one is made for them; the others are issued together, in one transaction.
     /// The links are answered in the order the addresses were given, an address given twice once.
     /// A link kept is shared with its address again; whoever is told of it, and how, is not the guests' to decide.
     /// Each new link's mails go out in the language given; a link kept keeps the language it was made in.
-    /// The known guests picked, by their ids, are invited at the addresses they are known by, after those typed,
-    /// each told in the language they joined with; an invitation made for one keeps whom it was made for, and
-    /// whether its address may be told, as only an address the owners or authors invited themselves may.
+    /// The known guests picked, by their ids, are invited after those typed: at the addresses they are known by,
+    /// each told in the language they joined with, or as their accounts, which alone may join through their links;
+    /// an invitation made for one keeps whom it was made for, and whether its address may be told,
+    /// as only an address the owners or authors invited themselves may.
     /// One who is not a known guest of the subject's project who may be reached is refused as not known.
-    pub async fn invite_addresses(
+    pub async fn invite_people(
         &self,
         subject: &Subject,
         emails: &[String],
@@ -63,13 +64,13 @@ impl GuestsCore {
         let password = password.map(InvitationPassword::new).transpose()?;
         let open = self.subject_open_to_invite(subject, agent).await?;
         let picked = self.known_guests_picked(&open.project, known).await?;
-        let mut addresses = typed.clone();
+        let mut meant: Vec<Meant> = typed.iter().cloned().map(Meant::ForAddress).collect();
         for each in &picked {
-            if !addresses.contains(&each.email) {
-                addresses.push(each.email.clone());
+            if !meant.contains(&each.meant) {
+                meant.push(each.meant.clone());
             }
         }
-        crate::inviting::assert_may_be_invited_at_once(addresses.len())?;
+        crate::inviting::assert_may_be_invited_at_once(meant.len())?;
         let password = match password {
             Some(password) => Some(password.digested().await),
             None => None,
@@ -79,13 +80,14 @@ impl GuestsCore {
             name: self.subject_name(subject).await?,
             open_until: open.open_until,
         };
-        let plan = crate::inviting::planned(addresses, &listed, |meant| {
+        let plan = crate::inviting::planned(meant, &listed, |meant| {
             let id = GuestInvitationId::generate(self.clock.now());
-            let picked = match &meant {
-                Meant::ForAddress(email) => picked.iter().find(|each| &each.email == email),
-                Meant::ForAnyone { .. } | Meant::ForAccount(_) => None,
+            let picked = picked.iter().find(|each| each.meant == meant);
+            let typed_too = match &meant {
+                Meant::ForAddress(email) => typed.contains(email),
+                Meant::ForAnyone { .. } | Meant::ForAccount(_) => false,
             };
-            let typed_too = picked.is_some_and(|each| typed.contains(&each.email));
+            let for_account = matches!(meant, Meant::ForAccount(_));
 
             (
                 id,
@@ -95,10 +97,11 @@ impl GuestsCore {
                     issued_by: crate::guests::issued_by(agent),
                     meant,
                     token: LinkToken::drawn(),
-                    forget_token: Some(ForgetToken::drawn(id)),
+                    forget_token: (!for_account).then(|| ForgetToken::drawn(id)),
                     password: password.clone(),
                     shared_as: shared_as.clone(),
-                    language: Some(picked.and_then(|each| each.language).unwrap_or(language)),
+                    language: (!for_account)
+                        .then(|| picked.and_then(|each| each.language).unwrap_or(language)),
                     known: picked.map(|each| InvitedKnownGuest {
                         known: each.invited.known,
                         address_told: each.invited.address_told || typed_too,
@@ -114,7 +117,8 @@ impl GuestsCore {
         Ok(plan.answered(issued))
     }
 
-    /// The known guests picked, by their ids, as they are invited at the address they are known by.
+    /// The known guests picked, by their ids, as they are invited: at the address they are known by,
+    /// or as their account, whose address is never known here.
     /// Each must be a known guest of the project who may be reached; else it is refused as not known.
     async fn known_guests_picked(
         &self,
@@ -131,18 +135,24 @@ impl GuestsCore {
                 .await?
                 .filter(|standing| standing.project() == project && standing.is_reachable())
                 .ok_or(GuestsError::NotKnownToProject)?;
-            match standing.who() {
-                KnownAs::Address(email) => picked.push(Picked {
-                    email: email.clone(),
+            picked.push(match standing.who() {
+                KnownAs::Address(email) => Picked {
+                    meant: Meant::ForAddress(email.clone()),
                     invited: InvitedKnownGuest {
                         known: id,
                         address_told: standing.invited_address() == Some(email),
                     },
                     language: self.language_joined_with(standing.guests()).await?,
-                }),
-                // TODO G15c3: invite a known account, told by a notice
-                KnownAs::Account(_) => {}
-            }
+                },
+                KnownAs::Account(account) => Picked {
+                    meant: Meant::ForAccount(account.clone()),
+                    invited: InvitedKnownGuest {
+                        known: id,
+                        address_told: false,
+                    },
+                    language: None,
+                },
+            });
         }
 
         Ok(picked)
@@ -280,19 +290,18 @@ impl Plan {
     }
 }
 
-/// Where each address finds its link: the one listed for it that still works, or a new one,
+/// Where each address or account finds its link: the one listed for it that still works, or a new one,
 /// made as `issuing` makes an invitation meant for it.
 fn planned(
-    addresses: Vec<EmailAddress>,
+    meant: Vec<Meant>,
     listed: &[GuestInvitationSummary],
     issuing: impl Fn(Meant) -> (GuestInvitationId, Issuing),
 ) -> Plan {
     let mut plan = Plan {
-        found: Vec::with_capacity(addresses.len()),
+        found: Vec::with_capacity(meant.len()),
         issuing: Vec::new(),
     };
-    for email in addresses {
-        let meant = Meant::ForAddress(email);
+    for meant in meant {
         match crate::inviting::still_working_for(listed, &meant) {
             Some(kept) => plan.found.push(Found::Kept(Box::new(kept.clone()))),
             None => {
@@ -324,9 +333,9 @@ fn assert_may_be_invited_at_once(count: usize) -> Result<(), GuestsError> {
     if count == 0 {
         return Err(GuestsError::NobodyMayJoin);
     }
-    if count > MOST_ADDRESSES_AT_ONCE {
-        return Err(GuestsError::TooManyAddresses {
-            max: MOST_ADDRESSES_AT_ONCE,
+    if count > MOST_PEOPLE_AT_ONCE {
+        return Err(GuestsError::TooManyPeople {
+            max: MOST_PEOPLE_AT_ONCE,
             actual: count,
         });
     }
@@ -425,9 +434,9 @@ mod tests {
         // when: tomas, lena and priya are invited
         let plan = planned(
             vec![
-                address("tomas@example.net"),
-                address("lena@example.org"),
-                address("priya@example.org"),
+                Meant::ForAddress(address("tomas@example.net")),
+                Meant::ForAddress(address("lena@example.org")),
+                Meant::ForAddress(address("priya@example.org")),
             ],
             &listed,
             |meant| {
@@ -506,10 +515,10 @@ mod tests {
         ));
         // and: one more than may be invited at once is refused, as many as may are not
         assert!(matches!(
-            assert_may_be_invited_at_once(MOST_ADDRESSES_AT_ONCE + 1),
-            Err(GuestsError::TooManyAddresses { max, actual })
-                if max == MOST_ADDRESSES_AT_ONCE && actual == MOST_ADDRESSES_AT_ONCE + 1
+            assert_may_be_invited_at_once(MOST_PEOPLE_AT_ONCE + 1),
+            Err(GuestsError::TooManyPeople { max, actual })
+                if max == MOST_PEOPLE_AT_ONCE && actual == MOST_PEOPLE_AT_ONCE + 1
         ));
-        assert!(assert_may_be_invited_at_once(MOST_ADDRESSES_AT_ONCE).is_ok());
+        assert!(assert_may_be_invited_at_once(MOST_PEOPLE_AT_ONCE).is_ok());
     }
 }

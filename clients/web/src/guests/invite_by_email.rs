@@ -1,6 +1,6 @@
 use email::EmailAddress;
 use fluent_bundle::FluentArgs;
-use guests_contract::MOST_ADDRESSES_AT_ONCE;
+use guests_contract::MOST_PEOPLE_AT_ONCE;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 use web_sys::{ClipboardEvent, KeyboardEvent};
@@ -75,7 +75,7 @@ impl Addresses {
 
     /// Whether these addresses and so many known guests picked beside them are more than may be invited at once.
     fn too_many(&self, known: usize) -> bool {
-        self.all().len() + known > MOST_ADDRESSES_AT_ONCE
+        self.all().len() + known > MOST_PEOPLE_AT_ONCE
     }
 
     /// Whether these addresses may be invited with so many known guests picked beside them:
@@ -336,7 +336,7 @@ fn addresses_field(inviting: Inviting) -> impl IntoView {
             let known = inviting.picked.with(Vec::len);
             addresses.with(|held| held.too_many(known)).then(|| {
                 let mut told = FluentArgs::new();
-                told.set("max", MOST_ADDRESSES_AT_ONCE);
+                told.set("max", MOST_PEOPLE_AT_ONCE);
                 html::p()
                     .class("hint problem")
                     .child(speech::say_with("invite-too-many", &told))
@@ -579,7 +579,7 @@ mod tests {
 
         // when: it is removed, and one address more than allowed is added
         addresses.remove("jonas@example");
-        let more: Vec<_> = (0..MOST_ADDRESSES_AT_ONCE)
+        let more: Vec<_> = (0..MOST_PEOPLE_AT_ONCE)
             .map(|n| format!("reader{n}@example.org"))
             .collect();
         addresses.typed(&format!("{} ", more.join(" ")));
@@ -590,7 +590,7 @@ mod tests {
         // when: the last is removed again
         addresses.remove_last();
         // then: they may be invited
-        assert_eq!(addresses.all().len(), MOST_ADDRESSES_AT_ONCE);
+        assert_eq!(addresses.all().len(), MOST_PEOPLE_AT_ONCE);
         assert!(addresses.may_be_invited(0));
     }
 
@@ -602,7 +602,7 @@ mod tests {
         assert!(addresses.may_be_invited(1));
 
         // when: one address short of the most allowed is typed
-        let typed: Vec<_> = (1..MOST_ADDRESSES_AT_ONCE)
+        let typed: Vec<_> = (1..MOST_PEOPLE_AT_ONCE)
             .map(|n| format!("reader{n}@example.org"))
             .collect();
         addresses.typed(&format!("{} ", typed.join(" ")));

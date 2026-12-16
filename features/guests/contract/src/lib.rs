@@ -303,8 +303,8 @@ impl MeantDTO {
     }
 }
 
-/// How many addresses may be invited by email at once.
-pub const MOST_ADDRESSES_AT_ONCE: usize = 20;
+/// How many people may be invited at once, addresses typed and known guests picked together.
+pub const MOST_PEOPLE_AT_ONCE: usize = 20;
 
 /// Whom an invitation issued is meant for, as it is published, written as `"for"` beside what that needs:
 /// anyone its link is passed on to, with what it is for and perhaps how many may join;
@@ -355,10 +355,10 @@ pub enum ForWhomDTO {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         at_most: Option<u32>,
     },
-    /// A link for each address, mailed to it, that one person joins through,
-    /// and the language the mails go out in, as its tag;
-    /// and one for each known guest picked, by their id, told in the language they joined with.
-    Addresses {
+    /// A link of their own for each person, that only they join through: one for each address typed,
+    /// mailed to it in the language given, as its tag; and one for each known guest picked, by their id,
+    /// told in the language they joined with, or by a notice to their account.
+    People {
         emails: Vec<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         language: Option<String>,
@@ -598,7 +598,7 @@ mod tests {
         let for_addresses = MakeGuestInvitationsRequest {
             subject: SubjectDTO::ReadingCopy("copy_1".to_owned()),
             password: Some("weft".to_owned()),
-            for_whom: ForWhomDTO::Addresses {
+            for_whom: ForWhomDTO::People {
                 emails: vec![
                     "lena@example.org".to_owned(),
                     "tomas@example.net".to_owned(),
@@ -627,7 +627,7 @@ mod tests {
                 json!({
                     "subject": "reading_copy:copy_1",
                     "password": "weft",
-                    "for": "addresses",
+                    "for": "people",
                     "emails": ["lena@example.org", "tomas@example.net"],
                     "language": "de",
                     "known": ["known_priya"],
@@ -855,7 +855,7 @@ pub mod refused {
     pub const ALREADY_MEMBER: &str = "guests-already-member";
     pub const SHUT_OUT: &str = "guests-shut-out";
     pub const NO_SESSION: &str = "guests-no-session";
-    pub const TOO_MANY_ADDRESSES: &str = "guests-too-many-addresses";
+    pub const TOO_MANY_PEOPLE: &str = "guests-too-many-people";
     pub const NOT_FOR_AN_ADDRESS: &str = "guests-not-for-an-address";
 
     /// Every kind, so the client is sure to word each one.
@@ -878,7 +878,7 @@ pub mod refused {
         ALREADY_MEMBER,
         SHUT_OUT,
         NO_SESSION,
-        TOO_MANY_ADDRESSES,
+        TOO_MANY_PEOPLE,
         NOT_FOR_AN_ADDRESS,
     ];
 }

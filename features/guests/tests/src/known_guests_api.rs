@@ -37,7 +37,7 @@ async fn a_link_for(guests: &Guests, copy: &str, email: &str) -> GuestInvitation
         .json(&MakeGuestInvitationsRequest {
             subject: on(copy),
             password: None,
-            for_whom: ForWhomDTO::Addresses {
+            for_whom: ForWhomDTO::People {
                 emails: vec![email.to_owned()],
                 language: None,
                 known: Vec::new(),
@@ -815,7 +815,7 @@ async fn known_invited(guests: &Guests, copy: &str, known: &[&str]) -> axum_test
         .json(&MakeGuestInvitationsRequest {
             subject: on(copy),
             password: None,
-            for_whom: ForWhomDTO::Addresses {
+            for_whom: ForWhomDTO::People {
                 emails: Vec::new(),
                 language: Some("en".to_owned()),
                 known: known.iter().map(|id| (*id).to_owned()).collect(),
@@ -934,7 +934,7 @@ async fn a_known_guest_picked_whose_address_is_typed_too_gets_one_link_shown_by_
         .json(&MakeGuestInvitationsRequest {
             subject: on("copy_weft"),
             password: None,
-            for_whom: ForWhomDTO::Addresses {
+            for_whom: ForWhomDTO::People {
                 emails: vec!["priya@example.org".to_owned()],
                 language: None,
                 known: vec![priya],
@@ -1035,6 +1035,61 @@ async fn each_known_guest_tells_whether_they_joined_the_copy_asked_around_or_are
             .in_subject,
         None
     );
+}
+
+#[tokio::test]
+async fn a_known_account_picked_is_invited_as_itself_by_its_name_once_however_often_picked() {
+    // given: marta joined the loom as her account, and the weft of the same project
+    let guests = guests().await;
+    heard_of(&guests.core, "copy_weft", "project_loom", None).await;
+    signed_up(&guests.core, "account_marta", "Marta Weiss").await;
+    let loom = a_link_to(&guests, "copy_loom").await;
+    guests
+        .as_("account_marta")
+        .post("/guests/join/as-account")
+        .json(&JoinAsAccountRequest {
+            token: loom.token.clone().expect("a link made has a token"),
+            password: None,
+        })
+        .await
+        .assert_status(StatusCode::CREATED);
+    guests.settle().await;
+    let marta = standing_around(&guests, "copy_loom", "Marta Weiss").await;
+
+    // when: ada picks her to read the weft, a minute later
+    guests.clock.set(guests.clock.now() + Duration::minutes(1));
+    let invited = known_invited(&guests, "copy_weft", &[&marta.id]).await;
+
+    // then: one link is made for her account, shown by her name
+    invited.assert_status(StatusCode::CREATED);
+    let made = invited.json::<Vec<IssuedInvitationResponse>>();
+    assert_eq!(made.len(), 1);
+    assert_eq!(
+        made[0].invitation.meant,
+        MeantDTO::Account {
+            name: Some("Marta Weiss".to_owned())
+        }
+    );
+    // and: the weft's links show it so, and she stands invited to it, contacted again just now
+    assert_eq!(
+        links_on_as_listed(&guests, "copy_weft").await,
+        vec![made[0].invitation.clone()]
+    );
+    let standing = standing_around(&guests, "copy_weft", "Marta Weiss").await;
+    assert_eq!(standing.in_subject, Some(InSubjectDTO::Invited));
+    assert_ne!(standing.last_contacted_at, marta.last_contacted_at);
+
+    // when: ada picks her again
+    let again = known_invited(&guests, "copy_weft", &[&marta.id]).await;
+
+    // then: she keeps the link she has, and no second one is made
+    assert_eq!(
+        again.json::<Vec<IssuedInvitationResponse>>()[0]
+            .invitation
+            .id,
+        made[0].invitation.id
+    );
+    assert_eq!(links_on_as_listed(&guests, "copy_weft").await.len(), 1);
 }
 
 /// The known guest of that name as ada finds them around the copy.

@@ -166,12 +166,12 @@ async fn issue(
                 invitation: to_dto(&issued, None),
             }]
         }
-        ForWhomDTO::Addresses {
+        ForWhomDTO::People {
             emails,
             language,
             known,
         } => {
-            issued_for_addresses(
+            issued_for_people(
                 &guests,
                 &subject,
                 &emails,
@@ -192,7 +192,8 @@ fn language_or_english(language: Option<&str>) -> Language {
     language.and_then(Language::told).unwrap_or_default()
 }
 
-async fn issued_for_addresses(
+/// The links of their own made for the people invited, or kept for them, as listed.
+async fn issued_for_people(
     guests: &GuestsCore,
     subject: &Subject,
     emails: &[String],
@@ -202,7 +203,7 @@ async fn issued_for_addresses(
     agent: &Agent,
 ) -> Result<Vec<IssuedInvitationResponse>, Problem> {
     let invited = guests
-        .invite_addresses(subject, emails, known, password.as_deref(), language, agent)
+        .invite_people(subject, emails, known, password.as_deref(), language, agent)
         .await
         .map_err(problem_of)?;
 
@@ -353,8 +354,8 @@ fn problem_of(refusal: GuestsError) -> Problem {
         GuestsError::NoSession => Problem::unauthorized(refused::NO_SESSION, refusal),
         GuestsError::NobodyMayJoin => Problem::rejected(refused::NOBODY_MAY_JOIN, refusal),
         GuestsError::NotForAnAddress => Problem::refused(refused::NOT_FOR_AN_ADDRESS, refusal),
-        GuestsError::TooManyAddresses { max, actual } => {
-            Problem::rejected(refused::TOO_MANY_ADDRESSES, refusal)
+        GuestsError::TooManyPeople { max, actual } => {
+            Problem::rejected(refused::TOO_MANY_PEOPLE, refusal)
                 .with("max", max)
                 .with("actual", actual)
         }

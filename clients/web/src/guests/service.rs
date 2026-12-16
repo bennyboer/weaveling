@@ -59,7 +59,7 @@ pub async fn invite_by_email(
     issued(
         copy,
         password,
-        ForWhomDTO::Addresses {
+        ForWhomDTO::People {
             emails,
             language,
             known,
@@ -76,7 +76,7 @@ pub async fn invite_known_guest(
     issued(
         copy,
         None,
-        ForWhomDTO::Addresses {
+        ForWhomDTO::People {
             emails: Vec::new(),
             language: None,
             known: vec![known.to_owned()],

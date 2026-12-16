@@ -130,9 +130,9 @@ impl GuestsCore {
         Ok(())
     }
 
-    /// Lets the project's known guest at the address an invitation is meant for know they were contacted again,
-    /// as the invitation was issued or shared again, read back by its id.
-    /// An invitation for anyone, or an address the project knows not, contacts nobody.
+    /// Lets the project's known guest at the address, or with the account, an invitation is meant for know
+    /// they were contacted again, as the invitation was issued or shared again, read back by its id.
+    /// An invitation for anyone, or an address or account the project knows not, contacts nobody.
     pub async fn contact_known_guest_through(
         &self,
         within: Option<&mut Transaction>,
@@ -147,13 +147,12 @@ impl GuestsCore {
             Err(ServiceError::NotFound { .. }) => return Ok(()),
             Err(failure) => return Err(failure.into()),
         };
-        let Meant::ForAddress(email) = issued.meant else {
-            return Ok(());
+        let who = match issued.meant {
+            Meant::ForAddress(email) => KnownAs::Address(email),
+            Meant::ForAccount(account) => KnownAs::Account(account),
+            Meant::ForAnyone { .. } => return Ok(()),
         };
-        let key = AggregateId::from(&KnownProjectGuestId::of(
-            &issued.project,
-            &KnownAs::Address(email),
-        ));
+        let key = AggregateId::from(&KnownProjectGuestId::of(&issued.project, &who));
 
         transacting::joining!(&*self.transactions, within, |transaction| {
             match self

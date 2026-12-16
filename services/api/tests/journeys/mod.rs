@@ -1676,6 +1676,7 @@ pub async fn a_guest_joins_through_an_invitation_kept_in_the_guests_database<B: 
             "shared_by": "Ada",
             "subject_name": "For Lena",
             "asks_password": true,
+            "for_account": false,
         })
     );
 
@@ -1988,7 +1989,7 @@ async fn a_project_blocked_by_the_forget_link<B: Backend>(
             "/api/guests/invitations",
             json!({
                 "subject": format!("reading_copy:{copy}"),
-                "for": "addresses",
+                "for": "people",
                 "emails": ["lena@example.com"],
             }),
             StatusCode::CREATED,
@@ -2251,7 +2252,7 @@ pub async fn an_account_blocking_by_the_forget_link_finds_the_block_with_its_acc
             "/api/guests/invitations",
             json!({
                 "subject": format!("reading_copy:{copy}"),
-                "for": "addresses",
+                "for": "people",
                 "emails": ["grace@example.com"],
             }),
             StatusCode::CREATED,
@@ -2330,7 +2331,7 @@ async fn a_copy_shared_with_lena<B: Backend>(journey: &Journey<B>, project: &str
             "/api/guests/invitations",
             json!({
                 "subject": format!("reading_copy:{copy}"),
-                "for": "addresses",
+                "for": "people",
                 "emails": ["lena@example.com"],
             }),
             StatusCode::CREATED,

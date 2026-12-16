@@ -577,7 +577,7 @@ async function linksAnswered(page: Page, links: Link[], { mails = true } = {}) {
           issued_at: new Date().toISOString(),
           email,
         });
-        if (asked.for === "addresses") {
+        if (asked.for === "people") {
           const issued = (asked.emails as string[]).map((email) => {
             const link = issuing(undefined, undefined, email);
             links.unshift(link);
@@ -750,7 +750,7 @@ test("an owner invites guests by email, each to a link of their own, and is told
   expect(made).toEqual([
     {
       subject: expect.stringMatching(/^reading_copy:/),
-      for: "addresses",
+      for: "people",
       emails: ["lena@example.org", "priya@example.org"],
       language: "en",
       password: "weft",
@@ -797,7 +797,7 @@ test("invitations by email go out in the language picked, starting as the one th
     .toEqual([
       {
         subject: expect.stringMatching(/^reading_copy:/),
-        for: "addresses",
+        for: "people",
         emails: ["lena@example.org"],
         language: "de",
       },
@@ -875,7 +875,7 @@ test("known guests are suggested by name while inviting by email, and picked bes
     .toEqual([
       {
         subject: expect.stringMatching(/^reading_copy:/),
-        for: "addresses",
+        for: "people",
         emails: ["lena@example.org"],
         language: "en",
         known: ["known_priya"],
@@ -1213,7 +1213,7 @@ test("an owner invites a known guest to the copy from their row, and sees who is
   await expect(priya).toContainText("Invited");
   await expect(invite).toHaveCount(0);
   expect(made).toEqual([
-    { subject: expect.any(String), for: "addresses", emails: [], known: ["known_priya"] },
+    { subject: expect.any(String), for: "people", emails: [], known: ["known_priya"] },
   ]);
 });
 
