@@ -709,7 +709,7 @@ fn scene_break() -> impl IntoView {
 }
 
 /// The blocks of a scene, or of a quote or a list item in it, each block that holds text marked with its path from the scene,
-/// so a passage selected in it can say where it lies.
+/// so a passage selected in it can say where it lies; a figure's text is its caption, marked so in its stead.
 fn blocks_of(blocks: Vec<Block>, path: &[u32]) -> Vec<AnyView> {
     blocks
         .into_iter()
@@ -785,7 +785,11 @@ fn block(block: Block, path: Vec<u32>) -> AnyView {
                 html::img()
                     .src(assets::content(&asset, FIGURE_WIDTH))
                     .alt(caption.clone()),
-                (!caption.is_empty()).then(|| html::figcaption().child(caption)),
+                (!caption.is_empty()).then(|| {
+                    html::figcaption()
+                        .attr("data-block", written)
+                        .child(caption)
+                }),
             ))
             .into_any(),
     }

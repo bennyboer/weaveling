@@ -2865,6 +2865,51 @@ test("a passage selected in a copy is commented on from the offer beside it", as
   ).toHaveText("„came in one by one“");
 });
 
+test("a passage in a figure's caption is commented on like one in the text", async ({
+  page,
+}) => {
+  // given: a copy of a written book whose first scene ends in a figure with a caption
+  await page.route(
+    (url) => /^\/api\/readings\/copies\/[^/]+$/.test(url.pathname),
+    async (route) => {
+      const answered = await route.fetch();
+      const copy = await answered.json();
+      const first = copy.contents.parts.find((part: { kind: string }) => part.kind === "scene");
+      first.blocks.push({
+        kind: "figure",
+        asset: "asset_harbour",
+        size: "medium",
+        caption: "The harbour at dusk",
+      });
+      await route.fulfill({ response: answered, json: copy });
+    },
+  );
+  await aCopyOfABookWritten(page, "ReadingCommentCaption");
+  await expect(book(page).locator("figcaption")).toHaveText("The harbour at dusk");
+
+  // when: words of the caption are selected
+  await selecting(page, "harbour", "dusk");
+
+  // then: commenting on them is offered, and the draft quotes them
+  await book(page).getByRole("button", { name: "Comment", exact: true }).click();
+  const drafting = feedback(page).getByRole("region", { name: "A new draft" });
+  await expect(drafting.locator(".quote")).toHaveText("“harbour at dusk”");
+  await expect(commentField(page)).toBeFocused();
+  await page.keyboard.type("Lovely picture.");
+  await page.keyboard.press("ControlOrMeta+Enter");
+
+  // and: it is kept as a stretch of the figure, the block after the scene's paragraph
+  const [kept] = await draftsKept(page, 1);
+  expect(kept.about.place).toEqual({
+    kind: "passage",
+    scene: expect.any(String),
+    block_path: [1],
+    from: 4,
+    to: 19,
+    quote: "harbour at dusk",
+  });
+});
+
 test("a passage selected across blocks is cut at the end of its first block", async ({
   page,
 }) => {
