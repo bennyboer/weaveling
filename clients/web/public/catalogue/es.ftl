@@ -445,7 +445,7 @@ copy-by-a-former-member = Un antiguo miembro
 feedback = Comentarios
 feedback-nothing-yet = Aún no se ha dicho nada sobre esta copia.
 feedback-nobody-reads = Nadie lee esta copia todavía
-feedback-nobody-reads-remarks = Antes de compartirla, puedes dejar notas para tus lectores: por qué elegiste algo o dónde quieres comentarios detallados. Selecciona un pasaje y elige Anotar, o deja una nota sobre toda la copia.
+feedback-nobody-reads-remarks = Antes de compartirla puedes dejar notas para tus lectores. Explica una decisión o pide comentarios detallados. Selecciona un pasaje y elige Anotar.
 feedback-your-drafts = Tus borradores · { $count }
 feedback-your-drafts-named = Tus borradores
 feedback-drafts-only-you = solo tú los ves
@@ -606,6 +606,9 @@ comment-on-live-deleted-on = tras 90 días, el { $day }
 comment-on-live-later = Puedes cambiar el nombre de la copia y ampliar ambas fechas más tarde.
 comment-on-live-make = Hacer la copia y guardar el borrador
 comment-on-live-passage-changed = La escena cambió antes de hacer la copia, así que tu borrador trata de la escena entera. Vuelve a seleccionar el pasaje para comentarlo.
+remark-on-live = Tu nota va a una copia de lectura
+remark-on-live-why = La obra sigue cambiando. Por eso las notas van a una copia de lectura de la obra entera, congelada tal como está ahora. Tu nota empieza como un borrador que solo tú ves. Comparte la copia desde su menú cuando estés listo.
+remark-on-live-passage-changed = La escena cambió antes de hacer la copia, así que tu borrador trata de la escena entera. Vuelve a seleccionar el pasaje para anotarlo.
 copy-extent-book = toda la obra
 copy-extent-sections = { $count ->
         [one] una sección
@@ -714,11 +717,11 @@ share-make-and-invite = Hacer la copia e invitar a { $count }
 share-make-and-invite-nobody-yet = Hacer la copia e invitar
 share-then = Qué pasa cuando esté creada
 share-now = Compartirla ya con lectores
-share-now-hint = Cada persona que nombres recibe un enlace propio, por correo o, con una cuenta, por un aviso.
-share-now-hint-no-mail = Esta instancia no envía correos, así que solo se pueden elegir invitados conocidos con cuenta; se enteran por un aviso.
-share-now-unreachable = Esta instancia no envía correos y ningún invitado conocido tiene cuenta, así que todavía no se puede invitar a nadie.
+share-now-hint = Cada persona que nombres recibe su propio enlace. Le llega por correo o por un aviso si tiene cuenta.
+share-now-hint-no-mail = Esta instancia no envía correos. Solo puedes elegir invitados conocidos con cuenta. Reciben un aviso.
+share-now-unreachable = Esta instancia no envía correos y ningún invitado conocido tiene cuenta. Todavía no se puede invitar a nadie.
 share-only-make = Solo hacerla, quiero añadir notas antes
-share-only-make-hint = La copia se abre sin invitar a nadie. Compártela desde su menú cuando tus notas estén listas.
+share-only-make-hint = Todavía no se invita a nadie. Comparte la copia desde su menú cuando tus notas estén listas.
 share-made-invited = { $count ->
         [one] La copia está hecha y 1 persona está invitada.
        *[other] La copia está hecha y { $count } personas están invitadas.

@@ -445,7 +445,7 @@ copy-by-a-former-member = A former member
 feedback = Feedback
 feedback-nothing-yet = Nothing said about this copy yet.
 feedback-nobody-reads = Nobody reads this copy yet
-feedback-nobody-reads-remarks = Before you share it, you can leave remarks for your readers: why you chose something, or where you want close feedback. Select a passage and choose Remark, or remark on the whole copy.
+feedback-nobody-reads-remarks = Before you share it, you can leave remarks for your readers. Explain a choice or ask for close feedback. Select a passage and choose Remark.
 feedback-your-drafts = Your drafts · { $count }
 feedback-your-drafts-named = Your drafts
 feedback-drafts-only-you = only you see these
@@ -606,6 +606,9 @@ comment-on-live-deleted-on = after 90 days, on { $day }
 comment-on-live-later = You can rename the copy and extend both dates later.
 comment-on-live-make = Make the copy and keep the draft
 comment-on-live-passage-changed = The scene changed before the copy was made, so your draft is about the whole scene. Select the passage again to comment on it.
+remark-on-live = Your remark goes into a reading copy
+remark-on-live-why = The live work keeps changing. So remarks go into a reading copy of the whole work, frozen as it is now. Your remark starts as a draft only you see. Share the copy from its menu when you are ready.
+remark-on-live-passage-changed = The scene changed before the copy was made, so your draft is about the whole scene. Select the passage again to remark on it.
 copy-extent-book = the whole work
 copy-extent-sections = { $count ->
         [one] one section
@@ -714,11 +717,11 @@ share-make-and-invite = Make the copy and invite { $count }
 share-make-and-invite-nobody-yet = Make the copy and invite
 share-then = What happens once it is made
 share-now = Share it with readers now
-share-now-hint = Everyone you name gets a link of their own, by mail or, with an account, by a notice.
-share-now-hint-no-mail = This instance sends no mail, so only known guests with an account can be picked; they are told by a notice.
-share-now-unreachable = This instance sends no mail, and no known guest has an account, so nobody can be invited yet.
+share-now-hint = Everyone you name gets their own link. It comes by mail, or as a notice if they have an account.
+share-now-hint-no-mail = This instance sends no mail. You can only pick known guests with an account. They get a notice.
+share-now-unreachable = This instance sends no mail and no known guest has an account. Nobody can be invited yet.
 share-only-make = Only make it, I want to add remarks first
-share-only-make-hint = The copy opens without inviting anyone. Share it from its menu once your remarks are in.
+share-only-make-hint = Nobody is invited yet. Share the copy from its menu when your remarks are done.
 share-made-invited = { $count ->
         [one] The copy is made and 1 person is invited.
        *[other] The copy is made and { $count } people are invited.

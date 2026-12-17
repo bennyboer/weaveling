@@ -48,43 +48,55 @@ enum Writing {
 
 /// Begins comments on places in the reading view, from wherever a place is offered.
 /// In a reading copy it opens the feedback and starts a draft there about the place.
-/// On the live work, which keeps changing, it asks first to make a copy the comment goes into.
-/// Whoever may leave remarks on a copy, its owners and authors, is offered to begin a remark beside a comment.
+/// On the live work, which keeps changing, it asks first to make a copy the comment or the remark goes into.
+/// Whoever may leave remarks, a project's owners and authors, is offered to begin a remark beside a comment.
 #[derive(Clone, Copy)]
 pub struct Commenting {
     copy: StoredValue<Option<(ReadingCopyId, Drawer)>>,
     feedback: RwSignal<Vec<Feedback>>,
     writing: RwSignal<Option<Writing>>,
-    on_the_live_work: RwSignal<Option<ReadingCopyPlace>>,
+    on_the_live_work: RwSignal<Option<(ReadingCopyPlace, FeedbackKind)>>,
     remarking: Signal<bool>,
+    choosing_on: RwSignal<Option<ReadingCopyPlace>>,
 }
 
 impl Commenting {
     pub fn in_copy(copy: ReadingCopyId, drawer: Drawer, remarking: Signal<bool>) -> Self {
         Self {
             copy: StoredValue::new(Some((copy, drawer))),
-            remarking,
-            ..Self::on_the_live_work()
+            ..Self::on_the_live_work(remarking)
         }
     }
 
-    pub fn on_the_live_work() -> Self {
+    pub fn on_the_live_work(remarking: Signal<bool>) -> Self {
         Self {
             copy: StoredValue::new(None),
             feedback: RwSignal::new(Vec::new()),
             writing: RwSignal::new(None),
             on_the_live_work: RwSignal::new(None),
-            remarking: Signal::stored(false),
+            remarking,
+            choosing_on: RwSignal::new(None),
         }
     }
 
-    /// Whether you may leave remarks here, as an owner or an author of a copy's project.
+    /// Whether the menu to choose a comment or a remark stands open beside this place.
+    pub fn choosing_on(self, place: &ReadingCopyPlace) -> bool {
+        self.choosing_on.with(|open| open.as_ref() == Some(place))
+    }
+
+    /// Opens the menu to choose a comment or a remark beside a place, so any other one closes.
+    pub fn choose_on(self, place: ReadingCopyPlace) {
+        self.choosing_on.set(Some(place));
+    }
+
+    /// Whether you may leave remarks here, as an owner or an author of the project.
     pub fn may_remark(self) -> bool {
         self.remarking.get()
     }
 
-    /// The place a comment on the live work was begun about, while it waits for a copy to be made for it.
-    pub fn begun_on_the_live_work(self) -> RwSignal<Option<ReadingCopyPlace>> {
+    /// The place a comment or a remark on the live work was begun about, and which of them,
+    /// while it waits for a copy to be made for it.
+    pub fn begun_on_the_live_work(self) -> RwSignal<Option<(ReadingCopyPlace, FeedbackKind)>> {
         self.on_the_live_work
     }
 
@@ -92,7 +104,7 @@ impl Commenting {
     /// and pointed at in the column instead, so one place gathers what you say about it.
     pub fn begin(self, place: ReadingCopyPlace, kind: FeedbackKind) {
         let Some((copy, drawer)) = self.copy.get_value() else {
-            self.on_the_live_work.set(Some(place));
+            self.on_the_live_work.set(Some((place, kind)));
             return;
         };
         drawer.open();
@@ -623,7 +635,16 @@ fn submitting_asked(
         "submit-feedback",
         close,
         (
-            html::p().child(move || counted("feedback-submit-fate", drafts.with(Vec::len))),
+            move || {
+                let comments = drafts.with(|drafts| {
+                    drafts
+                        .iter()
+                        .filter(|piece| piece.kind == FeedbackKind::Comment)
+                        .count()
+                });
+
+                (comments > 0).then(|| html::p().child(counted("feedback-submit-fate", comments)))
+            },
             move || {
                 drafts
                     .with(|drafts| any_remark(drafts))

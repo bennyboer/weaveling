@@ -1837,7 +1837,7 @@ test("where nobody could be invited, sharing now is greyed out and says why, and
   const now = sharing(page).getByRole("radio", { name: /^Share it with readers now/ });
   await expect(now).toBeDisabled();
   await expect(sharing(page)).toContainText(
-    "This instance sends no mail, and no known guest has an account, so nobody can be invited yet.",
+    "This instance sends no mail and no known guest has an account. Nobody can be invited yet.",
   );
   // and: only making the copy stands chosen, the button making it
   await expect(
@@ -2984,11 +2984,12 @@ test("on the live work a scene offers a comment, which first asks to make a copy
   await openTheReadingView(page);
   await expect(book(page)).toContainText("Hedy counted them from the wall.");
 
-  // when: a scene is commented on
+  // when: a scene is commented on, the comment chosen from its button's menu
   await book(page)
     .getByRole("button", { name: "Comment on this scene" })
     .first()
     .click();
+  await book(page).getByRole("menuitem", { name: "Comment" }).click();
 
   // then: it asks first to make a copy of the whole work, open 30 days and deleted after 90
   const asked = madeForTheComment(page);
@@ -3271,7 +3272,8 @@ test("drafts of comments and remarks are submitted together, the button counting
   await drafts.locator(".submit").click();
   const asking = page.getByRole("dialog", { name: "Submit your feedback?" });
 
-  // then: the question tells who sees the remarks
+  // then: the question counts the comment alone, and tells who sees the remarks
+  await expect(asking).toContainText("Once submitted, your comment is visible to everyone");
   await expect(asking).toContainText("Remarks are seen by every reader of this copy");
 
   // when: it is confirmed
@@ -3425,6 +3427,30 @@ test("an author chooses a comment or a remark from a section's comment button, t
   await button.click();
   await expect(menu.getByRole("menuitem", { name: "Remark" })).toHaveClass(/drafted/);
   await expect(menu.getByRole("menuitem", { name: "Comment" })).not.toHaveClass(/drafted/);
+});
+
+test("opening a second comment menu closes the first, so only one stands open", async ({
+  page,
+}) => {
+  // given: a copy of a written book, the menu of its first section's comment button open
+  await aCopyOfABookWritten(page, "ReadingOneMenu");
+  const morning = book(page).locator(".section-head", {
+    has: page.getByRole("heading", { name: "Morning", exact: true }),
+  });
+  await morning.hover();
+  await morning.getByRole("button", { name: "Comment on “Morning”" }).click();
+  await expect(morning.getByRole("menu")).toBeVisible();
+
+  // when: the next section's comment button is clicked
+  const market = book(page).locator(".section-head", {
+    has: page.getByRole("heading", { name: "The market", exact: true }),
+  });
+  await market.hover();
+  await market.getByRole("button", { name: "Comment on “The market”" }).click();
+
+  // then: only that section's menu stands open
+  await expect(market.getByRole("menu")).toBeVisible();
+  await expect(book(page).getByRole("menu")).toHaveCount(1);
 });
 
 test("on a phone a scene's comment button offers a comment or a remark in a menu too", async ({
@@ -3649,6 +3675,46 @@ test("a passage commented on in the live work goes into a copy made for it, the 
   await expect(drafts.locator(".note")).toHaveCount(1);
   await expect(drafts.locator(".note .quote")).toHaveText("“boats came”");
   await expect(drafts.locator(".note .comment")).toHaveText("Which boats?");
+});
+
+test("an author remarks on a passage in the live work, the remark kept as one in a copy made for it", async ({
+  page,
+}) => {
+  // given: a written book's live work being read
+  await aBookWritten(page, "ReadingLiveRemark");
+  await openTheReadingView(page);
+  await expect(book(page)).toContainText("The boats came in");
+
+  // when: a passage is selected and remarked on
+  await selecting(page, "boats", "came");
+  await book(page).getByRole("button", { name: "Remark", exact: true }).click();
+
+  // then: it asks to make a copy for the remark
+  const asked = page.getByRole("dialog", { name: "Your remark goes into a reading copy" });
+  await expect(asked.locator(".quote")).toHaveText("“boats came”");
+
+  // when: the remark is written and the copy made
+  await asked.getByRole("textbox", { name: "Your remark" }).click();
+  await page.keyboard.type("Read these closely.");
+  await asked
+    .getByRole("button", { name: "Make the copy and keep the draft" })
+    .click();
+
+  // then: the copy is read, the draft kept in it as a remark on the passage
+  await expect(page).toHaveURL(/\/read\/[^/]+$/);
+  const copy = new URL(page.url()).pathname.split("/").pop();
+  await expect
+    .poll(async () =>
+      (
+        await (
+          await page.request.get(`${API}/feedback/drafts?subjects=reading_copy:${copy}`)
+        ).json()
+      ).map((draft: { kind: string; about: { place: { kind: string } } }) => [
+        draft.kind,
+        draft.about.place.kind,
+      ]),
+    )
+    .toEqual([["remark", "passage"]]);
 });
 
 test("a passage whose scene changed before its copy was made is kept on the scene, and said so", async ({

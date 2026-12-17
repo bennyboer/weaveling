@@ -445,7 +445,7 @@ copy-by-a-former-member = Un ancien membre
 feedback = Retours
 feedback-nothing-yet = Rien n’a encore été dit sur cette copie.
 feedback-nobody-reads = Personne ne lit encore cette copie
-feedback-nobody-reads-remarks = Avant de la partager, vous pouvez laisser des remarques à vos lecteurs : pourquoi vous avez choisi quelque chose, ou où vous voulez un avis précis. Sélectionnez un passage et choisissez Remarque, ou faites une remarque sur toute la copie.
+feedback-nobody-reads-remarks = Avant de la partager, vous pouvez laisser des remarques à vos lecteurs. Expliquez un choix ou demandez un avis précis. Sélectionnez un passage et choisissez Remarque.
 feedback-your-drafts = Vos brouillons · { $count }
 feedback-your-drafts-named = Vos brouillons
 feedback-drafts-only-you = vous seul les voyez
@@ -606,6 +606,9 @@ comment-on-live-deleted-on = après 90 jours, le { $day }
 comment-on-live-later = Vous pourrez renommer la copie et prolonger les deux dates plus tard.
 comment-on-live-make = Faire la copie et garder le brouillon
 comment-on-live-passage-changed = La scène a changé avant que la copie soit faite, alors votre brouillon porte sur toute la scène. Sélectionnez à nouveau le passage pour le commenter.
+remark-on-live = Votre remarque va dans une copie de lecture
+remark-on-live-why = L’œuvre change sans cesse. Les remarques vont donc dans une copie de lecture de l’œuvre entière, figée telle qu’elle est maintenant. Votre remarque commence comme un brouillon que vous seul voyez. Partagez la copie depuis son menu quand vous êtes prêt.
+remark-on-live-passage-changed = La scène a changé avant que la copie soit faite, alors votre brouillon porte sur toute la scène. Sélectionnez à nouveau le passage pour le remarquer.
 copy-extent-book = toute l’œuvre
 copy-extent-sections = { $count ->
         [one] une section
@@ -711,11 +714,11 @@ share-make-and-invite = Faire la copie et inviter { $count }
 share-make-and-invite-nobody-yet = Faire la copie et inviter
 share-then = Ce qui se passe une fois créée
 share-now = La partager dès maintenant avec des lecteurs
-share-now-hint = Chaque personne nommée reçoit son propre lien, par e-mail ou, avec un compte, par une notification.
-share-now-hint-no-mail = Cette instance n’envoie pas d’e-mails : seuls les invités connus avec un compte peuvent être choisis, prévenus par une notification.
-share-now-unreachable = Cette instance n’envoie pas d’e-mails et aucun invité connu n’a de compte : personne ne peut encore être invité.
+share-now-hint = Chaque personne nommée reçoit son propre lien. Il arrive par e-mail ou par une notification si elle a un compte.
+share-now-hint-no-mail = Cette instance n’envoie pas d’e-mails. Vous ne pouvez choisir que des invités connus avec un compte. Ils reçoivent une notification.
+share-now-unreachable = Cette instance n’envoie pas d’e-mails et aucun invité connu n’a de compte. Personne ne peut encore être invité.
 share-only-make = Seulement la créer, je veux d’abord ajouter des remarques
-share-only-make-hint = La copie s’ouvre sans inviter personne. Partagez-la depuis son menu une fois vos remarques en place.
+share-only-make-hint = Personne n’est encore invité. Partagez la copie depuis son menu quand vos remarques sont prêtes.
 share-made-invited = { $count ->
         [one] La copie est faite et 1 personne est invitée.
        *[other] La copie est faite et { $count } personnes sont invitées.

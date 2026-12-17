@@ -13,6 +13,7 @@
     border-radius: 0.5rem;
     background: var(--raised);
     align-content: flex-start;
+    cursor: text;
 
     &:focus-within {
       border-color: var(--accent);

@@ -303,11 +303,12 @@ const ASKED_AGAIN_AFTER_MILLISECONDS: i32 = 150;
 /// as it hears of each copy a moment after it is made.
 pub async fn draft_in_new_copy(
     about: &About,
+    kind: FeedbackKind,
     comment: &[CommentBlock],
 ) -> Result<Feedback, ApiError> {
     let mut asked = 1;
     loop {
-        let drafted = draft(about, FeedbackKind::Comment, comment).await;
+        let drafted = draft(about, kind, comment).await;
         if let Err(failed) = &drafted
             && asked < ASKED_AGAIN_AT_MOST
             && http::refused_as(failed, refused::READING_COPY_UNKNOWN)

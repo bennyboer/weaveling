@@ -123,6 +123,11 @@ fn crumbs_of(pathname: &str) -> Vec<Crumb> {
         ["setup"] => vec![said("set-up-heading", None)],
         ["account"] => vec![said("path-account", None)],
         ["people", _] => vec![said("path-person", None)],
+        ["shared-with-you"] => vec![said("shared-with-you", None)],
+        ["shared-with-you", _, _] => vec![said(
+            "shared-with-you",
+            Some(route::SHARED_WITH_YOU.to_owned()),
+        )],
         ["account", "security"] => vec![
             said("path-account", Some(route::ACCOUNT.to_owned())),
             said("security-heading", None),
@@ -134,6 +139,10 @@ fn crumbs_of(pathname: &str) -> Vec<Crumb> {
         ["account", "notifications"] => vec![
             said("path-account", Some(route::ACCOUNT.to_owned())),
             said("notifications", None),
+        ],
+        ["account", "blocked"] => vec![
+            said("path-account", Some(route::ACCOUNT.to_owned())),
+            said("blocked-heading", None),
         ],
         ["instance", rest @ ..] => {
             let manage = said("account-menu-operator", Some("/instance".to_owned()));
@@ -383,6 +392,29 @@ mod tests {
                 Label::Said("path-account"),
                 Label::Said("notifications"),
             ]
+        );
+        // and: what is blocked under it
+        assert_eq!(
+            labels("/account/blocked"),
+            vec![
+                Label::Home,
+                Label::Said("path-account"),
+                Label::Said("blocked-heading"),
+            ]
+        );
+    }
+
+    #[test]
+    fn what_is_shared_with_you_is_found_and_one_shared_lies_under_it() {
+        // expect: what is shared with you on its own
+        assert_eq!(
+            labels("/shared-with-you"),
+            vec![Label::Home, Label::Said("shared-with-you")]
+        );
+        // and: one shared leading back to it
+        assert_eq!(
+            labels("/shared-with-you/reading_copy/copy_1"),
+            vec![Label::Home, Label::Said("shared-with-you")]
         );
     }
 

@@ -108,7 +108,7 @@ pub fn reading_view(
     let allowed = Allowed::in_project(&slug);
     let commenting = match &copy {
         Some(copy) => Commenting::in_copy(copy.clone(), said, allowed.marking),
-        None => Commenting::on_the_live_work(),
+        None => Commenting::on_the_live_work(allowed.marking),
     };
 
     move || {
@@ -698,6 +698,15 @@ fn comment_here(named: String, commenting: Commenting, place: ReadingCopyPlace) 
     };
     let choosing = RwSignal::new(false);
     let begun = place.clone();
+    {
+        let place = place.clone();
+
+        Effect::new(move |_| {
+            if !commenting.choosing_on(&place) {
+                choosing.set(false);
+            }
+        });
+    }
 
     (
         html::button()
@@ -715,7 +724,11 @@ fn comment_here(named: String, commenting: Commenting, place: ReadingCopyPlace) 
             .on(ev::click, move |event| {
                 if commenting.may_remark() {
                     event.stop_propagation();
-                    choosing.update(|open| *open = !*open);
+                    let opening = !choosing.get_untracked();
+                    if opening {
+                        commenting.choose_on(begun.clone());
+                    }
+                    choosing.set(opening);
                 } else {
                     commenting.begin(begun.clone(), FeedbackKind::Comment);
                 }

@@ -445,7 +445,7 @@ copy-by-a-former-member = Ein ehemaliges Mitglied
 feedback = Feedback
 feedback-nothing-yet = Zu dieser Kopie wurde noch nichts gesagt.
 feedback-nobody-reads = Noch liest niemand diese Kopie
-feedback-nobody-reads-remarks = Bevor du sie teilst, kannst du Anmerkungen für deine Leser hinterlassen: warum du dich für etwas entschieden hast oder wo du genaues Feedback möchtest. Markiere eine Stelle und wähle Anmerken, oder merke etwas zur ganzen Kopie an.
+feedback-nobody-reads-remarks = Bevor du sie teilst, kannst du Anmerkungen für deine Leser hinterlassen. Erkläre eine Entscheidung oder bitte um genaues Feedback. Markiere eine Stelle und wähle Anmerken.
 feedback-your-drafts = Deine Entwürfe · { $count }
 feedback-your-drafts-named = Deine Entwürfe
 feedback-drafts-only-you = nur du siehst sie
@@ -606,6 +606,9 @@ comment-on-live-deleted-on = nach 90 Tagen, am { $day }
 comment-on-live-later = Du kannst die Kopie später umbenennen und beide Daten verlängern.
 comment-on-live-make = Kopie erstellen und Entwurf behalten
 comment-on-live-passage-changed = Die Szene hat sich geändert, bevor die Kopie erstellt wurde, deshalb gilt dein Entwurf der ganzen Szene. Markiere die Stelle erneut, um sie zu kommentieren.
+remark-on-live = Deine Anmerkung kommt in eine Lesekopie
+remark-on-live-why = Das Werk ändert sich laufend. Deshalb kommen Anmerkungen in eine Lesekopie des ganzen Werks, eingefroren wie es jetzt ist. Deine Anmerkung beginnt als Entwurf, den nur du siehst. Teile die Kopie über ihr Menü, wenn du so weit bist.
+remark-on-live-passage-changed = Die Szene hat sich geändert, bevor die Kopie erstellt wurde, deshalb gilt dein Entwurf der ganzen Szene. Markiere die Stelle erneut, um sie anzumerken.
 copy-extent-book = das ganze Werk
 copy-extent-sections = { $count ->
         [one] ein Abschnitt
@@ -711,11 +714,11 @@ share-make-and-invite = Kopie erstellen und { $count } einladen
 share-make-and-invite-nobody-yet = Kopie erstellen und einladen
 share-then = Was passiert, wenn sie erstellt ist
 share-now = Direkt mit Lesern teilen
-share-now-hint = Alle, die du nennst, bekommen einen eigenen Link, per Mail oder, mit Konto, per Benachrichtigung.
-share-now-hint-no-mail = Diese Instanz verschickt keine Mails, darum lassen sich nur bekannte Gäste mit Konto wählen; sie erfahren es per Benachrichtigung.
-share-now-unreachable = Diese Instanz verschickt keine Mails, und kein bekannter Gast hat ein Konto, darum kann noch niemand eingeladen werden.
+share-now-hint = Alle Genannten bekommen einen eigenen Link. Er kommt per Mail oder als Benachrichtigung, wenn sie ein Konto haben.
+share-now-hint-no-mail = Diese Instanz verschickt keine Mails. Du kannst nur bekannte Gäste mit Konto wählen. Sie bekommen eine Benachrichtigung.
+share-now-unreachable = Diese Instanz verschickt keine Mails und kein bekannter Gast hat ein Konto. Noch kann niemand eingeladen werden.
 share-only-make = Nur erstellen, ich möchte vorher Anmerkungen hinzufügen
-share-only-make-hint = Die Kopie öffnet sich, ohne dass jemand eingeladen wird. Teile sie über ihr Menü, sobald deine Anmerkungen stehen.
+share-only-make-hint = Noch wird niemand eingeladen. Teile die Kopie über ihr Menü, wenn deine Anmerkungen fertig sind.
 share-made-invited = { $count ->
         [one] Die Kopie ist erstellt und 1 Person ist eingeladen.
        *[other] Die Kopie ist erstellt und { $count } Personen sind eingeladen.

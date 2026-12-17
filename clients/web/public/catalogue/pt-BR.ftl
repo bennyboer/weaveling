@@ -445,7 +445,7 @@ copy-by-a-former-member = Um ex-membro
 feedback = Comentários
 feedback-nothing-yet = Nada foi dito sobre esta cópia ainda.
 feedback-nobody-reads = Ninguém lê esta cópia ainda
-feedback-nobody-reads-remarks = Antes de compartilhar, você pode deixar observações para seus leitores: por que escolheu algo, ou onde quer um retorno detalhado. Selecione um trecho e escolha Observação, ou faça uma observação sobre a cópia inteira.
+feedback-nobody-reads-remarks = Antes de compartilhar você pode deixar observações para seus leitores. Explique uma escolha ou peça um retorno detalhado. Selecione um trecho e escolha Observação.
 feedback-your-drafts = Seus rascunhos · { $count }
 feedback-your-drafts-named = Seus rascunhos
 feedback-drafts-only-you = só você os vê
@@ -606,6 +606,9 @@ comment-on-live-deleted-on = depois de 90 dias, em { $day }
 comment-on-live-later = Você pode renomear a cópia e estender as duas datas depois.
 comment-on-live-make = Fazer a cópia e manter o rascunho
 comment-on-live-passage-changed = A cena mudou antes de a cópia ser feita, então seu rascunho é sobre a cena inteira. Selecione o trecho de novo para comentá-lo.
+remark-on-live = Sua observação vai para uma cópia de leitura
+remark-on-live-why = A obra continua mudando. Por isso as observações vão para uma cópia de leitura da obra inteira, congelada como está agora. Sua observação começa como um rascunho que só você vê. Compartilhe a cópia pelo menu dela quando estiver pronto.
+remark-on-live-passage-changed = A cena mudou antes de a cópia ser feita, então seu rascunho é sobre a cena inteira. Selecione o trecho de novo para fazer uma observação.
 copy-extent-book = a obra toda
 copy-extent-sections = { $count ->
         [one] uma seção
@@ -714,11 +717,11 @@ share-make-and-invite = Fazer a cópia e convidar { $count }
 share-make-and-invite-nobody-yet = Fazer a cópia e convidar
 share-then = O que acontece depois de criada
 share-now = Compartilhar já com leitores
-share-now-hint = Cada pessoa que você nomear recebe um link próprio, por e-mail ou, com uma conta, por um aviso.
-share-now-hint-no-mail = Esta instância não envia e-mails, então só convidados conhecidos com conta podem ser escolhidos; eles ficam sabendo por um aviso.
-share-now-unreachable = Esta instância não envia e-mails e nenhum convidado conhecido tem conta, então ninguém pode ser convidado ainda.
+share-now-hint = Cada pessoa que você nomear recebe um link próprio. Ele chega por e-mail ou por um aviso se ela tiver conta.
+share-now-hint-no-mail = Esta instância não envia e-mails. Você só pode escolher convidados conhecidos com conta. Eles recebem um aviso.
+share-now-unreachable = Esta instância não envia e-mails e nenhum convidado conhecido tem conta. Ninguém pode ser convidado ainda.
 share-only-make = Só criar, quero adicionar observações antes
-share-only-make-hint = A cópia abre sem convidar ninguém. Compartilhe pelo menu dela quando suas observações estiverem prontas.
+share-only-make-hint = Ninguém é convidado ainda. Compartilhe a cópia pelo menu dela quando suas observações estiverem prontas.
 share-made-invited = { $count ->
         [one] A cópia está feita e 1 pessoa foi convidada.
        *[other] A cópia está feita e { $count } pessoas foram convidadas.

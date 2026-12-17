@@ -40,16 +40,16 @@ fn said_with(key: &'static str, args: &[(&'static str, String)]) -> String {
     speech::say_with(key, &told)
 }
 
-/// Once a comment is begun on the live work, asks to make a reading copy of the whole work for it,
-/// as comments are kept in a copy: the live work keeps changing.
+/// Once a comment or a remark is begun on the live work, asks to make a reading copy of the whole work for it,
+/// as feedback is kept in a copy: the live work keeps changing.
 pub fn asked(slug: String, commenting: Commenting, book: RwSignal<Option<Book>>) -> impl IntoView {
     let begun = commenting.begun_on_the_live_work();
 
     move || {
-        begun.get().map(|place| {
+        begun.get().map(|(place, kind)| {
             let slug = slug.clone();
 
-            view! { <Portal>{making_a_copy(slug.clone(), place.clone(), begun, book)}</Portal> }
+            view! { <Portal>{making_a_copy(slug.clone(), place.clone(), kind, begun, book)}</Portal> }
         })
     }
 }
@@ -57,7 +57,8 @@ pub fn asked(slug: String, commenting: Commenting, book: RwSignal<Option<Book>>)
 fn making_a_copy(
     slug: String,
     place: ReadingCopyPlace,
-    begun: RwSignal<Option<ReadingCopyPlace>>,
+    kind: FeedbackKind,
+    begun: RwSignal<Option<(ReadingCopyPlace, FeedbackKind)>>,
     book: RwSignal<Option<Book>>,
 ) -> impl IntoView {
     let now = OffsetDateTime::now_utc();
@@ -117,7 +118,7 @@ fn making_a_copy(
                     reading_copy: made.id.clone(),
                     place,
                 };
-                let drafted = match feedback::draft_in_new_copy(&about, &comment).await {
+                let drafted = match feedback::draft_in_new_copy(&about, kind, &comment).await {
                     Ok(drafted) => drafted,
                     Err(failure) => {
                         _ = failed.try_set(Some(failure));
@@ -129,7 +130,10 @@ fn making_a_copy(
                     close();
                     Drawer::as_last_left(view::FEEDBACK_KEPT, true).open();
                     if moved {
-                        note.tell(speech::say("comment-on-live-passage-changed"));
+                        note.tell(speech::say(match kind {
+                            FeedbackKind::Comment => "comment-on-live-passage-changed",
+                            FeedbackKind::Remark => "remark-on-live-passage-changed",
+                        }));
                     }
                     navigate(
                         &route::reading_copy(&slug, &made.id.to_string()),
@@ -141,11 +145,17 @@ fn making_a_copy(
     });
 
     dialog::modal(
-        Signal::derive(speech::said("comment-on-live")),
+        Signal::derive(speech::said(match kind {
+            FeedbackKind::Comment => "comment-on-live",
+            FeedbackKind::Remark => "remark-on-live",
+        })),
         "comment-on-live",
         close,
         (
-            html::p().child(speech::said("comment-on-live-why")),
+            html::p().child(speech::said(match kind {
+                FeedbackKind::Comment => "comment-on-live-why",
+                FeedbackKind::Remark => "remark-on-live-why",
+            })),
             html::div()
                 .class("about")
                 .child(column::what_about(&place, book)),
@@ -186,7 +196,7 @@ fn making_a_copy(
             move || failed.get().map(problem::problem),
             composer::composer(
                 Vec::new(),
-                FeedbackKind::Comment,
+                kind,
                 "comment-on-live-make",
                 Signal::derive(move || making.running()),
                 move |comment| making.start(comment),

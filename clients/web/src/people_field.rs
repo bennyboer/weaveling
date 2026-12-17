@@ -240,6 +240,7 @@ pub(crate) fn people_field(
     suggestions: impl Fn() -> Option<AnyView> + Send + Sync + 'static,
 ) -> impl IntoView {
     let addresses = field.addresses;
+    let typed: NodeRef<html::Input> = NodeRef::new();
 
     html::div().class("field people-field").child((
         html::label()
@@ -247,35 +248,43 @@ pub(crate) fn people_field(
             .r#for(id)
             .child(speech::said(label)),
         html::div().class("typing").child((
-            html::div().class("addresses").child((
-                move || {
-                    addresses
-                        .with(|held| held.finished.clone())
-                        .into_iter()
-                        .map(|address| crate::people_field::an_address(address, addresses))
-                        .collect::<Vec<_>>()
-                },
-                move || {
-                    field
-                        .picked
-                        .get()
-                        .into_iter()
-                        .map(|picked| crate::people_field::someone_picked(picked, field.picked))
-                        .collect::<Vec<_>>()
-                },
-                html::input()
-                    .id(id)
-                    .r#type("text")
-                    .attr("inputmode", "email")
-                    .attr("autocomplete", "off")
-                    .prop("value", move || addresses.with(|held| held.typing.clone()))
-                    .on(ev::input, move |event| {
-                        let written = event_target_value(&event);
-                        addresses.update(|held| held.typed(&written));
-                    })
-                    .on(ev::keydown, move |event| field.key_pressed(&event))
-                    .on(ev::paste, move |event| field.pasted(&event)),
-            )),
+            html::div()
+                .class("addresses")
+                .on(ev::click, move |_| {
+                    if let Some(input) = typed.get_untracked() {
+                        _ = input.focus();
+                    }
+                })
+                .child((
+                    move || {
+                        addresses
+                            .with(|held| held.finished.clone())
+                            .into_iter()
+                            .map(|address| crate::people_field::an_address(address, addresses))
+                            .collect::<Vec<_>>()
+                    },
+                    move || {
+                        field
+                            .picked
+                            .get()
+                            .into_iter()
+                            .map(|picked| crate::people_field::someone_picked(picked, field.picked))
+                            .collect::<Vec<_>>()
+                    },
+                    html::input()
+                        .node_ref(typed)
+                        .id(id)
+                        .r#type("text")
+                        .attr("inputmode", "email")
+                        .attr("autocomplete", "off")
+                        .prop("value", move || addresses.with(|held| held.typing.clone()))
+                        .on(ev::input, move |event| {
+                            let written = event_target_value(&event);
+                            addresses.update(|held| held.typed(&written));
+                        })
+                        .on(ev::keydown, move |event| field.key_pressed(&event))
+                        .on(ev::paste, move |event| field.pasted(&event)),
+                )),
             suggestions,
         )),
         move || {
