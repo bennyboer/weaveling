@@ -638,6 +638,17 @@
     }
   }
 
+  /* Sharing now can be out of reach, where nobody could be invited; it is greyed out and says why. */
+  .what-option.unavailable {
+    cursor: default;
+    opacity: 0.6;
+  }
+
+  /* The field to name readers in stands under the card it belongs to, indented as part of it. */
+  .then .within {
+    margin: 0 0 0.25rem 2.125rem;
+  }
+
   .tree + .hint {
     margin-top: 0.625rem;
   }

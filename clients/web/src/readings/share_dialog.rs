@@ -79,8 +79,9 @@ fn day_read(written: &str) -> Option<Date> {
 /// The dialog an author makes a reading copy in, in three steps: what of the work to share and its name,
 /// how long it is open and kept, and last who it is shared with, summing up the steps before.
 /// It starts with the whole work chosen, or with the section or the scene it was asked for from,
-/// once the work's sections are known. Back keeps what was chosen. Once made, whoever was named is invited into it, the copy is opened,
-/// and a quiet note tells how the inviting went.
+/// once the work's sections are known. Back keeps what was chosen. The last step asks whether it is shared
+/// with readers now or only made, for the authors to leave remarks first. Once made, whoever was named
+/// is invited into it, the copy is opened, and a quiet note tells how the inviting went.
 pub fn share_dialog(
     slug: String,
     at_first: ChosenAtFirst,
@@ -229,7 +230,7 @@ pub fn share_dialog(
                     .into_any(),
                 Step::Who => (
                     crate::readings::share_dialog::summed_up(chosen, step),
-                    whom.field(),
+                    whom.choice(),
                 )
                     .into_any(),
             },
@@ -245,9 +246,10 @@ pub fn share_dialog(
                         .disabled(move || unusable() || !whom.may_be_invited())
                         .attr("aria-busy", move || making.busy())
                         .on(ev::click, move |_| making.start(()))
-                        .child(move || match whom.count() {
-                            0 => speech::say("share-make"),
-                            count => {
+                        .child(move || match (whom.shares_now(), whom.count()) {
+                            (false, _) => speech::say("share-make"),
+                            (true, 0) => speech::say("share-make-and-invite-nobody-yet"),
+                            (true, count) => {
                                 said_with("share-make-and-invite", &[("count", count.to_string())])
                             }
                         })

@@ -1555,6 +1555,13 @@ async function openTheShareDialog(page: Page) {
 
 const next = (page: Page) => sharing(page).getByRole("button", { name: "Next" });
 
+/// Chooses on the last step to only make the copy, inviting nobody yet.
+async function onlyMade(page: Page) {
+  await sharing(page)
+    .getByRole("radio", { name: /^Only make it, I want to add remarks first/ })
+    .check();
+}
+
 /// Goes on from the first step to the last, taking what each step holds.
 async function toTheLastStep(page: Page) {
   await next(page).click();
@@ -1585,6 +1592,7 @@ test("an author shares the whole work as a reading copy, and is taken to it", as
   await name.fill("For Lena");
   await toTheLastStep(page);
   const asked = copyAskedFor(page);
+  await onlyMade(page);
   await sharing(page).getByRole("button", { name: "Make the copy" }).click();
 
   // then: the whole work is asked for under that name, closing before it is deleted
@@ -1636,6 +1644,7 @@ test("sections in a row are shared from the first ticked to the last", async ({
   // when: the copy is made
   await toTheLastStep(page);
   const asked = copyAskedFor(page);
+  await onlyMade(page);
   await sharing(page).getByRole("button", { name: "Make the copy" }).click();
 
   // then: the run from the first to the third is asked for
@@ -1719,8 +1728,8 @@ test("a copy is made in three steps, the last summing up the others and leading 
     /^Open until.*Change$/,
     /^Deleted on.*Change$/,
   ]);
-  // and: that sharing it with anyone is up to the author
-  await expect(sharing(page)).toContainText("Step 3 of 3 · Who you share it with (optional)");
+  // and: that it asks who reads it
+  await expect(sharing(page)).toContainText("Step 3 of 3 · Who reads it");
 
   // when: how long it is open is followed back
   await chosen.getByRole("button", { name: /^Open until / }).click();
@@ -1743,8 +1752,13 @@ test("people named on the last step are invited into the copy once it is made, a
   await openTheShareDialog(page);
   await toTheLastStep(page);
 
-  // then: nobody is named yet, so it only makes the copy, and asks no language
-  await expect(sharing(page).getByRole("button", { name: "Make the copy", exact: true })).toBeVisible();
+  // then: sharing it now stands chosen, but nobody is named yet, so it cannot be made, and asks no language
+  await expect(
+    sharing(page).getByRole("radio", { name: /^Share it with readers now/ }),
+  ).toBeChecked();
+  await expect(
+    sharing(page).getByRole("button", { name: "Make the copy and invite", exact: true }),
+  ).toBeDisabled();
   await expect(sharing(page).getByLabel("Language of the invitation")).toHaveCount(0);
 
   // when: two addresses are typed
@@ -1776,6 +1790,62 @@ test("people named on the last step are invited into the copy once it is made, a
   await expect(page.getByRole("status")).toContainText(
     "The copy is made and 2 people are invited.",
   );
+});
+
+test("a copy only made, for remarks first, invites nobody, though people were named before", async ({
+  page,
+}) => {
+  // given: an instance that mails guests, and a project's share dialog on its last step
+  const invited = await linksAnswered(page, [], { mails: true });
+  await aReadingView(page, "ReadingShareOnlyMade");
+  await openTheShareDialog(page);
+  await toTheLastStep(page);
+
+  // when: an address is typed, and then only making the copy chosen
+  await sharing(page)
+    .getByLabel("Email addresses or known guests")
+    .pressSequentially("lena@example.org ");
+  await onlyMade(page);
+
+  // then: the field to name readers goes away, and the button only makes the copy
+  await expect(sharing(page).getByLabel("Email addresses or known guests")).toHaveCount(0);
+  const making = sharing(page).getByRole("button", { name: "Make the copy", exact: true });
+  await expect(making).toBeEnabled();
+
+  // when: the copy is made
+  await making.click();
+
+  // then: it is opened, and nobody is invited
+  await expect(page).toHaveURL(/\/read\/copy_\w+$/);
+  await expect(page.getByRole("status")).toHaveCount(0);
+  expect(invited).toHaveLength(0);
+});
+
+test("where nobody could be invited, sharing now is greyed out and says why, and only making the copy stands chosen", async ({
+  page,
+}) => {
+  // given: an instance that mails nobody, no known guest with an account
+  await linksAnswered(page, [], { mails: false });
+  await knownInProjectAnswered(page, [PRIM_BY_ADDRESS]);
+  await aReadingView(page, "ReadingShareNobodyReached");
+  await openTheShareDialog(page);
+
+  // when: the last step is reached
+  await toTheLastStep(page);
+
+  // then: sharing now cannot be chosen, and says why
+  const now = sharing(page).getByRole("radio", { name: /^Share it with readers now/ });
+  await expect(now).toBeDisabled();
+  await expect(sharing(page)).toContainText(
+    "This instance sends no mail, and no known guest has an account, so nobody can be invited yet.",
+  );
+  // and: only making the copy stands chosen, the button making it
+  await expect(
+    sharing(page).getByRole("radio", { name: /^Only make it, I want to add remarks first/ }),
+  ).toBeChecked();
+  await expect(
+    sharing(page).getByRole("button", { name: "Make the copy", exact: true }),
+  ).toBeEnabled();
 });
 
 /// Answers the known guests of the project a copy is being made of, before the copy is there.
@@ -1837,7 +1907,7 @@ test("where the instance mails nobody, only known guests with an account are off
   await aReadingView(page, "ReadingShareNoMail");
   await openTheShareDialog(page);
   await toTheLastStep(page);
-  const field = sharing(page).getByLabel("Known guests with an account");
+  const field = sharing(page).getByRole("textbox", { name: "Known guests with an account" });
 
   // when: an address is typed
   await field.pressSequentially("lena@example.org ");
@@ -1903,6 +1973,7 @@ test("scenes in a row are shared from the first ticked to the last, across their
   // when: the copy is made
   await toTheLastStep(page);
   const asked = copyAskedFor(page);
+  await onlyMade(page);
   await sharing(page).getByRole("button", { name: "Make the copy" }).click();
 
   // then: the run from the first scene to the last is asked for
@@ -1947,6 +2018,7 @@ test("a section is shared as a reading copy from its menu in the writing view, w
   // when: the copy is made
   await toTheLastStep(page);
   const asked = copyAskedFor(page);
+  await onlyMade(page);
   await sharing(page).getByRole("button", { name: "Make the copy" }).click();
 
   // then: the part and the chapter are asked for, and the copy is read
@@ -1993,6 +2065,7 @@ test("a scene is shared as a reading copy from its menu in the writing view, and
   await sharing(page).getByRole("checkbox", { name: "The stalls" }).check();
   await toTheLastStep(page);
   const asked = copyAskedFor(page);
+  await onlyMade(page);
   await sharing(page).getByRole("button", { name: "Make the copy" }).click();
 
   // then: the run from the scene to the one ticked is asked for
