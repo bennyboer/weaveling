@@ -10,3 +10,4 @@ pub mod pending;
 pub mod service;
 pub mod thread;
 pub mod view;
+pub mod watching;

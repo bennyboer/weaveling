@@ -656,8 +656,7 @@ test("an owner makes a link to a copy, for some and with a password, copies it, 
   await aCopyReadAs(page, "ReadingLinks", "owner");
 
   // when: the copy's links are opened
-  await page.locator(".reading-bar").getByRole("button", { name: "More about this copy" }).click();
-  await page.getByRole("menuitem", { name: "Share…" }).click();
+  await page.locator(".reading-bar").getByRole("button", { name: "Share…" }).click();
 
   // then: the four newest that work are listed, the rest folded away
   const listed = linksDialog(page).locator(".link");
@@ -722,8 +721,7 @@ test("an owner invites guests by email, each to a link of their own, and is told
   // given: an owner reading a copy with one link
   const made = await linksAnswered(page, [aLink(1)]);
   await aCopyReadAs(page, "ReadingInvites", "owner");
-  await page.locator(".reading-bar").getByRole("button", { name: "More about this copy" }).click();
-  await page.getByRole("menuitem", { name: "Share…" }).click();
+  await page.locator(".reading-bar").getByRole("button", { name: "Share…" }).click();
 
   // when: guests are to be invited by email, and two addresses are typed, one of them none
   await linksDialog(page).getByRole("button", { name: "Invite by email" }).click();
@@ -780,8 +778,7 @@ test("invitations by email go out in the language picked, starting as the one th
   // given: an owner reading a copy, inviting by email
   const made = await linksAnswered(page, [aLink(1)]);
   await aCopyReadAs(page, "ReadingInvitesInGerman", "owner");
-  await page.locator(".reading-bar").getByRole("button", { name: "More about this copy" }).click();
-  await page.getByRole("menuitem", { name: "Share…" }).click();
+  await page.locator(".reading-bar").getByRole("button", { name: "Share…" }).click();
   await linksDialog(page).getByRole("button", { name: "Invite by email" }).click();
   const inviting = page.getByRole("dialog", { name: "Invite by email" });
 
@@ -839,8 +836,7 @@ test("known guests are suggested by name while inviting by email, and picked bes
   ]);
   await whoJoinedAnswered(page, []);
   await aCopyReadAs(page, "ReadingSuggestsKnown", "owner");
-  await page.locator(".reading-bar").getByRole("button", { name: "More about this copy" }).click();
-  await page.getByRole("menuitem", { name: "Share…" }).click();
+  await page.locator(".reading-bar").getByRole("button", { name: "Share…" }).click();
   await linksDialog(page).getByRole("button", { name: "Invite by email" }).click();
   const inviting = page.getByRole("dialog", { name: "Invite by email" });
   const field = inviting.getByLabel("Email addresses or known guests");
@@ -907,8 +903,7 @@ test("links to known guests show whom they are for, an account's told by a notic
   await whoJoinedAnswered(page, []);
   await knownGuestsAnswered(page, []);
   await aCopyReadAs(page, "ReadingKnownLinks", "owner");
-  await page.locator(".reading-bar").getByRole("button", { name: "More about this copy" }).click();
-  await page.getByRole("menuitem", { name: "Share…" }).click();
+  await page.locator(".reading-bar").getByRole("button", { name: "Share…" }).click();
   const listed = linksDialog(page).locator(".link");
   const named = (name: string) =>
     listed.filter({ has: page.locator(".what > b").getByText(name, { exact: true }) });
@@ -938,8 +933,7 @@ test("an owner mails a link again to its address while nobody joined through it"
     aLink(3),
   ]);
   await aCopyReadAs(page, "ReadingMailAgain", "owner");
-  await page.locator(".reading-bar").getByRole("button", { name: "More about this copy" }).click();
-  await page.getByRole("menuitem", { name: "Share…" }).click();
+  await page.locator(".reading-bar").getByRole("button", { name: "Share…" }).click();
 
   // then: only lena's link may be mailed again
   const listed = linksDialog(page).locator(".link");
@@ -969,8 +963,7 @@ test("on a phone a link offers its copying and keeps the rest in a menu", async 
   await page.setViewportSize({ width: 390, height: 844 });
   await linksAnswered(page, [forAddress(1, "lena@example.org")]);
   await aCopyReadAs(page, "ReadingPhoneLinks", "owner");
-  await page.locator(".reading-bar").getByRole("button", { name: "More about this copy" }).click();
-  await page.getByRole("menuitem", { name: "Share…" }).click();
+  await page.locator(".reading-bar").getByRole("button", { name: "Share…" }).click();
 
   // then: the link shows its copying, and the rest is behind its menu
   const lena = linksDialog(page).locator(".link").first();
@@ -1000,8 +993,7 @@ test("guests are not offered to be invited by email where the instance mails nob
   await aCopyReadAs(page, "ReadingNoMail", "owner");
 
   // when: the copy's links are opened
-  await page.locator(".reading-bar").getByRole("button", { name: "More about this copy" }).click();
-  await page.getByRole("menuitem", { name: "Share…" }).click();
+  await page.locator(".reading-bar").getByRole("button", { name: "Share…" }).click();
 
   // then: a link may be made, but nobody is invited by email
   await expect(linksDialog(page).getByRole("button", { name: "New link" })).toBeVisible();
@@ -1112,8 +1104,7 @@ test("an owner sees the known guests, and removes one once asked", async ({ page
   ]);
   await whoJoinedAnswered(page, []);
   await aCopyReadAs(page, "ReadingKnownGuests", "owner");
-  await page.locator(".reading-bar").getByRole("button", { name: "More about this copy" }).click();
-  await page.getByRole("menuitem", { name: "Share…" }).click();
+  await page.locator(".reading-bar").getByRole("button", { name: "Share…" }).click();
 
   // when: the known guests are shown
   await linksDialog(page).getByRole("tab", { name: "Known guests · 3" }).click();
@@ -1193,8 +1184,7 @@ test("an owner invites a known guest to the copy from their row, and sees who is
   ]);
   await whoJoinedAnswered(page, []);
   await aCopyReadAs(page, "ReadingKnownInvite", "owner");
-  await page.locator(".reading-bar").getByRole("button", { name: "More about this copy" }).click();
-  await page.getByRole("menuitem", { name: "Share…" }).click();
+  await page.locator(".reading-bar").getByRole("button", { name: "Share…" }).click();
 
   // when: the known guests are shown
   await linksDialog(page).getByRole("tab", { name: "Known guests · 3" }).click();
@@ -1235,8 +1225,7 @@ test("on a phone, a known guest is removed from the menu beside them", async ({ 
     },
   ]);
   await aCopyReadAs(page, "ReadingKnownOnPhone", "owner");
-  await page.locator(".reading-bar").getByRole("button", { name: "More about this copy" }).click();
-  await page.getByRole("menuitem", { name: "Share…" }).click();
+  await page.locator(".reading-bar").getByRole("button", { name: "Share…" }).click();
 
   // when: the known guests are shown
   await linksDialog(page).getByRole("tab", { name: "Known 1" }).click();
@@ -1264,8 +1253,7 @@ test("an owner is told when nobody can be invited again yet", async ({ page }) =
   await knownGuestsAnswered(page, []);
   await whoJoinedAnswered(page, []);
   await aCopyReadAs(page, "ReadingNoKnownGuests", "owner");
-  await page.locator(".reading-bar").getByRole("button", { name: "More about this copy" }).click();
-  await page.getByRole("menuitem", { name: "Share…" }).click();
+  await page.locator(".reading-bar").getByRole("button", { name: "Share…" }).click();
 
   // when: the known guests are shown
   await linksDialog(page).getByRole("tab", { name: "Known guests · 0" }).click();
@@ -1306,8 +1294,7 @@ test("an owner sees who joined through the links, and shuts one out once asked a
     },
   ]);
   await aCopyReadAs(page, "ReadingWhoJoined", "owner");
-  await page.locator(".reading-bar").getByRole("button", { name: "More about this copy" }).click();
-  await page.getByRole("menuitem", { name: "Share…" }).click();
+  await page.locator(".reading-bar").getByRole("button", { name: "Share…" }).click();
 
   // when: who joined is shown
   await linksDialog(page).getByRole("tab", { name: "Who joined · 3" }).click();
@@ -1364,8 +1351,7 @@ test("an owner sends a guest who left an address a new link once asked, and is t
     { unmailed: ["guest_priya"] },
   );
   await aCopyReadAs(page, "ReadingSendAgain", "owner");
-  await page.locator(".reading-bar").getByRole("button", { name: "More about this copy" }).click();
-  await page.getByRole("menuitem", { name: "Share…" }).click();
+  await page.locator(".reading-bar").getByRole("button", { name: "Share…" }).click();
   await linksDialog(page).getByRole("tab", { name: "Who joined · 4" }).click();
 
   // then: only lena and priya may be sent their link again
@@ -1395,16 +1381,100 @@ test("an owner sends a guest who left an address a new link once asked, and is t
 });
 
 test("only an owner or an author shares a copy by links", async ({ page }) => {
-  // given: a reader of the project reading a copy
+  // given: a reader of the project reading a copy they may change
   await linksAnswered(page, []);
+  await watchingAnswered(page, false);
   await aCopyReadAs(page, "ReadingNoLinks", "reader");
+  const bar = page.getByRole("toolbar", { name: "This copy" });
 
-  // when: what may be done with the copy is opened
-  await page.locator(".reading-bar").getByRole("button", { name: "More about this copy" }).click();
+  // then: the bar above it offers no sharing, only watching and the copy's menu
+  await expect(bar.getByRole("button")).toHaveText(["Watching", ""]);
+  await expect(bar.getByRole("button", { name: "Share…" })).toHaveCount(0);
 
-  // then: no links are offered among it
+  // when: the copy's menu is opened
+  await bar.getByRole("button", { name: "More about this copy" }).click();
+
+  // then: it holds no sharing either
   await expect(page.getByRole("menuitem", { name: "Rename…" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Share…" })).toHaveCount(0);
+});
+
+/// Answers whether you watch the copy, as asked, and keeps every change asked for; a change fails where asked to.
+async function watchingAnswered(page: Page, watching: boolean, { failing = false } = {}) {
+  const asked: string[] = [];
+  await page.route(
+    (url) => url.pathname === "/api/feedback/watching",
+    (route) => {
+      const method = route.request().method();
+      const subject = new URL(route.request().url()).searchParams.get("subject");
+      if (method === "GET") {
+        return route.fulfill({ json: { watching } });
+      }
+      asked.push(`${method} ${subject?.split(":")[0]}`);
+      return failing
+        ? route.fulfill({ status: 500, json: { detail: "Something went wrong." } })
+        : route.fulfill({ status: 204 });
+    },
+  );
+
+  return asked;
+}
+
+test("an owner finds watching, sharing and the copy's menu on the right of the bar above a copy", async ({
+  page,
+}) => {
+  // given: an owner reading a copy, watching it
+  await linksAnswered(page, []);
+  await watchingAnswered(page, true);
+  await aCopyReadAs(page, "ReadingCopyBar", "owner");
+
+  // then: the bar holds watching, pressed, then sharing, then the copy's menu
+  const bar = page.getByRole("toolbar", { name: "This copy" });
+  await expect(bar.getByRole("button")).toHaveText(["Watching", "Share…", ""]);
+  await expect(bar.getByRole("button", { name: "Watching" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(bar.getByRole("button").last()).toHaveAccessibleName("More about this copy");
+});
+
+test("a member watches a copy from the bar above it, and stops again", async ({ page }) => {
+  // given: a reader of the project reading a copy they do not watch
+  const asked = await watchingAnswered(page, false);
+  await aCopyReadAs(page, "ReadingWatching", "reader");
+  const watching = page
+    .getByRole("toolbar", { name: "This copy" })
+    .getByRole("button", { name: "Watching" });
+  await expect(watching).toHaveAttribute("aria-pressed", "false");
+
+  // when: watching is pressed
+  await watching.click();
+
+  // then: it is pressed, and watching the copy is asked for
+  await expect(watching).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => asked).toEqual(["PUT reading_copy"]);
+
+  // when: it is pressed again
+  await watching.click();
+
+  // then: it is let go, and stopping is asked for
+  await expect(watching).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(() => asked).toEqual(["PUT reading_copy", "DELETE reading_copy"]);
+});
+
+test("watching a copy goes back where the change fails", async ({ page }) => {
+  // given: a reader reading a copy they do not watch, every change failing
+  await watchingAnswered(page, false, { failing: true });
+  await aCopyReadAs(page, "ReadingWatchingFails", "reader");
+  const watching = page
+    .getByRole("toolbar", { name: "This copy" })
+    .getByRole("button", { name: "Watching" });
+
+  // when: watching is pressed
+  await watching.click();
+
+  // then: it is let go again
+  await expect(watching).toHaveAttribute("aria-pressed", "false");
 });
 
 test("the switcher lists the live work and every reading copy, with when each closes and is deleted", async ({

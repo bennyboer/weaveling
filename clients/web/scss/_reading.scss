@@ -133,6 +133,46 @@
   gap: 0.5rem;
 }
 
+/* Under the switcher, on the right: watching the copy, sharing it, and its menu. */
+.reading-view .copy-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.5rem;
+
+  .watching,
+  .share-copy {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-height: 2rem;
+    padding: 0 0.75rem;
+    border: 1px solid var(--line);
+    border-radius: 0.4375rem;
+    background: none;
+    color: var(--ink);
+    font: 400 0.875rem/1 var(--reading);
+    cursor: pointer;
+
+    &:hover,
+    &:focus-visible {
+      border-color: color-mix(in srgb, var(--muted) 70%, transparent);
+    }
+
+    svg {
+      width: 1rem;
+      height: 1rem;
+    }
+  }
+
+  .watching[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    font-weight: 500;
+  }
+}
+
 .reading-view .copy-name {
   margin: 0;
   font: 600 1rem/1.3 var(--heading);

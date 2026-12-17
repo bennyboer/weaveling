@@ -476,6 +476,12 @@ pub struct DraftFeedbackRequest {
     pub comment: Vec<CommentBlockDTO>,
 }
 
+/// Whether you watch a subject, so you are told of feedback given on it, as `GET /feedback/watching?subject=` answers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub struct WatchingDTO {
+    pub watching: bool,
+}
+
 /// The drafts to submit together, by their ids, as the client shows them; at most `COUNTED_AT_ONCE`.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct SubmitDraftsRequest {

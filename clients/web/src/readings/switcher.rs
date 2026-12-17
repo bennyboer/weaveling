@@ -47,7 +47,8 @@ fn day(moment: time::OffsetDateTime) -> String {
     moment::human_day(moment)
 }
 
-/// The bar above the text: the switcher, which says what is read and when, and the copy's menu for whoever may change it.
+/// The bar above the text: the switcher, which says what is read and when, and under it, for a copy, a bar on the right:
+/// watching it, for every member; sharing it by links, for an owner or an author; and the copy's menu, for whoever may change it.
 pub fn reading_bar(
     slug: String,
     reading: Option<ReadingCopyId>,
@@ -64,21 +65,32 @@ pub fn reading_bar(
     let shares_by_link =
         Memo::new(move |_| chosen.with(Option::is_some) && roles.may_share_by_link(&linked_from));
     let tools = move || {
-        (may_change.get() || shares_by_link.get()).then(|| {
-            copy_tools::copy_tools(
-                changed_from.clone(),
-                chosen,
-                copies,
-                may_change.into(),
-                shares_by_link.into(),
-            )
-        })
+        may_change
+            .get()
+            .then(|| copy_tools::copy_tools(changed_from.clone(), chosen, copies))
     };
+    let sharing_by_link = move || {
+        shares_by_link
+            .get()
+            .then(|| copy_tools::share_button(chosen))
+    };
+    let watching = reading
+        .clone()
+        .map(crate::feedback::watching::watching_toggle);
+
+    let on_a_copy = reading.is_some();
 
     html::div().class("reading-bar").child((
         html::div()
             .class("what-is-read")
-            .child((switcher(slug, reading, copies, chosen, sharing), tools)),
+            .child(switcher(slug, reading, copies, chosen, sharing)),
+        on_a_copy.then(|| {
+            html::div()
+                .class("copy-bar")
+                .role("toolbar")
+                .attr("aria-label", speech::said("copy-bar"))
+                .child((watching, sharing_by_link, tools))
+        }),
         move || {
             sharing.get().then(|| {
                 share_dialog::share_dialog(shared_from.clone(), ChosenAtFirst::Work, move || {

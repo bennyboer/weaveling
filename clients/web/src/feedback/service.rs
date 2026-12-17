@@ -3,7 +3,8 @@ use std::collections::HashMap;
 use feedback_contract::{
     AboutDTO, AskedDTO, COUNTED_AT_ONCE, CommentBlockDTO, DraftFeedbackRequest, FeedbackCountDTO,
     FeedbackDTO, FeedbackKindDTO, GiverDTO, ListedGiverDTO, MentionableDTO, MentionedDTO,
-    PendingDTO, PlaceDTO, RewriteFeedbackRequest, SubjectDTO, SubmitDraftsRequest, refused,
+    PendingDTO, PlaceDTO, RewriteFeedbackRequest, SubjectDTO, SubmitDraftsRequest, WatchingDTO,
+    refused,
 };
 use gloo_net::http::Request;
 
@@ -386,6 +387,34 @@ pub async fn mark_done(feedback: &FeedbackId, done: bool) -> Result<Feedback, Ap
     let marked: FeedbackDTO = http::parsed(response, SUBJECT).await?;
 
     Feedback::try_from(marked)
+}
+
+/// Whether you watch the reading copy, so you are told of feedback given on it.
+pub async fn watching(copy: &ReadingCopyId) -> Result<bool, ApiError> {
+    let response = http::sent(Request::get(&crate::feedback::service::watching_at(copy))).await?;
+    let told: WatchingDTO = http::parsed(response, SUBJECT).await?;
+
+    Ok(told.watching)
+}
+
+/// Starts watching the reading copy, or stops.
+pub async fn watch(copy: &ReadingCopyId, watching: bool) -> Result<(), ApiError> {
+    let at = crate::feedback::service::watching_at(copy);
+    let response = http::sent(if watching {
+        Request::put(&at)
+    } else {
+        Request::delete(&at)
+    })
+    .await?;
+    http::checked(response, SUBJECT).await?;
+
+    Ok(())
+}
+
+fn watching_at(copy: &ReadingCopyId) -> String {
+    let on = SubjectDTO::ReadingCopy(copy.to_string());
+
+    format!("{FEEDBACK}/watching?subject={on}")
 }
 
 /// The replies on a piece given, oldest first.

@@ -29,20 +29,40 @@ const MENU: &str = "copy-tools";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Asking {
-    Links,
     Rename,
     Extend,
     Delete,
 }
 
-/// What may be done with a copy: sharing it by links, for an owner or an author,
-/// and renaming it, extending its times or deleting it, for whoever made it or an owner.
+/// Sharing a copy by links, for an owner or an author: a button that opens the copy's links.
+pub fn share_button(chosen: RwSignal<Option<ListedReadingCopy>>) -> impl IntoView {
+    let sharing = RwSignal::new(false);
+    let done = move || sharing.set(false);
+
+    (
+        html::button()
+            .r#type("button")
+            .class("share-copy")
+            .on(ev::click, move |_| sharing.set(true))
+            .child((
+                icons::mark(Icon::Share),
+                html::span().child(speech::said("links-open")),
+            )),
+        move || {
+            sharing.get().then(|| {
+                chosen
+                    .get_untracked()
+                    .map(|copy| guests::links::links_dialog(copy.id, copy.name, done))
+            })
+        },
+    )
+}
+
+/// The copy's menu, for whoever made it or an owner: renaming it, extending its times or deleting it.
 pub fn copy_tools(
     slug: String,
     chosen: RwSignal<Option<ListedReadingCopy>>,
     copies: LocalResource<Vec<ListedReadingCopy>>,
-    may_change: Signal<bool>,
-    shares_by_link: Signal<bool>,
 ) -> impl IntoView {
     let open = RwSignal::new(false);
     let asking = RwSignal::new(None::<Asking>);
@@ -85,42 +105,28 @@ pub fn copy_tools(
                         }
                     })
                     .child((
-                        shares_by_link.get().then(|| {
-                            html::button()
-                                .r#type("button")
-                                .role("menuitem")
-                                .on(ev::click, move |_| ask(Asking::Links))
-                                .child(speech::said("links-open"))
-                        }),
-                        may_change.get().then(|| {
-                            (
-                                html::button()
-                                    .r#type("button")
-                                    .role("menuitem")
-                                    .on(ev::click, move |_| ask(Asking::Rename))
-                                    .child(speech::said("copy-rename")),
-                                html::button()
-                                    .r#type("button")
-                                    .role("menuitem")
-                                    .on(ev::click, move |_| ask(Asking::Extend))
-                                    .child(speech::said("copy-extend")),
-                                html::button()
-                                    .r#type("button")
-                                    .role("menuitem")
-                                    .class("danger")
-                                    .on(ev::click, move |_| ask(Asking::Delete))
-                                    .child(speech::said("copy-delete")),
-                            )
-                        }),
+                        html::button()
+                            .r#type("button")
+                            .role("menuitem")
+                            .on(ev::click, move |_| ask(Asking::Rename))
+                            .child(speech::said("copy-rename")),
+                        html::button()
+                            .r#type("button")
+                            .role("menuitem")
+                            .on(ev::click, move |_| ask(Asking::Extend))
+                            .child(speech::said("copy-extend")),
+                        html::button()
+                            .r#type("button")
+                            .role("menuitem")
+                            .class("danger")
+                            .on(ev::click, move |_| ask(Asking::Delete))
+                            .child(speech::said("copy-delete")),
                     ))
             })
         },
         move || {
             let done = move || asking.set(None);
             match asking.get() {
-                Some(Asking::Links) => chosen
-                    .get_untracked()
-                    .map(|copy| guests::links::links_dialog(copy.id, copy.name, done).into_any()),
                 Some(Asking::Rename) => Some(rename_dialog(chosen, copies, done).into_any()),
                 Some(Asking::Extend) => Some(extend_dialog(chosen, copies, done).into_any()),
                 Some(Asking::Delete) => Some(delete_dialog(slug.clone(), chosen, done).into_any()),
