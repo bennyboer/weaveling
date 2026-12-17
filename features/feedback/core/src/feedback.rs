@@ -9,6 +9,7 @@ mod letting_in;
 mod listing;
 mod reading;
 mod sweeping;
+mod watching;
 
 use std::sync::Arc;
 

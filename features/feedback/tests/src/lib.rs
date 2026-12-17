@@ -20,3 +20,5 @@ mod replies_api;
 mod submitting_api;
 #[cfg(test)]
 mod support;
+#[cfg(test)]
+mod watching_api;

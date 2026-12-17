@@ -19,10 +19,11 @@ use eventsourcing::Agent;
 use feedback_contract::{
     AboutDTO, AskedDTO, DraftFeedbackRequest, FeedbackCountDTO, FeedbackDTO, FeedbackKindDTO,
     GiverDTO, ListedGiverDTO, MentionableDTO, MentionableQuery, PendingDTO, PlaceDTO,
-    RewriteFeedbackRequest, SubjectDTO, SubmitDraftsRequest, UnknownKind, order, refused, status,
+    RewriteFeedbackRequest, SubjectDTO, SubmitDraftsRequest, UnknownKind, WatchingDTO, order,
+    refused, status,
 };
 use feedback_core::{
-    Asked, FeedbackCore, FeedbackError, InvalidComment, Order, Page, ProjectLink, Status,
+    Asked, FeedbackCore, FeedbackError, InvalidComment, Order, Page, ProjectLink, Status, Subject,
 };
 use live::{About, AccessWatch, Broadcaster, Gate, GatedTopic, Topic};
 use serde::Deserialize;
@@ -105,6 +106,11 @@ pub fn router(feedback: FeedbackCore) -> Routes {
             &[SignedIn],
         )
         .route("/feedback/pieces", routing::get(pieces), &[SignedIn, Guest])
+        .route(
+            "/feedback/watching",
+            routing::get(watching).put(watch).delete(stop_watching),
+            &[SignedIn],
+        )
         .route(
             "/feedback/{feedback}",
             routing::delete(delete),
@@ -239,6 +245,64 @@ fn subjects_named(named: &str) -> Result<Vec<SubjectDTO>, Problem> {
             format!("feedback is given on reading copies, never {named}"),
         )
     })
+}
+
+/// The one subject `subject=` names, as watching is asked of one subject at a time.
+#[derive(Deserialize)]
+struct Watched {
+    subject: Option<String>,
+}
+
+impl Watched {
+    fn subject(&self) -> Result<Subject, Problem> {
+        let mut named = crate::subjects_named(self.subject.as_deref().unwrap_or_default())?;
+        match (named.pop(), named.is_empty()) {
+            (Some(subject), true) => transformer::subject_of(subject),
+            _ => Err(Problem::rejected(
+                refused::SUBJECT_UNKNOWN,
+                "watching is asked of one subject at a time",
+            )),
+        }
+    }
+}
+
+async fn watching(
+    State(feedback): State<FeedbackCore>,
+    Extension(agent): Extension<Agent>,
+    Query(watched): Query<Watched>,
+) -> Result<Json<WatchingDTO>, Problem> {
+    let watching = feedback
+        .watching(&watched.subject()?, &agent)
+        .await
+        .map_err(problem_of)?;
+
+    Ok(Json(WatchingDTO { watching }))
+}
+
+async fn watch(
+    State(feedback): State<FeedbackCore>,
+    Extension(agent): Extension<Agent>,
+    Query(watched): Query<Watched>,
+) -> Result<StatusCode, Problem> {
+    feedback
+        .watch(&watched.subject()?, &agent)
+        .await
+        .map_err(problem_of)?;
+
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn stop_watching(
+    State(feedback): State<FeedbackCore>,
+    Extension(agent): Extension<Agent>,
+    Query(watched): Query<Watched>,
+) -> Result<StatusCode, Problem> {
+    feedback
+        .stop_watching(&watched.subject()?, &agent)
+        .await
+        .map_err(problem_of)?;
+
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn submitted_on(
