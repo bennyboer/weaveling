@@ -476,6 +476,19 @@ pub struct DraftFeedbackRequest {
     pub comment: Vec<CommentBlockDTO>,
 }
 
+pub const WATCHED: &str = "feedback-watches.watched";
+pub const STOPPED_WATCHING: &str = "feedback-watches.stopped-watching";
+
+/// What an account started or stopped watching, as heard from its watches, named by the account's id.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(tag = "name")]
+pub enum WatchesEventDTO {
+    #[serde(rename = "WATCHED")]
+    Watched { subject: String },
+    #[serde(rename = "STOPPED_WATCHING")]
+    StoppedWatching { subject: String },
+}
+
 /// Whether you watch a subject, so you are told of feedback given on it, as `GET /feedback/watching?subject=` answers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub struct WatchingDTO {

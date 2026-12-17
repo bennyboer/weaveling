@@ -1,5 +1,7 @@
 use axum::http::StatusCode;
+use eventsourcing::AccountId;
 use feedback_contract::{WatchingDTO, refused};
+use feedback_core::{ReadingCopyLink, Subject};
 
 use crate::support::{READING_COPY, as_, as_guest, feedback, refusal};
 
@@ -34,6 +36,29 @@ async fn a_member_starts_watching_a_copy_and_stops_again() {
     // then: it is taken, and she watches it no more
     stopped.assert_status(StatusCode::NO_CONTENT);
     assert!(!watches(&bea).await);
+}
+
+#[tokio::test]
+async fn the_list_of_who_watches_a_copy_follows_once_the_changes_are_heard() {
+    // given: the feedback, and bea and otto, members of the loom
+    let feedback = feedback().await;
+    let bea = as_(&feedback, "account_bea");
+    let otto = as_(&feedback, "account_otto");
+    let the_copy = Subject::ReadingCopy(ReadingCopyLink::from(READING_COPY));
+
+    // when: both start watching the copy, and bea stops again
+    bea.put(&watching_the_copy()).await;
+    otto.put(&watching_the_copy()).await;
+    bea.delete(&watching_the_copy()).await;
+    feedback.settle().await;
+
+    // then: the list holds otto alone as watching it
+    let watchers = feedback
+        .watchers()
+        .watchers_of(&the_copy)
+        .await
+        .expect("asking should succeed");
+    assert_eq!(watchers, [AccountId::from("account_otto")]);
 }
 
 #[tokio::test]

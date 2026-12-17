@@ -1,13 +1,39 @@
 use eventsourcing::Recorded;
 use feedback_contract::{
     AboutDTO, AccountAsGuestDTO, FeedbackEventDTO, QuoteDTO, QuotedDTO, ReadingCopyPlaceDTO,
-    SharedSubjectDTO,
+    SharedSubjectDTO, SubjectDTO, WatchesEventDTO,
 };
 use feedback_core::{
     About, FeedbackEvent, Mentioned, MentionedReader, Quote, Quoted, ReadingCopyPlace,
-    SharedSubject,
+    SharedSubject, Subject, WatchesEvent,
 };
 use messaging::Message;
+
+/// The message an event of an account's watches goes out as; a snapshot goes out as none.
+pub fn watches_message_for(happened: &Recorded<WatchesEvent>) -> Option<Message> {
+    eventpublishing::message_for(happened, watches_body)
+}
+
+fn watches_body(event: &WatchesEvent) -> Option<WatchesEventDTO> {
+    Some(match event {
+        WatchesEvent::Watched { subject } => WatchesEventDTO::Watched {
+            subject: crate::publishing::subject_named(subject),
+        },
+        WatchesEvent::StoppedWatching { subject } => WatchesEventDTO::StoppedWatching {
+            subject: crate::publishing::subject_named(subject),
+        },
+        WatchesEvent::Snapshotted { .. } => return None,
+    })
+}
+
+/// A subject as `subjects=` names it: `reading_copy:<id>` or `feedback:<id>`.
+fn subject_named(subject: &Subject) -> String {
+    match subject {
+        Subject::ReadingCopy(copy) => SubjectDTO::ReadingCopy(copy.to_string()),
+        Subject::Feedback(piece) => SubjectDTO::Feedback(piece.to_string()),
+    }
+    .to_string()
+}
 
 /// The message a piece of feedback's event goes out as; a snapshot goes out as none.
 pub fn message_for(happened: &Recorded<FeedbackEvent>) -> Option<Message> {

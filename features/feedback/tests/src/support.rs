@@ -22,7 +22,7 @@ use feedback_contract::{
 };
 use feedback_core::{
     FeedbackCore, FeedbackEvent, FeedbackFollowers, KnownReadingCopy, NobodyFollows, ProjectLink,
-    ReadingCopyLink,
+    ReadingCopyLink, WatchCatalog,
 };
 use feedback_rest::{GivenFeedbackChanges, TellingFollowers};
 use inbox::{InMemoryInbox, Inboxed};
@@ -77,6 +77,7 @@ pub struct Fed {
     core: FeedbackCore,
     outbox: Arc<InMemoryOutbox>,
     consuming: Arc<DeliveryConsumer>,
+    watchers: Arc<InMemoryWatchCatalog>,
 }
 
 impl Deref for Fed {
@@ -91,6 +92,11 @@ impl Fed {
     /// The outbox the feature publishes through, for a listener under test to ask its follow-ups with.
     pub fn outbox(&self) -> Arc<dyn Outbox> {
         self.outbox.clone()
+    }
+
+    /// The list of who watches what, as its listener keeps it.
+    pub fn watchers(&self) -> Arc<dyn WatchCatalog> {
+        self.watchers.clone()
     }
 
     /// Delivers what was published, and what that leads to, until nothing is left.
@@ -199,6 +205,7 @@ async fn feedback_publishing(
     ));
     let transactions = Arc::new(InMemoryTransactions::new());
     let access = KeptAccess::new(Arc::new(InMemoryAccess::new()));
+    let watchers = Arc::new(InMemoryWatchCatalog::new());
     let core = FeedbackCore::new(
         events.clone(),
         Arc::new(InMemoryFeedbackCatalog::new()),
@@ -208,8 +215,11 @@ async fn feedback_publishing(
         Arc::new(InMemoryKnownProjectGuestCatalog::new()),
         Arc::new(InMemoryGuestAccess::new()),
         followers,
-        Arc::new(InMemoryEventStore::new()),
-        Arc::new(InMemoryWatchCatalog::new()),
+        Arc::new(InMemoryEventStore::enqueuing_to(
+            outbox.clone(),
+            feedback_messaging::watches_message_for,
+        )),
+        watchers.clone(),
         transactions.clone(),
         access.clone(),
         Arc::new(access),
@@ -221,10 +231,15 @@ async fn feedback_publishing(
             outbox.clone(),
             clock.clone(),
         ),
-        transactions,
+        transactions.clone(),
         Arc::new(InMemoryInbox::new(clock.clone())),
     ));
     dispatcher.listen(cataloguing);
+    dispatcher.listen(Arc::new(Inboxed::new(
+        feedback_messaging::CatalogueWatchesListener::new(core.clone()),
+        transactions,
+        Arc::new(InMemoryInbox::new(clock.clone())),
+    )));
     dispatcher.listen(Arc::new(
         feedback_messaging::EraseOrphanedFeedbackListener::new(core.clone()),
     ));
@@ -235,6 +250,7 @@ async fn feedback_publishing(
         core,
         outbox,
         consuming: Arc::new(DeliveryConsumer::new(dispatcher, deliveries, clock)),
+        watchers,
     };
     for (version, project, account, role) in [
         (1, "project_loom", "account_ada", Role::Owner),

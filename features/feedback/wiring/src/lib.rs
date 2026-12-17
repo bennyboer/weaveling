@@ -17,11 +17,12 @@ use feedback_core::{
     KnownProjectGuestCatalog, ReadingCopyCatalog,
 };
 use feedback_messaging::{
-    CatalogueFeedbackListener, DropDraftsOfDeletedAccountListener, DropDraftsOfGuestsGoneListener,
-    EraseCommentsOfDeletedAccountListener, EraseCommentsOfGuestsForgottenListener,
-    EraseOrphanedFeedbackListener, LetGuestsGiveFeedbackListener, RememberAccountNamesListener,
-    RememberGuestNamesListener, RememberKnownProjectGuestsListener, RememberReadingCopiesListener,
-    RememberRolesListener, RememberStandingListener, SweepFeedbackOfDeletedReadingCopyListener,
+    CatalogueFeedbackListener, CatalogueWatchesListener, DropDraftsOfDeletedAccountListener,
+    DropDraftsOfGuestsGoneListener, EraseCommentsOfDeletedAccountListener,
+    EraseCommentsOfGuestsForgottenListener, EraseOrphanedFeedbackListener,
+    LetGuestsGiveFeedbackListener, RememberAccountNamesListener, RememberGuestNamesListener,
+    RememberKnownProjectGuestsListener, RememberReadingCopiesListener, RememberRolesListener,
+    RememberStandingListener, SweepFeedbackOfDeletedReadingCopyListener,
 };
 use inbox::{Hearing, InMemoryInbox, Inbox};
 use live::Broadcaster;
@@ -94,7 +95,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
         ports.known_guests.clone(),
         ports.guest_access.clone(),
         Arc::new(feedback_rest::TellingFollowers::new(broadcaster.clone())),
-        // TODO: watches kept in the database, once the store and the catalog have backends
+        // TODO: watches kept in the database and published to the catalog's listener, with the store's codec
         Arc::new(InMemoryEventStore::new()),
         Arc::new(InMemoryWatchCatalog::new()),
         ports.transactions.clone(),
@@ -112,6 +113,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
                 context.clock.clone(),
             ))),
             Arc::new(EraseOrphanedFeedbackListener::new(feedback.clone())),
+            Arc::new(hearing.inboxed(CatalogueWatchesListener::new(feedback.clone()))),
             Arc::new(hearing.inboxed(RememberReadingCopiesListener::new(
                 feedback.clone(),
                 ports.outbox.clone(),

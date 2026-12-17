@@ -21,24 +21,16 @@ pub enum CatalogError {
 }
 
 /// Who watches what, as the accounts chose, so whoever watches a subject is found to be told of feedback given on it.
-/// Written in the transaction the choice is kept in.
+/// Kept from each account's watches as they stand, by the listener of their events.
 /// Personal data: `watches` keeps which account watches which subject.
 #[async_trait]
 pub trait WatchCatalog: Send + Sync {
-    /// Keeps that the account watches the subject; kept already, it stays as it is.
-    async fn watched(
+    /// Keeps what the account watches as its watches now stand, in place of what was kept for it before.
+    async fn keep(
         &self,
         transaction: &mut Transaction,
         account: &AccountId,
-        subject: &Subject,
-    ) -> Result<(), CatalogError>;
-
-    /// Forgets that the account watches the subject; not kept, nothing changes.
-    async fn unwatched(
-        &self,
-        transaction: &mut Transaction,
-        account: &AccountId,
-        subject: &Subject,
+        watched: &[Subject],
     ) -> Result<(), CatalogError>;
 
     /// The accounts that watch the subject, in no order.

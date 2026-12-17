@@ -42,26 +42,20 @@ fn unreachable(failure: Failure) -> CatalogError {
 
 #[async_trait]
 impl WatchCatalog for InMemoryWatchCatalog {
-    async fn watched(
+    async fn keep(
         &self,
         transaction: &mut Transaction,
         account: &AccountId,
-        subject: &Subject,
+        watched: &[Subject],
     ) -> Result<(), CatalogError> {
         self.undo_on_rollback(transaction)?;
-        self.write().insert((account.clone(), subject.clone()));
-
-        Ok(())
-    }
-
-    async fn unwatched(
-        &self,
-        transaction: &mut Transaction,
-        account: &AccountId,
-        subject: &Subject,
-    ) -> Result<(), CatalogError> {
-        self.undo_on_rollback(transaction)?;
-        self.write().remove(&(account.clone(), subject.clone()));
+        let mut kept = self.write();
+        kept.retain(|(watcher, _)| watcher != account);
+        kept.extend(
+            watched
+                .iter()
+                .map(|subject| (account.clone(), subject.clone())),
+        );
 
         Ok(())
     }

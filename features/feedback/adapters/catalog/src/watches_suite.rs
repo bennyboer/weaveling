@@ -4,28 +4,14 @@ use transacting::Tried;
 
 use crate::suite::Committing;
 
-/// A change to who watches what, each in a transaction of its own, as the core makes it.
-enum Changed {
-    Watched(&'static str, Subject),
-    Unwatched(&'static str, Subject),
-}
-
 impl<C: WatchCatalog> Committing<'_, C> {
-    async fn changed(&self, changed: &Changed) -> Result<(), CatalogError> {
+    /// Keeps what an account watches as a whole, in a transaction of its own, as the listener does.
+    async fn kept(&self, account: &str, watched: &[Subject]) -> Result<(), CatalogError> {
         transacting::retrying!(self.transactions, |transaction| {
-            match changed {
-                Changed::Watched(account, subject) => {
-                    self.catalog
-                        .watched(transaction, &AccountId::from(*account), subject)
-                        .await
-                }
-                Changed::Unwatched(account, subject) => {
-                    self.catalog
-                        .unwatched(transaction, &AccountId::from(*account), subject)
-                        .await
-                }
-            }
-            .map_err(Tried::Refused)?;
+            self.catalog
+                .keep(transaction, &AccountId::from(account), watched)
+                .await
+                .map_err(Tried::Refused)?;
 
             Ok(())
         })
@@ -33,13 +19,11 @@ impl<C: WatchCatalog> Committing<'_, C> {
     }
 }
 
-async fn changed(catalog: &Committing<'_, impl WatchCatalog>, changes: Vec<Changed>) {
-    for change in &changes {
-        catalog
-            .changed(change)
-            .await
-            .expect("keeping a change should succeed");
-    }
+async fn kept(catalog: &Committing<'_, impl WatchCatalog>, account: &str, watched: &[Subject]) {
+    catalog
+        .kept(account, watched)
+        .await
+        .expect("keeping what is watched should succeed");
 }
 
 async fn watchers_of(
@@ -63,23 +47,13 @@ fn the_copy() -> Subject {
     Subject::ReadingCopy(ReadingCopyLink::from("copy_loom"))
 }
 
-pub async fn whoever_watches_a_subject_is_found_and_once_only(
-    catalog: &Committing<'_, impl WatchCatalog>,
-) {
-    // given: ada and bea watch the copy, ada twice over, and bea a thread
+pub async fn whoever_watches_a_subject_is_found(catalog: &Committing<'_, impl WatchCatalog>) {
+    // given: ada watches the copy, and bea the copy and a thread
     let thread = Subject::Feedback(FeedbackId::generate(time::OffsetDateTime::UNIX_EPOCH));
-    changed(
-        catalog,
-        vec![
-            Changed::Watched("account_ada", the_copy()),
-            Changed::Watched("account_bea", the_copy()),
-            Changed::Watched("account_ada", the_copy()),
-            Changed::Watched("account_bea", thread.clone()),
-        ],
-    )
-    .await;
+    kept(catalog, "account_ada", &[the_copy()]).await;
+    kept(catalog, "account_bea", &[the_copy(), thread.clone()]).await;
 
-    // expect: both watch the copy, each once, and only bea the thread
+    // expect: both watch the copy, and only bea the thread
     assert_eq!(
         watchers_of(catalog, &the_copy()).await,
         ["account_ada", "account_bea"]
@@ -87,22 +61,18 @@ pub async fn whoever_watches_a_subject_is_found_and_once_only(
     assert_eq!(watchers_of(catalog, &thread).await, ["account_bea"]);
 }
 
-pub async fn whoever_stopped_watching_is_found_no_more(
+pub async fn what_an_account_watches_is_kept_anew_as_a_whole(
     catalog: &Committing<'_, impl WatchCatalog>,
 ) {
-    // given: ada and bea watch the copy, and ada stops, and stops again
-    changed(
-        catalog,
-        vec![
-            Changed::Watched("account_ada", the_copy()),
-            Changed::Watched("account_bea", the_copy()),
-            Changed::Unwatched("account_ada", the_copy()),
-            Changed::Unwatched("account_ada", the_copy()),
-        ],
-    )
-    .await;
+    // given: ada and bea watch the copy
+    kept(catalog, "account_ada", &[the_copy()]).await;
+    kept(catalog, "account_bea", &[the_copy()]).await;
 
-    // expect: only bea watches it
+    // when: ada's watches are kept anew, holding nothing, and kept so again
+    kept(catalog, "account_ada", &[]).await;
+    kept(catalog, "account_ada", &[]).await;
+
+    // then: only bea watches the copy
     assert_eq!(watchers_of(catalog, &the_copy()).await, ["account_bea"]);
 }
 
@@ -113,10 +83,10 @@ pub async fn a_watch_kept_in_a_transaction_that_is_dropped_is_gone(
     let mut transaction = catalog.begun().await;
     catalog
         .uncommitted()
-        .watched(
+        .keep(
             &mut transaction,
             &AccountId::from("account_ada"),
-            &the_copy(),
+            &[the_copy()],
         )
         .await
         .expect("keeping should succeed");
@@ -145,11 +115,11 @@ macro_rules! watches_conformance_tests {
     ($workbench:ty) => {
         $crate::watches_suite::watches_conformance_case!(
             $workbench,
-            whoever_watches_a_subject_is_found_and_once_only
+            whoever_watches_a_subject_is_found
         );
         $crate::watches_suite::watches_conformance_case!(
             $workbench,
-            whoever_stopped_watching_is_found_no_more
+            what_an_account_watches_is_kept_anew_as_a_whole
         );
         $crate::watches_suite::watches_conformance_case!(
             $workbench,

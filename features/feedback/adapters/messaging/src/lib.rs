@@ -4,6 +4,7 @@ mod guests;
 mod names;
 mod publishing;
 mod reading_copies;
+mod watching;
 
 pub use access::{RememberRolesListener, RememberStandingListener};
 pub use cataloguing::{
@@ -19,8 +20,9 @@ pub use names::{
     ERASE_ACCOUNT_COMMENTS, EraseAccountCommentsDTO, EraseCommentsOfDeletedAccountListener,
     RememberAccountNamesListener,
 };
-pub use publishing::message_for;
+pub use publishing::{message_for, watches_message_for};
 pub use reading_copies::{
     RememberReadingCopiesListener, SWEEP_READING_COPY, SweepFeedbackOfDeletedReadingCopyListener,
     SweepReadingCopyDTO,
 };
+pub use watching::CatalogueWatchesListener;

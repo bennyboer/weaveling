@@ -1,5 +1,6 @@
 use authorizing::Act;
 use eventsourcing::{AccountId, Agent, AggregateId, ServiceError};
+use transacting::Transaction;
 
 use crate::about::Subject;
 use crate::error::FeedbackError;
@@ -67,7 +68,7 @@ impl FeedbackCore {
         }
     }
 
-    /// Changes what the account watches, and the list of who watches what with it, in one transaction.
+    /// Changes what the account watches. The list of who watches what follows from its events, apart from this.
     async fn watches_changed(
         &self,
         account: &AccountId,
@@ -91,16 +92,29 @@ impl FeedbackCore {
                     changed?;
                 }
             }
-            match &command {
-                WatchesCommand::Watch { subject } => {
-                    self.watchers.watched(transaction, account, subject).await?
-                }
-                WatchesCommand::StopWatching { subject } => {
-                    self.watchers
-                        .unwatched(transaction, account, subject)
-                        .await?
-                }
-            }
+
+            Ok(())
+        })
+    }
+
+    /// Keeps in the list what the account watches as its watches now stand;
+    /// the listener of their events calls this, apart from the transaction they changed in.
+    pub async fn catalogue_watches(
+        &self,
+        within: Option<&mut Transaction>,
+        account: &AccountId,
+    ) -> Result<(), FeedbackError> {
+        transacting::joining!(&*self.transactions, within, |transaction| {
+            let watched = match self
+                .watches
+                .latest_within(transaction, &AggregateId::from(account.to_string()))
+                .await
+            {
+                Ok(standing) => standing.state.watched().to_vec(),
+                Err(ServiceError::NotFound { .. }) => Vec::new(),
+                Err(failure) => return Err(failure.into()),
+            };
+            self.watchers.keep(transaction, account, &watched).await?;
 
             Ok(())
         })

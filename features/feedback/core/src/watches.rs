@@ -38,6 +38,11 @@ impl Watches {
     pub fn watches(&self, subject: &Subject) -> bool {
         self.watched.contains(subject)
     }
+
+    /// What the account watches, in the order it began.
+    pub fn watched(&self) -> &[Subject] {
+        &self.watched
+    }
 }
 
 impl Event for WatchesEvent {
