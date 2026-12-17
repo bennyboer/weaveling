@@ -110,3 +110,12 @@ CREATE TABLE known_project_guest_tombstones (
 );
 
 CREATE INDEX forgotten_known_project_guests_by_laid_at ON known_project_guest_tombstones (laid_at);
+
+CREATE TABLE watches (
+    account TEXT NOT NULL,
+    subject_kind TEXT NOT NULL,
+    subject_id TEXT NOT NULL,
+    PRIMARY KEY (account, subject_kind, subject_id)
+);
+
+CREATE INDEX watches_by_subject ON watches (subject_kind, subject_id);

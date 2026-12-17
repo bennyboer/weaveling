@@ -46,6 +46,10 @@ mod sqlite_tests;
 #[cfg(test)]
 mod suite;
 mod watches_memory;
+#[cfg(feature = "postgres")]
+mod watches_postgres;
+#[cfg(feature = "sqlite")]
+mod watches_sqlite;
 #[cfg(test)]
 mod watches_suite;
 
@@ -63,6 +67,10 @@ pub use known_project_guests_sqlite::SqliteKnownProjectGuestCatalog;
 pub use names_memory::InMemoryAccountNameCatalog;
 pub use reading_copies_memory::InMemoryReadingCopyCatalog;
 pub use watches_memory::InMemoryWatchCatalog;
+#[cfg(feature = "postgres")]
+pub use watches_postgres::PostgresWatchCatalog;
+#[cfg(feature = "sqlite")]
+pub use watches_sqlite::SqliteWatchCatalog;
 
 #[cfg(feature = "postgres")]
 pub use feedback_postgres::PostgresFeedbackCatalog;

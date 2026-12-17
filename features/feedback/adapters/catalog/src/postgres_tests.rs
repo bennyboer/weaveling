@@ -86,3 +86,8 @@ on_postgres!(
     crate::PostgresKnownProjectGuestCatalog,
     crate::known_project_guests_suite::known_project_guests_conformance_tests
 );
+on_postgres!(
+    watches,
+    crate::PostgresWatchCatalog,
+    crate::watches_suite::watches_conformance_tests
+);

@@ -14,7 +14,7 @@ use feedback_catalog::{
 };
 use feedback_core::{
     AccountNameCatalog, FeedbackCatalog, FeedbackCore, FeedbackEvent, GuestNameCatalog,
-    KnownProjectGuestCatalog, ReadingCopyCatalog,
+    KnownProjectGuestCatalog, ReadingCopyCatalog, WatchCatalog, WatchesEvent,
 };
 use feedback_messaging::{
     CatalogueFeedbackListener, CatalogueWatchesListener, DropDraftsOfDeletedAccountListener,
@@ -26,8 +26,8 @@ use feedback_messaging::{
 };
 use inbox::{Hearing, InMemoryInbox, Inbox};
 use live::Broadcaster;
-use outbox::Outbox;
-use transacting::Transactions;
+use outbox::{InMemoryOutbox, Outbox};
+use transacting::{InMemoryTransactions, Transactions};
 use wiring::{Context, EventSourced, Feature, Wired};
 
 /// How many closed reading copies have their drafts dropped together, before the chore asks for more.
@@ -72,6 +72,8 @@ pub struct Ports {
     pub known_guests: Arc<dyn KnownProjectGuestCatalog>,
     pub guest_access: Arc<dyn GuestAccessCatalog>,
     pub events: Arc<dyn EventStore<FeedbackEvent>>,
+    pub watches: Arc<dyn EventStore<WatchesEvent>>,
+    pub watchers: Arc<dyn WatchCatalog>,
     pub transactions: Arc<dyn Transactions>,
     pub access: KeptAccess,
     pub inbox: Arc<dyn Inbox>,
@@ -95,9 +97,8 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
         ports.known_guests.clone(),
         ports.guest_access.clone(),
         Arc::new(feedback_rest::TellingFollowers::new(broadcaster.clone())),
-        // TODO: watches kept in the database and published to the catalog's listener, with the store's codec
-        Arc::new(InMemoryEventStore::new()),
-        Arc::new(InMemoryWatchCatalog::new()),
+        ports.watches.clone(),
+        ports.watchers.clone(),
         ports.transactions.clone(),
         ports.access.clone(),
         authorizer,
@@ -161,11 +162,10 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
 
 /// What the feedback feature keeps, in memory.
 fn kept_in_memory(context: &Context) -> Ports {
-    let EventSourced {
-        events,
-        transactions,
-        outbox,
-    } = EventSourced::in_memory(feedback_messaging::message_for, context);
+    let outbox = Arc::new(InMemoryOutbox::new(
+        context.publisher.clone(),
+        context.clock.clone(),
+    ));
 
     Ports {
         feedback: Arc::new(InMemoryFeedbackCatalog::new()),
@@ -174,8 +174,16 @@ fn kept_in_memory(context: &Context) -> Ports {
         guest_names: Arc::new(InMemoryGuestNameCatalog::new()),
         known_guests: Arc::new(InMemoryKnownProjectGuestCatalog::new()),
         guest_access: Arc::new(InMemoryGuestAccess::new()),
-        events,
-        transactions,
+        events: Arc::new(InMemoryEventStore::enqueuing_to(
+            outbox.clone(),
+            feedback_messaging::message_for,
+        )),
+        watches: Arc::new(InMemoryEventStore::enqueuing_to(
+            outbox.clone(),
+            feedback_messaging::watches_message_for,
+        )),
+        watchers: Arc::new(InMemoryWatchCatalog::new()),
+        transactions: Arc::new(InMemoryTransactions::new()),
         access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
         inbox: Arc::new(InMemoryInbox::new(context.clock.clone())),
         outbox,
@@ -222,6 +230,12 @@ impl Feature for FeedbackFeature {
             )),
             guest_access: Arc::new(guest_access::PostgresGuestAccess::new(pool.clone())),
             events,
+            watches: Arc::new(eventsourcing::PostgresEventStore::new(
+                pool.clone(),
+                feedback_store::watches_codec(),
+                feedback_messaging::watches_message_for,
+            )),
+            watchers: Arc::new(feedback_catalog::PostgresWatchCatalog::new(pool.clone())),
             transactions,
             access: KeptAccess::new(Arc::new(access::PostgresAccess::new(pool))),
             inbox: Arc::new(inbox::PostgresInbox::new(context.clock.clone())),
@@ -268,6 +282,12 @@ impl Feature for FeedbackFeature {
             )),
             guest_access: Arc::new(guest_access::SqliteGuestAccess::new(pool.clone())),
             events,
+            watches: Arc::new(eventsourcing::SqliteEventStore::new(
+                pool.clone(),
+                feedback_store::watches_codec(),
+                feedback_messaging::watches_message_for,
+            )),
+            watchers: Arc::new(feedback_catalog::SqliteWatchCatalog::new(pool.clone())),
             transactions,
             access: KeptAccess::new(Arc::new(access::SqliteAccess::new(pool))),
             inbox: Arc::new(inbox::SqliteInbox::new(context.clock.clone())),

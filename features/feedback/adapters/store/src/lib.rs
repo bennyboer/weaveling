@@ -1,3 +1,7 @@
+mod watches;
+
+pub use watches::watches_codec;
+
 use clock::text;
 use eventsourcing::{AccountId, Agent, Codec, GuestId};
 use std::str::FromStr;
