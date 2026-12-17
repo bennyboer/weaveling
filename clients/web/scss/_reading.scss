@@ -745,6 +745,32 @@
     font-size: 0.9rem;
   }
 
+  /* A copy nobody reads yet points to remarks, in their colour, and to sharing it. */
+  .nobody-reads {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+    padding: 1rem;
+    border: 1px solid color-mix(in srgb, var(--remark) 45%, var(--line));
+    border-radius: 0.75rem;
+    background: color-mix(in srgb, var(--remark) 7%, var(--raised));
+
+    h3 {
+      margin: 0;
+      font: 500 1.05rem/1.3 var(--reading);
+    }
+
+    p {
+      margin: 0;
+      font-size: 0.85rem;
+      line-height: 1.55;
+    }
+
+    button {
+      align-self: flex-start;
+    }
+  }
+
   .drafts {
     display: flex;
     flex-direction: column;

@@ -234,6 +234,7 @@ impl Allowed {
 
 /// The feedback on a reading copy, in a drawer on the right: your drafts, which only you see until you submit them,
 /// the feedback everyone submitted, and a comment on the whole copy started there.
+/// While nothing is said about it, it says so, or shows what it is given for that instead.
 pub fn on_reading_copy(
     copy: ReadingCopyId,
     commenting: Commenting,
@@ -241,6 +242,7 @@ pub fn on_reading_copy(
     book: RwSignal<Option<Book>>,
     allowed: Allowed,
     project: Option<String>,
+    nothing_said: Option<ViewFn>,
 ) -> impl IntoView {
     provide_context(thread::Threads::here());
     let column = Column {
@@ -381,10 +383,12 @@ pub fn on_reading_copy(
                         && remarks.with(Vec::is_empty)
                         && column.writing.with(Option::is_none);
 
-                    nothing.then(|| {
-                        html::p()
+                    nothing.then(|| match &nothing_said {
+                        Some(shown) => shown.run(),
+                        None => html::p()
                             .class("nothing-yet")
                             .child(speech::said("feedback-nothing-yet"))
+                            .into_any(),
                     })
                 },
                 move || {

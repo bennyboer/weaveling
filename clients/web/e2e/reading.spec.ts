@@ -2715,6 +2715,81 @@ async function aCopyOfABookWritten(page: Page, named: string) {
   await expect(switcher(page)).toContainText("As written");
 }
 
+/// The guests who joined a copy, as answered, none by default.
+async function joinedAnswered(page: Page, joined: object[] = []) {
+  await page.route(
+    (url) => url.pathname === "/api/guests",
+    (route) => route.fulfill({ json: joined }),
+  );
+}
+
+/// Opens the feedback beside the text, where it is closed.
+async function feedbackOpened(page: Page) {
+  if ((await feedbackTab(page).getAttribute("aria-expanded")) === "false") {
+    await feedbackTab(page).click();
+  }
+}
+
+test("a copy nobody reads yet says so to its owner in its empty column, points to remarks, and is shared from there", async ({
+  page,
+}) => {
+  // given: an owner reading a copy nobody is invited to and no guest joined
+  await linksAnswered(page, []);
+  await joinedAnswered(page);
+  await aCopyReadAs(page, "ReadingNobodyReads", "owner");
+  await feedbackOpened(page);
+
+  // then: its empty column says nobody reads it yet, and how to leave remarks first
+  const nobody = feedback(page).locator(".nobody-reads");
+  await expect(nobody.getByRole("heading")).toHaveText("Nobody reads this copy yet");
+  await expect(nobody).toContainText("Select a passage and choose Remark");
+
+  // when: sharing it is asked for there
+  await nobody.getByRole("button", { name: "Share…" }).click();
+
+  // then: the copy's links open, as from its menu
+  await expect(linksDialog(page)).toBeVisible();
+
+  // when: they are closed again
+  await linksDialog(page).getByRole("button", { name: "Close dialog" }).click();
+
+  // then: the column still points to sharing it
+  await expect(linksDialog(page)).toHaveCount(0);
+  await expect(nobody.getByRole("button", { name: "Share…" })).toBeVisible();
+});
+
+test("once a link to a copy stands, its empty column only says nothing is said about it yet", async ({
+  page,
+}) => {
+  // given: an owner reading a copy a link to which stands
+  await linksAnswered(page, [aLink(1)]);
+  await joinedAnswered(page);
+  await aCopyReadAs(page, "ReadingSomebodyInvited", "owner");
+  await feedbackOpened(page);
+
+  // then: its empty column says only that nothing is said yet
+  await expect(feedback(page).locator(".nothing-yet")).toHaveText(
+    "Nothing said about this copy yet.",
+  );
+  await expect(feedback(page).locator(".nobody-reads")).toHaveCount(0);
+});
+
+test("for a reader member, a copy nobody reads yet only says nothing is said about it yet", async ({
+  page,
+}) => {
+  // given: a reader member reading a copy nobody is invited to
+  await linksAnswered(page, []);
+  await joinedAnswered(page);
+  await aCopyReadAs(page, "ReadingNobodyReadsReader", "reader");
+  await feedbackOpened(page);
+
+  // then: the empty column says only that nothing is said yet
+  await expect(feedback(page).locator(".nothing-yet")).toHaveText(
+    "Nothing said about this copy yet.",
+  );
+  await expect(feedback(page).locator(".nobody-reads")).toHaveCount(0);
+});
+
 test("feedback a guest gave is marked as a guest's", async ({ page }) => {
   // given: a copy of a written book
   await aCopyOfABookWritten(page, "ReadingGuestMarked");

@@ -25,6 +25,7 @@ use crate::outline::model::SectionId;
 use crate::problem;
 use crate::projects::model::ProjectId;
 use crate::readings::comment_on_live;
+use crate::readings::copy_tools;
 use crate::readings::model::{Applied, Block, Book, Change, Marks, Run};
 use crate::readings::passage;
 use crate::readings::reading_copies::{ListedReadingCopy, ReadingCopyId};
@@ -116,6 +117,15 @@ pub fn reading_view(
         } else if has_book.get() {
             let bar = switcher::reading_bar(slug.clone(), copy.clone(), copies, chosen);
             let feedback = copy.clone().map(|copy| {
+                let nothing_said = {
+                    let copy = copy.clone();
+                    let slug = slug.clone();
+
+                    ViewFn::from(move || {
+                        copy_tools::nothing_said_yet(slug.clone(), copy.clone(), chosen).into_any()
+                    })
+                };
+
                 (
                     feedback::on_reading_copy(
                         copy,
@@ -124,6 +134,7 @@ pub fn reading_view(
                         book,
                         allowed,
                         Some(slug.clone()),
+                        Some(nothing_said),
                     ),
                     said,
                 )
@@ -190,6 +201,7 @@ pub fn guest_reading_view(copy: String, copy_gone: RwSignal<bool>) -> impl IntoV
                 said,
                 book,
                 Allowed::as_a_guest(),
+                None,
                 None,
             );
 

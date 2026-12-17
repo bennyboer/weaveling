@@ -1,5 +1,6 @@
+use leptos::portal::Portal;
 use leptos::prelude::*;
-use leptos::{IntoView, ev, html};
+use leptos::{IntoView, ev, html, view};
 use leptos_router::NavigateOptions;
 use leptos_router::hooks;
 use time::{Duration, OffsetDateTime, UtcOffset};
@@ -7,12 +8,15 @@ use time::{Duration, OffsetDateTime, UtcOffset};
 use crate::act::{Act, Here};
 use crate::dialog;
 use crate::guests;
+use crate::guests::model::GuestInvitation;
+use crate::guests::service as guests_service;
 use crate::http::ApiError;
 use crate::icons;
 use crate::icons::Icon;
+use crate::members::roles::Roles;
 use crate::moment;
 use crate::problem;
-use crate::readings::reading_copies::ListedReadingCopy;
+use crate::readings::reading_copies::{ListedReadingCopy, ReadingCopyId};
 use crate::readings::service;
 use crate::readings::share_dialog;
 use crate::readings::sharing;
@@ -124,6 +128,80 @@ pub fn copy_tools(
             }
         },
     ))
+}
+
+/// What a copy's empty column says to an owner or an author, while nobody is invited to it and no guest joined:
+/// that nobody reads it yet, that remarks can be left for its readers before it is shared, and a way to share it,
+/// as its menu has. Once anyone could read it, or for anyone else, only that nothing is said about it yet.
+pub fn nothing_said_yet(
+    slug: String,
+    copy: ReadingCopyId,
+    chosen: RwSignal<Option<ListedReadingCopy>>,
+) -> impl IntoView {
+    let roles = expect_context::<Roles>();
+    let readers = LocalResource::new(move || {
+        let copy = copy.clone();
+        let shares = roles.may_share_by_link(&slug);
+
+        async move {
+            if !shares {
+                return false;
+            }
+            let invited = guests_service::invitations_to(&copy)
+                .await
+                .map(|listed| listed.iter().any(GuestInvitation::stands));
+            let joined = guests_service::guests_on(&copy)
+                .await
+                .map(|joined| !joined.is_empty());
+
+            matches!((invited, joined), (Ok(false), Ok(false)))
+        }
+    });
+    let sharing = RwSignal::new(false);
+    let done = move || {
+        sharing.set(false);
+        readers.refetch();
+    };
+
+    move || match readers.get() {
+        Some(true) => html::section()
+            .class("nobody-reads")
+            .child((
+                html::h3().child(speech::said("feedback-nobody-reads")),
+                html::p().child(speech::said("feedback-nobody-reads-remarks")),
+                html::button()
+                    .r#type("button")
+                    .class("primary")
+                    .on(ev::click, move |_| sharing.set(true))
+                    .child(speech::said("links-open")),
+                move || {
+                    sharing.get().then(|| {
+                        chosen.get_untracked().map(|copy| {
+                            let copy = StoredValue::new(copy);
+
+                            view! {
+                                <Portal>
+                                    {move || {
+                                        copy.with_value(|copy| {
+                                            guests::links::links_dialog(
+                                                copy.id.clone(),
+                                                copy.name.clone(),
+                                                done,
+                                            )
+                                        })
+                                    }}
+                                </Portal>
+                            }
+                        })
+                    })
+                },
+            ))
+            .into_any(),
+        _ => html::p()
+            .class("nothing-yet")
+            .child(speech::said("feedback-nothing-yet"))
+            .into_any(),
+    }
 }
 
 fn rename_dialog(
