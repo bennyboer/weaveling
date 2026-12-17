@@ -1,0 +1,109 @@
+use std::collections::HashSet;
+use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
+
+use async_trait::async_trait;
+use eventsourcing::AccountId;
+use feedback_core::{CatalogError, Subject, WatchCatalog};
+use transacting::{Failure, Transaction};
+
+/// Who watches what, in memory.
+#[derive(Debug, Default)]
+pub struct InMemoryWatchCatalog {
+    watches: Arc<RwLock<HashSet<(AccountId, Subject)>>>,
+}
+
+impl InMemoryWatchCatalog {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    fn read(&self) -> RwLockReadGuard<'_, HashSet<(AccountId, Subject)>> {
+        self.watches.read().expect("watches lock poisoned")
+    }
+
+    fn write(&self) -> RwLockWriteGuard<'_, HashSet<(AccountId, Subject)>> {
+        self.watches.write().expect("watches lock poisoned")
+    }
+
+    fn undo_on_rollback(&self, transaction: &mut Transaction) -> Result<(), CatalogError> {
+        let watches = self.read().clone();
+        let into = self.watches.clone();
+
+        transacting::memory::undo_on_rollback(transaction, move || {
+            *into.write().expect("watches lock poisoned") = watches;
+        })
+        .map_err(unreachable)
+    }
+}
+
+fn unreachable(failure: Failure) -> CatalogError {
+    CatalogError::Backend(Box::new(failure))
+}
+
+#[async_trait]
+impl WatchCatalog for InMemoryWatchCatalog {
+    async fn watched(
+        &self,
+        transaction: &mut Transaction,
+        account: &AccountId,
+        subject: &Subject,
+    ) -> Result<(), CatalogError> {
+        self.undo_on_rollback(transaction)?;
+        self.write().insert((account.clone(), subject.clone()));
+
+        Ok(())
+    }
+
+    async fn unwatched(
+        &self,
+        transaction: &mut Transaction,
+        account: &AccountId,
+        subject: &Subject,
+    ) -> Result<(), CatalogError> {
+        self.undo_on_rollback(transaction)?;
+        self.write().remove(&(account.clone(), subject.clone()));
+
+        Ok(())
+    }
+
+    async fn watchers_of(&self, subject: &Subject) -> Result<Vec<AccountId>, CatalogError> {
+        Ok(self
+            .read()
+            .iter()
+            .filter(|(_, watched)| watched == subject)
+            .map(|(account, _)| account.clone())
+            .collect())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use async_trait::async_trait;
+    use transacting::{InMemoryTransactions, Transactions};
+
+    use super::*;
+    use crate::suite::Workbench;
+
+    struct InMemory(InMemoryWatchCatalog, InMemoryTransactions);
+
+    #[async_trait]
+    impl Workbench for InMemory {
+        type Catalog = InMemoryWatchCatalog;
+
+        async fn setup() -> Self {
+            Self(InMemoryWatchCatalog::new(), InMemoryTransactions::new())
+        }
+
+        fn catalog(&self) -> &Self::Catalog {
+            &self.0
+        }
+
+        fn transactions(&self) -> &dyn Transactions {
+            &self.1
+        }
+
+        async fn cleanup(self) {}
+    }
+
+    crate::watches_suite::watches_conformance_tests!(InMemory);
+}

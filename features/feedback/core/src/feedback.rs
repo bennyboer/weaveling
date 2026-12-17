@@ -23,12 +23,13 @@ use transacting::Transactions;
 use crate::about::{About, Subject};
 use crate::catalog::{
     AccountNameCatalog, FeedbackCatalog, GuestNameCatalog, KnownProjectGuestCatalog,
-    ReadingCopyCatalog,
+    ReadingCopyCatalog, WatchCatalog,
 };
 use crate::error::FeedbackError;
 use crate::following::FeedbackFollowers;
 use crate::link::ReadingCopyLink;
 use crate::piece::{Feedback, FeedbackEvent};
+use crate::watches::{Watches, WatchesEvent};
 
 pub(crate) use allowing::ReadAs;
 pub use asking::{Asked, COUNTED_AT_ONCE, Counted, Order, Page, Pending, Places, Status};
@@ -54,6 +55,8 @@ pub struct FeedbackCore {
     pub(crate) known_guests: Arc<dyn KnownProjectGuestCatalog>,
     pub(crate) guest_access: Arc<dyn GuestAccessCatalog>,
     pub(crate) followers: Arc<dyn FeedbackFollowers>,
+    pub(crate) watches: Arc<EventSourcingService<Watches>>,
+    pub(crate) watchers: Arc<dyn WatchCatalog>,
     pub(crate) transactions: Arc<dyn Transactions>,
     pub(crate) access: KeptAccess,
     pub(crate) authorizer: Arc<dyn Authorizer>,
@@ -71,6 +74,8 @@ impl FeedbackCore {
         known_guests: Arc<dyn KnownProjectGuestCatalog>,
         guest_access: Arc<dyn GuestAccessCatalog>,
         followers: Arc<dyn FeedbackFollowers>,
+        watches: Arc<dyn EventStore<WatchesEvent>>,
+        watchers: Arc<dyn WatchCatalog>,
         transactions: Arc<dyn Transactions>,
         access: KeptAccess,
         authorizer: Arc<dyn Authorizer>,
@@ -85,6 +90,8 @@ impl FeedbackCore {
             known_guests,
             guest_access,
             followers,
+            watches: Arc::new(EventSourcingService::new(watches, clock.clone())),
+            watchers,
             transactions,
             access,
             authorizer,

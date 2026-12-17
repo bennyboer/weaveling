@@ -3,27 +3,85 @@ use feedback_contract::{WatchingDTO, refused};
 
 use crate::support::{READING_COPY, as_, as_guest, feedback, refusal};
 
+fn watching_the_copy() -> String {
+    format!("/feedback/watching?subject=reading_copy:{READING_COPY}")
+}
+
+async fn watches(server: &axum_test::TestServer) -> bool {
+    let asked = server.get(&watching_the_copy()).await;
+    asked.assert_status_ok();
+
+    asked.json::<WatchingDTO>().watching
+}
+
 #[tokio::test]
-async fn a_member_asks_whether_they_watch_a_copy_and_starts_and_stops_watching_it() {
-    // given: the feedback, and bea, a reader of the loom
+async fn a_member_starts_watching_a_copy_and_stops_again() {
+    // given: the feedback, and bea, a reader of the loom, who does not watch its copy
     let feedback = feedback().await;
     let bea = as_(&feedback, "account_bea");
-    let at = format!("/feedback/watching?subject=reading_copy:{READING_COPY}");
+    assert!(!watches(&bea).await);
 
-    // when: she asks whether she watches the copy
-    let asked = bea.get(&at).await;
+    // when: she starts watching it
+    let started = bea.put(&watching_the_copy()).await;
 
-    // then: she is told whether she does
-    asked.assert_status_ok();
-    assert_eq!(asked.json::<WatchingDTO>(), WatchingDTO { watching: false });
-
-    // when: she starts watching it, and stops again
-    let started = bea.put(&at).await;
-    let stopped = bea.delete(&at).await;
-
-    // then: both are taken, answering nothing
+    // then: it is taken, and she watches it
     started.assert_status(StatusCode::NO_CONTENT);
+    assert!(watches(&bea).await);
+
+    // when: she stops
+    let stopped = bea.delete(&watching_the_copy()).await;
+
+    // then: it is taken, and she watches it no more
     stopped.assert_status(StatusCode::NO_CONTENT);
+    assert!(!watches(&bea).await);
+}
+
+#[tokio::test]
+async fn watching_twice_or_stopping_what_is_not_watched_changes_nothing() {
+    // given: the feedback, and bea, who watches the copy
+    let feedback = feedback().await;
+    let bea = as_(&feedback, "account_bea");
+    bea.put(&watching_the_copy()).await;
+
+    // when: she watches it again
+    bea.put(&watching_the_copy())
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+
+    // then: she still watches it
+    assert!(watches(&bea).await);
+
+    // when: otto stops watching it, never having watched it
+    let otto = as_(&feedback, "account_otto");
+    otto.delete(&watching_the_copy())
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+
+    // then: he does not watch it, and bea still does
+    assert!(!watches(&otto).await);
+    assert!(watches(&bea).await);
+}
+
+#[tokio::test]
+async fn a_copy_is_watched_only_by_members_of_its_project_and_only_once_feedback_knows_it() {
+    // given: the feedback, zed, who is no member of the loom, and bea, who is
+    let feedback = feedback().await;
+    let zed = as_(&feedback, "account_zed");
+    let bea = as_(&feedback, "account_bea");
+
+    // when: zed asks to watch the loom's copy
+    let by_zed = zed.put(&watching_the_copy()).await;
+
+    // then: it is not there for him
+    by_zed.assert_status(StatusCode::NOT_FOUND);
+
+    // when: bea asks to watch a copy the feedback never heard of
+    let unheard = bea
+        .put("/feedback/watching?subject=reading_copy:copy_unheard")
+        .await;
+
+    // then: it is not there either
+    unheard.assert_status(StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]
@@ -53,11 +111,7 @@ async fn a_guest_watches_nothing() {
     let priya = as_guest(&feedback, "guest_priya");
 
     // when: she asks to watch the copy
-    let asked = priya
-        .put(&format!(
-            "/feedback/watching?subject=reading_copy:{READING_COPY}"
-        ))
-        .await;
+    let asked = priya.put(&watching_the_copy()).await;
 
     // then: it is not there for her
     assert!(asked.status_code().is_client_error());

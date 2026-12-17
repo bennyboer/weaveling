@@ -7,10 +7,10 @@ use access::{InMemoryAccess, KeptAccess};
 use async_trait::async_trait;
 use authorizing::Authorizer;
 use chores::{Chore, ForgetOldTombstones};
-use eventsourcing::EventStore;
+use eventsourcing::{EventStore, InMemoryEventStore};
 use feedback_catalog::{
     InMemoryAccountNameCatalog, InMemoryFeedbackCatalog, InMemoryGuestNameCatalog,
-    InMemoryKnownProjectGuestCatalog, InMemoryReadingCopyCatalog,
+    InMemoryKnownProjectGuestCatalog, InMemoryReadingCopyCatalog, InMemoryWatchCatalog,
 };
 use feedback_core::{
     AccountNameCatalog, FeedbackCatalog, FeedbackCore, FeedbackEvent, GuestNameCatalog,
@@ -94,6 +94,9 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
         ports.known_guests.clone(),
         ports.guest_access.clone(),
         Arc::new(feedback_rest::TellingFollowers::new(broadcaster.clone())),
+        // TODO: watches kept in the database, once the store and the catalog have backends
+        Arc::new(InMemoryEventStore::new()),
+        Arc::new(InMemoryWatchCatalog::new()),
         ports.transactions.clone(),
         ports.access.clone(),
         authorizer,

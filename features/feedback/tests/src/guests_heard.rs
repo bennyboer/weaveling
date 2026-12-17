@@ -5,7 +5,7 @@ use clock::FixedClock;
 use eventsourcing::{AccountId, Agent, GuestId, InMemoryEventStore};
 use feedback_catalog::{
     InMemoryAccountNameCatalog, InMemoryFeedbackCatalog, InMemoryGuestNameCatalog,
-    InMemoryKnownProjectGuestCatalog, InMemoryReadingCopyCatalog,
+    InMemoryKnownProjectGuestCatalog, InMemoryReadingCopyCatalog, InMemoryWatchCatalog,
 };
 use feedback_core::{
     FeedbackCore, GuestNameCatalog, KnownProjectGuestCatalog, NobodyFollows, ReadingCopyLink,
@@ -94,6 +94,8 @@ fn hearing() -> Hearing {
         known.clone(),
         guest_access.clone(),
         Arc::new(NobodyFollows),
+        Arc::new(InMemoryEventStore::new()),
+        Arc::new(InMemoryWatchCatalog::new()),
         transactions.clone(),
         access.clone(),
         Arc::new(access),

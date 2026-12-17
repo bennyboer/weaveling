@@ -1,5 +1,7 @@
 use access::AccessError;
 use authorizing::AuthorizerError;
+use std::convert::Infallible;
+
 use eventsourcing::ServiceError;
 use guest_access::GuestAccessError;
 use thiserror::Error;
@@ -53,6 +55,8 @@ pub enum FeedbackError {
     Transaction(#[from] Failure),
     #[error(transparent)]
     Events(ServiceError<FeedbackRefused>),
+    #[error(transparent)]
+    Watches(#[from] ServiceError<Infallible>),
 }
 
 /// The aggregate's refusals as the feedback feature tells them: a piece deleted, not there yet or not yet given is not there.
@@ -83,6 +87,7 @@ impl LostRace for FeedbackError {
         match self {
             FeedbackError::Transaction(failure) => failure.lost_race(),
             FeedbackError::Events(failure) => failure.lost_race(),
+            FeedbackError::Watches(failure) => failure.lost_race(),
             _ => false,
         }
     }

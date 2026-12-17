@@ -20,6 +20,31 @@ pub enum CatalogError {
     Backend(#[source] Box<dyn Error + Send + Sync>),
 }
 
+/// Who watches what, as the accounts chose, so whoever watches a subject is found to be told of feedback given on it.
+/// Written in the transaction the choice is kept in.
+/// Personal data: `watches` keeps which account watches which subject.
+#[async_trait]
+pub trait WatchCatalog: Send + Sync {
+    /// Keeps that the account watches the subject; kept already, it stays as it is.
+    async fn watched(
+        &self,
+        transaction: &mut Transaction,
+        account: &AccountId,
+        subject: &Subject,
+    ) -> Result<(), CatalogError>;
+
+    /// Forgets that the account watches the subject; not kept, nothing changes.
+    async fn unwatched(
+        &self,
+        transaction: &mut Transaction,
+        account: &AccountId,
+        subject: &Subject,
+    ) -> Result<(), CatalogError>;
+
+    /// The accounts that watch the subject, in no order.
+    async fn watchers_of(&self, subject: &Subject) -> Result<Vec<AccountId>, CatalogError>;
+}
+
 /// A reading copy as the feedback feature heard of it from the readings:
 /// the project it was made of, and until when it is open for feedback, none for no end.
 #[derive(Debug, Clone, PartialEq, Eq)]

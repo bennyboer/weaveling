@@ -11,12 +11,13 @@ mod piece;
 #[cfg(test)]
 mod piece_tests;
 mod quote;
+mod watches;
 
 pub use about::{About, ReadingCopyPlace, Subject};
 pub use block_path::BlockPath;
 pub use catalog::{
     AccountNameCatalog, CatalogError, CataloguedFeedback, FeedbackCatalog, GuestNameCatalog,
-    KnownProjectGuestCatalog, KnownReadingCopy, ReadingCopyCatalog,
+    KnownProjectGuestCatalog, KnownReadingCopy, ReadingCopyCatalog, WatchCatalog,
 };
 pub use comment::{Comment, CommentBlock, CommentRun, InvalidComment, Mentioned};
 pub use error::FeedbackError;
@@ -32,3 +33,4 @@ pub use piece::{
     MentionedAsGuests, MentionedReader, SharedSubject,
 };
 pub use quote::{Quote, Quoted};
+pub use watches::{WATCHES_KIND, Watches, WatchesCommand, WatchesEvent};
