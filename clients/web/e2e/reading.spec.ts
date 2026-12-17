@@ -2958,6 +2958,167 @@ test("a passage selected in a copy is commented on from the offer beside it", as
   ).toHaveText("„came in one by one“");
 });
 
+/// Remarks drafted answered as the server will once it keeps them: a draft of a remark, as it was asked for.
+async function remarksDrafted(page: Page) {
+  const asked: { about: unknown; comment: unknown }[] = [];
+  await page.route(
+    (url) => url.pathname === "/api/feedback/remarks",
+    (route) => {
+      const body = route.request().postDataJSON();
+      asked.push(body);
+      return route.fulfill({
+        json: {
+          id: `feedback_remark_${asked.length}`,
+          about: body.about,
+          kind: "remark",
+          comment: body.comment,
+          draft: true,
+          by_you: true,
+          written_at: "2026-12-17T10:00:00Z",
+        },
+      });
+    },
+  );
+
+  return asked;
+}
+
+test("an author leaves a remark on a passage beside a comment, drafted to be submitted for every reader", async ({
+  page,
+}) => {
+  // given: a copy of a written book, remarks answered as drafted
+  await aCopyOfABookWritten(page, "ReadingRemarkPassage");
+  const asked = await remarksDrafted(page);
+
+  // when: a stretch is selected
+  await selecting(page, "came in", "one by one");
+
+  // then: a remark is offered beside the comment
+  await expect(
+    book(page).getByRole("button", { name: "Comment", exact: true }),
+  ).toBeVisible();
+  const remark = book(page).getByRole("button", { name: "Remark", exact: true });
+
+  // when: the remark is begun
+  await remark.click();
+
+  // then: a new remark opens on the passage, saying every reader will see it
+  const drafting = feedback(page).getByRole("region", { name: "A new remark" });
+  await expect(drafting.locator(".remark-mark")).toHaveText("Remark");
+  await expect(drafting.locator(".quote")).toHaveText("“came in one by one”");
+  await expect(drafting).toContainText("Every reader of this copy sees a remark");
+
+  // when: it is written and saved
+  await page.keyboard.type("Too slow?");
+  await page.keyboard.press("ControlOrMeta+Enter");
+
+  // then: it is drafted as a remark on the passage
+  await expect.poll(() => asked.length).toBe(1);
+  expect(asked[0].about).toMatchObject({
+    kind: "reading_copy",
+    place: { kind: "passage", quote: "came in one by one" },
+  });
+  // and: it waits with the drafts, marked as a remark, the button submitting it as one
+  const drafts = feedback(page).locator(".drafts");
+  await expect(drafts.locator(".note.remark .remark-mark")).toHaveText("Remark");
+  await expect(drafts.locator(".submit")).toHaveText("Submit 1 remark");
+  await expect(drafts).toContainText(
+    "the remarks to every reader of this copy, guests too",
+  );
+});
+
+test("an author leaves a remark on the whole copy beside a comment on it", async ({
+  page,
+}) => {
+  // given: a copy of a written book, remarks answered as drafted
+  await aCopyOfABookWritten(page, "ReadingRemarkWhole");
+  const asked = await remarksDrafted(page);
+  if ((await feedbackTab(page).getAttribute("aria-expanded")) === "false") {
+    await feedbackTab(page).click();
+  }
+
+  // when: a remark on the whole copy is begun, written and saved
+  await feedback(page)
+    .getByRole("button", { name: "Remark on the whole copy" })
+    .click();
+  await expect(
+    feedback(page).getByRole("region", { name: "A new remark" }),
+  ).toBeVisible();
+  await page.keyboard.type("Read it in one go, please.");
+  await page.keyboard.press("ControlOrMeta+Enter");
+
+  // then: it is drafted as a remark on the whole copy
+  await expect.poll(() => asked.length).toBe(1);
+  expect(asked[0].about).toMatchObject({ place: { kind: "whole" } });
+  // and: commenting on the whole copy is still offered beside it
+  await expect(
+    feedback(page).getByRole("button", { name: "Comment on the whole copy" }),
+  ).toBeVisible();
+});
+
+test("drafts of comments and remarks are submitted together, the button counting both", async ({
+  page,
+}) => {
+  // given: a copy of a written book, with a draft of a comment and one of a remark
+  await aCopyOfABookWritten(page, "ReadingRemarkSubmit");
+  const copy = new URL(page.url()).pathname.split("/").pop();
+  const wrote = (text: string) => [{ kind: "paragraph", runs: [{ kind: "text", text }] }];
+  const draft = (id: string, kind: string, text: string) => ({
+    id,
+    about: { kind: "reading_copy", reading_copy: copy, place: { kind: "whole" } },
+    kind,
+    comment: wrote(text),
+    draft: true,
+    by_you: true,
+    written_at: "2026-12-17T10:00:00Z",
+  });
+  const drafted = [
+    draft("feedback_comment", "comment", "Slow start."),
+    draft("feedback_remark", "remark", "Read it in one go."),
+  ];
+  await page.route(
+    (url) => url.pathname === "/api/feedback/drafts",
+    (route) => route.fulfill({ json: drafted }),
+  );
+  let submitted: string[] = [];
+  await page.route(
+    (url) => url.pathname === "/api/feedback/submitted",
+    (route) => {
+      submitted = route.request().postDataJSON().drafts;
+      return route.fulfill({
+        json: drafted.map((each) => ({
+          ...each,
+          draft: false,
+          submitted_at: "2026-12-17T10:05:00Z",
+        })),
+      });
+    },
+  );
+  await page.reload();
+  if ((await feedbackTab(page).getAttribute("aria-expanded")) === "false") {
+    await feedbackTab(page).click();
+  }
+
+  // then: only the remark is marked as one, and the button counts both
+  const drafts = feedback(page).locator(".drafts");
+  await expect(drafts.locator(".note.remark")).toHaveCount(1);
+  await expect(drafts.locator(".submit")).toHaveText("Submit 1 comment and 1 remark");
+
+  // when: they are submitted
+  await drafts.locator(".submit").click();
+  const asking = page.getByRole("dialog", { name: "Submit your feedback?" });
+
+  // then: the question tells who sees the remarks
+  await expect(asking).toContainText("Remarks are seen by every reader of this copy");
+
+  // when: it is confirmed
+  await asking.getByRole("button", { name: "Submit 1 comment and 1 remark" }).click();
+
+  // then: both are submitted together
+  await expect.poll(() => submitted).toEqual(["feedback_comment", "feedback_remark"]);
+  await expect(drafts).toHaveCount(0);
+});
+
 test("a passage in a figure's caption is commented on like one in the text", async ({
   page,
 }) => {

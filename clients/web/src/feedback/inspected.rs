@@ -371,7 +371,7 @@ mod tests {
     use time::OffsetDateTime;
 
     use super::*;
-    use crate::feedback::model::FeedbackId;
+    use crate::feedback::model::{FeedbackId, FeedbackKind};
 
     fn on(place: ReadingCopyPlace) -> Feedback {
         Feedback {
@@ -380,6 +380,7 @@ mod tests {
                 reading_copy: ReadingCopyId::from("copy".to_owned()),
                 place,
             },
+            kind: FeedbackKind::Comment,
             comment: Vec::new(),
             draft: false,
             by_you: false,

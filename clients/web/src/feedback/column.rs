@@ -16,7 +16,7 @@ use crate::feedback::composer;
 use crate::feedback::followed;
 use crate::feedback::followed::FollowedFeedback;
 use crate::feedback::model::{
-    About, CommentBlock, CommentRun, Feedback, FeedbackId, ReadingCopyPlace, Who,
+    About, CommentBlock, CommentRun, Feedback, FeedbackId, FeedbackKind, ReadingCopyPlace, Who,
 };
 use crate::feedback::service;
 use crate::feedback::service::Asked;
@@ -38,28 +38,32 @@ use crate::speech;
 
 pub const FEEDBACK: &str = "reading-feedback";
 
-/// What is being written in the column, if anything: a new draft about something, or one of your drafts changed.
+/// What is being written in the column, if anything: a new draft of a comment or a remark about something,
+/// or one of your drafts changed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Writing {
-    New(About),
+    New(About, FeedbackKind),
     Changed(FeedbackId),
 }
 
 /// Begins comments on places in the reading view, from wherever a place is offered.
 /// In a reading copy it opens the feedback and starts a draft there about the place.
 /// On the live work, which keeps changing, it asks first to make a copy the comment goes into.
+/// Whoever may leave remarks on a copy, its owners and authors, is offered to begin a remark beside a comment.
 #[derive(Clone, Copy)]
 pub struct Commenting {
     copy: StoredValue<Option<(ReadingCopyId, Drawer)>>,
     feedback: RwSignal<Vec<Feedback>>,
     writing: RwSignal<Option<Writing>>,
     on_the_live_work: RwSignal<Option<ReadingCopyPlace>>,
+    remarking: Signal<bool>,
 }
 
 impl Commenting {
-    pub fn in_copy(copy: ReadingCopyId, drawer: Drawer) -> Self {
+    pub fn in_copy(copy: ReadingCopyId, drawer: Drawer, remarking: Signal<bool>) -> Self {
         Self {
             copy: StoredValue::new(Some((copy, drawer))),
+            remarking,
             ..Self::on_the_live_work()
         }
     }
@@ -70,7 +74,13 @@ impl Commenting {
             feedback: RwSignal::new(Vec::new()),
             writing: RwSignal::new(None),
             on_the_live_work: RwSignal::new(None),
+            remarking: Signal::stored(false),
         }
+    }
+
+    /// Whether you may leave remarks here, as an owner or an author of a copy's project.
+    pub fn may_remark(self) -> bool {
+        self.remarking.get()
     }
 
     /// The place a comment on the live work was begun about, while it waits for a copy to be made for it.
@@ -78,29 +88,33 @@ impl Commenting {
         self.on_the_live_work
     }
 
-    /// Where you have a draft about the place already, that draft is opened to be changed and pointed at in the column instead,
-    /// so one place gathers what you say about it.
-    pub fn begin(self, place: ReadingCopyPlace) {
+    /// Where you have a draft of that kind about the place already, that draft is opened to be changed
+    /// and pointed at in the column instead, so one place gathers what you say about it.
+    pub fn begin(self, place: ReadingCopyPlace, kind: FeedbackKind) {
         let Some((copy, drawer)) = self.copy.get_value() else {
             self.on_the_live_work.set(Some(place));
             return;
         };
         drawer.open();
-        match self.draft_on(&place) {
+        match self.draft_on(&place, kind) {
             Some(draft) => {
                 self.writing.set(Some(Writing::Changed(draft.clone())));
                 _ = request_animation_frame(move || pointed_at_in_the_column(&draft));
             }
-            None => self.writing.set(Some(Writing::New(About::ReadingCopy {
-                reading_copy: copy,
-                place,
-            }))),
+            None => self.writing.set(Some(Writing::New(
+                About::ReadingCopy {
+                    reading_copy: copy,
+                    place,
+                },
+                kind,
+            ))),
         }
     }
 
-    /// Whether you have a draft about this very place, so what offers to comment on it can say so.
+    /// Whether you have a draft of either kind about this very place, so what offers to comment on it can say so.
     pub fn drafted_on(self, place: &ReadingCopyPlace) -> bool {
-        self.draft_on(place).is_some()
+        self.draft_on(place, FeedbackKind::Comment).is_some()
+            || self.draft_on(place, FeedbackKind::Remark).is_some()
     }
 
     /// How many comments given are not done yet, in the whole copy.
@@ -145,15 +159,15 @@ impl Commenting {
         counted
     }
 
-    /// Your first draft about this very place, if any.
-    fn draft_on(self, place: &ReadingCopyPlace) -> Option<FeedbackId> {
+    /// Your first draft of that kind about this very place, if any.
+    fn draft_on(self, place: &ReadingCopyPlace, kind: FeedbackKind) -> Option<FeedbackId> {
         self.feedback.with(|feedback| {
             feedback
                 .iter()
                 .find(|piece| {
                     let About::ReadingCopy { place: about, .. } = &piece.about;
 
-                    piece.draft && piece.by_you && about == place
+                    piece.draft && piece.by_you && piece.kind == kind && about == place
                 })
                 .map(|piece| piece.id.clone())
         })
@@ -178,6 +192,7 @@ struct Column {
     book: RwSignal<Option<Book>>,
     drawer: Drawer,
     allowed: Allowed,
+    remarking: Signal<bool>,
     /// The project, as its pages are addressed, so a piece leads to its own page.
     /// The project a piece's own page lies in; none where the column leads into no project.
     project: StoredValue<Option<String>>,
@@ -235,6 +250,7 @@ pub fn on_reading_copy(
         book,
         drawer,
         allowed,
+        remarking: commenting.remarking,
         project: StoredValue::new(project),
     };
     Effect::new(move |_| {
@@ -347,22 +363,10 @@ pub fn on_reading_copy(
             head: html::p().class("tally").child(speech::said("feedback")),
             body: (
                 move || match column.writing.get() {
-                    Some(Writing::New(about)) => untrack(|| a_new_draft(about, column)).into_any(),
-                    _ => {
-                        let whole = whole.clone();
-
-                        html::button()
-                            .r#type("button")
-                            .class("comment-on")
-                            .on(ev::click, move |_| {
-                                column.writing.set(Some(Writing::New(whole.clone())));
-                            })
-                            .child((
-                                icons::mark(Icon::Comment),
-                                html::span().child(speech::said("feedback-comment-on-whole")),
-                            ))
-                            .into_any()
+                    Some(Writing::New(about, kind)) => {
+                        untrack(|| a_new_draft(about, kind, column)).into_any()
                     }
+                    _ => on_the_whole(whole.clone(), column).into_any(),
                 },
                 move || column.failed.get().map(problem::problem),
                 move || {
@@ -385,6 +389,91 @@ pub fn on_reading_copy(
             ),
         },
     )
+}
+
+/// What begins feedback on the whole copy: a comment, and beside it a remark for whoever may leave one.
+fn on_the_whole(whole: About, column: Column) -> impl IntoView {
+    let begun = move |kind: FeedbackKind| {
+        let whole = whole.clone();
+
+        move |_| column.writing.set(Some(Writing::New(whole.clone(), kind)))
+    };
+    let comment = begun(FeedbackKind::Comment);
+    let remark = begun(FeedbackKind::Remark);
+
+    move || match column.remarking.get() {
+        false => html::button()
+            .r#type("button")
+            .class("comment-on")
+            .on(ev::click, comment.clone())
+            .child((
+                icons::mark(Icon::Comment),
+                html::span().child(speech::said("feedback-comment-on-whole")),
+            ))
+            .into_any(),
+        true => html::div()
+            .class("on-the-whole")
+            .child((
+                html::span()
+                    .class("hint")
+                    .child(speech::said("feedback-on-whole")),
+                html::div().class("both").child((
+                    html::button()
+                        .r#type("button")
+                        .class("comment-on")
+                        .attr("aria-label", speech::said("feedback-comment-on-whole"))
+                        .on(ev::click, comment.clone())
+                        .child((
+                            icons::mark(Icon::Comment),
+                            html::span().child(speech::said("feedback-comment-on-passage")),
+                        )),
+                    html::button()
+                        .r#type("button")
+                        .class("comment-on remark")
+                        .attr("aria-label", speech::said("feedback-remark-on-whole"))
+                        .on(ev::click, remark.clone())
+                        .child((
+                            icons::mark(Icon::Remark),
+                            html::span().child(speech::said("feedback-remark-on-passage")),
+                        )),
+                )),
+            ))
+            .into_any(),
+    }
+}
+
+/// The mark of a remark, beside who left it or on a draft of one.
+pub(crate) fn remark_mark() -> impl IntoView {
+    html::span()
+        .class("remark-mark")
+        .child(speech::said("feedback-remark"))
+}
+
+/// What the button that submits your drafts says: how many comments, how many remarks, or both.
+fn submitted_said(drafts: &[Feedback]) -> String {
+    let remarks = drafts
+        .iter()
+        .filter(|draft| draft.kind == FeedbackKind::Remark)
+        .count();
+    let comments = drafts.len() - remarks;
+
+    match (comments, remarks) {
+        (_, 0) => counted("feedback-submit", comments),
+        (0, _) => counted("feedback-submit-remarks", remarks),
+        _ => {
+            let mut args = FluentArgs::new();
+            args.set("comments", comments);
+            args.set("remarks", remarks);
+
+            speech::say_with("feedback-submit-both", &args)
+        }
+    }
+}
+
+fn any_remark(drafts: &[Feedback]) -> bool {
+    drafts
+        .iter()
+        .any(|draft| draft.kind == FeedbackKind::Remark)
 }
 
 /// Asks for the copy's feedback anew: everyone's submitted, then your drafts.
@@ -494,10 +583,13 @@ fn your_drafts(
                 .class("submit")
                 .disabled(move || submitting.pending().get())
                 .on(ev::click, move |_| asking.set(true))
-                .child(move || counted("feedback-submit", drafts.with(Vec::len))),
-            html::p()
-                .class("hint")
-                .child(speech::said("feedback-submit-hint")),
+                .child(move || drafts.with(|drafts| submitted_said(drafts))),
+            html::p().class("hint").child(move || {
+                speech::say(match drafts.with(|drafts| any_remark(drafts)) {
+                    true => "feedback-submit-hint-remarks",
+                    false => "feedback-submit-hint",
+                })
+            }),
             move || {
                 asking.get().then(|| {
                     view! { <Portal>{submitting_asked(drafts, submitting, asking)}</Portal> }
@@ -520,6 +612,11 @@ fn submitting_asked(
         close,
         (
             html::p().child(move || counted("feedback-submit-fate", drafts.with(Vec::len))),
+            move || {
+                drafts
+                    .with(|drafts| any_remark(drafts))
+                    .then(|| html::p().child(speech::said("feedback-submit-fate-remarks")))
+            },
             html::div().class("dialog-actions").child((
                 html::button()
                     .r#type("button")
@@ -532,7 +629,7 @@ fn submitting_asked(
                         close();
                         submitting.dispatch(());
                     })
-                    .child(move || counted("feedback-submit", drafts.with(Vec::len))),
+                    .child(move || drafts.with(|drafts| submitted_said(drafts))),
             )),
         ),
     )
@@ -736,8 +833,8 @@ fn marked_in_the_text(
     on_cleanup(move || readings::pointing::unhighlighted(name));
 }
 
-/// A draft being started, about what it says above the field.
-fn a_new_draft(about: About, column: Column) -> impl IntoView {
+/// A draft being started, about what it says above the field; a remark says who will read it.
+fn a_new_draft(about: About, kind: FeedbackKind, column: Column) -> impl IntoView {
     let drafting = Action::new_local({
         let about = about.clone();
 
@@ -746,7 +843,7 @@ fn a_new_draft(about: About, column: Column) -> impl IntoView {
             let comment = comment.clone();
 
             async move {
-                match service::draft(&about, &comment).await {
+                match service::draft(&about, kind, &comment).await {
                     Ok(drafted) => {
                         column.failed.set(None);
                         column.feedback.update(|feedback| feedback.push(drafted));
@@ -758,11 +855,26 @@ fn a_new_draft(about: About, column: Column) -> impl IntoView {
         }
     });
 
+    let remark = kind == FeedbackKind::Remark;
+
     html::section()
         .class("note draft writing")
-        .attr("aria-label", speech::said("feedback-new-draft"))
+        .class(("remark", remark))
+        .attr(
+            "aria-label",
+            speech::said(match remark {
+                true => "feedback-new-remark",
+                false => "feedback-new-draft",
+            }),
+        )
         .child((
+            remark.then(remark_mark),
             about_shown(&about, column),
+            remark.then(|| {
+                html::p()
+                    .class("hint")
+                    .child(speech::said("feedback-remark-for-every-reader"))
+            }),
             composer::composer(
                 Vec::new(),
                 "feedback-save-draft",
@@ -869,10 +981,12 @@ fn a_note(piece: Feedback, column: Column) -> impl IntoView {
     html::article()
         .class("note")
         .class(("draft", piece.draft))
+        .class(("remark", piece.kind == FeedbackKind::Remark))
         .class(("leaving", move || leaving.get()))
         .attr("data-feedback", id.to_string())
         .child((
             (!piece.draft).then(|| who(&piece)),
+            (piece.kind == FeedbackKind::Remark).then(remark_mark),
             about_shown(&piece.about, column),
             move || match being_changed.get() {
                 true => composer::composer(

@@ -16,7 +16,7 @@ use crate::feedback::column::Allowed;
 use crate::feedback::column::Commenting;
 use crate::feedback::marks as feedback_marks;
 use crate::feedback::mentioning::Mentionable;
-use crate::feedback::model::ReadingCopyPlace;
+use crate::feedback::model::{FeedbackKind, ReadingCopyPlace};
 use crate::http::ApiError;
 use crate::icons;
 use crate::icons::Icon;
@@ -106,7 +106,7 @@ pub fn reading_view(
         .then(|| feedback_marks::marks_shown(feedback_marks::KEPT_WHILE_READING));
     let allowed = Allowed::in_project(&slug);
     let commenting = match &copy {
-        Some(copy) => Commenting::in_copy(copy.clone(), said),
+        Some(copy) => Commenting::in_copy(copy.clone(), said, allowed.marking),
         None => Commenting::on_the_live_work(),
     };
 
@@ -169,7 +169,7 @@ pub fn guest_reading_view(copy: String, copy_gone: RwSignal<bool>) -> impl IntoV
     reading_a_copy(copy.clone(), book, chosen, failed, copy_gone);
     let has_book = Memo::new(move |_| book.with(Option::is_some));
     let marks = feedback_marks::marks_shown(feedback_marks::KEPT_WHILE_READING);
-    let commenting = Commenting::in_copy(copy.clone(), said);
+    let commenting = Commenting::in_copy(copy.clone(), said, Signal::stored(false));
 
     move || {
         if let Some(failure) = failed.get() {
@@ -687,7 +687,9 @@ fn comment_here(named: String, commenting: Commenting, place: ReadingCopyPlace) 
         .class(("drafted", drafted))
         .attr("aria-label", named.clone())
         .attr("title", named)
-        .on(ev::click, move |_| commenting.begin(place.clone()))
+        .on(ev::click, move |_| {
+            commenting.begin(place.clone(), FeedbackKind::Comment)
+        })
         .child(icons::mark(Icon::Comment))
 }
 

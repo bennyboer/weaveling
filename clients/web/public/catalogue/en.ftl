@@ -468,6 +468,24 @@ feedback-submit = { $count ->
        *[other] Submit { $count } comments
     }
 feedback-submit-hint = Once submitted, everyone in the project sees them.
+feedback-remark = Remark
+feedback-remark-on-passage = Remark
+feedback-remark-on-whole = Remark on the whole copy
+feedback-new-remark = A new remark
+feedback-remark-for-every-reader = Every reader of this copy sees a remark once submitted, guests too, and may reply to it.
+feedback-submit-hint-remarks = Once submitted, the comments go to the project, the remarks to every reader of this copy, guests too.
+feedback-submit-fate-remarks = Remarks are seen by every reader of this copy, guests too.
+feedback-submit-remarks = { $count ->
+        [one] Submit 1 remark
+       *[other] Submit { $count } remarks
+    }
+feedback-submit-both = Submit { $comments ->
+        [one] 1 comment
+       *[other] { $comments } comments
+    } and { $remarks ->
+        [one] 1 remark
+       *[other] { $remarks } remarks
+    }
 feedback-submit-asked = Submit your feedback?
 feedback-submit-fate = { $count ->
         [one] Once submitted, your comment is visible to everyone in the project. You can still change or delete it afterwards.

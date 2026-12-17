@@ -7,7 +7,7 @@ use wasm_bindgen::closure::Closure;
 use web_sys::{Element, Node, Range};
 
 use crate::feedback::column::Commenting;
-use crate::feedback::model::ReadingCopyPlace;
+use crate::feedback::model::{FeedbackKind, ReadingCopyPlace};
 use crate::icons;
 use crate::icons::Icon;
 use crate::scenes::model::SceneId;
@@ -26,7 +26,7 @@ struct Offer {
 const SETTLED_AFTER: Duration = Duration::from_millis(250);
 
 /// The offer to comment on what is selected in a copy's text: a button by the selection,
-/// shown once a selection is made and gone once it is.
+/// and beside it one to leave a remark for whoever may, shown once a selection is made and gone once it is.
 /// A selection made with the mouse or the keys is offered as the button or key is let go;
 /// one made by touch, which lets go of nothing the page hears, once it has rested a moment.
 pub fn offered(commenting: Commenting) -> impl IntoView {
@@ -79,22 +79,41 @@ pub fn offered(commenting: Commenting) -> impl IntoView {
 
     move || {
         offer.get().map(|Offer { place, top, left }| {
-            html::button()
-                .r#type("button")
-                .class("comment-passage")
+            let begun = move |kind: FeedbackKind, icon: Icon, named: &'static str| {
+                let place = place.clone();
+
+                html::button()
+                    .r#type("button")
+                    .class("comment-passage")
+                    .class(("remark", kind == FeedbackKind::Remark))
+                    .on(ev::pointerdown, |event| event.prevent_default())
+                    .on(ev::click, move |_| {
+                        commenting.begin(place.clone(), kind);
+                        if let Ok(Some(selection)) = window().get_selection() {
+                            _ = selection.remove_all_ranges();
+                        }
+                        offer.set(None);
+                    })
+                    .child((icons::mark(icon), html::span().child(speech::said(named))))
+            };
+
+            html::div()
+                .class("passage-offer")
                 .style(("top", format!("{top}px")))
                 .style(("left", format!("{left}px")))
-                .on(ev::pointerdown, |event| event.prevent_default())
-                .on(ev::click, move |_| {
-                    commenting.begin(place.clone());
-                    if let Ok(Some(selection)) = window().get_selection() {
-                        _ = selection.remove_all_ranges();
-                    }
-                    offer.set(None);
-                })
                 .child((
-                    icons::mark(Icon::Comment),
-                    html::span().child(speech::said("feedback-comment-on-passage")),
+                    begun(
+                        FeedbackKind::Comment,
+                        Icon::Comment,
+                        "feedback-comment-on-passage",
+                    ),
+                    commenting.may_remark().then(|| {
+                        begun(
+                            FeedbackKind::Remark,
+                            Icon::Remark,
+                            "feedback-remark-on-passage",
+                        )
+                    }),
                 ))
         })
     }

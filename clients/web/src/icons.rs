@@ -51,6 +51,7 @@ pub enum Icon {
     Copied,
     Book,
     Clock,
+    Remark,
 }
 
 pub fn mark(icon: Icon) -> impl IntoView {
@@ -108,6 +109,7 @@ pub fn mark(icon: Icon) -> impl IntoView {
         Icon::Reply => "m9 17-5-5 5-5M20 18v-2a4 4 0 0 0-4-4H4",
         Icon::Back => "m15 18-6-6 6-6",
         Icon::Copied => "M20 6 9 17l-5-5",
+        Icon::Remark => "M9 3h6M10 3v6l-3 4h10l-3-4V3M12 13v8",
         Icon::Clock => "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2",
         Icon::Book => {
             "M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5zM20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5z"

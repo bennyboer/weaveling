@@ -48,6 +48,8 @@ pub fn to_dto(feedback: &ListedFeedback, asking: &Agent) -> FeedbackDTO {
     FeedbackDTO {
         id: feedback.id.to_string(),
         about: to_about_dto(&feedback.about),
+        // TODO 10c
+        kind: feedback_contract::FeedbackKindDTO::Comment,
         comment: feedback
             .comment
             .as_ref()

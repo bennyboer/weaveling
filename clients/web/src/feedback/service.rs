@@ -9,7 +9,8 @@ use gloo_net::http::Request;
 
 use crate::feedback::mentioning::Someone;
 use crate::feedback::model::{
-    About, CommentBlock, Feedback, FeedbackCount, FeedbackId, Giver, Pending, Reply, Who,
+    About, CommentBlock, Feedback, FeedbackCount, FeedbackId, FeedbackKind, Giver, Pending, Reply,
+    Who,
 };
 use crate::http;
 use crate::http::ApiError;
@@ -306,7 +307,7 @@ pub async fn draft_in_new_copy(
 ) -> Result<Feedback, ApiError> {
     let mut asked = 1;
     loop {
-        let drafted = draft(about, comment).await;
+        let drafted = draft(about, FeedbackKind::Comment, comment).await;
         if let Err(failed) = &drafted
             && asked < ASKED_AGAIN_AT_MOST
             && http::refused_as(failed, refused::READING_COPY_UNKNOWN)
@@ -334,13 +335,21 @@ pub async fn until_listed_among_your_drafts(copy: &ReadingCopyId, draft: &Feedba
     }
 }
 
-/// Starts a draft, which only you see until you submit it.
-pub async fn draft(about: &About, comment: &[CommentBlock]) -> Result<Feedback, ApiError> {
+/// Starts a draft of a comment or of a remark, which only you see until you submit it.
+pub async fn draft(
+    about: &About,
+    kind: FeedbackKind,
+    comment: &[CommentBlock],
+) -> Result<Feedback, ApiError> {
     let payload = DraftFeedbackRequest {
         about: AboutDTO::from(about),
         comment: comment.iter().map(CommentBlockDTO::from).collect(),
     };
-    let response = http::sent_with(Request::post(FEEDBACK), &payload).await?;
+    let drafted_at = match kind {
+        FeedbackKind::Comment => FEEDBACK.to_owned(),
+        FeedbackKind::Remark => format!("{FEEDBACK}/remarks"),
+    };
+    let response = http::sent_with(Request::post(&drafted_at), &payload).await?;
     let drafted: FeedbackDTO = http::parsed(response, SUBJECT).await?;
 
     Feedback::try_from(drafted)

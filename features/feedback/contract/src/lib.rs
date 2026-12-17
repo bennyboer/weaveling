@@ -390,11 +390,24 @@ fn is_unset(set: &bool) -> bool {
     !set
 }
 
+/// What a piece of feedback is: a comment, which the project sees,
+/// or a remark an owner or an author leaves on a reading copy for every reader of it, guests too.
+/// Who sees a piece follows from its kind; a reply is always a comment.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FeedbackKindDTO {
+    #[default]
+    Comment,
+    Remark,
+}
+
 /// A piece of feedback, as whoever may see it finds it.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct FeedbackDTO {
     pub id: String,
     pub about: AboutDTO,
+    #[serde(default)]
+    pub kind: FeedbackKindDTO,
     pub comment: Vec<CommentBlockDTO>,
     /// Whether it is still a draft, which only whoever wrote it sees.
     pub draft: bool,
@@ -453,6 +466,7 @@ pub struct PendingDTO {
 /// The most subjects `GET /feedback/counts` counts, and the most scenes `GET /feedback/on` looks on, at once.
 pub const COUNTED_AT_ONCE: usize = 100;
 
+/// A draft begun, as `POST /feedback` takes a comment or a reply, and `POST /feedback/remarks` a remark.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct DraftFeedbackRequest {
     pub about: AboutDTO,

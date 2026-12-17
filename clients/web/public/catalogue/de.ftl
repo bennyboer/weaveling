@@ -468,6 +468,24 @@ feedback-submit = { $count ->
        *[other] { $count } Kommentare abschicken
     }
 feedback-submit-hint = Sobald du sie abschickst, sehen alle im Projekt sie.
+feedback-remark = Anmerkung
+feedback-remark-on-passage = Anmerken
+feedback-remark-on-whole = Anmerkung zur ganzen Kopie
+feedback-new-remark = Eine neue Anmerkung
+feedback-remark-for-every-reader = Sobald du sie abschickst, sehen alle Lesenden dieser Kopie die Anmerkung, auch Gäste, und können darauf antworten.
+feedback-submit-hint-remarks = Sobald du sie abschickst, gehen die Kommentare ans Projekt und die Anmerkungen an alle Lesenden dieser Kopie, auch an Gäste.
+feedback-submit-fate-remarks = Anmerkungen sehen alle Lesenden dieser Kopie, auch Gäste.
+feedback-submit-remarks = { $count ->
+        [one] 1 Anmerkung abschicken
+       *[other] { $count } Anmerkungen abschicken
+    }
+feedback-submit-both = { $comments ->
+        [one] 1 Kommentar
+       *[other] { $comments } Kommentare
+    } und { $remarks ->
+        [one] 1 Anmerkung
+       *[other] { $remarks } Anmerkungen
+    } abschicken
 feedback-submit-asked = Feedback abschicken?
 feedback-submit-fate = { $count ->
         [one] Sobald du ihn abschickst, sehen alle im Projekt deinen Kommentar. Du kannst ihn danach noch ändern oder löschen.

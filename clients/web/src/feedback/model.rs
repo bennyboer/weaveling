@@ -2,8 +2,8 @@ use std::collections::HashMap;
 use std::fmt::{self, Display, Formatter};
 
 use feedback_contract::{
-    AboutDTO, CommentBlockDTO, CommentRunDTO, FeedbackDTO, ListedGiverDTO, MentionedDTO,
-    PendingDTO, ReadingCopyPlaceDTO,
+    AboutDTO, CommentBlockDTO, CommentRunDTO, FeedbackDTO, FeedbackKindDTO, ListedGiverDTO,
+    MentionedDTO, PendingDTO, ReadingCopyPlaceDTO,
 };
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -35,6 +35,24 @@ pub enum About {
         reading_copy: ReadingCopyId,
         place: ReadingCopyPlace,
     },
+}
+
+/// What a piece of feedback is: a comment, which the project sees,
+/// or a remark an owner or an author leaves for every reader of the copy, guests too.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum FeedbackKind {
+    #[default]
+    Comment,
+    Remark,
+}
+
+impl From<FeedbackKindDTO> for FeedbackKind {
+    fn from(dto: FeedbackKindDTO) -> Self {
+        match dto {
+            FeedbackKindDTO::Comment => Self::Comment,
+            FeedbackKindDTO::Remark => Self::Remark,
+        }
+    }
 }
 
 /// Where in a reading copy a piece of feedback is.
@@ -190,6 +208,7 @@ pub struct FeedbackCount {
 pub struct Feedback {
     pub id: FeedbackId,
     pub about: About,
+    pub kind: FeedbackKind,
     pub comment: Vec<CommentBlock>,
     pub draft: bool,
     pub by_you: bool,
@@ -261,6 +280,7 @@ impl TryFrom<FeedbackDTO> for Feedback {
         Ok(Self {
             id: FeedbackId::from(dto.id),
             about: About::try_from(dto.about)?,
+            kind: FeedbackKind::from(dto.kind),
             comment: dto.comment.into_iter().map(CommentBlock::from).collect(),
             draft: dto.draft,
             by_you: dto.by_you,

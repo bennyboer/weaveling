@@ -468,6 +468,24 @@ feedback-submit = { $count ->
        *[other] Enviar { $count } comentarios
     }
 feedback-submit-hint = Una vez enviados, todos en el proyecto los ven.
+feedback-remark = Nota
+feedback-remark-on-passage = Anotar
+feedback-remark-on-whole = Nota sobre toda la copia
+feedback-new-remark = Una nota nueva
+feedback-remark-for-every-reader = Una vez enviada, todos los lectores de esta copia ven la nota, también los invitados, y pueden responderla.
+feedback-submit-hint-remarks = Una vez enviados, los comentarios van al proyecto y las notas a todos los lectores de esta copia, también a los invitados.
+feedback-submit-fate-remarks = Las notas las ven todos los lectores de esta copia, también los invitados.
+feedback-submit-remarks = { $count ->
+        [one] Enviar 1 nota
+       *[other] Enviar { $count } notas
+    }
+feedback-submit-both = Enviar { $comments ->
+        [one] 1 comentario
+       *[other] { $comments } comentarios
+    } y { $remarks ->
+        [one] 1 nota
+       *[other] { $remarks } notas
+    }
 feedback-submit-asked = ¿Enviar tus comentarios?
 feedback-submit-fate = { $count ->
         [one] Una vez enviado, todos en el proyecto ven tu comentario. Después aún puedes cambiarlo o borrarlo.
