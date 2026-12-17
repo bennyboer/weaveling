@@ -44,6 +44,23 @@ fn read(told: NoticeDTO) -> Result<News, ApiError> {
                 subject: subject.map(|SharedDTO::ReadingCopy(copy)| Subject::ReadingCopy(copy)),
             },
         ),
+        AboutDTO::FeedbackGiven {
+            project,
+            subject: SharedDTO::ReadingCopy(copy),
+            comments,
+            remarks,
+            by,
+            ..
+        } => (
+            Some(project.clone()),
+            by,
+            Told::FeedbackGiven {
+                project,
+                copy,
+                comments,
+                remarks,
+            },
+        ),
         AboutDTO::SharedWithYou {
             project, token, by, ..
         } => (
@@ -109,6 +126,7 @@ fn undelivered(about: AboutDTO) -> Result<(Option<String>, Undelivered), ApiErro
         AboutDTO::RoleChanged { .. }
         | AboutDTO::Mentioned { .. }
         | AboutDTO::GuestMentioned { .. }
+        | AboutDTO::FeedbackGiven { .. }
         | AboutDTO::NotDelivered { .. } => Err(ApiError::Unexpected),
     }
 }

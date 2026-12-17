@@ -31,6 +31,14 @@ pub enum Told {
         feedback: FeedbackId,
         subject: Option<Subject>,
     },
+    /// Someone left feedback on a reading copy the account watches, in one submission,
+    /// leading to the copy.
+    FeedbackGiven {
+        project: String,
+        copy: String,
+        comments: u32,
+        remarks: u32,
+    },
     /// Something of a project was shared with the account by a link made for its address,
     /// which opens the joining page.
     SharedWithYou {
@@ -74,15 +82,17 @@ pub enum Group {
     Invitations,
     Shared,
     Mentions,
+    Feedback,
     Roles,
 }
 
 impl Group {
-    pub const ALL: [Group; 5] = [
+    pub const ALL: [Group; 6] = [
         Group::NotDelivered,
         Group::Invitations,
         Group::Shared,
         Group::Mentions,
+        Group::Feedback,
         Group::Roles,
     ];
 }
@@ -103,6 +113,10 @@ impl Notice {
                 told: Told::SharedWithYou { .. },
                 ..
             }) => Group::Shared,
+            Self::News(News {
+                told: Told::FeedbackGiven { .. },
+                ..
+            }) => Group::Feedback,
             Self::News(News {
                 told: Told::NotDelivered { .. },
                 ..

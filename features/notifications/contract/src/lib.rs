@@ -88,6 +88,18 @@ pub enum AboutDTO {
         to_account: Option<String>,
         about: Box<AboutDTO>,
     },
+    /// Someone left feedback on something the account watches, a reading copy of a project:
+    /// one submission of theirs, counting its comments and remarks there.
+    FeedbackGiven {
+        project: String,
+        /// What it was left on.
+        subject: SharedDTO,
+        submission: String,
+        comments: u32,
+        remarks: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<String>,
+    },
     /// The account's address was invited into the instance or into a project.
     /// It is only ever mailed, so the bell shows it only inside a notice that it could not be delivered.
     Invited {
@@ -154,6 +166,7 @@ pub mod kind {
     pub const SHARED_WITH_YOU: &str = "shared-with-you";
     pub const INVITED_TO_PROJECT: &str = "invited-to-project";
     pub const ROLE_CHANGED: &str = "role-changed";
+    pub const FEEDBACK_GIVEN: &str = "feedback-given";
 }
 
 pub mod refused {

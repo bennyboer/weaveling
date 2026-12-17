@@ -892,6 +892,18 @@ notice-invitation = Du bist als { $role ->
 notice-invitation-until = Offen bis { $day }
 notice-mentioned-open = Kommentar ansehen
 notice-shared-read = Leseexemplar lesen
+notice-feedback-given-by = { $by } hat { $given } zu einer Lesekopie von { $project } hinterlassen.
+notice-feedback-given = Jemand hat { $given } zu einer Lesekopie von { $project } hinterlassen.
+notice-feedback-given-comments = { $count ->
+        [one] 1 Kommentar
+       *[other] { $count } Kommentare
+    }
+notice-feedback-given-remarks = { $count ->
+        [one] 1 Anmerkung
+       *[other] { $count } Anmerkungen
+    }
+notice-feedback-given-both = { $comments } und { $remarks }
+notice-feedback-open = Feedback anzeigen
 notice-not-delivered-open-copy = Zum Leseexemplar
 notice-not-delivered-open-invitations = Zu den Einladungen
 notification-settings-heading = Benachrichtigungseinstellungen
@@ -900,6 +912,8 @@ notification-settings-kinds = Worüber du benachrichtigt wirst
 notification-settings-mail-to = Mails gehen an { $email }, die Adresse, mit der du dich anmeldest.
 notification-settings-mentioned = Jemand erwähnt dich
 notification-settings-mentioned-hint = In einem Kommentar oder einer Antwort
+notification-settings-feedback = Feedback zu etwas, das du beobachtest
+notification-settings-feedback-hint = Kommentare und Anmerkungen. Was du erstellst, beobachtest du automatisch.
 notification-settings-shared = Etwas wird mit dir geteilt
 notification-settings-shared-hint = Ein Leseexemplar, über einen Link für deine Adresse
 notification-settings-invited = Du wirst zu einem Projekt eingeladen

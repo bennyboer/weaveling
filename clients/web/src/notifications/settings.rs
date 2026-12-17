@@ -17,6 +17,7 @@ use crate::speech;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Mentioned,
+    FeedbackGiven,
     SharedWithYou,
     InvitedToProject,
     RoleChanged,
@@ -36,8 +37,9 @@ pub enum Way {
 pub struct Settings(pub Vec<(Kind, Way)>);
 
 impl Kind {
-    pub const ALL: [Kind; 4] = [
+    pub const ALL: [Kind; 5] = [
         Kind::Mentioned,
+        Kind::FeedbackGiven,
         Kind::SharedWithYou,
         Kind::InvitedToProject,
         Kind::RoleChanged,
@@ -47,6 +49,7 @@ impl Kind {
     pub fn named(self) -> &'static str {
         match self {
             Self::Mentioned => "mentioned",
+            Self::FeedbackGiven => "feedback-given",
             Self::SharedWithYou => "shared-with-you",
             Self::InvitedToProject => "invited-to-project",
             Self::RoleChanged => "role-changed",
@@ -61,6 +64,7 @@ impl Kind {
     fn title(self) -> &'static str {
         match self {
             Self::Mentioned => "notification-settings-mentioned",
+            Self::FeedbackGiven => "notification-settings-feedback",
             Self::SharedWithYou => "notification-settings-shared",
             Self::InvitedToProject => "notification-settings-invited",
             Self::RoleChanged => "notification-settings-role",
@@ -70,6 +74,7 @@ impl Kind {
     fn hint(self) -> &'static str {
         match self {
             Self::Mentioned => "notification-settings-mentioned-hint",
+            Self::FeedbackGiven => "notification-settings-feedback-hint",
             Self::SharedWithYou => "notification-settings-shared-hint",
             Self::InvitedToProject => "notification-settings-invited-hint",
             Self::RoleChanged => "notification-settings-role-hint",
@@ -81,7 +86,9 @@ impl Kind {
     fn ways(self) -> &'static [Way] {
         match self {
             Self::InvitedToProject => &[Way::Mail, Way::Nothing],
-            Self::Mentioned | Self::SharedWithYou | Self::RoleChanged => &Way::ALL,
+            Self::Mentioned | Self::FeedbackGiven | Self::SharedWithYou | Self::RoleChanged => {
+                &Way::ALL
+            }
         }
     }
 }

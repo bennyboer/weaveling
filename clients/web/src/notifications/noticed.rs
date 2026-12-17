@@ -239,6 +239,9 @@ fn leads_to(told: &Told) -> Option<(String, &'static str)> {
         Told::SharedWithYou { token, .. } => {
             Some((route::shared_link(token), "notice-shared-read"))
         }
+        Told::FeedbackGiven { project, copy, .. } => {
+            Some((route::reading_copy(project, copy), "notice-feedback-open"))
+        }
         Told::NotDelivered {
             undelivered: Undelivered::SharedWithYou { project, copy },
             ..
@@ -260,6 +263,30 @@ fn leads_to(told: &Told) -> Option<(String, &'static str)> {
             route::INSTANCE_INVITATIONS.to_owned(),
             "notice-not-delivered-open-invitations",
         )),
+    }
+}
+
+/// How much feedback a submission held, as a notice of it says: its comments, its remarks, or both.
+fn given(speech: Speech, comments: u32, remarks: u32) -> String {
+    let counted = |message: &'static str, count: u32| {
+        let mut told = FluentArgs::new();
+        told.set("count", count);
+
+        speech.say_with(message, &told)
+    };
+    match (comments, remarks) {
+        (_, 0) => counted("notice-feedback-given-comments", comments),
+        (0, _) => counted("notice-feedback-given-remarks", remarks),
+        _ => {
+            let mut told = FluentArgs::new();
+            told.set(
+                "comments",
+                counted("notice-feedback-given-comments", comments),
+            );
+            told.set("remarks", counted("notice-feedback-given-remarks", remarks));
+
+            speech.say_with("notice-feedback-given-both", &told)
+        }
     }
 }
 
@@ -378,6 +405,22 @@ fn said(speech: Speech, news: &News) -> String {
         (Told::Mentioned { .. }, false) => "notice-mentioned",
         (Told::SharedWithYou { .. }, true) => "notice-shared-by",
         (Told::SharedWithYou { .. }, false) => "notice-shared",
+        (
+            Told::FeedbackGiven {
+                comments, remarks, ..
+            },
+            by,
+        ) => {
+            told.set(
+                "given",
+                crate::notifications::noticed::given(speech, *comments, *remarks),
+            );
+            if by {
+                "notice-feedback-given-by"
+            } else {
+                "notice-feedback-given"
+            }
+        }
         (
             Told::NotDelivered {
                 to,

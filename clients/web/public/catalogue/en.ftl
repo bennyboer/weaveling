@@ -895,6 +895,18 @@ notice-invitation = You are invited into { $project } as { $role ->
 notice-invitation-until = Open until { $day }
 notice-mentioned-open = Show the comment
 notice-shared-read = Read the copy
+notice-feedback-given-by = { $by } left { $given } on a reading copy of { $project }.
+notice-feedback-given = Someone left { $given } on a reading copy of { $project }.
+notice-feedback-given-comments = { $count ->
+        [one] 1 comment
+       *[other] { $count } comments
+    }
+notice-feedback-given-remarks = { $count ->
+        [one] 1 remark
+       *[other] { $count } remarks
+    }
+notice-feedback-given-both = { $comments } and { $remarks }
+notice-feedback-open = Show the feedback
 notice-not-delivered-open-copy = Open the reading copy
 notice-not-delivered-open-invitations = Open the invitations
 notification-settings-heading = Notification settings
@@ -903,6 +915,8 @@ notification-settings-kinds = What you are told of
 notification-settings-mail-to = Mail goes to { $email }, the address you sign in with.
 notification-settings-mentioned = Someone mentions you
 notification-settings-mentioned-hint = In a comment or a reply
+notification-settings-feedback = Feedback on something you watch
+notification-settings-feedback-hint = Comments and remarks. You watch the things you create automatically.
 notification-settings-shared = Something is shared with you
 notification-settings-shared-hint = A reading copy, by a link made for your address
 notification-settings-invited = You are invited to a project

@@ -50,6 +50,28 @@ const MENTIONED_OUTSIDE_THE_PROJECT: Noticed = {
   names: { account_ada: "Ada Lovelace", project_3: "The Loom" },
 };
 
+/// Feedback left on a copy one watches, in one submission.
+const feedbackGiven = (
+  id: string,
+  comments: number,
+  remarks: number,
+  by: string,
+  names: Record<string, string> = {},
+): Noticed => ({
+  id,
+  noted_at: "2026-12-18T09:00:00Z",
+  about: {
+    kind: "feedback-given",
+    project: "project_1",
+    subject: { kind: "reading-copy", id: "reading_copy_1" },
+    submission: `submission_${id}`,
+    comments,
+    remarks,
+    by,
+  },
+  names,
+});
+
 const SHARED_BY_ADA: Noticed = {
   id: "notice_5",
   noted_at: "2026-12-09T09:00:00Z",
@@ -210,6 +232,49 @@ test("a mention in a copy read from outside its project leads to the comment in 
   );
   // and: the bell is closed and the mention put away
   await expect.poll(() => server.dismissed).toEqual(["notice_7"]);
+});
+
+test("feedback left on a copy one watches is in the bell, counting what was left, leading to the copy", async ({
+  page,
+}) => {
+  // given: three submissions on a copy one watches, a mention and a role changed
+  const server = await signedInNoticed(page, [
+    feedbackGiven("notice_10", 1, 2, "account_ada", {
+      account_ada: "Ada Lovelace",
+      project_1: "Shared",
+    }),
+    feedbackGiven("notice_11", 3, 0, "account_gone"),
+    feedbackGiven("notice_12", 0, 1, "account_ada", {
+      account_ada: "Ada Lovelace",
+      project_1: "Shared",
+    }),
+    MENTIONED_BY_ADA,
+    MADE_AN_AUTHOR,
+  ]);
+
+  // when: the bell is opened
+  await bell(page).click();
+
+  // then: the feedback comes after the mentions and before the roles, counting comments and remarks
+  await expect(notifications(page).getByRole("listitem")).toHaveText([
+    /Ada Lovelace mentioned you in a comment in Shared\./,
+    /Ada Lovelace left 1 comment and 2 remarks on a reading copy of Shared\./,
+    /Someone left 3 comments on a reading copy of a project\./,
+    /Ada Lovelace left 1 remark on a reading copy of Shared\./,
+    /Ada Lovelace made you an author of Shared\./,
+  ]);
+
+  // when: the first feedback's link is followed
+  await notifications(page)
+    .getByRole("listitem")
+    .nth(1)
+    .getByRole("link", { name: "Show the feedback" })
+    .click();
+
+  // then: it leads to the copy, the bell closed and the notice put away
+  await expect(page).toHaveURL(/\/projects\/project_1\/read\/reading_copy_1$/);
+  await expect(notifications(page)).toHaveCount(0);
+  await expect.poll(() => server.dismissed).toEqual(["notice_10"]);
 });
 
 test("a copy shared with one's address is in the bell, saying who shares it, leading to joining it", async ({
