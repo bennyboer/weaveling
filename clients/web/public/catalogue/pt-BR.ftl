@@ -168,6 +168,7 @@ refused-feedback-giver-unknown = Os comentários são dados localmente ou por um
 refused-feedback-reading-copy-closed = Esta cópia de leitura está fechada, não é mais possível comentar nela.
 refused-feedback-reading-copy-unknown = Esta cópia de leitura ainda está sendo preparada. Tente de novo em instantes.
 refused-feedback-marked-by-authors = Somente quem escreve ou é dono do projeto marca comentários como feitos.
+refused-feedback-remarked-by-authors = Só os autores e proprietários do projeto deixam observações.
 refused-feedback-reply-not-marked = Uma resposta nunca é marcada como feita; marque o comentário a que ela responde.
 refused-feedback-mention-unknown = Só é possível mencionar alguém do projeto.
 refused-guests-purpose-blank = Diga para que serve o link.

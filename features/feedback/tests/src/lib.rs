@@ -13,6 +13,8 @@ mod guests_heard;
 #[cfg(test)]
 mod mentions_api;
 #[cfg(test)]
+mod remarks_api;
+#[cfg(test)]
 mod replies_api;
 #[cfg(test)]
 mod submitting_api;

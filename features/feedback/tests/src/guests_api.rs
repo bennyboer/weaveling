@@ -40,6 +40,26 @@ async fn priya_joined() -> Fed {
 }
 
 #[tokio::test]
+async fn a_guest_leaves_no_remarks() {
+    // given: priya, a guest of the loom's copy
+    let feedback = priya_joined().await;
+
+    // when: she asks to draft a remark
+    let asked = as_guest(&feedback, "guest_priya")
+        .post("/feedback")
+        .json(&DraftFeedbackRequest {
+            kind: feedback_contract::FeedbackKindDTO::Remark,
+            about: a_passage(),
+            comment: saying("Mine."),
+        })
+        .await;
+
+    // then: it is refused, as remarks are the authors'
+    asked.assert_status(StatusCode::FORBIDDEN);
+    assert_eq!(refusal(&asked), refused::REMARKED_BY_AUTHORS);
+}
+
+#[tokio::test]
 async fn a_guest_drafts_submits_rewrites_and_deletes_their_own_feedback_on_their_copy() {
     // given: priya, a guest of the loom's copy
     let feedback = priya_joined().await;
@@ -121,6 +141,7 @@ async fn a_guest_gives_and_asks_for_feedback_on_their_copy_alone() {
     let drafted_elsewhere = priya
         .post("/feedback")
         .json(&DraftFeedbackRequest {
+            kind: feedback_contract::FeedbackKindDTO::Comment,
             about: on_another,
             comment: saying("Elsewhere."),
         })
@@ -133,6 +154,7 @@ async fn a_guest_gives_and_asks_for_feedback_on_their_copy_alone() {
     let by_mallory = mallory
         .post("/feedback")
         .json(&DraftFeedbackRequest {
+            kind: feedback_contract::FeedbackKindDTO::Comment,
             about: a_passage(),
             comment: saying("Me too."),
         })
@@ -159,6 +181,7 @@ async fn a_guest_mentions_nobody() {
     let mentioning = priya
         .post("/feedback")
         .json(&DraftFeedbackRequest {
+            kind: feedback_contract::FeedbackKindDTO::Comment,
             about: a_passage(),
             comment: vec![CommentBlockDTO::Paragraph {
                 runs: vec![CommentRunDTO::Mention {
@@ -264,6 +287,7 @@ async fn replying(
     server
         .post("/feedback")
         .json(&DraftFeedbackRequest {
+            kind: feedback_contract::FeedbackKindDTO::Comment,
             about: AboutDTO::Feedback {
                 feedback: to.to_owned(),
             },
@@ -394,6 +418,7 @@ async fn an_account_let_in_to_a_copy_gives_feedback_there_as_a_guest_and_is_mark
         server
             .post("/feedback")
             .json(&DraftFeedbackRequest {
+                kind: feedback_contract::FeedbackKindDTO::Comment,
                 about: AboutDTO::Feedback {
                     feedback: hers.id.clone(),
                 },
@@ -430,6 +455,7 @@ async fn an_account_let_in_to_a_copy_mentions_nobody_and_finds_nothing_else_of_t
     let mentioning = marta
         .post("/feedback")
         .json(&DraftFeedbackRequest {
+            kind: feedback_contract::FeedbackKindDTO::Comment,
             about: a_passage(),
             comment: vec![CommentBlockDTO::Paragraph {
                 runs: vec![CommentRunDTO::Mention {
@@ -470,6 +496,7 @@ async fn an_account_let_in_nowhere_gives_no_feedback_on_a_copy_of_a_project_it_i
     let drafting = as_(&feedback, "account_marta")
         .post("/feedback")
         .json(&DraftFeedbackRequest {
+            kind: feedback_contract::FeedbackKindDTO::Comment,
             about: a_passage(),
             comment: saying("Me too."),
         })
@@ -669,6 +696,7 @@ async fn a_guest_forgotten_asking_for_their_comments_to_go_finds_them_erased_and
     let reply = ada
         .post("/feedback")
         .json(&DraftFeedbackRequest {
+            kind: feedback_contract::FeedbackKindDTO::Comment,
             about: AboutDTO::Feedback {
                 feedback: given.id.clone(),
             },

@@ -17,18 +17,19 @@ use crate::kept;
 use crate::sqlite::unreachable;
 
 const COLUMNS: &str =
-    "feedback, project, about, comment, written_by, written_at, submitted_at, edited, done";
+    "feedback, project, about, comment, written_by, written_at, submitted_at, edited, done, kind";
 
 const KEEP: &str = "
     INSERT INTO feedback (feedback, project, subject_kind, subject_id, place_kind, place_id, about,
-                          comment, written_by, written_at, submitted_at, edited, done)
-    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+                          comment, written_by, written_at, submitted_at, edited, done, kind)
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
     ON CONFLICT (feedback) DO UPDATE
     SET project = excluded.project, subject_kind = excluded.subject_kind,
         subject_id = excluded.subject_id, place_kind = excluded.place_kind,
         place_id = excluded.place_id, about = excluded.about, comment = excluded.comment,
         written_by = excluded.written_by, written_at = excluded.written_at,
-        submitted_at = excluded.submitted_at, edited = excluded.edited, done = excluded.done
+        submitted_at = excluded.submitted_at, edited = excluded.edited, done = excluded.done,
+        kind = excluded.kind
 ";
 
 /// Who wrote a piece as it was kept before, so the givers they were among are found again as it changes hands.
@@ -84,7 +85,7 @@ const PIECES_ON: &str = "SELECT feedback FROM feedback WHERE subject_kind = ?1 A
 const COUNTED_ON: &str = "
     SELECT subject_kind, subject_id,
            COUNT(*) FILTER (WHERE submitted_at IS NOT NULL) AS submitted,
-           COUNT(*) FILTER (WHERE submitted_at IS NOT NULL AND NOT done) AS not_done,
+           COUNT(*) FILTER (WHERE submitted_at IS NOT NULL AND NOT done AND kind = 'comment') AS not_done,
            COUNT(*) FILTER (WHERE submitted_at IS NULL AND written_by = ?2) AS your_drafts
     FROM feedback
     WHERE (subject_kind, subject_id) IN (
@@ -169,6 +170,7 @@ fn catalogued(row: &SqliteRow) -> Result<CataloguedFeedback, CatalogError> {
     let id: String = row.try_get("feedback").map_err(unreachable)?;
     let project: String = row.try_get("project").map_err(unreachable)?;
     let about: String = row.try_get("about").map_err(unreachable)?;
+    let kind: String = row.try_get("kind").map_err(unreachable)?;
     let comment: Option<String> = row.try_get("comment").map_err(unreachable)?;
     let written_by: String = row.try_get("written_by").map_err(unreachable)?;
     let written_at: i64 = row.try_get("written_at").map_err(unreachable)?;
@@ -178,6 +180,7 @@ fn catalogued(row: &SqliteRow) -> Result<CataloguedFeedback, CatalogError> {
         id: FeedbackId::from_str(&id).map_err(unreachable)?,
         project: ProjectLink::from(project),
         about: kept::about_from_json(&about)?,
+        kind: kept::kind_from_text(&kind)?,
         comment: comment
             .as_deref()
             .map(kept::comment_from_json)
@@ -223,6 +226,7 @@ impl FeedbackCatalog for SqliteFeedbackCatalog {
             .bind(piece.submitted_at.map(kept::in_microseconds))
             .bind(piece.edited)
             .bind(piece.done)
+            .bind(kept::kind_to_text(piece.kind))
             .execute(connection(transaction).map_err(unreachable)?)
             .await
             .map_err(unreachable)?;
@@ -335,7 +339,7 @@ impl FeedbackCatalog for SqliteFeedbackCatalog {
     async fn pending(&self, asked: &Asked) -> Result<Pending, CatalogError> {
         let sql = format!(
             "SELECT place_kind, place_id FROM feedback
-             WHERE {ASKED} AND submitted_at IS NOT NULL AND NOT done"
+             WHERE {ASKED} AND submitted_at IS NOT NULL AND NOT done AND kind = 'comment'"
         );
         let rows = asking(sql, asked)
             .fetch_all(&self.pool)

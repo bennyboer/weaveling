@@ -354,7 +354,11 @@ pub async fn drafted(
 ) -> FeedbackDTO {
     let response = server
         .post("/feedback")
-        .json(&DraftFeedbackRequest { about, comment })
+        .json(&DraftFeedbackRequest {
+            about,
+            kind: feedback_contract::FeedbackKindDTO::Comment,
+            comment,
+        })
         .await;
     response.assert_status(StatusCode::CREATED);
 

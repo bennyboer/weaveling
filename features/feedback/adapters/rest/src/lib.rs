@@ -17,9 +17,9 @@ use axum::routing;
 use axum::{Extension, Json};
 use eventsourcing::Agent;
 use feedback_contract::{
-    AboutDTO, AskedDTO, DraftFeedbackRequest, FeedbackCountDTO, FeedbackDTO, GiverDTO,
-    ListedGiverDTO, MentionableDTO, MentionableQuery, PendingDTO, PlaceDTO, RewriteFeedbackRequest,
-    SubjectDTO, SubmitDraftsRequest, UnknownKind, order, refused, status,
+    AboutDTO, AskedDTO, DraftFeedbackRequest, FeedbackCountDTO, FeedbackDTO, FeedbackKindDTO,
+    GiverDTO, ListedGiverDTO, MentionableDTO, MentionableQuery, PendingDTO, PlaceDTO,
+    RewriteFeedbackRequest, SubjectDTO, SubmitDraftsRequest, UnknownKind, order, refused, status,
 };
 use feedback_core::{
     Asked, FeedbackCore, FeedbackError, InvalidComment, Order, Page, ProjectLink, Status,
@@ -422,6 +422,9 @@ async fn draft(
     Json(asked): Json<DraftFeedbackRequest>,
 ) -> Result<(StatusCode, Json<FeedbackDTO>), Problem> {
     if let AboutDTO::Feedback { feedback: to } = &asked.about {
+        if asked.kind == FeedbackKindDTO::Remark {
+            return Err(problem_of(FeedbackError::RepliesSentAtOnce));
+        }
         let replied = feedback
             .reply(to, transformer::comment_of(asked.comment)?, &agent)
             .await
@@ -435,6 +438,7 @@ async fn draft(
     let drafted = feedback
         .draft(
             transformer::about_of(asked.about)?,
+            transformer::kind_of(asked.kind),
             transformer::comment_of(asked.comment)?,
             &agent,
         )
@@ -531,6 +535,9 @@ pub(crate) fn problem_of(refusal: FeedbackError) -> Problem {
         FeedbackError::ProjectUnnamed => Problem::rejected(refused::PLACE_UNNAMED, refusal),
         FeedbackError::MarkedByAuthorsAlone => {
             Problem::forbidden(refused::MARKED_BY_AUTHORS, refusal)
+        }
+        FeedbackError::RemarkedByAuthorsAlone => {
+            Problem::forbidden(refused::REMARKED_BY_AUTHORS, refusal)
         }
         FeedbackError::Catalog(_)
         | FeedbackError::Transaction(_)

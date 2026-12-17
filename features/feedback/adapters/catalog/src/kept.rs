@@ -4,8 +4,8 @@ use eventsourcing::{AccountId, Agent, GuestId};
 use std::str::FromStr;
 
 use feedback_core::{
-    About, BlockPath, CatalogError, Comment, CommentBlock, CommentRun, FeedbackId, Mentioned,
-    ReadingCopyLink, ReadingCopyPlace, SceneLink, SectionLink, Subject,
+    About, BlockPath, CatalogError, Comment, CommentBlock, CommentRun, FeedbackId, FeedbackKind,
+    Mentioned, ReadingCopyLink, ReadingCopyPlace, SceneLink, SectionLink, Subject,
 };
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -273,6 +273,27 @@ pub(crate) fn place_columns(about: &About) -> (Option<String>, Option<String>) {
 }
 
 /// Whoever wrote a piece, as one column keeps them: `account:<id>`, `guest:<id>`, `local` or `system`.
+/// What a piece is, as its row keeps it.
+pub(crate) fn kind_to_text(kind: FeedbackKind) -> &'static str {
+    match kind {
+        FeedbackKind::Comment => COMMENT,
+        FeedbackKind::Remark => "remark",
+    }
+}
+
+pub(crate) fn kind_from_text(text: &str) -> Result<FeedbackKind, CatalogError> {
+    match text {
+        COMMENT => Ok(FeedbackKind::Comment),
+        "remark" => Ok(FeedbackKind::Remark),
+        _ => Err(CatalogError::Backend(
+            format!("a piece of an unknown kind: {text}").into(),
+        )),
+    }
+}
+
+/// How a comment's row names its kind, which is all that is ever pending.
+pub(crate) const COMMENT: &str = "comment";
+
 pub(crate) fn agent_to_text(agent: &Agent) -> String {
     match agent {
         Agent::Account(account) => format!("account:{account}"),

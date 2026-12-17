@@ -3,13 +3,13 @@ use std::str::FromStr;
 
 use eventsourcing::{AccountId, Agent, GuestId};
 use feedback_contract::{
-    AboutDTO, AskedDTO, CommentBlockDTO, CommentRunDTO, FeedbackCountDTO, FeedbackDTO, GiverDTO,
-    ListedGiverDTO, MentionableDTO, MentionedDTO, PendingDTO, PlaceDTO, ReadingCopyPlaceDTO,
-    SubjectDTO, refused,
+    AboutDTO, AskedDTO, CommentBlockDTO, CommentRunDTO, FeedbackCountDTO, FeedbackDTO,
+    FeedbackKindDTO, GiverDTO, ListedGiverDTO, MentionableDTO, MentionedDTO, PendingDTO, PlaceDTO,
+    ReadingCopyPlaceDTO, SubjectDTO, refused,
 };
 use feedback_core::{
-    About, Asked, BlockPath, Comment, CommentBlock, CommentRun, Counted, FeedbackId, Giver,
-    ListedFeedback, Mentionable, Mentioned, MentionedAs, Pending, Places, ReadingCopyLink,
+    About, Asked, BlockPath, Comment, CommentBlock, CommentRun, Counted, FeedbackId, FeedbackKind,
+    Giver, ListedFeedback, Mentionable, Mentioned, MentionedAs, Pending, Places, ReadingCopyLink,
     ReadingCopyPlace, SceneLink, SectionLink, Subject,
 };
 use serving::Problem;
@@ -48,8 +48,10 @@ pub fn to_dto(feedback: &ListedFeedback, asking: &Agent) -> FeedbackDTO {
     FeedbackDTO {
         id: feedback.id.to_string(),
         about: to_about_dto(&feedback.about),
-        // TODO 10c
-        kind: feedback_contract::FeedbackKindDTO::Comment,
+        kind: match feedback.kind {
+            FeedbackKind::Comment => FeedbackKindDTO::Comment,
+            FeedbackKind::Remark => FeedbackKindDTO::Remark,
+        },
         comment: feedback
             .comment
             .as_ref()
@@ -65,6 +67,14 @@ pub fn to_dto(feedback: &ListedFeedback, asking: &Agent) -> FeedbackDTO {
         done: feedback.done,
         replies: u32::try_from(feedback.replies).unwrap_or(u32::MAX),
         erased: feedback.is_erased(),
+    }
+}
+
+/// What a piece is to be, as asked for.
+pub fn kind_of(kind: FeedbackKindDTO) -> FeedbackKind {
+    match kind {
+        FeedbackKindDTO::Comment => FeedbackKind::Comment,
+        FeedbackKindDTO::Remark => FeedbackKind::Remark,
     }
 }
 

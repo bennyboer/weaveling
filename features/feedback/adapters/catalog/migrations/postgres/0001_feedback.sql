@@ -6,6 +6,8 @@ CREATE TABLE feedback (
     place_kind TEXT,
     place_id TEXT,
     about TEXT NOT NULL,
+    -- 'comment', which the project sees, or 'remark', which the authors leave for every reader of a copy.
+    kind TEXT NOT NULL,
     -- NULL once the piece was erased, keeping its place without its words.
     comment TEXT,
     written_by TEXT NOT NULL,
@@ -25,11 +27,12 @@ CREATE INDEX feedback_by_writer ON feedback (written_by, written_at, feedback);
 CREATE INDEX feedback_firsts_by_giver ON feedback (project, written_by, submitted_at, written_at, feedback)
     WHERE submitted_at IS NOT NULL AND subject_kind <> 'feedback';
 
--- What is pending, counted without reading what is done, nor the replies, which are never pending.
+-- What is pending, counted without reading what is done, nor the replies, which are never pending,
+-- nor the remarks, which are the authors' own.
 CREATE INDEX feedback_pending_by_place ON feedback (project, place_kind, place_id)
-    WHERE submitted_at IS NOT NULL AND NOT done AND subject_kind <> 'feedback';
+    WHERE submitted_at IS NOT NULL AND NOT done AND kind = 'comment' AND subject_kind <> 'feedback';
 CREATE INDEX feedback_pending_by_subject ON feedback (subject_kind, subject_id)
-    WHERE submitted_at IS NOT NULL AND NOT done;
+    WHERE submitted_at IS NOT NULL AND NOT done AND kind = 'comment';
 
 -- Whoever gave feedback in a project, with their first piece submitted, so they are listed without reading all of it.
 CREATE TABLE givers (

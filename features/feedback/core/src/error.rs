@@ -33,6 +33,8 @@ pub enum FeedbackError {
     ProjectUnnamed,
     #[error("only the authors and owners of a project mark its feedback done")]
     MarkedByAuthorsAlone,
+    #[error("only the authors and owners of a project leave remarks on its reading copies")]
+    RemarkedByAuthorsAlone,
     #[error("a reply is never marked done, as being done stays with the comment it replies to")]
     ReplyNotMarked,
     #[error("a reply is sent at once, never drafted")]

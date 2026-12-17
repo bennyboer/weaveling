@@ -136,7 +136,7 @@ impl FeedbackCatalog for InMemoryFeedbackCatalog {
         for piece in self
             .read()
             .iter()
-            .filter(|piece| !piece.is_draft() && !piece.done && asked.holds(piece))
+            .filter(|piece| piece.is_pending() && asked.holds(piece))
         {
             if let Some(scene) = piece.about.in_scene() {
                 *pending.scenes.entry(scene.clone()).or_insert(0) += 1;
@@ -267,10 +267,7 @@ impl FeedbackCatalog for InMemoryFeedbackCatalog {
 
                 Counted {
                     submitted: on.iter().filter(|piece| !piece.is_draft()).count(),
-                    not_done: on
-                        .iter()
-                        .filter(|piece| !piece.is_draft() && !piece.done)
-                        .count(),
+                    not_done: on.iter().filter(|piece| piece.is_pending()).count(),
                     your_drafts: on
                         .iter()
                         .filter(|piece| piece.is_draft() && &piece.written_by == asker)

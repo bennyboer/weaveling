@@ -42,6 +42,7 @@ async fn to_someone_who_is_no_member_a_project_s_feedback_is_not_there() {
     // and: zed may neither draft in the copy nor mark ada's feedback done
     zed.post("/feedback")
         .json(&DraftFeedbackRequest {
+            kind: feedback_contract::FeedbackKindDTO::Comment,
             about: a_passage(),
             comment: saying("Me too."),
         })
@@ -243,6 +244,7 @@ async fn a_reply_heard_of_only_once_its_comment_was_deleted_is_erased_all_the_sa
     let reply = crate::support::unsettled_as(&feedback, "account_bea")
         .post("/feedback")
         .json(&feedback_contract::DraftFeedbackRequest {
+            kind: feedback_contract::FeedbackKindDTO::Comment,
             about: AboutDTO::Feedback {
                 feedback: boats.id.clone(),
             },

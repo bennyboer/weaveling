@@ -2,8 +2,8 @@ use std::collections::HashMap;
 
 use feedback_contract::{
     AboutDTO, AskedDTO, COUNTED_AT_ONCE, CommentBlockDTO, DraftFeedbackRequest, FeedbackCountDTO,
-    FeedbackDTO, GiverDTO, ListedGiverDTO, MentionableDTO, MentionedDTO, PendingDTO, PlaceDTO,
-    RewriteFeedbackRequest, SubjectDTO, SubmitDraftsRequest, refused,
+    FeedbackDTO, FeedbackKindDTO, GiverDTO, ListedGiverDTO, MentionableDTO, MentionedDTO,
+    PendingDTO, PlaceDTO, RewriteFeedbackRequest, SubjectDTO, SubmitDraftsRequest, refused,
 };
 use gloo_net::http::Request;
 
@@ -343,13 +343,13 @@ pub async fn draft(
 ) -> Result<Feedback, ApiError> {
     let payload = DraftFeedbackRequest {
         about: AboutDTO::from(about),
+        kind: match kind {
+            FeedbackKind::Comment => FeedbackKindDTO::Comment,
+            FeedbackKind::Remark => FeedbackKindDTO::Remark,
+        },
         comment: comment.iter().map(CommentBlockDTO::from).collect(),
     };
-    let drafted_at = match kind {
-        FeedbackKind::Comment => FEEDBACK.to_owned(),
-        FeedbackKind::Remark => format!("{FEEDBACK}/remarks"),
-    };
-    let response = http::sent_with(Request::post(&drafted_at), &payload).await?;
+    let response = http::sent_with(Request::post(FEEDBACK), &payload).await?;
     let drafted: FeedbackDTO = http::parsed(response, SUBJECT).await?;
 
     Feedback::try_from(drafted)
@@ -424,6 +424,7 @@ pub async fn reply(root: &FeedbackId, comment: &[CommentBlock]) -> Result<Reply,
         about: AboutDTO::Feedback {
             feedback: root.to_string(),
         },
+        kind: FeedbackKindDTO::Comment,
         comment: comment.iter().map(CommentBlockDTO::from).collect(),
     };
     let response = http::sent_with(Request::post(FEEDBACK), &payload).await?;

@@ -2962,9 +2962,12 @@ test("a passage selected in a copy is commented on from the offer beside it", as
 async function remarksDrafted(page: Page) {
   const asked: { about: unknown; comment: unknown }[] = [];
   await page.route(
-    (url) => url.pathname === "/api/feedback/remarks",
+    (url) => url.pathname === "/api/feedback",
     (route) => {
       const body = route.request().postDataJSON();
+      if (body.kind !== "remark") {
+        return route.fallback();
+      }
       asked.push(body);
       return route.fulfill({
         json: {
@@ -3009,6 +3012,9 @@ test("an author leaves a remark on a passage beside a comment, drafted to be sub
   await expect(drafting).toContainText("Every reader of this copy sees a remark");
 
   // when: it is written and saved
+  await expect(
+    feedback(page).getByRole("textbox", { name: "Your remark" }),
+  ).toBeFocused();
   await page.keyboard.type("Too slow?");
   await page.keyboard.press("ControlOrMeta+Enter");
 
@@ -3027,12 +3033,11 @@ test("an author leaves a remark on a passage beside a comment, drafted to be sub
   );
 });
 
-test("an author leaves a remark on the whole copy beside a comment on it", async ({
+test("an author leaves a remark on the whole copy beside a comment on it, kept as a remark", async ({
   page,
 }) => {
-  // given: a copy of a written book, remarks answered as drafted
+  // given: a copy of a written book
   await aCopyOfABookWritten(page, "ReadingRemarkWhole");
-  const asked = await remarksDrafted(page);
   if ((await feedbackTab(page).getAttribute("aria-expanded")) === "false") {
     await feedbackTab(page).click();
   }
@@ -3042,14 +3047,22 @@ test("an author leaves a remark on the whole copy beside a comment on it", async
     .getByRole("button", { name: "Remark on the whole copy" })
     .click();
   await expect(
-    feedback(page).getByRole("region", { name: "A new remark" }),
-  ).toBeVisible();
+    feedback(page).getByRole("textbox", { name: "Your remark" }),
+  ).toBeFocused();
   await page.keyboard.type("Read it in one go, please.");
   await page.keyboard.press("ControlOrMeta+Enter");
 
-  // then: it is drafted as a remark on the whole copy
-  await expect.poll(() => asked.length).toBe(1);
-  expect(asked[0].about).toMatchObject({ place: { kind: "whole" } });
+  // then: it waits among the drafts as a remark on the whole copy
+  const drafts = feedback(page).locator(".drafts");
+  await expect(drafts.locator(".note.remark")).toContainText("Read it in one go, please.");
+  await expect(drafts.locator(".submit")).toHaveText("Submit 1 remark");
+  // and: the server keeps it as a remark
+  const copy = new URL(page.url()).pathname.split("/").pop();
+  const kept = await (
+    await page.request.get(`${API}/feedback/drafts?subjects=reading_copy:${copy}`)
+  ).json();
+  expect(kept.map((draft: { kind: string; about: { place: unknown } }) => [draft.kind, draft.about.place]))
+    .toEqual([["remark", { kind: "whole" }]]);
   // and: commenting on the whole copy is still offered beside it
   await expect(
     feedback(page).getByRole("button", { name: "Comment on the whole copy" }),

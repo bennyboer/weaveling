@@ -168,6 +168,7 @@ refused-feedback-giver-unknown = Les retours sont donnés en local ou par un com
 refused-feedback-reading-copy-closed = Cette copie de lecture est fermée, on ne peut plus y donner de retour.
 refused-feedback-reading-copy-unknown = Cette copie de lecture est encore en préparation. Réessaie dans un instant.
 refused-feedback-marked-by-authors = Seuls les auteurs et les propriétaires du projet marquent un retour comme traité.
+refused-feedback-remarked-by-authors = Seuls les auteurs et les propriétaires du projet laissent des remarques.
 refused-feedback-reply-not-marked = Une réponse n’est jamais marquée comme traitée ; marquez plutôt le commentaire auquel elle répond.
 refused-feedback-mention-unknown = Seule une personne du projet peut être mentionnée.
 refused-guests-purpose-blank = Dites à quoi sert le lien.

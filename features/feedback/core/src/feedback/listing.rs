@@ -12,7 +12,7 @@ use crate::feedback;
 use crate::feedback::FeedbackCore;
 use crate::id::FeedbackId;
 use crate::link::{ProjectLink, ReadingCopyLink};
-use crate::piece::Feedback;
+use crate::piece::{Feedback, FeedbackKind};
 
 /// A piece of feedback, as whoever may see it finds it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,6 +20,7 @@ pub struct ListedFeedback {
     pub id: FeedbackId,
     pub project: ProjectLink,
     pub about: About,
+    pub kind: FeedbackKind,
     /// What it says; none once it was erased, as its writer left.
     pub comment: Option<Comment>,
     /// When it was submitted; until then it is a draft, which only whoever wrote it sees.
@@ -92,6 +93,7 @@ impl ListedFeedback {
             id: piece.id,
             project: piece.project,
             about: piece.about,
+            kind: piece.kind,
             comment: piece.comment,
             submitted_at: piece.submitted_at,
             edited: piece.edited,
@@ -110,6 +112,7 @@ impl CataloguedFeedback {
             id,
             project: piece.project().clone(),
             about: piece.about()?.clone(),
+            kind: piece.kind(),
             comment: piece.comment().cloned(),
             written_by: piece.written_by().clone(),
             written_at: piece.written_at(),

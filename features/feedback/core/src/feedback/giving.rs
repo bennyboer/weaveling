@@ -10,7 +10,7 @@ use crate::feedback;
 use crate::feedback::{COUNTED_AT_ONCE, FeedbackCore, ListedFeedback};
 use crate::id::FeedbackId;
 use crate::link::ReadingCopyLink;
-use crate::piece::{Deleter, FeedbackCommand};
+use crate::piece::{Deleter, FeedbackCommand, FeedbackKind};
 
 impl FeedbackCore {
     /// A piece as its events leave it within a transaction, as a change answers with it; none once it is deleted.
@@ -145,11 +145,12 @@ impl FeedbackCore {
         self.listed(submitted).await
     }
 
-    /// Starts a draft about something, which only whoever writes it sees until they submit it,
-    /// on a reading copy while it is open.
+    /// Starts a draft of a comment or a remark about something, which only whoever writes it sees until they submit it,
+    /// on a reading copy while it is open. A remark is left only by the authors and owners of the copy's project.
     pub async fn draft(
         &self,
         about: About,
+        kind: FeedbackKind,
         comment: Vec<CommentBlock>,
         agent: &Agent,
     ) -> Result<ListedFeedback, FeedbackError> {
@@ -166,6 +167,9 @@ impl FeedbackCore {
             .map(|copy| copy.project.clone())
             .ok_or(FeedbackError::ReadingCopyUnknown)?;
         self.assert_may_give_on(agent, &copy, &project).await?;
+        if kind == FeedbackKind::Remark {
+            self.assert_may_remark_in(agent, &project).await?;
+        }
         self.assert_mentioning_only_the_mentionable(
             agent,
             comment.mentioned(),
@@ -183,6 +187,7 @@ impl FeedbackCore {
                     FeedbackCommand::Draft {
                         project: project.clone(),
                         about: about.clone(),
+                        kind,
                         comment: comment.clone(),
                     },
                     agent,

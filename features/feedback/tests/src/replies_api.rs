@@ -25,6 +25,7 @@ async fn replying(server: &TestServer, to: &str, comment: &str) -> axum_test::Te
     server
         .post("/feedback")
         .json(&DraftFeedbackRequest {
+            kind: feedback_contract::FeedbackKindDTO::Comment,
             about: AboutDTO::Feedback {
                 feedback: to.to_owned(),
             },

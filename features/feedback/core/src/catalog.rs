@@ -12,6 +12,7 @@ use crate::comment::{Comment, Mentioned};
 use crate::feedback::{Asked, Counted, Page, Pending, Status};
 use crate::id::FeedbackId;
 use crate::link::{KnownProjectGuestLink, ProjectLink, ReadingCopyLink};
+use crate::piece::FeedbackKind;
 
 #[derive(Debug, Error)]
 pub enum CatalogError {
@@ -246,6 +247,7 @@ pub struct CataloguedFeedback {
     pub id: FeedbackId,
     pub project: ProjectLink,
     pub about: About,
+    pub kind: FeedbackKind,
     /// What it says; none once it was erased.
     pub comment: Option<Comment>,
     pub written_by: Agent,
@@ -266,6 +268,12 @@ impl CataloguedFeedback {
     /// Whether its words and its writer were taken away as its writer left.
     pub fn is_erased(&self) -> bool {
         self.comment.is_none()
+    }
+
+    /// Whether it is left for the authors to work through: a comment given and not done yet.
+    /// A remark is the authors' own, so it is never pending.
+    pub fn is_pending(&self) -> bool {
+        !self.is_draft() && !self.done && self.kind == FeedbackKind::Comment
     }
 
     /// Whom what it says mentions; nobody once it was erased.
@@ -369,8 +377,8 @@ pub trait FeedbackCatalog: Send + Sync {
     /// on a reading copy its comments and their replies, on a piece of feedback the replies to it.
     async fn givers_on(&self, subject: &Subject) -> Result<Vec<Agent>, CatalogError>;
 
-    /// How much feedback each subject holds, in the order asked: what is submitted, done or not, what is not done yet,
-    /// and the asker's own drafts.
+    /// How much feedback each subject holds, in the order asked: what is submitted, done or not,
+    /// what is pending, as comments not done yet, and the asker's own drafts.
     async fn counted_on(
         &self,
         subjects: &[Subject],

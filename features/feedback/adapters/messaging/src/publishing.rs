@@ -128,7 +128,8 @@ mod tests {
         REWORDED, SUBMITTED,
     };
     use feedback_core::{
-        Comment, CommentBlock, CommentRun, KIND, ProjectLink, ReadingCopyLink, SceneLink,
+        Comment, CommentBlock, CommentRun, FeedbackKind, KIND, ProjectLink, ReadingCopyLink,
+        SceneLink,
     };
     use time::OffsetDateTime;
 
@@ -178,6 +179,7 @@ mod tests {
                 FeedbackEvent::Drafted {
                     project: ProjectLink::from("project_loom"),
                     about: on_the_harbour(),
+                    kind: FeedbackKind::Comment,
                     comment: saying("Slow."),
                 },
                 DRAFTED,
@@ -313,6 +315,7 @@ mod tests {
         let snapshot = FeedbackEvent::Snapshotted {
             project: ProjectLink::from("project_loom"),
             about: Some(on_the_harbour()),
+            kind: FeedbackKind::Comment,
             comment: Some(saying("Slow.")),
             written_by: Agent::Local,
             written_at: AT,

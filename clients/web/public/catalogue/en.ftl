@@ -168,6 +168,7 @@ refused-feedback-giver-unknown = Feedback is given locally or by an account.
 refused-feedback-reading-copy-closed = This reading copy is closed, so no more feedback can be given in it.
 refused-feedback-reading-copy-unknown = This reading copy is still being set up. Try again in a moment.
 refused-feedback-marked-by-authors = Only the authors and owners of the project mark feedback done.
+refused-feedback-remarked-by-authors = Only the authors and owners of the project leave remarks.
 refused-feedback-reply-not-marked = A reply is never marked done; mark the comment it answers instead.
 refused-feedback-mention-unknown = Only someone in the project can be mentioned.
 refused-guests-purpose-blank = Say what the link is for.

@@ -139,6 +139,7 @@ async fn a_blank_draft_an_unsafe_link_or_a_passage_holding_nothing_is_refused() 
     let blank = ada
         .post("/feedback")
         .json(&DraftFeedbackRequest {
+            kind: feedback_contract::FeedbackKindDTO::Comment,
             about: in_the_copy(ReadingCopyPlaceDTO::Whole),
             comment: saying("  "),
         })
@@ -149,6 +150,7 @@ async fn a_blank_draft_an_unsafe_link_or_a_passage_holding_nothing_is_refused() 
     let scripted = ada
         .post("/feedback")
         .json(&DraftFeedbackRequest {
+            kind: feedback_contract::FeedbackKindDTO::Comment,
             about: in_the_copy(ReadingCopyPlaceDTO::Whole),
             comment: vec![CommentBlockDTO::Paragraph {
                 runs: vec![CommentRunDTO::Text {
@@ -166,6 +168,7 @@ async fn a_blank_draft_an_unsafe_link_or_a_passage_holding_nothing_is_refused() 
     let empty = ada
         .post("/feedback")
         .json(&DraftFeedbackRequest {
+            kind: feedback_contract::FeedbackKindDTO::Comment,
             about: in_the_copy(ReadingCopyPlaceDTO::Passage {
                 scene: "scene_harbour".to_owned(),
                 block_path: vec![0],

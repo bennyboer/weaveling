@@ -37,6 +37,25 @@ impl FeedbackCore {
         Ok(())
     }
 
+    /// Refuses a remark from anyone but the project's owners and authors, who may write in it.
+    /// Whoever asks may give feedback on the copy already, so a guest is told it is about remarks,
+    /// not that the project is not there.
+    pub(crate) async fn assert_may_remark_in(
+        &self,
+        agent: &Agent,
+        project: &ProjectLink,
+    ) -> Result<(), FeedbackError> {
+        if self
+            .authorizer
+            .may(agent, Act::Write, project.as_str())
+            .await?
+        {
+            Ok(())
+        } else {
+            Err(FeedbackError::RemarkedByAuthorsAlone)
+        }
+    }
+
     /// Whether the agent may read the project, as its members and the instance decide.
     pub(crate) async fn may_read(
         &self,

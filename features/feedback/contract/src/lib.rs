@@ -466,10 +466,13 @@ pub struct PendingDTO {
 /// The most subjects `GET /feedback/counts` counts, and the most scenes `GET /feedback/on` looks on, at once.
 pub const COUNTED_AT_ONCE: usize = 100;
 
-/// A draft begun, as `POST /feedback` takes a comment or a reply, and `POST /feedback/remarks` a remark.
+/// A draft begun, as `POST /feedback` takes it: a comment, a remark, or a reply, which is always a comment.
+/// A request naming no kind begins a comment.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct DraftFeedbackRequest {
     pub about: AboutDTO,
+    #[serde(default)]
+    pub kind: FeedbackKindDTO,
     pub comment: Vec<CommentBlockDTO>,
 }
 
@@ -502,12 +505,14 @@ pub mod refused {
     /// The reading copy was made a moment ago, and the feedback has not heard of it yet; asking again shortly succeeds.
     pub const READING_COPY_UNKNOWN: &str = "feedback-reading-copy-unknown";
     pub const MARKED_BY_AUTHORS: &str = "feedback-marked-by-authors";
+    /// Only the authors and owners of a project leave remarks on its reading copies.
+    pub const REMARKED_BY_AUTHORS: &str = "feedback-remarked-by-authors";
     /// Being done stays with the comment a reply answers; the reply itself is never marked.
     pub const REPLY_NOT_MARKED: &str = "feedback-reply-not-marked";
     /// Someone mentioned who may not read the project.
     pub const MENTION_UNKNOWN: &str = "feedback-mention-unknown";
 
-    pub const EVERY: [&str; 18] = [
+    pub const EVERY: [&str; 19] = [
         COMMENT_BLANK,
         COMMENT_CONTROL_CHARACTER,
         COMMENT_TOO_LONG,
@@ -524,6 +529,7 @@ pub mod refused {
         READING_COPY_CLOSED,
         READING_COPY_UNKNOWN,
         MARKED_BY_AUTHORS,
+        REMARKED_BY_AUTHORS,
         REPLY_NOT_MARKED,
         MENTION_UNKNOWN,
     ];

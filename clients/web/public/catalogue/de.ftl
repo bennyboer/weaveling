@@ -168,6 +168,7 @@ refused-feedback-giver-unknown = Feedback wird lokal oder von einem Konto gegebe
 refused-feedback-reading-copy-closed = Diese Lesekopie ist geschlossen, darin kann kein Feedback mehr gegeben werden.
 refused-feedback-reading-copy-unknown = Diese Lesekopie wird noch eingerichtet. Versuche es gleich noch einmal.
 refused-feedback-marked-by-authors = Nur die Autor:innen und Eigentümer:innen des Projekts markieren Feedback als erledigt.
+refused-feedback-remarked-by-authors = Nur die Autor:innen und Eigentümer:innen des Projekts hinterlassen Anmerkungen.
 refused-feedback-reply-not-marked = Eine Antwort wird nie als erledigt markiert; markiere stattdessen den Kommentar, auf den sie antwortet.
 refused-feedback-mention-unknown = Erwähnt werden kann nur, wer im Projekt ist.
 refused-guests-purpose-blank = Sag, wofür der Link ist.

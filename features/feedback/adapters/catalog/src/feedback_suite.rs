@@ -1,7 +1,7 @@
 use eventsourcing::{AccountId, Agent};
 use feedback_core::{
     About, Asked, CatalogError, CataloguedFeedback, Comment, CommentBlock, CommentRun, Counted,
-    FeedbackCatalog, FeedbackId, Order, Page, Places, ProjectLink, ReadingCopyLink,
+    FeedbackCatalog, FeedbackId, FeedbackKind, Order, Page, Places, ProjectLink, ReadingCopyLink,
     ReadingCopyPlace, SceneLink, SectionLink, Status, Subject,
 };
 use time::OffsetDateTime;
@@ -76,6 +76,7 @@ fn a_draft(about: About, written_at: i64) -> CataloguedFeedback {
         id: FeedbackId::generate(at(written_at)),
         project: ProjectLink::from("project_loom"),
         about,
+        kind: FeedbackKind::Comment,
         comment: Some(saying("Slow.")),
         written_by: ada(),
         written_at: at(written_at),
@@ -83,6 +84,11 @@ fn a_draft(about: About, written_at: i64) -> CataloguedFeedback {
         edited: false,
         done: false,
     }
+}
+
+fn a_remark(mut piece: CataloguedFeedback) -> CataloguedFeedback {
+    piece.kind = FeedbackKind::Remark;
+    piece
 }
 
 fn submitted_at(mut piece: CataloguedFeedback, seconds: i64) -> CataloguedFeedback {
@@ -382,8 +388,13 @@ pub async fn feedback_submitted_is_paged_oldest_or_newest_first_and_pieces_submi
 pub async fn what_is_pending_is_counted_by_scene_by_section_and_in_all(
     catalog: &Committing<'_, impl FeedbackCatalog>,
 ) {
-    // given: two pieces pending on a scene, one on a section, one on the whole copy, one done, and a draft
+    // given: two pieces pending on a scene, one on a section, one on the whole copy, one done, a draft,
+    // and a remark given on the scene, which is the authors' own and never pending
     for piece in [
+        a_remark(submitted_at(
+            a_draft(in_copy("copy_loom", on_scene("scene_harbour")), 7),
+            70,
+        )),
         submitted_at(
             a_draft(in_copy("copy_loom", on_scene("scene_harbour")), 1),
             10,
@@ -426,6 +437,41 @@ pub async fn what_is_pending_is_counted_by_scene_by_section_and_in_all(
         [(SectionLink::from("section_morning"), 1)].into()
     );
     assert_eq!(pending.total, 4);
+}
+
+pub async fn a_remark_is_kept_as_one_and_counted_as_given_but_never_as_not_done(
+    catalog: &Committing<'_, impl FeedbackCatalog>,
+) {
+    // given: a remark and a comment given on the loom copy
+    let remark = a_remark(submitted_at(
+        a_draft(in_copy("copy_loom", ReadingCopyPlace::Whole), 1),
+        10,
+    ));
+    let comment = submitted_at(
+        a_draft(in_copy("copy_loom", ReadingCopyPlace::Whole), 2),
+        20,
+    );
+    kept(catalog, &[&remark, &comment]).await;
+
+    // when: the remark is read back, and the copy counted
+    let found = catalog
+        .uncommitted()
+        .piece(&remark.id)
+        .await
+        .expect("finding should succeed");
+    let counted = catalog
+        .uncommitted()
+        .counted_on(
+            &[Subject::ReadingCopy(ReadingCopyLink::from("copy_loom"))],
+            &ada(),
+        )
+        .await
+        .expect("counting should succeed");
+
+    // then: it is a remark still
+    assert_eq!(found, Some(remark));
+    // and: both are given, the comment alone not done
+    assert_eq!((counted[0].submitted, counted[0].not_done), (2, 1));
 }
 
 pub async fn the_givers_in_a_project_are_listed_in_the_order_they_first_gave_any(
@@ -816,6 +862,7 @@ fn a_reply(to: &CataloguedFeedback, sent_at: i64) -> CataloguedFeedback {
         id: FeedbackId::generate(at(sent_at)),
         project: to.project.clone(),
         about: About::Feedback { feedback: to.id },
+        kind: FeedbackKind::Comment,
         comment: Some(saying("Agreed.")),
         written_by: bea(),
         written_at: at(sent_at),
@@ -1062,6 +1109,10 @@ macro_rules! feedback_conformance_tests {
         $crate::feedback_suite::feedback_conformance_case!(
             $workbench,
             what_was_written_in_a_transaction_that_is_dropped_is_gone
+        );
+        $crate::feedback_suite::feedback_conformance_case!(
+            $workbench,
+            a_remark_is_kept_as_one_and_counted_as_given_but_never_as_not_done
         );
         $crate::feedback_suite::feedback_conformance_case!(
             $workbench,

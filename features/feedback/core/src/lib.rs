@@ -28,7 +28,7 @@ pub use following::{FeedbackFollowers, NobodyFollows};
 pub use id::FeedbackId;
 pub use link::{KnownProjectGuestLink, ProjectLink, ReadingCopyLink, SceneLink, SectionLink};
 pub use piece::{
-    Deleter, Feedback, FeedbackCommand, FeedbackEvent, FeedbackRefused, KIND, MentionedAsGuests,
-    MentionedReader, SharedSubject,
+    Deleter, Feedback, FeedbackCommand, FeedbackEvent, FeedbackKind, FeedbackRefused, KIND,
+    MentionedAsGuests, MentionedReader, SharedSubject,
 };
 pub use quote::{Quote, Quoted};
