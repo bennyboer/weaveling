@@ -4,8 +4,9 @@ use std::sync::Arc;
 use eventsourcing::{AccountId, Agent};
 use feedback_contract::{WatchingDTO, refused};
 use feedback_core::{ReadingCopyLink, Subject};
-use feedback_messaging::WatchReadingCopiesMadeListener;
+use feedback_messaging::{StopWatchingOfMembersGoneListener, WatchReadingCopiesMadeListener};
 use inbox::{InMemoryInbox, Inboxed};
+use members_contract::REMOVED;
 use messaging::Listener;
 use readings_contract::MADE;
 use serde_json::json;
@@ -246,4 +247,84 @@ async fn a_copy_swept_once_deleted_is_watched_by_nobody_any_more() {
         .await
         .expect("asking should succeed");
     assert!(watchers.is_empty());
+}
+
+/// The members telling that bea was removed from the loom.
+fn bea_removed_from_the_loom() -> messaging::Message {
+    eventpublishing::published(
+        REMOVED,
+        "members",
+        "project_loom",
+        5,
+        json!({ "version": 4, "name": "REMOVED", "account": "account_bea" }),
+        &Agent::Account(AccountId::from("account_ada")),
+        clock::at(1_700_000_000),
+    )
+}
+
+async fn watchers_of_the_copy(feedback: &crate::support::Fed) -> Vec<AccountId> {
+    feedback.settle().await;
+    let mut watchers = feedback
+        .watchers()
+        .watchers_of(&Subject::ReadingCopy(ReadingCopyLink::from(READING_COPY)))
+        .await
+        .expect("asking should succeed");
+    watchers.sort_by_key(ToString::to_string);
+
+    watchers
+}
+
+#[tokio::test]
+async fn a_member_removed_from_a_project_watches_nothing_in_it_any_more() {
+    // given: the feedback, and bea and otto watching the loom's copy
+    let feedback = feedback().await;
+    let bea = as_(&feedback, "account_bea");
+    bea.put(&watching_the_copy()).await;
+    as_(&feedback, "account_otto")
+        .put(&watching_the_copy())
+        .await;
+
+    // when: the members tell that bea was removed from the loom
+    Inboxed::new(
+        StopWatchingOfMembersGoneListener::new((*feedback).clone()),
+        Arc::new(InMemoryTransactions::new()),
+        Arc::new(InMemoryInbox::new(Arc::new(clock::FixedClock::new(
+            clock::at(1_700_000_000),
+        )))),
+    )
+    .handle(&bea_removed_from_the_loom())
+    .await
+    .expect("a member removed is taken in");
+
+    // then: she watches the copy no more, and otto still does
+    assert!(!watches(&bea).await);
+    assert_eq!(
+        watchers_of_the_copy(&feedback).await,
+        [AccountId::from("account_otto")]
+    );
+}
+
+#[tokio::test]
+async fn a_deleted_account_watches_nothing_and_is_listed_nowhere() {
+    // given: the feedback, and bea and otto watching the loom's copy
+    let feedback = feedback().await;
+    let bea = as_(&feedback, "account_bea");
+    bea.put(&watching_the_copy()).await;
+    as_(&feedback, "account_otto")
+        .put(&watching_the_copy())
+        .await;
+    feedback.settle().await;
+
+    // when: bea's account is deleted
+    feedback
+        .forget_watches_of(None, &AccountId::from("account_bea"))
+        .await
+        .expect("forgetting should succeed");
+
+    // then: nothing she watched is kept, and otto still watches the copy
+    assert!(!watches(&bea).await);
+    assert_eq!(
+        watchers_of_the_copy(&feedback).await,
+        [AccountId::from("account_otto")]
+    );
 }

@@ -25,4 +25,4 @@ pub use reading_copies::{
     RememberReadingCopiesListener, SWEEP_READING_COPY, SweepFeedbackOfDeletedReadingCopyListener,
     SweepReadingCopyDTO, WatchReadingCopiesMadeListener,
 };
-pub use watching::CatalogueWatchesListener;
+pub use watching::{CatalogueWatchesListener, StopWatchingOfMembersGoneListener};

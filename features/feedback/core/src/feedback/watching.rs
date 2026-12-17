@@ -1,3 +1,5 @@
+use std::convert::Infallible;
+
 use authorizing::Act;
 use eventsourcing::{AccountId, Agent, AggregateId, ServiceError};
 use transacting::Transaction;
@@ -5,8 +7,8 @@ use transacting::Transaction;
 use crate::about::Subject;
 use crate::error::FeedbackError;
 use crate::feedback::FeedbackCore;
-use crate::link::ReadingCopyLink;
-use crate::watches::{Watches, WatchesCommand};
+use crate::link::{ProjectLink, ReadingCopyLink};
+use crate::watches::{WATCHES_KIND, Watches, WatchesCommand};
 
 impl FeedbackCore {
     /// Whether the agent watches the subject, so they are told of feedback given on it.
@@ -85,6 +87,63 @@ impl FeedbackCore {
         transacting::joining!(&*self.transactions, within, |transaction| {
             self.watches_changed_within(transaction, maker, watching.clone(), &agent)
                 .await
+        })
+    }
+
+    /// Ends every watch an account held in a project it left or was removed from, as the system,
+    /// so nothing of a project it no longer reads is kept for it; coming back, it starts with nothing watched.
+    /// Its listener calls this, in the transaction it hears in.
+    pub async fn stop_watching_in(
+        &self,
+        within: Option<&mut Transaction>,
+        account: &AccountId,
+        project: &ProjectLink,
+    ) -> Result<(), FeedbackError> {
+        transacting::joining!(&*self.transactions, within, |transaction| {
+            let watched = match self
+                .watches
+                .latest_within(transaction, &AggregateId::from(account.to_string()))
+                .await
+            {
+                Ok(standing) => standing.state.watched().to_vec(),
+                Err(ServiceError::NotFound { .. }) => Vec::new(),
+                Err(failure) => return Err(failure.into()),
+            };
+            for subject in watched {
+                if self
+                    .projects_of(std::slice::from_ref(&subject))
+                    .await?
+                    .contains(project)
+                {
+                    let stopping = WatchesCommand::StopWatching { subject };
+                    self.watches_changed_within(transaction, account, stopping, &Agent::System)
+                        .await?;
+                }
+            }
+
+            Ok(())
+        })
+    }
+
+    /// Forgets everything a deleted account watched, completely: its watches' events and what the list holds for it.
+    /// Its listener calls this, in the transaction it hears the deletion in.
+    pub async fn forget_watches_of(
+        &self,
+        within: Option<&mut Transaction>,
+        account: &AccountId,
+    ) -> Result<(), FeedbackError> {
+        transacting::joining!(&*self.transactions, within, |transaction| {
+            self.watch_store
+                .forget(
+                    transaction,
+                    &AggregateId::from(account.to_string()),
+                    WATCHES_KIND,
+                )
+                .await
+                .map_err(ServiceError::<Infallible>::Store)?;
+            self.watchers.keep(transaction, account, &[]).await?;
+
+            Ok(())
         })
     }
 

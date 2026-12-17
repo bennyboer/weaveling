@@ -27,7 +27,8 @@ pub enum WatchesEvent {
 /// Watching what it watches already, or stopping what it does not watch, changes nothing.
 /// Personal data: none beyond what the account chose to watch.
 /// Kept so whoever watches a subject is told of feedback given on it.
-/// Cleaned up: not yet; it is to go with its account.
+/// Cleaned up: forgotten completely as its account is deleted; a subject drops out of it as the subject goes,
+/// and every subject of a project as the account leaves the project.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Watches {
     watched: Vec<Subject>,

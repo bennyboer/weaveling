@@ -70,6 +70,9 @@ impl KeptHandler for RememberAccountNamesListener {
                 self.feedback
                     .forget_account_name(Some(transaction), &account, message.occurred_at)
                     .await?;
+                self.feedback
+                    .forget_watches_of(Some(transaction), &account)
+                    .await?;
                 let origin = Origin {
                     aggregate: &account.to_string(),
                     kind: "account",
