@@ -21,7 +21,7 @@ use crate::readings::model::OutlinedSection;
 use crate::readings::service;
 use crate::readings::share_with::Whom;
 use crate::readings::sharing;
-use crate::readings::sharing::{KeptFor, OpenFor};
+use crate::readings::sharing::{ChosenAtFirst, KeptFor, OpenFor};
 use crate::route;
 use crate::scenes::model::SceneId;
 use crate::scenes::service as scenes;
@@ -78,10 +78,12 @@ fn day_read(written: &str) -> Option<Date> {
 
 /// The dialog an author makes a reading copy in, in three steps: what of the work to share and its name,
 /// how long it is open and kept, and last who it is shared with, summing up the steps before.
-/// Back keeps what was chosen. Once made, whoever was named is invited into it, the copy is opened,
+/// It starts with the whole work chosen, or with the section or the scene it was asked for from,
+/// once the work's sections are known. Back keeps what was chosen. Once made, whoever was named is invited into it, the copy is opened,
 /// and a quiet note tells how the inviting went.
 pub fn share_dialog(
     slug: String,
+    at_first: ChosenAtFirst,
     close: impl Fn() + Copy + Send + Sync + 'static,
 ) -> impl IntoView {
     let project = route::project_id(&slug);
@@ -188,6 +190,7 @@ pub fn share_dialog(
         scene_run,
         times,
     };
+    crate::readings::share_dialog::chosen_once_known(at_first, sections, chosen);
 
     dialog::modal(
         Signal::derive(speech::said("share-copy")),
@@ -262,6 +265,46 @@ struct Chosen {
     run: RwSignal<Option<(usize, usize)>>,
     scene_run: RwSignal<Option<(usize, usize)>>,
     times: Memo<(Option<OffsetDateTime>, Option<OffsetDateTime>)>,
+}
+
+/// Chooses what the dialog starts with once the work's sections are known, and only then,
+/// so what is chosen afterwards stays. A section or scene no longer in the work leaves the whole work chosen.
+fn chosen_once_known(
+    at_first: ChosenAtFirst,
+    sections: LocalResource<Vec<OutlinedSection>>,
+    chosen: Chosen,
+) {
+    Effect::new(move |known: Option<bool>| {
+        if known == Some(true) {
+            return true;
+        }
+        let Some(asked) = sections.with(|held| {
+            held.as_ref().map(|held| match &at_first {
+                ChosenAtFirst::Work => None,
+                ChosenAtFirst::Section(section) => {
+                    sharing::run_of_section(held, section).map(|run| (What::Sections, run))
+                }
+                ChosenAtFirst::Scene(scene) => {
+                    sharing::run_of_scene(held, scene).map(|run| (What::Scenes, run))
+                }
+            })
+        }) else {
+            return false;
+        };
+        match asked {
+            Some((What::Sections, run)) => {
+                chosen.what.set(What::Sections);
+                chosen.run.set(Some(run));
+            }
+            Some((What::Scenes, run)) => {
+                chosen.what.set(What::Scenes);
+                chosen.scene_run.set(Some(run));
+            }
+            _ => {}
+        }
+
+        true
+    });
 }
 
 /// What the last step sums up, a row each: what is shared, until when it is open, and when it is deleted.

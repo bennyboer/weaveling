@@ -115,6 +115,31 @@ test("a choice that cannot be kept says so and shows the way kept before", async
   await expect(way(page, /Someone mentions you/)).toHaveValue("bell-and-mail");
 });
 
+test("a quiet note goes away on its own after a while, though not while the pointer rests on it", async ({
+  page,
+}) => {
+  // given: an author on their notification settings, the clock in the test's hand
+  await page.clock.install();
+  await signedInWithSettings(page);
+  await page.goto("/account/notifications");
+  const saved = page.getByRole("status").filter({ hasText: "Saved." });
+
+  // when: a choice is kept, and the pointer rests on the note it tells
+  await way(page, /Your role changes/).selectOption({ label: "Mail" });
+  await saved.hover();
+  await page.clock.runFor(10_000);
+
+  // then: the note stays
+  await expect(saved).toBeVisible();
+
+  // when: the pointer leaves it, and a while passes
+  await page.mouse.move(0, 0);
+  await page.clock.runFor(10_000);
+
+  // then: the note is gone
+  await expect(saved).toHaveCount(0);
+});
+
 test("the bell leads to the notification settings", async ({ page }) => {
   // given: an author signed in
   await signedInWithSettings(page);

@@ -525,3 +525,21 @@ test("the scenes of a section removed from the book show up outside it at once",
   await openTheLooseSide(page);
   await expect(scene(page, begun)).toBeVisible();
 });
+
+test("a scene outside the work offers no reading copy from its menu", async ({
+  page,
+}) => {
+  // given: a scene outside the work, open on its side of the writing view
+  await aNewProject(page, "ShareFromLoose");
+  await aBookWithScenes(page, { "Part One": 1 });
+  const loose = await aLooseScene(page);
+  await openTheWritingView(page);
+  await openTheLooseSide(page);
+
+  // when: its menu is opened
+  await sceneActions(page, loose).click();
+
+  // then: it offers no reading copy
+  await expect(menuItem(page, "Rename")).toBeVisible();
+  await expect(menuItem(page, "Share…")).toHaveCount(0);
+});

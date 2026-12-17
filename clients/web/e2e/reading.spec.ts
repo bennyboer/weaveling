@@ -13,11 +13,14 @@ import {
 } from "./support/shell";
 import {
   heading,
+  menuItem,
   openTheWritingView,
   projectOf,
   projectsOutline,
   rail,
   scene,
+  sceneActions,
+  sectionActions,
   titled,
 } from "./support/writing";
 
@@ -1906,6 +1909,96 @@ test("scenes in a row are shared from the first ticked to the last, across their
   expect((await asked).postDataJSON().shared).toEqual({
     kind: "scenes",
     first: harbour,
+    last: stalls,
+  });
+});
+
+test("a section is shared as a reading copy from its menu in the writing view, with the sections under it", async ({
+  page,
+}) => {
+  // given: a part with a chapter under it, and a part after, open in the writing view
+  await aNewProject(page, "ShareFromSection");
+  const { ids } = await aBookShaped(page, [
+    { title: "One" },
+    { title: "Within", under: "One" },
+    { title: "Two", after: "One" },
+  ]);
+  await readable(page);
+  await openTheWritingView(page);
+
+  // when: the first part's menu shares it
+  await sectionActions(page, "One").click();
+  await menuItem(page, "Share…").click();
+
+  // then: the dialog opens on sections in a row, the part and the chapter under it ticked
+  await expect(
+    sharing(page).getByRole("radio", { name: /^Sections in a row/ }),
+  ).toBeChecked();
+  for (const [title, ticked] of [
+    ["One", true],
+    ["Within", true],
+    ["Two", false],
+  ] as const) {
+    await expect(
+      sharing(page).getByRole("checkbox", { name: title }),
+    ).toBeChecked({ checked: ticked });
+  }
+
+  // when: the copy is made
+  await toTheLastStep(page);
+  const asked = copyAskedFor(page);
+  await sharing(page).getByRole("button", { name: "Make the copy" }).click();
+
+  // then: the part and the chapter are asked for, and the copy is read
+  expect((await asked).postDataJSON().shared).toEqual({
+    kind: "sections",
+    first: ids["One"],
+    last: ids["Within"],
+  });
+  await expect(page).toHaveURL(/\/read\/copy_\w+$/);
+});
+
+test("a scene is shared as a reading copy from its menu in the writing view, and the choice can still change", async ({
+  page,
+}) => {
+  // given: two chapters of titled scenes open in the writing view
+  await aNewProject(page, "ShareFromScene");
+  const scenes = await aBookWithScenes(page, { Morning: 2, Market: 1 });
+  const [harbour, wall] = scenes["Morning"];
+  const [stalls] = scenes["Market"];
+  for (const [each, title] of [
+    [harbour, "At the harbour"],
+    [wall, "On the wall"],
+    [stalls, "The stalls"],
+  ]) {
+    await titled(page, each, title);
+  }
+  await readable(page);
+  await openTheWritingView(page);
+
+  // when: the second scene's menu shares it
+  await sceneActions(page, wall).click();
+  await menuItem(page, "Share…").click();
+
+  // then: the dialog opens on scenes in a row, that scene alone ticked
+  await expect(
+    sharing(page).getByRole("radio", { name: /^Scenes in a row/ }),
+  ).toBeChecked();
+  await expect(
+    sharing(page).getByRole("checkbox", { name: "On the wall" }),
+  ).toBeChecked();
+  await expect(sharing(page)).toContainText("One scene chosen.");
+
+  // when: the next scene is ticked too, and the copy made
+  await sharing(page).getByRole("checkbox", { name: "The stalls" }).check();
+  await toTheLastStep(page);
+  const asked = copyAskedFor(page);
+  await sharing(page).getByRole("button", { name: "Make the copy" }).click();
+
+  // then: the run from the scene to the one ticked is asked for
+  expect((await asked).postDataJSON().shared).toEqual({
+    kind: "scenes",
+    first: wall,
     last: stalls,
   });
 });

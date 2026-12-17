@@ -352,6 +352,7 @@ scene-actions = Acciones de la escena
 menu-rename = Cambiar el nombre
 menu-take-out = Sacar de la obra
 menu-bring-in = Llevar a la obra…
+menu-share-copy = Compartir…
 menu-delete-scene = Eliminar la escena
 section-actions = Acciones de la sección
 menu-nest = Anidar bajo la sección anterior

@@ -35,6 +35,7 @@ mod scene_in_flow;
 mod settings;
 mod settings_dialog;
 mod shaping;
+mod sharing;
 pub mod side;
 mod status_note;
 mod structure;

@@ -40,6 +40,7 @@ use crate::writing::question::Question;
 use crate::writing::quiet_note;
 use crate::writing::scene_in_flow;
 use crate::writing::settings_dialog;
+use crate::writing::sharing;
 use crate::writing::side::Side;
 use crate::writing::status_note;
 use crate::writing::typewriter;
@@ -71,6 +72,7 @@ pub fn WriteView(
     let switching = project.clone();
     let placed_from = project.clone();
     let segment = project.clone();
+    let shared_from = project.clone();
     let open = Memo::new(move |_| state.structure.is_open());
     let unshaped = Memo::new(move |_| state.structure.is_unshaped());
 
@@ -282,6 +284,7 @@ pub fn WriteView(
         inspecting::ideas_to_choose(state),
         settings_dialog::settings_dialog(state),
         image_choice::dialog(state),
+        sharing::dialog(state, shared_from),
         typewriter::typewriter_scrolling(state),
         placing::placing(state, placed_from),
     )

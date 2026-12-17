@@ -30,6 +30,7 @@ use crate::writing::saving::Saving;
 use crate::writing::scene_copies::SceneCopies;
 use crate::writing::scene_ideas::SceneIdeas;
 use crate::writing::settings::Settings;
+use crate::writing::sharing::Sharing;
 use crate::writing::side::Side;
 use crate::writing::structure::Structure;
 use crate::writing::viewport::Viewport;
@@ -65,6 +66,7 @@ pub struct WriteViewState {
     pub presence: Presence,
     pub formatting: Formatting,
     pub image_choice: ImageChoice,
+    pub sharing: Sharing,
     pub connection: StoredValue<SyncConnection, LocalStorage>,
     pub quiet_note: QuietNote,
 }
@@ -108,6 +110,7 @@ impl WriteViewState {
             presence: Presence::of(project),
             formatting: Formatting::nothing(),
             image_choice: ImageChoice::nothing(),
+            sharing: Sharing::nothing(),
             connection: StoredValue::new_local(SyncConnection::new()),
             quiet_note: expect_context::<QuietNote>(),
         };

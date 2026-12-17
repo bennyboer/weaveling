@@ -13,6 +13,7 @@ use crate::moment;
 use crate::readings::copy_tools;
 use crate::readings::reading_copies::{Extent, ListedReadingCopy, ReadingCopyId};
 use crate::readings::share_dialog;
+use crate::readings::sharing::ChosenAtFirst;
 use crate::route;
 use crate::speech;
 
@@ -80,7 +81,9 @@ pub fn reading_bar(
             .child((switcher(slug, reading, copies, chosen, sharing), tools)),
         move || {
             sharing.get().then(|| {
-                share_dialog::share_dialog(shared_from.clone(), move || sharing.set(false))
+                share_dialog::share_dialog(shared_from.clone(), ChosenAtFirst::Work, move || {
+                    sharing.set(false)
+                })
             })
         },
     ))

@@ -9,6 +9,7 @@ use crate::feedback::pending::PendingHere;
 use crate::icons;
 use crate::icons::Icon;
 use crate::outline::model::SectionId;
+use crate::readings::sharing::ChosenAtFirst;
 use crate::scene_break;
 use crate::scenes::model::SceneId;
 use crate::speech;
@@ -109,6 +110,7 @@ pub fn scene_margin(scene: SceneId, state: WriteViewState) -> impl IntoView {
                 let take_out = chosen.clone();
                 let delete = chosen.clone();
                 let into_the_book = chosen.clone();
+                let shared = chosen.clone();
 
                 (
                     item("menu-rename", false, move || {
@@ -126,6 +128,12 @@ pub fn scene_margin(scene: SceneId, state: WriteViewState) -> impl IntoView {
                         })
                         .into_any(),
                     },
+                    (state.side == Side::Book).then(|| {
+                        item("menu-share-copy", false, move || {
+                            state.margin.close();
+                            state.sharing.ask(ChosenAtFirst::Scene(shared.clone()));
+                        })
+                    }),
                     item("menu-delete-scene", true, move || {
                         state.margin.ask(Question::DeleteScene(delete.clone()))
                     }),
@@ -157,6 +165,7 @@ pub fn section_margin(
                     let nested = section.clone();
                     let lifted = section.clone();
                     let removed = section.clone();
+                    let shared = section.clone();
 
                     (
                         state.structure.can_nest(&section).then(|| {
@@ -181,6 +190,10 @@ pub fn section_margin(
                                 state.margin.close();
                                 state.structure.remove(removed.clone());
                             }
+                        }),
+                        item("menu-share-copy", false, move || {
+                            state.margin.close();
+                            state.sharing.ask(ChosenAtFirst::Section(shared.clone()));
                         }),
                     )
                         .into_any()

@@ -624,6 +624,7 @@ test("the writing view's menus and questions speak the language chosen", async (
   await expect(book.getByRole("menuitem")).toHaveText([
     "Umbenennen",
     "Aus dem Werk nehmen",
+    "Teilen…",
     "Szene löschen",
   ]);
   // when: deleting the scene is chosen

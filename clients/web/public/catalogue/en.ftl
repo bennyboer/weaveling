@@ -352,6 +352,7 @@ scene-actions = Scene actions
 menu-rename = Rename
 menu-take-out = Take out of the work
 menu-bring-in = Bring into the work…
+menu-share-copy = Share…
 menu-delete-scene = Delete scene
 section-actions = Section actions
 menu-nest = Nest under the previous section

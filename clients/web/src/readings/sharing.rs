@@ -1,5 +1,18 @@
 use time::{Date, Duration, OffsetDateTime, Time, UtcOffset};
 
+use crate::outline::model::SectionId;
+use crate::readings::model::OutlinedSection;
+use crate::scenes::model::SceneId;
+
+/// What of the work the dialog for a reading copy starts with chosen: the whole work,
+/// or, as the writing view asks from a section's or a scene's menu, that section or that scene.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ChosenAtFirst {
+    Work,
+    Section(SectionId),
+    Scene(SceneId),
+}
+
 /// How long a copy is open for reading and feedback, as chosen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OpenFor {
@@ -70,6 +83,31 @@ pub fn ticked(run: Option<(usize, usize)>, at: usize) -> Option<(usize, usize)> 
     } else {
         Some((first, at))
     }
+}
+
+/// The run of sections a section stands for, as places in reading order:
+/// from the section to the last of the sections under it, as a section holds those under it.
+pub fn run_of_section(sections: &[OutlinedSection], section: &SectionId) -> Option<(usize, usize)> {
+    let first = sections
+        .iter()
+        .position(|outlined| &outlined.section == section)?;
+    let depth = sections[first].depth;
+    let under = sections[first + 1..]
+        .iter()
+        .take_while(|outlined| outlined.depth > depth)
+        .count();
+
+    Some((first, first + under))
+}
+
+/// The run of one scene, as its place among all scenes in reading order.
+pub fn run_of_scene(sections: &[OutlinedSection], scene: &SceneId) -> Option<(usize, usize)> {
+    let at = sections
+        .iter()
+        .flat_map(|outlined| &outlined.scenes)
+        .position(|each| each == scene)?;
+
+    Some((at, at))
 }
 
 /// How a copy's time is moved later: left as it is, by so many days, to no end, or until a later day.
@@ -189,6 +227,60 @@ mod tests {
         assert_eq!(ticked(run, 6), Some((2, 5)));
         assert_eq!(ticked(run, 4), Some((2, 4)));
         assert_eq!(ticked(Some((4, 4)), 4), None);
+    }
+
+    fn outlined(section: &str, depth: u8, scenes: &[&str]) -> OutlinedSection {
+        OutlinedSection {
+            section: SectionId::from(section.to_owned()),
+            depth,
+            title: section.to_owned(),
+            scenes: scenes
+                .iter()
+                .map(|scene| SceneId::from((*scene).to_owned()))
+                .collect(),
+        }
+    }
+
+    fn the_work() -> Vec<OutlinedSection> {
+        vec![
+            outlined("part_one", 0, &["dawn"]),
+            outlined("chapter_one", 1, &["road", "inn"]),
+            outlined("chapter_two", 1, &[]),
+            outlined("scene_deep", 2, &["cellar"]),
+            outlined("part_two", 0, &["dusk"]),
+        ]
+    }
+
+    #[test]
+    fn a_section_stands_for_itself_and_the_sections_under_it() {
+        // given: a work of parts and chapters
+        let work = the_work();
+
+        // when: the run of a part, of a chapter with one under it, and of the last part is asked
+        let part = run_of_section(&work, &SectionId::from("part_one".to_owned()));
+        let chapter = run_of_section(&work, &SectionId::from("chapter_two".to_owned()));
+        let last = run_of_section(&work, &SectionId::from("part_two".to_owned()));
+
+        // then: each reaches to the last section under it, and no further
+        assert_eq!(part, Some((0, 3)));
+        assert_eq!(chapter, Some((2, 3)));
+        assert_eq!(last, Some((4, 4)));
+    }
+
+    #[test]
+    fn a_scene_stands_for_its_place_among_all_scenes_and_one_not_in_the_work_for_none() {
+        // given: a work of parts and chapters
+        let work = the_work();
+
+        // when: the run of a scene in a later section, and of one outside the work, is asked
+        let cellar = run_of_scene(&work, &SceneId::from("cellar".to_owned()));
+        let loose = run_of_scene(&work, &SceneId::from("loose".to_owned()));
+        let gone = run_of_section(&work, &SectionId::from("gone".to_owned()));
+
+        // then: the scene is counted across the sections before it, and what is not there stands for nothing
+        assert_eq!(cellar, Some((3, 3)));
+        assert_eq!(loose, None);
+        assert_eq!(gone, None);
     }
 
     #[test]
