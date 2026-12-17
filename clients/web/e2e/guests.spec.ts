@@ -1001,6 +1001,64 @@ test("a guest finds the remarks from the authors, done or not, with nothing to m
   await expect(column.getByRole("button", { name: "Remark on the whole copy" })).toHaveCount(0);
 });
 
+test("a guest replying to a remark is told only they and the authors see the reply, and nothing on their own comment", async ({
+  page,
+}) => {
+  // given: Priya reading in the guest's view, the authors' remark and her own comment given
+  await aServerWithAccounts(page);
+  await guestReadingAnswered(page);
+  const piece = (id: string, kind: string, by: string, mine: boolean) => ({
+    id,
+    about: { kind: "reading_copy", reading_copy: "copy_lena", place: { kind: "whole" } },
+    kind,
+    comment: [{ kind: "paragraph", runs: [{ kind: "text", text: `Said by ${by}.` }] }],
+    draft: false,
+    by_you: mine,
+    written_by: by,
+    written_at: "2026-12-17T10:00:00Z",
+    submitted_at: "2026-12-17T10:05:00Z",
+  });
+  await page.route(
+    (url) => url.pathname === "/api/feedback/on",
+    (route) => {
+      const subjects = new URL(route.request().url()).searchParams.get("subjects") ?? "";
+      if (subjects.startsWith("feedback:")) {
+        return route.fulfill({ json: [] });
+      }
+
+      return route.fulfill({
+        json: [
+          piece("feedback_remark", "remark", "Ada", false),
+          piece("feedback_hers", "comment", "Priya", true),
+        ],
+      });
+    },
+  );
+  await page.goto("/guest/reading");
+  await expect(page.getByText("The shuttle flew across the loom.")).toBeVisible();
+  const column = page.getByRole("complementary", { name: "Feedback" });
+  if (!(await column.isVisible())) {
+    await page.locator('.drawer-tab[aria-controls="reading-feedback"]').click();
+  }
+
+  // when: she begins a reply to the remark, and one to her own comment
+  const replyTo = async (id: string) => {
+    const note = column.locator(`.note[data-feedback="${id}"]`);
+    await note.getByRole("button", { name: "Reply to this comment" }).click();
+
+    return note.locator(".reply");
+  };
+  const toTheRemark = await replyTo("feedback_remark");
+  const toHerOwn = await replyTo("feedback_hers");
+
+  // then: the remark's says only she and the authors see it, her own comment's nothing
+  await expect(toTheRemark.locator(".read-by")).toHaveText(
+    "Only you and the authors see your reply.",
+  );
+  await expect(toHerOwn.getByRole("textbox")).toBeVisible();
+  await expect(toHerOwn.locator(".read-by")).toHaveCount(0);
+});
+
 test("a guest sees the figures of the copy they read", async ({ page }) => {
   // given: Priya reading in the guest's view, her copy showing a map
   await aServerWithAccounts(page);

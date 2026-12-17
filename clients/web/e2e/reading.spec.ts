@@ -2785,6 +2785,7 @@ test("a section or a scene of a copy is commented on from the text, the feedback
   });
   await morning.hover();
   await morning.getByRole("button", { name: "Comment on “Morning”" }).click();
+  await morning.getByRole("menuitem", { name: "Comment" }).click();
 
   // then: the feedback opens on a new draft about that section
   const drafting = feedback(page).getByRole("region", { name: "A new draft" });
@@ -2798,6 +2799,7 @@ test("a section or a scene of a copy is commented on from the text, the feedback
   await firstScene
     .getByRole("button", { name: "Comment on this scene" })
     .click();
+  await firstScene.getByRole("menuitem", { name: "Comment" }).click();
   await expect(drafting).toContainText("On a scene in “Morning”");
   await page.keyboard.type("Lovely boats.");
   await page.keyboard.press("ControlOrMeta+Enter");
@@ -3218,6 +3220,191 @@ test("remarks stand above the feedback, chosen as not done or done, both section
   );
 });
 
+test("an author chooses a comment or a remark from a section's comment button, the remark kept as one there", async ({
+  page,
+}) => {
+  // given: a copy of a written book
+  await aCopyOfABookWritten(page, "ReadingRemarkHere");
+  const morning = book(page).locator(".section-head", {
+    has: page.getByRole("heading", { name: "Morning", exact: true }),
+  });
+  const button = morning.getByRole("button", { name: "Comment on “Morning”" });
+
+  // when: the button beside its first heading is clicked
+  await morning.hover();
+  await button.click();
+
+  // then: a menu offers a comment or a remark
+  const menu = morning.getByRole("menu");
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+  await expect(menu.getByRole("menuitem")).toHaveText(["Comment", "Remark"]);
+
+  // when: a click lands beside it
+  await page.mouse.click(5, 300);
+
+  // then: the menu closes
+  await expect(menu).toHaveCount(0);
+
+  // when: the remark is chosen, written and saved
+  await morning.hover();
+  await button.click();
+  await menu.getByRole("menuitem", { name: "Remark" }).click();
+  const drafting = feedback(page).getByRole("region", { name: "A new remark" });
+  await expect(drafting).toContainText("On “Morning”");
+  await expect(
+    feedback(page).getByRole("textbox", { name: "Your remark" }),
+  ).toBeFocused();
+  await page.keyboard.type("The storm comes back later.");
+  await page.keyboard.press("ControlOrMeta+Enter");
+
+  // then: it is kept as a remark on the section
+  const copy = new URL(page.url()).pathname.split("/").pop();
+  await expect
+    .poll(async () =>
+      (
+        await (
+          await page.request.get(`${API}/feedback/drafts?subjects=reading_copy:${copy}`)
+        ).json()
+      ).map((draft: { kind: string; about: { place: { kind: string } } }) => [
+        draft.kind,
+        draft.about.place.kind,
+      ]),
+    )
+    .toEqual([["remark", "section"]]);
+  // and: the button is filled, its menu marking the remark as drafted there, not the comment
+  await expect(button).toHaveClass(/drafted/);
+  await morning.hover();
+  await button.click();
+  await expect(menu.getByRole("menuitem", { name: "Remark" })).toHaveClass(/drafted/);
+  await expect(menu.getByRole("menuitem", { name: "Comment" })).not.toHaveClass(/drafted/);
+});
+
+test("on a phone a scene's comment button offers a comment or a remark in a menu too", async ({
+  page,
+}) => {
+  // given: a copy of a written book, read on a phone
+  await aCopyOfABookWritten(page, "ReadingRemarkHerePhone");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  const firstScene = book(page).locator(".scene").first();
+
+  // when: its comment button is tapped, and the remark chosen
+  await firstScene.getByRole("button", { name: "Comment on this scene" }).click();
+  await firstScene.getByRole("menuitem", { name: "Remark" }).click();
+
+  // then: a new remark on the scene is begun
+  await expect(
+    feedback(page).getByRole("region", { name: "A new remark" }),
+  ).toContainText("On a scene in “Morning”");
+});
+
+/// The copy's feedback answered as given: a guest's comment, a remark, and a member's comment,
+/// each with its thread, the remark's holding a guest's reply where asked.
+async function threadsAnswered(page: Page, aGuestRepliedToTheRemark: boolean) {
+  const copy = new URL(page.url()).pathname.split("/").pop();
+  const at = { written_at: "2026-12-17T10:00:00Z", submitted_at: "2026-12-17T10:05:00Z" };
+  const wrote = (text: string) => [{ kind: "paragraph", runs: [{ kind: "text", text }] }];
+  const piece = (id: string, kind: string, by: string, guest: boolean, text: string) => ({
+    id,
+    about: { kind: "reading_copy", reading_copy: copy, place: { kind: "whole" } },
+    kind,
+    comment: wrote(text),
+    draft: false,
+    by_you: false,
+    written_by: by,
+    by_a_guest: guest,
+    replies: id === "feedback_remark" && aGuestRepliedToTheRemark ? 1 : 0,
+    ...at,
+  });
+  await page.route(
+    (url) => url.pathname === "/api/feedback/on",
+    (route) => {
+      const subjects = new URL(route.request().url()).searchParams.get("subjects") ?? "";
+      if (subjects === "feedback:feedback_remark" && aGuestRepliedToTheRemark) {
+        return route.fulfill({
+          json: [
+            {
+              id: "feedback_priyas_reply",
+              about: { kind: "feedback", feedback: "feedback_remark" },
+              comment: wrote("A little vague."),
+              draft: false,
+              by_you: false,
+              written_by: "Priya",
+              by_a_guest: true,
+              ...at,
+            },
+          ],
+        });
+      }
+      if (subjects.startsWith("feedback:")) {
+        return route.fulfill({ json: [] });
+      }
+
+      return route.fulfill({
+        json: [
+          piece("feedback_priyas", "comment", "Priya", true, "Lovely boats."),
+          piece("feedback_remark", "remark", "Otto", false, "Read this closely."),
+          piece("feedback_hedys", "comment", "Hedy", false, "Slow start."),
+        ],
+      });
+    },
+  );
+  await page.reload();
+  if ((await feedbackTab(page).getAttribute("aria-expanded")) === "false") {
+    await feedbackTab(page).click();
+  }
+}
+
+/// Begins a reply to a piece in the column, and answers with where it is written.
+async function replyBegunTo(page: Page, piece: string) {
+  const note = feedback(page).locator(`.note[data-feedback="${piece}"]`);
+  await note.getByRole("button", { name: "Reply to this comment" }).click();
+
+  return note.locator(".reply");
+}
+
+test("the reply field says where a guest reads the reply, and nothing where none does", async ({
+  page,
+}) => {
+  // given: a copy, its feedback holding a guest's comment, a remark nobody replied to yet, and a member's comment
+  await aCopyOfABookWritten(page, "ReadingReplyReadBy");
+  await threadsAnswered(page, false);
+
+  // when: a reply to the guest's comment is begun
+  const toPriya = await replyBegunTo(page, "feedback_priyas");
+
+  // then: it says that she reads it
+  await expect(toPriya.locator(".read-by")).toHaveText(
+    "Priya is a guest and reads your reply too.",
+  );
+
+  // when: replies to the remark and to the member's comment are begun
+  const toTheRemark = await replyBegunTo(page, "feedback_remark");
+  const toHedy = await replyBegunTo(page, "feedback_hedys");
+
+  // then: neither says anything, as no guest reads them
+  await expect(toTheRemark.getByRole("textbox")).toBeVisible();
+  await expect(toTheRemark.locator(".read-by")).toHaveCount(0);
+  await expect(toHedy.getByRole("textbox")).toBeVisible();
+  await expect(toHedy.locator(".read-by")).toHaveCount(0);
+});
+
+test("once a guest replied to a remark, the reply field says guests see a reply only where it names them", async ({
+  page,
+}) => {
+  // given: a copy, its remark replied to by a guest
+  await aCopyOfABookWritten(page, "ReadingReplyReadByNamed");
+  await threadsAnswered(page, true);
+
+  // when: a reply to the remark is begun
+  const toTheRemark = await replyBegunTo(page, "feedback_remark");
+
+  // then: it says guests see it only where it names them
+  await expect(toTheRemark.locator(".read-by")).toHaveText(
+    "Guests reading this copy see your reply only where you name them with @.",
+  );
+});
+
 test("a passage in a figure's caption is commented on like one in the text", async ({
   page,
 }) => {
@@ -3549,10 +3736,17 @@ test("a section or scene you have a draft about keeps its comment button marked,
     book(page).locator(`.scene[data-scene="${scenes[0]}"] > .comment-here`),
   ).toHaveClass(/drafted/);
 
-  // when: the marked button is clicked
+  // when: the marked button is clicked, and the comment chosen, marked as drafted there
   await book(page)
     .locator(`.scene[data-scene="${scenes[0]}"] > .comment-here`)
     .click();
+  const chosen = book(page).getByRole("menuitem", { name: "Comment" });
+  await expect(chosen).toHaveClass(/drafted/);
+  await expect(book(page).getByRole("menuitem", { name: "Remark" })).not.toHaveClass(
+    /drafted/,
+  );
+  await chosen.click();
+
 
   // then: the draft there is opened to be changed and pointed at, and no new one begun
   await expect(commentField(page)).toHaveText("Lovely opening.");

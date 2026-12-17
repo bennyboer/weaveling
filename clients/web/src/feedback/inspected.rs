@@ -340,7 +340,11 @@ fn a_piece(
             .into_any(),
     };
 
-    let replies = thread::thread(piece.id.clone(), piece.replies);
+    let replies = thread::thread(
+        piece.id.clone(),
+        piece.replies,
+        thread::ReadByGuests::of(&piece, false),
+    );
 
     html::article()
         .class("note")

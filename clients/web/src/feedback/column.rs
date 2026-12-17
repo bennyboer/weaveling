@@ -111,10 +111,9 @@ impl Commenting {
         }
     }
 
-    /// Whether you have a draft of either kind about this very place, so what offers to comment on it can say so.
-    pub fn drafted_on(self, place: &ReadingCopyPlace) -> bool {
-        self.draft_on(place, FeedbackKind::Comment).is_some()
-            || self.draft_on(place, FeedbackKind::Remark).is_some()
+    /// Whether you have a draft of that kind about this very place, so what offers to begin one can say so.
+    pub fn drafted_on(self, place: &ReadingCopyPlace, kind: FeedbackKind) -> bool {
+        self.draft_on(place, kind).is_some()
     }
 
     /// How many comments given are not done yet, in the whole copy; remarks are the authors' own and not counted.
@@ -1137,7 +1136,13 @@ fn a_note(piece: Feedback, column: Column) -> impl IntoView {
                         .into_any()
                 }
             },
-            given.then(|| thread::thread(root.clone(), replies)),
+            given.then(|| {
+                thread::thread(
+                    root.clone(),
+                    replies,
+                    thread::ReadByGuests::of(&piece, !column.allowed.seeing_others),
+                )
+            }),
         ))
 }
 

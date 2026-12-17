@@ -186,7 +186,12 @@ fn the_piece(
                 },
                 column::done_mark(done, shown_done, marking_done, allowed.marking),
             )),
-            thread::thread_opened(piece.id.clone(), piece.replies, pointed_out),
+            thread::thread_opened(
+                piece.id.clone(),
+                piece.replies,
+                pointed_out,
+                thread::ReadByGuests::of(&piece, false),
+            ),
         )),
     )
 }

@@ -9,7 +9,7 @@ use crate::feedback::column;
 use crate::feedback::composer;
 use crate::feedback::followed::{FollowedFeedback, Heard};
 use crate::feedback::mentioning::Mentionable;
-use crate::feedback::model::{CommentBlock, CommentRun, FeedbackId, FeedbackKind, Reply};
+use crate::feedback::model::{CommentBlock, CommentRun, Feedback, FeedbackId, FeedbackKind, Reply};
 use crate::feedback::service;
 use crate::http::ApiError;
 use crate::icons;
@@ -170,10 +170,53 @@ impl Thread {
     }
 }
 
+/// Who reads a thread from outside the project, as far as the one replying should know it:
+/// whether it hangs off a remark, every reader's to see, the guest whose comment it is, if any,
+/// and whether whoever replies is a guest themselves.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ReadByGuests {
+    pub on_a_remark: bool,
+    pub guest_who_gave_it: Option<String>,
+    pub replying_as_a_guest: bool,
+}
+
+impl ReadByGuests {
+    /// The thread of a piece, as a member or, where so, a guest replies there.
+    pub fn of(piece: &Feedback, replying_as_a_guest: bool) -> Self {
+        Self {
+            on_a_remark: piece.kind == FeedbackKind::Remark,
+            guest_who_gave_it: (piece.by_a_guest && !piece.by_you)
+                .then(|| piece.written_by.clone())
+                .flatten(),
+            replying_as_a_guest,
+        }
+    }
+
+    /// What the reply field says of who reads the reply, where a guest does, and only then:
+    /// in the thread of a guest's comment, that the guest reads it; in a remark's thread,
+    /// once a guest replied there, that guests see a reply only where it names them;
+    /// and to a guest replying to a remark, that only they and the authors see it.
+    fn said(&self, a_guest_replied: bool) -> Option<String> {
+        match (self.replying_as_a_guest, &self.guest_who_gave_it) {
+            (true, _) => self
+                .on_a_remark
+                .then(|| speech::say("feedback-reply-seen-by-authors")),
+            (false, Some(guest)) => Some(speech::say_about(
+                "feedback-reply-read-by-the-guest",
+                "guest",
+                guest,
+            )),
+            (false, None) => (self.on_a_remark && a_guest_replied)
+                .then(|| speech::say("feedback-reply-reaches-guests-named")),
+        }
+    }
+}
+
 /// The replies on a piece given, under it: how many there are, opened to read them, and a reply written there.
 /// A reply is sent at once; yours may be changed, and deleted once asked. What others reply is taken in as it is heard.
-pub fn thread(root: FeedbackId, counted: u32) -> impl IntoView {
-    shown(expect_context::<Threads>().of(root, counted))
+/// Where a guest reads the reply, the field says so.
+pub fn thread(root: FeedbackId, counted: u32, read_by: ReadByGuests) -> impl IntoView {
+    shown(expect_context::<Threads>().of(root, counted), read_by)
 }
 
 /// The replies on a piece given, open from the start, as where the piece is shown on its own;
@@ -182,15 +225,24 @@ pub fn thread_opened(
     root: FeedbackId,
     counted: u32,
     pointed_out: Option<FeedbackId>,
+    read_by: ReadByGuests,
 ) -> impl IntoView {
     let thread = expect_context::<Threads>().of(root, counted);
     thread.open.set(true);
     thread.pointed_out.set(pointed_out);
 
-    shown(thread)
+    shown(thread, read_by)
 }
 
-fn shown(thread: Thread) -> impl IntoView {
+fn shown(thread: Thread, read_by: ReadByGuests) -> impl IntoView {
+    if read_by.on_a_remark && !read_by.replying_as_a_guest {
+        Effect::new(move |_| {
+            if thread.writing.get() && !thread.asked.get_untracked() {
+                thread.asked_anew();
+            }
+        });
+    }
+    let read_by = StoredValue::new(read_by);
     Mentionable::provided_in_thread(
         &thread.root.get_value(),
         Signal::derive(move || thread.writing.get() || thread.changing.with(Option::is_some)),
@@ -263,13 +315,24 @@ fn shown(thread: Thread) -> impl IntoView {
             },
             move || {
                 thread.writing.get().then(|| {
-                    html::div().class("reply").child(composer::composer(
-                        thread.quoting.get(),
-                        FeedbackKind::Comment,
-                        "feedback-send-reply",
-                        sending.pending().into(),
-                        move |comment| _ = sending.dispatch(comment),
-                        move || thread.writing.set(false),
+                    html::div().class("reply").child((
+                        composer::composer(
+                            thread.quoting.get(),
+                            FeedbackKind::Comment,
+                            "feedback-send-reply",
+                            sending.pending().into(),
+                            move |comment| _ = sending.dispatch(comment),
+                            move || thread.writing.set(false),
+                        ),
+                        move || {
+                            let a_guest_replied = thread
+                                .replies
+                                .with(|replies| replies.iter().any(|reply| reply.by_a_guest));
+
+                            read_by
+                                .with_value(|read_by| read_by.said(a_guest_replied))
+                                .map(|said| html::p().class("read-by").child(said))
+                        },
                     ))
                 })
             },

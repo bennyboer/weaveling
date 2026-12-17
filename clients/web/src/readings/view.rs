@@ -671,26 +671,96 @@ fn parts(book: RwSignal<Option<Book>>, commenting: Option<Commenting>) -> impl I
         .build())
 }
 
-/// A quiet button beside a section or a scene that begins a comment on it,
-/// shown at all times and filled while you have a draft about it, since such a draft is not marked in the text;
-/// then it leads to that draft instead.
+/// A quiet button beside a section or a scene that begins feedback on it, shown at all times and filled
+/// while you have a draft about it, since such a draft is not marked in the text; then it leads to that draft instead.
+/// Whoever may leave remarks chooses in a menu it opens between a comment and a remark, each marked where drafted;
+/// anyone else begins a comment at once.
 fn comment_here(named: String, commenting: Commenting, place: ReadingCopyPlace) -> impl IntoView {
     let drafted = {
         let place = place.clone();
 
-        move || commenting.drafted_on(&place)
+        move || {
+            commenting.drafted_on(&place, FeedbackKind::Comment)
+                || commenting.drafted_on(&place, FeedbackKind::Remark)
+        }
+    };
+    let choosing = RwSignal::new(false);
+    let begun = place.clone();
+
+    (
+        html::button()
+            .r#type("button")
+            .class("comment-here")
+            .class(("drafted", drafted))
+            .attr("aria-label", named.clone())
+            .attr("title", named)
+            .attr("aria-haspopup", move || {
+                commenting.may_remark().then(|| "menu".to_owned())
+            })
+            .attr("aria-expanded", move || {
+                commenting.may_remark().then(|| choosing.get().to_string())
+            })
+            .on(ev::click, move |event| {
+                if commenting.may_remark() {
+                    event.stop_propagation();
+                    choosing.update(|open| *open = !*open);
+                } else {
+                    commenting.begin(begun.clone(), FeedbackKind::Comment);
+                }
+            })
+            .child(icons::mark(Icon::Comment)),
+        move || {
+            choosing.get().then(|| {
+                crate::readings::view::comment_or_remark(commenting, place.clone(), choosing)
+            })
+        },
+    )
+}
+
+/// The menu a comment button opens for whoever may leave remarks: a comment or a remark on the place,
+/// each marked where you have a draft of it there.
+/// Once one is chosen the menu goes a frame later, as pointing at a draft begun again finishes on the next frame,
+/// and would not run once the menu it was begun from is gone.
+fn comment_or_remark(
+    commenting: Commenting,
+    place: ReadingCopyPlace,
+    choosing: RwSignal<bool>,
+) -> impl IntoView {
+    let menu: NodeRef<html::Div> = NodeRef::new();
+    crate::readings::switcher::closed_when_clicked_away(menu, choosing);
+    let chosen = move |kind: FeedbackKind, icon: Icon, named: &'static str| {
+        let place = place.clone();
+        let drafted = commenting.drafted_on(&place, kind);
+
+        html::button()
+            .r#type("button")
+            .role("menuitem")
+            .class(("remark", kind == FeedbackKind::Remark))
+            .class(("drafted", drafted))
+            .on(ev::click, move |event| {
+                event.stop_propagation();
+                commenting.begin(place.clone(), kind);
+                _ = request_animation_frame(move || _ = choosing.try_set(false));
+            })
+            .child((icons::mark(icon), html::span().child(speech::said(named))))
     };
 
-    html::button()
-        .r#type("button")
-        .class("comment-here")
-        .class(("drafted", drafted))
-        .attr("aria-label", named.clone())
-        .attr("title", named)
-        .on(ev::click, move |_| {
-            commenting.begin(place.clone(), FeedbackKind::Comment)
-        })
-        .child(icons::mark(Icon::Comment))
+    html::div()
+        .class("comment-here-menu")
+        .role("menu")
+        .node_ref(menu)
+        .child((
+            chosen(
+                FeedbackKind::Comment,
+                Icon::Comment,
+                "feedback-comment-on-passage",
+            ),
+            chosen(
+                FeedbackKind::Remark,
+                Icon::Remark,
+                "feedback-remark-on-passage",
+            ),
+        ))
 }
 
 fn section_heading(section: &SectionId, depth: u8, title: String) -> impl IntoView {

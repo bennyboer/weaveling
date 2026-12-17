@@ -597,7 +597,11 @@ fn a_piece(
     let asked = column::deleting_asked_of(&piece);
     let (about, said_on, opened) = told_of(&piece, &project, copies, book);
 
-    let replies = thread::thread(piece.id.clone(), piece.replies);
+    let replies = thread::thread(
+        piece.id.clone(),
+        piece.replies,
+        thread::ReadByGuests::of(&piece, false),
+    );
 
     html::article()
         .class("note")
