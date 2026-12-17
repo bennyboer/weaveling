@@ -13,7 +13,7 @@ use crate::drawer::Drawer;
 use crate::feedback::column;
 use crate::feedback::column::Commenting;
 use crate::feedback::composer;
-use crate::feedback::model::{About, CommentBlock, ReadingCopyPlace};
+use crate::feedback::model::{About, CommentBlock, FeedbackKind, ReadingCopyPlace};
 use crate::feedback::service as feedback;
 use crate::http::ApiError;
 use crate::moment;
@@ -186,6 +186,7 @@ fn making_a_copy(
             move || failed.get().map(problem::problem),
             composer::composer(
                 Vec::new(),
+                FeedbackKind::Comment,
                 "comment-on-live-make",
                 Signal::derive(move || making.running()),
                 move |comment| making.start(comment),

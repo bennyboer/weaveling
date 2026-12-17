@@ -3119,6 +3119,92 @@ test("drafts of comments and remarks are submitted together, the button counting
   await expect(drafts).toHaveCount(0);
 });
 
+test("remarks stand above the feedback, chosen as not done or done, both sections folding, and are no feedback left to do", async ({
+  page,
+}) => {
+  // given: a copy of a written book, with a remark left, a remark done, and a comment given
+  await aCopyOfABookWritten(page, "ReadingRemarksGiven");
+  const copy = new URL(page.url()).pathname.split("/").pop();
+  const lastScene = await book(page).locator(".scene").last().getAttribute("data-scene");
+  const given = (id: string, kind: string, done: boolean, text: string, place: object) => ({
+    id,
+    about: { kind: "reading_copy", reading_copy: copy, place },
+    kind,
+    comment: [{ kind: "paragraph", runs: [{ kind: "text", text }] }],
+    draft: false,
+    by_you: false,
+    written_by: kind === "remark" ? "Ada" : "Hedy",
+    written_at: "2026-12-17T10:00:00Z",
+    submitted_at: "2026-12-17T10:05:00Z",
+    done,
+  });
+  await page.route(
+    (url) => url.pathname === "/api/feedback/on",
+    (route) =>
+      route.fulfill({
+        json: [
+          given("feedback_left", "remark", false, "Read this closely.", {
+            kind: "passage",
+            scene: lastScene,
+            block_path: [0],
+            from: 0,
+            to: 9,
+            quote: "Everybody",
+          }),
+          given("feedback_settled", "remark", true, "Heard enough here.", { kind: "whole" }),
+          given("feedback_hedy", "comment", false, "Slow start.", { kind: "whole" }),
+        ],
+      }),
+  );
+  await page.reload();
+  if ((await feedbackTab(page).getAttribute("aria-expanded")) === "false") {
+    await feedbackTab(page).click();
+  }
+
+  // then: the remarks stand in their own section, above the feedback, the one not done shown
+  const remarks = feedback(page).getByRole("region", { name: "Remarks" });
+  const given_ = feedback(page).getByRole("region", { name: "Feedback given" });
+  await expect(remarks.getByRole("heading")).toHaveText("Remarks · 2");
+  await expect(remarks.locator(".note.remark")).toHaveCount(1);
+  await expect(remarks).toContainText("Read this closely.");
+  await expect(feedback(page).locator("section.given")).toHaveText([/^Remarks/, /^Feedback/]);
+  // and: they are chosen like the feedback, though not by reader, as the authors left them all
+  await expect(remarks.getByRole("button", { name: "Not done · 1" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(remarks.getByRole("button", { name: "By reader" })).toHaveCount(0);
+  // and: the feedback holds the comment alone
+  await expect(given_.getByRole("heading")).toHaveText("Feedback · 1");
+  await expect(given_).not.toContainText("Read this closely.");
+  // and: its passage is painted as a remark in the text, not as feedback
+  await expect
+    .poll(() => page.evaluate(() => CSS.highlights.get("feedback-remark")?.size ?? 0))
+    .toBe(1);
+  expect(await page.evaluate(() => CSS.highlights.get("feedback-given")?.size ?? 0)).toBe(0);
+  // and: the remark on the last scene counts as nothing left to do in the contents
+  await expect(contents(page).locator(".not-done")).toHaveCount(0);
+
+  // when: the remarks done are shown
+  await remarks.getByRole("button", { name: "Done · 1", exact: true }).click();
+
+  // then: the remark done shows instead
+  await expect(remarks).toContainText("Heard enough here.");
+  await expect(remarks).not.toContainText("Read this closely.");
+
+  // when: the remarks and the feedback are folded
+  await remarks.getByRole("button", { name: "Remarks · 2" }).click();
+  await given_.getByRole("button", { name: "Feedback · 1" }).click();
+
+  // then: only their headings are left
+  await expect(remarks.locator(".note")).toHaveCount(0);
+  await expect(given_.locator(".note")).toHaveCount(0);
+  await expect(remarks.getByRole("button", { name: "Remarks · 2" })).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+});
+
 test("a passage in a figure's caption is commented on like one in the text", async ({
   page,
 }) => {

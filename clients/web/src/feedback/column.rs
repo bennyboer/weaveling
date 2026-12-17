@@ -117,14 +117,10 @@ impl Commenting {
             || self.draft_on(place, FeedbackKind::Remark).is_some()
     }
 
-    /// How many comments given are not done yet, in the whole copy.
+    /// How many comments given are not done yet, in the whole copy; remarks are the authors' own and not counted.
     pub fn not_done(self) -> usize {
-        self.feedback.with(|feedback| {
-            feedback
-                .iter()
-                .filter(|piece| !piece.draft && !piece.done)
-                .count()
-        })
+        self.feedback
+            .with(|feedback| feedback.iter().filter(|piece| left_to_do(piece)).count())
     }
 
     /// How many comments not done yet lie in each section of the book: on the section itself, or on a scene of it or a passage in one.
@@ -141,7 +137,7 @@ impl Commenting {
             .collect();
         let mut counted = HashMap::new();
         self.feedback.with(|feedback| {
-            for piece in feedback.iter().filter(|piece| !piece.draft && !piece.done) {
+            for piece in feedback.iter().filter(|piece| left_to_do(piece)) {
                 let About::ReadingCopy { place, .. } = &piece.about;
                 let section = match place {
                     ReadingCopyPlace::Section(section) => Some(section),
@@ -172,6 +168,11 @@ impl Commenting {
                 .map(|piece| piece.id.clone())
         })
     }
+}
+
+/// Whether a piece is a comment given and not done yet, which is what is counted as left to do.
+fn left_to_do(piece: &Feedback) -> bool {
+    !piece.draft && !piece.done && piece.kind == FeedbackKind::Comment
 }
 
 /// Brings a piece of feedback in the column into sight and makes it pulse a moment, as places in the text do.
@@ -295,35 +296,40 @@ pub fn on_reading_copy(
         })
     });
     marked_in_the_text(DRAFTS_IN_THE_TEXT, drafts, book);
+    let given_of = move |kind: FeedbackKind| {
+        Memo::new(move |_| {
+            column.feedback.with(|feedback| {
+                feedback
+                    .iter()
+                    .filter(|piece| !piece.draft && piece.kind == kind)
+                    .cloned()
+                    .collect::<Vec<_>>()
+            })
+        })
+    };
+    let given = given_of(FeedbackKind::Comment);
+    let remarks = given_of(FeedbackKind::Remark);
     let given_not_done = Memo::new(move |_| {
-        column.feedback.with(|feedback| {
-            feedback
+        given.with(|given| {
+            given
                 .iter()
-                .filter(|piece| !piece.draft && !piece.done)
+                .filter(|piece| !piece.done)
                 .cloned()
                 .collect::<Vec<_>>()
         })
     });
     let given_done = Memo::new(move |_| {
-        column.feedback.with(|feedback| {
-            feedback
+        given.with(|given| {
+            given
                 .iter()
-                .filter(|piece| !piece.draft && piece.done)
+                .filter(|piece| piece.done)
                 .cloned()
                 .collect::<Vec<_>>()
         })
     });
     marked_in_the_text(GIVEN_IN_THE_TEXT, given_not_done, book);
     marked_in_the_text(DONE_IN_THE_TEXT, given_done, book);
-    let given = Memo::new(move |_| {
-        column.feedback.with(|feedback| {
-            feedback
-                .iter()
-                .filter(|piece| !piece.draft)
-                .cloned()
-                .collect::<Vec<_>>()
-        })
-    });
+    marked_in_the_text(REMARKS_IN_THE_TEXT, remarks, book);
     let submitting = Action::new_local({
         move |_: &()| {
             let shown: Vec<FeedbackId> = drafts
@@ -347,6 +353,7 @@ pub fn on_reading_copy(
     });
     let any_drafts = Memo::new(move |_| !drafts.with(Vec::is_empty));
     let any_given = Memo::new(move |_| !given.with(Vec::is_empty));
+    let any_remarks = Memo::new(move |_| !remarks.with(Vec::is_empty));
     let whole = About::ReadingCopy {
         reading_copy: copy,
         place: ReadingCopyPlace::Whole,
@@ -372,6 +379,7 @@ pub fn on_reading_copy(
                 move || {
                     let nothing = drafts.with(Vec::is_empty)
                         && given.with(Vec::is_empty)
+                        && remarks.with(Vec::is_empty)
                         && column.writing.with(Option::is_none);
 
                     nothing.then(|| {
@@ -385,6 +393,7 @@ pub fn on_reading_copy(
                         .get()
                         .then(|| your_drafts(drafts, submitting, column))
                 },
+                move || any_remarks.get().then(|| remarks_given(remarks, column)),
                 move || any_given.get().then(|| given_feedback(given, column)),
             ),
         },
@@ -656,6 +665,35 @@ fn given_feedback(given: Memo<Vec<Feedback>>, column: Column) -> impl IntoView {
     let showing = RwSignal::new(Showing::NotDone);
     let done =
         Memo::new(move |_| given.with(|given| given.iter().filter(|piece| piece.done).count()));
+    let open = RwSignal::new(true);
+
+    html::section()
+        .class("given")
+        .attr("aria-label", speech::said("feedback-given-named"))
+        .child((
+            folding(
+                move || {
+                    speech::say_about("feedback-given", "count", &given.with(Vec::len).to_string())
+                },
+                open,
+            ),
+            move || {
+                open.get().then(|| {
+                    shown_as_chosen(given, showing, done, column.allowed.seeing_others, column)
+                })
+            },
+        ))
+}
+
+/// Feedback given, as chosen: the choice of what is shown, and what it shows;
+/// each reader's together only where it is offered.
+fn shown_as_chosen(
+    given: Memo<Vec<Feedback>>,
+    showing: RwSignal<Showing>,
+    done: Memo<usize>,
+    offered_by_reader: bool,
+    column: Column,
+) -> impl IntoView {
     let choice = move |shown: Showing, said: Signal<String>| {
         html::button()
             .r#type("button")
@@ -665,65 +703,107 @@ fn given_feedback(given: Memo<Vec<Feedback>>, column: Column) -> impl IntoView {
             .child(said)
     };
 
-    html::section()
-        .class("given")
-        .attr("aria-label", speech::said("feedback-given-named"))
-        .child((
-            html::h2().child(move || {
-                speech::say_about("feedback-given", "count", &given.with(Vec::len).to_string())
-            }),
-            html::div()
-                .class("showing")
-                .role("group")
-                .attr("aria-label", speech::said("feedback-showing"))
-                .child((
-                    choice(
-                        Showing::NotDone,
-                        Signal::derive(move || {
-                            counted("feedback-not-done", given.with(Vec::len) - done.get())
-                        }),
-                    ),
-                    choice(
-                        Showing::Done,
-                        Signal::derive(move || counted("feedback-done", done.get())),
-                    ),
-                    column.allowed.seeing_others.then(|| {
-                        choice(
-                            Showing::ByReader,
-                            Signal::derive(|| speech::say("feedback-by-reader")),
-                        )
+    (
+        html::div()
+            .class("showing")
+            .role("group")
+            .attr("aria-label", speech::said("feedback-showing"))
+            .child((
+                choice(
+                    Showing::NotDone,
+                    Signal::derive(move || {
+                        counted("feedback-not-done", given.with(Vec::len) - done.get())
                     }),
-                )),
-            move || match showing.get() {
-                Showing::ByReader => by_reader(given, column).into_any(),
-                kept => {
-                    let wanted = kept == Showing::Done;
-                    let shown = Memo::new(move |_| {
-                        given.with(|given| {
-                            given
-                                .iter()
-                                .filter(|piece| piece.done == wanted)
-                                .cloned()
-                                .collect::<Vec<_>>()
-                        })
-                    });
-
-                    (
-                        move || {
-                            shown.with(Vec::is_empty).then(|| {
-                                html::p()
-                                    .class("nothing-yet")
-                                    .child(speech::said(if wanted {
-                                        "feedback-none-done"
-                                    } else {
-                                        "feedback-none-not-done"
-                                    }))
-                            })
-                        },
-                        notes(shown, column),
+                ),
+                choice(
+                    Showing::Done,
+                    Signal::derive(move || counted("feedback-done", done.get())),
+                ),
+                offered_by_reader.then(|| {
+                    choice(
+                        Showing::ByReader,
+                        Signal::derive(|| speech::say("feedback-by-reader")),
                     )
-                        .into_any()
-                }
+                }),
+            )),
+        move || match showing.get() {
+            Showing::ByReader => by_reader(given, column).into_any(),
+            kept => {
+                let wanted = kept == Showing::Done;
+                let shown = Memo::new(move |_| {
+                    given.with(|given| {
+                        given
+                            .iter()
+                            .filter(|piece| piece.done == wanted)
+                            .cloned()
+                            .collect::<Vec<_>>()
+                    })
+                });
+
+                (
+                    move || {
+                        shown.with(Vec::is_empty).then(|| {
+                            html::p()
+                                .class("nothing-yet")
+                                .child(speech::said(if wanted {
+                                    "feedback-none-done"
+                                } else {
+                                    "feedback-none-not-done"
+                                }))
+                        })
+                    },
+                    notes(shown, column),
+                )
+                    .into_any()
+            }
+        },
+    )
+}
+
+/// A heading that folds away what stands under it, open at first, its count beside its name.
+fn folding(
+    named: impl Fn() -> String + Send + Sync + 'static,
+    open: RwSignal<bool>,
+) -> impl IntoView {
+    html::h2().class("folding").child(
+        html::button()
+            .r#type("button")
+            .attr("aria-expanded", move || open.get().to_string())
+            .on(ev::click, move |_| open.update(|open| *open = !*open))
+            .child((icons::mark(Icon::Chevron), html::span().child(named))),
+    )
+}
+
+/// The remarks the authors left on the copy, above the feedback, for every reader of it.
+/// Whoever may mark them done chooses between those not done and those done, as with the feedback;
+/// a guest finds them all together as what the authors say, nothing of them marked.
+fn remarks_given(remarks: Memo<Vec<Feedback>>, column: Column) -> impl IntoView {
+    let open = RwSignal::new(true);
+    let showing = RwSignal::new(Showing::NotDone);
+    let done = Memo::new(move |_| {
+        remarks.with(|remarks| remarks.iter().filter(|remark| remark.done).count())
+    });
+    let (named, title) = match column.allowed.seeing_others {
+        true => ("feedback-remarks-named", "feedback-remarks"),
+        false => (
+            "feedback-from-the-authors-named",
+            "feedback-from-the-authors",
+        ),
+    };
+
+    html::section()
+        .class("given remarks")
+        .attr("aria-label", speech::said(named))
+        .child((
+            folding(
+                move || speech::say_about(title, "count", &remarks.with(Vec::len).to_string()),
+                open,
+            ),
+            move || {
+                open.get().then(|| match column.allowed.marking.get() {
+                    true => shown_as_chosen(remarks, showing, done, false, column).into_any(),
+                    false => notes(remarks, column).into_any(),
+                })
             },
         ))
 }
@@ -798,6 +878,7 @@ fn by_reader(given: Memo<Vec<Feedback>>, column: Column) -> impl IntoView {
 const DRAFTS_IN_THE_TEXT: &str = "feedback-draft";
 const GIVEN_IN_THE_TEXT: &str = "feedback-given";
 const DONE_IN_THE_TEXT: &str = "feedback-done";
+const REMARKS_IN_THE_TEXT: &str = "feedback-remark";
 
 /// Marks the passages of some feedback in the copy's text under a name, whenever that feedback or the text change,
 /// and no more once the copy is left.
@@ -877,6 +958,7 @@ fn a_new_draft(about: About, kind: FeedbackKind, column: Column) -> impl IntoVie
             }),
             composer::composer(
                 Vec::new(),
+                kind,
                 "feedback-save-draft",
                 drafting.pending().into(),
                 move |comment| _ = drafting.dispatch(comment),
@@ -967,6 +1049,8 @@ fn a_note(piece: Feedback, column: Column) -> impl IntoView {
         }
     });
     let given = !piece.draft;
+    let kind = piece.kind;
+    let remark = kind == FeedbackKind::Remark;
     let root = piece.id.clone();
     let replies = piece.replies;
     let held = piece.comment.clone();
@@ -981,16 +1065,17 @@ fn a_note(piece: Feedback, column: Column) -> impl IntoView {
     html::article()
         .class("note")
         .class(("draft", piece.draft))
-        .class(("remark", piece.kind == FeedbackKind::Remark))
+        .class(("remark", remark))
         .class(("leaving", move || leaving.get()))
         .attr("data-feedback", id.to_string())
         .child((
             (!piece.draft).then(|| who(&piece)),
-            (piece.kind == FeedbackKind::Remark).then(remark_mark),
+            (remark && piece.draft).then(remark_mark),
             about_shown(&piece.about, column),
             move || match being_changed.get() {
                 true => composer::composer(
                     held.clone(),
+                    kind,
                     "feedback-save-draft",
                     rewriting.pending().into(),
                     move |comment| _ = rewriting.dispatch(comment),
@@ -1044,7 +1129,7 @@ fn a_note(piece: Feedback, column: Column) -> impl IntoView {
                                 })
                             }),
                             page.filter(|_| given).map(|page| piece_links(page, true)),
-                            given.then(|| {
+                            (given && (!remark || column.allowed.seeing_others)).then(|| {
                                 done_mark(done, shown_done, marking_done, column.allowed.marking)
                             }),
                         )),
@@ -1242,7 +1327,7 @@ fn check() -> impl IntoView {
 pub(crate) fn who(piece: &Feedback) -> impl IntoView + use<> {
     who_wrote(
         (!piece.erased).then(|| writer_of(piece)),
-        piece.by_a_guest && !piece.by_you,
+        marked(piece),
         piece.submitted_at.unwrap_or(piece.written_at),
         piece.edited,
         None,
@@ -1253,19 +1338,33 @@ pub(crate) fn who(piece: &Feedback) -> impl IntoView + use<> {
 pub(crate) fn who_leading_to(piece: &Feedback, page: String) -> impl IntoView + use<> {
     who_wrote(
         (!piece.erased).then(|| writer_of(piece)),
-        piece.by_a_guest && !piece.by_you,
+        marked(piece),
         piece.submitted_at.unwrap_or(piece.written_at),
         piece.edited,
         Some(page),
     )
 }
 
-/// Who wrote something, marked where they are a guest, and when, and whether it was edited since;
+/// How a writer is marked beside their name: as a guest, unless it is you, and a remark as one.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Marked {
+    pub a_guest: bool,
+    pub a_remark: bool,
+}
+
+fn marked(piece: &Feedback) -> Marked {
+    Marked {
+        a_guest: piece.by_a_guest && !piece.by_you,
+        a_remark: piece.kind == FeedbackKind::Remark,
+    }
+}
+
+/// Who wrote something, marked where they are a guest or it is a remark, and when, and whether it was edited since;
 /// the time leads to a page of its own where there is one.
 /// Something erased has no writer left: it says it was deleted, its initial left empty.
 pub(crate) fn who_wrote(
     writer: Option<String>,
-    a_guest: bool,
+    marked: Marked,
     at: OffsetDateTime,
     edited: bool,
     page: Option<String>,
@@ -1293,11 +1392,12 @@ pub(crate) fn who_wrote(
             .attr("aria-hidden", "true")
             .child(initial),
         html::b().child(writer),
-        a_guest.then(|| {
+        marked.a_guest.then(|| {
             html::span()
                 .class("guest-mark")
                 .child(speech::said("feedback-guest"))
         }),
+        marked.a_remark.then(remark_mark),
         html::small().child((
             when,
             edited.then(|| (" \u{b7} ", speech::said("feedback-edited"))),

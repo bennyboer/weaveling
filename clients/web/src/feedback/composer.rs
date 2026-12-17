@@ -8,7 +8,7 @@ use wasm_bindgen::prelude::wasm_bindgen;
 use web_sys::HtmlElement;
 
 use crate::feedback::mentioning::{Mentionable, Someone};
-use crate::feedback::model::CommentBlock;
+use crate::feedback::model::{CommentBlock, FeedbackKind};
 use crate::icons;
 use crate::icons::Icon;
 use crate::speech;
@@ -73,6 +73,7 @@ struct Held {
 /// What is written is handed over as blocks, never as markup.
 pub fn composer(
     held: Vec<CommentBlock>,
+    kind: FeedbackKind,
     saved_as: &'static str,
     saving: Signal<bool>,
     save: impl Fn(Vec<CommentBlock>) + Copy + Send + Sync + 'static,
@@ -175,10 +176,19 @@ pub fn composer(
             html::div()
                 .node_ref(host)
                 .class("comment-host")
-                .attr("data-label", speech::said("feedback-your-comment"))
+                .attr(
+                    "data-label",
+                    speech::said(match kind {
+                        FeedbackKind::Comment => "feedback-your-comment",
+                        FeedbackKind::Remark => "feedback-your-remark",
+                    }),
+                )
                 .attr(
                     "data-placeholder",
-                    speech::said("feedback-your-comment-placeholder"),
+                    speech::said(match kind {
+                        FeedbackKind::Comment => "feedback-your-comment-placeholder",
+                        FeedbackKind::Remark => "feedback-your-remark-placeholder",
+                    }),
                 )
                 .attr("data-blank", move || blank.get().to_string()),
             move || offering(offered.get(), highlighted, chosen),

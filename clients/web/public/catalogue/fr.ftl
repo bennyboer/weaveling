@@ -469,6 +469,12 @@ feedback-submit = { $count ->
     }
 feedback-submit-hint = Une fois envoyés, tout le monde dans le projet les voit.
 feedback-remark = Remarque
+feedback-remarks = Remarques · { $count }
+feedback-remarks-named = Remarques
+feedback-from-the-authors = Des auteurs · { $count }
+feedback-from-the-authors-named = Des auteurs
+feedback-your-remark = Votre remarque
+feedback-your-remark-placeholder = Que doivent savoir vos lecteurs ?
 feedback-remark-on-passage = Remarque
 feedback-remark-on-whole = Remarque sur toute la copie
 feedback-new-remark = Une nouvelle remarque

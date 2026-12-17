@@ -952,6 +952,55 @@ test("a guest comments on a scene, keeps it as a draft and submits it", async ({
   await expect(column.getByRole("button", { name: "By reader" })).toHaveCount(0);
 });
 
+test("a guest finds the remarks from the authors, done or not, with nothing to mark done and no remark to leave", async ({
+  page,
+}) => {
+  // given: Priya reading in the guest's view, the authors having left two remarks, one of them done
+  await aServerWithAccounts(page);
+  await guestReadingAnswered(page);
+  const remark = (id: string, done: boolean, text: string) => ({
+    id,
+    about: { kind: "reading_copy", reading_copy: "copy_lena", place: { kind: "whole" } },
+    kind: "remark",
+    comment: [{ kind: "paragraph", runs: [{ kind: "text", text }] }],
+    draft: false,
+    by_you: false,
+    written_by: "Ada",
+    written_at: "2026-12-17T10:00:00Z",
+    submitted_at: "2026-12-17T10:05:00Z",
+    done,
+  });
+  await page.route(
+    (url) => url.pathname === "/api/feedback/on",
+    (route) =>
+      route.fulfill({
+        json: [
+          remark("feedback_left", false, "Read this closely."),
+          remark("feedback_settled", true, "Heard enough here."),
+        ],
+      }),
+  );
+
+  // when: she reads
+  await page.goto("/guest/reading");
+  await expect(page.getByText("The shuttle flew across the loom.")).toBeVisible();
+  const column = page.getByRole("complementary", { name: "Feedback" });
+  if (!(await column.isVisible())) {
+    await page.locator('.drawer-tab[aria-controls="reading-feedback"]').click();
+  }
+
+  // then: both remarks are there, from the authors, whether done or not
+  const fromTheAuthors = column.getByRole("region", { name: "From the authors" });
+  await expect(fromTheAuthors.getByRole("heading")).toHaveText("From the authors · 2");
+  await expect(fromTheAuthors).toContainText("Read this closely.");
+  await expect(fromTheAuthors).toContainText("Heard enough here.");
+  // and: nothing in them is marked or to be marked done
+  await expect(fromTheAuthors.locator(".done-toggle, .done-mark")).toHaveCount(0);
+  // and: she is offered a comment on the whole copy, and no remark
+  await expect(column.getByRole("button", { name: "Comment on the whole copy" })).toBeVisible();
+  await expect(column.getByRole("button", { name: "Remark on the whole copy" })).toHaveCount(0);
+});
+
 test("a guest sees the figures of the copy they read", async ({ page }) => {
   // given: Priya reading in the guest's view, her copy showing a map
   await aServerWithAccounts(page);

@@ -9,7 +9,7 @@ use crate::feedback::column;
 use crate::feedback::composer;
 use crate::feedback::followed::{FollowedFeedback, Heard};
 use crate::feedback::mentioning::Mentionable;
-use crate::feedback::model::{CommentBlock, CommentRun, FeedbackId, Reply};
+use crate::feedback::model::{CommentBlock, CommentRun, FeedbackId, FeedbackKind, Reply};
 use crate::feedback::service;
 use crate::http::ApiError;
 use crate::icons;
@@ -265,6 +265,7 @@ fn shown(thread: Thread) -> impl IntoView {
                 thread.writing.get().then(|| {
                     html::div().class("reply").child(composer::composer(
                         thread.quoting.get(),
+                        FeedbackKind::Comment,
                         "feedback-send-reply",
                         sending.pending().into(),
                         move |comment| _ = sending.dispatch(comment),
@@ -417,7 +418,10 @@ fn a_reply(reply: Reply, thread: Thread) -> impl IntoView {
         .child((
             column::who_wrote(
                 (!reply.erased).then(|| column::named(reply.by_you, reply.written_by.as_ref())),
-                reply.by_a_guest && !reply.by_you,
+                column::Marked {
+                    a_guest: reply.by_a_guest && !reply.by_you,
+                    a_remark: false,
+                },
                 reply.written_at,
                 reply.edited,
                 None,
@@ -425,6 +429,7 @@ fn a_reply(reply: Reply, thread: Thread) -> impl IntoView {
             move || match being_changed.get() {
                 true => composer::composer(
                     held.clone(),
+                    FeedbackKind::Comment,
                     "feedback-save-reply",
                     rewriting.pending().into(),
                     move |comment| _ = rewriting.dispatch(comment),
