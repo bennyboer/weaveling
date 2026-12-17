@@ -5,6 +5,7 @@ use transacting::Transaction;
 use crate::about::Subject;
 use crate::error::FeedbackError;
 use crate::feedback::FeedbackCore;
+use crate::link::ReadingCopyLink;
 use crate::watches::{Watches, WatchesCommand};
 
 impl FeedbackCore {
@@ -68,6 +69,39 @@ impl FeedbackCore {
         }
     }
 
+    /// Starts whoever made a reading copy watching it, as the readings tell it was made;
+    /// the readings let them make it, so they may watch it. Its listener calls this, in the transaction it hears in.
+    pub async fn watch_reading_copy_made(
+        &self,
+        within: Option<&mut Transaction>,
+        copy: &ReadingCopyLink,
+        maker: &AccountId,
+    ) -> Result<(), FeedbackError> {
+        let watching = WatchesCommand::Watch {
+            subject: Subject::ReadingCopy(copy.clone()),
+        };
+        let agent = Agent::Account(maker.clone());
+
+        transacting::joining!(&*self.transactions, within, |transaction| {
+            self.watches_changed_within(transaction, maker, watching.clone(), &agent)
+                .await
+        })
+    }
+
+    /// Ends every watch on a subject that is gone, as the system, each account's in a transaction of its own.
+    /// Asked again, it ends whatever watches are left.
+    pub(crate) async fn stop_watches_on(&self, subject: &Subject) -> Result<(), FeedbackError> {
+        let stopping = WatchesCommand::StopWatching {
+            subject: subject.clone(),
+        };
+        for account in self.watchers.watchers_of(subject).await? {
+            self.watches_changed(&account, stopping.clone(), &Agent::System)
+                .await?;
+        }
+
+        Ok(())
+    }
+
     /// Changes what the account watches. The list of who watches what follows from its events, apart from this.
     async fn watches_changed(
         &self,
@@ -75,26 +109,36 @@ impl FeedbackCore {
         command: WatchesCommand,
         agent: &Agent,
     ) -> Result<(), FeedbackError> {
-        let key = AggregateId::from(account.to_string());
-
         transacting::retrying!(&*self.transactions, |transaction| {
-            match self
-                .watches
-                .execute(transaction, &key, command.clone(), agent)
+            self.watches_changed_within(transaction, account, command.clone(), agent)
                 .await
-            {
-                Err(ServiceError::NotFound { .. }) => {
-                    self.watches
-                        .begin(transaction, &key, command.clone(), agent)
-                        .await?;
-                }
-                changed => {
-                    changed?;
-                }
-            }
-
-            Ok(())
         })
+    }
+
+    async fn watches_changed_within(
+        &self,
+        transaction: &mut Transaction,
+        account: &AccountId,
+        command: WatchesCommand,
+        agent: &Agent,
+    ) -> Result<(), FeedbackError> {
+        let key = AggregateId::from(account.to_string());
+        match self
+            .watches
+            .execute(transaction, &key, command.clone(), agent)
+            .await
+        {
+            Err(ServiceError::NotFound { .. }) => {
+                self.watches
+                    .begin(transaction, &key, command, agent)
+                    .await?;
+            }
+            changed => {
+                changed?;
+            }
+        }
+
+        Ok(())
     }
 
     /// Keeps in the list what the account watches as its watches now stand;

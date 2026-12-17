@@ -21,8 +21,10 @@ impl FeedbackCore {
     /// Deletes every piece given or drafted in a deleted reading copy, as the system, a batch at a time,
     /// each erased in a transaction of its own; once none is left, it is done. Asked again, it carries on where it was.
     pub async fn sweep_reading_copy(&self, copy: &ReadingCopyLink) -> Result<(), FeedbackError> {
-        self.erased_in_batches(&Subject::ReadingCopy(copy.clone()), Swept::Everything)
-            .await
+        let subject = Subject::ReadingCopy(copy.clone());
+        self.erased_in_batches(&subject, Swept::Everything).await?;
+
+        self.stop_watches_on(&subject).await
     }
 
     /// Drops the drafts left unsubmitted in reading copies closed by now, as the system, no more copies than asked;

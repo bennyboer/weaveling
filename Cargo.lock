@@ -6707,6 +6707,7 @@ dependencies = [
  "weaveling-accounts-contract",
  "weaveling-admitting",
  "weaveling-clock",
+ "weaveling-eventpublishing",
  "weaveling-eventsourcing",
  "weaveling-feedback-catalog",
  "weaveling-feedback-contract",
@@ -6719,6 +6720,7 @@ dependencies = [
  "weaveling-live",
  "weaveling-messaging",
  "weaveling-outbox",
+ "weaveling-readings-contract",
  "weaveling-transacting",
 ]
 

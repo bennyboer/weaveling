@@ -23,6 +23,7 @@ use feedback_messaging::{
     LetGuestsGiveFeedbackListener, RememberAccountNamesListener, RememberGuestNamesListener,
     RememberKnownProjectGuestsListener, RememberReadingCopiesListener, RememberRolesListener,
     RememberStandingListener, SweepFeedbackOfDeletedReadingCopyListener,
+    WatchReadingCopiesMadeListener,
 };
 use inbox::{Hearing, InMemoryInbox, Inbox};
 use live::Broadcaster;
@@ -115,6 +116,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             ))),
             Arc::new(EraseOrphanedFeedbackListener::new(feedback.clone())),
             Arc::new(hearing.inboxed(CatalogueWatchesListener::new(feedback.clone()))),
+            Arc::new(hearing.inboxed(WatchReadingCopiesMadeListener::new(feedback.clone()))),
             Arc::new(hearing.inboxed(RememberReadingCopiesListener::new(
                 feedback.clone(),
                 ports.outbox.clone(),

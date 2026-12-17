@@ -1,7 +1,15 @@
 use axum::http::StatusCode;
-use eventsourcing::AccountId;
+use std::sync::Arc;
+
+use eventsourcing::{AccountId, Agent};
 use feedback_contract::{WatchingDTO, refused};
 use feedback_core::{ReadingCopyLink, Subject};
+use feedback_messaging::WatchReadingCopiesMadeListener;
+use inbox::{InMemoryInbox, Inboxed};
+use messaging::Listener;
+use readings_contract::MADE;
+use serde_json::json;
+use transacting::InMemoryTransactions;
 
 use crate::support::{READING_COPY, as_, as_guest, feedback, refusal};
 
@@ -140,4 +148,102 @@ async fn a_guest_watches_nothing() {
 
     // then: it is not there for her
     assert!(asked.status_code().is_client_error());
+}
+
+/// The readings telling that the copy was made, by whom.
+fn the_copy_made_by(maker: &Agent) -> messaging::Message {
+    eventpublishing::published_in_context(
+        MADE,
+        "reading-copy",
+        READING_COPY,
+        1,
+        json!({
+            "version": 0,
+            "name": "MADE",
+            "copy_name": "For Lena",
+            "extent": { "kind": "book" },
+            "open_until": null,
+            "deleted_on": null,
+        }),
+        json!({ "project": "project_loom" }),
+        maker,
+        clock::at(1_700_000_000),
+    )
+}
+
+async fn heard(feedback: &crate::support::Fed, message: &messaging::Message) {
+    Inboxed::new(
+        WatchReadingCopiesMadeListener::new((**feedback).clone()),
+        Arc::new(InMemoryTransactions::new()),
+        Arc::new(InMemoryInbox::new(Arc::new(clock::FixedClock::new(
+            clock::at(1_700_000_000),
+        )))),
+    )
+    .handle(message)
+    .await
+    .expect("a copy made is taken in");
+}
+
+#[tokio::test]
+async fn whoever_made_a_copy_watches_it_from_the_start() {
+    // given: the feedback, and otto, an author of the loom, watching nothing
+    let feedback = feedback().await;
+    let otto = as_(&feedback, "account_otto");
+    assert!(!watches(&otto).await);
+
+    // when: the readings tell that he made the copy
+    heard(
+        &feedback,
+        &the_copy_made_by(&Agent::Account(AccountId::from("account_otto"))),
+    )
+    .await;
+
+    // then: he watches it, and nobody else does
+    assert!(watches(&otto).await);
+    assert!(!watches(&as_(&feedback, "account_bea")).await);
+}
+
+#[tokio::test]
+async fn a_copy_made_by_no_account_is_watched_by_nobody() {
+    // given: the feedback
+    let feedback = feedback().await;
+
+    // when: the readings tell that the system made the copy
+    heard(&feedback, &the_copy_made_by(&Agent::System)).await;
+    feedback.settle().await;
+
+    // then: nobody watches it
+    let the_copy = Subject::ReadingCopy(ReadingCopyLink::from(READING_COPY));
+    let watchers = feedback
+        .watchers()
+        .watchers_of(&the_copy)
+        .await
+        .expect("asking should succeed");
+    assert!(watchers.is_empty());
+}
+
+#[tokio::test]
+async fn a_copy_swept_once_deleted_is_watched_by_nobody_any_more() {
+    // given: the feedback, and bea and otto watching the copy
+    let feedback = feedback().await;
+    for account in ["account_bea", "account_otto"] {
+        as_(&feedback, account).put(&watching_the_copy()).await;
+    }
+    feedback.settle().await;
+
+    // when: the copy is swept, as it is once deleted
+    feedback
+        .sweep_reading_copy(&ReadingCopyLink::from(READING_COPY))
+        .await
+        .expect("sweeping should succeed");
+    feedback.settle().await;
+
+    // then: nobody watches it any more
+    let the_copy = Subject::ReadingCopy(ReadingCopyLink::from(READING_COPY));
+    let watchers = feedback
+        .watchers()
+        .watchers_of(&the_copy)
+        .await
+        .expect("asking should succeed");
+    assert!(watchers.is_empty());
 }

@@ -23,6 +23,6 @@ pub use names::{
 pub use publishing::{message_for, watches_message_for};
 pub use reading_copies::{
     RememberReadingCopiesListener, SWEEP_READING_COPY, SweepFeedbackOfDeletedReadingCopyListener,
-    SweepReadingCopyDTO,
+    SweepReadingCopyDTO, WatchReadingCopiesMadeListener,
 };
 pub use watching::CatalogueWatchesListener;
