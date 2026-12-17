@@ -13,7 +13,7 @@ use crate::feedback::{
 };
 use crate::id::FeedbackId;
 use crate::link::{ProjectLink, ReadingCopyLink};
-use crate::piece::{MentionedAsGuests, SharedSubject};
+use crate::piece::{FeedbackKind, MentionedAsGuests, SharedSubject};
 
 impl FeedbackCore {
     /// A piece as the agent may find it: a draft only by whoever wrote it, feedback submitted by anyone.
@@ -64,12 +64,25 @@ impl FeedbackCore {
             return Err(FeedbackError::TooManyCounted);
         }
         self.assert_may_count_on(&subjects, agent).await?;
+        let mut counted = self.feedback.counted_on(&subjects, agent).await?;
+        for count in &mut counted {
+            if let Subject::Feedback(root) = &count.subject
+                && let Some(root) = self.feedback.piece(root).await?
+                && self.comes_as_a_guest(agent, &root.project).await?
+                && root.kind == FeedbackKind::Remark
+            {
+                let seen = self.replies_seen_by_guest(&root.id, agent).await?;
+                count.submitted = seen;
+                count.not_done = seen;
+            }
+        }
 
-        Ok(self.feedback.counted_on(&subjects, agent).await?)
+        Ok(counted)
     }
 
     /// The feedback submitted where asked, in every copy, oldest first, and if asked only what is pending or done;
-    /// a guest finds their own alone on the copy, and everyone's replies in the threads of their own.
+    /// a guest finds their own on the copy and the authors' remarks, everyone's replies in the threads of their own,
+    /// and in a remark's thread their own replies and those that name them.
     /// Drafts are left out, as only their writers see them. At most `COUNTED_AT_ONCE` subjects and places are looked on at once,
     /// so the writing view asks only for those in sight.
     pub async fn submitted(
@@ -89,17 +102,35 @@ impl FeedbackCore {
             .subjects
             .as_ref()
             .is_some_and(|subjects| subjects.iter().all(Subject::is_feedback));
-        let asked = if matches!(read_as, ReadAs::Guest) && !in_threads_alone {
-            Asked {
-                given_by: Some(vec![agent.clone()]),
-                ..asked.clone()
-            }
-        } else {
-            asked.clone()
-        };
+        if read_as != ReadAs::Guest {
+            return self
+                .listed(self.feedback.submitted(asked, status, page).await?)
+                .await;
+        }
+        let found = match in_threads_alone {
+            false => {
+                let asked = Asked {
+                    given_by: Some(vec![agent.clone()]),
+                    kinds_from_anyone: vec![FeedbackKind::Remark],
+                    ..asked.clone()
+                };
 
-        self.listed(self.feedback.submitted(&asked, status, page).await?)
-            .await
+                self.feedback.submitted(&asked, status, page).await?
+            }
+            true => {
+                let mut seen = Vec::new();
+                for piece in self.feedback.submitted(asked, status, page).await? {
+                    if self.visible_to_guest(&piece, agent).await? {
+                        seen.push(piece);
+                    }
+                }
+
+                seen
+            }
+        };
+        let listed = self.listed(found).await?;
+
+        self.as_a_guest_sees_them(listed, agent).await
     }
 
     /// The pieces asked for by their ids, in the order asked, as the agent finds them:
@@ -115,15 +146,23 @@ impl FeedbackCore {
             return Err(FeedbackError::TooManyCounted);
         }
         let mut found = Vec::new();
+        let mut as_a_guest = false;
         for id in ids {
             match self.found(id, agent).await {
-                Ok(piece) => found.push(piece),
+                Ok(piece) => {
+                    as_a_guest |= self.comes_as_a_guest(agent, &piece.project).await?;
+                    found.push(piece);
+                }
                 Err(FeedbackError::FeedbackNotThere) => {}
                 Err(failure) => return Err(failure),
             }
         }
+        let listed = self.listed(found).await?;
 
-        self.listed(found).await
+        match as_a_guest {
+            true => self.as_a_guest_sees_them(listed, agent).await,
+            false => Ok(listed),
+        }
     }
 
     /// Whoever gave feedback in a project, in every copy of it, in the order they first submitted any, each with their name where it is known.
@@ -223,7 +262,8 @@ impl FeedbackCore {
     }
 
     /// Who may be mentioned on a subject besides the project's members: whoever gave feedback on the open reading copy
-    /// of the project it lies in, the copy itself or, for a thread, that of the comment it hangs off;
+    /// of the project it lies in, the copy itself or, for a thread, that of the comment it hangs off,
+    /// and in a thread whoever replied there, as a guest may have only replied to a remark;
     /// an account outside the project as itself, a guest only where whom the project knows them as consents
     /// to be told of mentions by mail; in the order of their ids. On a copy closed, or of another project, nobody.
     pub(crate) async fn givers_to_mention(
@@ -244,13 +284,16 @@ impl FeedbackCore {
         if !open {
             return Ok(Vec::new());
         }
-        let givers: Vec<Agent> = self
-            .feedback
-            .givers_on(&Subject::ReadingCopy(copy))
-            .await?
+        let mut givers = self.feedback.givers_on(&Subject::ReadingCopy(copy)).await?;
+        if on.is_feedback() {
+            givers.extend(self.feedback.givers_on(on).await?);
+        }
+        let mut givers: Vec<Agent> = givers
             .into_iter()
             .filter(|giver| !members.contains(giver))
             .collect();
+        givers.sort_by_key(ToString::to_string);
+        givers.dedup();
         let guests: Vec<GuestId> = givers
             .iter()
             .filter_map(|giver| match giver {

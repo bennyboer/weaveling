@@ -37,8 +37,9 @@ const WRITTEN_BY: &str = "SELECT written_by FROM feedback WHERE feedback = ?1";
 
 const FORGET: &str = "DELETE FROM feedback WHERE feedback = ?1 RETURNING project, written_by, subject_kind, subject_id";
 
-/// Which pieces are asked for, as the first four parameters name them, each list as JSON:
-/// the project; the subjects as `[kind, id]`, none if not asked by; the places likewise; and the givers.
+/// Which pieces are asked for, as the first five parameters name them, each list as JSON:
+/// the project; the subjects as `[kind, id]`, none if not asked by; the places likewise; the givers;
+/// and the kinds held besides, whoever left them, where only some givers are asked for.
 /// With no subjects named it is feedback on the work alone, as replies are asked for by the piece they are given on.
 const ASKED: &str = "
     (?1 IS NULL OR project = ?1)
@@ -46,7 +47,7 @@ const ASKED: &str = "
         SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?2)))
     AND (?3 IS NULL OR (place_kind, place_id) IN (
         SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?3)))
-    AND (?4 IS NULL OR written_by IN (SELECT value FROM json_each(?4)))
+    AND (?4 IS NULL OR written_by IN (SELECT value FROM json_each(?4)) OR kind IN (SELECT value FROM json_each(?5)))
 ";
 
 const GIVERS_IN: &str =
@@ -125,7 +126,7 @@ fn as_json<T: serde::Serialize>(listed: &T) -> String {
     serde_json::to_string(listed).expect("what is asked for is plain data")
 }
 
-/// A query with the pieces asked for bound as its first four parameters.
+/// A query with the pieces asked for bound as its first five parameters.
 /// The SQL is built only from this module's constants, so it holds nothing anyone asked with.
 fn asking(sql: String, asked: &Asked) -> Query<'static, Sqlite, SqliteArguments> {
     let subjects = asked.subjects.as_ref().map(|subjects| {
@@ -164,6 +165,13 @@ fn asking(sql: String, asked: &Asked) -> Query<'static, Sqlite, SqliteArguments>
         .bind(subjects)
         .bind(places)
         .bind(givers)
+        .bind(as_json(
+            &asked
+                .kinds_from_anyone
+                .iter()
+                .map(|kind| kept::kind_to_text(*kind))
+                .collect::<Vec<&str>>(),
+        ))
 }
 
 fn catalogued(row: &SqliteRow) -> Result<CataloguedFeedback, CatalogError> {
@@ -288,7 +296,7 @@ impl FeedbackCatalog for SqliteFeedbackCatalog {
     ) -> Result<Vec<CataloguedFeedback>, CatalogError> {
         let sql = format!(
             "SELECT {COLUMNS} FROM feedback
-             WHERE {ASKED} AND submitted_at IS NULL AND written_by = ?5
+             WHERE {ASKED} AND submitted_at IS NULL AND written_by = ?6
              ORDER BY written_at, feedback"
         );
         let rows = asking(sql, asked)
@@ -313,14 +321,14 @@ impl FeedbackCatalog for SqliteFeedbackCatalog {
         let sql = format!(
             "SELECT {COLUMNS} FROM feedback
              WHERE {ASKED} AND submitted_at IS NOT NULL
-               AND (?5 IS NULL OR done = ?5)
-               AND (?6 IS NULL
-                    OR NOT EXISTS (SELECT 1 FROM feedback after WHERE after.feedback = ?6)
+               AND (?6 IS NULL OR done = ?6)
+               AND (?7 IS NULL
+                    OR NOT EXISTS (SELECT 1 FROM feedback after WHERE after.feedback = ?7)
                     OR (submitted_at, written_at, feedback) {onwards}
                        (SELECT after.submitted_at, after.written_at, after.feedback
-                        FROM feedback after WHERE after.feedback = ?6))
+                        FROM feedback after WHERE after.feedback = ?7))
              ORDER BY submitted_at {direction}, written_at {direction}, feedback {direction}
-             LIMIT COALESCE(?7, -1)"
+             LIMIT COALESCE(?8, -1)"
         );
         let rows = asking(sql, asked)
             .bind(status.map(|status| status == Status::Done))

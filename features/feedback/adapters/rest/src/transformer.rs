@@ -307,6 +307,7 @@ pub fn asked_of(asked: AskedDTO) -> Result<Asked, Problem> {
         places: (!asked.places.is_empty()).then_some(Places::Text { scenes, sections }),
         given_by: (!asked.given_by.is_empty())
             .then(|| asked.given_by.into_iter().map(agent_of).collect()),
+        kinds_from_anyone: Vec::new(),
     })
 }
 

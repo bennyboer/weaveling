@@ -37,8 +37,9 @@ const WRITTEN_BY: &str = "SELECT written_by FROM feedback WHERE feedback = $1";
 
 const FORGET: &str = "DELETE FROM feedback WHERE feedback = $1 RETURNING project, written_by, subject_kind, subject_id";
 
-/// Which pieces are asked for, as the first seven parameters name them: the project;
-/// the subjects' kinds and ids, none if not asked by; whether places are named, and their kinds and ids; and the givers.
+/// Which pieces are asked for, as the first eight parameters name them: the project;
+/// the subjects' kinds and ids, none if not asked by; whether places are named, and their kinds and ids; the givers;
+/// and the kinds held besides, whoever left them, where only some givers are asked for.
 /// With no subjects named it is feedback on the work alone, as replies are asked for by the piece they are given on.
 const ASKED: &str = "
     ($1::TEXT IS NULL OR project = $1)
@@ -46,7 +47,7 @@ const ASKED: &str = "
          OR (subject_kind, subject_id) IN (SELECT * FROM UNNEST($2::TEXT[], $3::TEXT[])))
     AND (NOT $4::BOOLEAN
          OR (place_kind, place_id) IN (SELECT * FROM UNNEST($5::TEXT[], $6::TEXT[])))
-    AND ($7::TEXT[] IS NULL OR written_by = ANY($7))
+    AND ($7::TEXT[] IS NULL OR written_by = ANY($7) OR kind = ANY($8::TEXT[]))
 ";
 
 const GIVERS_IN: &str =
@@ -120,7 +121,7 @@ impl PostgresFeedbackCatalog {
     }
 }
 
-/// A query with the pieces asked for bound as its first seven parameters.
+/// A query with the pieces asked for bound as its first eight parameters.
 /// The SQL is built only from this module's constants, so it holds nothing anyone asked with.
 fn asking(sql: String, asked: &Asked) -> Query<'static, Postgres, PgArguments> {
     let (subject_kinds, subject_ids): (Vec<String>, Vec<String>) = asked
@@ -155,6 +156,13 @@ fn asking(sql: String, asked: &Asked) -> Query<'static, Postgres, PgArguments> {
                 .map(kept::agent_to_text)
                 .collect::<Vec<String>>()
         }))
+        .bind(
+            asked
+                .kinds_from_anyone
+                .iter()
+                .map(|kind| kept::kind_to_text(*kind))
+                .collect::<Vec<&str>>(),
+        )
 }
 
 fn catalogued(row: &PgRow) -> Result<CataloguedFeedback, CatalogError> {
@@ -279,7 +287,7 @@ impl FeedbackCatalog for PostgresFeedbackCatalog {
     ) -> Result<Vec<CataloguedFeedback>, CatalogError> {
         let sql = format!(
             "SELECT {COLUMNS} FROM feedback
-             WHERE {ASKED} AND submitted_at IS NULL AND written_by = $8
+             WHERE {ASKED} AND submitted_at IS NULL AND written_by = $9
              ORDER BY written_at, feedback"
         );
         let rows = asking(sql, asked)
@@ -304,14 +312,14 @@ impl FeedbackCatalog for PostgresFeedbackCatalog {
         let sql = format!(
             "SELECT {COLUMNS} FROM feedback
              WHERE {ASKED} AND submitted_at IS NOT NULL
-               AND ($8::BOOLEAN IS NULL OR done = $8)
-               AND ($9::TEXT IS NULL
-                    OR NOT EXISTS (SELECT 1 FROM feedback after WHERE after.feedback = $9)
+               AND ($9::BOOLEAN IS NULL OR done = $9)
+               AND ($10::TEXT IS NULL
+                    OR NOT EXISTS (SELECT 1 FROM feedback after WHERE after.feedback = $10)
                     OR (submitted_at, written_at, feedback) {onwards}
                        (SELECT after.submitted_at, after.written_at, after.feedback
-                        FROM feedback after WHERE after.feedback = $9))
+                        FROM feedback after WHERE after.feedback = $10))
              ORDER BY submitted_at {direction}, written_at {direction}, feedback {direction}
-             LIMIT $10"
+             LIMIT $11"
         );
         let rows = asking(sql, asked)
             .bind(status.map(|status| status == Status::Done))

@@ -5,6 +5,7 @@ use eventsourcing::Agent;
 use crate::about::{About, Subject};
 use crate::catalog::CataloguedFeedback;
 use crate::link::{SceneLink, SectionLink};
+use crate::piece::FeedbackKind;
 
 /// How much feedback a subject holds, as one who may see it counts it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,6 +53,9 @@ pub struct Asked {
     pub subjects: Option<Vec<Subject>>,
     pub places: Option<Places>,
     pub given_by: Option<Vec<Agent>>,
+    /// Where only some givers are asked for, pieces of these kinds are held too, whoever left them,
+    /// as a guest reads the authors' remarks beside their own feedback.
+    pub kinds_from_anyone: Vec<FeedbackKind>,
 }
 
 /// Places inside subjects, as each kind of subject has them: in a reading copy's text,
@@ -107,10 +111,9 @@ impl Asked {
                 .places
                 .as_ref()
                 .is_none_or(|places| places.hold(&piece.about))
-            && self
-                .given_by
-                .as_ref()
-                .is_none_or(|givers| givers.contains(&piece.written_by))
+            && self.given_by.as_ref().is_none_or(|givers| {
+                givers.contains(&piece.written_by) || self.kinds_from_anyone.contains(&piece.kind)
+            })
     }
 }
 

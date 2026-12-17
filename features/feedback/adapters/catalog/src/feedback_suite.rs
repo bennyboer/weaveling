@@ -474,6 +474,49 @@ pub async fn a_remark_is_kept_as_one_and_counted_as_given_but_never_as_not_done(
     assert_eq!((counted[0].submitted, counted[0].not_done), (2, 1));
 }
 
+pub async fn where_some_givers_are_asked_for_the_kinds_asked_for_are_held_too_whoever_gave_them(
+    catalog: &Committing<'_, impl FeedbackCatalog>,
+) {
+    // given: ada's remark and ada's comment given on the loom copy, and bea's comment
+    let remark = a_remark(submitted_at(
+        a_draft(in_copy("copy_loom", ReadingCopyPlace::Whole), 1),
+        10,
+    ));
+    let adas = submitted_at(
+        a_draft(in_copy("copy_loom", ReadingCopyPlace::Whole), 2),
+        20,
+    );
+    let beas = by(
+        submitted_at(
+            a_draft(in_copy("copy_loom", ReadingCopyPlace::Whole), 3),
+            30,
+        ),
+        bea(),
+    );
+    kept(catalog, &[&remark, &adas, &beas]).await;
+    let asked = |kinds_from_anyone: Vec<FeedbackKind>| Asked {
+        given_by: Some(vec![bea()]),
+        kinds_from_anyone,
+        ..in_the_loom()
+    };
+
+    // when: bea's feedback is asked for, with the remarks and without
+    let with_remarks = catalog
+        .uncommitted()
+        .submitted(&asked(vec![FeedbackKind::Remark]), None, &Page::default())
+        .await
+        .expect("asking should succeed");
+    let without = catalog
+        .uncommitted()
+        .submitted(&asked(Vec::new()), None, &Page::default())
+        .await
+        .expect("asking should succeed");
+
+    // then: the remark is held beside hers where asked, ada's comment never
+    assert_eq!(with_remarks, vec![remark, beas.clone()]);
+    assert_eq!(without, vec![beas]);
+}
+
 pub async fn the_givers_in_a_project_are_listed_in_the_order_they_first_gave_any(
     catalog: &Committing<'_, impl FeedbackCatalog>,
 ) {
@@ -1113,6 +1156,10 @@ macro_rules! feedback_conformance_tests {
         $crate::feedback_suite::feedback_conformance_case!(
             $workbench,
             a_remark_is_kept_as_one_and_counted_as_given_but_never_as_not_done
+        );
+        $crate::feedback_suite::feedback_conformance_case!(
+            $workbench,
+            where_some_givers_are_asked_for_the_kinds_asked_for_are_held_too_whoever_gave_them
         );
         $crate::feedback_suite::feedback_conformance_case!(
             $workbench,
