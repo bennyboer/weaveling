@@ -1,7 +1,7 @@
 use eventsourcing::Recorded;
 use feedback_contract::{
     AboutDTO, AccountAsGuestDTO, FeedbackEventDTO, QuoteDTO, QuotedDTO, ReadingCopyPlaceDTO,
-    SharedSubjectDTO, SubjectDTO, WatchesEventDTO,
+    SharedSubjectDTO, SubjectDTO, SubmissionDTO, WatcherDTO, WatchesEventDTO,
 };
 use feedback_core::{
     About, FeedbackEvent, Mentioned, MentionedReader, Quote, Quoted, ReadingCopyPlace,
@@ -63,7 +63,20 @@ fn body(event: &FeedbackEvent) -> Option<FeedbackEventDTO> {
             about: to_about_dto(about),
         },
         FeedbackEvent::Reworded(_) => FeedbackEventDTO::Reworded,
-        FeedbackEvent::Submitted => FeedbackEventDTO::Submitted,
+        FeedbackEvent::Submitted { submission } => FeedbackEventDTO::Submitted {
+            submission: submission.as_ref().map(|submission| SubmissionDTO {
+                id: submission.id.to_string(),
+                comments: submission.comments,
+                remarks: submission.remarks,
+                watchers: submission
+                    .watchers
+                    .iter()
+                    .map(|account| WatcherDTO::Account {
+                        account: account.to_string(),
+                    })
+                    .collect(),
+            }),
+        },
         FeedbackEvent::MarkedDone => FeedbackEventDTO::MarkedDone,
         FeedbackEvent::MarkedNotDone => FeedbackEventDTO::MarkedNotDone,
         FeedbackEvent::Deleted => FeedbackEventDTO::Deleted,
@@ -155,7 +168,7 @@ mod tests {
     };
     use feedback_core::{
         Comment, CommentBlock, CommentRun, FeedbackKind, KIND, ProjectLink, ReadingCopyLink,
-        SceneLink,
+        SceneLink, Submission, SubmissionId,
     };
     use time::OffsetDateTime;
 
@@ -211,7 +224,7 @@ mod tests {
                 DRAFTED,
             ),
             (FeedbackEvent::Reworded(saying("Too slow.")), REWORDED),
-            (FeedbackEvent::Submitted, SUBMITTED),
+            (FeedbackEvent::Submitted { submission: None }, SUBMITTED),
             (FeedbackEvent::MarkedDone, MARKED_DONE),
             (FeedbackEvent::MarkedNotDone, MARKED_NOT_DONE),
             (FeedbackEvent::Deleted, DELETED),
@@ -272,6 +285,51 @@ mod tests {
                     ],
                 }),
             }
+        );
+    }
+
+    #[test]
+    fn a_submission_tells_its_watchers_each_by_what_they_are() {
+        // given: a piece submitted in a submission of one comment and two remarks, telling ada and bea
+        let submitting = FeedbackEvent::Submitted {
+            submission: Some(Submission {
+                id: SubmissionId::generate(OffsetDateTime::UNIX_EPOCH),
+                comments: 1,
+                remarks: 2,
+                watchers: vec![
+                    AccountId::from("account_ada"),
+                    AccountId::from("account_bea"),
+                ],
+            }),
+        };
+
+        // when: it is published
+        let message = published(submitting);
+
+        // then: each watcher goes out as an account, by its id
+        assert_eq!(
+            message.payload["event"]["submission"]["watchers"],
+            serde_json::json!([{ "account": "account_ada" }, { "account": "account_bea" }])
+        );
+        // and: it reads back as the same watchers
+        let told = eventpublishing::published_in::<FeedbackEventDTO>(&message)
+            .expect("what we wrote must be readable");
+        let FeedbackEventDTO::Submitted {
+            submission: Some(submission),
+        } = told.event.body
+        else {
+            panic!("a submission is told");
+        };
+        assert_eq!(
+            submission.watchers,
+            [
+                WatcherDTO::Account {
+                    account: "account_ada".to_owned()
+                },
+                WatcherDTO::Account {
+                    account: "account_bea".to_owned()
+                },
+            ]
         );
     }
 

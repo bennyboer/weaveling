@@ -4,10 +4,16 @@ use authorizing::Act;
 use eventsourcing::{AccountId, Agent, AggregateId, ServiceError};
 use transacting::Transaction;
 
+use std::collections::HashMap;
+
 use crate::about::Subject;
+use crate::catalog::CataloguedFeedback;
+use crate::comment::Mentioned;
 use crate::error::FeedbackError;
 use crate::feedback::FeedbackCore;
+use crate::id::SubmissionId;
 use crate::link::{ProjectLink, ReadingCopyLink};
+use crate::piece::{FeedbackKind, Submission};
 use crate::watches::{WATCHES_KIND, Watches, WatchesCommand};
 
 impl FeedbackCore {
@@ -145,6 +151,58 @@ impl FeedbackCore {
 
             Ok(())
         })
+    }
+
+    /// The submission the drafts are submitted in, one for each subject they are given on, as whoever watches it is told:
+    /// how many comments and remarks it holds there, and the accounts that watch it and may still read its project,
+    /// but neither whoever gave it nor anyone it mentions, as a mention is told once, as the mention.
+    pub(crate) async fn submissions_of(
+        &self,
+        drafts: &[CataloguedFeedback],
+        agent: &Agent,
+    ) -> Result<HashMap<Subject, Submission>, FeedbackError> {
+        let mentioned: Vec<AccountId> = drafts
+            .iter()
+            .flat_map(CataloguedFeedback::mentioned)
+            .filter_map(|who| match who {
+                Mentioned::Account(account) => Some(account),
+                Mentioned::Guest(_) => None,
+            })
+            .collect();
+        let mut submissions: HashMap<Subject, Submission> = HashMap::new();
+        for draft in drafts {
+            let subject = draft.about.subject();
+            if !submissions.contains_key(&subject) {
+                let mut watchers = Vec::new();
+                for watcher in self.watchers.watchers_of(&subject).await? {
+                    let as_agent = Agent::Account(watcher.clone());
+                    if as_agent != *agent
+                        && !mentioned.contains(&watcher)
+                        && self.may_read(&as_agent, &draft.project).await?
+                    {
+                        watchers.push(watcher);
+                    }
+                }
+                watchers.sort_by_key(ToString::to_string);
+                submissions.insert(
+                    subject.clone(),
+                    Submission {
+                        id: SubmissionId::generate(self.clock.now()),
+                        comments: 0,
+                        remarks: 0,
+                        watchers,
+                    },
+                );
+            }
+            if let Some(submission) = submissions.get_mut(&subject) {
+                match draft.kind {
+                    FeedbackKind::Comment => submission.comments += 1,
+                    FeedbackKind::Remark => submission.remarks += 1,
+                }
+            }
+        }
+
+        Ok(submissions)
     }
 
     /// Ends every watch on a subject that is gone, as the system, each account's in a transaction of its own.

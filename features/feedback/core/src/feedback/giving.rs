@@ -123,15 +123,21 @@ impl FeedbackCore {
             );
         }
 
+        let submissions = self.submissions_of(&drafts, agent).await?;
+
         let submitted = transacting::retrying!(&*self.transactions, |transaction| {
             let mut submitted = Vec::new();
             for (draft, mentioned_as_guests) in drafts.iter().zip(&mentioned_as_guests) {
+                let Some(submission) = submissions.get(&draft.about.subject()) else {
+                    continue;
+                };
                 self.events
                     .execute(
                         transaction,
                         &AggregateId::from(&draft.id),
                         FeedbackCommand::Submit {
                             mentioned_as_guests: mentioned_as_guests.clone(),
+                            submission: submission.clone(),
                         },
                         agent,
                     )

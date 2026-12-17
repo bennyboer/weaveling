@@ -8,7 +8,7 @@ use time::OffsetDateTime;
 
 use crate::about::About;
 use crate::comment::{Comment, Mentioned};
-use crate::id::FeedbackId;
+use crate::id::{FeedbackId, SubmissionId};
 use crate::link::{ProjectLink, ReadingCopyLink};
 use crate::quote::Quote;
 
@@ -65,6 +65,7 @@ pub enum FeedbackCommand {
     },
     Submit {
         mentioned_as_guests: Option<MentionedAsGuests>,
+        submission: Submission,
     },
     MarkDone,
     MarkNotDone,
@@ -130,6 +131,17 @@ pub enum Deleter {
     System,
 }
 
+/// The submission a piece was submitted in, as whoever watches its subject is told of it, once for all its pieces:
+/// which submission it was, how many comments and remarks it held on that subject, and the accounts to tell.
+/// Each piece of the submission carries it, so it is heard whichever piece is heard first.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Submission {
+    pub id: SubmissionId,
+    pub comments: u32,
+    pub remarks: u32,
+    pub watchers: Vec<AccountId>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FeedbackEvent {
     Drafted {
@@ -139,7 +151,10 @@ pub enum FeedbackEvent {
         comment: Comment,
     },
     Reworded(Comment),
-    Submitted,
+    /// Submitted, in a submission whoever watches its subject is told of; a reply, sent at once, is in none.
+    Submitted {
+        submission: Option<Submission>,
+    },
     MarkedDone,
     MarkedNotDone,
     Deleted,
@@ -355,7 +370,7 @@ impl Event for FeedbackEvent {
         match self {
             Self::Drafted { .. } => DRAFTED,
             Self::Reworded(_) => REWORDED,
-            Self::Submitted => SUBMITTED,
+            Self::Submitted { .. } => SUBMITTED,
             Self::MarkedDone => MARKED_DONE,
             Self::MarkedNotDone => MARKED_NOT_DONE,
             Self::Deleted => DELETED,
@@ -428,7 +443,7 @@ impl Aggregate for Feedback {
                         kind: FeedbackKind::Comment,
                         comment,
                     },
-                    FeedbackEvent::Submitted,
+                    FeedbackEvent::Submitted { submission: None },
                 ]
                 .into_iter()
                 .chain(mentioned)
@@ -527,6 +542,7 @@ impl Aggregate for Feedback {
             }
             FeedbackCommand::Submit {
                 mentioned_as_guests,
+                submission,
             } => {
                 self.by_its_writer(agent)?;
                 if !self.is_draft() {
@@ -541,10 +557,12 @@ impl Aggregate for Feedback {
                     )
                 });
 
-                Ok([FeedbackEvent::Submitted]
-                    .into_iter()
-                    .chain(mentioned)
-                    .collect())
+                Ok([FeedbackEvent::Submitted {
+                    submission: Some(submission),
+                }]
+                .into_iter()
+                .chain(mentioned)
+                .collect())
             }
             FeedbackCommand::MarkDone => {
                 self.not_a_reply()?;
@@ -593,7 +611,7 @@ impl Aggregate for Feedback {
                 }
                 self.edited |= !self.is_draft();
             }
-            FeedbackEvent::Submitted => self.submitted_at = Some(metadata.occurred_at),
+            FeedbackEvent::Submitted { .. } => self.submitted_at = Some(metadata.occurred_at),
             FeedbackEvent::MarkedDone => self.done = true,
             FeedbackEvent::MarkedNotDone => self.done = false,
             FeedbackEvent::Deleted => {

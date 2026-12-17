@@ -26,11 +26,11 @@ pub use feedback::{
     MentionedAs, Order, Page, Pending, Places, Status,
 };
 pub use following::{FeedbackFollowers, NobodyFollows};
-pub use id::FeedbackId;
+pub use id::{FeedbackId, SubmissionId};
 pub use link::{KnownProjectGuestLink, ProjectLink, ReadingCopyLink, SceneLink, SectionLink};
 pub use piece::{
     Deleter, Feedback, FeedbackCommand, FeedbackEvent, FeedbackKind, FeedbackRefused, KIND,
-    MentionedAsGuests, MentionedReader, SharedSubject,
+    MentionedAsGuests, MentionedReader, SharedSubject, Submission,
 };
 pub use quote::{Quote, Quoted};
 pub use watches::{WATCHES_KIND, Watches, WatchesCommand, WatchesEvent};

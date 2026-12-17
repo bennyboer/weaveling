@@ -42,7 +42,10 @@ pub enum FeedbackEventDTO {
     #[serde(rename = "REWORDED")]
     Reworded,
     #[serde(rename = "SUBMITTED")]
-    Submitted,
+    Submitted {
+        #[serde(default)]
+        submission: Option<SubmissionDTO>,
+    },
     #[serde(rename = "MARKED_DONE")]
     MarkedDone,
     #[serde(rename = "MARKED_NOT_DONE")]
@@ -478,6 +481,23 @@ pub struct DraftFeedbackRequest {
 
 pub const WATCHED: &str = "feedback-watches.watched";
 pub const STOPPED_WATCHING: &str = "feedback-watches.stopped-watching";
+
+/// The submission a piece was submitted in, told on each of its pieces, so whoever watches its subject is told once:
+/// its id, how many comments and remarks it held on the subject, and the watchers to tell.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct SubmissionDTO {
+    pub id: String,
+    pub comments: u32,
+    pub remarks: u32,
+    pub watchers: Vec<WatcherDTO>,
+}
+
+/// Who watches a subject, to be told of feedback given on it: an account, by its id.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(untagged)]
+pub enum WatcherDTO {
+    Account { account: String },
+}
 
 /// What an account started or stopped watching, as heard from its watches, named by the account's id.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]

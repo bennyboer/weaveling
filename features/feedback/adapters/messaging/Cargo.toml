@@ -30,3 +30,4 @@ readings-contract = { version = "0.1.0", path = "../../../readings/contract", pa
 
 [dev-dependencies]
 time = { workspace = true }
+serde_json = { workspace = true }

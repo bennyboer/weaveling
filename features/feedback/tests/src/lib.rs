@@ -17,6 +17,8 @@ mod remarks_api;
 #[cfg(test)]
 mod replies_api;
 #[cfg(test)]
+mod submissions_told;
+#[cfg(test)]
 mod submitting_api;
 #[cfg(test)]
 mod support;

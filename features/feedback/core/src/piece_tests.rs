@@ -9,7 +9,7 @@ use std::sync::LazyLock;
 use crate::about::{About, ReadingCopyPlace, Subject};
 use crate::block_path::BlockPath;
 use crate::comment::{Comment, CommentBlock, CommentRun, Mentioned};
-use crate::id::FeedbackId;
+use crate::id::{FeedbackId, SubmissionId};
 use crate::link::{ProjectLink, ReadingCopyLink, SceneLink};
 use crate::piece::*;
 use crate::quote::{Quote, Quoted};
@@ -108,6 +108,7 @@ fn given() -> Feedback {
         &a_draft(),
         FeedbackCommand::Submit {
             mentioned_as_guests: None,
+            submission: crate::piece_tests::a_submission(),
         },
         &ada(),
     )
@@ -151,6 +152,7 @@ fn nothing_happens_to_feedback_before_it_is_drafted() {
         },
         FeedbackCommand::Submit {
             mentioned_as_guests: None,
+            submission: crate::piece_tests::a_submission(),
         },
         FeedbackCommand::MarkDone,
         FeedbackCommand::MarkNotDone,
@@ -242,6 +244,7 @@ fn submitting_gives_the_feedback_when_it_is_submitted_and_twice_changes_nothing(
         .decide(
             FeedbackCommand::Submit {
                 mentioned_as_guests: None,
+                submission: crate::piece_tests::a_submission(),
             },
             &ada(),
         )
@@ -262,6 +265,7 @@ fn only_its_writer_rewords_submits_or_deletes_a_piece() {
             },
             FeedbackCommand::Submit {
                 mentioned_as_guests: None,
+                submission: crate::piece_tests::a_submission(),
             },
             FeedbackCommand::Delete(Deleter::Writer),
         ] {
@@ -435,6 +439,7 @@ fn a_deleted_piece_accepts_nothing() {
         },
         FeedbackCommand::Submit {
             mentioned_as_guests: None,
+            submission: crate::piece_tests::a_submission(),
         },
         FeedbackCommand::MarkDone,
         FeedbackCommand::MarkNotDone,
@@ -622,6 +627,7 @@ fn an_erased_piece_has_no_writer_left_to_change_or_delete_it_but_is_still_worked
             },
             FeedbackCommand::Submit {
                 mentioned_as_guests: None,
+                submission: crate::piece_tests::a_submission(),
             },
             FeedbackCommand::Delete(Deleter::Writer),
         ] {
@@ -727,13 +733,19 @@ fn a_draft_tells_of_nobody_it_mentions_until_it_is_submitted_and_never_of_its_wr
         .decide(
             FeedbackCommand::Submit {
                 mentioned_as_guests: None,
+                submission: crate::piece_tests::a_submission(),
             },
             &ada(),
         )
         .expect("submitting should succeed");
 
     // then: it tells of bea, not of ada who wrote it
-    assert_eq!(submitting.first(), Some(&FeedbackEvent::Submitted));
+    assert_eq!(
+        submitting.first(),
+        Some(&FeedbackEvent::Submitted {
+            submission: Some(crate::piece_tests::a_submission())
+        })
+    );
     assert_eq!(readers_told(&submitting), readers(&["account_bea"]));
 }
 
@@ -886,5 +898,43 @@ fn a_reply_reworded_quotes_the_passage_its_thread_is_on() {
     assert_eq!(
         quote_told(&rewording).and_then(|quote| quote.passage),
         Some("The fishing boats.".to_owned())
+    );
+}
+
+/// A submission of one comment, told to bea.
+fn a_submission() -> Submission {
+    Submission {
+        id: *SUBMISSION,
+        comments: 1,
+        remarks: 0,
+        watchers: vec![AccountId::from("account_bea")],
+    }
+}
+
+static SUBMISSION: LazyLock<SubmissionId> =
+    LazyLock::new(|| SubmissionId::generate(time::OffsetDateTime::UNIX_EPOCH));
+
+#[test]
+fn a_piece_submitted_carries_its_submission_and_a_reply_none() {
+    // given: a draft of ada's
+    let draft = a_draft();
+
+    // when: she submits it in a submission
+    let submitting = draft
+        .decide(
+            FeedbackCommand::Submit {
+                mentioned_as_guests: None,
+                submission: crate::piece_tests::a_submission(),
+            },
+            &ada(),
+        )
+        .expect("submitting her own draft is taken");
+
+    // then: it is submitted in that submission
+    assert_eq!(
+        submitting,
+        vec![FeedbackEvent::Submitted {
+            submission: Some(crate::piece_tests::a_submission())
+        }]
     );
 }

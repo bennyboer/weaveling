@@ -9,10 +9,19 @@ use std::str::FromStr;
 use feedback_core::{
     About, BlockPath, Comment, CommentBlock, CommentRun, FeedbackEvent, FeedbackId, FeedbackKind,
     Mentioned, MentionedReader, ProjectLink, Quote, Quoted, ReadingCopyLink, ReadingCopyPlace,
-    SceneLink, SectionLink, SharedSubject,
+    SceneLink, SectionLink, SharedSubject, Submission, SubmissionId,
 };
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
+
+/// The submission a piece was submitted in, as the store keeps it.
+#[derive(Debug, Serialize, Deserialize)]
+struct StoredSubmission {
+    id: String,
+    comments: u32,
+    remarks: u32,
+    watchers: Vec<String>,
+}
 
 /// A piece of feedback's event as the event store keeps it.
 /// Its form is the store's own, apart from the aggregate's and the contract's, so it changes only together with what reads it back.
@@ -28,7 +37,10 @@ enum StoredFeedbackEvent {
     Reworded {
         comment: Vec<StoredBlock>,
     },
-    Submitted,
+    Submitted {
+        #[serde(default)]
+        submission: Option<StoredSubmission>,
+    },
     MarkedDone,
     MarkedNotDone,
     Deleted,
@@ -499,7 +511,18 @@ impl From<&FeedbackEvent> for StoredFeedbackEvent {
             FeedbackEvent::Reworded(comment) => Self::Reworded {
                 comment: stored_comment(comment),
             },
-            FeedbackEvent::Submitted => Self::Submitted,
+            FeedbackEvent::Submitted { submission } => Self::Submitted {
+                submission: submission.as_ref().map(|submission| StoredSubmission {
+                    id: submission.id.to_string(),
+                    comments: submission.comments,
+                    remarks: submission.remarks,
+                    watchers: submission
+                        .watchers
+                        .iter()
+                        .map(ToString::to_string)
+                        .collect(),
+                }),
+            },
             FeedbackEvent::MarkedDone => Self::MarkedDone,
             FeedbackEvent::MarkedNotDone => Self::MarkedNotDone,
             FeedbackEvent::Deleted => Self::Deleted,
@@ -554,7 +577,22 @@ impl TryFrom<StoredFeedbackEvent> for FeedbackEvent {
                 comment: comment_of(comment)?,
             },
             StoredFeedbackEvent::Reworded { comment } => Self::Reworded(comment_of(comment)?),
-            StoredFeedbackEvent::Submitted => Self::Submitted,
+            StoredFeedbackEvent::Submitted { submission } => Self::Submitted {
+                submission: submission
+                    .map(|submission| {
+                        Ok::<_, Unreadable>(Submission {
+                            id: SubmissionId::from_str(&submission.id).map_err(|_| Unreadable)?,
+                            comments: submission.comments,
+                            remarks: submission.remarks,
+                            watchers: submission
+                                .watchers
+                                .into_iter()
+                                .map(AccountId::from)
+                                .collect(),
+                        })
+                    })
+                    .transpose()?,
+            },
             StoredFeedbackEvent::MarkedDone => Self::MarkedDone,
             StoredFeedbackEvent::MarkedNotDone => Self::MarkedNotDone,
             StoredFeedbackEvent::Deleted => Self::Deleted,
@@ -659,7 +697,15 @@ mod tests {
         // given: every kind of event, drafts on every kind of place, and a snapshot by each kind of agent
         let mut every = vec![
             FeedbackEvent::Reworded(a_comment()),
-            FeedbackEvent::Submitted,
+            FeedbackEvent::Submitted { submission: None },
+            FeedbackEvent::Submitted {
+                submission: Some(Submission {
+                    id: SubmissionId::generate(time::OffsetDateTime::UNIX_EPOCH),
+                    comments: 1,
+                    remarks: 2,
+                    watchers: vec![AccountId::from("account_otto")],
+                }),
+            },
             FeedbackEvent::MarkedDone,
             FeedbackEvent::MarkedNotDone,
             FeedbackEvent::Deleted,
