@@ -191,6 +191,7 @@ fn making_a_copy(
                 Signal::derive(move || making.running()),
                 move |comment| making.start(comment),
                 close,
+                (),
             ),
         ),
     )

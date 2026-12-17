@@ -315,15 +315,13 @@ fn shown(thread: Thread, read_by: ReadByGuests) -> impl IntoView {
             },
             move || {
                 thread.writing.get().then(|| {
-                    html::div().class("reply").child((
-                        composer::composer(
-                            thread.quoting.get(),
-                            FeedbackKind::Comment,
-                            "feedback-send-reply",
-                            sending.pending().into(),
-                            move |comment| _ = sending.dispatch(comment),
-                            move || thread.writing.set(false),
-                        ),
+                    html::div().class("reply").child(composer::composer(
+                        thread.quoting.get(),
+                        FeedbackKind::Comment,
+                        "feedback-send-reply",
+                        sending.pending().into(),
+                        move |comment| _ = sending.dispatch(comment),
+                        move || thread.writing.set(false),
                         move || {
                             let a_guest_replied = thread
                                 .replies
@@ -497,6 +495,7 @@ fn a_reply(reply: Reply, thread: Thread) -> impl IntoView {
                     rewriting.pending().into(),
                     move |comment| _ = rewriting.dispatch(comment),
                     move || thread.changing.set(None),
+                    (),
                 )
                 .into_any(),
                 false => {

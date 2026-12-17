@@ -71,6 +71,7 @@ struct Held {
 /// with a toolbar for bold, italics and a link, and a field for a link's address.
 /// Typing "@" offers the project's members to mention, where they are known here.
 /// What is written is handed over as blocks, never as markup.
+/// What the writer is told before saving, such as who reads it, stands between the field and its buttons.
 pub fn composer(
     held: Vec<CommentBlock>,
     kind: FeedbackKind,
@@ -78,6 +79,7 @@ pub fn composer(
     saving: Signal<bool>,
     save: impl Fn(Vec<CommentBlock>) + Copy + Send + Sync + 'static,
     cancel: impl Fn() + Copy + Send + Sync + 'static,
+    told_before_saving: impl IntoView + 'static,
 ) -> impl IntoView {
     let host = NodeRef::<html::Div>::new();
     let editor = StoredValue::new_local(None::<Held>);
@@ -192,6 +194,7 @@ pub fn composer(
                 )
                 .attr("data-blank", move || blank.get().to_string()),
             move || offering(offered.get(), highlighted, chosen),
+            told_before_saving,
             html::div().class("composer-actions").child((
                 html::button()
                     .r#type("button")

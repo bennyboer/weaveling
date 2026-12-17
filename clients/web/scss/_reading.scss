@@ -1330,9 +1330,9 @@
     gap: 0.5rem;
   }
 
-  /* Under the reply field, who from outside the project reads the reply, where anyone does. */
+  /* Between the reply field and its buttons, who from outside the project reads the reply, where anyone does. */
   .read-by {
-    margin: 0.375rem 0 0;
+    margin: 0;
     font: 400 0.75rem/1.45 var(--reading);
     color: var(--muted);
   }

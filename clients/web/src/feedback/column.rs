@@ -962,6 +962,7 @@ fn a_new_draft(about: About, kind: FeedbackKind, column: Column) -> impl IntoVie
                 drafting.pending().into(),
                 move |comment| _ = drafting.dispatch(comment),
                 move || column.writing.set(None),
+                (),
             ),
         ))
 }
@@ -1079,6 +1080,7 @@ fn a_note(piece: Feedback, column: Column) -> impl IntoView {
                     rewriting.pending().into(),
                     move |comment| _ = rewriting.dispatch(comment),
                     move || column.writing.set(None),
+                    (),
                 )
                 .into_any(),
                 false => {
