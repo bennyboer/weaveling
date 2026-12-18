@@ -14,6 +14,7 @@ use crate::drawer::{Drawer, Edge, Inside};
 use crate::feedback::column as feedback;
 use crate::feedback::column::Allowed;
 use crate::feedback::column::Commenting;
+use crate::feedback::column::FeedbackColumn;
 use crate::feedback::marks as feedback_marks;
 use crate::feedback::mentioning::Mentionable;
 use crate::feedback::model::{FeedbackKind, ReadingCopyPlace};
@@ -137,15 +138,15 @@ pub fn reading_view(
                 };
 
                 (
-                    feedback::on_reading_copy(
+                    FeedbackColumn::on_reading_copy(
                         copy,
                         commenting,
                         said,
                         book,
                         allowed,
                         Some(slug.clone()),
-                        Some(nothing_said),
-                    ),
+                    )
+                    .view(Some(nothing_said)),
                     said,
                 )
             });
@@ -224,15 +225,15 @@ pub fn guest_reading_view(copy: String, copy_gone: RwSignal<bool>) -> impl IntoV
                 left_off::followed(progress),
             );
 
-            let feedback = feedback::on_reading_copy(
+            let feedback = FeedbackColumn::on_reading_copy(
                 copy.clone(),
                 commenting,
                 said,
                 book,
                 Allowed::as_a_guest(),
                 None,
-                None,
-            );
+            )
+            .view(None);
 
             Some(
                 (

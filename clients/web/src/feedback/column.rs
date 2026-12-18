@@ -197,9 +197,13 @@ fn pointed_at_in_the_column(feedback: &FeedbackId) {
     }
 }
 
-/// The feedback on a reading copy as the column holds it, what is being written in it, and what last failed.
+/// The feedback on a reading copy as the column holds it: what is being written in it, what last failed,
+/// and the drafts, comments and remarks it shows, each in its own list.
+/// Built once, it asks for the copy's feedback and follows it live, marks it in the text,
+/// and points out a piece asked for; the views only read it and ask it to act.
 #[derive(Clone, Copy)]
-struct Column {
+pub struct FeedbackColumn {
+    copy: StoredValue<ReadingCopyId>,
     feedback: RwSignal<Vec<Feedback>>,
     writing: RwSignal<Option<Writing>>,
     failed: RwSignal<Option<ApiError>>,
@@ -207,11 +211,433 @@ struct Column {
     drawer: Drawer,
     allowed: Allowed,
     remarking: Signal<bool>,
-    /// The project, as its pages are addressed, so a piece leads to its own page.
     /// The project a piece's own page lies in; none where the column leads into no project.
     project: StoredValue<Option<String>>,
     /// A piece asked to be shown in the column, as from its mark in the text: the list holding it shows it.
     asked: RwSignal<Option<FeedbackId>>,
+    drafts: Memo<Vec<Feedback>>,
+    comments: Memo<Vec<Feedback>>,
+    remarks: Memo<Vec<Feedback>>,
+    submitting: Action<(), ()>,
+}
+
+impl FeedbackColumn {
+    pub fn on_reading_copy(
+        copy: ReadingCopyId,
+        commenting: Commenting,
+        drawer: Drawer,
+        book: RwSignal<Option<Book>>,
+        allowed: Allowed,
+        project: Option<String>,
+    ) -> Self {
+        provide_context(thread::Threads::here());
+        let feedback = commenting.feedback;
+        let failed = RwSignal::new(None);
+        let drafts = Memo::new(move |_| feedback.with(|feedback| drafts_among(feedback)));
+        let submitting = Action::new_local(move |_: &()| {
+            let shown: Vec<FeedbackId> = drafts.with_untracked(|drafts| ids_of(drafts));
+
+            async move {
+                match service::submit(&shown).await {
+                    Ok(submitted) => feedback.update(|feedback| {
+                        for sent in submitted {
+                            replaced_in(feedback, sent);
+                        }
+                    }),
+                    Err(failure) => failed.set(Some(failure)),
+                }
+            }
+        });
+        let column = Self {
+            copy: StoredValue::new(copy),
+            feedback,
+            writing: commenting.writing,
+            failed,
+            book,
+            drawer,
+            allowed,
+            remarking: commenting.remarking,
+            project: StoredValue::new(project),
+            asked: RwSignal::new(None),
+            drafts,
+            comments: Memo::new(move |_| {
+                feedback.with(|feedback| given_among(feedback, FeedbackKind::Comment))
+            }),
+            remarks: Memo::new(move |_| {
+                feedback.with(|feedback| given_among(feedback, FeedbackKind::Remark))
+            }),
+            submitting,
+        };
+        column.forget_what_failed_once_writing();
+        column.follow_what_is_heard();
+        column.point_at_the_piece_opened_at();
+        column.point_at_what_is_asked();
+        column.mark_in_the_text();
+
+        column
+    }
+
+    /// Your drafts, which only you see until you submit them.
+    fn drafts(self) -> Memo<Vec<Feedback>> {
+        self.drafts
+    }
+
+    /// The comments everyone submitted, done or not.
+    fn comments(self) -> Memo<Vec<Feedback>> {
+        self.comments
+    }
+
+    /// The remarks the authors left, done or not.
+    fn remarks(self) -> Memo<Vec<Feedback>> {
+        self.remarks
+    }
+
+    /// Whether nothing is said about the copy yet, and nothing is being written.
+    fn nothing_said(self) -> bool {
+        self.drafts.with(Vec::is_empty)
+            && self.comments.with(Vec::is_empty)
+            && self.remarks.with(Vec::is_empty)
+            && self.writing.with(Option::is_none)
+    }
+
+    /// Submits all your drafts together, so everyone in the project sees them.
+    fn submit(self) {
+        self.submitting.dispatch(());
+    }
+
+    fn submitting(self) -> bool {
+        self.submitting.pending().get()
+    }
+
+    /// Begins a comment or a remark on the whole copy.
+    fn begin_on_the_whole(self, kind: FeedbackKind) {
+        let whole = About::ReadingCopy {
+            reading_copy: self.copy.get_value(),
+            place: ReadingCopyPlace::Whole,
+        };
+        self.writing.set(Some(Writing::New(whole, kind)));
+    }
+
+    /// Opens a piece of yours to be changed, which closes whatever else was being written.
+    fn change(self, piece: FeedbackId) {
+        self.writing.set(Some(Writing::Changed(piece)));
+    }
+
+    fn being_changed(self, piece: &FeedbackId) -> bool {
+        self.writing
+            .with(|writing| writing.as_ref() == Some(&Writing::Changed(piece.clone())))
+    }
+
+    /// Stops writing, what was written left unsaved.
+    fn stop_writing(self) {
+        self.writing.set(None);
+    }
+
+    /// A draft saved: it joins the others, and writing stops.
+    fn drafted(self, piece: Feedback) {
+        self.failed.set(None);
+        self.feedback.update(|feedback| feedback.push(piece));
+        self.writing.set(None);
+    }
+
+    /// A piece of yours changed: it takes the old one's place, and writing stops.
+    fn rewritten(self, piece: Feedback) {
+        self.failed.set(None);
+        self.replaced(piece);
+        self.writing.set(None);
+    }
+
+    /// A piece as the server now holds it takes the place of the one held.
+    fn replaced(self, piece: Feedback) {
+        self.feedback
+            .update(|feedback| replaced_in(feedback, piece));
+    }
+
+    fn deleted(self, piece: &FeedbackId) {
+        self.feedback
+            .update(|feedback| feedback.retain(|held| held.id != *piece));
+    }
+
+    /// What was asked failed; it shows above the lists until writing begins anew.
+    fn refused(self, failure: ApiError) {
+        self.failed.set(Some(failure));
+    }
+
+    /// Shows a piece of feedback in the column: it opens, the list holding it shows it, and the piece is
+    /// pointed out once drawn, as the column may first open, unfold or turn to what is done.
+    fn show(self, piece: &FeedbackId) {
+        self.drawer.open();
+        self.asked.set(Some(piece.clone()));
+    }
+
+    fn forget_what_failed_once_writing(self) {
+        Effect::new(move |_| {
+            if self.writing.with(Option::is_some) {
+                self.failed.set(None);
+            }
+        });
+    }
+
+    /// Takes in what is heard about the copy's feedback: what went is dropped, what changed is asked for,
+    /// and all of it is asked anew at first and whenever something was missed.
+    fn follow_what_is_heard(self) {
+        let subject = SubjectDTO::ReadingCopy(self.copy.get_value().to_string()).to_string();
+        let followed = expect_context::<FollowedFeedback>();
+        Effect::new(move |heard_before: Option<()>| {
+            let heard = followed.heard();
+            if heard_before.is_none() || heard.missed {
+                self.ask_anew();
+                return;
+            }
+            let any_gone = self
+                .feedback
+                .with_untracked(|feedback| feedback.iter().any(|piece| heard.is_gone(&piece.id)));
+            if any_gone {
+                self.feedback
+                    .update(|feedback| feedback.retain(|piece| !heard.is_gone(&piece.id)));
+            }
+            let changed = heard.changed_on(&subject);
+            if changed.is_empty() {
+                return;
+            }
+            leptos::task::spawn_local(async move {
+                if let Ok(found) = service::pieces(&changed).await {
+                    _ = self.feedback.try_update(|feedback| {
+                        followed::taken_in(feedback, &changed, found, true);
+                    });
+                }
+            });
+        });
+    }
+
+    /// Asks for the copy's feedback anew: everyone's submitted, then your drafts.
+    fn ask_anew(self) {
+        let asked = Asked::in_copy(&self.copy.get_value());
+        leptos::task::spawn_local(async move {
+            let found = match service::submitted(&asked, None).await {
+                Ok(mut found) => service::drafts(&asked).await.map(|drafts| {
+                    found.extend(drafts);
+                    found
+                }),
+                Err(failure) => Err(failure),
+            };
+            match found {
+                Ok(found) => _ = self.feedback.try_set(found),
+                Err(failure) => _ = self.failed.try_set(Some(failure)),
+            }
+        });
+    }
+
+    /// Where the copy was opened at a piece of its feedback (`?feedback=`), as from the writing view or a mail,
+    /// brings that piece's place into sight once the feedback and the text are there, and makes it pulse;
+    /// a reply opens the column at its thread, pointed out there, its piece's place only brought into sight,
+    /// so pointing at it does not end the reply's pulse.
+    fn point_at_the_piece_opened_at(self) {
+        let Some(asked) =
+            untrack(|| hooks::use_query_map().read().get("feedback")).map(FeedbackId::from)
+        else {
+            return;
+        };
+        let threads = expect_context::<thread::Threads>();
+        let root = RwSignal::new(None::<(FeedbackId, bool)>);
+        leptos::task::spawn_local(async move {
+            if let Ok(Some((piece, reply))) = service::on_its_page(&asked).await {
+                let to_a_reply = reply.is_some();
+                if let Some(reply) = reply {
+                    threads.opened_at(piece.id.clone(), piece.replies, reply);
+                    self.drawer.open();
+                }
+                _ = root.try_set(Some((piece.id, to_a_reply)));
+            }
+        });
+        Effect::new(move |pointed: Option<bool>| {
+            if pointed == Some(true) {
+                return true;
+            }
+            let Some((asked, to_a_reply)) = root.get() else {
+                return false;
+            };
+            let place = self.feedback.with(|feedback| {
+                feedback
+                    .iter()
+                    .find(|piece| piece.id == asked)
+                    .map(|piece| piece.about.clone())
+            });
+            let Some(About::ReadingCopy { place, .. }) = place else {
+                return false;
+            };
+            if self.book.with(Option::is_none) {
+                return false;
+            }
+            _ = request_animation_frame(move || {
+                _ = request_animation_frame(move || {
+                    if to_a_reply {
+                        readings::pointing::bring_into_sight(&place);
+                    } else {
+                        readings::pointing::point_at(&place);
+                    }
+                });
+            });
+
+            true
+        });
+    }
+
+    /// Points out each piece asked to be shown in the column, once it is drawn there.
+    fn point_at_what_is_asked(self) {
+        Effect::new(move |_| {
+            if let Some(piece) = self.asked.get() {
+                crate::feedback::column::pointed_at_once_drawn(piece, DRAWN_WITHIN);
+            }
+        });
+    }
+
+    /// Paints the passages of the drafts, the comments not done and done, and the remarks in the text.
+    fn mark_in_the_text(self) {
+        let comments = self.comments;
+        let not_done = Memo::new(move |_| comments.with(|given| done_among(given, false)));
+        let done = Memo::new(move |_| comments.with(|given| done_among(given, true)));
+        crate::feedback::column::marked_in_the_text(DRAFTS_IN_THE_TEXT, self.drafts, self.book);
+        crate::feedback::column::marked_in_the_text(GIVEN_IN_THE_TEXT, not_done, self.book);
+        crate::feedback::column::marked_in_the_text(DONE_IN_THE_TEXT, done, self.book);
+        crate::feedback::column::marked_in_the_text(REMARKS_IN_THE_TEXT, self.remarks, self.book);
+    }
+
+    /// The column in a drawer on the right, and the card a mark in the text shows its feedback on.
+    /// While nothing is said about the copy, it says so, or shows what it is given for that instead.
+    pub fn view(self, nothing_said: Option<ViewFn>) -> impl IntoView {
+        (
+            self.card_on_the_marks(),
+            drawer::drawer(
+                self.drawer,
+                Edge::Right,
+                || speech::say("feedback"),
+                Inside {
+                    id: FEEDBACK,
+                    named: speech::said("feedback").into(),
+                    called: "feedback",
+                    head: html::p().class("tally").child(speech::said("feedback")),
+                    body: self.body(nothing_said),
+                },
+            ),
+        )
+    }
+
+    /// What the column holds: what begins feedback or a draft begun, what failed, and the lists.
+    fn body(self, nothing_said: Option<ViewFn>) -> impl IntoView {
+        let any_drafts = Memo::new(move |_| !self.drafts.with(Vec::is_empty));
+        let any_comments = Memo::new(move |_| !self.comments.with(Vec::is_empty));
+        let any_remarks = Memo::new(move |_| !self.remarks.with(Vec::is_empty));
+
+        (
+            move || match self.writing.get() {
+                Some(Writing::New(about, kind)) => {
+                    untrack(|| a_new_draft(about, kind, self)).into_any()
+                }
+                _ => on_the_whole(self).into_any(),
+            },
+            move || self.failed.get().map(problem::problem),
+            move || {
+                self.nothing_said()
+                    .then(|| crate::feedback::column::nothing_yet(nothing_said.as_ref()))
+            },
+            move || any_drafts.get().then(|| your_drafts(self)),
+            move || {
+                any_remarks
+                    .get()
+                    .then(|| remarks_given(self.remarks(), self))
+            },
+            move || {
+                any_comments
+                    .get()
+                    .then(|| given_feedback(self.comments(), self))
+            },
+        )
+    }
+
+    /// The card on the comments and remarks marked in the text, leading to each in the column.
+    fn card_on_the_marks(self) -> impl IntoView {
+        let marked = move || {
+            let pieces: Vec<Feedback> = self.comments.with_untracked(|comments| {
+                self.remarks
+                    .with_untracked(|remarks| comments.iter().chain(remarks).cloned().collect())
+            });
+
+            pieces
+                .into_iter()
+                .filter_map(|piece| {
+                    let About::ReadingCopy { place, .. } = &piece.about;
+                    let words = readings::pointing::words_of(place)?;
+
+                    Some(MarkedPiece { piece, words })
+                })
+                .collect()
+        };
+
+        under_the_mark::card_on_the_marks(Marks {
+            text: ".reading-view .book",
+            marked,
+            resting: CARD_AFTER,
+            actions: move |piece: Feedback| {
+                html::button()
+                    .r#type("button")
+                    .class("open-in-column")
+                    .on(ev::click, move |_| self.show(&piece.id))
+                    .child(speech::said("mark-card-open"))
+                    .into_any()
+            },
+            tapped: move |piece: Feedback| self.show(&piece.id),
+        })
+    }
+}
+
+/// Your drafts among the feedback held.
+fn drafts_among(feedback: &[Feedback]) -> Vec<Feedback> {
+    feedback
+        .iter()
+        .filter(|piece| piece.draft && piece.by_you)
+        .cloned()
+        .collect()
+}
+
+/// The pieces of a kind submitted among the feedback held, done or not.
+fn given_among(feedback: &[Feedback], kind: FeedbackKind) -> Vec<Feedback> {
+    feedback
+        .iter()
+        .filter(|piece| !piece.draft && piece.kind == kind)
+        .cloned()
+        .collect()
+}
+
+/// The pieces done, or those not done, among some.
+fn done_among(pieces: &[Feedback], done: bool) -> Vec<Feedback> {
+    pieces
+        .iter()
+        .filter(|piece| piece.done == done)
+        .cloned()
+        .collect()
+}
+
+fn ids_of(pieces: &[Feedback]) -> Vec<FeedbackId> {
+    pieces.iter().map(|piece| piece.id.clone()).collect()
+}
+
+/// A piece as the server now holds it takes the place of the one held by its id; one not held is left out.
+fn replaced_in(feedback: &mut [Feedback], piece: Feedback) {
+    if let Some(held) = feedback.iter_mut().find(|held| held.id == piece.id) {
+        *held = piece;
+    }
+}
+
+/// What shows while nothing is said about the copy: what the column is given for that, or a line saying so.
+fn nothing_yet(nothing_said: Option<&ViewFn>) -> AnyView {
+    match nothing_said {
+        Some(shown) => shown.run(),
+        None => html::p()
+            .class("nothing-yet")
+            .child(speech::said("feedback-nothing-yet"))
+            .into_any(),
+    }
 }
 
 /// What you may do with the feedback others gave in a project:
@@ -248,238 +674,11 @@ impl Allowed {
     }
 }
 
-/// The feedback on a reading copy, in a drawer on the right: your drafts, which only you see until you submit them,
-/// the feedback everyone submitted, and a comment on the whole copy started there.
-/// While nothing is said about it, it says so, or shows what it is given for that instead.
-pub fn on_reading_copy(
-    copy: ReadingCopyId,
-    commenting: Commenting,
-    drawer: Drawer,
-    book: RwSignal<Option<Book>>,
-    allowed: Allowed,
-    project: Option<String>,
-    nothing_said: Option<ViewFn>,
-) -> impl IntoView {
-    provide_context(thread::Threads::here());
-    let column = Column {
-        feedback: commenting.feedback,
-        writing: commenting.writing,
-        failed: RwSignal::new(None),
-        book,
-        drawer,
-        allowed,
-        remarking: commenting.remarking,
-        project: StoredValue::new(project),
-        asked: RwSignal::new(None),
-    };
-    crate::feedback::column::pointing_at_asked(column);
-    Effect::new(move |_| {
-        if column.writing.with(Option::is_some) {
-            column.failed.set(None);
-        }
-    });
-    {
-        let copy = copy.clone();
-        let subject = SubjectDTO::ReadingCopy(copy.to_string()).to_string();
-        let followed = expect_context::<FollowedFeedback>();
-        Effect::new(move |heard_before: Option<()>| {
-            let heard = followed.heard();
-            if heard_before.is_none() || heard.missed {
-                asked_anew(copy.clone(), column);
-                return;
-            }
-            let any_gone = column
-                .feedback
-                .with_untracked(|feedback| feedback.iter().any(|piece| heard.is_gone(&piece.id)));
-            if any_gone {
-                column
-                    .feedback
-                    .update(|feedback| feedback.retain(|piece| !heard.is_gone(&piece.id)));
-            }
-            let changed = heard.changed_on(&subject);
-            if changed.is_empty() {
-                return;
-            }
-            leptos::task::spawn_local(async move {
-                if let Ok(found) = service::pieces(&changed).await {
-                    _ = column.feedback.try_update(|feedback| {
-                        followed::taken_in(feedback, &changed, found, true);
-                    });
-                }
-            });
-        });
-    }
-    pointed_at_when_asked(column);
-    let drafts = Memo::new(move |_| {
-        column.feedback.with(|feedback| {
-            feedback
-                .iter()
-                .filter(|piece| piece.draft && piece.by_you)
-                .cloned()
-                .collect::<Vec<_>>()
-        })
-    });
-    marked_in_the_text(DRAFTS_IN_THE_TEXT, drafts, book);
-    let given_of = move |kind: FeedbackKind| {
-        Memo::new(move |_| {
-            column.feedback.with(|feedback| {
-                feedback
-                    .iter()
-                    .filter(|piece| !piece.draft && piece.kind == kind)
-                    .cloned()
-                    .collect::<Vec<_>>()
-            })
-        })
-    };
-    let given = given_of(FeedbackKind::Comment);
-    let remarks = given_of(FeedbackKind::Remark);
-    let given_not_done = Memo::new(move |_| {
-        given.with(|given| {
-            given
-                .iter()
-                .filter(|piece| !piece.done)
-                .cloned()
-                .collect::<Vec<_>>()
-        })
-    });
-    let given_done = Memo::new(move |_| {
-        given.with(|given| {
-            given
-                .iter()
-                .filter(|piece| piece.done)
-                .cloned()
-                .collect::<Vec<_>>()
-        })
-    });
-    marked_in_the_text(GIVEN_IN_THE_TEXT, given_not_done, book);
-    marked_in_the_text(DONE_IN_THE_TEXT, given_done, book);
-    marked_in_the_text(REMARKS_IN_THE_TEXT, remarks, book);
-    let submitting = Action::new_local({
-        move |_: &()| {
-            let shown: Vec<FeedbackId> = drafts
-                .with_untracked(|drafts| drafts.iter().map(|draft| draft.id.clone()).collect());
-
-            async move {
-                match service::submit(&shown).await {
-                    Ok(submitted) => column.feedback.update(|feedback| {
-                        for sent in submitted {
-                            if let Some(held) =
-                                feedback.iter_mut().find(|piece| piece.id == sent.id)
-                            {
-                                *held = sent;
-                            }
-                        }
-                    }),
-                    Err(failure) => column.failed.set(Some(failure)),
-                }
-            }
-        }
-    });
-    let any_drafts = Memo::new(move |_| !drafts.with(Vec::is_empty));
-    let any_given = Memo::new(move |_| !given.with(Vec::is_empty));
-    let any_remarks = Memo::new(move |_| !remarks.with(Vec::is_empty));
-    let whole = About::ReadingCopy {
-        reading_copy: copy,
-        place: ReadingCopyPlace::Whole,
-    };
-    let marked = move || {
-        let pieces: Vec<Feedback> = given.with_untracked(|given| {
-            remarks.with_untracked(|remarks| given.iter().chain(remarks).cloned().collect())
-        });
-
-        pieces
-            .into_iter()
-            .filter_map(|piece| {
-                let About::ReadingCopy { place, .. } = &piece.about;
-                let words = readings::pointing::words_of(place)?;
-
-                Some(MarkedPiece { piece, words })
-            })
-            .collect()
-    };
-    let card = under_the_mark::card_on_the_marks(Marks {
-        text: ".reading-view .book",
-        marked,
-        resting: CARD_AFTER,
-        actions: move |piece: Feedback| {
-            html::button()
-                .r#type("button")
-                .class("open-in-column")
-                .on(ev::click, move |_| shown_in_the_column(&piece.id, column))
-                .child(speech::said("mark-card-open"))
-                .into_any()
-        },
-        tapped: move |piece: Feedback| shown_in_the_column(&piece.id, column),
-    });
-
-    (
-        card,
-        drawer::drawer(
-            drawer,
-            Edge::Right,
-            || speech::say("feedback"),
-            Inside {
-                id: FEEDBACK,
-                named: speech::said("feedback").into(),
-                called: "feedback",
-                head: html::p().class("tally").child(speech::said("feedback")),
-                body: (
-                    move || match column.writing.get() {
-                        Some(Writing::New(about, kind)) => {
-                            untrack(|| a_new_draft(about, kind, column)).into_any()
-                        }
-                        _ => on_the_whole(whole.clone(), column).into_any(),
-                    },
-                    move || column.failed.get().map(problem::problem),
-                    move || {
-                        let nothing = drafts.with(Vec::is_empty)
-                            && given.with(Vec::is_empty)
-                            && remarks.with(Vec::is_empty)
-                            && column.writing.with(Option::is_none);
-
-                        nothing.then(|| match &nothing_said {
-                            Some(shown) => shown.run(),
-                            None => html::p()
-                                .class("nothing-yet")
-                                .child(speech::said("feedback-nothing-yet"))
-                                .into_any(),
-                        })
-                    },
-                    move || {
-                        any_drafts
-                            .get()
-                            .then(|| your_drafts(drafts, submitting, column))
-                    },
-                    move || any_remarks.get().then(|| remarks_given(remarks, column)),
-                    move || any_given.get().then(|| given_feedback(given, column)),
-                ),
-            },
-        ),
-    )
-}
-
 /// How long the pointer rests on a mark in a copy before the card with its feedback shows.
 const CARD_AFTER: Duration = Duration::from_millis(400);
 
 /// How many frames a piece asked to be shown may take to be drawn in the column, about a second.
 const DRAWN_WITHIN: u32 = 60;
-
-/// Opens the column at a piece of feedback, the list holding it showing it, and points it out there
-/// as soon as it is drawn, as the column may first open, unfold or turn to what is done.
-/// The column points it out itself, as the card that asks for it goes at once, and what it began with it.
-fn shown_in_the_column(piece: &FeedbackId, column: Column) {
-    column.drawer.open();
-    column.asked.set(Some(piece.clone()));
-}
-
-/// Points out each piece asked to be shown in the column, once it is drawn there.
-fn pointing_at_asked(column: Column) {
-    Effect::new(move |_| {
-        if let Some(piece) = column.asked.get() {
-            crate::feedback::column::pointed_at_once_drawn(piece, DRAWN_WITHIN);
-        }
-    });
-}
 
 fn pointed_at_once_drawn(piece: FeedbackId, frames_left: u32) {
     _ = request_animation_frame(move || {
@@ -502,7 +701,7 @@ fn showing_asked(
     pieces: Memo<Vec<Feedback>>,
     showing: RwSignal<Showing>,
     open: RwSignal<bool>,
-    column: Column,
+    column: FeedbackColumn,
 ) {
     Effect::new(move |_| {
         let Some(asked) = column.asked.get() else {
@@ -531,20 +730,15 @@ fn showing_asked(
 }
 
 /// What begins feedback on the whole copy: a comment, and beside it a remark for whoever may leave one.
-fn on_the_whole(whole: About, column: Column) -> impl IntoView {
-    let begun = move |kind: FeedbackKind| {
-        let whole = whole.clone();
-
-        move |_| column.writing.set(Some(Writing::New(whole.clone(), kind)))
-    };
-    let comment = begun(FeedbackKind::Comment);
-    let remark = begun(FeedbackKind::Remark);
+fn on_the_whole(column: FeedbackColumn) -> impl IntoView {
+    let comment = move |_| column.begin_on_the_whole(FeedbackKind::Comment);
+    let remark = move |_| column.begin_on_the_whole(FeedbackKind::Remark);
 
     move || match column.remarking.get() {
         false => html::button()
             .r#type("button")
             .class("comment-on")
-            .on(ev::click, comment.clone())
+            .on(ev::click, comment)
             .child((
                 icons::mark(Icon::Comment),
                 html::span().child(speech::said("feedback-comment-on-whole")),
@@ -561,7 +755,7 @@ fn on_the_whole(whole: About, column: Column) -> impl IntoView {
                         .r#type("button")
                         .class("comment-on")
                         .attr("aria-label", speech::said("feedback-comment-on-whole"))
-                        .on(ev::click, comment.clone())
+                        .on(ev::click, comment)
                         .child((
                             icons::mark(Icon::Comment),
                             html::span().child(speech::said("feedback-comment-on-passage")),
@@ -570,7 +764,7 @@ fn on_the_whole(whole: About, column: Column) -> impl IntoView {
                         .r#type("button")
                         .class("comment-on remark")
                         .attr("aria-label", speech::said("feedback-remark-on-whole"))
-                        .on(ev::click, remark.clone())
+                        .on(ev::click, remark)
                         .child((
                             icons::mark(Icon::Remark),
                             html::span().child(speech::said("feedback-remark-on-passage")),
@@ -615,85 +809,9 @@ fn any_remark(drafts: &[Feedback]) -> bool {
         .any(|draft| draft.kind == FeedbackKind::Remark)
 }
 
-/// Asks for the copy's feedback anew: everyone's submitted, then your drafts.
-fn asked_anew(copy: ReadingCopyId, column: Column) {
-    leptos::task::spawn_local(async move {
-        let asked = Asked::in_copy(&copy);
-        let found = match service::submitted(&asked, None).await {
-            Ok(mut found) => service::drafts(&asked).await.map(|drafts| {
-                found.extend(drafts);
-                found
-            }),
-            Err(failure) => Err(failure),
-        };
-        match found {
-            Ok(found) => _ = column.feedback.try_set(found),
-            Err(failure) => _ = column.failed.try_set(Some(failure)),
-        }
-    });
-}
-
-/// Where the copy was opened at a piece of its feedback (`?feedback=`), as from the writing view or a mail,
-/// brings that piece's place into sight once the feedback and the text are there, and makes it pulse;
-/// a reply opens the column at its thread, pointed out there, its piece's place only brought into sight,
-/// so pointing at it does not end the reply's pulse.
-fn pointed_at_when_asked(column: Column) {
-    let Some(asked) =
-        untrack(|| hooks::use_query_map().read().get("feedback")).map(FeedbackId::from)
-    else {
-        return;
-    };
-    let threads = expect_context::<thread::Threads>();
-    let root = RwSignal::new(None::<(FeedbackId, bool)>);
-    leptos::task::spawn_local(async move {
-        if let Ok(Some((piece, reply))) = service::on_its_page(&asked).await {
-            let to_a_reply = reply.is_some();
-            if let Some(reply) = reply {
-                threads.opened_at(piece.id.clone(), piece.replies, reply);
-                column.drawer.open();
-            }
-            _ = root.try_set(Some((piece.id, to_a_reply)));
-        }
-    });
-    Effect::new(move |pointed: Option<bool>| {
-        if pointed == Some(true) {
-            return true;
-        }
-        let Some((asked, to_a_reply)) = root.get() else {
-            return false;
-        };
-        let place = column.feedback.with(|feedback| {
-            feedback
-                .iter()
-                .find(|piece| piece.id == asked)
-                .map(|piece| piece.about.clone())
-        });
-        let Some(About::ReadingCopy { place, .. }) = place else {
-            return false;
-        };
-        if column.book.with(Option::is_none) {
-            return false;
-        }
-        _ = request_animation_frame(move || {
-            _ = request_animation_frame(move || {
-                if to_a_reply {
-                    readings::pointing::bring_into_sight(&place);
-                } else {
-                    readings::pointing::point_at(&place);
-                }
-            });
-        });
-
-        true
-    });
-}
-
 /// Your drafts in a dashed box, with the button that submits them all together.
-fn your_drafts(
-    drafts: Memo<Vec<Feedback>>,
-    submitting: Action<(), ()>,
-    column: Column,
-) -> impl IntoView {
+fn your_drafts(column: FeedbackColumn) -> impl IntoView {
+    let drafts = column.drafts();
     let asking = RwSignal::new(false);
 
     html::section()
@@ -715,12 +833,12 @@ fn your_drafts(
             For(ForProps::builder()
                 .each(move || drafts.get())
                 .key(|draft| draft.clone())
-                .children(move |draft| a_note(draft, column))
+                .children(move |draft| Note::of(draft, column).view())
                 .build()),
             html::button()
                 .r#type("button")
                 .class("submit")
-                .disabled(move || submitting.pending().get())
+                .disabled(move || column.submitting())
                 .on(ev::click, move |_| asking.set(true))
                 .child(move || drafts.with(|drafts| submitted_said(drafts))),
             html::p().class("hint").child(move || {
@@ -731,18 +849,15 @@ fn your_drafts(
             }),
             move || {
                 asking.get().then(|| {
-                    view! { <Portal>{submitting_asked(drafts, submitting, asking)}</Portal> }
+                    view! { <Portal>{submitting_asked(column, asking)}</Portal> }
                 })
             },
         ))
 }
 
 /// Asks before your drafts are submitted, as once submitted everyone in the project sees them.
-fn submitting_asked(
-    drafts: Memo<Vec<Feedback>>,
-    submitting: Action<(), ()>,
-    asking: RwSignal<bool>,
-) -> impl IntoView {
+fn submitting_asked(column: FeedbackColumn, asking: RwSignal<bool>) -> impl IntoView {
+    let drafts = column.drafts();
     let close = move || asking.set(false);
 
     dialog::modal(
@@ -775,7 +890,7 @@ fn submitting_asked(
                     .class("primary")
                     .on(ev::click, move |_| {
                         close();
-                        submitting.dispatch(());
+                        column.submit();
                     })
                     .child(move || drafts.with(|drafts| submitted_said(drafts))),
             )),
@@ -800,7 +915,7 @@ enum Showing {
 }
 
 /// The feedback everyone submitted, under its count, shown as chosen.
-fn given_feedback(given: Memo<Vec<Feedback>>, column: Column) -> impl IntoView {
+fn given_feedback(given: Memo<Vec<Feedback>>, column: FeedbackColumn) -> impl IntoView {
     let showing = RwSignal::new(Showing::NotDone);
     let done =
         Memo::new(move |_| given.with(|given| given.iter().filter(|piece| piece.done).count()));
@@ -832,7 +947,7 @@ fn shown_as_chosen(
     showing: RwSignal<Showing>,
     done: Memo<usize>,
     offered_by_reader: bool,
-    column: Column,
+    column: FeedbackColumn,
 ) -> impl IntoView {
     let choice = move |shown: Showing, said: Signal<String>| {
         crate::button_group::group_button(
@@ -918,7 +1033,7 @@ fn folding(
 /// The remarks the authors left on the copy, above the feedback, for every reader of it.
 /// Whoever may mark them done chooses between those not done and those done, as with the feedback;
 /// a guest finds them all together as what the authors say, nothing of them marked.
-fn remarks_given(remarks: Memo<Vec<Feedback>>, column: Column) -> impl IntoView {
+fn remarks_given(remarks: Memo<Vec<Feedback>>, column: FeedbackColumn) -> impl IntoView {
     let open = RwSignal::new(true);
     let showing = RwSignal::new(Showing::NotDone);
     showing_asked(remarks, showing, open, column);
@@ -950,11 +1065,11 @@ fn remarks_given(remarks: Memo<Vec<Feedback>>, column: Column) -> impl IntoView 
         ))
 }
 
-fn notes(shown: Memo<Vec<Feedback>>, column: Column) -> impl IntoView {
+fn notes(shown: Memo<Vec<Feedback>>, column: FeedbackColumn) -> impl IntoView {
     For(ForProps::builder()
         .each(move || shown.get())
         .key(|piece| piece.clone())
-        .children(move |piece| a_note(piece, column))
+        .children(move |piece| Note::of(piece, column).view())
         .build())
 }
 
@@ -977,7 +1092,7 @@ pub(crate) fn named(by_you: bool, written_by: Option<&String>) -> String {
 }
 
 /// Each reader's feedback together, under their name, in the order they first gave any.
-fn by_reader(given: Memo<Vec<Feedback>>, column: Column) -> impl IntoView {
+fn by_reader(given: Memo<Vec<Feedback>>, column: FeedbackColumn) -> impl IntoView {
     let readers = Memo::new(move |_| {
         given.with(|given| {
             let mut readers: Vec<String> = Vec::new();
@@ -1057,7 +1172,7 @@ fn marked_in_the_text(
 }
 
 /// A draft being started, about what it says above the field; a remark says who will read it.
-fn a_new_draft(about: About, kind: FeedbackKind, column: Column) -> impl IntoView {
+fn a_new_draft(about: About, kind: FeedbackKind, column: FeedbackColumn) -> impl IntoView {
     let drafting = Action::new_local({
         let about = about.clone();
 
@@ -1067,12 +1182,8 @@ fn a_new_draft(about: About, kind: FeedbackKind, column: Column) -> impl IntoVie
 
             async move {
                 match service::draft(&about, kind, &comment).await {
-                    Ok(drafted) => {
-                        column.failed.set(None);
-                        column.feedback.update(|feedback| feedback.push(drafted));
-                        column.writing.set(None);
-                    }
-                    Err(failure) => column.failed.set(Some(failure)),
+                    Ok(drafted) => column.drafted(drafted),
+                    Err(failure) => column.refused(failure),
                 }
             }
         }
@@ -1104,191 +1215,226 @@ fn a_new_draft(about: About, kind: FeedbackKind, column: Column) -> impl IntoVie
                 "feedback-save-draft",
                 drafting.pending().into(),
                 move |comment| _ = drafting.dispatch(comment),
-                move || column.writing.set(None),
+                move || column.stop_writing(),
                 (),
             ),
         ))
 }
 
 /// A piece of feedback in the column: a draft of yours, or feedback submitted, with who gave it and when;
-/// your own may be changed and deleted.
-fn a_note(piece: Feedback, column: Column) -> impl IntoView {
-    let id = piece.id.clone();
-    let deleting = Action::new_local({
-        let id = id.clone();
+/// your own may be changed and deleted, and what is given may be marked done.
+#[derive(Clone, Copy)]
+struct Note {
+    piece: StoredValue<Feedback>,
+    column: FeedbackColumn,
+    deleting: Action<(), ()>,
+    rewriting: Action<Vec<CommentBlock>, ()>,
+    marking_done: Action<bool, ()>,
+    /// Whether it shows as done: at once when marked, back as it was if marking failed.
+    shown_done: RwSignal<bool>,
+    /// Whether it is leaving its list, once marked done or not done, before it moves to the other.
+    leaving: RwSignal<bool>,
+}
 
-        move |_: &()| {
-            let id = id.clone();
+impl Note {
+    fn of(piece: Feedback, column: FeedbackColumn) -> Self {
+        let done = piece.done;
+        let shown_done = RwSignal::new(done);
+        let leaving = RwSignal::new(false);
+        let piece = StoredValue::new(piece);
+        let id = move || piece.with_value(|piece| piece.id.clone());
 
-            async move {
-                match service::delete(&id).await {
-                    Ok(()) => column
-                        .feedback
-                        .update(|feedback| feedback.retain(|piece| piece.id != id)),
-                    Err(failure) => column.failed.set(Some(failure)),
-                }
-            }
-        }
-    });
-    let rewriting = Action::new_local({
-        let id = id.clone();
+        Self {
+            piece,
+            column,
+            deleting: Action::new_local(move |_: &()| {
+                let id = id();
 
-        move |comment: &Vec<CommentBlock>| {
-            let id = id.clone();
-            let comment = comment.clone();
-
-            async move {
-                match service::rewrite(&id, &comment).await {
-                    Ok(rewritten) => {
-                        column.failed.set(None);
-                        column.feedback.update(|feedback| {
-                            if let Some(held) = feedback.iter_mut().find(|piece| piece.id == id) {
-                                *held = rewritten;
-                            }
-                        });
-                        column.writing.set(None);
-                    }
-                    Err(failure) => column.failed.set(Some(failure)),
-                }
-            }
-        }
-    });
-    let being_changed = {
-        let id = id.clone();
-
-        Memo::new(move |_| column.writing.get() == Some(Writing::Changed(id.clone())))
-    };
-    let done = piece.done;
-    let shown_done = RwSignal::new(done);
-    let leaving = RwSignal::new(false);
-    let marking_done = Action::new_local({
-        let id = id.clone();
-
-        move |marked_done: &bool| {
-            let id = id.clone();
-            let marked_done = *marked_done;
-            shown_done.set(marked_done);
-
-            async move {
-                match service::mark_done(&id, marked_done).await {
-                    Ok(marked) => {
-                        let moved = move || {
-                            column.feedback.update(|feedback| {
-                                if let Some(held) = feedback.iter_mut().find(|piece| piece.id == id)
-                                {
-                                    *held = marked;
-                                }
-                            });
-                        };
-                        _ = set_timeout(move || _ = leaving.try_set(true), SETTLED_BEFORE_LEAVING);
-                        _ = set_timeout(moved, SETTLED_BEFORE_LEAVING + LEAVING_FOR);
-                    }
-                    Err(failure) => {
-                        shown_done.set(done);
-                        column.failed.set(Some(failure));
+                async move {
+                    match service::delete(&id).await {
+                        Ok(()) => column.deleted(&id),
+                        Err(failure) => column.refused(failure),
                     }
                 }
-            }
-        }
-    });
-    let given = !piece.draft;
-    let kind = piece.kind;
-    let remark = kind == FeedbackKind::Remark;
-    let root = piece.id.clone();
-    let replies = piece.replies;
-    let held = piece.comment.clone();
-    let erased = piece.erased;
-    let yours = piece.by_you;
-    let asked = deleting_asked_of(&piece);
-    let (change, delete) = match piece.draft {
-        true => ("feedback-change-draft", "feedback-delete-draft"),
-        false => ("feedback-change-comment", "feedback-delete-comment"),
-    };
-
-    html::article()
-        .class("note")
-        .class(("draft", piece.draft))
-        .class(("remark", remark))
-        .class(("leaving", move || leaving.get()))
-        .attr("data-feedback", id.to_string())
-        .child((
-            (!piece.draft).then(|| who(&piece)),
-            (remark && piece.draft).then(remark_mark),
-            about_shown(&piece.about, column),
-            move || match being_changed.get() {
-                true => composer::composer(
-                    held.clone(),
-                    kind,
-                    "feedback-save-draft",
-                    rewriting.pending().into(),
-                    move |comment| _ = rewriting.dispatch(comment),
-                    move || column.writing.set(None),
-                    (),
-                )
-                .into_any(),
-                false => {
-                    let id = id.clone();
-                    let asked = asked.clone();
-                    let page = column
-                        .project
-                        .get_value()
-                        .map(|project| route::feedback_piece(&project, &id));
-
-                    (
-                        said(&held, erased),
-                        html::div().class("note-foot").child((
-                            yours.then(|| {
-                                html::div().class("note-actions").child((
-                                    html::button()
-                                        .r#type("button")
-                                        .attr("aria-label", speech::said(change))
-                                        .on(ev::click, move |_| {
-                                            column.writing.set(Some(Writing::Changed(id.clone())));
-                                        })
-                                        .child(speech::said("feedback-change")),
-                                    match given {
-                                        true => deleting_given(
-                                            &asked,
-                                            "feedback-delete-comment",
-                                            deleting,
-                                        )
-                                        .into_any(),
-                                        false => html::button()
-                                            .r#type("button")
-                                            .attr("aria-label", speech::said(delete))
-                                            .disabled(move || deleting.pending().get())
-                                            .on(ev::click, move |_| _ = deleting.dispatch(()))
-                                            .child(speech::said("feedback-delete"))
-                                            .into_any(),
-                                    },
-                                ))
-                            }),
-                            (given && !yours).then_some(move || {
-                                column.allowed.deleting.get().then(|| {
-                                    html::div().class("note-actions").child(deleting_given(
-                                        &asked,
-                                        "feedback-delete-comment",
-                                        deleting,
-                                    ))
-                                })
-                            }),
-                            page.filter(|_| given).map(|page| piece_links(page, true)),
-                            (given && (!remark || column.allowed.seeing_others)).then(|| {
-                                done_mark(done, shown_done, marking_done, column.allowed.marking)
-                            }),
-                        )),
-                    )
-                        .into_any()
-                }
-            },
-            given.then(|| {
-                thread::thread(
-                    root.clone(),
-                    replies,
-                    thread::ReadByGuests::of(&piece, !column.allowed.seeing_others),
-                )
             }),
+            rewriting: Action::new_local(move |comment: &Vec<CommentBlock>| {
+                let (id, comment) = (id(), comment.clone());
+
+                async move {
+                    match service::rewrite(&id, &comment).await {
+                        Ok(rewritten) => column.rewritten(rewritten),
+                        Err(failure) => column.refused(failure),
+                    }
+                }
+            }),
+            marking_done: Action::new_local(move |marked_done: &bool| {
+                let (id, marked_done) = (id(), *marked_done);
+                shown_done.set(marked_done);
+
+                async move {
+                    match service::mark_done(&id, marked_done).await {
+                        Ok(marked) => {
+                            _ = set_timeout(
+                                move || _ = leaving.try_set(true),
+                                SETTLED_BEFORE_LEAVING,
+                            );
+                            _ = set_timeout(
+                                move || column.replaced(marked),
+                                SETTLED_BEFORE_LEAVING + LEAVING_FOR,
+                            );
+                        }
+                        Err(failure) => {
+                            shown_done.set(done);
+                            column.refused(failure);
+                        }
+                    }
+                }
+            }),
+            shown_done,
+            leaving,
+        }
+    }
+
+    fn id(self) -> FeedbackId {
+        self.piece.with_value(|piece| piece.id.clone())
+    }
+
+    /// Whether it was submitted, rather than a draft.
+    fn given(self) -> bool {
+        self.piece.with_value(|piece| !piece.draft)
+    }
+
+    fn remark(self) -> bool {
+        self.piece
+            .with_value(|piece| piece.kind == FeedbackKind::Remark)
+    }
+
+    fn yours(self) -> bool {
+        self.piece.with_value(|piece| piece.by_you)
+    }
+
+    fn view(self) -> impl IntoView {
+        let being_changed = Memo::new(move |_| self.column.being_changed(&self.id()));
+        let (draft, remark) = (!self.given(), self.remark());
+
+        self.piece.with_value(|piece| {
+            html::article()
+                .class("note")
+                .class(("draft", draft))
+                .class(("remark", remark))
+                .class(("leaving", move || self.leaving.get()))
+                .attr("data-feedback", piece.id.to_string())
+                .child((
+                    (!draft).then(|| who(piece)),
+                    (remark && draft).then(remark_mark),
+                    about_shown(&piece.about, self.column),
+                    move || match being_changed.get() {
+                        true => self.rewritten().into_any(),
+                        false => self.shown().into_any(),
+                    },
+                    (!draft).then(|| self.thread()),
+                ))
+        })
+    }
+
+    /// Its comment open to be changed, in place of what it says.
+    fn rewritten(self) -> impl IntoView {
+        let (held, kind) = self
+            .piece
+            .with_value(|piece| (piece.comment.clone(), piece.kind));
+
+        composer::composer(
+            held,
+            kind,
+            "feedback-save-draft",
+            self.rewriting.pending().into(),
+            move |comment| _ = self.rewriting.dispatch(comment),
+            move || self.column.stop_writing(),
+            (),
+        )
+    }
+
+    /// What it says, and under it what may be done with it.
+    fn shown(self) -> impl IntoView {
+        let said = self
+            .piece
+            .with_value(|piece| crate::feedback::column::said(&piece.comment, piece.erased));
+
+        (
+            said,
+            html::div().class("note-foot").child((
+                self.yours().then(|| self.your_actions()),
+                (self.given() && !self.yours()).then_some(move || {
+                    self.column.allowed.deleting.get().then(|| {
+                        html::div()
+                            .class("note-actions")
+                            .child(self.deleting_given())
+                    })
+                }),
+                self.links(),
+                self.done_mark(),
+            )),
+        )
+    }
+
+    /// Changing and deleting a piece of yours; a draft goes at once, what was given only once asked.
+    fn your_actions(self) -> impl IntoView {
+        let (change, delete) = match self.given() {
+            false => ("feedback-change-draft", "feedback-delete-draft"),
+            true => ("feedback-change-comment", "feedback-delete-comment"),
+        };
+
+        html::div().class("note-actions").child((
+            html::button()
+                .r#type("button")
+                .attr("aria-label", speech::said(change))
+                .on(ev::click, move |_| self.column.change(self.id()))
+                .child(speech::said("feedback-change")),
+            match self.given() {
+                true => self.deleting_given().into_any(),
+                false => html::button()
+                    .r#type("button")
+                    .attr("aria-label", speech::said(delete))
+                    .disabled(move || self.deleting.pending().get())
+                    .on(ev::click, move |_| _ = self.deleting.dispatch(()))
+                    .child(speech::said("feedback-delete"))
+                    .into_any(),
+            },
         ))
+    }
+
+    fn deleting_given(self) -> impl IntoView {
+        let asked = self.piece.with_value(deleting_asked_of);
+
+        deleting_given(&asked, "feedback-delete-comment", self.deleting)
+    }
+
+    /// What leads to its own page, where it was given in a project.
+    fn links(self) -> Option<impl IntoView> {
+        let project = self.column.project.get_value()?;
+
+        self.given()
+            .then(|| piece_links(route::feedback_piece(&project, &self.id()), true))
+    }
+
+    /// Its mark done, on what was given; a guest finds none on the remarks.
+    fn done_mark(self) -> Option<impl IntoView> {
+        let allowed = self.column.allowed;
+        let done = self.piece.with_value(|piece| piece.done);
+
+        (self.given() && (!self.remark() || allowed.seeing_others))
+            .then(|| done_mark(done, self.shown_done, self.marking_done, allowed.marking))
+    }
+
+    /// The replies to what was given.
+    fn thread(self) -> impl IntoView {
+        let read_by_guests = self.piece.with_value(|piece| {
+            thread::ReadByGuests::of(piece, !self.column.allowed.seeing_others)
+        });
+        let replies = self.piece.with_value(|piece| piece.replies);
+
+        thread::thread(self.id(), replies, read_by_guests)
+    }
 }
 
 /// How long a link copied says so, its icon a check.
@@ -1557,7 +1703,7 @@ pub(crate) fn who_wrote(
 
 /// What a piece of feedback is about, as a link to that place in the copy.
 /// Where the feedback lies over the text, it is put away so the place can be seen.
-fn about_shown(about: &About, column: Column) -> impl IntoView + use<> {
+fn about_shown(about: &About, column: FeedbackColumn) -> impl IntoView + use<> {
     let About::ReadingCopy { place, .. } = about;
     let pointed = place.clone();
 
@@ -1746,6 +1892,113 @@ fn runs_of(runs: &[CommentRun]) -> Vec<AnyView> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn a_piece(id: &str, kind: FeedbackKind) -> Feedback {
+        Feedback {
+            id: FeedbackId::from(id.to_owned()),
+            about: About::ReadingCopy {
+                reading_copy: ReadingCopyId::from("copy".to_owned()),
+                place: ReadingCopyPlace::Whole,
+            },
+            kind,
+            comment: Vec::new(),
+            draft: false,
+            by_you: false,
+            written_by: None,
+            by_a_guest: false,
+            written_at: OffsetDateTime::UNIX_EPOCH,
+            submitted_at: Some(OffsetDateTime::UNIX_EPOCH),
+            edited: false,
+            done: false,
+            replies: 0,
+            erased: false,
+        }
+    }
+
+    fn a_draft(id: &str, by_you: bool) -> Feedback {
+        Feedback {
+            draft: true,
+            by_you,
+            submitted_at: None,
+            ..a_piece(id, FeedbackKind::Comment)
+        }
+    }
+
+    fn named(pieces: &[Feedback]) -> Vec<String> {
+        pieces.iter().map(|piece| piece.id.to_string()).collect()
+    }
+
+    #[test]
+    fn only_your_drafts_are_listed_as_drafts() {
+        // given: a draft of yours, one of someone else's, and a comment submitted
+        let feedback = [
+            a_draft("yours", true),
+            a_draft("theirs", false),
+            a_piece("given", FeedbackKind::Comment),
+        ];
+
+        // expect: only yours is among the drafts
+        assert_eq!(named(&drafts_among(&feedback)), ["yours"]);
+    }
+
+    #[test]
+    fn comments_and_remarks_given_are_listed_apart_without_drafts() {
+        // given: a comment and a remark submitted, and a draft
+        let feedback = [
+            a_piece("comment", FeedbackKind::Comment),
+            a_piece("remark", FeedbackKind::Remark),
+            a_draft("draft", true),
+        ];
+
+        // expect: each kind lists only its own pieces given
+        assert_eq!(
+            named(&given_among(&feedback, FeedbackKind::Comment)),
+            ["comment"]
+        );
+        assert_eq!(
+            named(&given_among(&feedback, FeedbackKind::Remark)),
+            ["remark"]
+        );
+    }
+
+    #[test]
+    fn pieces_done_and_not_done_are_told_apart() {
+        // given: a piece done and one not
+        let pieces = [
+            Feedback {
+                done: true,
+                ..a_piece("done", FeedbackKind::Comment)
+            },
+            a_piece("open", FeedbackKind::Comment),
+        ];
+
+        // expect: each side finds only its own
+        assert_eq!(named(&done_among(&pieces, true)), ["done"]);
+        assert_eq!(named(&done_among(&pieces, false)), ["open"]);
+    }
+
+    #[test]
+    fn a_piece_from_the_server_takes_the_place_of_the_one_held_and_a_stranger_is_left_out() {
+        // given: two pieces held
+        let mut feedback = vec![
+            a_piece("first", FeedbackKind::Comment),
+            a_piece("second", FeedbackKind::Comment),
+        ];
+
+        // when: the second comes back marked done, and one never held comes along
+        replaced_in(
+            &mut feedback,
+            Feedback {
+                done: true,
+                ..a_piece("second", FeedbackKind::Comment)
+            },
+        );
+        replaced_in(&mut feedback, a_piece("stranger", FeedbackKind::Comment));
+
+        // then: the second is replaced where it stood, and nothing else changed
+        assert_eq!(named(&feedback), ["first", "second"]);
+        assert!(feedback[1].done);
+    }
 
     #[test]
     fn a_short_passage_is_quoted_whole() {
