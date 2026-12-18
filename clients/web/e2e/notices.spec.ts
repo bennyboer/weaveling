@@ -277,6 +277,64 @@ test("feedback left on a copy one watches is in the bell, counting what was left
   await expect.poll(() => server.dismissed).toEqual(["notice_10"]);
 });
 
+test("a reply in a thread one watches is in the bell after the feedback, leading to the thread", async ({
+  page,
+}) => {
+  // given: a reply in a thread one watches, by ada and by someone gone, feedback on a copy and a role changed
+  const server = await signedInNoticed(page, [
+    {
+      id: "notice_20",
+      noted_at: "2026-12-18T10:00:00Z",
+      about: {
+        kind: "replied",
+        project: "project_1",
+        feedback: "feedback_1",
+        submission: "submission_20",
+        by: "account_ada",
+      },
+      names: { account_ada: "Ada Lovelace", project_1: "Shared" },
+    },
+    {
+      id: "notice_21",
+      noted_at: "2026-12-18T09:00:00Z",
+      about: {
+        kind: "replied",
+        project: "project_2",
+        feedback: "feedback_2",
+        submission: "submission_21",
+        by: "account_gone",
+      },
+    },
+    feedbackGiven("notice_10", 1, 0, "account_ada", {
+      account_ada: "Ada Lovelace",
+      project_1: "Shared",
+    }),
+    MADE_AN_AUTHOR,
+  ]);
+
+  // when: the bell is opened
+  await bell(page).click();
+
+  // then: the replies come after the feedback and before the roles, saying who replied where
+  await expect(notifications(page).getByRole("listitem")).toHaveText([
+    /Ada Lovelace left 1 comment on a reading copy of Shared\./,
+    /Ada Lovelace replied to a comment in Shared\./,
+    /Someone replied to a comment in a project\./,
+    /Ada Lovelace made you an author of Shared\./,
+  ]);
+
+  // when: the first reply's link is followed
+  await notifications(page)
+    .getByRole("listitem")
+    .nth(1)
+    .getByRole("link", { name: "Show the thread" })
+    .click();
+
+  // then: it leads to the comment's own page, the notice put away
+  await expect(page).toHaveURL(/\/projects\/project_1\/feedback\/feedback_1$/);
+  await expect.poll(() => server.dismissed).toEqual(["notice_20"]);
+});
+
 test("a copy shared with one's address is in the bell, saying who shares it, leading to joining it", async ({
   page,
 }) => {

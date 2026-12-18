@@ -19,6 +19,11 @@ pub enum KeptAbout {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         by: Option<String>,
     },
+    Replied {
+        submission: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<String>,
+    },
     FeedbackGiven {
         on: KeptSharable,
         submission: String,
@@ -190,6 +195,10 @@ pub fn kept_as(about: &About) -> KeptAbout {
             role: KeptRole::from(*role),
             by: by.as_ref().map(ToString::to_string),
         },
+        About::Replied { submission, by, .. } => KeptAbout::Replied {
+            submission: submission.to_string(),
+            by: by.as_ref().map(ToString::to_string),
+        },
         About::FeedbackGiven {
             on: Sharable::ReadingCopy(copy),
             submission,
@@ -302,6 +311,15 @@ fn read_in(
         KeptAbout::RoleChanged { role, by } => Ok(About::RoleChanged {
             project: crate::kept::named(project)?,
             role: Role::from(role),
+            by: by.map(AccountId::from),
+        }),
+        KeptAbout::Replied { submission, by } => Ok(About::Replied {
+            project: crate::kept::named(project)?,
+            thread: match subject {
+                Some(Subject::Feedback(thread)) => thread,
+                _ => return Err(unreadable("a reply names no thread".to_owned())),
+            },
+            submission: SubmissionLink::from(submission.as_str()),
             by: by.map(AccountId::from),
         }),
         KeptAbout::FeedbackGiven {

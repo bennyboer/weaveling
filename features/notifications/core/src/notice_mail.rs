@@ -186,6 +186,33 @@ fn told(
                 },
             }
         }
+        About::Replied {
+            project: in_project,
+            thread,
+            by: who,
+            ..
+        } => {
+            let who = who.as_ref().and_then(by).unwrap_or(&someone);
+            let named = [("by", who), ("project", project)];
+
+            Told {
+                subject: say("replied-subject", &named),
+                letter: Letter {
+                    heading: say("replied-heading", &named),
+                    blocks: vec![
+                        Block::Text(say("replied-told", &named)),
+                        Block::Button {
+                            label: say("open-thread", &[]),
+                            link: link(format!("/projects/{in_project}/feedback/{thread}")),
+                        },
+                    ],
+                    foot: [Foot::Why(say("replied-why", &[]))]
+                        .into_iter()
+                        .chain(settings.into_iter().skip(1))
+                        .collect(),
+                },
+            }
+        }
         About::RoleChanged {
             project: in_project,
             role,
@@ -731,6 +758,33 @@ mod tests {
         assert!(mail.body.contains(
             "You get this mail because you watch this copy. Turn off Watching above the copy to stop."
         ));
+    }
+
+    #[test]
+    fn a_reply_s_mail_says_who_replied_where_and_leads_to_the_thread() {
+        // given: ada's reply in a thread bo watches
+        let about = About::Replied {
+            project: ProjectLink::from("project_1"),
+            thread: FeedbackLink::from("feedback_1"),
+            submission: SubmissionLink::from("submission_1"),
+            by: Some(AccountId::from("account_ada")),
+        };
+
+        // when: it is mailed to bo
+        let mail = mailed(&about, &known());
+
+        // then: it says who replied where, and leads to the thread
+        assert_eq!(mail.subject, "Ada Lovelace replied in The Loom");
+        assert!(mail.body.starts_with(
+            "Ada Lovelace replied\n\n\
+             Ada Lovelace replied to a comment in The Loom.\n\n\
+             Show the thread:\nhttps://weaveling.example/projects/project_1/feedback/feedback_1\n\n"
+        ));
+        // and: why bo gets it
+        assert!(
+            mail.body
+                .contains("You get this mail because you watch this thread.")
+        );
     }
 
     #[test]

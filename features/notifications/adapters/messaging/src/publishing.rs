@@ -52,6 +52,17 @@ pub(crate) fn about_dto(about: &About) -> AboutDTO {
             role: named(*role).to_owned(),
             by: by.as_ref().map(ToString::to_string),
         },
+        About::Replied {
+            project,
+            thread,
+            submission,
+            by,
+        } => AboutDTO::Replied {
+            project: project.to_string(),
+            feedback: thread.to_string(),
+            submission: submission.to_string(),
+            by: by.as_ref().map(ToString::to_string),
+        },
         About::FeedbackGiven {
             project,
             on: Sharable::ReadingCopy(copy),

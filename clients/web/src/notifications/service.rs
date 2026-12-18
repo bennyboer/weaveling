@@ -61,6 +61,19 @@ fn read(told: NoticeDTO) -> Result<News, ApiError> {
                 remarks,
             },
         ),
+        AboutDTO::Replied {
+            project,
+            feedback,
+            by,
+            ..
+        } => (
+            Some(project.clone()),
+            by,
+            Told::Replied {
+                project,
+                feedback: FeedbackId::from(feedback),
+            },
+        ),
         AboutDTO::SharedWithYou {
             project, token, by, ..
         } => (
@@ -127,6 +140,7 @@ fn undelivered(about: AboutDTO) -> Result<(Option<String>, Undelivered), ApiErro
         | AboutDTO::Mentioned { .. }
         | AboutDTO::GuestMentioned { .. }
         | AboutDTO::FeedbackGiven { .. }
+        | AboutDTO::Replied { .. }
         | AboutDTO::NotDelivered { .. } => Err(ApiError::Unexpected),
     }
 }

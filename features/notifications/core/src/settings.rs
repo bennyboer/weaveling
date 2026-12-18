@@ -13,6 +13,7 @@ const SNAPSHOTTED: EventName = EventName::of("SNAPSHOTTED");
 pub enum NoticeKind {
     Mentioned,
     FeedbackGiven,
+    Replied,
     SharedWithYou,
     InvitedToProject,
     RoleChanged,
@@ -75,20 +76,21 @@ pub struct NotificationSettings {
 }
 
 impl NoticeKind {
-    pub const ALL: [NoticeKind; 5] = [
+    pub const ALL: [NoticeKind; 6] = [
         NoticeKind::Mentioned,
         NoticeKind::FeedbackGiven,
+        NoticeKind::Replied,
         NoticeKind::SharedWithYou,
         NoticeKind::InvitedToProject,
         NoticeKind::RoleChanged,
     ];
 
     /// The channels every account starts with for this kind:
-    /// mentions, feedback on what it watches and what is shared with it by the bell and by mail,
+    /// mentions, feedback and replies on what it watches and what is shared with it by the bell and by mail,
     /// an invitation into a project by mail, and a changed role by the bell.
     pub fn starting_channels(self) -> Channels {
         match self {
-            Self::Mentioned | Self::FeedbackGiven | Self::SharedWithYou => {
+            Self::Mentioned | Self::FeedbackGiven | Self::Replied | Self::SharedWithYou => {
                 Channels::from([Channel::Bell, Channel::Mail])
             }
             Self::InvitedToProject => Channels::from([Channel::Mail]),
@@ -102,9 +104,11 @@ impl NoticeKind {
     pub fn offered_channels(self) -> Channels {
         match self {
             Self::InvitedToProject => Channels::from([Channel::Mail]),
-            Self::Mentioned | Self::FeedbackGiven | Self::SharedWithYou | Self::RoleChanged => {
-                Channels::from([Channel::Bell, Channel::Mail])
-            }
+            Self::Mentioned
+            | Self::FeedbackGiven
+            | Self::Replied
+            | Self::SharedWithYou
+            | Self::RoleChanged => Channels::from([Channel::Bell, Channel::Mail]),
         }
     }
 
@@ -242,11 +246,12 @@ mod tests {
         // given: settings never chosen
         let settings = NotificationSettings::starting();
 
-        // then: mentions, feedback on what is watched and what is shared come by bell and mail,
+        // then: mentions, feedback and replies on what is watched and what is shared come by bell and mail,
         // an invitation by mail, and a changed role by bell
         assert_eq!(
             NoticeKind::ALL.map(|kind| settings.channels_for(kind)),
             [
+                Channels::from([Channel::Bell, Channel::Mail]),
                 Channels::from([Channel::Bell, Channel::Mail]),
                 Channels::from([Channel::Bell, Channel::Mail]),
                 Channels::from([Channel::Bell, Channel::Mail]),

@@ -15,6 +15,7 @@ async function signedInWithSettings(page: Page): Promise<Settings> {
     channels: {
       mentioned: ["bell", "mail"],
       "feedback-given": ["bell", "mail"],
+      replied: ["bell", "mail"],
       "shared-with-you": ["bell", "mail"],
       "invited-to-project": ["mail"],
       "role-changed": ["bell"],
@@ -74,6 +75,7 @@ test("one chooses from one's account how to hear of each kind of notice, kept at
   // and: each kind shows the way chosen for it
   await expect(way(page, /Someone mentions you/)).toHaveValue("bell-and-mail");
   await expect(way(page, /Feedback on something you watch/)).toHaveValue("bell-and-mail");
+  await expect(way(page, /Replies to something you watch/)).toHaveValue("bell-and-mail");
   await expect(
     page.getByText("Comments and remarks. You watch the things you create automatically."),
   ).toBeVisible();

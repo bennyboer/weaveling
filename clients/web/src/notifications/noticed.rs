@@ -242,6 +242,10 @@ fn leads_to(told: &Told) -> Option<(String, &'static str)> {
         Told::FeedbackGiven { project, copy, .. } => {
             Some((route::reading_copy(project, copy), "notice-feedback-open"))
         }
+        Told::Replied { project, feedback } => Some((
+            route::feedback_piece(project, feedback),
+            "notice-replied-open",
+        )),
         Told::NotDelivered {
             undelivered: Undelivered::SharedWithYou { project, copy },
             ..
@@ -403,6 +407,8 @@ fn said(speech: Speech, news: &News) -> String {
         }
         (Told::Mentioned { .. }, true) => "notice-mentioned-by",
         (Told::Mentioned { .. }, false) => "notice-mentioned",
+        (Told::Replied { .. }, true) => "notice-replied-by",
+        (Told::Replied { .. }, false) => "notice-replied",
         (Told::SharedWithYou { .. }, true) => "notice-shared-by",
         (Told::SharedWithYou { .. }, false) => "notice-shared",
         (

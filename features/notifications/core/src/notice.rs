@@ -142,6 +142,14 @@ pub enum About {
         remarks: u32,
         by: Option<AccountId>,
     },
+    /// Someone replied in a thread the account watches, on a comment of a project it wrote or replied to:
+    /// one reply of theirs. It goes with the comment its thread replies to.
+    Replied {
+        project: ProjectLink,
+        thread: FeedbackLink,
+        submission: SubmissionLink,
+        by: Option<AccountId>,
+    },
     /// The address was invited into the instance or into a project, by a link ending with the token.
     /// It is only ever mailed: an invitation into a project waits in the account's bell anyway,
     /// and one into the instance is only ever for an address that belongs to no account.
@@ -362,6 +370,7 @@ impl About {
             | Self::GuestMentioned { project, .. }
             | Self::SharedWithYou { project, .. }
             | Self::FeedbackGiven { project, .. }
+            | Self::Replied { project, .. }
             | Self::Invited {
                 into: InvitedInto::Project { project, .. },
                 ..
@@ -383,6 +392,7 @@ impl About {
             Self::Mentioned { .. } => Some(NoticeKind::Mentioned),
             Self::SharedWithYou { .. } => Some(NoticeKind::SharedWithYou),
             Self::FeedbackGiven { .. } => Some(NoticeKind::FeedbackGiven),
+            Self::Replied { .. } => Some(NoticeKind::Replied),
             Self::Invited {
                 into: InvitedInto::Project { .. },
                 ..
@@ -400,9 +410,11 @@ impl About {
     pub fn subject(&self) -> Option<Subject> {
         match self {
             Self::RoleChanged { .. } | Self::FeedbackGiven { .. } => None,
-            Self::Mentioned { feedback, .. } | Self::GuestMentioned { feedback, .. } => {
-                Some(Subject::Feedback(feedback.clone()))
-            }
+            Self::Mentioned { feedback, .. }
+            | Self::GuestMentioned { feedback, .. }
+            | Self::Replied {
+                thread: feedback, ..
+            } => Some(Subject::Feedback(feedback.clone())),
             Self::SharedWithYou { invitation, .. } => {
                 Some(Subject::GuestInvitation(invitation.clone()))
             }
@@ -419,6 +431,7 @@ impl About {
             | Self::GuestMentioned { by, .. }
             | Self::SharedWithYou { by, .. }
             | Self::FeedbackGiven { by, .. }
+            | Self::Replied { by, .. }
             | Self::Invited { by, .. } => by.as_ref(),
             Self::Mentioned { by, .. } => Some(by),
             Self::NotDelivered { .. } => None,
@@ -439,6 +452,7 @@ impl About {
             | Self::Mentioned { .. }
             | Self::GuestMentioned { .. }
             | Self::FeedbackGiven { .. }
+            | Self::Replied { .. }
             | Self::NotDelivered { .. }
             | Self::Invited {
                 into: InvitedInto::Instance,
@@ -462,6 +476,7 @@ impl About {
             | Self::Mentioned { .. }
             | Self::SharedWithYou { .. }
             | Self::FeedbackGiven { .. }
+            | Self::Replied { .. }
             | Self::NotDelivered { .. }
             | Self::Invited { .. } => true,
         }
@@ -472,6 +487,7 @@ impl About {
             Self::RoleChanged { by, .. }
             | Self::SharedWithYou { by, .. }
             | Self::FeedbackGiven { by, .. }
+            | Self::Replied { by, .. }
             | Self::Invited { by, .. } => by.iter().collect(),
             Self::GuestMentioned { by, quote, .. } => by
                 .iter()

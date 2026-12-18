@@ -1,11 +1,12 @@
 use async_trait::async_trait;
+use eventpublishing::PublishedAgent;
 use eventsourcing::AccountId;
-use feedback_contract::{FeedbackEventDTO, SUBMITTED, SubjectDTO, WatcherDTO};
+use feedback_contract::{FeedbackEventDTO, SUBMITTED, SubjectDTO, SubmissionDTO, WatcherDTO};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use notifications_core::{
-    About, NoticeId, NotificationsCore, ProjectLink, ReadingCopyLink, Recipient, Sharable,
-    SubmissionLink,
+    About, FeedbackLink, NoticeId, NotificationsCore, ProjectLink, ReadingCopyLink, Recipient,
+    Sharable, SubmissionLink,
 };
 use projects_contract::context::PROJECT;
 use transacting::Transaction;
@@ -14,7 +15,8 @@ use crate::noting::AN_ACCOUNT;
 
 /// Notes, for each watcher a submission of feedback tells, the one notice of it, however many of its pieces are heard:
 /// whoever gave it, its project, the reading copy it was given on, and how many comments and remarks it held there.
-/// A piece in no submission tells nobody, and neither, as yet, a reply, sent in a submission on its thread.
+/// A reply, sent in a submission of its own on its thread, is noted as a reply, leading to the thread.
+/// A piece in no submission tells nobody.
 pub struct NoteFeedbackGivenListener {
     notifications: NotificationsCore,
 }
@@ -52,13 +54,21 @@ impl KeptHandler for NoteFeedbackGivenListener {
         ) else {
             return Err("a submission tells no subject it was given on".into());
         };
-        let SubjectDTO::ReadingCopy(copy) = subject else {
-            return Ok(());
+        let copy = match subject {
+            SubjectDTO::ReadingCopy(copy) => copy,
+            SubjectDTO::Feedback(thread) => {
+                return crate::noting_feedback::replied(
+                    &self.notifications,
+                    transaction,
+                    project,
+                    &thread,
+                    &submission,
+                    &by_of(&told.agent),
+                )
+                .await;
+            }
         };
-        let by = (told.agent.kind == AN_ACCOUNT)
-            .then_some(told.agent.id)
-            .flatten()
-            .map(AccountId::from);
+        let by = by_of(&told.agent);
 
         for WatcherDTO::Account { account } in &submission.watchers {
             self.notifications
@@ -80,6 +90,42 @@ impl KeptHandler for NoteFeedbackGivenListener {
 
         Ok(())
     }
+}
+
+/// Whoever gave a piece, where it was an account.
+fn by_of(agent: &PublishedAgent) -> Option<AccountId> {
+    (agent.kind == AN_ACCOUNT)
+        .then(|| agent.id.clone())
+        .flatten()
+        .map(AccountId::from)
+}
+
+/// Notes, for each watcher of a thread a reply tells, the one notice of it, leading to the thread.
+async fn replied(
+    notifications: &NotificationsCore,
+    transaction: &mut Transaction,
+    project: &str,
+    thread: &str,
+    submission: &SubmissionDTO,
+    by: &Option<AccountId>,
+) -> Result<(), Failure> {
+    for WatcherDTO::Account { account } in &submission.watchers {
+        notifications
+            .note_once(
+                Some(&mut *transaction),
+                Recipient::Account(AccountId::from(account.as_str())),
+                About::Replied {
+                    project: ProjectLink::from(project),
+                    thread: FeedbackLink::from(thread),
+                    submission: SubmissionLink::from(submission.id.as_str()),
+                    by: by.clone(),
+                },
+                NoticeId::of_submission(&submission.id, account),
+            )
+            .await?;
+    }
+
+    Ok(())
 }
 
 #[cfg(test)]
@@ -252,27 +298,41 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_reply_sent_on_its_thread_is_not_noted_as_feedback_on_a_copy() {
+    async fn each_watcher_of_a_thread_is_noted_a_reply_on_it_once() {
         // given: the workbench
         let bench = a_workbench();
+        let reply = submitted(
+            "feedback_9",
+            json!({
+                "id": "submission_2",
+                "subject": "feedback:feedback_1",
+                "comments": 1,
+                "remarks": 0,
+                "watchers": [{ "account": "account_ada" }],
+            }),
+        );
 
-        // when: a reply, sent in a submission on its thread, is heard
-        bench
-            .listener
-            .handle(&submitted(
-                "feedback_9",
-                json!({
-                    "id": "submission_2",
-                    "subject": "feedback:feedback_1",
-                    "comments": 1,
-                    "remarks": 0,
-                    "watchers": [{ "account": "account_ada" }],
-                }),
-            ))
-            .await
-            .expect("a reply is taken in");
+        // when: otto's reply on the thread of feedback 1 is heard, twice
+        for _ in 0..2 {
+            bench
+                .listener
+                .handle(&reply)
+                .await
+                .expect("a reply is taken in");
+        }
 
-        // then: nobody is noted feedback on a copy
-        assert!(noted(&bench).await.is_empty());
+        // then: ada is noted it once, leading to the thread
+        assert_eq!(
+            noted(&bench).await,
+            vec![(
+                "account_ada".to_owned(),
+                About::Replied {
+                    project: ProjectLink::from("project_1"),
+                    thread: FeedbackLink::from("feedback_1"),
+                    submission: SubmissionLink::from("submission_2"),
+                    by: Some(AccountId::from("account_otto")),
+                }
+            )]
+        );
     }
 }

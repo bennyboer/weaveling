@@ -100,6 +100,16 @@ pub enum AboutDTO {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         by: Option<String>,
     },
+    /// Someone replied in a thread the account watches, a comment of a project it wrote or replied to:
+    /// one reply of theirs, leading to the thread.
+    Replied {
+        project: String,
+        /// The comment the thread replies to.
+        feedback: String,
+        submission: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<String>,
+    },
     /// The account's address was invited into the instance or into a project.
     /// It is only ever mailed, so the bell shows it only inside a notice that it could not be delivered.
     Invited {
@@ -167,6 +177,7 @@ pub mod kind {
     pub const INVITED_TO_PROJECT: &str = "invited-to-project";
     pub const ROLE_CHANGED: &str = "role-changed";
     pub const FEEDBACK_GIVEN: &str = "feedback-given";
+    pub const REPLIED: &str = "replied";
 }
 
 pub mod refused {

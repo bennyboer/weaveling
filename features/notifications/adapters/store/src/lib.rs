@@ -64,6 +64,12 @@ enum StoredAbout {
         role: StoredRole,
         by: Option<String>,
     },
+    Replied {
+        project: String,
+        thread: String,
+        submission: String,
+        by: Option<String>,
+    },
     FeedbackGiven {
         project: String,
         on: StoredSharable,
@@ -330,6 +336,17 @@ impl From<&About> for StoredAbout {
                 role: StoredRole::from(*role),
                 by: by.as_ref().map(ToString::to_string),
             },
+            About::Replied {
+                project,
+                thread,
+                submission,
+                by,
+            } => Self::Replied {
+                project: project.to_string(),
+                thread: thread.to_string(),
+                submission: submission.to_string(),
+                by: by.as_ref().map(ToString::to_string),
+            },
             About::FeedbackGiven {
                 project,
                 on: Sharable::ReadingCopy(copy),
@@ -445,6 +462,17 @@ impl TryFrom<StoredAbout> for About {
             StoredAbout::RoleChanged { project, role, by } => Self::RoleChanged {
                 project: ProjectLink::from(project.as_str()),
                 role: Role::from(role),
+                by: by.map(AccountId::from),
+            },
+            StoredAbout::Replied {
+                project,
+                thread,
+                submission,
+                by,
+            } => Self::Replied {
+                project: ProjectLink::from(project.as_str()),
+                thread: FeedbackLink::from(thread.as_str()),
+                submission: SubmissionLink::from(submission.as_str()),
                 by: by.map(AccountId::from),
             },
             StoredAbout::FeedbackGiven {
