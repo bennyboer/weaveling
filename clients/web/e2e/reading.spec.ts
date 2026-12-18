@@ -2417,10 +2417,11 @@ test("a copy's feedback lists your drafts, each with what it is about, and one d
   // when: the feedback is opened
   await feedbackTab(page).click();
 
-  // then: nothing is said about the copy yet
-  await expect(feedback(page)).toContainText(
-    "Nothing said about this copy yet.",
-  );
+  // then: there are no drafts yet
+  await expect(feedback(page)).toBeVisible();
+  await expect(
+    feedback(page).getByRole("region", { name: "Your drafts" }),
+  ).toHaveCount(0);
 
   // when: drafts are written on the whole copy and on its section
   await aDraftOn(page, { kind: "whole" }, "The ending lands.");
