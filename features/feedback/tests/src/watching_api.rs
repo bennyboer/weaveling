@@ -12,7 +12,7 @@ use readings_contract::MADE;
 use serde_json::json;
 use transacting::InMemoryTransactions;
 
-use crate::support::{READING_COPY, as_, as_guest, feedback, refusal};
+use crate::support::{CLOSING_COPY, READING_COPY, as_, as_guest, feedback, refusal};
 
 fn watching_the_copy() -> String {
     format!("/feedback/watching?subject=reading_copy:{READING_COPY}")
@@ -136,6 +136,41 @@ async fn watching_is_asked_of_one_subject_at_a_time_and_only_one_feedback_is_giv
         answered.assert_status(StatusCode::BAD_REQUEST);
         assert_eq!(refusal(&answered), refused::SUBJECT_UNKNOWN, "{asked}");
     }
+}
+
+fn watched_among_the_copies() -> String {
+    format!("/feedback/watched?subjects=reading_copy:{CLOSING_COPY},reading_copy:{READING_COPY}")
+}
+
+#[tokio::test]
+async fn a_member_is_told_which_of_the_copies_asked_she_watches() {
+    // given: the feedback, and bea, a reader of the loom, who watches one of its two copies
+    let feedback = feedback().await;
+    let bea = as_(&feedback, "account_bea");
+    bea.put(&watching_the_copy()).await;
+
+    // when: she asks which of both copies she watches
+    let asked = bea.get(&watched_among_the_copies()).await;
+
+    // then: she is told the one she watches, as `subjects=` names it
+    asked.assert_status_ok();
+    assert_eq!(
+        asked.json::<Vec<String>>(),
+        [format!("reading_copy:{READING_COPY}")]
+    );
+}
+
+#[tokio::test]
+async fn which_copies_are_watched_is_told_only_to_members_of_their_project() {
+    // given: the feedback, and zed, who is no member of the loom
+    let feedback = feedback().await;
+    let zed = as_(&feedback, "account_zed");
+
+    // when: zed asks which of the loom's copies he watches
+    let asked = zed.get(&watched_among_the_copies()).await;
+
+    // then: they are not there for him
+    asked.assert_status(StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]

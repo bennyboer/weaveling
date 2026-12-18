@@ -112,6 +112,11 @@ pub fn router(feedback: FeedbackCore) -> Routes {
             &[SignedIn],
         )
         .route(
+            "/feedback/watched",
+            routing::get(watched_among),
+            &[SignedIn],
+        )
+        .route(
             "/feedback/{feedback}",
             routing::delete(delete),
             &[SignedIn, Guest],
@@ -277,6 +282,24 @@ async fn watching(
         .map_err(problem_of)?;
 
     Ok(Json(WatchingDTO { watching }))
+}
+
+/// The subjects you watch among those `subjects=` names, as `subjects=` names them, in the order asked.
+async fn watched_among(
+    State(feedback): State<FeedbackCore>,
+    Extension(agent): Extension<Agent>,
+    Query(asked): Query<OnSubjects>,
+) -> Result<Json<Vec<String>>, Problem> {
+    let subjects = subjects_named(&asked.subjects)?
+        .into_iter()
+        .map(transformer::subject_of)
+        .collect::<Result<_, _>>()?;
+    let watched = feedback
+        .watched_among(subjects, &agent)
+        .await
+        .map_err(problem_of)?;
+
+    Ok(Json(watched.iter().map(crate::telling::named).collect()))
 }
 
 async fn watch(

@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
@@ -8,6 +8,8 @@ use web_sys::Node;
 
 use crate::feedback;
 use crate::feedback::model::FeedbackCount;
+use crate::icons;
+use crate::icons::Icon;
 use crate::members::roles::Roles;
 use crate::moment;
 use crate::readings::copy_tools;
@@ -198,6 +200,18 @@ fn switcher(
                             .unwrap_or_default()
                     }
                 });
+                let watched = LocalResource::new(move || {
+                    let listed: Vec<ReadingCopyId> = copies
+                        .get()
+                        .map(|listed| listed.iter().map(|copy| copy.id.clone()).collect())
+                        .unwrap_or_default();
+
+                    async move {
+                        feedback::service::watched_among(&listed)
+                            .await
+                            .unwrap_or_default()
+                    }
+                });
 
                 html::div()
                     .id(PANEL)
@@ -218,6 +232,7 @@ fn switcher(
                                     reading.as_ref(),
                                     listed.to_vec(),
                                     counts.get().unwrap_or_default(),
+                                    watched.get().unwrap_or_default(),
                                 )
                             })
                         },
@@ -257,6 +272,7 @@ fn copy_entries(
     reading: Option<&ReadingCopyId>,
     listed: Vec<ListedReadingCopy>,
     counts: HashMap<ReadingCopyId, FeedbackCount>,
+    watched: HashSet<ReadingCopyId>,
 ) -> impl IntoView + use<> {
     let count = u32::try_from(listed.len()).unwrap_or(u32::MAX);
     let entries = listed
@@ -264,6 +280,7 @@ fn copy_entries(
         .map(|copy| {
             let here = reading == Some(&copy.id);
             let counted = counts.get(&copy.id).copied().unwrap_or_default();
+            let watching = watched.contains(&copy.id).then(watched_mark);
 
             html::a()
                 .href(route::reading_copy(slug, &copy.id.to_string()))
@@ -276,9 +293,11 @@ fn copy_entries(
                         maker(&copy),
                         extent(copy.extent)
                     )),
-                    html::span()
-                        .class("chips")
-                        .child((feedback_chips(counted), chips(&copy))),
+                    html::span().class("chips").child((
+                        watching,
+                        feedback_chips(counted),
+                        chips(&copy),
+                    )),
                 ))
         })
         .collect::<Vec<_>>();
@@ -302,6 +321,19 @@ fn maker(copy: &ListedReadingCopy) -> String {
             .clone()
             .unwrap_or_else(|| speech::say("copy-by-a-former-member"))
     }
+}
+
+/// The eye on a copy you watch, so you are told of feedback given on it.
+fn watched_mark() -> impl IntoView {
+    html::span()
+        .class("chip watched")
+        .attr("title", speech::said("copy-watched"))
+        .child((
+            icons::mark(Icon::Watch),
+            html::span()
+                .class("visually-hidden")
+                .child(speech::said("copy-watched")),
+        ))
 }
 
 /// How much of a copy's feedback is not done yet, and how many drafts of yours wait on it, where there is any.

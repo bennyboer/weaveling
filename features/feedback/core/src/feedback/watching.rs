@@ -10,7 +10,7 @@ use crate::about::Subject;
 use crate::catalog::CataloguedFeedback;
 use crate::comment::Mentioned;
 use crate::error::FeedbackError;
-use crate::feedback::FeedbackCore;
+use crate::feedback::{COUNTED_AT_ONCE, FeedbackCore};
 use crate::id::{FeedbackId, SubmissionId};
 use crate::link::{ProjectLink, ReadingCopyLink};
 use crate::piece::{FeedbackKind, Submission};
@@ -23,6 +23,29 @@ impl FeedbackCore {
         let account = self.watcher(subject, agent).await?;
 
         Ok(self.watches_of(&account).await?.watches(subject))
+    }
+
+    /// The subjects the account watches, among those asked, in the order asked.
+    /// It must be an account that may read every project the subjects lie in. At most `COUNTED_AT_ONCE` are asked at once.
+    pub async fn watched_among(
+        &self,
+        subjects: Vec<Subject>,
+        agent: &Agent,
+    ) -> Result<Vec<Subject>, FeedbackError> {
+        if subjects.len() > COUNTED_AT_ONCE {
+            return Err(FeedbackError::TooManyCounted);
+        }
+        let Agent::Account(account) = agent else {
+            return Err(FeedbackError::ProjectNotThere);
+        };
+        self.assert_may_read_the_projects_of(&subjects, agent)
+            .await?;
+        let watches = self.watches_of(account).await?;
+
+        Ok(subjects
+            .into_iter()
+            .filter(|subject| watches.watches(subject))
+            .collect())
     }
 
     /// Starts watching the subject. Watching it already changes nothing.

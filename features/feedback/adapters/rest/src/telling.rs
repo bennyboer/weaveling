@@ -71,7 +71,7 @@ impl FeedbackFollowers for TellingFollowers {
 }
 
 /// A subject as `subjects=` names it.
-fn named(subject: &Subject) -> String {
+pub(crate) fn named(subject: &Subject) -> String {
     match subject {
         Subject::ReadingCopy(copy) => SubjectDTO::ReadingCopy(copy.to_string()),
         Subject::Feedback(piece) => SubjectDTO::Feedback(piece.to_string()),

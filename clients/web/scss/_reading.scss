@@ -334,6 +334,17 @@
   &.frozen {
     background: color-mix(in srgb, var(--tint-1) 16%, transparent);
   }
+
+  &.watched {
+    padding-inline: 0.375rem;
+    background: none;
+    border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
+
+    svg {
+      width: 0.8125rem;
+      height: 0.8125rem;
+    }
+  }
 }
 
 .reading-view .reading-bar + .book {

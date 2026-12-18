@@ -1477,6 +1477,48 @@ test("watching a copy goes back where the change fails", async ({ page }) => {
   await expect(watching).toHaveAttribute("aria-pressed", "false");
 });
 
+test("the switcher marks the copies you watch", async ({ page }) => {
+  // given: a reader reading a copy they do not watch, asked which they watch once it is opened
+  const asked = await watchingAnswered(page, false);
+  await aCopyReadAs(page, "ReadingWatchedMarked", "reader");
+  const copy = new URL(page.url()).pathname.split("/").pop()!;
+  await page.route(
+    (url) => url.pathname === "/api/feedback/watched",
+    (route) => {
+      const subjects = new URL(route.request().url()).searchParams.get("subjects")!.split(",");
+      const watched = asked.at(-1) === "PUT reading_copy" ? [`reading_copy:${copy}`] : [];
+      return route.fulfill({ json: subjects.filter((subject) => watched.includes(subject)) });
+    },
+  );
+  const marks = whatToRead(page).locator(".chip.watched");
+
+  // when: the switcher is opened
+  await switcher(page).click();
+
+  // then: no copy is marked
+  await expect(whatToRead(page).locator(".entry")).toHaveCount(3);
+  await expect(marks).toHaveCount(0);
+
+  // when: the copy is watched, and the switcher opened again
+  await switcher(page).click();
+  await expect(whatToRead(page)).toHaveCount(0);
+  await page
+    .getByRole("toolbar", { name: "This copy" })
+    .getByRole("button", { name: "Watching" })
+    .click();
+  await expect.poll(() => asked).toEqual(["PUT reading_copy"]);
+  await switcher(page).click();
+
+  // then: the copy is marked as watched, and no other
+  const watched = whatToRead(page).locator(".entry", {
+    has: page.locator(".chip.watched"),
+  });
+  await expect(watched).toHaveCount(1);
+  await expect(watched.locator(".name")).toHaveText("Draft for Lena");
+  await expect(marks).toHaveText("You watch this copy.");
+  await expect(marks).toHaveAttribute("title", "You watch this copy.");
+});
+
 test("the switcher lists the live work and every reading copy, with when each closes and is deleted", async ({
   page,
 }) => {

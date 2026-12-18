@@ -1467,6 +1467,7 @@ links-open = Teilen…
 copy-bar = Diese Kopie
 watching = Beobachten
 watching-told = Über neues Feedback zu dieser Kopie benachrichtigt werden
+copy-watched = Du beobachtest diese Kopie.
 links-title = Links zu „{ $copy }“
 links-intro = Wer einem Link folgt, liest diese Kopie und kommentiert sie, sonst nichts vom Projekt. Die Kommentare bleiben, wenn ein Link zurückgezogen wird.
 links-new = Neuer Link

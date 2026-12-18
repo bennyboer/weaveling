@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use feedback_contract::{
     AboutDTO, AskedDTO, COUNTED_AT_ONCE, CommentBlockDTO, DraftFeedbackRequest, FeedbackCountDTO,
@@ -409,6 +409,37 @@ pub async fn watch(copy: &ReadingCopyId, watching: bool) -> Result<(), ApiError>
     http::checked(response, SUBJECT).await?;
 
     Ok(())
+}
+
+/// The reading copies you watch, among those asked.
+pub async fn watched_among(copies: &[ReadingCopyId]) -> Result<HashSet<ReadingCopyId>, ApiError> {
+    let mut watched = HashSet::new();
+    for batch in copies.chunks(COUNTED_AT_ONCE) {
+        let asked = AskedDTO {
+            subjects: batch
+                .iter()
+                .map(|copy| SubjectDTO::ReadingCopy(copy.to_string()))
+                .collect(),
+            ..AskedDTO::default()
+        };
+        let response = http::sent(Request::get(&format!(
+            "{FEEDBACK}/watched?{}",
+            asked.to_query()
+        )))
+        .await?;
+        let told: Vec<String> = http::parsed(response, SUBJECT).await?;
+        watched.extend(
+            SubjectDTO::listed(&told.join(","))
+                .unwrap_or_default()
+                .into_iter()
+                .filter_map(|subject| match subject {
+                    SubjectDTO::ReadingCopy(copy) => Some(ReadingCopyId::from(copy)),
+                    SubjectDTO::Feedback(_) => None,
+                }),
+        );
+    }
+
+    Ok(watched)
 }
 
 fn watching_at(copy: &ReadingCopyId) -> String {
