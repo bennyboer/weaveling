@@ -33,8 +33,8 @@ impl AccountsCore {
         password: &str,
         delete_comments: bool,
     ) -> Result<PendingDeletion, AccountsError> {
-        self.password_confirmed(account, password).await?;
-        self.nothing_to_hand_over(account).await?;
+        self.assert_password_fits(account, password).await?;
+        self.assert_nothing_to_hand_over(account).await?;
         let until = self.clock.now() + KEPT_BEFORE_DELETION;
 
         let pending = transacting::retrying!(&*self.transactions, |transaction| {
@@ -65,14 +65,14 @@ impl AccountsCore {
         account: &AccountId,
         expected: Option<Version>,
     ) -> Result<PendingDeletion, AccountsError> {
-        self.nothing_to_hand_over(account).await?;
+        self.assert_nothing_to_hand_over(account).await?;
         let until = self.clock.now() + KEPT_BEFORE_DELETION;
 
         let pending = transacting::retrying!(
             &*self.transactions,
             eventsourcing::tries_for(expected),
             |transaction| {
-                self.still_operating(transaction, by).await?;
+                self.assert_still_operating(transaction, by).await?;
                 self.deletion_asked_in(
                     transaction,
                     account,
@@ -152,7 +152,7 @@ impl AccountsCore {
             &*self.transactions,
             eventsourcing::tries_for(expected),
             |transaction| {
-                self.still_operating(transaction, by).await?;
+                self.assert_still_operating(transaction, by).await?;
                 self.commanded_in(
                     transaction,
                     account,
@@ -254,7 +254,8 @@ impl AccountsCore {
         Ok((sessions, codes))
     }
 
-    async fn nothing_to_hand_over(&self, account: &AccountId) -> Result<(), AccountsError> {
+    /// Refuses while the account still owns projects it must hand over first.
+    async fn assert_nothing_to_hand_over(&self, account: &AccountId) -> Result<(), AccountsError> {
         let due = self.catalog.projects_to_hand_over(account).await?;
         if due.is_empty() {
             Ok(())

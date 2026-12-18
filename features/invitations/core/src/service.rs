@@ -200,11 +200,15 @@ impl InvitationService {
         Self { each_hour, ..self }
     }
 
-    /// Checks whether an invitation may be issued.
+    /// Refuses an invitation that may not be issued now.
     /// Only a few invitations may be issued to the same address.
     /// The same account may only issue so many each hour.
     /// This stops anyone from mailing strangers in bulk through invitations.
-    pub async fn admitted(&self, to: &EmailAddress, by: &Agent) -> Result<(), InvitationsError> {
+    pub async fn assert_admitted(
+        &self,
+        to: &EmailAddress,
+        by: &Agent,
+    ) -> Result<(), InvitationsError> {
         let now = self.clock.now();
         if let Admission::Wait(wait) = self
             .throttles

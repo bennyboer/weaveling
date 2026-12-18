@@ -78,7 +78,7 @@ impl ProjectsCore {
 
     pub async fn read(&self, id: &str, agent: &Agent) -> Result<Standing<Project>, ProjectsError> {
         let id: ProjectId = id.parse()?;
-        self.authorized(agent, Act::Read, &id).await?;
+        self.assert_may(agent, Act::Read, &id).await?;
 
         self.service.latest(&id).await
     }
@@ -90,7 +90,8 @@ impl ProjectsCore {
         expected: Option<Version>,
         agent: &Agent,
     ) -> Result<Standing<Project>, ProjectsError> {
-        let id = self.authorized_to_manage(id, agent).await?;
+        let id: ProjectId = id.parse()?;
+        self.assert_may(agent, Act::Manage, &id).await?;
         transacting::retrying!(
             &*self.transactions,
             eventsourcing::tries_for(expected),
@@ -111,7 +112,8 @@ impl ProjectsCore {
         expected: Option<Version>,
         agent: &Agent,
     ) -> Result<Standing<Project>, ProjectsError> {
-        let id = self.authorized_to_manage(id, agent).await?;
+        let id: ProjectId = id.parse()?;
+        self.assert_may(agent, Act::Manage, &id).await?;
         transacting::retrying!(
             &*self.transactions,
             eventsourcing::tries_for(expected),
@@ -131,7 +133,8 @@ impl ProjectsCore {
         expected: Option<Version>,
         agent: &Agent,
     ) -> Result<(), ProjectsError> {
-        let id = self.authorized_to_manage(id, agent).await?;
+        let id: ProjectId = id.parse()?;
+        self.assert_may(agent, Act::Manage, &id).await?;
         let until = self.clock.now() + KEPT_IN_THE_TRASH_FOR;
 
         transacting::retrying!(
@@ -158,7 +161,7 @@ impl ProjectsCore {
 
     pub async fn restore(&self, id: &str, agent: &Agent) -> Result<(), ProjectsError> {
         let id: ProjectId = id.parse()?;
-        self.authorized(agent, Act::Restore, &id).await?;
+        self.assert_may(agent, Act::Restore, &id).await?;
 
         transacting::retrying!(&*self.transactions, |transaction| {
             self.service.restore(transaction, &id, agent).await?;
@@ -285,18 +288,9 @@ impl ProjectsCore {
         })
     }
 
-    async fn authorized_to_manage(
-        &self,
-        id: &str,
-        agent: &Agent,
-    ) -> Result<ProjectId, ProjectsError> {
-        let id: ProjectId = id.parse()?;
-        self.authorized(agent, Act::Manage, &id).await?;
-
-        Ok(id)
-    }
-
-    async fn authorized(
+    /// Refuses unless the agent may do the act on the project: a member who may only read it is no owner,
+    /// one who may only restore it finds it in the trash, and to anyone else it is not there.
+    async fn assert_may(
         &self,
         agent: &Agent,
         act: Act,

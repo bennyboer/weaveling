@@ -10,7 +10,7 @@ use crate::about::Subject;
 use crate::catalog::CataloguedFeedback;
 use crate::comment::Mentioned;
 use crate::error::FeedbackError;
-use crate::feedback::{COUNTED_AT_ONCE, FeedbackCore};
+use crate::feedback::FeedbackCore;
 use crate::id::{FeedbackId, SubmissionId};
 use crate::link::{ProjectLink, ReadingCopyLink};
 use crate::piece::{FeedbackKind, Submission};
@@ -32,9 +32,7 @@ impl FeedbackCore {
         subjects: Vec<Subject>,
         agent: &Agent,
     ) -> Result<Vec<Subject>, FeedbackError> {
-        if subjects.len() > COUNTED_AT_ONCE {
-            return Err(FeedbackError::TooManyCounted);
-        }
+        self.assert_within_counted_at_once(subjects.len())?;
         let Agent::Account(account) = agent else {
             return Err(FeedbackError::ProjectNotThere);
         };

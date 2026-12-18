@@ -57,18 +57,13 @@ impl OutlinesCore {
 
     pub async fn open(&self, project: &str, agent: &Agent) -> Result<Open, OutlinesError> {
         let project = ProjectLink::from(project);
-        self.authorized(agent, Act::Read, &project, || {
+        self.assert_may(agent, Act::Read, &project, || {
             OutlinesError::ProjectNotThere
         })
         .await?;
         let id = transacting::retrying!(&*self.transactions, |transaction| {
-            if self
-                .catalog
-                .has_project_tombstone_within(transaction, &project)
-                .await?
-            {
-                return Err(OutlinesError::ProjectNotThere);
-            }
+            self.assert_project_not_deleted(transaction, &project)
+                .await?;
             self.service.claim(transaction, &project, agent).await
         })?;
 
@@ -85,7 +80,7 @@ impl OutlinesCore {
     ) -> Result<Standing<Outline>, OutlinesError> {
         let outline: OutlineId = outline.parse()?;
         let standing = self.service.latest(&outline).await?;
-        self.authorized(agent, Act::Read, standing.state.project(), || {
+        self.assert_may(agent, Act::Read, standing.state.project(), || {
             service::not_found(&outline)
         })
         .await?;
@@ -227,15 +222,11 @@ impl OutlinesCore {
         agent: &Agent,
     ) -> Result<Changed, OutlinesError> {
         let outline: OutlineId = outline.parse()?;
-        let project = self.authorized_to_write(&outline, agent).await?;
-        if self
-            .belongings
-            .owner_of(kind_of(&attachment), attachment.as_str(), PROJECT)
-            .await?
-            .is_some_and(|known| known != project.as_str())
-        {
-            return Err(OutlinesError::AttachmentNotThere);
-        }
+        let project = self.service.latest(&outline).await?.state.project().clone();
+        self.assert_may(agent, Act::Write, &project, || service::not_found(&outline))
+            .await?;
+        self.assert_not_of_another_project(&attachment, &project)
+            .await?;
 
         self.carried_out(
             &outline,
@@ -445,7 +436,7 @@ impl OutlinesCore {
         outline: OutlineId,
         gone: &Attachment,
     ) -> Result<(), OutlinesError> {
-        self.authorized_to_write(&outline, &Agent::System).await?;
+        self.assert_may_write(&outline, &Agent::System).await?;
         match self
             .service
             .carry_out(
@@ -472,7 +463,7 @@ impl OutlinesCore {
         outline: &OutlineId,
         command: OutlineCommand,
     ) -> Result<(), OutlinesError> {
-        self.authorized_to_write(outline, &Agent::System).await?;
+        self.assert_may_write(outline, &Agent::System).await?;
         transacting::retrying!(&*self.transactions, |transaction| {
             self.service
                 .carry_out(transaction, outline, command.clone(), None, &Agent::System)
@@ -490,7 +481,7 @@ impl OutlinesCore {
         agent: &Agent,
     ) -> Result<Changed, OutlinesError> {
         let outline: OutlineId = outline.parse()?;
-        self.authorized_to_write(&outline, agent).await?;
+        self.assert_may_write(&outline, agent).await?;
 
         self.carried_out(&outline, command, expected, agent).await
     }
@@ -524,21 +515,59 @@ impl OutlinesCore {
         })
     }
 
-    async fn authorized_to_write(
+    /// Refuses unless the agent may write the project the outline belongs to.
+    /// To anyone who may not even read it, the outline is not there.
+    async fn assert_may_write(
         &self,
         outline: &OutlineId,
         agent: &Agent,
-    ) -> Result<ProjectLink, OutlinesError> {
+    ) -> Result<(), OutlinesError> {
         let standing = self.service.latest(outline).await?;
-        let project = standing.state.project().clone();
 
-        self.authorized(agent, Act::Write, &project, || service::not_found(outline))
-            .await?;
-
-        Ok(project)
+        self.assert_may(agent, Act::Write, standing.state.project(), || {
+            service::not_found(outline)
+        })
+        .await
     }
 
-    async fn authorized(
+    /// Refuses where the project was deleted, as its tombstone tells within the transaction.
+    async fn assert_project_not_deleted(
+        &self,
+        transaction: &mut Transaction,
+        project: &ProjectLink,
+    ) -> Result<(), OutlinesError> {
+        if self
+            .catalog
+            .has_project_tombstone_within(transaction, project)
+            .await?
+        {
+            return Err(OutlinesError::ProjectNotThere);
+        }
+
+        Ok(())
+    }
+
+    /// Refuses an idea or a scene known to belong to another project than the outline's.
+    async fn assert_not_of_another_project(
+        &self,
+        attachment: &Attachment,
+        project: &ProjectLink,
+    ) -> Result<(), OutlinesError> {
+        if self
+            .belongings
+            .owner_of(kind_of(attachment), attachment.as_str(), PROJECT)
+            .await?
+            .is_some_and(|known| known != project.as_str())
+        {
+            return Err(OutlinesError::AttachmentNotThere);
+        }
+
+        Ok(())
+    }
+
+    /// Refuses unless the agent may do the act on the project: a member who may only read it is no author,
+    /// and anyone else is refused as `otherwise` says.
+    async fn assert_may(
         &self,
         agent: &Agent,
         act: Act,

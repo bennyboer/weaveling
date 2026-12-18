@@ -30,7 +30,8 @@ impl AccountsCore {
         password: &str,
     ) -> Result<(AccountId, Account, OffsetDateTime), AccountsError> {
         let email = EmailAddress::new(email)?;
-        self.admitted(Guarded::SigningIn, email.as_str()).await?;
+        self.assert_admitted(Guarded::SigningIn, email.as_str())
+            .await?;
         let began = self.clock.now();
 
         let Some((id, account, kept)) = self.signing_in_as(&email).await? else {
@@ -43,14 +44,26 @@ impl AccountsCore {
         self.throttles
             .clear(Guarded::SigningIn.as_str(), email.as_str())
             .await?;
+        self.assert_may_sign_in(&account)?;
+
+        Ok((id, account, began))
+    }
+
+    /// Refuses an account its operator locked, and one whose address is not confirmed yet.
+    pub(super) fn assert_may_sign_in(&self, account: &Account) -> Result<(), AccountsError> {
         if account.is_locked_by_the_operator() {
             return Err(AccountsError::Locked);
         }
+        self.assert_verified(account)
+    }
+
+    /// Refuses an account whose address is not confirmed yet.
+    pub(super) fn assert_verified(&self, account: &Account) -> Result<(), AccountsError> {
         if !account.is_verified() {
             return Err(AccountsError::NotVerifiedYet);
         }
 
-        Ok((id, account, began))
+        Ok(())
     }
 
     pub async fn begin_session(

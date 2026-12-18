@@ -16,10 +16,8 @@ impl AssetsCore {
         most: u64,
         agent: &Agent,
     ) -> Result<(), AssetsError> {
-        self.operating(agent).await?;
-        if most > MOST_COUNTED {
-            return Err(AssetsError::LimitUncountable);
-        }
+        self.assert_operator(agent).await?;
+        self.assert_countable(most)?;
         let account = AccountId::from(account);
 
         transacting::retrying!(&*self.transactions, |transaction| {
@@ -38,7 +36,7 @@ impl AssetsCore {
         account: &str,
         agent: &Agent,
     ) -> Result<(), AssetsError> {
-        self.operating(agent).await?;
+        self.assert_operator(agent).await?;
         let account = AccountId::from(account);
 
         transacting::retrying!(&*self.transactions, |transaction| {
@@ -51,7 +49,7 @@ impl AssetsCore {
     /// Returns how much storage the whole instance uses, and its limit.
     /// Only an operator may ask.
     pub async fn instance_storage(&self, agent: &Agent) -> Result<InstanceStorage, AssetsError> {
-        self.operating(agent).await?;
+        self.assert_operator(agent).await?;
 
         transacting::retrying!(&*self.transactions, |transaction| {
             let usage = self.catalog.usage_within(transaction, None, None).await?;
@@ -75,7 +73,7 @@ impl AssetsCore {
         at_most: u64,
         agent: &Agent,
     ) -> Result<Listed<AccountStorage>, AssetsError> {
-        self.operating(agent).await?;
+        self.assert_operator(agent).await?;
 
         transacting::retrying!(&*self.transactions, |transaction| {
             let held = self
@@ -126,7 +124,7 @@ impl AssetsCore {
         at_most: u64,
         agent: &Agent,
     ) -> Result<Listed<ProjectStorage>, AssetsError> {
-        self.operating(agent).await?;
+        self.assert_operator(agent).await?;
 
         let held = transacting::retrying!(&*self.transactions, |transaction| {
             Ok::<_, AssetsError>(
@@ -177,12 +175,22 @@ impl AssetsCore {
         ))
     }
 
-    async fn operating(&self, agent: &Agent) -> Result<(), AssetsError> {
+    /// Refuses anyone but an operator.
+    async fn assert_operator(&self, agent: &Agent) -> Result<(), AssetsError> {
         if self.authorizer.operates(agent).await? {
             Ok(())
         } else {
             Err(AssetsError::NotAnOperator)
         }
+    }
+
+    /// Refuses a limit larger than every backend can count.
+    fn assert_countable(&self, most: u64) -> Result<(), AssetsError> {
+        if most > MOST_COUNTED {
+            return Err(AssetsError::LimitUncountable);
+        }
+
+        Ok(())
     }
 }
 

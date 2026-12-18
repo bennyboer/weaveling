@@ -22,6 +22,9 @@ pub enum SceneError {
     Unusable(#[from] yrs::error::UpdateError),
 }
 
+/// Personal data: what the author wrote, as its title and its text.
+/// Kept so that authors can write their scenes.
+/// Cleaned up: deleting it removes it whole, by hand or by `delete-scenes-of-deleted-project`.
 pub struct Scene {
     id: SceneId,
     project: ProjectLink,

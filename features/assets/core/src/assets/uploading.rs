@@ -55,7 +55,7 @@ impl AssetsCore {
         agent: &Agent,
     ) -> Result<(AssetId, Standing<Asset>), AssetsError> {
         let project = ProjectLink::from(project);
-        self.authorized(agent, Act::Write, &project, || AssetsError::ProjectNotThere)
+        self.assert_may(agent, Act::Write, &project, || AssetsError::ProjectNotThere)
             .await?;
 
         self.upload(Owner::Project(project), uploaded, agent).await
@@ -89,7 +89,7 @@ impl AssetsCore {
         let id: AssetId = id.parse()?;
         self.seen_by(&id, agent).await?;
         let project = ProjectLink::from(project);
-        self.authorized(agent, Act::Write, &project, || AssetsError::ProjectNotThere)
+        self.assert_may(agent, Act::Write, &project, || AssetsError::ProjectNotThere)
             .await?;
         let original = self
             .contents
@@ -111,11 +111,7 @@ impl AssetsCore {
         uploaded: Vec<u8>,
         agent: &Agent,
     ) -> Result<(AssetId, Standing<Asset>), AssetsError> {
-        if let Some(limit) = self.limits.on_the_upload()
-            && !limit.takes(uploaded.len() as u64)
-        {
-            return Err(AssetsError::LimitReached(limit));
-        }
+        self.assert_within_upload_limit(uploaded.len() as u64)?;
 
         let images = self.images.clone();
         let (uploaded, prepared) = preparing::aside(move || {
@@ -127,7 +123,7 @@ impl AssetsCore {
         let counted_against = CountedAgainst::of(&owner, agent);
         let total_size = prepared.total_size();
         transacting::retrying!(&*self.transactions, |transaction| {
-            self.within_limits(transaction, &counted_against, total_size)
+            self.assert_within_limits(transaction, &counted_against, total_size)
                 .await
         })?;
 
@@ -148,9 +144,20 @@ impl AssetsCore {
         Ok((id, self.events.latest(&AggregateId::from(&id)).await?))
     }
 
+    /// Refuses an upload of more bytes than the limit on a single upload.
+    fn assert_within_upload_limit(&self, size: u64) -> Result<(), AssetsError> {
+        if let Some(limit) = self.limits.on_the_upload()
+            && !limit.takes(size)
+        {
+            return Err(AssetsError::LimitReached(limit));
+        }
+
+        Ok(())
+    }
+
     /// Refuses an upload of this many bytes if it would pass a limit, as the catalog stands in this transaction.
     /// The installation's limit is checked first.
-    async fn within_limits(
+    async fn assert_within_limits(
         &self,
         transaction: &mut Transaction,
         counted_against: &CountedAgainst,
@@ -197,7 +204,7 @@ impl AssetsCore {
         let total_size = prepared.total_size();
 
         transacting::retrying!(&*self.transactions, |transaction| {
-            self.within_limits(transaction, counted_against, total_size)
+            self.assert_within_limits(transaction, counted_against, total_size)
                 .await?;
             self.events
                 .begin(

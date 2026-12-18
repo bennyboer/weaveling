@@ -57,16 +57,11 @@ impl BoardsCore {
 
     pub async fn open(&self, project: &str, agent: &Agent) -> Result<Open, BoardsError> {
         let project = ProjectLink::from(project);
-        self.authorized(agent, Act::Read, &project, || BoardsError::ProjectNotThere)
+        self.assert_may(agent, Act::Read, &project, || BoardsError::ProjectNotThere)
             .await?;
         let id = transacting::retrying!(&*self.transactions, |transaction| {
-            if self
-                .catalog
-                .has_project_tombstone_within(transaction, &project)
-                .await?
-            {
-                return Err(BoardsError::ProjectNotThere);
-            }
+            self.assert_project_still_there(transaction, &project)
+                .await?;
             self.service.claim(transaction, &project, agent).await
         })?;
 
@@ -79,7 +74,7 @@ impl BoardsCore {
     pub async fn read(&self, board: &str, agent: &Agent) -> Result<Standing<Board>, BoardsError> {
         let board: BoardId = board.parse()?;
         let standing = self.service.latest(&board).await?;
-        self.authorized(agent, Act::Read, standing.state.project(), || {
+        self.assert_may(agent, Act::Read, standing.state.project(), || {
             service::not_found(&board)
         })
         .await?;
@@ -106,15 +101,9 @@ impl BoardsCore {
         agent: &Agent,
     ) -> Result<Standing<Board>, BoardsError> {
         let board: BoardId = board.parse()?;
-        let project = self.authorized_to_write(&board, agent).await?;
-        if self
-            .belongings
-            .owner_of(IDEA, idea.as_str(), PROJECT)
-            .await?
-            .is_some_and(|known| known != project.as_str())
-        {
-            return Err(BoardsError::IdeaNotThere);
-        }
+        let project = self.writable_project(&board, agent).await?;
+        self.assert_idea_of_no_other_project(&idea, &project)
+            .await?;
 
         self.carried_out(
             &board,
@@ -327,7 +316,7 @@ impl BoardsCore {
         board: BoardId,
         gone: &IdeaLink,
     ) -> Result<(), BoardsError> {
-        self.authorized_to_write(&board, &Agent::System).await?;
+        self.assert_may_write(&board, &Agent::System).await?;
         match self
             .service
             .carry_out(
@@ -352,7 +341,7 @@ impl BoardsCore {
         board: &BoardId,
         command: BoardCommand,
     ) -> Result<(), BoardsError> {
-        self.authorized_to_write(board, &Agent::System).await?;
+        self.assert_may_write(board, &Agent::System).await?;
         transacting::retrying!(&*self.transactions, |transaction| {
             self.service
                 .carry_out(transaction, board, command.clone(), None, &Agent::System)
@@ -370,7 +359,7 @@ impl BoardsCore {
         agent: &Agent,
     ) -> Result<Standing<Board>, BoardsError> {
         let board: BoardId = board.parse()?;
-        self.authorized_to_write(&board, agent).await?;
+        self.assert_may_write(&board, agent).await?;
 
         self.carried_out(&board, command, expected, agent).await
     }
@@ -395,7 +384,50 @@ impl BoardsCore {
         self.service.latest(board).await
     }
 
-    async fn authorized_to_write(
+    /// Refuses a project that has a tombstone, as it was deleted.
+    async fn assert_project_still_there(
+        &self,
+        transaction: &mut Transaction,
+        project: &ProjectLink,
+    ) -> Result<(), BoardsError> {
+        if self
+            .catalog
+            .has_project_tombstone_within(transaction, project)
+            .await?
+        {
+            return Err(BoardsError::ProjectNotThere);
+        }
+
+        Ok(())
+    }
+
+    /// Refuses an idea known to belong to another project than the one given.
+    async fn assert_idea_of_no_other_project(
+        &self,
+        idea: &IdeaLink,
+        project: &ProjectLink,
+    ) -> Result<(), BoardsError> {
+        if self
+            .belongings
+            .owner_of(IDEA, idea.as_str(), PROJECT)
+            .await?
+            .is_some_and(|known| known != project.as_str())
+        {
+            return Err(BoardsError::IdeaNotThere);
+        }
+
+        Ok(())
+    }
+
+    /// Refuses unless the agent may write on the board.
+    async fn assert_may_write(&self, board: &BoardId, agent: &Agent) -> Result<(), BoardsError> {
+        self.writable_project(board, agent).await?;
+
+        Ok(())
+    }
+
+    /// The project of a board the agent may write on.
+    async fn writable_project(
         &self,
         board: &BoardId,
         agent: &Agent,
@@ -403,13 +435,15 @@ impl BoardsCore {
         let standing = self.service.latest(board).await?;
         let project = standing.state.project().clone();
 
-        self.authorized(agent, Act::Write, &project, || service::not_found(board))
+        self.assert_may(agent, Act::Write, &project, || service::not_found(board))
             .await?;
 
         Ok(project)
     }
 
-    async fn authorized(
+    /// Refuses unless the agent may act on the project: a reader who may not is no author,
+    /// and to anyone else it is refused as `otherwise` says.
+    async fn assert_may(
         &self,
         agent: &Agent,
         act: Act,

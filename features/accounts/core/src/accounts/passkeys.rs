@@ -50,12 +50,7 @@ impl AccountsCore {
                 CeremonyFailed::NothingUnderWay => AccountsError::NoKeyBeingAsked,
                 CeremonyFailed::Refused => AccountsError::KeyRefused,
             })?;
-        if holder.is_locked_by_the_operator() {
-            return Err(AccountsError::Locked);
-        }
-        if !holder.is_verified() {
-            return Err(AccountsError::NotVerifiedYet);
-        }
+        self.assert_may_sign_in(&holder)?;
         let began = self.clock.now();
 
         transacting::retrying!(&*self.transactions, |transaction| {

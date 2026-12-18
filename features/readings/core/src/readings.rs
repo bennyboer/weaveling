@@ -80,9 +80,7 @@ impl ReadingsCore {
     /// The book as it is written now, put together from its outline and its scenes' text.
     /// It is there only for whoever may read the project.
     pub async fn live_book(&self, project: &str, agent: &Agent) -> Result<Contents, ReadingsError> {
-        if !self.authorizer.may(agent, Act::Read, project).await? {
-            return Err(ReadingsError::ProjectNotThere);
-        }
+        self.assert_may_read_project(project, agent).await?;
 
         self.work_as_it_is(ProjectLink::from(project)).await
     }
@@ -100,6 +98,19 @@ impl ReadingsCore {
         let texts = self.texts.texts_of(&scenes).await?;
 
         Ok(put_together(project, outline, texts))
+    }
+
+    /// Refuses an agent who may not read the project, to whom it is not there.
+    pub(crate) async fn assert_may_read_project(
+        &self,
+        project: &str,
+        agent: &Agent,
+    ) -> Result<(), ReadingsError> {
+        if !self.authorizer.may(agent, Act::Read, project).await? {
+            return Err(ReadingsError::ProjectNotThere);
+        }
+
+        Ok(())
     }
 }
 

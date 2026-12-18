@@ -45,7 +45,7 @@ impl IdeasCore {
 
     pub async fn list(&self, project: &str, agent: &Agent) -> Result<Vec<IdeaSummary>, IdeasError> {
         let project = ProjectLink::from(project);
-        self.authorized(agent, Act::Read, &project, || IdeasError::ProjectNotThere)
+        self.assert_may(agent, Act::Read, &project, || IdeasError::ProjectNotThere)
             .await?;
 
         Ok(self.catalog.in_project(&project).await?)
@@ -58,16 +58,11 @@ impl IdeasCore {
         agent: &Agent,
     ) -> Result<(IdeaId, Standing<Idea>), IdeasError> {
         let project = ProjectLink::from(project);
-        self.authorized(agent, Act::Write, &project, || IdeasError::ProjectNotThere)
+        self.assert_may(agent, Act::Write, &project, || IdeasError::ProjectNotThere)
             .await?;
         let id = transacting::retrying!(&*self.transactions, |transaction| {
-            if self
-                .catalog
-                .has_project_tombstone_within(transaction, &project)
-                .await?
-            {
-                return Err(IdeasError::ProjectNotThere);
-            }
+            self.assert_project_still_there(transaction, &project)
+                .await?;
             self.service
                 .capture(transaction, &project, title, agent)
                 .await
@@ -79,7 +74,7 @@ impl IdeasCore {
     pub async fn read(&self, id: &str, agent: &Agent) -> Result<Standing<Idea>, IdeasError> {
         let id: IdeaId = id.parse()?;
         let standing = self.service.latest(&id).await?;
-        self.authorized(agent, Act::Read, standing.state.project(), || {
+        self.assert_may(agent, Act::Read, standing.state.project(), || {
             not_found(&id)
         })
         .await?;
@@ -94,7 +89,7 @@ impl IdeasCore {
         expected: Option<Version>,
         agent: &Agent,
     ) -> Result<Standing<Idea>, IdeasError> {
-        let id = self.authorized_to_write(id, agent).await?;
+        let id = self.writable_idea(id, agent).await?;
         transacting::retrying!(
             &*self.transactions,
             eventsourcing::tries_for(expected),
@@ -114,7 +109,7 @@ impl IdeasCore {
         expected: Option<Version>,
         agent: &Agent,
     ) -> Result<Version, IdeasError> {
-        let id = self.authorized_to_write(id, agent).await?;
+        let id = self.writable_idea(id, agent).await?;
 
         transacting::retrying!(
             &*self.transactions,
@@ -231,10 +226,28 @@ impl IdeasCore {
         Ok(batch.iter().map(|summary| summary.id).collect())
     }
 
-    async fn authorized_to_write(&self, id: &str, agent: &Agent) -> Result<IdeaId, IdeasError> {
+    /// Refuses a project that was deleted, as its tombstone tells.
+    async fn assert_project_still_there(
+        &self,
+        transaction: &mut Transaction,
+        project: &ProjectLink,
+    ) -> Result<(), IdeasError> {
+        if self
+            .catalog
+            .has_project_tombstone_within(transaction, project)
+            .await?
+        {
+            return Err(IdeasError::ProjectNotThere);
+        }
+
+        Ok(())
+    }
+
+    /// Returns the id of an idea the agent may write, refusing one they may not.
+    async fn writable_idea(&self, id: &str, agent: &Agent) -> Result<IdeaId, IdeasError> {
         let id: IdeaId = id.parse()?;
         let standing = self.service.latest(&id).await?;
-        self.authorized(agent, Act::Write, standing.state.project(), || {
+        self.assert_may(agent, Act::Write, standing.state.project(), || {
             not_found(&id)
         })
         .await?;
@@ -242,7 +255,9 @@ impl IdeasCore {
         Ok(id)
     }
 
-    async fn authorized(
+    /// Refuses unless the agent may act on the project.
+    /// One who may read it but not act is told they are not an author, anyone else what `otherwise` gives.
+    async fn assert_may(
         &self,
         agent: &Agent,
         act: Act,

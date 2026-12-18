@@ -44,9 +44,7 @@ impl StatisticsCore {
         project: &str,
         agent: &Agent,
     ) -> Result<Vec<WordCount>, StatisticsError> {
-        if !self.may_follow(project, agent).await? {
-            return Err(StatisticsError::ProjectNotThere);
-        }
+        self.assert_may_read(project, agent).await?;
 
         Ok(self.catalog.in_project(&ProjectLink::from(project)).await?)
     }
@@ -57,6 +55,15 @@ impl StatisticsCore {
 
     pub fn watch_access(&self, project: &str) -> AccessWatch {
         self.authorizer.watch_access(project)
+    }
+
+    /// Refuses unless the agent may read the project, as if it were not there.
+    async fn assert_may_read(&self, project: &str, agent: &Agent) -> Result<(), StatisticsError> {
+        if !self.may_follow(project, agent).await? {
+            return Err(StatisticsError::ProjectNotThere);
+        }
+
+        Ok(())
     }
 
     pub async fn remember_word_count(

@@ -8,8 +8,7 @@ use crate::catalog::CataloguedFeedback;
 use crate::comment::Mentioned;
 use crate::error::FeedbackError;
 use crate::feedback::{
-    Asked, COUNTED_AT_ONCE, Counted, FeedbackCore, Giver, ListedFeedback, Mentionable, Page,
-    Pending, ReadAs, Status,
+    Asked, Counted, FeedbackCore, Giver, ListedFeedback, Mentionable, Page, Pending, ReadAs, Status,
 };
 use crate::id::FeedbackId;
 use crate::link::{ProjectLink, ReadingCopyLink};
@@ -45,9 +44,7 @@ impl FeedbackCore {
         asked: &Asked,
         agent: &Agent,
     ) -> Result<Vec<ListedFeedback>, FeedbackError> {
-        if asked.looked_on() > COUNTED_AT_ONCE {
-            return Err(FeedbackError::TooManyCounted);
-        }
+        self.assert_within_counted_at_once(asked.looked_on())?;
         self.readable(asked, agent).await?;
 
         self.listed(self.feedback.drafts_of(asked, agent).await?)
@@ -60,9 +57,7 @@ impl FeedbackCore {
         subjects: Vec<Subject>,
         agent: &Agent,
     ) -> Result<Vec<Counted>, FeedbackError> {
-        if subjects.len() > COUNTED_AT_ONCE {
-            return Err(FeedbackError::TooManyCounted);
-        }
+        self.assert_within_counted_at_once(subjects.len())?;
         self.assert_may_count_on(&subjects, agent).await?;
         let mut counted = self.feedback.counted_on(&subjects, agent).await?;
         for count in &mut counted {
@@ -92,11 +87,8 @@ impl FeedbackCore {
         page: &Page,
         agent: &Agent,
     ) -> Result<Vec<ListedFeedback>, FeedbackError> {
-        if asked.looked_on() > COUNTED_AT_ONCE
-            || page.at_most.is_some_and(|most| most > COUNTED_AT_ONCE)
-        {
-            return Err(FeedbackError::TooManyCounted);
-        }
+        self.assert_within_counted_at_once(asked.looked_on())?;
+        self.assert_within_counted_at_once(page.at_most.unwrap_or_default())?;
         let read_as = self.readable(asked, agent).await?;
         let in_threads_alone = asked
             .subjects
@@ -142,9 +134,7 @@ impl FeedbackCore {
         ids: &[String],
         agent: &Agent,
     ) -> Result<Vec<ListedFeedback>, FeedbackError> {
-        if ids.len() > COUNTED_AT_ONCE {
-            return Err(FeedbackError::TooManyCounted);
-        }
+        self.assert_within_counted_at_once(ids.len())?;
         let mut found = Vec::new();
         let mut as_a_guest = false;
         for id in ids {
@@ -317,12 +307,8 @@ impl FeedbackCore {
 
     /// How much feedback given where asked is pending, not done yet: on each scene and section, and in all.
     pub async fn pending(&self, asked: &Asked, agent: &Agent) -> Result<Pending, FeedbackError> {
-        if asked.looked_on() > COUNTED_AT_ONCE {
-            return Err(FeedbackError::TooManyCounted);
-        }
-        if self.readable(asked, agent).await? == ReadAs::Guest {
-            return Err(FeedbackError::ProjectNotThere);
-        }
+        self.assert_within_counted_at_once(asked.looked_on())?;
+        self.assert_may_count_pending(asked, agent).await?;
 
         Ok(self.feedback.pending(asked).await?)
     }

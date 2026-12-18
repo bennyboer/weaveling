@@ -188,7 +188,12 @@ impl AccountsCore {
         Ok(())
     }
 
-    pub(super) async fn admitted(&self, guarded: Guarded, who: &str) -> Result<(), AccountsError> {
+    /// Refuses a try held back by its throttle, once tried too often; the try is counted.
+    pub(super) async fn assert_admitted(
+        &self,
+        guarded: Guarded,
+        who: &str,
+    ) -> Result<(), AccountsError> {
         match self
             .throttles
             .admit(guarded.as_str(), who, guarded.rule(), self.clock.now())
@@ -199,8 +204,10 @@ impl AccountsCore {
         }
     }
 
-    pub(super) async fn counted_mail_to(&self, email: &EmailAddress) -> Result<(), AccountsError> {
-        self.admitted(Guarded::SendingCodes, email.as_str()).await?;
+    /// Refuses a mail to the address once it or the whole instance was mailed too often; the mail is counted.
+    pub(super) async fn assert_may_mail(&self, email: &EmailAddress) -> Result<(), AccountsError> {
+        self.assert_admitted(Guarded::SendingCodes, email.as_str())
+            .await?;
         match self.mailing_anyone.admit(self.clock.now()).await? {
             Admission::Admitted => Ok(()),
             Admission::Wait(wait) => Err(AccountsError::Throttled { wait }),

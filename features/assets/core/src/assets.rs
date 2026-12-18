@@ -203,14 +203,16 @@ impl AssetsCore {
         })
     }
 
-    async fn may_change(
+    /// Refuses unless the agent may change an asset of this owner:
+    /// an author of the owning project, or the owning account itself.
+    async fn assert_may_change(
         &self,
         agent: &Agent,
         owner: &Owner,
         otherwise: impl FnOnce() -> AssetsError,
     ) -> Result<(), AssetsError> {
         match owner {
-            Owner::Project(project) => self.authorized(agent, Act::Write, project, otherwise).await,
+            Owner::Project(project) => self.assert_may(agent, Act::Write, project, otherwise).await,
             Owner::Account(account) => {
                 if matches!(agent, Agent::Account(acting) if acting == account) {
                     return Ok(());
@@ -221,7 +223,22 @@ impl AssetsCore {
         }
     }
 
-    async fn authorized(
+    /// Refuses an asset still in use, as the places using it would show a hole.
+    async fn assert_not_in_use(
+        &self,
+        transaction: &mut Transaction,
+        id: &AssetId,
+    ) -> Result<(), AssetsError> {
+        if !self.uses.uses_of(transaction, &[*id]).await?.is_empty() {
+            return Err(AssetsError::InUse);
+        }
+
+        Ok(())
+    }
+
+    /// Refuses unless the agent may act on the project.
+    /// One who may read it but not act is told they are not an author, anyone else what `otherwise` gives.
+    async fn assert_may(
         &self,
         agent: &Agent,
         act: Act,

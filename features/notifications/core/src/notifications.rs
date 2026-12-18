@@ -176,9 +176,7 @@ impl NotificationsCore {
     ) -> Result<Standing<Notice>, NotificationsError> {
         let id: NoticeId = notice.parse()?;
         let standing = self.notice_events.latest(&AggregateId::from(&id)).await?;
-        if !standing.state.is_for(agent) {
-            return Err(not_found(&id));
-        }
+        self.assert_meant_for(agent, &id, &standing.state)?;
 
         Ok(standing)
     }
@@ -202,6 +200,20 @@ impl NotificationsCore {
                 Ok(())
             }
         )
+    }
+
+    /// Refuses a notice meant for someone else, as if it were not there.
+    fn assert_meant_for(
+        &self,
+        agent: &Agent,
+        id: &NoticeId,
+        notice: &Notice,
+    ) -> Result<(), NotificationsError> {
+        if !notice.is_for(agent) {
+            return Err(not_found(id));
+        }
+
+        Ok(())
     }
 
     /// The agent's notices that reach it by a channel and are not dismissed, newest first.

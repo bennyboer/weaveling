@@ -21,7 +21,7 @@ impl AccountsCore {
         account: &AccountId,
         asking: &AccountId,
     ) -> Result<Profile, AccountsError> {
-        self.known_to(asking, account).await?;
+        self.assert_known_to(asking, account).await?;
         let standing = match self.get(account).await {
             Ok(standing) => standing,
             Err(AccountsError::Events(ServiceError::NotFound { .. })) => {
@@ -42,7 +42,11 @@ impl AccountsCore {
 
     /// Refuses, as not there, unless whoever asks is the account itself
     /// or shares a project with it that is neither disbanded nor in the trash.
-    async fn known_to(&self, asking: &AccountId, account: &AccountId) -> Result<(), AccountsError> {
+    async fn assert_known_to(
+        &self,
+        asking: &AccountId,
+        account: &AccountId,
+    ) -> Result<(), AccountsError> {
         if asking == account || self.catalog.share_a_project(asking, account).await? {
             Ok(())
         } else {

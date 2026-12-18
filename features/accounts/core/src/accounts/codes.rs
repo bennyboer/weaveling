@@ -20,7 +20,7 @@ impl AccountsCore {
         language: Language,
     ) -> Result<(), AccountsError> {
         let email = EmailAddress::new(email)?;
-        self.counted_mail_to(&email).await?;
+        self.assert_may_mail(&email).await?;
         let Some((id, account)) = self.whose(&email).await? else {
             return Ok(());
         };
@@ -34,7 +34,7 @@ impl AccountsCore {
 
     pub async fn verify(&self, email: &str, code: &str) -> Result<(), AccountsError> {
         let email = EmailAddress::new(email)?;
-        self.admitted(
+        self.assert_admitted(
             Guarded::GuessingCodes(CodePurpose::ConfirmAddress),
             email.as_str(),
         )
@@ -68,7 +68,7 @@ impl AccountsCore {
         language: Language,
     ) -> Result<(), AccountsError> {
         let email = EmailAddress::new(email)?;
-        self.counted_mail_to(&email).await?;
+        self.assert_may_mail(&email).await?;
         let Some((id, _account)) = self.whose(&email).await? else {
             return Ok(());
         };
@@ -85,7 +85,7 @@ impl AccountsCore {
     ) -> Result<(), AccountsError> {
         let email = EmailAddress::new(email)?;
         let password = Password::new(password)?;
-        self.admitted(
+        self.assert_admitted(
             Guarded::GuessingCodes(CodePurpose::ResetPassword),
             email.as_str(),
         )

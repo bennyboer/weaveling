@@ -93,7 +93,7 @@ impl InvitationsCore {
         for_account: Option<AccountId>,
         agent: &Agent,
     ) -> Result<InvitationSummary, InvitationsError> {
-        self.service.admitted(to, agent).await?;
+        self.service.assert_admitted(to, agent).await?;
         let key = self.keys.key().await?;
 
         transacting::retrying!(&*self.transactions, |transaction| {
@@ -215,17 +215,7 @@ impl InvitationsCore {
         invitation: &InvitationId,
         expected: Option<Version>,
     ) -> Result<(), InvitationsError> {
-        match self.service.latest(invitation).await?.state.scope() {
-            Scope::Instance => operating(by)?,
-            Scope::Project { project, .. } => {
-                self.owning(by, project)
-                    .await
-                    .map_err(|refused| match refused {
-                        InvitationsError::ProjectNotThere => not_found(invitation),
-                        refused => refused,
-                    })?
-            }
-        }
+        self.assert_may_withdraw(by, invitation).await?;
 
         transacting::retrying!(
             &*self.transactions,
@@ -244,7 +234,7 @@ impl InvitationsCore {
         after: Option<&InvitationId>,
         at_most: usize,
     ) -> Result<Vec<ListedInvitation>, InvitationsError> {
-        operating(by)?;
+        assert_operator(by)?;
 
         self.listed(self.catalog.listed_after(after, at_most).await?)
             .await
@@ -258,7 +248,7 @@ impl InvitationsCore {
         at_most: usize,
     ) -> Result<Vec<ListedInvitation>, InvitationsError> {
         let project = ProjectLink::from(project);
-        self.owning(by, &project).await?;
+        self.assert_owner_of(by, &project).await?;
 
         self.listed(
             self.catalog
@@ -298,7 +288,29 @@ impl InvitationsCore {
             .collect())
     }
 
-    pub(crate) async fn owning(
+    /// Refuses unless the agent may withdraw the invitation: an operator one into the instance,
+    /// and an owner of its project one into a project, which is not there to anyone else.
+    async fn assert_may_withdraw(
+        &self,
+        by: &Acting,
+        invitation: &InvitationId,
+    ) -> Result<(), InvitationsError> {
+        match self.service.latest(invitation).await?.state.scope() {
+            Scope::Instance => assert_operator(by),
+            Scope::Project { project, .. } => {
+                self.assert_owner_of(by, project)
+                    .await
+                    .map_err(|refused| match refused {
+                        InvitationsError::ProjectNotThere => not_found(invitation),
+                        refused => refused,
+                    })
+            }
+        }
+    }
+
+    /// Refuses unless the agent owns the project: a member who may only read it is no owner,
+    /// and to anyone else it is not there.
+    pub(crate) async fn assert_owner_of(
         &self,
         by: &Acting,
         project: &ProjectLink,
@@ -358,9 +370,7 @@ impl InvitationsCore {
         else {
             return Err(InvitationsError::InvitationInvalid);
         };
-        if summary.status(self.clock.now()) == Some(Status::Expired) {
-            return Err(InvitationsError::InvitationExpired);
-        }
+        self.assert_not_expired(&summary)?;
 
         match transacting::retrying!(&*self.transactions, |transaction| {
             self.service
@@ -377,6 +387,15 @@ impl InvitationsCore {
             ))) => Err(InvitationsError::InvitationInvalid),
             declined => declined,
         }
+    }
+
+    /// Refuses an invitation that expired.
+    fn assert_not_expired(&self, summary: &InvitationSummary) -> Result<(), InvitationsError> {
+        if summary.status(self.clock.now()) == Some(Status::Expired) {
+            return Err(InvitationsError::InvitationExpired);
+        }
+
+        Ok(())
     }
 
     pub async fn remember_project_name(
@@ -686,7 +705,8 @@ fn not_found(invitation: &InvitationId) -> InvitationsError {
     })
 }
 
-pub(crate) fn operating(by: &Acting) -> Result<(), InvitationsError> {
+/// Refuses anyone who does not act as an operator.
+pub(crate) fn assert_operator(by: &Acting) -> Result<(), InvitationsError> {
     if by.operator {
         Ok(())
     } else {

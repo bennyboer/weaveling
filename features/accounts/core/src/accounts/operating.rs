@@ -43,9 +43,7 @@ impl AccountsCore {
     /// Once the instance has an operator, every code is refused as wrong.
     /// So the refusal does not tell whether the instance has an operator.
     pub async fn become_operator(&self, id: &AccountId, code: &str) -> Result<(), AccountsError> {
-        if !self.get(id).await?.state.is_verified() {
-            return Err(AccountsError::NotVerifiedYet);
-        }
+        self.assert_verified(&self.get(id).await?.state)?;
         let digest = OperatorCode::presented(code).digest();
 
         transacting::retrying!(&*self.transactions, |transaction| {
@@ -75,7 +73,7 @@ impl AccountsCore {
             &*self.transactions,
             eventsourcing::tries_for(expected),
             |transaction| {
-                self.still_operating(transaction, by).await?;
+                self.assert_still_operating(transaction, by).await?;
                 let reason = LockReason::new(reason).map_err(AccountsError::InvalidLockReason)?;
                 self.commanded_in(
                     transaction,
@@ -104,7 +102,7 @@ impl AccountsCore {
             &*self.transactions,
             eventsourcing::tries_for(expected),
             |transaction| {
-                self.still_operating(transaction, by).await?;
+                self.assert_still_operating(transaction, by).await?;
                 let standing = self.get(account).await?;
                 self.forgetting_totp(transaction, account, &standing.state)
                     .await?;
@@ -128,7 +126,7 @@ impl AccountsCore {
         by: &AccountId,
         account: &AccountId,
     ) -> Result<WaysIn, AccountsError> {
-        self.operating(by).await?;
+        self.assert_operating(by).await?;
         let standing = self.get(account).await?;
 
         Ok(WaysIn {
@@ -156,11 +154,9 @@ impl AccountsCore {
             &*self.transactions,
             eventsourcing::tries_for(expected),
             |transaction| {
-                self.still_operating(transaction, by).await?;
+                self.assert_still_operating(transaction, by).await?;
                 let standing = self.get(account).await?;
-                if !standing.state.keys().contains_key(key) {
-                    return Err(AccountsError::NoSuchKey);
-                }
+                self.assert_holds_key(&standing.state, key)?;
                 self.key_credentials
                     .forget_credential(transaction, account, key)
                     .await?;
@@ -194,7 +190,7 @@ impl AccountsCore {
             &*self.transactions,
             eventsourcing::tries_for(expected),
             |transaction| {
-                self.still_operating(transaction, by).await?;
+                self.assert_still_operating(transaction, by).await?;
                 self.commanded_in(
                     transaction,
                     account,
@@ -213,7 +209,7 @@ impl AccountsCore {
         after: Option<&AccountId>,
         at_most: usize,
     ) -> Result<Vec<AccountSummary>, AccountsError> {
-        self.operating(by).await?;
+        self.assert_operating(by).await?;
 
         Ok(self.catalog.listed_after(after, at_most).await?)
     }
@@ -228,7 +224,7 @@ impl AccountsCore {
             &*self.transactions,
             eventsourcing::tries_for(expected),
             |transaction| {
-                self.still_operating(transaction, by).await?;
+                self.assert_still_operating(transaction, by).await?;
                 self.operators.appoint(transaction, account).await?;
                 self.commanded_in(
                     transaction,
@@ -252,7 +248,7 @@ impl AccountsCore {
             &*self.transactions,
             eventsourcing::tries_for(expected),
             |transaction| {
-                self.still_operating(transaction, by).await?;
+                self.assert_still_operating(transaction, by).await?;
                 if self.operators.dismiss(transaction, account).await? == Dismissal::LastOne {
                     return Err(AccountsError::LastOperator);
                 }
@@ -268,7 +264,8 @@ impl AccountsCore {
         )
     }
 
-    pub(super) async fn still_operating(
+    /// Refuses unless the account is appointed operator, as the transaction sees it.
+    pub(super) async fn assert_still_operating(
         &self,
         transaction: &mut Transaction,
         by: &AccountId,
@@ -293,7 +290,8 @@ impl AccountsCore {
         Ok(self.get(&account).await?.state.is_operator())
     }
 
-    pub(super) async fn operating(&self, by: &AccountId) -> Result<(), AccountsError> {
+    /// Refuses unless the account operates this instance.
+    pub(super) async fn assert_operating(&self, by: &AccountId) -> Result<(), AccountsError> {
         if self.get(by).await?.state.is_operator() {
             Ok(())
         } else {

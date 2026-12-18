@@ -13,7 +13,7 @@ use crate::operator::OperatorCode;
 use crate::password::Password;
 use crate::session::{SessionToken, Stage, TokenDigest};
 use crate::signing_up::SigningUp;
-use crate::ticket::InvitationToken;
+use crate::ticket::{InvitationTicket, InvitationToken};
 use email::EmailAddress;
 
 use super::sessions::SignedIn;
@@ -27,9 +27,7 @@ impl AccountsCore {
         password: &str,
         language: Language,
     ) -> Result<(), AccountsError> {
-        if self.signing_up == SigningUp::ByInvitation {
-            return Err(AccountsError::SigningUpByInvitationOnly);
-        }
+        self.assert_anyone_may_sign_up()?;
 
         self.signed_up(email, name, password, None, language).await
     }
@@ -47,9 +45,7 @@ impl AccountsCore {
     ) -> Result<(), AccountsError> {
         if self.signing_up == SigningUp::ByInvitation {
             let code = OperatorCode::presented(code).digest();
-            if self.operators.any_appointed().await? || !self.operators.holds_code(&code).await? {
-                return Err(AccountsError::OperatorCodeWrong);
-            }
+            self.assert_operator_code_right(&code).await?;
 
             return self
                 .signed_up(email, name, password, Some(&code), language)
@@ -70,7 +66,7 @@ impl AccountsCore {
         let email = EmailAddress::new(email)?;
         let name = AccountName::new(name)?;
         let password = Password::new(password)?;
-        self.counted_mail_to(&email).await?;
+        self.assert_may_mail(&email).await?;
 
         let hashed = password.hashed_aside().await;
         let id = AccountId::generate(self.clock.now());
@@ -115,18 +111,12 @@ impl AccountsCore {
         let Some(found) = self.invitation_tickets.find_ticket(&digest).await? else {
             return Err(AccountsError::InvitationInvalid);
         };
-        if self.clock.now() > found.until {
-            return Err(AccountsError::InvitationExpired);
-        }
-        if self.signing_up == SigningUp::ByInvitation && !found.by_an_operator {
-            return Err(AccountsError::InvitationNotByAnOperator);
-        }
-        if self.whose(&found.to).await?.is_some() {
-            return Err(AccountsError::EmailAddressHasAccount);
-        }
+        self.assert_not_expired(&found)?;
+        self.assert_invitation_lets_sign_up(&found)?;
+        self.assert_no_account_for(&found.to).await?;
         let hashed = password.hashed_aside().await;
         transacting::retrying!(&*self.transactions, |transaction| {
-            self.not_paused(&found.scope).await?;
+            self.assert_not_paused(&found.scope).await?;
             let Some(ticket) = self
                 .invitation_tickets
                 .take_ticket(transaction, &digest)
@@ -134,9 +124,7 @@ impl AccountsCore {
             else {
                 return Err(AccountsError::InvitationInvalid);
             };
-            if self.clock.now() > ticket.until {
-                return Err(AccountsError::InvitationExpired);
-            }
+            self.assert_not_expired(&ticket)?;
 
             let id = AccountId::generate(self.clock.now());
             if !self.claimed(transaction, &ticket.to, &id).await? {
@@ -164,6 +152,45 @@ impl AccountsCore {
             self.session_opened_within(transaction, id, account, Stage::SignedIn, self.clock.now())
                 .await
         })
+    }
+
+    /// Refuses where signing up is by invitation alone.
+    fn assert_anyone_may_sign_up(&self) -> Result<(), AccountsError> {
+        if self.signing_up == SigningUp::ByInvitation {
+            return Err(AccountsError::SigningUpByInvitationOnly);
+        }
+
+        Ok(())
+    }
+
+    /// Refuses an operator code the instance does not hold, and every code once somebody operates it.
+    async fn assert_operator_code_right(&self, code: &TokenDigest) -> Result<(), AccountsError> {
+        if self.operators.any_appointed().await? || !self.operators.holds_code(code).await? {
+            return Err(AccountsError::OperatorCodeWrong);
+        }
+
+        Ok(())
+    }
+
+    /// Refuses an invitation no operator sent, where signing up is by invitation alone.
+    fn assert_invitation_lets_sign_up(
+        &self,
+        found: &InvitationTicket,
+    ) -> Result<(), AccountsError> {
+        if self.signing_up == SigningUp::ByInvitation && !found.by_an_operator {
+            return Err(AccountsError::InvitationNotByAnOperator);
+        }
+
+        Ok(())
+    }
+
+    /// Refuses an address that an account holds already.
+    async fn assert_no_account_for(&self, email: &EmailAddress) -> Result<(), AccountsError> {
+        if self.whose(email).await?.is_some() {
+            return Err(AccountsError::EmailAddressHasAccount);
+        }
+
+        Ok(())
     }
 
     pub(super) async fn tell_already_signed_up(

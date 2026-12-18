@@ -77,7 +77,7 @@ impl SceneService {
     ) -> Result<Version, ScenesError> {
         let id: SceneId = id.parse()?;
         let title = SceneTitle::new(title)?;
-        self.held_at(transaction, id, expected).await?;
+        self.assert_held_at(transaction, id, expected).await?;
         self.store.retitle(transaction, id, &title).await?;
 
         self.reached(transaction, id).await
@@ -162,7 +162,7 @@ impl SceneService {
         expected: Option<Version>,
     ) -> Result<Version, ScenesError> {
         let id: SceneId = id.parse()?;
-        self.held_at(transaction, id, expected).await?;
+        self.assert_held_at(transaction, id, expected).await?;
         self.store
             .link(transaction, id, &IdeaLink::from(idea))
             .await?;
@@ -178,7 +178,7 @@ impl SceneService {
         expected: Option<Version>,
     ) -> Result<Version, ScenesError> {
         let id: SceneId = id.parse()?;
-        self.held_at(transaction, id, expected).await?;
+        self.assert_held_at(transaction, id, expected).await?;
         self.store
             .unlink(transaction, id, &IdeaLink::from(idea))
             .await?;
@@ -204,12 +204,13 @@ impl SceneService {
         expected: Option<Version>,
     ) -> Result<(), ScenesError> {
         let id: SceneId = id.parse()?;
-        self.held_at(transaction, id, expected).await?;
+        self.assert_held_at(transaction, id, expected).await?;
 
         Ok(self.store.delete(transaction, id).await?)
     }
 
-    async fn held_at(
+    /// Refuses a change expected at another version than the scene is at.
+    async fn assert_held_at(
         &self,
         transaction: &mut Transaction,
         id: SceneId,

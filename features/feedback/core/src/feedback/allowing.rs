@@ -8,7 +8,7 @@ use crate::catalog::{CataloguedFeedback, KnownReadingCopy};
 use crate::comment::Mentioned;
 use crate::error::FeedbackError;
 use crate::feedback;
-use crate::feedback::{Asked, FeedbackCore};
+use crate::feedback::{Asked, COUNTED_AT_ONCE, FeedbackCore};
 use crate::link::{ProjectLink, ReadingCopyLink};
 
 /// As whom an agent reads the feedback they ask for: as one who may read its project, or as a guest let in to a copy.
@@ -270,7 +270,10 @@ impl FeedbackCore {
     }
 
     /// Refuses once the reading copy a piece lies in is closed, or not heard of; a piece on anything else is always open.
-    pub(crate) async fn still_open_for_feedback(&self, about: &About) -> Result<(), FeedbackError> {
+    pub(crate) async fn assert_still_open_for_feedback(
+        &self,
+        about: &About,
+    ) -> Result<(), FeedbackError> {
         match feedback::reading_copy_of(about) {
             Some(copy) => self
                 .open_reading_copies(std::slice::from_ref(&copy))
@@ -278,6 +281,38 @@ impl FeedbackCore {
                 .map(|_| ()),
             None => Ok(()),
         }
+    }
+
+    /// Refuses where more than `COUNTED_AT_ONCE` subjects, places or pieces are asked for at once.
+    pub(crate) fn assert_within_counted_at_once(&self, asked: usize) -> Result<(), FeedbackError> {
+        if asked > COUNTED_AT_ONCE {
+            return Err(FeedbackError::TooManyCounted);
+        }
+
+        Ok(())
+    }
+
+    /// Refuses a piece about a passage that holds no words, as nothing could be pointed at.
+    pub(crate) fn assert_about_something(&self, about: &About) -> Result<(), FeedbackError> {
+        if !about.holds_something() {
+            return Err(FeedbackError::PassageEmpty);
+        }
+
+        Ok(())
+    }
+
+    /// Refuses unless the agent may count what is pending where asked: a member who may read it,
+    /// as a guest has no work to do on it.
+    pub(crate) async fn assert_may_count_pending(
+        &self,
+        asked: &Asked,
+        agent: &Agent,
+    ) -> Result<(), FeedbackError> {
+        if self.readable(asked, agent).await? == ReadAs::Guest {
+            return Err(FeedbackError::ProjectNotThere);
+        }
+
+        Ok(())
     }
 
     /// Refuses unless the agent may count on every subject: a guest without an account on what they were let in to,

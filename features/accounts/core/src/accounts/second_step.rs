@@ -25,7 +25,8 @@ impl AccountsCore {
         let account = self.owing(token).await?;
         let key = self.totp_key()?;
         let who = account.to_string();
-        self.admitted(Guarded::CheckingSecondFactor, &who).await?;
+        self.assert_admitted(Guarded::CheckingSecondFactor, &who)
+            .await?;
         let Some(kept) = self.second_factors.totp_of(&account).await? else {
             return Err(AccountsError::TotpCodeWrong);
         };
@@ -66,7 +67,8 @@ impl AccountsCore {
     ) -> Result<(SessionToken, SignedIn), AccountsError> {
         let account = self.owing(token).await?;
         let who = account.to_string();
-        self.admitted(Guarded::CheckingSecondFactor, &who).await?;
+        self.assert_admitted(Guarded::CheckingSecondFactor, &who)
+            .await?;
         let Some(presented) = RecoveryCode::presented(typed) else {
             return Err(AccountsError::RecoveryCodeWrong);
         };
@@ -110,9 +112,7 @@ impl AccountsCore {
         let account = self.owing(token).await?;
         let ceremonies = self.key_ceremonies()?;
         let held = self.second_step_credentials(&account).await?;
-        if held.is_empty() {
-            return Err(AccountsError::NoSuchKey);
-        }
+        self.assert_some_key_answers(&held)?;
 
         ceremonies
             .begin_answering(&account, &token.digest(), &held, self.clock.now())
@@ -180,6 +180,18 @@ impl AccountsCore {
                     .is_some_and(|held| held.role == KeyRole::SecondFactor)
             })
             .collect())
+    }
+
+    /// Refuses where no key answers the account's second step.
+    fn assert_some_key_answers(
+        &self,
+        held: &[(KeyId, KeyCredential)],
+    ) -> Result<(), AccountsError> {
+        if held.is_empty() {
+            return Err(AccountsError::NoSuchKey);
+        }
+
+        Ok(())
     }
 
     /// The way the account's second step is asked for first: the way it chose, or the way that answered last.

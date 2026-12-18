@@ -22,9 +22,7 @@ impl ReadingsCore {
         project: &str,
         agent: &Agent,
     ) -> Result<Vec<ListedReadingCopy>, ReadingsError> {
-        if !self.authorizer.may(agent, Act::Read, project).await? {
-            return Err(ReadingsError::ProjectNotThere);
-        }
+        self.assert_may_read_project(project, agent).await?;
 
         let mut listed = self
             .listed(self.copies.copies_of(&ProjectLink::from(project)).await?)
@@ -45,9 +43,7 @@ impl ReadingsCore {
         deleted_on: Option<OffsetDateTime>,
         agent: &Agent,
     ) -> Result<ListedReadingCopy, ReadingsError> {
-        if !self.authorizer.may(agent, Act::Read, project).await? {
-            return Err(ReadingsError::ProjectNotThere);
-        }
+        self.assert_may_read_project(project, agent).await?;
         let project = ProjectLink::from(project);
         let name = ReadingCopyName::new(name)?;
         let (contents, extent) = cutting::cut(self.work_as_it_is(project.clone()).await?, shared)

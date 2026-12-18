@@ -213,9 +213,7 @@ impl BlocksCore {
                 Err(ServiceError::NotFound { .. }) => return Err(BlocksError::BlockNotThere),
                 found => found?,
             };
-            if standing.state.by() != by {
-                return Err(BlocksError::BlockNotThere);
-            }
+            self.assert_blocked_by(&standing.state, by)?;
             self.events
                 .execute_at(transaction, &aggregate, None, BlockCommand::Lift, agent)
                 .await?;
@@ -228,6 +226,15 @@ impl BlocksCore {
 
             Ok(())
         })
+    }
+
+    /// Refuses a block that someone else made, as it is not there for them.
+    fn assert_blocked_by(&self, block: &Block, by: &BlockedBy) -> Result<(), BlocksError> {
+        if block.by() != by {
+            return Err(BlocksError::BlockNotThere);
+        }
+
+        Ok(())
     }
 
     /// Forgets whole the blocks by an address lifted `LIFTED_KEPT_FOR` ago or longer, at most `at_most` of them:

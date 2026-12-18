@@ -37,16 +37,12 @@ impl InvitationsCore {
     ) -> Result<Vec<InvitationSummary>, InvitationsError> {
         match &scope {
             Scope::Instance => {
-                crate::invitations::operating(by)?;
-                if !accounts.is_empty() {
-                    return Err(InvitationsError::NotWorkedWith);
-                }
+                crate::invitations::assert_operator(by)?;
+                self.assert_nobody_picked(accounts)?;
             }
             Scope::Project { project, .. } => {
-                self.owning(by, project).await?;
-                if self.catalog.has_project_tombstone(project).await? {
-                    return Err(InvitationsError::ProjectNotThere);
-                }
+                self.assert_owner_of(by, project).await?;
+                self.assert_project_not_deleted(project).await?;
             }
         }
         let mut invited: Vec<(EmailAddress, Option<AccountId>)> = Vec::new();
@@ -76,6 +72,27 @@ impl InvitationsCore {
         }
 
         Ok(issued)
+    }
+
+    /// Refuses any account picked, as nobody may be picked into the instance.
+    fn assert_nobody_picked(&self, accounts: &[String]) -> Result<(), InvitationsError> {
+        if !accounts.is_empty() {
+            return Err(InvitationsError::NotWorkedWith);
+        }
+
+        Ok(())
+    }
+
+    /// Refuses inviting into a project that was deleted.
+    async fn assert_project_not_deleted(
+        &self,
+        project: &ProjectLink,
+    ) -> Result<(), InvitationsError> {
+        if self.catalog.has_project_tombstone(project).await? {
+            return Err(InvitationsError::ProjectNotThere);
+        }
+
+        Ok(())
     }
 
     /// The accounts picked, by their ids, as they are invited: each must be one the agent works with,
@@ -149,7 +166,7 @@ impl InvitationsCore {
         project: &str,
     ) -> Result<Vec<WorkedWith>, InvitationsError> {
         let project = ProjectLink::from(project);
-        self.owning(by, &project).await?;
+        self.assert_owner_of(by, &project).await?;
         let mut worked_with = self.accounts_worked_with(&by.agent).await?;
         for member in self.access.members_of(project.as_str()).await? {
             worked_with.remove(&member);

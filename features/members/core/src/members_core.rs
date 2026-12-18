@@ -54,7 +54,7 @@ impl MembersCore {
         agent: &Agent,
     ) -> Result<Standing<Vec<ListedMember>>, MembersCoreError> {
         let project = ProjectLink::from(project);
-        self.authorized(agent, Act::Read, &project).await?;
+        self.assert_may(agent, Act::Read, &project).await?;
         let standing = self.service.latest(&project).await?;
 
         self.listed(
@@ -77,16 +77,9 @@ impl MembersCore {
         agent: &Agent,
     ) -> Result<Standing<Vec<ListedMember>>, MembersCoreError> {
         let project = ProjectLink::from(project);
-        self.authorized(agent, Act::Manage, &project).await?;
+        self.assert_may(agent, Act::Manage, &project).await?;
         let account = AccountId::from(account);
-        if !self
-            .catalog
-            .leaving(slice::from_ref(&account))
-            .await?
-            .is_empty()
-        {
-            return Err(MembersCoreError::Leaving);
-        }
+        self.assert_not_leaving(&account).await?;
         let members = self
             .written(
                 &project,
@@ -107,7 +100,7 @@ impl MembersCore {
         agent: &Agent,
     ) -> Result<Standing<Vec<Member>>, MembersCoreError> {
         let project = ProjectLink::from(project);
-        self.authorized(agent, Act::Manage, &project).await?;
+        self.assert_may(agent, Act::Manage, &project).await?;
 
         self.written(
             &project,
@@ -132,16 +125,7 @@ impl MembersCore {
             )));
         };
         let project = ProjectLink::from(project);
-        let members = match self.service.latest(&project).await {
-            Ok(standing) => standing.state,
-            Err(MembersCoreError::Events(ServiceError::NotFound { .. })) => {
-                return Err(MembersCoreError::ProjectNotThere);
-            }
-            Err(failed) => return Err(failed),
-        };
-        if members.role_of(account).is_none() {
-            return Err(MembersCoreError::ProjectNotThere);
-        }
+        self.assert_member_of(&project, account).await?;
 
         self.written(
             &project,
@@ -493,7 +477,9 @@ impl MembersCore {
         Ok(Standing { state, version })
     }
 
-    async fn authorized(
+    /// Refuses unless the agent may act so on the project: a member who may read it but not act
+    /// so is told they are no owner, and to anyone else the project is not there.
+    async fn assert_may(
         &self,
         agent: &Agent,
         act: Act,
@@ -510,5 +496,39 @@ impl MembersCore {
         } else {
             Err(MembersCoreError::ProjectNotThere)
         }
+    }
+
+    /// Refuses a change to the role of an account that asked to be deleted.
+    async fn assert_not_leaving(&self, account: &AccountId) -> Result<(), MembersCoreError> {
+        if !self
+            .catalog
+            .leaving(slice::from_ref(account))
+            .await?
+            .is_empty()
+        {
+            return Err(MembersCoreError::Leaving);
+        }
+
+        Ok(())
+    }
+
+    /// Refuses unless the account is a member of the project; to anyone else it is not there.
+    async fn assert_member_of(
+        &self,
+        project: &ProjectLink,
+        account: &AccountId,
+    ) -> Result<(), MembersCoreError> {
+        let members = match self.service.latest(project).await {
+            Ok(standing) => standing.state,
+            Err(MembersCoreError::Events(ServiceError::NotFound { .. })) => {
+                return Err(MembersCoreError::ProjectNotThere);
+            }
+            Err(failed) => return Err(failed),
+        };
+        if members.role_of(account).is_none() {
+            return Err(MembersCoreError::ProjectNotThere);
+        }
+
+        Ok(())
     }
 }

@@ -21,13 +21,11 @@ impl AssetsCore {
     pub async fn delete(&self, id: &str, agent: &Agent) -> Result<(), AssetsError> {
         let id: AssetId = id.parse()?;
         let asset = self.standing(&id).await?.state;
-        self.may_change(agent, asset.owner(), || crate::assets::not_found(&id))
+        self.assert_may_change(agent, asset.owner(), || crate::assets::not_found(&id))
             .await?;
 
         transacting::retrying!(&*self.transactions, |transaction| {
-            if !self.uses.uses_of(transaction, &[id]).await?.is_empty() {
-                return Err(AssetsError::InUse);
-            }
+            self.assert_not_in_use(transaction, &id).await?;
             self.record_deleted(transaction, &id, agent).await?;
 
             Ok::<_, AssetsError>(())

@@ -7,7 +7,7 @@ use crate::catalog::CataloguedFeedback;
 use crate::comment::{Comment, CommentBlock};
 use crate::error::FeedbackError;
 use crate::feedback;
-use crate::feedback::{COUNTED_AT_ONCE, FeedbackCore, ListedFeedback};
+use crate::feedback::{FeedbackCore, ListedFeedback};
 use crate::id::FeedbackId;
 use crate::link::ReadingCopyLink;
 use crate::piece::{Deleter, FeedbackCommand, FeedbackKind};
@@ -100,9 +100,7 @@ impl FeedbackCore {
         named: &[String],
         agent: &Agent,
     ) -> Result<Vec<ListedFeedback>, FeedbackError> {
-        if named.len() > COUNTED_AT_ONCE {
-            return Err(FeedbackError::TooManyCounted);
-        }
+        self.assert_within_counted_at_once(named.len())?;
         let drafts = self.own_drafts(named, agent).await?;
         let mut copies: Vec<ReadingCopyLink> = drafts
             .iter()
@@ -161,9 +159,7 @@ impl FeedbackCore {
         agent: &Agent,
     ) -> Result<ListedFeedback, FeedbackError> {
         let comment = Comment::new(comment)?;
-        if !about.holds_something() {
-            return Err(FeedbackError::PassageEmpty);
-        }
+        self.assert_about_something(&about)?;
         let copy = feedback::reading_copy_of(&about).ok_or(FeedbackError::RepliesSentAtOnce)?;
         let known = self
             .open_reading_copies(std::slice::from_ref(&copy))
@@ -217,7 +213,7 @@ impl FeedbackCore {
     ) -> Result<ListedFeedback, FeedbackError> {
         let comment = Comment::new(comment)?;
         let root = self.thread_root(to, agent).await?;
-        self.still_open_for_feedback(&root.about).await?;
+        self.assert_still_open_for_feedback(&root.about).await?;
         let on = Subject::Feedback(root.id);
         self.assert_mentioning_only_the_mentionable(agent, comment.mentioned(), &root.project, &on)
             .await?;

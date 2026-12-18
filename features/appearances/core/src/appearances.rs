@@ -47,9 +47,7 @@ impl AppearancesCore {
         agent: &Agent,
     ) -> Result<Vec<Place>, AppearancesError> {
         let idea = an_idea(idea);
-        if !self.may_read(&idea, agent).await?.unwrap_or(true) {
-            return Err(AppearancesError::NotThere);
-        }
+        self.assert_may_read_idea(&idea, agent).await?;
 
         Ok(self.catalog.places_of(&idea).await?)
     }
@@ -63,9 +61,7 @@ impl AppearancesCore {
         agent: &Agent,
     ) -> Result<Vec<Place>, AppearancesError> {
         let asset = an_asset(asset);
-        if !self.may_read(&asset, agent).await?.unwrap_or(false) {
-            return Err(AppearancesError::NotThere);
-        }
+        self.assert_may_read_asset(&asset, agent).await?;
 
         Ok(self.catalog.places_of(&asset).await?)
     }
@@ -270,6 +266,34 @@ impl AppearancesCore {
 
             Ok(forgotten + access)
         })
+    }
+
+    /// Refuses unless the agent may read the idea's project, as if the idea were not there.
+    /// An idea whose project is not known yet is refused to nobody.
+    async fn assert_may_read_idea(
+        &self,
+        idea: &Subject,
+        agent: &Agent,
+    ) -> Result<(), AppearancesError> {
+        if !self.may_read(idea, agent).await?.unwrap_or(true) {
+            return Err(AppearancesError::NotThere);
+        }
+
+        Ok(())
+    }
+
+    /// Refuses unless the agent may read the asset's project, as if the asset were not there.
+    /// An asset whose project is not known is refused to everyone.
+    async fn assert_may_read_asset(
+        &self,
+        asset: &Subject,
+        agent: &Agent,
+    ) -> Result<(), AppearancesError> {
+        if !self.may_read(asset, agent).await?.unwrap_or(false) {
+            return Err(AppearancesError::NotThere);
+        }
+
+        Ok(())
     }
 
     async fn may_read(

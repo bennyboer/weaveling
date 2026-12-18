@@ -65,16 +65,10 @@ impl ScenesCore {
 
     pub async fn create(&self, project: &str, agent: &Agent) -> Result<Scene, ScenesError> {
         let link = ProjectLink::from(project);
-        self.authorized(agent, Act::Write, &link, || ScenesError::ProjectNotThere)
+        self.assert_may(agent, Act::Write, &link, || ScenesError::ProjectNotThere)
             .await?;
         transacting::retrying!(&*self.transactions, |transaction| {
-            if self
-                .catalog
-                .has_project_tombstone_within(transaction, &link)
-                .await?
-            {
-                return Err(ScenesError::ProjectNotThere);
-            }
+            self.assert_project_still_there(transaction, &link).await?;
             self.service.create(transaction, project).await
         })
     }
@@ -82,7 +76,7 @@ impl ScenesCore {
     pub async fn read(&self, id: &str, agent: &Agent) -> Result<Standing<Scene>, ScenesError> {
         let version = Version::of(self.service.version_of(id).await?);
         let scene = self.service.open(id).await?;
-        self.authorized(agent, Act::Read, scene.project(), || not_there(&scene))
+        self.assert_may(agent, Act::Read, scene.project(), || not_there(&scene))
             .await?;
 
         Ok(Standing {
@@ -98,7 +92,7 @@ impl ScenesCore {
         expected: Option<Version>,
         agent: &Agent,
     ) -> Result<Standing<Scene>, ScenesError> {
-        self.authorized_to_write(id, agent).await?;
+        self.assert_may_write(id, agent).await?;
 
         let version = transacting::retrying!(&*self.transactions, |transaction| {
             self.service.retitle(transaction, id, title, expected).await
@@ -114,15 +108,8 @@ impl ScenesCore {
         expected: Option<Version>,
         agent: &Agent,
     ) -> Result<Standing<Scene>, ScenesError> {
-        let project = self.authorized_to_write(id, agent).await?;
-        if self
-            .belongings
-            .owner_of(IDEA, idea, PROJECT)
-            .await?
-            .is_some_and(|known| known != project.as_str())
-        {
-            return Err(ScenesError::IdeaNotThere);
-        }
+        let project = self.writable_project(id, agent).await?;
+        self.assert_idea_of_no_other_project(idea, &project).await?;
 
         let version = transacting::retrying!(&*self.transactions, |transaction| {
             self.service.link(transaction, id, idea, expected).await
@@ -138,7 +125,7 @@ impl ScenesCore {
         expected: Option<Version>,
         agent: &Agent,
     ) -> Result<Standing<Scene>, ScenesError> {
-        self.authorized_to_write(id, agent).await?;
+        self.assert_may_write(id, agent).await?;
 
         let version = transacting::retrying!(&*self.transactions, |transaction| {
             self.service.unlink(transaction, id, idea, expected).await
@@ -153,7 +140,7 @@ impl ScenesCore {
         expected: Option<Version>,
         agent: &Agent,
     ) -> Result<(), ScenesError> {
-        self.authorized_to_write(id, agent).await?;
+        self.assert_may_write(id, agent).await?;
 
         transacting::retrying!(&*self.transactions, |transaction| {
             self.service.delete(transaction, id, expected).await?;
@@ -176,7 +163,8 @@ impl ScenesCore {
         at_most: usize,
         agent: &Agent,
     ) -> Result<Vec<SceneSummary>, ScenesError> {
-        let project = self.authorized_to_read(project, agent).await?;
+        self.assert_may_read(project, agent).await?;
+        let project = ProjectLink::from(project);
         let after = after.map(str::parse).transpose()?;
 
         Ok(self
@@ -190,7 +178,8 @@ impl ScenesCore {
         project: &str,
         agent: &Agent,
     ) -> Result<Option<QuotationRestylingProgress>, ScenesError> {
-        let project = self.authorized_to_read(project, agent).await?;
+        self.assert_may_read(project, agent).await?;
+        let project = ProjectLink::from(project);
 
         Ok(self.tasks.progress(&project).await?)
     }
@@ -545,31 +534,69 @@ impl ScenesCore {
         }
     }
 
-    async fn authorized_to_read(
-        &self,
-        project: &str,
-        agent: &Agent,
-    ) -> Result<ProjectLink, ScenesError> {
+    /// Refuses unless the agent may read the project, as if it were not there.
+    async fn assert_may_read(&self, project: &str, agent: &Agent) -> Result<(), ScenesError> {
         if self.may_follow(project, agent).await? {
-            Ok(ProjectLink::from(project))
+            Ok(())
         } else {
             Err(ScenesError::ProjectNotThere)
         }
     }
 
-    async fn authorized_to_write(
+    /// Refuses a project that has a tombstone, as it was deleted.
+    async fn assert_project_still_there(
         &self,
-        id: &str,
-        agent: &Agent,
-    ) -> Result<ProjectLink, ScenesError> {
+        transaction: &mut Transaction,
+        project: &ProjectLink,
+    ) -> Result<(), ScenesError> {
+        if self
+            .catalog
+            .has_project_tombstone_within(transaction, project)
+            .await?
+        {
+            return Err(ScenesError::ProjectNotThere);
+        }
+
+        Ok(())
+    }
+
+    /// Refuses an idea known to belong to another project than the one given.
+    async fn assert_idea_of_no_other_project(
+        &self,
+        idea: &str,
+        project: &ProjectLink,
+    ) -> Result<(), ScenesError> {
+        if self
+            .belongings
+            .owner_of(IDEA, idea, PROJECT)
+            .await?
+            .is_some_and(|known| known != project.as_str())
+        {
+            return Err(ScenesError::IdeaNotThere);
+        }
+
+        Ok(())
+    }
+
+    /// Refuses unless the agent may write in the scene.
+    async fn assert_may_write(&self, id: &str, agent: &Agent) -> Result<(), ScenesError> {
+        self.writable_project(id, agent).await?;
+
+        Ok(())
+    }
+
+    /// The project of a scene the agent may write in.
+    async fn writable_project(&self, id: &str, agent: &Agent) -> Result<ProjectLink, ScenesError> {
         let scene = self.service.open(id).await?;
-        self.authorized(agent, Act::Write, scene.project(), || not_there(&scene))
+        self.assert_may(agent, Act::Write, scene.project(), || not_there(&scene))
             .await?;
 
         Ok(scene.project().clone())
     }
 
-    async fn authorized(
+    /// Refuses unless the agent may act on the project: a reader who may not is no author,
+    /// and to anyone else it is refused as `otherwise` says.
+    async fn assert_may(
         &self,
         agent: &Agent,
         act: Act,

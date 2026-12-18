@@ -40,7 +40,7 @@ impl AccountsCore {
         password: &str,
     ) -> Result<SettingUpTotp, AccountsError> {
         let key = self.totp_key()?;
-        self.password_confirmed(account, password).await?;
+        self.assert_password_fits(account, password).await?;
         let holder = self.get(account).await?.state;
         let secret = TotpSecret::drawn();
         let sealed = key.seal(&secret, account);
@@ -75,7 +75,8 @@ impl AccountsCore {
             return Err(AccountsError::NothingBeingSetUp);
         };
         let who = account.to_string();
-        self.admitted(Guarded::CheckingSecondFactor, &who).await?;
+        self.assert_admitted(Guarded::CheckingSecondFactor, &who)
+            .await?;
         let Some(step) = secret.accepts(code, self.clock.now(), None) else {
             return Err(AccountsError::TotpCodeWrong);
         };
@@ -128,7 +129,7 @@ impl AccountsCore {
         account: &AccountId,
         password: &str,
     ) -> Result<Vec<RecoveryCode>, AccountsError> {
-        self.password_confirmed(account, password).await?;
+        self.assert_password_fits(account, password).await?;
         let (codes, hashes) = RecoveryCode::drawn_and_hashed().await;
 
         transacting::retrying!(&*self.transactions, |transaction| {
@@ -159,13 +160,11 @@ impl AccountsCore {
         password: &str,
         session: &SessionToken,
     ) -> Result<SessionToken, AccountsError> {
-        self.password_confirmed(account, password).await?;
+        self.assert_password_fits(account, password).await?;
 
         let (token, _) = transacting::retrying!(&*self.transactions, |transaction| {
             let standing = self.get(account).await?;
-            if standing.state.totp().is_none() {
-                return Err(AccountsError::NoSecondFactor);
-            }
+            self.assert_totp_set_up(&standing.state)?;
             self.forgetting_totp(transaction, account, &standing.state)
                 .await?;
             self.commanded_in(
@@ -207,6 +206,15 @@ impl AccountsCore {
             self.second_factors
                 .forget_recovery_codes(transaction, account)
                 .await?;
+        }
+
+        Ok(())
+    }
+
+    /// Refuses where the account has no authenticator app set up.
+    fn assert_totp_set_up(&self, holder: &Account) -> Result<(), AccountsError> {
+        if holder.totp().is_none() {
+            return Err(AccountsError::NoSecondFactor);
         }
 
         Ok(())

@@ -32,7 +32,7 @@ impl AssetsCore {
         agent: &Agent,
     ) -> Result<Listed<Upload, UploadMark>, AssetsError> {
         let project = ProjectLink::from(project);
-        self.authorized(agent, Act::Read, &project, || AssetsError::ProjectNotThere)
+        self.assert_may(agent, Act::Read, &project, || AssetsError::ProjectNotThere)
             .await?;
         let whose = UploadsOf::Project(project);
 

@@ -81,9 +81,7 @@ impl AccountsCore {
         let Some(found) = self.invitation_tickets.find_ticket(digest).await? else {
             return Err(AccountsError::InvitationInvalid);
         };
-        if self.clock.now() > found.until {
-            return Err(AccountsError::InvitationExpired);
-        }
+        self.assert_not_expired(&found)?;
         if found.to != *self.get(id).await?.state.email() {
             return Err(AccountsError::InvitationForAnotherAddress);
         }
@@ -108,11 +106,9 @@ impl AccountsCore {
         digest: &TokenDigest,
         found: &InvitationTicket,
     ) -> Result<InvitationTicket, AccountsError> {
-        if found.scope == InvitationScope::Instance {
-            return Err(AccountsError::InvitationInvalid);
-        }
+        self.assert_into_a_project(&found.scope)?;
         transacting::retrying!(&*self.transactions, |transaction| {
-            self.not_paused(&found.scope).await?;
+            self.assert_not_paused(&found.scope).await?;
             let ticket = self.claimed_ticket(transaction, digest).await?;
             self.events
                 .execute(
@@ -192,7 +188,32 @@ impl AccountsCore {
         Ok(())
     }
 
-    pub(super) async fn not_paused(&self, scope: &InvitationScope) -> Result<(), AccountsError> {
+    /// Refuses an invitation that ran out.
+    pub(super) fn assert_not_expired(
+        &self,
+        ticket: &InvitationTicket,
+    ) -> Result<(), AccountsError> {
+        if self.clock.now() > ticket.until {
+            return Err(AccountsError::InvitationExpired);
+        }
+
+        Ok(())
+    }
+
+    /// Refuses an invitation into the instance, as only signing up takes one up.
+    fn assert_into_a_project(&self, scope: &InvitationScope) -> Result<(), AccountsError> {
+        if *scope == InvitationScope::Instance {
+            return Err(AccountsError::InvitationInvalid);
+        }
+
+        Ok(())
+    }
+
+    /// Refuses an invitation into a project that lies in the trash.
+    pub(super) async fn assert_not_paused(
+        &self,
+        scope: &InvitationScope,
+    ) -> Result<(), AccountsError> {
         let InvitationScope::Project { project } = scope else {
             return Ok(());
         };

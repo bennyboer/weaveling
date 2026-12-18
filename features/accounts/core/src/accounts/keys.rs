@@ -4,7 +4,7 @@ use eventsourcing::ServiceError;
 use serde_json::Value;
 
 use super::AccountsCore;
-use crate::account::{AccountCommand, AccountError};
+use crate::account::{Account, AccountCommand, AccountError};
 use crate::error::AccountsError;
 use crate::id::AccountId;
 use crate::key::{Key, KeyId, KeyName, KeyRole};
@@ -53,7 +53,7 @@ impl AccountsCore {
         password: &str,
     ) -> Result<Value, AccountsError> {
         let ceremonies = self.key_ceremonies()?;
-        self.password_confirmed(account, password).await?;
+        self.assert_password_fits(account, password).await?;
         let holder = self.get(account).await?.state;
         let held: Vec<_> = self
             .key_credentials
@@ -85,18 +85,7 @@ impl AccountsCore {
     ) -> Result<AddedKey, AccountsError> {
         let ceremonies = self.key_ceremonies()?;
         let name = KeyName::new(name).map_err(AccountsError::InvalidKeyName)?;
-        if self
-            .get(account)
-            .await?
-            .state
-            .keys()
-            .values()
-            .any(|held| held.name == name)
-        {
-            return Err(AccountsError::Events(ServiceError::Refused(
-                AccountError::KeyNameTaken,
-            )));
-        }
+        self.assert_key_name_free(account, &name).await?;
         let (role, credential) = ceremonies
             .finish_adding(account, answer, self.clock.now())
             .map_err(|refused| match refused {
@@ -187,13 +176,11 @@ impl AccountsCore {
         password: &str,
         session: &SessionToken,
     ) -> Result<SessionToken, AccountsError> {
-        self.password_confirmed(account, password).await?;
+        self.assert_password_fits(account, password).await?;
 
         let (token, _) = transacting::retrying!(&*self.transactions, |transaction| {
             let standing = self.get(account).await?;
-            if !standing.state.keys().contains_key(key) {
-                return Err(AccountsError::NoSuchKey);
-            }
+            self.assert_holds_key(&standing.state, key)?;
             self.key_credentials
                 .forget_credential(transaction, account, key)
                 .await?;
@@ -239,7 +226,7 @@ impl AccountsCore {
         session: &SessionToken,
     ) -> Result<AddedKey, AccountsError> {
         let ceremonies = self.key_ceremonies()?;
-        self.password_confirmed(account, password).await?;
+        self.assert_password_fits(account, password).await?;
         let name = match self.get(account).await?.state.keys().get(replaced) {
             Some(held) => held.name.clone(),
             None => return Err(AccountsError::NoSuchKey),
@@ -250,16 +237,12 @@ impl AccountsCore {
                 CeremonyFailed::NothingUnderWay => AccountsError::NoKeyBeingAdded,
                 CeremonyFailed::Refused => AccountsError::KeyRefused,
             })?;
-        if role != KeyRole::Primary {
-            return Err(AccountsError::KeyRefused);
-        }
+        self.assert_signs_in_alone(role)?;
         let key = KeyId::generate(self.clock.now());
 
         let (token, _) = transacting::retrying!(&*self.transactions, |transaction| {
             let standing = self.get(account).await?;
-            if !standing.state.keys().contains_key(replaced) {
-                return Err(AccountsError::NoSuchKey);
-            }
+            self.assert_holds_key(&standing.state, replaced)?;
             self.key_credentials
                 .forget_credential(transaction, account, replaced)
                 .await?;
@@ -327,7 +310,7 @@ impl AccountsCore {
         password: &str,
         session: &SessionToken,
     ) -> Result<AddedKey, AccountsError> {
-        self.password_confirmed(account, password).await?;
+        self.assert_password_fits(account, password).await?;
         let (codes, hashes) = RecoveryCode::drawn_and_hashed().await;
 
         let (first, (token, _)) = transacting::retrying!(&*self.transactions, |transaction| {
@@ -371,15 +354,16 @@ impl AccountsCore {
         })
     }
 
-    /// Whether the password belongs to the account.
+    /// Refuses a password that does not belong to the account.
     /// Tries are throttled per account, the same way as when signing in.
-    pub(super) async fn password_confirmed(
+    pub(super) async fn assert_password_fits(
         &self,
         account: &AccountId,
         password: &str,
     ) -> Result<(), AccountsError> {
         let who = account.to_string();
-        self.admitted(Guarded::ConfirmingPassword, &who).await?;
+        self.assert_admitted(Guarded::ConfirmingPassword, &who)
+            .await?;
         let confirmed = match self.passwords.of(account).await? {
             Some(kept) => kept.admits_aside(password).await,
             None => false,
@@ -390,6 +374,50 @@ impl AccountsCore {
         self.throttles
             .clear(Guarded::ConfirmingPassword.as_str(), &who)
             .await?;
+
+        Ok(())
+    }
+
+    /// Refuses a name that another key of the account goes by already.
+    async fn assert_key_name_free(
+        &self,
+        account: &AccountId,
+        name: &KeyName,
+    ) -> Result<(), AccountsError> {
+        if self
+            .get(account)
+            .await?
+            .state
+            .keys()
+            .values()
+            .any(|held| held.name == *name)
+        {
+            return Err(AccountsError::Events(ServiceError::Refused(
+                AccountError::KeyNameTaken,
+            )));
+        }
+
+        Ok(())
+    }
+
+    /// Refuses a key the account does not hold.
+    pub(super) fn assert_holds_key(
+        &self,
+        holder: &Account,
+        key: &KeyId,
+    ) -> Result<(), AccountsError> {
+        if !holder.keys().contains_key(key) {
+            return Err(AccountsError::NoSuchKey);
+        }
+
+        Ok(())
+    }
+
+    /// Refuses a key made to answer the second step, where a passkey that signs in alone is asked for.
+    fn assert_signs_in_alone(&self, role: KeyRole) -> Result<(), AccountsError> {
+        if role != KeyRole::Primary {
+            return Err(AccountsError::KeyRefused);
+        }
 
         Ok(())
     }
