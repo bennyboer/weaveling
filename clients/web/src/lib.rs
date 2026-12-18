@@ -25,6 +25,7 @@ mod moment;
 mod more_menu;
 mod nearness;
 mod notifications;
+mod option_cards;
 mod outline;
 mod path;
 mod people_field;

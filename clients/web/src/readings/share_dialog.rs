@@ -460,32 +460,21 @@ fn what_to_share(what: RwSignal<What>) -> impl IntoView {
         ("share-scenes", "share-scenes-hint", What::Scenes),
     ];
 
-    html::fieldset().class("what").child((
+    html::fieldset().class("what option-cards").child((
         html::legend()
             .class("label")
             .child(speech::said("share-what")),
         options
             .into_iter()
             .map(|(label, hint, option)| {
-                html::label()
-                    .class(move || {
-                        if what.get() == option {
-                            "what-option chosen"
-                        } else {
-                            "what-option"
-                        }
-                    })
-                    .child((
-                        html::input()
-                            .r#type("radio")
-                            .name("share-what")
-                            .prop("checked", move || what.get() == option)
-                            .on(ev::change, move |_| what.set(option)),
-                        html::span().class("words").child((
-                            html::span().class("named").child(speech::said(label)),
-                            html::span().class("hint").child(speech::said(hint)),
-                        )),
-                    ))
+                crate::option_cards::option_card(
+                    "share-what",
+                    Signal::derive(move || what.get() == option),
+                    Signal::stored(false),
+                    move || what.set(option),
+                    speech::said(label),
+                    speech::said(hint),
+                )
             })
             .collect::<Vec<_>>(),
     ))

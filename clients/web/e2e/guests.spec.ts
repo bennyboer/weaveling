@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "./support/test";
 
-import { ADA, HER_PASSWORD, aServerWithAccounts, signIn } from "./support/accounts";
+import { ADA, HER_PASSWORD, THE_CODE, aServerWithAccounts, signIn } from "./support/accounts";
 
 type Invited =
   | { kind: "already-member"; project: string; subject: string }
@@ -62,6 +62,11 @@ async function linksAnswered(page: Page, links: Record<string, Invited>) {
   return joined;
 }
 
+/// Chooses to read as a guest, as whoever follows a link signed out does first.
+async function asAGuest(page: Page) {
+  await page.getByRole("radio", { name: /As a guest/ }).check();
+}
+
 const OPEN: Invited = {
   kind: "open",
   shared_by: "Ada Lindqvist",
@@ -76,6 +81,7 @@ test("someone without an account joins through a link under a name, and is given
   await aServerWithAccounts(page);
   const joined = await linksAnswered(page, { "lena-link": OPEN });
   await page.goto("/shared/lena-link");
+  await asAGuest(page);
 
   // then: it tells who shares what, and asks no password
   await expect(page.getByText("Ada Lindqvist shares with you")).toBeVisible();
@@ -109,6 +115,7 @@ test("a guest who leaves an address may ask to be told by mail when mentioned", 
   await aServerWithAccounts(page);
   const joined = await linksAnswered(page, { "lena-link": OPEN });
   await page.goto("/shared/lena-link");
+  await asAGuest(page);
   const box = page.getByLabel("Tell me by mail when someone mentions me");
 
   // then: nothing is asked of mentions without an address
@@ -146,6 +153,7 @@ test("a guest who leaves an address may allow the authors to invite them again",
   await aServerWithAccounts(page);
   const joined = await linksAnswered(page, { "lena-link": OPEN });
   await page.goto("/shared/lena-link");
+  await asAGuest(page);
   const box = page.getByLabel("The authors may invite me again");
 
   // then: nothing is asked of it without an address
@@ -185,6 +193,7 @@ test("a link made for an address fills it in, to be changed before joining", asy
     "lena-link": { ...OPEN, email: "lena@example.org" },
   });
   await page.goto("/shared/lena-link");
+  await asAGuest(page);
 
   // then: her address is filled in, and the page says where it came from
   const address = page.getByLabel("Your email, if you like");
@@ -210,6 +219,7 @@ test("a link passed on by hand leaves the address empty", async ({ page }) => {
   await aServerWithAccounts(page);
   await linksAnswered(page, { "group-link": OPEN });
   await page.goto("/shared/group-link");
+  await asAGuest(page);
 
   // then: nothing is filled in, and the page says why an address helps
   await expect(page.getByLabel("Your email, if you like")).toHaveValue("");
@@ -221,6 +231,7 @@ test("a link asking a password lets nobody in with a wrong one", async ({ page }
   await aServerWithAccounts(page);
   await linksAnswered(page, { "group-link": { ...OPEN, asks_password: true } });
   await page.goto("/shared/group-link");
+  await asAGuest(page);
 
   // when: the wrong password is given
   await page.getByLabel("Password").fill("warp");
@@ -262,7 +273,7 @@ for (const [token, heading] of [
   });
 }
 
-test("someone signed out chooses to read as a guest, at first, or with their account, signing in on the link's page", async ({
+test("someone signed out chooses how to read, none chosen at first: as a guest, or with their account, signing in on the link's page", async ({
   page,
 }) => {
   // given: a link to a copy, followed by ada signed out
@@ -270,10 +281,18 @@ test("someone signed out chooses to read as a guest, at first, or with their acc
   const joined = await linksAnswered(page, { "lena-link": OPEN });
   await page.goto("/shared/lena-link");
 
-  // then: she is asked how she wants to read, as a guest at first, which asks her name
+  // then: she is asked how she wants to read, no way chosen yet, so nothing is asked of her
   const ways = page.getByRole("group", { name: "How do you want to read?" });
-  await expect(ways.getByRole("radio", { name: /As a guest/ })).toBeChecked();
-  await expect(ways.getByRole("radio", { name: /With your account/ })).not.toBeChecked();
+  await expect(ways.getByRole("radio")).toHaveCount(3);
+  for (const way of await ways.getByRole("radio").all()) {
+    await expect(way).not.toBeChecked();
+  }
+  await expect(page.getByLabel("Your name")).toHaveCount(0);
+
+  // when: she chooses to read as a guest
+  await asAGuest(page);
+
+  // then: her name is asked
   await expect(page.getByLabel("Your name")).toBeVisible();
 
   // when: she chooses her account
@@ -306,9 +325,64 @@ test("someone signed out chooses to read as a guest, at first, or with their acc
   // when: she reads as herself
   await asHerself.click();
 
-  // then: she joined as her account
+  // then: she joined as her account, and reads it at once
+  await expect(page).toHaveURL(/\/shared-with-you\/reading-copy\/copy_lena$/);
   expect(joined).toEqual([{ as: "account", asked: { token: "lena-link" } }]);
-  await expect(page.getByRole("status")).toHaveText("You joined “Chapters 1–3”.");
+});
+
+test("someone signed out signs up on the link's page, and reads as themselves once the code is confirmed", async ({
+  page,
+}) => {
+  // given: a link to a copy, followed by ada signed out, who has no account yet
+  await aServerWithAccounts(page);
+  const joined = await linksAnswered(page, { "lena-link": OPEN });
+  await page.goto("/shared/lena-link");
+
+  // when: she chooses a new account and signs up
+  const ways = page.getByRole("group", { name: "How do you want to read?" });
+  await ways.getByRole("radio", { name: /With a new account/ }).check();
+  await page.getByRole("button", { name: "Sign up…" }).click();
+  const told = page.getByText("Sign up to read “Chapters 1–3”. Then you read it as yourself.");
+  await expect(told).toBeVisible();
+  await page.getByLabel("Your name").fill(ADA.name);
+  await page.getByLabel("Email address").fill(ADA.email);
+  await page.getByLabel("Password").fill(HER_PASSWORD);
+  await page.getByRole("button", { name: "Sign up", exact: true }).click();
+
+  // then: she is asked the code from the mail, still on the link's page
+  await expect(page.getByRole("heading", { name: "Confirm your address" })).toBeVisible();
+  await expect(told).toBeVisible();
+
+  // when: she enters the code
+  await page.getByLabel("Code").fill(THE_CODE);
+
+  // then: she is signed in at once, and offered to read as herself, still on the link
+  const asHerself = page.getByRole("button", { name: "Read as Ada Lovelace" });
+  await expect(asHerself).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe("/shared/lena-link");
+
+  // when: she reads as herself
+  await asHerself.click();
+
+  // then: she joined as her new account, and reads it at once
+  await expect(page).toHaveURL(/\/shared-with-you\/reading-copy\/copy_lena$/);
+  expect(joined).toEqual([{ as: "account", asked: { token: "lena-link" } }]);
+});
+
+test("where signing up is closed, a link offers no new account, only a guest or an account there is", async ({
+  page,
+}) => {
+  // given: a link to a copy on an instance taking new accounts by invitation only, followed signed out
+  const server = await aServerWithAccounts(page);
+  server.signingUp = "invitation";
+  await linksAnswered(page, { "lena-link": OPEN });
+  await page.goto("/shared/lena-link");
+
+  // then: the ways in are a guest and an account there is, and nothing more
+  const ways = page.getByRole("group", { name: "How do you want to read?" });
+  await expect(ways.getByRole("radio")).toHaveCount(2);
+  await expect(ways.getByRole("radio", { name: /With a new account/ })).toHaveCount(0);
+  await expect(ways.getByRole("radio", { name: /With your account/ })).toBeVisible();
 });
 
 test("someone signed in joins as themselves, or as a guest instead", async ({ page }) => {
@@ -334,16 +408,9 @@ test("someone signed in joins as themselves, or as a guest instead", async ({ pa
   await page.reload();
   await asHerself.click();
 
-  // then: she joined as herself, with no link of her own to keep
+  // then: she joined as herself, with no link of her own to keep, and reads it at once where it is shared with her
+  await expect(page).toHaveURL(/\/shared-with-you\/reading-copy\/copy_lena$/);
   expect(joined).toEqual([{ as: "account", asked: { token: "lena-link" } }]);
-  await expect(page.getByRole("status")).toHaveText("You joined “Chapters 1–3”.");
-  // and: she is told where she finds it again, and starts reading it as herself
-  await expect(page.getByRole("heading", { name: "Chapters 1–3" })).toBeVisible();
-  await expect(page.getByText("You find this copy again under Shared with you.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Start reading" })).toHaveAttribute(
-    "href",
-    "/shared-with-you/reading-copy/copy_lena",
-  );
 });
 
 test("a link made for an account joins only as that account, signing in first", async ({ page }) => {
@@ -375,9 +442,9 @@ test("a link made for an account joins only as that account, signing in first", 
   // when: she reads as herself
   await page.getByRole("button", { name: "Read as Ada Lovelace" }).click();
 
-  // then: she joined as her account
+  // then: she joined as her account, and reads it at once
+  await expect(page).toHaveURL(/\/shared-with-you\/reading-copy\/copy_lena$/);
   expect(joined).toEqual([{ as: "account", asked: { token: "ada-link" } }]);
-  await expect(page.getByRole("status")).toHaveText("You joined “Chapters 1–3”.");
 });
 
 test("what an account joined is shared with it, beside its projects, a copy closed for feedback greyed", async ({
@@ -1156,6 +1223,7 @@ test("a guest who just joined starts reading in the guest's view", async ({ page
   await linksAnswered(page, { "lena-link": OPEN });
   await guestReadingAnswered(page);
   await page.goto("/shared/lena-link");
+  await asAGuest(page);
   await page.getByLabel("Your name").fill("Priya");
   await page.getByRole("button", { name: "Start reading" }).click();
   await expect(page.getByRole("heading", { name: "Your own link" })).toBeVisible();

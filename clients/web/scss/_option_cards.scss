@@ -1,0 +1,67 @@
+/* Cards to choose one of, each a radio button with its name and what it means.
+   What the chosen card asks for hangs from it by a bar on the left, under its radio. */
+.option-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  border: none;
+
+  legend {
+    margin-bottom: 0.5rem;
+    padding: 0;
+  }
+}
+
+.option-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--line);
+  border-radius: 0.625rem;
+  background: var(--raised);
+  cursor: pointer;
+
+  &.chosen {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 12%, var(--raised));
+  }
+
+  /* A card out of reach is greyed out; its hint says why. */
+  &.unavailable {
+    cursor: default;
+    opacity: 0.6;
+  }
+
+  input {
+    flex: none;
+    margin: 0.2rem 0 0;
+    accent-color: var(--accent);
+  }
+
+  .words {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+  }
+
+  .named {
+    font: 500 0.95rem/1.3 var(--reading);
+  }
+
+  .hint {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.85rem;
+  }
+}
+
+.option-within {
+  display: flex;
+  flex-direction: column;
+  margin: 0.25rem 0 0.5rem 1.1rem;
+  padding: 0.25rem 0 0.25rem 1.1rem;
+  border-left: 4px solid color-mix(in srgb, var(--accent) 35%, transparent);
+}

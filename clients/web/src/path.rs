@@ -124,7 +124,7 @@ fn crumbs_of(pathname: &str) -> Vec<Crumb> {
         ["account"] => vec![said("path-account", None)],
         ["people", _] => vec![said("path-person", None)],
         ["shared-with-you"] => vec![said("shared-with-you", None)],
-        ["shared-with-you", _, _] => vec![said(
+        ["shared", _] | ["shared-with-you", _, _] => vec![said(
             "shared-with-you",
             Some(route::SHARED_WITH_YOU.to_owned()),
         )],
@@ -414,6 +414,11 @@ mod tests {
         // and: one shared leading back to it
         assert_eq!(
             labels("/shared-with-you/reading_copy/copy_1"),
+            vec![Label::Home, Label::Said("shared-with-you")]
+        );
+        // and: a link to something shared leading there too
+        assert_eq!(
+            labels("/shared/a-token"),
             vec![Label::Home, Label::Said("shared-with-you")]
         );
     }

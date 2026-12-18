@@ -268,6 +268,9 @@ pub(crate) fn joining_form(
                 Joining::AsAccount => service::join_as_account(&token, password).await,
             };
             match answered {
+                Ok(answer) if answer.personal_link.is_none() => {
+                    crate::guests::joining::into_reading_as_yourself(&answer)
+                }
                 Ok(answer) => _ = joined.try_set(Some(answer)),
                 Err(failure) => _ = refused.try_set(Some(failure)),
             }
@@ -422,63 +425,48 @@ fn field(
     ))
 }
 
-/// Once joined: a guest's own link, to keep, and whether it was mailed too, and the way into what they read;
-/// an account starts reading it as itself, and finds it again among what is shared with it.
+/// Once a guest joined: their own link, to keep, and whether it was mailed too, and the way into what they read.
 fn joined_card(joined: Joined) -> impl IntoView {
-    match joined.personal_link {
-        Some(token) => {
-            let address = format!(
-                "{}{}",
-                window().location().origin().unwrap_or_default(),
-                route::personal_link(&token)
-            );
-            (
-                html::h1().child(speech::said("guest-own-link-title")),
-                html::p()
-                    .class("hint")
-                    .child(speech::said("guest-own-link")),
-                html::div().class("own-link").child((
-                    html::input()
-                        .r#type("text")
-                        .attr("readonly", "")
-                        .attr("aria-label", speech::said("guest-own-link-label"))
-                        .prop("value", address.clone()),
-                    copy_button("guest-copy-own-link", address),
-                )),
-                joined.mailed.then(|| {
-                    html::p()
-                        .class("notice")
-                        .role("status")
-                        .child(speech::said("guest-own-link-mailed"))
-                }),
-                reading::into_reading("guest-start", None),
-            )
-                .into_any()
-        }
-        None => {
-            let mut told = FluentArgs::new();
-            told.set("subject", joined.subject_name.clone());
-            (
-                html::h1().child(joined.subject_name),
-                html::p()
-                    .class("notice")
-                    .role("status")
-                    .child(speech::say_with("guest-joined-as-yourself", &told)),
-                html::p()
-                    .class("hint")
-                    .child(speech::said("guest-joined-as-yourself-hint")),
-                html::a()
-                    .class("button primary")
-                    .attr(
-                        "href",
-                        route::shared_subject(joined.subject.kind(), joined.subject.id()),
-                    )
-                    .attr("rel", "external")
-                    .child(speech::said("guest-start")),
-            )
-                .into_any()
-        }
-    }
+    let Some(token) = joined.personal_link else {
+        return ().into_any();
+    };
+    let address = format!(
+        "{}{}",
+        window().location().origin().unwrap_or_default(),
+        route::personal_link(&token)
+    );
+
+    (
+        html::h1().child(speech::said("guest-own-link-title")),
+        html::p()
+            .class("hint")
+            .child(speech::said("guest-own-link")),
+        html::div().class("own-link").child((
+            html::input()
+                .r#type("text")
+                .attr("readonly", "")
+                .attr("aria-label", speech::said("guest-own-link-label"))
+                .prop("value", address.clone()),
+            copy_button("guest-copy-own-link", address),
+        )),
+        joined.mailed.then(|| {
+            html::p()
+                .class("notice")
+                .role("status")
+                .child(speech::said("guest-own-link-mailed"))
+        }),
+        reading::into_reading("guest-start", None),
+    )
+        .into_any()
+}
+
+/// An account that joined starts reading at once, as itself, where it finds the subject again among what is shared with it.
+/// The page is loaded anew, as the link's page lies outside the router's routes, and the link is left behind.
+fn into_reading_as_yourself(joined: &Joined) {
+    _ = window().location().replace(&route::shared_subject(
+        joined.subject.kind(),
+        joined.subject.id(),
+    ));
 }
 
 /// A member of the project reads the subject in it, so the link leads them there instead of to joining.

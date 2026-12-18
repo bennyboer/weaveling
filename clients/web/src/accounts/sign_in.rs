@@ -57,6 +57,14 @@ struct Page {
     operator_code: RwSignal<Option<String>>,
     confirmed: RwSignal<bool>,
     on_a_link: bool,
+    password_chosen: RwSignal<Option<String>>,
+}
+
+/// Where the sign-in page's forms open on a link's page: at signing up, or at signing in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Opening {
+    SigningUp,
+    SigningIn,
 }
 
 impl Page {
@@ -99,6 +107,7 @@ pub fn SignInPage() -> impl IntoView {
         operator_code: RwSignal::new(None),
         confirmed: RwSignal::new(false),
         on_a_link: false,
+        password_chosen: RwSignal::new(None),
     };
 
     (
@@ -109,25 +118,45 @@ pub fn SignInPage() -> impl IntoView {
     )
 }
 
-/// The sign-in page's forms on the page of a link to a reading copy, under what `told` says of it.
+/// The sign-in page's forms on the page of a link to a reading copy, opened where asked,
+/// under a line saying that the shared subject is read as oneself once signed in or up.
 /// Whoever signs in stays on the link's page, which then shows what a signed-in visitor sees,
 /// so a second factor owed is asked here too, and no welcome follows a first sign-in.
-pub fn on_a_link(told: impl IntoView + 'static) -> impl IntoView {
+/// A new account is signed in as soon as its code is confirmed, with the password it chose.
+pub fn on_a_link(subject_name: String, opening: Opening) -> impl IntoView {
     let owing = match expect_context::<CurrentSession>().state() {
         SignInState::OwingSecondFactor(account) => Some(account),
         _ => None,
     };
+    let opened = match opening {
+        Opening::SigningUp => Form::SignUp,
+        Opening::SigningIn => Form::SignIn,
+    };
     let page = Page {
-        form: RwSignal::new(owing.as_ref().map_or(Form::SignIn, asked_form)),
+        form: RwSignal::new(owing.as_ref().map_or(opened, asked_form)),
         email: RwSignal::new(owing.map(|account| account.email).unwrap_or_default()),
         notice: RwSignal::new(None),
         invitation: RwSignal::new(None),
         operator_code: RwSignal::new(None),
         confirmed: RwSignal::new(false),
         on_a_link: true,
+        password_chosen: RwSignal::new(None),
+    };
+    let told = move || {
+        let mut told = FluentArgs::new();
+        told.set("subject", subject_name.clone());
+        let key = match page.form.get() {
+            Form::SignUp | Form::EnterCode => "guest-sign-up-to-read",
+            _ => "guest-sign-in-to-read",
+        };
+
+        speech::say_with(key, &told)
     };
 
-    (told, crate::accounts::sign_in::forms(page))
+    (
+        html::p().class("for-a-link").child(told),
+        crate::accounts::sign_in::forms(page),
+    )
 }
 
 fn forms(page: Page) -> impl IntoView {
@@ -249,7 +278,12 @@ fn sign_up_form(page: Page) -> impl IntoView {
         asked(refused, async move {
             service::sign_up(&email, &named, &typed, None)
                 .await
-                .map(|()| page.turn_to(Form::EnterCode, None))
+                .map(|()| {
+                    if page.on_a_link {
+                        page.password_chosen.set(Some(typed));
+                    }
+                    page.turn_to(Form::EnterCode, None)
+                })
         })
     });
 
@@ -417,6 +451,7 @@ fn declined_form(page: Page) -> impl IntoView {
 }
 
 fn code_form(page: Page) -> impl IntoView {
+    let session = expect_context::<CurrentSession>();
     let code = RwSignal::new(String::new());
     let refused = RwSignal::new(None::<ApiError>);
 
@@ -429,10 +464,18 @@ fn code_form(page: Page) -> impl IntoView {
                     if verified.is_err() {
                         code.set(String::new());
                     }
-                    verified.map(|()| {
-                        page.confirmed.set(true);
-                        page.turn_to(Form::SignIn, Some("code-confirmed"))
-                    })
+                    verified?;
+                    page.confirmed.set(true);
+                    if let Some(chosen) = page.password_chosen.get_untracked() {
+                        let account = service::sign_in(&email, &chosen).await?;
+                        if !account.owes_second_factor {
+                            session.signed_in(account);
+                            return Ok(());
+                        }
+                    }
+                    page.turn_to(Form::SignIn, Some("code-confirmed"));
+
+                    Ok(())
                 }
                 CodeAsk::SendAgain => service::send_code_again(&email).await.map(|()| {
                     code.set(String::new());

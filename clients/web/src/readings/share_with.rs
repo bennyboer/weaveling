@@ -1,7 +1,7 @@
 use fluent_bundle::FluentArgs;
 use guests_contract::MOST_PEOPLE_AT_ONCE;
 use leptos::prelude::*;
-use leptos::{IntoView, ev, html, task};
+use leptos::{IntoView, html, task};
 
 use crate::guests::model::KnownGuest;
 use crate::guests::service as guests;
@@ -116,25 +116,14 @@ impl Whom {
     /// the first is greyed out and says why, and only making it stands chosen.
     pub(crate) fn choice(self) -> impl IntoView {
         let option = move |now: bool, named: &'static str, hint: Signal<String>| {
-            let chosen = move || self.shares_now() == now;
-            let unavailable = move || now && !self.may_reach_anyone();
-
-            html::label()
-                .class("what-option")
-                .class(("chosen", chosen))
-                .class(("unavailable", unavailable))
-                .child((
-                    html::input()
-                        .r#type("radio")
-                        .name("share-then")
-                        .prop("checked", chosen)
-                        .prop("disabled", unavailable)
-                        .on(ev::change, move |_| self.shared_now.set(now)),
-                    html::span().class("words").child((
-                        html::span().class("named").child(speech::said(named)),
-                        html::span().class("hint").child(hint),
-                    )),
-                ))
+            crate::option_cards::option_card(
+                "share-then",
+                Signal::derive(move || self.shares_now() == now),
+                Signal::derive(move || now && !self.may_reach_anyone()),
+                move || self.shared_now.set(now),
+                speech::said(named),
+                hint,
+            )
         };
         let now_hint = Signal::derive(move || {
             speech::say(if !self.may_reach_anyone() {
@@ -146,14 +135,14 @@ impl Whom {
             })
         });
 
-        html::fieldset().class("what then").child((
+        html::fieldset().class("what option-cards").child((
             html::legend()
                 .class("label")
                 .child(speech::said("share-then")),
             option(true, "share-now", now_hint),
             move || {
                 self.shares_now()
-                    .then(|| html::div().class("within").child(self.field()))
+                    .then(|| crate::option_cards::within(self.field()))
             },
             option(
                 false,
