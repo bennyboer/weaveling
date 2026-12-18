@@ -4,6 +4,7 @@ use time::format_description::well_known::Rfc3339;
 
 use crate::accounts::PendingDeletion;
 use crate::http::ApiError;
+use crate::paged::Page;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ListedAccount {
@@ -25,11 +26,8 @@ pub struct OperatorLock {
     pub since: OffsetDateTime,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AccountPage {
-    pub accounts: Vec<ListedAccount>,
-    pub next: Option<String>,
-}
+/// One page of the accounts on the instance.
+pub type AccountPage = Page<ListedAccount>;
 
 pub(crate) fn moment(written: &str) -> Result<OffsetDateTime, ApiError> {
     OffsetDateTime::parse(written, &Rfc3339).map_err(|_| ApiError::Unexpected)
@@ -73,7 +71,7 @@ fn listed(summary: AccountSummaryDTO) -> Result<ListedAccount, ApiError> {
 impl AccountPage {
     pub fn of(page: AccountPageDTO) -> Result<Self, ApiError> {
         Ok(Self {
-            accounts: page
+            items: page
                 .accounts
                 .into_iter()
                 .map(listed)
@@ -122,7 +120,7 @@ mod tests {
 
         // then: it is listed to be deleted on its day, as the operator asked
         assert_eq!(
-            page.accounts[0].deletion,
+            page.items[0].deletion,
             Some(PendingDeletion {
                 until: datetime!(2026-12-09 10:00 UTC),
                 by_the_operator: true,
@@ -147,7 +145,7 @@ mod tests {
         assert_eq!(
             page,
             AccountPage {
-                accounts: vec![ListedAccount {
+                items: vec![ListedAccount {
                     id: "account_1".to_owned(),
                     version: 4,
                     name: "Ada".to_owned(),
@@ -181,7 +179,7 @@ mod tests {
         .expect("a page the server sends is readable");
 
         // then: the account is listed with no lock
-        assert_eq!(page.accounts[0].lock, None);
+        assert_eq!(page.items[0].lock, None);
     }
 
     #[test]

@@ -8,7 +8,6 @@ use leptos::task::spawn_local;
 use leptos::{IntoView, ev, html};
 
 use crate::act::{Act, Here};
-use crate::assets::paged::Paged;
 use crate::assets::service;
 use crate::assets::service::{AccountStorage, ProjectStorage, Usage};
 use crate::assets::storage_page;
@@ -16,6 +15,7 @@ use crate::avatar;
 use crate::blocks;
 use crate::dialog;
 use crate::http::ApiError;
+use crate::paged::{Page, Paged};
 use crate::problem;
 use crate::size;
 use crate::speech;
@@ -119,7 +119,7 @@ impl<T: Clone + Send + Sync + 'static> Searched<T> {
         refused: RwSignal<Option<ApiError>>,
         fetch: impl FnOnce(String, Option<String>) -> Fu + 'static,
     ) where
-        Fu: Future<Output = Result<(Vec<T>, Option<String>), ApiError>> + 'static,
+        Fu: Future<Output = Result<Page<T>, ApiError>> + 'static,
     {
         let search = self.search.get_untracked();
         self.list.load(
@@ -168,18 +168,14 @@ impl InstanceStorageState {
     fn load_accounts(self, after: Option<String>) {
         self.accounts
             .load(after, self.refused, |search, after| async move {
-                service::accounts(&search, after.as_deref())
-                    .await
-                    .map(|page| (page.accounts, page.next))
+                service::accounts(&search, after.as_deref()).await
             });
     }
 
     fn load_projects(self, after: Option<String>) {
         self.projects
             .load(after, self.refused, |search, after| async move {
-                service::projects(&search, after.as_deref())
-                    .await
-                    .map(|page| (page.projects, page.next))
+                service::projects(&search, after.as_deref()).await
             });
     }
 }

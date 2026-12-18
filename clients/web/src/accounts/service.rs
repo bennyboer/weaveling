@@ -294,7 +294,7 @@ pub async fn listed_account(id: &str) -> Result<ListedAccount, ApiError> {
     let mut after = None;
     loop {
         let page = list_accounts(after.as_deref()).await?;
-        if let Some(found) = page.accounts.into_iter().find(|account| account.id == id) {
+        if let Some(found) = page.items.into_iter().find(|account| account.id == id) {
             return Ok(found);
         }
         after = Some(page.next.ok_or(ApiError::NotFound(ACCOUNT))?);

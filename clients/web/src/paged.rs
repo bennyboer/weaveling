@@ -6,6 +6,13 @@ use leptos::task::spawn_local;
 use crate::asking::Asking;
 use crate::http::ApiError;
 
+/// One page of a list read a page at a time, and the cursor of the next page, if there is one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Page<T> {
+    pub items: Vec<T>,
+    pub next: Option<String>,
+}
+
 /// A list read a page at a time: what is shown, the cursor of the next page, and whether a page is loading.
 /// Asking again keeps only the newest answer, so a page asked for before the list was read anew never lands in it.
 pub struct Paged<T: Send + Sync + 'static> {
@@ -42,7 +49,7 @@ impl<T: Clone + Send + Sync + 'static> Paged<T> {
         refused: impl FnOnce(ApiError) + 'static,
         fetch: impl FnOnce(Option<String>) -> Fu + 'static,
     ) where
-        Fu: Future<Output = Result<(Vec<T>, Option<String>), ApiError>> + 'static,
+        Fu: Future<Output = Result<Page<T>, ApiError>> + 'static,
     {
         let asked = self.asking.next();
         let adding = after.is_some();
@@ -54,13 +61,13 @@ impl<T: Clone + Send + Sync + 'static> Paged<T> {
                 return;
             }
             match told {
-                Ok((page, next)) => {
+                Ok(page) => {
                     if adding {
-                        self.listed.update(|shown| shown.extend(page));
+                        self.listed.update(|shown| shown.extend(page.items));
                     } else {
-                        self.listed.set(page);
+                        self.listed.set(page.items);
                     }
-                    self.next.set(next);
+                    self.next.set(page.next);
                 }
                 Err(failed) => refused(failed),
             }

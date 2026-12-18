@@ -7,6 +7,62 @@ use crate::size;
 use crate::speech;
 use crate::speech::Speech;
 
+/// What was refused last, as under a form or above a list: told when something fails,
+/// shown until it is cleared, as when something is asked anew.
+#[derive(Clone, Copy)]
+pub struct Refused(RwSignal<Option<ApiError>>);
+
+impl Default for Refused {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Refused {
+    pub fn new() -> Self {
+        Self(RwSignal::new(None))
+    }
+
+    /// Tells what failed, in place of what failed before; a part already gone is left alone.
+    pub fn tell(self, failure: ApiError) {
+        _ = self.0.try_set(Some(failure));
+    }
+
+    /// Clears what failed, so nothing shows; nothing is told where nothing failed.
+    pub fn clear(self) {
+        if self.0.with_untracked(Option::is_some) {
+            _ = self.0.try_set(None);
+        }
+    }
+
+    /// Whether something failed and is not cleared yet.
+    #[expect(dead_code, reason = "taken up as the parts are reworked")]
+    pub fn any(self) -> bool {
+        self.0.with(Option::is_some)
+    }
+
+    /// What failed, for a part that answers some failures in its own way.
+    #[expect(dead_code, reason = "taken up as the parts are reworked")]
+    pub fn failure(self) -> Option<ApiError> {
+        self.0.get()
+    }
+
+    /// What failed, told as a problem while it is there.
+    pub fn shown(self) -> impl IntoView {
+        move || self.0.get().map(crate::problem::problem)
+    }
+
+    /// What failed, told as a problem that may be dismissed.
+    #[expect(dead_code, reason = "taken up as the parts are reworked")]
+    pub fn shown_to_dismiss(self) -> impl IntoView {
+        move || {
+            self.0
+                .get()
+                .map(|failure| crate::problem::problem_to_dismiss(failure, move || self.clear()))
+        }
+    }
+}
+
 pub fn problem(failure: ApiError) -> impl IntoView {
     html::p()
         .class("problem")

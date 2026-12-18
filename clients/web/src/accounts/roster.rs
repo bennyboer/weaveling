@@ -97,7 +97,7 @@ impl Roster {
                 Ok(page) => {
                     let mut listed = self.accounts.confirmed_all();
                     listed.extend(
-                        page.accounts
+                        page.items
                             .into_iter()
                             .map(|account| (account.id.clone(), account)),
                     );

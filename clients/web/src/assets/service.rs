@@ -12,6 +12,7 @@ use web_sys::{AbortSignal, File};
 
 use crate::http;
 use crate::http::{ApiError, Particular, Refusal};
+use crate::paged::Page;
 use crate::scenes::model::SceneId;
 
 const ASSETS: &str = "/api/assets";
@@ -95,12 +96,8 @@ pub struct Upload {
     pub uses: Vec<Use>,
 }
 
-/// One page of uploads, and the cursor for the next page, if there is one.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct UploadPage {
-    pub uploads: Vec<Upload>,
-    pub next: Option<String>,
-}
+/// One page of uploads.
+pub type UploadPage = Page<Upload>;
 
 /// How much storage the account's uploads use, and its limit, if it has one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -122,12 +119,8 @@ pub struct AccountStorage {
     pub own_limit: bool,
 }
 
-/// One page of accounts, the ones using the most first, and the cursor for the next page, if there is one.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AccountsPage {
-    pub accounts: Vec<AccountStorage>,
-    pub next: Option<String>,
-}
+/// One page of accounts, the ones using the most first.
+pub type AccountsPage = Page<AccountStorage>;
 
 /// An owner of a project, with name and email if the assets feature heard them.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -148,12 +141,8 @@ pub struct ProjectStorage {
     pub owners: Vec<ProjectOwner>,
 }
 
-/// One page of projects, the ones using the most first, and the cursor for the next page, if there is one.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ProjectsPage {
-    pub projects: Vec<ProjectStorage>,
-    pub next: Option<String>,
-}
+/// One page of projects, the ones using the most first.
+pub type ProjectsPage = Page<ProjectStorage>;
 
 fn accounts_listing(search: &str, after: Option<&str>) -> String {
     storage_listing(ACCOUNTS, search, after)
@@ -282,7 +271,7 @@ pub async fn uploads(
     .await?;
 
     Ok(UploadPage {
-        uploads: page
+        items: page
             .uploads
             .into_iter()
             .map(read)
@@ -398,12 +387,8 @@ pub struct Asset {
     pub uploaded_at: OffsetDateTime,
 }
 
-/// One page of a project's assets, the newest first, and the cursor for the next page, if there is one.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AssetPage {
-    pub assets: Vec<Asset>,
-    pub next: Option<String>,
-}
+/// One page of a project's assets, the newest first.
+pub type AssetPage = Page<Asset>;
 
 fn assets_listing(project: &str, of_type: Option<AssetType>, after: Option<&str>) -> String {
     addressed(
@@ -441,7 +426,7 @@ pub async fn assets_in(
         .collect::<Result<_, ApiError>>()?;
 
     Ok(AssetPage {
-        assets,
+        items: assets,
         next: page.next,
     })
 }
@@ -541,7 +526,7 @@ pub async fn accounts(search: &str, after: Option<&str>) -> Result<AccountsPage,
     .await?;
 
     Ok(AccountsPage {
-        accounts: page
+        items: page
             .accounts
             .into_iter()
             .map(|told| AccountStorage {
@@ -567,7 +552,7 @@ pub async fn projects(search: &str, after: Option<&str>) -> Result<ProjectsPage,
     .await?;
 
     Ok(ProjectsPage {
-        projects: page
+        items: page
             .projects
             .into_iter()
             .map(|told| ProjectStorage {

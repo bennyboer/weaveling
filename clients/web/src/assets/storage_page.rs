@@ -5,7 +5,6 @@ use leptos::{IntoView, component, ev, html};
 
 use crate::accounts::{CurrentSession, SignInState};
 use crate::act::{Act, Here};
-use crate::assets::paged::Paged;
 use crate::assets::service;
 use crate::assets::service::{Purpose, Upload, UploadsSorted, Usage, Use};
 use crate::assets::uses as assets_uses;
@@ -13,6 +12,7 @@ use crate::blocks;
 use crate::dialog;
 use crate::http::ApiError;
 use crate::moment;
+use crate::paged::Paged;
 use crate::problem;
 use crate::shell;
 use crate::size;
@@ -72,11 +72,7 @@ impl StoragePageState {
         self.uploads.load(
             after,
             move |failed| refused.set(Some(failed)),
-            move |after| async move {
-                service::uploads(sorted, None, after.as_deref())
-                    .await
-                    .map(|page| (page.uploads, page.next))
-            },
+            move |after| async move { service::uploads(sorted, None, after.as_deref()).await },
         );
     }
 

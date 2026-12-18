@@ -62,7 +62,7 @@ pub async fn listed_invitation(into: &InvitedInto, id: &str) -> Result<ListedInv
     loop {
         let page = list_invitations(into, after.as_deref()).await?;
         if let Some(found) = page
-            .invitations
+            .items
             .into_iter()
             .find(|invitation| invitation.id == id)
         {

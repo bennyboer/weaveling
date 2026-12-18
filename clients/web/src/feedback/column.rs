@@ -29,7 +29,7 @@ use crate::icons::Icon;
 use crate::members::roles::Roles;
 use crate::moment;
 use crate::outline::model::SectionId;
-use crate::problem;
+use crate::problem::Refused;
 use crate::readings;
 use crate::readings::model::Book;
 use crate::readings::reading_copies::ReadingCopyId;
@@ -206,7 +206,7 @@ pub struct FeedbackColumn {
     copy: StoredValue<ReadingCopyId>,
     feedback: RwSignal<Vec<Feedback>>,
     writing: RwSignal<Option<Writing>>,
-    failed: RwSignal<Option<ApiError>>,
+    failed: Refused,
     book: RwSignal<Option<Book>>,
     drawer: Drawer,
     allowed: Allowed,
@@ -232,7 +232,7 @@ impl FeedbackColumn {
     ) -> Self {
         provide_context(thread::Threads::here());
         let feedback = commenting.feedback;
-        let failed = RwSignal::new(None);
+        let failed = Refused::new();
         let drafts = Memo::new(move |_| feedback.with(|feedback| drafts_among(feedback)));
         let submitting = Action::new_local(move |_: &()| {
             let shown: Vec<FeedbackId> = drafts.with_untracked(|drafts| ids_of(drafts));
@@ -244,7 +244,7 @@ impl FeedbackColumn {
                             replaced_in(feedback, sent);
                         }
                     }),
-                    Err(failure) => failed.set(Some(failure)),
+                    Err(failure) => failed.tell(failure),
                 }
             }
         });
@@ -335,14 +335,14 @@ impl FeedbackColumn {
 
     /// A draft saved: it joins the others, and writing stops.
     fn drafted(self, piece: Feedback) {
-        self.failed.set(None);
+        self.failed.clear();
         self.feedback.update(|feedback| feedback.push(piece));
         self.writing.set(None);
     }
 
     /// A piece of yours changed: it takes the old one's place, and writing stops.
     fn rewritten(self, piece: Feedback) {
-        self.failed.set(None);
+        self.failed.clear();
         self.replaced(piece);
         self.writing.set(None);
     }
@@ -360,7 +360,7 @@ impl FeedbackColumn {
 
     /// What was asked failed; it shows above the lists until writing begins anew.
     fn refused(self, failure: ApiError) {
-        self.failed.set(Some(failure));
+        self.failed.tell(failure);
     }
 
     /// Shows a piece of feedback in the column: it opens, the list holding it shows it, and the piece is
@@ -373,7 +373,7 @@ impl FeedbackColumn {
     fn forget_what_failed_once_writing(self) {
         Effect::new(move |_| {
             if self.writing.with(Option::is_some) {
-                self.failed.set(None);
+                self.failed.clear();
             }
         });
     }
@@ -423,7 +423,7 @@ impl FeedbackColumn {
             };
             match found {
                 Ok(found) => _ = self.feedback.try_set(found),
-                Err(failure) => _ = self.failed.try_set(Some(failure)),
+                Err(failure) => self.failed.tell(failure),
             }
         });
     }
@@ -536,7 +536,7 @@ impl FeedbackColumn {
                 }
                 _ => on_the_whole(self).into_any(),
             },
-            move || self.failed.get().map(problem::problem),
+            self.failed.shown(),
             move || {
                 self.nothing_said()
                     .then(|| crate::feedback::column::nothing_yet(nothing_said.as_ref()))

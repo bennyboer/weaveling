@@ -6,6 +6,7 @@ use time::format_description::well_known::Rfc3339;
 
 use crate::http::ApiError;
 use crate::members::listed::Role;
+use crate::paged::Page;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Status {
@@ -76,11 +77,8 @@ pub struct WorkedWith {
     pub projects: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct InvitationPage {
-    pub invitations: Vec<ListedInvitation>,
-    pub next: Option<String>,
-}
+/// One page of invitations.
+pub type InvitationPage = Page<ListedInvitation>;
 
 fn moment(written: &str) -> Result<OffsetDateTime, ApiError> {
     OffsetDateTime::parse(written, &Rfc3339).map_err(|_| ApiError::Unexpected)
@@ -122,7 +120,7 @@ pub fn listed(summary: InvitationSummaryDTO) -> Result<ListedInvitation, ApiErro
 impl InvitationPage {
     pub fn of(page: InvitationPageDTO) -> Result<Self, ApiError> {
         Ok(Self {
-            invitations: page
+            items: page
                 .invitations
                 .into_iter()
                 .map(listed)
@@ -158,7 +156,7 @@ mod tests {
             invitations: vec![summary],
             next: None,
         })
-        .map(|page| page.invitations[0].status)
+        .map(|page| page.items[0].status)
     }
 
     #[test]
@@ -174,7 +172,7 @@ mod tests {
         assert_eq!(
             page,
             InvitationPage {
-                invitations: vec![ListedInvitation {
+                items: vec![ListedInvitation {
                     id: "invitation_1".to_owned(),
                     version: 3,
                     to: InvitedPerson::Address("grace@example.com".to_owned()),

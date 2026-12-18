@@ -145,7 +145,7 @@ impl Invited {
             match service::list_invitations(&into, after.as_deref()).await {
                 Ok(page) => {
                     let mut listed = still_listed(self.invitations);
-                    listed.extend(page.invitations.into_iter().map(held));
+                    listed.extend(page.items.into_iter().map(held));
                     self.invitations.take_in_all(listed);
                     _ = self.next.try_set(page.next);
                 }

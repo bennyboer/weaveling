@@ -10,7 +10,6 @@ use web_sys::{AbortController, AbortSignal, File, HtmlElement, HtmlInputElement}
 
 use crate::accounts::{CurrentSession, SignInState};
 use crate::act::{Act, Here};
-use crate::assets::paged::Paged;
 use crate::assets::service;
 use crate::assets::service::{AssetType, Holder, UploadsSorted, Use};
 use crate::assets::uses;
@@ -21,6 +20,7 @@ use crate::icons;
 use crate::icons::Icon;
 use crate::members::roles::Roles;
 use crate::moment;
+use crate::paged::{Page, Paged};
 use crate::problem;
 use crate::scenes::model::SceneId;
 use crate::speech::Speech;
@@ -660,12 +660,12 @@ async fn page_of(
     of_type: AssetType,
     project: &str,
     after: Option<&str>,
-) -> Result<(Vec<Offered>, Option<String>), ApiError> {
+) -> Result<Page<Offered>, ApiError> {
     match whose {
         Whose::Project => {
             let page = service::assets_in(project, Some(of_type), after).await?;
             let offered = page
-                .assets
+                .items
                 .into_iter()
                 .map(|asset| Offered {
                     id: asset.id,
@@ -675,12 +675,15 @@ async fn page_of(
                 })
                 .collect();
 
-            Ok((offered, page.next))
+            Ok(Page {
+                items: offered,
+                next: page.next,
+            })
         }
         Whose::Mine => {
             let page = service::uploads(UploadsSorted::Newest, Some(of_type), after).await?;
             let offered = page
-                .uploads
+                .items
                 .into_iter()
                 .map(|upload| Offered {
                     kept: match &upload.project {
@@ -699,7 +702,10 @@ async fn page_of(
                 })
                 .collect();
 
-            Ok((offered, page.next))
+            Ok(Page {
+                items: offered,
+                next: page.next,
+            })
         }
     }
 }
