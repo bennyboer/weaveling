@@ -56,6 +56,7 @@ struct Page {
     invitation: RwSignal<Option<String>>,
     operator_code: RwSignal<Option<String>>,
     confirmed: RwSignal<bool>,
+    on_a_link: bool,
 }
 
 impl Page {
@@ -97,27 +98,53 @@ pub fn SignInPage() -> impl IntoView {
         invitation: RwSignal::new(invitation),
         operator_code: RwSignal::new(None),
         confirmed: RwSignal::new(false),
+        on_a_link: false,
     };
 
     (
         shell::masthead(None),
         html::main()
             .class("signing-in")
-            .child(move || match page.form.get() {
-                Form::SignIn => sign_in_form(page).into_any(),
-                Form::SignUp => sign_up_form(page).into_any(),
-                Form::SetUp => set_up_form(page).into_any(),
-                Form::Accept => accept_form(page).into_any(),
-                Form::Declined => declined_form(page).into_any(),
-                Form::EnterCode => code_form(page).into_any(),
-                Form::AskReset => ask_reset_form(page).into_any(),
-                Form::Reset => reset_form(page).into_any(),
-                Form::SecondStep => second_step_form(page).into_any(),
-                Form::KeyStep => key_step_form(page).into_any(),
-                Form::RecoveryStep => recovery_step_form(page).into_any(),
-                Form::AnotherWay => another_way_form(page).into_any(),
-            }),
+            .child(crate::accounts::sign_in::forms(page)),
     )
+}
+
+/// The sign-in page's forms on the page of a link to a reading copy, under what `told` says of it.
+/// Whoever signs in stays on the link's page, which then shows what a signed-in visitor sees,
+/// so a second factor owed is asked here too, and no welcome follows a first sign-in.
+pub fn on_a_link(told: impl IntoView + 'static) -> impl IntoView {
+    let owing = match expect_context::<CurrentSession>().state() {
+        SignInState::OwingSecondFactor(account) => Some(account),
+        _ => None,
+    };
+    let page = Page {
+        form: RwSignal::new(owing.as_ref().map_or(Form::SignIn, asked_form)),
+        email: RwSignal::new(owing.map(|account| account.email).unwrap_or_default()),
+        notice: RwSignal::new(None),
+        invitation: RwSignal::new(None),
+        operator_code: RwSignal::new(None),
+        confirmed: RwSignal::new(false),
+        on_a_link: true,
+    };
+
+    (told, crate::accounts::sign_in::forms(page))
+}
+
+fn forms(page: Page) -> impl IntoView {
+    move || match page.form.get() {
+        Form::SignIn => sign_in_form(page).into_any(),
+        Form::SignUp => sign_up_form(page).into_any(),
+        Form::SetUp => set_up_form(page).into_any(),
+        Form::Accept => accept_form(page).into_any(),
+        Form::Declined => declined_form(page).into_any(),
+        Form::EnterCode => code_form(page).into_any(),
+        Form::AskReset => ask_reset_form(page).into_any(),
+        Form::Reset => reset_form(page).into_any(),
+        Form::SecondStep => second_step_form(page).into_any(),
+        Form::KeyStep => key_step_form(page).into_any(),
+        Form::RecoveryStep => recovery_step_form(page).into_any(),
+        Form::AnotherWay => another_way_form(page).into_any(),
+    }
 }
 
 fn sign_in_form(page: Page) -> impl IntoView {
@@ -149,6 +176,7 @@ fn sign_in_form(page: Page) -> impl IntoView {
                     navigate(route::INSTANCE_ACCOUNTS, NavigateOptions::default());
                 }
             } else if page.confirmed.get_untracked()
+                && !page.on_a_link
                 && (session.keys_offered() || session.totp_offered())
                 && here.still()
             {

@@ -262,6 +262,55 @@ for (const [token, heading] of [
   });
 }
 
+test("someone signed out chooses to read as a guest, at first, or with their account, signing in on the link's page", async ({
+  page,
+}) => {
+  // given: a link to a copy, followed by ada signed out
+  await aServerWithAccounts(page);
+  const joined = await linksAnswered(page, { "lena-link": OPEN });
+  await page.goto("/shared/lena-link");
+
+  // then: she is asked how she wants to read, as a guest at first, which asks her name
+  const ways = page.getByRole("group", { name: "How do you want to read?" });
+  await expect(ways.getByRole("radio", { name: /As a guest/ })).toBeChecked();
+  await expect(ways.getByRole("radio", { name: /With your account/ })).not.toBeChecked();
+  await expect(page.getByLabel("Your name")).toBeVisible();
+
+  // when: she chooses her account
+  await ways.getByRole("radio", { name: /With your account/ }).check();
+
+  // then: no name is asked, only that she signs in
+  await expect(page.getByLabel("Your name")).toHaveCount(0);
+
+  // when: she signs in, and chooses another way after all
+  await page.getByRole("button", { name: "Sign in…" }).click();
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await page.getByRole("button", { name: "Choose another way" }).click();
+
+  // then: the ways in are back
+  await expect(ways).toBeVisible();
+
+  // when: she signs in after all, on the link's page
+  await ways.getByRole("radio", { name: /With your account/ }).check();
+  await page.getByRole("button", { name: "Sign in…" }).click();
+  await expect(
+    page.getByText("Sign in to read “Chapters 1–3”. Then you read it as yourself."),
+  ).toBeVisible();
+  await signIn(page, ADA.email, HER_PASSWORD);
+
+  // then: she stays on the link, offered to read as herself
+  const asHerself = page.getByRole("button", { name: "Read as Ada Lovelace" });
+  await expect(asHerself).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe("/shared/lena-link");
+
+  // when: she reads as herself
+  await asHerself.click();
+
+  // then: she joined as her account
+  expect(joined).toEqual([{ as: "account", asked: { token: "lena-link" } }]);
+  await expect(page.getByRole("status")).toHaveText("You joined “Chapters 1–3”.");
+});
+
 test("someone signed in joins as themselves, or as a guest instead", async ({ page }) => {
   // given: ada signed in, following a link to someone else's copy
   await aServerWithAccounts(page);

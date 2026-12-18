@@ -1365,6 +1365,74 @@
 }
 
 .signing-in.guest-invited {
+  /* The ways in are cards to choose, as in the share dialog; the one chosen holds what it asks for. */
+  .ways-in {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+    margin: 0;
+    padding: 0;
+    border: none;
+
+    legend {
+      padding: 0;
+      margin-bottom: 0.75rem;
+
+      h2 {
+        margin: 0;
+        font: 500 1.25rem/1.3 var(--heading);
+      }
+    }
+
+    .way {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.75rem;
+      padding: 0.75rem 0.875rem;
+      border: 1px solid var(--line);
+      border-radius: 0.625rem;
+      background: var(--raised);
+      cursor: pointer;
+
+      &.chosen {
+        border-color: var(--accent);
+        background: color-mix(in srgb, var(--accent) 12%, var(--raised));
+      }
+
+      input {
+        flex: none;
+        margin-top: 0.2rem;
+      }
+
+      b {
+        display: block;
+        font-weight: 500;
+      }
+
+      small {
+        display: block;
+        margin-top: 0.15rem;
+        color: var(--muted);
+        font-size: 0.85rem;
+      }
+    }
+
+    .within {
+      display: flex;
+      flex-direction: column;
+      margin: 0.25rem 0 0.5rem 2.125rem;
+    }
+  }
+
+  .for-a-link {
+    margin: 0 0 1.5rem;
+    padding: 0.625rem 0.75rem;
+    border: 1px solid var(--line);
+    border-radius: 0.5rem;
+    background: var(--raised);
+    font-size: 0.9rem;
+  }
+
   .shared {
     display: flex;
     flex-direction: column;

@@ -10,6 +10,7 @@ use crate::guests::consents;
 use crate::guests::model::{InvitedTo, Joined, Subject};
 use crate::guests::reading;
 use crate::guests::service;
+use crate::guests::ways_in::Shared;
 use crate::http::ApiError;
 use crate::moment;
 use crate::problem;
@@ -81,26 +82,88 @@ pub fn invited_page(token: String) -> impl IntoView {
                         asks_password,
                         email,
                         for_account,
-                    }) => (
-                        shared(shared_by, subject_name, open_until),
+                    }) => {
+                        let shared = Shared {
+                            shared_by,
+                            subject_name,
+                            open_until,
+                        };
                         if for_account {
-                            for_an_account(token.clone(), asks_password, joined).into_any()
-                        } else {
                             (
-                                joining_form(token.clone(), asks_password, email, false, joined),
-                                own_link_again(token.clone()),
+                                crate::guests::joining::shared(
+                                    shared.shared_by,
+                                    shared.subject_name,
+                                    shared.open_until,
+                                ),
+                                for_an_account(token.clone(), asks_password, joined),
                             )
                                 .into_any()
-                        },
-                    )
-                        .into_any(),
+                        } else {
+                            for_anyone(token.clone(), shared, asks_password, email, joined)
+                                .into_any()
+                        }
+                    }
                 }
             }),
     )
 }
 
+/// A link made for anyone: signed out where accounts are kept, the ways in to choose from;
+/// signed in, joining as oneself or as a guest; where no accounts are kept, joining as a guest.
+fn for_anyone(
+    token: String,
+    shared: Shared,
+    asks_password: bool,
+    email: Option<String>,
+    joined: RwSignal<Option<Joined>>,
+) -> impl IntoView {
+    let session = expect_context::<CurrentSession>();
+    let signed_out = Memo::new(move |_| match session.state() {
+        SignInState::Unknown => None,
+        SignInState::SignedOut | SignInState::OwingSecondFactor(_) => Some(true),
+        _ => Some(false),
+    });
+    let shared = StoredValue::new(shared);
+    let token = StoredValue::new(token);
+    let email = StoredValue::new(email);
+
+    move || match signed_out.get() {
+        None => ().into_any(),
+        Some(true) => crate::guests::ways_in::ways_in(
+            token.get_value(),
+            shared.with_value(|held| Shared {
+                shared_by: held.shared_by.clone(),
+                subject_name: held.subject_name.clone(),
+                open_until: held.open_until,
+            }),
+            asks_password,
+            email.get_value(),
+            joined,
+        )
+        .into_any(),
+        Some(false) => (
+            shared.with_value(|held| {
+                crate::guests::joining::shared(
+                    held.shared_by.clone(),
+                    held.subject_name.clone(),
+                    held.open_until,
+                )
+            }),
+            crate::guests::joining::joining_form(
+                token.get_value(),
+                asks_password,
+                email.get_value(),
+                false,
+                joined,
+            ),
+            crate::guests::joining::own_link_again(token.get_value()),
+        )
+            .into_any(),
+    }
+}
+
 /// Who shares it and what, and until when it is open.
-fn shared(
+pub(crate) fn shared(
     shared_by: Option<String>,
     subject_name: String,
     open_until: Option<time::OffsetDateTime>,
@@ -160,7 +223,7 @@ fn for_an_account(
 /// or, for an account signed in, as itself, unless it would rather join as a guest.
 /// A link made for an address fills that address in, to be kept, changed or cleared.
 /// A link made for an account offers no joining as a guest.
-fn joining_form(
+pub(crate) fn joining_form(
     token: String,
     asks_password: bool,
     invited_as: Option<String>,
@@ -281,7 +344,7 @@ fn joining_form(
 
 /// For a guest who joined on another device: their own link sent again to the address they joined with.
 /// It answers alike whether the address is known or not, so nobody learns who joined.
-fn own_link_again(token: String) -> impl IntoView {
+pub(crate) fn own_link_again(token: String) -> impl IntoView {
     let asking = RwSignal::new(false);
     let email = RwSignal::new(String::new());
     let sent = RwSignal::new(false);
