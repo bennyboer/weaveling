@@ -26,5 +26,6 @@ pub use reading_copies::{
     SweepReadingCopyDTO, WatchReadingCopiesMadeListener,
 };
 pub use watching::{
-    CatalogueWatchesListener, StopWatchingOfMembersGoneListener, WatchThreadsWrittenInListener,
+    CatalogueWatchesListener, StopWatchingDeletedThreadsListener,
+    StopWatchingOfMembersGoneListener, WatchThreadsWrittenInListener,
 };

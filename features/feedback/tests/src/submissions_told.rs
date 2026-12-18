@@ -192,3 +192,35 @@ async fn whoever_wrote_a_comment_and_whoever_replied_is_told_of_the_replies_on_i
         [AccountId::from("account_bea")]
     );
 }
+
+#[tokio::test]
+async fn a_comment_deleted_takes_the_watches_on_its_thread_with_it() {
+    // given: the feedback, otto's comment submitted, and bea having replied to it
+    let (feedback, _) = feedback_with_events().await;
+    let otto = as_(&feedback, "account_otto");
+    let comment = drafted(&otto, a_passage(), saying("Slow.")).await;
+    submitting_on(&otto, READING_COPY).await.assert_status_ok();
+    replied(&as_(&feedback, "account_bea"), &comment.id, "Agreed.").await;
+    feedback.settle().await;
+    let thread = Subject::Feedback(FeedbackId::from_str(&comment.id).expect("a piece's id"));
+    let watching = feedback
+        .watchers()
+        .watchers_of(&thread)
+        .await
+        .expect("asking should succeed");
+    assert_eq!(watching.len(), 2);
+
+    // when: otto deletes his comment
+    otto.delete(&format!("/feedback/{}", comment.id))
+        .await
+        .assert_status(axum::http::StatusCode::NO_CONTENT);
+    feedback.settle().await;
+
+    // then: nobody watches its thread any more
+    let watching = feedback
+        .watchers()
+        .watchers_of(&thread)
+        .await
+        .expect("asking should succeed");
+    assert!(watching.is_empty());
+}

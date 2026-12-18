@@ -166,10 +166,10 @@
     }
   }
 
+  /* Pressed by its colours alone, so the button keeps its width as it is toggled. */
   .watching[aria-pressed="true"] {
     border-color: var(--accent);
     background: color-mix(in srgb, var(--accent) 12%, transparent);
-    font-weight: 500;
   }
 }
 

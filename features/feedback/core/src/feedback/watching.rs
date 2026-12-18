@@ -271,6 +271,12 @@ impl FeedbackCore {
         })
     }
 
+    /// Ends every watch on the thread of a piece deleted, as the system, so nobody keeps watching a thread that is gone.
+    /// Its listener calls this as the piece is deleted; asked again, it ends whatever watches are left.
+    pub async fn stop_watching_thread_of(&self, piece: FeedbackId) -> Result<(), FeedbackError> {
+        self.stop_watches_on(&Subject::Feedback(piece)).await
+    }
+
     /// Ends every watch on a subject that is gone, as the system, each account's in a transaction of its own.
     /// Asked again, it ends whatever watches are left.
     pub(crate) async fn stop_watches_on(&self, subject: &Subject) -> Result<(), FeedbackError> {

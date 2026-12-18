@@ -240,6 +240,9 @@ async fn feedback_publishing(
         transactions.clone(),
         Arc::new(InMemoryInbox::new(clock.clone())),
     )));
+    dispatcher.listen(Arc::new(
+        feedback_messaging::StopWatchingDeletedThreadsListener::new(core.clone()),
+    ));
     dispatcher.listen(Arc::new(Inboxed::new(
         feedback_messaging::WatchThreadsWrittenInListener::new(core.clone()),
         transactions,
