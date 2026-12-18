@@ -19,10 +19,10 @@ pub fn follow(
     let meanwhile = StoredValue::new(None::<Vec<SceneSummary>>);
     let asking = Asking::new();
     let asking = {
-        let project = project.clone();
+        let project = StoredValue::new(project.clone());
 
         move || {
-            let project = project.clone();
+            let project = project.get_value();
             let asked = asking.next();
             meanwhile.set_value(Some(Vec::new()));
 
@@ -58,7 +58,7 @@ pub fn follow(
                 told(&summary);
             }
         },
-        asking.clone(),
+        asking,
     );
 
     (following, asking)

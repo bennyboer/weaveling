@@ -93,10 +93,7 @@ impl Intent {
             Self::AddSection { under, after } => {
                 let (section, told) =
                     service::add(&on.id, under.clone(), after.clone(), "", version).await?;
-                _ = added.try_set_value(Some(section.clone()));
-                if let Some(named) = naming.try_update_value(Option::take).flatten() {
-                    named(section);
-                }
+                Self::added(section, (added, naming));
                 told
             }
             Self::Retitle { section, title } => {
@@ -109,15 +106,7 @@ impl Intent {
                 to,
                 spot,
             } => {
-                let behind = match spot {
-                    Spot::First => None,
-                    Spot::After(behind) => Some(behind.clone()),
-                    Spot::Last => on
-                        .sections
-                        .iter()
-                        .find(|section| &section.id == to)
-                        .and_then(|section| section.attachments.last().cloned()),
-                };
+                let behind = behind_in(on, to, spot);
 
                 service::attach(&on.id, attachment, to, behind, version).await?
             }
@@ -141,8 +130,35 @@ impl Intent {
         }
     }
 
+    /// A section added: it is held as the one just added, and named as asked, if it was.
+    fn added(
+        section: SectionId,
+        (added, naming): (
+            StoredValue<Option<SectionId>>,
+            StoredValue<Option<Naming>, LocalStorage>,
+        ),
+    ) {
+        _ = added.try_set_value(Some(section.clone()));
+        if let Some(named) = naming.try_update_value(Option::take).flatten() {
+            named(section);
+        }
+    }
+
     async fn read(project: &ProjectId) -> Result<Outline, ApiError> {
         service::open(project).await
+    }
+}
+
+/// What an attachment goes behind in a section: nothing when first, the one named, or the section's last.
+fn behind_in(on: &Outline, to: &SectionId, spot: &Spot) -> Option<Attachment> {
+    match spot {
+        Spot::First => None,
+        Spot::After(behind) => Some(behind.clone()),
+        Spot::Last => on
+            .sections
+            .iter()
+            .find(|section| &section.id == to)
+            .and_then(|section| section.attachments.last().cloned()),
     }
 }
 
@@ -255,5 +271,32 @@ mod tests {
             Spot::behind(Some(scene.clone())),
             Spot::After(Attachment::Scene(scene))
         );
+    }
+
+    #[test]
+    fn an_attachment_put_last_goes_behind_the_last_of_its_section() {
+        // given: a book whose section holds two scenes
+        let mut book = a_book();
+        let (first, last) = (
+            Attachment::Scene(SceneId::from("scene_1".to_owned())),
+            Attachment::Scene(SceneId::from("scene_2".to_owned())),
+        );
+        book.sections[0].attachments = vec![first.clone(), last.clone()];
+
+        // expect: put last, it goes behind the last scene
+        assert_eq!(behind_in(&book, &section("one"), &Spot::Last), Some(last));
+        // and: put first, behind nothing
+        assert_eq!(behind_in(&book, &section("one"), &Spot::First), None);
+        // and: put after one, behind that one
+        assert_eq!(
+            behind_in(&book, &section("one"), &Spot::After(first.clone())),
+            Some(first)
+        );
+    }
+
+    #[test]
+    fn an_attachment_put_last_in_a_section_not_held_goes_behind_nothing() {
+        // expect:
+        assert_eq!(behind_in(&a_book(), &section("gone"), &Spot::Last), None);
     }
 }

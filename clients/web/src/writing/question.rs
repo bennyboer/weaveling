@@ -10,9 +10,9 @@ use crate::outline::model::SectionId;
 use crate::scenes::model::SceneId;
 use crate::speech;
 use crate::writing::beginnings::Unplaced;
+use crate::writing::desk::WritingDesk;
 use crate::writing::heading::KeptTitle;
 use crate::writing::side::Side;
-use crate::writing::write_view_state::WriteViewState;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Question {
@@ -47,21 +47,21 @@ enum Answer {
     Discarded,
 }
 
-pub fn asking(state: WriteViewState) -> impl IntoView {
+pub fn asking(desk: WritingDesk) -> impl IntoView {
     let navigate = StoredValue::new_local(hooks::use_navigate());
     Effect::new(move || {
-        if let Some(unplaced) = state.beginnings.unplaced() {
-            state.beginnings.let_unplaced_be_asked();
-            state.margin.ask(Question::PlaceGone(unplaced));
+        if let Some(unplaced) = desk.beginnings.unplaced() {
+            desk.beginnings.let_unplaced_be_asked();
+            desk.margin.ask(Question::PlaceGone(unplaced));
         }
     });
 
     move || {
-        state.margin.asking().map(|question| {
-            let (title, told) = worded(&question, state);
+        desk.margin.asking().map(|question| {
+            let (title, told) = worded(&question, desk);
             let question = StoredValue::new(question);
-            let choices = untrack(|| question.with_value(|question| offered(question, state)));
-            let cancel = move || state.margin.return_to_writing();
+            let choices = untrack(|| question.with_value(|question| offered(question, desk)));
+            let cancel = move || desk.margin.return_to_writing();
             let way_back = untrack(|| question.with_value(way_back));
             let closable = way_back.is_some();
             let body = (
@@ -78,8 +78,8 @@ pub fn asking(state: WriteViewState) -> impl IntoView {
                             html::button()
                                 .class(("danger", answer == Answer::DeletedForGood))
                                 .on(ev::click, move |_| {
-                                    state.margin.return_to_writing();
-                                    answered(question.get_value(), answer, state, |to| {
+                                    desk.margin.return_to_writing();
+                                    answered(question.get_value(), answer, desk, |to| {
                                         navigate.with_value(|navigate| {
                                             navigate(to, NavigateOptions::default())
                                         })
@@ -101,9 +101,8 @@ pub fn asking(state: WriteViewState) -> impl IntoView {
 }
 
 /// Whether writing may be returned to, leaving what is asked: not from a question with no way back.
-pub fn may_be_left(state: WriteViewState) -> bool {
-    state
-        .margin
+pub fn may_be_left(desk: WritingDesk) -> bool {
+    desk.margin
         .asked_untracked()
         .is_none_or(|question| crate::writing::question::way_back(&question).is_some())
 }
@@ -123,7 +122,7 @@ fn loose_and_at(scene: &SceneId) -> String {
     format!("{book}/loose?scene={scene}")
 }
 
-fn offered(question: &Question, state: WriteViewState) -> Vec<(&'static str, Answer)> {
+fn offered(question: &Question, desk: WritingDesk) -> Vec<(&'static str, Answer)> {
     match question {
         Question::DeleteScene(_) => vec![("answer-delete", Answer::DeletedForGood)],
         Question::RemoveSection(_) => vec![("answer-remove", Answer::Confirmed)],
@@ -136,7 +135,7 @@ fn offered(question: &Question, state: WriteViewState) -> Vec<(&'static str, Ans
             ("renamed-meanwhile-theirs", Answer::TakenTheirs),
             ("renamed-meanwhile-mine", Answer::KeptMine),
         ],
-        Question::RemoveChosen { .. } => match state.side {
+        Question::RemoveChosen { .. } => match desk.side {
             Side::Book => vec![
                 ("answer-take-out", Answer::TakenOut),
                 ("answer-delete-for-good", Answer::DeletedForGood),
@@ -146,10 +145,10 @@ fn offered(question: &Question, state: WriteViewState) -> Vec<(&'static str, Ans
     }
 }
 
-fn worded(question: &Question, state: WriteViewState) -> (&'static str, String) {
+fn worded(question: &Question, desk: WritingDesk) -> (&'static str, String) {
     match question {
         Question::DeleteScene(scene) => {
-            let shown = untrack(|| state.labels.of_scene(scene)).shown;
+            let shown = untrack(|| desk.labels.of_scene(scene)).shown;
             let told = match shown.trim() {
                 "" => speech::say("asked-delete-scene-told-unnamed"),
                 shown => speech::say_about("asked-delete-scene-told", "scene", shown),
@@ -157,21 +156,10 @@ fn worded(question: &Question, state: WriteViewState) -> (&'static str, String) 
 
             ("asked-delete-scene", told)
         }
-        Question::RemovedMeanwhile { title, scene } => {
-            let shown = untrack(|| state.labels.of_scene(scene)).shown;
-            let mut args = FluentArgs::new();
-            args.set("section", title.trim().to_owned());
-            let told = match shown.trim() {
-                "" => speech::say_with("removed-meanwhile-told-unnamed", &args),
-                shown => {
-                    args.set("scene", shown.to_owned());
-
-                    speech::say_with("removed-meanwhile-told", &args)
-                }
-            };
-
-            ("removed-meanwhile", told)
-        }
+        Question::RemovedMeanwhile { title, scene } => (
+            "removed-meanwhile",
+            removed_meanwhile_told(title, scene, desk),
+        ),
         Question::PlaceGone(Unplaced::Scene { begins, .. }) => (
             "place-gone",
             speech::say_about("place-gone-scene", "begins", begins.trim()),
@@ -198,90 +186,164 @@ fn worded(question: &Question, state: WriteViewState) -> (&'static str, String) 
             let mut args = FluentArgs::new();
             args.set("scenes", scenes.len());
             args.set("sections", sections.len());
-            let counted = match (scenes.is_empty(), sections.is_empty()) {
-                (false, true) => "chosen-scenes",
-                (true, false) => "chosen-sections",
-                _ => "chosen-both",
-            };
-            let ways = match state.side {
-                Side::Book => "chosen-ways-book",
-                Side::Loose => "chosen-ways-loose",
-            };
-            let told = [
-                Some(counted),
-                (!sections.is_empty()).then_some("chosen-whole"),
-                Some(ways),
-            ]
-            .into_iter()
-            .flatten()
-            .map(|sentence| speech::say_with(sentence, &args))
-            .collect::<Vec<_>>()
-            .join(" ");
+            let told = chosen_told(scenes.len(), sections.len(), desk.side)
+                .into_iter()
+                .map(|sentence| speech::say_with(sentence, &args))
+                .collect::<Vec<_>>()
+                .join(" ");
 
             ("asked-remove-chosen", told)
         }
     }
 }
 
-fn answered(question: Question, answer: Answer, state: WriteViewState, go_to: impl Fn(&str)) {
+fn removed_meanwhile_told(title: &str, scene: &SceneId, desk: WritingDesk) -> String {
+    let shown = untrack(|| desk.labels.of_scene(scene)).shown;
+    let mut args = FluentArgs::new();
+    args.set("section", title.trim().to_owned());
+    match shown.trim() {
+        "" => speech::say_with("removed-meanwhile-told-unnamed", &args),
+        shown => {
+            args.set("scene", shown.to_owned());
+
+            speech::say_with("removed-meanwhile-told", &args)
+        }
+    }
+}
+
+/// The sentences that tell what removing the chosen scenes and sections does: what is chosen,
+/// that a section goes whole, and the ways out on this side.
+fn chosen_told(scenes: usize, sections: usize, side: Side) -> Vec<&'static str> {
+    let counted = match (scenes == 0, sections == 0) {
+        (false, true) => "chosen-scenes",
+        (true, false) => "chosen-sections",
+        _ => "chosen-both",
+    };
+    let ways = match side {
+        Side::Book => "chosen-ways-book",
+        Side::Loose => "chosen-ways-loose",
+    };
+
+    [
+        Some(counted),
+        (sections > 0).then_some("chosen-whole"),
+        Some(ways),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
+fn answered(question: Question, answer: Answer, desk: WritingDesk, go_to: impl Fn(&str)) {
     match question {
-        Question::DeleteScene(scene) => match state.side {
-            Side::Book => state.structure.delete(scene),
-            Side::Loose => state.loose.delete(scene),
+        Question::DeleteScene(scene) => match desk.side {
+            Side::Book => desk.structure.delete(scene),
+            Side::Loose => desk.loose.delete(scene),
         },
         Question::RemovedMeanwhile { scene, .. } => go_to(&loose_and_at(&scene)),
         Question::PlaceGone(unplaced) => match answer {
-            Answer::PutAtTheEnd => state.beginnings.put_at_the_end(unplaced),
-            _ => state.beginnings.discard(unplaced),
+            Answer::PutAtTheEnd => desk.beginnings.put_at_the_end(unplaced),
+            _ => desk.beginnings.discard(unplaced),
         },
         Question::RenamedMeanwhile {
             section,
             mine,
             theirs,
             kept,
-        } => match answer {
-            Answer::KeptMine => {
-                kept.keep(mine.clone(), theirs);
-                state.structure.retitle(section, mine);
-            }
-            _ => {
-                kept.take(theirs.clone());
-                if let Ok(Some(shown)) = document().query_selector(&format!(
-                    ".heading-row[data-section=\"{section}\"] .heading"
-                )) {
-                    shown.set_text_content(Some(&theirs));
-                }
-            }
-        },
+        } => renamed(section, mine, theirs, kept, answer, desk),
         Question::RemoveSection(section) => {
-            state
-                .loose
-                .include(untrack(|| state.structure.scenes_within(&section)));
-            state.structure.remove(section);
+            desk.loose
+                .include(untrack(|| desk.structure.scenes_within(&section)));
+            desk.structure.remove(section);
         }
         Question::RemoveChosen { scenes, sections } => {
-            state.choosing.let_go();
-            match (answer, state.side) {
-                (Answer::TakenOut, _) => {
-                    state.loose.include(scenes.clone());
-                    for scene in scenes {
-                        state.structure.take_out(scene);
-                    }
-                }
-                (_, Side::Book) => {
-                    for scene in scenes {
-                        state.structure.delete(scene);
-                    }
-                }
-                (_, Side::Loose) => {
-                    for scene in scenes {
-                        state.loose.delete(scene);
-                    }
-                }
-            }
-            for section in sections.into_iter().rev() {
-                state.structure.remove(section);
+            removed_chosen(scenes, sections, answer, desk);
+        }
+    }
+}
+
+/// The title kept where it was renamed meanwhile: the author's own, saved, or the one told, shown.
+fn renamed(
+    section: SectionId,
+    mine: String,
+    theirs: String,
+    kept: KeptTitle,
+    answer: Answer,
+    desk: WritingDesk,
+) {
+    if answer == Answer::KeptMine {
+        kept.keep(mine.clone(), theirs);
+        desk.structure.retitle(section, mine);
+        return;
+    }
+    kept.take(theirs.clone());
+    if let Ok(Some(shown)) = document().query_selector(&format!(
+        ".heading-row[data-section=\"{section}\"] .heading"
+    )) {
+        shown.set_text_content(Some(&theirs));
+    }
+}
+
+/// The chosen scenes taken out of the book or deleted, and the chosen sections removed, the last first.
+fn removed_chosen(
+    scenes: Vec<SceneId>,
+    sections: Vec<SectionId>,
+    answer: Answer,
+    desk: WritingDesk,
+) {
+    desk.choosing.let_go();
+    match (answer, desk.side) {
+        (Answer::TakenOut, _) => {
+            desk.loose.include(scenes.clone());
+            for scene in scenes {
+                desk.structure.take_out(scene);
             }
         }
+        (_, Side::Book) => {
+            for scene in scenes {
+                desk.structure.delete(scene);
+            }
+        }
+        (_, Side::Loose) => {
+            for scene in scenes {
+                desk.loose.delete(scene);
+            }
+        }
+    }
+    for section in sections.into_iter().rev() {
+        desk.structure.remove(section);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn removing_chosen_scenes_tells_what_is_chosen_and_the_ways_out() {
+        // expect: scenes alone in the book
+        assert_eq!(
+            chosen_told(2, 0, Side::Book),
+            vec!["chosen-scenes", "chosen-ways-book"]
+        );
+        // and: scenes alone among the loose ones
+        assert_eq!(
+            chosen_told(1, 0, Side::Loose),
+            vec!["chosen-scenes", "chosen-ways-loose"]
+        );
+    }
+
+    #[test]
+    fn removing_chosen_sections_tells_they_go_whole() {
+        // expect: sections alone
+        assert_eq!(
+            chosen_told(0, 1, Side::Book),
+            vec!["chosen-sections", "chosen-whole", "chosen-ways-book"]
+        );
+        // and: sections with scenes
+        assert_eq!(
+            chosen_told(3, 2, Side::Book),
+            vec!["chosen-both", "chosen-whole", "chosen-ways-book"]
+        );
     }
 }

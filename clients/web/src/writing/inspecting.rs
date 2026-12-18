@@ -15,13 +15,14 @@ use crate::scenes::link_dialog;
 use crate::scenes::link_dialog::{LINKING, Wording};
 use crate::scenes::model::SceneId;
 use crate::speech;
+use crate::writing::desk::WritingDesk;
 use crate::writing::inspector::Inspected;
-use crate::writing::write_view_state::WriteViewState;
+use crate::writing::labels::Label;
 
 pub const INSPECTOR: &str = "inspector";
 
-pub fn inspecting(state: WriteViewState, project: String) -> impl IntoView {
-    let inspector = state.inspector;
+pub fn inspecting(desk: WritingDesk, project: String) -> impl IntoView {
+    let inspector = desk.inspector;
     let project = StoredValue::new(project);
 
     Effect::new(move || {
@@ -29,8 +30,8 @@ pub fn inspecting(state: WriteViewState, project: String) -> impl IntoView {
             return;
         }
         match inspector.inspected() {
-            Some(Inspected::Scene(scene)) => state.scene_ideas.look_up(scene),
-            Some(Inspected::Section(_)) => state.scene_ideas.know_the_ideas(),
+            Some(Inspected::Scene(scene)) => desk.scene_ideas.look_up(scene),
+            Some(Inspected::Section(_)) => desk.scene_ideas.know_the_ideas(),
             None => {}
         }
     });
@@ -53,60 +54,72 @@ pub fn inspecting(state: WriteViewState, project: String) -> impl IntoView {
                     .class("nothing-yet")
                     .child(speech::said("inspector-nothing-yet"))
                     .into_any(),
-                Some(Inspected::Scene(scene)) => (
-                    title_field(scene.clone(), state),
-                    drawn_from(scene.clone(), project, state),
-                    feedback::inspected::on_scene(scene, project.get_value()),
-                )
-                    .into_any(),
+                Some(Inspected::Scene(scene)) => inspected_scene(scene, project, desk).into_any(),
                 Some(Inspected::Section(section)) => {
-                    let still_there = {
-                        let section = section.clone();
-
-                        Memo::new(move |_| state.structure.title_of(&section).is_some())
-                    };
-
-                    (move || match still_there.get() {
-                        false => html::p()
-                            .class("nothing-yet")
-                            .child(speech::said("inspector-section-removed"))
-                            .into_any(),
-                        true => (
-                            html::p().class("section-name").child({
-                                let section = section.clone();
-
-                                move || match state
-                                    .structure
-                                    .title_of(&section)
-                                    .filter(|title| !title.trim().is_empty())
-                                {
-                                    Some(title) => title,
-                                    None => speech::say("heading-untitled"),
-                                }
-                            }),
-                            pinned(section.clone(), project, state),
-                            feedback::inspected::on_section(section.clone(), project.get_value()),
-                        )
-                            .into_any(),
-                    })
-                    .into_any()
+                    inspected_section(section, project, desk).into_any()
                 }
             },
         },
     )
 }
 
-fn pinned(
+/// A scene in the inspector: its title, the ideas it is drawn from, and its feedback.
+fn inspected_scene(
+    scene: SceneId,
+    project: StoredValue<String>,
+    desk: WritingDesk,
+) -> impl IntoView {
+    (
+        title_field(scene.clone(), desk),
+        drawn_from(scene.clone(), project, desk),
+        feedback::inspected::on_scene(scene, project.get_value()),
+    )
+}
+
+/// A section in the inspector: its name, the ideas pinned to it, and its feedback, until it is removed.
+fn inspected_section(
     section: SectionId,
     project: StoredValue<String>,
-    state: WriteViewState,
+    desk: WritingDesk,
 ) -> impl IntoView {
+    let section = StoredValue::new(section);
+    let still_there = Memo::new(move |_| {
+        section.with_value(|section| desk.structure.title_of(section).is_some())
+    });
+
+    move || match still_there.get() {
+        false => html::p()
+            .class("nothing-yet")
+            .child(speech::said("inspector-section-removed"))
+            .into_any(),
+        true => (
+            html::p()
+                .class("section-name")
+                .child(move || section_name(section, desk)),
+            pinned(section.get_value(), project, desk),
+            feedback::inspected::on_section(section.get_value(), project.get_value()),
+        )
+            .into_any(),
+    }
+}
+
+fn section_name(section: StoredValue<SectionId>, desk: WritingDesk) -> String {
+    match section
+        .with_value(|section| desk.structure.title_of(section))
+        .filter(|title| !title.trim().is_empty())
+    {
+        Some(title) => title,
+        None => speech::say("heading-untitled"),
+    }
+}
+
+fn pinned(section: SectionId, project: StoredValue<String>, desk: WritingDesk) -> impl IntoView {
     html::section().class("drawn-from").child((
         html::h3()
             .class("tally")
             .child(speech::said("pinned-ideas")),
         move || {
-            let ideas = state.structure.ideas_of(&section);
+            let ideas = desk.structure.ideas_of(&section);
             match ideas.is_empty() {
                 true => html::p()
                     .class("empty")
@@ -117,7 +130,7 @@ fn pinned(
                     .child(
                         ideas
                             .into_iter()
-                            .map(|idea| pinned_idea(idea, project, state))
+                            .map(|idea| pinned_idea(idea, project, desk))
                             .collect::<Vec<_>>(),
                     )
                     .into_any(),
@@ -126,57 +139,46 @@ fn pinned(
         html::button()
             .r#type("button")
             .class("link-an-idea")
-            .on(ev::click, move |_| state.scene_ideas.start_picking())
+            .on(ev::click, move |_| desk.scene_ideas.start_picking())
             .child((icons::mark(Icon::Plus), speech::said("pin-an-idea"))),
     ))
 }
 
-fn pinned_idea(idea: IdeaId, project: StoredValue<String>, state: WriteViewState) -> impl IntoView {
-    move || {
-        let named = state.scene_ideas.named(&idea);
-        let at = project.with_value(|project| route::idea(project, &idea, &named));
+fn pinned_idea(idea: IdeaId, project: StoredValue<String>, desk: WritingDesk) -> impl IntoView {
+    let idea = StoredValue::new(idea);
 
-        let unpinned = idea.clone();
-        let shown = named.clone();
+    move || {
+        let named = idea.with_value(|idea| desk.scene_ideas.named(idea));
+        let at = project
+            .with_value(|project| idea.with_value(|idea| route::idea(project, idea, &named)));
+        let unpin = speech::say_about("section-unpin", "idea", &named);
 
         html::li().child((
             icons::mark(Icon::Idea),
             view! {
                 <A href=at attr:class="name">
-                    {shown}
+                    {named}
                 </A>
             },
             html::button()
                 .r#type("button")
-                .attr(
-                    "aria-label",
-                    speech::say_about("section-unpin", "idea", &named),
-                )
-                .attr("title", speech::say_about("section-unpin", "idea", &named))
-                .on(ev::click, move |_| state.structure.unpin(unpinned.clone()))
+                .attr("aria-label", unpin.clone())
+                .attr("title", unpin)
+                .on(ev::click, move |_| desk.structure.unpin(idea.get_value()))
                 .child(icons::mark(Icon::Remove)),
         ))
     }
 }
 
-fn title_field(scene: SceneId, state: WriteViewState) -> impl IntoView {
+fn title_field(scene: SceneId, desk: WritingDesk) -> impl IntoView {
     let field: NodeRef<Input> = NodeRef::new();
-    let label = Memo::new({
-        let scene = scene.clone();
-
-        move |_| state.labels.of_scene(&scene)
-    });
+    let scene = StoredValue::new(scene);
+    let label = Memo::new(move |_| scene.with_value(|scene| desk.labels.of_scene(scene)));
     let titled = move || label.with(|label| label.titled.then(|| label.shown.clone()));
-
-    let rename = {
-        let scene = scene.clone();
-
-        move || {
-            if let Some(typed) = field.get_untracked() {
-                state
-                    .labels
-                    .rename(scene.clone(), typed.value().trim().to_owned());
-            }
+    let rename = move || {
+        if let Some(typed) = field.get_untracked() {
+            desk.labels
+                .rename(scene.get_value(), typed.value().trim().to_owned());
         }
     };
 
@@ -184,32 +186,15 @@ fn title_field(scene: SceneId, state: WriteViewState) -> impl IntoView {
         .r#type("text")
         .class("scene-name")
         .attr("aria-label", speech::said("scene-title"))
-        .attr("placeholder", move || {
-            label.with(|label| match label.shown.as_str() {
-                "" => speech::say("scene-an-empty-one"),
-                opening => {
-                    if label.titled {
-                        return String::new();
-                    }
-
-                    opening.to_owned()
-                }
-            })
-        })
+        .attr("placeholder", move || label.with(placeholder_of))
         .prop("value", move || titled().unwrap_or_default())
         .node_ref(field)
-        .on(ev::change, {
-            let rename = rename.clone();
-
-            move |_| rename()
-        })
+        .on(ev::change, move |_| rename())
         .on(ev::keydown, move |event| match event.key().as_str() {
             "Enter" => {
                 event.prevent_default();
                 rename();
-                if !state.editors.back_into(&scene) {
-                    state.left_off.land(Some(scene.clone()), None);
-                }
+                back_to_the_scene(scene.get_value(), desk);
             }
             "Escape" => {
                 event.prevent_default();
@@ -217,22 +202,33 @@ fn title_field(scene: SceneId, state: WriteViewState) -> impl IntoView {
                 if let Some(typed) = field.get_untracked() {
                     typed.set_value(&titled().unwrap_or_default());
                 }
-                if !state.editors.back_into(&scene) {
-                    state.left_off.land(Some(scene.clone()), None);
-                }
+                back_to_the_scene(scene.get_value(), desk);
             }
             _ => {}
         })
 }
 
-fn drawn_from(
-    scene: SceneId,
-    project: StoredValue<String>,
-    state: WriteViewState,
-) -> impl IntoView {
+/// What the title field shows while empty: nothing for a titled scene, else its opening words.
+fn placeholder_of(label: &Label) -> String {
+    if label.shown.is_empty() {
+        return speech::say("scene-an-empty-one");
+    }
+    match label.titled {
+        true => String::new(),
+        false => label.shown.clone(),
+    }
+}
+
+fn back_to_the_scene(scene: SceneId, desk: WritingDesk) {
+    if !desk.editors.back_into(&scene) {
+        desk.left_off.land(Some(scene), None);
+    }
+}
+
+fn drawn_from(scene: SceneId, project: StoredValue<String>, desk: WritingDesk) -> impl IntoView {
     html::section().class("drawn-from").child((
         html::h3().class("tally").child(speech::said("drawn-from")),
-        move || match state.scene_ideas.linked_to(&scene) {
+        move || match desk.scene_ideas.linked_to(&scene) {
             None => ().into_any(),
             Some(linked) => {
                 if linked.is_empty() {
@@ -247,7 +243,7 @@ fn drawn_from(
                     .child(
                         linked
                             .into_iter()
-                            .map(|idea| linked_idea(scene.clone(), idea, project, state))
+                            .map(|idea| linked_idea(scene.clone(), idea, project, desk))
                             .collect::<Vec<_>>(),
                     )
                     .into_any()
@@ -256,7 +252,7 @@ fn drawn_from(
         html::button()
             .r#type("button")
             .class("link-an-idea")
-            .on(ev::click, move |_| state.scene_ideas.start_picking())
+            .on(ev::click, move |_| desk.scene_ideas.start_picking())
             .child((icons::mark(Icon::Plus), speech::said("link-an-idea"))),
     ))
 }
@@ -265,28 +261,27 @@ fn linked_idea(
     scene: SceneId,
     idea: IdeaId,
     project: StoredValue<String>,
-    state: WriteViewState,
+    desk: WritingDesk,
 ) -> impl IntoView {
-    let named = state.scene_ideas.named(&idea);
+    let named = desk.scene_ideas.named(&idea);
     let at = project.with_value(|project| route::idea(project, &idea, &named));
-    let shown = named.clone();
+    let unlink = speech::say_about("unlink-idea", "idea", &named);
+    let linked = StoredValue::new((scene, idea));
 
     html::li().child((
         icons::mark(Icon::Idea),
         view! {
             <A href=at attr:class="name">
-                {shown}
+                {named}
             </A>
         },
         html::button()
             .r#type("button")
-            .attr(
-                "aria-label",
-                speech::say_about("unlink-idea", "idea", &named),
-            )
-            .attr("title", speech::say_about("unlink-idea", "idea", &named))
+            .attr("aria-label", unlink.clone())
+            .attr("title", unlink)
             .on(ev::click, move |_| {
-                state.scene_ideas.unlink(scene.clone(), idea.clone())
+                let (scene, idea) = linked.get_value();
+                desk.scene_ideas.unlink(scene, idea);
             })
             .child(icons::mark(Icon::Remove)),
     ))
@@ -299,9 +294,9 @@ const PINNING: Wording = Wording {
     confirmed: "pin-ideas-confirm",
 };
 
-pub fn ideas_to_choose(state: WriteViewState) -> impl IntoView {
-    let inspector = state.inspector;
-    let ideas = state.scene_ideas;
+pub fn ideas_to_choose(desk: WritingDesk) -> impl IntoView {
+    let inspector = desk.inspector;
+    let ideas = desk.scene_ideas;
 
     move || {
         if !ideas.is_picking() {
@@ -318,10 +313,10 @@ pub fn ideas_to_choose(state: WriteViewState) -> impl IntoView {
                         ideas
                             .every_idea()
                             .into_iter()
-                            .filter(|idea| !state.structure.is_pinned(&idea.id))
+                            .filter(|idea| !desk.structure.is_pinned(&idea.id))
                             .collect()
                     }),
-                    move |chosen| state.structure.pin(section.get_value(), chosen),
+                    move |chosen| desk.structure.pin(section.get_value(), chosen),
                     move || ideas.stop_picking(),
                 )
                 .into_any()
@@ -343,5 +338,34 @@ pub fn ideas_to_choose(state: WriteViewState) -> impl IntoView {
             )
             .into_any(),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_title_field_offers_the_opening_words_of_an_untitled_scene() {
+        // given:
+        let untitled = Label {
+            shown: "The rain had stopped".to_owned(),
+            titled: false,
+        };
+
+        // expect:
+        assert_eq!(placeholder_of(&untitled), "The rain had stopped");
+    }
+
+    #[test]
+    fn the_title_field_of_a_titled_scene_offers_nothing() {
+        // given:
+        let titled = Label {
+            shown: "Harbour".to_owned(),
+            titled: true,
+        };
+
+        // expect:
+        assert_eq!(placeholder_of(&titled), "");
     }
 }

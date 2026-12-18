@@ -12,9 +12,9 @@ use crate::outline::model::{Section, SectionId};
 use crate::scenes::model::SceneId;
 use crate::speech;
 use crate::writing::book_rail::Fold;
+use crate::writing::desk::WritingDesk;
 use crate::writing::viewport::SCENE_PLACE;
 use crate::writing::walk::{Stop, Towards};
-use crate::writing::write_view_state::WriteViewState;
 
 pub const BOOK_RAIL: &str = "book-rail";
 
@@ -36,8 +36,8 @@ enum Entry {
     },
 }
 
-pub fn contents(state: WriteViewState) -> impl IntoView {
-    let rail = state.book_rail;
+pub fn contents(desk: WritingDesk) -> impl IntoView {
+    let rail = desk.book_rail;
     let not_done = use_context::<PendingHere>();
 
     drawer::drawer(
@@ -50,36 +50,36 @@ pub fn contents(state: WriteViewState) -> impl IntoView {
             called: "contents",
             head: (
                 html::p().class("tally").child(speech::said("contents")),
-                folding_everything(state),
+                folding_everything(desk),
             ),
             body: html::ol().class("rail-entries").child(move || {
-                entries(state, not_done)
+                entries(desk, not_done)
                     .into_iter()
-                    .map(|entry| row(entry, state))
+                    .map(|entry| row(entry, desk))
                     .collect::<Vec<_>>()
             }),
         },
     )
 }
 
-fn folding_everything(state: WriteViewState) -> impl IntoView {
-    let rail = state.book_rail;
+fn folding_everything(desk: WritingDesk) -> impl IntoView {
+    let rail = desk.book_rail;
     let all_unfolded = move || {
-        state.structure.sections().iter().all(|(_, section)| {
-            let nests = nests(state, &section.id);
+        desk.structure.sections().iter().all(|(_, section)| {
+            let nests = nests(desk, &section.id);
 
             match rail.fold_of(&section.id, nests) {
                 Fold::Open => true,
                 Fold::Outlined => section.scenes().is_empty(),
-                Fold::Folded => !foldable(state, section),
+                Fold::Folded => !foldable(desk, section),
             }
         })
     };
 
     let all_folded = move || {
-        state.structure.sections().iter().all(|(_, section)| {
-            !foldable(state, section)
-                || rail.fold_of(&section.id, nests(state, &section.id)) == Fold::Folded
+        desk.structure.sections().iter().all(|(_, section)| {
+            !foldable(desk, section)
+                || rail.fold_of(&section.id, nests(desk, &section.id)) == Fold::Folded
         })
     };
 
@@ -103,13 +103,13 @@ fn folding_everything(state: WriteViewState) -> impl IntoView {
     )
 }
 
-fn entries(state: WriteViewState, not_done: Option<PendingHere>) -> Vec<Entry> {
-    let rail = state.book_rail;
+fn entries(desk: WritingDesk, not_done: Option<PendingHere>) -> Vec<Entry> {
+    let rail = desk.book_rail;
     let on_scene = |scene: &SceneId| not_done.map_or(0, |not_done| not_done.on_scene(scene));
     let mut entries = Vec::new();
     let mut folded_below: Option<(usize, usize)> = None;
 
-    for (depth, section) in state.structure.sections() {
+    for (depth, section) in desk.structure.sections() {
         let scenes = section.scenes();
         let in_it = not_done.map_or(0, |not_done| not_done.on_section(&section.id))
             + scenes.iter().map(on_scene).sum::<u32>();
@@ -119,14 +119,14 @@ fn entries(state: WriteViewState, not_done: Option<PendingHere>) -> Vec<Entry> {
             }
             continue;
         }
-        let fold = rail.fold_of(&section.id, nests(state, &section.id));
+        let fold = rail.fold_of(&section.id, nests(desk, &section.id));
         folded_below = (fold == Fold::Folded).then_some((depth, entries.len()));
 
         entries.push(Entry::Section {
             id: section.id.clone(),
             title: section.title.clone(),
             depth,
-            foldable: foldable(state, &section),
+            foldable: foldable(desk, &section),
             fold,
             not_done: in_it,
         });
@@ -157,15 +157,15 @@ fn not_done_count(not_done: u32) -> impl IntoView {
     })
 }
 
-fn nests(state: WriteViewState, section: &SectionId) -> bool {
-    state.structure.has_children(section)
+fn nests(desk: WritingDesk, section: &SectionId) -> bool {
+    desk.structure.has_children(section)
 }
 
-fn foldable(state: WriteViewState, section: &Section) -> bool {
-    !section.scenes().is_empty() || nests(state, &section.id)
+fn foldable(desk: WritingDesk, section: &Section) -> bool {
+    !section.scenes().is_empty() || nests(desk, &section.id)
 }
 
-fn row(entry: Entry, state: WriteViewState) -> impl IntoView {
+fn row(entry: Entry, desk: WritingDesk) -> impl IntoView {
     match entry {
         Entry::Section {
             id,
@@ -174,84 +174,102 @@ fn row(entry: Entry, state: WriteViewState) -> impl IntoView {
             foldable,
             fold,
             not_done,
-        } => {
-            let unfolded = fold != Fold::Folded;
-            let shown = match title.trim() {
-                "" => speech::say("heading-untitled"),
-                _ => title,
-            };
-            let turning = id.clone();
-
-            html::li()
-                .class("rail-section")
-                .style(("--depth", depth.to_string()))
-                .child((
-                    foldable.then(|| {
-                        html::button()
-                            .r#type("button")
-                            .class("fold")
-                            .attr("aria-expanded", unfolded.to_string())
-                            .attr(
-                                "aria-label",
-                                match unfolded {
-                                    true => speech::say_about("outline-fold", "section", &shown),
-                                    false => {
-                                        speech::say_about("contents-unfold", "section", &shown)
-                                    }
-                                },
-                            )
-                            .on(ev::click, move |_| {
-                                state.book_rail.turn(turning.clone(), fold)
-                            })
-                            .child(match unfolded {
-                                true => icons::mark(Icon::Open),
-                                false => icons::mark(Icon::Closed),
-                            })
-                    }),
-                    html::button()
-                        .r#type("button")
-                        .class("rail-entry")
-                        .on(ev::click, move |_| go_to(Stop::Heading(id.clone()), state))
-                        .child((
-                            html::span().class("title").child(shown),
-                            not_done_count(not_done),
-                        )),
-                ))
-                .into_any()
-        }
+        } => section_row(id, title, depth, foldable, fold, not_done, desk).into_any(),
         Entry::Scene {
             id,
             depth,
             not_done,
-        } => {
-            let named = id.clone();
-
-            html::li()
-                .class("rail-scene")
-                .style(("--depth", depth.to_string()))
-                .child(
-                    html::button()
-                        .r#type("button")
-                        .class("rail-entry")
-                        .on(ev::click, move |_| go_to(Stop::Scene(id.clone()), state))
-                        .child((
-                            html::span().class("title").child(move || {
-                                let label = state.labels.of_scene(&named);
-
-                                match label.shown.trim() {
-                                    "" => speech::say("scene-an-empty-one"),
-                                    _ => label.shown,
-                                }
-                            }),
-                            not_done_count(not_done),
-                        )),
-                )
-                .into_any()
-        }
+        } => scene_row(id, depth, not_done, desk).into_any(),
     }
 }
 
-fn go_to(stop: Stop, state: WriteViewState) {
+fn section_row(
+    id: SectionId,
+    title: String,
+    depth: usize,
+    foldable: bool,
+    fold: Fold,
+    not_done: u32,
+    desk: WritingDesk,
+) -> impl IntoView {
+    let shown = match title.trim() {
+        "" => speech::say("heading-untitled"),
+        _ => title,
+    };
+    let id = StoredValue::new(id);
+
+    html::li()
+        .class("rail-section")
+        .style(("--depth", depth.to_string()))
+        .child((
+            foldable.then(|| fold_button(id, &shown, fold, desk)),
+            html::button()
+                .r#type("button")
+                .class("rail-entry")
+                .on(ev::click, move |_| {
+                    go_to(Stop::Heading(id.get_value()), desk)
+                })
+                .child((
+                    html::span().class("title").child(shown),
+                    not_done_count(not_done),
+                )),
+        ))
+}
+
+fn fold_button(
+    section: StoredValue<SectionId>,
+    shown: &str,
+    fold: Fold,
+    desk: WritingDesk,
+) -> impl IntoView + use<> {
+    let unfolded = fold != Fold::Folded;
+
+    html::button()
+        .r#type("button")
+        .class("fold")
+        .attr("aria-expanded", unfolded.to_string())
+        .attr(
+            "aria-label",
+            match unfolded {
+                true => speech::say_about("outline-fold", "section", shown),
+                false => speech::say_about("contents-unfold", "section", shown),
+            },
+        )
+        .on(ev::click, move |_| {
+            desk.book_rail.turn(section.get_value(), fold)
+        })
+        .child(match unfolded {
+            true => icons::mark(Icon::Open),
+            false => icons::mark(Icon::Closed),
+        })
+}
+
+fn scene_row(id: SceneId, depth: usize, not_done: u32, desk: WritingDesk) -> impl IntoView {
+    let id = StoredValue::new(id);
+
+    html::li()
+        .class("rail-scene")
+        .style(("--depth", depth.to_string()))
+        .child(
+            html::button()
+                .r#type("button")
+                .class("rail-entry")
+                .on(ev::click, move |_| go_to(Stop::Scene(id.get_value()), desk))
+                .child((
+                    html::span().class("title").child(move || {
+                        let label = id.with_value(|scene| desk.labels.of_scene(scene));
+
+                        match label.shown.trim() {
+                            "" => speech::say("scene-an-empty-one"),
+                            _ => label.shown,
+                        }
+                    }),
+                    not_done_count(not_done),
+                )),
+        )
+}
+
+fn go_to(stop: Stop, desk: WritingDesk) {
     if let Stop::Scene(scene) = &stop
         && let Ok(Some(place)) = document().query_selector(&format!("[{SCENE_PLACE}=\"{scene}\"]"))
     {
@@ -259,8 +277,8 @@ fn go_to(stop: Stop, state: WriteViewState) {
         centred.set_block(ScrollLogicalPosition::Center);
         place.scroll_into_view_with_scroll_into_view_options(&centred);
     }
-    if !state.walk.arrive(&stop, Towards::After) {
-        state.walk.arrive_when_drawn(stop);
+    if !desk.walk.arrive(&stop, Towards::After) {
+        desk.walk.arrive_when_drawn(stop);
     }
 
     let narrow = window()
@@ -269,6 +287,6 @@ fn go_to(stop: Stop, state: WriteViewState) {
         .flatten()
         .is_some_and(|query| query.matches());
     if narrow {
-        state.book_rail.drawer().close();
+        desk.book_rail.drawer().close();
     }
 }

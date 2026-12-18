@@ -28,52 +28,72 @@ enum Held {
 /// It holds little yet, and says so.
 #[component]
 pub fn PersonPage() -> impl IntoView {
-    let params = hooks::use_params_map();
-    let held = RwSignal::new(Held::Asking);
-    Effect::new(move |_| {
-        let Some(account) = params.read().get("account") else {
-            return;
-        };
-        held.set(Held::Asking);
-        leptos::task::spawn_local(async move {
-            _ = held.try_set(match accounts::profile(&account).await {
-                Ok(profile) => Held::Shown(profile),
-                Err(_) => Held::NotThere,
+    Person::at_the_address().view()
+}
+
+/// The person the address names, as their page holds them.
+/// Built once, it asks for them again whenever the address names someone else.
+#[derive(Clone, Copy)]
+struct Person {
+    held: RwSignal<Held>,
+}
+
+impl Person {
+    fn at_the_address() -> Self {
+        let params = hooks::use_params_map();
+        let held = RwSignal::new(Held::Asking);
+        Effect::new(move |_| {
+            let Some(account) = params.read().get("account") else {
+                return;
+            };
+            held.set(Held::Asking);
+            leptos::task::spawn_local(async move {
+                _ = held.try_set(match accounts::profile(&account).await {
+                    Ok(profile) => Held::Shown(profile),
+                    Err(_) => Held::NotThere,
+                });
             });
         });
-    });
 
-    (
-        shell::masthead(None),
-        blocks::page(
-            "person",
-            move || match held.get() {
-                Held::Shown(profile) => profile.name,
-                Held::Asking => String::new(),
-                Held::NotThere => speech::say("person-not-there-heading"),
-            },
-            None,
-            (),
-            move || match held.get() {
-                Held::Asking => ().into_any(),
-                Held::NotThere => html::p()
-                    .class("lead")
-                    .child(speech::said("person-not-there"))
-                    .into_any(),
-                Held::Shown(profile) => html::div()
-                    .class("person-card")
-                    .child((
-                        html::div().class("person-picture").child(avatar::avatar(
-                            &profile.account,
-                            Some(&profile.name),
-                            profile.picture.as_deref(),
-                        )),
-                        html::p()
-                            .class("person-more-later")
-                            .child(speech::said("person-more-later")),
-                    ))
-                    .into_any(),
-            },
-        ),
-    )
+        Self { held }
+    }
+
+    fn view(self) -> impl IntoView {
+        let held = self.held;
+
+        (
+            shell::masthead(None),
+            blocks::page(
+                "person",
+                move || match held.get() {
+                    Held::Shown(profile) => profile.name,
+                    Held::Asking => String::new(),
+                    Held::NotThere => speech::say("person-not-there-heading"),
+                },
+                None,
+                (),
+                move || match held.get() {
+                    Held::Asking => ().into_any(),
+                    Held::NotThere => html::p()
+                        .class("lead")
+                        .child(speech::said("person-not-there"))
+                        .into_any(),
+                    Held::Shown(profile) => crate::members::person::card(profile).into_any(),
+                },
+            ),
+        )
+    }
+}
+
+fn card(profile: Profile) -> impl IntoView {
+    html::div().class("person-card").child((
+        html::div().class("person-picture").child(avatar::avatar(
+            &profile.account,
+            Some(&profile.name),
+            profile.picture.as_deref(),
+        )),
+        html::p()
+            .class("person-more-later")
+            .child(speech::said("person-more-later")),
+    ))
 }

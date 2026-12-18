@@ -1,3 +1,5 @@
+use std::future::Future;
+
 use fluent_bundle::FluentArgs;
 use leptos::html::{self, Input};
 use leptos::prelude::*;
@@ -8,12 +10,11 @@ use scenes_contract::QuotationRestylingDTO;
 
 use crate::act::{Act, Here};
 use crate::dialog;
-use crate::http::ApiError;
 use crate::icons;
 use crate::icons::Icon;
 use crate::live::Subscription;
 use crate::members::roles::Roles;
-use crate::problem;
+use crate::problem::Refused;
 use crate::projects::details_form;
 use crate::projects::details_form::DetailsDraft;
 use crate::projects::intent::Intent;
@@ -55,150 +56,209 @@ pub fn project_details(project: ProjectId) -> impl IntoView {
                 .get()
                 .then(|| untrack(|| open_project.described()))
                 .flatten()
-                .map(|known| changing_dialog(project.clone(), known, changing, open_project))
+                .map(|known| {
+                    DetailsChange::of(project.clone(), known, changing, open_project).view()
+                })
         },
     )
 }
 
-fn changing_dialog(
-    project: ProjectId,
-    known: DescribedProject,
+/// The change of a project's details in its dialog: the details as drafted, what was refused,
+/// and whether the change is edited, confirmed for new quotation marks, or followed while the
+/// scenes are restyled. Only an owner may save it.
+#[derive(Clone, Copy)]
+struct DetailsChange {
+    project: StoredValue<ProjectId>,
+    known: StoredValue<DescribedProject>,
+    draft: DetailsDraft,
+    title: NodeRef<Input>,
+    owning: Memo<bool>,
+    refused: Refused,
+    stage: RwSignal<Stage>,
+    restyled: RwSignal<Restyled>,
+    following: StoredValue<Option<Subscription>, LocalStorage>,
+    saving: Act<()>,
     changing: RwSignal<bool>,
     open_project: OpenProject,
-) -> impl IntoView {
-    let roles = expect_context::<Roles>();
-    let owning = {
-        let project = project.to_string();
+}
 
-        Memo::new(move |_| roles.owns(&project))
-    };
-    let speech = expect_context::<Speech>();
-    let draft = DetailsDraft::of(RwSignal::new(known.name.clone()), &known.details);
-    let field: NodeRef<Input> = NodeRef::new();
-    let refused = RwSignal::new(None::<ApiError>);
-    let stage = RwSignal::new(Stage::Editing);
-    let restyled = RwSignal::new(Restyled::Waiting);
-    let following = StoredValue::new_local(None::<Subscription>);
-    let project = StoredValue::new(project);
-    let known = StoredValue::new(known);
+impl DetailsChange {
+    fn of(
+        project: ProjectId,
+        known: DescribedProject,
+        changing: RwSignal<bool>,
+        open_project: OpenProject,
+    ) -> Self {
+        let roles = expect_context::<Roles>();
+        let owned = project.to_string();
+        let change = Self {
+            project: StoredValue::new(project),
+            draft: DetailsDraft::of(RwSignal::new(known.name.clone()), &known.details),
+            known: StoredValue::new(known),
+            title: NodeRef::new(),
+            owning: Memo::new(move |_| roles.owns(&owned)),
+            refused: Refused::new(),
+            stage: RwSignal::new(Stage::Editing),
+            restyled: RwSignal::new(Restyled::Waiting),
+            following: StoredValue::new_local(None),
+            saving: Act::new(|(), _: Here| async {}),
+            changing,
+            open_project,
+        };
 
-    let saving = Act::new(move |(), _: Here| {
-        let name = draft.title.get_untracked().trim().to_owned();
-        let details = draft.details();
-        let project = project.get_value();
-        let before = known.get_value();
+        Self {
+            saving: Act::new(move |(), _: Here| change.saved()),
+            ..change
+        }
+    }
+
+    /// Saves the name and then the details; where the quotation marks changed, the restyling of the
+    /// scenes is followed, and otherwise the dialog closes.
+    fn saved(self) -> impl Future<Output = ()> + use<> {
+        let name = self.draft.title.get_untracked().trim().to_owned();
+        let details = self.draft.details();
+        let project = self.project.get_value();
+        let before = self.known.get_value();
         let (from, to) = (before.details.quotation_marks(), details.quotation_marks());
 
         async move {
             let renamed = match name == before.name {
                 true => Ok(()),
                 false => {
-                    open_project
+                    self.open_project
                         .intended(&project, Intent::Rename { name })
                         .await
                 }
             };
             let changed = match renamed {
                 Ok(()) => {
-                    open_project
-                        .intended(
-                            &project,
-                            Intent::ChangeDetails {
-                                details,
-                                seen: before.details,
-                            },
-                        )
+                    let seen = before.details;
+                    self.open_project
+                        .intended(&project, Intent::ChangeDetails { details, seen })
                         .await
                 }
                 Err(failure) => Err(failure),
             };
 
             if let Err(failure) = changed {
-                refused.set(Some(failure));
-                stage.set(Stage::Editing);
+                self.refused.tell(failure);
+                self.stage.set(Stage::Editing);
             } else if from == to {
-                changing.set(false);
+                self.close();
             } else {
-                let saved_against = open_project.details_built_on().unwrap_or(before.version);
-                stage.set(Stage::Restyling { to });
-                following.set_value(Some(follow(project, saved_against, restyled)));
+                self.restyle(project, before.version, to);
             }
         }
-    });
+    }
 
-    let save = move |confirmed: bool| {
-        if draft.title.get_untracked().trim().is_empty() {
+    /// Follows the restyling of the scenes to the new quotation marks.
+    fn restyle(self, project: ProjectId, before: Version, to: QuotationMarks) {
+        let saved_against = self.open_project.details_built_on().unwrap_or(before);
+        self.stage.set(Stage::Restyling { to });
+        let followed =
+            crate::projects::project_details::follow(project, saved_against, self.restyled);
+        self.following.set_value(Some(followed));
+    }
+
+    /// Saves what is drafted; new quotation marks are first asked to be confirmed.
+    fn save(self, confirmed: bool) {
+        if self.draft.title.get_untracked().trim().is_empty() {
             return;
         }
-        let from = known.with_value(|before| before.details.quotation_marks());
-        let to = draft.details().quotation_marks();
+        let from = self
+            .known
+            .with_value(|before| before.details.quotation_marks());
+        let to = self.draft.details().quotation_marks();
         if from != to && !confirmed {
-            stage.set(Stage::Confirming { from, to });
+            self.stage.set(Stage::Confirming { from, to });
             return;
         }
-        saving.start(());
-    };
+        self.saving.start(());
+    }
 
-    dialog::modal(
-        Signal::derive(speech::said("project-details")),
-        "project-details",
-        move || changing.set(false),
-        move || match stage.get() {
-            Stage::Editing => (
-                html::fieldset()
-                    .class("details-fields")
-                    .prop("disabled", move || !owning.get())
-                    .child(details_form::details_fields(
-                        draft,
-                        field,
-                        move || refused.set(None),
-                        move || save(false),
-                    )),
-                move || refused.get().map(problem::problem),
-                html::div().class("dialog-actions").child((
-                    html::button()
-                        .r#type("button")
-                        .on(ev::click, move |_| changing.set(false))
-                        .child(speech::said("project-details-cancel")),
-                    move || {
-                        owning.get().then(|| {
-                            html::button()
-                                .r#type("button")
-                                .class("primary")
-                                .disabled(move || draft.title.get().trim().is_empty())
-                                .attr("aria-busy", move || saving.busy())
-                                .on(ev::click, move |_| save(false))
-                                .child(speech::said("project-details-save"))
-                        })
-                    },
-                )),
-            )
-                .into_any(),
-            Stage::Confirming { from, to } => (
-                html::p().child(move || {
-                    let mut args = FluentArgs::new();
-                    args.set("from", from.shown());
-                    args.set("to", to.shown());
+    fn back_to_editing(self) {
+        self.stage.set(Stage::Editing);
+    }
 
-                    speech.say_with("project-details-changing-the-marks", &args)
-                }),
-                html::div().class("dialog-actions").child((
-                    html::button()
-                        .r#type("button")
-                        .on(ev::click, move |_| stage.set(Stage::Editing))
-                        .child(speech::said("project-details-back")),
-                    html::button()
-                        .r#type("button")
-                        .class("primary")
-                        .attr("aria-busy", move || saving.busy())
-                        .on(ev::click, move |_| save(true))
-                        .child(speech::said("project-details-change-the-marks")),
+    fn close(self) {
+        self.changing.set(false);
+    }
+
+    fn view(self) -> impl IntoView {
+        dialog::modal(
+            Signal::derive(speech::said("project-details")),
+            "project-details",
+            move || self.close(),
+            move || match self.stage.get() {
+                Stage::Editing => self.editing().into_any(),
+                Stage::Confirming { from, to } => self.confirming(from, to).into_any(),
+                Stage::Restyling { to } => {
+                    crate::projects::project_details::restyling(to, self.restyled, self.changing)
+                        .into_any()
+                }
+            },
+        )
+    }
+
+    /// The fields, what was refused, and saving them, which only an owner may.
+    fn editing(self) -> impl IntoView {
+        (
+            html::fieldset()
+                .class("details-fields")
+                .prop("disabled", move || !self.owning.get())
+                .child(details_form::details_fields(
+                    self.draft,
+                    self.title,
+                    move || self.refused.clear(),
+                    move || self.save(false),
                 )),
-            )
-                .into_any(),
-            Stage::Restyling { to } => restyling(to, restyled, changing).into_any(),
-        },
-    )
+            self.refused.shown(),
+            html::div().class("dialog-actions").child((
+                html::button()
+                    .r#type("button")
+                    .on(ev::click, move |_| self.close())
+                    .child(speech::said("project-details-cancel")),
+                move || {
+                    self.owning.get().then(|| {
+                        html::button()
+                            .r#type("button")
+                            .class("primary")
+                            .disabled(move || self.draft.title.get().trim().is_empty())
+                            .attr("aria-busy", move || self.saving.busy())
+                            .on(ev::click, move |_| self.save(false))
+                            .child(speech::said("project-details-save"))
+                    })
+                },
+            )),
+        )
+    }
+
+    /// What changing the quotation marks does to the scenes, asked before it is done.
+    fn confirming(self, from: QuotationMarks, to: QuotationMarks) -> impl IntoView {
+        let speech = expect_context::<Speech>();
+
+        (
+            html::p().child(move || {
+                let mut args = FluentArgs::new();
+                args.set("from", from.shown());
+                args.set("to", to.shown());
+
+                speech.say_with("project-details-changing-the-marks", &args)
+            }),
+            html::div().class("dialog-actions").child((
+                html::button()
+                    .r#type("button")
+                    .on(ev::click, move |_| self.back_to_editing())
+                    .child(speech::said("project-details-back")),
+                html::button()
+                    .r#type("button")
+                    .class("primary")
+                    .attr("aria-busy", move || self.saving.busy())
+                    .on(ev::click, move |_| self.save(true))
+                    .child(speech::said("project-details-change-the-marks")),
+            )),
+        )
+    }
 }
 
 fn restyling(
@@ -241,6 +301,7 @@ fn restyling(
     )
 }
 
+/// How far the restyling has come, as the value and the most of the bar showing it.
 fn shown_on_the_bar(restyled: Restyled) -> (Option<String>, String) {
     match restyled {
         Restyled::Waiting => (None, "1".to_owned()),
@@ -275,4 +336,30 @@ fn follow(
             });
         },
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_bar_shows_how_far_the_restyling_has_come() {
+        // expect: waiting, the bar has no value yet
+        assert_eq!(shown_on_the_bar(Restyled::Waiting), (None, "1".to_owned()));
+        // and: running, it shows the scenes done of all
+        assert_eq!(
+            shown_on_the_bar(Restyled::Running { done: 2, total: 5 }),
+            (Some("2".to_owned()), "5".to_owned())
+        );
+        // and: running on no scenes, it never shows a bar of nothing
+        assert_eq!(
+            shown_on_the_bar(Restyled::Running { done: 0, total: 0 }),
+            (Some("0".to_owned()), "1".to_owned())
+        );
+        // and: finished, it is full
+        assert_eq!(
+            shown_on_the_bar(Restyled::Finished),
+            (Some("1".to_owned()), "1".to_owned())
+        );
+    }
 }

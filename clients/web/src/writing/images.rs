@@ -12,7 +12,7 @@ use crate::scenes::model::SceneId;
 use crate::scenes::prose::ProseEditor;
 use crate::speech::Speech;
 use crate::writing::beginnings::{Carried, CarriedImage};
-use crate::writing::write_view_state::WriteViewState;
+use crate::writing::desk::WritingDesk;
 
 /// Where this browser keeps the assets the author copied out of a scene of their own project.
 /// Only these are copied into another project when pasted there, in this tab or another.
@@ -26,8 +26,8 @@ const FROM_ELSEWHERE: &str = "image-from-elsewhere";
 
 /// Remembers the figures the author copied or cut out of a scene, those of the scene's own project,
 /// so pasting them into another project may copy them there.
-pub fn figures_copied(state: WriteViewState, copied: Array) {
-    let project = state.structure.project().to_string();
+pub fn figures_copied(desk: WritingDesk, copied: Array) {
+    let project = desk.structure.project().to_string();
     let copied: Vec<String> = copied
         .iter()
         .filter_map(|asset| asset.as_string())
@@ -52,8 +52,8 @@ pub fn figures_copied(state: WriteViewState, copied: Array) {
 /// is copied into this project, and the figure shows the copy once it is made.
 /// Any other figure, such as one in a page from elsewhere, or one that cannot be copied, is left out of the text,
 /// and the author told so, so no image of a project is carried into another unasked.
-pub fn figures_pasted(scene: SceneId, state: WriteViewState, pasted: Array) {
-    let project = state.structure.project().to_string();
+pub fn figures_pasted(scene: SceneId, desk: WritingDesk, pasted: Array) {
+    let project = desk.structure.project().to_string();
     let pasted: Vec<String> = pasted
         .iter()
         .filter_map(|asset| asset.as_string())
@@ -75,15 +75,12 @@ pub fn figures_pasted(scene: SceneId, state: WriteViewState, pasted: Array) {
             };
             match copied {
                 Ok(copy) => {
-                    state
-                        .editors
+                    desk.editors
                         .told(&scene, |editor| editor.replace_asset(&asset, &copy));
                 }
                 Err(failure) => {
-                    state
-                        .editors
-                        .told(&scene, |editor| editor.leave_out(&asset));
-                    state.problems.report(failure);
+                    desk.editors.told(&scene, |editor| editor.leave_out(&asset));
+                    desk.problems.tell(failure);
                 }
             }
         }
@@ -120,7 +117,7 @@ fn from_elsewhere() -> ApiError {
 pub fn carried_in(
     editor: &ProseEditor,
     scene: SceneId,
-    state: WriteViewState,
+    desk: WritingDesk,
     speech: Speech,
     carried: Carried,
 ) {
@@ -131,7 +128,7 @@ pub fn carried_in(
     for image in carried.images {
         let ticket = editor.asked_for_image();
         match image {
-            CarriedImage::Files(files) => given(scene.clone(), state, speech, files, ticket),
+            CarriedImage::Files(files) => given(scene.clone(), desk, speech, files, ticket),
             CarriedImage::Asset(asset) => editor.insert_chosen(&asset, ticket),
         }
     }
@@ -143,7 +140,7 @@ pub fn carried_in(
 /// Takes the files the editor was given by pasting or dropping.
 pub fn given_by_editor(
     scene: SceneId,
-    state: WriteViewState,
+    desk: WritingDesk,
     speech: Speech,
     files: Array,
     ticket: u32,
@@ -152,18 +149,18 @@ pub fn given_by_editor(
         .iter()
         .filter_map(|file| file.dyn_into::<File>().ok())
         .collect();
-    given(scene, state, speech, files, ticket);
+    given(scene, desk, speech, files, ticket);
 }
 
 /// Uploads image files into the project, one after the other, and puts each into the scene where the ticket stands.
 /// While a file uploads, the text shows it in its place with how far it got.
 /// Every file shows in its place at once. A file larger than an upload may be is refused right away, before anything is sent.
 /// A refused file stays in its place saying why, until it is dismissed, and the others still go in.
-pub fn given(scene: SceneId, state: WriteViewState, speech: Speech, files: Vec<File>, ticket: u32) {
-    let project = state.structure.project().to_string();
+pub fn given(scene: SceneId, desk: WritingDesk, speech: Speech, files: Vec<File>, ticket: u32) {
+    let project = desk.structure.project().to_string();
     for (nth, file) in (0u32..).zip(&files) {
         let label = speech.say_with("image-uploading", &named(file));
-        state.editors.told(&scene, |editor| {
+        desk.editors.told(&scene, |editor| {
             editor.upload_started(ticket, nth, &file.name(), &label)
         });
     }
@@ -174,38 +171,36 @@ pub fn given(scene: SceneId, state: WriteViewState, speech: Speech, files: Vec<F
             files,
             None,
             move |nth, fraction| {
-                state.editors.told(&progressing, |editor| {
+                desk.editors.told(&progressing, |editor| {
                     editor.upload_progress(ticket, nth as u32, fraction)
                 });
             },
             |nth, told| match told {
                 Ok(asset) => {
-                    state.editors.told(&scene, |editor| {
+                    desk.editors.told(&scene, |editor| {
                         editor.insert_figure(&asset, ticket);
                         editor.upload_done(ticket, nth as u32);
                     });
                 }
-                Err(failure) => refuse(&scene, state, speech, ticket, nth as u32, &failure),
+                Err(failure) => refuse(&scene, desk, speech, ticket, nth as u32, &failure),
             },
         )
         .await;
-        state
-            .editors
+        desk.editors
             .told(&scene, |editor| editor.forget_waiting(ticket));
     });
 }
 
 fn refuse(
     scene: &SceneId,
-    state: WriteViewState,
+    desk: WritingDesk,
     speech: Speech,
     ticket: u32,
     nth: u32,
     failure: &ApiError,
 ) {
     let told = problem::worded(failure, speech);
-    state
-        .editors
+    desk.editors
         .told(scene, |editor| editor.upload_refused(ticket, nth, &told));
 }
 

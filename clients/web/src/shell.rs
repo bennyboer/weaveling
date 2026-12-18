@@ -21,8 +21,7 @@ use crate::notifications::bell;
 use crate::path;
 use crate::projects::open_project::OpenProject;
 use crate::projects::project_details;
-use crate::refusals::alarm;
-use crate::refusals::alarm::AlarmState;
+use crate::refusals::alarm::Alarm;
 use crate::route;
 use crate::speech;
 use crate::speech::Speech;
@@ -143,7 +142,7 @@ pub fn status_bar() -> impl IntoView {
     html::footer()
         .class("status-bar")
         .attr("aria-label", speech::said("status-bar"))
-        .child(alarm::alarm(AlarmState::new()))
+        .child(Alarm::in_the_masthead().view())
 }
 
 /// A project's views, the one open, and how much feedback is pending in it: for its tabs and for the path's switcher alike.
@@ -214,6 +213,7 @@ fn whereabouts(
     let open_project = expect_context::<OpenProject>();
     let id = route::project_id(&project);
     open_project.open(&id);
+    let project = StoredValue::new(project);
     let shown = Signal::derive(move || open_project.name().unwrap_or_else(|| named.clone()));
 
     (
@@ -223,12 +223,9 @@ fn whereabouts(
                 .attr("title", shown)
                 .child(html::span().child(shown)),
             project_details::project_details(id),
-            {
-                let project = project.clone();
-                move || (!phone_sized.get()).then(|| members_link(project.clone()))
-            },
+            move || (!phone_sized.get()).then(|| members_link(project.get_value())),
             sharing::share_in_masthead(
-                project.clone(),
+                project.get_value(),
                 shown,
                 sharing,
                 Signal::derive(move || !phone_sized.get()),
@@ -309,21 +306,42 @@ const AVATARS_SHOWN: usize = 3;
 fn members_link(project: String) -> impl IntoView {
     let session = expect_context::<CurrentSession>();
     let signed_in = Memo::new(move |_| matches!(session.state(), SignInState::SignedIn(_)));
+    let project = StoredValue::new(project);
 
-    move || signed_in.get().then(|| members_stack(project.clone()))
+    move || {
+        signed_in
+            .get()
+            .then(|| project.with_value(|project| MembersLink::of(project).view()))
+    }
 }
 
-fn members_stack(project: String) -> impl IntoView {
-    let speech = expect_context::<Speech>();
-    let known = RwSignal::new(Vec::<Member>::new());
-    let id = route::project_id(&project).to_string();
-    task::spawn_local(async move {
-        if let Ok(found) = members::members_of(&id).await {
-            _ = known.try_set(found.people);
+/// The link to a project's members in the masthead, showing the first few of them.
+/// Built once, it asks who the members are.
+#[derive(Clone, Copy)]
+struct MembersLink {
+    project: StoredValue<String>,
+    known: RwSignal<Vec<Member>>,
+}
+
+impl MembersLink {
+    fn of(project: &str) -> Self {
+        let known = RwSignal::new(Vec::<Member>::new());
+        let id = route::project_id(project).to_string();
+        task::spawn_local(async move {
+            if let Ok(found) = members::members_of(&id).await {
+                _ = known.try_set(found.people);
+            }
+        });
+
+        Self {
+            project: StoredValue::new(project.to_owned()),
+            known,
         }
-    });
-    let labelled = move || {
-        let held = known.get();
+    }
+
+    /// What the link is named: the members by name, or the members as such while none are known.
+    fn labelled(self, speech: Speech) -> String {
+        let held = self.known.get();
         if held.is_empty() {
             return speech.say("members-link");
         }
@@ -341,24 +359,30 @@ fn members_stack(project: String) -> impl IntoView {
                 .join(", "),
         );
         speech.say_with("members-link-of", &told)
-    };
+    }
 
-    view! {
-        <A
-            href=route::members(&project)
-            attr:class="members-link"
-            attr:aria-label=labelled
-            attr:title=labelled
-        >
-            {move || {
-                let held = known.get();
-                if held.is_empty() {
-                    Either::Left(icons::mark(Icon::People))
-                } else {
-                    Either::Right(stacked(held))
-                }
-            }}
-        </A>
+    fn view(self) -> impl IntoView {
+        let speech = expect_context::<Speech>();
+        let labelled = move || self.labelled(speech);
+        let known = self.known;
+
+        view! {
+            <A
+                href=self.project.with_value(|project| route::members(project))
+                attr:class="members-link"
+                attr:aria-label=labelled
+                attr:title=labelled
+            >
+                {move || {
+                    let held = known.get();
+                    if held.is_empty() {
+                        Either::Left(icons::mark(Icon::People))
+                    } else {
+                        Either::Right(stacked(held))
+                    }
+                }}
+            </A>
+        }
     }
 }
 

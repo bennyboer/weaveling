@@ -4,12 +4,13 @@ use feedback_contract::{order, status};
 use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
+use time::OffsetDateTime;
 
 use crate::blocks;
 use crate::feedback::column;
 use crate::feedback::column::Allowed;
 use crate::feedback::followed;
-use crate::feedback::followed::FollowedFeedback;
+use crate::feedback::followed::{FollowedFeedback, Heard};
 use crate::feedback::mentioning::Mentionable;
 use crate::feedback::model::{About, Feedback, FeedbackId, Giver, ReadingCopyPlace};
 use crate::feedback::service;
@@ -146,244 +147,416 @@ impl Showing {
 /// what is pending unless asked, a page at a time; each with who gave it, when, in which copy and on what,
 /// marked done there by whoever may write, and opened at its place in its copy.
 pub fn feedback_view(project: String) -> impl IntoView {
-    provide_context(thread::Threads::here());
-    let id = route::project_id(&project);
-    Mentionable::provided_for(&id, None);
-    let showing = RwSignal::new(Showing::Pending);
-    let newest_first = RwSignal::new(true);
-    let narrowed = RwSignal::new(Narrowed::Anything);
-    let by = RwSignal::new(None::<String>);
-    let book = RwSignal::new(None::<Book>);
-    let asked = {
-        let id = id.clone();
+    FeedbackView::in_project(project).view()
+}
 
-        Signal::derive(move || Asked {
-            given_by: by.get().into_iter().collect(),
-            ..book.with(|book| narrowed.with(|narrowed| narrowed.asked(&id, book.as_ref())))
-        })
-    };
-    let pieces = RwSignal::new(Vec::<Feedback>::new());
-    let more = RwSignal::new(false);
-    let loaded = RwSignal::new(false);
-    let listed_at = StoredValue::new(moment::now());
-    let given_since = RwSignal::new(HashSet::<FeedbackId>::new());
-    let none_at_all = RwSignal::new(false);
-    let paging = Action::new_local({
-        let id = id.clone();
+/// What the view is asked to show: what is pending or done, in which order, about what and by whom.
+#[derive(Clone, Copy)]
+struct Chosen {
+    project: StoredValue<ProjectId>,
+    showing: RwSignal<Showing>,
+    newest_first: RwSignal<bool>,
+    narrowed: RwSignal<Narrowed>,
+    by: RwSignal<Option<String>>,
+    /// The project's live book, which tells what a section holds and names the places feedback is on.
+    book: RwSignal<Option<Book>>,
+}
 
-        move |paged: &Paged| {
-            let id = id.clone();
-            let going_on = *paged == Paged::More;
-            let after = going_on
-                .then(|| {
-                    pieces.with_untracked(|pieces| pieces.last().map(|piece| piece.id.clone()))
-                })
-                .flatten();
-            let limit = match paged {
-                Paged::Again => pieces.with_untracked(Vec::len).max(A_PAGE),
-                Paged::Afresh | Paged::More => A_PAGE,
-            };
-            let status = showing.get_untracked().status();
-            let asked = asked.get_untracked();
-            let order = if newest_first.get_untracked() {
-                order::NEWEST
-            } else {
-                order::OLDEST
-            };
+impl Chosen {
+    fn in_project(project: ProjectId) -> Self {
+        Self {
+            project: StoredValue::new(project),
+            showing: RwSignal::new(Showing::Pending),
+            newest_first: RwSignal::new(true),
+            narrowed: RwSignal::new(Narrowed::Anything),
+            by: RwSignal::new(None),
+            book: RwSignal::new(None),
+        }
+    }
 
-            let listed = moment::now();
+    /// Which of the project's feedback is asked for, as chosen and as the book reads now.
+    fn asked(self) -> Asked {
+        let given_by = self.by.get().into_iter().collect();
+        let narrowed = self.project.with_value(|project| {
+            self.book.with(|book| {
+                self.narrowed
+                    .with(|narrowed| narrowed.asked(project, book.as_ref()))
+            })
+        });
 
-            async move {
-                let Ok(found) =
-                    service::page_in(&asked, status, order, after.as_ref(), limit).await
-                else {
-                    return;
-                };
-                let nothing_shown = !going_on && found.is_empty();
-                let everything = Asked::in_project(&id);
-                let none_given = nothing_shown
-                    && ((status.is_none() && asked == everything)
-                        || service::page_in(&everything, None, order, None, 1)
-                            .await
-                            .is_ok_and(|any| any.is_empty()));
-                _ = none_at_all.try_set(none_given);
-                _ = more.try_set(found.len() == limit);
-                if !going_on {
-                    listed_at.set_value(listed);
-                    _ = given_since.try_set(HashSet::new());
-                }
-                _ = pieces.try_update(|pieces| {
-                    if !going_on {
-                        pieces.clear();
-                    }
-                    pieces.extend(found);
-                });
-                _ = loaded.try_set(true);
-            }
+        Asked {
+            given_by,
+            ..narrowed
         }
-    });
-    Effect::new(move |_| {
-        showing.track();
-        newest_first.track();
-        narrowed.track();
-        by.track();
-        paging.dispatch(Paged::Afresh);
-    });
-    let followed = expect_context::<FollowedFeedback>();
-    Effect::new(move |heard_before: Option<()>| {
-        let heard = followed.heard();
-        if heard_before.is_none() {
-            return;
+    }
+
+    /// All the project's feedback, whatever is chosen.
+    fn everything(self) -> Asked {
+        self.project.with_value(Asked::in_project)
+    }
+
+    fn order(self) -> &'static str {
+        match self.newest_first.get_untracked() {
+            true => order::NEWEST,
+            false => order::OLDEST,
         }
-        if heard.missed {
-            paging.dispatch(Paged::Again);
-            return;
+    }
+
+    /// Follows what is chosen, so what is shown is asked for afresh once it changes.
+    fn track(self) {
+        self.showing.track();
+        self.newest_first.track();
+        self.narrowed.track();
+        self.by.track();
+    }
+}
+
+/// The pieces the view lists, a page at a time, and what it tells about them:
+/// whether there are more, whether any were given at all, and which were given since they were listed.
+#[derive(Clone, Copy)]
+struct Listed {
+    pieces: RwSignal<Vec<Feedback>>,
+    more: RwSignal<bool>,
+    loaded: RwSignal<bool>,
+    listed_at: StoredValue<OffsetDateTime>,
+    given_since: RwSignal<HashSet<FeedbackId>>,
+    none_at_all: RwSignal<bool>,
+}
+
+impl Listed {
+    fn new() -> Self {
+        Self {
+            pieces: RwSignal::new(Vec::new()),
+            more: RwSignal::new(false),
+            loaded: RwSignal::new(false),
+            listed_at: StoredValue::new(moment::now()),
+            given_since: RwSignal::new(HashSet::new()),
+            none_at_all: RwSignal::new(false),
         }
-        let any_gone =
-            pieces.with_untracked(|pieces| pieces.iter().any(|piece| heard.is_gone(&piece.id)));
-        if any_gone {
-            pieces.update(|pieces| pieces.retain(|piece| !heard.is_gone(&piece.id)));
-        }
-        let changed = heard.changed_on_the_work();
-        if changed.is_empty() {
-            return;
-        }
-        leptos::task::spawn_local(async move {
-            let Ok(found) = service::pieces(&changed).await else {
+    }
+
+    /// Asks for the pieces chosen, as `paged` says, and takes them in once told.
+    /// What is asked is read at once, when the page is asked for.
+    fn page(self, chosen: Chosen, paged: Paged) -> impl Future<Output = ()> + use<> {
+        let going_on = paged == Paged::More;
+        let after = going_on
+            .then(|| {
+                self.pieces
+                    .with_untracked(|pieces| pieces.last().map(|piece| piece.id.clone()))
+            })
+            .flatten();
+        let limit = crate::feedback::view::asked_up_to(paged, self.pieces.with_untracked(Vec::len));
+        let status = chosen.showing.get_untracked().status();
+        let asked = untrack(|| chosen.asked());
+        let everything = chosen.everything();
+        let order = chosen.order();
+        let listed = moment::now();
+
+        async move {
+            let Ok(found) = service::page_in(&asked, status, order, after.as_ref(), limit).await
+            else {
                 return;
             };
-            let listed_at = listed_at.get_value();
-            let (shown, elsewhere): (Vec<_>, Vec<_>) = found.into_iter().partition(|piece| {
-                pieces.with_untracked(|pieces| pieces.iter().any(|one| one.id == piece.id))
-            });
-            let newly_given = elsewhere
-                .iter()
-                .filter(|piece| !piece.done && piece.submitted_at.is_some_and(|at| at > listed_at))
-                .map(|piece| piece.id.clone());
-            _ = given_since.try_update(|given_since| given_since.extend(newly_given));
-            let showing = showing.get_untracked();
-            _ = pieces.try_update(|pieces| {
-                followed::taken_in(pieces, &changed, shown, false);
-                pieces.retain(|piece| showing.holds(piece));
-            });
-        });
-    });
-    let copies = copies_listed(&id);
-    read_into(&id, book);
-    let slug = project.clone();
-    let allowed = Allowed::in_project(&project);
-    let pending = LocalResource::new({
-        move || {
-            pieces.track();
-            let asked = asked.get();
-
-            async move {
-                service::pending(&asked)
-                    .await
-                    .map(|pending| pending.total)
-                    .unwrap_or(0)
+            let nothing_shown = !going_on && found.is_empty();
+            let none_given = nothing_shown
+                && ((status.is_none() && asked == everything)
+                    || service::page_in(&everything, None, order, None, 1)
+                        .await
+                        .is_ok_and(|any| any.is_empty()));
+            _ = self.none_at_all.try_set(none_given);
+            _ = self.more.try_set(found.len() == limit);
+            if !going_on {
+                self.listed_at.set_value(listed);
+                _ = self.given_since.try_set(HashSet::new());
             }
+            _ = self.pieces.try_update(|pieces| {
+                if !going_on {
+                    pieces.clear();
+                }
+                pieces.extend(found);
+            });
+            _ = self.loaded.try_set(true);
         }
-    });
-    let givers = LocalResource::new({
-        let id = id.clone();
+    }
 
-        move || {
-            let id = id.clone();
-
-            async move { service::givers_in(&id).await.unwrap_or_default() }
+    /// Drops the pieces heard to have gone.
+    fn forget_gone(self, heard: &Heard) {
+        let any_gone = self
+            .pieces
+            .with_untracked(|pieces| pieces.iter().any(|piece| heard.is_gone(&piece.id)));
+        if any_gone {
+            self.pieces
+                .update(|pieces| pieces.retain(|piece| !heard.is_gone(&piece.id)));
         }
-    });
-    let choice = move |shown: Showing, said: &'static str| {
-        crate::button_group::group_button(
-            Signal::derive(move || showing.get() == shown),
-            move || showing.set(shown),
-            move || match (shown, pending.get().filter(|count| *count > 0)) {
-                (Showing::Pending, Some(count)) => format!("{} · {count}", speech::say(said)),
-                _ => speech::say(said),
-            },
+    }
+
+    /// Asks for the pieces heard to have changed: those listed take their new form, or leave where no longer shown,
+    /// and those given elsewhere since the list was read are counted.
+    async fn take_in(self, changed: Vec<FeedbackId>, showing: RwSignal<Showing>) {
+        let Ok(found) = service::pieces(&changed).await else {
+            return;
+        };
+        let (shown, elsewhere): (Vec<_>, Vec<_>) = found.into_iter().partition(|piece| {
+            self.pieces
+                .with_untracked(|pieces| pieces.iter().any(|one| one.id == piece.id))
+        });
+        let newly_given =
+            crate::feedback::view::given_since(&elsewhere, self.listed_at.get_value());
+        _ = self
+            .given_since
+            .try_update(|given_since| given_since.extend(newly_given));
+        let showing = showing.get_untracked();
+        _ = self.pieces.try_update(|pieces| {
+            followed::taken_in(pieces, &changed, shown, false);
+            pieces.retain(|piece| showing.holds(piece));
+        });
+    }
+
+    /// A piece marked done or not done: it leaves the list where it goes, else takes its new form.
+    fn marked(self, marked: Feedback, goes: bool) {
+        _ = self
+            .pieces
+            .try_update(|pieces| crate::feedback::view::marked_in(pieces, marked, goes));
+    }
+
+    fn deleted(self, piece: &FeedbackId) {
+        _ = self
+            .pieces
+            .try_update(|held| held.retain(|held| held.id != *piece));
+    }
+
+    /// Whether the list was read and shows nothing.
+    fn nothing(self) -> bool {
+        self.loaded.get() && self.pieces.with(Vec::is_empty)
+    }
+}
+
+/// The project's feedback as the view shows it: what is chosen, the pieces listed, and what is known around them,
+/// the project's copies, its givers and how many pieces are pending.
+/// Built once, it asks anew whenever the choice changes and follows what is heard about the work's feedback.
+#[derive(Clone, Copy)]
+struct FeedbackView {
+    /// The project as the address names it, which the pages of the pieces lie under.
+    slug: StoredValue<String>,
+    chosen: Chosen,
+    listed: Listed,
+    paging: Action<Paged, ()>,
+    copies: LocalResource<HashMap<ReadingCopyId, ListedReadingCopy>>,
+    pending: LocalResource<u32>,
+    givers: LocalResource<Vec<Giver>>,
+    allowed: Allowed,
+}
+
+impl FeedbackView {
+    fn in_project(project: String) -> Self {
+        provide_context(thread::Threads::here());
+        let id = route::project_id(&project);
+        Mentionable::provided_for(&id, None);
+        let chosen = Chosen::in_project(id.clone());
+        let listed = Listed::new();
+        let shown = Self {
+            slug: StoredValue::new(project.clone()),
+            chosen,
+            listed,
+            paging: Action::new_local(move |paged: &Paged| listed.page(chosen, *paged)),
+            copies: crate::feedback::view::copies_listed(&id),
+            pending: LocalResource::new(move || {
+                listed.pieces.track();
+                let asked = chosen.asked();
+
+                async move {
+                    service::pending(&asked)
+                        .await
+                        .map(|pending| pending.total)
+                        .unwrap_or(0)
+                }
+            }),
+            givers: LocalResource::new(move || {
+                let id = chosen.project.get_value();
+
+                async move { service::givers_in(&id).await.unwrap_or_default() }
+            }),
+            allowed: Allowed::in_project(&project),
+        };
+        shown.ask_afresh_once_chosen();
+        shown.follow_what_is_heard();
+        crate::feedback::view::read_into(&id, chosen.book);
+
+        shown
+    }
+
+    fn ask(self, paged: Paged) {
+        self.paging.dispatch(paged);
+    }
+
+    fn asking(self) -> bool {
+        self.paging.pending().get()
+    }
+
+    fn ask_afresh_once_chosen(self) {
+        Effect::new(move |_| {
+            self.chosen.track();
+            self.ask(Paged::Afresh);
+        });
+    }
+
+    /// Takes in what is heard about the work's feedback: what went is dropped, what changed is asked for,
+    /// and all that is shown is asked again whenever something was missed.
+    fn follow_what_is_heard(self) {
+        let followed = expect_context::<FollowedFeedback>();
+        Effect::new(move |heard_before: Option<()>| {
+            let heard = followed.heard();
+            if heard_before.is_none() {
+                return;
+            }
+            if heard.missed {
+                self.ask(Paged::Again);
+                return;
+            }
+            self.listed.forget_gone(&heard);
+            let changed = heard.changed_on_the_work();
+            if changed.is_empty() {
+                return;
+            }
+            leptos::task::spawn_local(self.listed.take_in(changed, self.chosen.showing));
+        });
+    }
+
+    fn view(self) -> impl IntoView {
+        let any_listed = Memo::new(move |_| !self.listed.pieces.with(Vec::is_empty));
+
+        blocks::page_within(
+            "feedback-view",
+            speech::said("view-feedback"),
             None,
-        )
-    };
-
-    let any_listed = Memo::new(move |_| !pieces.with(Vec::is_empty));
-
-    blocks::page_within(
-        "feedback-view",
-        speech::said("view-feedback"),
-        None,
-        (),
-        (
-            html::div().class("feedback-view-bar").child((
+            (),
+            (
                 html::div()
-                    .class("showing")
-                    .child(crate::button_group::button_group(
-                        speech::said("feedback-showing"),
-                        (
-                            choice(Showing::Pending, "feedback-filter-pending"),
-                            choice(Showing::Done, "feedback-filter-done"),
-                            choice(Showing::All, "feedback-filter-all"),
-                        ),
-                    )),
-                html::div().class("narrowing").child((
-                    about_picker(narrowed, copies, book),
-                    giver_picker(by, givers),
-                    html::button()
-                        .r#type("button")
-                        .class("ordering")
-                        .on(ev::click, move |_| {
-                            newest_first.update(|newest| *newest = !*newest)
-                        })
-                        .child(move || {
-                            speech::say(if newest_first.get() {
-                                "feedback-newest-first"
-                            } else {
-                                "feedback-oldest-first"
-                            })
-                        }),
-                )),
-            )),
-            move || {
-                let nothing = loaded.get() && pieces.with(Vec::is_empty);
+                    .class("feedback-view-bar")
+                    .child((self.showing(), self.narrowing())),
+                move || self.listed.nothing().then(|| self.none_here()),
+                move || self.given_since(),
+                html::section()
+                    .class("card listed feedback-list")
+                    .class(("empty-list", move || !any_listed.get()))
+                    .child(For(ForProps::builder()
+                        .each(move || self.listed.pieces.get())
+                        .key(Clone::clone)
+                        .children(move |piece| ListedPiece::of(piece, self).view())
+                        .build())),
+                move || self.listed.more.get().then(|| self.show_more()),
+            ),
+        )
+    }
 
-                nothing.then(|| none_here(showing.get(), none_at_all.get(), &project))
-            },
-            move || {
-                let given = given_since.with(HashSet::len);
+    /// The choice of what is shown: what is pending, with how many are, what is done, or all of it.
+    fn showing(self) -> impl IntoView {
+        let showing = self.chosen.showing;
+        let pending = self.pending;
+        let choice = move |shown: Showing, said: &'static str| {
+            crate::button_group::group_button(
+                Signal::derive(move || showing.get() == shown),
+                move || showing.set(shown),
+                move || match (shown, pending.get().filter(|count| *count > 0)) {
+                    (Showing::Pending, Some(count)) => format!("{} · {count}", speech::say(said)),
+                    _ => speech::say(said),
+                },
+                None,
+            )
+        };
 
-                (given > 0).then(|| {
-                    let mut args = FluentArgs::new();
-                    args.set("count", given);
+        html::div()
+            .class("showing")
+            .child(crate::button_group::button_group(
+                speech::said("feedback-showing"),
+                (
+                    choice(Showing::Pending, "feedback-filter-pending"),
+                    choice(Showing::Done, "feedback-filter-done"),
+                    choice(Showing::All, "feedback-filter-all"),
+                ),
+            ))
+    }
 
-                    html::button()
-                        .r#type("button")
-                        .class("given-since")
-                        .on(ev::click, move |_| _ = paging.dispatch(Paged::Afresh))
-                        .child(speech::say_with("feedback-given-since", &args))
+    /// What narrows what is shown, to what it is about and who gave it, and the order it is shown in.
+    fn narrowing(self) -> impl IntoView {
+        let newest_first = self.chosen.newest_first;
+
+        html::div().class("narrowing").child((
+            about_picker(self.chosen.narrowed, self.copies, self.chosen.book),
+            giver_picker(self.chosen.by, self.givers),
+            html::button()
+                .r#type("button")
+                .class("ordering")
+                .on(ev::click, move |_| {
+                    newest_first.update(|newest| *newest = !*newest)
                 })
-            },
-            html::section()
-                .class("card listed feedback-list")
-                .class(("empty-list", move || !any_listed.get()))
-                .child(For(ForProps::builder()
-                    .each(move || pieces.get())
-                    .key(Clone::clone)
-                    .children(move |piece| {
-                        a_piece(piece, pieces, showing, copies, book, allowed, slug.clone())
+                .child(move || {
+                    speech::say(if newest_first.get() {
+                        "feedback-newest-first"
+                    } else {
+                        "feedback-oldest-first"
                     })
-                    .build())),
-            move || {
-                more.get().then(|| {
-                    html::button()
-                        .r#type("button")
-                        .class("show-more")
-                        .disabled(move || paging.pending().get())
-                        .on(ev::click, move |_| _ = paging.dispatch(Paged::More))
-                        .child(speech::said("feedback-show-more"))
-                })
-            },
-        ),
-    )
+                }),
+        ))
+    }
+
+    fn none_here(self) -> AnyView {
+        let (showing, none_at_all) = (self.chosen.showing.get(), self.listed.none_at_all.get());
+
+        self.slug
+            .with_value(|project| none_here(showing, none_at_all, project))
+    }
+
+    /// How many pieces were given since the list was read, leading to it read afresh.
+    fn given_since(self) -> Option<impl IntoView + use<>> {
+        let given = self.listed.given_since.with(HashSet::len);
+
+        (given > 0).then(|| {
+            let mut args = FluentArgs::new();
+            args.set("count", given);
+
+            html::button()
+                .r#type("button")
+                .class("given-since")
+                .on(ev::click, move |_| self.ask(Paged::Afresh))
+                .child(speech::say_with("feedback-given-since", &args))
+        })
+    }
+
+    fn show_more(self) -> impl IntoView {
+        html::button()
+            .r#type("button")
+            .class("show-more")
+            .disabled(move || self.asking())
+            .on(ev::click, move |_| self.ask(Paged::More))
+            .child(speech::said("feedback-show-more"))
+    }
+}
+
+/// How many pieces are asked for: when asked again, as many as are shown and never fewer than a page; else a page.
+fn asked_up_to(paged: Paged, shown: usize) -> usize {
+    match paged {
+        Paged::Again => shown.max(A_PAGE),
+        Paged::Afresh | Paged::More => A_PAGE,
+    }
+}
+
+/// The pieces given since the list was read, and not done, among some found elsewhere.
+fn given_since(elsewhere: &[Feedback], listed_at: OffsetDateTime) -> Vec<FeedbackId> {
+    elsewhere
+        .iter()
+        .filter(|piece| !piece.done && piece.submitted_at.is_some_and(|at| at > listed_at))
+        .map(|piece| piece.id.clone())
+        .collect()
+}
+
+/// A piece marked done or not done leaves the pieces where it goes, else takes the place of the one held.
+fn marked_in(pieces: &mut Vec<Feedback>, marked: Feedback, goes: bool) {
+    if goes {
+        pieces.retain(|piece| piece.id != marked.id);
+    } else if let Some(held) = pieces.iter_mut().find(|piece| piece.id == marked.id) {
+        *held = marked;
+    }
 }
 
 /// The picker narrowing the feedback to what is about one thing: a copy, or a section or scene of the book as it reads now.
@@ -392,15 +565,6 @@ fn about_picker(
     copies: LocalResource<HashMap<ReadingCopyId, ListedReadingCopy>>,
     book: RwSignal<Option<Book>>,
 ) -> impl IntoView {
-    let option = move |value: Narrowed, said: String| {
-        let chosen = value.clone();
-
-        html::option()
-            .value(value.value())
-            .selected(move || narrowed.with(|narrowed| narrowed == &chosen))
-            .child(said)
-    };
-
     html::label().class("about-picker").child((
         html::span().child(speech::said("feedback-about")),
         html::select()
@@ -408,63 +572,94 @@ fn about_picker(
                 narrowed.set(Narrowed::read(&event_target_value(&event)))
             })
             .child((
-                option(Narrowed::Anything, speech::say("feedback-about-anything")),
-                move || {
-                    let mut listed: Vec<ListedReadingCopy> = copies
-                        .get()
-                        .map(|copies| copies.into_values().collect())
-                        .unwrap_or_default();
-                    listed.sort_by(|one, other| one.name.cmp(&other.name));
-
-                    (!listed.is_empty()).then(|| {
-                        html::optgroup()
-                            .label(speech::say("feedback-about-copies"))
-                            .child(
-                                listed
-                                    .into_iter()
-                                    .map(|copy| option(Narrowed::ReadingCopy(copy.id), copy.name))
-                                    .collect::<Vec<_>>(),
-                            )
-                    })
-                },
-                move || {
-                    book.with(|book| {
-                        book.iter()
-                            .flat_map(|book| &book.sections)
-                            .map(|outlined| {
-                                let title = if outlined.title.trim().is_empty() {
-                                    speech::say("heading-untitled")
-                                } else {
-                                    outlined.title.clone()
-                                };
-
-                                html::optgroup().label(title).child((
-                                    option(
-                                        Narrowed::Section(outlined.section.clone()),
-                                        speech::say("feedback-about-section"),
-                                    ),
-                                    outlined
-                                        .scenes
-                                        .iter()
-                                        .enumerate()
-                                        .map(|(at, scene)| {
-                                            option(
-                                                Narrowed::Scene(scene.clone()),
-                                                speech::say_about(
-                                                    "feedback-about-scene",
-                                                    "number",
-                                                    &(at + 1).to_string(),
-                                                ),
-                                            )
-                                        })
-                                        .collect::<Vec<_>>(),
-                                ))
-                            })
-                            .collect::<Vec<_>>()
-                    })
-                },
+                about_option(
+                    narrowed,
+                    Narrowed::Anything,
+                    speech::say("feedback-about-anything"),
+                ),
+                move || reading_copy_options(narrowed, copies),
+                move || book.with(|book| book_options(narrowed, book.as_ref())),
             )),
     ))
+}
+
+/// One thing the feedback may be narrowed to, chosen while it is.
+fn about_option(narrowed: RwSignal<Narrowed>, value: Narrowed, said: String) -> impl IntoView {
+    html::option()
+        .value(value.value())
+        .selected(move || narrowed.with(|narrowed| narrowed == &value))
+        .child(said)
+}
+
+/// The project's copies to narrow to, by their names; none while it has none.
+fn reading_copy_options(
+    narrowed: RwSignal<Narrowed>,
+    copies: LocalResource<HashMap<ReadingCopyId, ListedReadingCopy>>,
+) -> Option<impl IntoView + use<>> {
+    let listed = crate::feedback::view::by_name(copies.get().unwrap_or_default());
+
+    (!listed.is_empty()).then(|| {
+        html::optgroup()
+            .label(speech::say("feedback-about-copies"))
+            .child(
+                listed
+                    .into_iter()
+                    .map(|reading_copy| {
+                        about_option(
+                            narrowed,
+                            Narrowed::ReadingCopy(reading_copy.id),
+                            reading_copy.name,
+                        )
+                    })
+                    .collect::<Vec<_>>(),
+            )
+    })
+}
+
+/// The copies listed, sorted by their names.
+fn by_name(copies: HashMap<ReadingCopyId, ListedReadingCopy>) -> Vec<ListedReadingCopy> {
+    let mut listed: Vec<ListedReadingCopy> = copies.into_values().collect();
+    listed.sort_by(|one, other| one.name.cmp(&other.name));
+
+    listed
+}
+
+/// The sections of the book to narrow to, each with its scenes.
+fn book_options(narrowed: RwSignal<Narrowed>, book: Option<&Book>) -> Vec<impl IntoView + use<>> {
+    book.iter()
+        .flat_map(|book| &book.sections)
+        .map(|outlined| {
+            let title = if outlined.title.trim().is_empty() {
+                speech::say("heading-untitled")
+            } else {
+                outlined.title.clone()
+            };
+
+            html::optgroup().label(title).child((
+                about_option(
+                    narrowed,
+                    Narrowed::Section(outlined.section.clone()),
+                    speech::say("feedback-about-section"),
+                ),
+                outlined
+                    .scenes
+                    .iter()
+                    .enumerate()
+                    .map(|(at, scene)| {
+                        about_option(
+                            narrowed,
+                            Narrowed::Scene(scene.clone()),
+                            speech::say_about(
+                                "feedback-about-scene",
+                                "number",
+                                &(at + 1).to_string(),
+                            ),
+                        )
+                    })
+                    .collect::<Vec<_>>(),
+            ))
+        })
+        .collect()
 }
 
 /// The picker narrowing the feedback to what one giver gave: everyone, you, or each other who gave any.
@@ -542,99 +737,129 @@ fn none_here(showing: Showing, none_at_all: bool, project: &str) -> AnyView {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn a_piece(
-    piece: Feedback,
-    pieces: RwSignal<Vec<Feedback>>,
-    showing: RwSignal<Showing>,
-    copies: LocalResource<HashMap<ReadingCopyId, ListedReadingCopy>>,
-    book: RwSignal<Option<Book>>,
-    allowed: Allowed,
-    project: String,
-) -> impl IntoView {
-    let id: FeedbackId = piece.id.clone();
-    let done = piece.done;
-    let shown_done = RwSignal::new(done);
-    let leaving = RwSignal::new(false);
-    let marking_done = Action::new_local(move |marked_done: &bool| {
-        let id = id.clone();
-        let marked_done = *marked_done;
-        shown_done.set(marked_done);
+/// A piece listed in the feedback view, with who gave it, when, in which copy and on what;
+/// marked done there by whoever may write, deleted by whoever wrote it or owns the project,
+/// and leaving the list once marked where what is shown no longer holds it.
+#[derive(Clone, Copy)]
+struct ListedPiece {
+    piece: StoredValue<Feedback>,
+    shown_in: FeedbackView,
+    marking_done: Action<bool, ()>,
+    deleting: Action<(), ()>,
+    /// Whether it shows as done: at once when marked, back as it was if marking failed.
+    shown_done: RwSignal<bool>,
+    /// Whether it is leaving the list, once marked done or not done, before it goes.
+    leaving: RwSignal<bool>,
+}
 
-        async move {
-            match service::mark_done(&id, marked_done).await {
-                Ok(marked) => {
-                    let goes = showing.get_untracked() != Showing::All;
-                    if goes {
-                        _ = set_timeout(
-                            move || _ = leaving.try_set(true),
-                            column::SETTLED_BEFORE_LEAVING,
-                        );
+impl ListedPiece {
+    fn of(piece: Feedback, shown_in: FeedbackView) -> Self {
+        let done = piece.done;
+        let shown_done = RwSignal::new(done);
+        let leaving = RwSignal::new(false);
+        let piece = StoredValue::new(piece);
+        let id = move || piece.with_value(|piece| piece.id.clone());
+        let listed = shown_in.listed;
+        let showing = shown_in.chosen.showing;
+
+        Self {
+            piece,
+            shown_in,
+            marking_done: Action::new_local(move |marked_done: &bool| {
+                let (id, marked_done) = (id(), *marked_done);
+                shown_done.set(marked_done);
+
+                async move {
+                    match service::mark_done(&id, marked_done).await {
+                        Ok(marked) => {
+                            let goes = showing.get_untracked() != Showing::All;
+                            if goes {
+                                _ = set_timeout(
+                                    move || _ = leaving.try_set(true),
+                                    column::SETTLED_BEFORE_LEAVING,
+                                );
+                            }
+                            _ = set_timeout(
+                                move || listed.marked(marked, goes),
+                                column::SETTLED_BEFORE_LEAVING + column::LEAVING_FOR,
+                            );
+                        }
+                        Err(_) => shown_done.set(done),
                     }
-                    _ = set_timeout(
-                        move || {
-                            _ = pieces.try_update(|pieces| {
-                                if goes {
-                                    pieces.retain(|piece| piece.id != id);
-                                } else if let Some(held) =
-                                    pieces.iter_mut().find(|piece| piece.id == id)
-                                {
-                                    *held = marked;
-                                }
-                            });
-                        },
-                        column::SETTLED_BEFORE_LEAVING + column::LEAVING_FOR,
-                    );
                 }
-                Err(_) => shown_done.set(done),
-            }
-        }
-    });
-    let deleting = Action::new_local({
-        let id = piece.id.clone();
+            }),
+            deleting: Action::new_local(move |_: &()| {
+                let id = id();
 
-        move |_: &()| {
-            let id = id.clone();
-
-            async move {
-                if service::delete(&id).await.is_ok() {
-                    _ = pieces.try_update(|held| held.retain(|piece| piece.id != id));
+                async move {
+                    if service::delete(&id).await.is_ok() {
+                        listed.deleted(&id);
+                    }
                 }
-            }
+            }),
+            shown_done,
+            leaving,
         }
-    });
-    let yours = piece.by_you;
-    let asked = column::deleting_asked_of(&piece);
-    let (about, said_on, opened) = told_of(&piece, &project, copies, book);
+    }
 
-    let replies = thread::thread(
-        piece.id.clone(),
-        piece.replies,
-        thread::ReadByGuests::of(&piece, false),
-    );
+    /// Its own page, under the project.
+    fn page(self) -> String {
+        self.shown_in.slug.with_value(|project| {
+            self.piece
+                .with_value(|piece| route::feedback_piece(project, &piece.id))
+        })
+    }
 
-    html::article()
-        .class("note")
-        .class(("leaving", move || leaving.get()))
-        .child((
-            html::div().class("meta").child((
-                column::who_leading_to(&piece, route::feedback_piece(&project, &piece.id)),
-                about,
-            )),
-            said_on,
-            column::said(&piece.comment, piece.erased),
-            html::div().class("note-foot").child((
-                opened,
-                column::piece_links(route::feedback_piece(&project, &piece.id), true),
-                move || {
-                    (yours || allowed.deleting.get()).then(|| {
-                        column::deleting_given(&asked, "feedback-delete-comment", deleting)
-                    })
-                },
-                column::done_mark(done, shown_done, marking_done, allowed.marking),
-            )),
-            replies,
+    fn view(self) -> impl IntoView {
+        let (about, said_on, opened) = self.piece.with_value(|piece| {
+            self.shown_in.slug.with_value(|project| {
+                told_of(
+                    piece,
+                    project,
+                    self.shown_in.copies,
+                    self.shown_in.chosen.book,
+                )
+            })
+        });
+
+        self.piece.with_value(|piece| {
+            html::article()
+                .class("note")
+                .class(("leaving", move || self.leaving.get()))
+                .child((
+                    html::div()
+                        .class("meta")
+                        .child((column::who_leading_to(piece, self.page()), about)),
+                    said_on,
+                    column::said(&piece.comment, piece.erased),
+                    self.foot(opened),
+                    thread::thread(
+                        piece.id.clone(),
+                        piece.replies,
+                        thread::ReadByGuests::of(piece, false),
+                    ),
+                ))
+        })
+    }
+
+    /// Under what it says: where it opens, what leads to its page, deleting it, and its mark done.
+    fn foot(self, opened: AnyView) -> impl IntoView {
+        let allowed = self.shown_in.allowed;
+        let (yours, done, asked) = self
+            .piece
+            .with_value(|piece| (piece.by_you, piece.done, column::deleting_asked_of(piece)));
+
+        html::div().class("note-foot").child((
+            opened,
+            column::piece_links(self.page(), true),
+            move || {
+                (yours || allowed.deleting.get()).then(|| {
+                    column::deleting_given(&asked, "feedback-delete-comment", self.deleting)
+                })
+            },
+            column::done_mark(done, self.shown_done, self.marking_done, allowed.marking),
         ))
+    }
 }
 
 /// The project's reading copies, by their ids, to tell which copy a piece was given in.
@@ -679,53 +904,10 @@ pub(crate) fn told_of(
         About::ReadingCopy {
             reading_copy,
             place,
-        } => {
-            let copy = reading_copy.clone();
-            let named = {
-                let place = place.clone();
-
-                move || named_in_the_book(&place, book)
-            };
-            let about = html::div()
-                .class("about-line")
-                .child((
-                    html::span()
-                        .class("kind")
-                        .attr("role", "img")
-                        .attr("aria-label", speech::said("feedback-kind-text"))
-                        .attr("title", speech::said("feedback-kind-text"))
-                        .child(icons::mark(Icon::Scene)),
-                    html::b().child(named),
-                    html::span().class("in").child(move || {
-                        copies.get().and_then(|copies| {
-                            copies.get(&copy).map(|listed| {
-                                speech::say_about("feedback-in-copy", "copy", &listed.name)
-                            })
-                        })
-                    }),
-                ))
-                .into_any();
-            let said_on = match place {
-                ReadingCopyPlace::Passage { quote, .. } => html::p()
-                    .class("quote")
-                    .attr("title", speech::say_about("feedback-quote", "quote", quote))
-                    .child(speech::say_about(
-                        "feedback-quote",
-                        "quote",
-                        &column::shortened(quote),
-                    ))
-                    .into_any(),
-                ReadingCopyPlace::Scene(_) => html::p()
-                    .class("on")
-                    .child(speech::said("feedback-on-the-scene"))
-                    .into_any(),
-                ReadingCopyPlace::Section(_) => html::p()
-                    .class("on")
-                    .child(speech::said("feedback-on-the-section"))
-                    .into_any(),
-                ReadingCopyPlace::Whole => ().into_any(),
-            };
-            let opened = html::a()
+        } => (
+            about_line(reading_copy.clone(), place.clone(), copies, book).into_any(),
+            said_on(place),
+            html::a()
                 .class("open-in-copy")
                 .href(format!(
                     "{}?feedback={}",
@@ -733,10 +915,57 @@ pub(crate) fn told_of(
                     piece.id
                 ))
                 .child(speech::said("feedback-open-in-copy"))
-                .into_any();
+                .into_any(),
+        ),
+    }
+}
 
-            (about, said_on, opened)
-        }
+/// The line naming what a piece in a copy is on: the kind, the place in the book as it reads now, and the copy.
+fn about_line(
+    reading_copy: ReadingCopyId,
+    place: ReadingCopyPlace,
+    copies: LocalResource<HashMap<ReadingCopyId, ListedReadingCopy>>,
+    book: RwSignal<Option<Book>>,
+) -> impl IntoView {
+    html::div().class("about-line").child((
+        html::span()
+            .class("kind")
+            .attr("role", "img")
+            .attr("aria-label", speech::said("feedback-kind-text"))
+            .attr("title", speech::said("feedback-kind-text"))
+            .child(icons::mark(Icon::Scene)),
+        html::b().child(move || crate::feedback::view::named_in_the_book(&place, book)),
+        html::span().class("in").child(move || {
+            copies.get().and_then(|copies| {
+                copies
+                    .get(&reading_copy)
+                    .map(|listed| speech::say_about("feedback-in-copy", "copy", &listed.name))
+            })
+        }),
+    ))
+}
+
+/// What in a copy a piece was said on: a quote of its passage, the scene or the section; nothing for the whole.
+fn said_on(place: &ReadingCopyPlace) -> AnyView {
+    match place {
+        ReadingCopyPlace::Passage { quote, .. } => html::p()
+            .class("quote")
+            .attr("title", speech::say_about("feedback-quote", "quote", quote))
+            .child(speech::say_about(
+                "feedback-quote",
+                "quote",
+                &column::shortened(quote),
+            ))
+            .into_any(),
+        ReadingCopyPlace::Scene(_) => html::p()
+            .class("on")
+            .child(speech::said("feedback-on-the-scene"))
+            .into_any(),
+        ReadingCopyPlace::Section(_) => html::p()
+            .class("on")
+            .child(speech::said("feedback-on-the-section"))
+            .into_any(),
+        ReadingCopyPlace::Whole => ().into_any(),
     }
 }
 
@@ -762,6 +991,129 @@ fn named_in_the_book(place: &ReadingCopyPlace, book: RwSignal<Option<Book>>) -> 
                     .find(|outlined| outlined.scenes.contains(scene))
                     .map(|outlined| outlined.title.clone())
             }))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use time::Duration;
+
+    use super::*;
+    use crate::feedback::model::FeedbackKind;
+
+    fn a_piece(id: &str) -> Feedback {
+        Feedback {
+            id: FeedbackId::from(id.to_owned()),
+            about: About::ReadingCopy {
+                reading_copy: ReadingCopyId::from("reading-copy".to_owned()),
+                place: ReadingCopyPlace::Whole,
+            },
+            kind: FeedbackKind::Comment,
+            comment: Vec::new(),
+            draft: false,
+            by_you: false,
+            written_by: None,
+            by_a_guest: false,
+            written_at: OffsetDateTime::UNIX_EPOCH,
+            submitted_at: Some(OffsetDateTime::UNIX_EPOCH),
+            edited: false,
+            done: false,
+            replies: 0,
+            erased: false,
+        }
+    }
+
+    fn named(pieces: &[Feedback]) -> Vec<String> {
+        pieces.iter().map(|piece| piece.id.to_string()).collect()
+    }
+
+    #[test]
+    fn asked_again_asks_for_as_many_as_are_shown_and_at_least_a_page() {
+        // expect: asked again, as many as are shown, never fewer than a page
+        assert_eq!(asked_up_to(Paged::Again, A_PAGE + 7), A_PAGE + 7);
+        assert_eq!(asked_up_to(Paged::Again, 3), A_PAGE);
+
+        // and: afresh or for more, one page
+        assert_eq!(asked_up_to(Paged::Afresh, A_PAGE + 7), A_PAGE);
+        assert_eq!(asked_up_to(Paged::More, A_PAGE + 7), A_PAGE);
+    }
+
+    #[test]
+    fn only_pieces_given_since_the_list_was_read_and_not_done_are_counted() {
+        // given: the list read at a moment, and pieces given before, after, done after and not given at all
+        let listed_at = OffsetDateTime::UNIX_EPOCH + Duration::hours(1);
+        let after = Some(listed_at + Duration::minutes(1));
+        let elsewhere = [
+            a_piece("before"),
+            Feedback {
+                submitted_at: after,
+                ..a_piece("after")
+            },
+            Feedback {
+                submitted_at: after,
+                done: true,
+                ..a_piece("done")
+            },
+            Feedback {
+                submitted_at: None,
+                ..a_piece("draft")
+            },
+        ];
+
+        // when: what was given since is told
+        let given = given_since(&elsewhere, listed_at);
+
+        // then: only the piece given after and not done counts
+        assert_eq!(given, [FeedbackId::from("after".to_owned())]);
+    }
+
+    #[test]
+    fn a_piece_marked_leaves_where_it_goes_and_else_takes_its_new_form() {
+        // given: two pieces listed
+        let mut pieces = vec![a_piece("first"), a_piece("second")];
+
+        // when: the first is marked done where it stays shown
+        marked_in(
+            &mut pieces,
+            Feedback {
+                done: true,
+                ..a_piece("first")
+            },
+            false,
+        );
+
+        // then: it takes its new form where it stood
+        assert_eq!(named(&pieces), ["first", "second"]);
+        assert!(pieces[0].done);
+
+        // when: the second is marked done where it goes
+        marked_in(
+            &mut pieces,
+            Feedback {
+                done: true,
+                ..a_piece("second")
+            },
+            true,
+        );
+
+        // then: it leaves the list
+        assert_eq!(named(&pieces), ["first"]);
+    }
+
+    #[test]
+    fn a_narrowing_is_read_back_from_its_value() {
+        // given: each kind of narrowing
+        let narrowings = [
+            Narrowed::Anything,
+            Narrowed::ReadingCopy(ReadingCopyId::from("r".to_owned())),
+            Narrowed::Section(SectionId::from("s".to_owned())),
+            Narrowed::Scene(SceneId::from("c".to_owned())),
+        ];
+
+        // expect: each is read back as it was
+        for narrowed in narrowings {
+            assert_eq!(Narrowed::read(&narrowed.value()), narrowed);
         }
     }
 }

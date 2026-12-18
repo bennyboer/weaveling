@@ -4,7 +4,7 @@ use ideas_contract::IdeaEventDTO;
 
 use crate::projects::model::ProjectId;
 use crate::speech;
-use crate::working_copy::Awaited;
+use crate::working_copy::{Awaited, Heard, Told};
 use live_contract::FrameDTO;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -56,45 +56,30 @@ pub fn awaited(told: &FrameDTO) -> Option<Awaited<IdeaId>> {
     )
 }
 
-/// What a change reported by the server does to one idea.
-/// It is worked out from the idea as currently held, if it is held at all.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Told {
-    Changed(Idea),
-    Discarded,
-    Unchanged,
-}
-
-pub fn told_about(held: Option<&Idea>, told: FrameDTO) -> Option<Told> {
-    let id = IdeaId::from(told.of?);
-    let event = serde_json::from_value::<IdeaEventDTO>(told.event).ok()?;
+/// What an event does to one idea, held or not: a capture is the idea at its first version,
+/// a retitle changes the idea held, and a discard lets it go.
+pub fn changed_by(held: Option<&Idea>, heard: Heard<IdeaId, IdeaEventDTO>) -> Option<Told<Idea>> {
     let Some(held) = held else {
-        return match event {
-            IdeaEventDTO::Captured { project, title } if told.version == 1 => {
+        return match heard.event {
+            IdeaEventDTO::Captured { project, title } if heard.version == 1 => {
                 Some(Told::Changed(Idea {
-                    id,
-                    version: told.version,
+                    id: heard.of,
+                    version: heard.version,
                     project: ProjectId::from(project),
                     title,
                 }))
             }
-            IdeaEventDTO::Discarded => Some(Told::Discarded),
+            IdeaEventDTO::Discarded => Some(Told::Gone),
             _ => None,
         };
     };
-    if told.version <= held.version {
-        return Some(Told::Unchanged);
-    }
-    if told.version != held.version + 1 {
-        return None;
-    }
-    match event {
+    match heard.event {
         IdeaEventDTO::Retitled { title } => Some(Told::Changed(Idea {
             title,
-            version: told.version,
+            version: heard.version,
             ..held.clone()
         })),
-        IdeaEventDTO::Discarded => Some(Told::Discarded),
+        IdeaEventDTO::Discarded => Some(Told::Gone),
         IdeaEventDTO::Captured { .. } => None,
     }
 }
@@ -145,6 +130,10 @@ mod tests {
             }
         }
 
+        fn told_about(held: Option<&Idea>, told: FrameDTO) -> Option<Told<Idea>> {
+            crate::working_copy::told_about(held, told, crate::ideas::model::changed_by)
+        }
+
         #[test]
         fn a_retitle_that_follows_on_changes_the_idea_held() {
             // when: a retitle of the next version is told of a held idea
@@ -185,8 +174,8 @@ mod tests {
             let of_none = told_about(None, told(2, json!({ "name": "DISCARDED" })));
 
             // then: both are discarded
-            assert_eq!(of_held, Some(Told::Discarded));
-            assert_eq!(of_none, Some(Told::Discarded));
+            assert_eq!(of_held, Some(Told::Gone));
+            assert_eq!(of_none, Some(Told::Gone));
         }
 
         #[test]

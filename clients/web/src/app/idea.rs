@@ -4,9 +4,7 @@ use leptos::prelude::*;
 use leptos_router::hooks;
 
 use crate::app::project_page;
-use crate::ideas::inspector;
-use crate::ideas::inspector_state::InspectorState;
-use crate::problem;
+use crate::ideas::inspector_state::IdeaInspector;
 use crate::route;
 use crate::shell;
 use crate::shell::Inside;
@@ -22,26 +20,25 @@ pub fn IdeaPage() -> impl IntoView {
             .get("idea")
             .map(|segment| route::idea_id(&segment))
     });
-    let state = InspectorState::inspecting(project, asked);
-    let ready = Memo::new(move |_| state.opened().is_some());
+    let inspector = IdeaInspector::of(project, asked);
+    let ready = Memo::new(move |_| inspector.opened().is_some());
 
-    move || project_page::unless_gone(&project.get(), move || idea_page(state, ready))
+    move || project_page::unless_gone(&project.get(), move || idea_page(inspector, ready))
 }
 
-fn idea_page(state: InspectorState, ready: Memo<bool>) -> impl IntoView {
+fn idea_page(inspector: IdeaInspector, ready: Memo<bool>) -> impl IntoView {
     (
-        move || shell::masthead(Some(Inside::of(&state.project(), None))),
-        html::main().child(html::div().class("column").child((
-            move || state.problem().map(problem::problem),
-            move || {
-                match ready.get() {
-                    true => inspector::inspector(state).into_any(),
+        move || shell::masthead(Some(Inside::of(&inspector.project(), None))),
+        html::main().child(
+            html::div()
+                .class("column")
+                .child((inspector.refused(), move || match ready.get() {
+                    true => inspector.view().into_any(),
                     false => html::p()
                         .class("empty")
                         .child(speech::said("idea-opening"))
                         .into_any(),
-                }
-            },
-        ))),
+                })),
+        ),
     )
 }

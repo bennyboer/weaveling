@@ -4,6 +4,7 @@ use statistics_contract::WordCountDTO;
 
 use crate::drawer;
 use crate::live::Subscription;
+use crate::problem::Refused;
 use crate::projects::model::ProjectId;
 use crate::quiet_note::QuietNote;
 use crate::scenes::followed as scenes_followed;
@@ -25,7 +26,6 @@ use crate::writing::loose_scenes::LooseScenes;
 use crate::writing::margin::Margin;
 use crate::writing::moving::Moving;
 use crate::writing::presence::Presence;
-use crate::writing::problems::Problems;
 use crate::writing::saving::Saving;
 use crate::writing::scene_copies::SceneCopies;
 use crate::writing::scene_ideas::SceneIdeas;
@@ -45,9 +45,12 @@ use crate::text_set_up::SetUp;
 /// as an author may write and read differently.
 const SET_UP_KEPT: &str = "writing";
 
+/// The book open for writing, or its loose scenes, with everything around it: its structure and the walk
+/// through it, what is begun, chosen, moved or copied, the drawers and dialogs, and the problems the parts report.
+/// Built once, it follows the scenes and the word counts live, and tells the connection who is here.
 #[derive(Clone, Copy)]
-pub struct WriteViewState {
-    pub problems: Problems,
+pub struct WritingDesk {
+    pub problems: Refused,
     pub structure: Structure,
     pub walk: Walk,
     pub editors: Editors,
@@ -78,9 +81,9 @@ pub struct WriteViewState {
     pub quiet_note: QuietNote,
 }
 
-impl WriteViewState {
+impl WritingDesk {
     pub fn open(project: &ProjectId, side: Side) -> Self {
-        let problems = Problems::none();
+        let problems = Refused::new();
         let saving = Saving::nothing();
         let scenes = SceneCopies::of(problems, saving);
         let structure = Structure::open(project, problems, saving, scenes);
@@ -91,7 +94,7 @@ impl WriteViewState {
         let writing_in = WritingIn::of(structure);
         let choosing = Choosing::nothing(structure, loose, side);
 
-        let state = Self {
+        let desk = Self {
             problems,
             structure,
             walk,
@@ -122,69 +125,75 @@ impl WriteViewState {
             connection: StoredValue::new_local(SyncConnection::new()),
             quiet_note: expect_context::<QuietNote>(),
         };
-        drawer::keep_apart(state.book_rail.drawer(), state.inspector.drawer());
+        drawer::keep_apart(desk.book_rail.drawer(), desk.inspector.drawer());
+        desk.tell_the_connection_who_is_here();
+        desk.follow_the_scenes(project);
+        desk.follow_the_word_counts(project);
+
+        desk
+    }
+
+    fn tell_the_connection_who_is_here(self) {
         Effect::new(move |_| {
-            let told = state.presence.people_told();
-            state
-                .connection
+            let told = self.presence.people_told();
+            self.connection
                 .with_value(|connection| connection.set_people(&told));
         });
         Effect::new(move |_| {
-            let without = state.presence.without_accounts();
-            state
-                .connection
+            let without = self.presence.without_accounts();
+            self.connection
                 .with_value(|connection| connection.set_without_accounts(without));
         });
-        let listing = project.clone();
-        let counting = project.clone();
+    }
 
-        let (scenes_followed, _) = scenes_followed::follow(
-            &listing,
+    /// Takes in the project's scenes as they are listed and told, for their labels and the loose ones.
+    fn follow_the_scenes(self, project: &ProjectId) {
+        let (followed, _) = scenes_followed::follow(
+            project,
             move |listed| {
-                state.labels.remember(listed);
-                state.loose.remember(listed);
+                self.labels.remember(listed);
+                self.loose.remember(listed);
             },
             move |summary| {
-                state.labels.told(summary);
-                state.loose.include(vec![summary.id.clone()]);
+                self.labels.told(summary);
+                self.loose.include(vec![summary.id.clone()]);
             },
-            move |failure| state.problems.report(failure),
+            move |failure| self.problems.tell(failure),
         );
-        StoredValue::new_local(scenes_followed);
+        StoredValue::new_local(followed);
+    }
+
+    /// Asks for the project's word counts whenever the subscription begins anew, and takes in each count told,
+    /// also those told while the counts were asked for.
+    fn follow_the_word_counts(self, project: &ProjectId) {
         let counts_told_meanwhile = StoredValue::new(Vec::<SceneWordCount>::new());
-        let asking = {
-            let project = counting.clone();
+        let asked_about = StoredValue::new(project.clone());
+        let asking = move || {
+            let project = asked_about.get_value();
+            counts_told_meanwhile.set_value(Vec::new());
 
-            move || {
-                let project = project.clone();
-                counts_told_meanwhile.set_value(Vec::new());
-
-                task::spawn_local(async move {
-                    match statistics::word_counts(&project).await {
-                        Ok(counted) => {
-                            state.word_count.told(counted);
-                            state
-                                .word_count
-                                .told(counts_told_meanwhile.try_get_value().unwrap_or_default());
-                        }
-                        Err(failure) => state.problems.report(failure),
+            task::spawn_local(async move {
+                match statistics::word_counts(&project).await {
+                    Ok(counted) => {
+                        self.word_count.told(counted);
+                        self.word_count
+                            .told(counts_told_meanwhile.try_get_value().unwrap_or_default());
                     }
-                });
-            }
+                    Err(failure) => self.problems.tell(failure),
+                }
+            });
         };
         StoredValue::new_local(Subscription::start(
             "word-counts",
-            &[("project", counting.to_string().as_str())],
+            &[("project", project.to_string().as_str())],
             move |told: FrameDTO| {
                 if let Ok(found) = serde_json::from_value::<WordCountDTO>(told.event) {
                     let count = SceneWordCount::from(found);
                     _ = counts_told_meanwhile.try_update_value(|told| told.push(count.clone()));
-                    state.word_count.told(vec![count]);
+                    self.word_count.told(vec![count]);
                 }
             },
             asking,
         ));
-
-        state
     }
 }

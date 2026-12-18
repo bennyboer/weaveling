@@ -17,16 +17,18 @@ pub fn project_page<V: IntoView + 'static>(
     shown: impl Fn(String) -> V + Clone + Send + Sync + 'static,
 ) -> impl IntoView {
     let params = hooks::use_params_map();
+    let shown = StoredValue::new(shown);
 
     move || {
         params.read().get("project").map(|project| {
-            let shown = shown.clone();
-            let inside = project.clone();
+            let inside = StoredValue::new(project.clone());
 
             unless_gone(&project, move || {
+                let project = inside.get_value();
+
                 (
-                    shell::masthead(Some(Inside::of(&inside, Some(viewing)))),
-                    html::main().child(shown(inside.clone())),
+                    shell::masthead(Some(Inside::of(&project, Some(viewing)))),
+                    html::main().child(shown.with_value(|shown| shown(project))),
                 )
             })
         })

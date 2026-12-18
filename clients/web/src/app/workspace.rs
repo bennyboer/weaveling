@@ -10,9 +10,9 @@ use crate::icons;
 use crate::icons::Icon;
 use crate::problem;
 use crate::projects::confirm_trash::{ConfirmTrash, ConfirmTrashProps};
-use crate::projects::new_project::{NewProject, NewProjectProps};
+use crate::projects::new_project::NewProject;
 use crate::projects::overlays::Overlays;
-use crate::projects::row::{ProjectRow, ProjectRowProps};
+use crate::projects::row::ProjectRow;
 use crate::projects::workspace::Workspace;
 use crate::route;
 use crate::shell;
@@ -38,7 +38,7 @@ pub fn WorkspacePage(
                 move || trash_link(workspace),
             )),
             (
-                NewProject(NewProjectProps { workspace }),
+                NewProject::in_workspace(workspace).view(),
                 move || workspace.problem().map(problem::problem),
                 blocks::card(
                     "listed",
@@ -50,11 +50,7 @@ pub fn WorkspacePage(
                                 key=|project| (project.id.clone(), project.version, project.name.clone())
                                 let:project
                             >
-                                {ProjectRow(ProjectRowProps {
-                                    project,
-                                    workspace,
-                                    overlays,
-                                })}
+                                {ProjectRow::of(project, workspace, overlays).view()}
                             </For>
                         }),
                     ),

@@ -5,111 +5,126 @@ use leptos::{IntoView, ev, view};
 use leptos_router::components::A;
 
 use crate::act::{Act, Here};
-use crate::http::ApiError;
 use crate::ideas::followed::FollowedIdeas;
 use crate::ideas::model::Idea;
 use crate::ideas::service;
 use crate::members::roles::Roles;
-use crate::problem;
+use crate::problem::Refused;
 use crate::route;
 use crate::speech;
 
-#[component]
-pub fn Pool(project: String) -> impl IntoView {
-    let whose = project;
-    let project = route::project_id(&whose);
-    let roles = expect_context::<Roles>();
-    let may_write = {
-        let whose = whose.clone();
+/// The ideas of a project, each leading to its own page, followed live;
+/// an author captures a new one by its title above them.
+#[derive(Clone, Copy)]
+pub struct IdeaPool {
+    project: StoredValue<String>,
+    may_write: Memo<bool>,
+    refused: Refused,
+    title: NodeRef<Input>,
+    followed: FollowedIdeas,
+    capturing: Act<()>,
+}
 
-        Memo::new(move |_| roles.may_write(&whose))
-    };
-    let failed = RwSignal::new(None::<ApiError>);
-    let title: NodeRef<Input> = NodeRef::new();
-    let followed = FollowedIdeas::follow(&project, move |failure| {
-        _ = failed.try_set(Some(failure));
-    });
+impl IdeaPool {
+    pub fn of_project(project: String) -> Self {
+        let id = route::project_id(&project);
+        let roles = expect_context::<Roles>();
+        let project = StoredValue::new(project);
+        let refused = Refused::new();
+        let title: NodeRef<Input> = NodeRef::new();
+        let followed = FollowedIdeas::follow(&id, move |failure| refused.tell(failure));
 
-    let capturing = {
-        let project = project.clone();
+        Self {
+            project,
+            may_write: Memo::new(move |_| project.with_value(|project| roles.may_write(project))),
+            refused,
+            title,
+            followed,
+            capturing: Act::new(move |(), _: Here| {
+                let project = id.clone();
+                let field = title.get().expect("the title field should be mounted");
+                let saying = field.value();
+                field.set_value("");
 
-        Act::new(move |(), _: Here| {
-            let project = project.clone();
-            let field = title.get().expect("the title field should be mounted");
-            let saying = field.value();
-            field.set_value("");
-
-            async move {
-                match service::capture(&project, &saying).await {
-                    Ok(idea) => {
-                        failed.set(None);
-                        followed.copies().take_in(idea.id.clone(), idea);
+                async move {
+                    match service::capture(&project, &saying).await {
+                        Ok(idea) => {
+                            refused.clear();
+                            followed.copies().take_in(idea.id.clone(), idea);
+                        }
+                        Err(failure) => refused.tell(failure),
                     }
-                    Err(failure) => failed.set(Some(failure)),
                 }
-            }
-        })
-    };
-
-    let ideas = move || followed.copies().shown();
-
-    html::section().class("pool").child((
-        move || {
-            may_write.get().then(|| {
-                html::form()
-                    .class("capture")
-                    .on(ev::submit, move |event| {
-                        event.prevent_default();
-                        capturing.start(());
-                    })
-                    .child((
-                        html::input()
-                            .r#type("text")
-                            .attr("aria-label", speech::said("idea-asked"))
-                            .placeholder(speech::said("idea-asked"))
-                            .node_ref(title),
-                        html::button()
-                            .r#type("submit")
-                            .attr("aria-busy", move || capturing.busy())
-                            .child(speech::said("ideas-capture")),
-                    ))
-            })
-        },
-        move || failed.get().map(problem::problem),
-        move || {
-            (ideas().is_empty()).then(|| {
-                html::p()
-                    .class("empty")
-                    .child(speech::said(nothing_yet(followed)))
-            })
-        },
-        html::ul()
-            .class("ideas")
-            .attr("aria-label", speech::said("ideas"))
-            .child(move || {
-                ideas()
-                    .into_iter()
-                    .map(|idea| row(whose.clone(), idea))
-                    .collect_view()
             }),
-    ))
-}
-
-fn nothing_yet(followed: FollowedIdeas) -> &'static str {
-    if followed.is_read() {
-        "ideas-empty"
-    } else {
-        "loading"
+        }
     }
-}
 
-fn row(project: String, idea: Idea) -> impl IntoView {
-    let href = route::idea(&project, &idea.id, &idea.title);
-    let shown = idea.shown_as().to_owned();
+    fn ideas(self) -> Vec<Idea> {
+        self.followed.copies().shown()
+    }
 
-    html::li().child((view! {
-        <A href=href attr:class="name">
-            {shown}
-        </A>
-    },))
+    fn nothing_yet(self) -> &'static str {
+        if self.followed.is_read() {
+            "ideas-empty"
+        } else {
+            "loading"
+        }
+    }
+
+    pub fn view(self) -> impl IntoView {
+        html::section().class("pool").child((
+            move || self.may_write.get().then(|| self.capture()),
+            self.refused.shown(),
+            move || {
+                (self.ideas().is_empty()).then(|| {
+                    html::p()
+                        .class("empty")
+                        .child(speech::said(self.nothing_yet()))
+                })
+            },
+            html::ul()
+                .class("ideas")
+                .attr("aria-label", speech::said("ideas"))
+                .child(move || {
+                    self.ideas()
+                        .into_iter()
+                        .map(|idea| self.row(idea))
+                        .collect_view()
+                }),
+        ))
+    }
+
+    /// The field an author captures a new idea in, by its title.
+    fn capture(self) -> impl IntoView {
+        html::form()
+            .class("capture")
+            .on(ev::submit, move |event| {
+                event.prevent_default();
+                self.capturing.start(());
+            })
+            .child((
+                html::input()
+                    .r#type("text")
+                    .attr("aria-label", speech::said("idea-asked"))
+                    .placeholder(speech::said("idea-asked"))
+                    .node_ref(self.title),
+                html::button()
+                    .r#type("submit")
+                    .attr("aria-busy", move || self.capturing.busy())
+                    .child(speech::said("ideas-capture")),
+            ))
+    }
+
+    fn row(self, idea: Idea) -> impl IntoView {
+        let href = self
+            .project
+            .with_value(|project| route::idea(project, &idea.id, &idea.title));
+        let shown = idea.shown_as().to_owned();
+
+        html::li().child((view! {
+            <A href=href attr:class="name">
+                {shown}
+            </A>
+        },))
+    }
 }

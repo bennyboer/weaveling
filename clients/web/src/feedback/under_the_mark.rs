@@ -4,7 +4,7 @@ use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 use wasm_bindgen::JsCast;
-use web_sys::{Element, Range};
+use web_sys::{Element, PointerEvent, Range};
 
 use crate::feedback::model::Feedback;
 use crate::speech;
@@ -56,62 +56,123 @@ where
     A: Fn(Feedback) -> AnyView + Copy + Send + Sync + 'static,
     T: Fn(Feedback) + Copy + 'static,
 {
-    let Marks {
-        text,
-        marked,
-        resting,
-        actions,
-        tapped,
-    } = marks;
-    let shown = RwSignal::new(None::<Shown>);
-    let card: NodeRef<html::Div> = NodeRef::new();
-    let waiting = StoredValue::new_local(None::<TimeoutHandle>);
-    let wait = move |then: Box<dyn FnOnce()>, after: Duration| {
-        if let Some(waited) = waiting.try_update_value(Option::take).flatten() {
+    MarkCard::on(marks).view()
+}
+
+/// The card on the marks in a text, as it follows the pointer: what it shows, if anything, where it is drawn,
+/// and what it waits to do once the pointer rests or strays.
+/// Built once, it listens to the pointer, taps, scrolling and Escape for as long as the text is shown.
+#[derive(Clone, Copy)]
+struct MarkCard<M, A, T: 'static> {
+    text: &'static str,
+    marked: M,
+    resting: Duration,
+    actions: A,
+    /// What a tap on a mark does, held apart as it need not be sent between threads.
+    tapped: StoredValue<T, LocalStorage>,
+    shown: RwSignal<Option<Shown>>,
+    card: NodeRef<html::Div>,
+    waiting: StoredValue<Option<TimeoutHandle>, LocalStorage>,
+}
+
+impl<M, A, T> MarkCard<M, A, T>
+where
+    M: Fn() -> Vec<MarkedPiece> + Copy + Send + Sync + 'static,
+    A: Fn(Feedback) -> AnyView + Copy + Send + Sync + 'static,
+    T: Fn(Feedback) + Copy + 'static,
+{
+    fn on(marks: Marks<M, A, T>) -> Self {
+        let card = Self {
+            text: marks.text,
+            marked: marks.marked,
+            resting: marks.resting,
+            actions: marks.actions,
+            tapped: StoredValue::new_local(marks.tapped),
+            shown: RwSignal::new(None),
+            card: NodeRef::new(),
+            waiting: StoredValue::new_local(None),
+        };
+        let moving = window_event_listener(ev::pointermove, move |event| card.pointed(&event));
+        let tapping = window_event_listener(ev::pointerup, move |event| card.tapped(&event));
+        let scrolling = window_event_listener(ev::scroll, move |_| card.put_away());
+        let escaping = window_event_listener(ev::keydown, move |pressed| {
+            if pressed.key() == "Escape" {
+                card.put_away();
+            }
+        });
+        on_cleanup(move || {
+            moving.remove();
+            tapping.remove();
+            scrolling.remove();
+            escaping.remove();
+            card.stop_waiting();
+        });
+
+        card
+    }
+
+    fn put_away(self) {
+        _ = self.shown.try_set(None);
+    }
+
+    /// Does something after a while, in place of whatever was waiting.
+    fn wait(self, then: Box<dyn FnOnce()>, after: Duration) {
+        self.stop_waiting();
+        self.waiting.set_value(set_timeout(then, after).ok());
+    }
+
+    fn stop_waiting(self) {
+        if let Some(waited) = self.waiting.try_update_value(Option::take).flatten() {
             waited.clear();
         }
-        waiting.set_value(set_timeout(then, after).ok());
-    };
-    let on_the_card = move |target: Option<Element>| {
-        card.get_untracked()
-            .zip(target)
-            .is_some_and(|(card, target)| card.contains(Some(&target)))
-    };
+    }
 
-    let moving = window_event_listener(ev::pointermove, move |event| {
+    fn on_the_card(self, target: Option<&Element>) -> bool {
+        self.card
+            .get_untracked()
+            .zip(target)
+            .is_some_and(|(card, target)| card.contains(Some(target)))
+    }
+
+    fn in_the_text(self, target: Option<&Element>) -> bool {
+        target
+            .and_then(|target| target.closest(self.text).ok().flatten())
+            .is_some()
+    }
+
+    /// The pointer moved: on the card, it stays; off the text, it goes after a while;
+    /// on the text, once the pointer rests, it shows what lies under it.
+    fn pointed(self, event: &PointerEvent) {
         if event.pointer_type() == "touch" {
             return;
         }
         let target = event
             .target()
             .and_then(|target| target.dyn_into::<Element>().ok());
-        if on_the_card(target.clone()) {
-            if let Some(waited) = waiting.try_update_value(Option::take).flatten() {
-                waited.clear();
-            }
+        if self.on_the_card(target.as_ref()) {
+            self.stop_waiting();
             return;
         }
-        let in_the_text = target
-            .and_then(|target| target.closest(text).ok().flatten())
-            .is_some();
-        if !in_the_text {
-            if shown.with_untracked(Option::is_some) {
-                wait(Box::new(move || _ = shown.try_set(None)), STRAYING);
+        if !self.in_the_text(target.as_ref()) {
+            if self.shown.with_untracked(Option::is_some) {
+                self.wait(Box::new(move || self.put_away()), STRAYING);
             }
             return;
         }
         let at = (f64::from(event.client_x()), f64::from(event.client_y()));
-        wait(
+        self.wait(
             Box::new(move || {
-                let found = crate::feedback::under_the_mark::shown_at(at, marked());
-                if shown.try_with_untracked(|held| held != &found) == Some(true) {
-                    _ = shown.try_set(found);
+                let found = crate::feedback::under_the_mark::shown_at(at, (self.marked)());
+                if self.shown.try_with_untracked(|held| held != &found) == Some(true) {
+                    _ = self.shown.try_set(found);
                 }
             }),
-            resting,
+            self.resting,
         );
-    });
-    let tapping = window_event_listener(ev::pointerup, move |event| {
+    }
+
+    /// A tap on a mark, as on touch, does what the marks ask with the oldest piece there; a selection is left alone.
+    fn tapped(self, event: &PointerEvent) {
         if event.pointer_type() != "touch" {
             return;
         }
@@ -120,101 +181,96 @@ where
             .ok()
             .flatten()
             .is_some_and(|selected| !selected.is_collapsed());
-        let in_the_text = event
+        let target = event
             .target()
-            .and_then(|target| target.dyn_into::<Element>().ok())
-            .and_then(|target| target.closest(text).ok().flatten())
-            .is_some();
-        if selecting || !in_the_text {
+            .and_then(|target| target.dyn_into::<Element>().ok());
+        if selecting || !self.in_the_text(target.as_ref()) {
             return;
         }
         let at = (f64::from(event.client_x()), f64::from(event.client_y()));
-        if let Some(found) = crate::feedback::under_the_mark::shown_at(at, marked())
+        if let Some(found) = crate::feedback::under_the_mark::shown_at(at, (self.marked)())
             && let Some(first) = found.pieces.into_iter().next()
         {
-            tapped(first);
+            self.tapped.with_value(|tapped| tapped(first));
         }
-    });
-    let scrolling = window_event_listener(ev::scroll, move |_| _ = shown.try_set(None));
-    let escaping = window_event_listener(ev::keydown, move |pressed| {
-        if pressed.key() == "Escape" {
-            _ = shown.try_set(None);
-        }
-    });
-    on_cleanup(move || {
-        moving.remove();
-        tapping.remove();
-        scrolling.remove();
-        escaping.remove();
-        if let Some(waited) = waiting.try_update_value(Option::take).flatten() {
-            waited.clear();
-        }
-    });
+    }
 
-    move || {
-        shown.get().map(|held| {
-            let more = held.pieces.len().saturating_sub(SHOWN_AT_MOST);
-            let wide = window()
-                .inner_width()
-                .ok()
-                .and_then(|width| width.as_f64())
-                .unwrap_or_default();
-            let left = held.left.min(wide - 392.0).max(8.0);
+    fn view(self) -> impl IntoView {
+        move || self.shown.get().map(|held| self.card(held))
+    }
 
+    /// The card with the first few pieces under the mark, and how many more there are, kept inside the window.
+    fn card(self, held: Shown) -> impl IntoView {
+        let more = held.pieces.len().saturating_sub(SHOWN_AT_MOST);
+        let wide = window()
+            .inner_width()
+            .ok()
+            .and_then(|width| width.as_f64())
+            .unwrap_or_default();
+        let left = crate::feedback::under_the_mark::card_left(held.left, wide);
+
+        html::div()
+            .node_ref(self.card)
+            .class("mark-card")
+            .role("dialog")
+            .attr("aria-label", speech::said("mark-card"))
+            .style(("top", format!("{}px", held.below + 6.0)))
+            .style(("left", format!("{left}px")))
+            .child((
+                held.pieces
+                    .into_iter()
+                    .take(SHOWN_AT_MOST)
+                    .map(|piece| self.piece_shown(piece))
+                    .collect::<Vec<_>>(),
+                (more > 0).then(|| {
+                    let mut told = FluentArgs::new();
+                    told.set("count", more);
+                    html::p()
+                        .class("more")
+                        .child(speech::say_with("mark-card-more", &told))
+                }),
+            ))
+    }
+
+    /// One piece in the card: who gave it, when and which kind, its words cut after a few lines,
+    /// its replies and whether it is done, and what may be done with it, which closes the card.
+    fn piece_shown(self, piece: Feedback) -> impl IntoView {
+        let mut replies = FluentArgs::new();
+        replies.set("count", piece.replies);
+        let told = [
+            (piece.replies > 0).then(|| speech::say_with("mark-card-replies", &replies)),
+            piece.done.then(|| speech::say("mark-card-done")),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>();
+        let shown = self.shown;
+
+        html::article().class("mark-piece").child((
+            crate::feedback::column::who(&piece),
             html::div()
-                .node_ref(card)
-                .class("mark-card")
-                .role("dialog")
-                .attr("aria-label", speech::said("mark-card"))
-                .style(("top", format!("{}px", held.below + 6.0)))
-                .style(("left", format!("{left}px")))
-                .child((
-                    held.pieces
-                        .into_iter()
-                        .take(SHOWN_AT_MOST)
-                        .map(|piece| {
-                            crate::feedback::under_the_mark::piece_shown(piece, actions, shown)
-                        })
-                        .collect::<Vec<_>>(),
-                    (more > 0).then(|| {
-                        let mut told = FluentArgs::new();
-                        told.set("count", more);
-                        html::p()
-                            .class("more")
-                            .child(speech::say_with("mark-card-more", &told))
-                    }),
-                ))
-        })
+                .class("said")
+                .child(crate::feedback::column::said(&piece.comment, piece.erased)),
+            html::div().class("foot").child((
+                html::span().class("told").child(told.join(" · ")),
+                html::div()
+                    .class("mark-actions")
+                    .on(ev::click, move |_| shown.set(None))
+                    .child((self.actions)(piece)),
+            )),
+        ))
     }
 }
 
-/// One piece in the card: who gave it, when and which kind, its words cut after a few lines,
-/// its replies and whether it is done, and what may be done with it, which closes the card.
-fn piece_shown<A>(piece: Feedback, actions: A, shown: RwSignal<Option<Shown>>) -> impl IntoView
-where
-    A: Fn(Feedback) -> AnyView + Copy + Send + Sync + 'static,
-{
-    let mut replies = FluentArgs::new();
-    replies.set("count", piece.replies);
-    let told = (
-        (piece.replies > 0).then(|| speech::say_with("mark-card-replies", &replies)),
-        piece.done.then(|| speech::say("mark-card-done")),
-    );
-    let told = [told.0, told.1].into_iter().flatten().collect::<Vec<_>>();
+/// How wide a card is, with its margin to the window's right edge.
+const CARD_WIDE: f64 = 392.0;
 
-    html::article().class("mark-piece").child((
-        crate::feedback::column::who(&piece),
-        html::div()
-            .class("said")
-            .child(crate::feedback::column::said(&piece.comment, piece.erased)),
-        html::div().class("foot").child((
-            html::span().class("told").child(told.join(" · ")),
-            html::div()
-                .class("mark-actions")
-                .on(ev::click, move |_| shown.set(None))
-                .child(actions(piece)),
-        )),
-    ))
+/// How far a card keeps from the window's left edge.
+const CARD_MARGIN: f64 = 8.0;
+
+/// Where a card's left edge stands: below the mark, but kept inside the window.
+fn card_left(left: f64, wide: f64) -> f64 {
+    left.min(wide - CARD_WIDE).max(CARD_MARGIN)
 }
 
 /// The pieces whose words lie under a point, oldest first, and where their card stands: below the line under the point.
@@ -247,4 +303,23 @@ fn shown_at(at: (f64, f64), marked: Vec<MarkedPiece>) -> Option<Shown> {
         below,
         left,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_card_stands_below_its_mark_where_the_window_has_room() {
+        // expect: its left edge is the mark's
+        assert_eq!(card_left(100.0, 1200.0), 100.0);
+    }
+
+    #[test]
+    fn a_card_is_kept_inside_the_window() {
+        // expect: near the right edge it moves left, so it fits
+        assert_eq!(card_left(1000.0, 1200.0), 1200.0 - CARD_WIDE);
+        // and: in a narrow window it keeps its margin on the left
+        assert_eq!(card_left(100.0, 300.0), CARD_MARGIN);
+    }
 }

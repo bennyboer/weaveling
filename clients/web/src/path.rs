@@ -111,101 +111,119 @@ fn crumbs_of(pathname: &str) -> Vec<Crumb> {
         label: Label::Home,
         leads_to: Some(route::WORKSPACE.to_owned()),
     };
-    let said = |message: &'static str, leads_to: Option<String>| Crumb {
-        label: Label::Said(message),
-        leads_to,
-    };
-
     let further = match segments.as_slice() {
         [] => vec![],
-        ["trash"] => vec![said("trash-heading", None)],
-        ["invitation"] => vec![said("path-invitation", None)],
-        ["setup"] => vec![said("set-up-heading", None)],
-        ["account"] => vec![said("path-account", None)],
-        ["people", _] => vec![said("path-person", None)],
-        ["shared-with-you"] => vec![said("shared-with-you", None)],
-        ["shared", _] | ["shared-with-you", _, _] => vec![said(
+        ["trash"] => vec![Crumb::said("trash-heading", None)],
+        ["invitation"] => vec![Crumb::said("path-invitation", None)],
+        ["setup"] => vec![Crumb::said("set-up-heading", None)],
+        ["people", _] => vec![Crumb::said("path-person", None)],
+        ["shared-with-you"] => vec![Crumb::said("shared-with-you", None)],
+        ["shared", _] | ["shared-with-you", _, _] => vec![Crumb::said(
             "shared-with-you",
             Some(route::SHARED_WITH_YOU.to_owned()),
         )],
-        ["account", "security"] => vec![
-            said("path-account", Some(route::ACCOUNT.to_owned())),
-            said("security-heading", None),
-        ],
-        ["account", "storage"] => vec![
-            said("path-account", Some(route::ACCOUNT.to_owned())),
-            said("storage-heading", None),
-        ],
-        ["account", "notifications"] => vec![
-            said("path-account", Some(route::ACCOUNT.to_owned())),
-            said("notifications", None),
-        ],
-        ["account", "blocked"] => vec![
-            said("path-account", Some(route::ACCOUNT.to_owned())),
-            said("blocked-heading", None),
-        ],
-        ["instance", rest @ ..] => {
-            let manage = said("account-menu-operator", Some("/instance".to_owned()));
-            match rest {
-                [] | ["accounts"] => vec![manage, said("instance-accounts-heading", None)],
-                ["invitations"] => vec![manage, said("instance-invitations-heading", None)],
-                ["storage"] => vec![manage, said("storage-heading", None)],
-                _ => vec![said("path-missing", None)],
-            }
-        }
-        ["projects", project, rest @ ..] => {
-            let named = Crumb {
-                label: Label::Project((*project).to_owned()),
-                leads_to: Some(route::writing(project)),
-            };
-            let view = |message, leads_to: Option<String>| Crumb {
-                label: Label::View(message),
-                leads_to,
-            };
-            match rest {
-                [] => vec![named],
-                ["write"] => vec![named, view("view-write", None)],
-                ["write", "loose"] => vec![
-                    named,
-                    view("view-write", Some(route::writing(project))),
-                    said("writing-side-loose", None),
-                ],
-                ["read"] => vec![named, view("view-read", None)],
-                ["read", _] => vec![
-                    named,
-                    view("view-read", Some(route::reading(project))),
-                    said("reading-copy", None),
-                ],
-                ["board"] => vec![named, view("view-board", None)],
-                ["outline"] => vec![named, view("view-outline", None)],
-                ["ideas"] => vec![named, view("view-ideas", None)],
-                ["feedback"] => vec![named, view("view-feedback", None)],
-                ["feedback", _] => vec![
-                    named,
-                    view("view-feedback", Some(route::feedback(project))),
-                    said("feedback-piece", None),
-                ],
-                ["ideas", idea] => vec![
-                    named,
-                    view("view-ideas", Some(route::pool(project))),
-                    Crumb {
-                        label: Label::Idea((*idea).to_owned()),
-                        leads_to: None,
-                    },
-                ],
-                ["members"] => vec![named, said("members-heading", None)],
-                ["members", "invited"] => vec![
-                    named,
-                    said("members-heading", Some(route::members(project))),
-                    said("members-invited", None),
-                ],
-                _ => vec![said("path-missing", None)],
-            }
-        }
-        _ => vec![said("path-missing", None)],
+        ["account", rest @ ..] => crate::path::in_the_account(rest),
+        ["instance", rest @ ..] => crate::path::in_the_instance(rest),
+        ["projects", project, rest @ ..] => crate::path::in_a_project(project, rest),
+        _ => vec![Crumb::missing()],
     };
 
     std::iter::once(projects).chain(further).collect()
+}
+
+impl Crumb {
+    /// A crumb that says a message, leading somewhere or not.
+    fn said(message: &'static str, leads_to: Option<String>) -> Self {
+        Self {
+            label: Label::Said(message),
+            leads_to,
+        }
+    }
+
+    /// A crumb naming one of a project's views, leading to it or not.
+    fn view(message: &'static str, leads_to: Option<String>) -> Self {
+        Self {
+            label: Label::View(message),
+            leads_to,
+        }
+    }
+
+    /// The crumb of a page the path does not know.
+    fn missing() -> Self {
+        Self::said("path-missing", None)
+    }
+}
+
+/// The crumbs under the account: the account, and the page of it shown.
+fn in_the_account(rest: &[&str]) -> Vec<Crumb> {
+    let heading = match rest {
+        [] => return vec![Crumb::said("path-account", None)],
+        ["security"] => "security-heading",
+        ["storage"] => "storage-heading",
+        ["notifications"] => "notifications",
+        ["blocked"] => "blocked-heading",
+        _ => return vec![Crumb::missing()],
+    };
+
+    vec![
+        Crumb::said("path-account", Some(route::ACCOUNT.to_owned())),
+        Crumb::said(heading, None),
+    ]
+}
+
+/// The crumbs under the instance: managing it, and the page of it shown.
+fn in_the_instance(rest: &[&str]) -> Vec<Crumb> {
+    let manage = Crumb::said("account-menu-operator", Some("/instance".to_owned()));
+    match rest {
+        [] | ["accounts"] => vec![manage, Crumb::said("instance-accounts-heading", None)],
+        ["invitations"] => vec![manage, Crumb::said("instance-invitations-heading", None)],
+        ["storage"] => vec![manage, Crumb::said("storage-heading", None)],
+        _ => vec![Crumb::missing()],
+    }
+}
+
+/// The crumbs under a project: the project, the view shown, and what in it is shown.
+fn in_a_project(project: &str, rest: &[&str]) -> Vec<Crumb> {
+    let named = Crumb {
+        label: Label::Project(project.to_owned()),
+        leads_to: Some(route::writing(project)),
+    };
+    let further = match rest {
+        [] => vec![],
+        ["write"] => vec![Crumb::view("view-write", None)],
+        ["write", "loose"] => vec![
+            Crumb::view("view-write", Some(route::writing(project))),
+            Crumb::said("writing-side-loose", None),
+        ],
+        ["read"] => vec![Crumb::view("view-read", None)],
+        ["read", _] => vec![
+            Crumb::view("view-read", Some(route::reading(project))),
+            Crumb::said("reading-copy", None),
+        ],
+        ["board"] => vec![Crumb::view("view-board", None)],
+        ["outline"] => vec![Crumb::view("view-outline", None)],
+        ["ideas"] => vec![Crumb::view("view-ideas", None)],
+        ["feedback"] => vec![Crumb::view("view-feedback", None)],
+        ["feedback", _] => vec![
+            Crumb::view("view-feedback", Some(route::feedback(project))),
+            Crumb::said("feedback-piece", None),
+        ],
+        ["ideas", idea] => vec![
+            Crumb::view("view-ideas", Some(route::pool(project))),
+            Crumb {
+                label: Label::Idea((*idea).to_owned()),
+                leads_to: None,
+            },
+        ],
+        ["members"] => vec![Crumb::said("members-heading", None)],
+        ["members", "invited"] => vec![
+            Crumb::said("members-heading", Some(route::members(project))),
+            Crumb::said("members-invited", None),
+        ],
+        _ => return vec![Crumb::missing()],
+    };
+
+    std::iter::once(named).chain(further).collect()
 }
 
 #[cfg(test)]

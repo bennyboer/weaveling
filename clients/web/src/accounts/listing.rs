@@ -1,22 +1,20 @@
 use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
-use time::Duration;
 
+use crate::accounts::deletion_dialog::DeletionDialog;
 use crate::accounts::listed::ListedAccount;
-use crate::accounts::roster::{Intent, Roster};
-use crate::accounts::{
-    CurrentSession, SignInState, deletion_dialog, lock_dialog, role_dialog, ways_in_dialog,
-};
+use crate::accounts::lock_dialog::LockDialog;
+use crate::accounts::role_dialog::RoleDialog;
+use crate::accounts::roster::Roster;
+use crate::accounts::ways_in_dialog::WaysInDialog;
+use crate::accounts::{CurrentSession, SignInState};
 use crate::avatar;
 use crate::blocks;
 use crate::icons;
 use crate::icons::Icon;
 use crate::moment;
-use crate::problem;
 use crate::speech;
-
-const KEPT_BEFORE_DELETION: Duration = Duration::days(30);
 
 fn said_with(key: &'static str, args: &[(&'static str, String)]) -> String {
     let mut told = FluentArgs::new();
@@ -28,154 +26,160 @@ fn said_with(key: &'static str, args: &[(&'static str, String)]) -> String {
 }
 
 pub fn accounts_listing() -> impl IntoView {
-    let roster = Roster::asked();
-    let clicking_away = window_event_listener(ev::click, move |_| roster.menu.set(None));
-    let escaping = window_event_listener(ev::keydown, move |event| {
-        if event.key() == "Escape" {
-            roster.menu.set(None);
-        }
-    });
-    on_cleanup(move || {
-        clicking_away.remove();
-        escaping.remove();
-    });
-    let session = expect_context::<CurrentSession>();
-    let own_email = move || match session.state.get_untracked() {
-        SignInState::SignedIn(account) => Some(account.email),
-        _ => None,
-    };
+    Roster::asked().view(expect_context::<CurrentSession>())
+}
 
-    (
-        move || {
-            let in_dialog = roster.locking.with(Option::is_some)
-                || roster.changing_role.with(Option::is_some)
-                || roster.deleting.with(Option::is_some);
-            (!in_dialog).then(|| roster.refused.get().map(problem::problem))
-        },
-        blocks::list_card(
-            "accounts",
-            speech::said("instance-accounts-heading"),
-            (),
-            blocks::rows(move || {
-                roster
-                    .shown()
-                    .into_iter()
-                    .map(|account| {
-                        let yourself = own_email().as_deref() == Some(account.email.as_str());
-                        listed(roster, account, yourself)
+/// Whether the account listed is the one signed in.
+fn is_yourself(session: CurrentSession, account: &ListedAccount) -> bool {
+    match session.state.get_untracked() {
+        SignInState::SignedIn(signed_in) => signed_in.email == account.email,
+        _ => false,
+    }
+}
+
+impl Roster {
+    /// What failed, the list of accounts with "Show more", and the dialog open for an account.
+    fn view(self, session: CurrentSession) -> impl IntoView {
+        (
+            move || (!self.in_dialog()).then(|| self.refused.shown()),
+            blocks::list_card(
+                "accounts",
+                speech::said("instance-accounts-heading"),
+                (),
+                blocks::rows(move || {
+                    self.shown()
+                        .into_iter()
+                        .map(|account| {
+                            let yourself = crate::accounts::listing::is_yourself(session, &account);
+                            listed(self, account, yourself)
+                        })
+                        .collect_view()
+                }),
+                move || {
+                    self.next().map(|next| {
+                        blocks::more(
+                            "instance-accounts-more",
+                            move || self.loading(),
+                            move |_| self.load(Some(next.clone())),
+                        )
                     })
-                    .collect_view()
-            }),
+                },
+            ),
             move || {
-                roster.next.get().map(|next| {
-                    blocks::more(
-                        "instance-accounts-more",
-                        move || roster.loading.get(),
-                        move |_| roster.load(Some(next.clone())),
-                    )
+                self.seeing_ways_in
+                    .get()
+                    .map(|account| WaysInDialog::of(account, self).view())
+            },
+            move || {
+                self.locking
+                    .get()
+                    .map(|account| LockDialog::for_account(account, self).view())
+            },
+            move || {
+                self.deleting
+                    .get()
+                    .map(|account| DeletionDialog::for_account(account, self).view())
+            },
+            move || {
+                self.changing_role.get().map(|account| {
+                    let yourself = crate::accounts::listing::is_yourself(session, &account);
+                    RoleDialog::for_account(account, self, yourself, session).view()
                 })
             },
-        ),
-        move || {
-            roster.seeing_ways_in.get().map(|account| {
-                ways_in_dialog::ways_in_dialog(account, roster, move || {
-                    roster.refused.set(None);
-                    roster.seeing_ways_in.set(None);
-                })
-            })
-        },
-        move || {
-            roster.locking.get().map(|account| {
-                let id = account.id.clone();
-                let locked = id.clone();
-                lock_dialog::lock_dialog(
-                    account,
-                    move |typed| {
-                        roster.intended(
-                            &id,
-                            Intent::Lock {
-                                typed,
-                                since: moment::now(),
-                            },
-                        )
-                    },
-                    move || roster.changing(&locked),
-                    roster.refused,
-                    move || {
-                        roster.refused.set(None);
-                        roster.locking.set(None);
-                    },
-                )
-            })
-        },
-        move || {
-            roster.deleting.get().map(|account| {
-                let id = account.id.clone();
-                let marked = id.clone();
-                let until = moment::now() + KEPT_BEFORE_DELETION;
-                deletion_dialog::deletion_dialog(
-                    account,
-                    until,
-                    move || roster.intended(&id, Intent::MarkForDeletion { until }),
-                    move || roster.changing(&marked),
-                    roster.refused,
-                    move || {
-                        roster.refused.set(None);
-                        roster.deleting.set(None);
-                    },
-                )
-            })
-        },
-        move || {
-            roster.changing_role.get().map(|account| {
-                let id = account.id.clone();
-                let changed = id.clone();
-                let yourself = own_email().as_deref() == Some(account.email.as_str());
-                let intent = if account.operator {
-                    Intent::Dismiss
-                } else {
-                    Intent::Appoint
-                };
-                role_dialog::role_dialog(
-                    account,
-                    yourself,
-                    move || {
-                        let landed = roster.intended(&id, intent.clone());
+        )
+    }
+}
 
-                        async move {
-                            let landed = landed.await;
-                            if landed && yourself {
-                                session.ask_again();
-                            }
-                            landed
-                        }
-                    },
-                    move || roster.changing(&changed),
-                    roster.refused,
-                    move || {
-                        roster.refused.set(None);
-                        roster.changing_role.set(None);
-                    },
-                )
-            })
-        },
-    )
+/// What an operator may choose in the menu of an account.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Choice {
+    Appoint,
+    Dismiss,
+    WaysIn,
+    Unlock,
+    Lock,
+    Keep,
+    Delete,
+}
+
+impl Choice {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Appoint => "instance-account-appoint",
+            Self::Dismiss => "instance-account-dismiss",
+            Self::WaysIn => "instance-account-ways-in",
+            Self::Unlock => "instance-account-unlock",
+            Self::Lock => "instance-account-lock",
+            Self::Keep => "instance-account-keep",
+            Self::Delete => "instance-account-delete",
+        }
+    }
+
+    fn dangerous(self) -> bool {
+        matches!(self, Self::Lock | Self::Delete)
+    }
+
+    fn chosen(self, roster: Roster, account: ListedAccount) {
+        match self {
+            Self::Appoint | Self::Dismiss => roster.open(roster.changing_role, account),
+            Self::WaysIn => roster.open(roster.seeing_ways_in, account),
+            Self::Unlock => roster.unlock(account.id),
+            Self::Lock => roster.open(roster.locking, account),
+            Self::Keep => roster.keep(account.id),
+            Self::Delete => roster.open(roster.deleting, account),
+        }
+    }
+}
+
+/// Whether the account may be made an operator or no longer be one.
+fn may_change_role(account: &ListedAccount) -> bool {
+    account.deletion.is_none() && (account.operator || (account.verified && account.lock.is_none()))
+}
+
+/// Whether the account has a menu at all.
+fn any_actions(account: &ListedAccount, yourself: bool) -> bool {
+    may_change_role(account) || !account.operator || account.second_factor || !yourself
+}
+
+/// What the menu of an account offers, in its order.
+fn choices(account: &ListedAccount, yourself: bool) -> Vec<Choice> {
+    let leaving = account.deletion.is_some();
+    let mut offered = Vec::new();
+    if may_change_role(account) {
+        offered.push(if account.operator {
+            Choice::Dismiss
+        } else {
+            Choice::Appoint
+        });
+    }
+    offered.push(Choice::WaysIn);
+    if !account.operator && !leaving {
+        offered.push(if account.lock.is_some() {
+            Choice::Unlock
+        } else {
+            Choice::Lock
+        });
+    }
+    if leaving {
+        offered.push(Choice::Keep);
+    } else if !yourself {
+        offered.push(Choice::Delete);
+    }
+
+    offered
 }
 
 /// The actions an operator may take on an account, collected behind one button.
 /// This keeps room in the row for the account's name and details.
 fn actions(roster: Roster, account: ListedAccount, yourself: bool) -> impl IntoView {
-    let leaving = account.deletion.is_some();
-    let may_change_role =
-        !leaving && (account.operator || (account.verified && account.lock.is_none()));
-    let anything = may_change_role || !account.operator || account.second_factor || !yourself;
-    let id = account.id.clone();
-    let open = Memo::new(move |_| roster.menu.get().as_deref() == Some(id.as_str()));
+    let anything = crate::accounts::listing::any_actions(&account, yourself);
     let labelled = said_with(
         "instance-account-actions",
         &[("name", account.name.clone())],
     );
-    let toggled = account.id.clone();
+    let account = StoredValue::new(account);
+    let id = move || account.with_value(|account| account.id.clone());
+    let open = Memo::new(move |_| roster.menu_open_on(&id()));
 
     html::div()
         .class("actions")
@@ -189,21 +193,14 @@ fn actions(roster: Roster, account: ListedAccount, yourself: bool) -> impl IntoV
                     .attr("title", labelled)
                     .attr("aria-haspopup", "menu")
                     .attr("aria-expanded", move || open.get().to_string())
-                    .on(ev::click, move |_| {
-                        roster.menu.update(|menu| {
-                            *menu =
-                                (menu.as_deref() != Some(toggled.as_str())).then(|| toggled.clone())
-                        })
-                    })
+                    .on(ev::click, move |_| roster.toggle_menu(&id()))
                     .child(icons::mark(Icon::More)),
                 move || {
                     open.get().then(|| {
-                        html::div().class("menu").role("menu").child(menu_items(
-                            roster,
-                            account.clone(),
-                            may_change_role,
-                            yourself,
-                        ))
+                        html::div()
+                            .class("menu")
+                            .role("menu")
+                            .child(menu_items(roster, account, yourself))
                     })
                 },
             )
@@ -212,78 +209,24 @@ fn actions(roster: Roster, account: ListedAccount, yourself: bool) -> impl IntoV
 
 fn menu_items(
     roster: Roster,
-    account: ListedAccount,
-    may_change_role: bool,
+    account: StoredValue<ListedAccount>,
     yourself: bool,
 ) -> impl IntoView {
-    let leaving = account.deletion.is_some();
-    let item = move |label: &'static str, danger: bool, chosen: Box<dyn Fn() + 'static>| {
-        html::button()
-            .r#type("button")
-            .role("menuitem")
-            .class(("danger", danger))
-            .on(ev::click, move |_| {
-                roster.menu.set(None);
-                chosen();
-            })
-            .child(speech::said(label))
-    };
-    let role = may_change_role.then(|| {
-        let chosen = account.clone();
-        item(
-            if account.operator {
-                "instance-account-dismiss"
-            } else {
-                "instance-account-appoint"
-            },
-            false,
-            Box::new(move || roster.changing_role.set(Some(chosen.clone()))),
-        )
-    });
-    let ways_in = {
-        let chosen = account.clone();
-        item(
-            "instance-account-ways-in",
-            false,
-            Box::new(move || roster.seeing_ways_in.set(Some(chosen.clone()))),
-        )
-    };
-    let locking = (!account.operator && !leaving).then(|| {
-        let chosen = account.clone();
-        if account.lock.is_some() {
-            item(
-                "instance-account-unlock",
-                false,
-                Box::new(move || roster.unlock(chosen.id.clone())),
-            )
-        } else {
-            item(
-                "instance-account-lock",
-                true,
-                Box::new(move || roster.locking.set(Some(chosen.clone()))),
-            )
-        }
-    });
-
-    let deleting = if leaving {
-        let chosen = account.id.clone();
-        Some(item(
-            "instance-account-keep",
-            false,
-            Box::new(move || roster.keep(chosen.clone())),
-        ))
-    } else {
-        (!yourself).then(|| {
-            let chosen = account.clone();
-            item(
-                "instance-account-delete",
-                true,
-                Box::new(move || roster.deleting.set(Some(chosen.clone()))),
-            )
+    account
+        .with_value(|account| crate::accounts::listing::choices(account, yourself))
+        .into_iter()
+        .map(|choice| {
+            html::button()
+                .r#type("button")
+                .role("menuitem")
+                .class(("danger", choice.dangerous()))
+                .on(ev::click, move |_| {
+                    roster.close_menu();
+                    choice.chosen(roster, account.get_value());
+                })
+                .child(speech::said(choice.label()))
         })
-    };
-
-    (role, ways_in, locking, deleting)
+        .collect_view()
 }
 
 fn listed(roster: Roster, account: ListedAccount, yourself: bool) -> impl IntoView {
@@ -301,38 +244,151 @@ fn listed(roster: Roster, account: ListedAccount, yourself: bool) -> impl IntoVi
             html::span().class("between").child(" · "),
             html::span().class("signed-up").child(signed_up),
         ),
-        (
-            (!account.verified).then(|| {
-                html::span()
-                    .class("mark")
-                    .child(speech::said("instance-account-unverified"))
-            }),
-            account.operator.then(|| {
-                html::span()
-                    .class("mark operator")
-                    .child(speech::said("instance-account-operator"))
-            }),
-            account.second_factor.then(|| {
-                html::span()
-                    .class("mark")
-                    .child(speech::said("instance-account-two-step"))
-            }),
-            account.deletion.map(|deletion| {
-                html::span().class("mark leaving").child(said_with(
-                    "instance-account-leaving",
-                    &[("when", moment::human_day(deletion.until))],
-                ))
-            }),
-            account.lock.map(|lock| {
-                html::p().class("lock").child((
-                    html::span().class("mark locked").child(said_with(
-                        "instance-account-locked",
-                        &[("when", moment::human_time(lock.since))],
-                    )),
-                    html::span().class("reason").child(lock.reason),
-                ))
-            }),
-        ),
+        marks(account),
         acting,
     )
+}
+
+/// The marks of an account: unverified, operator, second step, leaving, and locked with the reason.
+fn marks(account: ListedAccount) -> impl IntoView {
+    (
+        (!account.verified).then(|| {
+            html::span()
+                .class("mark")
+                .child(speech::said("instance-account-unverified"))
+        }),
+        account.operator.then(|| {
+            html::span()
+                .class("mark operator")
+                .child(speech::said("instance-account-operator"))
+        }),
+        account.second_factor.then(|| {
+            html::span()
+                .class("mark")
+                .child(speech::said("instance-account-two-step"))
+        }),
+        account.deletion.map(|deletion| {
+            html::span().class("mark leaving").child(said_with(
+                "instance-account-leaving",
+                &[("when", moment::human_day(deletion.until))],
+            ))
+        }),
+        account.lock.map(|lock| {
+            html::p().class("lock").child((
+                html::span().class("mark locked").child(said_with(
+                    "instance-account-locked",
+                    &[("when", moment::human_time(lock.since))],
+                )),
+                html::span().class("reason").child(lock.reason),
+            ))
+        }),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use time::macros::datetime;
+
+    use super::*;
+    use crate::accounts::PendingDeletion;
+    use crate::accounts::listed::OperatorLock;
+
+    fn grace() -> ListedAccount {
+        ListedAccount {
+            id: "account_2".to_owned(),
+            version: 3,
+            name: "Grace Hopper".to_owned(),
+            email: "grace@example.com".to_owned(),
+            verified: true,
+            operator: false,
+            signed_up_at: datetime!(2026-10-23 08:00 UTC),
+            lock: None,
+            second_factor: false,
+            deletion: None,
+        }
+    }
+
+    fn leaving() -> Option<PendingDeletion> {
+        Some(PendingDeletion {
+            until: datetime!(2026-12-09 10:00 UTC),
+            by_the_operator: true,
+        })
+    }
+
+    #[test]
+    fn another_account_may_be_appointed_locked_and_deleted() {
+        // when: the menu of another verified account is offered
+        let offered = choices(&grace(), false);
+
+        // then: it may be appointed, seen, locked and deleted
+        assert_eq!(
+            offered,
+            [
+                Choice::Appoint,
+                Choice::WaysIn,
+                Choice::Lock,
+                Choice::Delete
+            ]
+        );
+    }
+
+    #[test]
+    fn an_operator_may_be_dismissed_but_neither_locked_nor_yourself_deleted() {
+        // given: yourself as an operator
+        let operator = ListedAccount {
+            operator: true,
+            ..grace()
+        };
+
+        // when: your own menu is offered
+        let offered = choices(&operator, true);
+
+        // then: you may be dismissed and your ways in seen, nothing more
+        assert_eq!(offered, [Choice::Dismiss, Choice::WaysIn]);
+    }
+
+    #[test]
+    fn a_locked_account_is_unlocked_and_not_appointed() {
+        // given: an account locked by the operator
+        let locked = ListedAccount {
+            lock: Some(OperatorLock {
+                reason: "Sent spam.".to_owned(),
+                since: datetime!(2026-11-05 09:30 UTC),
+            }),
+            ..grace()
+        };
+
+        // expect: it may be unlocked, not appointed
+        assert_eq!(
+            choices(&locked, false),
+            [Choice::WaysIn, Choice::Unlock, Choice::Delete]
+        );
+    }
+
+    #[test]
+    fn an_account_leaving_is_only_kept() {
+        // given: an account marked to be deleted
+        let marked = ListedAccount {
+            deletion: leaving(),
+            ..grace()
+        };
+
+        // expect: it may be kept, and neither appointed nor locked
+        assert_eq!(choices(&marked, false), [Choice::WaysIn, Choice::Keep]);
+    }
+
+    #[test]
+    fn your_own_account_as_an_operator_without_a_second_step_has_no_menu_when_leaving() {
+        // given: yourself, an operator marked to be deleted, without a second step
+        let you = ListedAccount {
+            operator: true,
+            deletion: leaving(),
+            ..grace()
+        };
+
+        // expect: there is nothing to act on
+        assert!(!any_actions(&you, true));
+        // and: another account always has a menu
+        assert!(any_actions(&you, false));
+    }
 }

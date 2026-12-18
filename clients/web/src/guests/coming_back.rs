@@ -49,94 +49,145 @@ fn welcome_page(
     leads_to: Option<String>,
     asked: impl Future<Output = Result<CameBackDTO, ApiError>> + 'static,
 ) -> impl IntoView {
-    let back = RwSignal::new(Back::Asking);
-    task::spawn_local(async move {
-        _ = back.try_set(match asked.await {
-            Ok(came_back) => Back::Welcome(came_back),
-            Err(ApiError::NotFound(_)) => Back::Nowhere,
-            Err(failure) => {
-                if crate::http::refused_as(&failure, refused::SHUT_OUT) {
-                    Back::ShutOut
-                } else {
-                    Back::Failed(failure)
-                }
-            }
-        });
-    });
+    WelcomePage::asking(nowhere, leads_to, asked).view()
+}
 
-    (
-        shell::masthead(None),
-        html::main()
-            .class("signing-in guest-page guest-back")
-            .child(move || match back.get() {
-                Back::Asking => ().into_any(),
-                Back::Failed(failure) => problem::problem(failure).into_any(),
-                Back::Nowhere => (
-                    html::h1().child(speech::said("guest-nowhere-title")),
-                    html::p().class("hint").child(speech::said(nowhere)),
-                )
-                    .into_any(),
-                Back::ShutOut => (
-                    html::h1().child(speech::said("guest-shut-out-title")),
-                    html::p()
-                        .class("hint")
-                        .child(speech::said("guest-shut-out")),
-                )
-                    .into_any(),
-                Back::Welcome(came_back) => welcome(came_back, leads_to.clone()).into_any(),
-            }),
-    )
+/// The page a guest's link leads to, as `welcome_page` tells: what the link answered, once asked.
+#[derive(Clone, Copy)]
+struct WelcomePage {
+    back: RwSignal<Back>,
+    /// What a link leading nowhere is told with.
+    nowhere: &'static str,
+    /// The piece of feedback the link leads to, if any.
+    leads_to: StoredValue<Option<String>>,
+}
+
+impl WelcomePage {
+    fn asking(
+        nowhere: &'static str,
+        leads_to: Option<String>,
+        asked: impl Future<Output = Result<CameBackDTO, ApiError>> + 'static,
+    ) -> Self {
+        let back = RwSignal::new(Back::Asking);
+        task::spawn_local(async move {
+            _ = back.try_set(match asked.await {
+                Ok(came_back) => Back::Welcome(came_back),
+                Err(ApiError::NotFound(_)) => Back::Nowhere,
+                Err(failure) => {
+                    if crate::http::refused_as(&failure, refused::SHUT_OUT) {
+                        Back::ShutOut
+                    } else {
+                        Back::Failed(failure)
+                    }
+                }
+            });
+        });
+
+        Self {
+            back,
+            nowhere,
+            leads_to: StoredValue::new(leads_to),
+        }
+    }
+
+    fn view(self) -> impl IntoView {
+        (
+            shell::masthead(None),
+            html::main()
+                .class("signing-in guest-page guest-back")
+                .child(move || match self.back.get() {
+                    Back::Asking => ().into_any(),
+                    Back::Failed(failure) => problem::problem(failure).into_any(),
+                    Back::Nowhere => (
+                        html::h1().child(speech::said("guest-nowhere-title")),
+                        html::p().class("hint").child(speech::said(self.nowhere)),
+                    )
+                        .into_any(),
+                    Back::ShutOut => (
+                        html::h1().child(speech::said("guest-shut-out-title")),
+                        html::p()
+                            .class("hint")
+                            .child(speech::said("guest-shut-out")),
+                    )
+                        .into_any(),
+                    Back::Welcome(came_back) => Welcome::of(&came_back)
+                        .view(came_back.subject_name, self.leads_to.get_value())
+                        .into_any(),
+                }),
+        )
+    }
 }
 
 /// Welcomes a guest back, with the way into what they read, at the piece of feedback the link leads to, if any,
 /// and the drafts of theirs waiting there, as the feedback counts them;
 /// and, for whoever followed a link not theirs, a way to leave on this device.
-fn welcome(came_back: CameBackDTO, leads_to: Option<String>) -> impl IntoView {
-    let note = expect_context::<QuietNote>();
-    let mut named = FluentArgs::new();
-    named.set("name", came_back.name.clone());
-    let waiting = RwSignal::new(0_usize);
-    let SubjectDTO::ReadingCopy(copy) = came_back.subject;
-    task::spawn_local(async move {
-        let asked = Asked::in_copy(&ReadingCopyId::from(copy));
-        if let Ok(drafts) = feedback::drafts(&asked).await {
-            _ = waiting.try_set(drafts.len());
-        }
-    });
+#[derive(Clone, Copy)]
+struct Welcome {
+    name: StoredValue<String>,
+    /// How many drafts of theirs wait in what they read.
+    waiting: RwSignal<usize>,
+    note: QuietNote,
+}
 
-    (
-        html::h1().child(speech::say_with("guest-welcome-back", &named)),
-        html::div().class("reading-now").child((
+impl Welcome {
+    fn of(came_back: &CameBackDTO) -> Self {
+        let waiting = RwSignal::new(0_usize);
+        let SubjectDTO::ReadingCopy(copy) = came_back.subject.clone();
+        task::spawn_local(async move {
+            let asked = Asked::in_copy(&ReadingCopyId::from(copy));
+            if let Ok(drafts) = feedback::drafts(&asked).await {
+                _ = waiting.try_set(drafts.len());
+            }
+        });
+
+        Self {
+            name: StoredValue::new(came_back.name.clone()),
+            waiting,
+            note: expect_context::<QuietNote>(),
+        }
+    }
+
+    fn view(self, subject_name: String, leads_to: Option<String>) -> impl IntoView {
+        let mut named = FluentArgs::new();
+        named.set("name", self.name.get_value());
+
+        (
+            html::h1().child(speech::say_with("guest-welcome-back", &named)),
+            html::div().class("reading-now").child((
+                html::p()
+                    .class("label")
+                    .child(speech::said("guest-reading-now")),
+                html::p().class("subject").child(subject_name),
+                move || self.drafts_waiting(),
+            )),
+            html::hr(),
+            html::div().class("welcome-actions").child((
+                reading::into_reading(
+                    if leads_to.is_some() {
+                        "guest-open-comment"
+                    } else {
+                        "guest-go-on-reading"
+                    },
+                    leads_to,
+                ),
+                html::button()
+                    .r#type("button")
+                    .class("quiet")
+                    .on(ev::click, move |_| menu::leave(self.note))
+                    .child(speech::said("guest-not-you")),
+            )),
+        )
+    }
+
+    fn drafts_waiting(self) -> Option<impl IntoView + use<>> {
+        let drafts = self.waiting.get();
+
+        (drafts > 0).then(|| {
+            let mut told = FluentArgs::new();
+            told.set("drafts", drafts);
             html::p()
-                .class("label")
-                .child(speech::said("guest-reading-now")),
-            html::p().class("subject").child(came_back.subject_name),
-            move || {
-                let drafts = waiting.get();
-                (drafts > 0).then(|| {
-                    let mut told = FluentArgs::new();
-                    told.set("drafts", drafts);
-                    html::p()
-                        .class("drafts")
-                        .child(speech::say_with("guest-drafts-waiting", &told))
-                })
-            },
-        )),
-        html::hr(),
-        html::div().class("welcome-actions").child((
-            reading::into_reading(
-                if leads_to.is_some() {
-                    "guest-open-comment"
-                } else {
-                    "guest-go-on-reading"
-                },
-                leads_to,
-            ),
-            html::button()
-                .r#type("button")
-                .class("quiet")
-                .on(ev::click, move |_| menu::leave(note))
-                .child(speech::said("guest-not-you")),
-        )),
-    )
+                .class("drafts")
+                .child(speech::say_with("guest-drafts-waiting", &told))
+        })
+    }
 }

@@ -23,6 +23,31 @@ pub enum Edge {
     Right,
 }
 
+impl Edge {
+    /// The side of the window the drawer's tab is set off from.
+    fn along(self) -> &'static str {
+        match self {
+            Self::Left => "left",
+            Self::Right => "right",
+        }
+    }
+
+    fn class(self) -> &'static str {
+        match self {
+            Self::Left => "from-left",
+            Self::Right => "from-right",
+        }
+    }
+
+    /// Which way the drawer grows as its handle is drawn away from the edge.
+    fn grows(self) -> Grows {
+        match self {
+            Self::Left => Grows::Rightwards,
+            Self::Right => Grows::Leftwards,
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct Drawer {
     kept: StoredValue<String>,
@@ -61,6 +86,14 @@ impl Drawer {
         self.keep_open(false);
     }
 
+    /// Closes the drawer on Escape, while it is open, so nothing behind it hears the key.
+    fn close_on_escape(self, event: &ev::KeyboardEvent) {
+        if event.key() == "Escape" && self.open.get_untracked() {
+            event.stop_propagation();
+            self.close();
+        }
+    }
+
     fn keep_open(self, open: bool) {
         self.open.set(open);
 
@@ -87,6 +120,46 @@ where
     Head: IntoView + 'static,
     Body: IntoView + 'static,
 {
+    (
+        crate::drawer::tab(drawer, edge, inside.id, tab),
+        crate::drawer::held(drawer, edge, inside),
+    )
+}
+
+/// The tab on the drawer's edge that opens and closes it, set off with the drawer as wide as it is shown.
+fn tab(
+    drawer: Drawer,
+    edge: Edge,
+    id: &'static str,
+    tab: impl Fn() -> String + Send + Sync + 'static,
+) -> impl IntoView {
+    let width = drawer.width();
+
+    html::button()
+        .r#type("button")
+        .class(format!("drawer-tab {}", edge.class()))
+        .attr("aria-expanded", move || drawer.is_open().to_string())
+        .attr("aria-controls", id)
+        .style((edge.along(), move || match drawer.is_open() {
+            true => format!("{}px", width.shown()),
+            false => "0px".to_owned(),
+        }))
+        .on(ev::click, move |_| drawer.toggle())
+        .on(ev::keydown, move |event| drawer.close_on_escape(&event))
+        .child((html::span().child(tab), move || {
+            match (edge, drawer.is_open()) {
+                (Edge::Right, false) | (Edge::Left, true) => icons::mark(Icon::PullOut),
+                (Edge::Right, true) | (Edge::Left, false) => icons::mark(Icon::PushIn),
+            }
+        }))
+}
+
+/// The drawer itself, hidden while shut: its handle to make it wider, its head with what closes it, and its body.
+fn held<Head, Body>(drawer: Drawer, edge: Edge, inside: Inside<Head, Body>) -> impl IntoView
+where
+    Head: IntoView + 'static,
+    Body: IntoView + 'static,
+{
     let Inside {
         id,
         named,
@@ -95,75 +168,37 @@ where
         body,
     } = inside;
     let width = drawer.width();
-    let along = match edge {
-        Edge::Left => "left",
-        Edge::Right => "right",
-    };
-    let edge_class = match edge {
-        Edge::Left => "from-left",
-        Edge::Right => "from-right",
-    };
-    let escaping = move |event: ev::KeyboardEvent| {
-        if event.key() == "Escape" && drawer.open.get_untracked() {
-            event.stop_propagation();
-            drawer.close();
-        }
-    };
     let held: NodeRef<html::Aside> = NodeRef::new();
     let shown_above = crate::drawer::shown_above(held, drawer);
 
-    (
-        html::button()
-            .r#type("button")
-            .class(format!("drawer-tab {edge_class}"))
-            .attr("aria-expanded", move || drawer.is_open().to_string())
-            .attr("aria-controls", id)
-            .style((along, move || match drawer.is_open() {
-                true => format!("{}px", width.shown()),
-                false => "0px".to_owned(),
-            }))
-            .on(ev::click, move |_| drawer.toggle())
-            .on(ev::keydown, escaping)
-            .child((html::span().child(tab), move || {
-                match (edge, drawer.is_open()) {
-                    (Edge::Right, false) | (Edge::Left, true) => icons::mark(Icon::PullOut),
-                    (Edge::Right, true) | (Edge::Left, false) => icons::mark(Icon::PushIn),
-                }
-            })),
-        html::aside()
-            .node_ref(held)
-            .id(id)
-            .class(format!("drawer {edge_class} {id}"))
-            .attr("aria-label", move || named.get())
-            .attr("hidden", move || (!drawer.is_open()).then_some(""))
-            .style(("width", move || format!("{}px", width.shown())))
-            .style(("--shown-above", move || format!("{}px", shown_above.get())))
-            .on(ev::keydown, escaping)
-            .child((
-                crate::drawer::handle::drawer_handle(
-                    width,
-                    match edge {
-                        Edge::Left => Grows::Rightwards,
-                        Edge::Right => Grows::Leftwards,
-                    },
-                    move || speech::say_about("drawer-resize", "drawer", called),
-                ),
-                html::div().class("inside").child((
-                    html::div().class("head").child((
-                        head,
-                        html::button()
-                            .r#type("button")
-                            .class("shut")
-                            .attr("aria-label", move || {
-                                speech::say_about("drawer-close", "drawer", called)
-                            })
-                            .on(ev::click, move |_| drawer.close())
-                            .child("\u{00d7}"),
-                    )),
-                    body,
+    html::aside()
+        .node_ref(held)
+        .id(id)
+        .class(format!("drawer {} {id}", edge.class()))
+        .attr("aria-label", move || named.get())
+        .attr("hidden", move || (!drawer.is_open()).then_some(""))
+        .style(("width", move || format!("{}px", width.shown())))
+        .style(("--shown-above", move || format!("{}px", shown_above.get())))
+        .on(ev::keydown, move |event| drawer.close_on_escape(&event))
+        .child((
+            crate::drawer::handle::drawer_handle(width, edge.grows(), move || {
+                speech::say_about("drawer-resize", "drawer", called)
+            }),
+            html::div().class("inside").child((
+                html::div().class("head").child((
+                    head,
+                    html::button()
+                        .r#type("button")
+                        .class("shut")
+                        .attr("aria-label", move || {
+                            speech::say_about("drawer-close", "drawer", called)
+                        })
+                        .on(ev::click, move |_| drawer.close())
+                        .child("\u{00d7}"),
                 )),
+                body,
             )),
-    )
+        ))
 }
 
 /// How far down the window a drawer begins while the page above it is in sight, followed as the page scrolls

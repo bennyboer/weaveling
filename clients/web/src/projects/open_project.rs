@@ -3,6 +3,7 @@ use leptos::task;
 
 use crate::http::ApiError;
 use crate::live::Subscription;
+use crate::problem::Refused;
 use crate::projects::intent::Intent;
 use crate::projects::model::{DescribedProject, ProjectId, Version};
 use crate::projects::service;
@@ -15,7 +16,7 @@ pub struct OpenProject {
     project: RwSignal<Option<ProjectId>>,
     held: RwSignal<Option<ProjectId>>,
     working: WorkingCopies<ProjectId, DescribedProject, Intent>,
-    refused: RwSignal<Option<ApiError>>,
+    refused: Refused,
     details_built_on: StoredValue<Option<Version>>,
     following: StoredValue<Option<Subscription>, LocalStorage>,
 }
@@ -56,7 +57,7 @@ impl OpenProject {
             project: RwSignal::new(None),
             held: RwSignal::new(None),
             working,
-            refused: RwSignal::new(None),
+            refused: Refused::new(),
             details_built_on,
             following: StoredValue::new_local(None),
         }
@@ -74,7 +75,7 @@ impl OpenProject {
         }
         self.project.set(Some(project.clone()));
         self.held.set(Some(project.clone()));
-        self.refused.set(None);
+        self.refused.clear();
         self.following
             .set_value(Some(Subscription::start_told_not_there(
                 "projects",
@@ -121,7 +122,7 @@ impl OpenProject {
     fn let_go(self, failure: ApiError) {
         _ = self.project.try_set(None);
         _ = self.following.try_set_value(None);
-        _ = self.refused.try_set(Some(failure));
+        self.refused.tell(failure);
     }
 
     pub fn described(self) -> Option<DescribedProject> {
@@ -154,6 +155,6 @@ impl OpenProject {
     }
 
     pub fn refused(self) -> Option<ApiError> {
-        self.refused.get()
+        self.refused.failure()
     }
 }

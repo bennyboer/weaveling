@@ -1,3 +1,5 @@
+#![warn(clippy::too_many_lines)]
+
 mod accounts;
 mod act;
 mod app;

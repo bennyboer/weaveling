@@ -653,12 +653,11 @@ pub struct Allowed {
 impl Allowed {
     pub fn in_project(project: &str) -> Self {
         let roles = expect_context::<Roles>();
-        let writing = project.to_owned();
-        let owning = project.to_owned();
+        let project = StoredValue::new(project.to_owned());
 
         Self {
-            marking: Signal::derive(move || roles.may_write(&writing)),
-            deleting: Signal::derive(move || roles.owns(&owning)),
+            marking: Signal::derive(move || project.with_value(|project| roles.may_write(project))),
+            deleting: Signal::derive(move || project.with_value(|project| roles.owns(project))),
             seeing_others: true,
         }
     }
@@ -696,49 +695,15 @@ fn pointed_at_once_drawn(piece: FeedbackId, frames_left: u32) {
     });
 }
 
-/// Where a piece asked to be shown lies in this list, the list unfolds and shows what it is among: done or not done.
-fn showing_asked(
-    pieces: Memo<Vec<Feedback>>,
-    showing: RwSignal<Showing>,
-    open: RwSignal<bool>,
-    column: FeedbackColumn,
-) {
-    Effect::new(move |_| {
-        let Some(asked) = column.asked.get() else {
-            return;
-        };
-        let done = pieces.with_untracked(|pieces| {
-            pieces
-                .iter()
-                .find(|piece| piece.id == asked)
-                .map(|piece| piece.done)
-        });
-        if let Some(done) = done {
-            let wanted = if done {
-                Showing::Done
-            } else {
-                Showing::NotDone
-            };
-            if showing.get_untracked() != wanted {
-                showing.set(wanted);
-            }
-            if !open.get_untracked() {
-                open.set(true);
-            }
-        }
-    });
-}
-
 /// What begins feedback on the whole copy: a comment, and beside it a remark for whoever may leave one.
 fn on_the_whole(column: FeedbackColumn) -> impl IntoView {
-    let comment = move |_| column.begin_on_the_whole(FeedbackKind::Comment);
-    let remark = move |_| column.begin_on_the_whole(FeedbackKind::Remark);
-
     move || match column.remarking.get() {
         false => html::button()
             .r#type("button")
             .class("comment-on")
-            .on(ev::click, comment)
+            .on(ev::click, move |_| {
+                column.begin_on_the_whole(FeedbackKind::Comment)
+            })
             .child((
                 icons::mark(Icon::Comment),
                 html::span().child(speech::said("feedback-comment-on-whole")),
@@ -751,28 +716,37 @@ fn on_the_whole(column: FeedbackColumn) -> impl IntoView {
                     .class("hint")
                     .child(speech::said("feedback-on-whole")),
                 html::div().class("both").child((
-                    html::button()
-                        .r#type("button")
-                        .class("comment-on")
-                        .attr("aria-label", speech::said("feedback-comment-on-whole"))
-                        .on(ev::click, comment)
-                        .child((
-                            icons::mark(Icon::Comment),
-                            html::span().child(speech::said("feedback-comment-on-passage")),
-                        )),
-                    html::button()
-                        .r#type("button")
-                        .class("comment-on remark")
-                        .attr("aria-label", speech::said("feedback-remark-on-whole"))
-                        .on(ev::click, remark)
-                        .child((
-                            icons::mark(Icon::Remark),
-                            html::span().child(speech::said("feedback-remark-on-passage")),
-                        )),
+                    beginning_on_the_whole(column, FeedbackKind::Comment),
+                    beginning_on_the_whole(column, FeedbackKind::Remark),
                 )),
             ))
             .into_any(),
     }
+}
+
+/// What begins a comment or a remark on the whole copy, beside the other.
+fn beginning_on_the_whole(column: FeedbackColumn, kind: FeedbackKind) -> impl IntoView {
+    let (class, named, icon, said) = match kind {
+        FeedbackKind::Comment => (
+            "comment-on",
+            "feedback-comment-on-whole",
+            Icon::Comment,
+            "feedback-comment-on-passage",
+        ),
+        FeedbackKind::Remark => (
+            "comment-on remark",
+            "feedback-remark-on-whole",
+            Icon::Remark,
+            "feedback-remark-on-passage",
+        ),
+    };
+
+    html::button()
+        .r#type("button")
+        .class(class)
+        .attr("aria-label", speech::said(named))
+        .on(ev::click, move |_| column.begin_on_the_whole(kind))
+        .child((icons::mark(icon), html::span().child(speech::said(said))))
 }
 
 /// The mark of a remark, beside who left it or on a draft of one.
@@ -830,11 +804,7 @@ fn your_drafts(column: FeedbackColumn) -> impl IntoView {
                     .class("hint")
                     .child(speech::said("feedback-drafts-only-you")),
             )),
-            For(ForProps::builder()
-                .each(move || drafts.get())
-                .key(|draft| draft.clone())
-                .children(move |draft| Note::of(draft, column).view())
-                .build()),
+            notes(drafts, column),
             html::button()
                 .r#type("button")
                 .class("submit")
@@ -914,106 +884,186 @@ enum Showing {
     ByReader,
 }
 
+/// A list of what was given in the column, the comments or the remarks: folded open or away,
+/// and shown as chosen, what is not done, what is done, or each reader's together.
+/// Built once, it unfolds and turns to a piece asked to be shown in the column, where it holds that piece.
+#[derive(Clone, Copy)]
+struct GivenList {
+    pieces: Memo<Vec<Feedback>>,
+    column: FeedbackColumn,
+    showing: RwSignal<Showing>,
+    open: RwSignal<bool>,
+    done: Memo<usize>,
+}
+
+impl GivenList {
+    fn of(pieces: Memo<Vec<Feedback>>, column: FeedbackColumn) -> Self {
+        let list = Self {
+            pieces,
+            column,
+            showing: RwSignal::new(Showing::NotDone),
+            open: RwSignal::new(true),
+            done: Memo::new(move |_| {
+                pieces.with(|pieces| pieces.iter().filter(|piece| piece.done).count())
+            }),
+        };
+        list.show_what_is_asked();
+
+        list
+    }
+
+    /// Where a piece asked to be shown lies in this list, the list unfolds and shows what it is among: done or not done.
+    fn show_what_is_asked(self) {
+        Effect::new(move |_| {
+            let Some(asked) = self.column.asked.get() else {
+                return;
+            };
+            let done = self.pieces.with_untracked(|pieces| {
+                pieces
+                    .iter()
+                    .find(|piece| piece.id == asked)
+                    .map(|piece| piece.done)
+            });
+            if let Some(done) = done {
+                let wanted = if done {
+                    Showing::Done
+                } else {
+                    Showing::NotDone
+                };
+                if self.showing.get_untracked() != wanted {
+                    self.showing.set(wanted);
+                }
+                if !self.open.get_untracked() {
+                    self.open.set(true);
+                }
+            }
+        });
+    }
+
+    fn count(self) -> String {
+        self.pieces.with(Vec::len).to_string()
+    }
+
+    /// The pieces given, as chosen: the choice of what is shown, and what it shows;
+    /// each reader's together only where it is offered.
+    fn shown_as_chosen(self, offered_by_reader: bool) -> impl IntoView {
+        (
+            html::div()
+                .class("showing")
+                .child(crate::button_group::button_group(
+                    speech::said("feedback-showing"),
+                    self.choices(offered_by_reader),
+                )),
+            move || match self.showing.get() {
+                Showing::ByReader => self.by_reader().into_any(),
+                kept => self.done_or_not(kept == Showing::Done).into_any(),
+            },
+        )
+    }
+
+    /// The choices of what is shown, those not done and those done with how many there are, and each reader's.
+    fn choices(self, offered_by_reader: bool) -> impl IntoView {
+        let (pieces, showing, done) = (self.pieces, self.showing, self.done);
+        let choice = move |shown: Showing, said: Signal<String>| {
+            crate::button_group::group_button(
+                Signal::derive(move || showing.get() == shown),
+                move || showing.set(shown),
+                said,
+                None,
+            )
+        };
+
+        (
+            choice(
+                Showing::NotDone,
+                Signal::derive(move || {
+                    counted("feedback-not-done", pieces.with(Vec::len) - done.get())
+                }),
+            ),
+            choice(
+                Showing::Done,
+                Signal::derive(move || counted("feedback-done", done.get())),
+            ),
+            offered_by_reader.then(|| {
+                choice(
+                    Showing::ByReader,
+                    Signal::derive(|| speech::say("feedback-by-reader")),
+                )
+            }),
+        )
+    }
+
+    /// The pieces done, or those not done, saying so where there are none.
+    fn done_or_not(self, wanted: bool) -> impl IntoView {
+        let pieces = self.pieces;
+        let shown = Memo::new(move |_| pieces.with(|pieces| done_among(pieces, wanted)));
+
+        (
+            move || {
+                shown.with(Vec::is_empty).then(|| {
+                    html::p()
+                        .class("nothing-yet")
+                        .child(speech::said(if wanted {
+                            "feedback-none-done"
+                        } else {
+                            "feedback-none-not-done"
+                        }))
+                })
+            },
+            notes(shown, self.column),
+        )
+    }
+
+    /// Each reader's feedback together, under their name, in the order they first gave any.
+    fn by_reader(self) -> impl IntoView {
+        let pieces = self.pieces;
+        let readers = Memo::new(move |_| {
+            pieces.with(|pieces| crate::feedback::column::in_order_of_first(pieces, writer_of))
+        });
+
+        For(ForProps::builder()
+            .each(move || readers.get())
+            .key(Clone::clone)
+            .children(move |reader| self.of_reader(reader))
+            .build())
+    }
+
+    fn of_reader(self, reader: String) -> impl IntoView {
+        let pieces = self.pieces;
+        let named = StoredValue::new(reader.clone());
+        let theirs = Memo::new(move |_| {
+            pieces.with(|pieces| {
+                named.with_value(|named| {
+                    crate::feedback::column::written_by(pieces, named, writer_of)
+                })
+            })
+        });
+
+        html::section()
+            .class("reader")
+            .attr("aria-label", reader.clone())
+            .child((html::h3().child(reader), notes(theirs, self.column)))
+    }
+}
+
 /// The feedback everyone submitted, under its count, shown as chosen.
 fn given_feedback(given: Memo<Vec<Feedback>>, column: FeedbackColumn) -> impl IntoView {
-    let showing = RwSignal::new(Showing::NotDone);
-    let done =
-        Memo::new(move |_| given.with(|given| given.iter().filter(|piece| piece.done).count()));
-    let open = RwSignal::new(true);
-    showing_asked(given, showing, open, column);
+    let list = GivenList::of(given, column);
 
     html::section()
         .class("given")
         .attr("aria-label", speech::said("feedback-given-named"))
         .child((
             folding(
-                move || {
-                    speech::say_about("feedback-given", "count", &given.with(Vec::len).to_string())
-                },
-                open,
+                move || speech::say_about("feedback-given", "count", &list.count()),
+                list.open,
             ),
             move || {
-                open.get().then(|| {
-                    shown_as_chosen(given, showing, done, column.allowed.seeing_others, column)
-                })
+                list.open
+                    .get()
+                    .then(|| list.shown_as_chosen(column.allowed.seeing_others))
             },
         ))
-}
-
-/// Feedback given, as chosen: the choice of what is shown, and what it shows;
-/// each reader's together only where it is offered.
-fn shown_as_chosen(
-    given: Memo<Vec<Feedback>>,
-    showing: RwSignal<Showing>,
-    done: Memo<usize>,
-    offered_by_reader: bool,
-    column: FeedbackColumn,
-) -> impl IntoView {
-    let choice = move |shown: Showing, said: Signal<String>| {
-        crate::button_group::group_button(
-            Signal::derive(move || showing.get() == shown),
-            move || showing.set(shown),
-            said,
-            None,
-        )
-    };
-
-    (
-        html::div()
-            .class("showing")
-            .child(crate::button_group::button_group(
-                speech::said("feedback-showing"),
-                (
-                    choice(
-                        Showing::NotDone,
-                        Signal::derive(move || {
-                            counted("feedback-not-done", given.with(Vec::len) - done.get())
-                        }),
-                    ),
-                    choice(
-                        Showing::Done,
-                        Signal::derive(move || counted("feedback-done", done.get())),
-                    ),
-                    offered_by_reader.then(|| {
-                        choice(
-                            Showing::ByReader,
-                            Signal::derive(|| speech::say("feedback-by-reader")),
-                        )
-                    }),
-                ),
-            )),
-        move || match showing.get() {
-            Showing::ByReader => by_reader(given, column).into_any(),
-            kept => {
-                let wanted = kept == Showing::Done;
-                let shown = Memo::new(move |_| {
-                    given.with(|given| {
-                        given
-                            .iter()
-                            .filter(|piece| piece.done == wanted)
-                            .cloned()
-                            .collect::<Vec<_>>()
-                    })
-                });
-
-                (
-                    move || {
-                        shown.with(Vec::is_empty).then(|| {
-                            html::p()
-                                .class("nothing-yet")
-                                .child(speech::said(if wanted {
-                                    "feedback-none-done"
-                                } else {
-                                    "feedback-none-not-done"
-                                }))
-                        })
-                    },
-                    notes(shown, column),
-                )
-                    .into_any()
-            }
-        },
-    )
 }
 
 /// A heading that folds away what stands under it, open at first, its count beside its name.
@@ -1034,12 +1084,7 @@ fn folding(
 /// Whoever may mark them done chooses between those not done and those done, as with the feedback;
 /// a guest finds them all together as what the authors say, nothing of them marked.
 fn remarks_given(remarks: Memo<Vec<Feedback>>, column: FeedbackColumn) -> impl IntoView {
-    let open = RwSignal::new(true);
-    let showing = RwSignal::new(Showing::NotDone);
-    showing_asked(remarks, showing, open, column);
-    let done = Memo::new(move |_| {
-        remarks.with(|remarks| remarks.iter().filter(|remark| remark.done).count())
-    });
+    let list = GivenList::of(remarks, column);
     let (named, title) = match column.allowed.seeing_others {
         true => ("feedback-remarks-named", "feedback-remarks"),
         false => (
@@ -1053,12 +1098,12 @@ fn remarks_given(remarks: Memo<Vec<Feedback>>, column: FeedbackColumn) -> impl I
         .attr("aria-label", speech::said(named))
         .child((
             folding(
-                move || speech::say_about(title, "count", &remarks.with(Vec::len).to_string()),
-                open,
+                move || speech::say_about(title, "count", &list.count()),
+                list.open,
             ),
             move || {
-                open.get().then(|| match column.allowed.marking.get() {
-                    true => shown_as_chosen(remarks, showing, done, false, column).into_any(),
+                list.open.get().then(|| match column.allowed.marking.get() {
+                    true => list.shown_as_chosen(false).into_any(),
                     false => notes(remarks, column).into_any(),
                 })
             },
@@ -1091,43 +1136,30 @@ pub(crate) fn named(by_you: bool, written_by: Option<&String>) -> String {
     }
 }
 
-/// Each reader's feedback together, under their name, in the order they first gave any.
-fn by_reader(given: Memo<Vec<Feedback>>, column: FeedbackColumn) -> impl IntoView {
-    let readers = Memo::new(move |_| {
-        given.with(|given| {
-            let mut readers: Vec<String> = Vec::new();
-            for piece in given {
-                let writer = writer_of(piece);
-                if !readers.contains(&writer) {
-                    readers.push(writer);
-                }
-            }
+/// Whoever wrote the pieces, as `writer` names them, each once, in the order they first gave any.
+fn in_order_of_first(pieces: &[Feedback], writer: impl Fn(&Feedback) -> String) -> Vec<String> {
+    let mut writers: Vec<String> = Vec::new();
+    for piece in pieces {
+        let named = writer(piece);
+        if !writers.contains(&named) {
+            writers.push(named);
+        }
+    }
 
-            readers
-        })
-    });
+    writers
+}
 
-    For(ForProps::builder()
-        .each(move || readers.get())
-        .key(Clone::clone)
-        .children(move |reader| {
-            let named = reader.clone();
-            let theirs = Memo::new(move |_| {
-                given.with(|given| {
-                    given
-                        .iter()
-                        .filter(|piece| writer_of(piece) == named)
-                        .cloned()
-                        .collect::<Vec<_>>()
-                })
-            });
-
-            html::section()
-                .class("reader")
-                .attr("aria-label", reader.clone())
-                .child((html::h3().child(reader), notes(theirs, column)))
-        })
-        .build())
+/// The pieces one writer wrote, as `writer` names them.
+fn written_by(
+    pieces: &[Feedback],
+    named: &str,
+    writer: impl Fn(&Feedback) -> String,
+) -> Vec<Feedback> {
+    pieces
+        .iter()
+        .filter(|piece| writer(piece) == named)
+        .cloned()
+        .collect()
 }
 
 /// The names the passages of feedback are painted under in the text, as `::highlight(name)` styles them:
@@ -1173,22 +1205,18 @@ fn marked_in_the_text(
 
 /// A draft being started, about what it says above the field; a remark says who will read it.
 fn a_new_draft(about: About, kind: FeedbackKind, column: FeedbackColumn) -> impl IntoView {
-    let drafting = Action::new_local({
-        let about = about.clone();
+    let shown_about = about_shown(&about, column);
+    let about = StoredValue::new(about);
+    let drafting = Action::new_local(move |comment: &Vec<CommentBlock>| {
+        let (about, comment) = (about.get_value(), comment.clone());
 
-        move |comment: &Vec<CommentBlock>| {
-            let about = about.clone();
-            let comment = comment.clone();
-
-            async move {
-                match service::draft(&about, kind, &comment).await {
-                    Ok(drafted) => column.drafted(drafted),
-                    Err(failure) => column.refused(failure),
-                }
+        async move {
+            match service::draft(&about, kind, &comment).await {
+                Ok(drafted) => column.drafted(drafted),
+                Err(failure) => column.refused(failure),
             }
         }
     });
-
     let remark = kind == FeedbackKind::Remark;
 
     html::section()
@@ -1203,7 +1231,7 @@ fn a_new_draft(about: About, kind: FeedbackKind, column: FeedbackColumn) -> impl
         )
         .child((
             remark.then(remark_mark),
-            about_shown(&about, column),
+            shown_about,
             remark.then(|| {
                 html::p()
                     .class("hint")
@@ -1507,7 +1535,7 @@ pub(crate) fn deleting_given(
     labelled: &'static str,
     deleting: Action<(), ()>,
 ) -> impl IntoView + use<> {
-    let asked = asked.to_owned();
+    let asked = StoredValue::new(asked.to_owned());
     let asking = RwSignal::new(false);
 
     (
@@ -1521,9 +1549,7 @@ pub(crate) fn deleting_given(
             .child(icons::mark(Icon::Trash)),
         move || {
             asking.get().then(|| {
-                let asked = asked.clone();
-
-                view! { <Portal>{deleting_asked(asked.clone(), deleting, asking)}</Portal> }
+                view! { <Portal>{deleting_asked(asked.get_value(), deleting, asking)}</Portal> }
             })
         },
     )
@@ -1998,6 +2024,26 @@ mod tests {
         // then: the second is replaced where it stood, and nothing else changed
         assert_eq!(named(&feedback), ["first", "second"]);
         assert!(feedback[1].done);
+    }
+
+    #[test]
+    fn readers_are_told_each_once_in_the_order_they_first_gave_any() {
+        // given: pieces by two readers, mixed
+        let pieces = [
+            a_piece("ada-1", FeedbackKind::Comment),
+            a_piece("bo-1", FeedbackKind::Comment),
+            a_piece("ada-2", FeedbackKind::Comment),
+        ];
+        let writer = |piece: &Feedback| piece.id.to_string()[..2].to_owned();
+
+        // when: the readers are told, and what one of them gave
+        let readers = in_order_of_first(&pieces, writer);
+        let by_ada = written_by(&pieces, "ad", writer);
+
+        // then: each reader comes once, where they first gave
+        assert_eq!(readers, ["ad", "bo"]);
+        // and: a reader's own pieces are theirs alone, in their order
+        assert_eq!(named(&by_ada), ["ada-1", "ada-2"]);
     }
 
     #[test]

@@ -43,30 +43,28 @@ pub fn LooseScenesPage() -> impl IntoView {
 }
 
 fn writing_on(side: Side) -> impl IntoView {
-    let following = untrack(|| hooks::use_query_map().read().get("scene")).map(SceneId::from);
-    let asset = untrack(|| hooks::use_query_map().read().get("asset"));
+    let following =
+        StoredValue::new(untrack(|| hooks::use_query_map().read().get("scene")).map(SceneId::from));
+    let asset = StoredValue::new(untrack(|| hooks::use_query_map().read().get("asset")));
 
     let roles = expect_context::<Roles>();
 
     project_page::project_page(Viewing::Write, move |project| {
-        let may_write = {
-            let project = project.clone();
-
-            Memo::new(move |_| roles.may_write(&project))
-        };
-        let following = following.clone();
-        let asset = asset.clone();
+        let project = StoredValue::new(project);
+        let may_write = Memo::new(move |_| project.with_value(|project| roles.may_write(project)));
 
         move || match may_write.get() {
             true => WriteView(WriteViewProps {
-                project: project.clone(),
-                following: following.clone(),
-                asset: asset.clone(),
+                project: project.get_value(),
+                following: following.get_value(),
+                asset: asset.get_value(),
                 side,
             })
             .into_any(),
             false => {
-                view! { <Redirect path=route::board(&project) options=replacing() /> }.into_any()
+                let board = project.with_value(|project| route::board(project));
+
+                view! { <Redirect path=board options=replacing() /> }.into_any()
             }
         }
     })

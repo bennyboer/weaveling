@@ -4,11 +4,11 @@ use leptos::prelude::*;
 use leptos::task;
 use web_sys::ClipboardEvent;
 
+use crate::problem::Refused;
 use crate::scenes::model::SceneId;
 use crate::scenes::service as scenes;
 use crate::writing::choosing::Choosing;
 use crate::writing::editors::Editors;
-use crate::writing::problems::Problems;
 use crate::writing::structure::Structure;
 use crate::writing::walk::Stop;
 
@@ -19,7 +19,7 @@ pub struct Copying {
     choosing: Choosing,
     structure: Structure,
     editors: Editors,
-    problems: Problems,
+    problems: Refused,
     fetched: StoredValue<HashMap<SceneId, String>>,
 }
 
@@ -28,7 +28,7 @@ impl Copying {
         choosing: Choosing,
         structure: Structure,
         editors: Editors,
-        problems: Problems,
+        problems: Refused,
     ) -> Self {
         Self {
             choosing,
@@ -81,7 +81,7 @@ impl Copying {
                         .fetched
                         .try_update_value(|fetched| fetched.insert(scene, found.text));
                 }
-                Err(failure) => self.problems.report(failure),
+                Err(failure) => self.problems.tell(failure),
             }
         }
     }

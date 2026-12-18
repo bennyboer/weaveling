@@ -239,76 +239,94 @@ pub(crate) fn people_field(
     hint: Option<&'static str>,
     suggestions: impl Fn() -> Option<AnyView> + Send + Sync + 'static,
 ) -> impl IntoView {
-    let addresses = field.addresses;
-    let typed: NodeRef<html::Input> = NodeRef::new();
-
     html::div().class("field people-field").child((
         html::label()
             .class("label")
             .r#for(id)
             .child(speech::said(label)),
-        html::div().class("typing").child((
-            html::div()
-                .class("addresses")
-                .on(ev::click, move |_| {
-                    if let Some(input) = typed.get_untracked() {
-                        _ = input.focus();
-                    }
-                })
-                .child((
-                    move || {
-                        addresses
-                            .with(|held| held.finished.clone())
-                            .into_iter()
-                            .map(|address| crate::people_field::an_address(address, addresses))
-                            .collect::<Vec<_>>()
-                    },
-                    move || {
-                        field
-                            .picked
-                            .get()
-                            .into_iter()
-                            .map(|picked| crate::people_field::someone_picked(picked, field.picked))
-                            .collect::<Vec<_>>()
-                    },
-                    html::input()
-                        .node_ref(typed)
-                        .id(id)
-                        .r#type("text")
-                        .attr("inputmode", "email")
-                        .attr("autocomplete", "off")
-                        .prop("value", move || addresses.with(|held| held.typing.clone()))
-                        .on(ev::input, move |event| {
-                            let written = event_target_value(&event);
-                            addresses.update(|held| held.typed(&written));
-                        })
-                        .on(ev::keydown, move |event| field.key_pressed(&event))
-                        .on(ev::paste, move |event| field.pasted(&event)),
-                )),
-            suggestions,
-        )),
-        move || {
-            addresses.with(Addresses::first_broken).map(|address| {
-                let mut told = FluentArgs::new();
-                told.set("address", address);
-                html::p()
-                    .class("hint problem")
-                    .child(speech::say_with("invite-not-an-address", &told))
-            })
-        },
-        move || {
-            let picked = field.picked.with(Vec::len);
-            let most = field.most.get_value();
-            addresses.with(|held| held.too_many(picked, most)).then(|| {
-                let mut told = FluentArgs::new();
-                told.set("max", most);
-                html::p()
-                    .class("hint problem")
-                    .child(speech::say_with("invite-too-many", &told))
-            })
-        },
+        html::div()
+            .class("typing")
+            .child((crate::people_field::chips(field, id), suggestions)),
+        move || crate::people_field::not_an_address(field),
+        move || crate::people_field::too_many(field),
         hint.map(|hint| html::span().class("hint").child(speech::said(hint))),
     ))
+}
+
+/// The addresses finished and the people picked, as chips, and after them the address being typed;
+/// a click anywhere among them goes on typing.
+fn chips(field: PeopleField, id: &'static str) -> impl IntoView {
+    let addresses = field.addresses;
+    let typed: NodeRef<html::Input> = NodeRef::new();
+
+    html::div()
+        .class("addresses")
+        .on(ev::click, move |_| {
+            if let Some(input) = typed.get_untracked() {
+                _ = input.focus();
+            }
+        })
+        .child((
+            move || {
+                addresses
+                    .with(|held| held.finished.clone())
+                    .into_iter()
+                    .map(|address| crate::people_field::an_address(address, addresses))
+                    .collect::<Vec<_>>()
+            },
+            move || {
+                field
+                    .picked
+                    .get()
+                    .into_iter()
+                    .map(|picked| crate::people_field::someone_picked(picked, field.picked))
+                    .collect::<Vec<_>>()
+            },
+            html::input()
+                .node_ref(typed)
+                .id(id)
+                .r#type("text")
+                .attr("inputmode", "email")
+                .attr("autocomplete", "off")
+                .prop("value", move || addresses.with(|held| held.typing.clone()))
+                .on(ev::input, move |event| {
+                    let written = event_target_value(&event);
+                    addresses.update(|held| held.typed(&written));
+                })
+                .on(ev::keydown, move |event| field.key_pressed(&event))
+                .on(ev::paste, move |event| field.pasted(&event)),
+        ))
+}
+
+/// What says the first address finished is none, while one is.
+fn not_an_address(field: PeopleField) -> Option<impl IntoView + use<>> {
+    field
+        .addresses
+        .with(Addresses::first_broken)
+        .map(|address| {
+            let mut told = FluentArgs::new();
+            told.set("address", address);
+            html::p()
+                .class("hint problem")
+                .child(speech::say_with("invite-not-an-address", &told))
+        })
+}
+
+/// What says more are in the field than may be invited at once, while they are.
+fn too_many(field: PeopleField) -> Option<impl IntoView + use<>> {
+    let picked = field.picked.with(Vec::len);
+    let most = field.most.get_value();
+
+    field
+        .addresses
+        .with(|held| held.too_many(picked, most))
+        .then(|| {
+            let mut told = FluentArgs::new();
+            told.set("max", most);
+            html::p()
+                .class("hint problem")
+                .child(speech::say_with("invite-too-many", &told))
+        })
 }
 
 /// One address finished, marked where it is none, with a way to remove it.

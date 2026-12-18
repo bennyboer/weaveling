@@ -4,16 +4,16 @@ use leptos::{IntoView, ev, html};
 
 use crate::dialog;
 use crate::members::listed::Member;
-use crate::members::people::{self, People};
+use crate::members::people::People;
 use crate::speech;
 
-pub(super) fn leaving(people: People, left: impl Fn() + Clone + 'static) -> impl IntoView {
+pub(super) fn leaving(people: People, left: impl Fn() + Copy + 'static) -> impl IntoView {
     let own = people.own();
     let others: Vec<Member> = untrack(|| people.members())
         .into_iter()
         .filter(|member| own.as_deref() != Some(member.account.as_str()))
         .collect();
-    let close = move || people.leaving.set(false);
+    let close = move || people.stop_leaving();
 
     if others.is_empty() {
         alone(people, close, left).into_any()
@@ -24,7 +24,7 @@ pub(super) fn leaving(people: People, left: impl Fn() + Clone + 'static) -> impl
 
 fn candidate(member: &Member) -> String {
     let mut told = FluentArgs::new();
-    told.set("name", people::shown_name(&member.name));
+    told.set("name", crate::members::people::shown_name(&member.name));
     told.set("role", speech::say(member.role.message()));
 
     speech::say_with("members-candidate", &told)
@@ -34,7 +34,7 @@ fn handing_over(
     people: People,
     others: Vec<Member>,
     close: impl Fn() + Copy + Send + Sync + 'static,
-    left: impl Fn() + Clone + 'static,
+    left: impl Fn() + Copy + 'static,
 ) -> impl IntoView {
     let chosen = RwSignal::new(others[0].account.clone());
 
@@ -73,7 +73,7 @@ fn handing_over(
                     .class("primary")
                     .on(ev::click, move |_| {
                         close();
-                        people.hand_over_and_leave(chosen.get_untracked(), left.clone());
+                        people.hand_over_and_leave(chosen.get_untracked(), left);
                     })
                     .child(speech::said("members-hand-over")),
             )),
@@ -84,7 +84,7 @@ fn handing_over(
 fn alone(
     people: People,
     close: impl Fn() + Copy + Send + Sync + 'static,
-    left: impl Fn() + Clone + 'static,
+    left: impl Fn() + Copy + 'static,
 ) -> impl IntoView {
     dialog::modal(
         Signal::derive(speech::said("members-alone-heading")),
@@ -104,7 +104,7 @@ fn alone(
                     .class("danger")
                     .on(ev::click, move |_| {
                         close();
-                        people.trash_project(left.clone());
+                        people.trash_project(left);
                     })
                     .child(speech::said("members-trash-project")),
             )),

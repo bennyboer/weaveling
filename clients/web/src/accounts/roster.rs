@@ -1,14 +1,17 @@
 use std::future::Future;
 use std::mem;
 
+use accounts_contract::refused;
+use leptos::ev;
 use leptos::prelude::*;
-use leptos::task;
 use time::OffsetDateTime;
 
 use crate::accounts::PendingDeletion;
 use crate::accounts::listed::{ListedAccount, OperatorLock};
 use crate::accounts::service;
 use crate::http::ApiError;
+use crate::paged::Paged;
+use crate::problem::Refused;
 use crate::working_copy;
 use crate::working_copy::{Versioned, WorkingCopies};
 
@@ -29,22 +32,24 @@ pub(super) enum Intent {
     Keep,
 }
 
+/// The accounts on the instance as the operator sees them, read a page at a time and changed through
+/// their working copies; what failed last, the menu open, and the dialog asked for an account.
 #[derive(Clone, Copy)]
 pub(super) struct Roster {
     accounts: WorkingCopies<String, ListedAccount, Intent>,
-    pub(super) next: RwSignal<Option<String>>,
-    pub(super) loading: RwSignal<bool>,
-    pub(super) refused: RwSignal<Option<ApiError>>,
+    pages: Paged<ListedAccount>,
+    pub(super) refused: Refused,
+    /// Whether what failed last was a deletion refused until the account's projects are handed over.
     pub(super) locking: RwSignal<Option<ListedAccount>>,
     pub(super) changing_role: RwSignal<Option<ListedAccount>>,
     pub(super) seeing_ways_in: RwSignal<Option<ListedAccount>>,
     pub(super) deleting: RwSignal<Option<ListedAccount>>,
-    pub(super) menu: RwSignal<Option<String>>,
+    menu: RwSignal<Option<String>>,
 }
 
 impl Roster {
     pub(super) fn asked() -> Self {
-        let refused = RwSignal::new(None);
+        let refused = Refused::new();
         let accounts = WorkingCopies::new(
             move |id: String, on: ListedAccount, intent: Intent| async move {
                 match &intent {
@@ -69,12 +74,11 @@ impl Roster {
                 ))
             },
             move |id: String| async move { service::listed_account(&id).await },
-            move |failure| _ = refused.try_set(Some(failure)),
+            move |failure| refused.tell(failure),
         );
         let roster = Self {
             accounts,
-            next: RwSignal::new(None),
-            loading: RwSignal::new(false),
+            pages: Paged::new(),
             refused,
             locking: RwSignal::new(None),
             changing_role: RwSignal::new(None),
@@ -82,36 +86,110 @@ impl Roster {
             deleting: RwSignal::new(None),
             menu: RwSignal::new(None),
         };
+        roster.take_in_each_page();
+        roster.close_the_menu_when_away();
         roster.load(None);
 
         roster
     }
 
-    pub(super) fn load(self, after: Option<String>) {
-        if self.loading.get_untracked() {
-            return;
-        }
-        self.loading.set(true);
-        task::spawn_local(async move {
-            match service::list_accounts(after.as_deref()).await {
-                Ok(page) => {
-                    let mut listed = self.accounts.confirmed_all();
-                    listed.extend(
-                        page.items
-                            .into_iter()
-                            .map(|account| (account.id.clone(), account)),
-                    );
-                    self.accounts.take_in_all(listed);
-                    _ = self.next.try_set(page.next);
-                }
-                Err(failed) => _ = self.refused.try_set(Some(failed)),
+    /// Takes the accounts of every page read into their working copies; a copy holding a newer
+    /// version keeps it.
+    fn take_in_each_page(self) {
+        Effect::new(move |_| {
+            let listed: Vec<(String, ListedAccount)> = self.pages.listed.with(|listed| {
+                listed
+                    .iter()
+                    .map(|account| (account.id.clone(), account.clone()))
+                    .collect()
+            });
+            if listed.is_empty() {
+                return;
             }
-            _ = self.loading.try_set(false);
+            untrack(|| self.accounts.take_in_all(listed));
         });
+    }
+
+    fn close_the_menu_when_away(self) {
+        let clicking_away = window_event_listener(ev::click, move |_| self.close_menu());
+        let escaping = window_event_listener(ev::keydown, move |event| {
+            if event.key() == "Escape" {
+                self.close_menu();
+            }
+        });
+        on_cleanup(move || {
+            clicking_away.remove();
+            escaping.remove();
+        });
+    }
+
+    /// Reads the first page, or the page after the cursor, adding it to those read.
+    pub(super) fn load(self, after: Option<String>) {
+        self.pages.load(
+            after,
+            move |failed| self.refuse(failed),
+            |after| async move { service::list_accounts(after.as_deref()).await },
+        );
+    }
+
+    /// The cursor of the next page, if there is one.
+    pub(super) fn next(self) -> Option<String> {
+        self.pages.next.get()
+    }
+
+    pub(super) fn loading(self) -> bool {
+        self.pages.loading.get()
     }
 
     pub(super) fn shown(self) -> Vec<ListedAccount> {
         self.accounts.shown()
+    }
+
+    /// Tells what failed, above the list or in the dialog open.
+    pub(super) fn refuse(self, failure: ApiError) {
+        self.refused.tell(failure);
+    }
+
+    /// Forgets what failed.
+    pub(super) fn forget_refused(self) {
+        self.refused.clear();
+    }
+
+    /// Whether the deletion was refused until the account's projects are handed over.
+    pub(super) fn must_hand_over(self) -> bool {
+        self.refused.is(refused::PROJECTS_TO_HAND_OVER)
+    }
+
+    /// Opens a dialog for the account, which `dialog` holds while it is open.
+    pub(super) fn open(self, dialog: RwSignal<Option<ListedAccount>>, account: ListedAccount) {
+        dialog.set(Some(account));
+    }
+
+    /// Closes the dialog `dialog` holds, and forgets what failed in it.
+    pub(super) fn close(self, dialog: RwSignal<Option<ListedAccount>>) {
+        self.forget_refused();
+        dialog.set(None);
+    }
+
+    /// Whether a dialog shows what failed, in place of the list.
+    pub(super) fn in_dialog(self) -> bool {
+        self.locking.with(Option::is_some)
+            || self.changing_role.with(Option::is_some)
+            || self.deleting.with(Option::is_some)
+    }
+
+    pub(super) fn menu_open_on(self, id: &str) -> bool {
+        self.menu.with(|menu| menu.as_deref() == Some(id))
+    }
+
+    /// Opens the menu of the account, or closes it where it was open.
+    pub(super) fn toggle_menu(self, id: &str) {
+        self.menu
+            .update(|menu| *menu = (menu.as_deref() != Some(id)).then(|| id.to_owned()));
+    }
+
+    pub(super) fn close_menu(self) {
+        self.menu.set(None);
     }
 
     pub(super) fn intended(
@@ -120,7 +198,7 @@ impl Roster {
         intent: Intent,
     ) -> impl Future<Output = bool> + use<> {
         let landing = (!untrack(|| self.accounts.unanswered_on(id))).then(|| {
-            self.refused.set(None);
+            self.forget_refused();
             self.accounts.intended(id, intent)
         });
 
@@ -130,7 +208,7 @@ impl Roster {
             };
             landing
                 .await
-                .map_err(|failure| _ = self.refused.try_set(Some(failure)))
+                .map_err(|failure| self.refuse(failure))
                 .is_ok()
         }
     }
@@ -140,12 +218,12 @@ impl Roster {
     }
 
     pub(super) fn unlock(self, id: String) {
-        self.refused.set(None);
+        self.forget_refused();
         self.accounts.intend(&id, Intent::Unlock);
     }
 
     pub(super) fn keep(self, id: String) {
-        self.refused.set(None);
+        self.forget_refused();
         self.accounts.intend(&id, Intent::Keep);
     }
 }

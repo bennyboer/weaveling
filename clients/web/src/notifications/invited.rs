@@ -13,6 +13,7 @@ use crate::invitations::to_you::InvitationToYou;
 use crate::live::Subscription;
 use crate::moment;
 use crate::notifications::notice::Notice;
+use crate::problem::Refused;
 use crate::quiet_note::QuietNote;
 use crate::speech;
 use crate::speech::Speech;
@@ -34,73 +35,48 @@ pub struct Invited {
     mine: WorkingCopies<String, HeldInvitation, Answer>,
     asking: RwSignal<Option<String>>,
     blocking: RwSignal<bool>,
-    refused: RwSignal<Option<ApiError>>,
+    refused: Refused,
+    turns: StoredValue<u64>,
 }
 
 impl Invited {
     pub fn following() -> Self {
         let turns = StoredValue::new(0);
-        let refused = RwSignal::new(None);
-        let (note, speech) = (expect_context::<QuietNote>(), expect_context::<Speech>());
-        let mine = WorkingCopies::new(
-            move |id: String, on: HeldInvitation, given: Answer| async move {
-                accounts::answer_invitation(&id, given).await?;
-                let mut told = FluentArgs::new();
-                told.set("project", project_named(&on.invitation, speech));
-                note.tell(speech.say_with(
-                    match given {
-                        Answer::Accept => "notice-invitation-joined",
-                        Answer::Decline => "notice-invitation-declined",
-                    },
-                    &told,
-                ));
-
-                Ok(answered(on, given, next_turn(turns)))
-            },
-            move |id: String| {
-                let turn = next_turn(turns);
-
-                async move {
-                    service::mine()
-                        .await?
-                        .into_iter()
-                        .find(|invitation| invitation.id == id)
-                        .map(|invitation| held(invitation, turn).1)
-                        .ok_or(ApiError::NotFound("invitation"))
-                }
-            },
-            move |failure| _ = refused.try_set(Some(failure)),
-        );
-        let listing = move || {
-            let turn = next_turn(turns);
-            let reading = mine.read_all(
-                move || async move {
-                    Ok(service::mine()
-                        .await?
-                        .into_iter()
-                        .map(|invitation| held(invitation, turn))
-                        .collect())
-                },
-                None,
-            );
-            task::spawn_local(async move {
-                _ = reading.await;
-            });
-        };
-        listing();
-        StoredValue::new_local(Subscription::start(
-            "invitations",
-            &[("mine", "true")],
-            move |_| listing(),
-            listing,
-        ));
-
-        Self {
-            mine,
+        let refused = Refused::new();
+        let invited = Self {
+            mine: crate::notifications::invited::answered_one_by_one(turns, refused),
             asking: RwSignal::new(None),
             blocking: RwSignal::new(false),
             refused,
-        }
+            turns,
+        };
+        invited.list();
+        StoredValue::new_local(Subscription::start(
+            "invitations",
+            &[("mine", "true")],
+            move |_| invited.list(),
+            move || invited.list(),
+        ));
+
+        invited
+    }
+
+    /// Reads the invitations to the account anew, each at a newer turn.
+    fn list(self) {
+        let turn = next_turn(self.turns);
+        let reading = self.mine.read_all(
+            move || async move {
+                Ok(service::mine()
+                    .await?
+                    .into_iter()
+                    .map(|invitation| held(invitation, turn))
+                    .collect())
+            },
+            None,
+        );
+        task::spawn_local(async move {
+            _ = reading.await;
+        });
     }
 
     pub fn notices(self) -> Vec<Notice> {
@@ -111,12 +87,13 @@ impl Invited {
             .collect()
     }
 
-    pub fn refused(self) -> Option<ApiError> {
-        self.refused.get()
+    /// What was refused last, shown while it is there.
+    pub fn refused(self) -> impl IntoView {
+        self.refused.shown()
     }
 
     fn answer(self, id: String, given: Answer) {
-        self.refused.set(None);
+        self.refused.clear();
         self.asking.set(None);
         let ending = self.mine.ending(&id, given);
         task::spawn_local(async move {
@@ -134,12 +111,12 @@ impl Invited {
         if !self.blocking.get_untracked() {
             return self.answer(id, Answer::Decline);
         }
-        self.refused.set(None);
+        self.refused.clear();
         self.asking.set(None);
         task::spawn_local(async move {
             match blocking::service::block_inviting_by(&project).await {
                 Ok(()) => self.answer(id, Answer::Decline),
-                Err(failure) => _ = self.refused.try_set(Some(failure)),
+                Err(failure) => self.refused.tell(failure),
             }
         });
     }
@@ -150,6 +127,45 @@ impl Invited {
             .is_some_and(|held| held.answering == Some(given))
             .then_some("true")
     }
+}
+
+/// The invitations to the account, each answered through its own working copy;
+/// an answer that lands is told in a quiet note.
+fn answered_one_by_one(
+    turns: StoredValue<u64>,
+    refused: Refused,
+) -> WorkingCopies<String, HeldInvitation, Answer> {
+    let (note, speech) = (expect_context::<QuietNote>(), expect_context::<Speech>());
+
+    WorkingCopies::new(
+        move |id: String, on: HeldInvitation, given: Answer| async move {
+            accounts::answer_invitation(&id, given).await?;
+            let mut told = FluentArgs::new();
+            told.set("project", project_named(&on.invitation, speech));
+            note.tell(speech.say_with(
+                match given {
+                    Answer::Accept => "notice-invitation-joined",
+                    Answer::Decline => "notice-invitation-declined",
+                },
+                &told,
+            ));
+
+            Ok(answered(on, given, next_turn(turns)))
+        },
+        move |id: String| {
+            let turn = next_turn(turns);
+
+            async move {
+                service::mine()
+                    .await?
+                    .into_iter()
+                    .find(|invitation| invitation.id == id)
+                    .map(|invitation| held(invitation, turn).1)
+                    .ok_or(ApiError::NotFound("invitation"))
+            }
+        },
+        move |failure| refused.tell(failure),
+    )
 }
 
 impl Versioned for HeldInvitation {
@@ -204,39 +220,20 @@ pub fn row(invited: Invited, invitation: InvitationToYou) -> impl IntoView {
         Some(by) => avatar::avatar(by, Some(by), None).into_any(),
         None => crate::notifications::noticed::marked("quiet"),
     };
-    let said = {
-        let invitation = invitation.clone();
-        move || {
-            let mut told = FluentArgs::new();
-            told.set(
-                "project",
-                invitation.project_name.as_deref().map_or_else(
-                    || speech.say("notice-invitation-unnamed-project"),
-                    crate::notifications::noticed::named,
-                ),
-            );
-            told.set("role", invitation.role.named());
-            let said = match &invitation.invited_by {
-                Some(by) => {
-                    told.set("by", crate::notifications::noticed::named(by));
-                    speech.say_with("notice-invitation-by", &told)
-                }
-                None => speech.say_with("notice-invitation", &told),
-            };
-
-            crate::notifications::noticed::emphasised(&said)
-        }
+    let until = invitation.until;
+    let until = move || {
+        let mut told = FluentArgs::new();
+        told.set("day", moment::human_day(until));
+        speech.say_with("notice-invitation-until", &told)
     };
-    let until = {
-        let until = invitation.until;
-        move || {
-            let mut told = FluentArgs::new();
-            told.set("day", moment::human_day(until));
-            speech.say_with("notice-invitation-until", &told)
-        }
+    let id = StoredValue::new(invitation.id.clone());
+    let project = StoredValue::new(invitation.project.clone());
+    let said = move || {
+        crate::notifications::noticed::emphasised(&crate::notifications::invited::said(
+            &invitation,
+            speech,
+        ))
     };
-    let id = StoredValue::new(invitation.id);
-    let project = StoredValue::new(invitation.project);
     let asked = Memo::new(move |_| {
         id.with_value(|id| invited.asking.with(|asking| asking.as_ref() == Some(id)))
     });
@@ -255,6 +252,26 @@ pub fn row(invited: Invited, invitation: InvitationToYou) -> impl IntoView {
             },
         )),
     ))
+}
+
+/// What an invitation says: into which project, as what, and by whom where it is known.
+fn said(invitation: &InvitationToYou, speech: Speech) -> String {
+    let mut told = FluentArgs::new();
+    told.set(
+        "project",
+        invitation.project_name.as_deref().map_or_else(
+            || speech.say("notice-invitation-unnamed-project"),
+            crate::notifications::noticed::named,
+        ),
+    );
+    told.set("role", invitation.role.named());
+    match &invitation.invited_by {
+        Some(by) => {
+            told.set("by", crate::notifications::noticed::named(by));
+            speech.say_with("notice-invitation-by", &told)
+        }
+        None => speech.say_with("notice-invitation", &told),
+    }
 }
 
 fn answers(invited: Invited, id: StoredValue<String>) -> impl IntoView {

@@ -9,14 +9,14 @@ use leptos::{IntoView, ev, html};
 
 use crate::act::{Act, Here};
 use crate::assets::service;
-use crate::assets::service::{AccountStorage, ProjectStorage, Usage};
+use crate::assets::service::{AccountStorage, ProjectOwner, ProjectStorage, Usage};
 use crate::assets::storage_page;
 use crate::avatar;
 use crate::blocks;
 use crate::dialog;
 use crate::http::ApiError;
 use crate::paged::{Page, Paged};
-use crate::problem;
+use crate::problem::Refused;
 use crate::size;
 use crate::speech;
 use crate::speech::Speech;
@@ -116,7 +116,7 @@ impl<T: Clone + Send + Sync + 'static> Searched<T> {
     fn load<Fu>(
         self,
         after: Option<String>,
-        refused: RwSignal<Option<ApiError>>,
+        refused: Refused,
         fetch: impl FnOnce(String, Option<String>) -> Fu + 'static,
     ) where
         Fu: Future<Output = Result<Page<T>, ApiError>> + 'static,
@@ -124,7 +124,7 @@ impl<T: Clone + Send + Sync + 'static> Searched<T> {
         let search = self.search.get_untracked();
         self.list.load(
             after,
-            move |failed| refused.set(Some(failed)),
+            move |failed| refused.tell(failed),
             move |after| fetch(search, after),
         );
     }
@@ -134,31 +134,35 @@ impl<T: Clone + Send + Sync + 'static> Searched<T> {
     }
 }
 
-/// What the storage overview shows and is doing.
+/// The operator's overview of the storage: what the instance uses, the accounts and projects that use any,
+/// each list searched and read a page at a time, and the account whose limit is being changed.
+/// Built once, it reads what the instance uses and the first page of each list.
 #[derive(Clone, Copy)]
-struct InstanceStorageState {
+struct StorageOverview {
     instance: RwSignal<Option<Usage>>,
     accounts: Searched<AccountStorage>,
     projects: Searched<ProjectStorage>,
-    refused: RwSignal<Option<ApiError>>,
+    refused: Refused,
     limiting: RwSignal<Option<AccountStorage>>,
+    speech: Speech,
 }
 
-impl InstanceStorageState {
-    fn open() -> Self {
+impl StorageOverview {
+    fn of_the_instance() -> Self {
         let overview = Self {
             instance: RwSignal::new(None),
             accounts: Searched::new(),
             projects: Searched::new(),
-            refused: RwSignal::new(None),
+            refused: Refused::new(),
             limiting: RwSignal::new(None),
+            speech: expect_context::<Speech>(),
         };
         overview.load_accounts(None);
         overview.load_projects(None);
         spawn_local(async move {
             match service::instance().await {
                 Ok(usage) => overview.instance.set(Some(usage)),
-                Err(failed) => overview.refused.set(Some(failed)),
+                Err(failed) => overview.refused.tell(failed),
             }
         });
 
@@ -177,6 +181,145 @@ impl InstanceStorageState {
             .load(after, self.refused, |search, after| async move {
                 service::projects(&search, after.as_deref()).await
             });
+    }
+
+    /// Opens the dialog that changes the limit of an account.
+    fn change_limit_of(self, account: AccountStorage) {
+        self.refused.clear();
+        self.limiting.set(Some(account));
+    }
+
+    fn stop_limiting(self) {
+        self.refused.clear();
+        self.limiting.set(None);
+    }
+
+    /// Closes the limit dialog once the limit is changed, and reads the accounts anew.
+    fn limited(self) {
+        self.limiting.set(None);
+        self.load_accounts(None);
+    }
+
+    fn view(self) -> impl IntoView {
+        let speech = self.speech;
+
+        (
+            move || {
+                self.instance.get().map(|usage| {
+                    blocks::usage_card(
+                        storage_page::used(usage, speech),
+                        speech::said("instance-storage-hint"),
+                    )
+                })
+            },
+            move || {
+                self.limiting
+                    .with(Option::is_none)
+                    .then(|| self.refused.shown())
+            },
+            blocks::cards((self.accounts_card(), self.projects_card())),
+            move || {
+                self.limiting
+                    .get()
+                    .map(|account| LimitDialog::for_account(account, self).view())
+            },
+        )
+    }
+
+    fn accounts_card(self) -> impl IntoView {
+        blocks::list_card(
+            "storage-accounts",
+            speech::said("instance-storage-accounts"),
+            crate::assets::instance_storage::finding(
+                self.accounts,
+                "instance-storage-find",
+                "instance-storage-find-hint",
+                move || self.load_accounts(None),
+            ),
+            (
+                crate::assets::instance_storage::empty(
+                    self.accounts,
+                    "instance-storage-no-match",
+                    "instance-storage-none",
+                ),
+                blocks::rows(move || {
+                    self.accounts
+                        .listed
+                        .get()
+                        .into_iter()
+                        .map(|account| self.account_listed(account))
+                        .collect_view()
+                }),
+            ),
+            crate::assets::instance_storage::more(self.accounts, move |next| {
+                self.load_accounts(Some(next))
+            }),
+        )
+    }
+
+    fn projects_card(self) -> impl IntoView {
+        let speech = self.speech;
+
+        blocks::list_card(
+            "storage-projects",
+            speech::said("instance-storage-projects"),
+            crate::assets::instance_storage::finding(
+                self.projects,
+                "instance-storage-find-project",
+                "instance-storage-find-project-hint",
+                move || self.load_projects(None),
+            ),
+            (
+                crate::assets::instance_storage::empty(
+                    self.projects,
+                    "instance-storage-no-project-match",
+                    "instance-storage-no-projects",
+                ),
+                blocks::rows(move || {
+                    self.projects
+                        .listed
+                        .get()
+                        .into_iter()
+                        .map(|project| {
+                            crate::assets::instance_storage::project_listed(project, speech)
+                        })
+                        .collect_view()
+                }),
+            ),
+            crate::assets::instance_storage::more(self.projects, move |next| {
+                self.load_projects(Some(next))
+            }),
+        )
+    }
+
+    fn account_listed(self, account: AccountStorage) -> impl IntoView {
+        let speech = self.speech;
+        let usage = Usage {
+            used: account.used,
+            most: account.most,
+        };
+        let limitable = account.most.is_some();
+        let name = crate::assets::instance_storage::named(&account);
+        let avatar = avatar::avatar(&account.account, account.name.as_deref(), None);
+        let email = account
+            .email
+            .clone()
+            .map(|email| html::span().class("email").child(email));
+        let own_limit = account.own_limit;
+        let asked = StoredValue::new(account);
+
+        blocks::row(
+            avatar,
+            name,
+            (email, crate::assets::instance_storage::gauge(usage, speech)),
+            own_limit.then(|| blocks::mark(speech::said("instance-storage-own-limit"))),
+            limitable.then(|| {
+                html::button()
+                    .r#type("button")
+                    .on(ev::click, move |_| self.change_limit_of(asked.get_value()))
+                    .child(speech::said("instance-storage-change-limit"))
+            }),
+        )
     }
 }
 
@@ -261,91 +404,7 @@ fn more<T: Clone + Send + Sync + 'static>(
 
 /// The operator's overview of the storage: what the instance uses, and each account and project that uses any.
 pub fn storage_overview() -> impl IntoView {
-    let overview = InstanceStorageState::open();
-    let speech = expect_context::<Speech>();
-
-    (
-        move || {
-            overview.instance.get().map(|usage| {
-                blocks::usage_card(
-                    storage_page::used(usage, speech),
-                    speech::said("instance-storage-hint"),
-                )
-            })
-        },
-        move || {
-            overview
-                .limiting
-                .with(Option::is_none)
-                .then(|| overview.refused.get().map(problem::problem))
-        },
-        blocks::cards((
-            blocks::list_card(
-                "storage-accounts",
-                speech::said("instance-storage-accounts"),
-                finding(
-                    overview.accounts,
-                    "instance-storage-find",
-                    "instance-storage-find-hint",
-                    move || overview.load_accounts(None),
-                ),
-                (
-                    empty(
-                        overview.accounts,
-                        "instance-storage-no-match",
-                        "instance-storage-none",
-                    ),
-                    blocks::rows(move || {
-                        overview
-                            .accounts
-                            .listed
-                            .get()
-                            .into_iter()
-                            .map(|account| listed(overview, account, speech))
-                            .collect_view()
-                    }),
-                ),
-                more(overview.accounts, move |next| {
-                    overview.load_accounts(Some(next))
-                }),
-            ),
-            blocks::list_card(
-                "storage-projects",
-                speech::said("instance-storage-projects"),
-                finding(
-                    overview.projects,
-                    "instance-storage-find-project",
-                    "instance-storage-find-project-hint",
-                    move || overview.load_projects(None),
-                ),
-                (
-                    empty(
-                        overview.projects,
-                        "instance-storage-no-project-match",
-                        "instance-storage-no-projects",
-                    ),
-                    blocks::rows(move || {
-                        overview
-                            .projects
-                            .listed
-                            .get()
-                            .into_iter()
-                            .map(|project| project_listed(project, speech))
-                            .collect_view()
-                    }),
-                ),
-                more(overview.projects, move |next| {
-                    overview.load_projects(Some(next))
-                }),
-            ),
-        )),
-        move || {
-            overview
-                .limiting
-                .get()
-                .map(|account| limit_dialog(overview, account))
-        },
-    )
+    StorageOverview::of_the_instance().view()
 }
 
 /// How much a row uses, as a small bar with the words beside it.
@@ -359,7 +418,9 @@ fn gauge(usage: Usage, speech: Speech) -> impl IntoView {
                 .attr("value", usage.used as f64)
                 .attr("aria-hidden", "true")
         }),
-        html::span().class("used").child(usage_told(usage, speech)),
+        html::span()
+            .class("used")
+            .child(crate::assets::instance_storage::usage_told(usage, speech)),
     ))
 }
 
@@ -378,9 +439,9 @@ fn usage_told(usage: Usage, speech: Speech) -> impl Fn() -> String + Send + Sync
     }
 }
 
-fn project_listed(project: ProjectStorage, speech: Speech) -> impl IntoView {
-    let owners = project
-        .owners
+/// The owners of a project as a row names them: by name and email, by name, or else by account.
+fn owners_named(owners: &[ProjectOwner]) -> String {
+    owners
         .iter()
         .map(|owner| match (&owner.name, &owner.email) {
             (Some(name), Some(email)) => format!("{name} ({email})"),
@@ -388,7 +449,11 @@ fn project_listed(project: ProjectStorage, speech: Speech) -> impl IntoView {
             _ => owner.account.clone(),
         })
         .collect::<Vec<_>>()
-        .join(", ");
+        .join(", ")
+}
+
+fn project_listed(project: ProjectStorage, speech: Speech) -> impl IntoView {
+    let owners = crate::assets::instance_storage::owners_named(&project.owners);
     let has_owners = !project.owners.is_empty();
     let name = project
         .name
@@ -406,7 +471,7 @@ fn project_listed(project: ProjectStorage, speech: Speech) -> impl IntoView {
                     speech.say_with("instance-storage-owners", &args)
                 })
             }),
-            gauge(
+            crate::assets::instance_storage::gauge(
                 Usage {
                     used: project.used,
                     most: project.most,
@@ -426,44 +491,6 @@ fn named(account: &AccountStorage) -> String {
         .unwrap_or_else(|| account.account.clone())
 }
 
-fn listed(
-    overview: InstanceStorageState,
-    account: AccountStorage,
-    speech: Speech,
-) -> impl IntoView {
-    let usage = Usage {
-        used: account.used,
-        most: account.most,
-    };
-    let limitable = account.most.is_some();
-    let asked = account.clone();
-    let name = named(&account);
-
-    blocks::row(
-        avatar::avatar(&account.account, account.name.as_deref(), None),
-        name,
-        (
-            account
-                .email
-                .clone()
-                .map(|email| html::span().class("email").child(email)),
-            gauge(usage, speech),
-        ),
-        account
-            .own_limit
-            .then(|| blocks::mark(speech::said("instance-storage-own-limit"))),
-        limitable.then(|| {
-            html::button()
-                .r#type("button")
-                .on(ev::click, move |_| {
-                    overview.refused.set(None);
-                    overview.limiting.set(Some(asked.clone()));
-                })
-                .child(speech::said("instance-storage-change-limit"))
-        }),
-    )
-}
-
 /// What the limit dialog asks of the server.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Limiting {
@@ -471,122 +498,165 @@ enum Limiting {
     TakeBack,
 }
 
-fn limit_dialog(overview: InstanceStorageState, account: AccountStorage) -> impl IntoView {
-    let (shown, unit) = limit_shown(account.most.unwrap_or(GIGABYTE));
-    let amount = RwSignal::new(shown.replace('.', &speech::say("decimal-point")));
-    let unit = RwSignal::new(unit);
-    let unreadable = RwSignal::new(false);
-    let close = move || {
-        overview.refused.set(None);
-        overview.limiting.set(None);
-    };
-    let id = account.account.clone();
-    let limiting = Act::new(move |asked: Limiting, _: Here| {
-        let id = id.clone();
-        async move {
-            let done = match asked {
-                Limiting::Give(most) => service::give_limit(&id, most).await,
-                Limiting::TakeBack => service::take_back_limit(&id).await,
-            };
-            match done {
-                Ok(()) => {
-                    overview.limiting.set(None);
-                    overview.load_accounts(None);
-                }
-                Err(failed) => overview.refused.set(Some(failed)),
-            }
-        }
-    });
-    let name = named(&account);
-    let heading = Signal::derive(move || {
-        let mut args = FluentArgs::new();
-        args.set("name", name.clone());
-        speech::say_with("instance-storage-limit-heading", &args)
-    });
+/// The dialog that changes the storage limit of an account, or gives it back the default limit.
+/// What is entered is read as an amount in a unit, and said to be unreadable where it is no amount.
+#[derive(Clone, Copy)]
+struct LimitDialog {
+    overview: StorageOverview,
+    name: StoredValue<String>,
+    own_limit: bool,
+    amount: RwSignal<String>,
+    unit: RwSignal<LimitUnit>,
+    unreadable: RwSignal<bool>,
+    limiting: Act<Limiting>,
+}
 
-    dialog::modal(
-        heading,
-        "limiting",
-        close,
-        html::form()
-            .on(ev::submit, move |event| {
-                event.prevent_default();
-                match limit_entered(&amount.get_untracked(), unit.get_untracked()) {
-                    Some(most) => {
-                        unreadable.set(false);
-                        limiting.start(Limiting::Give(most));
+impl LimitDialog {
+    fn for_account(account: AccountStorage, overview: StorageOverview) -> Self {
+        let (shown, unit) =
+            crate::assets::instance_storage::limit_shown(account.most.unwrap_or(GIGABYTE));
+        let id = StoredValue::new(account.account.clone());
+
+        Self {
+            overview,
+            name: StoredValue::new(crate::assets::instance_storage::named(&account)),
+            own_limit: account.own_limit,
+            amount: RwSignal::new(shown.replace('.', &speech::say("decimal-point"))),
+            unit: RwSignal::new(unit),
+            unreadable: RwSignal::new(false),
+            limiting: Act::new(move |asked: Limiting, _: Here| {
+                let id = id.get_value();
+                async move {
+                    let done = match asked {
+                        Limiting::Give(most) => service::give_limit(&id, most).await,
+                        Limiting::TakeBack => service::take_back_limit(&id).await,
+                    };
+                    match done {
+                        Ok(()) => overview.limited(),
+                        Err(failed) => overview.refused.tell(failed),
                     }
-                    None => unreadable.set(true),
                 }
-            })
-            .child((
-                html::p()
-                    .class("hint")
-                    .child(speech::said("instance-storage-limit-hint")),
-                html::div().class("limit").child((
-                    html::label().class("field").child((
-                        html::span().child(speech::said("instance-storage-limit-amount")),
-                        html::input()
-                            .r#type("text")
-                            .attr("inputmode", "decimal")
-                            .required(true)
-                            .prop("value", move || amount.get())
-                            .on(ev::input, move |event| {
-                                amount.set(event_target_value(&event))
-                            }),
-                    )),
-                    html::label().class("field").child((
-                        html::span().child(speech::said("instance-storage-limit-unit")),
-                        html::select()
-                            .on(ev::change, move |event| {
-                                unit.set(LimitUnit::of(&event_target_value(&event)))
-                            })
-                            .child(
-                                [LimitUnit::Megabytes, LimitUnit::Gigabytes]
-                                    .into_iter()
-                                    .map(|each| {
-                                        html::option()
-                                            .value(each.named())
-                                            .selected(move || unit.get() == each)
-                                            .child(move || {
-                                                speech::say(match each {
-                                                    LimitUnit::Megabytes => "size-unit-megabytes",
-                                                    LimitUnit::Gigabytes => "size-unit-gigabytes",
-                                                })
-                                            })
+            }),
+        }
+    }
+
+    /// Gives the limit entered, unless it cannot be read.
+    fn give(self) {
+        match crate::assets::instance_storage::limit_entered(
+            &self.amount.get_untracked(),
+            self.unit.get_untracked(),
+        ) {
+            Some(most) => {
+                self.unreadable.set(false);
+                self.limiting.start(Limiting::Give(most));
+            }
+            None => self.unreadable.set(true),
+        }
+    }
+
+    fn view(self) -> impl IntoView {
+        let name = self.name;
+        let heading = Signal::derive(move || {
+            let mut args = FluentArgs::new();
+            args.set("name", name.get_value());
+            speech::say_with("instance-storage-limit-heading", &args)
+        });
+
+        dialog::modal(
+            heading,
+            "limiting",
+            move || self.overview.stop_limiting(),
+            html::form()
+                .on(ev::submit, move |event| {
+                    event.prevent_default();
+                    self.give();
+                })
+                .child((
+                    html::p()
+                        .class("hint")
+                        .child(speech::said("instance-storage-limit-hint")),
+                    html::div()
+                        .class("limit")
+                        .child((self.amount_field(), self.unit_field())),
+                    move || {
+                        self.unreadable.get().then(|| {
+                            html::p()
+                                .class("problem")
+                                .role("alert")
+                                .child(speech::said("instance-storage-limit-invalid"))
+                        })
+                    },
+                    self.overview.refused.shown(),
+                    self.actions(),
+                )),
+        )
+    }
+
+    fn amount_field(self) -> impl IntoView {
+        let amount = self.amount;
+
+        html::label().class("field").child((
+            html::span().child(speech::said("instance-storage-limit-amount")),
+            html::input()
+                .r#type("text")
+                .attr("inputmode", "decimal")
+                .required(true)
+                .prop("value", move || amount.get())
+                .on(ev::input, move |event| {
+                    amount.set(event_target_value(&event))
+                }),
+        ))
+    }
+
+    fn unit_field(self) -> impl IntoView {
+        let unit = self.unit;
+
+        html::label().class("field").child((
+            html::span().child(speech::said("instance-storage-limit-unit")),
+            html::select()
+                .on(ev::change, move |event| {
+                    unit.set(LimitUnit::of(&event_target_value(&event)))
+                })
+                .child(
+                    [LimitUnit::Megabytes, LimitUnit::Gigabytes]
+                        .into_iter()
+                        .map(|each| {
+                            html::option()
+                                .value(each.named())
+                                .selected(move || unit.get() == each)
+                                .child(move || {
+                                    speech::say(match each {
+                                        LimitUnit::Megabytes => "size-unit-megabytes",
+                                        LimitUnit::Gigabytes => "size-unit-gigabytes",
                                     })
-                                    .collect_view(),
-                            ),
-                    )),
-                )),
-                move || {
-                    unreadable.get().then(|| {
-                        html::p()
-                            .class("problem")
-                            .role("alert")
-                            .child(speech::said("instance-storage-limit-invalid"))
-                    })
-                },
-                move || overview.refused.get().map(problem::problem),
-                html::div().class("dialog-actions").child((
-                    html::button()
-                        .r#type("button")
-                        .on(ev::click, move |_| close())
-                        .child(speech::said("instance-storage-limit-cancel")),
-                    account.own_limit.then(|| {
-                        html::button()
-                            .r#type("button")
-                            .attr("aria-busy", move || limiting.busy_on(&Limiting::TakeBack))
-                            .on(ev::click, move |_| limiting.start(Limiting::TakeBack))
-                            .child(speech::said("instance-storage-limit-default"))
-                    }),
-                    html::button()
-                        .r#type("submit")
-                        .attr("aria-busy", move || limiting.busy())
-                        .child(speech::said("instance-storage-limit-save")),
-                )),
-            )),
-    )
+                                })
+                        })
+                        .collect_view(),
+                ),
+        ))
+    }
+
+    fn actions(self) -> impl IntoView {
+        let limiting = self.limiting;
+
+        html::div().class("dialog-actions").child((
+            html::button()
+                .r#type("button")
+                .on(ev::click, move |_| self.overview.stop_limiting())
+                .child(speech::said("instance-storage-limit-cancel")),
+            self.own_limit.then(|| {
+                html::button()
+                    .r#type("button")
+                    .attr("aria-busy", move || limiting.busy_on(&Limiting::TakeBack))
+                    .on(ev::click, move |_| limiting.start(Limiting::TakeBack))
+                    .child(speech::said("instance-storage-limit-default"))
+            }),
+            html::button()
+                .r#type("submit")
+                .attr("aria-busy", move || limiting.busy())
+                .child(speech::said("instance-storage-limit-save")),
+        ))
+    }
 }
 
 #[cfg(test)]
@@ -645,5 +715,33 @@ mod tests {
         for unit in [LimitUnit::Megabytes, LimitUnit::Gigabytes] {
             assert_eq!(LimitUnit::of(unit.named()), unit);
         }
+    }
+
+    #[test]
+    fn owners_are_named_by_name_and_email_by_name_or_else_by_account() {
+        // given:
+        let owners = [
+            ProjectOwner {
+                account: "account_1".to_owned(),
+                name: Some("Ada".to_owned()),
+                email: Some("ada@example.org".to_owned()),
+            },
+            ProjectOwner {
+                account: "account_2".to_owned(),
+                name: Some("Ben".to_owned()),
+                email: None,
+            },
+            ProjectOwner {
+                account: "account_3".to_owned(),
+                name: None,
+                email: Some("cy@example.org".to_owned()),
+            },
+        ];
+
+        // when:
+        let named = crate::assets::instance_storage::owners_named(&owners);
+
+        // then:
+        assert_eq!(named, "Ada (ada@example.org), Ben, account_3");
     }
 }

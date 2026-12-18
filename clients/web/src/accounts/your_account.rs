@@ -6,9 +6,8 @@ use leptos::{IntoView, component, ev, html, view};
 use leptos_router::components::A;
 use time::{Duration, OffsetDateTime};
 
-use crate::accounts::{
-    CurrentSession, SecondFactorInUse, SignInState, SignedInAccount, picture, service,
-};
+use crate::accounts::picture::ProfileCard;
+use crate::accounts::{CurrentSession, SecondFactorInUse, SignInState, SignedInAccount, service};
 use crate::act::{Act, Here};
 use crate::assets::service as assets;
 use crate::assets::storage_page;
@@ -16,7 +15,7 @@ use crate::blocks;
 use crate::dialog;
 use crate::http::{ApiError, Particular};
 use crate::moment;
-use crate::problem;
+use crate::problem::Refused;
 use crate::projects::service as projects;
 use crate::route;
 use crate::shell;
@@ -52,42 +51,66 @@ pub fn YourAccountPage() -> impl IntoView {
             None,
             (),
             move || match session.state.get() {
-                SignInState::SignedIn(account) => Some(overview(session, account)),
+                SignInState::SignedIn(account) => Some(YourAccount::of(session, account).view()),
                 _ => None,
             },
         ),
     )
 }
 
-fn overview(session: CurrentSession, account: SignedInAccount) -> impl IntoView {
-    let deleting = RwSignal::new(Deleting::Not);
-    let close = move || deleting.set(Deleting::Not);
-    let security_offered =
-        session.totp_offered() || session.keys_offered() || account.second_factor.is_some();
+/// The account's own page: its cards, and its deletion, asked for in a dialog.
+#[derive(Clone, Copy)]
+struct YourAccount {
+    session: CurrentSession,
+    account: StoredValue<SignedInAccount>,
+    deleting: RwSignal<Deleting>,
+}
 
-    (
-        blocks::cards((
-            picture::profile_card(session, account.clone()),
-            security_offered.then(|| security_card(account.second_factor)),
-            notifications_card(),
-            storage_card(),
-        )),
-        blocks::irreversible(
-            "deleting",
-            speech::said("your-account-delete-heading"),
-            speech::said("your-account-delete-hint"),
-            html::button()
-                .r#type("button")
-                .class("danger")
-                .on(ev::click, move |_| deleting.set(Deleting::Asking))
-                .child(speech::said("your-account-delete")),
-        ),
-        move || match deleting.get() {
-            Deleting::Not => None,
-            Deleting::Asking => Some(asking(session, deleting, close).into_any()),
-            Deleting::HandingOver(projects) => Some(handing_over(projects, close).into_any()),
-        },
-    )
+impl YourAccount {
+    fn of(session: CurrentSession, account: SignedInAccount) -> Self {
+        Self {
+            session,
+            account: StoredValue::new(account),
+            deleting: RwSignal::new(Deleting::Not),
+        }
+    }
+
+    fn stop_deleting(self) {
+        self.deleting.set(Deleting::Not);
+    }
+
+    fn view(self) -> impl IntoView {
+        let (account, factor) = self
+            .account
+            .with_value(|account| (account.clone(), account.second_factor));
+        let session = self.session;
+        let security_offered = session.totp_offered() || session.keys_offered() || factor.is_some();
+        let close = move || self.stop_deleting();
+
+        (
+            blocks::cards((
+                ProfileCard::of(session, account).view(),
+                security_offered.then(|| security_card(factor)),
+                notifications_card(),
+                storage_card(),
+            )),
+            blocks::irreversible(
+                "deleting",
+                speech::said("your-account-delete-heading"),
+                speech::said("your-account-delete-hint"),
+                html::button()
+                    .r#type("button")
+                    .class("danger")
+                    .on(ev::click, move |_| self.deleting.set(Deleting::Asking))
+                    .child(speech::said("your-account-delete")),
+            ),
+            move || match self.deleting.get() {
+                Deleting::Not => None,
+                Deleting::Asking => Some(DeletionAsked::of(self).view().into_any()),
+                Deleting::HandingOver(projects) => Some(handing_over(projects, close).into_any()),
+            },
+        )
+    }
 }
 
 /// The card that says how the account signs in, and leads to its security page.
@@ -162,88 +185,124 @@ fn storage_card() -> impl IntoView {
     )
 }
 
-fn asking(
-    session: CurrentSession,
-    deleting: RwSignal<Deleting>,
-    close: impl Fn() + Copy + Send + Sync + 'static,
-) -> impl IntoView {
-    let password = RwSignal::new(String::new());
-    let deleting_comments = RwSignal::new(false);
-    let refused = RwSignal::new(None::<ApiError>);
-    let deletion = Act::new(move |(), _: Here| {
-        refused.set(None);
-        let typed = password.get_untracked();
-        let comments_too = deleting_comments.get_untracked();
+/// The dialog that asks for the password before the account is deleted, and whether its comments go too.
+/// Where projects must be handed over first, the page turns to them.
+#[derive(Clone, Copy)]
+struct DeletionAsked {
+    your_account: YourAccount,
+    password: RwSignal<String>,
+    deleting_comments: RwSignal<bool>,
+    refused: Refused,
+    deletion: Act,
+}
 
-        async move {
-            match service::ask_deletion(&typed, comments_too).await {
-                Ok(()) => session.state.set(SignInState::SignedOut),
-                Err(failed) => match to_hand_over(&failed) {
-                    Some(projects) => deleting.set(Deleting::HandingOver(named(projects).await)),
-                    None => refused.set(Some(failed)),
-                },
+impl DeletionAsked {
+    fn of(your_account: YourAccount) -> Self {
+        let password = RwSignal::new(String::new());
+        let deleting_comments = RwSignal::new(false);
+        let refused = Refused::new();
+        let (session, deleting) = (your_account.session, your_account.deleting);
+        let deletion = Act::new(move |(), _: Here| {
+            refused.clear();
+            let typed = password.get_untracked();
+            let comments_too = deleting_comments.get_untracked();
+
+            async move {
+                match service::ask_deletion(&typed, comments_too).await {
+                    Ok(()) => session.state.set(SignInState::SignedOut),
+                    Err(failed) => match to_hand_over(&failed) {
+                        Some(projects) => {
+                            deleting.set(Deleting::HandingOver(named(projects).await))
+                        }
+                        None => refused.tell(failed),
+                    },
+                }
             }
-        }
-    });
-    let until = moment::human_day(OffsetDateTime::now_utc() + KEPT_BEFORE_DELETION);
+        });
 
-    dialog::modal(
-        Signal::derive(|| speech::say("your-account-delete-question")),
-        "deleting-account",
-        close,
-        html::form()
-            .on(ev::submit, move |event| {
-                event.prevent_default();
-                deletion.start(());
-            })
-            .child((
-                html::p().child(move || {
-                    let mut args = FluentArgs::new();
-                    args.set("until", until.clone());
-                    speech::say_with("your-account-delete-kept", &args)
-                }),
-                html::p()
-                    .class("hint")
-                    .child(speech::said("your-account-delete-alone")),
-                html::div().class("field").child((
-                    html::label().class("check").child((
-                        html::input()
-                            .r#type("checkbox")
-                            .prop("checked", move || deleting_comments.get())
-                            .on(ev::change, move |event| {
-                                deleting_comments.set(event_target_checked(&event))
-                            }),
-                        html::span().child(speech::said("your-account-delete-comments")),
-                    )),
+        Self {
+            your_account,
+            password,
+            deleting_comments,
+            refused,
+            deletion,
+        }
+    }
+
+    fn view(self) -> impl IntoView {
+        let close = move || self.your_account.stop_deleting();
+        let until = moment::human_day(OffsetDateTime::now_utc() + KEPT_BEFORE_DELETION);
+
+        dialog::modal(
+            Signal::derive(|| speech::say("your-account-delete-question")),
+            "deleting-account",
+            close,
+            html::form()
+                .on(ev::submit, move |event| {
+                    event.prevent_default();
+                    self.deletion.start(());
+                })
+                .child((
+                    html::p().child(move || {
+                        let mut args = FluentArgs::new();
+                        args.set("until", until.clone());
+                        speech::say_with("your-account-delete-kept", &args)
+                    }),
                     html::p()
                         .class("hint")
-                        .child(speech::said("your-account-delete-comments-hint")),
+                        .child(speech::said("your-account-delete-alone")),
+                    self.comments_too(),
+                    self.password_field(),
+                    self.refused.shown(),
+                    html::div().class("dialog-actions").child((
+                        html::button()
+                            .r#type("button")
+                            .on(ev::click, move |_| close())
+                            .child(speech::said("your-account-keep")),
+                        html::button()
+                            .r#type("submit")
+                            .class("danger")
+                            .attr("aria-busy", move || self.deletion.busy())
+                            .child(speech::said("your-account-delete-confirm")),
+                    )),
                 )),
-                html::label().class("field").child((
-                    html::span().child(speech::said("your-account-delete-password")),
-                    html::input()
-                        .r#type("password")
-                        .attr("autocomplete", "current-password")
-                        .required(true)
-                        .prop("value", move || password.get())
-                        .on(ev::input, move |event| {
-                            password.set(event_target_value(&event))
-                        }),
-                )),
-                move || refused.get().map(problem::problem),
-                html::div().class("dialog-actions").child((
-                    html::button()
-                        .r#type("button")
-                        .on(ev::click, move |_| close())
-                        .child(speech::said("your-account-keep")),
-                    html::button()
-                        .r#type("submit")
-                        .class("danger")
-                        .attr("aria-busy", move || deletion.busy())
-                        .child(speech::said("your-account-delete-confirm")),
-                )),
+        )
+    }
+
+    fn comments_too(self) -> impl IntoView {
+        let deleting_comments = self.deleting_comments;
+
+        html::div().class("field").child((
+            html::label().class("check").child((
+                html::input()
+                    .r#type("checkbox")
+                    .prop("checked", move || deleting_comments.get())
+                    .on(ev::change, move |event| {
+                        deleting_comments.set(event_target_checked(&event))
+                    }),
+                html::span().child(speech::said("your-account-delete-comments")),
             )),
-    )
+            html::p()
+                .class("hint")
+                .child(speech::said("your-account-delete-comments-hint")),
+        ))
+    }
+
+    fn password_field(self) -> impl IntoView {
+        let password = self.password;
+
+        html::label().class("field").child((
+            html::span().child(speech::said("your-account-delete-password")),
+            html::input()
+                .r#type("password")
+                .attr("autocomplete", "current-password")
+                .required(true)
+                .prop("value", move || password.get())
+                .on(ev::input, move |event| {
+                    password.set(event_target_value(&event))
+                }),
+        ))
+    }
 }
 
 fn handing_over(

@@ -353,66 +353,85 @@ impl<A: Versioned, I: Intent<A>> WorkingCopy<A, I> {
         self.sending.set(true);
 
         task::spawn_local(async move {
-            let mut on = on;
-            let mut tries = 0;
-            let answered = loop {
-                if let Err(refusal) = intent.still_fits(&on) {
-                    break Err(refusal);
-                }
-                match send(on, intent.clone()).await {
-                    Err(ApiError::Outdated(subject)) => {
-                        if tries + 1 >= TRIES_AGAINST_NEWER {
-                            break Err(ApiError::Outdated(subject));
-                        }
-
-                        tries += 1;
-                        match read().await {
-                            Ok(newer) => {
-                                self.take_in_quietly(newer.clone());
-                                on = newer;
-                            }
-                            Err(failure) => break Err(failure),
-                        }
-                    }
-                    answered => break answered,
-                }
-            };
-
-            let landed = match answered {
-                Ok(answer) => {
-                    self.take_in_quietly(answer);
-                    Ok(())
-                }
-                Err(ApiError::Overtaken) => {
-                    match read().await {
-                        Ok(newer) => self.take_in_quietly(newer),
-                        Err(failure) => self.fail(failure),
-                    }
-                    Err(ApiError::Overtaken)
-                }
-                Err(failure) => Err(failure),
-            };
-            _ = self.pending.try_update(|pending| {
-                if !pending.is_empty() {
-                    pending.remove(0);
-                }
-            });
-            let landing = self
-                .awaited
-                .try_update_value(|awaited| (!awaited.is_empty()).then(|| awaited.remove(0)))
-                .flatten()
-                .flatten();
-            match (&landing, landed) {
-                (Some(Lander(landing)), landed) => landing.land(landed),
-                (None, Err(failure)) => self.fail(failure),
-                (None, Ok(())) => {}
-            }
+            let answered = self.sent(on, intent, send, read.clone()).await;
+            let landed = self.taken_in_from(answered, read).await;
+            self.answered(landed);
             _ = self.sending.try_set(false);
             if self.sending.try_get_untracked().is_some() {
                 self.send_next();
                 self.read_what_was_held_back();
             }
         });
+    }
+
+    /// Sends one intent, and where another change got in first, reads the aggregate again and
+    /// sends it once more on what was read, a few times at most.
+    async fn sent(
+        self,
+        mut on: A,
+        intent: I,
+        send: Sending<A, I>,
+        read: Reading<A>,
+    ) -> Result<A, ApiError> {
+        let mut tries = 0;
+        loop {
+            intent.still_fits(&on)?;
+            match send(on, intent.clone()).await {
+                Err(ApiError::Outdated(subject)) => {
+                    if tries + 1 >= TRIES_AGAINST_NEWER {
+                        return Err(ApiError::Outdated(subject));
+                    }
+
+                    tries += 1;
+                    let newer = read().await?;
+                    self.take_in_quietly(newer.clone());
+                    on = newer;
+                }
+                answered => return answered,
+            }
+        }
+    }
+
+    /// Takes in what an intent was answered with; where it was overtaken, the aggregate is read again.
+    async fn taken_in_from(
+        self,
+        answered: Result<A, ApiError>,
+        read: Reading<A>,
+    ) -> Result<(), ApiError> {
+        match answered {
+            Ok(answer) => {
+                self.take_in_quietly(answer);
+                Ok(())
+            }
+            Err(ApiError::Overtaken) => {
+                match read().await {
+                    Ok(newer) => self.take_in_quietly(newer),
+                    Err(failure) => self.fail(failure),
+                }
+                Err(ApiError::Overtaken)
+            }
+            Err(failure) => Err(failure),
+        }
+    }
+
+    /// Drops the intent answered from the queue, and tells whoever waits on it how it landed;
+    /// a refusal nobody waits on is reported.
+    fn answered(self, landed: Result<(), ApiError>) {
+        _ = self.pending.try_update(|pending| {
+            if !pending.is_empty() {
+                pending.remove(0);
+            }
+        });
+        let landing = self
+            .awaited
+            .try_update_value(|awaited| (!awaited.is_empty()).then(|| awaited.remove(0)))
+            .flatten()
+            .flatten();
+        match (&landing, landed) {
+            (Some(Lander(landing)), landed) => landing.land(landed),
+            (None, Err(failure)) => self.fail(failure),
+            (None, Ok(())) => {}
+        }
     }
 
     fn read_what_was_held_back(self) {
@@ -459,6 +478,52 @@ pub fn told_next<A: Versioned, E: DeserializeOwned>(
         .then(|| serde_json::from_value::<E>(told.event).ok())
         .flatten()
         .and_then(|event| taken_in(held, event))
+}
+
+/// What a change reported by the server does to one item of a list.
+/// It is worked out from the item as currently held, if it is held at all.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Told<A> {
+    Changed(A),
+    Gone,
+    Unchanged,
+}
+
+/// A change to one item of a list, as the server reported it, its event read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Heard<K, E> {
+    pub of: K,
+    pub version: u64,
+    pub at: Option<String>,
+    pub event: E,
+}
+
+/// Works out what a reported change does to one item of a list.
+/// A change to an item already held at that version or later leaves it unchanged.
+/// A change to a held item that is not its very next version cannot be told about, nor can a change
+/// about no item or one whose event cannot be read; the list must then be read again.
+/// What the change does otherwise, to the item held or to none, is what `changed_by` says.
+pub fn told_about<K: From<String>, A: Versioned, E: DeserializeOwned>(
+    held: Option<&A>,
+    told: FrameDTO,
+    changed_by: impl FnOnce(Option<&A>, Heard<K, E>) -> Option<Told<A>>,
+) -> Option<Told<A>> {
+    let heard = Heard {
+        of: K::from(told.of?),
+        version: told.version,
+        at: told.at,
+        event: serde_json::from_value::<E>(told.event).ok()?,
+    };
+    if let Some(held) = held {
+        if heard.version <= held.version() {
+            return Some(Told::Unchanged);
+        }
+        if heard.version != held.version() + 1 {
+            return None;
+        }
+    }
+
+    changed_by(held, heard)
 }
 
 /// What the list must contain after a reported change, before a new reading of the list is used.
@@ -631,6 +696,34 @@ where
         });
     }
 
+    /// Takes in a change to one item reported by the server: the item changed, dropped, or left as it is.
+    /// What the change does to the item is what `changed_by` says, as `told_about` works it out.
+    /// While the list was never read, or where the change cannot be told about, `read_again` is called instead.
+    pub fn heard<E: DeserializeOwned>(
+        self,
+        told: FrameDTO,
+        changed_by: impl FnOnce(Option<&A>, Heard<K, E>) -> Option<Told<A>>,
+        read_again: impl FnOnce(),
+    ) where
+        K: From<String>,
+    {
+        if !untrack(|| self.is_read()) {
+            return read_again();
+        }
+        let about = told.of.clone().map(K::from);
+        let held = about.as_ref().and_then(|about| self.confirmed_one(about));
+        match about.zip(crate::working_copy::told_about(
+            held.as_ref(),
+            told,
+            changed_by,
+        )) {
+            Some((about, Told::Changed(item))) => self.take_in(about, item),
+            Some((about, Told::Gone)) => self.forget(&about),
+            Some((_, Told::Unchanged)) => {}
+            None => read_again(),
+        }
+    }
+
     /// Reads one whole item and takes it in, and keeps it from now on.
     ///
     /// If the item is dropped before the answer comes, it is not added back and a failure is not reported.
@@ -751,18 +844,6 @@ where
     pub fn unanswered_on(self, about: &K) -> bool {
         self.listed.track();
         self.held(about).is_some_and(|copy| copy.unanswered())
-    }
-
-    /// Every item listed, as the server last confirmed it.
-    pub fn confirmed_all(self) -> Vec<(K, A)> {
-        self.listed
-            .get_untracked()
-            .into_iter()
-            .filter_map(|about| {
-                let confirmed = self.held(&about)?.confirmed_untracked()?;
-                Some((about, confirmed))
-            })
-            .collect()
     }
 
     pub fn is_listed(self, about: &K) -> bool {
@@ -941,5 +1022,87 @@ mod tests {
             crate::working_copy::told_next(a_count_at(3), told(4, json!("five")), added),
             None
         );
+    }
+
+    fn told_of(of: Option<&str>, version: u64, event: Value) -> FrameDTO {
+        FrameDTO {
+            of: of.map(str::to_owned),
+            ..told(version, event)
+        }
+    }
+
+    fn counted_by(held: Option<&Count>, heard: Heard<String, u64>) -> Option<Told<Count>> {
+        Some(Told::Changed(Count {
+            version: heard.version,
+            counted: held.map_or(0, |held| held.counted) + heard.event,
+        }))
+    }
+
+    #[test]
+    fn a_change_to_the_next_version_is_what_the_feature_says_it_does() {
+        // when: the version after the one held is told, and a change to an item not held
+        let next = crate::working_copy::told_about(
+            Some(&a_count_at(3)),
+            told_of(Some("count_1"), 4, json!(5)),
+            counted_by,
+        );
+        let begun = crate::working_copy::told_about(
+            None,
+            told_of(Some("count_2"), 7, json!(5)),
+            counted_by,
+        );
+
+        // then: each is what the change does to the item held, or to none
+        assert_eq!(
+            next,
+            Some(Told::Changed(Count {
+                version: 4,
+                counted: 15
+            }))
+        );
+        assert_eq!(
+            begun,
+            Some(Told::Changed(Count {
+                version: 7,
+                counted: 5
+            }))
+        );
+    }
+
+    #[test]
+    fn a_change_already_held_leaves_the_item_unchanged() {
+        // expect: a change at the version held, or an older one, changes nothing
+        for version in [2, 3] {
+            assert_eq!(
+                crate::working_copy::told_about(
+                    Some(&a_count_at(3)),
+                    told_of(Some("count_1"), version, json!(5)),
+                    counted_by,
+                ),
+                Some(Told::Unchanged)
+            );
+        }
+    }
+
+    #[test]
+    fn what_cannot_be_told_about_asks_for_the_list_again() {
+        // given: a version skipped, an event not understood, and a change about no item
+        let cases = [
+            ("a version skipped", told_of(Some("count_1"), 5, json!(5))),
+            (
+                "an event not understood",
+                told_of(Some("count_1"), 4, json!("five")),
+            ),
+            ("a change about no item", told_of(None, 4, json!(5))),
+        ];
+
+        // then: none of them can be told about
+        for (case, told) in cases {
+            assert_eq!(
+                crate::working_copy::told_about(Some(&a_count_at(3)), told, counted_by),
+                None,
+                "{case}"
+            );
+        }
     }
 }

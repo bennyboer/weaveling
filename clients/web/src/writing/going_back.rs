@@ -5,13 +5,13 @@ use crate::icons;
 use crate::icons::Icon;
 use crate::scenes::model::SceneId;
 use crate::speech;
+use crate::writing::desk::WritingDesk;
 use crate::writing::viewport::SCENE_PLACE;
-use crate::writing::write_view_state::WriteViewState;
 
-pub fn going_back(state: WriteViewState) -> impl IntoView {
+pub fn going_back(desk: WritingDesk) -> impl IntoView {
     let in_sight = RwSignal::new(None::<bool>);
     let look = move || {
-        let seen = state
+        let seen = desk
             .left_off
             .offered_untracked()
             .is_some_and(|scene| is_in_sight(&scene));
@@ -22,7 +22,7 @@ pub fn going_back(state: WriteViewState) -> impl IntoView {
     };
 
     Effect::new(move || {
-        if state.left_off.offered().is_some() {
+        if desk.left_off.offered().is_some() {
             _ = request_animation_frame(look);
         }
     });
@@ -34,13 +34,12 @@ pub fn going_back(state: WriteViewState) -> impl IntoView {
     });
 
     move || {
-        state
-            .left_off
+        desk.left_off
             .offered()
             .filter(|_| in_sight.get() == Some(false))
             .map(|scene| {
                 let named = move || {
-                    let label = state.labels.of_scene(&scene);
+                    let label = desk.labels.of_scene(&scene);
 
                     match label.shown.trim() {
                         "" => speech::say("scene-an-empty-one"),
@@ -51,7 +50,7 @@ pub fn going_back(state: WriteViewState) -> impl IntoView {
                 html::button()
                     .r#type("button")
                     .class("going-back")
-                    .on(ev::click, move |_| state.left_off.go_back())
+                    .on(ev::click, move |_| desk.left_off.go_back())
                     .child((
                         icons::mark(Icon::Later),
                         html::span().child(speech::said("going-back")),

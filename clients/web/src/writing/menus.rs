@@ -14,36 +14,34 @@ use crate::scene_break;
 use crate::scenes::model::SceneId;
 use crate::speech;
 use crate::writing::bringing_back::Landing;
+use crate::writing::desk::WritingDesk;
 use crate::writing::heading;
 use crate::writing::inspector::Inspected;
 use crate::writing::margin::{Edge, Marked, Menu};
 use crate::writing::question::Question;
 use crate::writing::side::Side;
 use crate::writing::walk::{Stop, Towards};
-use crate::writing::write_view_state::WriteViewState;
 
 /// A flag beside a scene, or a section's heading, with comments not done yet on it, counting them;
 /// it opens its feedback in the inspector. A section counts its own alone, as its scenes are flagged on their own.
-fn feedback_flag(inspected: Inspected, state: WriteViewState) -> impl IntoView {
+fn feedback_flag(inspected: Inspected, desk: WritingDesk) -> impl IntoView {
     let not_done = use_context::<PendingHere>();
-    let counted = {
-        let inspected = inspected.clone();
-
-        Memo::new(move |_| {
-            not_done.map_or(0, |not_done| match &inspected {
-                Inspected::Scene(scene) => not_done.on_scene(scene),
-                Inspected::Section(section) => not_done.on_section(section),
-            })
-        })
-    };
     let told = match inspected {
         Inspected::Scene(_) => "feedback-flag",
         Inspected::Section(_) => "feedback-flag-section",
     };
+    let inspected = StoredValue::new(inspected);
+    let counted = Memo::new(move |_| {
+        not_done.map_or(0, |not_done| {
+            inspected.with_value(|inspected| match inspected {
+                Inspected::Scene(scene) => not_done.on_scene(scene),
+                Inspected::Section(section) => not_done.on_section(section),
+            })
+        })
+    });
 
     move || {
         let count = counted.get();
-        let inspected = inspected.clone();
 
         (count > 0).then(|| {
             let mut args = FluentArgs::new();
@@ -56,8 +54,8 @@ fn feedback_flag(inspected: Inspected, state: WriteViewState) -> impl IntoView {
                 .attr("aria-label", said.clone())
                 .attr("title", said)
                 .on(ev::click, move |_| {
-                    state.inspector.follow(inspected.clone());
-                    state.inspector.drawer().open();
+                    desk.inspector.follow(inspected.get_value());
+                    desk.inspector.drawer().open();
                 })
                 .child((
                     icons::mark(Icon::Comment),
@@ -67,271 +65,269 @@ fn feedback_flag(inspected: Inspected, state: WriteViewState) -> impl IntoView {
     }
 }
 
-pub fn scene_margin(scene: SceneId, state: WriteViewState) -> impl IntoView {
-    let marked = Marked::Scene(scene.clone());
-    let renaming = Memo::new({
-        let scene = scene.clone();
-
-        move |_| state.margin.is_renaming(&scene)
-    });
-    let chosen = scene.clone();
-    let carried = scene.clone();
-    let flagged = scene.clone();
+pub fn scene_margin(scene: SceneId, desk: WritingDesk) -> impl IntoView {
+    let scene = StoredValue::new(scene);
+    let renaming = Memo::new(move |_| scene.with_value(|scene| desk.margin.is_renaming(scene)));
 
     html::div().class("scene-margin").child((
-        (state.side == Side::Book).then(|| {
-            html::button()
-                .r#type("button")
-                .class("menu-button grip")
-                .attr("tabindex", "-1")
-                .attr("aria-label", speech::said("move-scene"))
-                .attr("title", speech::said("drag-to-move"))
-                .on(ev::pointerdown, move |event| {
-                    event.prevent_default();
-                    state.moving.pick_up(carried.clone());
-                })
-                .child(icons::mark(Icon::Grip))
-        }),
-        move || {
-            if renaming.get() {
-                renaming_field(scene.clone(), state).into_any()
-            } else {
-                scene_label(scene.clone(), state).into_any()
-            }
+        (desk.side == Side::Book).then(|| grip(scene, desk)),
+        move || match renaming.get() {
+            true => renaming_field(scene.get_value(), desk).into_any(),
+            false => scene_label(scene.get_value(), desk).into_any(),
         },
-        feedback_flag(Inspected::Scene(flagged), state),
-        margin_menu(
+        feedback_flag(Inspected::Scene(scene.get_value()), desk),
+        MarginMenu::on(
             "scene-actions",
             Face::Icon(Icon::More),
-            (marked, Menu::Changing),
-            state,
-            move || {
-                let rename = chosen.clone();
-                let take_out = chosen.clone();
-                let delete = chosen.clone();
-                let into_the_book = chosen.clone();
-                let shared = chosen.clone();
-
-                (
-                    item("menu-rename", false, move || {
-                        state.margin.start_renaming(rename.clone())
-                    }),
-                    match state.side {
-                        Side::Book => item("menu-take-out", false, move || {
-                            state.margin.close();
-                            state.loose.include(vec![take_out.clone()]);
-                            state.structure.take_out(take_out.clone());
-                        })
-                        .into_any(),
-                        Side::Loose => item("menu-bring-in", false, move || {
-                            state.margin.place(into_the_book.clone())
-                        })
-                        .into_any(),
-                    },
-                    (state.side == Side::Book).then(|| {
-                        item("menu-share-copy", false, move || {
-                            state.margin.close();
-                            state.sharing.ask(ChosenAtFirst::Scene(shared.clone()));
-                        })
-                    }),
-                    item("menu-delete-scene", true, move || {
-                        state.margin.ask(Question::DeleteScene(delete.clone()))
-                    }),
-                )
-                    .into_any()
-            },
-        ),
+            (Marked::Scene(scene.get_value()), Menu::Changing),
+            desk,
+        )
+        .view(move || scene_actions(scene, desk)),
     ))
 }
 
-pub fn section_margin(
-    section: SectionId,
-    depth: Memo<usize>,
-    state: WriteViewState,
-) -> impl IntoView {
+/// The grip a scene in the book is dragged by to move it.
+fn grip(scene: StoredValue<SceneId>, desk: WritingDesk) -> impl IntoView {
+    html::button()
+        .r#type("button")
+        .class("menu-button grip")
+        .attr("tabindex", "-1")
+        .attr("aria-label", speech::said("move-scene"))
+        .attr("title", speech::said("drag-to-move"))
+        .on(ev::pointerdown, move |event| {
+            event.prevent_default();
+            desk.moving.pick_up(scene.get_value());
+        })
+        .child(icons::mark(Icon::Grip))
+}
+
+/// What may be done with a scene: renamed, taken out of the book or brought in, shared, deleted.
+fn scene_actions(scene: StoredValue<SceneId>, desk: WritingDesk) -> AnyView {
+    (
+        item("menu-rename", false, move || {
+            desk.margin.start_renaming(scene.get_value())
+        }),
+        match desk.side {
+            Side::Book => item("menu-take-out", false, move || {
+                desk.margin.close();
+                desk.loose.include(vec![scene.get_value()]);
+                desk.structure.take_out(scene.get_value());
+            })
+            .into_any(),
+            Side::Loose => item("menu-bring-in", false, move || {
+                desk.margin.place(scene.get_value())
+            })
+            .into_any(),
+        },
+        (desk.side == Side::Book).then(|| {
+            item("menu-share-copy", false, move || {
+                desk.margin.close();
+                desk.sharing.ask(ChosenAtFirst::Scene(scene.get_value()));
+            })
+        }),
+        item("menu-delete-scene", true, move || {
+            desk.margin.ask(Question::DeleteScene(scene.get_value()))
+        }),
+    )
+        .into_any()
+}
+
+pub fn section_margin(section: SectionId, depth: Memo<usize>, desk: WritingDesk) -> impl IntoView {
     let marked = Marked::Section(section.clone());
-    let flagged = section.clone();
+    let flagged = Inspected::Section(section.clone());
+    let section = StoredValue::new(section);
 
     html::div()
         .class(move || format!("heading-margin level-{}", heading::level_of(depth.get())))
         .child((
-            feedback_flag(Inspected::Section(flagged), state),
-            margin_menu(
+            feedback_flag(flagged, desk),
+            MarginMenu::on(
                 "section-actions",
                 Face::Icon(Icon::More),
                 (marked, Menu::Changing),
-                state,
-                move || {
-                    let nested = section.clone();
-                    let lifted = section.clone();
-                    let removed = section.clone();
-                    let shared = section.clone();
-
-                    (
-                        state.structure.can_nest(&section).then(|| {
-                            keyed_item("menu-nest", ("Tab", "keys-tab"), move || {
-                                state.margin.close();
-                                heading::nest(nested.clone(), state);
-                            })
-                        }),
-                        state.structure.can_lift(&section).then(|| {
-                            keyed_item("menu-lift", ("Shift+Tab", "keys-shift-tab"), move || {
-                                state.margin.close();
-                                heading::lift(lifted.clone(), state);
-                            })
-                        }),
-                        item("menu-remove-section", false, move || {
-                            let holds_scenes =
-                                untrack(|| !state.structure.scenes_of(&removed).is_empty());
-
-                            if holds_scenes {
-                                state.margin.ask(Question::RemoveSection(removed.clone()));
-                            } else {
-                                state.margin.close();
-                                state.structure.remove(removed.clone());
-                            }
-                        }),
-                        item("menu-share-copy", false, move || {
-                            state.margin.close();
-                            state.sharing.ask(ChosenAtFirst::Section(shared.clone()));
-                        }),
-                    )
-                        .into_any()
-                },
-            ),
+                desk,
+            )
+            .view(move || section_actions(section, desk)),
         ))
 }
 
-pub fn insertion(landing: Landing, state: WriteViewState) -> impl IntoView {
+/// What may be done with a section: nested or lifted where it may be, removed, shared.
+fn section_actions(section: StoredValue<SectionId>, desk: WritingDesk) -> AnyView {
+    let (nests, lifts) = section.with_value(|section| {
+        (
+            desk.structure.can_nest(section),
+            desk.structure.can_lift(section),
+        )
+    });
+
+    (
+        nests.then(|| {
+            keyed_item("menu-nest", ("Tab", "keys-tab"), move || {
+                desk.margin.close();
+                heading::nest(section.get_value(), desk);
+            })
+        }),
+        lifts.then(|| {
+            keyed_item("menu-lift", ("Shift+Tab", "keys-shift-tab"), move || {
+                desk.margin.close();
+                heading::lift(section.get_value(), desk);
+            })
+        }),
+        item("menu-remove-section", false, move || {
+            remove(section.get_value(), desk);
+        }),
+        item("menu-share-copy", false, move || {
+            desk.margin.close();
+            desk.sharing
+                .ask(ChosenAtFirst::Section(section.get_value()));
+        }),
+    )
+        .into_any()
+}
+
+/// Removes a section at once where it holds no scenes; otherwise asks what becomes of them.
+fn remove(section: SectionId, desk: WritingDesk) {
+    let holds_scenes = untrack(|| !desk.structure.scenes_of(&section).is_empty());
+    if holds_scenes {
+        desk.margin.ask(Question::RemoveSection(section));
+    } else {
+        desk.margin.close();
+        desk.structure.remove(section);
+    }
+}
+
+pub fn insertion(landing: Landing, desk: WritingDesk) -> impl IntoView {
     let marked = Marked::Gap(landing.clone());
     let section = landing.section.to_string();
-    let landing_here = landing.clone();
     let after = landing.after.as_ref().map(ToString::to_string);
     let first_in = landing.after.is_none().then(|| landing.section.to_string());
-
     let below_a_scene = after.is_some();
+    let landing = StoredValue::new(landing);
 
     html::div()
         .class("insertion")
         .class(("below-a-scene", below_a_scene))
-        .class(("landing", move || state.moving.lands_at(&landing_here)))
+        .class(("landing", move || {
+            landing.with_value(|landing| desk.moving.lands_at(landing))
+        }))
         .attr("data-section", section)
         .attr("data-after", after)
         .attr("data-first-in", first_in)
         .child((html::div().class("reach").child((
             rules(),
-            margin_menu(
-                "add-here",
-                Face::SceneBreak,
-                (marked, Menu::Adding),
-                state,
-                move || {
-                    let fresh = landing.clone();
-                    let here = landing.clone();
-                    let ending = landing.clone();
-                    let nested_at_the_end = ends_the_book(&landing, state)
-                        && untrack(|| state.structure.depth_of(&landing.section)) > 0;
-
-                    (
-                        item("menu-new-scene", false, move || {
-                            state.margin.close();
-                            begin_scene_at(&fresh, state);
-                        }),
-                        ends_its_section(&landing, state).then(|| {
-                            item("menu-new-section", false, move || {
-                                state.margin.close();
-                                new_section_after_scenes_of(&ending.section, state);
-                            })
-                        }),
-                        nested_at_the_end.then(|| {
-                            item("menu-new-top-level-section", false, move || {
-                                state.margin.close();
-                                new_section_at_the_end(state);
-                            })
-                        }),
-                        item("menu-bring-back", false, move || {
-                            state.margin.bring_back_to(here.clone())
-                        }),
-                    )
-                        .into_any()
-                },
-            ),
+            MarginMenu::on("add-here", Face::SceneBreak, (marked, Menu::Adding), desk)
+                .view(move || adding_here(landing, desk)),
         )),))
 }
 
-pub fn book_edge(edge: Edge, state: WriteViewState) -> impl IntoView {
+/// What may be added in a gap: a scene, a section where the gap ends one, a top-level section
+/// where it ends the book in a nested one, and a scene brought back from outside the book.
+fn adding_here(landing: StoredValue<Landing>, desk: WritingDesk) -> AnyView {
+    let (ends_its_section, nested_at_the_end) = landing.with_value(|landing| {
+        (
+            ends_its_section(landing, desk),
+            ends_the_book(landing, desk)
+                && untrack(|| desk.structure.depth_of(&landing.section)) > 0,
+        )
+    });
+
+    (
+        item("menu-new-scene", false, move || {
+            desk.margin.close();
+            landing.with_value(|landing| begin_scene_at(landing, desk));
+        }),
+        ends_its_section.then(|| {
+            item("menu-new-section", false, move || {
+                desk.margin.close();
+                landing.with_value(|landing| new_section_after_scenes_of(&landing.section, desk));
+            })
+        }),
+        nested_at_the_end.then(|| {
+            item("menu-new-top-level-section", false, move || {
+                desk.margin.close();
+                new_section_at_the_end(desk);
+            })
+        }),
+        item("menu-bring-back", false, move || {
+            desk.margin.bring_back_to(landing.get_value())
+        }),
+    )
+        .into_any()
+}
+
+pub fn book_edge(edge: Edge, desk: WritingDesk) -> impl IntoView {
     html::div()
         .class(match edge {
             Edge::Start => "insertion book-start",
             Edge::End => "insertion book-end",
         })
-        .child(html::div().class("reach").child((
-            rules(),
-            margin_menu(
-                "add-here",
-                Face::SceneBreak,
-                (Marked::Edge(edge), Menu::Adding),
-                state,
-                move || {
+        .child(
+            html::div().class("reach").child((
+                rules(),
+                MarginMenu::on(
+                    "add-here",
+                    Face::SceneBreak,
+                    (Marked::Edge(edge), Menu::Adding),
+                    desk,
+                )
+                .view(move || {
                     item("menu-new-section", false, move || {
-                        state.margin.close();
+                        desk.margin.close();
                         match edge {
-                            Edge::Start => state.beginnings.new_section_at(None, None),
-                            Edge::End => new_section_at_the_end(state),
+                            Edge::Start => desk.beginnings.new_section_at(None, None),
+                            Edge::End => new_section_at_the_end(desk),
                         }
                     })
                     .into_any()
-                },
-            ),
-        )))
+                }),
+            )),
+        )
 }
 
-fn ends_its_section(landing: &Landing, state: WriteViewState) -> bool {
+fn ends_its_section(landing: &Landing, desk: WritingDesk) -> bool {
     landing.after.is_some()
-        && untrack(|| state.structure.scenes_of(&landing.section).last() == landing.after.as_ref())
+        && untrack(|| desk.structure.scenes_of(&landing.section).last() == landing.after.as_ref())
 }
 
-fn ends_the_book(landing: &Landing, state: WriteViewState) -> bool {
-    ends_its_section(landing, state)
-        && untrack(|| state.structure.last_section()).as_ref() == Some(&landing.section)
+fn ends_the_book(landing: &Landing, desk: WritingDesk) -> bool {
+    ends_its_section(landing, desk)
+        && untrack(|| desk.structure.last_section()).as_ref() == Some(&landing.section)
 }
 
-fn new_section_at_the_end(state: WriteViewState) {
-    state
-        .beginnings
-        .new_section_at(None, state.structure.top_level().last().cloned());
+fn new_section_at_the_end(desk: WritingDesk) {
+    desk.beginnings
+        .new_section_at(None, desk.structure.top_level().last().cloned());
 }
 
-fn new_section_after_scenes_of(section: &SectionId, state: WriteViewState) {
-    if state.structure.has_children(section) {
-        state.beginnings.new_section_at(Some(section.clone()), None);
+fn new_section_after_scenes_of(section: &SectionId, desk: WritingDesk) {
+    if desk.structure.has_children(section) {
+        desk.beginnings.new_section_at(Some(section.clone()), None);
     } else {
-        state
-            .beginnings
-            .new_section_at(state.structure.parent_of(section), Some(section.clone()));
+        desk.beginnings
+            .new_section_at(desk.structure.parent_of(section), Some(section.clone()));
     }
 }
 
-fn begin_scene_at(landing: &Landing, state: WriteViewState) {
+fn begin_scene_at(landing: &Landing, desk: WritingDesk) {
     let section = &landing.section;
 
     match &landing.after {
-        Some(scene) => state.beginnings.start_pending_scene_after(scene),
+        Some(scene) => desk.beginnings.start_pending_scene_after(scene),
         None => {
-            if untrack(|| state.structure.scenes_of(section).is_empty()) {
-                state
-                    .walk
+            if untrack(|| desk.structure.scenes_of(section).is_empty()) {
+                desk.walk
                     .arrive(&Stop::Opening(section.clone()), Towards::After);
                 return;
             }
 
-            state.beginnings.start_pending_scene_first_in(section);
+            desk.beginnings.start_pending_scene_first_in(section);
         }
     }
 }
 
 const OPENS_THE_MENU: &str = "Shift+F10";
 
+#[derive(Clone, Copy)]
 enum Face {
     Icon(Icon),
     SceneBreak,
@@ -344,72 +340,100 @@ fn rules() -> impl IntoView {
     )
 }
 
-fn margin_menu(
+/// A menu in the margin, beside what it is marked on: a button that opens it, and its items once open.
+/// Opened by the keys, it puts the focus on its first item; the arrows step through the items.
+#[derive(Clone, Copy)]
+struct MarginMenu {
     named: &'static str,
     face: Face,
-    (marked, menu_kind): (Marked, Menu),
-    state: WriteViewState,
-    items: impl Fn() -> AnyView + Send + Sync + 'static,
-) -> impl IntoView {
-    let open = Memo::new({
-        let marked = marked.clone();
+    marked: StoredValue<Marked>,
+    kind: Menu,
+    desk: WritingDesk,
+    open: Memo<bool>,
+    menu: NodeRef<Div>,
+}
 
-        move |_| state.margin.is_open(&marked, menu_kind)
-    });
-    let menu: NodeRef<Div> = NodeRef::new();
-    let opened_by = matches!(menu_kind, Menu::Changing).then_some(OPENS_THE_MENU);
+impl MarginMenu {
+    fn on(
+        named: &'static str,
+        face: Face,
+        (marked, kind): (Marked, Menu),
+        desk: WritingDesk,
+    ) -> Self {
+        let marked = StoredValue::new(marked);
+        let margin_menu = Self {
+            named,
+            face,
+            marked,
+            kind,
+            desk,
+            open: Memo::new(move |_| marked.with_value(|marked| desk.margin.is_open(marked, kind))),
+            menu: NodeRef::new(),
+        };
+        Effect::new(move || {
+            if let Some(shown) = margin_menu.menu.get()
+                && desk.margin.opened_by_keys()
+            {
+                focus(shown.first_element_child());
+            }
+        });
 
-    Effect::new(move || {
-        if let Some(shown) = menu.get()
-            && state.margin.opened_by_keys()
-        {
-            focus(shown.first_element_child());
-        }
-    });
+        margin_menu
+    }
 
-    html::div()
-        .class("margin-actions")
-        .on(ev::click, |event| event.stop_propagation())
-        .child((
-            html::button()
-                .class("menu-button")
-                .class(("dotted", matches!(face, Face::Icon(Icon::More))))
-                .class(("scene-break", matches!(face, Face::SceneBreak)))
-                .attr("aria-label", speech::said(named))
-                .attr("aria-keyshortcuts", opened_by)
-                .attr("title", move || {
-                    opened_by.map(|_| {
-                        let mut args = FluentArgs::new();
-                        args.set("menu", speech::say(named));
-                        args.set("keys", speech::say("keys-shift-f10"));
+    /// The keys that open the menu where one is writing, on a menu that changes what it is marked on.
+    fn opened_by(self) -> Option<&'static str> {
+        matches!(self.kind, Menu::Changing).then_some(OPENS_THE_MENU)
+    }
 
-                        speech::say_with("menu-button-title", &args)
-                    })
-                })
-                .attr("aria-haspopup", "menu")
-                .attr("aria-expanded", move || open.get().to_string())
-                .attr("tabindex", "-1")
-                .on(ev::click, move |_| {
-                    state.margin.toggle(marked.clone(), menu_kind)
-                })
-                .child(match face {
-                    Face::Icon(icon) => icons::mark(icon).into_any(),
-                    Face::SceneBreak => scene_break::diamonds().into_any(),
-                }),
-            move || {
-                open.get().then(|| {
+    fn view(self, items: impl Fn() -> AnyView + Send + Sync + 'static) -> impl IntoView {
+        html::div()
+            .class("margin-actions")
+            .on(ev::click, |event| event.stop_propagation())
+            .child((self.button(), move || {
+                self.open.get().then(|| {
                     html::div()
                         .class("menu")
                         .role("menu")
-                        .node_ref(menu)
+                        .node_ref(self.menu)
                         .on(ev::keydown, step_through)
                         .child(items())
                 })
-            },
-        ))
+            }))
+    }
+
+    fn button(self) -> impl IntoView {
+        let (named, opened_by) = (self.named, self.opened_by());
+
+        html::button()
+            .class("menu-button")
+            .class(("dotted", matches!(self.face, Face::Icon(Icon::More))))
+            .class(("scene-break", matches!(self.face, Face::SceneBreak)))
+            .attr("aria-label", speech::said(named))
+            .attr("aria-keyshortcuts", opened_by)
+            .attr("title", move || {
+                opened_by.map(|_| {
+                    let mut args = FluentArgs::new();
+                    args.set("menu", speech::say(named));
+                    args.set("keys", speech::say("keys-shift-f10"));
+
+                    speech::say_with("menu-button-title", &args)
+                })
+            })
+            .attr("aria-haspopup", "menu")
+            .attr("aria-expanded", move || self.open.get().to_string())
+            .attr("tabindex", "-1")
+            .on(ev::click, move |_| {
+                self.desk.margin.toggle(self.marked.get_value(), self.kind)
+            })
+            .child(match self.face {
+                Face::Icon(icon) => icons::mark(icon).into_any(),
+                Face::SceneBreak => scene_break::diamonds().into_any(),
+            })
+    }
 }
 
-pub fn open_menu_where_writing(event: &KeyboardEvent, state: WriteViewState) {
+pub fn open_menu_where_writing(event: &KeyboardEvent, desk: WritingDesk) {
     let Some(writing) = document()
         .active_element()
         .and_then(|at| at.dyn_into::<HtmlElement>().ok())
@@ -430,7 +454,7 @@ pub fn open_menu_where_writing(event: &KeyboardEvent, state: WriteViewState) {
 
     if let Some(marked) = marked {
         event.prevent_default();
-        state.margin.open_from(marked, writing);
+        desk.margin.open_from(marked, writing);
     }
 }
 
@@ -483,8 +507,8 @@ fn keyed_item(
         ))
 }
 
-fn scene_label(scene: SceneId, state: WriteViewState) -> impl IntoView {
-    let label = Memo::new(move |_| state.labels.of_scene(&scene));
+fn scene_label(scene: SceneId, desk: WritingDesk) -> impl IntoView {
+    let label = Memo::new(move |_| desk.labels.of_scene(&scene));
 
     html::p()
         .class("scene-label")
@@ -492,29 +516,24 @@ fn scene_label(scene: SceneId, state: WriteViewState) -> impl IntoView {
         .child(move || label.with(|label| label.shown.clone()))
 }
 
-fn renaming_field(scene: SceneId, state: WriteViewState) -> impl IntoView {
+fn renaming_field(scene: SceneId, desk: WritingDesk) -> impl IntoView {
     let field: NodeRef<Input> = NodeRef::new();
-    let placeholder = untrack(|| state.labels.of_scene(&scene)).shown;
-
+    let placeholder = untrack(|| desk.labels.of_scene(&scene)).shown;
+    let title = desk.labels.title_of(&scene);
+    let scene = StoredValue::new(scene);
     Effect::new(move || {
         if let Some(shown) = field.get() {
             let _ = shown.focus();
             shown.select();
         }
     });
-
-    let finish = {
-        let scene = scene.clone();
-
-        move || {
-            if state.margin.stop_renaming(&scene)
-                && let Some(shown) = field.get_untracked()
-            {
-                state
-                    .labels
-                    .rename(scene.clone(), shown.value().trim().to_owned());
-                state.margin.return_to_writing();
-            }
+    let finish = move || {
+        if scene.with_value(|scene| desk.margin.stop_renaming(scene))
+            && let Some(shown) = field.get_untracked()
+        {
+            desk.labels
+                .rename(scene.get_value(), shown.value().trim().to_owned());
+            desk.margin.return_to_writing();
         }
     };
 
@@ -522,14 +541,10 @@ fn renaming_field(scene: SceneId, state: WriteViewState) -> impl IntoView {
         .class("scene-label renaming")
         .attr("aria-label", speech::said("scene-title"))
         .attr("placeholder", placeholder)
-        .prop("value", state.labels.title_of(&scene))
+        .prop("value", title)
         .node_ref(field)
         .on(ev::click, |event| event.stop_propagation())
-        .on(ev::blur, {
-            let finish = finish.clone();
-
-            move |_| finish()
-        })
+        .on(ev::blur, move |_| finish())
         .on(ev::keydown, move |event| match event.key().as_str() {
             "Enter" => {
                 event.prevent_default();
@@ -537,8 +552,8 @@ fn renaming_field(scene: SceneId, state: WriteViewState) -> impl IntoView {
             }
             "Escape" => {
                 event.prevent_default();
-                state.margin.stop_renaming(&scene);
-                state.margin.return_to_writing();
+                scene.with_value(|scene| desk.margin.stop_renaming(scene));
+                desk.margin.return_to_writing();
             }
             _ => {}
         })

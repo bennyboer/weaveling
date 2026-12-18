@@ -16,10 +16,7 @@ const BAR_GAP: i64 = 8;
 pub fn actions(href: String, idea: Idea, at: Placement, handles: Handles) -> impl IntoView {
     let opening = hooks::use_navigate();
     let shown = idea.shown_as().to_owned();
-    let called = shown.clone();
-    let id = idea.id;
-    let renamed = id.clone();
-    let unpinned = id;
+    let idea = StoredValue::new((idea.id, shown.clone()));
     let alongside = move || {
         let seen = handles.viewport.get();
         let corner = seen.on_screen(at.spot);
@@ -45,11 +42,8 @@ pub fn actions(href: String, idea: Idea, at: Placement, handles: Handles) -> imp
         .child((
             handles.may_write.get_untracked().then(|| {
                 deed(about("board-rename", &shown), "\u{270e}", move || {
-                    handles.naming.set(Some(Naming::Renaming {
-                        idea: renamed.clone(),
-                        at,
-                        was: called.clone(),
-                    }));
+                    let (idea, was) = idea.get_value();
+                    handles.naming.set(Some(Naming::Renaming { idea, at, was }));
                 })
             }),
             deed(about("board-open", &shown), "\u{2197}", move || {
@@ -57,7 +51,7 @@ pub fn actions(href: String, idea: Idea, at: Placement, handles: Handles) -> imp
             }),
             handles.may_write.get_untracked().then(|| {
                 deed(about("board-unpin", &shown), "\u{00d7}", move || {
-                    handles.state.unpin(unpinned.clone());
+                    handles.board.unpin(idea.get_value().0);
                 })
             }),
         ))
@@ -89,8 +83,8 @@ pub fn naming(held: Naming, handles: Handles) -> impl IntoView {
     let at = held.at();
     let asked = held.asked();
     let fresh = matches!(held, Naming::Capturing { .. });
+    let was = held.was().to_owned();
     let typed = held.clone();
-    let left = held.clone();
 
     Effect::new(move |_| {
         if let Some(field) = field.get() {
@@ -107,7 +101,7 @@ pub fn naming(held: Naming, handles: Handles) -> impl IntoView {
         .attr("aria-label", asked)
         .attr("style", card::boxed(at))
         .node_ref(field)
-        .prop("value", held.was().to_owned())
+        .prop("value", was)
         .on(ev::pointerdown, |event| event.stop_propagation())
         .on(ev::dblclick, |event| event.stop_propagation())
         .on(ev::keydown, move |event| {
@@ -125,13 +119,13 @@ pub fn naming(held: Naming, handles: Handles) -> impl IntoView {
                 _ => {}
             }
         })
-        .on(ev::focusout, move |_| settle(field, &left, handles))
+        .on(ev::focusout, move |_| settle(field, &held, handles))
 }
 
 fn settle(field: NodeRef<html::Textarea>, held: &Naming, handles: Handles) {
     if handles
         .naming
-        .with_untracked(|state| !state.as_ref().is_some_and(|state| state.is(held)))
+        .with_untracked(|open| !open.as_ref().is_some_and(|open| open.is(held)))
     {
         return;
     }
@@ -143,10 +137,10 @@ fn settle(field: NodeRef<html::Textarea>, held: &Naming, handles: Handles) {
 
     match held {
         Naming::Renaming { idea, was, .. } if &written != was => {
-            handles.state.retitle(idea.clone(), written);
+            handles.board.retitle(idea.clone(), written);
         }
         Naming::Capturing { at } if !written.trim().is_empty() => {
-            handles.state.capture(written, *at);
+            handles.board.capture(written, *at);
         }
         _ => {}
     }

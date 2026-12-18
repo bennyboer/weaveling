@@ -7,25 +7,24 @@ use crate::outline::model::Section;
 use crate::route;
 use crate::scenes::model::SceneId;
 use crate::speech;
-use crate::writing::write_view_state::WriteViewState;
+use crate::writing::desk::WritingDesk;
 
-pub fn placing(state: WriteViewState, project: String) -> impl IntoView {
+pub fn placing(desk: WritingDesk, project: String) -> impl IntoView {
     let project = StoredValue::new(project);
 
     move || {
-        state
-            .margin
+        desk.margin
             .placing()
-            .map(|scene| section_chooser(scene, project, state))
+            .map(|scene| section_chooser(scene, project, desk))
     }
 }
 
 fn section_chooser(
     scene: SceneId,
     project: StoredValue<String>,
-    state: WriteViewState,
+    desk: WritingDesk,
 ) -> impl IntoView {
-    let named = untrack(|| state.labels.of_scene(&scene)).shown;
+    let named = untrack(|| desk.labels.of_scene(&scene)).shown;
     let told = match named.trim() {
         "" => speech::say("placing-told-unnamed"),
         named => speech::say_about("placing-told", "scene", named),
@@ -34,23 +33,23 @@ fn section_chooser(
     dialog::modal(
         Signal::derive(speech::said("placing")),
         "placing",
-        move || state.margin.return_to_writing(),
+        move || desk.margin.return_to_writing(),
         (
             html::p().child(told),
             html::ul()
                 .class("sections")
                 .attr("aria-label", speech::said("placing-sections"))
                 .child(
-                    untrack(|| state.structure.sections())
+                    untrack(|| desk.structure.sections())
                         .into_iter()
                         .map(|(depth, section)| {
-                            section_choice(depth, section, scene.clone(), project, state)
+                            section_choice(depth, section, scene.clone(), project, desk)
                         })
                         .collect::<Vec<_>>(),
                 ),
             html::div().class("dialog-actions").child(
                 html::button()
-                    .on(ev::click, move |_| state.margin.return_to_writing())
+                    .on(ev::click, move |_| desk.margin.return_to_writing())
                     .child(speech::said("cancel")),
             ),
         ),
@@ -62,7 +61,7 @@ fn section_choice(
     section: Section,
     scene: SceneId,
     project: StoredValue<String>,
-    state: WriteViewState,
+    desk: WritingDesk,
 ) -> impl IntoView {
     let navigate = hooks::use_navigate();
     let titled = match section.title.trim() {
@@ -75,13 +74,12 @@ fn section_choice(
         html::button()
             .r#type("button")
             .on(ev::click, move |_| {
-                let after = untrack(|| state.structure.scenes_of(&to)).last().cloned();
+                let after = untrack(|| desk.structure.scenes_of(&to)).last().cloned();
                 let at = project.with_value(|project| route::writing_at(project, &scene));
                 let navigate = navigate.clone();
 
-                state.margin.return_to_writing();
-                state
-                    .structure
+                desk.margin.return_to_writing();
+                desk.structure
                     .bring_back_then(scene.clone(), to.clone(), after, move || {
                         navigate(&at, Default::default())
                     });

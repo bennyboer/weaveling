@@ -1,9 +1,9 @@
 use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html, task};
+use time::OffsetDateTime;
 
 use crate::act::{Act, Here};
-use crate::copy_button::copy_button;
 use crate::dialog;
 use crate::guests::invite_by_email;
 use crate::guests::known_guests;
@@ -13,11 +13,10 @@ use crate::guests::row_menu;
 use crate::guests::service;
 use crate::guests::who_joined;
 use crate::guests::who_joined::WhoJoined;
-use crate::http::ApiError;
 use crate::icons;
 use crate::icons::Icon;
 use crate::moment;
-use crate::problem;
+use crate::problem::Refused;
 use crate::readings::reading_copies::ReadingCopyId;
 use crate::route;
 use crate::speech;
@@ -74,15 +73,16 @@ struct Invitations {
     mails: RwSignal<bool>,
     invited: RwSignal<Option<Invited>>,
     asking: RwSignal<Option<Asked>>,
+    /// The link whose row menu is open, if any.
     menu: RwSignal<Option<String>>,
     mailing_again: Act<String>,
-    failed: RwSignal<Option<ApiError>>,
+    failed: Refused,
 }
 
 impl Invitations {
     fn of(copy: ReadingCopyId) -> Self {
         let listed = RwSignal::new(None);
-        let failed = RwSignal::new(None);
+        let failed = Refused::new();
         let invitations = Self {
             copy: StoredValue::new(copy),
             listed,
@@ -94,7 +94,7 @@ impl Invitations {
             menu: RwSignal::new(None),
             mailing_again: Act::new(move |invitation: String, _: Here| async move {
                 if let Err(failure) = service::mail_again(&invitation).await {
-                    _ = failed.try_set(Some(failure));
+                    failed.tell(failure);
                 }
             }),
             failed,
@@ -109,7 +109,7 @@ impl Invitations {
         task::spawn_local(async move {
             match service::invitations_to(&copy).await {
                 Ok(listed) => _ = self.listed.try_set(Some(listed)),
-                Err(failure) => _ = self.failed.try_set(Some(failure)),
+                Err(failure) => self.failed.tell(failure),
             }
         });
         task::spawn_local(async move {
@@ -167,9 +167,53 @@ impl Invitations {
         });
     }
 
+    /// Closes any row menu.
+    fn close_menu(self) {
+        self.menu.set(None);
+    }
+
+    /// Opens a link's row menu, or closes it where it is open.
+    fn turn_menu(self, invitation: &str) {
+        self.menu.update(|menu| {
+            *menu = (menu.as_deref() != Some(invitation)).then(|| invitation.to_owned());
+        });
+    }
+
+    fn menu_open_for(self, invitation: &str) -> bool {
+        self.menu.with(|menu| menu.as_deref() == Some(invitation))
+    }
+
+    fn ask(self, invitation: String, question: Question) {
+        self.asking.set(Some(Asked {
+            invitation,
+            question,
+        }));
+    }
+
+    /// Asks nothing more about any link.
+    fn stop_asking(self) {
+        self.asking.set(None);
+    }
+
+    /// What a link's row asks, if anything.
+    fn asked_of(self, invitation: &str) -> Option<Question> {
+        self.asking.with(|asking| {
+            asking
+                .as_ref()
+                .filter(|asked| asked.invitation == invitation)
+                .map(|asked| asked.question)
+        })
+    }
+
+    /// Mails a link again, once that was asked.
+    fn mail_again(self, invitation: String) {
+        self.asking.set(None);
+        self.mailing_again.start(invitation);
+    }
+
     /// Withdraws a link, and marks it so in the list held here, as the server's list catches up only a moment later.
     fn withdraw(self, invitation: String) {
-        self.failed.set(None);
+        self.failed.clear();
         task::spawn_local(async move {
             match service::withdraw(&invitation).await {
                 Ok(()) => {
@@ -188,7 +232,7 @@ impl Invitations {
                         }
                     });
                 }
-                Err(failure) => _ = self.failed.try_set(Some(failure)),
+                Err(failure) => self.failed.tell(failure),
             }
         });
     }
@@ -201,123 +245,171 @@ pub fn links_dialog(
     named: String,
     close: impl Fn() + Copy + Send + Sync + 'static,
 ) -> impl IntoView {
-    let joined = WhoJoined::of(copy.clone());
-    let known = KnownGuests::of(copy.clone(), named.clone());
-    let invitations = Invitations::of(copy);
-    let clicking_away = window_event_listener(ev::click, move |_| {
-        invitations.menu.set(None);
-        joined.menu.set(None);
-        known.menu.set(None);
-    });
-    on_cleanup(move || clicking_away.remove());
-    let tab = RwSignal::new(Tab::Links);
-    let title = Signal::derive(move || match invitations.making.get() {
-        Making::Link => speech::say("links-new-title"),
-        Making::ByEmail => speech::say("invite-title"),
-        Making::Nothing => known.removing_title().unwrap_or_else(|| {
-            let mut told = FluentArgs::new();
-            told.set("copy", named.clone());
-            speech::say_with("links-title", &told)
-        }),
-    });
-    let removing = Memo::new(move |_| known.removing_title().is_some());
-
-    dialog::modal(
-        title,
-        "links-dialog",
-        close,
-        (
-            move || invitations.failed.get().map(problem::problem),
-            move || joined.failed.get().map(problem::problem),
-            move || known.failed.get().map(problem::problem),
-            move || match (invitations.making.get(), removing.get(), tab.get()) {
-                (Making::Link, _, _) => new_link(invitations).into_any(),
-                (Making::ByEmail, _, _) => invite_by_email::invite_by_email(
-                    invitations.copy.get_value(),
-                    known,
-                    move |made| invitations.invited(made),
-                    move || invitations.making.set(Making::Nothing),
-                    invitations.failed,
-                )
-                .into_any(),
-                (Making::Nothing, true, _) => known_guests::removing(known).into_any(),
-                (Making::Nothing, false, Tab::Links) => (
-                    tabs(tab, invitations, joined, known),
-                    listed(invitations, close),
-                )
-                    .into_any(),
-                (Making::Nothing, false, Tab::WhoJoined) => (
-                    tabs(tab, invitations, joined, known),
-                    who_joined::who_joined(joined, invitations.mails.into()),
-                    closing(close),
-                )
-                    .into_any(),
-                (Making::Nothing, false, Tab::KnownGuests) => (
-                    tabs(tab, invitations, joined, known),
-                    known_guests::known_guests(known, move |made| invitations.added(made)),
-                    closing(close),
-                )
-                    .into_any(),
-            },
-        ),
-    )
+    LinksDialog::on(copy, named, Callback::new(move |()| close())).view()
 }
 
-/// The dialog's lists, each with how many it holds once that is known.
-fn tabs(
-    tab: RwSignal<Tab>,
+/// The links dialog, as `links_dialog` tells: its three lists, and which of them is shown.
+#[derive(Clone, Copy)]
+struct LinksDialog {
     invitations: Invitations,
     joined: WhoJoined,
     known: KnownGuests,
-) -> impl IntoView {
-    let choice =
-        move |shown: Tab, key: &'static str, short: &'static str, count: Signal<Option<usize>>| {
-            html::button()
-                .r#type("button")
-                .role("tab")
-                .attr("aria-selected", move || (tab.get() == shown).to_string())
-                .class(("here", move || tab.get() == shown))
-                .on(ev::click, move |_| tab.set(shown))
-                .child((
-                    html::span().class("long").child(move || {
-                        let mut told = FluentArgs::new();
-                        told.set("count", count.get().unwrap_or(0));
-                        speech::say_with(key, &told)
-                    }),
-                    html::span().class("short").child(speech::said(short)),
-                    html::span()
-                        .class("badge")
-                        .child(move || count.get().unwrap_or(0).to_string()),
-                ))
-        };
+    /// The name of the copy the links lead to.
+    named: StoredValue<String>,
+    tab: RwSignal<Tab>,
+    /// Whether someone's removal from the known guests is asked about, in place of the lists.
+    removing: Memo<bool>,
+    close: Callback<()>,
+}
 
-    html::div().class("links-tabsrow").child((
-        html::div().class("links-tabs").role("tablist").child((
-            choice(
-                Tab::Links,
-                "links-tab",
-                "links-tab-short",
-                Signal::derive(move || {
-                    invitations
-                        .listed
-                        .with(|listed| listed.as_ref().map(Vec::len))
+impl LinksDialog {
+    fn on(reading_copy: ReadingCopyId, named: String, close: Callback<()>) -> Self {
+        let joined = WhoJoined::of(reading_copy.clone());
+        let known = KnownGuests::of(reading_copy.clone(), named.clone());
+        let invitations = Invitations::of(reading_copy);
+        let clicking_away = window_event_listener(ev::click, move |_| {
+            invitations.close_menu();
+            joined.close_menu();
+            known.close_menu();
+        });
+        on_cleanup(move || clicking_away.remove());
+
+        Self {
+            invitations,
+            joined,
+            known,
+            named: StoredValue::new(named),
+            tab: RwSignal::new(Tab::Links),
+            removing: Memo::new(move |_| known.removing_title().is_some()),
+            close,
+        }
+    }
+
+    /// The title: of what is being made, of the removal asked about, or else of the copy's links.
+    fn title(self) -> String {
+        match self.invitations.making.get() {
+            Making::Link => speech::say("links-new-title"),
+            Making::ByEmail => speech::say("invite-title"),
+            Making::Nothing => self.known.removing_title().unwrap_or_else(|| {
+                let mut told = FluentArgs::new();
+                told.set("copy", self.named.get_value());
+                speech::say_with("links-title", &told)
+            }),
+        }
+    }
+
+    fn view(self) -> impl IntoView {
+        dialog::modal(
+            Signal::derive(move || self.title()),
+            "links-dialog",
+            move || self.close.run(()),
+            (
+                self.invitations.failed.shown(),
+                self.joined.failed.shown(),
+                self.known.failed.shown(),
+                move || self.shown(),
+            ),
+        )
+    }
+
+    /// What the dialog shows: what is being made, the removal asked about, or the list of the tab chosen.
+    fn shown(self) -> AnyView {
+        let (invitations, known) = (self.invitations, self.known);
+        let close = move || self.close.run(());
+
+        match (
+            invitations.making.get(),
+            self.removing.get(),
+            self.tab.get(),
+        ) {
+            (Making::Link, _, _) => NewLink::for_invitations(invitations).view().into_any(),
+            (Making::ByEmail, _, _) => invite_by_email::invite_by_email(
+                invitations.copy.get_value(),
+                known,
+                move |made| invitations.invited(made),
+                move || invitations.making.set(Making::Nothing),
+                invitations.failed,
+            )
+            .into_any(),
+            (Making::Nothing, true, _) => known_guests::removing(known).into_any(),
+            (Making::Nothing, false, Tab::Links) => {
+                (self.tabs(), listed(invitations, close)).into_any()
+            }
+            (Making::Nothing, false, Tab::WhoJoined) => (
+                self.tabs(),
+                who_joined::who_joined(self.joined, invitations.mails.into()),
+                closing(close),
+            )
+                .into_any(),
+            (Making::Nothing, false, Tab::KnownGuests) => (
+                self.tabs(),
+                known_guests::known_guests(known, move |made| invitations.added(made)),
+                closing(close),
+            )
+                .into_any(),
+        }
+    }
+
+    /// The dialog's lists, each with how many it holds once that is known.
+    fn tabs(self) -> impl IntoView {
+        let invitations = self.invitations;
+
+        html::div().class("links-tabsrow").child((
+            html::div().class("links-tabs").role("tablist").child((
+                self.tab_for(
+                    Tab::Links,
+                    "links-tab",
+                    "links-tab-short",
+                    Signal::derive(move || {
+                        invitations
+                            .listed
+                            .with(|listed| listed.as_ref().map(Vec::len))
+                    }),
+                ),
+                self.tab_for(
+                    Tab::WhoJoined,
+                    "joined-tab",
+                    "joined-tab-short",
+                    Signal::derive(move || self.joined.count()),
+                ),
+                self.tab_for(
+                    Tab::KnownGuests,
+                    "known-tab",
+                    "known-tab-short",
+                    Signal::derive(move || self.known.count()),
+                ),
+            )),
+            move || (self.tab.get() == Tab::Links).then(|| making(invitations)),
+        ))
+    }
+
+    fn tab_for(
+        self,
+        shown: Tab,
+        key: &'static str,
+        short: &'static str,
+        count: Signal<Option<usize>>,
+    ) -> impl IntoView {
+        let tab = self.tab;
+
+        html::button()
+            .r#type("button")
+            .role("tab")
+            .attr("aria-selected", move || (tab.get() == shown).to_string())
+            .class(("here", move || tab.get() == shown))
+            .on(ev::click, move |_| tab.set(shown))
+            .child((
+                html::span().class("long").child(move || {
+                    let mut told = FluentArgs::new();
+                    told.set("count", count.get().unwrap_or(0));
+                    speech::say_with(key, &told)
                 }),
-            ),
-            choice(
-                Tab::WhoJoined,
-                "joined-tab",
-                "joined-tab-short",
-                Signal::derive(move || joined.count()),
-            ),
-            choice(
-                Tab::KnownGuests,
-                "known-tab",
-                "known-tab-short",
-                Signal::derive(move || known.count()),
-            ),
-        )),
-        move || (tab.get() == Tab::Links).then(|| making(invitations)),
-    ))
+                html::span().class("short").child(speech::said(short)),
+                html::span()
+                    .class("badge")
+                    .child(move || count.get().unwrap_or(0).to_string()),
+            ))
+    }
 }
 
 /// The ways to new links, at the end of the tabs so they stay in place however long the list grows:
@@ -371,7 +463,7 @@ fn listed(
                     .child(
                         shown
                             .into_iter()
-                            .map(|invitation| an_invitation(invitation, invitations))
+                            .map(|invitation| LinkRow::of(invitation, invitations).view())
                             .collect::<Vec<_>>(),
                     )
                     .into_any(),
@@ -409,69 +501,93 @@ fn on_their_way(invited: Invited) -> impl IntoView {
 /// One link: what it is for, or the address it was made for, how many joined,
 /// whether it asks a password and when it was made; while it works, its address copied and its withdrawal,
 /// asked about first.
-fn an_invitation(invitation: GuestInvitation, invitations: Invitations) -> impl IntoView {
-    let joined = {
-        let mut told = FluentArgs::new();
-        told.set("joined", invitation.joined);
-        if invitation.awaits_its_person() {
-            speech::say("links-for-one")
-        } else {
-            match invitation.meant.at_most() {
-                Some(at_most) => {
-                    told.set("at_most", at_most);
-                    speech::say_with("links-joined-of", &told)
-                }
-                None => speech::say_with("links-joined", &told),
-            }
-        }
-    };
-    let named = invitation
-        .meant
-        .named()
-        .map(str::to_owned)
-        .unwrap_or_else(|| speech::say("joined-former-account"));
-    let day = |key: &'static str, at| {
-        let mut told = FluentArgs::new();
-        told.set("day", moment::human_day(at));
-        speech::say_with(key, &told)
-    };
-    let address = invitation.token.as_ref().map(|token| {
-        format!(
-            "{}{}",
-            window().location().origin().unwrap_or_default(),
-            route::shared_link(token)
-        )
-    });
-    let copied = address
-        .clone()
-        .filter(|_| !invitation.meant.is_told_by_a_notice());
-    let id = invitation.id.clone();
-    let asked = Memo::new(move |_| {
-        invitations
-            .asking
-            .get()
-            .filter(|asked| asked.invitation == id)
-            .map(|asked| asked.question)
-    });
-    let invitation_id = StoredValue::new(invitation.id.clone());
-    let address_named = named.clone();
-    let acting = Acting {
-        invitation: invitation.id.clone(),
-        named: named.clone(),
-        may_be_mailed_again: invitation.awaits_its_person(),
-    };
+#[derive(Clone, Copy)]
+struct LinkRow {
+    invitation: StoredValue<GuestInvitation>,
+    /// What the link is called: what it is for, the address it was made for, or that its account is gone.
+    named: StoredValue<String>,
+    invitations: Invitations,
+    asked: Memo<Option<Question>>,
+}
 
-    html::li()
-        .class("link")
-        .class(("withdrawn", !invitation.stands()))
-        .child((
+impl LinkRow {
+    fn of(invitation: GuestInvitation, invitations: Invitations) -> Self {
+        let named = invitation
+            .meant
+            .named()
+            .map(str::to_owned)
+            .unwrap_or_else(|| speech::say("joined-former-account"));
+        let id = StoredValue::new(invitation.id.clone());
+
+        Self {
+            invitation: StoredValue::new(invitation),
+            named: StoredValue::new(named),
+            invitations,
+            asked: Memo::new(move |_| id.with_value(|id| invitations.asked_of(id))),
+        }
+    }
+
+    fn id(self) -> String {
+        self.invitation
+            .with_value(|invitation| invitation.id.clone())
+    }
+
+    fn ask(self, question: Question) {
+        self.invitations.ask(self.id(), question);
+    }
+
+    /// Whether it was made for an address nobody joined from yet, so it may be mailed again.
+    fn may_be_mailed_again(self) -> bool {
+        self.invitation
+            .with_value(GuestInvitation::awaits_its_person)
+    }
+
+    /// The address to follow, while the link works.
+    fn address(self) -> Option<String> {
+        self.invitation.with_value(|invitation| {
+            invitation.token.as_ref().map(|token| {
+                format!(
+                    "{}{}",
+                    window().location().origin().unwrap_or_default(),
+                    route::shared_link(token)
+                )
+            })
+        })
+    }
+
+    fn view(self) -> impl IntoView {
+        let address = self.address();
+        let works = address.is_some();
+        let copied = address.filter(|_| {
+            self.invitation
+                .with_value(|invitation| !invitation.meant.is_told_by_a_notice())
+        });
+        let copied = StoredValue::new(copied);
+        let stands = self.invitation.with_value(GuestInvitation::stands);
+
+        html::li()
+            .class("link")
+            .class(("withdrawn", !stands))
+            .child((
+                self.what(),
+                works.then_some(move || match self.asked.get() {
+                    None => self.acts(copied.get_value()).into_any(),
+                    Some(Question::Withdraw) => self.withdrawal_asked().into_any(),
+                    Some(Question::MailAgain) => self.mailing_again_asked().into_any(),
+                }),
+            ))
+    }
+
+    /// What it is called, and the facts about it.
+    fn what(self) -> impl IntoView {
+        self.invitation.with_value(|invitation| {
             html::div().class("what").child((
-                html::b().child(named),
+                html::b().child(self.named.get_value()),
                 html::div().class("facts").child((
                     html::span()
                         .class("chip")
                         .class(("full", invitation.is_full()))
-                        .child(joined),
+                        .child(crate::guests::links::joined_through(invitation)),
                     invitation.meant.is_for_a_known_guest().then(|| {
                         html::span()
                             .class("chip")
@@ -490,183 +606,242 @@ fn an_invitation(invitation: GuestInvitation, invitations: Invitations) -> impl 
                     match invitation.withdrawn_at {
                         Some(at) => html::span()
                             .class("chip gone")
-                            .child(day("links-withdrawn-on", at)),
-                        None => html::span()
-                            .class("chip")
-                            .child(day("links-made", invitation.issued_at)),
+                            .child(crate::guests::links::day("links-withdrawn-on", at)),
+                        None => html::span().class("chip").child(crate::guests::links::day(
+                            "links-made",
+                            invitation.issued_at,
+                        )),
                     },
                 )),
-            )),
-            address.is_some().then_some(move || match asked.get() {
-                None => acts(acting.clone(), copied.clone(), invitations).into_any(),
-                Some(Question::Withdraw) => html::div()
-                    .class("acts asked")
-                    .child((
-                        html::p().child(speech::said("links-withdraw-asked")),
-                        html::button()
-                            .r#type("button")
-                            .on(ev::click, move |_| invitations.asking.set(None))
-                            .child(speech::said("links-keep")),
-                        html::button()
-                            .r#type("button")
-                            .class("danger")
-                            .on(ev::click, move |_| {
-                                invitations.withdraw(invitation_id.get_value())
-                            })
-                            .child(speech::said("links-withdraw-confirm")),
-                    ))
-                    .into_any(),
-                Some(Question::MailAgain) => {
-                    let mut told = FluentArgs::new();
-                    told.set("address", address_named.clone());
-                    html::div()
-                        .class("acts asked")
-                        .child((
-                            html::p().child(speech::say_with("links-mail-again-asked", &told)),
-                            html::button()
-                                .r#type("button")
-                                .on(ev::click, move |_| invitations.asking.set(None))
-                                .child(speech::said("share-cancel")),
-                            html::button()
-                                .r#type("button")
-                                .class("primary")
-                                .on(ev::click, move |_| {
-                                    invitations.asking.set(None);
-                                    invitations.mailing_again.start(invitation_id.get_value());
-                                })
-                                .child(speech::said("links-mail-again-confirm")),
-                        ))
-                        .into_any()
-                }
-            }),
-        ))
-}
+            ))
+        })
+    }
 
-/// What a link's actions need to know of it: which it is, what it is called,
-/// and whether it may be mailed again.
-#[derive(Clone)]
-struct Acting {
-    invitation: String,
-    named: String,
-    may_be_mailed_again: bool,
-}
+    /// What may be done with a link that works: its address copied, unless only the account it was made for
+    /// may follow it, mailed again where it was made for an address nobody joined from yet, and withdrawn, asked first.
+    /// On a narrow screen, all but the copying go into a menu of their own.
+    fn acts(self, address: Option<String>) -> impl IntoView {
+        let open = Memo::new(move |_| self.invitations.menu_open_for(&self.id()));
+        let mut told = FluentArgs::new();
+        told.set("link", self.named.get_value());
+        let labelled = speech::say_with("links-more", &told);
 
-/// What may be done with a link that works: its address copied, unless only the account it was made for
-/// may follow it, mailed again where it was made for an address nobody joined from yet, and withdrawn, asked first.
-/// On a narrow screen, all but the copying go into a menu of their own.
-fn acts(acting: Acting, address: Option<String>, invitations: Invitations) -> impl IntoView {
-    let invitation = StoredValue::new(acting.invitation.clone());
-    let ask = move |question: Question| {
-        invitations.asking.set(Some(Asked {
-            invitation: invitation.get_value(),
-            question,
-        }))
-    };
-    let open = Memo::new(move |_| {
-        invitation.with_value(|invitation| invitations.menu.get().as_ref() == Some(invitation))
-    });
-    let mut told = FluentArgs::new();
-    told.set("link", acting.named.clone());
-    let labelled = speech::say_with("links-more", &told);
-
-    html::div()
-        .class("acts")
-        .on(ev::click, |event| event.stop_propagation())
-        .child((
-            address.map(|address| copy_button("links-copy", address)),
-            acting.may_be_mailed_again.then(|| {
+        html::div()
+            .class("acts")
+            .on(ev::click, |event| event.stop_propagation())
+            .child((
+                address.map(|address| crate::copy_button::copy_button("links-copy", address)),
+                self.may_be_mailed_again().then(|| {
+                    html::button()
+                        .r#type("button")
+                        .class("wide")
+                        .attr("aria-busy", move || {
+                            self.invitations.mailing_again.busy_on(&self.id())
+                        })
+                        .on(ev::click, move |_| self.ask(Question::MailAgain))
+                        .child(speech::said("links-mail-again"))
+                }),
                 html::button()
                     .r#type("button")
-                    .class("wide")
-                    .attr("aria-busy", move || {
-                        invitation
-                            .with_value(|invitation| invitations.mailing_again.busy_on(invitation))
-                    })
-                    .on(ev::click, move |_| ask(Question::MailAgain))
-                    .child(speech::said("links-mail-again"))
-            }),
+                    .class("quiet wide")
+                    .on(ev::click, move |_| self.ask(Question::Withdraw))
+                    .child(speech::said("links-withdraw")),
+                row_menu::row_menu(
+                    labelled,
+                    open,
+                    move || self.invitations.turn_menu(&self.id()),
+                    move || self.menu_items(),
+                ),
+            ))
+    }
+
+    fn menu_items(self) -> impl IntoView {
+        let item = move |label: &'static str, danger: bool, question: Question| {
+            row_menu::row_menu_item(label, danger, move || {
+                self.invitations.close_menu();
+                self.ask(question);
+            })
+        };
+
+        (
+            self.may_be_mailed_again()
+                .then(|| item("links-mail-again", false, Question::MailAgain)),
+            item("links-withdraw", true, Question::Withdraw),
+        )
+    }
+
+    fn withdrawal_asked(self) -> impl IntoView {
+        html::div().class("acts asked").child((
+            html::p().child(speech::said("links-withdraw-asked")),
             html::button()
                 .r#type("button")
-                .class("quiet wide")
-                .on(ev::click, move |_| ask(Question::Withdraw))
-                .child(speech::said("links-withdraw")),
-            row_menu::row_menu(
-                labelled,
-                open,
-                move || {
-                    invitations.menu.update(|menu| {
-                        *menu = invitation.with_value(|invitation| {
-                            (menu.as_ref() != Some(invitation)).then(|| invitation.clone())
-                        })
-                    })
-                },
-                move || {
-                    let item = move |label: &'static str, danger: bool, question: Question| {
-                        row_menu::row_menu_item(label, danger, move || {
-                            invitations.menu.set(None);
-                            ask(question);
-                        })
-                    };
-                    (
-                        acting
-                            .may_be_mailed_again
-                            .then(|| item("links-mail-again", false, Question::MailAgain)),
-                        item("links-withdraw", true, Question::Withdraw),
-                    )
-                },
-            ),
+                .on(ev::click, move |_| self.invitations.stop_asking())
+                .child(speech::said("links-keep")),
+            html::button()
+                .r#type("button")
+                .class("danger")
+                .on(ev::click, move |_| self.invitations.withdraw(self.id()))
+                .child(speech::said("links-withdraw-confirm")),
         ))
+    }
+
+    fn mailing_again_asked(self) -> impl IntoView {
+        let mut told = FluentArgs::new();
+        told.set("address", self.named.get_value());
+
+        html::div().class("acts asked").child((
+            html::p().child(speech::say_with("links-mail-again-asked", &told)),
+            html::button()
+                .r#type("button")
+                .on(ev::click, move |_| self.invitations.stop_asking())
+                .child(speech::said("share-cancel")),
+            html::button()
+                .r#type("button")
+                .class("primary")
+                .on(ev::click, move |_| self.invitations.mail_again(self.id()))
+                .child(speech::said("links-mail-again-confirm")),
+        ))
+    }
+}
+
+fn day(key: &'static str, at: OffsetDateTime) -> String {
+    let mut told = FluentArgs::new();
+    told.set("day", moment::human_day(at));
+
+    speech::say_with(key, &told)
+}
+
+/// How many joined through a link, and how many may; or, for a link made for one person, that it is.
+fn joined_through(invitation: &GuestInvitation) -> String {
+    let mut told = FluentArgs::new();
+    told.set("joined", invitation.joined);
+    if invitation.awaits_its_person() {
+        return speech::say("links-for-one");
+    }
+    match invitation.meant.at_most() {
+        Some(at_most) => {
+            told.set("at_most", at_most);
+            speech::say_with("links-joined-of", &told)
+        }
+        None => speech::say_with("links-joined", &told),
+    }
 }
 
 /// A new link: what it is for, how many may join through it, and the password it asks, if any.
-fn new_link(invitations: Invitations) -> impl IntoView {
-    let purpose = RwSignal::new(String::new());
-    let limited = RwSignal::new(false);
-    let at_most = RwSignal::new("5".to_owned());
-    let asking_password = RwSignal::new(false);
-    let password = RwSignal::new(String::new());
-    let limit = move || {
-        limited
-            .get()
-            .then(|| at_most.with(|written| written.trim().parse::<u32>().ok()))
-    };
-    let ready = Memo::new(move |_| {
-        !purpose.with(|written| written.trim().is_empty())
-            && limit() != Some(None)
-            && limit().flatten() != Some(0)
-            && (!asking_password.get() || !password.with(String::is_empty))
-    });
-    let making = Action::new_local(move |_: &()| {
-        let copy = invitations.copy.get_value();
-        let purpose = purpose.get_untracked();
-        let at_most = limit().flatten();
-        let password = asking_password
-            .get_untracked()
-            .then(|| password.get_untracked());
+#[derive(Clone, Copy)]
+struct NewLink {
+    invitations: Invitations,
+    purpose: RwSignal<String>,
+    /// Whether only so many may join through it.
+    limited: RwSignal<bool>,
+    /// How many may join, as written.
+    at_most: RwSignal<String>,
+    asking_password: RwSignal<bool>,
+    password: RwSignal<String>,
+    ready: Memo<bool>,
+    making: Action<(), ()>,
+}
 
-        async move {
-            match service::issue_invitation(&copy, purpose.trim(), at_most, password).await {
-                Ok(made) => invitations.made(made),
-                Err(failure) => invitations.failed.set(Some(failure)),
+impl NewLink {
+    fn for_invitations(invitations: Invitations) -> Self {
+        let purpose = RwSignal::new(String::new());
+        let limited = RwSignal::new(false);
+        let at_most = RwSignal::new("5".to_owned());
+        let asking_password = RwSignal::new(false);
+        let password = RwSignal::new(String::new());
+        let ready = Memo::new(move |_| {
+            let limit =
+                at_most.with(|written| crate::guests::links::limit_of(limited.get(), written));
+            purpose.with(|purpose| {
+                password.with(|password| {
+                    crate::guests::links::ready_to_make(
+                        purpose,
+                        limit,
+                        asking_password.get(),
+                        password,
+                    )
+                })
+            })
+        });
+        let making = Action::new_local(move |(): &()| {
+            let copy = invitations.copy.get_value();
+            let purpose = purpose.get_untracked();
+            let at_most = at_most
+                .with_untracked(|written| {
+                    crate::guests::links::limit_of(limited.get_untracked(), written)
+                })
+                .flatten();
+            let password = asking_password
+                .get_untracked()
+                .then(|| password.get_untracked());
+
+            async move {
+                match service::issue_invitation(&copy, purpose.trim(), at_most, password).await {
+                    Ok(made) => invitations.made(made),
+                    Err(failure) => invitations.failed.tell(failure),
+                }
             }
-        }
-    });
+        });
 
-    html::div().class("new-link").child((
+        Self {
+            invitations,
+            purpose,
+            limited,
+            at_most,
+            asking_password,
+            password,
+            ready,
+            making,
+        }
+    }
+
+    fn view(self) -> impl IntoView {
+        html::div().class("new-link").child((
+            self.purpose_field(),
+            self.how_many_field(),
+            self.password_field(),
+            html::p().class("hint").child(speech::said("links-until")),
+            html::div().class("dialog-actions").child((
+                html::button()
+                    .r#type("button")
+                    .on(ev::click, move |_| {
+                        self.invitations.making.set(Making::Nothing)
+                    })
+                    .child(speech::said("share-cancel")),
+                html::button()
+                    .r#type("button")
+                    .class("primary")
+                    .disabled(move || !self.ready.get())
+                    .attr("aria-busy", move || {
+                        self.making.pending().get().then_some("true")
+                    })
+                    .on(ev::click, move |_| _ = self.making.dispatch(()))
+                    .child(speech::said("links-make")),
+            )),
+        ))
+    }
+
+    fn purpose_field(self) -> impl IntoView {
         html::label().class("field").child((
             html::span()
                 .class("label")
                 .child(speech::said("links-purpose")),
             html::input()
                 .r#type("text")
-                .prop("value", move || purpose.get())
+                .prop("value", move || self.purpose.get())
                 .on(ev::input, move |event| {
-                    purpose.set(event_target_value(&event))
+                    self.purpose.set(event_target_value(&event))
                 }),
             html::span()
                 .class("hint")
                 .child(speech::said("links-purpose-hint")),
-        )),
+        ))
+    }
+
+    /// Whether anyone may join through it, or at most so many.
+    fn how_many_field(self) -> impl IntoView {
+        let limited = self.limited;
+
         html::fieldset().class("field").child((
             html::legend()
                 .class("label")
@@ -695,15 +870,20 @@ fn new_link(invitations: Invitations) -> impl IntoView {
                     .attr("aria-label", speech::said("links-at-most-count"))
                     .class(("unused", move || !limited.get()))
                     .disabled(move || !limited.get())
-                    .prop("value", move || at_most.get())
+                    .prop("value", move || self.at_most.get())
                     .on(ev::input, move |event| {
-                        at_most.set(event_target_value(&event))
+                        self.at_most.set(event_target_value(&event))
                     }),
             )),
             html::span()
                 .class("hint")
                 .child(speech::said("links-counted")),
-        )),
+        ))
+    }
+
+    fn password_field(self) -> impl IntoView {
+        let asking_password = self.asking_password;
+
         html::div().class("field").child((
             html::label().class("check").child((
                 html::input()
@@ -721,9 +901,9 @@ fn new_link(invitations: Invitations) -> impl IntoView {
                             .r#type("text")
                             .attr("autocomplete", "off")
                             .attr("aria-label", speech::said("links-password-field"))
-                            .prop("value", move || password.get())
+                            .prop("value", move || self.password.get())
                             .on(ev::input, move |event| {
-                                password.set(event_target_value(&event))
+                                self.password.set(event_target_value(&event))
                             }),
                         html::span()
                             .class("hint")
@@ -731,22 +911,51 @@ fn new_link(invitations: Invitations) -> impl IntoView {
                     )
                 })
             },
-        )),
-        html::p().class("hint").child(speech::said("links-until")),
-        html::div().class("dialog-actions").child((
-            html::button()
-                .r#type("button")
-                .on(ev::click, move |_| invitations.making.set(Making::Nothing))
-                .child(speech::said("share-cancel")),
-            html::button()
-                .r#type("button")
-                .class("primary")
-                .disabled(move || !ready.get())
-                .attr("aria-busy", move || {
-                    making.pending().get().then_some("true")
-                })
-                .on(ev::click, move |_| _ = making.dispatch(()))
-                .child(speech::said("links-make")),
-        )),
-    ))
+        ))
+    }
+}
+
+/// How many may join through a new link: anyone, at most so many as written, or none where what is written is no number.
+fn limit_of(limited: bool, at_most: &str) -> Option<Option<u32>> {
+    limited.then(|| at_most.trim().parse::<u32>().ok())
+}
+
+/// Whether a new link may be made: it says what it is for, at most a number of people above none may join,
+/// and a password is given where one is asked.
+fn ready_to_make(
+    purpose: &str,
+    limit: Option<Option<u32>>,
+    asking_password: bool,
+    password: &str,
+) -> bool {
+    !purpose.trim().is_empty()
+        && limit != Some(None)
+        && limit.flatten() != Some(0)
+        && (!asking_password || !password.is_empty())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_limit_is_read_from_what_is_written_only_where_one_is_chosen() {
+        // expect: anyone may join where no limit is chosen, whatever is written
+        assert_eq!(limit_of(false, "abc"), None);
+        // and: a chosen limit is the number written, or none where it is no number
+        assert_eq!(limit_of(true, " 12 "), Some(Some(12)));
+        assert_eq!(limit_of(true, "a dozen"), Some(None));
+    }
+
+    #[test]
+    fn a_new_link_needs_a_purpose_a_limit_above_none_and_a_password_where_one_is_asked() {
+        // expect: a purpose alone is enough
+        assert!(ready_to_make("Book club", None, false, ""));
+        // and: a blank purpose, a limit that is no number or none, or a missing password is not
+        assert!(!ready_to_make("  ", None, false, ""));
+        assert!(!ready_to_make("Book club", Some(None), false, ""));
+        assert!(!ready_to_make("Book club", Some(Some(0)), false, ""));
+        assert!(!ready_to_make("Book club", Some(Some(3)), true, ""));
+        assert!(ready_to_make("Book club", Some(Some(3)), true, "secret"));
+    }
 }

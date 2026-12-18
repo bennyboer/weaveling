@@ -7,8 +7,8 @@ use crate::act::{Act, Here};
 use crate::guests::known_guests::KnownGuests;
 use crate::guests::model::{GuestInvitation, KnownGuest};
 use crate::guests::service;
-use crate::http::ApiError;
 use crate::people_field::PeopleField;
+use crate::problem::Refused;
 use crate::readings::reading_copies::ReadingCopyId;
 use crate::speech;
 use crate::speech::Speech;
@@ -27,11 +27,11 @@ struct Inviting {
 }
 
 impl Inviting {
-    fn new(
+    fn to(
         copy: ReadingCopyId,
         known: KnownGuests,
         invited: impl Fn(Vec<GuestInvitation>) + Copy + 'static,
-        failed: RwSignal<Option<ApiError>>,
+        failed: Refused,
     ) -> Self {
         let people = PeopleField::new(MOST_PEOPLE_AT_ONCE);
         let asking_password = RwSignal::new(false);
@@ -46,12 +46,12 @@ impl Inviting {
                 .then(|| password.get_untracked());
             let copy = copy.get_value();
             let language = language.get_untracked();
-            failed.set(None);
+            failed.clear();
 
             async move {
                 match service::invite_by_email(&copy, emails, known, password, language).await {
                     Ok(made) => invited(made),
-                    Err(failure) => _ = failed.try_set(Some(failure)),
+                    Err(failure) => failed.tell(failure),
                 }
             }
         });
@@ -95,39 +95,45 @@ pub fn invite_by_email(
     known: KnownGuests,
     invited: impl Fn(Vec<GuestInvitation>) + Copy + 'static,
     cancel: impl Fn() + Copy + Send + Sync + 'static,
-    failed: RwSignal<Option<ApiError>>,
+    failed: Refused,
 ) -> impl IntoView {
-    let inviting = Inviting::new(copy, known, invited, failed);
+    Inviting::to(copy, known, invited, failed).view(cancel)
+}
 
-    html::div().class("new-link invite-by-email").child((
-        crate::people_field::people_field(
-            inviting.people,
-            "invite-addresses",
-            "invite-addresses",
-            Some("invite-addresses-hint"),
-            move || inviting.suggested(),
-        ),
-        language_field(inviting.language, inviting.people),
-        password_field(inviting),
-        html::p().class("hint").child(speech::said("invite-until")),
-        html::div().class("dialog-actions").child((
-            html::button()
-                .r#type("button")
-                .on(ev::click, move |_| cancel())
-                .child(speech::said("share-cancel")),
-            html::button()
-                .r#type("button")
-                .class("primary")
-                .disabled(move || !inviting.may_be_sent())
-                .attr("aria-busy", move || inviting.sending.busy())
-                .on(ev::click, move |_| inviting.sending.start(()))
-                .child(move || {
-                    let mut told = FluentArgs::new();
-                    told.set("count", inviting.people.count().max(1));
-                    speech::say_with("invite-send", &told)
-                }),
-        )),
-    ))
+impl Inviting {
+    fn view(self, cancel: impl Fn() + Copy + Send + Sync + 'static) -> impl IntoView {
+        let inviting = self;
+
+        html::div().class("new-link invite-by-email").child((
+            crate::people_field::people_field(
+                inviting.people,
+                "invite-addresses",
+                "invite-addresses",
+                Some("invite-addresses-hint"),
+                move || inviting.suggested(),
+            ),
+            language_field(inviting.language, inviting.people),
+            crate::guests::invite_by_email::password_field(inviting),
+            html::p().class("hint").child(speech::said("invite-until")),
+            html::div().class("dialog-actions").child((
+                html::button()
+                    .r#type("button")
+                    .on(ev::click, move |_| cancel())
+                    .child(speech::said("share-cancel")),
+                html::button()
+                    .r#type("button")
+                    .class("primary")
+                    .disabled(move || !inviting.may_be_sent())
+                    .attr("aria-busy", move || inviting.sending.busy())
+                    .on(ev::click, move |_| inviting.sending.start(()))
+                    .child(move || {
+                        let mut told = FluentArgs::new();
+                        told.set("count", inviting.people.count().max(1));
+                        speech::say_with("invite-send", &told)
+                    }),
+            )),
+        ))
+    }
 }
 
 /// One known guest suggested: their name, the copies they joined, and how they are reached.
@@ -146,11 +152,11 @@ pub(crate) fn a_suggestion(guest: KnownGuest, people: PeopleField) -> AnyView {
         (false, Some(address)) => facts.push(address.clone()),
         (false, None) => {}
     }
-    let id = guest.id.clone();
-    let picked = name.clone();
+    let id = StoredValue::new(guest.id.clone());
+    let picked = StoredValue::new(name.clone());
 
     crate::people_field::a_suggestion(name, facts.join(" · "), move || {
-        people.pick(id.clone(), picked.clone())
+        people.pick(id.get_value(), picked.get_value())
     })
 }
 

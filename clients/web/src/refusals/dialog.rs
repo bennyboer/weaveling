@@ -3,21 +3,21 @@ use leptos::{IntoView, ev, html};
 
 use crate::dialog;
 use crate::moment;
-use crate::refusals::alarm::AlarmState;
+use crate::refusals::alarm::Alarm;
 use crate::refusals::model::Refusal;
 use crate::speech;
 
-pub fn refusals_dialog(state: AlarmState) -> impl IntoView {
+pub fn refusals_dialog(alarm: Alarm) -> impl IntoView {
     dialog::modal(
         Signal::derive(speech::said("refusals")),
         "refusals",
-        move || state.stop_looking(),
+        move || alarm.stop_looking(),
         (
             html::p()
                 .class("tagline")
                 .child(speech::said("refusals-told")),
             move || {
-                let refusals = state.refusals();
+                let refusals = alarm.refusals();
 
                 if refusals.is_empty() {
                     return html::p()
@@ -32,7 +32,7 @@ pub fn refusals_dialog(state: AlarmState) -> impl IntoView {
                     .child(
                         refusals
                             .into_iter()
-                            .map(|refusal| refused(refusal, state))
+                            .map(|refusal| refused(refusal, alarm))
                             .collect::<Vec<_>>(),
                     )
                     .into_any()
@@ -40,14 +40,14 @@ pub fn refusals_dialog(state: AlarmState) -> impl IntoView {
             html::div().class("dialog-actions").child(
                 html::button()
                     .r#type("button")
-                    .on(ev::click, move |_| state.stop_looking())
+                    .on(ev::click, move |_| alarm.stop_looking())
                     .child(speech::said("close")),
             ),
         ),
     )
 }
 
-fn refused(refusal: Refusal, state: AlarmState) -> impl IntoView {
+fn refused(refusal: Refusal, alarm: Alarm) -> impl IntoView {
     let id = refusal.id;
     let may_be_tried_again = refusal.may_be_tried_again;
 
@@ -86,13 +86,13 @@ fn refused(refusal: Refusal, state: AlarmState) -> impl IntoView {
                 may_be_tried_again.then(|| {
                     html::button()
                         .r#type("button")
-                        .on(ev::click, move |_| state.retry(id))
+                        .on(ev::click, move |_| alarm.retry(id))
                         .child(speech::said("refusal-retry"))
                 }),
                 (!refusal.acknowledged).then(|| {
                     html::button()
                         .r#type("button")
-                        .on(ev::click, move |_| state.acknowledge(id))
+                        .on(ev::click, move |_| alarm.acknowledge(id))
                         .child(speech::said("refusal-acknowledge"))
                 }),
             )),

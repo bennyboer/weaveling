@@ -12,9 +12,8 @@ use crate::icons::Icon;
 use crate::outline::dragging;
 use crate::outline::dragging::Landing;
 use crate::outline::model::{Section, SectionId};
-use crate::outline::outline_view_state::{OutlineViewState, Urge};
-use crate::outline::tree;
-use crate::outline::tree::Held;
+use crate::outline::project_outline::Urge;
+use crate::outline::tree::OutlineTree;
 use crate::speech;
 use crate::speech::Speech;
 
@@ -26,293 +25,327 @@ pub(super) struct RenamedMeanwhile {
     pub(super) field: NodeRef<html::Input>,
 }
 
-pub(super) fn row(section: Section, held: Held) -> impl IntoView {
-    let state = held.state;
-    let id = section.id.clone();
-    let folding = id.clone();
-    let shutting = id.clone();
-    let named = id.clone();
-    let urged = id.clone();
-    let pruned = id.clone();
-    let landing = id.clone();
-    let leaving = id.clone();
-    let arriving = id.clone();
-    let shuffled = id.clone();
-    let folded_named = id.clone();
-    let labelled = id.clone();
-    let valued = id.clone();
-    let toolbarred = id.clone();
-    let hollowed = id.clone();
-    let field = NodeRef::<html::Input>::new();
-    let began_with = StoredValue::new(None::<String>);
-    let bearing = id.clone();
-
-    Effect::new(move |_| {
-        let wanted = held.state.just_added().or_else(|| held.editing.get());
-
-        if wanted.as_ref() == Some(&arriving)
-            && let Some(field) = field.get()
-        {
-            let elsewhere = document().active_element().is_none_or(|already| {
-                !already.is_same_node(Some(AsRef::<web_sys::Node>::as_ref(&field)))
-            });
-
-            if elsewhere {
-                let _ = field.focus();
-
-                if held.state.just_added().is_some() {
-                    field.select();
-                    held.state.settled_in();
-                }
-            }
-        }
-    });
-
-    html::div()
-        .class("row")
-        .class(("landing", {
-            let mine = landing.clone();
-
-            move || held.over.with(|over| over.as_ref() == Some(&mine))
-        }))
-        .class(("nesting", {
-            let mine = landing.clone();
-
-            move || {
-                held.landing
-                    .with(|at| at.as_ref() == Some(&Landing::Into(mine.clone())))
-            }
-        }))
-        .class(("above", {
-            let mine = landing.clone();
-
-            move || {
-                held.landing
-                    .with(|at| at.as_ref() == Some(&Landing::Before(mine.clone())))
-            }
-        }))
-        .class(("below", {
-            let mine = landing.clone();
-
-            move || {
-                held.landing
-                    .with(|at| at.as_ref() == Some(&Landing::After(mine.clone())))
-            }
-        }))
-        .class(("hauled", {
-            let mine = landing.clone();
-
-            move || held.hauling.with(|section| section.as_ref() == Some(&mine))
-        }))
-        .attr("data-section", id.to_string())
-        .on(ev::click, move |_| {
-            let Some(attachment) = held.carrying.get_untracked() else {
-                return;
-            };
-
-            state.attach(attachment, leaving.clone());
-            held.carrying.set(None);
-            held.over.set(None);
-        })
-        .child((
-            held.may_write
-                .get_untracked()
-                .then(|| dragging::grip(id.clone(), held)),
-            move || {
-                if !tree::bears(&bearing, held) {
-                    return html::span().class("stub").into_any();
-                }
-
-                let named = folded_named.clone();
-                let told = shutting.clone();
-                let turned = folding.clone();
-                let drawn = id.clone();
-
-                html::button()
-                    .r#type("button")
-                    .class("fold")
-                    .attr("aria-label", move || {
-                        tree::about_section("outline-fold", &state.title_of(&named))
-                    })
-                    .attr("aria-expanded", move || {
-                        (!held.folded.with(|shut| shut.contains(&told))).to_string()
-                    })
-                    .on(ev::click, move |event| {
-                        event.stop_propagation();
-                        held.folded.update(|shut| {
-                            if !shut.remove(&turned) {
-                                shut.insert(turned.clone());
-                            }
-                        });
-                    })
-                    .child(
-                        move || match held.folded.with(|shut| shut.contains(&drawn)) {
-                            true => icons::mark(Icon::Closed),
-                            false => icons::mark(Icon::Open),
-                        },
-                    )
-                    .into_any()
-            },
-            html::input()
-                .r#type("text")
-                .class("title")
-                .attr("aria-label", {
-                    let mine = labelled.clone();
-
-                    move || tree::about_section("outline-section", &state.title_of(&mine))
-                })
-                .placeholder(speech::said("untitled"))
-                .prop("readOnly", move || !held.may_write.get())
-                .prop("value", {
-                    let mine = valued.clone();
-                    let own = Memo::new(move |_| state.title_of(&mine));
-
-                    move || {
-                        let title = own.get();
-
-                        match field
-                            .get_untracked()
-                            .filter(|shown| shown.matches(":focus").unwrap_or(false))
-                        {
-                            Some(typing) => typing.value(),
-                            None => title,
-                        }
-                    }
-                })
-                .node_ref(field)
-                .on(ev::focusin, {
-                    let mine = named.clone();
-
-                    move |_| {
-                        began_with.set_value(Some(state.title_of(&mine)));
-                        held.editing.set(Some(mine.clone()));
-                    }
-                })
-                .on(ev::keydown, move |event| match event.key().as_str() {
-                    "Enter" if held.may_write.get_untracked() => {
-                        event.prevent_default();
-                        settle(&event, &named, held, began_with, field);
-                        state.add(
-                            state
-                                .sections()
-                                .iter()
-                                .find(|held| held.id == named)
-                                .and_then(|held| held.parent.clone()),
-                            Some(named.clone()),
-                            String::new(),
-                        );
-                    }
-                    "Tab" if held.may_write.get_untracked() => {
-                        event.prevent_default();
-                        settle(&event, &urged, held, began_with, field);
-                        state.urge(
-                            urged.clone(),
-                            match event.shift_key() {
-                                true => Urge::Promote,
-                                false => Urge::Demote,
-                            },
-                        );
-                    }
-                    "ArrowUp" if event.alt_key() && held.may_write.get_untracked() => {
-                        event.prevent_default();
-                        state.urge(shuffled.clone(), Urge::Earlier);
-                    }
-                    "ArrowDown" if event.alt_key() && held.may_write.get_untracked() => {
-                        event.prevent_default();
-                        state.urge(shuffled.clone(), Urge::Later);
-                    }
-                    "Escape" => {
-                        held.editing.set(None);
-
-                        let _ = event_target::<HtmlInputElement>(&event).blur();
-                    }
-                    _ => {}
-                })
-                .on(ev::focusout, {
-                    let mine = pruned.clone();
-
-                    move |event| settle(&event, &mine, held, began_with, field)
-                }),
-            move || {
-                (!tree::bears(&hollowed, held)).then(|| {
-                    html::span()
-                        .class("hollow")
-                        .child((icons::mark(Icon::Hollow), "empty"))
-                })
-            },
-            held.may_write.get_untracked().then(|| {
-                html::div()
-                    .class("row-actions")
-                    .attr("role", "toolbar")
-                    .attr("aria-label", {
-                        let mine = toolbarred.clone();
-
-                        move || tree::about_section("outline-actions", &state.title_of(&mine))
-                    })
-                    .child((
-                        urging(Urge::Earlier, pruned.clone(), state),
-                        urging(Urge::Later, pruned.clone(), state),
-                        urging(Urge::Promote, pruned.clone(), state),
-                        urging(Urge::Demote, pruned.clone(), state),
-                        writing(pruned.clone(), state),
-                        pruning(pruned.clone(), state),
-                    ))
-            }),
-        ))
-}
-
-fn settle(
-    event: &ev::Event,
-    section: &SectionId,
-    held: Held,
-    began_with: StoredValue<Option<String>>,
+/// A section's row in the tree: its grip, its fold, its title to edit, and what may be done to it.
+/// Built once for a section, it takes the focus when the section was just added or is edited.
+#[derive(Clone, Copy)]
+pub(super) struct Row {
+    section: StoredValue<SectionId>,
+    tree: OutlineTree,
     field: NodeRef<html::Input>,
-) {
-    let written = event_target_value(event);
-    let now = held.state.title_of(section);
-    let began = began_with.get_value();
-
-    if began.as_deref() == Some(written.as_str()) {
-        if now != written {
-            event_target::<HtmlInputElement>(event).set_value(&now);
-        }
-        return;
-    }
-    if now == written {
-        return;
-    }
-    if began.is_some_and(|began| began != now) {
-        let asked = RenamedMeanwhile {
-            section: section.clone(),
-            mine: written,
-            theirs: now,
-            field,
-        };
-        _ = set_timeout(
-            move || held.renamed_meanwhile.set(Some(asked)),
-            Duration::ZERO,
-        );
-        return;
-    }
-    held.state.retitle(section.clone(), written);
+    /// The title as it was when the field took the focus.
+    began_with: StoredValue<Option<String>>,
 }
 
-pub(super) fn renamed_meanwhile(asked: RenamedMeanwhile, held: Held) -> impl IntoView {
-    let close = move || held.renamed_meanwhile.set(None);
-    let speech = expect_context::<Speech>();
-    let told = {
-        let (theirs, mine) = (asked.theirs.clone(), asked.mine.clone());
+impl Row {
+    pub(super) fn of(section: Section, tree: OutlineTree) -> Self {
+        let row = Self {
+            section: StoredValue::new(section.id),
+            tree,
+            field: NodeRef::new(),
+            began_with: StoredValue::new(None),
+        };
+        row.take_the_focus_when_wanted();
 
-        move || {
+        row
+    }
+
+    fn take_the_focus_when_wanted(self) {
+        let outline = self.tree.outline();
+
+        Effect::new(move |_| {
+            let wanted = outline.just_added().or_else(|| self.tree.editing());
+
+            if self
+                .section
+                .with_value(|section| wanted.as_ref() == Some(section))
+                && let Some(field) = self.field.get()
+            {
+                let elsewhere = document().active_element().is_none_or(|already| {
+                    !already.is_same_node(Some(AsRef::<web_sys::Node>::as_ref(&field)))
+                });
+
+                if elsewhere {
+                    let _ = field.focus();
+
+                    if outline.just_added().is_some() {
+                        field.select();
+                        outline.settled_in();
+                    }
+                }
+            }
+        });
+    }
+
+    fn id(self) -> SectionId {
+        self.section.get_value()
+    }
+
+    fn title(self) -> String {
+        self.section
+            .with_value(|section| self.tree.outline().title_of(section))
+    }
+
+    /// A message about the section, naming it by its title.
+    fn about(self, message: &str) -> String {
+        crate::outline::tree::about_section(message, &self.title())
+    }
+
+    fn bears(self) -> bool {
+        self.section.with_value(|section| self.tree.bears(section))
+    }
+
+    fn folded(self) -> bool {
+        self.section.with_value(|section| self.tree.folded(section))
+    }
+
+    fn lands(self, landing: fn(SectionId) -> Landing) -> bool {
+        self.tree.lands(&landing(self.id()))
+    }
+
+    pub(super) fn view(self) -> impl IntoView {
+        let tree = self.tree;
+
+        html::div()
+            .class("row")
+            .class(("landing", move || {
+                self.section
+                    .with_value(|section| tree.is_carried_over(section))
+            }))
+            .class(("nesting", move || self.lands(Landing::Into)))
+            .class(("above", move || self.lands(Landing::Before)))
+            .class(("below", move || self.lands(Landing::After)))
+            .class(("hauled", move || {
+                self.section.with_value(|section| tree.is_hauled(section))
+            }))
+            .attr("data-section", self.section.with_value(ToString::to_string))
+            .on(ev::click, move |_| tree.put_carried_into(self.id()))
+            .child((
+                tree.may_write_untracked()
+                    .then(|| dragging::grip(self.section, tree)),
+                move || self.fold(),
+                self.title_field(),
+                move || self.hollow(),
+                tree.may_write_untracked().then(|| self.actions()),
+            ))
+    }
+
+    /// What folds or opens the section, where it holds anything; else a stub in its place.
+    fn fold(self) -> AnyView {
+        if !self.bears() {
+            return html::span().class("stub").into_any();
+        }
+
+        html::button()
+            .r#type("button")
+            .class("fold")
+            .attr("aria-label", move || self.about("outline-fold"))
+            .attr("aria-expanded", move || (!self.folded()).to_string())
+            .on(ev::click, move |event| {
+                event.stop_propagation();
+                self.section
+                    .with_value(|section| self.tree.turn_fold(section));
+            })
+            .child(move || match self.folded() {
+                true => icons::mark(Icon::Closed),
+                false => icons::mark(Icon::Open),
+            })
+            .into_any()
+    }
+
+    fn title_field(self) -> impl IntoView {
+        let tree = self.tree;
+        let own = Memo::new(move |_| self.title());
+
+        html::input()
+            .r#type("text")
+            .class("title")
+            .attr("aria-label", move || self.about("outline-section"))
+            .placeholder(speech::said("untitled"))
+            .prop("readOnly", move || !tree.may_write())
+            .prop("value", move || self.shown_title(own.get()))
+            .node_ref(self.field)
+            .on(ev::focusin, move |_| {
+                self.began_with.set_value(Some(self.title()));
+                tree.begin_editing(self.id());
+            })
+            .on(ev::keydown, move |event| self.pressed(&event))
+            .on(ev::focusout, move |event| self.settle(&event))
+    }
+
+    /// The title the field shows: what is being typed while it has the focus, else the title held.
+    fn shown_title(self, title: String) -> String {
+        match self
+            .field
+            .get_untracked()
+            .filter(|shown| shown.matches(":focus").unwrap_or(false))
+        {
+            Some(typing) => typing.value(),
+            None => title,
+        }
+    }
+
+    fn pressed(self, event: &ev::KeyboardEvent) {
+        let (tree, outline) = (self.tree, self.tree.outline());
+
+        match event.key().as_str() {
+            "Enter" if tree.may_write_untracked() => {
+                event.prevent_default();
+                self.settle(event);
+                outline.add_after(&self.id());
+            }
+            "Tab" if tree.may_write_untracked() => {
+                event.prevent_default();
+                self.settle(event);
+                outline.urge(
+                    self.id(),
+                    match event.shift_key() {
+                        true => Urge::Promote,
+                        false => Urge::Demote,
+                    },
+                );
+            }
+            "ArrowUp" if event.alt_key() && tree.may_write_untracked() => {
+                event.prevent_default();
+                outline.urge(self.id(), Urge::Earlier);
+            }
+            "ArrowDown" if event.alt_key() && tree.may_write_untracked() => {
+                event.prevent_default();
+                outline.urge(self.id(), Urge::Later);
+            }
+            "Escape" => {
+                tree.stop_editing();
+
+                let _ = event_target::<HtmlInputElement>(event).blur();
+            }
+            _ => {}
+        }
+    }
+
+    /// Takes in the title written, unless it is unchanged,
+    /// or asks which title to keep where someone else renamed the section meanwhile.
+    fn settle(self, event: &ev::Event) {
+        let outline = self.tree.outline();
+        let section = self.id();
+        let written = event_target_value(event);
+        let now = outline.title_of(&section);
+        let began = self.began_with.get_value();
+
+        if began.as_deref() == Some(written.as_str()) {
+            if now != written {
+                event_target::<HtmlInputElement>(event).set_value(&now);
+            }
+            return;
+        }
+        if now == written {
+            return;
+        }
+        if began.is_some_and(|began| began != now) {
+            let asked = RenamedMeanwhile {
+                section,
+                mine: written,
+                theirs: now,
+                field: self.field,
+            };
+            let tree = self.tree;
+            _ = set_timeout(move || tree.ask_which_title(asked), Duration::ZERO);
+            return;
+        }
+        outline.retitle(section, written);
+    }
+
+    fn hollow(self) -> Option<impl IntoView + use<>> {
+        (!self.bears()).then(|| {
+            html::span()
+                .class("hollow")
+                .child((icons::mark(Icon::Hollow), "empty"))
+        })
+    }
+
+    fn actions(self) -> impl IntoView {
+        html::div()
+            .class("row-actions")
+            .attr("role", "toolbar")
+            .attr("aria-label", move || self.about("outline-actions"))
+            .child((
+                self.urging(Urge::Earlier),
+                self.urging(Urge::Later),
+                self.urging(Urge::Promote),
+                self.urging(Urge::Demote),
+                self.writing(),
+                self.pruning(),
+            ))
+    }
+
+    fn urging(self, urge: Urge) -> impl IntoView {
+        let outline = self.tree.outline();
+        let (named, icon) = match urge {
+            Urge::Earlier => ("outline-move-earlier", Icon::Earlier),
+            Urge::Later => ("outline-move-later", Icon::Later),
+            Urge::Promote => ("outline-promote", Icon::Promote),
+            Urge::Demote => ("outline-demote", Icon::Demote),
+        };
+
+        html::button()
+            .r#type("button")
+            .attr("aria-label", move || self.about(named))
+            .prop("disabled", move || {
+                !self
+                    .section
+                    .with_value(|section| outline.can(section, urge))
+            })
+            .on(ev::click, move |event| {
+                event.stop_propagation();
+                outline.urge(self.id(), urge);
+            })
+            .child(icons::mark(icon))
+    }
+
+    fn writing(self) -> impl IntoView {
+        let outline = self.tree.outline();
+
+        html::button()
+            .r#type("button")
+            .attr("aria-busy", move || {
+                self.section
+                    .with_value(|section| outline.writing_in(section))
+            })
+            .attr("aria-label", move || self.about("outline-write-in"))
+            .attr("title", move || self.about("outline-write-in"))
+            .on(ev::click, move |event| {
+                event.stop_propagation();
+                outline.write_in(self.id());
+            })
+            .child(icons::mark(Icon::Quill))
+    }
+
+    fn pruning(self) -> impl IntoView {
+        let outline = self.tree.outline();
+
+        html::button()
+            .r#type("button")
+            .attr("aria-label", move || self.about("outline-remove"))
+            .on(ev::click, move |event| {
+                event.stop_propagation();
+                outline.remove(self.id());
+            })
+            .child(icons::mark(Icon::Remove))
+    }
+}
+
+/// The dialog that asks which title to keep, where someone else renamed a section while it was edited.
+pub(super) fn renamed_meanwhile(asked: RenamedMeanwhile, tree: OutlineTree) -> impl IntoView {
+    let close = move || tree.stop_asking_which_title();
+    let speech = expect_context::<Speech>();
+    let asked = StoredValue::new(asked);
+    let told = move || {
+        asked.with_value(|asked| {
             let mut args = FluentArgs::new();
-            args.set("theirs", theirs.clone());
-            args.set("mine", mine.clone());
+            args.set("theirs", asked.theirs.clone());
+            args.set("mine", asked.mine.clone());
 
             speech.say_with("renamed-meanwhile-told", &args)
-        }
+        })
     };
-    let theirs = asked.clone();
-    let mine = asked;
 
     dialog::modal(
         Signal::derive(speech::said("renamed-meanwhile")),
@@ -324,9 +357,11 @@ pub(super) fn renamed_meanwhile(asked: RenamedMeanwhile, held: Held) -> impl Int
                 html::button()
                     .r#type("button")
                     .on(ev::click, move |_| {
-                        if let Some(shown) = theirs.field.get_untracked() {
-                            shown.set_value(&theirs.theirs);
-                        }
+                        asked.with_value(|asked| {
+                            if let Some(shown) = asked.field.get_untracked() {
+                                shown.set_value(&asked.theirs);
+                            }
+                        });
                         close();
                     })
                     .child(speech::said("renamed-meanwhile-theirs")),
@@ -334,70 +369,14 @@ pub(super) fn renamed_meanwhile(asked: RenamedMeanwhile, held: Held) -> impl Int
                     .r#type("button")
                     .class("primary")
                     .on(ev::click, move |_| {
-                        held.state.retitle(mine.section.clone(), mine.mine.clone());
+                        asked.with_value(|asked| {
+                            tree.outline()
+                                .retitle(asked.section.clone(), asked.mine.clone())
+                        });
                         close();
                     })
                     .child(speech::said("renamed-meanwhile-mine")),
             )),
         ),
     )
-}
-
-fn urging(urge: Urge, section: SectionId, state: OutlineViewState) -> impl IntoView {
-    let (named, icon) = match urge {
-        Urge::Earlier => ("outline-move-earlier", Icon::Earlier),
-        Urge::Later => ("outline-move-later", Icon::Later),
-        Urge::Promote => ("outline-promote", Icon::Promote),
-        Urge::Demote => ("outline-demote", Icon::Demote),
-    };
-    let asked = section.clone();
-    let labelled = section.clone();
-
-    html::button()
-        .r#type("button")
-        .attr("aria-label", move || {
-            tree::about_section(named, &state.title_of(&labelled))
-        })
-        .prop("disabled", move || !state.can(&asked, urge))
-        .on(ev::click, move |event| {
-            event.stop_propagation();
-            state.urge(section.clone(), urge);
-        })
-        .child(icons::mark(icon))
-}
-
-fn writing(section: SectionId, state: OutlineViewState) -> impl IntoView {
-    let labelled = section.clone();
-    let titled = section.clone();
-    let busy = section.clone();
-
-    html::button()
-        .r#type("button")
-        .attr("aria-busy", move || state.writing_in(&busy))
-        .attr("aria-label", move || {
-            tree::about_section("outline-write-in", &state.title_of(&labelled))
-        })
-        .attr("title", move || {
-            tree::about_section("outline-write-in", &state.title_of(&titled))
-        })
-        .on(ev::click, move |event| {
-            event.stop_propagation();
-            state.write_in(section.clone());
-        })
-        .child(icons::mark(Icon::Quill))
-}
-
-fn pruning(section: SectionId, state: OutlineViewState) -> impl IntoView {
-    let labelled = section.clone();
-
-    html::button()
-        .r#type("button")
-        .attr("aria-label", move || {
-            tree::about_section("outline-remove", &state.title_of(&labelled))
-        })
-        .on(ev::click, move |event| {
-            event.stop_propagation();
-            state.remove(section.clone());
-        })
-        .child(icons::mark(Icon::Remove))
 }

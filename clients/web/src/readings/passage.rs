@@ -29,93 +29,137 @@ const SETTLED_AFTER: Duration = Duration::from_millis(250);
 /// and beside it one to leave a remark for whoever may, shown once a selection is made and gone once it is.
 /// A selection made with the mouse or the keys is offered as the button or key is let go;
 /// one made by touch, which lets go of nothing the page hears, once it has rested a moment.
-pub fn offered(commenting: Commenting) -> impl IntoView {
-    let offer = RwSignal::new(None::<Offer>);
-    let pressing = StoredValue::new(false);
-    let resting = StoredValue::new_local(None::<TimeoutHandle>);
-    let looked = move || _ = offer.try_set(selected());
-    let pressed = window_event_listener(ev::pointerdown, move |event| {
-        if event.pointer_type() == "mouse" {
-            pressing.set_value(true);
-        }
-    });
-    let after_pointer = window_event_listener(ev::pointerup, move |_| {
-        pressing.set_value(false);
-        looked();
-    });
-    let after_keys = window_event_listener(ev::keyup, move |_| looked());
-    let changed: Closure<dyn Fn()> = Closure::new(move || {
-        if let Some(waiting) = resting.try_update_value(Option::take).flatten() {
+#[derive(Clone, Copy)]
+pub struct PassageOffer {
+    offer: RwSignal<Option<Offer>>,
+    commenting: Commenting,
+    /// Whether a mouse button is held down, so the selection is offered only once it is let go.
+    pressing: StoredValue<bool>,
+    /// The wait for a selection made by touch to rest, until it is offered.
+    resting: StoredValue<Option<TimeoutHandle>, LocalStorage>,
+}
+
+impl PassageOffer {
+    pub fn in_the_text(commenting: Commenting) -> Self {
+        let passage_offer = Self {
+            offer: RwSignal::new(None),
+            commenting,
+            pressing: StoredValue::new(false),
+            resting: StoredValue::new_local(None),
+        };
+        passage_offer.follow_the_selection();
+
+        passage_offer
+    }
+
+    /// Offers what is selected now, or nothing where nothing is.
+    fn look(self) {
+        _ = self.offer.try_set(crate::readings::passage::selected());
+    }
+
+    fn stop_resting(self) {
+        if let Some(waiting) = self.resting.try_update_value(Option::take).flatten() {
             waiting.clear();
         }
+    }
+
+    /// A selection changed: gone, the offer goes with it; made by touch, it is offered once it rests.
+    fn selection_changed(self) {
+        self.stop_resting();
         let nothing_selected = window()
             .get_selection()
             .ok()
             .flatten()
             .is_none_or(|selection| selection.is_collapsed());
         if nothing_selected {
-            _ = offer.try_set(None);
-        } else if !pressing.get_value() {
-            resting.set_value(set_timeout(looked, SETTLED_AFTER).ok());
+            _ = self.offer.try_set(None);
+        } else if !self.pressing.get_value() {
+            self.resting
+                .set_value(set_timeout(move || self.look(), SETTLED_AFTER).ok());
         }
-    });
-    _ = document()
-        .add_event_listener_with_callback("selectionchange", changed.as_ref().unchecked_ref());
-    let changed = StoredValue::new_local(Some(changed));
-    on_cleanup(move || {
-        pressed.remove();
-        after_pointer.remove();
-        after_keys.remove();
-        if let Some(waiting) = resting.try_update_value(Option::take).flatten() {
-            waiting.clear();
+    }
+
+    /// Begins feedback of a kind on the passage offered, and lets go of the selection.
+    fn begin(self, place: ReadingCopyPlace, kind: FeedbackKind) {
+        self.commenting.begin(place, kind);
+        if let Ok(Some(selection)) = window().get_selection() {
+            _ = selection.remove_all_ranges();
         }
-        if let Some(changed) = changed.try_update_value(Option::take).flatten() {
-            _ = document().remove_event_listener_with_callback(
-                "selectionchange",
-                changed.as_ref().unchecked_ref(),
-            );
+        self.offer.set(None);
+    }
+
+    fn follow_the_selection(self) {
+        let pressed = window_event_listener(ev::pointerdown, move |event| {
+            if event.pointer_type() == "mouse" {
+                self.pressing.set_value(true);
+            }
+        });
+        let after_pointer = window_event_listener(ev::pointerup, move |_| {
+            self.pressing.set_value(false);
+            self.look();
+        });
+        let after_keys = window_event_listener(ev::keyup, move |_| self.look());
+        let changed: Closure<dyn Fn()> = Closure::new(move || self.selection_changed());
+        _ = document()
+            .add_event_listener_with_callback("selectionchange", changed.as_ref().unchecked_ref());
+        let changed = StoredValue::new_local(Some(changed));
+        on_cleanup(move || {
+            pressed.remove();
+            after_pointer.remove();
+            after_keys.remove();
+            self.stop_resting();
+            if let Some(changed) = changed.try_update_value(Option::take).flatten() {
+                _ = document().remove_event_listener_with_callback(
+                    "selectionchange",
+                    changed.as_ref().unchecked_ref(),
+                );
+            }
+        });
+    }
+
+    pub fn view(self) -> impl IntoView {
+        move || {
+            self.offer.get().map(|Offer { place, top, left }| {
+                let place = StoredValue::new(place);
+
+                html::div()
+                    .class("passage-offer")
+                    .style(("top", format!("{top}px")))
+                    .style(("left", format!("{left}px")))
+                    .child((
+                        self.button(
+                            place,
+                            FeedbackKind::Comment,
+                            Icon::Comment,
+                            "feedback-comment-on-passage",
+                        ),
+                        self.commenting.may_remark().then(|| {
+                            self.button(
+                                place,
+                                FeedbackKind::Remark,
+                                Icon::Remark,
+                                "feedback-remark-on-passage",
+                            )
+                        }),
+                    ))
+            })
         }
-    });
+    }
 
-    move || {
-        offer.get().map(|Offer { place, top, left }| {
-            let begun = move |kind: FeedbackKind, icon: Icon, named: &'static str| {
-                let place = place.clone();
-
-                html::button()
-                    .r#type("button")
-                    .class("comment-passage")
-                    .class(("remark", kind == FeedbackKind::Remark))
-                    .on(ev::pointerdown, |event| event.prevent_default())
-                    .on(ev::click, move |_| {
-                        commenting.begin(place.clone(), kind);
-                        if let Ok(Some(selection)) = window().get_selection() {
-                            _ = selection.remove_all_ranges();
-                        }
-                        offer.set(None);
-                    })
-                    .child((icons::mark(icon), html::span().child(speech::said(named))))
-            };
-
-            html::div()
-                .class("passage-offer")
-                .style(("top", format!("{top}px")))
-                .style(("left", format!("{left}px")))
-                .child((
-                    begun(
-                        FeedbackKind::Comment,
-                        Icon::Comment,
-                        "feedback-comment-on-passage",
-                    ),
-                    commenting.may_remark().then(|| {
-                        begun(
-                            FeedbackKind::Remark,
-                            Icon::Remark,
-                            "feedback-remark-on-passage",
-                        )
-                    }),
-                ))
-        })
+    fn button(
+        self,
+        place: StoredValue<ReadingCopyPlace>,
+        kind: FeedbackKind,
+        icon: Icon,
+        named: &'static str,
+    ) -> impl IntoView {
+        html::button()
+            .r#type("button")
+            .class("comment-passage")
+            .class(("remark", kind == FeedbackKind::Remark))
+            .on(ev::pointerdown, |event| event.prevent_default())
+            .on(ev::click, move |_| self.begin(place.get_value(), kind))
+            .child((icons::mark(icon), html::span().child(speech::said(named))))
     }
 }
 

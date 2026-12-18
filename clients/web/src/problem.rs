@@ -36,13 +36,20 @@ impl Refused {
     }
 
     /// Whether something failed and is not cleared yet.
-    #[expect(dead_code, reason = "taken up as the parts are reworked")]
     pub fn any(self) -> bool {
         self.0.with(Option::is_some)
     }
 
+    /// Whether what failed is a refusal of that kind, for a part that says so in its own words.
+    pub fn is(self, kind: &str) -> bool {
+        self.0.with(|failed| {
+            failed
+                .as_ref()
+                .is_some_and(|failed| crate::http::refused_as(failed, kind))
+        })
+    }
+
     /// What failed, for a part that answers some failures in its own way.
-    #[expect(dead_code, reason = "taken up as the parts are reworked")]
     pub fn failure(self) -> Option<ApiError> {
         self.0.get()
     }
@@ -53,7 +60,6 @@ impl Refused {
     }
 
     /// What failed, told as a problem that may be dismissed.
-    #[expect(dead_code, reason = "taken up as the parts are reworked")]
     pub fn shown_to_dismiss(self) -> impl IntoView {
         move || {
             self.0

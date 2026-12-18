@@ -13,7 +13,7 @@ use crate::avatar;
 use crate::blocks;
 use crate::dialog;
 use crate::http::ApiError;
-use crate::problem;
+use crate::problem::Refused;
 use crate::speech;
 
 /// The width asked for the picture on the account page, which shows it 192 pixels wide.
@@ -47,193 +47,324 @@ enum Change {
 }
 
 /// The profile card on the account's own page: its picture, name and address.
-/// The picture is shown, chosen, replaced and removed here.
-pub fn profile_card(session: CurrentSession, account: SignedInAccount) -> impl IntoView {
-    let shown = RwSignal::new(account.picture.clone());
-    let asking = RwSignal::new(Asking::Nothing);
-    let refused = RwSignal::new(None::<ApiError>);
-    let unreadable = RwSignal::new(false);
-    let me = account.account.clone();
+/// The picture is shown, chosen, framed, replaced and removed here.
+#[derive(Clone, Copy)]
+pub struct ProfileCard {
+    account: StoredValue<SignedInAccount>,
+    shown: RwSignal<Option<String>>,
+    asking: RwSignal<Asking>,
+    refused: Refused,
+    unreadable: RwSignal<bool>,
+    uploading: RwSignal<bool>,
+    /// The image chosen, while it is being framed.
+    framing: RwSignal<Option<ImageBitmap>, LocalStorage>,
+    changing: Act<Change>,
+    removing: Act,
+}
 
-    let changing = Act::new(move |change: Change, _: Here| async move {
-        let done = match &change {
-            Change::Show {
-                picture,
-                drop_previous,
-            } => service::change_picture(picture, *drop_previous).await,
-            Change::Remove { drop } => service::remove_picture(*drop).await,
-        };
-        match done {
-            Ok(()) => {
-                let now = match change {
-                    Change::Show { picture, .. } => Some(picture),
-                    Change::Remove { .. } => None,
-                };
-                shown.set(now.clone());
-                session.picture_shown(now);
-                asking.set(Asking::Nothing);
+impl ProfileCard {
+    pub fn of(session: CurrentSession, account: SignedInAccount) -> Self {
+        let shown = RwSignal::new(account.picture.clone());
+        let asking = RwSignal::new(Asking::Nothing);
+        let refused = Refused::new();
+        let account = StoredValue::new(account);
+        let changing = Act::new(move |change: Change, _: Here| async move {
+            let done = match &change {
+                Change::Show {
+                    picture,
+                    drop_previous,
+                } => service::change_picture(picture, *drop_previous).await,
+                Change::Remove { drop } => service::remove_picture(*drop).await,
+            };
+            match done {
+                Ok(()) => {
+                    let now = crate::accounts::picture::shown_after(change);
+                    shown.set(now.clone());
+                    session.picture_shown(now);
+                    asking.set(Asking::Nothing);
+                }
+                Err(failed) => refused.tell(failed),
             }
-            Err(failed) => refused.set(Some(failed)),
-        }
-    });
+        });
+        let removing = Act::new(move |(), _: Here| {
+            let me = account.with_value(|account| account.account.clone());
+            async move {
+                refused.clear();
+                let Some(picture) = shown.get_untracked() else {
+                    return;
+                };
+                if assets::asset(&picture)
+                    .await
+                    .is_ok_and(|asset| asset.only_as_picture_of(&me))
+                {
+                    asking.set(Asking::Removing);
+                } else {
+                    changing.start(Change::Remove { drop: false });
+                }
+            }
+        });
 
-    let uploading = RwSignal::new(false);
-    let framing = RwSignal::new_local(None::<ImageBitmap>);
-    let chosen = move |input: HtmlInputElement| {
-        refused.set(None);
-        unreadable.set(false);
+        Self {
+            account,
+            shown,
+            asking,
+            refused,
+            unreadable: RwSignal::new(false),
+            uploading: RwSignal::new(false),
+            framing: RwSignal::new_local(None),
+            changing,
+            removing,
+        }
+    }
+
+    /// Reads the image chosen in the file field, to be framed.
+    fn chosen(self, input: HtmlInputElement) {
+        self.refused.clear();
+        self.unreadable.set(false);
         let Some(file) = input.files().and_then(|files| files.get(0)) else {
             return;
         };
         input.set_value("");
-        uploading.set(true);
+        self.uploading.set(true);
         spawn_local(async move {
             let image = squaring::decoded(&file).await;
-            uploading.set(false);
+            self.uploading.set(false);
             match image {
-                Ok(image) => framing.set(Some(image)),
-                Err(_) => unreadable.set(true),
+                Ok(image) => self.framing.set(Some(image)),
+                Err(_) => self.unreadable.set(true),
             }
         });
-    };
-    let let_go = move || {
-        if let Some(image) = framing.try_update(Option::take).flatten() {
+    }
+
+    /// Lets go of the image being framed, uploading nothing.
+    fn let_go(self) {
+        if let Some(image) = self.framing.try_update(Option::take).flatten() {
             image.close();
         }
-    };
-    let me_framing = me.clone();
-    let framed = move |square: Square| {
-        let Some(image) = framing.try_update(Option::take).flatten() else {
+    }
+
+    /// Uploads the square framed, then shows it or asks about the picture shown before.
+    fn framed(self, square: Square) {
+        let Some(image) = self.framing.try_update(Option::take).flatten() else {
             return;
         };
-        let me = me_framing.clone();
-        uploading.set(true);
+        let me = self.account.with_value(|account| account.account.clone());
+        self.uploading.set(true);
         spawn_local(async move {
-            let next = uploaded(&image, square, shown.get_untracked(), &me).await;
+            let next = uploaded(&image, square, self.shown.get_untracked(), &me).await;
             image.close();
-            uploading.set(false);
+            self.uploading.set(false);
             match next {
-                Ok(Next::Ask(picture)) => asking.set(Asking::Replacing { picture }),
-                Ok(Next::Show(picture)) => changing.start(Change::Show {
+                Ok(Next::Ask(picture)) => self.asking.set(Asking::Replacing { picture }),
+                Ok(Next::Show(picture)) => self.changing.start(Change::Show {
                     picture,
                     drop_previous: false,
                 }),
-                Err(Failed::Unreadable) => unreadable.set(true),
-                Err(Failed::Refused(failed)) => refused.set(Some(failed)),
+                Err(Failed::Unreadable) => self.unreadable.set(true),
+                Err(Failed::Refused(failed)) => self.refused.tell(failed),
             }
         });
-    };
+    }
 
-    let me_removing = me.clone();
-    let removing = Act::new(move |(), _: Here| {
-        let me = me_removing.clone();
-        async move {
-            refused.set(None);
-            let Some(picture) = shown.get_untracked() else {
-                return;
-            };
-            if assets::asset(&picture)
-                .await
-                .is_ok_and(|asset| asset.only_as_picture_of(&me))
-            {
-                asking.set(Asking::Removing);
-            } else {
-                changing.start(Change::Remove { drop: false });
-            }
-        }
-    });
+    /// Stops asking, what failed forgotten.
+    fn stop_asking(self) {
+        self.refused.clear();
+        self.asking.set(Asking::Nothing);
+    }
 
-    let name = account.name.clone();
-    let tint = avatar::tint_of(&account.account);
+    pub fn view(self) -> impl IntoView {
+        let (heading, email) = self
+            .account
+            .with_value(|account| (account.name.clone(), account.email.clone()));
 
-    let email = account.email.clone();
-    let heading = account.name.clone();
-
-    blocks::card(
-        "profile",
-        (
-            move || match shown.get() {
-                Some(picture) => html::img()
-                    .class("account-picture")
-                    .src(assets::content(&picture, SHOWN))
-                    .alt("")
-                    .into_any(),
-                None => html::span()
-                    .class(format!("account-picture initial {tint}"))
-                    .attr("aria-hidden", "true")
-                    .child(avatar::initial_of(&name))
-                    .into_any(),
-            },
-            html::h2().child(heading),
-            html::p().class("email").child(email),
-            html::div().class("picture-actions").child((
-                html::label()
-                    .class("button")
-                    .attr("aria-busy", move || {
-                        (uploading.get() || changing.running()).then_some("true")
-                    })
-                    .child((
-                        move || {
-                            if shown.with(Option::is_some) {
-                                speech::say("your-account-picture-change")
-                            } else {
-                                speech::say("your-account-picture-choose")
-                            }
-                        },
-                        html::input()
-                            .r#type("file")
-                            .class("visually-hidden")
-                            .attr("accept", ACCEPTED)
-                            .on(ev::change, move |event| {
-                                if let Some(input) = event
-                                    .target()
-                                    .and_then(|target| target.dyn_into::<HtmlInputElement>().ok())
-                                {
-                                    chosen(input);
-                                }
-                            }),
-                    )),
+        blocks::card(
+            "profile",
+            (
+                self.picture(),
+                html::h2().child(heading),
+                html::p().class("email").child(email),
+                html::div()
+                    .class("picture-actions")
+                    .child((self.choosing(), self.removing())),
+                html::p()
+                    .class("hint")
+                    .child(speech::said("your-account-picture-hint")),
                 move || {
-                    shown.with(Option::is_some).then(|| {
-                        html::button()
-                            .r#type("button")
-                            .attr("aria-busy", move || removing.busy())
-                            .on(ev::click, move |_| removing.start(()))
-                            .child(speech::said("your-account-picture-remove"))
+                    self.unreadable.get().then(|| {
+                        html::p()
+                            .class("problem")
+                            .role("alert")
+                            .child(speech::said("your-account-picture-unreadable"))
                     })
                 },
-            )),
-            html::p()
-                .class("hint")
-                .child(speech::said("your-account-picture-hint")),
-            move || {
-                unreadable.get().then(|| {
-                    html::p()
-                        .class("problem")
-                        .role("alert")
-                        .child(speech::said("your-account-picture-unreadable"))
-                })
-            },
-            move || {
-                asking
-                    .with(|asking| *asking == Asking::Nothing)
-                    .then(|| refused.get().map(problem::problem))
-            },
-            move || match asking.get() {
-                Asking::Nothing => None,
-                Asking::Replacing { picture } => {
-                    Some(replacing(picture, changing, asking, refused).into_any())
-                }
-                Asking::Removing => Some(removing_dialog(changing, asking, refused).into_any()),
-            },
-            move || {
-                framing.get().map(|image| {
-                    let framed = framed.clone();
-                    framing::framing_dialog(image, framed, let_go)
-                })
-            },
-        ),
-    )
+                move || {
+                    self.asking
+                        .with(|asking| *asking == Asking::Nothing)
+                        .then(|| self.refused.shown())
+                },
+                move || match self.asking.get() {
+                    Asking::Nothing => None,
+                    Asking::Replacing { picture } => Some(self.replacing(picture).into_any()),
+                    Asking::Removing => Some(self.removing_dialog().into_any()),
+                },
+                move || {
+                    self.framing.get().map(|image| {
+                        framing::framing_dialog(
+                            image,
+                            move |square| self.framed(square),
+                            move || self.let_go(),
+                        )
+                    })
+                },
+            ),
+        )
+    }
+
+    fn picture(self) -> impl IntoView {
+        let (name, tint) = self
+            .account
+            .with_value(|account| (account.name.clone(), avatar::tint_of(&account.account)));
+
+        move || match self.shown.get() {
+            Some(picture) => html::img()
+                .class("account-picture")
+                .src(assets::content(&picture, SHOWN))
+                .alt("")
+                .into_any(),
+            None => html::span()
+                .class(format!("account-picture initial {tint}"))
+                .attr("aria-hidden", "true")
+                .child(avatar::initial_of(&name))
+                .into_any(),
+        }
+    }
+
+    /// The file field that chooses a picture, as a button.
+    fn choosing(self) -> impl IntoView {
+        html::label()
+            .class("button")
+            .attr("aria-busy", move || {
+                (self.uploading.get() || self.changing.running()).then_some("true")
+            })
+            .child((
+                move || {
+                    if self.shown.with(Option::is_some) {
+                        speech::say("your-account-picture-change")
+                    } else {
+                        speech::say("your-account-picture-choose")
+                    }
+                },
+                html::input()
+                    .r#type("file")
+                    .class("visually-hidden")
+                    .attr("accept", ACCEPTED)
+                    .on(ev::change, move |event| {
+                        if let Some(input) = event
+                            .target()
+                            .and_then(|target| target.dyn_into::<HtmlInputElement>().ok())
+                        {
+                            self.chosen(input);
+                        }
+                    }),
+            ))
+    }
+
+    fn removing(self) -> impl IntoView {
+        move || {
+            self.shown.with(Option::is_some).then(|| {
+                html::button()
+                    .r#type("button")
+                    .attr("aria-busy", move || self.removing.busy())
+                    .on(ev::click, move |_| self.removing.start(()))
+                    .child(speech::said("your-account-picture-remove"))
+            })
+        }
+    }
+
+    /// Asks whether the picture shown before is kept as a file once the new one shows, or deleted.
+    fn replacing(self, picture: String) -> impl IntoView {
+        let close = move || self.stop_asking();
+        let picture = StoredValue::new(picture);
+        let changing = self.changing;
+        let show = move |drop_previous: bool| {
+            changing.start(Change::Show {
+                picture: picture.get_value(),
+                drop_previous,
+            })
+        };
+
+        dialog::modal(
+            Signal::derive(|| speech::say("picture-replaced-heading")),
+            "replacing-picture",
+            close,
+            (
+                html::p().child(speech::said("picture-replaced-hint")),
+                self.refused.shown(),
+                html::div().class("dialog-actions").child((
+                    html::button()
+                        .r#type("button")
+                        .on(ev::click, move |_| close())
+                        .child(speech::said("picture-cancel")),
+                    html::button()
+                        .r#type("button")
+                        .attr("aria-busy", move || changing.busy())
+                        .on(ev::click, move |_| show(false))
+                        .child(speech::said("picture-keep")),
+                    html::button()
+                        .r#type("button")
+                        .class("danger")
+                        .attr("aria-busy", move || changing.busy())
+                        .on(ev::click, move |_| show(true))
+                        .child(speech::said("picture-delete")),
+                )),
+            ),
+        )
+    }
+
+    /// Asks whether the picture is kept as a file once it is no longer shown, or deleted.
+    fn removing_dialog(self) -> impl IntoView {
+        let close = move || self.stop_asking();
+        let changing = self.changing;
+
+        dialog::modal(
+            Signal::derive(|| speech::say("picture-removed-heading")),
+            "removing-picture",
+            close,
+            (
+                html::p().child(speech::said("picture-removed-hint")),
+                self.refused.shown(),
+                html::div().class("dialog-actions").child((
+                    html::button()
+                        .r#type("button")
+                        .on(ev::click, move |_| close())
+                        .child(speech::said("picture-cancel")),
+                    html::button()
+                        .r#type("button")
+                        .attr("aria-busy", move || changing.busy())
+                        .on(ev::click, move |_| {
+                            changing.start(Change::Remove { drop: false })
+                        })
+                        .child(speech::said("picture-remove-keep")),
+                    html::button()
+                        .r#type("button")
+                        .class("danger")
+                        .attr("aria-busy", move || changing.busy())
+                        .on(ev::click, move |_| {
+                            changing.start(Change::Remove { drop: true })
+                        })
+                        .child(speech::said("picture-remove-delete")),
+                )),
+            ),
+        )
+    }
+}
+
+/// The picture shown once a change is made: the new one, or none once removed.
+fn shown_after(change: Change) -> Option<String> {
+    match change {
+        Change::Show { picture, .. } => Some(picture),
+        Change::Remove { .. } => None,
+    }
 }
 
 /// What follows an upload: asking whether to keep the picture shown before, or showing the new one at once.
@@ -273,94 +404,22 @@ async fn uploaded(
     })
 }
 
-fn replacing(
-    picture: String,
-    changing: Act<Change>,
-    asking: RwSignal<Asking>,
-    refused: RwSignal<Option<ApiError>>,
-) -> impl IntoView {
-    let close = move || {
-        refused.set(None);
-        asking.set(Asking::Nothing);
-    };
-    let keeping = picture.clone();
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-    dialog::modal(
-        Signal::derive(|| speech::say("picture-replaced-heading")),
-        "replacing-picture",
-        close,
-        (
-            html::p().child(speech::said("picture-replaced-hint")),
-            move || refused.get().map(problem::problem),
-            html::div().class("dialog-actions").child((
-                html::button()
-                    .r#type("button")
-                    .on(ev::click, move |_| close())
-                    .child(speech::said("picture-cancel")),
-                html::button()
-                    .r#type("button")
-                    .attr("aria-busy", move || changing.busy())
-                    .on(ev::click, move |_| {
-                        changing.start(Change::Show {
-                            picture: keeping.clone(),
-                            drop_previous: false,
-                        })
-                    })
-                    .child(speech::said("picture-keep")),
-                html::button()
-                    .r#type("button")
-                    .class("danger")
-                    .attr("aria-busy", move || changing.busy())
-                    .on(ev::click, move |_| {
-                        changing.start(Change::Show {
-                            picture: picture.clone(),
-                            drop_previous: true,
-                        })
-                    })
-                    .child(speech::said("picture-delete")),
-            )),
-        ),
-    )
-}
+    #[test]
+    fn a_picture_shown_or_removed_is_what_shows_after() {
+        // given: a picture shown in place of another, and a picture removed
+        let showing = Change::Show {
+            picture: "asset_1".to_owned(),
+            drop_previous: true,
+        };
+        let removing = Change::Remove { drop: false };
 
-fn removing_dialog(
-    changing: Act<Change>,
-    asking: RwSignal<Asking>,
-    refused: RwSignal<Option<ApiError>>,
-) -> impl IntoView {
-    let close = move || {
-        refused.set(None);
-        asking.set(Asking::Nothing);
-    };
-
-    dialog::modal(
-        Signal::derive(|| speech::say("picture-removed-heading")),
-        "removing-picture",
-        close,
-        (
-            html::p().child(speech::said("picture-removed-hint")),
-            move || refused.get().map(problem::problem),
-            html::div().class("dialog-actions").child((
-                html::button()
-                    .r#type("button")
-                    .on(ev::click, move |_| close())
-                    .child(speech::said("picture-cancel")),
-                html::button()
-                    .r#type("button")
-                    .attr("aria-busy", move || changing.busy())
-                    .on(ev::click, move |_| {
-                        changing.start(Change::Remove { drop: false })
-                    })
-                    .child(speech::said("picture-remove-keep")),
-                html::button()
-                    .r#type("button")
-                    .class("danger")
-                    .attr("aria-busy", move || changing.busy())
-                    .on(ev::click, move |_| {
-                        changing.start(Change::Remove { drop: true })
-                    })
-                    .child(speech::said("picture-remove-delete")),
-            )),
-        ),
-    )
+        // expect: the new picture shows after the one
+        assert_eq!(shown_after(showing), Some("asset_1".to_owned()));
+        // and: none after the other
+        assert_eq!(shown_after(removing), None);
+    }
 }

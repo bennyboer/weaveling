@@ -25,9 +25,7 @@ impl Setting {
         usual: &'static str,
     ) -> Self {
         let kept_as = format!("weaveling.{view}.{named}");
-        let recalled = kept::recall(&kept_as)
-            .and_then(|kept| options.iter().find(|option| **option == kept).copied())
-            .unwrap_or(usual);
+        let recalled = crate::text_set_up::recalled_among(kept::recall(&kept_as), options, usual);
 
         Self {
             view,
@@ -110,69 +108,107 @@ impl SetUp {
             setting.choose(setting.usual);
         }
     }
+
+    fn usual(self) -> bool {
+        self.settings()
+            .iter()
+            .all(|setting| setting.chosen.get() == setting.usual)
+    }
+}
+
+/// The option kept, where it is still one of the options; otherwise the usual one.
+fn recalled_among(
+    kept: Option<String>,
+    options: &'static [&'static str],
+    usual: &'static str,
+) -> &'static str {
+    kept.and_then(|kept| options.iter().find(|option| **option == kept).copied())
+        .unwrap_or(usual)
 }
 
 /// The button that opens how the text reads, each setting a row of buttons to press, and a way back to the usual set-up;
 /// the same in the reading view's bar above the text and in the writing view's status bar.
 pub fn set_up_button(set_up: SetUp) -> impl IntoView {
-    let open = RwSignal::new(false);
-    let button: NodeRef<html::Button> = NodeRef::new();
-    let close = move || {
-        open.set(false);
-        if let Some(button) = button.get_untracked() {
-            _ = button.focus();
-        }
-    };
-    let holder: NodeRef<html::Div> = NodeRef::new();
-    switcher::closed_when_clicked_away(holder, open);
-
-    html::div().class("set-up").node_ref(holder).child((
-        html::button()
-            .node_ref(button)
-            .r#type("button")
-            .class("set-up-button")
-            .attr("aria-label", speech::said("reading-set-up"))
-            .attr("title", speech::said("reading-set-up"))
-            .attr("aria-haspopup", "dialog")
-            .attr("aria-controls", PANEL)
-            .attr("aria-expanded", move || open.get().to_string())
-            .on(ev::click, move |_| open.update(|shown| *shown = !*shown))
-            .child(html::span().attr("aria-hidden", "true").child("Aa")),
-        move || {
-            open.get().then(|| {
-                html::div()
-                    .id(PANEL)
-                    .class("set-up-panel")
-                    .role("dialog")
-                    .attr("aria-label", speech::said("reading-set-up"))
-                    .on(ev::keydown, move |pressed| {
-                        if pressed.key() == "Escape" {
-                            close();
-                        }
-                    })
-                    .child((
-                        set_up
-                            .settings()
-                            .into_iter()
-                            .map(crate::text_set_up::setting_row)
-                            .collect::<Vec<_>>(),
-                        html::button()
-                            .r#type("button")
-                            .class("turning")
-                            .disabled(move || set_up.usual())
-                            .on(ev::click, move |_| set_up.reset())
-                            .child(speech::said("reading-set-up-reset")),
-                    ))
-            })
-        },
-    ))
+    SetUpButton::of(set_up).view()
 }
 
-impl SetUp {
-    fn usual(self) -> bool {
-        self.settings()
-            .iter()
-            .all(|setting| setting.chosen.get() == setting.usual)
+/// The button for how the text reads, with its panel while open; a click away or Escape closes it.
+#[derive(Clone, Copy)]
+struct SetUpButton {
+    set_up: SetUp,
+    open: RwSignal<bool>,
+    button: NodeRef<html::Button>,
+    holder: NodeRef<html::Div>,
+}
+
+impl SetUpButton {
+    fn of(set_up: SetUp) -> Self {
+        let set_up_button = Self {
+            set_up,
+            open: RwSignal::new(false),
+            button: NodeRef::new(),
+            holder: NodeRef::new(),
+        };
+        switcher::closed_when_clicked_away(set_up_button.holder, set_up_button.open);
+
+        set_up_button
+    }
+
+    fn toggle(self) {
+        self.open.update(|shown| *shown = !*shown);
+    }
+
+    /// Closes the panel, and gives the focus back to the button.
+    fn close(self) {
+        self.open.set(false);
+        if let Some(button) = self.button.get_untracked() {
+            _ = button.focus();
+        }
+    }
+
+    fn view(self) -> impl IntoView {
+        html::div().class("set-up").node_ref(self.holder).child((
+            html::button()
+                .node_ref(self.button)
+                .r#type("button")
+                .class("set-up-button")
+                .attr("aria-label", speech::said("reading-set-up"))
+                .attr("title", speech::said("reading-set-up"))
+                .attr("aria-haspopup", "dialog")
+                .attr("aria-controls", PANEL)
+                .attr("aria-expanded", move || self.open.get().to_string())
+                .on(ev::click, move |_| self.toggle())
+                .child(html::span().attr("aria-hidden", "true").child("Aa")),
+            move || self.open.get().then(|| self.panel()),
+        ))
+    }
+
+    fn panel(self) -> impl IntoView {
+        let set_up = self.set_up;
+
+        html::div()
+            .id(PANEL)
+            .class("set-up-panel")
+            .role("dialog")
+            .attr("aria-label", speech::said("reading-set-up"))
+            .on(ev::keydown, move |pressed| {
+                if pressed.key() == "Escape" {
+                    self.close();
+                }
+            })
+            .child((
+                set_up
+                    .settings()
+                    .into_iter()
+                    .map(crate::text_set_up::setting_row)
+                    .collect::<Vec<_>>(),
+                html::button()
+                    .r#type("button")
+                    .class("turning")
+                    .disabled(move || set_up.usual())
+                    .on(ev::click, move |_| set_up.reset())
+                    .child(speech::said("reading-set-up-reset")),
+            ))
     }
 }
 
@@ -206,4 +242,31 @@ fn setting_row(setting: Setting) -> impl IntoView {
                     .collect::<Vec<_>>(),
             ),
         ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SIZES: &[&str] = &["small", "medium", "large"];
+
+    #[test]
+    fn an_option_kept_is_recalled() {
+        // expect:
+        assert_eq!(
+            recalled_among(Some("large".to_owned()), SIZES, "medium"),
+            "large"
+        );
+    }
+
+    #[test]
+    fn nothing_kept_or_an_option_no_longer_offered_is_the_usual_one() {
+        // expect: nothing kept
+        assert_eq!(recalled_among(None, SIZES, "medium"), "medium");
+        // and: an option no longer offered
+        assert_eq!(
+            recalled_among(Some("huge".to_owned()), SIZES, "medium"),
+            "medium"
+        );
+    }
 }

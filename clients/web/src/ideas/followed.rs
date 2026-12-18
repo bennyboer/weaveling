@@ -3,7 +3,7 @@ use leptos::task;
 
 use crate::http::ApiError;
 use crate::ideas::model;
-use crate::ideas::model::{Idea, IdeaId, Told};
+use crate::ideas::model::{Idea, IdeaId};
 use crate::ideas::service;
 use crate::ideas::working;
 use crate::ideas::working::Ideas;
@@ -62,19 +62,8 @@ impl FollowedIdeas {
 
     fn heard(self, told: FrameDTO) {
         let awaited = model::awaited(&told);
-        if !untrack(|| self.copies.is_read()) {
-            return self.read(awaited);
-        }
-        let about = told.of.clone().map(IdeaId::from);
-        let held = about
-            .as_ref()
-            .and_then(|about| self.copies.confirmed_one(about));
-        match about.zip(model::told_about(held.as_ref(), told)) {
-            Some((about, Told::Changed(idea))) => self.copies.take_in(about, idea),
-            Some((about, Told::Discarded)) => self.copies.forget(&about),
-            Some((_, Told::Unchanged)) => {}
-            None => self.read(awaited),
-        }
+        self.copies
+            .heard(told, model::changed_by, move || self.read(awaited));
     }
 
     fn read(self, awaited: Option<Awaited<IdeaId>>) {

@@ -5,13 +5,14 @@ use leptos_router::NavigateOptions;
 use leptos_router::components::A;
 use leptos_router::hooks;
 use wasm_bindgen::{JsCast, JsValue};
-use web_sys::{Element, FocusEvent, KeyboardEvent, ScrollIntoViewOptions, ScrollLogicalPosition};
+use web_sys::{
+    Element, FocusEvent, KeyboardEvent, PointerEvent, ScrollIntoViewOptions, ScrollLogicalPosition,
+};
 
 use crate::feedback::marks;
 use crate::feedback::marks::MarksWhileWriting;
 use crate::feedback::pending::PendingHere;
 use crate::outline::model::{Section, SectionId};
-use crate::problem;
 use crate::projects::open_project::OpenProject;
 use crate::route;
 use crate::scene_break;
@@ -22,6 +23,7 @@ use crate::writing::beginnings::Pending;
 use crate::writing::bringing_back;
 use crate::writing::bringing_back::Landing;
 use crate::writing::contents;
+use crate::writing::desk::WritingDesk;
 use crate::writing::drawers;
 use crate::writing::focus;
 use crate::writing::formatting;
@@ -31,6 +33,7 @@ use crate::writing::image_choice;
 use crate::writing::inspecting;
 use crate::writing::inspector::Inspected;
 use crate::writing::margin::Edge;
+use crate::writing::marked_feedback::MarkedFeedback;
 use crate::writing::menus;
 use crate::writing::opening;
 use crate::writing::placing;
@@ -39,6 +42,7 @@ use crate::writing::question;
 use crate::writing::question::Question;
 use crate::writing::quiet_note;
 use crate::writing::scene_in_flow;
+use crate::writing::scene_in_flow::SceneInFlow;
 use crate::writing::settings_dialog;
 use crate::writing::sharing;
 use crate::writing::side::Side;
@@ -46,7 +50,6 @@ use crate::writing::status_note;
 use crate::writing::typewriter;
 use crate::writing::viewport::SCENE_PLACE;
 use crate::writing::walk::{Stop, Towards};
-use crate::writing::write_view_state::WriteViewState;
 
 #[component]
 pub fn WriteView(
@@ -55,7 +58,7 @@ pub fn WriteView(
     asset: Option<String>,
     side: Side,
 ) -> impl IntoView {
-    let state = WriteViewState::open(&route::project_id(&project), side);
+    let desk = WritingDesk::open(&route::project_id(&project), side);
     let pending = PendingHere::asked(route::project_id(&project));
     provide_context(pending);
     marks::marked_while_writing(pending);
@@ -66,44 +69,69 @@ pub fn WriteView(
     open_project.open(&route::project_id(&project));
     Effect::new(move || {
         if let Some(failure) = open_project.refused() {
-            state.problems.report(failure);
+            desk.problems.tell(failure);
         }
     });
-    let switching = project.clone();
-    let placed_from = project.clone();
-    let segment = project.clone();
-    let shared_from = project.clone();
-    let marked_in = project.clone();
-    let open = Memo::new(move |_| state.structure.is_open());
-    let unshaped = Memo::new(move |_| state.structure.is_unshaped());
+    let project = StoredValue::new(project);
+    land_where_asked(desk, project, following, asset);
+    Effect::new(move || {
+        if let Some((first, last)) = desk.choosing.span() {
+            _ = request_animation_frame(move || shown_as_selected(&first, &last));
+        }
+    });
+    let choosing_by_dragging = StoredValue::new(false);
+    follow_the_pointer_and_the_keys(choosing_by_dragging, desk);
+    quiet_note::told_quietly(desk);
 
+    (
+        focus::focus_line(desk),
+        book_view(project, open_project, choosing_by_dragging, desk),
+        question::asking(desk),
+        bringing_back::bringing_back(desk),
+        status_note::status_note(desk),
+        inspecting::inspecting(desk, project.get_value()),
+        (side == Side::Book).then(|| contents::contents(desk)),
+        drawers::drawer_toggles(desk),
+        going_back::going_back(desk),
+        inspecting::ideas_to_choose(desk),
+        settings_dialog::settings_dialog(desk),
+        image_choice::dialog(desk),
+        sharing::dialog(desk, project.get_value()),
+        typewriter::typewriter_scrolling(desk),
+        placing::placing(desk, project.get_value()),
+        MarkedFeedback::in_project(route::project_id(&project.get_value()), pending, desk).view(),
+    )
+}
+
+/// Once the desk is open, lands where the address asks: a scene on the other side moves the address there,
+/// a scene on this side is landed on, and the address then drops the scene.
+fn land_where_asked(
+    desk: WritingDesk,
+    project: StoredValue<String>,
+    following: Option<SceneId>,
+    asset: Option<String>,
+) {
+    let side = desk.side;
+    let open = Memo::new(move |_| desk.structure.is_open());
     let navigate = hooks::use_navigate();
 
     Effect::new(move |landed: Option<bool>| {
-        let ready = open.get() && (side == Side::Book || state.loose.is_known());
+        let ready = open.get() && (side == Side::Book || desk.loose.is_known());
         if landed == Some(true) || !ready {
             return landed.unwrap_or(false);
         }
-
         let elsewhere = following.clone().filter(|scene| {
-            let in_the_book = untrack(|| state.structure.holds(scene));
+            let in_the_book = untrack(|| desk.structure.holds(scene));
 
             match side {
                 Side::Book => !in_the_book,
                 Side::Loose => in_the_book,
             }
         });
-
+        let project = project.get_value();
         match elsewhere {
             Some(scene) => navigate(
-                &match (side, &asset) {
-                    (Side::Book, None) => route::loose_scene_at(&project, &scene),
-                    (Side::Loose, None) => route::writing_at(&project, &scene),
-                    (Side::Book, Some(asset)) => {
-                        route::loose_scene_at_asset(&project, &scene, asset)
-                    }
-                    (Side::Loose, Some(asset)) => route::writing_at_asset(&project, &scene, asset),
-                },
+                &on_the_other_side(&project, side, &scene, asset.as_deref()),
                 NavigateOptions {
                     replace: true,
                     ..Default::default()
@@ -119,28 +147,35 @@ pub fn WriteView(
                     };
                     let _ = history.replace_state_with_url(&JsValue::NULL, "", Some(&here));
                 }
-                untrack(|| state.left_off.land(following.clone(), asset.clone()));
+                untrack(|| desk.left_off.land(following.clone(), asset.clone()));
             }
         }
 
         true
     });
+}
 
-    Effect::new(move || {
-        if let Some((first, last)) = state.choosing.span() {
-            _ = request_animation_frame(move || shown_as_selected(&first, &last));
-        }
-    });
+/// Where a scene asked for on one side is written on the other, at the asset asked for, if any.
+fn on_the_other_side(project: &str, side: Side, scene: &SceneId, asset: Option<&str>) -> String {
+    match (side, asset) {
+        (Side::Book, None) => route::loose_scene_at(project, scene),
+        (Side::Loose, None) => route::writing_at(project, scene),
+        (Side::Book, Some(asset)) => route::loose_scene_at_asset(project, scene, asset),
+        (Side::Loose, Some(asset)) => route::writing_at_asset(project, scene, asset),
+    }
+}
 
+/// Follows the pointer and the keys on the whole window: choosing by dragging or by a shifted click,
+/// carrying what is moved, letting go of the margin, copying, and the keys while writing or choosing.
+fn follow_the_pointer_and_the_keys(choosing_by_dragging: StoredValue<bool>, desk: WritingDesk) {
     let dragging_from = StoredValue::new(None::<Stop>);
-    let choosing_by_dragging = StoredValue::new(false);
     let pressing = window_event_listener(ev::pointerdown, move |event| {
         let pressed = (event.button() == 0)
             .then(|| stop_at(event.client_x(), event.client_y()))
             .flatten();
         if event.shift_key()
             && let Some(clicked) = pressed.clone()
-            && reached_by_shift_click(clicked, state)
+            && reached_by_shift_click(clicked, desk)
         {
             event.prevent_default();
             return;
@@ -148,62 +183,27 @@ pub fn WriteView(
         dragging_from.set_value(pressed);
     });
     let dragging = window_event_listener(ev::pointermove, move |event| {
-        if state.moving.is_carrying() {
-            state.moving.carry_to(f64::from(event.client_y()));
-            return;
-        }
-        let Some(from) = dragging_from.get_value() else {
-            return;
-        };
-        let Some(over) = stop_at(event.client_x(), event.client_y()) else {
-            return;
-        };
-        if !state.choosing.is_active() {
-            if over == from {
-                return;
-            }
-            choosing_by_dragging.set_value(true);
-            state.choosing.begin_at(from);
-            crate::writing::choosing::hand_the_keys_to_the_book();
-        }
-        state.choosing.reach_to(over);
-        drawn_again_after_the_browser(state);
+        dragged(&event, dragging_from, choosing_by_dragging, desk);
     });
     let letting_go = window_event_listener(ev::pointerup, move |_| {
-        if state.moving.is_carrying() {
-            state.moving.put_down();
+        if desk.moving.is_carrying() {
+            desk.moving.put_down();
             return;
         }
-        if dragging_from.get_value().is_some() && state.choosing.is_active() {
-            drawn_again_after_the_browser(state);
+        if dragging_from.get_value().is_some() && desk.choosing.is_active() {
+            drawn_again_after_the_browser(desk);
         }
         dragging_from.set_value(None);
         choosing_by_dragging.set_value(false);
     });
     let cancelled = window_event_listener(ev::pointercancel, move |_| {
-        state.moving.put_back();
+        desk.moving.put_back();
         dragging_from.set_value(None);
         choosing_by_dragging.set_value(false);
     });
-    let clicking = window_event_listener(ev::click, move |_| state.margin.let_go());
-    let copying = window_event_listener(ev::copy, move |event| state.copying.copied(&event));
-    let typing = window_event_listener(ev::keydown, move |event| {
-        if state.moving.is_carrying() {
-            if event.key() == "Escape" {
-                event.prevent_default();
-                state.moving.put_back();
-            }
-            return;
-        }
-        match state.choosing.is_active() && !state.margin.asking_untracked() {
-            true => {
-                if !event.default_prevented() {
-                    choosing(&event, state);
-                }
-            }
-            false => writing(&event, state),
-        }
-    });
+    let clicking = window_event_listener(ev::click, move |_| desk.margin.let_go());
+    let copying = window_event_listener(ev::copy, move |event| desk.copying.copied(&event));
+    let typing = window_event_listener(ev::keydown, move |event| typed(&event, desk));
     on_cleanup(move || {
         clicking.remove();
         pressing.remove();
@@ -212,11 +212,70 @@ pub fn WriteView(
         cancelled.remove();
         copying.remove();
         typing.remove();
-        state.viewport.close();
-        state.connection.with_value(SyncConnection::close);
+        desk.viewport.close();
+        desk.connection.with_value(SyncConnection::close);
     });
+}
 
-    let book_view = html::article()
+/// The pointer moved: what is carried follows it, and a press dragged over another stop begins choosing.
+fn dragged(
+    event: &PointerEvent,
+    dragging_from: StoredValue<Option<Stop>>,
+    choosing_by_dragging: StoredValue<bool>,
+    desk: WritingDesk,
+) {
+    if desk.moving.is_carrying() {
+        desk.moving.carry_to(f64::from(event.client_y()));
+        return;
+    }
+    let Some(from) = dragging_from.get_value() else {
+        return;
+    };
+    let Some(over) = stop_at(event.client_x(), event.client_y()) else {
+        return;
+    };
+    if !desk.choosing.is_active() {
+        if over == from {
+            return;
+        }
+        choosing_by_dragging.set_value(true);
+        desk.choosing.begin_at(from);
+        crate::writing::choosing::hand_the_keys_to_the_book();
+    }
+    desk.choosing.reach_to(over);
+    drawn_again_after_the_browser(desk);
+}
+
+fn typed(event: &KeyboardEvent, desk: WritingDesk) {
+    if desk.moving.is_carrying() {
+        if event.key() == "Escape" {
+            event.prevent_default();
+            desk.moving.put_back();
+        }
+        return;
+    }
+    match desk.choosing.is_active() && !desk.margin.asking_untracked() {
+        true => {
+            if !event.default_prevented() {
+                choosing(event, desk);
+            }
+        }
+        false => writing(event, desk),
+    }
+}
+
+/// The article the book or the loose scenes are written in, set up as the author keeps it.
+fn book_view(
+    project: StoredValue<String>,
+    open_project: OpenProject,
+    choosing_by_dragging: StoredValue<bool>,
+    desk: WritingDesk,
+) -> impl IntoView {
+    let side = desk.side;
+    let open = Memo::new(move |_| desk.structure.is_open());
+    let unshaped = Memo::new(move |_| desk.structure.is_unshaped());
+
+    html::article()
         .class("writing")
         .attr("aria-label", speech::said("book"))
         .style(("--empty-scene", move || {
@@ -225,95 +284,75 @@ pub fn WriteView(
         .attr("tabindex", "-1")
         .attr("lang", move || open_project.language())
         .attr("spellcheck", move || {
-            state.settings.checks_spelling().to_string()
+            desk.settings.checks_spelling().to_string()
         })
-        .class(("justified", move || state.settings.justifies()))
-        .attr("data-text-size", move || state.set_up.text_size())
-        .attr("data-font", move || state.set_up.font())
-        .attr("data-line-width", move || state.set_up.line_width())
-        .attr("data-line-spacing", move || state.set_up.line_spacing())
+        .class(("justified", move || desk.settings.justifies()))
+        .attr("data-text-size", move || desk.set_up.text_size())
+        .attr("data-font", move || desk.set_up.font())
+        .attr("data-line-width", move || desk.set_up.line_width())
+        .attr("data-line-spacing", move || desk.set_up.line_spacing())
         .class(("typewriter", move || {
-            state.settings.scrolls_like_a_typewriter()
+            desk.settings.scrolls_like_a_typewriter()
         }))
         .on(ev::focusin, move |event| {
-            state.left_off.let_go_of_the_offer();
-            if !is_the_book_itself(&event) {
-                match choosing_by_dragging.get_value() {
-                    true => crate::writing::choosing::hand_the_keys_to_the_book(),
-                    false => state.choosing.let_go(),
-                }
-            }
-            if let Some(section) = section_around(&event) {
-                state.writing_in.moved_to(section);
-            }
-            if let Some(scene) = scene_around(&event) {
-                state.writing_in.wrote_in(Some(scene.clone()));
-                state.inspector.follow(Inspected::Scene(scene));
-            } else {
-                state.writing_in.wrote_in(None);
-                if let Some(section) = heading_of(&event) {
-                    state.inspector.follow(Inspected::Section(section));
-                }
-            }
+            focused(&event, choosing_by_dragging, desk);
         })
         .child((
-            move || state.problems.latest().map(problem::problem),
+            desk.problems.shown(),
             move || {
-                let anything_outside = !state.loose.in_order().is_empty();
+                let anything_outside = !desk.loose.in_order().is_empty();
 
                 (side == Side::Loose || anything_outside)
-                    .then(|| side_switch(switching.clone(), state))
+                    .then(|| side_switch(project.get_value(), desk))
             },
             move || match side {
                 Side::Book => (
-                    unshaped.get().then(|| heading::first_heading(state)),
-                    open.get().then(|| book(state)),
+                    unshaped.get().then(|| heading::first_heading(desk)),
+                    open.get().then(|| book(desk)),
                 )
                     .into_any(),
-                Side::Loose => open.get().then(|| loose_side(state)).into_any(),
+                Side::Loose => open.get().then(|| loose_side(desk)).into_any(),
             },
-        ));
-
-    quiet_note::told_quietly(state);
-
-    (
-        focus::focus_line(state),
-        book_view,
-        question::asking(state),
-        bringing_back::bringing_back(state),
-        status_note::status_note(state),
-        inspecting::inspecting(state, segment),
-        (side == Side::Book).then(|| contents::contents(state)),
-        drawers::drawer_toggles(state),
-        going_back::going_back(state),
-        inspecting::ideas_to_choose(state),
-        settings_dialog::settings_dialog(state),
-        image_choice::dialog(state),
-        sharing::dialog(state, shared_from),
-        typewriter::typewriter_scrolling(state),
-        placing::placing(state, placed_from),
-        crate::writing::marked_feedback::card_on_the_marks(
-            state,
-            pending,
-            route::project_id(&marked_in),
-        ),
-    )
+        ))
 }
 
-fn writing(event: &KeyboardEvent, state: WriteViewState) {
+/// Something in the book took the focus: the offer to go back is let go, and what is written in is followed.
+fn focused(event: &FocusEvent, choosing_by_dragging: StoredValue<bool>, desk: WritingDesk) {
+    desk.left_off.let_go_of_the_offer();
+    if !is_the_book_itself(event) {
+        match choosing_by_dragging.get_value() {
+            true => crate::writing::choosing::hand_the_keys_to_the_book(),
+            false => desk.choosing.let_go(),
+        }
+    }
+    if let Some(section) = section_around(event) {
+        desk.writing_in.moved_to(section);
+    }
+    if let Some(scene) = scene_around(event) {
+        desk.writing_in.wrote_in(Some(scene.clone()));
+        desk.inspector.follow(Inspected::Scene(scene));
+    } else {
+        desk.writing_in.wrote_in(None);
+        if let Some(section) = heading_of(event) {
+            desk.inspector.follow(Inspected::Section(section));
+        }
+    }
+}
+
+fn writing(event: &KeyboardEvent, desk: WritingDesk) {
     match event.key().as_str() {
-        "Escape" if question::may_be_left(state) => state.margin.return_to_writing(),
-        "F10" if event.shift_key() => menus::open_menu_where_writing(event, state),
+        "Escape" if question::may_be_left(desk) => desk.margin.return_to_writing(),
+        "F10" if event.shift_key() => menus::open_menu_where_writing(event, desk),
         "F" | "f" if event.shift_key() && (event.ctrl_key() || event.meta_key()) => {
             event.prevent_default();
-            state.focus.toggle();
+            desk.focus.toggle();
         }
         _ => {}
     }
 }
 
-fn choosing(event: &KeyboardEvent, state: WriteViewState) {
-    let selection = state.choosing;
+fn choosing(event: &KeyboardEvent, desk: WritingDesk) {
+    let selection = desk.choosing;
     let shifted = event.shift_key();
     let commanding = event.ctrl_key() || event.meta_key();
 
@@ -325,7 +364,7 @@ fn choosing(event: &KeyboardEvent, state: WriteViewState) {
                 _ => Towards::After,
             };
             if let Some(reached) = selection.reach(towards) {
-                bring_into_sight(&reached, state);
+                bring_into_sight(&reached, desk);
             }
         }
         "a" | "A" if commanding => {
@@ -334,21 +373,20 @@ fn choosing(event: &KeyboardEvent, state: WriteViewState) {
         }
         "Delete" | "Backspace" => {
             event.prevent_default();
-            state
-                .margin
-                .ask(removing(selection.in_reading_order(), state));
+            desk.margin
+                .ask(removing(selection.in_reading_order(), desk));
         }
         "Escape" | "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight" => {
             event.prevent_default();
             if let Some(head) = selection.head() {
                 selection.let_go();
-                bring_into_sight(&head, state);
+                bring_into_sight(&head, desk);
                 let back = match &head {
-                    Stop::Scene(scene) => state.editors.back_into(scene),
+                    Stop::Scene(scene) => desk.editors.back_into(scene),
                     _ => false,
                 };
-                if !back && !state.walk.arrive(&head, Towards::After) {
-                    state.walk.arrive_when_drawn(head);
+                if !back && !desk.walk.arrive(&head, Towards::After) {
+                    desk.walk.arrive_when_drawn(head);
                 }
             }
         }
@@ -356,7 +394,7 @@ fn choosing(event: &KeyboardEvent, state: WriteViewState) {
     }
 }
 
-fn removing(chosen: Vec<Stop>, state: WriteViewState) -> Question {
+fn removing(chosen: Vec<Stop>, desk: WritingDesk) -> Question {
     let mut scenes = Vec::new();
     let mut sections = Vec::new();
 
@@ -364,7 +402,7 @@ fn removing(chosen: Vec<Stop>, state: WriteViewState) -> Question {
         match stop {
             Stop::Scene(scene) => scenes.push(scene),
             Stop::Heading(section) | Stop::Opening(section) => {
-                for within in state.structure.sections_within(&section) {
+                for within in desk.structure.sections_within(&section) {
                     if !sections.contains(&within) {
                         sections.push(within);
                     }
@@ -373,7 +411,7 @@ fn removing(chosen: Vec<Stop>, state: WriteViewState) -> Question {
         }
     }
     for section in &sections {
-        for scene in untrack(|| state.structure.scenes_of(section)) {
+        for scene in untrack(|| desk.structure.scenes_of(section)) {
             if !scenes.contains(&scene) {
                 scenes.push(scene);
             }
@@ -394,24 +432,24 @@ fn drawn(stop: &Stop) -> Option<Element> {
     document().query_selector(&found).ok().flatten()
 }
 
-fn drawn_again_after_the_browser(state: WriteViewState) {
-    if let Some((first, last)) = untrack(|| state.choosing.span()) {
+fn drawn_again_after_the_browser(desk: WritingDesk) {
+    if let Some((first, last)) = untrack(|| desk.choosing.span()) {
         _ = request_animation_frame(move || shown_as_selected(&first, &last));
     }
 }
 
-fn reached_by_shift_click(clicked: Stop, state: WriteViewState) -> bool {
-    if !state.choosing.is_active() {
+fn reached_by_shift_click(clicked: Stop, desk: WritingDesk) -> bool {
+    if !desk.choosing.is_active() {
         let Some(here) = where_the_cursor_is() else {
             return false;
         };
         if here == clicked {
             return false;
         }
-        state.choosing.begin_at(here);
+        desk.choosing.begin_at(here);
         crate::writing::choosing::hand_the_keys_to_the_book();
     }
-    state.choosing.reach_to(clicked);
+    desk.choosing.reach_to(clicked);
 
     true
 }
@@ -471,10 +509,10 @@ fn shown_as_selected(first: &Stop, last: &Stop) {
     }
 }
 
-fn bring_into_sight(stop: &Stop, state: WriteViewState) {
+fn bring_into_sight(stop: &Stop, desk: WritingDesk) {
     let place = match stop {
         Stop::Scene(scene) => {
-            state.viewport.bring_near(scene.clone());
+            desk.viewport.bring_near(scene.clone());
             document()
                 .query_selector(&format!("[{SCENE_PLACE}=\"{scene}\"]"))
                 .ok()
@@ -522,27 +560,27 @@ fn section_around(event: &FocusEvent) -> Option<SectionId> {
         .map(SectionId::from)
 }
 
-fn book(state: WriteViewState) -> impl IntoView {
-    let ends_in_a_scene = Memo::new(move |_| state.structure.ends_in_a_scene());
-    let begun = Memo::new(move |_| state.structure.last_section().is_some());
+fn book(desk: WritingDesk) -> impl IntoView {
+    let ends_in_a_scene = Memo::new(move |_| desk.structure.ends_in_a_scene());
+    let begun = Memo::new(move |_| desk.structure.last_section().is_some());
 
     view! {
-        {move || begun.get().then(|| menus::book_edge(Edge::Start, state))}
+        {move || begun.get().then(|| menus::book_edge(Edge::Start, desk))}
         <For
-            each=move || state.structure.sections()
+            each=move || desk.structure.sections()
             key=|(_, section)| section.id.clone()
             let:((_, section))
         >
-            {section_in_flow(section, state)}
+            {section_in_flow(section, desk)}
         </For>
-        {move || (begun.get() && !ends_in_a_scene.get()).then(|| menus::book_edge(Edge::End, state))}
+        {move || (begun.get() && !ends_in_a_scene.get()).then(|| menus::book_edge(Edge::End, desk))}
     }
 }
 
-fn side_switch(project: String, state: WriteViewState) -> impl IntoView {
+fn side_switch(project: String, desk: WritingDesk) -> impl IntoView {
     let book = route::writing(&project);
     let elsewhere = route::loose_scenes(&project);
-    let loose = Memo::new(move |_| state.loose.in_order().len());
+    let loose = Memo::new(move |_| desk.loose.in_order().len());
 
     html::nav()
         .class("side-switch")
@@ -562,8 +600,8 @@ fn side_switch(project: String, state: WriteViewState) -> impl IntoView {
         ))
 }
 
-fn loose_side(state: WriteViewState) -> impl IntoView {
-    let none = Memo::new(move |_| state.loose.in_order().is_empty());
+fn loose_side(desk: WritingDesk) -> impl IntoView {
+    let none = Memo::new(move |_| desk.loose.in_order().is_empty());
 
     view! {
         {move || {
@@ -571,56 +609,45 @@ fn loose_side(state: WriteViewState) -> impl IntoView {
                 .then(|| html::p().class("every-scene-placed").child(speech::said("writing-every-scene-placed")))
         }}
         <For
-            each=move || state.loose.in_order()
+            each=move || desk.loose.in_order()
             key=|scene| scene.clone()
             let:scene
         >
-            {scene_slot(None, scene, state)}
+            {scene_slot(None, scene, desk)}
         </For>
     }
 }
 
-fn section_in_flow(section: Section, state: WriteViewState) -> impl IntoView {
-    let id = section.id.clone();
-    let depth = Memo::new({
-        let id = id.clone();
-
-        move |_| state.structure.depth_in_book(&id)
-    });
-    let empty = Memo::new({
-        let id = id.clone();
-
-        move |_| state.structure.scenes_of(&id).is_empty()
-    });
-    let waiting = id.clone();
-    let below = Memo::new({
-        let id = id.clone();
-
-        move |_| state.beginnings.pending_section_below(&id)
-    });
+fn section_in_flow(section: Section, desk: WritingDesk) -> impl IntoView {
+    let id = StoredValue::new(section.id.clone());
+    let depth = Memo::new(move |_| id.with_value(|id| desk.structure.depth_in_book(id)));
+    let empty = Memo::new(move |_| id.with_value(|id| desk.structure.scenes_of(id).is_empty()));
+    let below = Memo::new(move |_| id.with_value(|id| desk.beginnings.pending_section_below(id)));
 
     html::section()
         .class("in-flow")
-        .attr("data-section", id.to_string())
+        .attr("data-section", id.get_value().to_string())
         .child((
             html::div()
                 .class("heading-row")
-                .attr("data-section", id.to_string())
+                .attr("data-section", id.get_value().to_string())
                 .child((
-                    heading::section_heading(depth, section, state),
-                    menus::section_margin(id.clone(), depth, state),
+                    heading::section_heading(depth, section, desk),
+                    menus::section_margin(id.get_value(), depth, desk),
                 )),
-            html::div().class("scenes").child(scenes_of(id, state)),
+            html::div()
+                .class("scenes")
+                .child(scenes_of(id.get_value(), desk)),
             move || {
-                (empty.get() || state.beginnings.hands_over(&waiting))
-                    .then(|| opening::opening(waiting.clone(), state))
+                (empty.get() || id.with_value(|id| desk.beginnings.hands_over(id)))
+                    .then(|| opening::opening(id.get_value(), desk))
             },
             move || {
                 below.get().map(|pending| match pending {
                     Pending::Section { after } => {
-                        let depth = state.structure.depth_of(&after);
+                        let depth = desk.structure.depth_of(&after);
 
-                        heading::pending_heading(after, depth, state).into_any()
+                        heading::pending_heading(after, depth, desk).into_any()
                     }
                     Pending::Scene { .. } => ().into_any(),
                 })
@@ -628,97 +655,93 @@ fn section_in_flow(section: Section, state: WriteViewState) -> impl IntoView {
         ))
 }
 
-fn scenes_of(section: SectionId, state: WriteViewState) -> impl IntoView {
-    let holding = section.clone();
+fn scenes_of(section: SectionId, desk: WritingDesk) -> impl IntoView {
+    let section = StoredValue::new(section);
     let first = Landing {
-        section: section.clone(),
+        section: section.get_value(),
         after: None,
     };
-    let starting = section.clone();
-    let first_wanted = Memo::new({
-        let section = section.clone();
-
-        move |_| state.beginnings.pending_scene_first_in(&section)
+    let first_wanted = Memo::new(move |_| {
+        section.with_value(|section| desk.beginnings.pending_scene_first_in(section))
     });
 
     view! {
-        {menus::insertion(first, state)}
-        {move || first_wanted.get().then(|| opening::pending_first_scene(starting.clone(), state))}
+        {menus::insertion(first, desk)}
+        {move || first_wanted.get().then(|| opening::pending_first_scene(section.get_value(), desk))}
         <For
-            each=move || state.structure.scenes_of(&section)
+            each=move || section.with_value(|section| desk.structure.scenes_of(section))
             key=|scene| scene.clone()
             let:scene
         >
-            {scene_slot(Some(holding.clone()), scene, state)}
+            {scene_slot(Some(section.get_value()), scene, desk)}
         </For>
     }
 }
 
-fn scene_slot(section: Option<SectionId>, scene: SceneId, state: WriteViewState) -> impl IntoView {
+fn scene_slot(section: Option<SectionId>, scene: SceneId, desk: WritingDesk) -> impl IntoView {
     let place: NodeRef<Div> = NodeRef::new();
-    let near = state.viewport.watched(scene.clone(), place);
+    let near = desk.viewport.watched(scene.clone(), place);
+    let shown = StoredValue::new(scene.clone());
 
     html::div()
         .class("scene-slot")
         .class(("waiting", move || !near.get()))
-        .class(("chosen", {
-            let scene = scene.clone();
-
-            move || state.choosing.holds(&Stop::Scene(scene.clone()))
+        .class(("chosen", move || {
+            desk.choosing.holds(&Stop::Scene(shown.get_value()))
         }))
-        .class(("carried", {
-            let scene = scene.clone();
-
-            move || state.moving.carries(&scene)
+        .class(("carried", move || {
+            shown.with_value(|scene| desk.moving.carries(scene))
         }))
         .attr(SCENE_PLACE, scene.to_string())
         .node_ref(place)
-        .child(move || {
-            if !near.get() {
-                return scene_in_flow::waiting_scene(scene.clone(), state).into_any();
-            }
-
-            (
-                html::div()
-                    .class("scene-row")
-                    .attr("data-scene-row", scene.to_string())
-                    .child((
-                        menus::scene_margin(scene.clone(), state),
-                        presence::shown(scene.clone(), state.presence),
-                        formatting::toolbar(scene.clone(), state),
-                        scene_in_flow::scene_in_flow(scene.clone(), state),
-                    )),
-                section.clone().map(|section| {
-                    (
-                        pending_after(section.clone(), scene.clone(), state),
-                        menus::insertion(
-                            Landing {
-                                section,
-                                after: Some(scene.clone()),
-                            },
-                            state,
-                        ),
-                    )
-                }),
-            )
-                .into_any()
+        .child(move || match near.get() {
+            false => scene_in_flow::waiting_scene(shown.get_value(), desk).into_any(),
+            true => scene_row(section.clone(), shown.get_value(), desk).into_any(),
         })
 }
 
-fn pending_after(section: SectionId, scene: SceneId, state: WriteViewState) -> impl IntoView {
-    let wanted = Memo::new({
-        let scene = scene.clone();
+/// A scene as it is written, with its margin, who is in it and its toolbar, and what may follow it.
+fn scene_row(section: Option<SectionId>, scene: SceneId, desk: WritingDesk) -> impl IntoView {
+    (
+        html::div()
+            .class("scene-row")
+            .attr("data-scene-row", scene.to_string())
+            .child((
+                menus::scene_margin(scene.clone(), desk),
+                presence::shown(scene.clone(), desk.presence),
+                formatting::toolbar(scene.clone(), desk),
+                SceneInFlow::of(scene.clone(), desk).view(),
+            )),
+        section.map(|section| {
+            (
+                pending_after(section.clone(), scene.clone(), desk),
+                menus::insertion(
+                    Landing {
+                        section,
+                        after: Some(scene),
+                    },
+                    desk,
+                ),
+            )
+        }),
+    )
+}
 
-        move |_| state.beginnings.pending_scene_after(&scene).is_some()
+fn pending_after(section: SectionId, scene: SceneId, desk: WritingDesk) -> impl IntoView {
+    let place = StoredValue::new((section, scene));
+    let wanted = Memo::new(move |_| {
+        place.with_value(|(_, scene)| desk.beginnings.pending_scene_after(scene).is_some())
     });
 
     move || {
         wanted.get().then(|| {
+            let (section, scene) = place.get_value();
+
             (
                 html::div()
                     .class("pending-gap")
                     .child(scene_break::diamonds()),
-                opening::pending_scene(section.clone(), scene.clone(), state),
+                opening::pending_scene(section, scene, desk),
             )
         })
     }

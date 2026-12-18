@@ -20,6 +20,7 @@ mod write;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, view};
 use leptos_router::components::{Route, Router, Routes};
+use leptos_router::location::Location;
 use leptos_router::{Lazy, hooks, path};
 
 use crate::accounts::deletion_pending::DeletionPendingPage;
@@ -106,71 +107,71 @@ enum Following {
 fn Screens(overlays: Overlays, session: CurrentSession, screen: Memo<Screen>) -> impl IntoView {
     let location = hooks::use_location();
     let following = Memo::new(move |_| {
-        location.pathname.with(|path| {
-            if path == route::GUEST_READING {
-                return Some(Following::GuestReading);
-            }
-            if path == route::GUEST_SIGN_IN {
-                return Some(Following::SignInOnce);
-            }
-            if path == route::GUEST_FORGET {
-                return Some(Following::GuestForget);
-            }
-            if path == route::GUEST_FORGOTTEN {
-                return Some(Following::GuestForgotten);
-            }
-            if path == route::UNSUBSCRIBE {
-                return Some(Following::Unsubscribe);
-            }
-            if path == route::BLOCKED_ADDRESS {
-                return Some(Following::BlockedAddress);
-            }
-            path.strip_prefix("/shared/")
-                .map(|token| Following::Shared(token.to_owned()))
-                .or_else(|| {
-                    path.strip_prefix("/guest/")
-                        .map(|token| Following::OwnLink(token.to_owned()))
-                })
-        })
+        location
+            .pathname
+            .with(|path| crate::app::following_at(path))
     });
 
     move || match (screen.get(), following.get()) {
         (Screen::Blank, _) => ().into_any(),
         (Screen::Unreachable, _) => view! { <UnreachablePage /> }.into_any(),
-        (_, Some(Following::Shared(token))) => guests::joining::invited_page(token).into_any(),
-        (_, Some(Following::OwnLink(token))) => {
-            guests::coming_back::came_back_page(token).into_any()
-        }
-        (_, Some(Following::SignInOnce)) => {
-            let token = location.hash.get_untracked();
-            let leads_to = location.query.with_untracked(|query| query.get("feedback"));
-            guests::coming_back::signed_in_once_page(
-                token.trim_start_matches('#').to_owned(),
-                leads_to,
-            )
-            .into_any()
-        }
-        (_, Some(Following::GuestReading)) => guests::reading::guest_reading_page().into_any(),
-        (_, Some(Following::GuestForget)) => {
-            let token = location.hash.get_untracked();
-            guests::forgetting::forget_page(token.trim_start_matches('#').to_owned()).into_any()
-        }
-        (_, Some(Following::GuestForgotten)) => guests::forgetting::forgotten_page().into_any(),
-        (_, Some(Following::Unsubscribe)) => {
-            let token = location.hash.get_untracked();
-            crate::blocking::unsubscribing::unsubscribed_page(
-                token.trim_start_matches('#').to_owned(),
-            )
-            .into_any()
-        }
-        (_, Some(Following::BlockedAddress)) => {
-            let token = location.hash.get_untracked();
-            crate::blocking::address::blocked_address_page(token.trim_start_matches('#').to_owned())
-                .into_any()
-        }
+        (_, Some(following)) => crate::app::followed_page(following, &location).into_any(),
         (Screen::SignIn, None) => view! { <SignInPage /> }.into_any(),
         (Screen::DeletionPending, None) => view! { <DeletionPendingPage /> }.into_any(),
         (Screen::Work, None) => work(overlays, session).into_any(),
+    }
+}
+
+/// The page shown the same whether someone is signed in or not, that a path leads to, if it leads to one.
+fn following_at(path: &str) -> Option<Following> {
+    let page = match path {
+        route::GUEST_READING => Following::GuestReading,
+        route::GUEST_SIGN_IN => Following::SignInOnce,
+        route::GUEST_FORGET => Following::GuestForget,
+        route::GUEST_FORGOTTEN => Following::GuestForgotten,
+        route::UNSUBSCRIBE => Following::Unsubscribe,
+        route::BLOCKED_ADDRESS => Following::BlockedAddress,
+        _ => {
+            return path
+                .strip_prefix("/shared/")
+                .map(|token| Following::Shared(token.to_owned()))
+                .or_else(|| {
+                    path.strip_prefix("/guest/")
+                        .map(|token| Following::OwnLink(token.to_owned()))
+                });
+        }
+    };
+
+    Some(page)
+}
+
+/// A page shown the same whether someone is signed in or not; those reached by a link in a mail
+/// take its token from after the `#`.
+fn followed_page(following: Following, location: &Location) -> AnyView {
+    let token = move || {
+        location
+            .hash
+            .get_untracked()
+            .trim_start_matches('#')
+            .to_owned()
+    };
+
+    match following {
+        Following::Shared(token) => guests::joining::invited_page(token).into_any(),
+        Following::OwnLink(token) => guests::coming_back::came_back_page(token).into_any(),
+        Following::SignInOnce => {
+            let leads_to = location.query.with_untracked(|query| query.get("feedback"));
+            guests::coming_back::signed_in_once_page(token(), leads_to).into_any()
+        }
+        Following::GuestReading => guests::reading::guest_reading_page().into_any(),
+        Following::GuestForget => guests::forgetting::forget_page(token()).into_any(),
+        Following::GuestForgotten => guests::forgetting::forgotten_page().into_any(),
+        Following::Unsubscribe => {
+            crate::blocking::unsubscribing::unsubscribed_page(token()).into_any()
+        }
+        Following::BlockedAddress => {
+            crate::blocking::address::blocked_address_page(token()).into_any()
+        }
     }
 }
 
@@ -220,5 +221,36 @@ fn work(overlays: Overlays, session: CurrentSession) -> impl IntoView {
             <Route path=path!("/projects/:project/read/:copy") view={Lazy::<ReadRoute>::new()} />
             <Route path=path!("/projects/:project/ideas/:idea") view={Lazy::<IdeaRoute>::new()} />
         </Routes>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_path_leads_to_the_page_shown_whether_signed_in_or_not() {
+        // expect: each fixed path leads to its own page
+        for (path, page) in [
+            (route::GUEST_READING, Following::GuestReading),
+            (route::GUEST_SIGN_IN, Following::SignInOnce),
+            (route::GUEST_FORGET, Following::GuestForget),
+            (route::GUEST_FORGOTTEN, Following::GuestForgotten),
+            (route::UNSUBSCRIBE, Following::Unsubscribe),
+            (route::BLOCKED_ADDRESS, Following::BlockedAddress),
+        ] {
+            assert_eq!(crate::app::following_at(path), Some(page), "{path}");
+        }
+        // and: a shared link and a guest's own link carry their token
+        assert_eq!(
+            crate::app::following_at("/shared/token_1"),
+            Some(Following::Shared("token_1".to_owned()))
+        );
+        assert_eq!(
+            crate::app::following_at("/guest/token_2"),
+            Some(Following::OwnLink("token_2".to_owned()))
+        );
+        // and: any other path leads to none of them
+        assert_eq!(crate::app::following_at("/projects/project_1"), None);
     }
 }

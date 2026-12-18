@@ -5,9 +5,8 @@ use time::Duration;
 
 use crate::accounts::{CurrentSession, PendingDeletion, SignInState, service};
 use crate::act::{Act, Here};
-use crate::http::ApiError;
 use crate::moment;
-use crate::problem;
+use crate::problem::Refused;
 use crate::shell;
 use crate::speech;
 
@@ -25,59 +24,90 @@ pub fn DeletionPendingPage() -> impl IntoView {
         shell::masthead(None),
         html::main()
             .class("signing-in deletion-pending")
-            .child(deletion.map(|deletion| told(session, deletion))),
+            .child(deletion.map(|deletion| Deletion::of(session, deletion).view())),
     )
 }
 
-fn told(session: CurrentSession, deletion: PendingDeletion) -> impl IntoView {
-    let refused = RwSignal::new(None::<ApiError>);
-    let keeping = Act::new(move |(), _: Here| {
-        refused.set(None);
-        async move {
-            match service::keep_account().await {
-                Ok(account) => session.signed_in(account),
-                Err(failed) => refused.set(Some(failed)),
-            }
-        }
-    });
-    let until = moment::human_day(deletion.until);
-    let asked = moment::human_day(deletion.until - KEPT_BEFORE_DELETION);
+/// The deletion of the signed-in account, told while it is pending: who asked for it and when it happens.
+/// A deletion the account asked for itself may be called off, which keeps the account.
+#[derive(Clone, Copy)]
+struct Deletion {
+    session: CurrentSession,
+    pending: PendingDeletion,
+    refused: Refused,
+    keeping: Act,
+}
 
-    (
-        html::h1().child(speech::said("deletion-pending-heading")),
-        if deletion.by_the_operator {
-            html::p()
-                .child(move || said_with("deletion-pending-by-the-operator", &[("until", &until)]))
-                .into_any()
-        } else {
-            (
-                html::p().child(move || {
-                    said_with(
-                        "deletion-pending-asked",
-                        &[("asked", &asked), ("until", &until)],
-                    )
-                }),
-                html::p().child(speech::said("deletion-pending-nothing-lost")),
-                move || refused.get().map(problem::problem),
-                html::button()
-                    .r#type("button")
-                    .class("primary")
-                    .attr("aria-busy", move || keeping.busy_on(&()))
-                    .on(ev::click, move |_| keeping.start(()))
-                    .child(speech::said("deletion-pending-keep")),
-            )
-                .into_any()
-        },
-        html::button()
-            .r#type("button")
-            .class("turning")
-            .on(ev::click, move |_| session.sign_out())
-            .child(speech::said(if deletion.by_the_operator {
-                "deletion-pending-sign-out"
-            } else {
-                "deletion-pending-let-go"
-            })),
-    )
+impl Deletion {
+    fn of(session: CurrentSession, pending: PendingDeletion) -> Self {
+        let refused = Refused::new();
+        let keeping = Act::new(move |(), _: Here| {
+            refused.clear();
+            async move {
+                match service::keep_account().await {
+                    Ok(account) => session.signed_in(account),
+                    Err(failed) => refused.tell(failed),
+                }
+            }
+        });
+
+        Self {
+            session,
+            pending,
+            refused,
+            keeping,
+        }
+    }
+
+    fn view(self) -> impl IntoView {
+        let by_the_operator = self.pending.by_the_operator;
+
+        (
+            html::h1().child(speech::said("deletion-pending-heading")),
+            match by_the_operator {
+                true => self.by_the_operator().into_any(),
+                false => self.asked().into_any(),
+            },
+            html::button()
+                .r#type("button")
+                .class("turning")
+                .on(ev::click, move |_| self.session.sign_out())
+                .child(speech::said(if by_the_operator {
+                    "deletion-pending-sign-out"
+                } else {
+                    "deletion-pending-let-go"
+                })),
+        )
+    }
+
+    fn by_the_operator(self) -> impl IntoView {
+        let until = moment::human_day(self.pending.until);
+
+        html::p().child(move || said_with("deletion-pending-by-the-operator", &[("until", &until)]))
+    }
+
+    /// The deletion the account asked for, with the button that keeps the account.
+    fn asked(self) -> impl IntoView {
+        let until = moment::human_day(self.pending.until);
+        let asked = moment::human_day(self.pending.until - KEPT_BEFORE_DELETION);
+
+        (
+            html::p().child(move || {
+                said_with(
+                    "deletion-pending-asked",
+                    &[("asked", &asked), ("until", &until)],
+                )
+            }),
+            html::p().child(speech::said("deletion-pending-nothing-lost")),
+            self.refused.shown(),
+            html::button()
+                .r#type("button")
+                .class("primary")
+                .attr("aria-busy", move || self.keeping.busy_on(&()))
+                .on(ev::click, move |_| self.keeping.start(()))
+                .child(speech::said("deletion-pending-keep")),
+        )
+    }
 }
 
 fn said_with(key: &'static str, args: &[(&'static str, &String)]) -> String {

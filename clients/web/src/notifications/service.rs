@@ -23,6 +23,40 @@ const SETTING: &str = "notification-setting";
 fn read(told: NoticeDTO) -> Result<News, ApiError> {
     let name_of = |id: &str| told.names.get(id).cloned();
     let (project, by, what) = match told.about {
+        AboutDTO::NotDelivered {
+            to,
+            to_account,
+            about,
+        } => {
+            let (project, undelivered) = crate::notifications::service::undelivered(*about)?;
+            let to = match (to, to_account) {
+                (Some(address), None) => address,
+                (None, Some(account)) => {
+                    name_of(&account).unwrap_or_else(|| crate::speech::say("joined-former-account"))
+                }
+                _ => return Err(ApiError::Unexpected),
+            };
+
+            (project, None, Told::NotDelivered { to, undelivered })
+        }
+        about => crate::notifications::service::told_by(about)?,
+    };
+
+    Ok(News {
+        noted_at: OffsetDateTime::parse(&told.noted_at, &Rfc3339)
+            .map_err(|_| ApiError::Unexpected)?,
+        project_name: project.as_deref().and_then(name_of),
+        by_name: by.as_deref().and_then(name_of),
+        by,
+        told: what,
+        id: told.id,
+        version: told.version,
+    })
+}
+
+/// What a notice tells, the project it is in, and who it is from, for all but what was not delivered.
+fn told_by(about: AboutDTO) -> Result<(Option<String>, Option<String>, Told), ApiError> {
+    Ok(match about {
         AboutDTO::RoleChanged { project, role, by } => (
             Some(project),
             by,
@@ -30,6 +64,26 @@ fn read(told: NoticeDTO) -> Result<News, ApiError> {
                 role: Role::of(&role).ok_or(ApiError::Unexpected)?,
             },
         ),
+        about @ (AboutDTO::Mentioned { .. }
+        | AboutDTO::FeedbackGiven { .. }
+        | AboutDTO::Replied { .. }) => crate::notifications::service::told_of_feedback(about)?,
+        AboutDTO::SharedWithYou {
+            project, token, by, ..
+        } => (
+            Some(project.clone()),
+            by,
+            Told::SharedWithYou { project, token },
+        ),
+        AboutDTO::Invited { .. }
+        | AboutDTO::GuestMentioned { .. }
+        | AboutDTO::NotDelivered { .. } => return Err(ApiError::Unexpected),
+    })
+}
+
+/// What a notice of feedback tells, the project it is in, and who it is from:
+/// a mention, feedback given or a reply.
+fn told_of_feedback(about: AboutDTO) -> Result<(Option<String>, Option<String>, Told), ApiError> {
+    Ok(match about {
         AboutDTO::Mentioned {
             project,
             feedback,
@@ -74,43 +128,11 @@ fn read(told: NoticeDTO) -> Result<News, ApiError> {
                 feedback: FeedbackId::from(feedback),
             },
         ),
-        AboutDTO::SharedWithYou {
-            project, token, by, ..
-        } => (
-            Some(project.clone()),
-            by,
-            Told::SharedWithYou { project, token },
-        ),
-        AboutDTO::NotDelivered {
-            to,
-            to_account,
-            about,
-        } => {
-            let (project, undelivered) = crate::notifications::service::undelivered(*about)?;
-            let to = match (to, to_account) {
-                (Some(address), None) => address,
-                (None, Some(account)) => {
-                    name_of(&account).unwrap_or_else(|| crate::speech::say("joined-former-account"))
-                }
-                _ => return Err(ApiError::Unexpected),
-            };
-
-            (project, None, Told::NotDelivered { to, undelivered })
-        }
-        AboutDTO::Invited { .. } | AboutDTO::GuestMentioned { .. } => {
-            return Err(ApiError::Unexpected);
-        }
-    };
-
-    Ok(News {
-        noted_at: OffsetDateTime::parse(&told.noted_at, &Rfc3339)
-            .map_err(|_| ApiError::Unexpected)?,
-        project_name: project.as_deref().and_then(name_of),
-        by_name: by.as_deref().and_then(name_of),
-        by,
-        told: what,
-        id: told.id,
-        version: told.version,
+        AboutDTO::RoleChanged { .. }
+        | AboutDTO::SharedWithYou { .. }
+        | AboutDTO::Invited { .. }
+        | AboutDTO::GuestMentioned { .. }
+        | AboutDTO::NotDelivered { .. } => return Err(ApiError::Unexpected),
     })
 }
 

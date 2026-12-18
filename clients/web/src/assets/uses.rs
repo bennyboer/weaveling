@@ -26,158 +26,169 @@ pub fn listed(
     uses: Vec<Use>,
     followed: Option<Callback<SceneId>>,
 ) -> impl IntoView {
-    let scenes_known = RwSignal::new(None::<Vec<SceneSummary>>);
-    let in_scenes = uses.iter().any(|used| matches!(used.by, Holder::Scene(_)));
-    if let (true, Some(project)) = (in_scenes, project.clone()) {
-        spawn_local(async move {
-            let known = scenes::in_project(&ProjectId::from(project))
-                .await
-                .unwrap_or_default();
-            scenes_known.try_set(Some(known));
-        });
-    }
-    let copies_known = RwSignal::new(None::<Vec<ListedReadingCopy>>);
-    let in_copies = uses
-        .iter()
-        .any(|used| matches!(used.by, Holder::ReadingCopy(_)));
-    if let (true, Some(project)) = (in_copies, project.clone()) {
-        spawn_local(async move {
-            let known = readings::copies(&ProjectId::from(project))
-                .await
-                .unwrap_or_default();
-            copies_known.try_set(Some(known));
-        });
-    }
+    let asset_uses = AssetUses::of(id, project, &uses, followed);
 
     html::ul().class("uses").child(
         uses.into_iter()
-            .map(|used| {
-                html::li().child(use_shown(
-                    used,
-                    id.clone(),
-                    project.clone(),
-                    Known {
-                        scenes: scenes_known,
-                        copies: copies_known,
-                    },
-                    followed,
-                ))
-            })
+            .map(|used| html::li().child(asset_uses.use_shown(used)))
             .collect::<Vec<_>>(),
     )
 }
 
-/// The scenes and reading copies of the asset's project, once they are found.
+/// What uses an asset: the asset and its project, and the project's scenes and reading copies,
+/// once they are found, to name where it is used.
+/// Built once for the uses, it asks only for the scenes or reading copies that use the asset.
 #[derive(Clone, Copy)]
-struct Known {
+struct AssetUses {
+    asset: StoredValue<String>,
+    project: StoredValue<Option<String>>,
     scenes: RwSignal<Option<Vec<SceneSummary>>>,
-    copies: RwSignal<Option<Vec<ListedReadingCopy>>>,
-}
-
-fn use_shown(
-    used: Use,
-    id: String,
-    project: Option<String>,
-    known: Known,
+    reading_copies: RwSignal<Option<Vec<ListedReadingCopy>>>,
     followed: Option<Callback<SceneId>>,
-) -> impl IntoView {
-    match used.by {
-        Holder::Account(_) => {
-            if used.purpose != Purpose::AccountPicture {
-                return html::span()
-                    .child(speech::said("storage-use-other"))
-                    .into_any();
-            }
-
-            view! { <A href=route::ACCOUNT>{speech::said("storage-use-picture")}</A> }.into_any()
-        }
-        Holder::Scene(scene) => (move || {
-            scene_used(
-                &scene,
-                &id,
-                project.as_deref(),
-                known.scenes.get(),
-                followed,
-            )
-        })
-        .into_any(),
-        Holder::ReadingCopy(copy) => {
-            (move || reading_copy_used(&copy, project.as_deref(), known.copies.get())).into_any()
-        }
-    }
 }
 
-/// A reading copy named, with when it is deleted, as that is when it lets go of the asset.
-fn reading_copy_used(
-    copy: &str,
-    project: Option<&str>,
-    known: Option<Vec<ListedReadingCopy>>,
-) -> AnyView {
-    let Some(known) = known else {
-        return html::span()
-            .class("hint")
-            .child(speech::said("storage-use-finding-copy"))
-            .into_any();
-    };
-    let listed = known.iter().find(|listed| listed.id.to_string() == copy);
+impl AssetUses {
+    fn of(
+        asset: String,
+        project: Option<String>,
+        uses: &[Use],
+        followed: Option<Callback<SceneId>>,
+    ) -> Self {
+        let asset_uses = Self {
+            asset: StoredValue::new(asset),
+            project: StoredValue::new(project),
+            scenes: RwSignal::new(None),
+            reading_copies: RwSignal::new(None),
+            followed,
+        };
+        if uses.iter().any(|used| matches!(used.by, Holder::Scene(_))) {
+            asset_uses.find_the_scenes();
+        }
+        if uses
+            .iter()
+            .any(|used| matches!(used.by, Holder::ReadingCopy(_)))
+        {
+            asset_uses.find_the_reading_copies();
+        }
 
-    match (listed, project) {
-        (Some(listed), Some(project)) => {
-            let mut told = FluentArgs::new();
-            told.set("name", listed.name.clone());
-            let named = match listed.deleted_on {
-                Some(day) => {
-                    told.set("day", moment::human_day(day));
-                    speech::say_with("storage-use-reading-copy-until", &told)
+        asset_uses
+    }
+
+    fn find_the_scenes(self) {
+        let Some(project) = self.project.get_value() else {
+            return;
+        };
+        spawn_local(async move {
+            let known = scenes::in_project(&ProjectId::from(project))
+                .await
+                .unwrap_or_default();
+            self.scenes.try_set(Some(known));
+        });
+    }
+
+    fn find_the_reading_copies(self) {
+        let Some(project) = self.project.get_value() else {
+            return;
+        };
+        spawn_local(async move {
+            let known = readings::copies(&ProjectId::from(project))
+                .await
+                .unwrap_or_default();
+            self.reading_copies.try_set(Some(known));
+        });
+    }
+
+    fn use_shown(self, used: Use) -> AnyView {
+        match used.by {
+            Holder::Account(_) => {
+                if used.purpose != Purpose::AccountPicture {
+                    return html::span()
+                        .child(speech::said("storage-use-other"))
+                        .into_any();
                 }
-                None => speech::say_with("storage-use-reading-copy", &told),
-            };
-            let at = route::reading_copy(project, copy);
 
-            view! { <A href=at>{named}</A> }.into_any()
+                view! { <A href=route::ACCOUNT>{speech::said("storage-use-picture")}</A> }
+                    .into_any()
+            }
+            Holder::Scene(scene) => (move || self.scene_used(&scene)).into_any(),
+            Holder::ReadingCopy(reading_copy) => {
+                (move || self.reading_copy_used(&reading_copy)).into_any()
+            }
         }
-        _ => html::span()
-            .child(speech::said("storage-use-reading-copy-closed"))
-            .into_any(),
+    }
+
+    /// A reading copy named, with when it is deleted, as that is when it lets go of the asset.
+    fn reading_copy_used(self, reading_copy: &str) -> AnyView {
+        let Some(known) = self.reading_copies.get() else {
+            return html::span()
+                .class("hint")
+                .child(speech::said("storage-use-finding-copy"))
+                .into_any();
+        };
+        let listed = known
+            .iter()
+            .find(|listed| listed.id.to_string() == reading_copy);
+
+        match (listed, self.project.get_value()) {
+            (Some(listed), Some(project)) => {
+                let named = crate::assets::uses::reading_copy_named(listed);
+                let at = route::reading_copy(&project, reading_copy);
+
+                view! { <A href=at>{named}</A> }.into_any()
+            }
+            _ => html::span()
+                .child(speech::said("storage-use-reading-copy-closed"))
+                .into_any(),
+        }
+    }
+
+    fn scene_used(self, scene: &SceneId) -> AnyView {
+        let Some(known) = self.scenes.get() else {
+            return html::span()
+                .class("hint")
+                .child(speech::said("storage-use-finding"))
+                .into_any();
+        };
+        let named = known
+            .iter()
+            .find(|summary| &summary.id == scene)
+            .map(SceneSummary::shown_as);
+        let at = self.project.with_value(|project| {
+            project.as_deref().map(|project| {
+                self.asset
+                    .with_value(|asset| route::writing_at_asset(project, scene, asset))
+            })
+        });
+
+        match (named, at, self.followed) {
+            (Some(named), Some(at), Some(followed)) => {
+                let scene = scene.clone();
+                html::a()
+                    .href(at)
+                    .on(ev::click, move |event| {
+                        event.prevent_default();
+                        followed.run(scene.clone());
+                    })
+                    .child(named)
+                    .into_any()
+            }
+            (Some(named), Some(at), None) => view! { <A href=at>{named}</A> }.into_any(),
+            _ => html::span()
+                .child(speech::said("storage-use-scene-closed"))
+                .into_any(),
+        }
     }
 }
 
-fn scene_used(
-    scene: &SceneId,
-    id: &str,
-    project: Option<&str>,
-    known: Option<Vec<SceneSummary>>,
-    followed: Option<Callback<SceneId>>,
-) -> AnyView {
-    let Some(known) = known else {
-        return html::span()
-            .class("hint")
-            .child(speech::said("storage-use-finding"))
-            .into_any();
-    };
-    let named = known
-        .iter()
-        .find(|summary| &summary.id == scene)
-        .map(SceneSummary::shown_as);
-
-    match (named, project, followed) {
-        (Some(named), Some(project), Some(followed)) => {
-            let scene = scene.clone();
-            html::a()
-                .href(route::writing_at_asset(project, &scene, id))
-                .on(ev::click, move |event| {
-                    event.prevent_default();
-                    followed.run(scene.clone());
-                })
-                .child(named)
-                .into_any()
+/// A reading copy named, and when it is deleted where it is.
+fn reading_copy_named(listed: &ListedReadingCopy) -> String {
+    let mut told = FluentArgs::new();
+    told.set("name", listed.name.clone());
+    match listed.deleted_on {
+        Some(day) => {
+            told.set("day", moment::human_day(day));
+            speech::say_with("storage-use-reading-copy-until", &told)
         }
-        (Some(named), Some(project), None) => {
-            let at = route::writing_at_asset(project, scene, id);
-            view! { <A href=at>{named}</A> }.into_any()
-        }
-        _ => html::span()
-            .child(speech::said("storage-use-scene-closed"))
-            .into_any(),
+        None => speech::say_with("storage-use-reading-copy", &told),
     }
 }

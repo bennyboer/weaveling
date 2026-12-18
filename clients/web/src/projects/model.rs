@@ -8,7 +8,7 @@ use time::format_description::well_known::Rfc3339;
 
 use quotation::QuotationMarks;
 
-use crate::working_copy::{Awaited, Versioned};
+use crate::working_copy::{Awaited, Heard, Told, Versioned};
 use live_contract::FrameDTO;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -47,15 +47,6 @@ pub struct TrashedProject {
     pub name: String,
     pub until: OffsetDateTime,
     pub restored: bool,
-}
-
-/// What a change reported by the server does to one project in the list.
-/// It is worked out from the project as currently held, if it is held at all.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Told {
-    Changed(Project),
-    Gone,
-    Unchanged,
 }
 
 /// Returns what the project list must contain after a change to one project, as reported by the server.
@@ -136,23 +127,26 @@ impl ProjectDetails {
     }
 }
 
-pub fn told_about(held: Option<&Project>, told: FrameDTO) -> Option<Told> {
-    let id = ProjectId::from(told.of?);
-    let event = serde_json::from_value::<ProjectEventDTO>(told.event).ok()?;
-    let version = Version::from(told.version);
-    let at = || {
-        told.at
-            .as_deref()
-            .and_then(|at| OffsetDateTime::parse(at, &Rfc3339).ok())
-    };
+/// What an event does to one project in the list, held or not: a start is the project at its first
+/// version, a rename or a change of details changes the project held and says when, and a trashing
+/// or a deletion takes it out of the list.
+pub fn changed_by(
+    held: Option<&Project>,
+    heard: Heard<ProjectId, ProjectEventDTO>,
+) -> Option<Told<Project>> {
+    let version = Version::from(heard.version);
+    let at = heard
+        .at
+        .as_deref()
+        .and_then(|at| OffsetDateTime::parse(at, &Rfc3339).ok());
     let Some(held) = held else {
-        return match event {
-            ProjectEventDTO::Started { name } if told.version == 1 => {
+        return match heard.event {
+            ProjectEventDTO::Started { name } if heard.version == 1 => {
                 Some(Told::Changed(Project {
-                    id,
+                    id: heard.of,
                     version,
                     name,
-                    updated_at: at()?,
+                    updated_at: at?,
                     trashed: false,
                 }))
             }
@@ -160,21 +154,15 @@ pub fn told_about(held: Option<&Project>, told: FrameDTO) -> Option<Told> {
             _ => None,
         };
     };
-    if told.version <= held.version.0 {
-        return Some(Told::Unchanged);
-    }
-    if told.version != held.version.0 + 1 {
-        return None;
-    }
     let mut next = held.clone();
-    match event {
+    match heard.event {
         ProjectEventDTO::Renamed { name } => next.name = name,
         ProjectEventDTO::DetailsChanged { .. } | ProjectEventDTO::QuotationChanged { .. } => {}
         ProjectEventDTO::Trashed { .. } | ProjectEventDTO::Deleted => return Some(Told::Gone),
         ProjectEventDTO::Started { .. } | ProjectEventDTO::Restored => return None,
     }
     next.version = version;
-    next.updated_at = at()?;
+    next.updated_at = at?;
 
     Some(Told::Changed(next))
 }
@@ -385,7 +373,11 @@ mod tests {
             }
         }
 
-        fn changed_at_the_moment_told(id: &str, version: u64, name: &str) -> Option<Told> {
+        fn told_about(held: Option<&Project>, told: FrameDTO) -> Option<Told<Project>> {
+            crate::working_copy::told_about(held, told, crate::projects::model::changed_by)
+        }
+
+        fn changed_at_the_moment_told(id: &str, version: u64, name: &str) -> Option<Told<Project>> {
             Some(Told::Changed(Project {
                 updated_at: datetime!(2026-10-21 12:00 UTC),
                 ..a_project(id, version, name)

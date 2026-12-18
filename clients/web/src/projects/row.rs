@@ -12,154 +12,191 @@ use crate::projects::workspace::Workspace;
 use crate::route;
 use crate::speech;
 
-#[component]
-pub fn ProjectRow(project: Project, workspace: Workspace, overlays: Overlays) -> impl IntoView {
-    let (editing, set_editing) = signal(false);
-    let (draft, set_draft) = signal(project.name.clone());
+/// A project in the workspace's list: its name leading into it, when it last changed, and its menu;
+/// while it is renamed, a field for the new name in place of the name.
+#[derive(Clone, Copy)]
+pub struct ProjectRow {
+    project: StoredValue<Project>,
+    renaming: RwSignal<bool>,
+    draft: RwSignal<String>,
+    field: NodeRef<Input>,
+    owning: Memo<bool>,
+    workspace: Workspace,
+    overlays: Overlays,
+}
 
-    let shown_name = StoredValue::new(project.name.clone());
-    let stamp = moment::human_time(project.updated_at);
-    let row_id = StoredValue::new(project.id.clone());
-    let row = StoredValue::new(project);
+impl ProjectRow {
+    pub fn of(project: Project, workspace: Workspace, overlays: Overlays) -> Self {
+        let roles = expect_context::<Roles>();
+        let owned = project.id.to_string();
+        let row = Self {
+            draft: RwSignal::new(project.name.clone()),
+            project: StoredValue::new(project),
+            renaming: RwSignal::new(false),
+            field: NodeRef::new(),
+            owning: Memo::new(move |_| roles.owns(&owned)),
+            workspace,
+            overlays,
+        };
+        row.focus_the_field_once_shown();
 
-    let field: NodeRef<Input> = NodeRef::new();
+        row
+    }
 
-    Effect::new(move |_| {
-        if let Some(input) = field.get() {
-            input.set_value(&draft.get_untracked());
-            let _ = input.focus();
-            input.select();
-        }
-    });
+    fn focus_the_field_once_shown(self) {
+        Effect::new(move |_| {
+            if let Some(input) = self.field.get() {
+                input.set_value(&self.draft.get_untracked());
+                let _ = input.focus();
+                input.select();
+            }
+        });
+    }
 
-    let start_editing = Callback::new(move |()| set_editing.set(true));
+    fn begin_renaming(self) {
+        self.renaming.set(true);
+    }
 
-    let commit = Callback::new(move |()| {
-        let next = draft.get();
+    fn stop_renaming(self) {
+        self.renaming.set(false);
+    }
+
+    /// Renames the project to the name drafted, unless it is blank.
+    fn rename(self) {
+        let next = self.draft.get();
         if next.trim().is_empty() {
             return;
         }
 
-        set_editing.set(false);
-        workspace.rename(row_id.get_value(), next);
-    });
+        self.renaming.set(false);
+        self.workspace
+            .rename(self.project.with_value(|project| project.id.clone()), next);
+    }
 
-    html::li().child((
-        move || {
-            if editing.get() {
-                html::input()
-                    .r#type("text")
-                    .node_ref(field)
-                    .prop("value", move || draft.get())
-                    .on(ev::input, move |event| {
-                        set_draft.set(event_target_value(&event))
-                    })
-                    .on(ev::keydown, move |event| {
-                        if event.key() == "Enter" {
-                            commit.run(());
-                        }
-                    })
-                    .into_any()
-            } else {
-                {
-                    let name = shown_name.get_value();
-                    let href = route::project(&row_id.get_value(), &name);
+    fn blank(self) -> bool {
+        self.draft.with(|draft| draft.trim().is_empty())
+    }
 
-                    view! {
-                        <A href=href attr:class="name">
-                            {name}
-                        </A>
-                    }
-                    .into_any()
-                }
-            }
-        },
-        html::span().class("stamp").child(stamp),
-        move || {
-            if editing.get() {
-                html::div()
-                    .class("actions")
-                    .child((
-                        html::button()
-                            .disabled(move || draft.get().trim().is_empty())
-                            .attr("aria-busy", move || {
-                                row_id.with_value(|id| workspace.changing(id))
-                            })
-                            .on(ev::click, move |_| commit.run(()))
-                            .child(speech::said("project-rename-save")),
-                        html::button()
-                            .on(ev::click, move |_| set_editing.set(false))
-                            .child(speech::said("project-rename-cancel")),
-                    ))
-                    .into_any()
-            } else {
-                RowMenu(RowMenuProps {
-                    row,
-                    overlays,
-                    on_rename: start_editing,
-                })
-                .into_any()
-            }
-        },
-    ))
-}
+    fn menu_open(self) -> bool {
+        self.project
+            .with_value(|project| self.overlays.is_menu_open(&project.id))
+    }
 
-#[component]
-fn RowMenu(
-    row: StoredValue<Project>,
-    overlays: Overlays,
-    on_rename: Callback<()>,
-) -> impl IntoView {
-    let row_id = StoredValue::new(row.get_value().id);
-    let open = move || overlays.is_menu_open(&row_id.get_value());
-    let roles = expect_context::<Roles>();
-    let owning = Memo::new(move |_| roles.owns(&row_id.get_value().to_string()));
+    pub fn view(self) -> impl IntoView {
+        let stamp = self
+            .project
+            .with_value(|project| moment::human_time(project.updated_at));
 
-    let kebab = || {
-        view! {
-            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-                <circle cx="8" cy="3" r="1.5" fill="currentColor" />
-                <circle cx="8" cy="8" r="1.5" fill="currentColor" />
-                <circle cx="8" cy="13" r="1.5" fill="currentColor" />
-            </svg>
-        }
-    };
-
-    html::div()
-        .class("actions")
-        .on(ev::click, |event| event.stop_propagation())
-        .child((
-            move || {
-                owning.get().then(|| {
-                    html::button()
-                        .class("menu-button")
-                        .attr("aria-label", speech::said("project-more-actions"))
-                        .attr("aria-haspopup", "menu")
-                        .attr("aria-expanded", move || open().to_string())
-                        .on(ev::click, move |_| overlays.toggle_menu(row_id.get_value()))
-                        .child(kebab())
-                })
+        html::li().child((
+            move || match self.renaming.get() {
+                true => self.name_field().into_any(),
+                false => self.name().into_any(),
             },
-            move || {
-                open().then(|| {
-                    html::div().class("menu").role("menu").child((
-                        html::button()
-                            .role("menuitem")
-                            .on(ev::click, move |_| {
-                                overlays.close_menu();
-                                on_rename.run(());
-                            })
-                            .child(speech::said("project-rename")),
-                        html::button()
-                            .class("danger")
-                            .role("menuitem")
-                            .on(ev::click, move |_| {
-                                overlays.close_menu();
-                                overlays.ask_to_trash(row.get_value());
-                            })
-                            .child(speech::said("project-trash")),
-                    ))
-                })
+            html::span().class("stamp").child(stamp),
+            move || match self.renaming.get() {
+                true => self.renaming_actions().into_any(),
+                false => self.menu().into_any(),
             },
         ))
+    }
+
+    fn name(self) -> impl IntoView {
+        let (name, href) = self.project.with_value(|project| {
+            (
+                project.name.clone(),
+                route::project(&project.id, &project.name),
+            )
+        });
+
+        view! {
+            <A href=href attr:class="name">
+                {name}
+            </A>
+        }
+    }
+
+    fn name_field(self) -> impl IntoView {
+        html::input()
+            .r#type("text")
+            .node_ref(self.field)
+            .prop("value", move || self.draft.get())
+            .on(ev::input, move |event| {
+                self.draft.set(event_target_value(&event))
+            })
+            .on(ev::keydown, move |event| {
+                if event.key() == "Enter" {
+                    self.rename();
+                }
+            })
+    }
+
+    fn renaming_actions(self) -> impl IntoView {
+        html::div().class("actions").child((
+            html::button()
+                .disabled(move || self.blank())
+                .attr("aria-busy", move || {
+                    self.project
+                        .with_value(|project| self.workspace.changing(&project.id))
+                })
+                .on(ev::click, move |_| self.rename())
+                .child(speech::said("project-rename-save")),
+            html::button()
+                .on(ev::click, move |_| self.stop_renaming())
+                .child(speech::said("project-rename-cancel")),
+        ))
+    }
+
+    /// The menu that renames or trashes the project, which only its owner sees.
+    fn menu(self) -> impl IntoView {
+        html::div()
+            .class("actions")
+            .on(ev::click, |event| event.stop_propagation())
+            .child((
+                move || self.owning.get().then(|| self.menu_button()),
+                move || self.menu_open().then(|| self.menu_items()),
+            ))
+    }
+
+    fn menu_button(self) -> impl IntoView {
+        html::button()
+            .class("menu-button")
+            .attr("aria-label", speech::said("project-more-actions"))
+            .attr("aria-haspopup", "menu")
+            .attr("aria-expanded", move || self.menu_open().to_string())
+            .on(ev::click, move |_| {
+                self.overlays
+                    .toggle_menu(self.project.with_value(|project| project.id.clone()))
+            })
+            .child(crate::projects::row::kebab())
+    }
+
+    fn menu_items(self) -> impl IntoView {
+        html::div().class("menu").role("menu").child((
+            html::button()
+                .role("menuitem")
+                .on(ev::click, move |_| {
+                    self.overlays.close_menu();
+                    self.begin_renaming();
+                })
+                .child(speech::said("project-rename")),
+            html::button()
+                .class("danger")
+                .role("menuitem")
+                .on(ev::click, move |_| {
+                    self.overlays.close_menu();
+                    self.overlays.ask_to_trash(self.project.get_value());
+                })
+                .child(speech::said("project-trash")),
+        ))
+    }
+}
+
+fn kebab() -> impl IntoView {
+    view! {
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+            <circle cx="8" cy="3" r="1.5" fill="currentColor" />
+            <circle cx="8" cy="8" r="1.5" fill="currentColor" />
+            <circle cx="8" cy="13" r="1.5" fill="currentColor" />
+        </svg>
+    }
 }

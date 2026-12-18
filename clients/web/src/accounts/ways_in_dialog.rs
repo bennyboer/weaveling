@@ -8,7 +8,6 @@ use crate::accounts::roster::{Intent, Roster};
 use crate::accounts::{HeldKey, WaysIn, service};
 use crate::dialog;
 use crate::moment;
-use crate::problem;
 use crate::speech;
 
 /// The sign-in way the operator is about to remove from the account.
@@ -30,220 +29,255 @@ fn naming(key: &'static str, name: &str) -> String {
 ///
 /// Every way except the password can be removed, for an account holder who lost it.
 /// Each removal must be confirmed, and the dialog says what happens after it.
-pub(super) fn ways_in_dialog(
-    account: ListedAccount,
+#[derive(Clone, Copy)]
+pub(super) struct WaysInDialog {
+    id: StoredValue<String>,
+    name: StoredValue<String>,
     roster: Roster,
-    close: impl Fn() + Copy + Send + Sync + 'static,
-) -> impl IntoView {
-    let id = StoredValue::new(account.id.clone());
-    let name = StoredValue::new(account.name.clone());
-    let ways = RwSignal::new(None::<WaysIn>);
-    let asking = RwSignal::new(None::<Removing>);
-    let look = move || {
+    ways: RwSignal<Option<WaysIn>>,
+    asking: RwSignal<Option<Removing>>,
+}
+
+impl WaysInDialog {
+    pub(super) fn of(account: ListedAccount, roster: Roster) -> Self {
+        let dialog = Self {
+            id: StoredValue::new(account.id),
+            name: StoredValue::new(account.name),
+            roster,
+            ways: RwSignal::new(None),
+            asking: RwSignal::new(None),
+        };
+        dialog.look();
+
+        dialog
+    }
+
+    /// Asks for the ways the account signs in anew.
+    fn look(self) {
         task::spawn_local(async move {
-            match service::ways_in(&id.get_value()).await {
-                Ok(seen) => _ = ways.try_set(Some(seen)),
-                Err(failed) => _ = roster.refused.try_set(Some(failed)),
+            match service::ways_in(&self.id.get_value()).await {
+                Ok(seen) => _ = self.ways.try_set(Some(seen)),
+                Err(failed) => self.roster.refuse(failed),
             }
-        })
-    };
-    look();
-    let remove = move |removing: Removing| {
+        });
+    }
+
+    /// Asks to be sure before the way is removed, what failed before forgotten.
+    fn ask(self, removing: Removing) {
+        self.roster.forget_refused();
+        self.asking.set(Some(removing));
+    }
+
+    /// Keeps the way after all.
+    fn keep(self) {
+        self.roster.forget_refused();
+        self.asking.set(None);
+    }
+
+    fn remove(self, removing: Removing) {
         let intent = match removing {
             Removing::Key(key) => Intent::RemoveKey(key.id),
             Removing::Totp => Intent::TurnOffSecondFactor,
         };
-        let landing = roster.intended(&id.get_value(), intent);
+        let landing = self.roster.intended(&self.id.get_value(), intent);
         task::spawn_local(async move {
             if landing.await {
-                _ = asking.try_set(None);
-                look();
+                _ = self.asking.try_set(None);
+                self.look();
             }
         });
-    };
-    let title = Signal::derive(move || naming("instance-ways-dialog", &name.get_value()));
+    }
 
-    dialog::modal(
-        title,
-        "ways-in",
-        close,
-        (
-            move || {
-                ways.get().map(|seen| {
-                    html::ul()
-                        .class("ways")
-                        .child(rows(&seen, asking, roster, id.get_value()))
-                })
-            },
-            move || {
-                let seen = ways.get()?;
-                let removing = asking.get()?;
+    fn changing(self) -> bool {
+        self.id.with_value(|id| self.roster.changing(id))
+    }
 
-                Some(sure(
-                    &seen,
-                    removing,
-                    &name.get_value(),
-                    asking,
-                    roster,
-                    id.get_value(),
-                    remove,
-                ))
-            },
-            move || {
-                asking
-                    .with(Option::is_none)
-                    .then(|| roster.refused.get().map(problem::problem))
-            },
-            html::div().class("dialog-actions").child(
-                html::button()
-                    .r#type("button")
-                    .on(ev::click, move |_| close())
-                    .child(speech::said("instance-ways-close")),
+    pub(super) fn view(self) -> impl IntoView {
+        let title = Signal::derive(move || naming("instance-ways-dialog", &self.name.get_value()));
+
+        dialog::modal(
+            title,
+            "ways-in",
+            move || self.roster.close(self.roster.seeing_ways_in),
+            (
+                move || {
+                    self.ways
+                        .get()
+                        .map(|seen| html::ul().class("ways").child(rows(&seen, self)))
+                },
+                move || {
+                    let seen = self.ways.get()?;
+                    let removing = self.asking.get()?;
+
+                    Some(self.sure(&seen, removing))
+                },
+                move || {
+                    self.asking
+                        .with(Option::is_none)
+                        .then(|| self.roster.refused.shown())
+                },
+                html::div().class("dialog-actions").child(
+                    html::button()
+                        .r#type("button")
+                        .on(ev::click, move |_| {
+                            self.roster.close(self.roster.seeing_ways_in)
+                        })
+                        .child(speech::said("instance-ways-close")),
+                ),
             ),
-        ),
-    )
+        )
+    }
+
+    /// Asks to be sure before a way is removed, saying what the account is left with.
+    fn sure(self, seen: &WaysIn, removing: Removing) -> impl IntoView + use<> {
+        let (heading, confirm) = match &removing {
+            Removing::Key(key) => (
+                naming("instance-ways-removing", &key.name),
+                if key.signs_in_alone {
+                    "instance-ways-remove-passkey"
+                } else {
+                    "instance-ways-remove-key"
+                },
+            ),
+            Removing::Totp => (
+                speech::say("instance-ways-turning-off"),
+                "instance-ways-turn-off-app",
+            ),
+        };
+        let follows = naming(what_follows(seen, &removing), &self.name.get_value());
+        let removing = StoredValue::new(removing);
+
+        html::section()
+            .class("sure")
+            .role("alertdialog")
+            .attr("aria-label", heading.clone())
+            .child((
+                html::h3().child(heading),
+                html::p().child(follows),
+                html::p()
+                    .class("hint")
+                    .child(speech::said("instance-ways-make-sure")),
+                self.roster.refused.shown(),
+                html::div().class("dialog-actions").child((
+                    html::button()
+                        .r#type("button")
+                        .on(ev::click, move |_| self.keep())
+                        .child(speech::said("instance-ways-keep")),
+                    html::button()
+                        .r#type("button")
+                        .class("danger")
+                        .attr("aria-busy", move || self.changing().then_some("true"))
+                        .on(ev::click, move |_| self.remove(removing.get_value()))
+                        .child(speech::said(confirm)),
+                )),
+            ))
+    }
 }
 
-fn rows(
-    seen: &WaysIn,
-    asking: RwSignal<Option<Removing>>,
-    roster: Roster,
-    id: String,
-) -> impl IntoView + use<> {
-    let row = move |what: String,
-                    meta: String,
-                    tag: Option<&'static str>,
-                    act: Option<(&'static str, String, Removing)>| {
-        let id = id.clone();
-        html::li().class("way").child((
-            html::div().class("what").child((
-                html::p().class("name").child(what),
-                html::p().class("meta").child(meta),
-            )),
-            tag.map(|tag| html::span().class("tag").child(speech::said(tag))),
-            act.map(|(label, about, removing)| {
-                html::button()
-                    .r#type("button")
-                    .attr("aria-label", about)
-                    .disabled(move || roster.changing(&id))
-                    .on(ev::click, move |_| {
-                        roster.refused.set(None);
-                        asking.set(Some(removing.clone()));
-                    })
-                    .child(speech::said(label))
-            }),
-        ))
-    };
+/// A way the account signs in, as the dialog lists it: what it is, since when or how many are left,
+/// its tag, and what removes it.
+struct Way {
+    what: String,
+    meta: String,
+    tag: Option<&'static str>,
+    act: Option<(&'static str, String, Removing)>,
+}
+
+fn row(way: Way, dialog: WaysInDialog) -> impl IntoView {
+    html::li().class("way").child((
+        html::div().class("what").child((
+            html::p().class("name").child(way.what),
+            html::p().class("meta").child(way.meta),
+        )),
+        way.tag
+            .map(|tag| html::span().class("tag").child(speech::said(tag))),
+        way.act.map(|(label, about, removing)| {
+            let removing = StoredValue::new(removing);
+
+            html::button()
+                .r#type("button")
+                .attr("aria-label", about)
+                .disabled(move || dialog.changing())
+                .on(ev::click, move |_| dialog.ask(removing.get_value()))
+                .child(speech::said(label))
+        }),
+    ))
+}
+
+fn key_way(key: &HeldKey) -> Way {
+    let named = speech::say_about(
+        if key.signs_in_alone {
+            "security-passkey-named"
+        } else {
+            "security-key-named"
+        },
+        "name",
+        &key.name,
+    );
+
+    Way {
+        what: named.clone(),
+        meta: speech::say_about("security-key-added", "when", &moment::human_time(key.since)),
+        tag: Some(if key.signs_in_alone {
+            "instance-ways-signs-in-alone"
+        } else {
+            "instance-ways-second-step"
+        }),
+        act: Some((
+            "instance-ways-remove",
+            naming("instance-ways-remove-named", &named),
+            Removing::Key(key.clone()),
+        )),
+    }
+}
+
+fn rows(seen: &WaysIn, dialog: WaysInDialog) -> impl IntoView + use<> {
     let password = row(
-        speech::say("instance-ways-password"),
-        speech::say("instance-ways-password-hint"),
-        Some("instance-ways-always-kept"),
-        None,
+        Way {
+            what: speech::say("instance-ways-password"),
+            meta: speech::say("instance-ways-password-hint"),
+            tag: Some("instance-ways-always-kept"),
+            act: None,
+        },
+        dialog,
     );
     let keys = seen
         .keys
         .iter()
-        .map(|key| {
-            let named = speech::say_about(
-                if key.signs_in_alone {
-                    "security-passkey-named"
-                } else {
-                    "security-key-named"
-                },
-                "name",
-                &key.name,
-            );
-            row(
-                named.clone(),
-                speech::say_about("security-key-added", "when", &moment::human_time(key.since)),
-                Some(if key.signs_in_alone {
-                    "instance-ways-signs-in-alone"
-                } else {
-                    "instance-ways-second-step"
-                }),
-                Some((
-                    "instance-ways-remove",
-                    naming("instance-ways-remove-named", &named),
-                    Removing::Key(key.clone()),
-                )),
-            )
-        })
+        .map(|key| row(key_way(key), dialog))
         .collect_view();
     let app = seen.totp_since.map(|since| {
         row(
-            speech::say("security-app"),
-            speech::say_about("security-app-on-since", "when", &moment::human_time(since)),
-            Some("instance-ways-second-step"),
-            Some((
-                "instance-ways-turn-off",
-                speech::say("instance-ways-turn-off-app"),
-                Removing::Totp,
-            )),
+            Way {
+                what: speech::say("security-app"),
+                meta: speech::say_about(
+                    "security-app-on-since",
+                    "when",
+                    &moment::human_time(since),
+                ),
+                tag: Some("instance-ways-second-step"),
+                act: Some((
+                    "instance-ways-turn-off",
+                    speech::say("instance-ways-turn-off-app"),
+                    Removing::Totp,
+                )),
+            },
+            dialog,
         )
     });
     let codes = seen.recovery_codes_left.map(|left| {
         row(
-            speech::say("security-codes"),
-            speech::say_about("security-codes-left", "left", &left.to_string()),
-            None,
-            None,
+            Way {
+                what: speech::say("security-codes"),
+                meta: speech::say_about("security-codes-left", "left", &left.to_string()),
+                tag: None,
+                act: None,
+            },
+            dialog,
         )
     });
 
     (password, keys, app, codes)
-}
-
-fn sure<Remove: Fn(Removing) + Copy + 'static>(
-    seen: &WaysIn,
-    removing: Removing,
-    name: &str,
-    asking: RwSignal<Option<Removing>>,
-    roster: Roster,
-    id: String,
-    remove: Remove,
-) -> impl IntoView + use<Remove> {
-    let (heading, confirm) = match &removing {
-        Removing::Key(key) => (
-            naming("instance-ways-removing", &key.name),
-            if key.signs_in_alone {
-                "instance-ways-remove-passkey"
-            } else {
-                "instance-ways-remove-key"
-            },
-        ),
-        Removing::Totp => (
-            speech::say("instance-ways-turning-off"),
-            "instance-ways-turn-off-app",
-        ),
-    };
-
-    html::section()
-        .class("sure")
-        .role("alertdialog")
-        .attr("aria-label", heading.clone())
-        .child((
-            html::h3().child(heading),
-            html::p().child(naming(what_follows(seen, &removing), name)),
-            html::p()
-                .class("hint")
-                .child(speech::said("instance-ways-make-sure")),
-            move || roster.refused.get().map(problem::problem),
-            html::div().class("dialog-actions").child((
-                html::button()
-                    .r#type("button")
-                    .on(ev::click, move |_| {
-                        roster.refused.set(None);
-                        asking.set(None);
-                    })
-                    .child(speech::said("instance-ways-keep")),
-                html::button()
-                    .r#type("button")
-                    .class("danger")
-                    .attr("aria-busy", move || roster.changing(&id).then_some("true"))
-                    .on(ev::click, move |_| remove(removing.clone()))
-                    .child(speech::said(confirm)),
-            )),
-        ))
 }
 
 /// Returns the message that says what the account is left with after the way is removed.

@@ -13,6 +13,7 @@ use crate::live::Subscription;
 use crate::moment;
 use crate::notifications::notice::{InvitedInto, News, Notice, Told, Undelivered};
 use crate::notifications::service;
+use crate::problem::Refused;
 use crate::route;
 use crate::speech;
 use crate::speech::Speech;
@@ -31,67 +32,50 @@ enum Intent {
 pub struct Noticed {
     open: WorkingCopies<String, News, Intent>,
     asking: RwSignal<Option<String>>,
-    refused: RwSignal<Option<ApiError>>,
+    refused: Refused,
 }
 
 impl Noticed {
     pub fn following() -> Self {
-        let refused = RwSignal::new(None);
-        let open = WorkingCopies::new(
-            move |id: String, on: News, intent: Intent| async move {
-                match intent {
-                    Intent::Dismiss => match service::dismiss(&id, on.version).await {
-                        Ok(()) | Err(ApiError::NotFound(_)) => {}
-                        Err(failed) => return Err(failed),
-                    },
-                }
-
-                Ok(on)
-            },
-            move |id: String| async move {
-                service::open()
-                    .await?
-                    .into_iter()
-                    .find(|news| news.id == id)
-                    .map(|news| held(news).1)
-                    .ok_or(ApiError::NotFound("notice"))
-            },
-            move |failure| _ = refused.try_set(Some(failure)),
-        );
-        let listing = move || {
-            let reading = open.read_all(
-                || async { Ok(service::open().await?.into_iter().map(held).collect()) },
-                None,
-            );
-            task::spawn_local(async move {
-                _ = reading.await;
-            });
+        let refused = Refused::new();
+        let noticed = Self {
+            open: crate::notifications::noticed::dismissed_one_by_one(refused),
+            asking: RwSignal::new(None),
+            refused,
         };
-        listing();
+        noticed.list();
         StoredValue::new_local(Subscription::start(
             "notifications",
             &[("mine", "true")],
-            move |_| listing(),
-            listing,
+            move |_| noticed.list(),
+            move || noticed.list(),
         ));
 
-        Self {
-            open,
-            asking: RwSignal::new(None),
-            refused,
-        }
+        noticed
+    }
+
+    /// Reads the account's notices anew.
+    fn list(self) {
+        let reading = self.open.read_all(
+            || async { Ok(service::open().await?.into_iter().map(held).collect()) },
+            None,
+        );
+        task::spawn_local(async move {
+            _ = reading.await;
+        });
     }
 
     pub fn notices(self) -> Vec<Notice> {
         self.open.shown().into_iter().map(Notice::News).collect()
     }
 
-    pub fn refused(self) -> Option<ApiError> {
-        self.refused.get()
+    /// What was refused last, shown while it is there.
+    pub fn refused(self) -> impl IntoView {
+        self.refused.shown()
     }
 
     fn dismiss(self, notice: String) {
-        self.refused.set(None);
+        self.refused.clear();
         self.asking.set(None);
         let ending = self.open.ending(&notice, Intent::Dismiss);
         task::spawn_local(async move {
@@ -105,12 +89,12 @@ impl Noticed {
 
     /// Keeps the notice's project from inviting again, then dismisses the notice.
     fn block_and_dismiss(self, notice: String, project: String) {
-        self.refused.set(None);
+        self.refused.clear();
         self.asking.set(None);
         task::spawn_local(async move {
             match blocking::service::block_inviting_by(&project).await {
                 Ok(()) => self.dismiss(notice),
-                Err(failure) => _ = self.refused.try_set(Some(failure)),
+                Err(failure) => self.refused.tell(failure),
             }
         });
     }
@@ -118,6 +102,32 @@ impl Noticed {
     fn dismissing(self, notice: &String) -> Option<&'static str> {
         self.open.unanswered_on(notice).then_some("true")
     }
+}
+
+/// The account's notices, each dismissed through its own working copy;
+/// one already gone counts as dismissed.
+fn dismissed_one_by_one(refused: Refused) -> WorkingCopies<String, News, Intent> {
+    WorkingCopies::new(
+        move |id: String, on: News, intent: Intent| async move {
+            match intent {
+                Intent::Dismiss => match service::dismiss(&id, on.version).await {
+                    Ok(()) | Err(ApiError::NotFound(_)) => {}
+                    Err(failed) => return Err(failed),
+                },
+            }
+
+            Ok(on)
+        },
+        move |id: String| async move {
+            service::open()
+                .await?
+                .into_iter()
+                .find(|news| news.id == id)
+                .map(|news| held(news).1)
+                .ok_or(ApiError::NotFound("notice"))
+        },
+        move |failure| refused.tell(failure),
+    )
 }
 
 impl Versioned for News {
@@ -146,24 +156,16 @@ pub fn row(noticed: Noticed, news: News, leaving: impl Fn() + Clone + 'static) -
     let speech = expect_context::<Speech>();
     let noted_at = news.noted_at;
     let id = StoredValue::new(news.id.clone());
-    let shared_by = StoredValue::new(match &news.told {
-        Told::SharedWithYou { project, .. } => Some(project.clone()),
-        _ => None,
-    });
     let asked = Memo::new(move |_| {
         id.with_value(|id| noticed.asking.with(|asking| asking.as_ref() == Some(id)))
     });
-    let lead = match (&news.told, &news.by, &news.by_name) {
-        (Told::NotDelivered { .. }, _, _) => crate::notifications::noticed::marked("alarm"),
-        (_, Some(by), Some(name)) => avatar::avatar(by, Some(name), None).into_any(),
-        _ => crate::notifications::noticed::marked("quiet"),
-    };
     let leads_to = crate::notifications::noticed::leads_to(&news.told);
-    let said = {
-        let news = news.clone();
-        move || crate::notifications::noticed::emphasised(&said(speech, &news))
+    let shared_by = match &news.told {
+        Told::SharedWithYou { project, .. } => Some(project.clone()),
+        _ => None,
     };
-    let followed = news.id.clone();
+    let lead = crate::notifications::noticed::lead(&news);
+    let said = move || crate::notifications::noticed::emphasised(&said(speech, &news));
 
     html::li().class("notice").child((
         lead,
@@ -179,46 +181,64 @@ pub fn row(noticed: Noticed, news: News, leaving: impl Fn() + Clone + 'static) -
                     .class("button act primary")
                     .href(href)
                     .on(ev::click, move |_| {
-                        noticed.dismiss(followed.clone());
+                        noticed.dismiss(id.get_value());
                         leaving();
                     })
                     .child(speech::said(words))
             }),
-            move || {
-                shared_by.with_value(Option::is_some).then(|| {
-                    if asked.get() {
-                        crate::notifications::noticed::asking_before_blocking(
-                            noticed, id, shared_by,
-                        )
-                        .into_any()
-                    } else {
-                        html::button()
-                            .r#type("button")
-                            .class("blocking-offer")
-                            .on(ev::click, move |_| {
-                                noticed.ask_about_blocking(id.get_value())
-                            })
-                            .child(speech::said("notice-block-offer"))
-                            .into_any()
-                    }
-                })
-            },
+            shared_by.map(|project| {
+                crate::notifications::noticed::blocking_offered(noticed, id, project, asked)
+            }),
         )),
-        move || {
-            (!asked.get()).then(|| {
-                html::button()
-                    .r#type("button")
-                    .class("dismiss")
-                    .attr("aria-label", speech::said("problem-dismiss"))
-                    .attr("title", speech::said("problem-dismiss"))
-                    .attr("aria-busy", move || {
-                        id.with_value(|id| noticed.dismissing(id))
-                    })
-                    .on(ev::click, move |_| noticed.dismiss(id.get_value()))
-                    .child(icons::mark(Icon::Remove))
-            })
-        },
+        move || (!asked.get()).then(|| crate::notifications::noticed::dismissing(noticed, id)),
     ))
+}
+
+/// Who a notice is from: their avatar, or a mark for a notice from nobody named or for what went wrong.
+fn lead(news: &News) -> AnyView {
+    match (&news.told, &news.by, &news.by_name) {
+        (Told::NotDelivered { .. }, _, _) => crate::notifications::noticed::marked("alarm"),
+        (_, Some(by), Some(name)) => avatar::avatar(by, Some(name), None).into_any(),
+        _ => crate::notifications::noticed::marked("quiet"),
+    }
+}
+
+/// What a notice of something shared offers: to keep its project from inviting again, asked in place.
+fn blocking_offered(
+    noticed: Noticed,
+    id: StoredValue<String>,
+    project: String,
+    asked: Memo<bool>,
+) -> impl IntoView {
+    let shared_by = StoredValue::new(project);
+
+    move || {
+        if asked.get() {
+            crate::notifications::noticed::asking_before_blocking(noticed, id, shared_by).into_any()
+        } else {
+            html::button()
+                .r#type("button")
+                .class("blocking-offer")
+                .on(ev::click, move |_| {
+                    noticed.ask_about_blocking(id.get_value())
+                })
+                .child(speech::said("notice-block-offer"))
+                .into_any()
+        }
+    }
+}
+
+fn dismissing(noticed: Noticed, id: StoredValue<String>) -> impl IntoView {
+    html::button()
+        .r#type("button")
+        .class("dismiss")
+        .attr("aria-label", speech::said("problem-dismiss"))
+        .attr("title", speech::said("problem-dismiss"))
+        .attr("aria-busy", move || {
+            id.with_value(|id| noticed.dismissing(id))
+        })
+        .on(ev::click, move |_| noticed.dismiss(id.get_value()))
+        .child(icons::mark(Icon::Remove))
 }
 
 /// Where a notice leads, and the words of the button there; a changed role leads nowhere.
@@ -349,7 +369,7 @@ fn pieces(said: &str) -> Vec<(bool, String)> {
 fn asking_before_blocking(
     noticed: Noticed,
     id: StoredValue<String>,
-    shared_by: StoredValue<Option<String>>,
+    shared_by: StoredValue<String>,
 ) -> impl IntoView {
     html::div().class("declining").child((
         html::p()
@@ -359,10 +379,7 @@ fn asking_before_blocking(
             html::button()
                 .r#type("button")
                 .on(ev::click, move |_| {
-                    noticed.block_and_dismiss(
-                        id.get_value(),
-                        shared_by.get_value().unwrap_or_default(),
-                    )
+                    noticed.block_and_dismiss(id.get_value(), shared_by.get_value())
                 })
                 .child(speech::said("notice-block-confirm")),
             html::button()
@@ -396,70 +413,47 @@ fn said(speech: Speech, news: &News) -> String {
         "invitations",
         speech.say("notice-not-delivered-invitations"),
     );
-    let message = match (&news.told, news.by_name.is_some()) {
-        (Told::RoleChanged { role }, by) => {
-            told.set("role", role.named());
-            if by {
-                "notice-role-changed-by"
-            } else {
-                "notice-role-changed"
-            }
+    let message = match &news.told {
+        Told::NotDelivered { to, undelivered } => {
+            told.set("to", crate::notifications::noticed::named(to));
+            crate::notifications::noticed::not_delivered(undelivered)
         }
-        (Told::Mentioned { .. }, true) => "notice-mentioned-by",
-        (Told::Mentioned { .. }, false) => "notice-mentioned",
-        (Told::Replied { .. }, true) => "notice-replied-by",
-        (Told::Replied { .. }, false) => "notice-replied",
-        (Told::SharedWithYou { .. }, true) => "notice-shared-by",
-        (Told::SharedWithYou { .. }, false) => "notice-shared",
-        (
-            Told::FeedbackGiven {
-                comments, remarks, ..
-            },
-            by,
-        ) => {
+        Told::FeedbackGiven {
+            comments, remarks, ..
+        } => {
             told.set(
                 "given",
                 crate::notifications::noticed::given(speech, *comments, *remarks),
             );
-            if by {
-                "notice-feedback-given-by"
-            } else {
-                "notice-feedback-given"
-            }
+            by_or_not(news, "notice-feedback-given-by", "notice-feedback-given")
         }
-        (
-            Told::NotDelivered {
-                to,
-                undelivered: Undelivered::SharedWithYou { .. },
-            },
-            _,
-        ) => {
-            told.set("to", crate::notifications::noticed::named(to));
-            "notice-not-delivered-shared"
+        Told::RoleChanged { role } => {
+            told.set("role", role.named());
+            by_or_not(news, "notice-role-changed-by", "notice-role-changed")
         }
-        (
-            Told::NotDelivered {
-                to,
-                undelivered: Undelivered::Invited(InvitedInto::Project { .. }),
-            },
-            _,
-        ) => {
-            told.set("to", crate::notifications::noticed::named(to));
-            "notice-not-delivered-invited-project"
-        }
-        (
-            Told::NotDelivered {
-                to,
-                undelivered: Undelivered::Invited(InvitedInto::Instance),
-            },
-            _,
-        ) => {
-            told.set("to", crate::notifications::noticed::named(to));
-            "notice-not-delivered-invited-instance"
-        }
+        Told::Mentioned { .. } => by_or_not(news, "notice-mentioned-by", "notice-mentioned"),
+        Told::Replied { .. } => by_or_not(news, "notice-replied-by", "notice-replied"),
+        Told::SharedWithYou { .. } => by_or_not(news, "notice-shared-by", "notice-shared"),
     };
 
     speech.say_with(message, &told)
+}
+
+/// The message of a notice, one naming who it is from where it is from someone named.
+fn by_or_not(news: &News, by: &'static str, not: &'static str) -> &'static str {
+    match news.by_name.is_some() {
+        true => by,
+        false => not,
+    }
+}
+
+/// The message of a notice of what could not be delivered, for what it was.
+fn not_delivered(undelivered: &Undelivered) -> &'static str {
+    match undelivered {
+        Undelivered::SharedWithYou { .. } => "notice-not-delivered-shared",
+        Undelivered::Invited(InvitedInto::Project { .. }) => "notice-not-delivered-invited-project",
+        Undelivered::Invited(InvitedInto::Instance) => "notice-not-delivered-invited-instance",
+    }
 }
 
 #[cfg(test)]

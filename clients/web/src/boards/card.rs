@@ -12,111 +12,160 @@ use crate::boards::model::{Placement, Spot};
 use crate::ideas::model::{Idea, IdeaId};
 use crate::speech;
 
-pub fn card(href: String, idea: Idea, at: Placement, handles: Handles) -> impl IntoView {
-    let shown = idea.shown_as().to_owned();
-    let named = shown.clone();
-    let id = idea.id;
-    let mine = id.clone();
-    let chosen = id.clone();
-    let borne = id.clone();
-    let nudged = id.clone();
-    let placed = id.clone();
-    let gripped = id.clone();
-    let renamed = id.clone();
-    let retyped = id.clone();
-    let called = shown.clone();
-    let recalled = shown.clone();
-
-    html::article()
-        .class("pinned")
-        .class(("selected", move || {
-            handles.selected.with(|held| held.as_ref() == Some(&chosen))
-        }))
-        .class(("carried", move || {
-            handles
-                .carrying
-                .with(|held| held.as_ref().is_some_and(|held| held.idea == borne))
-        }))
-        .attr("tabindex", "0")
-        .attr("aria-label", shown.clone())
-        .attr("title", shown.clone())
-        .attr("style", move || boxed(drawn_at(handles, &placed, at)))
-        .on(ev::pointerdown, move |event| {
-            grab(&event, id.clone(), Held::Whole, at, handles);
-        })
-        .on(ev::pointermove, move |event| carry(&event, handles))
-        .on(ev::pointerup, move |_| drop_it(handles))
-        .on(ev::pointercancel, move |_| handles.carrying.set(None))
-        .on(ev::focusin, move |_| {
-            handles.selected.set(Some(mine.clone()))
-        })
-        .on(ev::dblclick, move |event| {
-            event.stop_propagation();
-            if !handles.may_write.get_untracked() {
-                return;
-            }
-            handles.naming.set(Some(Naming::Renaming {
-                idea: renamed.clone(),
-                at,
-                was: called.clone(),
-            }));
-        })
-        .on(ev::keydown, move |event| {
-            if !handles.may_write.get_untracked() {
-                return;
-            }
-            if event.key() == "Enter" {
-                event.prevent_default();
-                handles.naming.set(Some(Naming::Renaming {
-                    idea: retyped.clone(),
-                    at,
-                    was: recalled.clone(),
-                }));
-
-                return;
-            }
-
-            let Some(to) = carrying::nudge(&event.key(), event.shift_key(), at.spot) else {
-                return;
-            };
-            event.prevent_default();
-
-            handles.state.reshape(nudged.clone(), Some(to), None);
-        })
-        .child((
-            name(href, named),
-            EVERY_HANDLE
-                .iter()
-                .map(|held| grip(gripped.clone(), *held, at, shown.clone(), handles))
-                .collect::<Vec<_>>(),
-        ))
+/// An idea pinned on the board, where it lies: selected by a touch, carried and pulled by its grips,
+/// nudged by the arrow keys, and renamed in place.
+#[derive(Clone, Copy)]
+pub struct PinnedCard {
+    idea: StoredValue<IdeaId>,
+    shown: StoredValue<String>,
+    href: StoredValue<String>,
+    at: Placement,
+    handles: Handles,
 }
 
-fn grip(idea: IdeaId, held: Held, at: Placement, shown: String, handles: Handles) -> impl IntoView {
-    html::div()
-        .class(format!("grip {}", held.side()))
-        .attr("role", "separator")
-        .attr("aria-label", {
-            let shown = shown.clone();
-            let side = held.side();
+impl PinnedCard {
+    pub fn of(href: String, idea: Idea, at: Placement, handles: Handles) -> Self {
+        Self {
+            shown: StoredValue::new(idea.shown_as().to_owned()),
+            idea: StoredValue::new(idea.id),
+            href: StoredValue::new(href),
+            at,
+            handles,
+        }
+    }
 
-            move || say_about_side(&shown, side)
+    fn id(self) -> IdeaId {
+        self.idea.get_value()
+    }
+
+    fn selected(self) -> bool {
+        self.idea.with_value(|idea| {
+            self.handles
+                .selected
+                .with(|held| held.as_ref() == Some(idea))
         })
-        .on(ev::pointerdown, move |event| {
-            grab(&event, idea.clone(), held, at, handles);
+    }
+
+    fn carried(self) -> bool {
+        self.idea.with_value(|idea| {
+            self.handles
+                .carrying
+                .with(|held| held.as_ref().is_some_and(|held| &held.idea == idea))
         })
-        .on(ev::pointermove, move |event| {
-            event.stop_propagation();
-            carry(&event, handles);
+    }
+
+    /// Where it is drawn: where it lands while carried, else where it lies.
+    fn drawn_at(self) -> Placement {
+        self.idea.with_value(|idea| {
+            self.handles.carrying.with(|held| {
+                match held.as_ref().filter(|held| &held.idea == idea) {
+                    Some(held) => held.landing(),
+                    None => self.at,
+                }
+            })
         })
-        .on(ev::pointerup, move |event| {
-            event.stop_propagation();
-            drop_it(handles);
-        })
-        .on(ev::pointercancel, move |event| {
-            event.stop_propagation();
-            handles.carrying.set(None);
-        })
+    }
+
+    fn select(self) {
+        self.handles.selected.set(Some(self.id()));
+    }
+
+    /// Opens its name to be changed in place, where the author may write.
+    fn rename(self) {
+        self.handles.naming.set(Some(Naming::Renaming {
+            idea: self.id(),
+            at: self.at,
+            was: self.shown.get_value(),
+        }));
+    }
+
+    /// Renames it on Enter, or moves it a step on an arrow key, where the author may write.
+    fn keyed(self, event: ev::KeyboardEvent) {
+        if !self.handles.may_write.get_untracked() {
+            return;
+        }
+        if event.key() == "Enter" {
+            event.prevent_default();
+            self.rename();
+
+            return;
+        }
+
+        let Some(to) = carrying::nudge(&event.key(), event.shift_key(), self.at.spot) else {
+            return;
+        };
+        event.prevent_default();
+
+        self.handles.board.reshape(self.id(), Some(to), None);
+    }
+
+    pub fn view(self) -> impl IntoView {
+        let shown = self.shown.get_value();
+        let handles = self.handles;
+
+        html::article()
+            .class("pinned")
+            .class(("selected", move || self.selected()))
+            .class(("carried", move || self.carried()))
+            .attr("tabindex", "0")
+            .attr("aria-label", shown.clone())
+            .attr("title", shown.clone())
+            .attr("style", move || crate::boards::card::boxed(self.drawn_at()))
+            .on(ev::pointerdown, move |event| {
+                crate::boards::card::grab(&event, self.id(), Held::Whole, self.at, handles);
+            })
+            .on(ev::pointermove, move |event| {
+                crate::boards::card::carry(&event, handles)
+            })
+            .on(ev::pointerup, move |_| {
+                crate::boards::card::drop_it(handles)
+            })
+            .on(ev::pointercancel, move |_| handles.carrying.set(None))
+            .on(ev::focusin, move |_| self.select())
+            .on(ev::dblclick, move |event| {
+                event.stop_propagation();
+                if handles.may_write.get_untracked() {
+                    self.rename();
+                }
+            })
+            .on(ev::keydown, move |event| self.keyed(event))
+            .child((
+                crate::boards::card::name(self.href.get_value(), shown),
+                EVERY_HANDLE
+                    .iter()
+                    .map(|held| self.grip(*held))
+                    .collect::<Vec<_>>(),
+            ))
+    }
+
+    /// A grip on one of its sides or corners, which pulls that edge.
+    fn grip(self, held: Held) -> impl IntoView {
+        let handles = self.handles;
+        let side = held.side();
+
+        html::div()
+            .class(format!("grip {side}"))
+            .attr("role", "separator")
+            .attr("aria-label", move || {
+                self.shown
+                    .with_value(|shown| crate::boards::card::say_about_side(shown, side))
+            })
+            .on(ev::pointerdown, move |event| {
+                crate::boards::card::grab(&event, self.id(), held, self.at, handles);
+            })
+            .on(ev::pointermove, move |event| {
+                event.stop_propagation();
+                crate::boards::card::carry(&event, handles);
+            })
+            .on(ev::pointerup, move |event| {
+                event.stop_propagation();
+                crate::boards::card::drop_it(handles);
+            })
+            .on(ev::pointercancel, move |event| {
+                event.stop_propagation();
+                handles.carrying.set(None);
+            })
+    }
 }
 
 fn grab(event: &ev::PointerEvent, idea: IdeaId, held: Held, at: Placement, handles: Handles) {
@@ -188,7 +237,7 @@ fn drop_it(handles: Handles) {
     let landed = carried.landing();
 
     if landed != carried.from {
-        handles.state.reshape(
+        handles.board.reshape(
             carried.idea,
             (landed.spot != carried.from.spot).then_some(landed.spot),
             (landed.size != carried.from.size).then_some(landed.size),
@@ -196,15 +245,6 @@ fn drop_it(handles: Handles) {
     }
 
     handles.carrying.set(None);
-}
-
-fn drawn_at(handles: Handles, idea: &IdeaId, at: Placement) -> Placement {
-    handles.carrying.with(
-        |held| match held.as_ref().filter(|held| &held.idea == idea) {
-            Some(held) => held.landing(),
-            None => at,
-        },
-    )
 }
 
 pub fn boxed(at: Placement) -> String {

@@ -93,7 +93,12 @@ pub fn SharedWithYouPage(with_accounts: bool) -> impl IntoView {
 
                     html::ul()
                         .class("shared")
-                        .child(joined.into_iter().map(shared_row).collect_view())
+                        .child(
+                            joined
+                                .into_iter()
+                                .map(|joined| SharedRow::of(joined).view())
+                                .collect_view(),
+                        )
                         .into_any()
                 }
             }),
@@ -104,50 +109,85 @@ pub fn SharedWithYouPage(with_accounts: bool) -> impl IntoView {
 /// A reading copy shared with the account: marked as one, of whose work, who shared it,
 /// until when it is open for feedback or since when it is closed, and how far it was read on this device,
 /// with a way to mark it read, or not read again.
-fn shared_row(joined: JoinedSubject) -> impl IntoView {
-    let progress = Progress::of(ReadingCopyId::from(joined.subject.id().to_owned()));
-    let closed = joined
-        .open_until
-        .filter(|until| *until <= moment::now())
-        .is_some();
-    let mut by = FluentArgs::new();
-    let kind = match &joined.shared_by {
-        Some(name) => {
-            by.set("by", name.clone());
-            speech::say_with("shared-reading-copy-by", &by)
-        }
-        None => speech::say("shared-reading-copy"),
-    };
-    let named = match &joined.work_name {
-        Some(work) => format!("{work} · {}", joined.subject_name),
-        None => joined.subject_name.clone(),
-    };
-    let mut when = FluentArgs::new();
-    when.set("day", moment::human_day(joined.joined_at));
+#[derive(Clone, Copy)]
+struct SharedRow {
+    joined: StoredValue<JoinedSubject>,
+    progress: Progress,
+    /// Whether it is closed for feedback.
+    closed: bool,
+}
 
-    html::li().class(("closed", closed)).child((
-        html::span()
-            .class("book")
-            .attr("aria-hidden", "true")
-            .child(icons::mark(Icon::Book)),
-        html::div().class("what").child((
-            html::span().class("kind").child(kind),
-            {
-                let href = route::shared_subject(joined.subject.kind(), joined.subject.id());
+impl SharedRow {
+    fn of(joined: JoinedSubject) -> Self {
+        let progress = Progress::of(ReadingCopyId::from(joined.subject.id().to_owned()));
+        let closed = joined
+            .open_until
+            .filter(|until| *until <= moment::now())
+            .is_some();
+
+        Self {
+            joined: StoredValue::new(joined),
+            progress,
+            closed,
+        }
+    }
+
+    fn view(self) -> impl IntoView {
+        html::li().class(("closed", self.closed)).child((
+            html::span()
+                .class("book")
+                .attr("aria-hidden", "true")
+                .child(icons::mark(Icon::Book)),
+            self.what(),
+            self.aside(),
+        ))
+    }
+
+    /// What it is, of whose work and who shared it, how long it is open, and how far it was read.
+    fn what(self) -> impl IntoView {
+        self.joined.with_value(|joined| {
+            let mut by = FluentArgs::new();
+            let kind = match &joined.shared_by {
+                Some(name) => {
+                    by.set("by", name.clone());
+                    speech::say_with("shared-reading-copy-by", &by)
+                }
+                None => speech::say("shared-reading-copy"),
+            };
+            let named = match &joined.work_name {
+                Some(work) => format!("{work} · {}", joined.subject_name),
+                None => joined.subject_name.clone(),
+            };
+            let href = route::shared_subject(joined.subject.kind(), joined.subject.id());
+            let progress = self.progress;
+
+            html::div().class("what").child((
+                html::span().class("kind").child(kind),
                 view! {
                     <A href=href attr:class="name">
                         {named}
                     </A>
-                }
-            },
-            html::div().class("chips").child((
-                open_for_feedback(joined.open_until, closed),
-                move || {
-                    crate::readings::left_off::how_far(progress.left_off().as_ref())
-                        .map(|how_far| html::span().class("chip how-far").child(how_far))
                 },
-            )),
-        )),
+                html::div().class("chips").child((
+                    open_for_feedback(joined.open_until, self.closed),
+                    move || {
+                        crate::readings::left_off::how_far(progress.left_off().as_ref())
+                            .map(|how_far| html::span().class("chip how-far").child(how_far))
+                    },
+                )),
+            ))
+        })
+    }
+
+    /// When it was joined, and marking it read, or not read again.
+    fn aside(self) -> impl IntoView {
+        let mut when = FluentArgs::new();
+        when.set(
+            "day",
+            moment::human_day(self.joined.with_value(|joined| joined.joined_at)),
+        );
+        let progress = self.progress;
+
         html::div().class("aside").child((
             html::span()
                 .class("stamp")
@@ -155,13 +195,7 @@ fn shared_row(joined: JoinedSubject) -> impl IntoView {
             html::button()
                 .r#type("button")
                 .class("turning")
-                .on(ev::click, move |_| {
-                    if progress.read_to_the_end() {
-                        progress.mark_not_read();
-                    } else {
-                        progress.mark_read();
-                    }
-                })
+                .on(ev::click, move |_| progress.turn_read())
                 .child(move || {
                     speech::say(if progress.read_to_the_end() {
                         "copy-mark-not-read"
@@ -169,8 +203,8 @@ fn shared_row(joined: JoinedSubject) -> impl IntoView {
                         "copy-mark-read"
                     })
                 }),
-        )),
-    ))
+        ))
+    }
 }
 
 /// Until when the copy is open for feedback, or since when it is closed.

@@ -2,12 +2,13 @@ use leptos::prelude::*;
 use leptos::task;
 
 use crate::act::{Act, Here};
-use crate::http::ApiError;
 use crate::invitations::listed::{InvitedPerson, ListedInvitation, Scope, WorkedWith};
 use crate::invitations::service;
 use crate::invitations::service::InvitedInto;
 use crate::members::listed::Role;
+use crate::paged::Paged;
 use crate::people_field::PeopleField;
+use crate::problem::Refused;
 use crate::working_copy;
 use crate::working_copy::{Versioned, WorkingCopies};
 
@@ -16,18 +17,20 @@ pub(super) enum Intent {
     Withdraw,
 }
 
+/// The invitations into an instance or a project, read a page at a time and changed through their working copies,
+/// with the form that invites more: the people picked, the role offered and the people the inviter worked with.
 #[derive(Clone, Copy)]
 pub struct Invited {
     pub(super) into: StoredValue<InvitedInto>,
     pub(super) invitations: WorkingCopies<String, ListedInvitation, Intent>,
-    pub(super) next: RwSignal<Option<String>>,
-    pub(super) loading: RwSignal<bool>,
-    pub(super) refused: RwSignal<Option<ApiError>>,
+    /// The pages read so far, with the invitations made here since; each change is taken into the working copies.
+    pub(super) pages: Paged<ListedInvitation>,
+    pub(super) refused: Refused,
     pub(super) people: PeopleField,
     pub(super) worked_with: RwSignal<Vec<WorkedWith>>,
     pub(super) role: RwSignal<Role>,
     pub(super) inviting: Act<Inviting>,
-    pub(super) invite_refused: RwSignal<Option<ApiError>>,
+    pub(super) invite_refused: Refused,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -46,7 +49,7 @@ impl Invited {
 
     pub fn unasked(into: InvitedInto) -> Self {
         let into = StoredValue::new(into);
-        let refused = RwSignal::new(None);
+        let refused = Refused::new();
         let invitations = WorkingCopies::new(
             move |id: String, on: ListedInvitation, intent: Intent| async move {
                 match intent {
@@ -60,34 +63,60 @@ impl Invited {
 
                 async move { service::listed_invitation(&into, &id).await }
             },
-            move |failure| _ = refused.try_set(Some(failure)),
+            move |failure| refused.tell(failure),
         );
+        let pages = Paged::new();
         let people = PeopleField::new(invitations_contract::MOST_INVITED_AT_ONCE);
         let worked_with = RwSignal::new(Vec::<WorkedWith>::new());
         let role = RwSignal::new(Role::Author);
-        let invite_refused = RwSignal::new(None);
-        let inviting = Act::new(move |inviting: Inviting, _: Here| {
-            invite_refused.set(None);
+        let invite_refused = Refused::new();
+        let invited = Self {
+            into,
+            invitations,
+            pages,
+            refused,
+            people,
+            worked_with,
+            role,
+            inviting: Self::inviting(
+                into,
+                invitations,
+                pages,
+                people,
+                role,
+                worked_with,
+                invite_refused,
+            ),
+            invite_refused,
+        };
+        invited.take_in_each_page();
+
+        invited
+    }
+
+    /// Invites the people typed or picked, or one invited before once more.
+    /// Those invited are listed first, and offered no longer among the people worked with.
+    fn inviting(
+        into: StoredValue<InvitedInto>,
+        invitations: WorkingCopies<String, ListedInvitation, Intent>,
+        pages: Paged<ListedInvitation>,
+        people: PeopleField,
+        role: RwSignal<Role>,
+        worked_with: RwSignal<Vec<WorkedWith>>,
+        invite_refused: Refused,
+    ) -> Act<Inviting> {
+        Act::new(move |inviting: Inviting, _: Here| {
+            invite_refused.clear();
             let asked = match &inviting {
                 Inviting::Typed => Some(Asked {
                     emails: people.emails(),
                     accounts: people.picked_ids(),
-                    scope: into.with_value(|into| scope_of(into, role.get_untracked())),
+                    scope: into.with_value(|into| {
+                        crate::invitations::invited::scope_of(into, role.get_untracked())
+                    }),
                 }),
-                Inviting::Again(id) => {
-                    untrack(|| invitations.shown_one(id)).map(|held| match &held.to {
-                        InvitedPerson::Address(email) => Asked {
-                            emails: vec![email.clone()],
-                            accounts: Vec::new(),
-                            scope: held.scope.clone(),
-                        },
-                        InvitedPerson::Account { id, .. } => Asked {
-                            emails: Vec::new(),
-                            accounts: vec![id.clone()],
-                            scope: held.scope.clone(),
-                        },
-                    })
-                }
+                Inviting::Again(id) => untrack(|| invitations.shown_one(id))
+                    .map(|held| crate::invitations::invited::asked_again(&held)),
             };
 
             async move {
@@ -97,9 +126,9 @@ impl Invited {
                 let picked = asked.accounts.clone();
                 match service::invite(asked.emails, asked.accounts, &asked.scope).await {
                     Ok(made) => {
-                        let mut listed: Vec<_> = made.into_iter().map(held).collect();
-                        listed.extend(still_listed(invitations));
-                        invitations.take_in_all(listed);
+                        _ = pages
+                            .listed
+                            .try_update(|listed| _ = listed.splice(0..0, made));
                         _ = worked_with.try_update(|offered| {
                             offered.retain(|each: &WorkedWith| !picked.contains(&each.account))
                         });
@@ -107,30 +136,30 @@ impl Invited {
                             people.clear();
                         }
                     }
-                    Err(failed) => _ = invite_refused.try_set(Some(failed)),
+                    Err(failed) => invite_refused.tell(failed),
                 }
             }
-        });
+        })
+    }
 
-        Self {
-            into,
-            invitations,
-            next: RwSignal::new(None),
-            loading: RwSignal::new(false),
-            refused,
-            people,
-            worked_with,
-            role,
-            inviting,
-            invite_refused,
-        }
+    /// Takes the invitations listed into their working copies whenever a page lands or the list changes here.
+    fn take_in_each_page(self) {
+        Effect::watch(
+            move || self.pages.listed.get(),
+            move |listed, _, _| {
+                self.invitations.take_in_all(
+                    listed
+                        .iter()
+                        .cloned()
+                        .map(crate::invitations::invited::held)
+                        .collect(),
+                )
+            },
+            false,
+        );
     }
 
     pub fn load(self, after: Option<String>) {
-        if self.loading.get_untracked() {
-            return;
-        }
-        self.loading.set(true);
         let into = self.into.get_value();
         if let (InvitedInto::Project(project), None) = (&into, after.as_ref()) {
             let project = project.clone();
@@ -141,26 +170,29 @@ impl Invited {
                 }
             });
         }
-        task::spawn_local(async move {
-            match service::list_invitations(&into, after.as_deref()).await {
-                Ok(page) => {
-                    let mut listed = still_listed(self.invitations);
-                    listed.extend(page.items.into_iter().map(held));
-                    self.invitations.take_in_all(listed);
-                    _ = self.next.try_set(page.next);
-                }
-                Err(failed) => _ = self.refused.try_set(Some(failed)),
-            }
-            _ = self.loading.try_set(false);
-        });
+        let refused = self.refused;
+        self.pages.load(
+            after,
+            move |failed| refused.tell(failed),
+            move |after| async move { service::list_invitations(&into, after.as_deref()).await },
+        );
     }
 
     pub(super) fn withdraw(self, id: String) {
-        self.refused.set(None);
+        self.refused.clear();
         let ending = self.invitations.ending(&id, Intent::Withdraw);
         task::spawn_local(async move {
-            ending.await;
+            if ending.await {
+                _ = self
+                    .pages
+                    .listed
+                    .try_update(|listed| listed.retain(|held| held.id != id));
+            }
         });
+    }
+
+    pub(super) fn offer_as(self, role: Role) {
+        self.role.set(role);
     }
 }
 
@@ -189,10 +221,20 @@ fn held(invitation: ListedInvitation) -> (String, ListedInvitation) {
     (invitation.id.clone(), invitation)
 }
 
-fn still_listed(
-    invitations: WorkingCopies<String, ListedInvitation, Intent>,
-) -> Vec<(String, ListedInvitation)> {
-    invitations.confirmed_all()
+/// Whom to invite again, and into what, for an invitation made before.
+fn asked_again(held: &ListedInvitation) -> Asked {
+    match &held.to {
+        InvitedPerson::Address(email) => Asked {
+            emails: vec![email.clone()],
+            accounts: Vec::new(),
+            scope: held.scope.clone(),
+        },
+        InvitedPerson::Account { id, .. } => Asked {
+            emails: Vec::new(),
+            accounts: vec![id.clone()],
+            scope: held.scope.clone(),
+        },
+    }
 }
 
 fn scope_of(into: &InvitedInto, role: Role) -> Scope {
@@ -245,6 +287,64 @@ mod tests {
         assert_eq!(
             Intent::Withdraw.merged_after(&Intent::Withdraw),
             Some(Intent::Withdraw)
+        );
+    }
+
+    #[test]
+    fn an_address_is_invited_again_by_its_address_into_the_same_scope() {
+        // given:
+        let expired = ListedInvitation {
+            status: Status::Expired,
+            ..an_open_invitation()
+        };
+
+        // when:
+        let asked = crate::invitations::invited::asked_again(&expired);
+
+        // then:
+        assert_eq!(asked.emails, vec!["grace@example.com".to_owned()]);
+        // and:
+        assert!(asked.accounts.is_empty());
+        // and:
+        assert_eq!(asked.scope, Scope::Instance);
+    }
+
+    #[test]
+    fn an_account_is_invited_again_as_that_account() {
+        // given:
+        let expired = ListedInvitation {
+            to: InvitedPerson::Account {
+                id: "account_ada".to_owned(),
+                name: Some("Ada".to_owned()),
+            },
+            status: Status::Expired,
+            ..an_open_invitation()
+        };
+
+        // when:
+        let asked = crate::invitations::invited::asked_again(&expired);
+
+        // then:
+        assert!(asked.emails.is_empty());
+        // and:
+        assert_eq!(asked.accounts, vec!["account_ada".to_owned()]);
+    }
+
+    #[test]
+    fn an_invitation_into_a_project_carries_the_role_offered() {
+        // when:
+        let scope = crate::invitations::invited::scope_of(
+            &InvitedInto::Project("project_1".to_owned()),
+            Role::Reader,
+        );
+
+        // then:
+        assert_eq!(
+            scope,
+            Scope::Project {
+                project: "project_1".to_owned(),
+                role: Role::Reader,
+            }
         );
     }
 }

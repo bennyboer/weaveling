@@ -10,10 +10,9 @@ use crate::assets::service::{Purpose, Upload, UploadsSorted, Usage, Use};
 use crate::assets::uses as assets_uses;
 use crate::blocks;
 use crate::dialog;
-use crate::http::ApiError;
 use crate::moment;
 use crate::paged::Paged;
-use crate::problem;
+use crate::problem::Refused;
 use crate::shell;
 use crate::size;
 use crate::speech;
@@ -27,15 +26,18 @@ const THUMBNAIL: u32 = 192;
 /// It is shown at most about 760 pixels wide, so this stays sharp on screens with twice the pixel density.
 const VIEWED: u32 = 1_536;
 
-/// What the storage page shows and is doing.
+/// The storage page of the signed-in account: what the account uses,
+/// its uploads a page at a time in the order picked, the upload being deleted and the one viewed bigger.
+/// Built once, it reads the first page of uploads and how much the account uses.
 #[derive(Clone, Copy)]
-struct StoragePageState {
+struct StorageShelf {
     sorted: RwSignal<UploadsSorted>,
     uploads: Paged<Upload>,
     usage: RwSignal<Option<Usage>>,
-    refused: RwSignal<Option<ApiError>>,
+    refused: Refused,
     deleting: RwSignal<Option<Upload>>,
     viewing: RwSignal<Option<Viewed>>,
+    speech: Speech,
 }
 
 /// An upload shown bigger in a dialog: its id, the words that say whose it is,
@@ -48,15 +50,27 @@ struct Viewed {
     uses: Vec<Use>,
 }
 
-impl StoragePageState {
-    fn open() -> Self {
+impl Viewed {
+    fn of(upload: &Upload, speech: Speech) -> Self {
+        Self {
+            id: upload.id.clone(),
+            whose: crate::assets::storage_page::whose(upload, speech),
+            project: upload.project.clone(),
+            uses: upload.uses.clone(),
+        }
+    }
+}
+
+impl StorageShelf {
+    fn of_the_account() -> Self {
         let shelf = Self {
             sorted: RwSignal::new(UploadsSorted::Newest),
             uploads: Paged::new(),
             usage: RwSignal::new(None),
-            refused: RwSignal::new(None),
+            refused: Refused::new(),
             deleting: RwSignal::new(None),
             viewing: RwSignal::new(None),
+            speech: expect_context::<Speech>(),
         };
         shelf.load(None);
         shelf.measure();
@@ -71,7 +85,7 @@ impl StoragePageState {
         let refused = self.refused;
         self.uploads.load(
             after,
-            move |failed| refused.set(Some(failed)),
+            move |failed| refused.tell(failed),
             move |after| async move { service::uploads(sorted, None, after.as_deref()).await },
         );
     }
@@ -80,7 +94,7 @@ impl StoragePageState {
         spawn_local(async move {
             match service::usage().await {
                 Ok(usage) => self.usage.set(Some(usage)),
-                Err(failed) => self.refused.set(Some(failed)),
+                Err(failed) => self.refused.tell(failed),
             }
         });
     }
@@ -96,6 +110,207 @@ impl StoragePageState {
             .update(|shown| shown.retain(|upload| upload.id != id));
         self.measure();
     }
+
+    fn look_at(self, upload: Viewed) {
+        self.viewing.set(Some(upload));
+    }
+
+    fn stop_looking(self) {
+        self.viewing.set(None);
+    }
+
+    /// Asks whether to delete an upload.
+    fn ask_to_delete(self, upload: Upload) {
+        self.refused.clear();
+        self.deleting.set(Some(upload));
+    }
+
+    fn stop_deleting(self) {
+        self.refused.clear();
+        self.deleting.set(None);
+    }
+
+    fn view(self) -> impl IntoView {
+        let speech = self.speech;
+
+        (
+            move || {
+                self.usage.get().map(|usage| {
+                    blocks::usage_card(used(usage, speech), speech::said("storage-hint"))
+                })
+            },
+            move || {
+                self.deleting
+                    .with(Option::is_none)
+                    .then(|| self.refused.shown())
+            },
+            self.uploads_card(),
+            move || self.deleting.get().map(|upload| self.deletion(upload)),
+            move || self.viewing.get().map(|viewed| self.viewing(viewed)),
+        )
+    }
+
+    fn uploads_card(self) -> impl IntoView {
+        blocks::list_card(
+            "uploads",
+            speech::said("storage-media"),
+            self.sorting(),
+            (
+                move || {
+                    self.uploads
+                        .nothing()
+                        .then(|| html::p().class("hint").child(speech::said("storage-none")))
+                },
+                blocks::rows(move || {
+                    self.uploads
+                        .listed
+                        .get()
+                        .into_iter()
+                        .map(|upload| self.listed(upload))
+                        .collect_view()
+                }),
+            ),
+            move || {
+                self.uploads.next.get().map(|next| {
+                    blocks::more(
+                        "storage-more",
+                        move || self.uploads.loading.get(),
+                        move |_| self.load(Some(next.clone())),
+                    )
+                })
+            },
+        )
+    }
+
+    fn sorting(self) -> impl IntoView {
+        html::label().class("sorting").child((
+            html::span()
+                .class("visually-hidden")
+                .child(speech::said("storage-sort")),
+            html::select()
+                .on(ev::change, move |event| {
+                    if let Some(sorted) = UploadsSorted::of(&event_target_value(&event)) {
+                        self.sort(sorted);
+                    }
+                })
+                .child((
+                    html::option()
+                        .value(UploadsSorted::Newest.named())
+                        .selected(move || self.sorted.get() == UploadsSorted::Newest)
+                        .child(speech::said("storage-sort-newest")),
+                    html::option()
+                        .value(UploadsSorted::Largest.named())
+                        .selected(move || self.sorted.get() == UploadsSorted::Largest)
+                        .child(speech::said("storage-sort-largest")),
+                )),
+        ))
+    }
+
+    fn listed(self, upload: Upload) -> impl IntoView {
+        let speech = self.speech;
+        let (id, deletable) = (upload.id.clone(), upload.deletable);
+        let mark = crate::assets::storage_page::not_deletable_because(&upload.uses);
+        let in_use = !upload.uses.is_empty();
+        let upload = StoredValue::new(upload);
+        let viewed = move || upload.with_value(|upload| Viewed::of(upload, speech));
+
+        blocks::row(
+            html::button()
+                .r#type("button")
+                .class("thumbnail-button")
+                .attr("aria-label", move || speech.say("storage-view"))
+                .on(ev::click, move |_| self.look_at(viewed()))
+                .child(
+                    html::img()
+                        .class("thumbnail")
+                        .src(service::content(&id, THUMBNAIL))
+                        .alt("")
+                        .attr("loading", "lazy"),
+                ),
+            move || upload.with_value(|upload| crate::assets::storage_page::whose(upload, speech)),
+            move || upload.with_value(|upload| crate::assets::storage_page::detail(upload, speech)),
+            (!deletable).then(|| match in_use {
+                true => html::button()
+                    .r#type("button")
+                    .class("mark")
+                    .attr("aria-haspopup", "dialog")
+                    .on(ev::click, move |_| self.look_at(viewed()))
+                    .child(speech::said(mark))
+                    .into_any(),
+                false => blocks::mark(speech::said(mark)).into_any(),
+            }),
+            deletable.then(|| {
+                html::button()
+                    .r#type("button")
+                    .class("danger")
+                    .on(ev::click, move |_| self.ask_to_delete(upload.get_value()))
+                    .child(speech::said("storage-delete"))
+            }),
+        )
+    }
+
+    /// A dialog that shows an upload bigger, as large as the window allows, and what uses it.
+    fn viewing(self, viewed: Viewed) -> impl IntoView {
+        let close = move || self.stop_looking();
+        let whose = viewed.whose;
+        let used_in =
+            crate::assets::storage_page::used_in(viewed.id.clone(), viewed.project, viewed.uses);
+
+        dialog::modal(
+            Signal::derive(move || whose.clone()),
+            "viewing-upload",
+            close,
+            (
+                html::img()
+                    .class("viewed")
+                    .src(service::content(&viewed.id, VIEWED))
+                    .alt(""),
+                used_in,
+                html::div().class("dialog-actions").child(
+                    html::button()
+                        .r#type("button")
+                        .on(ev::click, move |_| close())
+                        .child(speech::said("storage-view-close")),
+                ),
+            ),
+        )
+    }
+
+    fn deletion(self, upload: Upload) -> impl IntoView {
+        let close = move || self.stop_deleting();
+        let deleting = Act::new(move |id: String, _: Here| async move {
+            match service::delete(&id).await {
+                Ok(()) => {
+                    self.gone(&id);
+                    self.deleting.set(None);
+                }
+                Err(failed) => self.refused.tell(failed),
+            }
+        });
+        let id = StoredValue::new(upload.id);
+
+        dialog::modal(
+            Signal::derive(|| speech::say("storage-delete-heading")),
+            "deleting-upload",
+            close,
+            (
+                html::p().child(speech::said("storage-delete-hint")),
+                self.refused.shown(),
+                html::div().class("dialog-actions").child((
+                    html::button()
+                        .r#type("button")
+                        .on(ev::click, move |_| close())
+                        .child(speech::said("storage-delete-cancel")),
+                    html::button()
+                        .r#type("button")
+                        .class("danger")
+                        .attr("aria-busy", move || deleting.busy())
+                        .on(ev::click, move |_| deleting.start(id.get_value()))
+                        .child(speech::said("storage-delete-confirm")),
+                )),
+            ),
+        )
+    }
 }
 
 #[component]
@@ -110,88 +325,11 @@ pub fn StoragePage() -> impl IntoView {
             Some("storage-lead"),
             (),
             move || match session.state() {
-                SignInState::SignedIn(_) => Some(storage()),
+                SignInState::SignedIn(_) => Some(StorageShelf::of_the_account().view()),
                 _ => None,
             },
         ),
     )
-}
-
-fn storage() -> impl IntoView {
-    let shelf = StoragePageState::open();
-    let speech = expect_context::<Speech>();
-
-    (
-        move || {
-            shelf
-                .usage
-                .get()
-                .map(|usage| blocks::usage_card(used(usage, speech), speech::said("storage-hint")))
-        },
-        move || {
-            shelf
-                .deleting
-                .with(Option::is_none)
-                .then(|| shelf.refused.get().map(problem::problem))
-        },
-        blocks::list_card(
-            "uploads",
-            speech::said("storage-media"),
-            sorting(shelf),
-            (
-                move || {
-                    shelf
-                        .uploads
-                        .nothing()
-                        .then(|| html::p().class("hint").child(speech::said("storage-none")))
-                },
-                blocks::rows(move || {
-                    shelf
-                        .uploads
-                        .listed
-                        .get()
-                        .into_iter()
-                        .map(|upload| listed(shelf, upload, speech))
-                        .collect_view()
-                }),
-            ),
-            move || {
-                shelf.uploads.next.get().map(|next| {
-                    blocks::more(
-                        "storage-more",
-                        move || shelf.uploads.loading.get(),
-                        move |_| shelf.load(Some(next.clone())),
-                    )
-                })
-            },
-        ),
-        move || shelf.deleting.get().map(|upload| deletion(shelf, upload)),
-        move || shelf.viewing.get().map(|viewed| viewing(shelf, viewed)),
-    )
-}
-
-fn sorting(shelf: StoragePageState) -> impl IntoView {
-    html::label().class("sorting").child((
-        html::span()
-            .class("visually-hidden")
-            .child(speech::said("storage-sort")),
-        html::select()
-            .on(ev::change, move |event| {
-                if let Some(sorted) = UploadsSorted::of(&event_target_value(&event)) {
-                    shelf.sort(sorted);
-                }
-            })
-            .child((
-                html::option()
-                    .value(UploadsSorted::Newest.named())
-                    .selected(move || shelf.sorted.get() == UploadsSorted::Newest)
-                    .child(speech::said("storage-sort-newest")),
-                html::option()
-                    .value(UploadsSorted::Largest.named())
-                    .selected(move || shelf.sorted.get() == UploadsSorted::Largest)
-                    .child(speech::said("storage-sort-largest")),
-            )),
-    ))
 }
 
 pub(crate) fn used(usage: Usage, speech: Speech) -> impl IntoView {
@@ -212,75 +350,25 @@ pub(crate) fn used(usage: Usage, speech: Speech) -> impl IntoView {
     })
 }
 
-fn listed(shelf: StoragePageState, upload: Upload, speech: Speech) -> impl IntoView {
-    let id = upload.id.clone();
-    let whose = {
-        let upload = upload.clone();
-        move || match (&upload.project, &upload.project_name) {
-            (None, _) => speech.say("storage-own"),
-            (Some(_), Some(name)) => {
-                let mut args = FluentArgs::new();
-                args.set("project", name.clone());
-                speech.say_with("storage-in-project", &args)
-            }
-            (Some(_), None) => speech.say("storage-in-a-project"),
+/// Whose an upload is: the account's own, or in a project, named where its name is known.
+fn whose(upload: &Upload, speech: Speech) -> String {
+    match (&upload.project, &upload.project_name) {
+        (None, _) => speech.say("storage-own"),
+        (Some(_), Some(name)) => {
+            let mut args = FluentArgs::new();
+            args.set("project", name.clone());
+            speech.say_with("storage-in-project", &args)
         }
-    };
-    let detail = move || {
-        let mut args = FluentArgs::new();
-        args.set("size", size::told(upload.total_size, speech.language()));
-        args.set("when", moment::human_day(upload.uploaded_at));
-        speech.say_with("storage-detail", &args)
-    };
-    let deletable = upload.deletable;
-    let asked = upload.clone();
-    let telling = whose.clone();
-    let viewed = move || Viewed {
-        id: upload.id.clone(),
-        whose: telling(),
-        project: upload.project.clone(),
-        uses: upload.uses.clone(),
-    };
-    let marked = viewed.clone();
-    let mark = not_deletable_because(&asked.uses);
-    let in_use = !asked.uses.is_empty();
+        (Some(_), None) => speech.say("storage-in-a-project"),
+    }
+}
 
-    blocks::row(
-        html::button()
-            .r#type("button")
-            .class("thumbnail-button")
-            .attr("aria-label", move || speech.say("storage-view"))
-            .on(ev::click, move |_| shelf.viewing.set(Some(viewed())))
-            .child(
-                html::img()
-                    .class("thumbnail")
-                    .src(service::content(&id, THUMBNAIL))
-                    .alt("")
-                    .attr("loading", "lazy"),
-            ),
-        whose,
-        detail,
-        (!deletable).then(|| match in_use {
-            true => html::button()
-                .r#type("button")
-                .class("mark")
-                .attr("aria-haspopup", "dialog")
-                .on(ev::click, move |_| shelf.viewing.set(Some(marked())))
-                .child(speech::said(mark))
-                .into_any(),
-            false => blocks::mark(speech::said(mark)).into_any(),
-        }),
-        deletable.then(|| {
-            html::button()
-                .r#type("button")
-                .class("danger")
-                .on(ev::click, move |_| {
-                    shelf.refused.set(None);
-                    shelf.deleting.set(Some(asked.clone()));
-                })
-                .child(speech::said("storage-delete"))
-        }),
-    )
+/// How big an upload is and when it was uploaded.
+fn detail(upload: &Upload, speech: Speech) -> String {
+    let mut args = FluentArgs::new();
+    args.set("size", size::told(upload.total_size, speech.language()));
+    args.set("when", moment::human_day(upload.uploaded_at));
+    speech.say_with("storage-detail", &args)
 }
 
 /// The mark that says why an upload cannot be deleted.
@@ -298,32 +386,6 @@ fn not_deletable_because(uses: &[Use]) -> &'static str {
     }
 }
 
-/// A dialog that shows an upload bigger, as large as the window allows, and what uses it.
-fn viewing(shelf: StoragePageState, viewed: Viewed) -> impl IntoView {
-    let close = move || shelf.viewing.set(None);
-    let whose = viewed.whose;
-    let used_in = used_in(viewed.id.clone(), viewed.project, viewed.uses);
-
-    dialog::modal(
-        Signal::derive(move || whose.clone()),
-        "viewing-upload",
-        close,
-        (
-            html::img()
-                .class("viewed")
-                .src(service::content(&viewed.id, VIEWED))
-                .alt(""),
-            used_in,
-            html::div().class("dialog-actions").child(
-                html::button()
-                    .r#type("button")
-                    .on(ev::click, move |_| close())
-                    .child(speech::said("storage-view-close")),
-            ),
-        ),
-    )
-}
-
 /// Lists what uses an upload, under a heading, each a link to where it is used.
 fn used_in(id: String, project: Option<String>, uses: Vec<Use>) -> impl IntoView {
     (!uses.is_empty()).then(|| {
@@ -332,45 +394,6 @@ fn used_in(id: String, project: Option<String>, uses: Vec<Use>) -> impl IntoView
             assets_uses::listed(id, project, uses, None),
         ))
     })
-}
-
-fn deletion(shelf: StoragePageState, upload: Upload) -> impl IntoView {
-    let close = move || {
-        shelf.refused.set(None);
-        shelf.deleting.set(None);
-    };
-    let deleting = Act::new(move |id: String, _: Here| async move {
-        match service::delete(&id).await {
-            Ok(()) => {
-                shelf.gone(&id);
-                shelf.deleting.set(None);
-            }
-            Err(failed) => shelf.refused.set(Some(failed)),
-        }
-    });
-    let id = upload.id;
-
-    dialog::modal(
-        Signal::derive(|| speech::say("storage-delete-heading")),
-        "deleting-upload",
-        close,
-        (
-            html::p().child(speech::said("storage-delete-hint")),
-            move || shelf.refused.get().map(problem::problem),
-            html::div().class("dialog-actions").child((
-                html::button()
-                    .r#type("button")
-                    .on(ev::click, move |_| close())
-                    .child(speech::said("storage-delete-cancel")),
-                html::button()
-                    .r#type("button")
-                    .class("danger")
-                    .attr("aria-busy", move || deleting.busy())
-                    .on(ev::click, move |_| deleting.start(id.clone()))
-                    .child(speech::said("storage-delete-confirm")),
-            )),
-        ),
-    )
 }
 
 #[cfg(test)]

@@ -12,8 +12,8 @@ use crate::outline::model::SectionId;
 use crate::route;
 use crate::scenes::model::SceneId;
 use crate::writing::beginnings::CarriedImage;
+use crate::writing::desk::WritingDesk;
 use crate::writing::side::Side;
-use crate::writing::write_view_state::WriteViewState;
 
 /// Where an image was asked for: at a place in a scene's text, which the ticket stands for,
 /// or on the line a new scene begins on, in a section after a scene or first in it.
@@ -53,28 +53,28 @@ impl ImageChoice {
 
 /// The dialog for choosing an image to put into a scene, shown while a scene asks for one.
 /// The image chosen is the project's own, copied into it by the dialog if it was kept elsewhere.
-pub fn dialog(state: WriteViewState) -> impl IntoView {
+pub fn dialog(desk: WritingDesk) -> impl IntoView {
     move || {
-        state.image_choice.asked.get().map(|asked| match asked {
-            Asked::InScene(scene, ticket) => chooser(scene, ticket, state).into_any(),
-            Asked::Beginning(section, after) => beginning(section, after, state).into_any(),
+        desk.image_choice.asked.get().map(|asked| match asked {
+            Asked::InScene(scene, ticket) => chooser(scene, ticket, desk).into_any(),
+            Asked::Beginning(section, after) => beginning(section, after, desk).into_any(),
         })
     }
 }
 
-fn chooser(scene: SceneId, ticket: u32, state: WriteViewState) -> impl IntoView {
+fn chooser(scene: SceneId, ticket: u32, desk: WritingDesk) -> impl IntoView {
     let scene = StoredValue::new(scene);
 
     let closed = move || {
-        state.image_choice.closed();
-        state.editors.told(&scene.get_value(), |editor| {
+        desk.image_choice.closed();
+        desk.editors.told(&scene.get_value(), |editor| {
             editor.forget_waiting(ticket);
             editor.focus();
         });
     };
     let chosen = move |asset: String| {
-        state.image_choice.closed();
-        state.editors.told(&scene.get_value(), |editor| {
+        desk.image_choice.closed();
+        desk.editors.told(&scene.get_value(), |editor| {
             editor.insert_chosen(&asset, ticket);
             editor.focus();
         });
@@ -82,14 +82,13 @@ fn chooser(scene: SceneId, ticket: u32, state: WriteViewState) -> impl IntoView 
 
     let navigate = StoredValue::new_local(hooks::use_navigate());
     let followed = move |used_in: SceneId, asset: String| {
-        state
-            .editors
+        desk.editors
             .told(&scene.get_value(), |editor| editor.forget_waiting(ticket));
-        follow(state, navigate, used_in, asset);
+        follow(desk, navigate, used_in, asset);
     };
 
     choosing::dialog(
-        state.structure.project().to_string(),
+        desk.structure.project().to_string(),
         AssetType::Image,
         chosen,
         closed,
@@ -99,23 +98,22 @@ fn chooser(scene: SceneId, ticket: u32, state: WriteViewState) -> impl IntoView 
 
 /// The dialog for an image asked for on the line a new scene begins on.
 /// The image chosen begins the scene, as typing there would, and goes into it once its editor is there.
-fn beginning(section: SectionId, after: Option<SceneId>, state: WriteViewState) -> impl IntoView {
+fn beginning(section: SectionId, after: Option<SceneId>, desk: WritingDesk) -> impl IntoView {
     let begun = StoredValue::new((section, after));
 
-    let closed = move || state.image_choice.closed();
+    let closed = move || desk.image_choice.closed();
     let chosen = move |asset: String| {
-        state.image_choice.closed();
+        desk.image_choice.closed();
         let (section, after) = begun.get_value();
-        state
-            .beginnings
+        desk.beginnings
             .opening_image_given(section.clone(), CarriedImage::Asset(asset));
-        state.beginnings.begin_scene(section, after);
+        desk.beginnings.begin_scene(section, after);
     };
     let navigate = StoredValue::new_local(hooks::use_navigate());
-    let followed = move |used_in: SceneId, asset: String| follow(state, navigate, used_in, asset);
+    let followed = move |used_in: SceneId, asset: String| follow(desk, navigate, used_in, asset);
 
     choosing::dialog(
-        state.structure.project().to_string(),
+        desk.structure.project().to_string(),
         AssetType::Image,
         chosen,
         closed,
@@ -126,15 +124,15 @@ fn beginning(section: SectionId, after: Option<SceneId>, state: WriteViewState) 
 /// Leaves the dialog for a scene that uses an asset, with that asset chosen in it.
 /// A scene this view shows is landed in where it is. Any other is opened on the other side, in the book or among the loose scenes.
 fn follow(
-    state: WriteViewState,
+    desk: WritingDesk,
     navigate: StoredValue<impl Fn(&str, NavigateOptions) + 'static, LocalStorage>,
     used_in: SceneId,
     asset: String,
 ) {
-    state.image_choice.closed();
-    let shown_here = match state.side {
-        Side::Book => state.structure.holds(&used_in),
-        Side::Loose => state.loose.in_order_untracked().contains(&used_in),
+    desk.image_choice.closed();
+    let shown_here = match desk.side {
+        Side::Book => desk.structure.holds(&used_in),
+        Side::Loose => desk.loose.in_order_untracked().contains(&used_in),
     };
     if shown_here {
         if let Some(followed) = document()
@@ -143,10 +141,10 @@ fn follow(
         {
             _ = followed.blur();
         }
-        state.left_off.land(Some(used_in), Some(asset));
+        desk.left_off.land(Some(used_in), Some(asset));
     } else {
-        let project = state.structure.project().to_string();
-        let elsewhere = match state.side {
+        let project = desk.structure.project().to_string();
+        let elsewhere = match desk.side {
             Side::Book => route::loose_scene_at_asset(&project, &used_in, &asset),
             Side::Loose => route::writing_at_asset(&project, &used_in, &asset),
         };

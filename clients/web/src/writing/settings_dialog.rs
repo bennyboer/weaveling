@@ -3,10 +3,10 @@ use leptos::{IntoView, ev, html};
 
 use crate::dialog;
 use crate::speech;
-use crate::writing::write_view_state::WriteViewState;
+use crate::writing::desk::WritingDesk;
 
-pub fn settings_dialog(state: WriteViewState) -> impl IntoView {
-    let settings = state.settings;
+pub fn settings_dialog(desk: WritingDesk) -> impl IntoView {
+    let settings = desk.settings;
 
     move || {
         settings.is_open().then(|| {

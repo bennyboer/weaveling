@@ -6,9 +6,8 @@ use leptos::{IntoView, component, ev, html};
 use crate::accounts::{CurrentSession, SignInState};
 use crate::act::{Act, Here};
 use crate::blocks;
-use crate::http::ApiError;
 use crate::notifications::service;
-use crate::problem;
+use crate::problem::Refused;
 use crate::quiet_note::QuietNote;
 use crate::shell;
 use crate::speech;
@@ -150,7 +149,9 @@ pub fn NotificationSettingsPage() -> impl IntoView {
             Some("notification-settings-lead"),
             (),
             move || match session.state() {
-                SignInState::SignedIn(account) => Some(choices(account.email)),
+                SignInState::SignedIn(account) => {
+                    Some(NotificationChoices::of_account(account.email).view())
+                }
                 _ => None,
             },
         ),
@@ -158,62 +159,86 @@ pub fn NotificationSettingsPage() -> impl IntoView {
 }
 
 /// Each kind of notice with the way chosen for it, a new choice kept at once.
-fn choices(email: String) -> impl IntoView {
-    let note = expect_context::<QuietNote>();
-    let held = RwSignal::new(None::<Settings>);
-    let refused = RwSignal::new(None::<ApiError>);
-    task::spawn_local(async move {
-        match service::settings().await {
-            Ok(settings) => _ = held.try_set(Some(settings)),
-            Err(failure) => _ = refused.try_set(Some(failure)),
-        }
-    });
-    let choosing = Act::new(move |(kind, way): (Kind, Way), _: Here| {
-        refused.set(None);
+#[derive(Clone, Copy)]
+struct NotificationChoices {
+    email: StoredValue<String>,
+    held: RwSignal<Option<Settings>>,
+    refused: Refused,
+    choosing: Act<(Kind, Way)>,
+}
 
-        async move {
-            match service::choose_way(kind, way).await {
-                Ok(()) => {
-                    _ = held.try_update(|held| {
-                        if let Some(settings) = held {
-                            settings.chosen(kind, way);
+impl NotificationChoices {
+    fn of_account(email: String) -> Self {
+        let note = expect_context::<QuietNote>();
+        let held = RwSignal::new(None::<Settings>);
+        let refused = Refused::new();
+        let choices = Self {
+            email: StoredValue::new(email),
+            held,
+            refused,
+            choosing: Act::new(move |(kind, way): (Kind, Way), _: Here| {
+                refused.clear();
+
+                async move {
+                    match service::choose_way(kind, way).await {
+                        Ok(()) => {
+                            _ = held.try_update(|held| {
+                                if let Some(settings) = held {
+                                    settings.chosen(kind, way);
+                                }
+                            });
+                            note.tell(speech::say("notification-settings-saved"));
                         }
-                    });
-                    note.tell(speech::say("notification-settings-saved"));
+                        Err(failure) => {
+                            refused.tell(failure);
+                            _ = held.try_update(|_| ());
+                        }
+                    }
                 }
-                Err(failure) => {
-                    _ = refused.try_set(Some(failure));
-                    _ = held.try_update(|_| ());
-                }
-            }
-        }
-    });
-    let mut mail_to = FluentArgs::new();
-    mail_to.set("email", email);
+            }),
+        };
+        choices.ask();
 
-    (
-        move || refused.get().map(problem::problem),
-        blocks::list_card(
-            "notification-kinds",
-            speech::said("notification-settings-kinds"),
-            (),
-            (
-                html::p()
-                    .class("hint")
-                    .child(speech::say_with("notification-settings-mail-to", &mail_to)),
-                blocks::rows(move || {
-                    held.get().map(|settings| {
-                        settings
-                            .0
-                            .into_iter()
-                            .map(|(kind, way)| choice(kind, way, choosing))
-                            .collect_view()
-                    })
-                }),
+        choices
+    }
+
+    fn ask(self) {
+        task::spawn_local(async move {
+            match service::settings().await {
+                Ok(settings) => _ = self.held.try_set(Some(settings)),
+                Err(failure) => self.refused.tell(failure),
+            }
+        });
+    }
+
+    fn view(self) -> impl IntoView {
+        let mut mail_to = FluentArgs::new();
+        mail_to.set("email", self.email.get_value());
+
+        (
+            self.refused.shown(),
+            blocks::list_card(
+                "notification-kinds",
+                speech::said("notification-settings-kinds"),
+                (),
+                (
+                    html::p()
+                        .class("hint")
+                        .child(speech::say_with("notification-settings-mail-to", &mail_to)),
+                    blocks::rows(move || {
+                        self.held.get().map(|settings| {
+                            settings
+                                .0
+                                .into_iter()
+                                .map(|(kind, way)| choice(kind, way, self.choosing))
+                                .collect_view()
+                        })
+                    }),
+                ),
+                (),
             ),
-            (),
-        ),
-    )
+        )
+    }
 }
 
 /// One kind of notice, named and told, with the way chosen for it.

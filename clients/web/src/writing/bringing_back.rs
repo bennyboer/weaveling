@@ -8,7 +8,7 @@ use crate::outline::model::SectionId;
 use crate::scenes::model::{SceneId, SceneSummary};
 use crate::scenes::service as scenes;
 use crate::speech;
-use crate::writing::write_view_state::WriteViewState;
+use crate::writing::desk::WritingDesk;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Landing {
@@ -16,150 +16,222 @@ pub struct Landing {
     pub after: Option<SceneId>,
 }
 
-pub fn bringing_back(state: WriteViewState) -> impl IntoView {
+pub fn bringing_back(desk: WritingDesk) -> impl IntoView {
     move || {
-        state
-            .margin
+        desk.margin
             .landing()
-            .map(|landing| chooser(landing, state))
+            .map(|landing| BringingBack::to(landing, desk).view())
     }
 }
 
-fn chooser(landing: Landing, state: WriteViewState) -> impl IntoView {
-    let waiting: RwSignal<Option<Vec<SceneSummary>>> = RwSignal::new(None);
-    let project = state.structure.project();
+/// The dialog that brings a scene outside the book back into it, where it is to land.
+/// Built once, it asks for the scenes outside the book, and finds among them as the author types.
+#[derive(Clone, Copy)]
+struct BringingBack {
+    landing: StoredValue<Landing>,
+    desk: WritingDesk,
+    /// The scenes outside the book, once they are there.
+    outside: RwSignal<Option<Vec<SceneSummary>>>,
+    finding: RwSignal<String>,
+    search: NodeRef<Input>,
+}
 
-    task::spawn_local(async move {
-        match scenes::in_project(&project).await {
-            Ok(all) => {
-                let outside: Vec<SceneSummary> = all
-                    .into_iter()
-                    .filter(|scene| !state.structure.holds(&scene.id))
-                    .collect();
-                let _ = waiting.try_set(Some(outside));
+impl BringingBack {
+    fn to(landing: Landing, desk: WritingDesk) -> Self {
+        let bringing_back = Self {
+            landing: StoredValue::new(landing),
+            desk,
+            outside: RwSignal::new(None),
+            finding: RwSignal::new(String::new()),
+            search: NodeRef::new(),
+        };
+        bringing_back.ask_for_the_scenes_outside();
+        Effect::new(move || {
+            if let Some(field) = bringing_back.search.get() {
+                let _ = field.focus();
             }
-            Err(failure) => {
-                state.problems.report(failure);
-                state.margin.return_to_writing();
-            }
-        }
-    });
+        });
 
-    let finding = RwSignal::new(String::new());
-    let search: NodeRef<Input> = NodeRef::new();
+        bringing_back
+    }
 
-    Effect::new(move || {
-        if let Some(field) = search.get() {
-            let _ = field.focus();
-        }
-    });
+    fn ask_for_the_scenes_outside(self) {
+        let project = self.desk.structure.project();
+        let desk = self.desk;
 
-    let matching = move || {
-        let wanted = finding.get().trim().to_lowercase();
-
-        waiting
-            .get()
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|scene| scene.shown_as().to_lowercase().contains(&wanted))
-            .collect::<Vec<_>>()
-    };
-    let first_landing = landing.clone();
-
-    dialog::modal(
-        Signal::derive(speech::said("bring-back")),
-        "",
-        move || state.margin.return_to_writing(),
-        (
-            move || match waiting.get() {
-                None => html::p()
-                    .class("empty")
-                    .child(speech::said("looking"))
-                    .into_any(),
-                Some(outside) => {
-                    if outside.is_empty() {
-                        return html::p()
-                            .class("empty")
-                            .child(speech::said("bring-back-none"))
-                            .into_any();
-                    }
-
-                    let entering = first_landing.clone();
-
-                    (
-                        html::p().child(speech::said("bring-back-told")),
-                        html::input()
-                            .r#type("search")
-                            .attr("aria-label", speech::said("bring-back-find"))
-                            .attr("placeholder", speech::said("bring-back-find"))
-                            .node_ref(search)
-                            .on(ev::input, move |event| {
-                                finding.set(event_target_value(&event));
-                            })
-                            .on(ev::keydown, move |event| {
-                                if event.key() == "Enter"
-                                    && let Some(first) = untrack(matching).into_iter().next()
-                                {
-                                    event.prevent_default();
-                                    choose(first.id, entering.clone(), state);
-                                }
-                            }),
-                    )
-                        .into_any()
+        task::spawn_local(async move {
+            match scenes::in_project(&project).await {
+                Ok(all) => {
+                    let outside: Vec<SceneSummary> = all
+                        .into_iter()
+                        .filter(|scene| !desk.structure.holds(&scene.id))
+                        .collect();
+                    let _ = self.outside.try_set(Some(outside));
                 }
-            },
-            move || {
-                let found = matching();
+                Err(failure) => {
+                    desk.problems.tell(failure);
+                    desk.margin.return_to_writing();
+                }
+            }
+        });
+    }
 
-                if !waiting
-                    .with(|waiting| waiting.as_ref().is_some_and(|outside| !outside.is_empty()))
+    /// The scenes outside the book whose names hold what is being found.
+    fn matching(self) -> Vec<SceneSummary> {
+        let outside = self.outside.get().unwrap_or_default();
+
+        self.finding
+            .with(|finding| matching_among(outside, finding))
+    }
+
+    fn any_outside(self) -> bool {
+        self.outside
+            .with(|outside| outside.as_ref().is_some_and(|outside| !outside.is_empty()))
+    }
+
+    fn choose(self, scene: SceneId) {
+        let landing = self.landing.get_value();
+        self.desk.margin.return_to_writing();
+        self.desk
+            .structure
+            .bring_back(scene, landing.section, landing.after);
+    }
+
+    fn leave(self) {
+        self.desk.margin.return_to_writing();
+    }
+
+    fn view(self) -> impl IntoView {
+        dialog::modal(
+            Signal::derive(speech::said("bring-back")),
+            "",
+            move || self.leave(),
+            (
+                move || match self
+                    .outside
+                    .with(|outside| outside.as_ref().map(Vec::is_empty))
                 {
-                    return ().into_any();
-                }
-                if found.is_empty() {
-                    return html::p()
-                        .class("empty")
-                        .child(speech::said("bring-back-no-match"))
-                        .into_any();
-                }
-
-                html::ul()
-                    .class("choices")
-                    .attr("aria-label", speech::said("outline-scenes-waiting"))
-                    .child(
-                        found
-                            .into_iter()
-                            .map(|scene| choice(scene, landing.clone(), state))
-                            .collect::<Vec<_>>(),
-                    )
-                    .into_any()
-            },
-            html::div().class("dialog-actions").child(
-                html::button()
-                    .on(ev::click, move |_| state.margin.return_to_writing())
-                    .child(speech::said("cancel")),
+                    None => said("looking"),
+                    Some(true) => said("bring-back-none"),
+                    Some(false) => self.finder().into_any(),
+                },
+                move || self.choices(),
+                html::div().class("dialog-actions").child(
+                    html::button()
+                        .on(ev::click, move |_| self.leave())
+                        .child(speech::said("cancel")),
+                ),
             ),
-        ),
-    )
+        )
+    }
+
+    /// What it says, and the field to find a scene in; Enter brings back the first that matches.
+    fn finder(self) -> impl IntoView {
+        (
+            html::p().child(speech::said("bring-back-told")),
+            html::input()
+                .r#type("search")
+                .attr("aria-label", speech::said("bring-back-find"))
+                .attr("placeholder", speech::said("bring-back-find"))
+                .node_ref(self.search)
+                .on(ev::input, move |event| {
+                    self.finding.set(event_target_value(&event));
+                })
+                .on(ev::keydown, move |event| {
+                    if event.key() == "Enter"
+                        && let Some(first) = untrack(|| self.matching()).into_iter().next()
+                    {
+                        event.prevent_default();
+                        self.choose(first.id);
+                    }
+                }),
+        )
+    }
+
+    fn choices(self) -> AnyView {
+        let found = self.matching();
+        if !self.any_outside() {
+            return ().into_any();
+        }
+        if found.is_empty() {
+            return said("bring-back-no-match");
+        }
+
+        html::ul()
+            .class("choices")
+            .attr("aria-label", speech::said("outline-scenes-waiting"))
+            .child(
+                found
+                    .into_iter()
+                    .map(|scene| self.choice(scene))
+                    .collect::<Vec<_>>(),
+            )
+            .into_any()
+    }
+
+    fn choice(self, scene: SceneSummary) -> impl IntoView {
+        let shown = scene.shown_as();
+        let chosen = StoredValue::new(scene.id);
+
+        html::li().child(
+            html::button()
+                .class("choice")
+                .on(ev::click, move |_| self.choose(chosen.get_value()))
+                .child(shown),
+        )
+    }
 }
 
-fn choice(scene: SceneSummary, landing: Landing, state: WriteViewState) -> impl IntoView {
-    let shown = scene.shown_as();
-    let chosen = scene.id;
-
-    html::li().child(
-        html::button()
-            .class("choice")
-            .on(ev::click, move |_| {
-                choose(chosen.clone(), landing.clone(), state)
-            })
-            .child(shown),
-    )
+fn said(message: &'static str) -> AnyView {
+    html::p()
+        .class("empty")
+        .child(speech::said(message))
+        .into_any()
 }
 
-fn choose(scene: SceneId, landing: Landing, state: WriteViewState) {
-    state.margin.return_to_writing();
-    state
-        .structure
-        .bring_back(scene, landing.section, landing.after);
+/// The scenes whose names hold what is wanted, whatever its case and the spaces around it.
+fn matching_among(scenes: Vec<SceneSummary>, wanted: &str) -> Vec<SceneSummary> {
+    let wanted = wanted.trim().to_lowercase();
+
+    scenes
+        .into_iter()
+        .filter(|scene| scene.shown_as().to_lowercase().contains(&wanted))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn titled(id: &str, title: &str) -> SceneSummary {
+        SceneSummary {
+            id: SceneId::from(id.to_string()),
+            title: title.to_owned(),
+            opening: String::new(),
+        }
+    }
+
+    #[test]
+    fn the_scenes_matching_are_those_whose_names_hold_what_is_wanted() {
+        // given:
+        let scenes = vec![titled("one", "The Harbour"), titled("two", "Night Train")];
+
+        // when:
+        let matching = matching_among(scenes, "  harb ");
+
+        // then: only the harbour matches, whatever the case and the spaces
+        assert_eq!(matching, vec![titled("one", "The Harbour")]);
+    }
+
+    #[test]
+    fn nothing_wanted_matches_every_scene() {
+        // given:
+        let scenes = vec![titled("one", "The Harbour"), titled("two", "Night Train")];
+
+        // when:
+        let matching = matching_among(scenes.clone(), "");
+
+        // then:
+        assert_eq!(matching, scenes);
+    }
 }

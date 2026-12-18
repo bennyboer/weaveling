@@ -25,40 +25,56 @@ enum Reading {
 /// The guest's view: the one reading copy a guest joined, under a masthead with their name,
 /// and nothing else of the project; or, without a guest's session on this device, a page saying so.
 pub fn guest_reading_page() -> impl IntoView {
-    let reading = RwSignal::new(Reading::Asking);
-    task::spawn_local(async move {
-        _ = reading.try_set(match service::signed_in_guest().await {
-            Ok(guest) => Reading::AsGuest(guest),
-            Err(failure) => {
-                if crate::http::refused_as(&failure, refused::NO_SESSION) {
-                    Reading::NoSession
-                } else {
-                    Reading::Failed(failure)
-                }
-            }
-        });
-    });
+    GuestReadingPage::asked().view()
+}
 
-    move || match reading.get() {
-        Reading::Asking => ().into_any(),
-        Reading::AsGuest(guest) => untrack(|| as_guest(guest)).into_any(),
-        Reading::NoSession => (
-            shell::masthead(None),
-            html::main().class("signing-in guest-page").child((
-                html::h1().child(speech::said("guest-no-session-title")),
-                html::p()
-                    .class("hint")
-                    .child(speech::said("guest-no-session")),
-            )),
-        )
-            .into_any(),
-        Reading::Failed(failure) => (
-            shell::masthead(None),
-            html::main()
-                .class("signing-in guest-page")
-                .child(problem::problem(failure)),
-        )
-            .into_any(),
+/// The guest's view, as `guest_reading_page` tells: who reads, once asked.
+#[derive(Clone, Copy)]
+struct GuestReadingPage {
+    reading: RwSignal<Reading>,
+}
+
+impl GuestReadingPage {
+    fn asked() -> Self {
+        let reading = RwSignal::new(Reading::Asking);
+        task::spawn_local(async move {
+            _ = reading.try_set(match service::signed_in_guest().await {
+                Ok(guest) => Reading::AsGuest(guest),
+                Err(failure) => {
+                    if crate::http::refused_as(&failure, refused::NO_SESSION) {
+                        Reading::NoSession
+                    } else {
+                        Reading::Failed(failure)
+                    }
+                }
+            });
+        });
+
+        Self { reading }
+    }
+
+    fn view(self) -> impl IntoView {
+        move || match self.reading.get() {
+            Reading::Asking => ().into_any(),
+            Reading::AsGuest(guest) => untrack(|| as_guest(guest)).into_any(),
+            Reading::NoSession => (
+                shell::masthead(None),
+                html::main().class("signing-in guest-page").child((
+                    html::h1().child(speech::said("guest-no-session-title")),
+                    html::p()
+                        .class("hint")
+                        .child(speech::said("guest-no-session")),
+                )),
+            )
+                .into_any(),
+            Reading::Failed(failure) => (
+                shell::masthead(None),
+                html::main()
+                    .class("signing-in guest-page")
+                    .child(problem::problem(failure)),
+            )
+                .into_any(),
+        }
     }
 }
 
@@ -104,12 +120,13 @@ fn leading_nowhere() -> impl IntoView {
 /// The guest's view of a copy read from outside its project, or, once the copy is gone, a page saying so.
 fn reading_from_outside(copy: String) -> impl IntoView {
     let copy_gone = RwSignal::new(false);
+    let reading_copy = StoredValue::new(copy);
 
     move || match copy_gone.get() {
         true => leading_nowhere().into_any(),
         false => html::main()
             .child(untrack(|| {
-                view::guest_reading_view(copy.clone(), copy_gone)
+                view::guest_reading_view(reading_copy.get_value(), copy_gone)
             }))
             .into_any(),
     }

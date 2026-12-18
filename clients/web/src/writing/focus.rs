@@ -3,7 +3,7 @@ use leptos::{IntoView, html};
 
 use crate::projects::open_project::OpenProject;
 use crate::speech;
-use crate::writing::write_view_state::WriteViewState;
+use crate::writing::desk::WritingDesk;
 
 const FOCUSED: &str = "focused";
 
@@ -42,16 +42,15 @@ impl Focus {
     }
 }
 
-pub fn focus_line(state: WriteViewState) -> impl IntoView {
+pub fn focus_line(desk: WritingDesk) -> impl IntoView {
     let open_project = expect_context::<OpenProject>();
 
     move || {
-        state.focus.is_on().then(|| {
+        desk.focus.is_on().then(|| {
             let section = move || {
-                state
-                    .writing_in
+                desk.writing_in
                     .section()
-                    .and_then(|section| state.structure.title_of(&section))
+                    .and_then(|section| desk.structure.title_of(&section))
                     .filter(|title| !title.trim().is_empty())
             };
 

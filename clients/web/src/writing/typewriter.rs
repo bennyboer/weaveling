@@ -4,20 +4,20 @@ use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
 use web_sys::{Element, Event, HtmlElement, Node};
 
-use crate::writing::write_view_state::WriteViewState;
+use crate::writing::desk::WritingDesk;
 
-pub fn typewriter_scrolling(state: WriteViewState) {
+pub fn typewriter_scrolling(desk: WritingDesk) {
     let pressed = StoredValue::new(false);
 
     let pressing = window_event_listener(ev::pointerdown, move |_| pressed.set_value(true));
     let letting_go = window_event_listener(ev::pointerup, move |_| {
         pressed.set_value(false);
-        if state.settings.scrolls_like_a_typewriter() {
+        if desk.settings.scrolls_like_a_typewriter() {
             to_the_middle();
         }
     });
     let moved = Closure::<dyn Fn(Event)>::new(move |_: Event| {
-        if !pressed.get_value() && state.settings.scrolls_like_a_typewriter() {
+        if !pressed.get_value() && desk.settings.scrolls_like_a_typewriter() {
             to_the_middle();
         }
     });
@@ -26,8 +26,8 @@ pub fn typewriter_scrolling(state: WriteViewState) {
     let moved = StoredValue::new_local(moved);
 
     Effect::new(move || {
-        let on = state.settings.scrolls_like_a_typewriter();
-        if !state.structure.is_open() {
+        let on = desk.settings.scrolls_like_a_typewriter();
+        if !desk.structure.is_open() {
             return;
         }
         _ = request_animation_frame(move || match on {
@@ -36,7 +36,7 @@ pub fn typewriter_scrolling(state: WriteViewState) {
         });
     });
     let resized = window_event_listener(ev::resize, move |_| {
-        if state.settings.scrolls_like_a_typewriter() {
+        if desk.settings.scrolls_like_a_typewriter() {
             make_room_above();
         }
     });

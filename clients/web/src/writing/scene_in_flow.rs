@@ -12,21 +12,21 @@ use crate::scenes::prose::ProseEditor;
 use crate::speech;
 use crate::speech::Speech;
 use crate::writing::choosing;
+use crate::writing::desk::WritingDesk;
 use crate::writing::formatting;
 use crate::writing::images;
 use crate::writing::side::Side;
 use crate::writing::walk::{Stop, Towards};
-use crate::writing::write_view_state::WriteViewState;
 
 const WORDS_A_LINE: usize = 11;
 
 const AROUND_A_SCENE: &str = "4rem";
 
-pub fn waiting_scene(scene: SceneId, state: WriteViewState) -> impl IntoView {
-    let height = match state.viewport.kept_height(&scene) {
+pub fn waiting_scene(scene: SceneId, desk: WritingDesk) -> impl IntoView {
+    let height = match desk.viewport.kept_height(&scene) {
         Some(measured) => format!("{measured}px"),
         None => {
-            let lines = untrack(|| state.word_count.of_scene(&scene))
+            let lines = untrack(|| desk.word_count.of_scene(&scene))
                 .div_ceil(WORDS_A_LINE)
                 .max(1);
 
@@ -41,243 +41,263 @@ pub fn waiting_scene(scene: SceneId, state: WriteViewState) -> impl IntoView {
         .style(("min-height", height))
 }
 
-pub fn scene_in_flow(scene: SceneId, state: WriteViewState) -> impl IntoView {
-    let host: NodeRef<Div> = NodeRef::new();
-    if let Some(pending) = use_context::<PendingHere>() {
-        pending.watch(scene.clone());
-        let watched = scene.clone();
-        on_cleanup(move || pending.let_go_of(&watched));
+/// A scene in the flow of the book or among the loose scenes, written in an editor of its own.
+/// Built once, it makes the editor once its place is drawn, wires what the editor tells into the desk,
+/// hands the editor its quotation marks and labels, and lets go of the scene once it is gone.
+#[derive(Clone, Copy)]
+pub struct SceneInFlow {
+    scene: StoredValue<SceneId>,
+    desk: WritingDesk,
+    host: NodeRef<Div>,
+    speaking: Speech,
+    editors_made: RwSignal<u32>,
+    listening: StoredValue<Option<Listening>, LocalStorage>,
+}
+
+/// What the desk listens to from a scene's editor, kept as long as the editor may call it.
+struct Listening {
+    connected: Closure<dyn Fn(bool)>,
+    leaving: Closure<dyn Fn(String) -> bool>,
+    selecting: Closure<dyn Fn(String) -> bool>,
+    breaking: Closure<dyn Fn()>,
+    changed: Closure<dyn Fn(String)>,
+    saving: Closure<dyn Fn(bool)>,
+    caret_moved: Closure<dyn Fn(u32)>,
+    present: Closure<dyn Fn(String)>,
+    selection_shown: Closure<dyn Fn(String)>,
+    to_toolbar: Closure<dyn Fn()>,
+    link_asked: Closure<dyn Fn()>,
+    images_given: Closure<dyn Fn(Array, u32)>,
+    figures_pasted: Closure<dyn Fn(Array)>,
+    figures_copied: Closure<dyn Fn(Array)>,
+}
+
+impl SceneInFlow {
+    pub fn of(scene: SceneId, desk: WritingDesk) -> Self {
+        let in_flow = Self {
+            scene: StoredValue::new(scene),
+            desk,
+            host: NodeRef::new(),
+            speaking: expect_context::<Speech>(),
+            editors_made: RwSignal::new(0),
+            listening: StoredValue::new_local(None),
+        };
+        in_flow.watch_what_is_pending();
+        in_flow.make_the_editor();
+        in_flow.hand_the_editor_its_quotation_marks();
+        in_flow.hand_the_editor_its_labels();
+        in_flow.let_go_once_gone();
+
+        in_flow
     }
-    let open_project = expect_context::<OpenProject>();
-    let speaking = expect_context::<Speech>();
-    let marks = Memo::new(move |_| open_project.quotation_marks());
-    let editors_made = RwSignal::new(0_u32);
-    let kept = StoredValue::new_local(
-        None::<(
-            Closure<dyn Fn(bool)>,
-            Closure<dyn Fn(String) -> bool>,
-            Closure<dyn Fn()>,
-            Closure<dyn Fn(String)>,
-            Closure<dyn Fn(bool)>,
-            Closure<dyn Fn(u32)>,
-            Closure<dyn Fn(String)>,
-            Closure<dyn Fn(String)>,
-            Closure<dyn Fn()>,
-            Closure<dyn Fn()>,
-            (
-                Closure<dyn Fn(Array, u32)>,
-                Closure<dyn Fn(Array)>,
-                Closure<dyn Fn(Array)>,
-            ),
-            Closure<dyn Fn(String) -> bool>,
-        )>,
-    );
-    let named = scene.to_string();
-    let account = state.presence.own();
 
-    Effect::new({
-        let scene = scene.clone();
+    fn watch_what_is_pending(self) {
+        if let Some(pending) = use_context::<PendingHere>() {
+            pending.watch(self.scene.get_value());
+            on_cleanup(move || self.scene.with_value(|scene| pending.let_go_of(scene)));
+        }
+    }
 
-        move || {
-            let Some(surface) = host.get() else {
+    /// Makes the scene's editor once its place is drawn, and wires what it tells into the desk.
+    fn make_the_editor(self) {
+        let account = self.desk.presence.own();
+
+        Effect::new(move || {
+            let Some(surface) = self.host.get() else {
                 return;
             };
-
-            let connected = Closure::<dyn Fn(bool)>::new(|_: bool| {});
-            let editor = state.connection.with_value(|connection| {
-                ProseEditor::new(&surface, scene.as_str(), &account, &connected, connection)
+            let scene = self.scene.get_value();
+            let listening = self.listening();
+            let editor = self.desk.connection.with_value(|connection| {
+                ProseEditor::new(
+                    &surface,
+                    scene.as_str(),
+                    &account,
+                    &listening.connected,
+                    connection,
+                )
             });
-            let leaving = Closure::<dyn Fn(String) -> bool>::new({
-                let scene = scene.clone();
-
-                move |towards: String| {
-                    let towards = match towards.as_str() {
-                        "before" => Towards::Before,
-                        _ => Towards::After,
-                    };
-
-                    state.walk.leave(&Stop::Scene(scene.clone()), towards)
-                }
-            });
-            editor.on_leaving(&leaving);
-            let selecting = Closure::<dyn Fn(String) -> bool>::new({
-                let scene = scene.clone();
-
-                move |taking: String| {
-                    let choosing = state.choosing;
-                    match taking.as_str() {
-                        "all" => choosing.take_in_everything(),
-                        "before" => choosing.begin_at(Stop::Scene(scene.clone())),
-                        "after" => choosing.begin_at(Stop::Scene(scene.clone())),
-                        "beyond-before" => {
-                            choosing.begin_at(Stop::Scene(scene.clone()));
-                            choosing.reach(Towards::Before);
-                        }
-                        _ => {
-                            choosing.begin_at(Stop::Scene(scene.clone()));
-                            choosing.reach(Towards::After);
-                        }
-                    }
-                    choosing::hand_the_keys_to_the_book();
-
-                    true
-                }
-            });
-            editor.on_selecting(&selecting);
-            let breaking = Closure::<dyn Fn()>::new({
-                let scene = scene.clone();
-
-                move || state.beginnings.start_pending_scene_after(&scene)
-            });
-            if state.side == Side::Book {
-                editor.on_breaking(&breaking);
+            listening.wire(&editor, self.desk.side);
+            if let Some(carried) = self.desk.beginnings.carried(&scene) {
+                images::carried_in(&editor, scene.clone(), self.desk, self.speaking, carried);
             }
-            let changed = Closure::<dyn Fn(String)>::new({
-                let scene = scene.clone();
+            self.desk.walk.editor_ready(&scene, &editor);
+            self.desk.editors.arrived(scene, editor);
+            self.editors_made.update(|made| *made += 1);
+            self.listening.set_value(Some(listening));
+        });
+    }
 
-                move |text: String| {
-                    state
-                        .word_count
-                        .scene_has(scene.clone(), words::words_in(&text));
-                    state.labels.opening_is(scene.clone(), text);
+    fn listening(self) -> Listening {
+        let (scene, desk, speaking) = (self.scene, self.desk, self.speaking);
+
+        Listening {
+            connected: Closure::new(|_: bool| {}),
+            leaving: Closure::new(move |towards: String| {
+                desk.walk
+                    .leave(&Stop::Scene(scene.get_value()), way_left(&towards))
+            }),
+            selecting: Closure::new(move |taking: String| {
+                chosen(&taking, scene.get_value(), desk);
+
+                true
+            }),
+            breaking: Closure::new(move || {
+                scene.with_value(|scene| desk.beginnings.start_pending_scene_after(scene));
+            }),
+            changed: Closure::new(move |text: String| {
+                desk.word_count
+                    .scene_has(scene.get_value(), words::words_in(&text));
+                desk.labels.opening_is(scene.get_value(), text);
+            }),
+            saving: Closure::new(move |saving: bool| {
+                desk.saving.scene_is_saving(scene.get_value(), saving);
+                if !saving {
+                    scene.with_value(|scene| desk.viewport.saved(scene));
                 }
-            });
-            editor.on_changed(&changed);
-            let saving = Closure::<dyn Fn(bool)>::new({
-                let scene = scene.clone();
-
-                move |saving: bool| {
-                    state.saving.scene_is_saving(scene.clone(), saving);
-                    if !saving {
-                        state.viewport.saved(&scene);
-                    }
-                }
-            });
-            editor.on_saving(&saving);
-            let caret_moved = Closure::<dyn Fn(u32)>::new({
-                let scene = scene.clone();
-
-                move |at: u32| state.left_off.remember(&scene, at)
-            });
-            editor.on_caret_moved(&caret_moved);
-            let present = Closure::<dyn Fn(String)>::new({
-                let scene = scene.clone();
-
-                move |told: String| {
-                    let accounts: Vec<String> = serde_json::from_str(&told).unwrap_or_default();
-                    state.presence.told(&scene, accounts);
-                }
-            });
-            editor.on_present(&present);
-            let selection_shown = Closure::<dyn Fn(String)>::new({
-                let scene = scene.clone();
-
-                move |told: String| state.formatting.told(&scene, &told)
-            });
-            editor.on_selection_shown(&selection_shown);
-            let to_toolbar = Closure::<dyn Fn()>::new({
-                let scene = scene.clone();
-
-                move || formatting::reached(&scene)
-            });
-            editor.on_to_toolbar(&to_toolbar);
-            let link_asked = Closure::<dyn Fn()>::new({
-                let scene = scene.clone();
-
-                move || state.formatting.link_asked(&scene)
-            });
-            editor.on_link_asked(&link_asked);
-            let images_given = Closure::<dyn Fn(Array, u32)>::new({
-                let scene = scene.clone();
-
-                move |files: Array, ticket: u32| {
-                    images::given_by_editor(scene.clone(), state, speaking, files, ticket)
-                }
-            });
-            editor.on_images_given(&images_given);
-            let figures_pasted = Closure::<dyn Fn(Array)>::new({
-                let scene = scene.clone();
-
-                move |pasted: Array| images::figures_pasted(scene.clone(), state, pasted)
-            });
-            editor.on_figures_pasted(&figures_pasted);
-            let figures_copied = Closure::<dyn Fn(Array)>::new(move |copied: Array| {
-                images::figures_copied(state, copied)
-            });
-            editor.on_figures_copied(&figures_copied);
-            if let Some(carried) = state.beginnings.carried(&scene) {
-                images::carried_in(&editor, scene.clone(), state, speaking, carried);
-            }
-
-            state.walk.editor_ready(&scene, &editor);
-            state.editors.arrived(scene.clone(), editor);
-            editors_made.update(|made| *made += 1);
-            kept.set_value(Some((
-                connected,
-                leaving,
-                breaking,
-                changed,
-                saving,
-                caret_moved,
-                present,
-                selection_shown,
-                to_toolbar,
-                link_asked,
-                (images_given, figures_pasted, figures_copied),
-                selecting,
-            )));
+            }),
+            caret_moved: Closure::new(move |at: u32| {
+                scene.with_value(|scene| desk.left_off.remember(scene, at));
+            }),
+            present: Closure::new(move |told: String| {
+                let accounts: Vec<String> = serde_json::from_str(&told).unwrap_or_default();
+                scene.with_value(|scene| desk.presence.told(scene, accounts));
+            }),
+            selection_shown: Closure::new(move |told: String| {
+                scene.with_value(|scene| desk.formatting.told(scene, &told));
+            }),
+            to_toolbar: Closure::new(move || scene.with_value(formatting::reached)),
+            link_asked: Closure::new(move || {
+                scene.with_value(|scene| desk.formatting.link_asked(scene));
+            }),
+            images_given: Closure::new(move |files: Array, ticket: u32| {
+                images::given_by_editor(scene.get_value(), desk, speaking, files, ticket);
+            }),
+            figures_pasted: Closure::new(move |pasted: Array| {
+                images::figures_pasted(scene.get_value(), desk, pasted);
+            }),
+            figures_copied: Closure::new(move |copied: Array| images::figures_copied(desk, copied)),
         }
-    });
+    }
 
-    Effect::new({
-        let scene = scene.clone();
+    fn hand_the_editor_its_quotation_marks(self) {
+        let open_project = expect_context::<OpenProject>();
+        let marks = Memo::new(move |_| open_project.quotation_marks());
 
-        move || {
+        Effect::new(move || {
             let marks = marks.get();
-            if editors_made.get() > 0 {
-                state.editors.told(&scene, |editor| {
-                    editor.set_quotation_marks(marks.opening(), marks.closing())
+            if self.editors_made.get() > 0 {
+                self.scene.with_value(|scene| {
+                    self.desk.editors.told(scene, |editor| {
+                        editor.set_quotation_marks(marks.opening(), marks.closing())
+                    });
                 });
             }
-        }
-    });
+        });
+    }
 
-    Effect::new({
-        let scene = scene.clone();
-
-        move || {
+    fn hand_the_editor_its_labels(self) {
+        Effect::new(move || {
             let labels = serde_json::json!({
                 "missing": speech::say("figure-missing"),
                 "caption": speech::say("figure-caption"),
                 "dismiss": speech::say("problem-dismiss"),
             })
             .to_string();
-            if editors_made.get() > 0 {
-                state
-                    .editors
-                    .told(&scene, |editor| editor.set_labels(&labels));
+            if self.editors_made.get() > 0 {
+                self.scene.with_value(|scene| {
+                    self.desk
+                        .editors
+                        .told(scene, |editor| editor.set_labels(&labels));
+                });
             }
-        }
-    });
+        });
+    }
 
-    on_cleanup({
-        let scene = scene.clone();
+    fn let_go_once_gone(self) {
+        let scene = self.scene.get_value();
+        let desk = self.desk;
+        let listening = self.listening;
 
-        move || {
-            if let Some(editor) = state.editors.gone(&scene) {
+        on_cleanup(move || {
+            if let Some(editor) = desk.editors.gone(&scene) {
                 editor.destroy();
             }
-            state.saving.let_go_of(&scene);
-            state.word_count.let_go_of(&scene);
-            state.labels.let_go_of(&scene);
-            state.presence.let_go_of(&scene);
-            state.formatting.let_go_of(&scene);
-            kept.set_value(None);
-        }
-    });
+            desk.saving.let_go_of(&scene);
+            desk.word_count.let_go_of(&scene);
+            desk.labels.let_go_of(&scene);
+            desk.presence.let_go_of(&scene);
+            desk.formatting.let_go_of(&scene);
+            listening.set_value(None);
+        });
+    }
 
-    html::div()
-        .class("scene")
-        .attr("data-scene", named)
-        .node_ref(host)
+    pub fn view(self) -> impl IntoView {
+        html::div()
+            .class("scene")
+            .attr("data-scene", self.scene.get_value().to_string())
+            .node_ref(self.host)
+    }
+}
+
+impl Listening {
+    /// Hands the editor what it calls; breaking a scene in two only in the book.
+    fn wire(&self, editor: &ProseEditor, side: Side) {
+        editor.on_leaving(&self.leaving);
+        editor.on_selecting(&self.selecting);
+        if side == Side::Book {
+            editor.on_breaking(&self.breaking);
+        }
+        editor.on_changed(&self.changed);
+        editor.on_saving(&self.saving);
+        editor.on_caret_moved(&self.caret_moved);
+        editor.on_present(&self.present);
+        editor.on_selection_shown(&self.selection_shown);
+        editor.on_to_toolbar(&self.to_toolbar);
+        editor.on_link_asked(&self.link_asked);
+        editor.on_images_given(&self.images_given);
+        editor.on_figures_pasted(&self.figures_pasted);
+        editor.on_figures_copied(&self.figures_copied);
+    }
+}
+
+/// The way the editor is left, as it tells it.
+fn way_left(told: &str) -> Towards {
+    match told {
+        "before" => Towards::Before,
+        _ => Towards::After,
+    }
+}
+
+/// Choosing begun from the editor: everything, from the scene, or from the scene on to the one beside it,
+/// and the keys handed to the book.
+fn chosen(taking: &str, scene: SceneId, desk: WritingDesk) {
+    let choosing = desk.choosing;
+    match taking {
+        "all" => choosing.take_in_everything(),
+        "before" | "after" => choosing.begin_at(Stop::Scene(scene)),
+        "beyond-before" => {
+            choosing.begin_at(Stop::Scene(scene));
+            choosing.reach(Towards::Before);
+        }
+        _ => {
+            choosing.begin_at(Stop::Scene(scene));
+            choosing.reach(Towards::After);
+        }
+    }
+    choosing::hand_the_keys_to_the_book();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_editor_is_left_before_only_when_it_says_so() {
+        // expect: before is before
+        assert!(way_left("before") == Towards::Before);
+        // and: anything else is after
+        assert!(way_left("after") == Towards::After);
+        assert!(way_left("elsewhere") == Towards::After);
+    }
 }

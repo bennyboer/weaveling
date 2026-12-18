@@ -14,137 +14,184 @@ use crate::projects::workspace::Workspace;
 use crate::route;
 use crate::speech;
 
-#[component]
-pub fn NewProject(workspace: Workspace) -> impl IntoView {
-    let draft = RwSignal::new(String::new());
-    let asking = RwSignal::new(false);
-    let creating = workspace.creating();
-
-    go_into_a_project_once_it_lands(workspace, draft, asking);
-
-    let ask = move || {
-        if !draft.get_untracked().trim().is_empty() {
-            asking.set(true);
-        }
-    };
-
-    let unusable = move || draft.get().trim().is_empty() || creating.get();
-
-    html::div().class("new-project").child((
-        html::input()
-            .r#type("text")
-            .placeholder(speech::said("new-project-working-title"))
-            .prop("value", move || draft.get())
-            .on(ev::input, move |event| {
-                draft.set(event_target_value(&event))
-            })
-            .on(ev::keydown, move |event| {
-                if event.key() == "Enter" {
-                    ask();
-                }
-            }),
-        html::button()
-            .disabled(unusable)
-            .on(ev::click, move |_| ask())
-            .child(speech::said("new-project-create")),
-        move || {
-            asking
-                .get()
-                .then(|| new_project_dialog(workspace, draft, asking))
-        },
-    ))
-}
-
-fn new_project_dialog(
+/// A new project, begun by its working title and set up in a dialog with its details;
+/// once it is there, the page goes into it.
+#[derive(Clone, Copy)]
+pub struct NewProject {
     workspace: Workspace,
     draft: RwSignal<String>,
+    /// Whether the dialog asks for the project's details.
     asking: RwSignal<bool>,
-) -> impl IntoView {
-    let details = DetailsDraft::of(
-        draft,
-        &ProjectDetails {
-            language: languages::the_browser_s().map(str::to_owned),
-            quotation: None,
-            description: String::new(),
-        },
-    );
-    let title: NodeRef<Input> = NodeRef::new();
-    let creating = workspace.creating();
-    let setting_up = workspace.setting_up();
-    let attempted = RwSignal::new(false);
-    let refused = workspace.refused_creation();
+}
 
-    let create = move || {
-        let name = draft.get_untracked();
+impl NewProject {
+    pub fn in_workspace(workspace: Workspace) -> Self {
+        let new = Self {
+            workspace,
+            draft: RwSignal::new(String::new()),
+            asking: RwSignal::new(false),
+        };
+        new.go_into_the_project_once_it_lands();
+
+        new
+    }
+
+    fn blank(self) -> bool {
+        self.draft.with(|draft| draft.trim().is_empty())
+    }
+
+    /// Asks for the details of a project with the title drafted, unless it is blank.
+    fn ask(self) {
+        if !self.draft.with_untracked(|draft| draft.trim().is_empty()) {
+            self.asking.set(true);
+        }
+    }
+
+    fn stop_asking(self) {
+        self.asking.set(false);
+    }
+
+    fn go_into_the_project_once_it_lands(self) {
+        let created = self.workspace.created();
+        let navigate = hooks::use_navigate();
+
+        Effect::new(move |before: Option<Option<ProjectId>>| {
+            let landed = created.get();
+            let now = landed.as_ref().map(|project| project.id.clone());
+
+            if let (Some(before), Some(project)) = (before, landed)
+                && before.as_ref() != Some(&project.id)
+            {
+                self.draft.set(String::new());
+                self.asking.set(false);
+                navigate(
+                    &route::project(&project.id, &project.name),
+                    NavigateOptions::default(),
+                );
+            }
+
+            now
+        });
+    }
+
+    pub fn view(self) -> impl IntoView {
+        let creating = self.workspace.creating();
+
+        html::div().class("new-project").child((
+            html::input()
+                .r#type("text")
+                .placeholder(speech::said("new-project-working-title"))
+                .prop("value", move || self.draft.get())
+                .on(ev::input, move |event| {
+                    self.draft.set(event_target_value(&event))
+                })
+                .on(ev::keydown, move |event| {
+                    if event.key() == "Enter" {
+                        self.ask();
+                    }
+                }),
+            html::button()
+                .disabled(move || self.blank() || creating.get())
+                .on(ev::click, move |_| self.ask())
+                .child(speech::said("new-project-create")),
+            move || {
+                self.asking
+                    .get()
+                    .then(|| NewProjectDetails::of(self).view())
+            },
+        ))
+    }
+}
+
+/// The dialog asking for a new project's details, which creates it.
+/// What was refused shows only once creating it was attempted, until the details are edited.
+#[derive(Clone, Copy)]
+struct NewProjectDetails {
+    new: NewProject,
+    details: DetailsDraft,
+    title: NodeRef<Input>,
+    attempted: RwSignal<bool>,
+}
+
+impl NewProjectDetails {
+    fn of(new: NewProject) -> Self {
+        Self {
+            new,
+            details: DetailsDraft::of(
+                new.draft,
+                &ProjectDetails {
+                    language: languages::the_browser_s().map(str::to_owned),
+                    quotation: None,
+                    description: String::new(),
+                },
+            ),
+            title: NodeRef::new(),
+            attempted: RwSignal::new(false),
+        }
+    }
+
+    /// Creates the project with the title and the details drafted, unless the title is blank.
+    fn create(self) {
+        let name = self.new.draft.get_untracked();
         if name.trim().is_empty() {
             return;
         }
 
-        attempted.set(true);
-        workspace.create(name, details.details());
-    };
+        self.attempted.set(true);
+        self.new.workspace.create(name, self.details.details());
+    }
 
-    dialog::modal(
-        Signal::derive(speech::said("new-project-dialog")),
-        "project-details",
-        move || asking.set(false),
-        (
-            details_form::details_fields(details, title, move || attempted.set(false), create),
-            move || {
-                setting_up.get().then(|| {
-                    html::p()
-                        .class("hint")
-                        .role("status")
-                        .child(speech::said("new-project-setting-up"))
-                })
-            },
-            move || {
-                attempted
-                    .get()
-                    .then(|| refused.get())
-                    .flatten()
-                    .map(problem::problem)
-            },
-            html::div().class("dialog-actions").child((
-                html::button()
-                    .r#type("button")
-                    .on(ev::click, move |_| asking.set(false))
-                    .child(speech::said("new-project-cancel")),
-                html::button()
-                    .r#type("button")
-                    .class("primary")
-                    .disabled(move || draft.get().trim().is_empty() || setting_up.get())
-                    .attr("aria-busy", move || creating.get().then_some("true"))
-                    .on(ev::click, move |_| create())
-                    .child(speech::said("new-project-confirm")),
-            )),
-        ),
-    )
-}
+    fn view(self) -> impl IntoView {
+        let setting_up = self.new.workspace.setting_up();
+        let refused = self.new.workspace.refused_creation();
 
-fn go_into_a_project_once_it_lands(
-    workspace: Workspace,
-    draft: RwSignal<String>,
-    asking: RwSignal<bool>,
-) {
-    let created = workspace.created();
-    let navigate = hooks::use_navigate();
+        dialog::modal(
+            Signal::derive(speech::said("new-project-dialog")),
+            "project-details",
+            move || self.new.stop_asking(),
+            (
+                details_form::details_fields(
+                    self.details,
+                    self.title,
+                    move || self.attempted.set(false),
+                    move || self.create(),
+                ),
+                move || {
+                    setting_up.get().then(|| {
+                        html::p()
+                            .class("hint")
+                            .role("status")
+                            .child(speech::said("new-project-setting-up"))
+                    })
+                },
+                move || {
+                    self.attempted
+                        .get()
+                        .then(|| refused.get())
+                        .flatten()
+                        .map(problem::problem)
+                },
+                self.actions(),
+            ),
+        )
+    }
 
-    Effect::new(move |before: Option<Option<ProjectId>>| {
-        let landed = created.get();
-        let now = landed.as_ref().map(|project| project.id.clone());
+    fn actions(self) -> impl IntoView {
+        let creating = self.new.workspace.creating();
+        let setting_up = self.new.workspace.setting_up();
 
-        if let (Some(before), Some(project)) = (before, landed)
-            && before.as_ref() != Some(&project.id)
-        {
-            draft.set(String::new());
-            asking.set(false);
-            navigate(
-                &route::project(&project.id, &project.name),
-                NavigateOptions::default(),
-            );
-        }
-
-        now
-    });
+        html::div().class("dialog-actions").child((
+            html::button()
+                .r#type("button")
+                .on(ev::click, move |_| self.new.stop_asking())
+                .child(speech::said("new-project-cancel")),
+            html::button()
+                .r#type("button")
+                .class("primary")
+                .disabled(move || self.new.blank() || setting_up.get())
+                .attr("aria-busy", move || creating.get().then_some("true"))
+                .on(ev::click, move |_| self.create())
+                .child(speech::said("new-project-confirm")),
+        ))
+    }
 }

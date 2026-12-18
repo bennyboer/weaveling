@@ -7,8 +7,7 @@ use web_sys::HtmlElement;
 use crate::icons;
 use crate::icons::Icon;
 use crate::outline::model::{Attachment, SectionId};
-use crate::outline::tree;
-use crate::outline::tree::Held;
+use crate::outline::tree::OutlineTree;
 use crate::speech;
 
 #[derive(Clone, PartialEq, Eq)]
@@ -18,73 +17,51 @@ pub(super) enum Landing {
     After(SectionId),
 }
 
-pub(super) fn grip(section: SectionId, held: Held) -> impl IntoView {
-    let state = held.state;
-    let labelled = section.clone();
-    let hauled = section.clone();
-
+pub(super) fn grip(section: StoredValue<SectionId>, tree: OutlineTree) -> impl IntoView {
     html::button()
         .r#type("button")
         .class("grip")
         .attr("aria-label", move || {
-            tree::about_section("outline-move", &state.title_of(&labelled))
+            section.with_value(|section| {
+                crate::outline::tree::about_section(
+                    "outline-move",
+                    &tree.outline().title_of(section),
+                )
+            })
         })
         .on(ev::pointerdown, move |event| {
             event.stop_propagation();
-
-            if let Some(under) = event
-                .current_target()
-                .and_then(|it| it.dyn_into::<HtmlElement>().ok())
-            {
-                let _ = under.set_pointer_capture(event.pointer_id());
-            }
-
-            held.hauling.set(Some(hauled.clone()));
-            held.landing.set(None);
+            crate::outline::dragging::capture(&event);
+            tree.haul(section.get_value());
         })
         .on(ev::pointermove, move |event| {
-            let Some(section) = held.hauling.get_untracked() else {
+            let Some(hauled) = tree.hauled() else {
                 return;
             };
 
-            held.landing.set(landing_at(
+            tree.land_at(crate::outline::dragging::landing_at(
                 event.client_x(),
                 event.client_y(),
-                &section,
-                held,
+                &hauled,
+                tree,
             ));
         })
-        .on(ev::pointerup, move |_| {
-            let section = held.hauling.get_untracked();
-            let at = held.landing.get_untracked();
-            held.hauling.set(None);
-            held.landing.set(None);
-
-            let (Some(section), Some(at)) = (section, at) else {
-                return;
-            };
-
-            let (under, after) = match at {
-                Landing::Into(target) => {
-                    let last = state.landing_into(&target);
-                    (Some(target), last)
-                }
-                Landing::Before(target) => {
-                    (state.parent_of(&target), state.landing_before(&target))
-                }
-                Landing::After(target) => (state.parent_of(&target), Some(target)),
-            };
-
-            state.place(section, under, after);
-        })
-        .on(ev::pointercancel, move |_| {
-            held.hauling.set(None);
-            held.landing.set(None);
-        })
+        .on(ev::pointerup, move |_| tree.put_hauled_down())
+        .on(ev::pointercancel, move |_| tree.let_go())
         .child(icons::mark(Icon::Grip))
 }
 
-fn landing_at(x: i32, y: i32, section: &SectionId, held: Held) -> Option<Landing> {
+/// Keeps the pointer on the button pressed, so it is followed while it leaves it.
+fn capture(event: &ev::PointerEvent) {
+    if let Some(under) = event
+        .current_target()
+        .and_then(|it| it.dyn_into::<HtmlElement>().ok())
+    {
+        let _ = under.set_pointer_capture(event.pointer_id());
+    }
+}
+
+fn landing_at(x: i32, y: i32, section: &SectionId, tree: OutlineTree) -> Option<Landing> {
     let row = document()
         .element_from_point(x as f32, y as f32)?
         .closest("[data-section]")
@@ -92,7 +69,7 @@ fn landing_at(x: i32, y: i32, section: &SectionId, held: Held) -> Option<Landing
         .flatten()?;
     let target = SectionId::from(row.get_attribute("data-section")?);
 
-    if held.state.would_swallow(section, &target) {
+    if tree.outline().would_swallow(section, &target) {
         return None;
     }
 
@@ -109,52 +86,37 @@ fn landing_at(x: i32, y: i32, section: &SectionId, held: Held) -> Option<Landing
     Some(Landing::Into(target))
 }
 
-pub(super) fn carried(attachment: Attachment, shown: String, held: Held) -> impl IntoView {
-    let mine = attachment.clone();
-    let taken = attachment.clone();
-    let dropped = attachment;
-    let marked = icons::mark(tree::icon_for(&mine));
+pub(super) fn carried(attachment: Attachment, shown: String, tree: OutlineTree) -> impl IntoView {
+    let marked = icons::mark(crate::outline::tree::icon_for(&attachment));
+    let attachment = StoredValue::new(attachment);
+    let named = StoredValue::new(shown);
 
     html::li().child(
         html::button()
             .r#type("button")
-            .prop("disabled", move || !held.may_write.get())
+            .prop("disabled", move || !tree.may_write())
             .class(("carrying", move || {
-                held.carrying
-                    .with(|attachment| attachment.as_ref() == Some(&mine))
+                attachment.with_value(|attachment| tree.carries(attachment))
             }))
-            .attr("aria-label", {
-                let shown = shown.clone();
-
-                move || speech::say_about("outline-place", "name", &shown)
+            .attr("aria-label", move || {
+                named.with_value(|shown| speech::say_about("outline-place", "name", shown))
             })
             .on(ev::pointerdown, move |event| {
-                if let Some(under) = event
-                    .current_target()
-                    .and_then(|it| it.dyn_into::<HtmlElement>().ok())
-                {
-                    let _ = under.set_pointer_capture(event.pointer_id());
-                }
-
-                held.carrying.set(Some(taken.clone()));
-                held.over.set(None);
+                crate::outline::dragging::capture(&event);
+                tree.carry(attachment.get_value());
             })
             .on(ev::pointermove, move |event| {
-                if held.carrying.with_untracked(Option::is_some) {
-                    held.over
-                        .set(section_under(event.client_x(), event.client_y()));
+                if tree.carries_anything() {
+                    tree.carried_over(crate::outline::dragging::section_under(
+                        event.client_x(),
+                        event.client_y(),
+                    ));
                 }
             })
             .on(ev::pointerup, move |_| {
-                let Some(landing) = held.over.get_untracked() else {
-                    return;
-                };
-
-                held.state.attach(dropped.clone(), landing);
-                held.carrying.set(None);
-                held.over.set(None);
+                tree.put_carried_down(attachment.get_value())
             })
-            .child((marked, shown)),
+            .child((marked, named.get_value())),
     )
 }
 

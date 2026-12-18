@@ -5,10 +5,10 @@ use leptos::task;
 
 use crate::ideas::followed::FollowedIdeas;
 use crate::ideas::model::{Idea, IdeaId};
+use crate::problem::Refused;
 use crate::projects::model::ProjectId;
 use crate::scenes::model::SceneId;
 use crate::scenes::service as scenes;
-use crate::writing::problems::Problems;
 use crate::writing::scene_copies::SceneCopies;
 
 #[derive(Clone, Copy)]
@@ -19,11 +19,11 @@ pub struct SceneIdeas {
     ideas: RwSignal<Option<FollowedIdeas>>,
     owner: StoredValue<Owner, LocalStorage>,
     picking: RwSignal<bool>,
-    problems: Problems,
+    problems: Refused,
 }
 
 impl SceneIdeas {
-    pub fn of(project: &ProjectId, scenes: SceneCopies, problems: Problems) -> Self {
+    pub fn of(project: &ProjectId, scenes: SceneCopies, problems: Refused) -> Self {
         Self {
             project: StoredValue::new(project.clone()),
             scenes,
@@ -91,7 +91,7 @@ impl SceneIdeas {
                 Ok(found) => self.scenes.hold(found),
                 Err(failure) => {
                     _ = self.asked.try_update_value(|asked| asked.remove(&scene));
-                    self.problems.report(failure);
+                    self.problems.tell(failure);
                 }
             }
         });
@@ -104,7 +104,7 @@ impl SceneIdeas {
         let (project, owner) = (self.project.get_value(), self.owner.get_value());
         let problems = self.problems;
         let followed =
-            owner.with(|| FollowedIdeas::follow(&project, move |failure| problems.report(failure)));
+            owner.with(|| FollowedIdeas::follow(&project, move |failure| problems.tell(failure)));
         self.ideas.set(Some(followed));
     }
 

@@ -35,43 +35,44 @@ fn members_page(section: Section) -> impl IntoView {
 
     move || {
         params.read().get("project").map(|project| {
-            let id = route::project_id(&project);
-            let people = People::asked(id.clone());
-            let inside = project.clone();
+            let people = People::asked(route::project_id(&project));
+            let held = StoredValue::new(project.clone());
 
             project_page::unless_gone(&project, move || {
-                let project = inside.clone();
-                let id = id.clone();
-
-                (
-                    shell::masthead(Some(Inside::of(&project, None))),
-                    blocks::page(
-                        "members-page",
-                        speech::said("members-heading"),
-                        Some("members-hint"),
-                        sections(project.clone(), people),
-                        match section {
-                            Section::People => (
-                                blocks::list_card(
-                                    "people",
-                                    speech::said("members-people"),
-                                    inviting(project.clone(), people),
-                                    people::people(people),
-                                    (),
-                                ),
-                                roles(),
-                            )
-                                .into_any(),
-                            Section::Invited => {
-                                listing::invitations_listing(InvitedInto::Project(id.to_string()))
-                                    .into_any()
-                            }
-                        },
-                    ),
-                )
+                crate::app::members::members(section, held.get_value(), people)
             })
         })
     }
+}
+
+/// The members of a project under its masthead, on the section asked for: the people, or those invited.
+fn members(section: Section, project: String, people: People) -> impl IntoView {
+    (
+        shell::masthead(Some(Inside::of(&project, None))),
+        blocks::page(
+            "members-page",
+            speech::said("members-heading"),
+            Some("members-hint"),
+            sections(project.clone(), people),
+            match section {
+                Section::People => (
+                    blocks::list_card(
+                        "people",
+                        speech::said("members-people"),
+                        inviting(project, people),
+                        people::people(people),
+                        (),
+                    ),
+                    roles(),
+                )
+                    .into_any(),
+                Section::Invited => listing::invitations_listing(InvitedInto::Project(
+                    route::project_id(&project).to_string(),
+                ))
+                .into_any(),
+            },
+        ),
+    )
 }
 
 fn sections(project: String, people: People) -> impl IntoView {

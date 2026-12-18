@@ -4,8 +4,7 @@ use leptos::{IntoView, ev, html};
 
 use crate::act::Act;
 use crate::dialog;
-use crate::http::ApiError;
-use crate::problem;
+use crate::problem::Refused;
 use crate::speech;
 
 fn naming(key: &'static str, name: &str) -> String {
@@ -33,7 +32,7 @@ fn name_field(name: RwSignal<String>) -> impl IntoView {
 /// The key is added only after it has a name.
 pub fn naming_the_new_key(
     done: Act<String>,
-    refused: RwSignal<Option<ApiError>>,
+    refused: Refused,
     close: impl Fn() + Copy + Send + Sync + 'static,
 ) -> impl IntoView {
     let name = RwSignal::new(String::new());
@@ -50,7 +49,7 @@ pub fn naming_the_new_key(
             .child((
                 html::p().class("hint").child(speech::said("key-made-hint")),
                 name_field(name),
-                move || refused.get().map(problem::problem),
+                refused.shown(),
                 html::div().class("dialog-actions").child((
                     html::button()
                         .r#type("button")
@@ -69,7 +68,7 @@ pub fn naming_the_new_key(
 pub fn renaming(
     was: String,
     done: Act<String>,
-    refused: RwSignal<Option<ApiError>>,
+    refused: Refused,
     close: impl Fn() + Copy + Send + Sync + 'static,
 ) -> impl IntoView {
     let title = naming("key-rename-heading", &was);
@@ -86,7 +85,7 @@ pub fn renaming(
             })
             .child((
                 name_field(name),
-                move || refused.get().map(problem::problem),
+                refused.shown(),
                 html::div().class("dialog-actions").child((
                     html::button()
                         .r#type("button")
@@ -138,7 +137,7 @@ pub fn asking_the_password(
     words: &'static PasswordAsked,
     named: &str,
     done: Act<String>,
-    refused: RwSignal<Option<ApiError>>,
+    refused: Refused,
     close: impl Fn() + Copy + Send + Sync + 'static,
 ) -> impl IntoView {
     let title = naming(words.heading, named);
@@ -166,7 +165,7 @@ pub fn asking_the_password(
                             password.set(event_target_value(&event))
                         }),
                 )),
-                move || refused.get().map(problem::problem),
+                refused.shown(),
                 html::div().class("dialog-actions").child((
                     html::button()
                         .r#type("button")

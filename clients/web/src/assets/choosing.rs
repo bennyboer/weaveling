@@ -22,6 +22,7 @@ use crate::members::roles::Roles;
 use crate::moment;
 use crate::paged::{Page, Paged};
 use crate::problem;
+use crate::problem::Refused;
 use crate::scenes::model::SceneId;
 use crate::speech::Speech;
 
@@ -70,7 +71,7 @@ struct Sending {
     key: u32,
     name: StoredValue<String>,
     done: RwSignal<f64>,
-    refused: RwSignal<Option<ApiError>>,
+    refused: Refused,
 }
 
 /// Aborts every upload of the dialog when the dialog goes, so nothing arrives unseen.
@@ -90,39 +91,121 @@ impl Drop for Halting {
     }
 }
 
-/// What the dialog for choosing an image shows and is doing:
+/// The dialog for choosing an image of a project:
 /// whose assets it offers, the offered assets a page at a time, the files being uploaded,
 /// the asset being copied in or deleted, which tile asks about deleting, and an asset that is still in use.
+/// Built once, it reads the first page of what it offers, and again whenever whose assets it offers changes.
 #[derive(Clone, Copy)]
-struct ChoiceDialogState {
+struct ImageChoice {
     project: StoredValue<String>,
     of_type: AssetType,
     whose: RwSignal<Whose>,
     offered: Paged<Offered>,
-    failed: RwSignal<Option<ApiError>>,
+    failed: Refused,
     sending: RwSignal<Vec<Sending>>,
     counted: StoredValue<u32>,
     copying: Act<Offered>,
+    /// The asset that could not be copied in, and why.
     copy_refused: RwSignal<Option<(String, ApiError)>>,
+    /// The asset whose tile asks whether to delete it.
     asking: RwSignal<Option<String>>,
     deleting: Act<Offered>,
     in_use: RwSignal<Option<InUse>>,
-    removal_failed: RwSignal<Option<ApiError>>,
+    removal_failed: Refused,
     halting: StoredValue<Halting, LocalStorage>,
+    picking: NodeRef<Input>,
+    chosen: Callback<String>,
+    closed: Callback<()>,
+    followed: Callback<(SceneId, String)>,
+    roles: Roles,
+    signed_in: bool,
+    speech: Speech,
 }
 
-impl ChoiceDialogState {
-    /// Opens the dialog's state for a project, and reads the first page of what it offers.
+/// The dialog for choosing an asset of a project, or uploading new ones into it.
+/// It offers the project's assets of the given type, or with an account the account's own uploads too,
+/// the newest first. Uploads show in the grid with how far they got, and once uploaded can be chosen.
+/// An asset kept elsewhere, the account's own or another project's, is copied into the project when chosen,
+/// its tile saying so meanwhile, or saying why it could not be.
+/// An asset may be deleted from its tile where the account may delete it, after asking.
+/// One still in use is not deleted, and the dialog names where it is used, to be removed there first.
+/// `chosen` is told the id of the project's asset that was chosen, `closed` that the dialog was left without choosing,
+/// and `followed` that a scene of this project using an asset was followed from the dialog, with that asset.
+pub fn dialog(
+    project: String,
+    of_type: AssetType,
+    chosen: impl Fn(String) + Copy + Send + Sync + 'static,
+    closed: impl Fn() + Copy + Send + Sync + 'static,
+    followed: impl Fn(SceneId, String) + Copy + Send + Sync + 'static,
+) -> impl IntoView {
+    ImageChoice::in_project(
+        project,
+        of_type,
+        Callback::new(chosen),
+        Callback::new(move |()| closed()),
+        Callback::new(move |(scene, asset)| followed(scene, asset)),
+    )
+    .view()
+}
+
+impl ImageChoice {
+    /// Opens the dialog for a project, and reads the first page of what it offers.
     /// `chosen` is told the id of the project's asset that was chosen, a copy made here if it was kept elsewhere.
-    fn open(
+    fn in_project(
         project: String,
         of_type: AssetType,
-        chosen: impl Fn(String) + Copy + Send + Sync + 'static,
+        chosen: Callback<String>,
+        closed: Callback<()>,
+        followed: Callback<(SceneId, String)>,
     ) -> Self {
         let halting = StoredValue::new_local(Halting(AbortController::new().ok()));
-        let copy_refused = RwSignal::new(None);
         let project = StoredValue::new(project);
-        let copying = Act::new(move |offered: Offered, here: Here| async move {
+        let copy_refused = RwSignal::new(None);
+        let offered = Paged::new();
+        let in_use = RwSignal::new(None);
+        let removal_failed = Refused::new();
+        let choice = Self {
+            project,
+            of_type,
+            whose: RwSignal::new(Whose::Project),
+            offered,
+            failed: Refused::new(),
+            sending: RwSignal::new(Vec::new()),
+            counted: StoredValue::new(0),
+            copying: Self::copying(project, halting, chosen, copy_refused),
+            copy_refused,
+            asking: RwSignal::new(None),
+            deleting: Self::deleting(offered, in_use, removal_failed),
+            in_use,
+            removal_failed,
+            halting,
+            picking: NodeRef::new(),
+            chosen,
+            closed,
+            followed,
+            roles: expect_context::<Roles>(),
+            signed_in: matches!(
+                expect_context::<CurrentSession>().state(),
+                SignInState::SignedIn(_)
+            ),
+            speech: expect_context::<Speech>(),
+        };
+        Effect::new(move || {
+            choice.whose.track();
+            choice.failed.clear();
+            choice.load(None);
+        });
+
+        choice
+    }
+
+    fn copying(
+        project: StoredValue<String>,
+        halting: StoredValue<Halting, LocalStorage>,
+        chosen: Callback<String>,
+        copy_refused: RwSignal<Option<(String, ApiError)>>,
+    ) -> Act<Offered> {
+        Act::new(move |offered: Offered, here: Here| async move {
             let Some(halted) = halting.try_with_value(Halting::signal).flatten() else {
                 return;
             };
@@ -131,14 +214,19 @@ impl ChoiceDialogState {
                 return;
             }
             match copied {
-                Ok(copy) => chosen(copy),
+                Ok(asset) => chosen.run(asset),
                 Err(failure) => copy_refused.set(Some((offered.id, failure))),
             }
-        });
-        let offered = Paged::new();
-        let in_use = RwSignal::new(None);
-        let removal_failed = RwSignal::new(None);
-        let deleting = Act::new(move |asset: Offered, here: Here| async move {
+        })
+    }
+
+    /// Deletes an asset; one still in use stays, and what uses it is read to be named.
+    fn deleting(
+        offered: Paged<Offered>,
+        in_use: RwSignal<Option<InUse>>,
+        removal_failed: Refused,
+    ) -> Act<Offered> {
+        Act::new(move |asset: Offered, here: Here| async move {
             let at = offered.listed.with_untracked(|listed: &Vec<Offered>| {
                 listed.iter().position(|other| other.id == asset.id)
             });
@@ -151,11 +239,11 @@ impl ChoiceDialogState {
                     offered
                         .listed
                         .update(|listed| listed.retain(|other| other.id != asset.id));
-                    focus_tile_at(at.unwrap_or(0));
+                    crate::assets::choosing::focus_tile_at(at.unwrap_or(0));
                 }
                 Err(failure) => {
                     if !crate::http::refused_as(&failure, refused::IN_USE) {
-                        removal_failed.set(Some(failure));
+                        removal_failed.tell(failure);
                         return;
                     }
 
@@ -165,34 +253,11 @@ impl ChoiceDialogState {
                             project: asset.project,
                             uses: told.uses,
                         })),
-                        Err(failure) => removal_failed.set(Some(failure)),
+                        Err(failure) => removal_failed.tell(failure),
                     }
                 }
             }
-        });
-        let state = Self {
-            project,
-            of_type,
-            whose: RwSignal::new(Whose::Project),
-            offered,
-            failed: RwSignal::new(None),
-            sending: RwSignal::new(Vec::new()),
-            counted: StoredValue::new(0),
-            copying,
-            copy_refused,
-            asking: RwSignal::new(None),
-            deleting,
-            in_use,
-            removal_failed,
-            halting,
-        };
-        Effect::new(move || {
-            state.whose.track();
-            state.failed.set(None);
-            state.load(None);
-        });
-
-        state
+        })
     }
 
     /// Loads a page of what the dialog offers.
@@ -211,9 +276,11 @@ impl ChoiceDialogState {
                     offered.listed.set(Vec::new());
                     offered.next.set(None);
                 }
-                failed.set(Some(failure));
+                failed.tell(failure);
             },
-            move |after| async move { page_of(whose, of_type, &project, after.as_deref()).await },
+            move |after| async move {
+                crate::assets::choosing::page_of(whose, of_type, &project, after.as_deref()).await
+            },
         );
     }
 
@@ -228,7 +295,7 @@ impl ChoiceDialogState {
                     key: self.counted.get_value(),
                     name: StoredValue::new(file.name()),
                     done: RwSignal::new(0.0),
-                    refused: RwSignal::new(None),
+                    refused: Refused::new(),
                 }
             })
             .collect();
@@ -248,27 +315,29 @@ impl ChoiceDialogState {
                     progressing[nth].done.try_set(fraction);
                 },
                 |nth, told| match told {
-                    Ok(id) => {
-                        self.sending
-                            .update(|sending| sending.retain(|other| other.key != tiles[nth].key));
-                        self.offered.listed.update(|offered| {
-                            offered.insert(
-                                0,
-                                Offered {
-                                    id,
-                                    uploaded_at: OffsetDateTime::now_utc(),
-                                    kept: Kept::Here,
-                                    project: Some(project.clone()),
-                                },
-                            );
-                        });
-                    }
+                    Ok(id) => self.uploaded(tiles[nth].key, id),
                     Err(failure) => {
-                        tiles[nth].refused.try_set(Some(failure));
+                        tiles[nth].refused.tell(failure);
                     }
                 },
             )
             .await;
+        });
+    }
+
+    /// Offers a file uploaded first, in place of its tile showing how far it got.
+    fn uploaded(self, key: u32, id: String) {
+        self.dismiss(key);
+        self.offered.listed.update(|offered| {
+            offered.insert(
+                0,
+                Offered {
+                    id,
+                    uploaded_at: OffsetDateTime::now_utc(),
+                    kept: Kept::Here,
+                    project: Some(self.project.get_value()),
+                },
+            );
         });
     }
 
@@ -277,11 +346,397 @@ impl ChoiceDialogState {
             .update(|sending| sending.retain(|other| other.key != key));
     }
 
+    /// Chooses an offered asset: one of the project's at once, any other once it is copied in.
+    fn choose(self, offered: Offered) {
+        match offered.kept {
+            Kept::Here => self.chosen.run(offered.id),
+            Kept::Own | Kept::Elsewhere(_) => {
+                self.copy_refused.set(None);
+                self.copying.start(offered);
+            }
+        }
+    }
+
+    fn may_delete(self, asset: &Offered) -> bool {
+        match &asset.project {
+            Some(project) => self.roles.may_write(project),
+            None => asset.kept == Kept::Own,
+        }
+    }
+
+    fn asks_about_deleting(self, asset: &str) -> bool {
+        self.asking.with(|asking| asking.as_deref() == Some(asset))
+    }
+
+    fn ask_about_deleting(self, asset: String) {
+        self.asking.set(Some(asset));
+    }
+
+    fn keep(self) {
+        self.asking.set(None);
+    }
+
     fn delete(self, asset: Offered) {
         self.asking.set(None);
         self.in_use.set(None);
-        self.removal_failed.set(None);
+        self.removal_failed.clear();
         self.deleting.start(asset);
+    }
+
+    /// Whether the asset is being copied in or deleted.
+    fn busy_on(self, asset: &Offered) -> &'static str {
+        self.copying
+            .busy_on(asset)
+            .or_else(|| self.deleting.busy_on(asset))
+            .unwrap_or("false")
+    }
+
+    fn copying_in(self, asset: &Offered) -> bool {
+        self.copying.busy_on(asset).is_some()
+    }
+
+    /// Why the asset could not be copied in, if it could not.
+    fn copy_refused_for(self, asset: &str) -> Option<ApiError> {
+        self.copy_refused
+            .get()
+            .filter(|(refused, _)| refused == asset)
+            .map(|(_, failure)| failure)
+    }
+
+    /// Whether there is nothing at all to show: nothing offered, failed or being uploaded.
+    fn nothing(self) -> bool {
+        self.offered.nothing() && !self.failed.any() && self.sending.with(Vec::is_empty)
+    }
+
+    fn view(self) -> impl IntoView {
+        let speech = self.speech;
+
+        dialog::modal(
+            Signal::derive(move || speech.say("image-choice-title")),
+            "image-choice",
+            move || self.closed.run(()),
+            (
+                self.signed_in.then(|| self.filter()),
+                self.failed.shown(),
+                self.removal_failed.shown(),
+                move || self.in_use.get().map(|asset| self.in_use_shown(asset)),
+                self.picker(),
+                self.grid(),
+                move || {
+                    self.nothing().then(|| {
+                        html::p()
+                            .class("hint")
+                            .child(move || speech.say("image-choice-none"))
+                    })
+                },
+                move || {
+                    self.offered.next.get().is_some().then(|| {
+                        blocks::more(
+                            "image-choice-more",
+                            move || self.offered.loading.get(),
+                            move |_| self.load(self.offered.next.get_untracked()),
+                        )
+                    })
+                },
+                html::div().class("dialog-actions").child(
+                    html::button()
+                        .r#type("button")
+                        .on(ev::click, move |_| self.closed.run(()))
+                        .child(move || speech.say("image-choice-cancel")),
+                ),
+            ),
+        )
+    }
+
+    fn filter(self) -> impl IntoView {
+        let (whose, speech) = (self.whose, self.speech);
+        let choice = move |shown: Whose, label: &'static str| {
+            crate::button_group::group_button(
+                Signal::derive(move || whose.get() == shown),
+                move || whose.set(shown),
+                move || speech.say(label),
+                None,
+            )
+        };
+
+        html::div()
+            .class("image-filter")
+            .child(crate::button_group::button_group(
+                move || speech.say("image-choice-whose"),
+                (
+                    choice(Whose::Project, "image-choice-project"),
+                    choice(Whose::Mine, "image-choice-mine"),
+                ),
+            ))
+    }
+
+    /// An asset that could not be deleted, and where it is used, to be removed there first.
+    fn in_use_shown(self, asset: InUse) -> impl IntoView {
+        let speech = self.speech;
+        let followed = self.followed;
+        let in_this_project = self
+            .project
+            .with_value(|here| asset.project.as_deref() == Some(here.as_str()));
+        let follow = in_this_project.then(|| {
+            Callback::new(move |scene: SceneId| {
+                if let Some(asset) = self.in_use.get_untracked() {
+                    followed.run((scene, asset.id));
+                }
+            })
+        });
+        let in_a_reading_copy = crate::assets::choosing::used_in_a_reading_copy(&asset.uses);
+
+        html::div().class("in-use").role("alert").child((
+            html::p().child(move || speech.say("image-choice-in-use")),
+            uses::listed(asset.id, asset.project, asset.uses, follow),
+            html::p()
+                .class("hint")
+                .child(move || speech.say("image-choice-in-use-hint")),
+            in_a_reading_copy.then(|| {
+                html::p()
+                    .class("hint")
+                    .child(move || speech.say("image-choice-in-copy-hint"))
+            }),
+            html::button()
+                .r#type("button")
+                .class("dismiss")
+                .attr("aria-label", move || speech.say("problem-dismiss"))
+                .on(ev::click, move |_| self.in_use.set(None))
+                .child("×"),
+        ))
+    }
+
+    /// The hidden field that picks the files to upload.
+    fn picker(self) -> impl IntoView {
+        html::input()
+            .node_ref(self.picking)
+            .r#type("file")
+            .class("visually-hidden")
+            .attr("accept", ACCEPTED)
+            .attr("multiple", true)
+            .attr("tabindex", "-1")
+            .attr("aria-hidden", "true")
+            .on(ev::change, move |event| {
+                let Some(input) = event
+                    .target()
+                    .and_then(|target| target.dyn_into::<HtmlInputElement>().ok())
+                else {
+                    return;
+                };
+                let files: Vec<File> = input
+                    .files()
+                    .map(|files| {
+                        (0..files.length())
+                            .filter_map(|nth| files.get(nth))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                input.set_value("");
+                self.take(files);
+            })
+    }
+
+    /// The grid: what uploads a new image, the files being uploaded, and the assets offered.
+    fn grid(self) -> impl IntoView {
+        let speech = self.speech;
+
+        html::ul().class("image-grid").child((
+            html::li().child(
+                html::button()
+                    .r#type("button")
+                    .class("upload-new")
+                    .on(ev::click, move |_| {
+                        if let Some(input) = self.picking.get_untracked() {
+                            input.click();
+                        }
+                    })
+                    .child((
+                        icons::mark(Icon::Plus),
+                        html::span().child(move || speech.say("image-choice-upload")),
+                    )),
+            ),
+            For(ForProps::builder()
+                .each(move || self.sending.get())
+                .key(|shown: &Sending| shown.key)
+                .children(move |shown| self.sending_tile(shown))
+                .build()),
+            For(ForProps::builder()
+                .each(move || self.offered.listed.get())
+                .key(|image: &Offered| (image.id.clone(), image.kept.clone()))
+                .children(move |image| Tile::of(image, self).view())
+                .build()),
+        ))
+    }
+
+    fn sending_tile(self, shown: Sending) -> impl IntoView {
+        let speech = self.speech;
+        let name = shown.name.get_value();
+        let uploading = {
+            let mut args = FluentArgs::new();
+            args.set("name", name.clone());
+            speech.say_with("image-uploading", &args)
+        };
+
+        html::li().child(
+            html::div()
+                .class("image-sending")
+                .class(("refused", move || shown.refused.any()))
+                .child((
+                    html::span().class("sending-name").child(name),
+                    move || match shown.refused.failure() {
+                        None => html::div()
+                            .class("sending-bar")
+                            .role("progressbar")
+                            .attr("aria-label", uploading.clone())
+                            .attr("aria-valuemin", "0")
+                            .attr("aria-valuemax", "100")
+                            .attr("aria-valuenow", move || {
+                                (shown.done.get() * 100.0).round().to_string()
+                            })
+                            .style(("--done", move || format!("{}%", shown.done.get() * 100.0)))
+                            .into_any(),
+                        Some(failure) => (
+                            html::span()
+                                .class("sending-refused")
+                                .role("alert")
+                                .child(problem::worded(&failure, speech)),
+                            html::button()
+                                .r#type("button")
+                                .class("dismiss")
+                                .attr("aria-label", move || speech.say("problem-dismiss"))
+                                .on(ev::click, move |_| self.dismiss(shown.key))
+                                .child("×"),
+                        )
+                            .into_any(),
+                    },
+                )),
+        )
+    }
+}
+
+/// An asset offered in the grid: chosen by a click, and deleted from it after asking,
+/// where the account may delete it.
+#[derive(Clone, Copy)]
+struct Tile {
+    image: StoredValue<Offered>,
+    choice: ImageChoice,
+    may_delete: bool,
+    offered: NodeRef<Button>,
+}
+
+impl Tile {
+    fn of(image: Offered, choice: ImageChoice) -> Self {
+        Self {
+            may_delete: choice.may_delete(&image),
+            image: StoredValue::new(image),
+            choice,
+            offered: NodeRef::new(),
+        }
+    }
+
+    fn id(self) -> String {
+        self.image.with_value(|image| image.id.clone())
+    }
+
+    fn view(self) -> impl IntoView {
+        let (choice, speech) = (self.choice, self.choice.speech);
+
+        html::li().class("offered").child((
+            self.chosen_by_a_click(),
+            self.may_delete.then(|| {
+                html::button()
+                    .r#type("button")
+                    .class("tile-remove")
+                    .attr("aria-label", move || speech.say("image-choice-delete"))
+                    .on(ev::click, move |_| choice.ask_about_deleting(self.id()))
+                    .child("×")
+            }),
+            move || {
+                self.image
+                    .with_value(|image| choice.asks_about_deleting(&image.id))
+                    .then(|| self.asking())
+            },
+        ))
+    }
+
+    /// The image itself, chosen by a click, with a note while it is copied in or why it could not be.
+    fn chosen_by_a_click(self) -> impl IntoView {
+        let (choice, speech) = (self.choice, self.choice.speech);
+        let (label, source) = self.image.with_value(|image| {
+            (
+                crate::assets::choosing::described(image, speech),
+                service::content(&image.id, OFFERED_WIDE),
+            )
+        });
+
+        html::button()
+            .node_ref(self.offered)
+            .r#type("button")
+            .class("image-offered")
+            .attr("aria-label", label.clone())
+            .attr("title", label)
+            .attr("aria-busy", move || {
+                self.image.with_value(|image| choice.busy_on(image))
+            })
+            .on(ev::click, move |_| choice.choose(self.image.get_value()))
+            .child((
+                html::img().src(source).alt("").attr("loading", "lazy"),
+                move || {
+                    self.image
+                        .with_value(|image| choice.copying_in(image))
+                        .then(|| {
+                            html::span()
+                                .class("tile-note")
+                                .child(move || speech.say("image-copying"))
+                        })
+                },
+                move || {
+                    self.image
+                        .with_value(|image| choice.copy_refused_for(&image.id))
+                        .map(|failure| {
+                            html::span()
+                                .class("tile-note refused")
+                                .role("alert")
+                                .child(problem::worded(&failure, speech))
+                        })
+                },
+            ))
+    }
+
+    /// What asks whether to delete the asset, its confirming button taking the focus.
+    fn asking(self) -> impl IntoView {
+        let (choice, speech) = (self.choice, self.choice.speech);
+        let confirm: NodeRef<Button> = NodeRef::new();
+        Effect::new(move || {
+            if let Some(confirm) = confirm.get() {
+                let _ = confirm.focus();
+            }
+        });
+
+        html::div()
+            .class("tile-asking")
+            .role("group")
+            .attr("aria-label", move || {
+                speech.say("image-choice-delete-asking")
+            })
+            .child((
+                html::span().child(move || speech.say("image-choice-delete-asking")),
+                html::button()
+                    .node_ref(confirm)
+                    .r#type("button")
+                    .class("danger")
+                    .on(ev::click, move |_| choice.delete(self.image.get_value()))
+                    .child(move || speech.say("image-choice-delete-confirm")),
+                html::button()
+                    .r#type("button")
+                    .on(ev::click, move |_| {
+                        choice.keep();
+                        if let Some(offered) = self.offered.get_untracked() {
+                            let _ = offered.focus();
+                        }
+                    })
+                    .child(move || speech.say("image-choice-delete-keep")),
+            ))
     }
 }
 
@@ -308,337 +763,9 @@ fn focus_tile_at(at: usize) {
     });
 }
 
-/// The dialog for choosing an asset of a project, or uploading new ones into it.
-/// It offers the project's assets of the given type, or with an account the account's own uploads too,
-/// the newest first. Uploads show in the grid with how far they got, and once uploaded can be chosen.
-/// An asset kept elsewhere, the account's own or another project's, is copied into the project when chosen,
-/// its tile saying so meanwhile, or saying why it could not be.
-/// An asset may be deleted from its tile where the account may delete it, after asking.
-/// One still in use is not deleted, and the dialog names where it is used, to be removed there first.
-/// `chosen` is told the id of the project's asset that was chosen, `closed` that the dialog was left without choosing,
-/// and `followed` that a scene of this project using an asset was followed from the dialog, with that asset.
-pub fn dialog(
-    project: String,
-    of_type: AssetType,
-    chosen: impl Fn(String) + Copy + Send + Sync + 'static,
-    closed: impl Fn() + Copy + Send + Sync + 'static,
-    followed: impl Fn(SceneId, String) + Copy + Send + Sync + 'static,
-) -> impl IntoView {
-    let speech = expect_context::<Speech>();
-    let signed_in = matches!(
-        expect_context::<CurrentSession>().state(),
-        SignInState::SignedIn(_)
-    );
-    let roles = expect_context::<Roles>();
-    let here = project.clone();
-    let state = ChoiceDialogState::open(project, of_type, chosen);
-    let picking = NodeRef::<Input>::new();
-
-    let choose = move |offered: Offered| match offered.kept {
-        Kept::Here => chosen(offered.id),
-        Kept::Own | Kept::Elsewhere(_) => {
-            state.copy_refused.set(None);
-            state.copying.start(offered);
-        }
-    };
-    let deletable = move |asset: &Offered| match &asset.project {
-        Some(project) => roles.may_write(project),
-        None => asset.kept == Kept::Own,
-    };
-    let follow = Callback::new(move |scene: SceneId| {
-        if let Some(asset) = state.in_use.get_untracked() {
-            followed(scene, asset.id);
-        }
-    });
-
-    dialog::modal(
-        Signal::derive(move || speech.say("image-choice-title")),
-        "image-choice",
-        closed,
-        (
-            signed_in.then(|| filter(state.whose, speech)),
-            move || state.failed.get().map(problem::problem),
-            move || state.removal_failed.get().map(problem::problem),
-            move || {
-                state.in_use.get().map(|asset| {
-                    let followed =
-                        (asset.project.as_deref() == Some(here.as_str())).then_some(follow);
-                    let in_a_copy = asset
-                        .uses
-                        .iter()
-                        .any(|used| matches!(used.by, Holder::ReadingCopy(_)));
-                    html::div().class("in-use").role("alert").child((
-                        html::p().child(move || speech.say("image-choice-in-use")),
-                        uses::listed(asset.id, asset.project, asset.uses, followed),
-                        html::p()
-                            .class("hint")
-                            .child(move || speech.say("image-choice-in-use-hint")),
-                        in_a_copy.then(|| {
-                            html::p()
-                                .class("hint")
-                                .child(move || speech.say("image-choice-in-copy-hint"))
-                        }),
-                        html::button()
-                            .r#type("button")
-                            .class("dismiss")
-                            .attr("aria-label", move || speech.say("problem-dismiss"))
-                            .on(ev::click, move |_| state.in_use.set(None))
-                            .child("×"),
-                    ))
-                })
-            },
-            html::input()
-                .node_ref(picking)
-                .r#type("file")
-                .class("visually-hidden")
-                .attr("accept", ACCEPTED)
-                .attr("multiple", true)
-                .attr("tabindex", "-1")
-                .attr("aria-hidden", "true")
-                .on(ev::change, move |event| {
-                    let Some(input) = event
-                        .target()
-                        .and_then(|target| target.dyn_into::<HtmlInputElement>().ok())
-                    else {
-                        return;
-                    };
-                    let files: Vec<File> = input
-                        .files()
-                        .map(|files| {
-                            (0..files.length())
-                                .filter_map(|nth| files.get(nth))
-                                .collect()
-                        })
-                        .unwrap_or_default();
-                    input.set_value("");
-                    state.take(files);
-                }),
-            html::ul().class("image-grid").child((
-                html::li().child(
-                    html::button()
-                        .r#type("button")
-                        .class("upload-new")
-                        .on(ev::click, move |_| {
-                            if let Some(input) = picking.get_untracked() {
-                                input.click();
-                            }
-                        })
-                        .child((
-                            icons::mark(Icon::Plus),
-                            html::span().child(move || speech.say("image-choice-upload")),
-                        )),
-                ),
-                For(ForProps::builder()
-                    .each(move || state.sending.get())
-                    .key(|shown: &Sending| shown.key)
-                    .children(move |shown| sending_tile(shown, state, speech))
-                    .build()),
-                For(ForProps::builder()
-                    .each(move || state.offered.listed.get())
-                    .key(|image: &Offered| (image.id.clone(), image.kept.clone()))
-                    .children(move |image| {
-                        let may_delete = deletable(&image);
-                        tile(image, may_delete, state, speech, choose)
-                    })
-                    .build()),
-            )),
-            move || {
-                let nothing = state.offered.nothing()
-                    && state.failed.with(Option::is_none)
-                    && state.sending.with(Vec::is_empty);
-                nothing.then(|| {
-                    html::p()
-                        .class("hint")
-                        .child(move || speech.say("image-choice-none"))
-                })
-            },
-            move || {
-                state.offered.next.get().is_some().then(|| {
-                    blocks::more(
-                        "image-choice-more",
-                        move || state.offered.loading.get(),
-                        move |_| state.load(state.offered.next.get_untracked()),
-                    )
-                })
-            },
-            html::div().class("dialog-actions").child(
-                html::button()
-                    .r#type("button")
-                    .on(ev::click, move |_| closed())
-                    .child(move || speech.say("image-choice-cancel")),
-            ),
-        ),
-    )
-}
-
-fn filter(whose: RwSignal<Whose>, speech: Speech) -> impl IntoView {
-    let choice = move |shown: Whose, label: &'static str| {
-        crate::button_group::group_button(
-            Signal::derive(move || whose.get() == shown),
-            move || whose.set(shown),
-            move || speech.say(label),
-            None,
-        )
-    };
-
-    html::div()
-        .class("image-filter")
-        .child(crate::button_group::button_group(
-            move || speech.say("image-choice-whose"),
-            (
-                choice(Whose::Project, "image-choice-project"),
-                choice(Whose::Mine, "image-choice-mine"),
-            ),
-        ))
-}
-
-fn sending_tile(shown: Sending, state: ChoiceDialogState, speech: Speech) -> impl IntoView {
-    let name = shown.name.get_value();
-    let uploading = {
-        let mut args = FluentArgs::new();
-        args.set("name", name.clone());
-        speech.say_with("image-uploading", &args)
-    };
-
-    html::li().child(
-        html::div()
-            .class("image-sending")
-            .class(("refused", move || shown.refused.with(Option::is_some)))
-            .child((
-                html::span().class("sending-name").child(name),
-                move || match shown.refused.get() {
-                    None => html::div()
-                        .class("sending-bar")
-                        .role("progressbar")
-                        .attr("aria-label", uploading.clone())
-                        .attr("aria-valuemin", "0")
-                        .attr("aria-valuemax", "100")
-                        .attr("aria-valuenow", move || {
-                            (shown.done.get() * 100.0).round().to_string()
-                        })
-                        .style(("--done", move || format!("{}%", shown.done.get() * 100.0)))
-                        .into_any(),
-                    Some(failure) => (
-                        html::span()
-                            .class("sending-refused")
-                            .role("alert")
-                            .child(problem::worded(&failure, speech)),
-                        html::button()
-                            .r#type("button")
-                            .class("dismiss")
-                            .attr("aria-label", move || speech.say("problem-dismiss"))
-                            .on(ev::click, move |_| state.dismiss(shown.key))
-                            .child("×"),
-                    )
-                        .into_any(),
-                },
-            )),
-    )
-}
-
-fn tile(
-    image: Offered,
-    may_delete: bool,
-    state: ChoiceDialogState,
-    speech: Speech,
-    choose: impl Fn(Offered) + Copy + Send + Sync + 'static,
-) -> impl IntoView {
-    let label = described(&image, speech);
-    let source = service::content(&image.id, OFFERED_WIDE);
-    let id = StoredValue::new(image.id.clone());
-    let asked = move || {
-        state
-            .asking
-            .with(|asking| asking.as_deref() == Some(&id.get_value()))
-    };
-    let deleted = image.clone();
-    let busy = image.clone();
-    let offered: NodeRef<Button> = NodeRef::new();
-
-    html::li().class("offered").child((
-        html::button()
-            .node_ref(offered)
-            .r#type("button")
-            .class("image-offered")
-            .attr("aria-label", label.clone())
-            .attr("title", label)
-            .attr("aria-busy", move || {
-                state
-                    .copying
-                    .busy_on(&busy)
-                    .or_else(|| state.deleting.busy_on(&busy))
-                    .unwrap_or("false")
-            })
-            .on(ev::click, move |_| choose(image.clone()))
-            .child((
-                html::img().src(source).alt("").attr("loading", "lazy"),
-                {
-                    let copying = deleted.clone();
-                    move || {
-                        state.copying.busy_on(&copying).map(|_| {
-                            html::span()
-                                .class("tile-note")
-                                .child(move || speech.say("image-copying"))
-                        })
-                    }
-                },
-                move || {
-                    state
-                        .copy_refused
-                        .get()
-                        .filter(|(refused, _)| *refused == id.get_value())
-                        .map(|(_, failure)| {
-                            html::span()
-                                .class("tile-note refused")
-                                .role("alert")
-                                .child(problem::worded(&failure, speech))
-                        })
-                },
-            )),
-        may_delete.then(|| {
-            html::button()
-                .r#type("button")
-                .class("tile-remove")
-                .attr("aria-label", move || speech.say("image-choice-delete"))
-                .on(ev::click, move |_| state.asking.set(Some(id.get_value())))
-                .child("×")
-        }),
-        move || {
-            asked().then(|| {
-                let deleted = deleted.clone();
-                let confirm: NodeRef<Button> = NodeRef::new();
-                Effect::new(move || {
-                    if let Some(confirm) = confirm.get() {
-                        let _ = confirm.focus();
-                    }
-                });
-                html::div()
-                    .class("tile-asking")
-                    .role("group")
-                    .attr("aria-label", move || {
-                        speech.say("image-choice-delete-asking")
-                    })
-                    .child((
-                        html::span().child(move || speech.say("image-choice-delete-asking")),
-                        html::button()
-                            .node_ref(confirm)
-                            .r#type("button")
-                            .class("danger")
-                            .on(ev::click, move |_| state.delete(deleted.clone()))
-                            .child(move || speech.say("image-choice-delete-confirm")),
-                        html::button()
-                            .r#type("button")
-                            .on(ev::click, move |_| {
-                                state.asking.set(None);
-                                if let Some(offered) = offered.get_untracked() {
-                                    let _ = offered.focus();
-                                }
-                            })
-                            .child(move || speech.say("image-choice-delete-keep")),
-                    ))
-            })
-        },
-    ))
+fn used_in_a_reading_copy(uses: &[Use]) -> bool {
+    uses.iter()
+        .any(|used| matches!(used.by, Holder::ReadingCopy(_)))
 }
 
 fn described(image: &Offered, speech: Speech) -> String {
@@ -652,6 +779,15 @@ fn described(image: &Offered, speech: Speech) -> String {
             speech.say_with("image-choice-elsewhere", &args)
         }
         Kept::Elsewhere(None) => speech.say_with("image-choice-elsewhere-unnamed", &args),
+    }
+}
+
+/// Where an upload of the account is kept, as seen from the project the dialog is opened in.
+fn kept_of(kept: Option<&str>, kept_name: Option<String>, here: &str) -> Kept {
+    match kept {
+        None => Kept::Own,
+        Some(kept) if kept == here => Kept::Here,
+        Some(_) => Kept::Elsewhere(kept_name),
     }
 }
 
@@ -686,16 +822,11 @@ async fn page_of(
                 .items
                 .into_iter()
                 .map(|upload| Offered {
-                    kept: match &upload.project {
-                        None => Kept::Own,
-                        Some(kept) => {
-                            if kept == project {
-                                Kept::Here
-                            } else {
-                                Kept::Elsewhere(upload.project_name)
-                            }
-                        }
-                    },
+                    kept: crate::assets::choosing::kept_of(
+                        upload.project.as_deref(),
+                        upload.project_name,
+                        project,
+                    ),
                     project: upload.project,
                     id: upload.id,
                     uploaded_at: upload.uploaded_at,
@@ -707,5 +838,69 @@ async fn page_of(
                 next: page.next,
             })
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::assets::service::Purpose;
+
+    #[test]
+    fn an_upload_without_a_project_is_the_account_own() {
+        // expect:
+        assert_eq!(
+            crate::assets::choosing::kept_of(None, None, "project_1"),
+            Kept::Own
+        );
+    }
+
+    #[test]
+    fn an_upload_of_the_project_open_is_kept_here() {
+        // expect:
+        assert_eq!(
+            crate::assets::choosing::kept_of(
+                Some("project_1"),
+                Some("Book".to_owned()),
+                "project_1"
+            ),
+            Kept::Here
+        );
+    }
+
+    #[test]
+    fn an_upload_of_another_project_is_kept_elsewhere_under_its_name() {
+        // when:
+        let kept = crate::assets::choosing::kept_of(
+            Some("project_2"),
+            Some("Other book".to_owned()),
+            "project_1",
+        );
+
+        // then:
+        assert_eq!(kept, Kept::Elsewhere(Some("Other book".to_owned())));
+    }
+
+    #[test]
+    fn only_a_use_by_a_reading_copy_counts_as_one_in_a_reading_copy() {
+        // given:
+        let by_a_scene = Use {
+            purpose: Purpose::SceneImage,
+            by: Holder::Scene(SceneId::from("scene_1".to_owned())),
+        };
+        let by_a_reading_copy = Use {
+            purpose: Purpose::SceneImage,
+            by: Holder::ReadingCopy("copy_1".to_owned()),
+        };
+
+        // expect:
+        assert!(!crate::assets::choosing::used_in_a_reading_copy(
+            std::slice::from_ref(&by_a_scene)
+        ));
+        // and:
+        assert!(crate::assets::choosing::used_in_a_reading_copy(&[
+            by_a_scene,
+            by_a_reading_copy
+        ]));
     }
 }

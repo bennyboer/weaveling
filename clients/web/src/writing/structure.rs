@@ -7,11 +7,11 @@ use crate::http::ApiError;
 use crate::ideas::model::IdeaId;
 use crate::outline::model::{Attachment, Outline, OutlineId, Section, SectionId};
 use crate::outline::service;
+use crate::problem::Refused;
 use crate::projects::model::ProjectId;
 use crate::scenes::model::SceneId;
 use crate::working_copy::{Landed, WorkingCopy};
 use crate::writing::cursor_kept;
-use crate::writing::problems::Problems;
 use crate::writing::rearranged;
 use crate::writing::rearranged::Removed;
 use crate::writing::saving::Saving;
@@ -30,43 +30,38 @@ pub struct Structure {
     rearranged_by_others: RwSignal<Vec<SectionId>>,
     removed_by_others: RwSignal<Vec<Removed>>,
     overtaken: RwSignal<u64>,
-    problems: Problems,
+    problems: Refused,
 }
 
 impl Structure {
     pub fn open(
         project: &ProjectId,
-        problems: Problems,
+        problems: Refused,
         saving: Saving,
         scenes: SceneCopies,
     ) -> Self {
         let added = StoredValue::new(None::<SectionId>);
         let naming = StoredValue::new_local(None::<Naming>);
         let overtaken = RwSignal::new(0);
-        let working = {
-            let (sending_to, reading) = (project.clone(), project.clone());
+        let project = StoredValue::new(project.clone());
+        let working = WorkingCopy::new(
+            move |on: Outline, intent: Intent| {
+                let project = project.get_value();
 
-            WorkingCopy::new(
-                move |on: Outline, intent: Intent| {
-                    let project = sending_to.clone();
+                async move { intent.made_on(&on, &project, (added, naming), scenes).await }
+            },
+            move || {
+                let project = project.get_value();
 
-                    async move { intent.made_on(&on, &project, (added, naming), scenes).await }
-                },
-                move || {
-                    let project = reading.clone();
-
-                    async move { service::open(&project).await }
-                },
-                move |failure| {
-                    crate::writing::structure::told_refused(failure, overtaken, problems)
-                },
-            )
-        };
+                async move { service::open(&project).await }
+            },
+            move |failure| crate::writing::structure::told_refused(failure, overtaken, problems),
+        );
         let unanswered = Memo::new(move |_| working.unanswered());
         saving.while_unanswered(unanswered.into());
 
         let structure = Self {
-            project: StoredValue::new(project.clone()),
+            project,
             working,
             outline: Memo::new(move |_| working.shown()),
             unanswered,
@@ -480,9 +475,9 @@ impl Structure {
     }
 }
 
-fn told_refused(failure: ApiError, overtaken: RwSignal<u64>, problems: Problems) {
+fn told_refused(failure: ApiError, overtaken: RwSignal<u64>, problems: Refused) {
     match failure {
         ApiError::Overtaken => _ = overtaken.try_update(|times| *times += 1),
-        failure => problems.report(failure),
+        failure => problems.tell(failure),
     }
 }

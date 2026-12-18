@@ -4,11 +4,11 @@ use leptos::prelude::*;
 
 use crate::http::ApiError;
 use crate::ideas::model::IdeaId;
+use crate::problem::Refused;
 use crate::scenes::model::{Scene, SceneId};
 use crate::scenes::service as scenes;
 use crate::working_copy;
 use crate::working_copy::{Landed, Versioned, WorkingCopies};
-use crate::writing::problems::Problems;
 use crate::writing::saving::Saving;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -27,16 +27,16 @@ enum Intent {
 #[derive(Clone, Copy)]
 pub struct SceneCopies {
     copies: WorkingCopies<SceneId, Scene, Intent>,
-    problems: Problems,
+    problems: Refused,
     saving: Saving,
 }
 
 impl SceneCopies {
-    pub fn of(problems: Problems, saving: Saving) -> Self {
+    pub fn of(problems: Refused, saving: Saving) -> Self {
         let copies = WorkingCopies::new(
             |scene: SceneId, on: Scene, intent: Intent| async move { intent.made_on(&scene, on).await },
             |scene: SceneId| async move { scenes::open(&scene).await },
-            move |failure| problems.report(failure),
+            move |failure| problems.tell(failure),
         );
 
         Self {
@@ -107,7 +107,7 @@ impl SceneCopies {
                         self.intended(&scene, intents)
                     }
                     Err(failure) => {
-                        self.problems.report(failure);
+                        self.problems.tell(failure);
                         Vec::new()
                     }
                 },
@@ -115,7 +115,7 @@ impl SceneCopies {
             let mut landed = !landings.is_empty();
             for landing in landings {
                 if let Err(failure) = landing.await {
-                    self.problems.report(failure);
+                    self.problems.tell(failure);
                     landed = false;
                 }
             }

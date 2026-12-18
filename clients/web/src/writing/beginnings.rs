@@ -5,9 +5,9 @@ use leptos::task;
 use web_sys::File;
 
 use crate::outline::model::SectionId;
+use crate::problem::Refused;
 use crate::scenes::model::SceneId;
 use crate::scenes::service as scenes;
-use crate::writing::problems::Problems;
 use crate::writing::scene_copies::SceneCopies;
 use crate::writing::structure::Structure;
 use crate::writing::viewport::Viewport;
@@ -49,7 +49,7 @@ pub struct Beginnings {
     structure: Structure,
     scenes: SceneCopies,
     viewport: Viewport,
-    problems: Problems,
+    problems: Refused,
     pending: RwSignal<Option<Pending>>,
     beginning_section: StoredValue<bool>,
     section_words: StoredValue<String>,
@@ -66,7 +66,7 @@ impl Beginnings {
         structure: Structure,
         scenes: SceneCopies,
         viewport: Viewport,
-        problems: Problems,
+        problems: Refused,
     ) -> Self {
         Self {
             structure,
@@ -227,7 +227,7 @@ impl Beginnings {
                 Ok(made) => made,
                 Err(failure) => {
                     self.opening.update(|opening| _ = opening.remove(&section));
-                    return self.problems.report(failure);
+                    return self.problems.tell(failure);
                 }
             };
             self.opened

@@ -1,6 +1,6 @@
 use leptos::prelude::*;
 
-use crate::boards::board_view_state::BoardViewState;
+use crate::boards::board_view_state::OpenBoard;
 use crate::boards::carrying::Carrying;
 use crate::boards::model::Placement;
 use crate::boards::viewport::Viewport;
@@ -59,6 +59,6 @@ pub struct Handles {
     pub carrying: RwSignal<Option<Carrying>>,
     pub selected: RwSignal<Option<IdeaId>>,
     pub naming: RwSignal<Option<Naming>>,
-    pub state: BoardViewState,
+    pub board: OpenBoard,
     pub may_write: Memo<bool>,
 }

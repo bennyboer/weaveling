@@ -2,7 +2,7 @@ use leptos::IntoView;
 use leptos::prelude::*;
 
 use crate::readings::sharing::ChosenAtFirst;
-use crate::writing::write_view_state::WriteViewState;
+use crate::writing::desk::WritingDesk;
 
 /// What of the work is shared as a reading copy, as asked from a section's or a scene's menu.
 /// While it is set, the dialog for making the copy is open.
@@ -22,14 +22,22 @@ impl Sharing {
     pub fn ask(self, chosen: ChosenAtFirst) {
         self.asked.set(Some(chosen));
     }
+
+    fn asked(self) -> Option<ChosenAtFirst> {
+        self.asked.get()
+    }
+
+    fn close(self) {
+        self.asked.set(None);
+    }
 }
 
 /// The dialog for making a reading copy from the writing view, shown while one is asked for.
-pub fn dialog(state: WriteViewState, project: String) -> impl IntoView {
+pub fn dialog(desk: WritingDesk, project: String) -> impl IntoView {
     move || {
-        state.sharing.asked.get().map(|chosen| {
+        desk.sharing.asked().map(|chosen| {
             crate::readings::share_dialog::share_dialog(project.clone(), chosen, move || {
-                state.sharing.asked.set(None)
+                desk.sharing.close()
             })
         })
     }

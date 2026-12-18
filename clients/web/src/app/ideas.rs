@@ -3,7 +3,7 @@ use leptos::prelude::*;
 
 use crate::app::project_page;
 use crate::blocks;
-use crate::ideas::pool::{Pool, PoolProps};
+use crate::ideas::pool::IdeaPool;
 use crate::shell::Viewing;
 use crate::speech;
 
@@ -15,7 +15,7 @@ pub fn IdeasPage() -> impl IntoView {
             speech::said("ideas"),
             None,
             (),
-            blocks::card("listed", Pool(PoolProps { project })),
+            blocks::card("listed", IdeaPool::of_project(project).view()),
         )
     })
 }
