@@ -96,6 +96,42 @@ impl NotificationsCore {
         recipient: Recipient,
         about: About,
     ) -> Result<Option<NoticeId>, NotificationsError> {
+        let id = NoticeId::generate(self.clock.now());
+
+        self.noted_as(within, recipient, about, id).await
+    }
+
+    /// Notes a notice for its recipient under an id it is known by, as `note` does, once:
+    /// a notice noted under it already, however often its telling is heard, is left as it is.
+    pub async fn note_once(
+        &self,
+        mut within: Option<&mut Transaction>,
+        recipient: Recipient,
+        about: About,
+        id: NoticeId,
+    ) -> Result<Option<NoticeId>, NotificationsError> {
+        let noted = match within.as_deref_mut() {
+            Some(transaction) => {
+                self.notice_events
+                    .latest_within(transaction, &AggregateId::from(&id))
+                    .await
+            }
+            None => self.notice_events.latest(&AggregateId::from(&id)).await,
+        };
+        match noted {
+            Ok(_) => Ok(None),
+            Err(ServiceError::NotFound { .. }) => self.noted_as(within, recipient, about, id).await,
+            Err(failure) => Err(failure.into()),
+        }
+    }
+
+    async fn noted_as(
+        &self,
+        within: Option<&mut Transaction>,
+        recipient: Recipient,
+        about: About,
+        id: NoticeId,
+    ) -> Result<Option<NoticeId>, NotificationsError> {
         if self.is_blocked_from_inviting(&recipient, &about).await? {
             return Box::pin(self.not_delivered_instead(within, &recipient, about)).await;
         }
@@ -114,7 +150,6 @@ impl NotificationsCore {
         {
             return Ok(None);
         }
-        let id = NoticeId::generate(self.clock.now());
 
         transacting::joining!(&*self.transactions, within, |transaction| {
             self.notice_events

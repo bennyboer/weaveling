@@ -11,8 +11,8 @@ enum StoredWatchesEvent {
     Snapshotted { watched: Vec<StoredSubject> },
 }
 
-#[derive(Serialize, Deserialize)]
-enum StoredSubject {
+#[derive(Debug, Serialize, Deserialize)]
+pub(crate) enum StoredSubject {
     ReadingCopy(String),
     Feedback(String),
 }
@@ -33,7 +33,7 @@ pub fn watches_codec() -> Codec<WatchesEvent> {
 }
 
 /// A subject the store holds that no longer reads back as one.
-struct Unreadable;
+pub(crate) struct Unreadable;
 
 impl From<&Subject> for StoredSubject {
     fn from(subject: &Subject) -> Self {

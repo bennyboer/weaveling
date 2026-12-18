@@ -905,6 +905,7 @@ fn a_reply_reworded_quotes_the_passage_its_thread_is_on() {
 fn a_submission() -> Submission {
     Submission {
         id: *SUBMISSION,
+        subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
         comments: 1,
         remarks: 0,
         watchers: vec![AccountId::from("account_bea")],

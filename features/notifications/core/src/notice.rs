@@ -43,6 +43,10 @@ pub struct GuestInvitationLink(String);
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ReadingCopyLink(String);
 
+/// A submission of feedback, as the feedback feature names it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct SubmissionLink(String);
+
 /// An invitation into the instance or into a project, as the invitations feature names it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct InvitationLink(String);
@@ -128,6 +132,16 @@ pub enum About {
     /// A notice for someone else, about what the account did, could not be delivered to them.
     /// It comes to the account alone, by the bell, so it reaches them another way; `to` is whom it was for.
     NotDelivered { to: Undelivered, about: Box<About> },
+    /// Someone left feedback on something the account watches, a reading copy of a project:
+    /// one submission of theirs, counting its comments and remarks there.
+    FeedbackGiven {
+        project: ProjectLink,
+        on: Sharable,
+        submission: SubmissionLink,
+        comments: u32,
+        remarks: u32,
+        by: Option<AccountId>,
+    },
     /// The address was invited into the instance or into a project, by a link ending with the token.
     /// It is only ever mailed: an invitation into a project waits in the account's bell anyway,
     /// and one into the instance is only ever for an address that belongs to no account.
@@ -268,6 +282,24 @@ impl Display for FeedbackLink {
     }
 }
 
+impl SubmissionLink {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl From<&str> for SubmissionLink {
+    fn from(given: &str) -> Self {
+        Self(given.to_owned())
+    }
+}
+
+impl Display for SubmissionLink {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        Display::fmt(&self.0, f)
+    }
+}
+
 impl ReadingCopyLink {
     pub fn as_str(&self) -> &str {
         &self.0
@@ -329,6 +361,7 @@ impl About {
             | Self::Mentioned { project, .. }
             | Self::GuestMentioned { project, .. }
             | Self::SharedWithYou { project, .. }
+            | Self::FeedbackGiven { project, .. }
             | Self::Invited {
                 into: InvitedInto::Project { project, .. },
                 ..
@@ -349,6 +382,7 @@ impl About {
             Self::RoleChanged { .. } => Some(NoticeKind::RoleChanged),
             Self::Mentioned { .. } => Some(NoticeKind::Mentioned),
             Self::SharedWithYou { .. } => Some(NoticeKind::SharedWithYou),
+            Self::FeedbackGiven { .. } => Some(NoticeKind::FeedbackGiven),
             Self::Invited {
                 into: InvitedInto::Project { .. },
                 ..
@@ -365,7 +399,7 @@ impl About {
     /// What it leads to besides its project, if anything.
     pub fn subject(&self) -> Option<Subject> {
         match self {
-            Self::RoleChanged { .. } => None,
+            Self::RoleChanged { .. } | Self::FeedbackGiven { .. } => None,
             Self::Mentioned { feedback, .. } | Self::GuestMentioned { feedback, .. } => {
                 Some(Subject::Feedback(feedback.clone()))
             }
@@ -384,6 +418,7 @@ impl About {
             Self::RoleChanged { by, .. }
             | Self::GuestMentioned { by, .. }
             | Self::SharedWithYou { by, .. }
+            | Self::FeedbackGiven { by, .. }
             | Self::Invited { by, .. } => by.as_ref(),
             Self::Mentioned { by, .. } => Some(by),
             Self::NotDelivered { .. } => None,
@@ -403,6 +438,7 @@ impl About {
             Self::RoleChanged { .. }
             | Self::Mentioned { .. }
             | Self::GuestMentioned { .. }
+            | Self::FeedbackGiven { .. }
             | Self::NotDelivered { .. }
             | Self::Invited {
                 into: InvitedInto::Instance,
@@ -425,6 +461,7 @@ impl About {
             Self::RoleChanged { .. }
             | Self::Mentioned { .. }
             | Self::SharedWithYou { .. }
+            | Self::FeedbackGiven { .. }
             | Self::NotDelivered { .. }
             | Self::Invited { .. } => true,
         }
@@ -434,6 +471,7 @@ impl About {
         match self {
             Self::RoleChanged { by, .. }
             | Self::SharedWithYou { by, .. }
+            | Self::FeedbackGiven { by, .. }
             | Self::Invited { by, .. } => by.iter().collect(),
             Self::GuestMentioned { by, quote, .. } => by
                 .iter()

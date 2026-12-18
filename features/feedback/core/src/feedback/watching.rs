@@ -188,6 +188,7 @@ impl FeedbackCore {
                     subject.clone(),
                     Submission {
                         id: SubmissionId::generate(self.clock.now()),
+                        subject: subject.clone(),
                         comments: 0,
                         remarks: 0,
                         watchers,

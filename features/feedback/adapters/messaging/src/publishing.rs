@@ -66,6 +66,7 @@ fn body(event: &FeedbackEvent) -> Option<FeedbackEventDTO> {
         FeedbackEvent::Submitted { submission } => FeedbackEventDTO::Submitted {
             submission: submission.as_ref().map(|submission| SubmissionDTO {
                 id: submission.id.to_string(),
+                subject: crate::publishing::subject_named(&submission.subject),
                 comments: submission.comments,
                 remarks: submission.remarks,
                 watchers: submission
@@ -294,6 +295,7 @@ mod tests {
         let submitting = FeedbackEvent::Submitted {
             submission: Some(Submission {
                 id: SubmissionId::generate(OffsetDateTime::UNIX_EPOCH),
+                subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
                 comments: 1,
                 remarks: 2,
                 watchers: vec![

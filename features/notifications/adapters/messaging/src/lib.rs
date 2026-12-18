@@ -7,6 +7,7 @@ mod forgetting_shared;
 mod mailing;
 mod naming;
 mod noting;
+mod noting_feedback;
 mod noting_guest_mentions;
 mod noting_invited;
 mod noting_mentions;
@@ -24,6 +25,7 @@ pub use naming::{
     RememberLanguagesListener, RememberProjectNamesListener, RememberWhoSignedUpListener,
 };
 pub use noting::NoteRoleChangedListener;
+pub use noting_feedback::NoteFeedbackGivenListener;
 pub use noting_guest_mentions::NoteGuestMentionedListener;
 pub use noting_invited::NoteInvitedListener;
 pub use noting_mentions::NoteMentionedListener;

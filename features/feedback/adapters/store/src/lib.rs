@@ -2,6 +2,8 @@ mod watches;
 
 pub use watches::watches_codec;
 
+use crate::watches::StoredSubject;
+
 use clock::text;
 use eventsourcing::{AccountId, Agent, Codec, GuestId};
 use std::str::FromStr;
@@ -9,7 +11,7 @@ use std::str::FromStr;
 use feedback_core::{
     About, BlockPath, Comment, CommentBlock, CommentRun, FeedbackEvent, FeedbackId, FeedbackKind,
     Mentioned, MentionedReader, ProjectLink, Quote, Quoted, ReadingCopyLink, ReadingCopyPlace,
-    SceneLink, SectionLink, SharedSubject, Submission, SubmissionId,
+    SceneLink, SectionLink, SharedSubject, Subject, Submission, SubmissionId,
 };
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -18,6 +20,7 @@ use time::OffsetDateTime;
 #[derive(Debug, Serialize, Deserialize)]
 struct StoredSubmission {
     id: String,
+    subject: StoredSubject,
     comments: u32,
     remarks: u32,
     watchers: Vec<String>,
@@ -514,6 +517,7 @@ impl From<&FeedbackEvent> for StoredFeedbackEvent {
             FeedbackEvent::Submitted { submission } => Self::Submitted {
                 submission: submission.as_ref().map(|submission| StoredSubmission {
                     id: submission.id.to_string(),
+                    subject: StoredSubject::from(&submission.subject),
                     comments: submission.comments,
                     remarks: submission.remarks,
                     watchers: submission
@@ -582,6 +586,8 @@ impl TryFrom<StoredFeedbackEvent> for FeedbackEvent {
                     .map(|submission| {
                         Ok::<_, Unreadable>(Submission {
                             id: SubmissionId::from_str(&submission.id).map_err(|_| Unreadable)?,
+                            subject: Subject::try_from(submission.subject)
+                                .map_err(|_| Unreadable)?,
                             comments: submission.comments,
                             remarks: submission.remarks,
                             watchers: submission
@@ -701,6 +707,7 @@ mod tests {
             FeedbackEvent::Submitted {
                 submission: Some(Submission {
                     id: SubmissionId::generate(time::OffsetDateTime::UNIX_EPOCH),
+                    subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
                     comments: 1,
                     remarks: 2,
                     watchers: vec![AccountId::from("account_otto")],

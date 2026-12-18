@@ -26,6 +26,21 @@ fn about_dto(about: &About) -> AboutDTO {
             role: named(*role).to_owned(),
             by: by.as_ref().map(ToString::to_string),
         },
+        About::FeedbackGiven {
+            project,
+            on: Sharable::ReadingCopy(copy),
+            submission,
+            comments,
+            remarks,
+            by,
+        } => AboutDTO::FeedbackGiven {
+            project: project.to_string(),
+            subject: SharedDTO::ReadingCopy(copy.to_string()),
+            submission: submission.to_string(),
+            comments: *comments,
+            remarks: *remarks,
+            by: by.as_ref().map(ToString::to_string),
+        },
         About::Mentioned {
             project,
             feedback,
@@ -162,6 +177,7 @@ pub(crate) fn channel_of(told: ChannelDTO) -> Channel {
 fn kind_name(of: NoticeKind) -> &'static str {
     match of {
         NoticeKind::Mentioned => kind::MENTIONED,
+        NoticeKind::FeedbackGiven => kind::FEEDBACK_GIVEN,
         NoticeKind::SharedWithYou => kind::SHARED_WITH_YOU,
         NoticeKind::InvitedToProject => kind::INVITED_TO_PROJECT,
         NoticeKind::RoleChanged => kind::ROLE_CHANGED,

@@ -4,7 +4,8 @@ use email::{EmailAddress, InvalidEmailAddress};
 use eventsourcing::{AccountId, Codec};
 use notifications_core::{
     About, Channel, FeedbackLink, GuestInvitationLink, InvitationLink, InvitedInto, NoticeEvent,
-    ProjectLink, Quote, Quoted, ReadingCopyLink, Recipient, Role, Sharable, Shared, Undelivered,
+    ProjectLink, Quote, Quoted, ReadingCopyLink, Recipient, Role, Sharable, Shared, SubmissionLink,
+    Undelivered,
 };
 use serde::{Deserialize, Serialize};
 use speech::Language;
@@ -61,6 +62,14 @@ enum StoredAbout {
     RoleChanged {
         project: String,
         role: StoredRole,
+        by: Option<String>,
+    },
+    FeedbackGiven {
+        project: String,
+        on: StoredSharable,
+        submission: String,
+        comments: u32,
+        remarks: u32,
         by: Option<String>,
     },
     Mentioned {
@@ -321,6 +330,21 @@ impl From<&About> for StoredAbout {
                 role: StoredRole::from(*role),
                 by: by.as_ref().map(ToString::to_string),
             },
+            About::FeedbackGiven {
+                project,
+                on: Sharable::ReadingCopy(copy),
+                submission,
+                comments,
+                remarks,
+                by,
+            } => Self::FeedbackGiven {
+                project: project.to_string(),
+                on: StoredSharable::ReadingCopy(copy.to_string()),
+                submission: submission.to_string(),
+                comments: *comments,
+                remarks: *remarks,
+                by: by.as_ref().map(ToString::to_string),
+            },
             About::Mentioned {
                 project,
                 feedback,
@@ -421,6 +445,21 @@ impl TryFrom<StoredAbout> for About {
             StoredAbout::RoleChanged { project, role, by } => Self::RoleChanged {
                 project: ProjectLink::from(project.as_str()),
                 role: Role::from(role),
+                by: by.map(AccountId::from),
+            },
+            StoredAbout::FeedbackGiven {
+                project,
+                on: StoredSharable::ReadingCopy(copy),
+                submission,
+                comments,
+                remarks,
+                by,
+            } => Self::FeedbackGiven {
+                project: ProjectLink::from(project.as_str()),
+                on: Sharable::ReadingCopy(ReadingCopyLink::from(copy.as_str())),
+                submission: SubmissionLink::from(submission.as_str()),
+                comments,
+                remarks,
                 by: by.map(AccountId::from),
             },
             StoredAbout::Mentioned {

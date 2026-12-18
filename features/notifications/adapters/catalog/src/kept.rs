@@ -4,7 +4,8 @@ use email::EmailAddress;
 use eventsourcing::AccountId;
 use notifications_core::{
     About, CatalogError, Channel, Channels, FeedbackLink, GuestInvitationLink, InvitationLink,
-    InvitedInto, ProjectLink, ReadingCopyLink, Role, Sharable, Shared, Subject, Undelivered,
+    InvitedInto, ProjectLink, ReadingCopyLink, Role, Sharable, Shared, Subject, SubmissionLink,
+    Undelivered,
 };
 use serde::{Deserialize, Serialize};
 
@@ -15,6 +16,14 @@ use serde::{Deserialize, Serialize};
 pub enum KeptAbout {
     RoleChanged {
         role: KeptRole,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<String>,
+    },
+    FeedbackGiven {
+        on: KeptSharable,
+        submission: String,
+        comments: u32,
+        remarks: u32,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         by: Option<String>,
     },
@@ -181,6 +190,20 @@ pub fn kept_as(about: &About) -> KeptAbout {
             role: KeptRole::from(*role),
             by: by.as_ref().map(ToString::to_string),
         },
+        About::FeedbackGiven {
+            on: Sharable::ReadingCopy(copy),
+            submission,
+            comments,
+            remarks,
+            by,
+            ..
+        } => KeptAbout::FeedbackGiven {
+            on: KeptSharable::ReadingCopy(copy.to_string()),
+            submission: submission.to_string(),
+            comments: *comments,
+            remarks: *remarks,
+            by: by.as_ref().map(ToString::to_string),
+        },
         About::Mentioned {
             by, as_guest_in, ..
         } => KeptAbout::Mentioned {
@@ -279,6 +302,20 @@ fn read_in(
         KeptAbout::RoleChanged { role, by } => Ok(About::RoleChanged {
             project: crate::kept::named(project)?,
             role: Role::from(role),
+            by: by.map(AccountId::from),
+        }),
+        KeptAbout::FeedbackGiven {
+            on: KeptSharable::ReadingCopy(copy),
+            submission,
+            comments,
+            remarks,
+            by,
+        } => Ok(About::FeedbackGiven {
+            project: crate::kept::named(project)?,
+            on: Sharable::ReadingCopy(ReadingCopyLink::from(copy.as_str())),
+            submission: SubmissionLink::from(submission.as_str()),
+            comments,
+            remarks,
             by: by.map(AccountId::from),
         }),
         KeptAbout::Mentioned { by, as_guest_in } => Ok(About::Mentioned {

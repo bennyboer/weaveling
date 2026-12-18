@@ -14,10 +14,10 @@ use notifications_core::{
 use notifications_messaging::{
     CatalogueNoticeListener, ForgetNoticesOfDeletedAccountListener,
     ForgetNoticesOfDeletedFeedbackListener, ForgetNoticesOfEndedGuestInvitationListener,
-    ForgetNoticesOfEndedInvitationListener, MailNoticeListener, NoteGuestMentionedListener,
-    NoteInvitedListener, NoteMentionedListener, NoteRoleChangedListener, NoteSharedWithYouListener,
-    RememberBlocksListener, RememberLanguagesListener, RememberProjectNamesListener,
-    RememberWhoSignedUpListener,
+    ForgetNoticesOfEndedInvitationListener, MailNoticeListener, NoteFeedbackGivenListener,
+    NoteGuestMentionedListener, NoteInvitedListener, NoteMentionedListener,
+    NoteRoleChangedListener, NoteSharedWithYouListener, RememberBlocksListener,
+    RememberLanguagesListener, RememberProjectNamesListener, RememberWhoSignedUpListener,
 };
 use notifications_rest::{NotificationsTopic, TellingNotices};
 use outbox::Outbox;
@@ -111,6 +111,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
         .listening(vec![
             Arc::new(hearing.inboxed(NoteRoleChangedListener::new(notifications.clone()))),
             Arc::new(hearing.inboxed(NoteMentionedListener::new(notifications.clone()))),
+            Arc::new(hearing.inboxed(NoteFeedbackGivenListener::new(notifications.clone()))),
             Arc::new(hearing.inboxed(NoteGuestMentionedListener::new(notifications.clone()))),
             Arc::new(hearing.inboxed(NoteSharedWithYouListener::new(notifications.clone()))),
             Arc::new(hearing.inboxed(NoteInvitedListener::new(notifications.clone()))),
@@ -311,6 +312,7 @@ mod tests {
             [
                 "note-role-changed",
                 "note-mentioned",
+                "note-feedback-given",
                 "note-guest-mentioned",
                 "note-shared-with-you",
                 "note-invited",

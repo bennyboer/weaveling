@@ -136,6 +136,56 @@ fn told(
                 },
             }
         }
+        About::FeedbackGiven {
+            project: in_project,
+            on: Sharable::ReadingCopy(copy),
+            comments,
+            remarks,
+            by: who,
+            ..
+        } => {
+            let who = who.as_ref().and_then(by).unwrap_or(&someone);
+            let counted = |one: &str, many: &str, count: u32| match count {
+                1 => say(one, &[]),
+                _ => say(many, &[("count", &count.to_string())]),
+            };
+            let given = match (*comments, *remarks) {
+                (_, 0) => counted("given-comment", "given-comments", *comments),
+                (0, _) => counted("given-remark", "given-remarks", *remarks),
+                _ => say(
+                    "given-both",
+                    &[
+                        (
+                            "comments",
+                            &counted("given-comment", "given-comments", *comments),
+                        ),
+                        (
+                            "remarks",
+                            &counted("given-remark", "given-remarks", *remarks),
+                        ),
+                    ],
+                ),
+            };
+            let named = [("by", who), ("given", given.as_str()), ("project", project)];
+
+            Told {
+                subject: say("feedback-given-subject", &named),
+                letter: Letter {
+                    heading: say("feedback-given-heading", &named),
+                    blocks: vec![
+                        Block::Text(say("feedback-given-told", &named)),
+                        Block::Button {
+                            label: say("open-feedback", &[]),
+                            link: link(format!("/projects/{in_project}/read/{copy}")),
+                        },
+                    ],
+                    foot: [Foot::Why(say("feedback-given-why", &[]))]
+                        .into_iter()
+                        .chain(settings.into_iter().skip(1))
+                        .collect(),
+                },
+            }
+        }
         About::RoleChanged {
             project: in_project,
             role,
@@ -467,7 +517,7 @@ mod tests {
     use super::*;
     use crate::notice::{
         FeedbackLink, GuestInvitationLink, InvitationLink, ProjectLink, Quote, Quoted,
-        ReadingCopyLink, Sharable,
+        ReadingCopyLink, Sharable, SubmissionLink,
     };
 
     const ORIGIN: &str = "https://weaveling.example";
@@ -650,6 +700,56 @@ mod tests {
                  --\n{SETTINGS}{NO_MORE}"
             )
         );
+    }
+
+    #[test]
+    fn feedback_given_s_mail_counts_what_was_left_says_why_and_leads_to_the_copy() {
+        // given: ada's submission on a copy of the loom, one comment and two remarks
+        let about = About::FeedbackGiven {
+            project: ProjectLink::from("project_1"),
+            on: Sharable::ReadingCopy(ReadingCopyLink::from("copy_1")),
+            submission: SubmissionLink::from("submission_1"),
+            comments: 1,
+            remarks: 2,
+            by: Some(AccountId::from("account_ada")),
+        };
+
+        // when: it is mailed to bo
+        let mail = mailed(&about, &known());
+
+        // then: it counts what ada left, and leads to the copy
+        assert_eq!(
+            mail.subject,
+            "Ada Lovelace left 1 comment and 2 remarks in The Loom"
+        );
+        assert!(mail.body.starts_with(
+            "Ada Lovelace left feedback\n\n\
+             Ada Lovelace left 1 comment and 2 remarks on a reading copy of The Loom.\n\n\
+             Show the feedback:\nhttps://weaveling.example/projects/project_1/read/copy_1\n\n"
+        ));
+        // and: it says bo gets it for watching the copy, and how to stop
+        assert!(mail.body.contains(
+            "You get this mail because you watch this copy. Turn off Watching above the copy to stop."
+        ));
+    }
+
+    #[test]
+    fn feedback_given_s_mail_names_one_kind_alone_where_only_that_was_left() {
+        // given: a submission of three comments, by someone not known by name
+        let about = About::FeedbackGiven {
+            project: ProjectLink::from("project_1"),
+            on: Sharable::ReadingCopy(ReadingCopyLink::from("copy_1")),
+            submission: SubmissionLink::from("submission_1"),
+            comments: 3,
+            remarks: 0,
+            by: None,
+        };
+
+        // when: it is mailed to bo
+        let mail = mailed(&about, &known());
+
+        // then: it says someone left three comments
+        assert_eq!(mail.subject, "Someone left 3 comments in The Loom");
     }
 
     fn on_the_shuttle(said: Vec<Quoted>) -> Option<Quote> {

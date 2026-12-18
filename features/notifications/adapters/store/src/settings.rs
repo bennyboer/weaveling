@@ -22,6 +22,7 @@ struct StoredChoice {
 #[derive(Serialize, Deserialize)]
 enum StoredKind {
     Mentioned,
+    FeedbackGiven,
     SharedWithYou,
     InvitedToProject,
     RoleChanged,
@@ -102,6 +103,7 @@ impl From<NoticeKind> for StoredKind {
     fn from(kind: NoticeKind) -> Self {
         match kind {
             NoticeKind::Mentioned => Self::Mentioned,
+            NoticeKind::FeedbackGiven => Self::FeedbackGiven,
             NoticeKind::SharedWithYou => Self::SharedWithYou,
             NoticeKind::InvitedToProject => Self::InvitedToProject,
             NoticeKind::RoleChanged => Self::RoleChanged,
@@ -113,6 +115,7 @@ impl From<StoredKind> for NoticeKind {
     fn from(stored: StoredKind) -> Self {
         match stored {
             StoredKind::Mentioned => Self::Mentioned,
+            StoredKind::FeedbackGiven => Self::FeedbackGiven,
             StoredKind::SharedWithYou => Self::SharedWithYou,
             StoredKind::InvitedToProject => Self::InvitedToProject,
             StoredKind::RoleChanged => Self::RoleChanged,

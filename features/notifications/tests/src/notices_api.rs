@@ -500,7 +500,7 @@ async fn a_notice_dismissed_without_a_version_is_dismissed_whatever_it_stands_at
 }
 
 #[tokio::test]
-async fn a_new_account_hears_of_mentions_and_what_is_shared_by_both_invitations_by_mail_roles_by_bell()
+async fn a_new_account_hears_of_mentions_feedback_and_what_is_shared_by_both_invitations_by_mail_roles_by_bell()
  {
     // given: bo signed in
     let bo_s = a_workbench().as_account("account_bo");
@@ -518,6 +518,7 @@ async fn a_new_account_hears_of_mentions_and_what_is_shared_by_both_invitations_
         answered.json::<NotificationSettingsDTO>().settings,
         vec![
             setting("mentioned", vec![ChannelDTO::Bell, ChannelDTO::Mail]),
+            setting("feedback-given", vec![ChannelDTO::Bell, ChannelDTO::Mail]),
             setting("shared-with-you", vec![ChannelDTO::Bell, ChannelDTO::Mail]),
             setting("invited-to-project", vec![ChannelDTO::Mail]),
             setting("role-changed", vec![ChannelDTO::Bell]),
@@ -575,6 +576,10 @@ async fn channels_chosen_for_a_kind_are_kept_for_one_s_own_account_alone() {
         vec![
             ("mentioned".to_owned(), Vec::new()),
             (
+                "feedback-given".to_owned(),
+                vec![ChannelDTO::Bell, ChannelDTO::Mail]
+            ),
+            (
                 "shared-with-you".to_owned(),
                 vec![ChannelDTO::Bell, ChannelDTO::Mail]
             ),
@@ -588,6 +593,10 @@ async fn channels_chosen_for_a_kind_are_kept_for_one_s_own_account_alone() {
         vec![
             (
                 "mentioned".to_owned(),
+                vec![ChannelDTO::Bell, ChannelDTO::Mail]
+            ),
+            (
+                "feedback-given".to_owned(),
                 vec![ChannelDTO::Bell, ChannelDTO::Mail]
             ),
             (

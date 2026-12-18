@@ -483,10 +483,12 @@ pub const WATCHED: &str = "feedback-watches.watched";
 pub const STOPPED_WATCHING: &str = "feedback-watches.stopped-watching";
 
 /// The submission a piece was submitted in, told on each of its pieces, so whoever watches its subject is told once:
-/// its id, how many comments and remarks it held on the subject, and the watchers to tell.
+/// its id, the subject it was given on, as `subjects=` names it, how many comments and remarks it held there,
+/// and the watchers to tell.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct SubmissionDTO {
     pub id: String,
+    pub subject: String,
     pub comments: u32,
     pub remarks: u32,
     pub watchers: Vec<WatcherDTO>,

@@ -15,6 +15,7 @@ eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", 
 mailing = { version = "0.1.0", path = "../../../libraries/mailing", package = "weaveling-mailing" }
 speech = { version = "0.1.0", path = "../../../libraries/speech", package = "weaveling-speech" }
 ids = { version = "0.1.0", path = "../../../libraries/ids", package = "weaveling-ids" }
+uuid = { workspace = true, features = ["v5"] }
 throttling = { version = "0.1.0", path = "../../../libraries/throttling", package = "weaveling-throttling" }
 transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
 
