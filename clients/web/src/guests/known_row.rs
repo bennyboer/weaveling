@@ -1,0 +1,132 @@
+use fluent_bundle::FluentArgs;
+use leptos::prelude::*;
+use leptos::{IntoView, ev, html};
+
+use crate::guests::known_guests::KnownGuests;
+use crate::guests::model::{GuestInvitation, InCopy, KnownGuest};
+use crate::guests::row_menu;
+use crate::moment;
+use crate::speech;
+
+/// One known guest: their name, the copies they joined, when they were last contacted,
+/// and how they are reached; and whether they are invited to the copy or in it, or else a way to invite them.
+#[derive(Clone, Copy)]
+pub(crate) struct KnownRow {
+    guest: StoredValue<KnownGuest>,
+    /// The name they are shown with, or that their account is gone.
+    name: StoredValue<String>,
+    known: KnownGuests,
+}
+
+impl KnownRow {
+    pub(crate) fn of(guest: KnownGuest, known: KnownGuests) -> Self {
+        let name = guest
+            .name
+            .clone()
+            .unwrap_or_else(|| speech::say("joined-former-account"));
+
+        Self {
+            guest: StoredValue::new(guest),
+            name: StoredValue::new(name),
+            known,
+        }
+    }
+
+    fn id(self) -> String {
+        self.guest.with_value(|guest| guest.id.clone())
+    }
+
+    /// Asks whether to remove them.
+    fn ask(self) {
+        self.known.ask_about(self.id(), self.name.get_value());
+    }
+
+    pub(crate) fn view(
+        self,
+        made: impl Fn(Vec<GuestInvitation>) + Copy + Send + Sync + 'static,
+    ) -> impl IntoView {
+        let open = Memo::new(move |_| self.known.menu_open_for(&self.id()));
+        let labelled = self
+            .name
+            .with_value(|name| speech::say_about("links-more", "link", name));
+
+        html::li().class("link").child((
+            self.what(),
+            html::div()
+                .class("acts")
+                .on(ev::click, |event| event.stop_propagation())
+                .child((
+                    self.in_copy(made),
+                    html::button()
+                        .r#type("button")
+                        .class("quiet wide")
+                        .on(ev::click, move |_| self.ask())
+                        .child(speech::said("known-remove")),
+                    row_menu::row_menu(
+                        labelled,
+                        open,
+                        move || self.known.turn_menu(&self.id()),
+                        move || row_menu::row_menu_item("known-remove", true, move || self.ask()),
+                    ),
+                )),
+        ))
+    }
+
+    /// Their name, the copies they joined, when they were last contacted, and how they are reached.
+    fn what(self) -> impl IntoView {
+        self.guest.with_value(|guest| {
+            let mut contacted = FluentArgs::new();
+            contacted.set("day", moment::human_day(guest.last_contacted_at));
+            let reached = match (guest.with_account, guest.invited_address.clone()) {
+                (true, _) => Some(speech::say("known-with-account")),
+                (false, Some(address)) => Some(address),
+                (false, None) => None,
+            };
+
+            html::div().class("what").child((
+                html::b().child(self.name.get_value()),
+                html::div().class("facts").child((
+                    guest
+                        .copies
+                        .iter()
+                        .map(|copy| {
+                            html::span().class("chip").child(speech::say_about(
+                                "known-copy",
+                                "copy",
+                                copy,
+                            ))
+                        })
+                        .collect::<Vec<_>>(),
+                    html::span()
+                        .class("chip")
+                        .child(speech::say_with("known-contacted", &contacted)),
+                    reached.map(|reached| html::span().class("chip").child(reached)),
+                )),
+            ))
+        })
+    }
+
+    /// Where they stand in the copy: in it, invited to it, or else a way to invite them.
+    fn in_copy(
+        self,
+        made: impl Fn(Vec<GuestInvitation>) + Copy + Send + Sync + 'static,
+    ) -> impl IntoView {
+        let named = self.known.copy_name.get_value();
+
+        match self.guest.with_value(|guest| guest.in_copy) {
+            Some(InCopy::Joined) => html::span()
+                .class("in-copy")
+                .child(speech::say_about("known-in-copy", "copy", &named))
+                .into_any(),
+            Some(InCopy::Invited) => html::span()
+                .class("in-copy invited")
+                .child(speech::said("known-invited"))
+                .into_any(),
+            None => html::button()
+                .r#type("button")
+                .on(ev::click, move |_| self.known.invite(self.id(), made))
+                .child(speech::say_about("known-invite", "copy", &named))
+                .into_any(),
+        }
+    }
+}

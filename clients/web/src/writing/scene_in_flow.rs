@@ -15,6 +15,7 @@ use crate::writing::choosing;
 use crate::writing::desk::WritingDesk;
 use crate::writing::formatting;
 use crate::writing::images;
+use crate::writing::images::ImagesInto;
 use crate::writing::side::Side;
 use crate::writing::walk::{Stop, Towards};
 
@@ -119,7 +120,12 @@ impl SceneInFlow {
             });
             listening.wire(&editor, self.desk.side);
             if let Some(carried) = self.desk.beginnings.carried(&scene) {
-                images::carried_in(&editor, scene.clone(), self.desk, self.speaking, carried);
+                ImagesInto {
+                    scene: scene.clone(),
+                    desk: self.desk,
+                    speech: self.speaking,
+                }
+                .carried_in(&editor, carried);
             }
             self.desk.walk.editor_ready(&scene, &editor);
             self.desk.editors.arrived(scene, editor);
@@ -171,7 +177,12 @@ impl SceneInFlow {
                 scene.with_value(|scene| desk.formatting.link_asked(scene));
             }),
             images_given: Closure::new(move |files: Array, ticket: u32| {
-                images::given_by_editor(scene.get_value(), desk, speaking, files, ticket);
+                ImagesInto {
+                    scene: scene.get_value(),
+                    desk,
+                    speech: speaking,
+                }
+                .given_by_editor(files, ticket);
             }),
             figures_pasted: Closure::new(move |pasted: Array| {
                 images::figures_pasted(scene.get_value(), desk, pasted);

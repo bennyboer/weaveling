@@ -5,6 +5,7 @@ use leptos_router::components::{A, Redirect};
 use crate::accounts::{CurrentSession, SignInState, listing};
 use crate::assets::instance_storage;
 use crate::blocks;
+use crate::blocks::PageFrame;
 use crate::invitations;
 use crate::invitations::service::InvitedInto;
 use crate::route;
@@ -47,12 +48,12 @@ fn instance_page(section: Section) -> impl IntoView {
 
     (
         shell::masthead(None),
-        blocks::page(
-            "instance",
-            speech::said("operator-heading"),
-            Some("operator-you-are"),
-            move || operating().then(sections),
-            move || match session.state() {
+        blocks::page(PageFrame {
+            style_class: "instance",
+            heading: speech::said("operator-heading"),
+            lead: Some("operator-you-are"),
+            tabs: move || operating().then(sections),
+            content: move || match session.state() {
                 SignInState::SignedIn(account) => {
                     if !account.operator {
                         return view! { <Redirect path=route::SETUP options=setup::replacing() /> }
@@ -70,7 +71,7 @@ fn instance_page(section: Section) -> impl IntoView {
                 }
                 _ => setup::without_accounts().into_any(),
             },
-        ),
+        }),
     )
 }
 

@@ -5,6 +5,7 @@ use crate::accounts::{CurrentSession, SignInState};
 use crate::blocking::service;
 use crate::blocking::service::{Blocked, BlockedProject};
 use crate::blocks;
+use crate::blocks::{ListCard, PageFrame, Row};
 use crate::http::ApiError;
 use crate::problem::Refused;
 use crate::quiet_note::QuietNote;
@@ -30,16 +31,16 @@ pub fn BlockedPage() -> impl IntoView {
 
     (
         shell::masthead(None),
-        blocks::page(
-            "blocked",
-            speech::said("blocked-heading"),
-            Some("blocked-lead"),
-            (),
-            move || {
+        blocks::page(PageFrame {
+            style_class: "blocked",
+            heading: speech::said("blocked-heading"),
+            lead: Some("blocked-lead"),
+            tabs: (),
+            content: move || {
                 matches!(session.state(), SignInState::SignedIn(_))
                     .then(|| BlockedList::of(Whose::Account).view())
             },
-        ),
+        }),
     )
 }
 
@@ -122,13 +123,13 @@ impl BlockedList {
 
     pub(crate) fn view(self) -> impl IntoView {
         (
-            blocks::list_card(
-                "blocked-projects",
-                speech::said("blocked-projects"),
-                (),
-                (self.refused.shown(), move || self.projects()),
-                (),
-            ),
+            blocks::list_card(ListCard {
+                style_class: "blocked-projects",
+                heading: speech::said("blocked-projects"),
+                tools: (),
+                body: (self.refused.shown(), move || self.projects()),
+                foot: (),
+            }),
             move || {
                 self.held
                     .get()
@@ -166,16 +167,16 @@ impl BlockedList {
             .name
             .unwrap_or_else(|| speech::say("notice-unnamed-project"));
 
-        blocks::row(
-            (),
+        blocks::row(Row {
+            leading: (),
             name,
-            speech::said("blocked-projects-hint"),
-            (),
-            html::button()
+            detail: speech::said("blocked-projects-hint"),
+            marks: (),
+            actions: html::button()
                 .r#type("button")
                 .on(ev::click, move |_| self.allow_project(id))
                 .child(speech::said("blocked-projects-allow")),
-        )
+        })
     }
 
     /// Mail from the instance, blocked, with Mail me again.
@@ -183,22 +184,22 @@ impl BlockedList {
         let block = StoredValue::new(block);
         let instance = window().location().host().unwrap_or_default();
 
-        blocks::list_card(
-            "blocked-mail",
-            speech::said("blocked-mail"),
-            (),
-            blocks::rows(blocks::row(
-                (),
-                speech::say_about("blocked-mail-stopped", "instance", &instance),
-                speech::said("blocked-mail-hint"),
-                (),
-                html::button()
+        blocks::list_card(ListCard {
+            style_class: "blocked-mail",
+            heading: speech::said("blocked-mail"),
+            tools: (),
+            body: blocks::rows(blocks::row(Row {
+                leading: (),
+                name: speech::say_about("blocked-mail-stopped", "instance", &instance),
+                detail: speech::said("blocked-mail-hint"),
+                marks: (),
+                actions: html::button()
                     .r#type("button")
                     .on(ev::click, move |_| self.allow_mail(block))
                     .child(speech::said("blocked-mail-allow")),
-            )),
-            (),
-        )
+            })),
+            foot: (),
+        })
     }
 }
 

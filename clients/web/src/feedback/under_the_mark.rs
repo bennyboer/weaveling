@@ -247,10 +247,13 @@ where
         let shown = self.shown;
 
         html::article().class("mark-piece").child((
-            crate::feedback::column::who(&piece),
+            crate::feedback::piece_shown::who(&piece),
             html::div()
                 .class("said")
-                .child(crate::feedback::column::said(&piece.comment, piece.erased)),
+                .child(crate::feedback::comment_shown::said(
+                    &piece.comment,
+                    piece.erased,
+                )),
             html::div().class("foot").child((
                 html::span().class("told").child(told.join(" · ")),
                 html::div()

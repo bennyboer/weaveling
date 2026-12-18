@@ -12,6 +12,16 @@ use crate::writing::viewport::Viewport;
 use crate::writing::walk;
 use crate::writing::walk::{Stop, Towards, Walk};
 
+/// The project a writer left off in, and the parts of the desk that take them back there.
+pub struct LeftOffIn {
+    pub project: ProjectId,
+    pub side: Side,
+    pub structure: Structure,
+    pub loose: LooseScenes,
+    pub walk: Walk,
+    pub viewport: Viewport,
+}
+
 #[derive(Clone, Copy)]
 pub struct LeftOff {
     project: StoredValue<ProjectId>,
@@ -24,16 +34,18 @@ pub struct LeftOff {
 }
 
 impl LeftOff {
-    pub fn in_project(
-        project: &ProjectId,
-        side: Side,
-        structure: Structure,
-        loose: LooseScenes,
-        walk: Walk,
-        viewport: Viewport,
-    ) -> Self {
+    pub fn in_project(left_off_in: LeftOffIn) -> Self {
+        let LeftOffIn {
+            project,
+            side,
+            structure,
+            loose,
+            walk,
+            viewport,
+        } = left_off_in;
+
         Self {
-            project: StoredValue::new(project.clone()),
+            project: StoredValue::new(project),
             structure,
             walk,
             viewport,

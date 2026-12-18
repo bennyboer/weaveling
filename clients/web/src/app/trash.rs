@@ -4,6 +4,7 @@ use leptos::prelude::*;
 use leptos::{IntoView, ev, view};
 
 use crate::blocks;
+use crate::blocks::PageFrame;
 use crate::moment;
 use crate::problem;
 use crate::projects::model::TrashedProject;
@@ -16,12 +17,12 @@ use crate::speech::Speech;
 pub fn TrashPage(workspace: Workspace) -> impl IntoView {
     (
         shell::masthead(None),
-        blocks::page(
-            "trash-page",
-            speech::said("trash-heading"),
-            None,
-            (),
-            (
+        blocks::page(PageFrame {
+            style_class: "trash-page",
+            heading: speech::said("trash-heading"),
+            lead: None,
+            tabs: (),
+            content: (
                 move || workspace.problem().map(problem::problem),
                 blocks::card(
                     "listed",
@@ -42,7 +43,7 @@ pub fn TrashPage(workspace: Workspace) -> impl IntoView {
                     ),
                 ),
             ),
-        ),
+        }),
     )
 }
 

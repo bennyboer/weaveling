@@ -7,7 +7,9 @@ use crate::act::{Act, Here};
 use crate::guests::known_guests::KnownGuests;
 use crate::guests::model::{GuestInvitation, KnownGuest};
 use crate::guests::service;
+use crate::guests::service::EmailInvitations;
 use crate::people_field::PeopleField;
+use crate::people_field::PeopleFieldOnForm;
 use crate::problem::Refused;
 use crate::readings::reading_copies::ReadingCopyId;
 use crate::speech;
@@ -49,7 +51,14 @@ impl Inviting {
             failed.clear();
 
             async move {
-                match service::invite_by_email(&copy, emails, known, password, language).await {
+                let invitations = EmailInvitations {
+                    reading_copy: copy,
+                    emails,
+                    known,
+                    password,
+                    language,
+                };
+                match service::invite_by_email(invitations).await {
                     Ok(made) => invited(made),
                     Err(failure) => failed.tell(failure),
                 }
@@ -88,16 +97,28 @@ impl Inviting {
     }
 }
 
+/// What inviting by email is opened with: the reading copy, the known guests to pick from,
+/// what is done with the links once made, how it is left without sending, and where a failure is told.
+pub struct ByEmail {
+    pub reading_copy: ReadingCopyId,
+    pub known: KnownGuests,
+    pub invited: Callback<Vec<GuestInvitation>>,
+    pub cancel: Callback<()>,
+    pub failed: Refused,
+}
+
 /// Inviting guests to a copy by email: their addresses and the known guests picked, a password if one is asked,
 /// and the invitations sent, each a link of its own that only its person joins through.
-pub fn invite_by_email(
-    copy: ReadingCopyId,
-    known: KnownGuests,
-    invited: impl Fn(Vec<GuestInvitation>) + Copy + 'static,
-    cancel: impl Fn() + Copy + Send + Sync + 'static,
-    failed: Refused,
-) -> impl IntoView {
-    Inviting::to(copy, known, invited, failed).view(cancel)
+pub fn invite_by_email(by_email: ByEmail) -> impl IntoView {
+    let (invited, cancel) = (by_email.invited, by_email.cancel);
+
+    Inviting::to(
+        by_email.reading_copy,
+        by_email.known,
+        move |made| invited.run(made),
+        by_email.failed,
+    )
+    .view(move || cancel.run(()))
 }
 
 impl Inviting {
@@ -105,13 +126,13 @@ impl Inviting {
         let inviting = self;
 
         html::div().class("new-link invite-by-email").child((
-            crate::people_field::people_field(
-                inviting.people,
-                "invite-addresses",
-                "invite-addresses",
-                Some("invite-addresses-hint"),
-                move || inviting.suggested(),
-            ),
+            crate::people_field::people_field(PeopleFieldOnForm {
+                field: inviting.people,
+                id: "invite-addresses",
+                label: "invite-addresses",
+                hint: Some("invite-addresses-hint"),
+                suggestions: move || inviting.suggested(),
+            }),
             language_field(inviting.language, inviting.people),
             crate::guests::invite_by_email::password_field(inviting),
             html::p().class("hint").child(speech::said("invite-until")),

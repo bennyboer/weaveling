@@ -1,16 +1,31 @@
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
-/// A card to choose among others in a group, as a radio button with its name and, under it, what it means.
+/// What a card to choose among others shows, and what choosing it does.
+/// The group holds the cards of which only one is chosen.
 /// A card out of reach is greyed out and cannot be chosen; its hint says why.
+pub struct OptionCard<Choose, Named, Hint> {
+    pub group: &'static str,
+    pub chosen: Signal<bool>,
+    pub unavailable: Signal<bool>,
+    pub choose: Choose,
+    pub named: Named,
+    pub hint: Hint,
+}
+
+/// A card to choose among others in a group, as a radio button with its name and, under it, what it means.
 pub fn option_card(
-    group: &'static str,
-    chosen: Signal<bool>,
-    unavailable: Signal<bool>,
-    choose: impl Fn() + 'static,
-    named: impl IntoView + 'static,
-    hint: impl IntoView + 'static,
+    card: OptionCard<impl Fn() + 'static, impl IntoView + 'static, impl IntoView + 'static>,
 ) -> impl IntoView {
+    let OptionCard {
+        group,
+        chosen,
+        unavailable,
+        choose,
+        named,
+        hint,
+    } = card;
+
     html::label()
         .class("option-card")
         .class(("chosen", move || chosen.get()))

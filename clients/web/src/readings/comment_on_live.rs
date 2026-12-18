@@ -13,6 +13,7 @@ use crate::drawer::Drawer;
 use crate::feedback::column;
 use crate::feedback::column::Commenting;
 use crate::feedback::composer;
+use crate::feedback::composer::Composing;
 use crate::feedback::model::{About, CommentBlock, FeedbackKind, ReadingCopyPlace};
 use crate::feedback::service as feedback;
 use crate::http::ApiError;
@@ -23,6 +24,7 @@ use crate::quiet_note::QuietNote;
 use crate::readings::model::{Book, Text};
 use crate::readings::reading_copies::ReadingCopyId;
 use crate::readings::service;
+use crate::readings::service::CopyToMake;
 use crate::readings::sharing;
 use crate::readings::sharing::{KeptFor, OpenFor};
 use crate::readings::view;
@@ -50,8 +52,11 @@ pub fn asked(slug: String, commenting: Commenting, book: RwSignal<Option<Book>>)
 
     move || {
         begun.get().map(|(place, kind)| {
-            let copy_for_feedback =
-                untrack(|| CopyForFeedback::begun_at(slug.get_value(), place, kind, begun, book));
+            let copy_for_feedback = untrack(|| {
+                let new_copy = NewCopy::for_feedback(slug.get_value(), place, kind, book);
+
+                CopyForFeedback::begun_at(new_copy, begun, book)
+            });
 
             view! { <Portal>{copy_for_feedback.view()}</Portal> }
         })
@@ -136,13 +141,11 @@ impl NewCopy {
 
 impl CopyForFeedback {
     fn begun_at(
-        slug: String,
-        place: ReadingCopyPlace,
-        kind: FeedbackKind,
+        new_copy: NewCopy,
         begun: RwSignal<Option<(ReadingCopyPlace, FeedbackKind)>>,
         book: RwSignal<Option<Book>>,
     ) -> Self {
-        let new_copy = NewCopy::for_feedback(slug, place, kind, book);
+        let kind = new_copy.kind;
         let failed = Refused::new();
         let navigate = hooks::use_navigate();
         let note = expect_context::<QuietNote>();
@@ -209,15 +212,15 @@ impl CopyForFeedback {
                     .class("hint")
                     .child(speech::said("comment-on-live-later")),
                 self.failed.shown(),
-                composer::composer(
-                    Vec::new(),
-                    self.new_copy.kind,
-                    "comment-on-live-make",
-                    Signal::derive(move || self.making.running()),
-                    move |comment| self.making.start(comment),
-                    close,
-                    (),
-                ),
+                composer::composer(Composing {
+                    held: Vec::new(),
+                    kind: self.new_copy.kind,
+                    saved_as: "comment-on-live-make",
+                    saving: Signal::derive(move || self.making.running()),
+                    save: move |comment| self.making.start(comment),
+                    cancel: close,
+                    told_before_saving: (),
+                }),
             ),
         )
     }
@@ -277,13 +280,13 @@ struct Asked {
 /// Makes a copy of the whole live work and drafts the feedback in it, once the copy lists it among your drafts;
 /// answers the copy made, and whether the feedback moved to its scene, as its passage changed.
 async fn drafted_in_a_new_copy(asked: Asked) -> Result<(ReadingCopyId, bool), ApiError> {
-    let made = service::make_copy(
-        &asked.project,
-        asked.name.trim(),
-        SharedDTO::Book,
-        asked.open_until,
-        asked.deleted_on,
-    )
+    let made = service::make_copy(CopyToMake {
+        project: asked.project,
+        name: asked.name.trim().to_owned(),
+        shared: SharedDTO::Book,
+        open_until: asked.open_until,
+        deleted_on: asked.deleted_on,
+    })
     .await?;
     let frozen = service::reading_copy(&made.id)
         .await

@@ -7,7 +7,7 @@ mod key_dialogs;
 mod listed;
 pub mod listing;
 mod lock_dialog;
-mod picture;
+mod profile_card;
 mod recovery_note;
 mod role_dialog;
 mod roster;

@@ -7,7 +7,6 @@ use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{Element, HtmlElement, Node, Range, ScrollIntoViewOptions, ScrollLogicalPosition};
 
 use crate::feedback::model::ReadingCopyPlace;
-use crate::readings::view;
 
 /// How long a place pointed at pulses, so the eye finds it: as long as its animation runs.
 const POINTED_AT_FOR: Duration = Duration::from_millis(1800);
@@ -94,7 +93,7 @@ fn element_of(place: &ReadingCopyPlace) -> Option<Element> {
         } => page
             .query_selector(&format!(
                 ".reading-view .scene[data-scene=\"{scene}\"] [data-block=\"{}\"]",
-                view::path_written(block_path)
+                crate::readings::book_text::path_written(block_path)
             ))
             .ok()
             .flatten(),
@@ -102,7 +101,9 @@ fn element_of(place: &ReadingCopyPlace) -> Option<Element> {
             .query_selector(&format!(".reading-view .scene[data-scene=\"{scene}\"]"))
             .ok()
             .flatten(),
-        ReadingCopyPlace::Section(section) => page.get_element_by_id(&view::heading_id(section)),
+        ReadingCopyPlace::Section(section) => {
+            page.get_element_by_id(&crate::readings::book_text::heading_id(section))
+        }
         ReadingCopyPlace::Whole => page.query_selector(".reading-view .book h1").ok().flatten(),
     }
 }

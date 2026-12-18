@@ -43,7 +43,13 @@ fn section_chooser(
                     untrack(|| desk.structure.sections())
                         .into_iter()
                         .map(|(depth, section)| {
-                            section_choice(depth, section, scene.clone(), project, desk)
+                            SectionChoice {
+                                depth,
+                                section,
+                                scene: scene.clone(),
+                                project,
+                            }
+                            .view(desk)
                         })
                         .collect::<Vec<_>>(),
                 ),
@@ -56,34 +62,44 @@ fn section_chooser(
     )
 }
 
-fn section_choice(
+/// A section the scene may be brought back into, at its depth in the book.
+struct SectionChoice {
     depth: usize,
     section: Section,
     scene: SceneId,
     project: StoredValue<String>,
-    desk: WritingDesk,
-) -> impl IntoView {
-    let navigate = hooks::use_navigate();
-    let titled = match section.title.trim() {
-        "" => speech::say("heading-untitled"),
-        title => title.to_owned(),
-    };
-    let to = section.id.clone();
+}
 
-    html::li().style(("--depth", depth.to_string())).child(
-        html::button()
-            .r#type("button")
-            .on(ev::click, move |_| {
-                let after = untrack(|| desk.structure.scenes_of(&to)).last().cloned();
-                let at = project.with_value(|project| route::writing_at(project, &scene));
-                let navigate = navigate.clone();
+impl SectionChoice {
+    fn view(self, desk: WritingDesk) -> impl IntoView {
+        let Self {
+            depth,
+            section,
+            scene,
+            project,
+        } = self;
+        let navigate = hooks::use_navigate();
+        let titled = match section.title.trim() {
+            "" => speech::say("heading-untitled"),
+            title => title.to_owned(),
+        };
+        let to = section.id.clone();
 
-                desk.margin.return_to_writing();
-                desk.structure
-                    .bring_back_then(scene.clone(), to.clone(), after, move || {
-                        navigate(&at, Default::default())
-                    });
-            })
-            .child(titled),
-    )
+        html::li().style(("--depth", depth.to_string())).child(
+            html::button()
+                .r#type("button")
+                .on(ev::click, move |_| {
+                    let after = untrack(|| desk.structure.scenes_of(&to)).last().cloned();
+                    let at = project.with_value(|project| route::writing_at(project, &scene));
+                    let navigate = navigate.clone();
+
+                    desk.margin.return_to_writing();
+                    desk.structure
+                        .bring_back_then(scene.clone(), to.clone(), after, move || {
+                            navigate(&at, Default::default())
+                        });
+                })
+                .child(titled),
+        )
+    }
 }

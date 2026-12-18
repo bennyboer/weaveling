@@ -6,7 +6,6 @@ use leptos::{IntoView, ev};
 use wasm_bindgen::JsCast;
 use web_sys::HtmlElement;
 
-use crate::boards::board_view_state::OpenBoard;
 use crate::boards::card::PinnedCard;
 use crate::boards::carrying;
 use crate::boards::carrying::CARD;
@@ -14,8 +13,9 @@ use crate::boards::carrying::Carrying;
 use crate::boards::chrome;
 use crate::boards::handles::{Handles, Naming};
 use crate::boards::model::{Placement, Size, Spot};
+use crate::boards::open_board::OpenBoard;
 use crate::boards::viewport::{NEARER, Viewport};
-use crate::ideas::inspector_state::IdeaInspector;
+use crate::ideas::idea_inspector::IdeaInspector;
 use crate::ideas::model::{Idea, IdeaId};
 use crate::members::roles::Roles;
 use crate::route;
@@ -24,8 +24,9 @@ use crate::tray;
 
 const DOTS: i64 = 20;
 
-#[component]
-pub fn BoardView(project: String) -> impl IntoView {
+/// The board of the project named by its address: the ideas pinned on it, and beside it the
+/// inspector of the idea selected and the ideas waiting to be pinned.
+pub fn of_project(project: String) -> impl IntoView {
     let board = OpenBoard::of_project(&route::project_id(&project));
     let selected = RwSignal::new(None::<IdeaId>);
     let roles = expect_context::<Roles>();

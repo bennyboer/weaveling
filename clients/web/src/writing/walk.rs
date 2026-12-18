@@ -41,6 +41,17 @@ impl Spot {
     }
 }
 
+/// What the walk goes through: the book's structure, its loose scenes and the side shown,
+/// the viewport the scenes are drawn in, and the editors of the scenes drawn.
+#[derive(Clone, Copy)]
+pub struct WalkedThrough {
+    pub structure: Structure,
+    pub viewport: Viewport,
+    pub side: Side,
+    pub loose: LooseScenes,
+    pub editors: Editors,
+}
+
 #[derive(Clone, Copy)]
 pub struct Walk {
     structure: Structure,
@@ -55,13 +66,15 @@ pub struct Walk {
 }
 
 impl Walk {
-    pub fn through(
-        structure: Structure,
-        viewport: Viewport,
-        side: Side,
-        loose: LooseScenes,
-        editors: Editors,
-    ) -> Self {
+    pub fn through(walked: WalkedThrough) -> Self {
+        let WalkedThrough {
+            structure,
+            viewport,
+            side,
+            loose,
+            editors,
+        } = walked;
+
         Self {
             structure,
             side,

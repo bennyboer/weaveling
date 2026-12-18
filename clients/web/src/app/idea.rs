@@ -4,7 +4,7 @@ use leptos::prelude::*;
 use leptos_router::hooks;
 
 use crate::app::project_page;
-use crate::ideas::inspector_state::IdeaInspector;
+use crate::ideas::idea_inspector::IdeaInspector;
 use crate::route;
 use crate::shell;
 use crate::shell::Inside;

@@ -2,16 +2,15 @@ use leptos::html::{Div, Span};
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 use wasm_bindgen::JsCast;
-use web_sys::{Element, EventTarget, File, FileList, FocusEvent, HtmlElement, KeyboardEvent, Node};
+use web_sys::{EventTarget, File, FileList, FocusEvent, HtmlElement, KeyboardEvent, Node};
 
-use crate::icons;
-use crate::icons::Icon;
 use crate::outline::model::SectionId;
 use crate::scenes::model::SceneId;
 use crate::speech;
 use crate::writing::beginnings::{CarriedImage, Pending};
 use crate::writing::desk::WritingDesk;
 use crate::writing::heading;
+use crate::writing::opening_offer::Offer;
 use crate::writing::walk::{Stop, Towards};
 
 const INVITATION: &str = "scene-invitation";
@@ -43,7 +42,7 @@ pub fn pending_first_scene(section: SectionId, desk: WritingDesk) -> impl IntoVi
 /// and not merely had it focused by the view, a "+" at the end of its placeholder
 /// offers an image, chosen in the dialog for images, to begin the scene with.
 #[derive(Clone, Copy)]
-struct OpeningLine {
+pub(super) struct OpeningLine {
     section: StoredValue<SectionId>,
     line: StoredValue<Line>,
     desk: WritingDesk,
@@ -51,7 +50,7 @@ struct OpeningLine {
     around: NodeRef<Div>,
     measured: NodeRef<Span>,
     /// Whether the author is at the line, having clicked or pressed a key there.
-    attended: RwSignal<bool>,
+    pub(super) attended: RwSignal<bool>,
     empty: RwSignal<bool>,
 }
 
@@ -213,13 +212,13 @@ impl OpeningLine {
     }
 
     /// Asks for an image to begin the scene with, in the dialog for images.
-    fn ask_for_an_image(self) {
+    pub(super) fn ask_for_an_image(self) {
         self.desk
             .image_choice
             .ask_for_beginning(self.section.get_value(), self.after());
     }
 
-    fn back_to_the_line(self) {
+    pub(super) fn back_to_the_line(self) {
         if let Some(line) = self.host.get_untracked() {
             let _ = line.focus();
         }
@@ -330,86 +329,6 @@ fn placed(line: Option<HtmlElement>, measured: Option<HtmlElement>) -> String {
             high * 2
         ),
         false => format!("--above: 0px; --below: {high}px; --across: {across}px"),
-    }
-}
-
-/// The "+" on the line a new scene begins on, offering an image to begin it with.
-/// It is left out of the Tab order; Alt+F10 reaches it, and Escape goes back to the line.
-#[derive(Clone, Copy)]
-struct Offer {
-    line: OpeningLine,
-    open: RwSignal<bool>,
-}
-
-impl Offer {
-    fn on(line: OpeningLine) -> Self {
-        Self {
-            line,
-            open: RwSignal::new(false),
-        }
-    }
-
-    /// Escape closes the menu, or goes back to the line once it is closed.
-    fn escape(self, event: &KeyboardEvent) {
-        if event.key() != "Escape" {
-            return;
-        }
-        event.prevent_default();
-        event.stop_propagation();
-        if self.open.get_untracked() {
-            self.open.set(false);
-        } else {
-            self.line.back_to_the_line();
-        }
-    }
-
-    /// The focus left the offer: the line is no longer attended unless the focus stayed on it.
-    fn left(self, event: &FocusEvent) {
-        let left = event
-            .related_target()
-            .and_then(|target| target.dyn_into::<Element>().ok())
-            .is_none_or(|target| target.closest(".opening-line").ok().flatten().is_none());
-        if left {
-            self.line.attended.set(false);
-        }
-    }
-
-    fn view(self, placed: String) -> impl IntoView {
-        let open = self.open;
-
-        html::div()
-            .class("adding")
-            .style(placed)
-            .on(ev::keydown, move |event| self.escape(&event))
-            .on(ev::focusout, move |event| self.left(&event))
-            .child((
-                html::button()
-                    .r#type("button")
-                    .class("add")
-                    .attr("aria-label", move || speech::say("adding-insert"))
-                    .attr("title", move || speech::say("adding-insert"))
-                    .attr("aria-haspopup", "menu")
-                    .attr("tabindex", "-1")
-                    .attr("aria-expanded", move || open.get().to_string())
-                    .on(ev::pointerdown, |event| event.prevent_default())
-                    .on(ev::click, move |_| open.update(|open| *open = !*open))
-                    .child(icons::mark(Icon::Plus)),
-                move || open.get().then(|| self.menu()),
-            ))
-    }
-
-    fn menu(self) -> impl IntoView {
-        html::div().class("menu").role("menu").child(
-            html::button()
-                .r#type("button")
-                .role("menuitem")
-                .on(ev::pointerdown, |event| event.prevent_default())
-                .on(ev::click, move |_| {
-                    self.open.set(false);
-                    self.line.ask_for_an_image();
-                })
-                .child(speech::said("adding-image")),
-        )
     }
 }
 

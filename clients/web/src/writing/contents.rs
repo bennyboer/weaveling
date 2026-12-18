@@ -21,19 +21,22 @@ pub const BOOK_RAIL: &str = "book-rail";
 /// A line in the contents: a section or a scene, and how many comments on it are not done yet,
 /// a section's counting its scenes too, and while folded the sections under it.
 enum Entry {
-    Section {
-        id: SectionId,
-        title: String,
-        depth: usize,
-        foldable: bool,
-        fold: Fold,
-        not_done: u32,
-    },
+    Section(SectionEntry),
     Scene {
         id: SceneId,
         depth: usize,
         not_done: u32,
     },
+}
+
+/// A section's line in the contents: its title, how deep it is, and whether and how it is folded.
+struct SectionEntry {
+    id: SectionId,
+    title: String,
+    depth: usize,
+    foldable: bool,
+    fold: Fold,
+    not_done: u32,
 }
 
 pub fn contents(desk: WritingDesk) -> impl IntoView {
@@ -114,22 +117,22 @@ fn entries(desk: WritingDesk, not_done: Option<PendingHere>) -> Vec<Entry> {
         let in_it = not_done.map_or(0, |not_done| not_done.on_section(&section.id))
             + scenes.iter().map(on_scene).sum::<u32>();
         if let Some((_, at)) = folded_below.filter(|(folded, _)| depth > *folded) {
-            if let Some(Entry::Section { not_done, .. }) = entries.get_mut(at) {
-                *not_done += in_it;
+            if let Some(Entry::Section(entry)) = entries.get_mut(at) {
+                entry.not_done += in_it;
             }
             continue;
         }
         let fold = rail.fold_of(&section.id, nests(desk, &section.id));
         folded_below = (fold == Fold::Folded).then_some((depth, entries.len()));
 
-        entries.push(Entry::Section {
+        entries.push(Entry::Section(SectionEntry {
             id: section.id.clone(),
             title: section.title.clone(),
             depth,
             foldable: foldable(desk, &section),
             fold,
             not_done: in_it,
-        });
+        }));
         if fold == Fold::Open {
             entries.extend(scenes.into_iter().map(|id| Entry::Scene {
                 not_done: on_scene(&id),
@@ -167,14 +170,7 @@ fn foldable(desk: WritingDesk, section: &Section) -> bool {
 
 fn row(entry: Entry, desk: WritingDesk) -> impl IntoView {
     match entry {
-        Entry::Section {
-            id,
-            title,
-            depth,
-            foldable,
-            fold,
-            not_done,
-        } => section_row(id, title, depth, foldable, fold, not_done, desk).into_any(),
+        Entry::Section(entry) => section_row(entry, desk).into_any(),
         Entry::Scene {
             id,
             depth,
@@ -183,15 +179,15 @@ fn row(entry: Entry, desk: WritingDesk) -> impl IntoView {
     }
 }
 
-fn section_row(
-    id: SectionId,
-    title: String,
-    depth: usize,
-    foldable: bool,
-    fold: Fold,
-    not_done: u32,
-    desk: WritingDesk,
-) -> impl IntoView {
+fn section_row(entry: SectionEntry, desk: WritingDesk) -> impl IntoView {
+    let SectionEntry {
+        id,
+        title,
+        depth,
+        foldable,
+        fold,
+        not_done,
+    } = entry;
     let shown = match title.trim() {
         "" => speech::say("heading-untitled"),
         _ => title,

@@ -5,6 +5,7 @@ use leptos_router::hooks;
 use crate::accounts::service as accounts;
 use crate::avatar;
 use crate::blocks;
+use crate::blocks::PageFrame;
 use crate::shell;
 use crate::speech;
 
@@ -63,16 +64,16 @@ impl Person {
 
         (
             shell::masthead(None),
-            blocks::page(
-                "person",
-                move || match held.get() {
+            blocks::page(PageFrame {
+                style_class: "person",
+                heading: move || match held.get() {
                     Held::Shown(profile) => profile.name,
                     Held::Asking => String::new(),
                     Held::NotThere => speech::say("person-not-there-heading"),
                 },
-                None,
-                (),
-                move || match held.get() {
+                lead: None,
+                tabs: (),
+                content: move || match held.get() {
                     Held::Asking => ().into_any(),
                     Held::NotThere => html::p()
                         .class("lead")
@@ -80,7 +81,7 @@ impl Person {
                         .into_any(),
                     Held::Shown(profile) => crate::members::person::card(profile).into_any(),
                 },
-            ),
+            }),
         )
     }
 }

@@ -4,11 +4,12 @@ use leptos::prelude::*;
 use leptos::{IntoView, html};
 use leptos_router::hooks;
 
-use crate::feedback::column;
 use crate::feedback::column::Allowed;
+use crate::feedback::comment_shown;
 use crate::feedback::followed::FollowedFeedback;
 use crate::feedback::mentioning::Mentionable;
 use crate::feedback::model::{Feedback, FeedbackId};
+use crate::feedback::piece_shown;
 use crate::feedback::service;
 use crate::feedback::thread;
 use crate::feedback::view;
@@ -209,12 +210,13 @@ impl ShownPiece {
         });
 
         self.piece.with_value(|piece| {
-            html::div()
-                .class("feedback-list")
-                .child(html::article().class("note").child((
-                    html::div().class("meta").child((column::who(piece), about)),
+            html::div().class("feedback-list").child(
+                html::article().class("note").child((
+                    html::div()
+                        .class("meta")
+                        .child((piece_shown::who(piece), about)),
                     said_on,
-                    column::said(&piece.comment, piece.erased),
+                    comment_shown::said(&piece.comment, piece.erased),
                     self.foot(opened),
                     thread::thread_opened(
                         piece.id.clone(),
@@ -222,26 +224,31 @@ impl ShownPiece {
                         self.page.pointed_out.get_value(),
                         thread::ReadByGuests::of(piece, false),
                     ),
-                )))
+                )),
+            )
         })
     }
 
     /// Under what it says: where it opens, the link to share it, deleting it, and its mark done.
     fn foot(self, opened: AnyView) -> impl IntoView {
         let allowed = self.page.allowed;
-        let (yours, done, asked) = self
-            .piece
-            .with_value(|piece| (piece.by_you, piece.done, column::deleting_asked_of(piece)));
+        let (yours, done, asked) = self.piece.with_value(|piece| {
+            (
+                piece.by_you,
+                piece.done,
+                piece_shown::deleting_asked_of(piece),
+            )
+        });
 
         html::div().class("note-foot").child((
             opened,
-            column::piece_links(self.page(), false),
+            piece_shown::piece_links(self.page(), false),
             move || {
                 (yours || allowed.deleting.get()).then(|| {
-                    column::deleting_given(&asked, "feedback-delete-comment", self.deleting)
+                    piece_shown::deleting_given(&asked, "feedback-delete-comment", self.deleting)
                 })
             },
-            column::done_mark(done, self.shown_done, self.marking_done, allowed.marking),
+            piece_shown::done_mark(done, self.shown_done, self.marking_done, allowed.marking),
         ))
     }
 }

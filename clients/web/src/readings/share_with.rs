@@ -5,7 +5,10 @@ use leptos::{IntoView, html, task};
 
 use crate::guests::model::KnownGuest;
 use crate::guests::service as guests;
+use crate::guests::service::EmailInvitations;
+use crate::option_cards::OptionCard;
 use crate::people_field::PeopleField;
+use crate::people_field::PeopleFieldOnForm;
 use crate::readings::reading_copies::ReadingCopyId;
 use crate::speech;
 use crate::speech::Speech;
@@ -116,14 +119,14 @@ impl Whom {
     /// the first is greyed out and says why, and only making it stands chosen.
     pub(crate) fn choice(self) -> impl IntoView {
         let option = move |now: bool, named: &'static str, hint: Signal<String>| {
-            crate::option_cards::option_card(
-                "share-then",
-                Signal::derive(move || self.shares_now() == now),
-                Signal::derive(move || now && !self.may_reach_anyone()),
-                move || self.shared_now.set(now),
-                speech::said(named),
+            crate::option_cards::option_card(OptionCard {
+                group: "share-then",
+                chosen: Signal::derive(move || self.shares_now() == now),
+                unavailable: Signal::derive(move || now && !self.may_reach_anyone()),
+                choose: move || self.shared_now.set(now),
+                named: speech::said(named),
                 hint,
-            )
+            })
         };
         let now_hint = Signal::derive(move || {
             speech::say(if !self.may_reach_anyone() {
@@ -159,13 +162,13 @@ impl Whom {
         move || {
             if !self.mails.get() {
                 return (
-                    crate::people_field::people_field(
-                        self.people,
-                        "share-invite-addresses",
-                        "share-known-accounts",
-                        None,
-                        move || self.suggested(),
-                    ),
+                    crate::people_field::people_field(PeopleFieldOnForm {
+                        field: self.people,
+                        id: "share-invite-addresses",
+                        label: "share-known-accounts",
+                        hint: None,
+                        suggestions: move || self.suggested(),
+                    }),
                     move || {
                         self.people.has_addresses().then(|| {
                             html::p()
@@ -178,13 +181,13 @@ impl Whom {
             }
 
             (
-                crate::people_field::people_field(
-                    self.people,
-                    "share-invite-addresses",
-                    "invite-addresses",
-                    None,
-                    move || self.suggested(),
-                ),
+                crate::people_field::people_field(PeopleFieldOnForm {
+                    field: self.people,
+                    id: "share-invite-addresses",
+                    label: "invite-addresses",
+                    hint: None,
+                    suggestions: move || self.suggested(),
+                }),
                 move || {
                     self.people.has_addresses().then(|| {
                         crate::guests::invite_by_email::language_field(self.language, self.people)
@@ -220,7 +223,14 @@ impl Whom {
 
 /// Invites whoever was asked for into the copy just made, and tells how it went, for a quiet note.
 pub(crate) async fn invited_into(copy: &ReadingCopyId, asked: Asked) -> String {
-    match guests::invite_by_email(copy, asked.emails, asked.known, None, asked.language).await {
+    let invitations = EmailInvitations {
+        reading_copy: copy.clone(),
+        emails: asked.emails,
+        known: asked.known,
+        password: None,
+        language: asked.language,
+    };
+    match guests::invite_by_email(invitations).await {
         Ok(made) => {
             let mut told = FluentArgs::new();
             told.set("count", made.len());

@@ -27,12 +27,17 @@ pub enum Question {
         scene: SceneId,
     },
     PlaceGone(Unplaced),
-    RenamedMeanwhile {
-        section: SectionId,
-        mine: String,
-        theirs: String,
-        kept: KeptTitle,
-    },
+    RenamedMeanwhile(RenamedTitles),
+}
+
+/// The two titles of a section renamed meanwhile: the author's own, and the one told,
+/// with the title the heading keeps.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RenamedTitles {
+    pub section: SectionId,
+    pub mine: String,
+    pub theirs: String,
+    pub kept: KeptTitle,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -131,7 +136,7 @@ fn offered(question: &Question, desk: WritingDesk) -> Vec<(&'static str, Answer)
             ("answer-discard", Answer::Discarded),
             ("answer-put-at-end", Answer::PutAtTheEnd),
         ],
-        Question::RenamedMeanwhile { .. } => vec![
+        Question::RenamedMeanwhile(_) => vec![
             ("renamed-meanwhile-theirs", Answer::TakenTheirs),
             ("renamed-meanwhile-mine", Answer::KeptMine),
         ],
@@ -168,7 +173,7 @@ fn worded(question: &Question, desk: WritingDesk) -> (&'static str, String) {
             "place-gone",
             speech::say_about("place-gone-section", "section", titled.trim()),
         ),
-        Question::RenamedMeanwhile { mine, theirs, .. } => {
+        Question::RenamedMeanwhile(RenamedTitles { mine, theirs, .. }) => {
             let mut args = FluentArgs::new();
             args.set("theirs", theirs.clone());
             args.set("mine", mine.clone());
@@ -245,12 +250,7 @@ fn answered(question: Question, answer: Answer, desk: WritingDesk, go_to: impl F
             Answer::PutAtTheEnd => desk.beginnings.put_at_the_end(unplaced),
             _ => desk.beginnings.discard(unplaced),
         },
-        Question::RenamedMeanwhile {
-            section,
-            mine,
-            theirs,
-            kept,
-        } => renamed(section, mine, theirs, kept, answer, desk),
+        Question::RenamedMeanwhile(titles) => renamed(titles, answer, desk),
         Question::RemoveSection(section) => {
             desk.loose
                 .include(untrack(|| desk.structure.scenes_within(&section)));
@@ -263,14 +263,13 @@ fn answered(question: Question, answer: Answer, desk: WritingDesk, go_to: impl F
 }
 
 /// The title kept where it was renamed meanwhile: the author's own, saved, or the one told, shown.
-fn renamed(
-    section: SectionId,
-    mine: String,
-    theirs: String,
-    kept: KeptTitle,
-    answer: Answer,
-    desk: WritingDesk,
-) {
+fn renamed(titles: RenamedTitles, answer: Answer, desk: WritingDesk) {
+    let RenamedTitles {
+        section,
+        mine,
+        theirs,
+        kept,
+    } = titles;
     if answer == Answer::KeptMine {
         kept.keep(mine.clone(), theirs);
         desk.structure.retitle(section, mine);

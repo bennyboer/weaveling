@@ -3,7 +3,8 @@ use leptos::{IntoView, ev, html};
 
 use crate::accounts::sign_in::Opening;
 use crate::accounts::{CurrentSession, SigningUp};
-use crate::guests::joining::FollowedLink;
+use crate::guests::followed_link::FollowedLink;
+use crate::option_cards::OptionCard;
 use crate::speech;
 
 /// A way to read what a link shares, chosen by whoever follows it signed out.
@@ -50,7 +51,7 @@ impl WaysIn {
             None => (
                 self.link.shared(),
                 self.ways(),
-                crate::guests::joining::own_link_again(self.link.token.get_value()),
+                crate::guests::own_link_again::own_link_again(self.link.token.get_value()),
             )
                 .into_any(),
         }
@@ -80,7 +81,7 @@ impl WaysIn {
             self.card(Way::AsGuest, "guest-way-guest", "guest-way-guest-hint"),
             move || {
                 (self.way.get() == Some(Way::AsGuest)).then(|| {
-                    crate::option_cards::within(crate::guests::joining::joining_form(
+                    crate::option_cards::within(crate::guests::joining_form::joining_form(
                         self.link, false,
                     ))
                 })
@@ -118,14 +119,14 @@ impl WaysIn {
     fn card(self, this: Way, name: &'static str, hint: &'static str) -> impl IntoView {
         let way = self.way;
 
-        crate::option_cards::option_card(
-            "way-in",
-            Signal::derive(move || way.get() == Some(this)),
-            Signal::stored(false),
-            move || way.set(Some(this)),
-            speech::said(name),
-            speech::said(hint),
-        )
+        crate::option_cards::option_card(OptionCard {
+            group: "way-in",
+            chosen: Signal::derive(move || way.get() == Some(this)),
+            unavailable: Signal::stored(false),
+            choose: move || way.set(Some(this)),
+            named: speech::said(name),
+            hint: speech::said(hint),
+        })
     }
 
     /// Under the card of an account's way, once chosen, the button that opens the sign-in page's forms there.

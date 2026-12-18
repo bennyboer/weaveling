@@ -112,7 +112,13 @@ impl PinnedCard {
             .attr("title", shown.clone())
             .attr("style", move || crate::boards::card::boxed(self.drawn_at()))
             .on(ev::pointerdown, move |event| {
-                crate::boards::card::grab(&event, self.id(), Held::Whole, self.at, handles);
+                crate::boards::card::grab(Grabbing {
+                    event: &event,
+                    idea: self.id(),
+                    held: Held::Whole,
+                    at: self.at,
+                    handles,
+                });
             })
             .on(ev::pointermove, move |event| {
                 crate::boards::card::carry(&event, handles)
@@ -151,7 +157,13 @@ impl PinnedCard {
                     .with_value(|shown| crate::boards::card::say_about_side(shown, side))
             })
             .on(ev::pointerdown, move |event| {
-                crate::boards::card::grab(&event, self.id(), held, self.at, handles);
+                crate::boards::card::grab(Grabbing {
+                    event: &event,
+                    idea: self.id(),
+                    held,
+                    at: self.at,
+                    handles,
+                });
             })
             .on(ev::pointermove, move |event| {
                 event.stop_propagation();
@@ -168,7 +180,23 @@ impl PinnedCard {
     }
 }
 
-fn grab(event: &ev::PointerEvent, idea: IdeaId, held: Held, at: Placement, handles: Handles) {
+/// A pointer that takes hold of a card: where on the card it holds it, and where the card lies.
+struct Grabbing<'a> {
+    event: &'a ev::PointerEvent,
+    idea: IdeaId,
+    held: Held,
+    at: Placement,
+    handles: Handles,
+}
+
+fn grab(grabbing: Grabbing<'_>) {
+    let Grabbing {
+        event,
+        idea,
+        held,
+        at,
+        handles,
+    } = grabbing;
     event.stop_propagation();
 
     if let Some(under) = event

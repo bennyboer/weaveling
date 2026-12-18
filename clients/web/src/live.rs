@@ -44,11 +44,29 @@ fn about_as_told(about: &[(&str, &str)]) -> String {
         .expect("what a subscription is about is plain text")
 }
 
+/// What a subscription calls as it hears: with each frame, once it is open,
+/// and, where asked, the first time nothing is there to follow.
+/// They must live as long as the subscription does.
+struct Listeners {
+    heard: Closure<dyn Fn(String)>,
+    opened: Closure<dyn Fn()>,
+    not_there: Option<Closure<dyn Fn()>>,
+}
+
+/// What a subscription follows, and whom it tells:
+/// the topic and what in it, who hears each frame, who is told once it is open,
+/// and who is told the first time nothing is there to follow.
+pub struct Following<'a, Heard, Opened, NotThere> {
+    pub topic: &'a str,
+    pub about: &'a [(&'a str, &'a str)],
+    pub heard: Heard,
+    pub opened: Opened,
+    pub not_there: NotThere,
+}
+
 pub struct Subscription {
     subscription: LiveSubscription,
-    _heard: Closure<dyn Fn(String)>,
-    _opened: Closure<dyn Fn()>,
-    _not_there: Option<Closure<dyn Fn()>>,
+    _listeners: Listeners,
 }
 
 impl Subscription {
@@ -58,52 +76,62 @@ impl Subscription {
         heard: impl Fn(FrameDTO) + 'static,
         opened: impl Fn() + 'static,
     ) -> Self {
-        Self::started(topic, about, heard, opened, None)
+        Self::started(
+            topic,
+            about,
+            Listeners {
+                heard: heard_as_frames(heard),
+                opened: Closure::<dyn Fn()>::new(opened),
+                not_there: None,
+            },
+        )
     }
 
     /// Starts one that is also told the first time the server finds nothing there to follow, while it keeps asking again.
     /// The server says so alike for what is not there and for what the asker may not follow,
     /// so whoever started it can ask what is there by other means.
     pub fn start_told_not_there(
-        topic: &str,
-        about: &[(&str, &str)],
-        heard: impl Fn(FrameDTO) + 'static,
-        opened: impl Fn() + 'static,
-        not_there: impl Fn() + 'static,
+        following: Following<
+            '_,
+            impl Fn(FrameDTO) + 'static,
+            impl Fn() + 'static,
+            impl Fn() + 'static,
+        >,
     ) -> Self {
-        Self::started(
+        let Following {
             topic,
             about,
             heard,
             opened,
-            Some(Closure::<dyn Fn()>::new(not_there)),
+            not_there,
+        } = following;
+
+        Self::started(
+            topic,
+            about,
+            Listeners {
+                heard: heard_as_frames(heard),
+                opened: Closure::<dyn Fn()>::new(opened),
+                not_there: Some(Closure::<dyn Fn()>::new(not_there)),
+            },
         )
     }
 
-    fn started(
-        topic: &str,
-        about: &[(&str, &str)],
-        heard: impl Fn(FrameDTO) + 'static,
-        opened: impl Fn() + 'static,
-        not_there: Option<Closure<dyn Fn()>>,
-    ) -> Self {
-        let heard = heard_as_frames(heard);
-        let opened = Closure::<dyn Fn()>::new(opened);
+    fn started(topic: &str, about: &[(&str, &str)], listeners: Listeners) -> Self {
         let subscription = LiveSubscription::new(
             topic,
             &about_as_told(about),
-            &heard,
-            &opened,
-            not_there
+            &listeners.heard,
+            &listeners.opened,
+            listeners
+                .not_there
                 .as_ref()
                 .map_or(&JsValue::UNDEFINED, |told| told.as_ref()),
         );
 
         Self {
             subscription,
-            _heard: heard,
-            _opened: opened,
-            _not_there: not_there,
+            _listeners: listeners,
         }
     }
 }

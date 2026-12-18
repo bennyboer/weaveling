@@ -218,7 +218,7 @@ pub fn row(invited: Invited, invitation: InvitationToYou) -> impl IntoView {
     let speech = expect_context::<Speech>();
     let lead = match &invitation.invited_by {
         Some(by) => avatar::avatar(by, Some(by), None).into_any(),
-        None => crate::notifications::noticed::marked("quiet"),
+        None => crate::notifications::notice_row::marked("quiet"),
     };
     let until = invitation.until;
     let until = move || {
@@ -229,7 +229,7 @@ pub fn row(invited: Invited, invitation: InvitationToYou) -> impl IntoView {
     let id = StoredValue::new(invitation.id.clone());
     let project = StoredValue::new(invitation.project.clone());
     let said = move || {
-        crate::notifications::noticed::emphasised(&crate::notifications::invited::said(
+        crate::notifications::names_set_apart::emphasised(&crate::notifications::invited::said(
             &invitation,
             speech,
         ))
@@ -261,13 +261,13 @@ fn said(invitation: &InvitationToYou, speech: Speech) -> String {
         "project",
         invitation.project_name.as_deref().map_or_else(
             || speech.say("notice-invitation-unnamed-project"),
-            crate::notifications::noticed::named,
+            crate::notifications::names_set_apart::named,
         ),
     );
     told.set("role", invitation.role.named());
     match &invitation.invited_by {
         Some(by) => {
-            told.set("by", crate::notifications::noticed::named(by));
+            told.set("by", crate::notifications::names_set_apart::named(by));
             speech.say_with("notice-invitation-by", &told)
         }
         None => speech.say_with("notice-invitation", &told),

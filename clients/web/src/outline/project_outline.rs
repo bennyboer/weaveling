@@ -2,10 +2,10 @@ use leptos::prelude::*;
 use leptos_router::hooks;
 
 use crate::act::{Act, Here};
-use crate::http::ApiError;
 use crate::ideas::followed::FollowedIdeas;
 use crate::ideas::model::Idea;
-use crate::outline::model::{Attachment, Outline, OutlineChange, Section, SectionId};
+use crate::outline::intent::{Intent, Urge};
+use crate::outline::model::{Attachment, Outline, Section, SectionId};
 use crate::outline::service;
 use crate::problem::Refused;
 use crate::projects::model::ProjectId;
@@ -14,8 +14,7 @@ use crate::scenes::followed as scenes_followed;
 use crate::scenes::model;
 use crate::scenes::model::SceneSummary;
 use crate::scenes::service as scene_service;
-use crate::working_copy;
-use crate::working_copy::{Versioned, WorkingCopy};
+use crate::working_copy::WorkingCopy;
 use outline_contract::OutlineEventDTO;
 
 /// The outline of a project as its page holds it: the sections with what is placed in them,
@@ -32,46 +31,6 @@ pub struct ProjectOutline {
     added: RwSignal<Option<SectionId>>,
     working: WorkingCopy<Outline, Intent>,
     writing: Act<SectionId>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-enum Intent {
-    Add {
-        under: Option<SectionId>,
-        after: Option<SectionId>,
-        title: String,
-    },
-    Retitle {
-        section: SectionId,
-        title: String,
-    },
-    Urge {
-        section: SectionId,
-        urge: Urge,
-    },
-    Place {
-        section: SectionId,
-        under: Option<SectionId>,
-        after: Option<SectionId>,
-    },
-    Remove {
-        section: SectionId,
-    },
-    Attach {
-        attachment: Attachment,
-        to: SectionId,
-    },
-    Detach {
-        attachment: Attachment,
-    },
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Urge {
-    Earlier,
-    Later,
-    Promote,
-    Demote,
 }
 
 impl ProjectOutline {
@@ -440,7 +399,7 @@ impl ProjectOutline {
 }
 
 /// The last section at the top level, after which a new one is added at the end.
-fn last_at_the_top(sections: &[Section]) -> Option<SectionId> {
+pub(super) fn last_at_the_top(sections: &[Section]) -> Option<SectionId> {
     sections
         .iter()
         .rfind(|held| held.parent.is_none())
@@ -448,7 +407,7 @@ fn last_at_the_top(sections: &[Section]) -> Option<SectionId> {
 }
 
 /// The sections directly under `parent`, or at the top where there is none, in their order.
-fn under(sections: Vec<Section>, parent: Option<&SectionId>) -> Vec<Section> {
+pub(super) fn under(sections: Vec<Section>, parent: Option<&SectionId>) -> Vec<Section> {
     sections
         .into_iter()
         .filter(|section| section.parent.as_ref() == parent)
@@ -456,234 +415,9 @@ fn under(sections: Vec<Section>, parent: Option<&SectionId>) -> Vec<Section> {
 }
 
 /// Whether a scene placed in the outline is missing from the scenes known.
-fn any_scene_unknown(attached: &[Attachment], known: &[SceneSummary]) -> bool {
+pub(super) fn any_scene_unknown(attached: &[Attachment], known: &[SceneSummary]) -> bool {
     attached.iter().any(|attached| match attached {
         Attachment::Scene(scene) => known.iter().all(|held| &held.id != scene),
         Attachment::Idea(_) => false,
     })
-}
-
-impl Versioned for Outline {
-    fn version(&self) -> u64 {
-        self.version
-    }
-}
-
-impl working_copy::Intent<Outline> for Intent {
-    fn lay_over(&self, open: &mut Outline) {
-        match self {
-            Self::Retitle { section, title } => {
-                if let Some(held) = open.sections.iter_mut().find(|held| &held.id == section) {
-                    held.title = title.clone();
-                }
-            }
-            Self::Detach { attachment } => {
-                for section in &mut open.sections {
-                    section.attachments.retain(|held| held != attachment);
-                }
-            }
-            Self::Add { .. }
-            | Self::Urge { .. }
-            | Self::Place { .. }
-            | Self::Remove { .. }
-            | Self::Attach { .. } => {}
-        }
-    }
-
-    fn merged_after(&self, earlier: &Self) -> Option<Self> {
-        match (self, earlier) {
-            (
-                Self::Retitle { section, .. },
-                Self::Retitle {
-                    section: before, ..
-                },
-            ) if section == before => Some(self.clone()),
-            _ => None,
-        }
-    }
-}
-
-impl Intent {
-    async fn made_on(
-        &self,
-        on: &Outline,
-        project: &ProjectId,
-        added: RwSignal<Option<SectionId>>,
-    ) -> Result<Outline, ApiError> {
-        let Some(told) = self.sent(on, added).await? else {
-            return service::open(project).await;
-        };
-
-        match on.fits(&told) {
-            true => Ok(on.changed_by(told)),
-            false => service::open(project).await,
-        }
-    }
-
-    /// Sends the intent, and tells the change it made; none where the outline is to be read anew.
-    async fn sent(
-        &self,
-        on: &Outline,
-        added: RwSignal<Option<SectionId>>,
-    ) -> Result<Option<OutlineChange>, ApiError> {
-        let version = on.version;
-        let told = match self {
-            Self::Add {
-                under,
-                after,
-                title,
-            } => {
-                let (section, told) =
-                    service::add(&on.id, under.clone(), after.clone(), title, version).await?;
-                _ = added.try_set(Some(section));
-                told
-            }
-            Self::Retitle { section, title } => {
-                service::retitle(&on.id, section, title, version).await?
-            }
-            Self::Urge { section, urge } => Self::urged(on, section, *urge).await?,
-            Self::Place {
-                section,
-                under,
-                after,
-            } => service::place(&on.id, section, under.clone(), after.clone(), version).await?,
-            Self::Remove { section } => service::remove(&on.id, section, version).await?,
-            Self::Attach { attachment, to } => {
-                let behind = on
-                    .sections
-                    .iter()
-                    .find(|section| &section.id == to)
-                    .and_then(|section| section.attachments.last().cloned());
-
-                service::attach(&on.id, attachment, to, behind, version).await?
-            }
-            Self::Detach { attachment } => {
-                service::detach(&on.id, attachment, version).await?;
-
-                return Ok(None);
-            }
-        };
-
-        Ok(Some(told))
-    }
-
-    async fn urged(
-        on: &Outline,
-        section: &SectionId,
-        urge: Urge,
-    ) -> Result<OutlineChange, ApiError> {
-        match urge {
-            Urge::Promote => service::promote(&on.id, section, on.version).await,
-            Urge::Demote => service::demote(&on.id, section, on.version).await,
-            shifted => {
-                service::place(
-                    &on.id,
-                    section,
-                    on.parent_of(section),
-                    on.landing_for(section, shifted == Urge::Later),
-                    on.version,
-                )
-                .await
-            }
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::ideas::model::IdeaId;
-    use crate::scenes::model::SceneId;
-
-    fn a_section(id: &str, parent: Option<&str>) -> Section {
-        Section {
-            id: SectionId::from(id.to_owned()),
-            parent: parent.map(|parent| SectionId::from(parent.to_owned())),
-            title: id.to_owned(),
-            attachments: Vec::new(),
-        }
-    }
-
-    fn ids(sections: &[Section]) -> Vec<String> {
-        sections
-            .iter()
-            .map(|section| section.id.to_string())
-            .collect()
-    }
-
-    #[test]
-    fn a_section_added_at_the_end_follows_the_last_one_at_the_top() {
-        // given:
-        let sections = vec![
-            a_section("one", None),
-            a_section("two", None),
-            a_section("inside", Some("two")),
-        ];
-
-        // when:
-        let last = crate::outline::project_outline::last_at_the_top(&sections);
-
-        // then:
-        assert_eq!(last, Some(SectionId::from("two".to_owned())));
-    }
-
-    #[test]
-    fn a_section_added_to_an_empty_outline_follows_nothing() {
-        // expect:
-        assert_eq!(crate::outline::project_outline::last_at_the_top(&[]), None);
-    }
-
-    #[test]
-    fn the_sections_under_a_parent_are_only_its_own_in_their_order() {
-        // given:
-        let sections = vec![
-            a_section("one", None),
-            a_section("first", Some("one")),
-            a_section("deeper", Some("first")),
-            a_section("second", Some("one")),
-        ];
-        let one = SectionId::from("one".to_owned());
-
-        // when:
-        let under = crate::outline::project_outline::under(sections, Some(&one));
-
-        // then:
-        assert_eq!(ids(&under), vec!["first", "second"]);
-    }
-
-    #[test]
-    fn the_sections_without_a_parent_are_those_at_the_top() {
-        // given:
-        let sections = vec![
-            a_section("one", None),
-            a_section("inside", Some("one")),
-            a_section("two", None),
-        ];
-
-        // when:
-        let under = crate::outline::project_outline::under(sections, None);
-
-        // then:
-        assert_eq!(ids(&under), vec!["one", "two"]);
-    }
-
-    #[test]
-    fn only_a_placed_scene_missing_from_those_known_is_unknown() {
-        // given:
-        let attached = vec![
-            Attachment::Idea(IdeaId::from("idea_1".to_owned())),
-            Attachment::Scene(SceneId::from("scene_1".to_owned())),
-        ];
-
-        // expect:
-        assert!(crate::outline::project_outline::any_scene_unknown(
-            &attached,
-            &[]
-        ));
-        // and:
-        assert!(!crate::outline::project_outline::any_scene_unknown(
-            &attached[..1],
-            &[]
-        ));
-    }
 }

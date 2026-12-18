@@ -119,16 +119,29 @@ pub enum Extending {
     Until(Date),
 }
 
+/// A copy's times as they stand, and how each is to be moved later: until when it is open, and when it is deleted.
+/// The days are counted from now, where the reader is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TimesToExtend {
+    pub now: OffsetDateTime,
+    pub here: UtcOffset,
+    /// Until when the copy is open and when it is deleted, as they stand.
+    pub stands: (Option<OffsetDateTime>, Option<OffsetDateTime>),
+    pub open: Extending,
+    pub kept: Extending,
+}
+
 /// A copy's times once extended, which only ever move later.
 /// Days are counted from where a time stands now, or from now if it has passed; a day earlier than where it stands is not taken.
 /// A time with no end stays so, and the copy still never stays open beyond its deletion.
-pub fn extended(
-    now: OffsetDateTime,
-    here: UtcOffset,
-    (open_until, deleted_on): (Option<OffsetDateTime>, Option<OffsetDateTime>),
-    open: Extending,
-    kept: Extending,
-) -> (Option<OffsetDateTime>, Option<OffsetDateTime>) {
+pub fn extended(times: TimesToExtend) -> (Option<OffsetDateTime>, Option<OffsetDateTime>) {
+    let TimesToExtend {
+        now,
+        here,
+        stands: (open_until, deleted_on),
+        open,
+        kept,
+    } = times;
     let later = |stands: Option<OffsetDateTime>, moved: Extending| match (stands, moved) {
         (None, _) => None,
         (stands, Extending::AsItIs) => stands,
@@ -291,20 +304,20 @@ mod tests {
         let closed = (Some(NOW - Duration::days(10)), deleted);
 
         // when: each is opened for 30 days more
-        let (still_open, _) = extended(
-            NOW,
-            UtcOffset::UTC,
-            open,
-            Extending::Days(30),
-            Extending::AsItIs,
-        );
-        let (open_again, _) = extended(
-            NOW,
-            UtcOffset::UTC,
-            closed,
-            Extending::Days(30),
-            Extending::AsItIs,
-        );
+        let (still_open, _) = extended(TimesToExtend {
+            now: NOW,
+            here: UtcOffset::UTC,
+            stands: open,
+            open: Extending::Days(30),
+            kept: Extending::AsItIs,
+        });
+        let (open_again, _) = extended(TimesToExtend {
+            now: NOW,
+            here: UtcOffset::UTC,
+            stands: closed,
+            open: Extending::Days(30),
+            kept: Extending::AsItIs,
+        });
 
         // then: the open one runs on from its end, the closed one from now
         assert_eq!(still_open, Some(NOW + Duration::days(40)));
@@ -320,13 +333,13 @@ mod tests {
         );
 
         // when: it is to be deleted on a day before that
-        let (_, deleted_on) = extended(
-            NOW,
-            UtcOffset::UTC,
+        let (_, deleted_on) = extended(TimesToExtend {
+            now: NOW,
+            here: UtcOffset::UTC,
             stands,
-            Extending::AsItIs,
-            Extending::Until(date!(2026 - 11 - 20)),
-        );
+            open: Extending::AsItIs,
+            kept: Extending::Until(date!(2026 - 11 - 20)),
+        });
 
         // then: it is deleted when it was to be, not earlier
         assert_eq!(deleted_on, Some(NOW + Duration::days(60)));
@@ -338,13 +351,13 @@ mod tests {
         let endless = (None, None);
 
         // when: it is given an end
-        let moved = extended(
-            NOW,
-            UtcOffset::UTC,
-            endless,
-            Extending::Days(7),
-            Extending::Days(90),
-        );
+        let moved = extended(TimesToExtend {
+            now: NOW,
+            here: UtcOffset::UTC,
+            stands: endless,
+            open: Extending::Days(7),
+            kept: Extending::Days(90),
+        });
 
         // then: it keeps having none, as an end would cut it short
         assert_eq!(moved, (None, None));
@@ -359,13 +372,13 @@ mod tests {
         );
 
         // when: it is opened with no end, its deletion left as it is
-        let (open_until, deleted_on) = extended(
-            NOW,
-            UtcOffset::UTC,
+        let (open_until, deleted_on) = extended(TimesToExtend {
+            now: NOW,
+            here: UtcOffset::UTC,
             stands,
-            Extending::NoEnd,
-            Extending::AsItIs,
-        );
+            open: Extending::NoEnd,
+            kept: Extending::AsItIs,
+        });
 
         // then: it closes when it is deleted
         assert_eq!(open_until, deleted_on);

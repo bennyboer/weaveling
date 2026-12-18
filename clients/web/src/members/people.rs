@@ -9,6 +9,7 @@ use leptos_router::hooks;
 use crate::accounts::{CurrentSession, SignInState};
 use crate::avatar;
 use crate::blocks;
+use crate::blocks::Row;
 use crate::http::ApiError;
 use crate::live::Subscription;
 use crate::members::intent::Intent;
@@ -212,16 +213,16 @@ impl People {
         );
         let named = member.name;
 
-        blocks::row(
-            pictured,
-            (
+        blocks::row(Row {
+            leading: pictured,
+            name: (
                 move || crate::members::people::shown_name(&named),
                 yourself.then(|| html::span().class("you").child(speech::said("members-you"))),
             ),
-            member.email.unwrap_or_default(),
-            held,
-            (choice, action),
-        )
+            detail: member.email.unwrap_or_default(),
+            marks: held,
+            actions: (choice, action),
+        })
     }
 
     /// What may be done about a member: leaving where it is you, removing them where you own the project.

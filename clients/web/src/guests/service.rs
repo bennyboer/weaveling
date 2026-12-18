@@ -45,24 +45,30 @@ pub async fn issue_invitation(
         .ok_or(ApiError::Unexpected)
 }
 
+/// Invitations by email to a reading copy: the addresses, the known guests picked by their id,
+/// the password the links ask, if any, and the language the mails are written in.
+pub struct EmailInvitations {
+    pub reading_copy: ReadingCopyId,
+    pub emails: Vec<String>,
+    pub known: Vec<String>,
+    pub password: Option<String>,
+    pub language: Language,
+}
+
 /// Invites each address, and each known guest picked by their id, to a copy by a link of its own,
 /// mailed to an address where the mail can go out, in the language given; a known guest is told in theirs.
 pub async fn invite_by_email(
-    copy: &ReadingCopyId,
-    emails: Vec<String>,
-    known: Vec<String>,
-    password: Option<String>,
-    language: Language,
+    invitations: EmailInvitations,
 ) -> Result<Vec<GuestInvitation>, ApiError> {
-    let language = Some(language.tag().to_owned());
+    let language = Some(invitations.language.tag().to_owned());
 
     issued(
-        copy,
-        password,
+        &invitations.reading_copy,
+        invitations.password,
         ForWhomDTO::People {
-            emails,
+            emails: invitations.emails,
             language,
-            known,
+            known: invitations.known,
         },
     )
     .await
@@ -209,18 +215,29 @@ pub async fn invited_to(token: &str) -> Result<Option<InvitedTo>, ApiError> {
     }
 }
 
+/// Joining through a link as a guest: the link's token, the name to join under, perhaps an address
+/// for their own link, the password the link asks, and the purposes consented to with the address.
+pub struct JoiningAsGuest {
+    pub token: String,
+    pub name: String,
+    pub email: Option<String>,
+    pub password: Option<String>,
+    pub consents: Vec<String>,
+}
+
 /// Joins through a link as a guest, under a name, perhaps leaving an address for their own link,
 /// and with it consenting to the purposes given.
-pub async fn join_as_guest(
-    token: &str,
-    name: &str,
-    email: Option<String>,
-    password: Option<String>,
-    consents: Vec<String>,
-) -> Result<Joined, ApiError> {
+pub async fn join_as_guest(joining: JoiningAsGuest) -> Result<Joined, ApiError> {
+    let JoiningAsGuest {
+        token,
+        name,
+        email,
+        password,
+        consents,
+    } = joining;
     let payload = JoinAsGuestRequest {
-        token: token.to_owned(),
-        name: name.to_owned(),
+        token,
+        name,
         consents: if email.is_some() {
             consents
         } else {

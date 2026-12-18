@@ -1,0 +1,1429 @@
+/* A line quoted in a comment, as Markdown draws one: set in behind a bar, on a faint wash, in a quieter colour. */
+@mixin quoted {
+  margin: 0 0 0.5rem;
+  padding: 0.25rem 0.75rem;
+  border-left: 3px solid color-mix(in srgb, var(--muted) 70%, transparent);
+  border-radius: 0 0.25rem 0.25rem 0;
+  background: color-mix(in srgb, var(--muted) 10%, transparent);
+  color: var(--muted);
+}
+
+
+.drawer.reading-feedback,
+.feedback-on-scene,
+.feedback-view,
+.mark-card {
+  .inside {
+    display: flex;
+    flex-direction: column;
+    gap: 0.875rem;
+  }
+
+  .nothing-yet {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+
+  /* A copy nobody reads yet points to remarks, in their colour, and to sharing it. */
+  .nobody-reads {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+    padding: 1rem;
+    border: 1px solid color-mix(in srgb, var(--remark) 45%, var(--line));
+    border-radius: 0.75rem;
+    background: color-mix(in srgb, var(--remark) 7%, var(--raised));
+
+    h3 {
+      margin: 0;
+      font: 500 1.05rem/1.3 var(--reading);
+    }
+
+    p {
+      margin: 0;
+      font-size: 0.85rem;
+      line-height: 1.55;
+    }
+
+    button {
+      align-self: flex-start;
+    }
+  }
+
+  .drafts {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+    padding: 0.875rem;
+    border: 1px dashed color-mix(in srgb, var(--accent) 60%, transparent);
+    border-radius: 0.75rem;
+    background: color-mix(in srgb, var(--accent) 6%, transparent);
+  }
+
+  .drafts-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.5rem;
+
+    b {
+      font: 500 1rem/1.3 var(--heading);
+    }
+
+    .hint {
+      font: 400 0.75rem/1.4 var(--reading);
+      color: var(--muted);
+    }
+  }
+
+  .note {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.75rem 0.875rem;
+    border: 1px solid color-mix(in srgb, var(--muted) 60%, transparent);
+    border-radius: 0.625rem;
+    background: var(--raised);
+
+    &.draft {
+      border-style: dashed;
+      border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+    }
+
+    /* A remark is teal where feedback is amber, and every reader of the copy sees it. */
+    &.remark {
+      border-color: color-mix(in srgb, var(--remark) 50%, transparent);
+      background: color-mix(in srgb, var(--remark) 6%, var(--raised));
+
+      &.writing {
+        border-style: solid;
+        border-color: var(--remark);
+      }
+    }
+
+    &.remark .quote {
+      border-left-color: color-mix(in srgb, var(--remark) 60%, transparent);
+    }
+
+    .who .remark-mark {
+      align-self: center;
+    }
+
+    .remark-mark {
+      align-self: flex-start;
+      padding: 0.125rem 0.5rem;
+      border-radius: 99px;
+      background: color-mix(in srgb, var(--remark) 16%, transparent);
+      color: var(--ink);
+      font: 500 0.6875rem/1.4 var(--reading);
+    }
+
+    > .hint {
+      margin: 0;
+      font: 400 0.75rem/1.45 var(--reading);
+      color: var(--muted);
+    }
+
+    /* Marked done or not done, it fades before it moves to where it is shown now. */
+    &.leaving {
+      opacity: 0;
+      transform: translateY(-0.25rem);
+      transition:
+        opacity 0.25s ease-in,
+        transform 0.25s ease-in;
+    }
+  }
+
+  .quote {
+    margin: 0;
+    padding-left: 0.625rem;
+    border-left: 2px solid color-mix(in srgb, var(--accent) 50%, transparent);
+    font: italic 400 0.9rem/1.45 var(--heading);
+    color: var(--muted);
+  }
+
+  .on {
+    margin: 0;
+    font: 400 0.75rem/1.4 var(--reading);
+    color: var(--muted);
+  }
+
+  .comment {
+    font: 300 0.875rem/1.5 var(--reading);
+
+    /* A comment whose words went with its writer keeps its place, saying only that it was deleted. */
+    &.erased {
+      color: var(--muted);
+      font-style: italic;
+    }
+
+    .mention {
+      color: var(--accent);
+      font-weight: 500;
+    }
+
+    p,
+    ul,
+    ol {
+      margin: 0 0 0.375rem;
+    }
+
+    blockquote {
+      @include quoted;
+    }
+
+    > :last-child {
+      margin-bottom: 0;
+    }
+
+    a {
+      color: var(--accent);
+    }
+  }
+
+  .drafts > .submit {
+    min-height: 2.625rem;
+    border: 1px solid var(--accent);
+    border-radius: 0.5rem;
+    background: var(--accent);
+    padding: 0.5rem 0.75rem;
+    color: var(--paper);
+    font: 500 0.875rem/1.3 var(--reading);
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.6;
+      cursor: default;
+    }
+  }
+
+  .drafts > .hint {
+    margin: 0;
+    font: 400 0.75rem/1.45 var(--reading);
+    color: var(--muted);
+  }
+
+  .given {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+
+    h2 {
+      margin: 0.25rem 0 0;
+      font: 500 1.125rem/1.3 var(--heading);
+    }
+
+    /* A section's heading folds it away; the chevron turns while it is folded. */
+    h2.folding button {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.375rem;
+      min-height: 2rem;
+      padding: 0 0.25rem 0 0;
+      border: none;
+      background: none;
+      color: inherit;
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+
+      svg {
+        width: 1rem;
+        height: 1rem;
+        margin-top: -0.2rem;
+        color: var(--muted);
+        transition: rotate 0.15s ease-out;
+      }
+
+      &[aria-expanded="false"] svg {
+        rotate: -90deg;
+      }
+    }
+
+    h3 {
+      margin: 0.5rem 0 0;
+      font: 500 0.95rem/1.3 var(--heading);
+    }
+  }
+
+  .reader {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+  }
+
+  .who {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font: 500 0.8rem/1.2 var(--reading);
+
+    .initial {
+      display: grid;
+      place-items: center;
+      width: 1.5rem;
+      height: 1.5rem;
+      border-radius: 50%;
+      background: color-mix(in srgb, var(--accent) 70%, var(--ink));
+      color: var(--paper);
+      font: 500 0.7rem/1 var(--reading);
+    }
+
+    small {
+      font-weight: 400;
+      color: var(--muted);
+    }
+
+    /* Something erased names nobody: its initial an empty ring, and its label as quiet as its marker. */
+    &.erased {
+      color: var(--muted);
+
+      .initial {
+        border: 1px dashed var(--muted);
+        background: transparent;
+      }
+    }
+  }
+
+  .note-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+
+    > .done-toggle,
+    > .done-mark {
+      margin-left: auto;
+    }
+  }
+
+  .check {
+    width: 1.125rem;
+    height: 1.125rem;
+    fill: none;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+
+    circle {
+      stroke: color-mix(in srgb, var(--muted) 70%, transparent);
+      transition: fill 0.2s, stroke 0.2s;
+    }
+
+    path {
+      stroke: var(--paper);
+      stroke-dasharray: 12;
+      stroke-dashoffset: 12;
+    }
+  }
+
+  /* Deleting feedback given, a small trash can beside the done mark, which it leaves at the end. */
+  .delete-given {
+    display: inline-grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+
+    svg {
+      width: 1rem;
+      height: 1rem;
+    }
+
+    &:hover,
+    &:focus-visible {
+      background: color-mix(in srgb, var(--muted) 14%, transparent);
+      color: var(--danger, #e39a84);
+    }
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+  }
+
+  /* A piece's own page, opened or its address copied, quiet icons at the start of what stands on the right. */
+  .piece-links {
+    display: inline-flex;
+    gap: 0.125rem;
+  }
+
+  .piece-link {
+    display: inline-grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+
+    svg {
+      width: 1rem;
+      height: 1rem;
+    }
+
+    &:hover,
+    &:focus-visible {
+      background: color-mix(in srgb, var(--muted) 14%, transparent);
+      color: var(--ink);
+    }
+
+    &.copied {
+      color: var(--accent);
+    }
+  }
+
+  .note-foot > .piece-links {
+    margin-left: auto;
+
+    ~ .delete-given,
+    ~ .done-toggle,
+    ~ .done-mark {
+      margin-left: 0;
+    }
+  }
+
+  .note-foot > .delete-given {
+    margin-left: auto;
+
+    + .done-toggle,
+    + .done-mark {
+      margin-left: 0;
+    }
+  }
+
+  .done-toggle {
+    display: inline-grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: none;
+    cursor: pointer;
+
+    .check {
+      width: 1.5rem;
+      height: 1.5rem;
+    }
+
+    &:hover,
+    &:focus-visible {
+      background: color-mix(in srgb, var(--muted) 14%, transparent);
+
+      circle {
+        stroke: var(--ink);
+      }
+    }
+
+    &:hover:not([aria-pressed="true"]) path {
+      stroke: color-mix(in srgb, var(--muted) 60%, transparent);
+      stroke-dashoffset: 0;
+    }
+
+    &[aria-pressed="true"] {
+      circle {
+        fill: var(--accent);
+        stroke: var(--accent);
+      }
+
+      path {
+        stroke: var(--paper);
+        stroke-dashoffset: 0;
+      }
+    }
+
+    &.drawing[aria-pressed="true"] {
+      .check {
+        animation: check-grows 0.5s ease-out;
+      }
+
+      path {
+        animation: check-drawn 0.35s ease-out 0.05s backwards;
+      }
+    }
+  }
+
+  .done-mark {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    font: 400 0.75rem/1.4 var(--reading);
+    color: var(--muted);
+
+    circle {
+      fill: color-mix(in srgb, var(--muted) 45%, transparent);
+      stroke: none;
+    }
+
+    path {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .done-toggle.drawing[aria-pressed="true"] {
+      .check,
+      path {
+        animation: none;
+      }
+    }
+  }
+
+  /* A comment's thread: its replies under it, each set in behind a line, with what opens them and starts a reply. */
+  .thread {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid color-mix(in srgb, var(--muted) 30%, transparent);
+  }
+
+  .thread-head {
+    display: flex;
+    gap: 0.75rem;
+
+    button {
+      padding: 0;
+      border: none;
+      background: none;
+      color: var(--muted);
+      font: 500 0.75rem/1.4 var(--reading);
+      cursor: pointer;
+
+      &:hover,
+      &:focus-visible {
+        color: var(--ink);
+      }
+    }
+  }
+
+  .reply-to {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+
+    svg {
+      width: 0.875rem;
+      height: 0.875rem;
+    }
+  }
+
+  .reply {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    padding-left: 0.75rem;
+    border-left: 2px solid color-mix(in srgb, var(--accent) 35%, transparent);
+
+    .who .initial {
+      width: 1.25rem;
+      height: 1.25rem;
+      font-size: 0.6rem;
+    }
+  }
+
+  .note-actions {
+    display: flex;
+    gap: 0.75rem;
+
+    button {
+      padding: 0;
+      border: none;
+      background: none;
+      color: var(--muted);
+      font: 400 0.75rem/1.4 var(--reading);
+      cursor: pointer;
+
+      &:hover,
+      &:focus-visible {
+        color: var(--ink);
+      }
+    }
+  }
+}
+
+/* Where a comment is written: the copy's column and the dialog on the live work, and, for replies, the feedback view and the inspector. */
+.drawer.reading-feedback,
+.dialog.comment-on-live,
+.feedback-on-scene,
+.feedback-view {
+  .comment-on {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.5rem;
+    padding: 0 0.875rem;
+    border: 1px dashed color-mix(in srgb, var(--muted) 70%, transparent);
+    border-radius: 0.5rem;
+    background: none;
+    color: var(--ink);
+    font: 400 0.875rem/1 var(--reading);
+    cursor: pointer;
+
+    &:hover,
+    &:focus-visible {
+      border-color: var(--accent);
+    }
+  }
+
+  /* Whoever may leave remarks begins a comment or a remark on the whole copy, side by side. */
+  .on-the-whole {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+
+    .hint {
+      font: 400 0.75rem/1.4 var(--reading);
+      color: var(--muted);
+    }
+
+    .both {
+      display: flex;
+      gap: 0.5rem;
+
+      .comment-on {
+        flex: 1;
+        justify-content: center;
+      }
+    }
+  }
+
+  .composer {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  /* Between the reply field and its buttons, who from outside the project reads the reply, where anyone does. */
+  .read-by {
+    margin: 0;
+    font: 400 0.75rem/1.45 var(--reading);
+    color: var(--muted);
+  }
+
+  .composer-toolbar {
+    display: flex;
+    gap: 0.25rem;
+
+    button {
+      display: grid;
+      place-items: center;
+      width: 2rem;
+      height: 2rem;
+      padding: 0;
+      border: 1px solid transparent;
+      border-radius: 0.375rem;
+      background: none;
+      color: var(--muted);
+      cursor: pointer;
+
+      &:hover,
+      &:focus-visible {
+        border-color: color-mix(in srgb, var(--muted) 70%, transparent);
+        color: var(--ink);
+      }
+    }
+  }
+
+  .composer-linking {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+
+    input {
+      flex: 1 1 10rem;
+      min-height: 2rem;
+      padding: 0 0.5rem;
+      border: 1px solid var(--muted);
+      border-radius: 0.375rem;
+      background: var(--raised);
+      color: var(--ink);
+      font: 400 0.8125rem/1.4 var(--reading);
+    }
+
+    button {
+      min-height: 2rem;
+      padding: 0 0.75rem;
+      border: 1px solid var(--muted);
+      border-radius: 0.375rem;
+      background: var(--raised);
+      color: var(--ink);
+      font: 400 0.8125rem/1 var(--reading);
+      cursor: pointer;
+    }
+
+    .refused {
+      flex-basis: 100%;
+      margin: 0;
+      color: var(--alarm);
+      font-size: 0.75rem;
+    }
+  }
+
+  .comment-host {
+    position: relative;
+
+    &[data-blank="true"]::after {
+      content: attr(data-placeholder);
+      position: absolute;
+      top: 0.5rem;
+      left: 0.625rem;
+      color: var(--muted);
+      font: 300 0.875rem/1.5 var(--reading);
+      pointer-events: none;
+    }
+  }
+
+  .comment-field {
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    min-height: 5rem;
+    max-height: 16rem;
+    overflow: auto;
+    padding: 0.5rem 0.625rem;
+    border: 1px solid var(--muted);
+    border-radius: 0.5rem;
+    background: var(--raised);
+    font: 300 0.875rem/1.5 var(--reading);
+    color: var(--ink);
+
+    &:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+
+    p,
+    ul,
+    ol {
+      margin: 0 0 0.375rem;
+    }
+
+    ul,
+    ol {
+      padding-left: 1.25rem;
+    }
+
+    > :last-child {
+      margin-bottom: 0;
+    }
+
+    strong {
+      font-weight: 600;
+    }
+
+    .mention {
+      color: var(--accent);
+      font-weight: 500;
+    }
+
+    blockquote {
+      @include quoted;
+    }
+
+    a {
+      color: var(--accent);
+    }
+  }
+
+  /* A reply is written smaller, as it answers what stands above it. */
+  .reply .composer-toolbar button {
+    width: 1.75rem;
+    height: 1.75rem;
+  }
+
+  .reply .composer-actions button {
+    min-height: 1.875rem;
+    padding: 0 0.75rem;
+    font-size: 0.75rem;
+  }
+
+  /* Whom an "@" offers to mention, under the field, the one Enter would choose marked. */
+  .mentioning {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0.25rem;
+    list-style: none;
+    border: 1px solid color-mix(in srgb, var(--muted) 60%, transparent);
+    border-radius: 0.5rem;
+    background: var(--raised);
+
+    li {
+      padding: 0.375rem 0.625rem;
+      border-radius: 0.375rem;
+      font: 400 0.875rem/1.3 var(--reading);
+      color: var(--ink);
+      cursor: pointer;
+
+      &.highlighted,
+      &:hover {
+        background: color-mix(in srgb, var(--accent) 18%, transparent);
+      }
+    }
+  }
+
+  .composer-actions {
+    display: flex;
+    gap: 0.5rem;
+
+    button {
+      min-height: 2.25rem;
+      padding: 0 0.875rem;
+      border: 1px solid var(--muted);
+      border-radius: 0.5rem;
+      background: var(--raised);
+      color: var(--ink);
+      font: 400 0.8125rem/1 var(--reading);
+      cursor: pointer;
+
+      &.primary {
+        border-color: var(--accent);
+        background: var(--accent);
+        color: var(--paper);
+        font-weight: 500;
+      }
+
+      &:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+    }
+  }
+}
+
+/* What a piece of feedback is about leads to that place in the text. */
+.drawer.reading-feedback .about {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  > .quote,
+  > .on {
+    display: block;
+  }
+
+  &:hover > .quote,
+  &:hover > .on,
+  &:focus-visible > .quote,
+  &:focus-visible > .on {
+    color: var(--ink);
+    text-decoration: underline dotted;
+    text-underline-offset: 0.2em;
+  }
+}
+
+/* Your drafts' passages, marked in the text with a faint dotted line, as only you see them. */
+::highlight(feedback-draft) {
+  text-decoration: underline dotted color-mix(in srgb, var(--accent) 45%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.3em;
+}
+
+/* A note pointed at in the column keeps its own ground beneath the pulse. */
+#reading-feedback .note.pointed-at {
+  background: color-mix(in srgb, var(--accent) var(--pointed), var(--raised));
+}
+
+/* The feedback given and not done yet, marked in the text with a thin line; what is done, with a faint dotted one. */
+::highlight(feedback-given) {
+  text-decoration: underline solid color-mix(in srgb, var(--accent) 60%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.3em;
+}
+
+::highlight(feedback-remark) {
+  background-color: color-mix(in srgb, var(--remark) 14%, transparent);
+  text-decoration: underline solid color-mix(in srgb, var(--remark) 70%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.3em;
+}
+
+::highlight(feedback-done) {
+  text-decoration: underline dotted color-mix(in srgb, var(--muted) 55%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.3em;
+}
+
+/* In a copy, how many comments in a section are not done yet, beside its title in the contents. */
+.rail-entry .not-done {
+  flex-shrink: 0;
+  min-width: 1.25rem;
+  margin-left: auto;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--ink);
+  font: 500 0.7rem/1.4 var(--reading);
+  text-align: center;
+}
+
+/* Commenting on the live work: the copy the comment goes into is made in a dialog, its dates told, the comment written below. */
+.dialog.comment-on-live {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  max-width: 34rem;
+
+  > p {
+    margin: 0;
+    font: 300 0.95rem/1.55 var(--reading);
+  }
+
+  .about .quote {
+    display: block;
+    padding: 0.625rem 0.875rem;
+    border-left: 3px solid color-mix(in srgb, var(--accent) 50%, transparent);
+    border-radius: 0 0.375rem 0.375rem 0;
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+    font: italic 400 1rem/1.5 var(--heading);
+  }
+
+  .about .on {
+    font: 400 0.85rem/1.4 var(--reading);
+    color: var(--muted);
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+
+    .label {
+      font: 500 0.8rem/1 var(--reading);
+    }
+
+    input {
+      box-sizing: border-box;
+      width: 100%;
+      min-height: 2.625rem;
+      padding: 0.5rem 0.75rem;
+      border: 1px solid var(--line);
+      border-radius: 0.5rem;
+      background: var(--raised);
+      color: var(--ink);
+      font: 300 0.95rem/1.4 var(--reading);
+    }
+  }
+
+  .times {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+    gap: 0.625rem;
+  }
+
+  .time {
+    padding: 0.625rem 0.75rem;
+    border: 1px solid var(--line);
+    border-radius: 0.5rem;
+
+    b {
+      display: block;
+      margin-bottom: 0.25rem;
+      font: 500 0.7rem/1.3 var(--reading);
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    span {
+      font: 400 0.875rem/1.4 var(--reading);
+    }
+  }
+
+  .hint {
+    font: 400 0.8rem/1.5 var(--reading);
+    color: var(--muted);
+  }
+
+  /* The live comment's editor ends in the actions every dialog ends in: on the right, the main one last, stacked on a phone with it on top. */
+  .composer-actions {
+    flex-direction: row-reverse;
+    justify-content: flex-start;
+
+    button {
+      min-height: auto;
+      padding: 0.6rem 1rem;
+      border: 1px solid var(--line);
+      border-radius: 0.375rem;
+      background: transparent;
+      font: inherit;
+
+      &.primary {
+        border-color: var(--accent);
+        background: var(--accent);
+        color: var(--paper);
+        font-weight: 500;
+      }
+    }
+
+    @media (max-width: 30rem) {
+      flex-direction: column;
+      align-items: stretch;
+    }
+  }
+}
+
+@keyframes check-drawn {
+  from {
+    stroke-dashoffset: 12;
+  }
+
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes check-grows {
+  0% {
+    transform: scale(1);
+  }
+
+  55% {
+    transform: scale(1.3);
+  }
+
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* A scene's feedback in its inspector: grouped by copy, the copy named above its pieces. */
+.feedback-on-scene {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+
+  .copy-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .copy-head {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+
+    b {
+      font: 500 0.95rem/1.3 var(--heading);
+    }
+
+    span {
+      font: 400 0.7rem/1.4 var(--reading);
+      color: var(--muted);
+    }
+  }
+
+  .showing-done {
+    align-self: flex-start;
+    padding: 0.25rem 0.5rem;
+    border: 1px dashed color-mix(in srgb, var(--muted) 60%, transparent);
+    border-radius: 0.375rem;
+    background: none;
+    color: var(--muted);
+    font: 400 0.75rem/1.4 var(--reading);
+    cursor: pointer;
+
+    &:hover,
+    &:focus-visible {
+      color: var(--ink);
+    }
+  }
+
+  .open-in-copy {
+    font: 400 0.75rem/1.4 var(--reading);
+    color: var(--muted);
+
+    &:hover,
+    &:focus-visible {
+      color: var(--ink);
+    }
+  }
+}
+
+/* Feedback's marks in the text, put out of sight while switched off, and in focus mode, where only the text is in sight. */
+body.feedback-marks-off,
+body.focused {
+  ::highlight(feedback-given),
+  ::highlight(feedback-done),
+  ::highlight(feedback-draft) {
+    text-decoration: none;
+  }
+
+  ::highlight(feedback-remark) {
+    background-color: transparent;
+    text-decoration: none;
+  }
+}
+
+/* The switch for feedback's marks: a quiet icon, pressed while they are shown. */
+.marks-switch {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 0.375rem;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+
+  svg {
+    width: 1rem;
+    height: 1rem;
+  }
+
+  &[aria-pressed="true"] {
+    color: var(--accent);
+  }
+
+  &:hover,
+  &:focus-visible {
+    border-color: color-mix(in srgb, var(--muted) 50%, transparent);
+  }
+}
+
+/* In the writing view's status note, a plain mark as its neighbours are, darkening on a hover. */
+.status-note .marks-switch {
+  width: auto;
+  height: auto;
+  border: none;
+  color: inherit;
+
+  svg {
+    width: 0.85rem;
+    height: 0.85rem;
+  }
+
+  &:hover,
+  &:focus-visible {
+    color: var(--ink);
+  }
+
+  &[aria-pressed="true"] {
+    color: var(--accent);
+  }
+}
+
+/* The feedback view: what is shown and in which order above, the pieces one after another, more on asking. */
+.feedback-view {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+
+  h1 {
+    margin: 0;
+  }
+
+  .feedback-view-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .narrowing {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  /* Narrowing to what is about one thing, a copy, a section or a scene; or to what one giver gave. */
+  :is(.about-picker, .giver-picker) {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font: 400 0.8rem/1 var(--reading);
+    color: var(--muted);
+
+    select {
+      min-height: 2rem;
+      max-width: 14rem;
+      padding: 0 0.5rem;
+      border: 1px solid var(--line);
+      border-radius: 0.375rem;
+      background: var(--paper);
+      color: var(--ink);
+      font: inherit;
+      cursor: pointer;
+    }
+  }
+
+  .ordering {
+    min-height: 2rem;
+    padding: 0 0.75rem;
+    border: 1px solid var(--line);
+    border-radius: 0.375rem;
+    background: none;
+    color: var(--muted);
+    font: 400 0.8rem/1 var(--reading);
+    cursor: pointer;
+
+    &:hover,
+    &:focus-visible {
+      color: var(--ink);
+    }
+  }
+
+  /* A piece's time, leading to the piece on a page of its own. */
+  .on-its-page {
+    color: inherit;
+    text-decoration: none;
+
+    &:hover,
+    &:focus-visible {
+      color: var(--ink);
+      text-decoration: underline;
+    }
+  }
+
+  /* A piece on a page of its own, under the way back to all of the project's feedback. */
+  &.feedback-piece {
+    gap: 1rem;
+
+    /* The way back, as a phone draws it: a chevron and where it leads, together in the accent. */
+    .back {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.125rem;
+      align-self: flex-start;
+      margin-left: -0.375rem;
+      padding: 0.25rem 0.5rem 0.25rem 0.125rem;
+      border-radius: 0.375rem;
+      font: 500 0.9rem/1.4 var(--reading);
+      color: var(--accent);
+      text-decoration: none;
+
+      svg {
+        width: 1.25rem;
+        height: 1.25rem;
+        stroke-width: 2.25;
+      }
+
+      &:hover,
+      &:focus-visible {
+        background: color-mix(in srgb, var(--accent) 12%, transparent);
+      }
+    }
+  }
+
+  .feedback-list {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  /* On the view's card the pieces are rows, a line between them, rather than boxes of their own. */
+  .feedback-list.listed {
+    gap: 0;
+
+    &.empty-list {
+      display: none;
+    }
+
+    > .note {
+      padding: 1.1rem 0;
+      border: none;
+      border-radius: 0;
+      background: none;
+    }
+
+    > .note + .note {
+      border-top: 1px solid var(--line);
+    }
+  }
+
+  /* A piece in the view: one quiet line of who and what about, the quote, and what was said standing out, then where it opens. */
+  .feedback-list .note {
+    gap: 0.625rem;
+    padding: 1rem 1.25rem;
+
+    > .meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.25rem 0.5rem;
+      font: 400 0.75rem/1.4 var(--reading);
+      color: var(--muted);
+    }
+
+    .who {
+      gap: 0.375rem;
+      font: inherit;
+
+      .initial {
+        width: 1.25rem;
+        height: 1.25rem;
+        font-size: 0.6rem;
+      }
+
+      b {
+        font-weight: 500;
+        color: var(--ink);
+      }
+    }
+
+    .about-line {
+      gap: 0.375rem;
+      font: inherit;
+
+      &::before {
+        content: "·";
+      }
+
+      .kind {
+        width: auto;
+        height: auto;
+        background: none;
+        color: var(--muted);
+      }
+
+      b {
+        font-weight: 400;
+        color: var(--ink);
+      }
+
+      .in {
+        padding: 0;
+        background: none;
+        font-size: inherit;
+      }
+    }
+
+    > .comment {
+      font: 400 0.975rem/1.55 var(--reading);
+      color: var(--ink);
+    }
+
+    > .note-foot {
+      margin-top: 0.125rem;
+    }
+  }
+
+  /* What a piece is about: the kind's mark and name, the thing, and where in it. */
+  .about-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    font: 400 0.8rem/1.4 var(--reading);
+    color: var(--muted);
+
+    .kind {
+      display: grid;
+      place-items: center;
+      width: 1.4rem;
+      height: 1.4rem;
+      border-radius: 0.375rem;
+      background: color-mix(in srgb, var(--accent) 16%, transparent);
+      color: var(--ink);
+
+      svg {
+        width: 0.8rem;
+        height: 0.8rem;
+      }
+    }
+
+    b {
+      font-weight: 500;
+      color: var(--ink);
+    }
+
+    .in {
+      padding: 0.05rem 0.45rem;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--muted) 16%, transparent);
+      font-size: 0.72rem;
+    }
+  }
+
+  .nothing-yet {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    color: var(--muted);
+
+    p {
+      margin: 0;
+    }
+
+    a {
+      color: var(--accent);
+    }
+  }
+
+  /* Feedback given since the list was asked for, shown when asked, so the list does not move under whoever works through it. */
+  .given-since {
+    align-self: center;
+    min-height: 2.25rem;
+    padding: 0 1rem;
+    border: 1px solid var(--accent);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    color: var(--ink);
+    font: 500 0.85rem/1 var(--reading);
+    cursor: pointer;
+
+    &:hover,
+    &:focus-visible {
+      background: color-mix(in srgb, var(--accent) 22%, transparent);
+    }
+  }
+
+  .show-more {
+    align-self: center;
+    min-height: 2.25rem;
+    padding: 0 1rem;
+    border: 1px dashed color-mix(in srgb, var(--muted) 60%, transparent);
+    border-radius: 0.5rem;
+    background: none;
+    color: var(--ink);
+    font: 400 0.85rem/1 var(--reading);
+    cursor: pointer;
+  }
+
+  .open-in-copy {
+    font: 400 0.75rem/1.4 var(--reading);
+    color: var(--muted);
+
+    &:hover,
+    &:focus-visible {
+      color: var(--ink);
+    }
+  }
+}
+
+.who .guest-mark {
+  padding: 0.1rem 0.45rem;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  color: var(--muted);
+  font: 400 0.7rem/1.2 var(--reading);
+}
+
+/* Asking to submit feedback, its buttons stand one under the other, as the one sending says what it sends. */
+.dialog.submit-feedback .dialog-actions {
+  flex-direction: column-reverse;
+  align-items: stretch;
+}

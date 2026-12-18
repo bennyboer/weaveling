@@ -9,6 +9,7 @@ use crate::assets::service;
 use crate::assets::service::{Purpose, Upload, UploadsSorted, Usage, Use};
 use crate::assets::uses as assets_uses;
 use crate::blocks;
+use crate::blocks::{ListCard, PageFrame, Row};
 use crate::dialog;
 use crate::moment;
 use crate::paged::Paged;
@@ -151,11 +152,11 @@ impl StorageShelf {
     }
 
     fn uploads_card(self) -> impl IntoView {
-        blocks::list_card(
-            "uploads",
-            speech::said("storage-media"),
-            self.sorting(),
-            (
+        blocks::list_card(ListCard {
+            style_class: "uploads",
+            heading: speech::said("storage-media"),
+            tools: self.sorting(),
+            body: (
                 move || {
                     self.uploads
                         .nothing()
@@ -170,7 +171,7 @@ impl StorageShelf {
                         .collect_view()
                 }),
             ),
-            move || {
+            foot: move || {
                 self.uploads.next.get().map(|next| {
                     blocks::more(
                         "storage-more",
@@ -179,7 +180,7 @@ impl StorageShelf {
                     )
                 })
             },
-        )
+        })
     }
 
     fn sorting(self) -> impl IntoView {
@@ -214,8 +215,8 @@ impl StorageShelf {
         let upload = StoredValue::new(upload);
         let viewed = move || upload.with_value(|upload| Viewed::of(upload, speech));
 
-        blocks::row(
-            html::button()
+        blocks::row(Row {
+            leading: html::button()
                 .r#type("button")
                 .class("thumbnail-button")
                 .attr("aria-label", move || speech.say("storage-view"))
@@ -227,9 +228,13 @@ impl StorageShelf {
                         .alt("")
                         .attr("loading", "lazy"),
                 ),
-            move || upload.with_value(|upload| crate::assets::storage_page::whose(upload, speech)),
-            move || upload.with_value(|upload| crate::assets::storage_page::detail(upload, speech)),
-            (!deletable).then(|| match in_use {
+            name: move || {
+                upload.with_value(|upload| crate::assets::storage_page::whose(upload, speech))
+            },
+            detail: move || {
+                upload.with_value(|upload| crate::assets::storage_page::detail(upload, speech))
+            },
+            marks: (!deletable).then(|| match in_use {
                 true => html::button()
                     .r#type("button")
                     .class("mark")
@@ -239,14 +244,14 @@ impl StorageShelf {
                     .into_any(),
                 false => blocks::mark(speech::said(mark)).into_any(),
             }),
-            deletable.then(|| {
+            actions: deletable.then(|| {
                 html::button()
                     .r#type("button")
                     .class("danger")
                     .on(ev::click, move |_| self.ask_to_delete(upload.get_value()))
                     .child(speech::said("storage-delete"))
             }),
-        )
+        })
     }
 
     /// A dialog that shows an upload bigger, as large as the window allows, and what uses it.
@@ -319,16 +324,16 @@ pub fn StoragePage() -> impl IntoView {
 
     (
         shell::masthead(None),
-        blocks::page(
-            "storage",
-            speech::said("storage-heading"),
-            Some("storage-lead"),
-            (),
-            move || match session.state() {
+        blocks::page(PageFrame {
+            style_class: "storage",
+            heading: speech::said("storage-heading"),
+            lead: Some("storage-lead"),
+            tabs: (),
+            content: move || match session.state() {
                 SignInState::SignedIn(_) => Some(StorageShelf::of_the_account().view()),
                 _ => None,
             },
-        ),
+        }),
     )
 }
 

@@ -11,6 +11,7 @@ use crate::accounts::ways_in_dialog::WaysInDialog;
 use crate::accounts::{CurrentSession, SignInState};
 use crate::avatar;
 use crate::blocks;
+use crate::blocks::{ListCard, Row};
 use crate::icons;
 use crate::icons::Icon;
 use crate::moment;
@@ -42,11 +43,11 @@ impl Roster {
     fn view(self, session: CurrentSession) -> impl IntoView {
         (
             move || (!self.in_dialog()).then(|| self.refused.shown()),
-            blocks::list_card(
-                "accounts",
-                speech::said("instance-accounts-heading"),
-                (),
-                blocks::rows(move || {
+            blocks::list_card(ListCard {
+                style_class: "accounts",
+                heading: speech::said("instance-accounts-heading"),
+                tools: (),
+                body: blocks::rows(move || {
                     self.shown()
                         .into_iter()
                         .map(|account| {
@@ -55,7 +56,7 @@ impl Roster {
                         })
                         .collect_view()
                 }),
-                move || {
+                foot: move || {
                     self.next().map(|next| {
                         blocks::more(
                             "instance-accounts-more",
@@ -64,7 +65,7 @@ impl Roster {
                         )
                     })
                 },
-            ),
+            }),
             move || {
                 self.seeing_ways_in
                     .get()
@@ -236,17 +237,17 @@ fn listed(roster: Roster, account: ListedAccount, yourself: bool) -> impl IntoVi
         &[("when", moment::human_time(account.signed_up_at))],
     );
 
-    blocks::row(
-        avatar::avatar(&account.id, Some(&account.name), None),
-        account.name.clone(),
-        (
+    blocks::row(Row {
+        leading: avatar::avatar(&account.id, Some(&account.name), None),
+        name: account.name.clone(),
+        detail: (
             html::span().class("email").child(account.email.clone()),
             html::span().class("between").child(" · "),
             html::span().class("signed-up").child(signed_up),
         ),
-        marks(account),
-        acting,
-    )
+        marks: marks(account),
+        actions: acting,
+    })
 }
 
 /// The marks of an account: unverified, operator, second step, leaving, and locked with the reason.

@@ -4,18 +4,31 @@ use leptos::{IntoView, ev, html};
 
 use crate::speech;
 
-/// The frame of a page made of cards.
-/// It puts the heading on top and the content below it.
+/// What a page made of cards shows.
+/// The style class names the page, so its own styles can find it.
 /// A lead is a short sentence under the heading that says what the page is for.
 /// Tabs lead to the other parts of the same page. They stand beside the heading, or below it on a phone.
-/// The style class names the page, so its own styles can find it.
+pub struct PageFrame<Heading, Tabs, Content> {
+    pub style_class: &'static str,
+    pub heading: Heading,
+    pub lead: Option<&'static str>,
+    pub tabs: Tabs,
+    pub content: Content,
+}
+
+/// The frame of a page made of cards.
+/// It puts the heading on top and the content below it.
 pub fn page(
-    style_class: &'static str,
-    heading: impl IntoView + 'static,
-    lead: Option<&'static str>,
-    tabs: impl IntoView + 'static,
-    content: impl IntoView + 'static,
+    page: PageFrame<impl IntoView + 'static, impl IntoView + 'static, impl IntoView + 'static>,
 ) -> impl IntoView {
+    let PageFrame {
+        style_class,
+        heading,
+        lead,
+        tabs,
+        content,
+    } = page;
+
     html::main()
         .class(format!("page {style_class}"))
         .child((crate::blocks::page_head(heading, lead, tabs), content))
@@ -23,12 +36,16 @@ pub fn page(
 
 /// The same frame inside a page that has its main region already, as a project's views have.
 pub fn page_within(
-    style_class: &'static str,
-    heading: impl IntoView + 'static,
-    lead: Option<&'static str>,
-    tabs: impl IntoView + 'static,
-    content: impl IntoView + 'static,
+    page: PageFrame<impl IntoView + 'static, impl IntoView + 'static, impl IntoView + 'static>,
 ) -> impl IntoView {
+    let PageFrame {
+        style_class,
+        heading,
+        lead,
+        tabs,
+        content,
+    } = page;
+
     html::div()
         .class(format!("page {style_class}"))
         .child((crate::blocks::page_head(heading, lead, tabs), content))
@@ -118,18 +135,38 @@ pub fn usage_card(usage: impl IntoView + 'static, hint: impl IntoView + 'static)
     card("usage-card", (usage, html::p().class("hint").child(hint)))
 }
 
-/// A card that holds a list.
-/// Its head shows the heading, with tools such as sorting or searching beside it.
-/// On a phone the tools go below the heading.
+/// What a card that holds a list shows.
+/// The style class names what the list is about.
+/// The tools, such as sorting or searching, stand beside the heading.
 /// The body holds the rows, or a hint when there are none.
 /// The foot holds what comes after the rows, such as "Show more".
+pub struct ListCard<Heading, Tools, Body, Foot> {
+    pub style_class: &'static str,
+    pub heading: Heading,
+    pub tools: Tools,
+    pub body: Body,
+    pub foot: Foot,
+}
+
+/// A card that holds a list.
+/// Its head shows the heading, with the tools beside it.
+/// On a phone the tools go below the heading.
 pub fn list_card(
-    style_class: &'static str,
-    heading: impl IntoView + 'static,
-    tools: impl IntoView + 'static,
-    body: impl IntoView + 'static,
-    foot: impl IntoView + 'static,
+    card: ListCard<
+        impl IntoView + 'static,
+        impl IntoView + 'static,
+        impl IntoView + 'static,
+        impl IntoView + 'static,
+    >,
 ) -> impl IntoView {
+    let ListCard {
+        style_class,
+        heading,
+        tools,
+        body,
+        foot,
+    } = card;
+
     html::section()
         .class(format!("card list-card {style_class}"))
         .child((
@@ -147,18 +184,38 @@ pub fn rows(items: impl IntoView + 'static) -> impl IntoView {
     html::ul().class("list-rows").child(items)
 }
 
-/// One row of a list card.
+/// What one row of a list card shows.
 /// The leading part is a picture or an initial.
 /// Next to it are the name and a detail line.
 /// Marks are short words about the row, like "read only".
-/// They stand beside the actions on a wide window and under the detail on a phone.
+/// The actions are what can be done with the row.
+pub struct Row<Leading, Name, Detail, Marks, Actions> {
+    pub leading: Leading,
+    pub name: Name,
+    pub detail: Detail,
+    pub marks: Marks,
+    pub actions: Actions,
+}
+
+/// One row of a list card.
+/// The marks stand beside the actions on a wide window and under the detail on a phone.
 pub fn row(
-    leading: impl IntoView + 'static,
-    name: impl IntoView + 'static,
-    detail: impl IntoView + 'static,
-    marks: impl IntoView + 'static,
-    actions: impl IntoView + 'static,
+    row: Row<
+        impl IntoView + 'static,
+        impl IntoView + 'static,
+        impl IntoView + 'static,
+        impl IntoView + 'static,
+        impl IntoView + 'static,
+    >,
 ) -> impl IntoView {
+    let Row {
+        leading,
+        name,
+        detail,
+        marks,
+        actions,
+    } = row;
+
     html::li().class("list-row").child((
         html::div().class("leading").child(leading),
         html::div().class("text").child((

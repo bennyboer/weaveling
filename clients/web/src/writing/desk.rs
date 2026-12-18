@@ -21,7 +21,7 @@ use crate::writing::formatting::Formatting;
 use crate::writing::image_choice::ImageChoice;
 use crate::writing::inspector::Inspector;
 use crate::writing::labels::Labels;
-use crate::writing::left_off::LeftOff;
+use crate::writing::left_off::{LeftOff, LeftOffIn};
 use crate::writing::loose_scenes::LooseScenes;
 use crate::writing::margin::Margin;
 use crate::writing::moving::Moving;
@@ -34,7 +34,7 @@ use crate::writing::sharing::Sharing;
 use crate::writing::side::Side;
 use crate::writing::structure::Structure;
 use crate::writing::viewport::Viewport;
-use crate::writing::walk::Walk;
+use crate::writing::walk::{Walk, WalkedThrough};
 use crate::writing::word_count::WordCount;
 use crate::writing::writing_in::WritingIn;
 use live_contract::FrameDTO;
@@ -90,7 +90,13 @@ impl WritingDesk {
         let viewport = Viewport::around_the_window(saving);
         let loose = LooseScenes::of(structure, scenes);
         let editors = Editors::none();
-        let walk = Walk::through(structure, viewport, side, loose, editors);
+        let walk = Walk::through(WalkedThrough {
+            structure,
+            viewport,
+            side,
+            loose,
+            editors,
+        });
         let writing_in = WritingIn::of(structure);
         let choosing = Choosing::nothing(structure, loose, side);
 
@@ -105,7 +111,14 @@ impl WritingDesk {
             saving,
             writing_in,
             word_count: WordCount::of(structure, writing_in),
-            left_off: LeftOff::in_project(project, side, structure, loose, walk, viewport),
+            left_off: LeftOff::in_project(LeftOffIn {
+                project: project.clone(),
+                side,
+                structure,
+                loose,
+                walk,
+                viewport,
+            }),
             viewport,
             inspector: Inspector::as_last_left(),
             book_rail: BookRail::as_last_left(),

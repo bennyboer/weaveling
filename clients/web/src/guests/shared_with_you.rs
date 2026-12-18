@@ -5,6 +5,7 @@ use leptos_router::components::A;
 use time::OffsetDateTime;
 
 use crate::blocks;
+use crate::blocks::PageFrame;
 use crate::guests::model::JoinedSubject;
 use crate::guests::service;
 use crate::http::ApiError;
@@ -72,12 +73,12 @@ pub fn SharedWithYouPage(with_accounts: bool) -> impl IntoView {
 
     (
         shell::masthead(None),
-        blocks::page(
-            "shared-with-you",
-            speech::said("shared-with-you"),
-            Some("shared-with-you-tagline"),
-            crate::guests::shared_with_you::listing_tabs(counted),
-            blocks::card("listed", move || match joined.get() {
+        blocks::page(PageFrame {
+            style_class: "shared-with-you",
+            heading: speech::said("shared-with-you"),
+            lead: Some("shared-with-you-tagline"),
+            tabs: crate::guests::shared_with_you::listing_tabs(counted),
+            content: blocks::card("listed", move || match joined.get() {
                 None => html::p()
                     .class("empty")
                     .child(speech::said("loading"))
@@ -102,7 +103,7 @@ pub fn SharedWithYouPage(with_accounts: bool) -> impl IntoView {
                         .into_any()
                 }
             }),
-        ),
+        }),
     )
 }
 

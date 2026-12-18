@@ -27,13 +27,24 @@ pub async fn open(project: &ProjectId) -> Result<Outline, ApiError> {
     Ok(as_outline(http::parsed(response, OPENED_IN).await?))
 }
 
-pub async fn add(
-    outline: &OutlineId,
-    under: Option<SectionId>,
-    after: Option<SectionId>,
-    title: &str,
-    on: u64,
-) -> Result<(SectionId, OutlineChange), ApiError> {
+/// A section to add to an outline: under which section and after which, with its title.
+pub struct NewSection<'a> {
+    pub outline: &'a OutlineId,
+    pub under: Option<SectionId>,
+    pub after: Option<SectionId>,
+    pub title: &'a str,
+    /// The version of the outline the adding is decided on.
+    pub on: u64,
+}
+
+pub async fn add(section: NewSection<'_>) -> Result<(SectionId, OutlineChange), ApiError> {
+    let NewSection {
+        outline,
+        under,
+        after,
+        title,
+        on,
+    } = section;
     let payload = AddSectionRequest {
         under: under.map(|under| under.to_string()),
         after: after.map(|after| after.to_string()),
@@ -70,13 +81,25 @@ pub async fn retitle(
     changed(response).await
 }
 
-pub async fn place(
-    outline: &OutlineId,
-    section: &SectionId,
-    under: Option<SectionId>,
-    after: Option<SectionId>,
-    on: u64,
-) -> Result<OutlineChange, ApiError> {
+/// A section to be placed: in which outline, at which version of it,
+/// under which section, or at the top where there is none, and after which sibling, or first where there is none.
+pub struct Placement<'a> {
+    pub outline: &'a OutlineId,
+    pub section: &'a SectionId,
+    pub under: Option<SectionId>,
+    pub after: Option<SectionId>,
+    /// The version of the outline the placing is decided on.
+    pub on: u64,
+}
+
+pub async fn place(placement: Placement<'_>) -> Result<OutlineChange, ApiError> {
+    let Placement {
+        outline,
+        section,
+        under,
+        after,
+        on,
+    } = placement;
     let payload = MoveSectionRequest {
         under: under.map(|under| under.to_string()),
         after: after.map(|after| after.to_string()),
@@ -123,13 +146,24 @@ pub async fn remove(
     changed(response).await
 }
 
-pub async fn attach(
-    outline: &OutlineId,
-    attachment: &Attachment,
-    to: &SectionId,
-    after: Option<Attachment>,
-    on: u64,
-) -> Result<OutlineChange, ApiError> {
+/// A scene or an idea to attach to a section of an outline, after the attachment it follows there, if any.
+pub struct NewAttachment<'a> {
+    pub outline: &'a OutlineId,
+    pub attachment: &'a Attachment,
+    pub to: &'a SectionId,
+    pub after: Option<Attachment>,
+    /// The version of the outline the attaching is decided on.
+    pub on: u64,
+}
+
+pub async fn attach(attaching: NewAttachment<'_>) -> Result<OutlineChange, ApiError> {
+    let NewAttachment {
+        outline,
+        attachment,
+        to,
+        after,
+        on,
+    } = attaching;
     let payload = AttachRequest {
         attachment: to_dto(attachment),
         section: to.to_string(),

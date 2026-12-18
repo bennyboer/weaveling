@@ -79,7 +79,7 @@ pub fn App() -> impl IntoView {
 
     view! {
         <Router>
-            <Screens overlays session screen />
+            {crate::app::screens(overlays, session, screen)}
             {shell::status_bar()}
             {quiet_note::quiet_note()}
             {crate::accounts::recovery_note()}
@@ -103,8 +103,7 @@ enum Following {
 
 /// What fills the window: the page a link to a reading copy, or a guest's own link, leads to, or the guest's view,
 /// signed in or not; else as the session stands, sign-in, work and the rest.
-#[component]
-fn Screens(overlays: Overlays, session: CurrentSession, screen: Memo<Screen>) -> impl IntoView {
+fn screens(overlays: Overlays, session: CurrentSession, screen: Memo<Screen>) -> impl IntoView {
     let location = hooks::use_location();
     let following = Memo::new(move |_| {
         location

@@ -10,8 +10,8 @@ use crate::projects::workspace::Workspace;
 use crate::speech;
 use crate::speech::Speech;
 
-#[component]
-pub fn ConfirmTrash(workspace: Workspace, overlays: Overlays) -> impl IntoView {
+/// The dialog asking whether a project goes into the trash, shown while one is to be confirmed.
+pub fn dialog(workspace: Workspace, overlays: Overlays) -> impl IntoView {
     move || {
         overlays
             .confirming()

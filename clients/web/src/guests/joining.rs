@@ -1,19 +1,14 @@
-use std::collections::BTreeSet;
-
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
-use leptos::{IntoView, ev, html, task};
+use leptos::{IntoView, html, task};
 
 use crate::accounts::{CurrentSession, SignInState};
-use crate::guests::consents;
+use crate::guests::followed_link::FollowedLink;
 use crate::guests::model::{InvitedTo, Joined, Subject};
 use crate::guests::reading;
 use crate::guests::service;
 use crate::guests::ways_in::{Shared, WaysIn};
 use crate::http::ApiError;
-use crate::moment;
 use crate::problem;
-use crate::problem::Refused;
 use crate::route;
 use crate::shell;
 use crate::speech;
@@ -25,13 +20,6 @@ enum Asked {
     Told(InvitedTo),
     Nowhere,
     Failed(ApiError),
-}
-
-/// How whoever follows the link joins: as a guest, or as the account signed in.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Joining {
-    AsGuest,
-    AsAccount,
 }
 
 /// The page a link to a reading copy leads to, signed in or not: what it leads to and who shares it,
@@ -113,57 +101,20 @@ impl InvitedPage {
                     subject_name,
                     open_until,
                 };
+                let link = FollowedLink {
+                    token: self.token,
+                    shared: StoredValue::new(shared),
+                    asks_password,
+                    invited_as: StoredValue::new(email.filter(|_| !for_account)),
+                    joined: self.joined,
+                };
                 if for_account {
-                    let link =
-                        FollowedLink::of(self.token, shared, asks_password, None, self.joined);
                     (link.shared(), for_an_account(link)).into_any()
                 } else {
-                    let link =
-                        FollowedLink::of(self.token, shared, asks_password, email, self.joined);
                     for_anyone(link).into_any()
                 }
             }
         }
-    }
-}
-
-/// A link that lets someone in, as its page holds it: its token, what it shares, whether it asks a password,
-/// the address it was made for, if any, and the guest once joined.
-#[derive(Clone, Copy)]
-pub(crate) struct FollowedLink {
-    pub(crate) token: StoredValue<String>,
-    pub(crate) shared: StoredValue<Shared>,
-    asks_password: bool,
-    invited_as: StoredValue<Option<String>>,
-    joined: RwSignal<Option<Joined>>,
-}
-
-impl FollowedLink {
-    fn of(
-        token: StoredValue<String>,
-        shared: Shared,
-        asks_password: bool,
-        invited_as: Option<String>,
-        joined: RwSignal<Option<Joined>>,
-    ) -> Self {
-        Self {
-            token,
-            shared: StoredValue::new(shared),
-            asks_password,
-            invited_as: StoredValue::new(invited_as),
-            joined,
-        }
-    }
-
-    /// Who shares it and what, and until when it is open.
-    pub(crate) fn shared(self) -> impl IntoView {
-        self.shared.with_value(|held| {
-            crate::guests::joining::shared(
-                held.shared_by.clone(),
-                held.subject_name.clone(),
-                held.open_until,
-            )
-        })
     }
 }
 
@@ -182,41 +133,11 @@ fn for_anyone(link: FollowedLink) -> impl IntoView {
         Some(true) => untrack(|| WaysIn::for_link(link)).view().into_any(),
         Some(false) => (
             link.shared(),
-            crate::guests::joining::joining_form(link, false),
-            crate::guests::joining::own_link_again(link.token.get_value()),
+            crate::guests::joining_form::joining_form(link, false),
+            crate::guests::own_link_again::own_link_again(link.token.get_value()),
         )
             .into_any(),
     }
-}
-
-/// Who shares it and what, and until when it is open.
-pub(crate) fn shared(
-    shared_by: Option<String>,
-    subject_name: String,
-    open_until: Option<time::OffsetDateTime>,
-) -> impl IntoView {
-    let from = move || match &shared_by {
-        Some(by) => {
-            let mut told = FluentArgs::new();
-            told.set("by", by.clone());
-            speech::say_with("guest-shared-by", &told)
-        }
-        None => speech::say("guest-shared"),
-    };
-    let open = move || match open_until {
-        Some(until) => {
-            let mut told = FluentArgs::new();
-            told.set("day", moment::human_day(until));
-            speech::say_with("guest-open-until", &told)
-        }
-        None => speech::say("guest-open"),
-    };
-
-    html::div().class("shared").child((
-        html::p().class("hint").child(from),
-        html::h1().child(subject_name),
-        html::p().class("chip open").child(open),
-    ))
 }
 
 /// A link made for an account: joining as itself once signed in; signed out, only asked to sign in,
@@ -226,7 +147,9 @@ fn for_an_account(link: FollowedLink) -> impl IntoView {
 
     move || match session.state() {
         SignInState::Unknown => ().into_any(),
-        SignInState::SignedIn(_) => joining_form(link, true).into_any(),
+        SignInState::SignedIn(_) => {
+            crate::guests::joining_form::joining_form(link, true).into_any()
+        }
         _ => (
             html::p()
                 .class("hint")
@@ -238,300 +161,6 @@ fn for_an_account(link: FollowedLink) -> impl IntoView {
         )
             .into_any(),
     }
-}
-
-/// Joining: a password where the link asks one; then a name and perhaps an address, as a guest,
-/// or, for an account signed in, as itself, unless it would rather join as a guest.
-/// A link made for an address fills that address in, to be kept, changed or cleared.
-/// A link made for an account offers no joining as a guest.
-pub(crate) fn joining_form(link: FollowedLink, for_account: bool) -> impl IntoView {
-    JoiningForm::for_link(link, for_account).view()
-}
-
-/// The form a link is joined through, as `joining_form` tells.
-#[derive(Clone, Copy)]
-struct JoiningForm {
-    asks_password: bool,
-    for_account: bool,
-    session: CurrentSession,
-    joining: RwSignal<Joining>,
-    password: RwSignal<String>,
-    name: RwSignal<String>,
-    email: RwSignal<String>,
-    email_hint: &'static str,
-    consents: RwSignal<BTreeSet<&'static str>>,
-    refused: Refused,
-    joining_now: Action<Joining, ()>,
-}
-
-impl JoiningForm {
-    fn for_link(link: FollowedLink, for_account: bool) -> Self {
-        let session = expect_context::<CurrentSession>();
-        let invited_as = link.invited_as.get_value();
-        let password = RwSignal::new(String::new());
-        let name = RwSignal::new(String::new());
-        let email = RwSignal::new(invited_as.clone().unwrap_or_default());
-        let consents = RwSignal::new(BTreeSet::<&'static str>::new());
-        let refused = Refused::new();
-        let asks_password = link.asks_password;
-        let joining_now = Action::new_local(move |as_whom: &Joining| {
-            let token = link.token.get_value();
-            let as_whom = *as_whom;
-            let password = asks_password.then(|| password.get_untracked());
-            let (named, address) = (name.get_untracked(), email.get_untracked());
-            let given: Vec<String> = consents.with_untracked(|given| {
-                given.iter().map(|purpose| (*purpose).to_owned()).collect()
-            });
-            refused.clear();
-
-            async move {
-                let answered = match as_whom {
-                    Joining::AsGuest => {
-                        let address =
-                            Some(address.trim().to_owned()).filter(|given| !given.is_empty());
-                        service::join_as_guest(&token, named.trim(), address, password, given).await
-                    }
-                    Joining::AsAccount => service::join_as_account(&token, password).await,
-                };
-                match answered {
-                    Ok(answer) if answer.personal_link.is_none() => {
-                        crate::guests::joining::into_reading_as_yourself(&answer)
-                    }
-                    Ok(answer) => _ = link.joined.try_set(Some(answer)),
-                    Err(failure) => refused.tell(failure),
-                }
-            }
-        });
-        let signed_in = matches!(session.state(), SignInState::SignedIn(_));
-
-        Self {
-            asks_password,
-            for_account,
-            session,
-            joining: RwSignal::new(if signed_in {
-                Joining::AsAccount
-            } else {
-                Joining::AsGuest
-            }),
-            password,
-            name,
-            email,
-            email_hint: match invited_as {
-                Some(_) => "guest-email-invited-hint",
-                None => "guest-email-hint",
-            },
-            consents,
-            refused,
-            joining_now,
-        }
-    }
-
-    /// The name of the account signed in, if any.
-    fn signed_in_as(self) -> Option<String> {
-        match self.session.state() {
-            SignInState::SignedIn(account) => Some(account.name),
-            _ => None,
-        }
-    }
-
-    fn join(self) {
-        self.joining_now.dispatch(self.joining.get_untracked());
-    }
-
-    fn busy(self) -> Option<&'static str> {
-        self.joining_now.pending().get().then_some("true")
-    }
-
-    fn view(self) -> impl IntoView {
-        html::form()
-            .class("joining")
-            .on(ev::submit, move |event| {
-                event.prevent_default();
-                self.join();
-            })
-            .child((
-                self.asks_password.then(|| {
-                    field(
-                        "guest-password",
-                        Some("guest-password-hint"),
-                        "password",
-                        "off",
-                        self.password,
-                    )
-                }),
-                move || match (self.joining.get(), self.signed_in_as()) {
-                    (Joining::AsAccount, Some(account_name)) => {
-                        self.as_yourself(account_name).into_any()
-                    }
-                    _ => self.as_a_guest().into_any(),
-                },
-                self.refused.shown(),
-            ))
-    }
-
-    /// Joining as the account signed in, or as a guest instead where the link allows it.
-    fn as_yourself(self, account_name: String) -> impl IntoView {
-        let mut told = FluentArgs::new();
-        told.set("name", account_name);
-
-        (
-            html::button()
-                .r#type("submit")
-                .class("primary")
-                .attr("aria-busy", move || self.busy())
-                .child(speech::say_with("guest-as-yourself", &told)),
-            html::p()
-                .class("hint")
-                .child(speech::said("guest-as-yourself-hint")),
-            (!self.for_account).then(|| {
-                html::button()
-                    .r#type("button")
-                    .class("quiet")
-                    .on(ev::click, move |_| self.joining.set(Joining::AsGuest))
-                    .child(speech::said("guest-as-guest-instead"))
-            }),
-        )
-    }
-
-    /// Joining as a guest: a name, perhaps an address, and with an address what may be mailed to it.
-    fn as_a_guest(self) -> impl IntoView {
-        let (name, email, consents) = (self.name, self.email, self.consents);
-
-        (
-            field("guest-name", Some("guest-name-hint"), "text", "name", name),
-            field(
-                "guest-email",
-                Some(self.email_hint),
-                "email",
-                "email",
-                email,
-            ),
-            move || {
-                email.with(|given| !given.trim().is_empty()).then(|| {
-                    (
-                        consents::asked_on_joining(consents::MENTIONS_BY_MAIL, consents),
-                        consents::asked_on_joining(consents::INVITE_AGAIN, consents),
-                    )
-                })
-            },
-            html::button()
-                .r#type("submit")
-                .class("primary")
-                .disabled(move || name.with(|named| named.trim().is_empty()))
-                .attr("aria-busy", move || self.busy())
-                .child(speech::said("guest-start")),
-        )
-    }
-}
-
-/// For a guest who joined on another device: their own link sent again to the address they joined with.
-/// It answers alike whether the address is known or not, so nobody learns who joined.
-pub(crate) fn own_link_again(token: String) -> impl IntoView {
-    OwnLinkAgain::for_link(token).view()
-}
-
-/// Sending one's own link again, as `own_link_again` tells: whether it is asked for, the address, and whether it went.
-#[derive(Clone, Copy)]
-struct OwnLinkAgain {
-    asking: RwSignal<bool>,
-    email: RwSignal<String>,
-    sent: RwSignal<bool>,
-    refused: Refused,
-    sending: Action<(), ()>,
-}
-
-impl OwnLinkAgain {
-    fn for_link(token: String) -> Self {
-        let token = StoredValue::new(token);
-        let email = RwSignal::new(String::new());
-        let sent = RwSignal::new(false);
-        let refused = Refused::new();
-
-        Self {
-            asking: RwSignal::new(false),
-            email,
-            sent,
-            refused,
-            sending: Action::new_local(move |(): &()| {
-                let (token, address) = (token.get_value(), email.get_untracked());
-                refused.clear();
-
-                async move {
-                    match service::send_own_link_again(&token, address.trim()).await {
-                        Ok(()) => _ = sent.try_set(true),
-                        Err(failure) => refused.tell(failure),
-                    }
-                }
-            }),
-        }
-    }
-
-    fn view(self) -> impl IntoView {
-        html::section().class("own-link-again").child(move || {
-            match (self.asking.get(), self.sent.get()) {
-                (false, _) => html::button()
-                    .r#type("button")
-                    .class("quiet")
-                    .on(ev::click, move |_| self.asking.set(true))
-                    .child(speech::said("guest-own-link-again"))
-                    .into_any(),
-                (true, true) => html::p()
-                    .class("notice")
-                    .role("status")
-                    .child(speech::said("guest-own-link-on-its-way"))
-                    .into_any(),
-                (true, false) => self.form().into_any(),
-            }
-        })
-    }
-
-    fn form(self) -> impl IntoView {
-        let email = self.email;
-
-        html::form()
-            .on(ev::submit, move |event| {
-                event.prevent_default();
-                _ = self.sending.dispatch(());
-            })
-            .child((
-                field(
-                    "guest-own-link-again-email",
-                    Some("guest-own-link-again-hint"),
-                    "email",
-                    "email",
-                    email,
-                ),
-                html::button()
-                    .r#type("submit")
-                    .disabled(move || email.with(|given| given.trim().is_empty()))
-                    .attr("aria-busy", move || {
-                        self.sending.pending().get().then_some("true")
-                    })
-                    .child(speech::said("guest-own-link-send")),
-                self.refused.shown(),
-            ))
-    }
-}
-
-/// A field of the form, its label and, below it, a hint.
-fn field(
-    label: &'static str,
-    hint: Option<&'static str>,
-    kind: &'static str,
-    autocomplete: &'static str,
-    value: RwSignal<String>,
-) -> impl IntoView {
-    html::label().class("field").child((
-        html::span().child(speech::said(label)),
-        html::input()
-            .r#type(kind)
-            .attr("autocomplete", autocomplete)
-            .prop("value", move || value.get())
-            .on(ev::input, move |event| {
-                value.set(event_target_value(&event))
-            }),
-        hint.map(|hint| html::span().class("hint").child(speech::said(hint))),
-    ))
 }
 
 /// Once a guest joined: their own link, to keep, and whether it was mailed too, and the way into what they read.
@@ -567,15 +196,6 @@ fn joined_card(joined: Joined) -> impl IntoView {
         reading::into_reading("guest-start", None),
     )
         .into_any()
-}
-
-/// An account that joined starts reading at once, as itself, where it finds the subject again among what is shared with it.
-/// The page is loaded anew, as the link's page lies outside the router's routes, and the link is left behind.
-fn into_reading_as_yourself(joined: &Joined) {
-    _ = window().location().replace(&route::shared_subject(
-        joined.subject.kind(),
-        joined.subject.id(),
-    ));
 }
 
 /// A member of the project reads the subject in it, so the link leads them there instead of to joining.

@@ -1,8 +1,8 @@
 use leptos::prelude::*;
 
-use crate::boards::board_view_state::OpenBoard;
 use crate::boards::carrying::Carrying;
 use crate::boards::model::Placement;
+use crate::boards::open_board::OpenBoard;
 use crate::boards::viewport::Viewport;
 use crate::ideas::model::IdeaId;
 use crate::speech;

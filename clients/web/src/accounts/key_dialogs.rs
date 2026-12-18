@@ -131,15 +131,29 @@ pub const DEMOTING: PasswordAsked = PasswordAsked {
     danger: false,
 };
 
+/// A key change that asks for the password first.
+/// It holds the change's texts, the key's name, the act that makes the change,
+/// what failed, and how the dialog closes.
+pub struct KeyChangeAsked<'a, Close> {
+    pub words: &'static PasswordAsked,
+    pub named: &'a str,
+    pub done: Act<String>,
+    pub refused: Refused,
+    pub close: Close,
+}
+
 /// Asks for the password before a key is changed.
 /// The dialog also says what happens after the change.
 pub fn asking_the_password(
-    words: &'static PasswordAsked,
-    named: &str,
-    done: Act<String>,
-    refused: Refused,
-    close: impl Fn() + Copy + Send + Sync + 'static,
+    asked: KeyChangeAsked<'_, impl Fn() + Copy + Send + Sync + 'static>,
 ) -> impl IntoView {
+    let KeyChangeAsked {
+        words,
+        named,
+        done,
+        refused,
+        close,
+    } = asked;
     let title = naming(words.heading, named);
     let password = RwSignal::new(String::new());
 

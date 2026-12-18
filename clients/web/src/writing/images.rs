@@ -5,6 +5,7 @@ use wasm_bindgen::JsCast;
 use web_sys::File;
 
 use crate::assets::service as assets;
+use crate::assets::service::ProjectUploads;
 use crate::http::{ApiError, Refusal};
 use crate::kept;
 use crate::problem;
@@ -111,97 +112,92 @@ fn from_elsewhere() -> ApiError {
     })
 }
 
-/// Takes into a scene just begun what it carries over from the line it began on:
-/// the words typed there, then the images given there, uploaded or chosen, after them.
-/// The scene then has the focus, as it does after typing.
-pub fn carried_in(
-    editor: &ProseEditor,
-    scene: SceneId,
-    desk: WritingDesk,
-    speech: Speech,
-    carried: Carried,
-) {
-    if let Some(words) = carried.words.filter(|words| !words.is_empty()) {
-        editor.seed(&words);
-    }
-    let with_images = !carried.images.is_empty();
-    for image in carried.images {
-        let ticket = editor.asked_for_image();
-        match image {
-            CarriedImage::Files(files) => given(scene.clone(), desk, speech, files, ticket),
-            CarriedImage::Asset(asset) => editor.insert_chosen(&asset, ticket),
+/// The scene images go into, with the desk and the speech they are uploaded and refused with.
+#[derive(Clone)]
+pub struct ImagesInto {
+    pub scene: SceneId,
+    pub desk: WritingDesk,
+    pub speech: Speech,
+}
+
+impl ImagesInto {
+    /// Takes into a scene just begun what it carries over from the line it began on:
+    /// the words typed there, then the images given there, uploaded or chosen, after them.
+    /// The scene then has the focus, as it does after typing.
+    pub fn carried_in(self, editor: &ProseEditor, carried: Carried) {
+        if let Some(words) = carried.words.filter(|words| !words.is_empty()) {
+            editor.seed(&words);
+        }
+        let with_images = !carried.images.is_empty();
+        for image in carried.images {
+            let ticket = editor.asked_for_image();
+            match image {
+                CarriedImage::Files(files) => self.clone().given(files, ticket),
+                CarriedImage::Asset(asset) => editor.insert_chosen(&asset, ticket),
+            }
+        }
+        if with_images {
+            editor.focus();
         }
     }
-    if with_images {
-        editor.focus();
+
+    /// Takes the files the editor was given by pasting or dropping.
+    pub fn given_by_editor(self, files: Array, ticket: u32) {
+        let files = files
+            .iter()
+            .filter_map(|file| file.dyn_into::<File>().ok())
+            .collect();
+        self.given(files, ticket);
     }
-}
 
-/// Takes the files the editor was given by pasting or dropping.
-pub fn given_by_editor(
-    scene: SceneId,
-    desk: WritingDesk,
-    speech: Speech,
-    files: Array,
-    ticket: u32,
-) {
-    let files = files
-        .iter()
-        .filter_map(|file| file.dyn_into::<File>().ok())
-        .collect();
-    given(scene, desk, speech, files, ticket);
-}
-
-/// Uploads image files into the project, one after the other, and puts each into the scene where the ticket stands.
-/// While a file uploads, the text shows it in its place with how far it got.
-/// Every file shows in its place at once. A file larger than an upload may be is refused right away, before anything is sent.
-/// A refused file stays in its place saying why, until it is dismissed, and the others still go in.
-pub fn given(scene: SceneId, desk: WritingDesk, speech: Speech, files: Vec<File>, ticket: u32) {
-    let project = desk.structure.project().to_string();
-    for (nth, file) in (0u32..).zip(&files) {
-        let label = speech.say_with("image-uploading", &named(file));
-        desk.editors.told(&scene, |editor| {
-            editor.upload_started(ticket, nth, &file.name(), &label)
+    /// Uploads image files into the project, one after the other, and puts each into the scene where the ticket stands.
+    /// While a file uploads, the text shows it in its place with how far it got.
+    /// Every file shows in its place at once. A file larger than an upload may be is refused right away, before anything is sent.
+    /// A refused file stays in its place saying why, until it is dismissed, and the others still go in.
+    pub fn given(self, files: Vec<File>, ticket: u32) {
+        let Self {
+            scene,
+            desk,
+            speech,
+        } = self;
+        let project = desk.structure.project().to_string();
+        for (nth, file) in (0u32..).zip(&files) {
+            let label = speech.say_with("image-uploading", &named(file));
+            desk.editors.told(&scene, |editor| {
+                editor.upload_started(ticket, nth, &file.name(), &label)
+            });
+        }
+        spawn_local(async move {
+            let progressing = scene.clone();
+            assets::upload_each_into(ProjectUploads {
+                project,
+                files,
+                halted: None,
+                progressed: move |nth, fraction| {
+                    desk.editors.told(&progressing, |editor| {
+                        editor.upload_progress(ticket, nth as u32, fraction)
+                    });
+                },
+                finished: |nth, told| match told {
+                    Ok(asset) => {
+                        desk.editors.told(&scene, |editor| {
+                            editor.insert_figure(&asset, ticket);
+                            editor.upload_done(ticket, nth as u32);
+                        });
+                    }
+                    Err(failure) => {
+                        let told = problem::worded(&failure, speech);
+                        desk.editors.told(&scene, |editor| {
+                            editor.upload_refused(ticket, nth as u32, &told)
+                        });
+                    }
+                },
+            })
+            .await;
+            desk.editors
+                .told(&scene, |editor| editor.forget_waiting(ticket));
         });
     }
-    spawn_local(async move {
-        let progressing = scene.clone();
-        assets::upload_each_into(
-            &project,
-            files,
-            None,
-            move |nth, fraction| {
-                desk.editors.told(&progressing, |editor| {
-                    editor.upload_progress(ticket, nth as u32, fraction)
-                });
-            },
-            |nth, told| match told {
-                Ok(asset) => {
-                    desk.editors.told(&scene, |editor| {
-                        editor.insert_figure(&asset, ticket);
-                        editor.upload_done(ticket, nth as u32);
-                    });
-                }
-                Err(failure) => refuse(&scene, desk, speech, ticket, nth as u32, &failure),
-            },
-        )
-        .await;
-        desk.editors
-            .told(&scene, |editor| editor.forget_waiting(ticket));
-    });
-}
-
-fn refuse(
-    scene: &SceneId,
-    desk: WritingDesk,
-    speech: Speech,
-    ticket: u32,
-    nth: u32,
-    failure: &ApiError,
-) {
-    let told = problem::worded(failure, speech);
-    desk.editors
-        .told(scene, |editor| editor.upload_refused(ticket, nth, &told));
 }
 
 fn named(file: &File) -> FluentArgs<'static> {

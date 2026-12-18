@@ -43,13 +43,23 @@ pub async fn pin(
     Ok(as_board(http::parsed(response, SUBJECT).await?))
 }
 
-pub async fn reshape(
-    board: &BoardId,
-    idea: &IdeaId,
-    to: Option<Spot>,
-    size: Option<Size>,
-    on: u64,
-) -> Result<Board, ApiError> {
+/// An idea pinned on a board, moved, resized or both, on the version of the board it is sent on.
+pub struct Reshaping<'a> {
+    pub board: &'a BoardId,
+    pub idea: &'a IdeaId,
+    pub to: Option<Spot>,
+    pub size: Option<Size>,
+    pub on: u64,
+}
+
+pub async fn reshape(reshaping: Reshaping<'_>) -> Result<Board, ApiError> {
+    let Reshaping {
+        board,
+        idea,
+        to,
+        size,
+        on,
+    } = reshaping;
     let payload = ReshapeIdeaRequest {
         spot: to.map(to_spot_dto),
         size: size.map(to_size_dto),

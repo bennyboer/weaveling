@@ -9,7 +9,7 @@ use crate::icons::Icon;
 use crate::notifications::invited;
 use crate::notifications::invited::Invited;
 use crate::notifications::notice::{Group, Notice};
-use crate::notifications::noticed;
+use crate::notifications::notice_row;
 use crate::notifications::noticed::Noticed;
 use crate::route;
 use crate::speech;
@@ -167,7 +167,7 @@ impl Bell {
                         invited::row(self.invited, invitation).into_any()
                     }
                     Notice::News(news) => {
-                        noticed::row(self.noticed, news, move || self.close()).into_any()
+                        notice_row::row(self.noticed, news, move || self.close()).into_any()
                     }
                 })
                 .collect::<Vec<_>>(),

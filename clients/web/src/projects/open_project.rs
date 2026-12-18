@@ -2,7 +2,7 @@ use leptos::prelude::*;
 use leptos::task;
 
 use crate::http::ApiError;
-use crate::live::Subscription;
+use crate::live::{Following, Subscription};
 use crate::problem::Refused;
 use crate::projects::intent::Intent;
 use crate::projects::model::{DescribedProject, ProjectId, Version};
@@ -77,13 +77,13 @@ impl OpenProject {
         self.held.set(Some(project.clone()));
         self.refused.clear();
         self.following
-            .set_value(Some(Subscription::start_told_not_there(
-                "projects",
-                &[("project", project.to_string().as_str())],
-                move |told| self.heard(told),
-                move || self.ask(),
-                move || self.ask(),
-            )));
+            .set_value(Some(Subscription::start_told_not_there(Following {
+                topic: "projects",
+                about: &[("project", project.to_string().as_str())],
+                heard: move |told| self.heard(told),
+                opened: move || self.ask(),
+                not_there: move || self.ask(),
+            })));
     }
 
     fn ask(self) {

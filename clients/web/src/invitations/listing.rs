@@ -4,6 +4,7 @@ use leptos::{IntoView, ev, html};
 
 use crate::avatar;
 use crate::blocks;
+use crate::blocks::{ListCard, Row};
 use crate::invitations::invited::{Invited, Inviting};
 use crate::invitations::listed::{
     DeclineReason, InvitedPerson, ListedInvitation, Scope, Status, WorkedWith,
@@ -11,6 +12,7 @@ use crate::invitations::listed::{
 use crate::invitations::service::InvitedInto;
 use crate::members::listed::Role;
 use crate::moment;
+use crate::people_field::PeopleFieldOnForm;
 use crate::speech;
 
 fn said_with(key: &'static str, args: &[(&'static str, String)]) -> String {
@@ -31,16 +33,16 @@ pub fn invitations_listing(into: InvitedInto) -> impl IntoView {
     };
     let invited = Invited::asked(into);
 
-    blocks::list_card(
-        "invitations",
-        speech::said(heading),
-        (),
-        (
+    blocks::list_card(ListCard {
+        style_class: "invitations",
+        heading: speech::said(heading),
+        tools: (),
+        body: (
             html::div().class("inviting").child(invited.form()),
             invited.list(),
         ),
-        (),
-    )
+        foot: (),
+    })
 }
 
 impl Invited {
@@ -117,21 +119,21 @@ impl Invited {
     /// The field for whom to invite: people or addresses into a project, addresses into the instance.
     fn people_invited(self) -> AnyView {
         match self.into_a_project() {
-            true => crate::people_field::people_field(
-                self.people,
-                "invite-people",
-                "members-invite-people",
-                None,
-                move || self.suggestions(),
-            )
+            true => crate::people_field::people_field(PeopleFieldOnForm {
+                field: self.people,
+                id: "invite-people",
+                label: "members-invite-people",
+                hint: None,
+                suggestions: move || self.suggestions(),
+            })
             .into_any(),
-            false => crate::people_field::people_field(
-                self.people,
-                "invite-instance",
-                "instance-invite-emails",
-                None,
-                || None,
-            )
+            false => crate::people_field::people_field(PeopleFieldOnForm {
+                field: self.people,
+                id: "invite-instance",
+                label: "instance-invite-emails",
+                hint: None,
+                suggestions: || None,
+            })
             .into_any(),
         }
     }
@@ -205,11 +207,11 @@ impl Invited {
             ),
         };
 
-        blocks::row(
-            avatar::avatar(&seed, Some(&shown), None),
-            shown,
-            issued,
-            (
+        blocks::row(Row {
+            leading: avatar::avatar(&seed, Some(&shown), None),
+            name: shown,
+            detail: issued,
+            marks: (
                 by_notice.then(|| {
                     html::span()
                         .class("mark")
@@ -225,8 +227,8 @@ impl Invited {
                     ),
                 },
             ),
-            self.invitation_actions(&invitation),
-        )
+            actions: self.invitation_actions(&invitation),
+        })
     }
 
     /// What may be done to an invitation: inviting again once it expired, withdrawing it while it is open.

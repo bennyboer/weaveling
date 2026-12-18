@@ -33,6 +33,19 @@ pub struct Invited {
     pub(super) invite_refused: Refused,
 }
 
+/// What the form that invites more reads and changes:
+/// where it invites into, the invitations held and the pages listing them,
+/// the people picked and the role offered, the people worked with, and where a refusal is told.
+struct InviteForm {
+    into: StoredValue<InvitedInto>,
+    invitations: WorkingCopies<String, ListedInvitation, Intent>,
+    pages: Paged<ListedInvitation>,
+    people: PeopleField,
+    role: RwSignal<Role>,
+    worked_with: RwSignal<Vec<WorkedWith>>,
+    invite_refused: Refused,
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub(super) enum Inviting {
     Typed,
@@ -78,7 +91,7 @@ impl Invited {
             people,
             worked_with,
             role,
-            inviting: Self::inviting(
+            inviting: Self::inviting(InviteForm {
                 into,
                 invitations,
                 pages,
@@ -86,7 +99,7 @@ impl Invited {
                 role,
                 worked_with,
                 invite_refused,
-            ),
+            }),
             invite_refused,
         };
         invited.take_in_each_page();
@@ -96,15 +109,16 @@ impl Invited {
 
     /// Invites the people typed or picked, or one invited before once more.
     /// Those invited are listed first, and offered no longer among the people worked with.
-    fn inviting(
-        into: StoredValue<InvitedInto>,
-        invitations: WorkingCopies<String, ListedInvitation, Intent>,
-        pages: Paged<ListedInvitation>,
-        people: PeopleField,
-        role: RwSignal<Role>,
-        worked_with: RwSignal<Vec<WorkedWith>>,
-        invite_refused: Refused,
-    ) -> Act<Inviting> {
+    fn inviting(form: InviteForm) -> Act<Inviting> {
+        let InviteForm {
+            into,
+            invitations,
+            pages,
+            people,
+            role,
+            worked_with,
+            invite_refused,
+        } = form;
         Act::new(move |inviting: Inviting, _: Here| {
             invite_refused.clear();
             let asked = match &inviting {

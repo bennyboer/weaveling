@@ -3,6 +3,7 @@ use leptos::prelude::*;
 use crate::http::ApiError;
 use crate::outline::model::{Attachment, Outline, SectionId};
 use crate::outline::service;
+use crate::outline::service::{NewAttachment, NewSection};
 use crate::projects::model::ProjectId;
 use crate::scenes::model::SceneId;
 use crate::working_copy;
@@ -91,8 +92,14 @@ impl Intent {
         let version = on.version;
         let told = match self {
             Self::AddSection { under, after } => {
-                let (section, told) =
-                    service::add(&on.id, under.clone(), after.clone(), "", version).await?;
+                let (section, told) = service::add(NewSection {
+                    outline: &on.id,
+                    under: under.clone(),
+                    after: after.clone(),
+                    title: "",
+                    on: version,
+                })
+                .await?;
                 Self::added(section, (added, naming));
                 told
             }
@@ -108,7 +115,14 @@ impl Intent {
             } => {
                 let behind = behind_in(on, to, spot);
 
-                service::attach(&on.id, attachment, to, behind, version).await?
+                service::attach(NewAttachment {
+                    outline: &on.id,
+                    attachment,
+                    to,
+                    after: behind,
+                    on: version,
+                })
+                .await?
             }
             Self::Detach { attachment } => {
                 service::detach(&on.id, attachment, version).await?;

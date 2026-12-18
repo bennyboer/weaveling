@@ -5,11 +5,11 @@ use leptos::{IntoView, view};
 use leptos_router::components::A;
 
 use crate::blocks;
+use crate::blocks::PageFrame;
 use crate::guests::shared_with_you;
 use crate::icons;
 use crate::icons::Icon;
 use crate::problem;
-use crate::projects::confirm_trash::{ConfirmTrash, ConfirmTrashProps};
 use crate::projects::new_project::NewProject;
 use crate::projects::overlays::Overlays;
 use crate::projects::row::ProjectRow;
@@ -29,15 +29,10 @@ pub fn WorkspacePage(
 
     (
         shell::masthead(None),
-        blocks::page(
-            "workspace",
-            speech::said("workspace-heading"),
-            Some("workspace-tagline"),
-            html::div().class("list-tabs").child((
+        blocks::page(PageFrame { style_class: "workspace", heading: speech::said("workspace-heading"), lead: Some("workspace-tagline"), tabs: html::div().class("list-tabs").child((
                 move || (joined.get() > 0).then(|| shared_with_you::listing_tabs(joined)),
                 move || trash_link(workspace),
-            )),
-            (
+            )), content: (
                 NewProject::in_workspace(workspace).view(),
                 move || workspace.problem().map(problem::problem),
                 blocks::card(
@@ -55,12 +50,8 @@ pub fn WorkspacePage(
                         }),
                     ),
                 ),
-                ConfirmTrash(ConfirmTrashProps {
-                    workspace,
-                    overlays,
-                }),
-            ),
-        ),
+                crate::projects::confirm_trash::dialog(workspace, overlays),
+            ) }),
     )
 }
 

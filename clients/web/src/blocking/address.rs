@@ -5,6 +5,7 @@ use crate::act::{Act, Here};
 use crate::blocking::blocked::{BlockedList, Whose};
 use crate::blocking::service;
 use crate::blocks;
+use crate::blocks::PageFrame;
 use crate::problem::Refused;
 use crate::route;
 use crate::shell;
@@ -156,13 +157,13 @@ fn listed(token: String) -> impl IntoView {
             return crate::blocking::address::run_out().into_any();
         }
 
-        blocks::page(
-            "blocked blocked-address",
-            speech::said("blocked-address-listed-title"),
-            Some("blocked-address-listed-lead"),
-            (),
-            BlockedList::of(Whose::Address { token, nowhere }).view(),
-        )
+        blocks::page(PageFrame {
+            style_class: "blocked blocked-address",
+            heading: speech::said("blocked-address-listed-title"),
+            lead: Some("blocked-address-listed-lead"),
+            tabs: (),
+            content: BlockedList::of(Whose::Address { token, nowhere }).view(),
+        })
         .into_any()
     }
 }

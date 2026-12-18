@@ -1,5 +1,7 @@
 mod beginnings;
 mod book_rail;
+/// The article the book or the loose scenes are written in.
+mod book_view;
 mod bringing_back;
 mod choosing;
 mod contents;
@@ -10,6 +12,8 @@ mod drawers;
 mod editors;
 mod focus;
 mod formatting;
+/// The toolbar shown over text selected in a scene.
+mod formatting_toolbar;
 mod going_back;
 mod heading;
 mod image_choice;
@@ -23,12 +27,21 @@ mod margin;
 mod marked_feedback;
 mod menus;
 mod moving;
+/// The heading a new section begins on.
+mod new_heading;
 mod opening;
+/// The "+" on the line a new scene begins on.
+mod opening_offer;
 mod placing;
+/// Follows the pointer and the keys on the whole window while writing.
+mod pointer_and_keys;
 mod presence;
 mod question;
 mod quiet_note;
 mod rearranged;
+/// The tests of what others removed or rearranged in the book.
+#[cfg(test)]
+mod rearranged_tests;
 mod saving;
 mod scene_copies;
 mod scene_ideas;

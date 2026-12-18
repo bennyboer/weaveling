@@ -11,7 +11,6 @@ use crate::route;
 use crate::scenes::model::SceneId;
 use crate::shell::Viewing;
 use crate::writing::side::Side;
-use crate::writing::write_view::{WriteView, WriteViewProps};
 
 #[component]
 pub fn ProjectPage() -> impl IntoView {
@@ -54,11 +53,13 @@ fn writing_on(side: Side) -> impl IntoView {
         let may_write = Memo::new(move |_| project.with_value(|project| roles.may_write(project)));
 
         move || match may_write.get() {
-            true => WriteView(WriteViewProps {
-                project: project.get_value(),
-                following: following.get_value(),
-                asset: asset.get_value(),
-                side,
+            true => untrack(|| {
+                crate::writing::write_view::of_project(
+                    project.get_value(),
+                    following.get_value(),
+                    asset.get_value(),
+                    side,
+                )
             })
             .into_any(),
             false => {

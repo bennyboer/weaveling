@@ -5,6 +5,7 @@ use leptos_router::hooks;
 
 use crate::app::project_page;
 use crate::blocks;
+use crate::blocks::{ListCard, PageFrame};
 use crate::invitations::listing;
 use crate::invitations::service::InvitedInto;
 use crate::members::people;
@@ -49,20 +50,20 @@ fn members_page(section: Section) -> impl IntoView {
 fn members(section: Section, project: String, people: People) -> impl IntoView {
     (
         shell::masthead(Some(Inside::of(&project, None))),
-        blocks::page(
-            "members-page",
-            speech::said("members-heading"),
-            Some("members-hint"),
-            sections(project.clone(), people),
-            match section {
+        blocks::page(PageFrame {
+            style_class: "members-page",
+            heading: speech::said("members-heading"),
+            lead: Some("members-hint"),
+            tabs: sections(project.clone(), people),
+            content: match section {
                 Section::People => (
-                    blocks::list_card(
-                        "people",
-                        speech::said("members-people"),
-                        inviting(project, people),
-                        people::people(people),
-                        (),
-                    ),
+                    blocks::list_card(ListCard {
+                        style_class: "people",
+                        heading: speech::said("members-people"),
+                        tools: inviting(project, people),
+                        body: people::people(people),
+                        foot: (),
+                    }),
                     roles(),
                 )
                     .into_any(),
@@ -71,7 +72,7 @@ fn members(section: Section, project: String, people: People) -> impl IntoView {
                 ))
                 .into_any(),
             },
-        ),
+        }),
     )
 }
 

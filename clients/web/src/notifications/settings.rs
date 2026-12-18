@@ -6,6 +6,7 @@ use leptos::{IntoView, component, ev, html};
 use crate::accounts::{CurrentSession, SignInState};
 use crate::act::{Act, Here};
 use crate::blocks;
+use crate::blocks::{ListCard, PageFrame, Row};
 use crate::notifications::service;
 use crate::problem::Refused;
 use crate::quiet_note::QuietNote;
@@ -143,18 +144,18 @@ pub fn NotificationSettingsPage() -> impl IntoView {
 
     (
         shell::masthead(None),
-        blocks::page(
-            "notification-settings",
-            speech::said("notifications"),
-            Some("notification-settings-lead"),
-            (),
-            move || match session.state() {
+        blocks::page(PageFrame {
+            style_class: "notification-settings",
+            heading: speech::said("notifications"),
+            lead: Some("notification-settings-lead"),
+            tabs: (),
+            content: move || match session.state() {
                 SignInState::SignedIn(account) => {
                     Some(NotificationChoices::of_account(account.email).view())
                 }
                 _ => None,
             },
-        ),
+        }),
     )
 }
 
@@ -217,11 +218,11 @@ impl NotificationChoices {
 
         (
             self.refused.shown(),
-            blocks::list_card(
-                "notification-kinds",
-                speech::said("notification-settings-kinds"),
-                (),
-                (
+            blocks::list_card(ListCard {
+                style_class: "notification-kinds",
+                heading: speech::said("notification-settings-kinds"),
+                tools: (),
+                body: (
                     html::p()
                         .class("hint")
                         .child(speech::say_with("notification-settings-mail-to", &mail_to)),
@@ -235,8 +236,8 @@ impl NotificationChoices {
                         })
                     }),
                 ),
-                (),
-            ),
+                foot: (),
+            }),
         )
     }
 }
@@ -245,14 +246,14 @@ impl NotificationChoices {
 fn choice(kind: Kind, way: Way, choosing: Act<(Kind, Way)>) -> impl IntoView {
     let id = format!("way-{}", kind.named());
 
-    blocks::row(
-        (),
-        html::label()
+    blocks::row(Row {
+        leading: (),
+        name: html::label()
             .attr("for", id.clone())
             .child(speech::said(kind.title())),
-        speech::said(kind.hint()),
-        (),
-        html::select()
+        detail: speech::said(kind.hint()),
+        marks: (),
+        actions: html::select()
             .id(id)
             .on(ev::change, move |event| {
                 if let Some(chosen) = Way::of(&event_target_value(&event)) {
@@ -271,7 +272,7 @@ fn choice(kind: Kind, way: Way, choosing: Act<(Kind, Way)>) -> impl IntoView {
                     })
                     .collect_view(),
             ),
-    )
+    })
 }
 
 #[cfg(test)]

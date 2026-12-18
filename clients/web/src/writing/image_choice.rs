@@ -7,6 +7,7 @@ use leptos_router::NavigateOptions;
 use leptos_router::hooks;
 
 use crate::assets::choosing;
+use crate::assets::choosing::Choosing;
 use crate::assets::service::AssetType;
 use crate::outline::model::SectionId;
 use crate::route;
@@ -87,13 +88,13 @@ fn chooser(scene: SceneId, ticket: u32, desk: WritingDesk) -> impl IntoView {
         follow(desk, navigate, used_in, asset);
     };
 
-    choosing::dialog(
-        desk.structure.project().to_string(),
-        AssetType::Image,
+    choosing::dialog(Choosing {
+        project: desk.structure.project().to_string(),
+        of_type: AssetType::Image,
         chosen,
         closed,
         followed,
-    )
+    })
 }
 
 /// The dialog for an image asked for on the line a new scene begins on.
@@ -112,13 +113,13 @@ fn beginning(section: SectionId, after: Option<SceneId>, desk: WritingDesk) -> i
     let navigate = StoredValue::new_local(hooks::use_navigate());
     let followed = move |used_in: SceneId, asset: String| follow(desk, navigate, used_in, asset);
 
-    choosing::dialog(
-        desk.structure.project().to_string(),
-        AssetType::Image,
+    choosing::dialog(Choosing {
+        project: desk.structure.project().to_string(),
+        of_type: AssetType::Image,
         chosen,
         closed,
         followed,
-    )
+    })
 }
 
 /// Leaves the dialog for a scene that uses an asset, with that asset chosen in it.

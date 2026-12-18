@@ -46,20 +46,24 @@ pub async fn reading_copy(copy: &ReadingCopyId) -> Result<(ListedReadingCopy, Bo
     ))
 }
 
+/// A reading copy to make of the work as it is now: the project, the copy's name,
+/// what of the work it shares, until when it is open, and when it is deleted.
+pub struct CopyToMake {
+    pub project: ProjectId,
+    pub name: String,
+    pub shared: SharedDTO,
+    pub open_until: Option<OffsetDateTime>,
+    pub deleted_on: Option<OffsetDateTime>,
+}
+
 /// Makes a reading copy of the work as it is now, shared under a name.
-pub async fn make_copy(
-    project: &ProjectId,
-    name: &str,
-    shared: SharedDTO,
-    open_until: Option<OffsetDateTime>,
-    deleted_on: Option<OffsetDateTime>,
-) -> Result<ListedReadingCopy, ApiError> {
+pub async fn make_copy(copy: CopyToMake) -> Result<ListedReadingCopy, ApiError> {
     let payload = MakeReadingCopyRequest {
-        project: project.to_string(),
-        name: name.to_owned(),
-        shared,
-        open_until: open_until.map(written),
-        deleted_on: deleted_on.map(written),
+        project: copy.project.to_string(),
+        name: copy.name,
+        shared: copy.shared,
+        open_until: copy.open_until.map(written),
+        deleted_on: copy.deleted_on.map(written),
     };
     let response = http::sent_with(Request::post(COPIES), &payload).await?;
     let made: ListedReadingCopyDTO = http::parsed(response, COPY).await?;

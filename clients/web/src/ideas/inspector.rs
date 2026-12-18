@@ -5,7 +5,7 @@ use leptos_router::components::A;
 
 use crate::icons;
 use crate::icons::Icon;
-use crate::ideas::inspector_state::IdeaInspector;
+use crate::ideas::idea_inspector::IdeaInspector;
 use crate::members::roles::Roles;
 use crate::route;
 use crate::speech;

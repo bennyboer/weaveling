@@ -1,4 +1,6 @@
 pub(crate) mod catalogue;
+#[cfg(test)]
+mod catalogue_tests;
 pub mod language;
 pub mod picker;
 
