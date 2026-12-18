@@ -32,12 +32,12 @@ use crate::readings::model::{Applied, Block, Book, Change, Marks, Run};
 use crate::readings::passage;
 use crate::readings::reading_copies::{ListedReadingCopy, ReadingCopyId};
 use crate::readings::service;
-use crate::readings::set_up::SetUp;
 use crate::readings::switcher;
 use crate::route;
 use crate::scene_break;
 use crate::scenes::model::SceneId;
 use crate::speech;
+use crate::text_set_up::SetUp;
 
 const FIGURE_WIDTH: u32 = 1536;
 const CONTENTS: &str = "reading-contents";
@@ -217,7 +217,7 @@ pub fn guest_reading_view(copy: String, copy_gone: RwSignal<bool>) -> impl IntoV
                         .role("toolbar")
                         .attr("aria-label", speech::said("copy-bar"))
                         .child((
-                            crate::readings::set_up::set_up_button(set_up),
+                            crate::text_set_up::set_up_button(set_up),
                             copy_tools::copy_tools(progress, None),
                         )),
                 )),

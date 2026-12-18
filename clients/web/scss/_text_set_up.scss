@@ -1,0 +1,171 @@
+/* How the text reads, as its reader set it up on this device: its size, its font,
+   how wide its lines run and how far apart they stand. The usual set-up is the text's own.
+   The reading view sets it on the view around the text, the writing view on the text itself. */
+:is(.reading-view, .writing) {
+  &[data-line-width="narrow"] {
+    max-width: 36rem;
+  }
+
+  &[data-line-width="wide"] {
+    max-width: 52rem;
+  }
+}
+
+:is(.reading-view[data-text-size="small"] .book, .writing[data-text-size="small"]) {
+  font-size: 1.1rem;
+}
+
+:is(.reading-view[data-text-size="large"] .book, .writing[data-text-size="large"]) {
+  font-size: 1.45rem;
+}
+
+:is(.reading-view[data-text-size="larger"] .book, .writing[data-text-size="larger"]) {
+  font-size: 1.7rem;
+}
+
+:is(.reading-view[data-font="serif"] .book, .writing[data-font="serif"]) {
+  font-family: var(--heading);
+  font-weight: 400;
+}
+
+:is(.reading-view[data-line-spacing="tight"] .book, .writing[data-line-spacing="tight"]) {
+  line-height: 1.4;
+}
+
+:is(.reading-view[data-line-spacing="loose"] .book, .writing[data-line-spacing="loose"]) {
+  line-height: 1.9;
+}
+
+/* Aa in the bar above the text, or in the writing view's status bar, opening how the text reads below it,
+   or above it from the status bar, each setting a row of buttons to press. */
+.status-note .set-up {
+  .set-up-button {
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    border: none;
+    background: none;
+    color: inherit;
+    font: 500 0.85rem/1 var(--heading);
+
+    &:hover,
+    &:focus-visible,
+    &[aria-expanded="true"] {
+      background: none;
+      color: var(--ink);
+    }
+  }
+
+  .set-up-panel {
+    top: auto;
+    bottom: calc(100% + 0.375rem);
+  }
+}
+
+.set-up {
+  position: relative;
+  flex: none;
+
+  .set-up-button {
+    display: grid;
+    place-items: center;
+    min-width: 2.5rem;
+    min-height: 2rem;
+    padding: 0 0.6rem;
+    border: 1px solid var(--line);
+    border-radius: 0.4375rem;
+    background: none;
+    color: var(--ink);
+    font: 500 1rem/1 var(--heading);
+    cursor: pointer;
+
+    &:hover,
+    &[aria-expanded="true"] {
+      border-color: color-mix(in srgb, var(--muted) 70%, transparent);
+    }
+
+    &[aria-expanded="true"] {
+      background: color-mix(in srgb, var(--accent) 12%, transparent);
+    }
+  }
+
+  .set-up-panel {
+    position: absolute;
+    z-index: 3;
+    top: calc(100% + 0.375rem);
+    right: 0;
+    width: min(19rem, 90vw);
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 0.875rem;
+    border: 1px solid var(--line);
+    border-radius: 0.75rem;
+    background: var(--raised);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+  }
+
+  .setting {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+
+    .named {
+      color: var(--muted);
+      font: 400 0.8rem/1.2 var(--reading);
+    }
+  }
+
+  .button-group {
+    display: flex;
+
+    button {
+      flex: 1 1 0;
+      padding: 0 0.25rem;
+    }
+  }
+
+  /* Each size is shown in its own size, the font in its own face. */
+  [data-setting="text-size"] button {
+    font-family: var(--heading);
+
+    &:nth-child(1) {
+      font-size: 0.8rem;
+    }
+
+    &:nth-child(3) {
+      font-size: 1rem;
+    }
+
+    &:nth-child(4) {
+      font-size: 1.15rem;
+    }
+  }
+
+  [data-setting="font"] button:nth-child(2) {
+    font-family: var(--heading);
+    font-size: 0.95rem;
+  }
+
+  .turning {
+    align-self: flex-start;
+    margin: 0;
+    font-size: 0.825rem;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--muted);
+    text-decoration: underline;
+    cursor: pointer;
+
+    &:hover {
+      color: var(--ink);
+    }
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+  }
+}

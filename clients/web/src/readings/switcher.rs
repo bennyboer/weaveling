@@ -16,11 +16,11 @@ use crate::readings::copy_tools;
 use crate::readings::copy_tools::Changing;
 use crate::readings::left_off::Progress;
 use crate::readings::reading_copies::{Extent, ListedReadingCopy, ReadingCopyId};
-use crate::readings::set_up::SetUp;
 use crate::readings::share_dialog;
 use crate::readings::sharing::ChosenAtFirst;
 use crate::route;
 use crate::speech;
+use crate::text_set_up::SetUp;
 
 const PANEL: &str = "what-to-read";
 
@@ -104,7 +104,7 @@ pub fn reading_bar(
             .child((
                 watching,
                 sharing_by_link,
-                crate::readings::set_up::set_up_button(set_up),
+                crate::text_set_up::set_up_button(set_up),
                 tools,
             )),
         move || {

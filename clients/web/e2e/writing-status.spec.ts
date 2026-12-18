@@ -37,6 +37,40 @@ test("the status note sits in the status bar, at its right", async ({
   expect(wide - (note.x + note.width)).toBeLessThanOrEqual(16);
 });
 
+test("how the text looks while writing is set from the status note, and kept apart from how it reads", async ({
+  page,
+}) => {
+  // given: a book open in the writing view, set up as usual
+  await aBookInTheWritingView(page, "WritingSetUp", { "Part One": 1 });
+  const writing = page.locator("article.writing");
+  await expect(writing).toHaveAttribute("data-text-size", "medium");
+
+  // when: how the text looks is opened from the status note, and larger serif text chosen
+  await statusNote(page).getByRole("button", { name: "How the text reads" }).click();
+  const setUp = page.getByRole("dialog", { name: "How the text reads" });
+  await expect(setUp).toBeInViewport();
+  await setUp.getByRole("group", { name: "Text size" }).getByRole("button", { name: "Large", exact: true }).click();
+  await setUp.getByRole("group", { name: "Font" }).getByRole("button", { name: "Serif" }).click();
+
+  // then: the text being written looks so at once
+  await expect(writing).toHaveAttribute("data-text-size", "large");
+  await expect(writing).toHaveAttribute("data-font", "serif");
+  await expect(writing).toHaveCSS("font-family", /Newsreader/);
+
+  // when: the page is opened again
+  await page.reload();
+
+  // then: it still looks so, kept for writing alone, the reading view's set-up untouched
+  await expect(writing).toHaveAttribute("data-text-size", "large");
+  await expect(writing).toHaveAttribute("data-font", "serif");
+  expect(
+    await page.evaluate(() => [
+      localStorage.getItem("weaveling.writing.text-size"),
+      localStorage.getItem("weaveling.reading.text-size"),
+    ]),
+  ).toEqual(["large", null]);
+});
+
 test("the status note makes room for the alarm beside it", async ({ page }) => {
   // given: a change that was refused
   await seeingTheAlarm(page);

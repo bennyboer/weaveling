@@ -53,8 +53,9 @@ impl Setting {
     }
 }
 
-/// How the text reads, set by whoever reads it: its size, its font, how wide its lines run and how far apart they stand.
-/// Kept per device for each view, as the theme is, and shown on the text at once.
+/// How the text reads, set by whoever reads or writes it: its size, its font, how wide its lines run and how far apart they stand.
+/// Kept per device for each view, as the theme is, so the reading view and the writing view each keep their own,
+/// and shown on the text at once.
 #[derive(Clone, Copy)]
 pub struct SetUp {
     size: Setting,
@@ -111,8 +112,8 @@ impl SetUp {
     }
 }
 
-/// The button in the bar above the text that opens how the text reads, each setting a row of buttons to press,
-/// and a way back to the usual set-up.
+/// The button that opens how the text reads, each setting a row of buttons to press, and a way back to the usual set-up;
+/// the same in the reading view's bar above the text and in the writing view's status bar.
 pub fn set_up_button(set_up: SetUp) -> impl IntoView {
     let open = RwSignal::new(false);
     let button: NodeRef<html::Button> = NodeRef::new();
@@ -153,7 +154,7 @@ pub fn set_up_button(set_up: SetUp) -> impl IntoView {
                         set_up
                             .settings()
                             .into_iter()
-                            .map(crate::readings::set_up::setting_row)
+                            .map(crate::text_set_up::setting_row)
                             .collect::<Vec<_>>(),
                         html::button()
                             .r#type("button")

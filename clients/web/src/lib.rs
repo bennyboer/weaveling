@@ -43,6 +43,7 @@ mod shell;
 mod size;
 mod speech;
 mod statistics;
+mod text_set_up;
 mod theme;
 mod tray;
 mod wizard;

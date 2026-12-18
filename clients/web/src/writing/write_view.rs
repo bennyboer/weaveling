@@ -227,6 +227,10 @@ pub fn WriteView(
             state.settings.checks_spelling().to_string()
         })
         .class(("justified", move || state.settings.justifies()))
+        .attr("data-text-size", move || state.set_up.text_size())
+        .attr("data-font", move || state.set_up.font())
+        .attr("data-line-width", move || state.set_up.line_width())
+        .attr("data-line-spacing", move || state.set_up.line_spacing())
         .class(("typewriter", move || {
             state.settings.scrolls_like_a_typewriter()
         }))

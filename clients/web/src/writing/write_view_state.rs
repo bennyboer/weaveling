@@ -39,6 +39,12 @@ use crate::writing::word_count::WordCount;
 use crate::writing::writing_in::WritingIn;
 use live_contract::FrameDTO;
 
+use crate::text_set_up::SetUp;
+
+/// Where how the text looks while writing is kept on this device, apart from how it reads in the reading view,
+/// as an author may write and read differently.
+const SET_UP_KEPT: &str = "writing";
+
 #[derive(Clone, Copy)]
 pub struct WriteViewState {
     pub problems: Problems,
@@ -60,6 +66,7 @@ pub struct WriteViewState {
     pub copying: Copying,
     pub moving: Moving,
     pub settings: Settings,
+    pub set_up: SetUp,
     pub focus: Focus,
     pub side: Side,
     pub loose: LooseScenes,
@@ -104,6 +111,7 @@ impl WriteViewState {
             copying: Copying::of(choosing, structure, editors, problems),
             moving: Moving::nothing(choosing, structure),
             settings: Settings::as_last_left(),
+            set_up: SetUp::kept(SET_UP_KEPT),
             focus: Focus::off(),
             side,
             loose,

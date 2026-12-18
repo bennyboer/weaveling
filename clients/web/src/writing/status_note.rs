@@ -50,6 +50,7 @@ pub fn status_note(state: WriteViewState) -> impl IntoView {
             .child(icons::mark(Icon::Focus)),
         use_context::<MarksWhileWriting>()
             .map(|MarksWhileWriting(shown)| marks::marks_switch(shown)),
+        crate::text_set_up::set_up_button(state.set_up),
         html::button()
             .r#type("button")
             .class("open-settings")
