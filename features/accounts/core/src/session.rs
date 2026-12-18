@@ -74,8 +74,14 @@ impl TokenDigest {
 }
 
 impl Session {
+    /// How long a session signed in lasts at most, however much it is used.
     pub const LASTS: Duration = Duration::days(30);
+    /// How long a session signed in lasts unused.
+    pub const IDLE_LASTS: Duration = Duration::days(7);
+    /// How long a session owing a second factor, or a deletion's answer, lasts.
     pub const OWING_LASTS: Duration = Duration::minutes(10);
+    /// How much later a session must run out before using it is written down.
+    pub const EXTENDED_AT_LEAST: Duration = Duration::hours(1);
 
     pub fn begun(account: AccountId, stage: Stage, now: OffsetDateTime) -> Self {
         Self {
@@ -84,10 +90,22 @@ impl Session {
             begun: now,
             until: now
                 + match stage {
-                    Stage::SignedIn => Self::LASTS,
+                    Stage::SignedIn => Self::IDLE_LASTS,
                     Stage::SecondFactorOwed | Stage::DeletionPending => Self::OWING_LASTS,
                 },
         }
+    }
+
+    /// When a session signed in runs out once used now: a week later, but no later than
+    /// thirty days after it began. None for a session at another stage, and while that is
+    /// less than an hour past when it runs out already.
+    pub fn extended_by_use(&self, now: OffsetDateTime) -> Option<OffsetDateTime> {
+        if self.stage != Stage::SignedIn {
+            return None;
+        }
+        let until = (now + Self::IDLE_LASTS).min(self.begun + Self::LASTS);
+
+        (until - self.until >= Self::EXTENDED_AT_LEAST).then_some(until)
     }
 
     pub fn is_over(&self, now: OffsetDateTime) -> bool {
@@ -163,14 +181,81 @@ mod tests {
     }
 
     #[test]
-    fn a_session_lasts_thirty_days_to_the_second() {
+    fn a_session_unused_lasts_seven_days_to_the_second() {
         // given: a session begun
         let session = Session::begun(an_account(), Stage::SignedIn, clock::at(1_000));
 
-        // then: it holds for thirty days
-        assert!(!session.is_over(clock::at(1_000) + Duration::days(30)));
+        // then: it holds for seven days
+        assert!(!session.is_over(clock::at(1_000) + Duration::days(7)));
         // and: is over a second later
-        assert!(session.is_over(clock::at(1_000) + Duration::days(30) + Duration::seconds(1)));
+        assert!(session.is_over(clock::at(1_000) + Duration::days(7) + Duration::seconds(1)));
+    }
+
+    #[test]
+    fn a_session_used_runs_out_seven_days_after_its_use() {
+        // given: a session begun
+        let session = Session::begun(an_account(), Stage::SignedIn, clock::at(1_000));
+
+        // when: it is used two days later
+        let used = clock::at(1_000) + Duration::days(2);
+
+        // then: it runs out seven days after that
+        assert_eq!(
+            session.extended_by_use(used),
+            Some(used + Duration::days(7))
+        );
+    }
+
+    #[test]
+    fn a_session_used_again_within_the_hour_is_not_extended() {
+        // given: a session begun
+        let session = Session::begun(an_account(), Stage::SignedIn, clock::at(1_000));
+
+        // expect: a use within the hour is not written down
+        assert_eq!(
+            session.extended_by_use(clock::at(1_000) + Duration::minutes(59)),
+            None
+        );
+        // and: one an hour later is
+        assert_eq!(
+            session.extended_by_use(clock::at(1_000) + Duration::hours(1)),
+            Some(clock::at(1_000) + Duration::hours(1) + Duration::days(7))
+        );
+    }
+
+    #[test]
+    fn a_session_used_every_day_still_runs_out_thirty_days_after_it_began() {
+        // given: a session used every day for three weeks
+        let mut session = Session::begun(an_account(), Stage::SignedIn, clock::at(1_000));
+        for day in 1..=22 {
+            if let Some(until) = session.extended_by_use(clock::at(1_000) + Duration::days(day)) {
+                session.until = until;
+            }
+        }
+
+        // when: it is used again
+        let until = session.extended_by_use(clock::at(1_000) + Duration::days(23));
+
+        // then: it runs out thirty days after it began
+        assert_eq!(until, Some(clock::at(1_000) + Duration::days(30)));
+        // and: no use takes it further
+        session.until = clock::at(1_000) + Duration::days(30);
+        assert_eq!(
+            session.extended_by_use(clock::at(1_000) + Duration::days(29)),
+            None
+        );
+    }
+
+    #[test]
+    fn a_session_owing_its_second_factor_is_not_extended_by_use() {
+        // given: a session owing its second factor
+        let session = Session::begun(an_account(), Stage::SecondFactorOwed, clock::at(1_000));
+
+        // expect: using it does not extend it
+        assert_eq!(
+            session.extended_by_use(clock::at(1_000) + Duration::minutes(5)),
+            None
+        );
     }
 
     #[test]

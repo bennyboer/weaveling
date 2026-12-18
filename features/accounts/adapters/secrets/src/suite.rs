@@ -7,7 +7,7 @@ use accounts_core::{
 use std::ops::Deref;
 
 use futures_util::future;
-use time::OffsetDateTime;
+use time::{Duration, OffsetDateTime};
 use transacting::{Transaction, Transactions, Tried};
 
 mod forgetting;
@@ -199,6 +199,22 @@ impl<S: Secrets> Committing<'_, S> {
         transacting::retrying!(self.transactions, |transaction| {
             self.store
                 .open(transaction, digest, session)
+                .await
+                .map_err(Tried::Refused)?;
+
+            Ok(())
+        })
+        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+    }
+
+    pub async fn extend(
+        &self,
+        digest: &TokenDigest,
+        until: OffsetDateTime,
+    ) -> Result<(), SecretsError> {
+        transacting::retrying!(self.transactions, |transaction| {
+            self.store
+                .extend(transaction, digest, until)
                 .await
                 .map_err(Tried::Refused)?;
 
@@ -943,6 +959,68 @@ pub async fn ending_one_session_leaves_the_others_open<S: Secrets>(secrets: &Com
             .await
             .expect("finding should succeed")
             .is_some()
+    );
+}
+
+pub async fn a_session_extended_runs_out_later_and_never_earlier<S: Secrets>(
+    secrets: &Committing<'_, S>,
+) {
+    // given: an open session
+    let token = SessionToken::drawn();
+    let session = a_session(Stage::SignedIn);
+    secrets
+        .open(&token.digest(), &session)
+        .await
+        .expect("opening should succeed");
+    let until = |secrets_found: Option<Session>| secrets_found.map(|session| session.until);
+
+    // when: it is extended
+    let later = session.until + Duration::days(1);
+    secrets
+        .extend(&token.digest(), later)
+        .await
+        .expect("extending should succeed");
+    // then: it runs out later
+    assert_eq!(
+        until(
+            secrets
+                .find(&token.digest())
+                .await
+                .expect("finding should succeed")
+        ),
+        Some(later)
+    );
+
+    // when: it is extended to an earlier time
+    secrets
+        .extend(&token.digest(), session.until)
+        .await
+        .expect("extending should succeed");
+    // then: it still runs out later
+    assert_eq!(
+        until(
+            secrets
+                .find(&token.digest())
+                .await
+                .expect("finding should succeed")
+        ),
+        Some(later),
+        "two uses racing must not cut a session short"
+    );
+
+    // when: a session never opened is extended
+    let stranger = SessionToken::drawn();
+    secrets
+        .extend(&stranger.digest(), later)
+        .await
+        .expect("extending a session never opened is harmless");
+    // then: no session comes of it
+    assert_eq!(
+        secrets
+            .find(&stranger.digest())
+            .await
+            .expect("finding should succeed"),
+        None
     );
 }
 
@@ -2819,6 +2897,10 @@ macro_rules! conformance_tests {
         $crate::secrets_conformance_case!($workbench, a_token_nobody_was_given_finds_nothing);
         $crate::secrets_conformance_case!($workbench, each_stage_is_kept_as_it_was);
         $crate::secrets_conformance_case!($workbench, ending_one_session_leaves_the_others_open);
+        $crate::secrets_conformance_case!(
+            $workbench,
+            a_session_extended_runs_out_later_and_never_earlier
+        );
         $crate::secrets_conformance_case!(
             $workbench,
             a_code_for_one_purpose_is_no_code_for_another

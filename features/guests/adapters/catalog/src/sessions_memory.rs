@@ -56,6 +56,20 @@ impl GuestSessions for InMemoryGuestSessions {
         Ok(self.held().get(digest).cloned())
     }
 
+    async fn extend(
+        &self,
+        transaction: &mut Transaction,
+        digest: &GuestSessionDigest,
+        until: OffsetDateTime,
+    ) -> Result<(), CatalogError> {
+        self.undo_on_rollback(transaction)?;
+        if let Some(session) = self.held().get_mut(digest) {
+            session.until = session.until.max(until);
+        }
+
+        Ok(())
+    }
+
     async fn end(
         &self,
         transaction: &mut Transaction,

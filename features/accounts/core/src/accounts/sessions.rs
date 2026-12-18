@@ -100,7 +100,30 @@ impl AccountsCore {
         Ok((token, SignedIn { session, account }))
     }
 
+    /// Who the session the token holds is signed in as, while it runs. Using it so moves when it
+    /// runs out to a week later, though no further than thirty days after it began.
     pub async fn signed_in(&self, token: &SessionToken) -> Result<Option<SignedIn>, AccountsError> {
+        let Some(mut signed_in) = self.still_signed_in(token).await? else {
+            return Ok(None);
+        };
+        if let Some(until) = signed_in.session.extended_by_use(self.clock.now()) {
+            let digest = token.digest();
+            transacting::retrying!(&*self.transactions, |transaction| {
+                self.sessions.extend(transaction, &digest, until).await?;
+
+                Ok::<_, AccountsError>(())
+            })?;
+            signed_in.session.until = until;
+        }
+
+        Ok(Some(signed_in))
+    }
+
+    /// Who the session the token holds is signed in as, while it runs, without counting as a use.
+    async fn still_signed_in(
+        &self,
+        token: &SessionToken,
+    ) -> Result<Option<SignedIn>, AccountsError> {
         let digest = token.digest();
         let Some(session) = self.sessions.find(&digest).await? else {
             return Ok(None);
@@ -157,7 +180,15 @@ impl AccountsCore {
     }
 
     pub(crate) async fn still_acting(&self, token: &SessionToken) -> bool {
-        !matches!(self.signed_in(token).await, Ok(None))
+        !matches!(self.still_signed_in(token).await, Ok(None))
+    }
+
+    /// When the session the token holds runs out as it stands; none once it ended or cannot be asked.
+    pub(crate) async fn running_until(&self, token: &SessionToken) -> Option<OffsetDateTime> {
+        match self.still_signed_in(token).await {
+            Ok(Some(signed_in)) => Some(signed_in.session.until),
+            Ok(None) | Err(_) => None,
+        }
     }
 
     async fn end_session_by_digest(&self, digest: &TokenDigest) -> Result<(), AccountsError> {

@@ -46,14 +46,16 @@ impl GuestsCore {
 
     /// The guest signed in through the session the token holds, while it runs.
     /// A session that ran out, ended, or was never begun lets nobody act, nor does one of a guest shut out,
-    /// until they are let back in.
+    /// until they are let back in. Using it so moves when it runs out to a week later,
+    /// though no further than thirty days after it began.
     pub async fn signed_in_guest(
         &self,
         token: &GuestSessionToken,
     ) -> Result<SignedInGuest, GuestsError> {
+        let digest = token.digest();
         let session = self
             .sessions
-            .find(&token.digest())
+            .find(&digest)
             .await?
             .filter(|session| !session.is_over(self.clock.now()))
             .ok_or(GuestsError::NoSession)?;
@@ -70,11 +72,18 @@ impl GuestsCore {
         if guest.is_shut_out() {
             return Err(GuestsError::ShutOut);
         }
+        if let Some(until) = session.extended_by_use(self.clock.now()) {
+            transacting::retrying!(&*self.transactions, |transaction| {
+                self.sessions.extend(transaction, &digest, until).await?;
+
+                Ok::<_, GuestsError>(())
+            })?;
+        }
 
         Ok(SignedInGuest {
             guest: session.guest,
             joined: guest.joined().clone(),
-            session: token.digest(),
+            session: digest,
         })
     }
 

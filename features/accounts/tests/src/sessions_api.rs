@@ -277,23 +277,23 @@ async fn signing_out_without_a_session_is_harmless() {
 }
 
 #[tokio::test]
-async fn a_session_is_over_after_thirty_days_and_ended_once_found_so() {
+async fn a_session_unused_is_over_after_seven_days_and_ended_once_found_so() {
     // given: a signed in account
     let (wired, server) = served_with_ada_verified().await;
     let token = a_session_token(&server).await;
     let cookie = format!("{SESSION_COOKIE}={token}");
 
-    // when: thirty days pass
+    // when: seven days pass unused
     wired
         .clock
-        .set(clock::at(1_700_000_000) + Duration::days(30));
+        .set(clock::at(1_700_000_000) + Duration::days(7));
     // then: she is still signed in
     current_with(&server, &cookie).await.assert_status_ok();
 
-    // when: a second more passes
+    // when: seven days and a second pass after that use
     wired
         .clock
-        .set(clock::at(1_700_000_000) + Duration::days(30) + Duration::seconds(1));
+        .set(clock::at(1_700_000_000) + Duration::days(14) + Duration::seconds(1));
     // then: she is signed in no longer
     refused_as(
         &current_with(&server, &cookie).await,
@@ -309,6 +309,34 @@ async fn a_session_is_over_after_thirty_days_and_ended_once_found_so() {
             .expect("finding should succeed"),
         None,
         "a session found over is ended, not kept waiting for a sweep"
+    );
+}
+
+#[tokio::test]
+async fn a_session_used_every_few_days_is_over_thirty_days_after_it_began() {
+    // given: a signed in account
+    let (wired, server) = served_with_ada_verified().await;
+    let token = a_session_token(&server).await;
+    let cookie = format!("{SESSION_COOKIE}={token}");
+
+    // when: she uses it every five days for thirty days
+    for day in (5..=30).step_by(5) {
+        wired
+            .clock
+            .set(clock::at(1_700_000_000) + Duration::days(day));
+        // then: she is still signed in
+        current_with(&server, &cookie).await.assert_status_ok();
+    }
+
+    // when: a second more passes
+    wired
+        .clock
+        .set(clock::at(1_700_000_000) + Duration::days(30) + Duration::seconds(1));
+    // then: she is signed in no longer
+    refused_as(
+        &current_with(&server, &cookie).await,
+        StatusCode::UNAUTHORIZED,
+        refused::NOT_SIGNED_IN,
     );
 }
 

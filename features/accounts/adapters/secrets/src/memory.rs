@@ -250,6 +250,30 @@ impl Sessions for InMemorySecrets {
         Ok(self.kept().sessions.get(digest).cloned())
     }
 
+    async fn extend(
+        &self,
+        transaction: &mut Transaction,
+        digest: &TokenDigest,
+        until: OffsetDateTime,
+    ) -> Result<(), SecretsError> {
+        let before = {
+            let mut kept = self.kept();
+            let Some(session) = kept.sessions.get_mut(digest) else {
+                return Ok(());
+            };
+            if session.until >= until {
+                return Ok(());
+            }
+            mem::replace(&mut session.until, until)
+        };
+        let extended = digest.clone();
+        self.undo_on_rollback(transaction, move |kept| {
+            if let Some(session) = kept.sessions.get_mut(&extended) {
+                session.until = before;
+            }
+        })
+    }
+
     async fn end(
         &self,
         transaction: &mut Transaction,

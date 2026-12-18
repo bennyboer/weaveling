@@ -137,10 +137,10 @@ async fn no_session_a_session_never_begun_or_one_run_out_lets_nobody_in() {
         assert_eq!(refusal(refused_one), refused::NO_SESSION);
     }
 
-    // when: thirty days and a moment have passed
+    // when: seven days and a moment have passed unused
     guests
         .clock
-        .set(clock::at(NOW) + time::Duration::days(30) + time::Duration::seconds(1));
+        .set(clock::at(NOW) + time::Duration::days(7) + time::Duration::seconds(1));
 
     // then: her session on the phone ran out, and lets her in no more
     let run_out = guests
@@ -148,6 +148,29 @@ async fn no_session_a_session_never_begun_or_one_run_out_lets_nobody_in() {
         .get("/guests/sessions/current")
         .add_header(COOKIE, phone.as_str())
         .await;
+    run_out.assert_status(StatusCode::UNAUTHORIZED);
+    assert_eq!(refusal(&run_out), refused::NO_SESSION);
+}
+
+#[tokio::test]
+async fn a_session_used_runs_out_a_week_after_its_last_use() {
+    // given: priya on her phone
+    let (guests, phone, _) = priya_on_two_devices().await;
+    let current = |at: time::Duration| {
+        guests.clock.set(clock::at(NOW) + at);
+        guests
+            .anyone()
+            .get("/guests/sessions/current")
+            .add_header(COOKIE, phone.as_str())
+    };
+
+    // when: she reads on five days later
+    current(time::Duration::days(5)).await.assert_status_ok();
+
+    // then: she is still let in ten days after she began
+    current(time::Duration::days(10)).await.assert_status_ok();
+    // and: no more a week and a moment after that
+    let run_out = current(time::Duration::days(17) + time::Duration::seconds(1)).await;
     run_out.assert_status(StatusCode::UNAUTHORIZED);
     assert_eq!(refusal(&run_out), refused::NO_SESSION);
 }

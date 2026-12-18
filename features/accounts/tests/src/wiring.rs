@@ -311,6 +311,15 @@ impl Sessions for RefusesOpening {
         self.0.find(digest).await
     }
 
+    async fn extend(
+        &self,
+        transaction: &mut Transaction,
+        digest: &TokenDigest,
+        until: OffsetDateTime,
+    ) -> Result<(), SecretsError> {
+        self.0.extend(transaction, digest, until).await
+    }
+
     async fn end(
         &self,
         transaction: &mut Transaction,

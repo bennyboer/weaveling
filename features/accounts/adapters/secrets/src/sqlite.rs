@@ -121,6 +121,9 @@ const FORGET_CODES_RUN_OUT: &str = "
 
 const END_SESSION: &str = "DELETE FROM account_sessions WHERE digest = ?1";
 
+const EXTEND_SESSION: &str =
+    "UPDATE account_sessions SET until = ?2 WHERE digest = ?1 AND until < ?2";
+
 const SIGNED_IN: &str = "signed-in";
 const SECOND_FACTOR_OWED: &str = "second-factor-owed";
 const DELETION_PENDING: &str = "deletion-pending";
@@ -455,6 +458,22 @@ impl Sessions for SqliteSecrets {
             .as_ref()
             .map(to_session)
             .transpose()
+    }
+
+    async fn extend(
+        &self,
+        transaction: &mut Transaction,
+        digest: &TokenDigest,
+        until: OffsetDateTime,
+    ) -> Result<(), SecretsError> {
+        sqlx::query(EXTEND_SESSION)
+            .bind(digest.as_str())
+            .bind(text::written(until))
+            .execute(transacting::sqlite::connection(transaction).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?;
+
+        Ok(())
     }
 
     async fn end(

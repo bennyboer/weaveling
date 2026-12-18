@@ -22,6 +22,9 @@ const FIND: &str = "SELECT guest, begun_at, runs_until FROM guest_sessions WHERE
 
 const END: &str = "DELETE FROM guest_sessions WHERE digest = ?1";
 
+const EXTEND: &str =
+    "UPDATE guest_sessions SET runs_until = ?2 WHERE digest = ?1 AND runs_until < ?2";
+
 const END_THOSE_OF: &str = "DELETE FROM guest_sessions WHERE guest = ?1 AND digest IS NOT ?2";
 
 const FORGET_RUN_OUT: &str = "
@@ -94,6 +97,22 @@ impl GuestSessions for SqliteGuestSessions {
             .as_ref()
             .map(session_of)
             .transpose()
+    }
+
+    async fn extend(
+        &self,
+        transaction: &mut Transaction,
+        digest: &GuestSessionDigest,
+        until: OffsetDateTime,
+    ) -> Result<(), CatalogError> {
+        sqlx::query(EXTEND)
+            .bind(digest.as_str())
+            .bind(text::written(until))
+            .execute(connection(transaction).map_err(unreachable)?)
+            .await
+            .map_err(unreachable)?;
+
+        Ok(())
     }
 
     async fn end(

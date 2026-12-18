@@ -3,12 +3,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use accounts_core::{
-    AccountId, AccountsCore, SecretStores, SecretsError, Session, SessionToken, Sessions,
+    AccountId, AccountsCore, SecretStores, SecretsError, Session, SessionToken, Sessions, SignedIn,
     TokenDigest,
 };
 use accounts_secrets::InMemorySecrets;
 use async_trait::async_trait;
-use clock::Clock;
 use ending::SessionEnd;
 use speech::Language;
 use time::OffsetDateTime;
@@ -35,6 +34,16 @@ async fn ada_signed_in(wired: &Wired) -> (SessionToken, SessionEnd) {
         .expect("the code sent should verify");
 
     a_session(wired).await
+}
+
+async fn ada_signed_in_until(wired: &Wired) -> (SessionToken, SignedIn) {
+    ada_signed_in(wired).await;
+
+    wired
+        .accounts
+        .begin_session(ADA, HER_PASSWORD)
+        .await
+        .expect("she signs in")
 }
 
 async fn a_session(wired: &Wired) -> (SessionToken, SessionEnd) {
@@ -108,12 +117,14 @@ async fn signing_out_elsewhere_leaves_this_session_running() {
 
 #[tokio::test]
 async fn a_session_s_end_is_reached_at_its_last_moment() {
-    // given: a session
+    // given: a session with its last moment soon
     let wired = wiring::a_workbench();
-    let (token, _) = ada_signed_in(&wired).await;
-    // and: its end awaited with a last moment soon
-    let until = wired.clock.now() + time::Duration::milliseconds(300);
-    let mut waiting = awaited(wired.accounts.session_end(&token, until)).await;
+    let (token, signed_in) = ada_signed_in_until(&wired).await;
+    wired
+        .clock
+        .set(signed_in.session.until - time::Duration::milliseconds(300));
+    // and: its end awaited
+    let mut waiting = awaited(wired.accounts.session_end(&token, signed_in.session.until)).await;
 
     // then: the end is not reached before its last moment
     assert!(
@@ -122,6 +133,33 @@ async fn a_session_s_end_is_reached_at_its_last_moment() {
     );
     // and: it is reached at it
     assert!(reached(waiting).await);
+}
+
+#[tokio::test]
+async fn a_session_used_meanwhile_runs_past_the_last_moment_it_had() {
+    // given: a session with its last moment soon
+    let wired = wiring::a_workbench();
+    let (token, signed_in) = ada_signed_in_until(&wired).await;
+    wired
+        .clock
+        .set(signed_in.session.until - time::Duration::milliseconds(300));
+    // and: its end awaited
+    let mut waiting = awaited(wired.accounts.session_end(&token, signed_in.session.until)).await;
+
+    // when: it is used elsewhere meanwhile
+    wired
+        .accounts
+        .signed_in(&token)
+        .await
+        .expect("asking should succeed")
+        .expect("she is still signed in");
+
+    // then: its end is not reached at the last moment it had
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(
+        still_running(&mut waiting).await,
+        "a stream open is not cut off while the session was used elsewhere"
+    );
 }
 
 #[tokio::test]
@@ -163,6 +201,15 @@ impl Sessions for Unreachable {
         }
 
         self.kept.find(digest).await
+    }
+
+    async fn extend(
+        &self,
+        transaction: &mut Transaction,
+        digest: &TokenDigest,
+        until: OffsetDateTime,
+    ) -> Result<(), SecretsError> {
+        self.kept.extend(transaction, digest, until).await
     }
 
     async fn end(

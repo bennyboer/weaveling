@@ -417,7 +417,6 @@ async fn marking_or_keeping_from_a_version_the_account_moved_past_is_refused() {
 async fn an_account_swept_is_there_no_more_to_mark() {
     // given: ada's account asked to be deleted and swept on its day
     let served = served(|wired| wired.accounts.clone()).await;
-    let (_, grace_s) = served.grace_the_operator().await;
     let ada_s = served.signed_in().await;
     let deletion: DeletionDTO = served.ask_deletion(&ada_s, HER_PASSWORD).await.json();
     served
@@ -433,6 +432,8 @@ async fn an_account_swept_is_there_no_more_to_mark() {
         .carry_out()
         .await
         .expect("sweeping should succeed");
+    // and: grace the operator, signed in that day
+    let (_, grace_s) = served.grace_the_operator().await;
 
     // expect: marking it again finds no such account
     refused_as(

@@ -131,7 +131,8 @@ pub trait Passwords: Send + Sync {
 /// Personal data: which account a session is for, its stage, and when it began and ends.
 /// The token is kept as a digest only.
 /// Kept so that a signed-in browser stays signed in.
-/// Cleaned up: signing out ends a session at once.
+/// Cleaned up: a session signed in runs out after seven days unused, and thirty days after
+/// it began at the latest. Signing out ends a session at once.
 /// `forget-run-out-sessions-and-codes` forgets a session a day after it runs out.
 /// `sweep-deleted-accounts` ends every session of a deleted account.
 #[async_trait]
@@ -144,6 +145,14 @@ pub trait Sessions: Send + Sync {
     ) -> Result<(), SecretsError>;
 
     async fn find(&self, digest: &TokenDigest) -> Result<Option<Session>, SecretsError>;
+
+    /// Moves when the session runs out to a later time; an earlier one leaves it as it is.
+    async fn extend(
+        &self,
+        transaction: &mut Transaction,
+        digest: &TokenDigest,
+        until: OffsetDateTime,
+    ) -> Result<(), SecretsError>;
 
     async fn end(
         &self,

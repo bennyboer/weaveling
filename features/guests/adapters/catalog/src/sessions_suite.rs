@@ -57,6 +57,23 @@ impl<S: GuestSessions> Committing<'_, S> {
         .expect("opening should succeed");
     }
 
+    async fn extend(&self, token: &str, until: OffsetDateTime) {
+        transacting::retrying!(self.transactions, |transaction| {
+            self.sessions
+                .extend(
+                    transaction,
+                    &GuestSessionToken::sent_back(token).digest(),
+                    until,
+                )
+                .await
+                .map_err(Tried::Refused)?;
+
+            Ok(())
+        })
+        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .expect("extending should succeed");
+    }
+
     async fn end(&self, token: &str) {
         transacting::retrying!(self.transactions, |transaction| {
             self.sessions
@@ -123,6 +140,35 @@ pub async fn a_session_opened_is_found_by_its_token_and_no_other(
     assert_eq!(sessions.find("nobody's").await, None);
 }
 
+pub async fn a_session_extended_runs_out_later_and_never_earlier(
+    sessions: &Committing<'_, impl GuestSessions>,
+) {
+    // given: a session
+    let session = a_session(1_000, 2_000);
+    sessions.open("phone-token", &session).await;
+    let until = |found: Option<GuestSession>| found.map(|session| session.until);
+
+    // when: it is extended
+    let later = session.until + time::Duration::days(1);
+    sessions.extend("phone-token", later).await;
+    // then: it runs out later
+    assert_eq!(until(sessions.find("phone-token").await), Some(later));
+
+    // when: it is extended to an earlier time
+    sessions.extend("phone-token", session.until).await;
+    // then: it still runs out later
+    assert_eq!(
+        until(sessions.find("phone-token").await),
+        Some(later),
+        "two uses racing must not cut a session short"
+    );
+
+    // when: a session never opened is extended
+    sessions.extend("nobody's", later).await;
+    // then: no session comes of it
+    assert_eq!(sessions.find("nobody's").await, None);
+}
+
 pub async fn a_session_ended_is_found_no_more_and_the_others_stay(
     sessions: &Committing<'_, impl GuestSessions>,
 ) {
@@ -179,7 +225,7 @@ pub async fn sessions_run_out_before_a_time_are_forgotten_oldest_first_and_no_mo
     for (token, begun_at) in [("first", 1_000), ("second", 2_000), ("third", 3_000)] {
         sessions.open(token, &a_session(500, begun_at)).await;
     }
-    let ran_out = |begun_at: i64| clock::at(begun_at) + GuestSession::LASTS;
+    let ran_out = |begun_at: i64| a_session(500, begun_at).until;
 
     // when: one of those run out before the third ran out is forgotten
     let forgotten = sessions.forget_run_out_before(ran_out(3_000), 1).await;
@@ -238,6 +284,10 @@ macro_rules! sessions_conformance_tests {
         $crate::sessions_suite::sessions_conformance_case!(
             $workbench,
             a_session_opened_is_found_by_its_token_and_no_other
+        );
+        $crate::sessions_suite::sessions_conformance_case!(
+            $workbench,
+            a_session_extended_runs_out_later_and_never_earlier
         );
         $crate::sessions_suite::sessions_conformance_case!(
             $workbench,

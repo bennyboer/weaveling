@@ -293,6 +293,11 @@ async fn an_invitation_deleted_with_its_copy_is_forgotten_whole_once_deleted_lon
         .await
         .expect("deleting a copy's invitations should succeed");
     guests.settle().await;
+    // and: priya reading on every few days meanwhile
+    for day in (5..=25).step_by(5) {
+        guests.clock.set(clock::at(NOW) + time::Duration::days(day));
+        signed_in(&guests).await.assert_status_ok();
+    }
 
     // when: the chore runs a day before the time it is kept for is up
     guests
