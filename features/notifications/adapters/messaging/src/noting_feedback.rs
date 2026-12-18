@@ -14,7 +14,7 @@ use crate::noting::AN_ACCOUNT;
 
 /// Notes, for each watcher a submission of feedback tells, the one notice of it, however many of its pieces are heard:
 /// whoever gave it, its project, the reading copy it was given on, and how many comments and remarks it held there.
-/// A piece in no submission, a reply sent at once, tells nobody.
+/// A piece in no submission tells nobody, and neither, as yet, a reply, sent in a submission on its thread.
 pub struct NoteFeedbackGivenListener {
     notifications: NotificationsCore,
 }
@@ -47,10 +47,13 @@ impl KeptHandler for NoteFeedbackGivenListener {
             .context
             .get(PROJECT)
             .ok_or("a submission tells no project")?;
-        let Ok([SubjectDTO::ReadingCopy(copy)]) = <[SubjectDTO; 1]>::try_from(
+        let Ok([subject]) = <[SubjectDTO; 1]>::try_from(
             SubjectDTO::listed(&submission.subject).unwrap_or_default(),
         ) else {
-            return Err("a submission tells no reading copy it was given on".into());
+            return Err("a submission tells no subject it was given on".into());
+        };
+        let SubjectDTO::ReadingCopy(copy) = subject else {
+            return Ok(());
         };
         let by = (told.agent.kind == AN_ACCOUNT)
             .then_some(told.agent.id)
@@ -245,6 +248,31 @@ mod tests {
             .expect("a reply is taken in");
 
         // then: nobody is noted anything
+        assert!(noted(&bench).await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_reply_sent_on_its_thread_is_not_noted_as_feedback_on_a_copy() {
+        // given: the workbench
+        let bench = a_workbench();
+
+        // when: a reply, sent in a submission on its thread, is heard
+        bench
+            .listener
+            .handle(&submitted(
+                "feedback_9",
+                json!({
+                    "id": "submission_2",
+                    "subject": "feedback:feedback_1",
+                    "comments": 1,
+                    "remarks": 0,
+                    "watchers": [{ "account": "account_ada" }],
+                }),
+            ))
+            .await
+            .expect("a reply is taken in");
+
+        // then: nobody is noted feedback on a copy
         assert!(noted(&bench).await.is_empty());
     }
 }

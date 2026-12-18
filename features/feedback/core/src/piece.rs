@@ -55,6 +55,8 @@ pub enum FeedbackCommand {
         mentioned_as_guests: Option<MentionedAsGuests>,
         /// The passage its thread is on, for the quote of whom it mentions.
         thread_passage: Option<String>,
+        /// The submission it is sent in, alone, on its thread.
+        submission: Submission,
     },
     Reword {
         comment: Comment,
@@ -153,7 +155,8 @@ pub enum FeedbackEvent {
         comment: Comment,
     },
     Reworded(Comment),
-    /// Submitted, in a submission whoever watches its subject is told of; a reply, sent at once, is in none.
+    /// Submitted, in a submission whoever watches its subject is told of: a reply in one of its own, on its thread.
+    /// A piece kept before submissions were told is in none.
     Submitted {
         submission: Option<Submission>,
     },
@@ -433,6 +436,7 @@ impl Aggregate for Feedback {
                 comment,
                 mentioned_as_guests,
                 thread_passage,
+                submission,
             } => {
                 let mentioned = told_of(comment.mentioned(), agent, mentioned_as_guests, || {
                     Quote::of(&comment, thread_passage.as_deref())
@@ -445,7 +449,9 @@ impl Aggregate for Feedback {
                         kind: FeedbackKind::Comment,
                         comment,
                     },
-                    FeedbackEvent::Submitted { submission: None },
+                    FeedbackEvent::Submitted {
+                        submission: Some(submission),
+                    },
                 ]
                 .into_iter()
                 .chain(mentioned)

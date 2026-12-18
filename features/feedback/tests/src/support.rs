@@ -237,6 +237,11 @@ async fn feedback_publishing(
     dispatcher.listen(cataloguing);
     dispatcher.listen(Arc::new(Inboxed::new(
         feedback_messaging::CatalogueWatchesListener::new(core.clone()),
+        transactions.clone(),
+        Arc::new(InMemoryInbox::new(clock.clone())),
+    )));
+    dispatcher.listen(Arc::new(Inboxed::new(
+        feedback_messaging::WatchThreadsWrittenInListener::new(core.clone()),
         transactions,
         Arc::new(InMemoryInbox::new(clock.clone())),
     )));

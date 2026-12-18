@@ -3,10 +3,12 @@ use std::sync::Arc;
 use access::HearsAccess;
 use eventsourcing::{AccountId, AggregateId, EventStore, InMemoryEventStore, Version};
 use feedback_contract::{
-    CommentBlockDTO, CommentRunDTO, DraftFeedbackRequest, FeedbackDTO, FeedbackKindDTO,
+    AboutDTO, CommentBlockDTO, CommentRunDTO, DraftFeedbackRequest, FeedbackDTO, FeedbackKindDTO,
     MentionedDTO,
 };
-use feedback_core::{FeedbackEvent, KIND, Submission};
+use std::str::FromStr;
+
+use feedback_core::{FeedbackEvent, FeedbackId, KIND, Subject, Submission};
 
 use crate::support::{
     READING_COPY, a_passage, as_, drafted, feedback_with_events, saying, submitting_on,
@@ -140,5 +142,53 @@ async fn a_watcher_who_may_no_longer_read_the_project_is_not_told() {
             .await
             .watchers
             .is_empty()
+    );
+}
+
+async fn replied(server: &axum_test::TestServer, to: &str, said: &str) -> FeedbackDTO {
+    server
+        .post("/feedback")
+        .json(&DraftFeedbackRequest {
+            kind: FeedbackKindDTO::Comment,
+            about: AboutDTO::Feedback {
+                feedback: to.to_owned(),
+            },
+            comment: saying(said),
+        })
+        .await
+        .json::<FeedbackDTO>()
+}
+
+#[tokio::test]
+async fn whoever_wrote_a_comment_and_whoever_replied_is_told_of_the_replies_on_it_but_not_their_own()
+ {
+    // given: the feedback, and otto's comment submitted on the loom's copy
+    let (feedback, events) = feedback_with_events().await;
+    let otto = as_(&feedback, "account_otto");
+    let comment = drafted(&otto, a_passage(), saying("Slow.")).await;
+    submitting_on(&otto, READING_COPY).await.assert_status_ok();
+    feedback.settle().await;
+
+    // when: bea replies to it
+    let bea = as_(&feedback, "account_bea");
+    let by_bea = replied(&bea, &comment.id, "Agreed.").await;
+    feedback.settle().await;
+
+    // then: her reply is sent alone on the thread, telling otto, who wrote the comment
+    let submission = submission_of(&events, &by_bea.id).await;
+    assert_eq!(
+        submission.subject,
+        Subject::Feedback(FeedbackId::from_str(&comment.id).expect("a piece's id"))
+    );
+    assert_eq!((submission.comments, submission.remarks), (1, 0));
+    assert_eq!(submission.watchers, [AccountId::from("account_otto")]);
+
+    // when: otto replies in turn
+    let by_otto = replied(&otto, &comment.id, "Thanks.").await;
+
+    // then: his reply tells bea, who replied before, and not himself
+    assert_eq!(
+        submission_of(&events, &by_otto.id).await.watchers,
+        [AccountId::from("account_bea")]
     );
 }

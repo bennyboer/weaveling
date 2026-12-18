@@ -1,7 +1,11 @@
 use async_trait::async_trait;
 use eventsourcing::AccountId;
-use feedback_contract::{STOPPED_WATCHING, WATCHED, WatchesEventDTO};
-use feedback_core::{FeedbackCore, ProjectLink};
+use std::str::FromStr;
+
+use feedback_contract::{
+    FeedbackEventDTO, STOPPED_WATCHING, SUBMITTED, SubjectDTO, WATCHED, WatchesEventDTO,
+};
+use feedback_core::{FeedbackCore, FeedbackId, ProjectLink};
 use inbox::KeptHandler;
 use members_contract::{LEFT, MembersEventDTO, REMOVED};
 use messaging::{Failure, Message};
@@ -79,6 +83,59 @@ impl KeptHandler for StopWatchingOfMembersGoneListener {
                 &AccountId::from(account),
                 &ProjectLink::from(told.aggregate.id),
             )
+            .await?)
+    }
+}
+
+/// Who gave a piece, as a published message names an account.
+const AN_ACCOUNT: &str = "account";
+
+/// Starts whoever gave a piece watching its thread as it is submitted, so they are told of the replies on it:
+/// a comment's or a remark's own thread, or the thread a reply was sent in. Anyone but an account watches nothing.
+pub struct WatchThreadsWrittenInListener {
+    feedback: FeedbackCore,
+}
+
+impl WatchThreadsWrittenInListener {
+    pub fn new(feedback: FeedbackCore) -> Self {
+        Self { feedback }
+    }
+}
+
+#[async_trait]
+impl KeptHandler for WatchThreadsWrittenInListener {
+    const NAME: &'static str = "feedback-watch-threads-written-in";
+    const LISTENS_TO: &'static [&'static str] = &[SUBMITTED];
+    const WHEN_REFUSED: &'static str = "A comment or a reply was given, but whoever gave it does not watch its thread, and is not told of the replies on it.";
+
+    async fn take_in(
+        &self,
+        transaction: &mut Transaction,
+        message: &Message,
+    ) -> Result<(), Failure> {
+        let told = eventpublishing::published_in::<FeedbackEventDTO>(message)?;
+        let FeedbackEventDTO::Submitted { submission } = told.event.body else {
+            return Err("this tells of no feedback submitted".into());
+        };
+        let (AN_ACCOUNT, Some(writer), Some(submission)) =
+            (told.agent.kind.as_str(), told.agent.id, submission)
+        else {
+            return Ok(());
+        };
+        let thread = match SubjectDTO::listed(&submission.subject)
+            .ok()
+            .and_then(|mut subjects| subjects.pop())
+        {
+            Some(SubjectDTO::Feedback(root)) => root,
+            Some(SubjectDTO::ReadingCopy(_)) => told.aggregate.id,
+            None => return Err("a submission tells no subject it was given on".into()),
+        };
+        let thread = FeedbackId::from_str(&thread)
+            .map_err(|_| "a submission names no piece as its thread")?;
+
+        Ok(self
+            .feedback
+            .watch_thread_written_in(Some(transaction), thread, &AccountId::from(writer))
             .await?)
     }
 }

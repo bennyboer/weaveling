@@ -224,6 +224,9 @@ impl FeedbackCore {
         let mentioned_as_guests = self
             .mentioned_as_guests(&comment.mentioned(), &root.project, &on)
             .await?;
+        let submission = self
+            .reply_submission(&on, &root.project, &comment.mentioned(), agent)
+            .await?;
         let piece = FeedbackId::generate(self.clock.now());
 
         let replied = transacting::retrying!(&*self.transactions, |transaction| {
@@ -237,6 +240,7 @@ impl FeedbackCore {
                         comment: comment.clone(),
                         mentioned_as_guests: mentioned_as_guests.clone(),
                         thread_passage: root.about.passage().map(str::to_owned),
+                        submission: submission.clone(),
                     },
                     agent,
                 )

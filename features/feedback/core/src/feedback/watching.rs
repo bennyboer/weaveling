@@ -11,7 +11,7 @@ use crate::catalog::CataloguedFeedback;
 use crate::comment::Mentioned;
 use crate::error::FeedbackError;
 use crate::feedback::FeedbackCore;
-use crate::id::SubmissionId;
+use crate::id::{FeedbackId, SubmissionId};
 use crate::link::{ProjectLink, ReadingCopyLink};
 use crate::piece::{FeedbackKind, Submission};
 use crate::watches::{WATCHES_KIND, Watches, WatchesCommand};
@@ -173,17 +173,9 @@ impl FeedbackCore {
         for draft in drafts {
             let subject = draft.about.subject();
             if !submissions.contains_key(&subject) {
-                let mut watchers = Vec::new();
-                for watcher in self.watchers.watchers_of(&subject).await? {
-                    let as_agent = Agent::Account(watcher.clone());
-                    if as_agent != *agent
-                        && !mentioned.contains(&watcher)
-                        && self.may_read(&as_agent, &draft.project).await?
-                    {
-                        watchers.push(watcher);
-                    }
-                }
-                watchers.sort_by_key(ToString::to_string);
+                let watchers = self
+                    .watchers_to_tell(&subject, &draft.project, agent, &mentioned)
+                    .await?;
                 submissions.insert(
                     subject.clone(),
                     Submission {
@@ -204,6 +196,79 @@ impl FeedbackCore {
         }
 
         Ok(submissions)
+    }
+
+    /// The submission a reply is sent in, alone, on its thread, as whoever watches the thread is told:
+    /// one comment, and the accounts that watch it and may still read its project, but neither whoever replies
+    /// nor anyone the reply mentions.
+    pub(crate) async fn reply_submission(
+        &self,
+        thread: &Subject,
+        project: &ProjectLink,
+        mentioned: &[Mentioned],
+        agent: &Agent,
+    ) -> Result<Submission, FeedbackError> {
+        let mentioned: Vec<AccountId> = mentioned
+            .iter()
+            .filter_map(|who| match who {
+                Mentioned::Account(account) => Some(account.clone()),
+                Mentioned::Guest(_) => None,
+            })
+            .collect();
+
+        Ok(Submission {
+            id: SubmissionId::generate(self.clock.now()),
+            subject: thread.clone(),
+            comments: 1,
+            remarks: 0,
+            watchers: self
+                .watchers_to_tell(thread, project, agent, &mentioned)
+                .await?,
+        })
+    }
+
+    /// Whoever watches the subject and is to be told of feedback given on it: those that may still read its project,
+    /// but neither whoever gave it nor anyone it mentions, as a mention is told once, as the mention.
+    async fn watchers_to_tell(
+        &self,
+        subject: &Subject,
+        project: &ProjectLink,
+        agent: &Agent,
+        mentioned: &[AccountId],
+    ) -> Result<Vec<AccountId>, FeedbackError> {
+        let mut watchers = Vec::new();
+        for watcher in self.watchers.watchers_of(subject).await? {
+            let as_agent = Agent::Account(watcher.clone());
+            if as_agent != *agent
+                && !mentioned.contains(&watcher)
+                && self.may_read(&as_agent, project).await?
+            {
+                watchers.push(watcher);
+            }
+        }
+        watchers.sort_by_key(ToString::to_string);
+
+        Ok(watchers)
+    }
+
+    /// Starts whoever gave a piece watching its thread, so they are told of the replies on it:
+    /// a comment's or a remark's own, or the thread a reply was sent in, as the submission it was given in names it.
+    /// Its listener calls this, in the transaction it hears the piece submitted in.
+    pub async fn watch_thread_written_in(
+        &self,
+        within: Option<&mut Transaction>,
+        thread: FeedbackId,
+        writer: &AccountId,
+    ) -> Result<(), FeedbackError> {
+        let watching = WatchesCommand::Watch {
+            subject: Subject::Feedback(thread),
+        };
+        let agent = Agent::Account(writer.clone());
+
+        transacting::joining!(&*self.transactions, within, |transaction| {
+            self.watches_changed_within(transaction, writer, watching.clone(), &agent)
+                .await
+        })
     }
 
     /// Ends every watch on a subject that is gone, as the system, each account's in a transaction of its own.
