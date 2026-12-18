@@ -5,6 +5,7 @@ use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
+use crate::blocks;
 use crate::feedback::column;
 use crate::feedback::column::Allowed;
 use crate::feedback::followed;
@@ -305,76 +306,84 @@ pub fn feedback_view(project: String) -> impl IntoView {
         )
     };
 
-    html::div().class("column feedback-view").child((
-        html::h1().child(speech::said("view-feedback")),
-        html::div().class("feedback-view-bar").child((
-            html::div()
-                .class("showing")
-                .child(crate::button_group::button_group(
-                    speech::said("feedback-showing"),
-                    (
-                        choice(Showing::Pending, "feedback-filter-pending"),
-                        choice(Showing::Done, "feedback-filter-done"),
-                        choice(Showing::All, "feedback-filter-all"),
-                    ),
-                )),
-            html::div().class("narrowing").child((
-                about_picker(narrowed, copies, book),
-                giver_picker(by, givers),
-                html::button()
-                    .r#type("button")
-                    .class("ordering")
-                    .on(ev::click, move |_| {
-                        newest_first.update(|newest| *newest = !*newest)
-                    })
-                    .child(move || {
-                        speech::say(if newest_first.get() {
-                            "feedback-newest-first"
-                        } else {
-                            "feedback-oldest-first"
+    let any_listed = Memo::new(move |_| !pieces.with(Vec::is_empty));
+
+    blocks::page_within(
+        "feedback-view",
+        speech::said("view-feedback"),
+        None,
+        (),
+        (
+            html::div().class("feedback-view-bar").child((
+                html::div()
+                    .class("showing")
+                    .child(crate::button_group::button_group(
+                        speech::said("feedback-showing"),
+                        (
+                            choice(Showing::Pending, "feedback-filter-pending"),
+                            choice(Showing::Done, "feedback-filter-done"),
+                            choice(Showing::All, "feedback-filter-all"),
+                        ),
+                    )),
+                html::div().class("narrowing").child((
+                    about_picker(narrowed, copies, book),
+                    giver_picker(by, givers),
+                    html::button()
+                        .r#type("button")
+                        .class("ordering")
+                        .on(ev::click, move |_| {
+                            newest_first.update(|newest| *newest = !*newest)
                         })
-                    }),
+                        .child(move || {
+                            speech::say(if newest_first.get() {
+                                "feedback-newest-first"
+                            } else {
+                                "feedback-oldest-first"
+                            })
+                        }),
+                )),
             )),
-        )),
-        move || {
-            let nothing = loaded.get() && pieces.with(Vec::is_empty);
+            move || {
+                let nothing = loaded.get() && pieces.with(Vec::is_empty);
 
-            nothing.then(|| none_here(showing.get(), none_at_all.get(), &project))
-        },
-        move || {
-            let given = given_since.with(HashSet::len);
+                nothing.then(|| none_here(showing.get(), none_at_all.get(), &project))
+            },
+            move || {
+                let given = given_since.with(HashSet::len);
 
-            (given > 0).then(|| {
-                let mut args = FluentArgs::new();
-                args.set("count", given);
+                (given > 0).then(|| {
+                    let mut args = FluentArgs::new();
+                    args.set("count", given);
 
-                html::button()
-                    .r#type("button")
-                    .class("given-since")
-                    .on(ev::click, move |_| _ = paging.dispatch(Paged::Afresh))
-                    .child(speech::say_with("feedback-given-since", &args))
-            })
-        },
-        html::div()
-            .class("feedback-list")
-            .child(For(ForProps::builder()
-                .each(move || pieces.get())
-                .key(Clone::clone)
-                .children(move |piece| {
-                    a_piece(piece, pieces, showing, copies, book, allowed, slug.clone())
+                    html::button()
+                        .r#type("button")
+                        .class("given-since")
+                        .on(ev::click, move |_| _ = paging.dispatch(Paged::Afresh))
+                        .child(speech::say_with("feedback-given-since", &args))
                 })
-                .build())),
-        move || {
-            more.get().then(|| {
-                html::button()
-                    .r#type("button")
-                    .class("show-more")
-                    .disabled(move || paging.pending().get())
-                    .on(ev::click, move |_| _ = paging.dispatch(Paged::More))
-                    .child(speech::said("feedback-show-more"))
-            })
-        },
-    ))
+            },
+            html::section()
+                .class("card listed feedback-list")
+                .class(("empty-list", move || !any_listed.get()))
+                .child(For(ForProps::builder()
+                    .each(move || pieces.get())
+                    .key(Clone::clone)
+                    .children(move |piece| {
+                        a_piece(piece, pieces, showing, copies, book, allowed, slug.clone())
+                    })
+                    .build())),
+            move || {
+                more.get().then(|| {
+                    html::button()
+                        .r#type("button")
+                        .class("show-more")
+                        .disabled(move || paging.pending().get())
+                        .on(ev::click, move |_| _ = paging.dispatch(Paged::More))
+                        .child(speech::said("feedback-show-more"))
+                })
+            },
+        ),
+    )
 }
 
 /// The picker narrowing the feedback to what is about one thing: a copy, or a section or scene of the book as it reads now.

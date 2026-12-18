@@ -480,7 +480,7 @@ test("what an account joined is shared with it, beside its projects, a copy clos
 
   // then: her projects are headed as hers, with what is shared with her beside them
   await expect(page.getByRole("heading", { name: "Your projects" })).toBeVisible();
-  const shared = page.getByRole("link", { name: "Shared with you 2" });
+  const shared = page.getByRole("link", { name: "Shared with you · 2" });
   await expect(shared).toBeVisible();
 
   // when: she switches to it
@@ -488,7 +488,10 @@ test("what an account joined is shared with it, beside its projects, a copy clos
 
   // then: both copies are listed as reading copies, of whose work, shared by whom
   await expect(page).toHaveURL(/\/shared-with-you$/);
-  await expect(page.getByRole("heading", { name: "Shared with you 2" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Shared with you" })).toBeVisible();
+  await expect(
+    page.getByRole("navigation", { name: "Your lists" }).getByRole("link", { name: "Shared with you · 2" }),
+  ).toHaveAttribute("aria-current", "page");
   const rows = page.locator(".shared li");
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toContainText("Reading copy · shared by Ada Lindqvist");
@@ -539,7 +542,7 @@ test("what is shared with an account says how far it was read on this device, ma
   await page.evaluate(() =>
     localStorage.setItem("weaveling.read.copy_loom", JSON.stringify({ furthest: 40 })),
   );
-  await page.getByRole("link", { name: "Shared with you 2" }).click();
+  await page.getByRole("link", { name: "Shared with you · 2" }).click();
 
   // then: the loom's says how far it was read, the ferryman's nothing
   const [loom, ferryman] = [page.locator(".shared li").nth(0), page.locator(".shared li").nth(1)];
@@ -585,7 +588,7 @@ test("an account reads a copy shared with it as itself, in the guest's view unde
   );
   await page.goto("/");
   await signIn(page, ADA.email, HER_PASSWORD);
-  await page.getByRole("link", { name: "Shared with you 1" }).click();
+  await page.getByRole("link", { name: "Shared with you · 1" }).click();
 
   // when: she opens the copy
   await page.getByRole("link", { name: "The Loom · Chapters 1–3" }).click();

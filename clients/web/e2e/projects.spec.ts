@@ -233,14 +233,14 @@ test("confirming moves the project to the trash, from where it is restored", asy
 
   // then: it leaves the list
   await expect(rowFor(page, title)).toHaveCount(0);
-  // and: the way to the trash sits in the line of the heading
+  // and: the way to the trash sits in the page's head, beside the heading
   const toTheTrash = page.getByRole("link", { name: /^Trash, \d+ projects?$/ });
   await expect(
     page
-      .locator(".workspace-heading")
+      .locator(".page-head")
       .filter({ has: page.getByRole("heading", { name: "Your projects" }) })
       .getByRole("link", { name: /^Trash, \d+ projects?$/ }),
-    "the way to the trash sits in the line of the heading",
+    "the way to the trash sits in the page's head, beside the heading",
   ).toBeVisible();
   await expect(toTheTrash).toHaveAttribute("title", /^Trash, \d+ projects?$/);
   // when: the trash is opened

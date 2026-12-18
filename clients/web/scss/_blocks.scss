@@ -427,3 +427,26 @@
 :is(.storage-accounts, .storage-projects) .detail :is(.email, .owners) {
   display: block;
 }
+
+/* A list on a card: its rows run across the card, a line between them and none after the last. */
+.card.listed {
+  gap: 0;
+  padding: 0.5rem 1.6rem;
+
+  ul {
+    margin: 0;
+  }
+
+  ul > li:last-child {
+    border-bottom: none;
+  }
+
+  .empty {
+    margin: 0;
+    padding: 1rem 0;
+  }
+
+  @media (max-width: 44rem) {
+    padding: 0.25rem 1.25rem;
+  }
+}

@@ -4,6 +4,7 @@ use leptos::{IntoView, ev, html, task, view};
 use leptos_router::components::A;
 use time::OffsetDateTime;
 
+use crate::blocks;
 use crate::guests::model::JoinedSubject;
 use crate::guests::service;
 use crate::http::ApiError;
@@ -16,13 +17,6 @@ use crate::readings::reading_copies::ReadingCopyId;
 use crate::route;
 use crate::shell;
 use crate::speech;
-
-/// Which list the projects page shows: the account's own projects, or what others shared with it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Listing {
-    OwnProjects,
-    SharedWithYou,
-}
 
 /// What an account joined through links, once asked; nothing is asked without accounts, as nobody joins there.
 pub fn joined_subjects(
@@ -50,59 +44,22 @@ pub fn how_many_joined(
     })
 }
 
-/// The heading of the projects page: the list shown and, for an account that joined something shared with it,
-/// the other list beside it, to switch to.
-pub fn listings(showing: Listing, joined: Signal<usize>) -> impl IntoView {
-    move || {
-        let joined = joined.get();
-        if joined == 0 && showing == Listing::OwnProjects {
-            return html::div()
-                .class("listings")
-                .child(listing(true, route::WORKSPACE, "workspace-heading", None))
-                .into_any();
-        }
-
-        html::nav()
-            .class("listings switching")
-            .attr("aria-label", speech::said("shared-listings"))
-            .child((
-                listing(
-                    showing == Listing::OwnProjects,
-                    route::WORKSPACE,
-                    "workspace-heading",
-                    None,
-                ),
-                listing(
-                    showing == Listing::SharedWithYou,
-                    route::SHARED_WITH_YOU,
-                    "shared-with-you",
-                    Some(joined),
-                ),
-            ))
-            .into_any()
-    }
-}
-
-/// One of the lists: the heading where it is shown, a way to it otherwise.
-fn listing(
-    shown: bool,
-    href: &'static str,
-    label: &'static str,
-    counted: Option<usize>,
-) -> AnyView {
-    let counted =
-        counted.map(|counted| (" ", html::span().class("count").child(counted.to_string())));
-    if shown {
-        return html::h1().child((speech::said(label), counted)).into_any();
-    }
-
-    view! {
-        <A href=href attr:class="listing">
-            {speech::said(label)}
-            {counted}
-        </A>
-    }
-    .into_any()
+/// The pills leading between the account's own projects and what others shared with it, the list shown marked,
+/// what is shared counted.
+pub fn listing_tabs(joined: Signal<usize>) -> impl IntoView {
+    blocks::tabs(
+        "shared-listings",
+        view! {
+            <A href=route::WORKSPACE exact=true>
+                {speech::said("workspace-heading")}
+            </A>
+            <A href=route::SHARED_WITH_YOU exact=true>
+                {speech::said("shared-with-you")}
+                " · "
+                {move || joined.get().to_string()}
+            </A>
+        },
+    )
 }
 
 /// What others shared with an account through links it joined, each a reading copy of their work,
@@ -111,37 +68,35 @@ fn listing(
 pub fn SharedWithYouPage(with_accounts: bool) -> impl IntoView {
     let joined = joined_subjects(with_accounts);
 
+    let counted = how_many_joined(joined);
+
     (
         shell::masthead(None),
-        html::main().child(
-            html::div().class("column shared-with-you").child((
-                html::div()
-                    .class("workspace-heading")
-                    .child(listings(Listing::SharedWithYou, how_many_joined(joined))),
-                html::p()
-                    .class("tagline")
-                    .child(speech::said("shared-with-you-tagline")),
-                move || match joined.get() {
-                    None => html::p()
-                        .class("empty")
-                        .child(speech::said("loading"))
-                        .into_any(),
-                    Some(Err(failure)) => problem::problem(failure).into_any(),
-                    Some(Ok(joined)) => {
-                        if joined.is_empty() {
-                            return html::p()
-                                .class("empty")
-                                .child(speech::said("shared-with-you-empty"))
-                                .into_any();
-                        }
-
-                        html::ul()
-                            .class("shared")
-                            .child(joined.into_iter().map(shared_row).collect_view())
-                            .into_any()
+        blocks::page(
+            "shared-with-you",
+            speech::said("shared-with-you"),
+            Some("shared-with-you-tagline"),
+            crate::guests::shared_with_you::listing_tabs(counted),
+            blocks::card("listed", move || match joined.get() {
+                None => html::p()
+                    .class("empty")
+                    .child(speech::said("loading"))
+                    .into_any(),
+                Some(Err(failure)) => problem::problem(failure).into_any(),
+                Some(Ok(joined)) => {
+                    if joined.is_empty() {
+                        return html::p()
+                            .class("empty")
+                            .child(speech::said("shared-with-you-empty"))
+                            .into_any();
                     }
-                },
-            )),
+
+                    html::ul()
+                        .class("shared")
+                        .child(joined.into_iter().map(shared_row).collect_view())
+                        .into_any()
+                }
+            }),
         ),
     )
 }

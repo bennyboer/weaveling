@@ -2277,6 +2277,26 @@ body.focused {
     gap: 1rem;
   }
 
+  /* On the view's card the pieces are rows, a line between them, rather than boxes of their own. */
+  .feedback-list.listed {
+    gap: 0;
+
+    &.empty-list {
+      display: none;
+    }
+
+    > .note {
+      padding: 1.1rem 0;
+      border: none;
+      border-radius: 0;
+      background: none;
+    }
+
+    > .note + .note {
+      border-top: 1px solid var(--line);
+    }
+  }
+
   /* A piece in the view: one quiet line of who and what about, the quote, and what was said standing out, then where it opens. */
   .feedback-list .note {
     gap: 0.625rem;

@@ -16,15 +16,35 @@ pub fn page(
     tabs: impl IntoView + 'static,
     content: impl IntoView + 'static,
 ) -> impl IntoView {
-    html::main().class(format!("page {style_class}")).child((
-        html::header().class("page-head").child((
-            html::div().class("titles").child((
-                html::h1().child(heading),
-                lead.map(|lead| html::p().class("lead").child(speech::said(lead))),
-            )),
-            tabs,
+    html::main()
+        .class(format!("page {style_class}"))
+        .child((crate::blocks::page_head(heading, lead, tabs), content))
+}
+
+/// The same frame inside a page that has its main region already, as a project's views have.
+pub fn page_within(
+    style_class: &'static str,
+    heading: impl IntoView + 'static,
+    lead: Option<&'static str>,
+    tabs: impl IntoView + 'static,
+    content: impl IntoView + 'static,
+) -> impl IntoView {
+    html::div()
+        .class(format!("page {style_class}"))
+        .child((crate::blocks::page_head(heading, lead, tabs), content))
+}
+
+fn page_head(
+    heading: impl IntoView + 'static,
+    lead: Option<&'static str>,
+    tabs: impl IntoView + 'static,
+) -> impl IntoView {
+    html::header().class("page-head").child((
+        html::div().class("titles").child((
+            html::h1().child(heading),
+            lead.map(|lead| html::p().class("lead").child(speech::said(lead))),
         )),
-        content,
+        tabs,
     ))
 }
 

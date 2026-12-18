@@ -37,7 +37,7 @@ const laidOut = (page: import("@playwright/test").Page) =>
       path: box(".path"),
       statusBar: box(".status-bar"),
       corkboard: box(".corkboard"),
-      column: box(".column"),
+      column: box(":is(.column, .page)"),
       tray: box(".tray"),
     };
   });

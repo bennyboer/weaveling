@@ -3,6 +3,7 @@ use leptos::html;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, view};
 
+use crate::blocks;
 use crate::moment;
 use crate::problem;
 use crate::projects::model::TrashedProject;
@@ -15,24 +16,32 @@ use crate::speech::Speech;
 pub fn TrashPage(workspace: Workspace) -> impl IntoView {
     (
         shell::masthead(None),
-        html::main().child(
-            html::div().class("column").child((
-                html::h1().child(speech::said("trash-heading")),
+        blocks::page(
+            "trash-page",
+            speech::said("trash-heading"),
+            None,
+            (),
+            (
                 move || workspace.problem().map(problem::problem),
-                move || placeholder(workspace),
-                html::ul()
-                    .class("projects trash")
-                    .attr("aria-label", speech::said("trash-heading"))
-                    .child(view! {
-                        <For
-                            each=move || workspace.in_the_trash()
-                            key=|project| project.id.clone()
-                            let:project
-                        >
-                            {trashed_row(project, workspace)}
-                        </For>
-                    }),
-            )),
+                blocks::card(
+                    "listed",
+                    (
+                        move || placeholder(workspace),
+                        html::ul()
+                            .class("projects trash")
+                            .attr("aria-label", speech::said("trash-heading"))
+                            .child(view! {
+                                <For
+                                    each=move || workspace.in_the_trash()
+                                    key=|project| project.id.clone()
+                                    let:project
+                                >
+                                    {trashed_row(project, workspace)}
+                                </For>
+                            }),
+                    ),
+                ),
+            ),
         ),
     )
 }

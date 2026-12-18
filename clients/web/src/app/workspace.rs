@@ -4,8 +4,8 @@ use leptos::prelude::*;
 use leptos::{IntoView, view};
 use leptos_router::components::A;
 
+use crate::blocks;
 use crate::guests::shared_with_you;
-use crate::guests::shared_with_you::Listing;
 use crate::icons;
 use crate::icons::Icon;
 use crate::problem;
@@ -29,36 +29,41 @@ pub fn WorkspacePage(
 
     (
         shell::masthead(None),
-        html::main().child(
-            html::div().class("column").child((
-                html::div().class("workspace-heading").child((
-                    shared_with_you::listings(Listing::OwnProjects, joined),
-                    move || trash_link(workspace),
-                )),
-                html::p()
-                    .class("tagline")
-                    .child(speech::said("workspace-tagline")),
+        blocks::page(
+            "workspace",
+            speech::said("workspace-heading"),
+            Some("workspace-tagline"),
+            html::div().class("list-tabs").child((
+                move || (joined.get() > 0).then(|| shared_with_you::listing_tabs(joined)),
+                move || trash_link(workspace),
+            )),
+            (
                 NewProject(NewProjectProps { workspace }),
                 move || workspace.problem().map(problem::problem),
-                move || placeholder(workspace),
-                html::ul().class("projects").child(view! {
-                    <For
-                        each=move || workspace.projects()
-                        key=|project| (project.id.clone(), project.version, project.name.clone())
-                        let:project
-                    >
-                        {ProjectRow(ProjectRowProps {
-                            project,
-                            workspace,
-                            overlays,
-                        })}
-                    </For>
-                }),
+                blocks::card(
+                    "listed",
+                    (
+                        move || placeholder(workspace),
+                        html::ul().class("projects").child(view! {
+                            <For
+                                each=move || workspace.projects()
+                                key=|project| (project.id.clone(), project.version, project.name.clone())
+                                let:project
+                            >
+                                {ProjectRow(ProjectRowProps {
+                                    project,
+                                    workspace,
+                                    overlays,
+                                })}
+                            </For>
+                        }),
+                    ),
+                ),
                 ConfirmTrash(ConfirmTrashProps {
                     workspace,
                     overlays,
                 }),
-            )),
+            ),
         ),
     )
 }

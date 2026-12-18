@@ -1,10 +1,24 @@
+/* A page with one task, as signing in, a guest's link or setting up: it stands on a card in the middle,
+   as every such page does. */
 .signing-in,
 .operating {
-  width: min(24rem, 100% - 2rem);
+  flex: none;
+  width: min(28rem, 100% - 2rem);
   margin: 4rem auto;
+  padding: 2rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--paper);
+
+  @media (width <= 30rem) {
+    padding: 1.5rem 1.25rem;
+  }
 
   h1 {
     margin-bottom: 2rem;
+    font-size: 2.1rem;
+    hyphens: manual;
+    text-wrap: balance;
   }
 
   .code-boxes {
@@ -734,7 +748,7 @@
 
 
 .operating.security {
-  width: min(32rem, 100% - 2rem);
+  width: min(36rem, 100% - 2rem);
 
   h2 {
     margin: 1.5rem 0 0.75rem;
@@ -756,7 +770,7 @@
   }
 
   &:has(.steps) {
-    width: min(50rem, 100% - 2rem);
+    width: min(54rem, 100% - 2rem);
   }
 
   > :is(button, a) {
@@ -1298,23 +1312,8 @@
 }
 
 .signing-in.guest-page {
-  flex: none;
-  margin: 4rem auto;
-  width: min(28rem, 100% - 2rem);
-  padding: 2rem;
-  border: 1px solid var(--line);
-  border-radius: 1rem;
-  background: var(--paper);
-
-  @media (width <= 30rem) {
-    padding: 1.5rem 1.25rem;
-  }
-
   h1 {
     margin-bottom: 1rem;
-    font-size: 2.1rem;
-    hyphens: manual;
-    text-wrap: balance;
   }
 
   hr {

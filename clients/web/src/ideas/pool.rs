@@ -54,7 +54,6 @@ pub fn Pool(project: String) -> impl IntoView {
     let ideas = move || followed.copies().shown();
 
     html::section().class("pool").child((
-        html::h2().child(speech::said("ideas")),
         move || {
             may_write.get().then(|| {
                 html::form()
