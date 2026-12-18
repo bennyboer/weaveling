@@ -1,10 +1,12 @@
 mod comment_on_live;
 mod copy_tools;
+pub mod left_off;
 pub mod model;
 mod passage;
 pub mod pointing;
 pub mod reading_copies;
 pub mod service;
+pub mod set_up;
 pub(crate) mod share_dialog;
 mod share_with;
 pub(crate) mod sharing;

@@ -1,6 +1,6 @@
 use leptos::html;
 use leptos::prelude::*;
-use leptos::{IntoView, ev, view};
+use leptos::{IntoView, view};
 
 use crate::kept;
 use crate::speech;
@@ -48,32 +48,25 @@ pub fn picker() -> impl IntoView {
 
     html::div()
         .class("theming")
-        .attr("role", "group")
-        .attr("aria-label", speech::said("theme"))
-        .child(
+        .child(crate::button_group::button_group(
+            speech::said("theme"),
             Theme::EVERY
                 .into_iter()
                 .map(|theme| swatch(theme, chosen))
                 .collect::<Vec<_>>(),
-        )
+        ))
 }
 
 fn swatch(theme: Theme, chosen: RwSignal<Theme>) -> impl IntoView {
-    html::button()
-        .r#type("button")
-        .attr("aria-label", speech::said(theme.message()))
-        .attr("aria-pressed", move || {
-            if chosen.get() == theme {
-                "true"
-            } else {
-                "false"
-            }
-        })
-        .on(ev::click, move |_| {
+    crate::button_group::group_button(
+        Signal::derive(move || chosen.get() == theme),
+        move || {
             choose(theme);
             chosen.set(theme);
-        })
-        .child(mark(theme))
+        },
+        mark(theme),
+        Some(Signal::derive(speech::said(theme.message()))),
+    )
 }
 
 fn choose(theme: Theme) {

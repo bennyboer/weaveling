@@ -16,6 +16,7 @@ use crate::icons::Icon;
 use crate::members::roles::Roles;
 use crate::moment;
 use crate::problem;
+use crate::readings::left_off::Progress;
 use crate::readings::reading_copies::{ListedReadingCopy, ReadingCopyId};
 use crate::readings::service;
 use crate::readings::share_dialog;
@@ -58,12 +59,26 @@ pub fn share_button(chosen: RwSignal<Option<ListedReadingCopy>>) -> impl IntoVie
     )
 }
 
-/// The copy's menu, for whoever made it or an owner: renaming it, extending its times or deleting it.
-pub fn copy_tools(
-    slug: String,
-    chosen: RwSignal<Option<ListedReadingCopy>>,
-    copies: LocalResource<Vec<ListedReadingCopy>>,
-) -> impl IntoView {
+/// What a copy's menu needs to change the copy, where whoever reads it may: its project, the copy and the list it lies in.
+pub struct Changing {
+    pub slug: String,
+    pub chosen: RwSignal<Option<ListedReadingCopy>>,
+    pub copies: LocalResource<Vec<ListedReadingCopy>>,
+}
+
+/// The copy's menu, for every reader: marking it read, or not read again; and, for whoever made it or an owner,
+/// renaming it, extending its times or deleting it.
+pub fn copy_tools(progress: Progress, changing: Option<Changing>) -> impl IntoView {
+    let may_change = Memo::new({
+        let chosen = changing.as_ref().map(|changing| changing.chosen);
+
+        move |_| {
+            chosen.is_some_and(|chosen| {
+                chosen.with(|held| held.as_ref().is_some_and(|copy| copy.may_change))
+            })
+        }
+    });
+    let changing = StoredValue::new(changing);
     let open = RwSignal::new(false);
     let asking = RwSignal::new(None::<Asking>);
     let button: NodeRef<html::Button> = NodeRef::new();
@@ -108,30 +123,62 @@ pub fn copy_tools(
                         html::button()
                             .r#type("button")
                             .role("menuitem")
-                            .on(ev::click, move |_| ask(Asking::Rename))
-                            .child(speech::said("copy-rename")),
-                        html::button()
-                            .r#type("button")
-                            .role("menuitem")
-                            .on(ev::click, move |_| ask(Asking::Extend))
-                            .child(speech::said("copy-extend")),
-                        html::button()
-                            .r#type("button")
-                            .role("menuitem")
-                            .class("danger")
-                            .on(ev::click, move |_| ask(Asking::Delete))
-                            .child(speech::said("copy-delete")),
+                            .on(ev::click, move |_| {
+                                open.set(false);
+                                if progress.read_to_the_end() {
+                                    progress.mark_not_read();
+                                } else {
+                                    progress.mark_read();
+                                }
+                            })
+                            .child(move || {
+                                speech::say(if progress.read_to_the_end() {
+                                    "copy-mark-not-read"
+                                } else {
+                                    "copy-mark-read"
+                                })
+                            }),
+                        move || {
+                            may_change.get().then(|| {
+                                (
+                                    html::hr(),
+                                    html::button()
+                                        .r#type("button")
+                                        .role("menuitem")
+                                        .on(ev::click, move |_| ask(Asking::Rename))
+                                        .child(speech::said("copy-rename")),
+                                    html::button()
+                                        .r#type("button")
+                                        .role("menuitem")
+                                        .on(ev::click, move |_| ask(Asking::Extend))
+                                        .child(speech::said("copy-extend")),
+                                    html::button()
+                                        .r#type("button")
+                                        .role("menuitem")
+                                        .class("danger")
+                                        .on(ev::click, move |_| ask(Asking::Delete))
+                                        .child(speech::said("copy-delete")),
+                                )
+                            })
+                        },
                     ))
             })
         },
         move || {
             let done = move || asking.set(None);
-            match asking.get() {
-                Some(Asking::Rename) => Some(rename_dialog(chosen, copies, done).into_any()),
-                Some(Asking::Extend) => Some(extend_dialog(chosen, copies, done).into_any()),
-                Some(Asking::Delete) => Some(delete_dialog(slug.clone(), chosen, done).into_any()),
-                None => None,
-            }
+            let asked = asking.get()?;
+            changing.with_value(|changing| {
+                let Changing {
+                    slug,
+                    chosen,
+                    copies,
+                } = changing.as_ref()?;
+                Some(match asked {
+                    Asking::Rename => rename_dialog(*chosen, *copies, done).into_any(),
+                    Asking::Extend => extend_dialog(*chosen, *copies, done).into_any(),
+                    Asking::Delete => delete_dialog(slug.clone(), *chosen, done).into_any(),
+                })
+            })
         },
     ))
 }

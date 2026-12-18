@@ -1,6 +1,6 @@
 use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
-use leptos::{IntoView, html, task, view};
+use leptos::{IntoView, ev, html, task, view};
 use leptos_router::components::A;
 use time::OffsetDateTime;
 
@@ -11,6 +11,8 @@ use crate::icons;
 use crate::icons::Icon;
 use crate::moment;
 use crate::problem;
+use crate::readings::left_off::Progress;
+use crate::readings::reading_copies::ReadingCopyId;
 use crate::route;
 use crate::shell;
 use crate::speech;
@@ -145,8 +147,10 @@ pub fn SharedWithYouPage(with_accounts: bool) -> impl IntoView {
 }
 
 /// A reading copy shared with the account: marked as one, of whose work, who shared it,
-/// and until when it is open for feedback or since when it is closed.
+/// until when it is open for feedback or since when it is closed, and how far it was read on this device,
+/// with a way to mark it read, or not read again.
 fn shared_row(joined: JoinedSubject) -> impl IntoView {
+    let progress = Progress::of(ReadingCopyId::from(joined.subject.id().to_owned()));
     let closed = joined
         .open_until
         .filter(|until| *until <= moment::now())
@@ -181,13 +185,36 @@ fn shared_row(joined: JoinedSubject) -> impl IntoView {
                     </A>
                 }
             },
-            html::div()
-                .class("chips")
-                .child(open_for_feedback(joined.open_until, closed)),
+            html::div().class("chips").child((
+                open_for_feedback(joined.open_until, closed),
+                move || {
+                    crate::readings::left_off::how_far(progress.left_off().as_ref())
+                        .map(|how_far| html::span().class("chip how-far").child(how_far))
+                },
+            )),
         )),
-        html::span()
-            .class("stamp")
-            .child(speech::say_with("shared-joined", &when)),
+        html::div().class("aside").child((
+            html::span()
+                .class("stamp")
+                .child(speech::say_with("shared-joined", &when)),
+            html::button()
+                .r#type("button")
+                .class("turning")
+                .on(ev::click, move |_| {
+                    if progress.read_to_the_end() {
+                        progress.mark_not_read();
+                    } else {
+                        progress.mark_read();
+                    }
+                })
+                .child(move || {
+                    speech::say(if progress.read_to_the_end() {
+                        "copy-mark-not-read"
+                    } else {
+                        "copy-mark-read"
+                    })
+                }),
+        )),
     ))
 }
 

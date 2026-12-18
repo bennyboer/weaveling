@@ -970,25 +970,7 @@ body:has(.writing .scene-slot.carried) {
   max-width: none;
 
   .image-filter {
-    display: inline-flex;
-    gap: 0.25rem;
     margin: 0.5rem 0 1rem;
-    padding: 0.25rem;
-    border: 1px solid var(--line);
-    border-radius: 0.5rem;
-
-    button {
-      padding: 0.35rem 0.8rem;
-      border: none;
-      border-radius: 0.35rem;
-      background: none;
-      color: var(--muted);
-
-      &[aria-pressed="true"] {
-        background: var(--line);
-        color: var(--ink);
-      }
-    }
   }
 
   .image-grid {

@@ -13,7 +13,10 @@ use crate::icons::Icon;
 use crate::members::roles::Roles;
 use crate::moment;
 use crate::readings::copy_tools;
+use crate::readings::copy_tools::Changing;
+use crate::readings::left_off::Progress;
 use crate::readings::reading_copies::{Extent, ListedReadingCopy, ReadingCopyId};
+use crate::readings::set_up::SetUp;
 use crate::readings::share_dialog;
 use crate::readings::sharing::ChosenAtFirst;
 use crate::route;
@@ -49,28 +52,33 @@ fn day(moment: time::OffsetDateTime) -> String {
     moment::human_day(moment)
 }
 
-/// The bar above the text: the switcher, which says what is read and when, and under it, for a copy, a bar on the right:
-/// watching it, for every member; sharing it by links, for an owner or an author; and the copy's menu, for whoever may change it.
+/// The bar above the text: the switcher, which says what is read and when, and under it a bar on the right:
+/// on a copy, watching it, for every member, and sharing it by links, for an owner or an author;
+/// how the text reads, wherever it is read; and on a copy its menu, for every reader.
 pub fn reading_bar(
     slug: String,
     reading: Option<ReadingCopyId>,
     copies: LocalResource<Vec<ListedReadingCopy>>,
     chosen: RwSignal<Option<ListedReadingCopy>>,
+    set_up: SetUp,
+    progress: Option<Progress>,
 ) -> impl IntoView {
     let sharing = RwSignal::new(false);
     let shared_from = slug.clone();
-    let changed_from = slug.clone();
-    let may_change =
-        Memo::new(move |_| chosen.with(|held| held.as_ref().is_some_and(|copy| copy.may_change)));
     let roles = expect_context::<Roles>();
     let linked_from = slug.clone();
     let shares_by_link =
         Memo::new(move |_| chosen.with(Option::is_some) && roles.may_share_by_link(&linked_from));
-    let tools = move || {
-        may_change
-            .get()
-            .then(|| copy_tools::copy_tools(changed_from.clone(), chosen, copies))
-    };
+    let tools = progress.map(|progress| {
+        copy_tools::copy_tools(
+            progress,
+            Some(Changing {
+                slug: slug.clone(),
+                chosen,
+                copies,
+            }),
+        )
+    });
     let sharing_by_link = move || {
         shares_by_link
             .get()
@@ -79,20 +87,26 @@ pub fn reading_bar(
     let watching = reading
         .clone()
         .map(crate::feedback::watching::watching_toggle);
-
-    let on_a_copy = reading.is_some();
+    let named = if reading.is_some() {
+        "copy-bar"
+    } else {
+        "reading-live"
+    };
 
     html::div().class("reading-bar").child((
         html::div()
             .class("what-is-read")
-            .child(switcher(slug, reading, copies, chosen, sharing)),
-        on_a_copy.then(|| {
-            html::div()
-                .class("copy-bar")
-                .role("toolbar")
-                .attr("aria-label", speech::said("copy-bar"))
-                .child((watching, sharing_by_link, tools))
-        }),
+            .child(switcher(slug, reading, copies, chosen, sharing, progress)),
+        html::div()
+            .class("copy-bar")
+            .role("toolbar")
+            .attr("aria-label", speech::said(named))
+            .child((
+                watching,
+                sharing_by_link,
+                crate::readings::set_up::set_up_button(set_up),
+                tools,
+            )),
         move || {
             sharing.get().then(|| {
                 share_dialog::share_dialog(shared_from.clone(), ChosenAtFirst::Work, move || {
@@ -135,6 +149,7 @@ fn switcher(
     copies: LocalResource<Vec<ListedReadingCopy>>,
     chosen: RwSignal<Option<ListedReadingCopy>>,
     sharing: RwSignal<bool>,
+    progress: Option<Progress>,
 ) -> impl IntoView {
     let open = RwSignal::new(false);
     let roles = expect_context::<Roles>();
@@ -180,7 +195,16 @@ fn switcher(
                     if reading_live {
                         Some(live_mark().into_any())
                     } else {
-                        chosen.get().map(|copy| copy_line(&copy).into_any())
+                        chosen.get().map(|copy| {
+                            let how_far = progress.and_then(|progress| {
+                                crate::readings::left_off::how_far(progress.left_off().as_ref())
+                            });
+                            match how_far {
+                                Some(how_far) => format!("{} · {how_far}", copy_line(&copy)),
+                                None => copy_line(&copy),
+                            }
+                            .into_any()
+                        })
                     }
                 }),
             )),
@@ -295,6 +319,7 @@ fn copy_entries(
                     )),
                     html::span().class("chips").child((
                         watching,
+                        how_far_chip(&copy.id),
                         feedback_chips(counted),
                         chips(&copy),
                     )),
@@ -334,6 +359,12 @@ fn watched_mark() -> impl IntoView {
                 .class("visually-hidden")
                 .child(speech::said("copy-watched")),
         ))
+}
+
+/// How far you read a copy on this device, where you opened it here.
+fn how_far_chip(copy: &ReadingCopyId) -> impl IntoView + use<> {
+    crate::readings::left_off::how_far(crate::readings::left_off::recalled(copy).as_ref())
+        .map(|how_far| html::span().class("chip how-far").child(how_far))
 }
 
 /// How much of a copy's feedback is not done yet, and how many drafts of yours wait on it, where there is any.

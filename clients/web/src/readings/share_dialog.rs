@@ -434,22 +434,20 @@ pub(crate) fn chosen_among<T: Copy + PartialEq + Send + Sync + 'static>(
     options: Vec<(&'static str, T)>,
     is: fn(T, T) -> bool,
 ) -> impl IntoView {
-    html::div()
-        .class("choices")
-        .role("group")
-        .attr("aria-label", speech::said(named))
-        .child(
-            options
-                .into_iter()
-                .map(|(label, option)| {
-                    html::button()
-                        .r#type("button")
-                        .attr("aria-pressed", move || is(choice.get(), option).to_string())
-                        .on(ev::click, move |_| choice.set(option))
-                        .child(speech::said(label))
-                })
-                .collect::<Vec<_>>(),
-        )
+    crate::button_group::button_group(
+        speech::said(named),
+        options
+            .into_iter()
+            .map(|(label, option)| {
+                crate::button_group::group_button(
+                    Signal::derive(move || is(choice.get(), option)),
+                    move || choice.set(option),
+                    speech::said(label),
+                    None,
+                )
+            })
+            .collect::<Vec<_>>(),
+    )
 }
 
 /// The three things that can be shared, each a card to choose.

@@ -283,6 +283,30 @@
     gap: 0.2rem;
   }
 
+  /* When it was joined, and below it a quiet way to mark it read, or not read again. */
+  .aside {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.35rem;
+
+    .turning {
+      margin: 0;
+      padding: 0;
+      border: none;
+      background: none;
+      color: var(--muted);
+      font-size: 0.8rem;
+      text-decoration: underline;
+      cursor: pointer;
+
+      &:hover {
+        color: var(--ink);
+      }
+    }
+  }
+
   .kind {
     font-size: 0.7rem;
     font-weight: 500;

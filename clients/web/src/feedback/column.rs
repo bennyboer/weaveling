@@ -719,36 +719,37 @@ fn shown_as_chosen(
     column: Column,
 ) -> impl IntoView {
     let choice = move |shown: Showing, said: Signal<String>| {
-        html::button()
-            .r#type("button")
-            .class(("here", move || showing.get() == shown))
-            .attr("aria-pressed", move || (showing.get() == shown).to_string())
-            .on(ev::click, move |_| showing.set(shown))
-            .child(said)
+        crate::button_group::group_button(
+            Signal::derive(move || showing.get() == shown),
+            move || showing.set(shown),
+            said,
+            None,
+        )
     };
 
     (
         html::div()
             .class("showing")
-            .role("group")
-            .attr("aria-label", speech::said("feedback-showing"))
-            .child((
-                choice(
-                    Showing::NotDone,
-                    Signal::derive(move || {
-                        counted("feedback-not-done", given.with(Vec::len) - done.get())
+            .child(crate::button_group::button_group(
+                speech::said("feedback-showing"),
+                (
+                    choice(
+                        Showing::NotDone,
+                        Signal::derive(move || {
+                            counted("feedback-not-done", given.with(Vec::len) - done.get())
+                        }),
+                    ),
+                    choice(
+                        Showing::Done,
+                        Signal::derive(move || counted("feedback-done", done.get())),
+                    ),
+                    offered_by_reader.then(|| {
+                        choice(
+                            Showing::ByReader,
+                            Signal::derive(|| speech::say("feedback-by-reader")),
+                        )
                     }),
                 ),
-                choice(
-                    Showing::Done,
-                    Signal::derive(move || counted("feedback-done", done.get())),
-                ),
-                offered_by_reader.then(|| {
-                    choice(
-                        Showing::ByReader,
-                        Signal::derive(|| speech::say("feedback-by-reader")),
-                    )
-                }),
             )),
         move || match showing.get() {
             Showing::ByReader => by_reader(given, column).into_any(),

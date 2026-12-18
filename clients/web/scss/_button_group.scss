@@ -1,0 +1,41 @@
+/* Buttons side by side to choose one of, the one chosen pressed. They stand on the frame's colour,
+   so the gaps between them draw the lines, square however they wrap. */
+.button-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  max-width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--line);
+
+  button {
+    flex: 1 1 auto;
+    min-height: 2.25rem;
+    padding: 0 0.75rem;
+    border: none;
+    border-radius: 0;
+    background: var(--raised);
+    color: var(--ink);
+    font: 400 0.825rem/1.2 var(--reading);
+    white-space: nowrap;
+    cursor: pointer;
+
+    &:hover {
+      background: color-mix(in srgb, var(--line) 35%, var(--raised));
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
+    }
+
+    /* The one chosen filled with the accent, as a primary button is, so it stands out on a light ground and a dark one alike. */
+    &[aria-pressed="true"] {
+      background: var(--accent);
+      color: var(--paper);
+      font-weight: 500;
+    }
+  }
+}

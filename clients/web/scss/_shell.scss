@@ -179,27 +179,24 @@
     background: var(--line);
   }
 
+  /* The theme's group, small in the masthead: each mark in a square of its own. */
   .theming {
     display: flex;
     align-items: center;
     align-self: center;
-    gap: 0.1rem;
     margin-left: auto;
-    padding: 0.15rem;
-    border: 1px solid var(--line);
-    border-radius: 7px;
+
+    .button-group {
+      border-radius: 7px;
+    }
 
     button {
       display: grid;
       place-items: center;
-      width: 1.7rem;
-      height: 1.7rem;
+      width: 1.9rem;
+      min-height: 1.9rem;
       padding: 0;
-      border: none;
-      border-radius: 5px;
-      background: transparent;
       color: var(--muted);
-      cursor: pointer;
     }
 
     button:hover {
@@ -207,8 +204,7 @@
     }
 
     button[aria-pressed="true"] {
-      background: var(--surface);
-      color: var(--accent);
+      color: var(--paper);
     }
   }
 

@@ -509,6 +509,59 @@ test("what an account joined is shared with it, beside its projects, a copy clos
   await expect(page.getByRole("heading", { name: "Your projects" })).toBeVisible();
 });
 
+test("what is shared with an account says how far it was read on this device, marked read and not read again", async ({
+  page,
+}) => {
+  // given: ada signed in, who read the loom's copy to 40 percent on this device, and the ferryman's not at all
+  await aServerWithAccounts(page);
+  await page.route(
+    (url) => url.pathname === "/api/guests/joined",
+    (route) =>
+      route.fulfill({
+        json: [
+          {
+            subject: "reading_copy:copy_loom",
+            subject_name: "Chapters 1–3",
+            work_name: "The Loom",
+            joined_at: "2026-12-03T18:20:00Z",
+          },
+          {
+            subject: "reading_copy:copy_ferryman",
+            subject_name: "Part one",
+            work_name: "Ferryman",
+            joined_at: "2026-10-12T09:00:00Z",
+          },
+        ],
+      }),
+  );
+  await page.goto("/");
+  await signIn(page, ADA.email, HER_PASSWORD);
+  await page.evaluate(() =>
+    localStorage.setItem("weaveling.read.copy_loom", JSON.stringify({ furthest: 40 })),
+  );
+  await page.getByRole("link", { name: "Shared with you 2" }).click();
+
+  // then: the loom's says how far it was read, the ferryman's nothing
+  const [loom, ferryman] = [page.locator(".shared li").nth(0), page.locator(".shared li").nth(1)];
+  await expect(loom).toContainText("40% read");
+  await expect(ferryman).not.toContainText(/% read|Read to the end/);
+
+  // when: the ferryman's is marked read
+  await ferryman.getByRole("button", { name: "Mark as read" }).click();
+
+  // then: it counts as read to the end, and may be marked not read again
+  await expect(ferryman).toContainText("Read to the end");
+
+  // when: it is marked not read again
+  await ferryman.getByRole("button", { name: "Mark as not read" }).click();
+
+  // then: it says nothing of how far it was read, here or once the page is read again
+  await expect(ferryman).not.toContainText(/% read|Read to the end/);
+  await page.reload();
+  await expect(page.locator(".shared li").nth(1)).not.toContainText(/% read|Read to the end/);
+  await expect(page.locator(".shared li").nth(0)).toContainText("40% read");
+});
+
 test("an account reads a copy shared with it as itself, in the guest's view under its own masthead", async ({
   page,
 }) => {

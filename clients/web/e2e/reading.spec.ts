@@ -1387,8 +1387,8 @@ test("only an owner or an author shares a copy by links", async ({ page }) => {
   await aCopyReadAs(page, "ReadingNoLinks", "reader");
   const bar = page.getByRole("toolbar", { name: "This copy" });
 
-  // then: the bar above it offers no sharing, only watching and the copy's menu
-  await expect(bar.getByRole("button")).toHaveText(["Watching", ""]);
+  // then: the bar above it offers no sharing, only watching, how the text reads and the copy's menu
+  await expect(bar.getByRole("button")).toHaveText(["Watching", "Aa", ""]);
   await expect(bar.getByRole("button", { name: "Share…" })).toHaveCount(0);
 
   // when: the copy's menu is opened
@@ -1428,9 +1428,9 @@ test("an owner finds watching, sharing and the copy's menu on the right of the b
   await watchingAnswered(page, true);
   await aCopyReadAs(page, "ReadingCopyBar", "owner");
 
-  // then: the bar holds watching, pressed, then sharing, then the copy's menu
+  // then: the bar holds watching, pressed, then sharing, how the text reads, then the copy's menu
   const bar = page.getByRole("toolbar", { name: "This copy" });
-  await expect(bar.getByRole("button")).toHaveText(["Watching", "Share…", ""]);
+  await expect(bar.getByRole("button")).toHaveText(["Watching", "Share…", "Aa", ""]);
   await expect(bar.getByRole("button", { name: "Watching" })).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -1517,6 +1517,150 @@ test("the switcher marks the copies you watch", async ({ page }) => {
   await expect(watched.locator(".name")).toHaveText("Draft for Lena");
   await expect(marks).toHaveText("You watch this copy.");
   await expect(marks).toHaveAttribute("title", "You watch this copy.");
+});
+
+test("how the text reads is set up from the bar above it, kept on this device, and set back to the defaults", async ({
+  page,
+}) => {
+  // given: a project's live work being read, set up as usual
+  await aReadingView(page, "ReadingSetUp");
+  const view = page.locator(".reading-view");
+  await expect(view).toHaveAttribute("data-text-size", "medium");
+  await expect(book(page)).not.toHaveCSS("font-family", /Newsreader/);
+
+  // when: how the text reads is opened, and larger serif text in wide, loose lines is chosen
+  const aa = page.getByRole("button", { name: "How the text reads" });
+  await aa.click();
+  const setUp = page.getByRole("dialog", { name: "How the text reads" });
+  const chosen = [
+    ["Text size", "Larger"],
+    ["Font", "Serif"],
+    ["Line width", "Wide"],
+    ["Line spacing", "Loose"],
+  ];
+  for (const [setting, option] of chosen) {
+    await setUp.getByRole("group", { name: setting }).getByRole("button", { name: option }).click();
+  }
+
+  // then: the text reads so at once, each choice pressed
+  for (const [setting, option] of chosen) {
+    await expect(
+      setUp.getByRole("group", { name: setting }).getByRole("button", { name: option }),
+    ).toHaveAttribute("aria-pressed", "true");
+  }
+  const readsSo = async () => {
+    await expect(view).toHaveAttribute("data-text-size", "larger");
+    await expect(view).toHaveAttribute("data-font", "serif");
+    await expect(view).toHaveAttribute("data-line-width", "wide");
+    await expect(view).toHaveAttribute("data-line-spacing", "loose");
+    await expect(book(page)).toHaveCSS("font-family", /Newsreader/);
+  };
+  await readsSo();
+
+  // when: the page is read again
+  await page.reload();
+
+  // then: it still reads so
+  await readsSo();
+
+  // when: it is set back to the defaults
+  await aa.click();
+  await setUp.getByRole("button", { name: "Back to the defaults" }).click();
+
+  // then: it reads as usual again, and there is nothing more to set back
+  await expect(view).toHaveAttribute("data-text-size", "medium");
+  await expect(view).toHaveAttribute("data-font", "sans");
+  await expect(view).toHaveAttribute("data-line-width", "medium");
+  await expect(view).toHaveAttribute("data-line-spacing", "normal");
+  await expect(setUp.getByRole("button", { name: "Back to the defaults" })).toBeDisabled();
+});
+
+/// Forgets on this device where any copy was left off, so a copy opens at its top.
+async function nowhereLeftOff(page: Page) {
+  await page.evaluate(() =>
+    Object.keys(localStorage)
+      .filter((kept) => kept.startsWith("weaveling.read."))
+      .forEach((kept) => localStorage.removeItem(kept)),
+  );
+}
+
+/// Keeps on this device that the copy being read was read to a share of it, and left off at its first block.
+async function leftOffAtTheFirstBlock(page: Page, furthest: number) {
+  const copy = new URL(page.url()).pathname.split("/").pop()!;
+  await page.evaluate(
+    ([copy, furthest]) => {
+      const block = document.querySelector(".reading-view .book [data-scene] [data-block]")!;
+      const place = {
+        scene: block.closest("[data-scene]")!.getAttribute("data-scene"),
+        block: block.getAttribute("data-block"),
+        section: "Morning",
+      };
+      localStorage.setItem(`weaveling.read.${copy}`, JSON.stringify({ furthest, place }));
+    },
+    [copy, furthest] as const,
+  );
+}
+
+test("a copy opened again goes back to where its reader left off, says so once, and leads to the beginning", async ({
+  page,
+}) => {
+  // given: a copy being read, whose reader left off in its first section
+  await aCopyOfABookWritten(page, "ReadingLeftOff");
+  await leftOffAtTheFirstBlock(page, 40);
+
+  // when: it is opened again
+  await page.reload();
+
+  // then: it says it went back to where its reader left off
+  const back = page.getByRole("status").filter({ hasText: "Back where you left off" });
+  await expect(back).toHaveText(/Back where you left off, in “Morning”\./);
+
+  // when: the reader would rather start at the beginning
+  await back.getByRole("button", { name: "Start at the beginning" }).click();
+
+  // then: it says so no more, and the top of the copy is in sight
+  await expect(back).toHaveCount(0);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
+
+test("a copy opened at a piece of feedback stays there rather than going back", async ({ page }) => {
+  // given: a copy being read, whose reader left off in its first section
+  await aCopyOfABookWritten(page, "ReadingLeftOffPointed");
+  await leftOffAtTheFirstBlock(page, 40);
+
+  // when: it is opened at a piece of feedback
+  await page.goto(`${page.url()}?feedback=feedback_elsewhere`);
+
+  // then: it says nothing of going back
+  await expect(book(page)).toBeVisible();
+  await expect(page.getByText("Back where you left off")).toHaveCount(0);
+});
+
+test("a copy is marked read from its menu, and not read again, and the switcher says how far it was read", async ({
+  page,
+}) => {
+  // given: a copy being read, part of it in sight
+  await aCopyOfABookWritten(page, "ReadingMarkedRead");
+  await expect(switcher(page)).toContainText(/\d+% read/);
+
+  // when: it is marked read from its menu
+  await copyTools(page).click();
+  await page.getByRole("menuitem", { name: "Mark as read" }).click();
+
+  // then: it counts as read to the end, in the switcher and its list alike
+  await expect(switcher(page)).toContainText("Read to the end");
+  await switcher(page).click();
+  await expect(
+    whatToRead(page).locator(".entry", { hasText: "As written" }).locator(".chip.how-far"),
+  ).toHaveText("Read to the end");
+  await switcher(page).click();
+
+  // when: it is marked not read again
+  await copyTools(page).click();
+  await page.getByRole("menuitem", { name: "Mark as not read" }).click();
+
+  // then: the switcher says nothing of how far it was read
+  await expect(switcher(page)).not.toContainText(/% read|Read to the end/);
 });
 
 test("the switcher lists the live work and every reading copy, with when each closes and is deleted", async ({
@@ -3909,6 +4053,7 @@ test("a draft leads to the place in the copy it is about", async ({ page }) => {
     { kind: "section", section: await aSectionOfTheCopy(page) },
     "Slow start.",
   );
+  await nowhereLeftOff(page);
   await page.setViewportSize({ width: 1400, height: 360 });
   await page.reload();
   if ((await feedbackTab(page).getAttribute("aria-expanded")) === "false") {

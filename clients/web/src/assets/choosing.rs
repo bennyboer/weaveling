@@ -473,20 +473,22 @@ pub fn dialog(
 
 fn filter(whose: RwSignal<Whose>, speech: Speech) -> impl IntoView {
     let choice = move |shown: Whose, label: &'static str| {
-        html::button()
-            .r#type("button")
-            .attr("aria-pressed", move || (whose.get() == shown).to_string())
-            .on(ev::click, move |_| whose.set(shown))
-            .child(move || speech.say(label))
+        crate::button_group::group_button(
+            Signal::derive(move || whose.get() == shown),
+            move || whose.set(shown),
+            move || speech.say(label),
+            None,
+        )
     };
 
     html::div()
         .class("image-filter")
-        .role("group")
-        .attr("aria-label", move || speech.say("image-choice-whose"))
-        .child((
-            choice(Whose::Project, "image-choice-project"),
-            choice(Whose::Mine, "image-choice-mine"),
+        .child(crate::button_group::button_group(
+            move || speech.say("image-choice-whose"),
+            (
+                choice(Whose::Project, "image-choice-project"),
+                choice(Whose::Mine, "image-choice-mine"),
+            ),
         ))
 }
 

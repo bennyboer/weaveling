@@ -672,18 +672,23 @@ fn new_link(invitations: Invitations) -> impl IntoView {
                 .class("label")
                 .child(speech::said("links-how-many")),
             html::div().class("seg").child((
-                html::button()
-                    .r#type("button")
-                    .class(("here", move || !limited.get()))
-                    .attr("aria-pressed", move || (!limited.get()).to_string())
-                    .on(ev::click, move |_| limited.set(false))
-                    .child(speech::said("links-anyone")),
-                html::button()
-                    .r#type("button")
-                    .class(("here", move || limited.get()))
-                    .attr("aria-pressed", move || limited.get().to_string())
-                    .on(ev::click, move |_| limited.set(true))
-                    .child(speech::said("links-at-most")),
+                crate::button_group::button_group(
+                    speech::said("links-how-many"),
+                    (
+                        crate::button_group::group_button(
+                            Signal::derive(move || !limited.get()),
+                            move || limited.set(false),
+                            speech::said("links-anyone"),
+                            None,
+                        ),
+                        crate::button_group::group_button(
+                            Signal::derive(move || limited.get()),
+                            move || limited.set(true),
+                            speech::said("links-at-most"),
+                            None,
+                        ),
+                    ),
+                ),
                 html::input()
                     .r#type("number")
                     .attr("min", "1")

@@ -8,6 +8,7 @@ mod avatar;
 mod blocking;
 mod blocks;
 mod boards;
+mod button_group;
 mod copy_button;
 mod dialog;
 mod drawer;

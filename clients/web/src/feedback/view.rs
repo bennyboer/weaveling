@@ -290,19 +290,15 @@ pub fn feedback_view(project: String) -> impl IntoView {
         }
     });
     let choice = move |shown: Showing, said: &'static str| {
-        html::button()
-            .r#type("button")
-            .class(("here", move || showing.get() == shown))
-            .attr("aria-pressed", move || (showing.get() == shown).to_string())
-            .on(ev::click, move |_| showing.set(shown))
-            .child(
-                move || match (shown, pending.get().filter(|count| *count > 0)) {
-                    (Showing::Pending, Some(count)) => {
-                        format!("{} · {count}", speech::say(said))
-                    }
-                    _ => speech::say(said),
-                },
-            )
+        crate::button_group::group_button(
+            Signal::derive(move || showing.get() == shown),
+            move || showing.set(shown),
+            move || match (shown, pending.get().filter(|count| *count > 0)) {
+                (Showing::Pending, Some(count)) => format!("{} · {count}", speech::say(said)),
+                _ => speech::say(said),
+            },
+            None,
+        )
     };
 
     html::div().class("column feedback-view").child((
@@ -310,12 +306,13 @@ pub fn feedback_view(project: String) -> impl IntoView {
         html::div().class("feedback-view-bar").child((
             html::div()
                 .class("showing")
-                .role("group")
-                .attr("aria-label", speech::said("feedback-showing"))
-                .child((
-                    choice(Showing::Pending, "feedback-filter-pending"),
-                    choice(Showing::Done, "feedback-filter-done"),
-                    choice(Showing::All, "feedback-filter-all"),
+                .child(crate::button_group::button_group(
+                    speech::said("feedback-showing"),
+                    (
+                        choice(Showing::Pending, "feedback-filter-pending"),
+                        choice(Showing::Done, "feedback-filter-done"),
+                        choice(Showing::All, "feedback-filter-all"),
+                    ),
                 )),
             html::div().class("narrowing").child((
                 about_picker(narrowed, copies, book),

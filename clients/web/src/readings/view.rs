@@ -26,10 +26,13 @@ use crate::problem;
 use crate::projects::model::ProjectId;
 use crate::readings::comment_on_live;
 use crate::readings::copy_tools;
+use crate::readings::left_off;
+use crate::readings::left_off::Progress;
 use crate::readings::model::{Applied, Block, Book, Change, Marks, Run};
 use crate::readings::passage;
 use crate::readings::reading_copies::{ListedReadingCopy, ReadingCopyId};
 use crate::readings::service;
+use crate::readings::set_up::SetUp;
 use crate::readings::switcher;
 use crate::route;
 use crate::scene_break;
@@ -38,6 +41,8 @@ use crate::speech;
 
 const FIGURE_WIDTH: u32 = 1536;
 const CONTENTS: &str = "reading-contents";
+/// Where how the text reads is kept on this device, for every work read here, the live one, a copy and the guest's view alike.
+const SET_UP_KEPT: &str = "reading";
 /// Where whether a copy's feedback was left open is kept.
 pub(crate) const FEEDBACK_KEPT: &str = "weaveling.reading-feedback";
 /// Where the contents lie over the text, as on a phone, they start closed.
@@ -110,12 +115,17 @@ pub fn reading_view(
         Some(copy) => Commenting::in_copy(copy.clone(), said, allowed.marking),
         None => Commenting::on_the_live_work(allowed.marking),
     };
+    let set_up = SetUp::kept(SET_UP_KEPT);
+    let progress = copy.clone().map(Progress::of);
 
     move || {
         if let Some(failure) = failed.get() {
             Some(problem::problem(failure).into_any())
         } else if has_book.get() {
-            let bar = switcher::reading_bar(slug.clone(), copy.clone(), copies, chosen);
+            let bar = (
+                switcher::reading_bar(slug.clone(), copy.clone(), copies, chosen, set_up, progress),
+                progress.map(left_off::followed),
+            );
             let feedback = copy.clone().map(|copy| {
                 let nothing_said = {
                     let copy = copy.clone();
@@ -145,7 +155,14 @@ pub fn reading_view(
 
             Some(
                 (
-                    read(book, rail, bar.into_any(), feedback, Some(commenting)),
+                    read(
+                        book,
+                        rail,
+                        bar.into_any(),
+                        feedback,
+                        Some(commenting),
+                        set_up,
+                    ),
                     on_the_live_work,
                     marks.map(|marks| {
                         html::div()
@@ -181,19 +198,31 @@ pub fn guest_reading_view(copy: String, copy_gone: RwSignal<bool>) -> impl IntoV
     let has_book = Memo::new(move |_| book.with(Option::is_some));
     let marks = feedback_marks::marks_shown(feedback_marks::KEPT_WHILE_READING);
     let commenting = Commenting::in_copy(copy.clone(), said, Signal::stored(false));
+    let set_up = SetUp::kept(SET_UP_KEPT);
+    let progress = Progress::of(copy.clone());
 
     move || {
         if let Some(failure) = failed.get() {
             Some(problem::problem(failure).into_any())
         } else if has_book.get() {
-            let bar =
-                html::div()
-                    .class("reading-bar")
-                    .child(html::div().class("what-is-read").child(
-                        html::p().class("copy-name").child(move || {
+            let bar = (
+                html::div().class("reading-bar").child((
+                    html::div()
+                        .class("what-is-read")
+                        .child(html::p().class("copy-name").child(move || {
                             chosen.with(|held| held.as_ref().map(|copy| copy.name.clone()))
-                        }),
-                    ));
+                        })),
+                    html::div()
+                        .class("copy-bar")
+                        .role("toolbar")
+                        .attr("aria-label", speech::said("copy-bar"))
+                        .child((
+                            crate::readings::set_up::set_up_button(set_up),
+                            copy_tools::copy_tools(progress, None),
+                        )),
+                )),
+                left_off::followed(progress),
+            );
 
             let feedback = feedback::on_reading_copy(
                 copy.clone(),
@@ -213,6 +242,7 @@ pub fn guest_reading_view(copy: String, copy_gone: RwSignal<bool>) -> impl IntoV
                         bar.into_any(),
                         Some((feedback, said)),
                         Some(commenting),
+                        set_up,
                     ),
                     html::div()
                         .class("status-note")
@@ -315,6 +345,7 @@ fn read(
     bar: AnyView,
     feedback: Option<(impl IntoView + 'static, Drawer)>,
     commenting: Option<Commenting>,
+    set_up: SetUp,
 ) -> impl IntoView {
     let title = Memo::new(move |_| {
         book.with(|held| held.as_ref().map(|held| held.title.clone()))
@@ -328,14 +359,20 @@ fn read(
 
     (
         contents(book, rail, commenting),
-        html::div().class("reading-view").child((
-            bar,
-            html::article().class("book").child((
-                html::h1().child(move || title.get()),
-                parts(book, commenting),
-                commenting.map(passage::offered),
+        html::div()
+            .class("reading-view")
+            .attr("data-text-size", move || set_up.text_size())
+            .attr("data-font", move || set_up.font())
+            .attr("data-line-width", move || set_up.line_width())
+            .attr("data-line-spacing", move || set_up.line_spacing())
+            .child((
+                bar,
+                html::article().class("book").child((
+                    html::h1().child(move || title.get()),
+                    parts(book, commenting),
+                    commenting.map(passage::offered),
+                )),
             )),
-        )),
         feedback,
         toggles(rail, said.zip(commenting)),
     )
