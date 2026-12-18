@@ -21,6 +21,8 @@ use crate::feedback::model::{
 use crate::feedback::service;
 use crate::feedback::service::Asked;
 use crate::feedback::thread;
+use crate::feedback::under_the_mark;
+use crate::feedback::under_the_mark::{MarkedPiece, Marks};
 use crate::http::ApiError;
 use crate::icons;
 use crate::icons::Icon;
@@ -208,6 +210,8 @@ struct Column {
     /// The project, as its pages are addressed, so a piece leads to its own page.
     /// The project a piece's own page lies in; none where the column leads into no project.
     project: StoredValue<Option<String>>,
+    /// A piece asked to be shown in the column, as from its mark in the text: the list holding it shows it.
+    asked: RwSignal<Option<FeedbackId>>,
 }
 
 /// What you may do with the feedback others gave in a project:
@@ -266,7 +270,9 @@ pub fn on_reading_copy(
         allowed,
         remarking: commenting.remarking,
         project: StoredValue::new(project),
+        asked: RwSignal::new(None),
     };
+    crate::feedback::column::pointing_at_asked(column);
     Effect::new(move |_| {
         if column.writing.with(Option::is_some) {
             column.failed.set(None);
@@ -282,9 +288,14 @@ pub fn on_reading_copy(
                 asked_anew(copy.clone(), column);
                 return;
             }
-            column
+            let any_gone = column
                 .feedback
-                .update(|feedback| feedback.retain(|piece| !heard.is_gone(&piece.id)));
+                .with_untracked(|feedback| feedback.iter().any(|piece| heard.is_gone(&piece.id)));
+            if any_gone {
+                column
+                    .feedback
+                    .update(|feedback| feedback.retain(|piece| !heard.is_gone(&piece.id)));
+            }
             let changed = heard.changed_on(&subject);
             if changed.is_empty() {
                 return;
@@ -371,48 +382,152 @@ pub fn on_reading_copy(
         reading_copy: copy,
         place: ReadingCopyPlace::Whole,
     };
+    let marked = move || {
+        let pieces: Vec<Feedback> = given.with_untracked(|given| {
+            remarks.with_untracked(|remarks| given.iter().chain(remarks).cloned().collect())
+        });
 
-    drawer::drawer(
-        drawer,
-        Edge::Right,
-        || speech::say("feedback"),
-        Inside {
-            id: FEEDBACK,
-            named: speech::said("feedback").into(),
-            called: "feedback",
-            head: html::p().class("tally").child(speech::said("feedback")),
-            body: (
-                move || match column.writing.get() {
-                    Some(Writing::New(about, kind)) => {
-                        untrack(|| a_new_draft(about, kind, column)).into_any()
-                    }
-                    _ => on_the_whole(whole.clone(), column).into_any(),
-                },
-                move || column.failed.get().map(problem::problem),
-                move || {
-                    let nothing = drafts.with(Vec::is_empty)
-                        && given.with(Vec::is_empty)
-                        && remarks.with(Vec::is_empty)
-                        && column.writing.with(Option::is_none);
+        pieces
+            .into_iter()
+            .filter_map(|piece| {
+                let About::ReadingCopy { place, .. } = &piece.about;
+                let words = readings::pointing::words_of(place)?;
 
-                    nothing.then(|| match &nothing_said {
-                        Some(shown) => shown.run(),
-                        None => html::p()
-                            .class("nothing-yet")
-                            .child(speech::said("feedback-nothing-yet"))
-                            .into_any(),
-                    })
-                },
-                move || {
-                    any_drafts
-                        .get()
-                        .then(|| your_drafts(drafts, submitting, column))
-                },
-                move || any_remarks.get().then(|| remarks_given(remarks, column)),
-                move || any_given.get().then(|| given_feedback(given, column)),
-            ),
+                Some(MarkedPiece { piece, words })
+            })
+            .collect()
+    };
+    let card = under_the_mark::card_on_the_marks(Marks {
+        text: ".reading-view .book",
+        marked,
+        resting: CARD_AFTER,
+        actions: move |piece: Feedback| {
+            html::button()
+                .r#type("button")
+                .class("open-in-column")
+                .on(ev::click, move |_| shown_in_the_column(&piece.id, column))
+                .child(speech::said("mark-card-open"))
+                .into_any()
         },
+        tapped: move |piece: Feedback| shown_in_the_column(&piece.id, column),
+    });
+
+    (
+        card,
+        drawer::drawer(
+            drawer,
+            Edge::Right,
+            || speech::say("feedback"),
+            Inside {
+                id: FEEDBACK,
+                named: speech::said("feedback").into(),
+                called: "feedback",
+                head: html::p().class("tally").child(speech::said("feedback")),
+                body: (
+                    move || match column.writing.get() {
+                        Some(Writing::New(about, kind)) => {
+                            untrack(|| a_new_draft(about, kind, column)).into_any()
+                        }
+                        _ => on_the_whole(whole.clone(), column).into_any(),
+                    },
+                    move || column.failed.get().map(problem::problem),
+                    move || {
+                        let nothing = drafts.with(Vec::is_empty)
+                            && given.with(Vec::is_empty)
+                            && remarks.with(Vec::is_empty)
+                            && column.writing.with(Option::is_none);
+
+                        nothing.then(|| match &nothing_said {
+                            Some(shown) => shown.run(),
+                            None => html::p()
+                                .class("nothing-yet")
+                                .child(speech::said("feedback-nothing-yet"))
+                                .into_any(),
+                        })
+                    },
+                    move || {
+                        any_drafts
+                            .get()
+                            .then(|| your_drafts(drafts, submitting, column))
+                    },
+                    move || any_remarks.get().then(|| remarks_given(remarks, column)),
+                    move || any_given.get().then(|| given_feedback(given, column)),
+                ),
+            },
+        ),
     )
+}
+
+/// How long the pointer rests on a mark in a copy before the card with its feedback shows.
+const CARD_AFTER: Duration = Duration::from_millis(400);
+
+/// How many frames a piece asked to be shown may take to be drawn in the column, about a second.
+const DRAWN_WITHIN: u32 = 60;
+
+/// Opens the column at a piece of feedback, the list holding it showing it, and points it out there
+/// as soon as it is drawn, as the column may first open, unfold or turn to what is done.
+/// The column points it out itself, as the card that asks for it goes at once, and what it began with it.
+fn shown_in_the_column(piece: &FeedbackId, column: Column) {
+    column.drawer.open();
+    column.asked.set(Some(piece.clone()));
+}
+
+/// Points out each piece asked to be shown in the column, once it is drawn there.
+fn pointing_at_asked(column: Column) {
+    Effect::new(move |_| {
+        if let Some(piece) = column.asked.get() {
+            crate::feedback::column::pointed_at_once_drawn(piece, DRAWN_WITHIN);
+        }
+    });
+}
+
+fn pointed_at_once_drawn(piece: FeedbackId, frames_left: u32) {
+    _ = request_animation_frame(move || {
+        let drawn = document()
+            .query_selector(&format!("#{FEEDBACK} [data-feedback=\"{piece}\"]"))
+            .ok()
+            .flatten();
+        match drawn {
+            Some(found) => readings::pointing::pulse(found),
+            None if frames_left > 0 => {
+                crate::feedback::column::pointed_at_once_drawn(piece, frames_left - 1)
+            }
+            None => {}
+        }
+    });
+}
+
+/// Where a piece asked to be shown lies in this list, the list unfolds and shows what it is among: done or not done.
+fn showing_asked(
+    pieces: Memo<Vec<Feedback>>,
+    showing: RwSignal<Showing>,
+    open: RwSignal<bool>,
+    column: Column,
+) {
+    Effect::new(move |_| {
+        let Some(asked) = column.asked.get() else {
+            return;
+        };
+        let done = pieces.with_untracked(|pieces| {
+            pieces
+                .iter()
+                .find(|piece| piece.id == asked)
+                .map(|piece| piece.done)
+        });
+        if let Some(done) = done {
+            let wanted = if done {
+                Showing::Done
+            } else {
+                Showing::NotDone
+            };
+            if showing.get_untracked() != wanted {
+                showing.set(wanted);
+            }
+            if !open.get_untracked() {
+                open.set(true);
+            }
+        }
+    });
 }
 
 /// What begins feedback on the whole copy: a comment, and beside it a remark for whoever may leave one.
@@ -690,6 +805,7 @@ fn given_feedback(given: Memo<Vec<Feedback>>, column: Column) -> impl IntoView {
     let done =
         Memo::new(move |_| given.with(|given| given.iter().filter(|piece| piece.done).count()));
     let open = RwSignal::new(true);
+    showing_asked(given, showing, open, column);
 
     html::section()
         .class("given")
@@ -805,6 +921,7 @@ fn folding(
 fn remarks_given(remarks: Memo<Vec<Feedback>>, column: Column) -> impl IntoView {
     let open = RwSignal::new(true);
     let showing = RwSignal::new(Showing::NotDone);
+    showing_asked(remarks, showing, open, column);
     let done = Memo::new(move |_| {
         remarks.with(|remarks| remarks.iter().filter(|remark| remark.done).count())
     });

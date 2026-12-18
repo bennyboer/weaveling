@@ -5,7 +5,7 @@ use feedback_contract::status;
 use leptos::prelude::*;
 
 use crate::feedback::followed::FollowedFeedback;
-use crate::feedback::model::{Pending, PendingPassage};
+use crate::feedback::model::{Feedback, Pending, PendingPassage};
 use crate::feedback::service;
 use crate::feedback::service::Asked;
 use crate::outline::model::SectionId;
@@ -24,7 +24,7 @@ const GATHERED_FOR: Duration = Duration::from_millis(100);
 pub struct PendingHere {
     project: StoredValue<ProjectId>,
     counted: RwSignal<Pending>,
-    passages: RwSignal<HashMap<SceneId, Vec<PendingPassage>>>,
+    passages: RwSignal<HashMap<SceneId, Vec<Feedback>>>,
     watched: StoredValue<HashSet<SceneId>>,
     gathered: StoredValue<HashSet<SceneId>>,
     gathering: StoredValue<Option<TimeoutHandle>, LocalStorage>,
@@ -113,20 +113,17 @@ impl PendingHere {
             let Ok(given) = service::submitted(&asked, Some(status::PENDING)).await else {
                 return;
             };
-            let found = given.iter().filter_map(PendingPassage::of);
+            let found = given.into_iter().filter_map(|piece| {
+                PendingPassage::of(&piece).map(|passage| (passage.scene, piece))
+            });
             _ = self.passages.try_update(|passages| {
                 for scene in &scenes {
                     passages.remove(scene);
                 }
-                for passage in found {
-                    let still_watched = self
-                        .watched
-                        .with_value(|watched| watched.contains(&passage.scene));
+                for (scene, piece) in found {
+                    let still_watched = self.watched.with_value(|watched| watched.contains(&scene));
                     if still_watched {
-                        passages
-                            .entry(passage.scene.clone())
-                            .or_default()
-                            .push(passage);
+                        passages.entry(scene).or_default().push(piece);
                     }
                 }
             });
@@ -147,7 +144,25 @@ impl PendingHere {
 
     /// The passages comments not done yet are about, in the scenes in sight.
     pub fn passages(self) -> Vec<PendingPassage> {
-        self.passages
-            .with(|passages| passages.values().flatten().cloned().collect())
+        self.passages.with(|passages| {
+            passages
+                .values()
+                .flatten()
+                .filter_map(PendingPassage::of)
+                .collect()
+        })
+    }
+
+    /// The comments not done yet on passages in the scenes in sight, each with its passage.
+    pub fn pieces_on_passages(self) -> Vec<(Feedback, PendingPassage)> {
+        self.passages.with_untracked(|passages| {
+            passages
+                .values()
+                .flatten()
+                .filter_map(|piece| {
+                    PendingPassage::of(piece).map(|passage| (piece.clone(), passage))
+                })
+                .collect()
+        })
     }
 }

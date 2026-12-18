@@ -238,7 +238,11 @@ pub fn feedback_view(project: String) -> impl IntoView {
             paging.dispatch(Paged::Again);
             return;
         }
-        pieces.update(|pieces| pieces.retain(|piece| !heard.is_gone(&piece.id)));
+        let any_gone =
+            pieces.with_untracked(|pieces| pieces.iter().any(|piece| heard.is_gone(&piece.id)));
+        if any_gone {
+            pieces.update(|pieces| pieces.retain(|piece| !heard.is_gone(&piece.id)));
+        }
         let changed = heard.changed_on_the_work();
         if changed.is_empty() {
             return;

@@ -73,6 +73,7 @@ pub fn WriteView(
     let placed_from = project.clone();
     let segment = project.clone();
     let shared_from = project.clone();
+    let marked_in = project.clone();
     let open = Memo::new(move |_| state.structure.is_open());
     let unshaped = Memo::new(move |_| state.structure.is_unshaped());
 
@@ -291,6 +292,11 @@ pub fn WriteView(
         sharing::dialog(state, shared_from),
         typewriter::typewriter_scrolling(state),
         placing::placing(state, placed_from),
+        crate::writing::marked_feedback::card_on_the_marks(
+            state,
+            pending,
+            route::project_id(&marked_in),
+        ),
     )
 }
 

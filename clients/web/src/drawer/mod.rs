@@ -109,6 +109,8 @@ where
             drawer.close();
         }
     };
+    let held: NodeRef<html::Aside> = NodeRef::new();
+    let shown_above = crate::drawer::shown_above(held, drawer);
 
     (
         html::button()
@@ -129,11 +131,13 @@ where
                 }
             })),
         html::aside()
+            .node_ref(held)
             .id(id)
             .class(format!("drawer {edge_class} {id}"))
             .attr("aria-label", move || named.get())
             .attr("hidden", move || (!drawer.is_open()).then_some(""))
             .style(("width", move || format!("{}px", width.shown())))
+            .style(("--shown-above", move || format!("{}px", shown_above.get())))
             .on(ev::keydown, escaping)
             .child((
                 crate::drawer::handle::drawer_handle(
@@ -160,4 +164,31 @@ where
                 )),
             )),
     )
+}
+
+/// How far down the window a drawer begins while the page above it is in sight, followed as the page scrolls
+/// and the window changes, so what the drawer holds never runs past the window's foot, out of reach.
+fn shown_above(held: NodeRef<html::Aside>, drawer: Drawer) -> RwSignal<f64> {
+    let above = RwSignal::new(0.0);
+    let measured = move || {
+        let top = held
+            .get_untracked()
+            .map_or(0.0, |aside| aside.get_bounding_client_rect().top().max(0.0));
+        if above.get_untracked() != top {
+            _ = above.try_set(top);
+        }
+    };
+    let scrolling = window_event_listener(ev::scroll, move |_| measured());
+    let resizing = window_event_listener(ev::resize, move |_| measured());
+    on_cleanup(move || {
+        scrolling.remove();
+        resizing.remove();
+    });
+    Effect::new(move |_| {
+        if drawer.is_open() {
+            _ = request_animation_frame(measured);
+        }
+    });
+
+    above
 }

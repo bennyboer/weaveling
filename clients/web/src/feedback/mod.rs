@@ -9,5 +9,6 @@ pub mod page;
 pub mod pending;
 pub mod service;
 pub mod thread;
+pub mod under_the_mark;
 pub mod view;
 pub mod watching;

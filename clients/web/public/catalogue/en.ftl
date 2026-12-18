@@ -566,6 +566,19 @@ feedback-given-since = { $count ->
     }
 feedback-hide-done = Hide done
 feedback-mark-done-title = Mark as done
+mark-card = Feedback on these words
+mark-card-replies = { $count ->
+        [one] 1 reply
+       *[other] { $count } replies
+    }
+mark-card-done = done
+mark-card-more = { $count ->
+        [one] 1 more on these words
+       *[other] { $count } more on these words
+    }
+mark-card-open = Open in the column
+mark-card-in-copy = In “{ $copy }”
+mark-card-inspector = Show in the inspector
 feedback-mark-not-done-title = Mark as not done
 feedback-change-comment = Change this comment
 feedback-delete-comment = Delete this comment

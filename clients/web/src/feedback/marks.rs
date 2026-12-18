@@ -127,7 +127,7 @@ pub fn marked_while_writing(pending: PendingHere) {
 }
 
 /// A passage's words in its scene as it is written now: in the block it was given on, else anywhere in the scene.
-fn found(passage: &PendingPassage) -> Option<Range> {
+pub(crate) fn found(passage: &PendingPassage) -> Option<Range> {
     let text = document()
         .query_selector(&format!(
             ".writing .scene[data-scene=\"{}\"] .ProseMirror",

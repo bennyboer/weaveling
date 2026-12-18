@@ -4767,6 +4767,266 @@ const painted = (page: Page, name: string) => () =>
     return highlight ? [...highlight].map((words) => words.toString()) : [];
   }, name);
 
+/// The middle of the first stretch of words painted under a name, where a pointer rests on it.
+async function overTheMark(page: Page, name: string) {
+  return page.evaluate((name) => {
+    const highlight = (
+      CSS as unknown as { highlights: Map<string, Set<Range>> }
+    ).highlights.get(name)!;
+    const box = [...highlight][0].getBoundingClientRect();
+
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  }, name);
+}
+
+/// A copy of a written book, its words "boats" commented on twice, both given.
+async function aCopyWithBoatsCommentedOnTwice(page: Page, named: string) {
+  await aCopyOfABookWritten(page, named);
+  const scenes = await book(page)
+    .locator(".scene")
+    .evaluateAll((all) => all.map((scene) => scene.getAttribute("data-scene")!));
+  const boats = {
+    kind: "passage",
+    scene: scenes[0],
+    block_path: [0],
+    from: 4,
+    to: 9,
+    quote: "boats",
+  };
+  await aDraftOn(page, boats, "Which boats?");
+  await aDraftOn(page, boats, "Too many boats.");
+  const copy = new URL(page.url()).pathname.split("/").pop()!;
+  const submitted = await draftsSubmitted(page, copy);
+  expect(submitted.ok(), await submitted.text()).toBe(true);
+  await page.reload();
+  await expect.poll(painted(page, "feedback-given")).toEqual(["boats", "boats"]);
+}
+
+test("resting on a mark in a copy shows the feedback on its words, each opened in the column from there", async ({
+  page,
+}) => {
+  // given: a copy whose words "boats" were commented on twice, its column closed
+  await aCopyWithBoatsCommentedOnTwice(page, "ReadingMarkCard");
+  if ((await feedbackTab(page).getAttribute("aria-expanded")) === "true") {
+    await feedbackTab(page).click();
+  }
+
+  // when: the pointer rests on the mark
+  const at = await overTheMark(page, "feedback-given");
+  await page.mouse.move(at.x, at.y);
+
+  // then: a card shows both comments on those words, oldest first, each to be opened in the column
+  const card = page.getByRole("dialog", { name: "Feedback on these words" });
+  await expect(card.locator(".mark-piece")).toHaveCount(2);
+  await expect(card.locator(".mark-piece .said")).toHaveText(["Which boats?", "Too many boats."]);
+
+  // when: the pointer moves on into the card, and the second is opened
+  const second = card.locator(".mark-piece").nth(1);
+  await second.hover();
+  await second.getByRole("button", { name: "Open in the column" }).click();
+
+  // then: the card is gone, and the column is open with the comment in sight
+  await expect(card).toHaveCount(0);
+  await expect(feedbackTab(page)).toHaveAttribute("aria-expanded", "true");
+  await expect(feedback(page).getByText("Too many boats.")).toBeInViewport();
+
+  // when: the pointer rests on the mark again, and Escape is pressed
+  await page.mouse.move(at.x, at.y + 200);
+  await page.mouse.move(at.x, at.y);
+  await expect(card).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // then: the card is gone
+  await expect(card).toHaveCount(0);
+});
+
+test("a piece opened in the column from its mark is brought into sight there and pointed out, however much is above it", async ({
+  page,
+}) => {
+  // given: a copy whose words "boats" were commented on, under a dozen comments on the whole copy, its column closed
+  await aCopyOfABookWritten(page, "ReadingMarkFarDown");
+  const scene = (await book(page).locator(".scene").first().getAttribute("data-scene"))!;
+  await aDraftOn(
+    page,
+    { kind: "passage", scene, block_path: [0], from: 4, to: 9, quote: "boats" },
+    "Which boats?",
+  );
+  for (let nth = 1; nth <= 12; nth++) {
+    await aDraftOn(page, { kind: "whole" }, `A long thought on the whole copy, number ${nth}, running on for a while.`);
+  }
+  const copy = new URL(page.url()).pathname.split("/").pop()!;
+  const submitted = await draftsSubmitted(page, copy);
+  expect(submitted.ok(), await submitted.text()).toBe(true);
+  await page.reload();
+  await expect.poll(painted(page, "feedback-given")).toEqual(["boats"]);
+  if ((await feedbackTab(page).getAttribute("aria-expanded")) === "true") {
+    await feedbackTab(page).click();
+  }
+
+  // when: the comment on "boats" is opened in the column from its mark
+  const at = await overTheMark(page, "feedback-given");
+  await page.mouse.move(at.x, at.y);
+  const card = page.getByRole("dialog", { name: "Feedback on these words" });
+  await card.locator(".mark-piece").hover();
+  await card.getByRole("button", { name: "Open in the column" }).click();
+
+  // then: it is in sight in the column, and pointed out
+  const piece = feedback(page).locator(".note", { hasText: "Which boats?" });
+  await expect(piece).toBeInViewport();
+  await expect(piece).toHaveClass(/pointed-at/);
+  // and: the column, though the page above it is in sight, ends within the window, so its foot is in reach
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          document.querySelector("#reading-feedback > .inside")!.getBoundingClientRect().bottom <=
+          window.innerHeight,
+      ),
+    )
+    .toBe(true);
+});
+
+/// The middle of one letter of a scene's first block, where a pointer rests on it.
+async function overTheLetter(page: Page, scene: string, at: number) {
+  return page.evaluate(
+    ([scene, at]) => {
+      const block = document.querySelector(
+        `.reading-view .book [data-scene="${scene}"] [data-block="0"]`,
+      )!;
+      const words = document.createRange();
+      words.setStart(block.firstChild!, at);
+      words.setEnd(block.firstChild!, at + 1);
+      const box = words.getBoundingClientRect();
+
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    },
+    [scene, at] as const,
+  );
+}
+
+test("where marks lie in each other, the card shows the pieces on the very letter under the pointer", async ({
+  page,
+}) => {
+  // given: a copy whose words "boats", "boat" and "oats" were commented on, in that order, its column closed
+  await aCopyOfABookWritten(page, "ReadingMarksNested");
+  const scene = (await book(page).locator(".scene").first().getAttribute("data-scene"))!;
+  const on = (from: number, to: number, quote: string) => ({
+    kind: "passage",
+    scene,
+    block_path: [0],
+    from,
+    to,
+    quote,
+  });
+  await aDraftOn(page, on(4, 9, "boats"), "On boats.");
+  await aDraftOn(page, on(4, 8, "boat"), "On boat.");
+  await aDraftOn(page, on(5, 9, "oats"), "On oats.");
+  const copy = new URL(page.url()).pathname.split("/").pop()!;
+  const submitted = await draftsSubmitted(page, copy);
+  expect(submitted.ok(), await submitted.text()).toBe(true);
+  await page.reload();
+  await expect.poll(painted(page, "feedback-given")).toEqual(["boats", "boat", "oats"]);
+  if ((await feedbackTab(page).getAttribute("aria-expanded")) === "true") {
+    await feedbackTab(page).click();
+  }
+  const card = page.getByRole("dialog", { name: "Feedback on these words" });
+  const said = card.locator(".mark-piece .said");
+
+  for (const [letter, at, shown] of [
+    ["b", 4, ["On boats.", "On boat."]],
+    ["a", 6, ["On boats.", "On boat.", "On oats."]],
+    ["s", 8, ["On boats.", "On oats."]],
+  ] as const) {
+    // when: the pointer rests on the letter
+    const over = await overTheLetter(page, scene, at);
+    await page.mouse.move(over.x, over.y);
+
+    // then: the card shows the pieces on that letter alone, oldest first
+    await expect(said, `on "${letter}"`).toHaveText([...shown]);
+  }
+});
+
+test.describe("on a touch screen", () => {
+  test.use({ hasTouch: true });
+
+  test("a tap on a mark in a copy opens its feedback in the column at once, with no card", async ({
+    page,
+  }) => {
+    // given: a copy whose words "boats" were commented on twice, its column closed
+    await aCopyWithBoatsCommentedOnTwice(page, "ReadingMarkTapped");
+    if ((await feedbackTab(page).getAttribute("aria-expanded")) === "true") {
+      await feedbackTab(page).click();
+    }
+
+    // when: the mark is tapped
+    const at = await overTheMark(page, "feedback-given");
+    await page.touchscreen.tap(at.x, at.y);
+
+    // then: the column opens with the first comment in sight, and no card shows
+    await expect(feedbackTab(page)).toHaveAttribute("aria-expanded", "true");
+    await expect(feedback(page).getByText("Which boats?")).toBeInViewport();
+    await expect(page.getByRole("dialog", { name: "Feedback on these words" })).toHaveCount(0);
+  });
+});
+
+test("resting on a mark in the writing view shows its comment, in its copy, marked done or shown in the inspector from there", async ({
+  page,
+}) => {
+  // given: a written book whose words "boats" were commented on in a copy, open in the writing view
+  const { placed } = await aBookWritten(page, "WritingMarkCard");
+  await aCopyMade(page, {
+    name: "As written",
+    shared: { kind: "book" },
+    open_until: null,
+    deleted_on: null,
+  });
+  await copiesListed(page, ["As written"]);
+  await openTheReadingView(page);
+  await switcher(page).click();
+  await whatToRead(page)
+    .getByRole("link", { name: /As written/ })
+    .click();
+  await expect(switcher(page)).toContainText("As written");
+  await aDraftOn(
+    page,
+    { kind: "passage", scene: placed.harbour, block_path: [0], from: 4, to: 9, quote: "boats" },
+    "Which boats?",
+  );
+  const copy = new URL(page.url()).pathname.split("/").pop()!;
+  const submitted = await draftsSubmitted(page, copy);
+  expect(submitted.ok(), await submitted.text()).toBe(true);
+  await openView(page, "Write");
+  await expect.poll(painted(page, "feedback-given")).toEqual(["boats"]);
+
+  // when: the pointer rests on the mark
+  const at = await overTheMark(page, "feedback-given");
+  await page.mouse.move(at.x, at.y);
+
+  // then: a card shows the comment, in the copy it was given in
+  const card = page.getByRole("dialog", { name: "Feedback on these words" });
+  await expect(card.locator(".mark-piece .said")).toHaveText(["Which boats?"]);
+  await expect(card).toContainText("In “As written”");
+
+  // when: it is shown in the inspector
+  await card.locator(".mark-piece").hover();
+  await card.getByRole("button", { name: "Show in the inspector" }).click();
+
+  // then: the scene's feedback is there
+  await expect(
+    page.getByRole("complementary", { name: "This scene" }).getByRole("region", { name: "Feedback" }),
+  ).toContainText("Which boats?");
+
+  // when: the pointer rests on the mark again, and the comment is marked done
+  await page.mouse.move(at.x, at.y + 200);
+  await page.mouse.move(at.x, at.y);
+  await card.locator(".mark-piece").hover();
+  await card.getByRole("button", { name: "Done", exact: true }).click();
+
+  // then: its words are no longer marked
+  await expect.poll(painted(page, "feedback-given")).toEqual([]);
+});
+
 test("feedback pending is marked in the writing view's text by its words, which it follows as they move, until switched off", async ({
   page,
 }) => {
