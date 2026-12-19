@@ -42,6 +42,16 @@ async fn relayed(pool: &SqlitePool, heard: &Arc<FakePublisher>) -> Vec<Message> 
     heard.heard()
 }
 
+/// The routing keys of the published messages the outbox still keeps, in the order they were written.
+async fn kept_published(pool: &SqlitePool) -> Vec<String> {
+    sqlx::query_scalar(
+        "SELECT routing_key FROM outbox WHERE published_at IS NOT NULL ORDER BY entry",
+    )
+    .fetch_all(pool)
+    .await
+    .expect("reading the outbox should succeed")
+}
+
 async fn a_migrated_schema() -> (SqliteFixture, SqlitePool) {
     let fixture = SqliteFixture::setup();
     let pool = fixture.create_database("scenes").await;
@@ -85,6 +95,10 @@ impl Workbench for OnSqlite {
         relayed(&self.pool, &self.heard).await
     }
 
+    async fn kept_published(&self) -> Vec<String> {
+        crate::sqlite_tests::kept_published(&self.pool).await
+    }
+
     async fn cleanup(self) {
         self.fixture.cleanup().await;
     }
@@ -116,6 +130,10 @@ impl Workbench for Compacting {
 
     async fn enqueued(&self) -> Vec<Message> {
         relayed(&self.0.pool, &self.0.heard).await
+    }
+
+    async fn kept_published(&self) -> Vec<String> {
+        crate::sqlite_tests::kept_published(&self.0.pool).await
     }
 
     async fn cleanup(self) {

@@ -215,6 +215,7 @@ async fn the_schema_carries_the_indexes_the_queries_rely_on() {
             "events_snapshots",
             "outbox_pkey",
             "outbox_published",
+            "outbox_published_of",
             "outbox_waiting",
         ],
         "sqlx bakes the migrations into the binary at compile time and cannot tell cargo the SQL \

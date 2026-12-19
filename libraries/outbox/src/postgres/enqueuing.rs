@@ -13,6 +13,11 @@ const ENQUEUE: &str = "
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 ";
 
+const FORGET_PUBLISHED_STATES: &str = "
+    DELETE FROM outbox
+    WHERE aggregate = $1 AND kind = $2 AND routing_key = $3 AND published_at IS NOT NULL
+";
+
 const FORGET_PUBLISHED: &str =
     "DELETE FROM outbox WHERE aggregate = $1 AND kind = $2 AND published_at IS NOT NULL";
 
@@ -39,6 +44,15 @@ pub async fn enqueue(
     message: &Message,
 ) -> Result<(), OutboxError> {
     let connection = transacting::postgres::connection(transaction)?;
+    if message.routing.carries_a_state() {
+        sqlx::query(FORGET_PUBLISHED_STATES)
+            .bind(origin.aggregate)
+            .bind(origin.kind)
+            .bind(message.routing.to_string())
+            .execute(&mut *connection)
+            .await
+            .map_err(unreachable)?;
+    }
     sqlx::query(ENQUEUE)
         .bind(origin.aggregate)
         .bind(origin.kind)

@@ -55,6 +55,9 @@ pub trait Workbench: Sized {
 
     async fn enqueued(&self) -> Vec<Message>;
 
+    /// The routing keys of the published messages the outbox still keeps, in the order they were written.
+    async fn kept_published(&self) -> Vec<String>;
+
     async fn cleanup(self);
 }
 
@@ -489,6 +492,14 @@ macro_rules! conformance_tests {
             announcing_a_word_count_is_not_a_change_to_the_scene
         );
         $crate::suite::bench_case!($workbench, deleting_a_scene_enqueues_a_message);
+        $crate::suite::bench_case!(
+            $workbench,
+            a_text_told_again_leaves_only_its_newest_of_those_published
+        );
+        $crate::suite::bench_case!(
+            $workbench,
+            a_deleted_scene_keeps_nothing_it_published_but_its_deletion
+        );
         $crate::suite::bench_case!($workbench, a_refused_change_enqueues_nothing);
         $crate::suite::bench_case!($workbench, writing_enqueues_nothing);
         $crate::suite::bench_case!($workbench, creating_a_scene_is_announced_with_its_project);

@@ -132,6 +132,7 @@ async fn the_schema_carries_the_indexes_the_queries_rely_on() {
             "_sqlx_migrations_outbox_pkey",
             "outbox_pkey",
             "outbox_published",
+            "outbox_published_of",
             "outbox_waiting",
         ]
     );

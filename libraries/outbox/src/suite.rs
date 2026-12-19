@@ -454,6 +454,61 @@ pub async fn a_message_enqueued_beside_a_write_that_rolls_back_goes_with_it<W: W
     bench.cleanup().await;
 }
 
+/// The whole text of the scene, as it reads at a version, told as a state message.
+pub fn a_text_state(version: u64) -> Message {
+    Message::opening(
+        RoutingKey::parse("state.scene-text.changed").expect("a plain key is fine"),
+        serde_json::json!({ "scene": "scene_1", "version": version }),
+        clock::at(2_000),
+    )
+}
+
+pub async fn a_newer_state_leaves_only_itself_of_those_published_and_events_stay<W: Workbench>() {
+    // given: the scene's text published twice, and an event of the scene published beside it
+    let bench = Bench::<W>::setup().await;
+    bench
+        .workbench
+        .enqueue(
+            &[a_text_state(1), a_link_message(), a_text_state(2)],
+            Then::Commit,
+        )
+        .await;
+    assert_eq!(bench.deliver(100).await, delivered(3, 0));
+
+    // when: its text is told again
+    bench
+        .workbench
+        .enqueue(&[a_text_state(3)], Then::Commit)
+        .await;
+
+    // then: of the published, only the event is left, and the newest text waits
+    assert_eq!(bench.workbench.published().await, vec![true, false]);
+    // and: once published, the newest text is all of the text there is
+    assert_eq!(bench.deliver(100).await, delivered(1, 0));
+    assert_eq!(bench.entries().await, 2);
+    bench.cleanup().await;
+}
+
+pub async fn a_state_still_waiting_is_never_dropped_for_a_newer_one<W: Workbench>() {
+    // given: the scene's text waiting to be published
+    let bench = Bench::<W>::setup().await;
+    bench
+        .workbench
+        .enqueue(&[a_text_state(1)], Then::Commit)
+        .await;
+
+    // when: its text is told again before the first went out
+    bench
+        .workbench
+        .enqueue(&[a_text_state(2)], Then::Commit)
+        .await;
+
+    // then: both wait, and both are published in their order
+    assert_eq!(bench.unpublished().await, 2);
+    assert_eq!(bench.deliver(100).await, delivered(2, 0));
+    bench.cleanup().await;
+}
+
 #[macro_export]
 macro_rules! outbox_conformance_tests {
     ($workbench:ty) => {
@@ -473,6 +528,8 @@ macro_rules! outbox_conformance_tests {
             a_refused_message_holds_back_those_written_after_it,
             a_message_enqueued_beside_a_write_is_relayed_whole_once_that_write_commits,
             a_message_enqueued_beside_a_write_that_rolls_back_goes_with_it,
+            a_newer_state_leaves_only_itself_of_those_published_and_events_stay,
+            a_state_still_waiting_is_never_dropped_for_a_newer_one,
         );
     };
     ($workbench:ty: $($case:ident),+ $(,)?) => {

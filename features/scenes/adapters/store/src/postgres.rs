@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use crate::compaction::COMPACT_AFTER;
+use crate::enqueuing::KIND;
 use crate::enqueuing::{Mapping, SceneMessageMapping};
 use async_trait::async_trait;
 use clock::Clock;
@@ -101,8 +102,6 @@ const UNTOLD: &str = "SELECT scene FROM scenes WHERE untold ORDER BY scene LIMIT
 pub fn migrations() -> Migrator {
     sqlx::migrate!("./migrations/postgres")
 }
-
-const KIND: &str = "scene";
 
 #[derive(Clone)]
 pub struct PostgresSceneStore {
@@ -644,6 +643,9 @@ impl SceneStore for PostgresSceneStore {
         let Some(project) = gone else {
             return Err(StoreError::NotFound(id));
         };
+        postgres::forget_published(transaction, &id.to_string(), KIND)
+            .await
+            .map_err(StoreError::backend)?;
 
         self.enqueue_change(
             transaction,

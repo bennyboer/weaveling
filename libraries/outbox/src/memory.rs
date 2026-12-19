@@ -145,6 +145,13 @@ fn put(
     message: Message,
 ) {
     let mut entries = entries.lock().expect("outbox lock poisoned");
+    if message.routing.carries_a_state() {
+        entries.held.retain(|entry| {
+            entry.published_at.is_none()
+                || entry.origin != origin
+                || entry.message.routing != message.routing
+        });
+    }
     entries.last += 1;
     let entry = entries.last;
 

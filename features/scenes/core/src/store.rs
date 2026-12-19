@@ -42,8 +42,9 @@ impl From<Failure> for StoreError {
 /// `scene_updates` keeps the scene's text as Yjs updates and snapshots.
 /// Older updates are folded into a snapshot and dropped.
 /// `scene_ideas` keeps which ideas each scene links.
+/// Its settled text also goes out whole, as a state message, and the outbox keeps the newest one published.
 /// Kept so that authors can write their scenes.
-/// Cleaned up: deleting a scene removes all three.
+/// Cleaned up: deleting a scene removes all three, and the outbox forgets what the scene published.
 /// A scene is deleted by hand, or by `delete-scenes-of-deleted-project`.
 /// `unlink-discarded-idea` drops the links to a discarded idea.
 #[async_trait]

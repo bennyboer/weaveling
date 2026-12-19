@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use crate::compaction::COMPACT_AFTER;
+use crate::enqueuing::KIND;
 use crate::enqueuing::{Mapping, SceneMessageMapping};
 use async_trait::async_trait;
 use clock::Clock;
@@ -99,8 +100,6 @@ const FORGET: &str = "DELETE FROM scenes WHERE scene = ?1 RETURNING project";
 pub fn migrations() -> Migrator {
     sqlx::migrate!("./migrations/sqlite")
 }
-
-const KIND: &str = "scene";
 
 #[derive(Clone)]
 pub struct SqliteSceneStore {
@@ -646,6 +645,9 @@ impl SceneStore for SqliteSceneStore {
         let Some(project) = gone else {
             return Err(StoreError::NotFound(id));
         };
+        sqlite::forget_published(transaction, &id.to_string(), KIND)
+            .await
+            .map_err(StoreError::backend)?;
 
         self.enqueue_change(
             transaction,

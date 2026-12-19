@@ -202,6 +202,63 @@ pub async fn deleting_a_scene_enqueues_a_message(bench: &impl Workbench) {
     );
 }
 
+pub async fn a_text_told_again_leaves_only_its_newest_of_those_published(bench: &impl Workbench) {
+    // given: a scene whose text was told and published
+    let store = &bench.committing();
+    let id = super::an_id(1_000);
+    super::an_empty_scene(store, id).await;
+    let saying = |text: &str| {
+        vec![Block::Paragraph(vec![Run::Text {
+            text: text.to_owned(),
+            marks: Marks::default(),
+        }])]
+    };
+    store
+        .announce_text(id, &saying("The loom stood"), 1)
+        .await
+        .expect("announcing should succeed");
+    bench.enqueued().await;
+
+    // when: its text is told again, and published
+    store
+        .announce_text(id, &saying("The loom stood silent."), 2)
+        .await
+        .expect("announcing should succeed");
+    bench.enqueued().await;
+
+    // then: of its text, only the newest is still kept beside what else it told
+    assert_eq!(
+        bench.kept_published().await,
+        vec!["scene.created", "state.scene-text.changed"]
+    );
+}
+
+pub async fn a_deleted_scene_keeps_nothing_it_published_but_its_deletion(bench: &impl Workbench) {
+    // given: a scene whose text was told and published
+    let store = &bench.committing();
+    let id = super::an_id(1_000);
+    super::an_empty_scene(store, id).await;
+    store
+        .announce_text(
+            id,
+            &[Block::Paragraph(vec![Run::Text {
+                text: "The loom stood silent.".to_owned(),
+                marks: Marks::default(),
+            }])],
+            1,
+        )
+        .await
+        .expect("announcing should succeed");
+    bench.enqueued().await;
+
+    // when: it is deleted, and its deletion published
+    store.delete(id).await.expect("delete should succeed");
+    bench.enqueued().await;
+
+    // then: of all it told, only its deletion is still kept
+    assert_eq!(bench.kept_published().await, vec!["scene.deleted"]);
+}
+
 pub async fn a_refused_change_enqueues_nothing(bench: &impl Workbench) {
     // given: a scene never created
     let store = &bench.committing();

@@ -1,10 +1,10 @@
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
-use crate::enqueuing::{Mapping, SceneMessageMapping};
+use crate::enqueuing::{KIND, Mapping, SceneMessageMapping};
 use async_trait::async_trait;
 use clock::Clock;
-use outbox::InMemoryOutbox;
+use outbox::{InMemoryOutbox, Origin};
 use scenes_core::{
     Block, IdeaLink, ProjectLink, Scene, SceneChange, SceneId, SceneStore, SceneTitle, StoreError,
 };
@@ -48,7 +48,12 @@ impl InMemorySceneStore {
 
     fn enqueue_change(&self, transaction: &mut Transaction, change: SceneChange) {
         if let Some((outbox, mapping)) = &self.enqueuing {
-            outbox.enqueue_after_commit(transaction, mapping.message(&change));
+            let scene = change.scene().to_string();
+            outbox.enqueue_after_commit_from(
+                transaction,
+                Origin::unversioned(&scene, KIND),
+                mapping.message(&change),
+            );
         }
     }
 
@@ -408,6 +413,9 @@ impl SceneStore for InMemorySceneStore {
         self.undo_on_rollback(transaction)?;
         let mut scenes = self.write();
         let gone = scenes.remove(&id).ok_or(StoreError::NotFound(id))?;
+        if let Some((outbox, _)) = &self.enqueuing {
+            outbox.forget_published_after_commit(transaction, &id.to_string(), KIND);
+        }
         self.enqueue_change(
             transaction,
             SceneChange::Deleted {
@@ -474,6 +482,10 @@ mod tests {
                 .expect("the in-memory outbox always delivers");
 
             self.heard.heard()
+        }
+
+        async fn kept_published(&self) -> Vec<String> {
+            self.outbox.kept_published()
         }
 
         async fn cleanup(self) {}

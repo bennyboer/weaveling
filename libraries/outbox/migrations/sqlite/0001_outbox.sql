@@ -16,3 +16,4 @@ CREATE TABLE outbox (
 
 CREATE INDEX outbox_waiting ON outbox (entry) WHERE published_at IS NULL;
 CREATE INDEX outbox_published ON outbox (published_at) WHERE published_at IS NOT NULL;
+CREATE INDEX outbox_published_of ON outbox (aggregate, kind, routing_key) WHERE published_at IS NOT NULL;

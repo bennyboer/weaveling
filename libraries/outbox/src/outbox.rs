@@ -46,6 +46,8 @@ pub struct Delivered {
 /// This can be a name, an address or what someone wrote.
 /// Kept until the message is published.
 /// After that it is kept for `KEPT_FOR` as a record of what was sent.
+/// A state message, which carries the whole of something, is kept only until a newer one of the same thing
+/// is enqueued: its receivers keep only the newest, so the older ones are worth nothing.
 /// Cleaned up: the sweep of each `RelayTask` calls `delete_published`.
 /// It deletes messages published longer ago than `KEPT_FOR`.
 /// `EventStore::forget_published` deletes an aggregate's published messages sooner.

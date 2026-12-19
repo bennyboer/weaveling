@@ -5,6 +5,9 @@ use messaging::Message;
 use scenes_core::SceneChange;
 use time::OffsetDateTime;
 
+/// The kind of aggregate a scene is, as its messages name where they come from.
+pub(crate) const KIND: &str = "scene";
+
 pub type SceneMessageMapping = fn(&SceneChange, OffsetDateTime) -> Message;
 
 #[derive(Clone)]

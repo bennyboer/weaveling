@@ -291,7 +291,12 @@ async fn the_schema_carries_the_indexes_the_queries_rely_on() {
     // then: they are those its queries rely on
     assert_eq!(
         found,
-        vec!["events_snapshots", "outbox_published", "outbox_waiting"],
+        vec![
+            "events_snapshots",
+            "outbox_published",
+            "outbox_published_of",
+            "outbox_waiting"
+        ],
         "sqlx bakes the migrations into the binary at compile time and cannot tell cargo the SQL \
          is an input, so an edited migration can go missing from a build entirely"
     );

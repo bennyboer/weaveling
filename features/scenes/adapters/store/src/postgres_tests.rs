@@ -44,6 +44,16 @@ async fn relayed(pool: &PgPool, heard: &Arc<FakePublisher>) -> Vec<Message> {
     heard.heard()
 }
 
+/// The routing keys of the published messages the outbox still keeps, in the order they were written.
+async fn kept_published(pool: &PgPool) -> Vec<String> {
+    sqlx::query_scalar(
+        "SELECT routing_key FROM outbox WHERE published_at IS NOT NULL ORDER BY entry",
+    )
+    .fetch_all(pool)
+    .await
+    .expect("reading the outbox should succeed")
+}
+
 async fn a_migrated_schema() -> (PostgresFixture, PgPool) {
     let fixture = PostgresFixture::setup().await;
     let pool = fixture.create_schema("scenes").await;
@@ -87,6 +97,10 @@ impl Workbench for OnPostgres {
         relayed(&self.pool, &self.heard).await
     }
 
+    async fn kept_published(&self) -> Vec<String> {
+        crate::postgres_tests::kept_published(&self.pool).await
+    }
+
     async fn cleanup(self) {
         self.fixture.cleanup().await;
     }
@@ -118,6 +132,10 @@ impl Workbench for Compacting {
 
     async fn enqueued(&self) -> Vec<Message> {
         relayed(&self.0.pool, &self.0.heard).await
+    }
+
+    async fn kept_published(&self) -> Vec<String> {
+        crate::postgres_tests::kept_published(&self.0.pool).await
     }
 
     async fn cleanup(self) {

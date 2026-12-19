@@ -36,6 +36,12 @@ impl RoutingKey {
     pub fn parts(&self) -> &[String] {
         &self.0
     }
+
+    /// Whether the message carries the whole state of something, `state.<what>.changed`, rather than an event:
+    /// a newer one makes every older one of the same thing worth nothing.
+    pub fn carries_a_state(&self) -> bool {
+        self.0.first().is_some_and(|first| first == "state")
+    }
 }
 
 impl Subscription {
@@ -98,6 +104,27 @@ mod tests {
 
     fn a_subscription(to: &str) -> Subscription {
         Subscription::parse(to).expect("a plain pattern is fine")
+    }
+
+    #[test]
+    fn a_state_message_is_told_apart_from_an_event() {
+        // expect: a state message's key carries a state
+        assert!(
+            RoutingKey::parse("state.scene-text.changed")
+                .expect("a key")
+                .carries_a_state()
+        );
+        // and: an event's, or a follow-up's, does not
+        assert!(
+            !RoutingKey::parse("scene.retitled")
+                .expect("a key")
+                .carries_a_state()
+        );
+        assert!(
+            !RoutingKey::parse("follow-up.scene.retitled")
+                .expect("a key")
+                .carries_a_state()
+        );
     }
 
     #[test]

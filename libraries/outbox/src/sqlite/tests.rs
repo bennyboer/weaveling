@@ -216,7 +216,10 @@ async fn the_schema_carries_the_indexes_the_queries_rely_on() {
     .expect("reading the catalog should succeed");
 
     // then: they are those its queries rely on
-    assert_eq!(found, vec!["outbox_published", "outbox_waiting"]);
+    assert_eq!(
+        found,
+        vec!["outbox_published", "outbox_published_of", "outbox_waiting"]
+    );
 
     bench.cleanup().await;
 }
