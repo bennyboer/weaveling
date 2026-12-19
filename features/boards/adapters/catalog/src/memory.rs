@@ -4,7 +4,7 @@ use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use async_trait::async_trait;
 use boards_core::{BoardCatalog, BoardId, BoardSummary, CatalogError, IdeaLink, ProjectLink};
 use time::OffsetDateTime;
-use transacting::{Failure, Transaction};
+use transacting::Transaction;
 
 type Listed = HashMap<BoardId, BoardSummary>;
 
@@ -69,7 +69,7 @@ impl InMemoryBoardCatalog {
             *into_listed.write().expect("board catalog lock poisoned") = listed;
             *into_pins.write().expect("board catalog lock poisoned") = pins;
         })
-        .map_err(unreachable)
+        .map_err(CatalogError::backend)
     }
 }
 
@@ -90,12 +90,8 @@ impl InMemoryBoardCatalog {
                 .write()
                 .expect("board catalog lock poisoned") = projects_gone;
         })
-        .map_err(unreachable)
+        .map_err(CatalogError::backend)
     }
-}
-
-fn unreachable(failure: Failure) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
 }
 
 #[async_trait]

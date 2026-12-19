@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use ::access::KeptAccess;
+use account_names::AccountNameCatalog;
 use authorizing::{AccessWatch, Act, Authorizer};
 use clock::Clock;
 use eventsourcing::{Agent, EventSourcingService, EventStore};
@@ -10,8 +11,7 @@ use time::OffsetDateTime;
 use transacting::Transactions;
 
 use crate::catalog::{
-    AccountNameCatalog, BookOutline, OutlineCatalog, ReadingCopyCatalog, ReadingCopyContents,
-    SceneTextCatalog,
+    BookOutline, OutlineCatalog, ReadingCopyCatalog, ReadingCopyContents, SceneTextCatalog,
 };
 use crate::contents::{Block, Contents, Part};
 use crate::error::ReadingsError;

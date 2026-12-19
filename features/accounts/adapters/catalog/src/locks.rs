@@ -34,8 +34,7 @@ pub fn written(locks: &BTreeMap<LockKind, Lock>) -> String {
 }
 
 pub fn read(written: &str) -> Result<BTreeMap<LockKind, Lock>, CatalogError> {
-    let stored: Vec<StoredLock> =
-        serde_json::from_str(written).map_err(|why| CatalogError::Backend(Box::new(why)))?;
+    let stored: Vec<StoredLock> = serde_json::from_str(written).map_err(CatalogError::backend)?;
 
     stored
         .into_iter()
@@ -50,8 +49,7 @@ pub fn read(written: &str) -> Result<BTreeMap<LockKind, Lock>, CatalogError> {
                         StoredLockKind::Operator => LockKind::Operator,
                     },
                     Lock {
-                        reason: LockReason::new(&reason)
-                            .map_err(|why| CatalogError::Backend(Box::new(why)))?,
+                        reason: LockReason::new(&reason).map_err(CatalogError::backend)?,
                         since,
                     },
                 ))

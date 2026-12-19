@@ -1,5 +1,3 @@
-use std::error::Error;
-
 use email::EmailAddress;
 use eventsourcing::AccountId;
 use guests_core::{
@@ -8,10 +6,6 @@ use guests_core::{
 };
 
 const A_READING_COPY: &str = "reading_copy";
-
-pub fn unreachable(failure: impl Error + Send + Sync + 'static) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
-}
 
 pub fn unreadable(what: String) -> CatalogError {
     CatalogError::Backend(what.into())
@@ -175,12 +169,12 @@ pub fn through_read(
 
 /// A count kept in an `INTEGER` column.
 pub fn counted(stored: i32) -> Result<u32, CatalogError> {
-    u32::try_from(stored).map_err(unreachable)
+    u32::try_from(stored).map_err(CatalogError::backend)
 }
 
 /// A count to keep in an `INTEGER` column.
 pub fn stored(count: u32) -> Result<i32, CatalogError> {
-    i32::try_from(count).map_err(unreachable)
+    i32::try_from(count).map_err(CatalogError::backend)
 }
 
 /// The known guest an invitation was made for, read back from its two columns; none where none was picked.

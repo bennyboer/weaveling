@@ -2,11 +2,9 @@ mod purging;
 
 use std::sync::Arc;
 
-use access::{InMemoryAccess, KeptAccess};
 use authorizing::{AllowingEverything, Authorizer};
 use chores::ForgetOldTombstones;
 use eventsourcing::EventStore;
-use inbox::{Hearing, InMemoryInbox, Inbox};
 use live::{BroadcastChangesListener, Broadcaster};
 use outbox::Outbox;
 use projects_catalog::InMemoryProjectCatalog;
@@ -18,7 +16,7 @@ use projects_messaging::{
 };
 use transacting::Transactions;
 use trash::{InMemoryTrash, PurgeTheTrash, Trash};
-use wiring::{Context, EventSourced, Feature, Wired};
+use wiring::{Context, EventSourced, Feature, Heard, Wired};
 
 use crate::purging::ProjectsPurge;
 
@@ -29,14 +27,13 @@ pub struct Ports {
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn ProjectCatalog>,
     pub trash: Arc<dyn Trash>,
-    pub access: KeptAccess,
-    pub inbox: Arc<dyn Inbox>,
+    pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,
 }
 
 pub fn core(ports: &Ports, context: &Context) -> ProjectsCore {
     let authorizer: Arc<dyn Authorizer> = if context.with_accounts {
-        Arc::new(ports.access.clone())
+        Arc::new(ports.heard.access.clone())
     } else {
         Arc::new(AllowingEverything)
     };
@@ -46,14 +43,14 @@ pub fn core(ports: &Ports, context: &Context) -> ProjectsCore {
         ports.transactions.clone(),
         ports.catalog.clone(),
         ports.trash.clone(),
-        ports.access.clone(),
+        ports.heard.access.clone(),
         authorizer,
         context.clock.clone(),
     )
 }
 
 pub fn wire(ports: &Ports, context: &Context) -> Wired {
-    let hearing = Hearing::new(ports.transactions.clone(), ports.inbox.clone());
+    let hearing = ports.heard.hearing(ports.transactions.clone());
     let projects = core(ports, context);
 
     let broadcaster = Broadcaster::new();
@@ -84,16 +81,14 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
                 Arc::new(ProjectsPurge::of(projects.clone())),
                 context.clock.clone(),
             )),
-            Arc::new(ForgetOldTombstones::new(
+            Arc::new(ForgetOldTombstones::of(
                 "forget-old-project-tombstones",
-                chores::tombstones_by(move |before, at_most| {
-                    let projects = projects.clone();
-                    async move {
-                        projects
-                            .forget_tombstones_laid_before(before, at_most)
-                            .await
-                    }
-                }),
+                projects.clone(),
+                |projects: ProjectsCore, before, at_most| async move {
+                    projects
+                        .forget_tombstones_laid_before(before, at_most)
+                        .await
+                },
                 context.clock.clone(),
             )),
             Arc::new(hearing.forgetting("forget-old-project-hearings", context.clock.clone())),
@@ -119,8 +114,7 @@ impl Feature for ProjectFeature {
             transactions,
             catalog: Arc::new(InMemoryProjectCatalog::new()),
             trash: Arc::new(InMemoryTrash::new()),
-            access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
-            inbox: Arc::new(InMemoryInbox::new(context.clock.clone())),
+            heard: Heard::in_memory(context),
             outbox,
         }
     }
@@ -143,8 +137,7 @@ impl Feature for ProjectFeature {
             transactions,
             catalog: Arc::new(projects_catalog::PostgresProjectCatalog::new(pool.clone())),
             trash: Arc::new(trash::PostgresTrash::new(pool.clone())),
-            access: KeptAccess::new(Arc::new(access::PostgresAccess::new(pool))),
-            inbox: Arc::new(inbox::PostgresInbox::new(context.clock.clone())),
+            heard: Heard::on_postgres(&pool, context),
             outbox,
         })
     }
@@ -155,10 +148,11 @@ impl Feature for ProjectFeature {
             eventsourcing::postgres::migrations(),
             outbox::postgres::migrations(),
             projects_catalog::postgres::migrations(),
-            inbox::postgres::migrations(),
             trash::postgres::migrations(),
-            access::postgres::migrations(),
         ]
+        .into_iter()
+        .chain(Heard::postgres_migrations())
+        .collect()
     }
 
     #[cfg(feature = "sqlite")]
@@ -179,8 +173,7 @@ impl Feature for ProjectFeature {
             transactions,
             catalog: Arc::new(projects_catalog::SqliteProjectCatalog::new(pool.clone())),
             trash: Arc::new(trash::SqliteTrash::new(pool.clone())),
-            access: KeptAccess::new(Arc::new(access::SqliteAccess::new(pool))),
-            inbox: Arc::new(inbox::SqliteInbox::new(context.clock.clone())),
+            heard: Heard::on_sqlite(&pool, context),
             outbox,
         })
     }
@@ -191,10 +184,11 @@ impl Feature for ProjectFeature {
             eventsourcing::sqlite::migrations(),
             outbox::sqlite::migrations(),
             projects_catalog::sqlite::migrations(),
-            inbox::sqlite::migrations(),
             trash::sqlite::migrations(),
-            access::sqlite::migrations(),
         ]
+        .into_iter()
+        .chain(Heard::sqlite_migrations())
+        .collect()
     }
 
     fn outbox(ports: &Ports) -> Option<Arc<dyn Outbox>> {

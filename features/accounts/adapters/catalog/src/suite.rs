@@ -37,10 +37,6 @@ pub struct Committing<'a, C> {
     transactions: &'a dyn Transactions,
 }
 
-fn unreachable(failure: transacting::Failure) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
-}
-
 impl<C: AccountCatalog> Committing<'_, C> {
     pub async fn holding(
         &self,
@@ -76,7 +72,7 @@ impl<C: AccountCatalog> Committing<'_, C> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
         .expect("remembering should succeed");
     }
 
@@ -89,7 +85,7 @@ impl<C: AccountCatalog> Committing<'_, C> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
         .expect("remembering should succeed");
     }
 
@@ -102,7 +98,7 @@ impl<C: AccountCatalog> Committing<'_, C> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
         .expect("forgetting should succeed");
     }
 
@@ -115,7 +111,7 @@ impl<C: AccountCatalog> Committing<'_, C> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
         .expect("forgetting should succeed");
     }
 
@@ -132,7 +128,7 @@ impl<C: AccountCatalog> Committing<'_, C> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
         .expect("remembering should succeed");
     }
 
@@ -146,7 +142,7 @@ impl<C: AccountCatalog> Committing<'_, C> {
 
             Ok(forgotten)
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
         .expect("forgetting should succeed")
     }
 
@@ -170,7 +166,7 @@ impl<C: AccountCatalog> Committing<'_, C> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 }
 

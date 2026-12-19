@@ -125,20 +125,16 @@ fn in_microseconds(at: OffsetDateTime) -> i64 {
     i64::try_from(at.unix_timestamp_nanos() / 1_000).expect("a moment fits a signed 64-bit column")
 }
 
-fn unreachable(failure: impl std::error::Error + Send + Sync + 'static) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
-}
-
 fn summary_from(row: &sqlx::sqlite::SqliteRow) -> Result<SceneSummary, CatalogError> {
-    let scene: String = row.try_get("scene").map_err(unreachable)?;
-    let project: String = row.try_get("project").map_err(unreachable)?;
-    let title: String = row.try_get("title").map_err(unreachable)?;
-    let opening: String = row.try_get("opening").map_err(unreachable)?;
+    let scene: String = row.try_get("scene").map_err(CatalogError::backend)?;
+    let project: String = row.try_get("project").map_err(CatalogError::backend)?;
+    let title: String = row.try_get("title").map_err(CatalogError::backend)?;
+    let opening: String = row.try_get("opening").map_err(CatalogError::backend)?;
 
     Ok(SceneSummary {
-        id: scene.parse().map_err(unreachable)?,
+        id: scene.parse().map_err(CatalogError::backend)?,
         project: ProjectLink::from(project),
-        title: SceneTitle::new(&title).map_err(unreachable)?,
+        title: SceneTitle::new(&title).map_err(CatalogError::backend)?,
         opening,
     })
 }
@@ -154,9 +150,9 @@ impl SceneCatalog for SqliteSceneCatalog {
         sqlx::query(REMEMBER)
             .bind(id.to_string())
             .bind(project.to_string())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -174,9 +170,9 @@ impl SceneCatalog for SqliteSceneCatalog {
             .bind(project.to_string())
             .bind(title.as_str())
             .bind(i64::try_from(version).expect("a version fits a signed 64-bit column"))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -194,9 +190,9 @@ impl SceneCatalog for SqliteSceneCatalog {
             .bind(project.to_string())
             .bind(opening)
             .bind(in_microseconds(at))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -210,14 +206,14 @@ impl SceneCatalog for SqliteSceneCatalog {
         sqlx::query(LAY_TOMBSTONE)
             .bind(id.to_string())
             .bind(in_microseconds(at))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
         sqlx::query(FORGET)
             .bind(id.to_string())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -231,16 +227,16 @@ impl SceneCatalog for SqliteSceneCatalog {
         let scenes = sqlx::query(FORGET_OLD_TOMBSTONES)
             .bind(in_microseconds(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .rows_affected();
         let projects = sqlx::query(FORGET_OLD_PROJECT_TOMBSTONES)
             .bind(in_microseconds(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .rows_affected();
 
         Ok(scenes + projects)
@@ -251,7 +247,7 @@ impl SceneCatalog for SqliteSceneCatalog {
             .bind(id.to_string())
             .fetch_optional(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .as_ref()
             .map(summary_from)
             .transpose()
@@ -269,7 +265,7 @@ impl SceneCatalog for SqliteSceneCatalog {
             .bind(i64::try_from(at_most).expect("a page size fits a signed 64-bit column"))
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .iter()
             .map(summary_from)
             .collect()
@@ -284,9 +280,9 @@ impl SceneCatalog for SqliteSceneCatalog {
         sqlx::query(LAY_PROJECT_TOMBSTONE)
             .bind(project.to_string())
             .bind(in_microseconds(at))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -296,7 +292,7 @@ impl SceneCatalog for SqliteSceneCatalog {
             .bind(project.to_string())
             .fetch_one(&self.pool)
             .await
-            .map_err(unreachable)
+            .map_err(CatalogError::backend)
     }
 
     async fn has_project_tombstone_within(
@@ -306,9 +302,9 @@ impl SceneCatalog for SqliteSceneCatalog {
     ) -> Result<bool, CatalogError> {
         sqlx::query_scalar(HAS_PROJECT_TOMBSTONE)
             .bind(project.to_string())
-            .fetch_one(connection(transaction).map_err(unreachable)?)
+            .fetch_one(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)
+            .map_err(CatalogError::backend)
     }
 }
 
@@ -322,10 +318,6 @@ impl SqliteQuotationRestylingTasks {
     }
 }
 
-fn untold(failure: impl std::error::Error + Send + Sync + 'static) -> QuotationRestylingTaskError {
-    QuotationRestylingTaskError::Backend(Box::new(failure))
-}
-
 fn in_column(count: u64) -> i64 {
     i64::try_from(count).expect("a count fits a signed 64-bit column")
 }
@@ -334,9 +326,11 @@ fn counted(
     row: &sqlx::sqlite::SqliteRow,
     column: &str,
 ) -> Result<u64, QuotationRestylingTaskError> {
-    let stored: i64 = row.try_get(column).map_err(untold)?;
+    let stored: i64 = row
+        .try_get(column)
+        .map_err(QuotationRestylingTaskError::backend)?;
 
-    u64::try_from(stored).map_err(untold)
+    u64::try_from(stored).map_err(QuotationRestylingTaskError::backend)
 }
 
 #[async_trait]
@@ -354,9 +348,9 @@ impl QuotationRestylingTasks for SqliteQuotationRestylingTasks {
             .bind(in_column(change))
             .bind(in_column(total))
             .bind(cursor)
-            .execute(connection(transaction).map_err(untold)?)
+            .execute(connection(transaction).map_err(QuotationRestylingTaskError::backend)?)
             .await
-            .map_err(untold)?;
+            .map_err(QuotationRestylingTaskError::backend)?;
 
         Ok(written.rows_affected() == 1)
     }
@@ -368,17 +362,21 @@ impl QuotationRestylingTasks for SqliteQuotationRestylingTasks {
     ) -> Result<Option<QuotationRestylingStanding>, QuotationRestylingTaskError> {
         let Some(row) = sqlx::query(STANDING)
             .bind(project.to_string())
-            .fetch_optional(connection(transaction).map_err(untold)?)
+            .fetch_optional(connection(transaction).map_err(QuotationRestylingTaskError::backend)?)
             .await
-            .map_err(untold)?
+            .map_err(QuotationRestylingTaskError::backend)?
         else {
             return Ok(None);
         };
 
         Ok(Some(QuotationRestylingStanding {
             change: counted(&row, "latest_change")?,
-            cursor: row.try_get("cursor").map_err(untold)?,
-            finished: row.try_get("finished").map_err(untold)?,
+            cursor: row
+                .try_get("cursor")
+                .map_err(QuotationRestylingTaskError::backend)?,
+            finished: row
+                .try_get("finished")
+                .map_err(QuotationRestylingTaskError::backend)?,
         }))
     }
 
@@ -397,9 +395,9 @@ impl QuotationRestylingTasks for SqliteQuotationRestylingTasks {
             .bind(page.to)
             .bind(in_column(page.done))
             .bind(finished)
-            .execute(connection(transaction).map_err(untold)?)
+            .execute(connection(transaction).map_err(QuotationRestylingTaskError::backend)?)
             .await
-            .map_err(untold)?;
+            .map_err(QuotationRestylingTaskError::backend)?;
 
         Ok(written.rows_affected() == 1)
     }
@@ -412,7 +410,7 @@ impl QuotationRestylingTasks for SqliteQuotationRestylingTasks {
             .bind(project.to_string())
             .fetch_optional(&self.pool)
             .await
-            .map_err(untold)?
+            .map_err(QuotationRestylingTaskError::backend)?
         else {
             return Ok(None);
         };
@@ -421,7 +419,9 @@ impl QuotationRestylingTasks for SqliteQuotationRestylingTasks {
             change: counted(&row, "latest_change")?,
             total: counted(&row, "total")?,
             done: counted(&row, "done")?,
-            finished: row.try_get("finished").map_err(untold)?,
+            finished: row
+                .try_get("finished")
+                .map_err(QuotationRestylingTaskError::backend)?,
         }))
     }
 }

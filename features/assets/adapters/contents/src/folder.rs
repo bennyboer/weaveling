@@ -5,8 +5,6 @@ use assets_core::{AssetId, Contents, ContentsError, Piece};
 use async_trait::async_trait;
 use tokio::fs;
 
-use crate::unreachable;
-
 /// Stores each asset in a folder of its own under the root, with each piece as a file in it.
 /// A piece is first written next to its final name and then moved into place.
 /// So a piece that is read is never half written.
@@ -29,13 +27,17 @@ impl FolderContents {
 impl Contents for FolderContents {
     async fn keep(&self, asset: &AssetId, piece: Piece, bytes: &[u8]) -> Result<(), ContentsError> {
         let folder = self.folder_of(asset);
-        fs::create_dir_all(&folder).await.map_err(unreachable)?;
+        fs::create_dir_all(&folder)
+            .await
+            .map_err(ContentsError::backend)?;
         let written = folder.join(format!(".{}.part", piece.name()));
-        fs::write(&written, bytes).await.map_err(unreachable)?;
+        fs::write(&written, bytes)
+            .await
+            .map_err(ContentsError::backend)?;
 
         fs::rename(&written, folder.join(piece.name()))
             .await
-            .map_err(unreachable)
+            .map_err(ContentsError::backend)
     }
 
     async fn read(&self, asset: &AssetId, piece: Piece) -> Result<Option<Vec<u8>>, ContentsError> {
@@ -50,7 +52,7 @@ impl Contents for FolderContents {
                     return Ok(());
                 }
 
-                Err(unreachable(failure))
+                Err(ContentsError::backend(failure))
             }
         }
     }
@@ -67,12 +69,12 @@ impl Contents for FolderContents {
                     return Ok(Vec::new());
                 }
 
-                return Err(unreachable(failure));
+                return Err(ContentsError::backend(failure));
             }
         };
         let after = after.map(ToString::to_string);
         let mut stored = Vec::new();
-        while let Some(entry) = entries.next_entry().await.map_err(unreachable)? {
+        while let Some(entry) = entries.next_entry().await.map_err(ContentsError::backend)? {
             let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
                 continue;
             };
@@ -98,7 +100,7 @@ async fn read_if_there(path: &Path) -> Result<Option<Vec<u8>>, ContentsError> {
                 return Ok(None);
             }
 
-            Err(unreachable(failure))
+            Err(ContentsError::backend(failure))
         }
     }
 }

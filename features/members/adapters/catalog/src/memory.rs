@@ -8,7 +8,7 @@ use members_core::{
     ProjectMembers, Role,
 };
 use time::OffsetDateTime;
-use transacting::{Failure, Transaction};
+use transacting::Transaction;
 
 type Kept = BTreeMap<String, ProjectMembers>;
 
@@ -87,7 +87,7 @@ impl InMemoryMembershipCatalog {
                 .write()
                 .expect("membership catalog lock poisoned") = pictures;
         })
-        .map_err(unreachable)
+        .map_err(CatalogError::backend)
     }
 }
 
@@ -97,10 +97,6 @@ fn role_in(members: &ProjectMembers, account: &AccountId) -> Option<Role> {
         .iter()
         .find(|member| member.account == *account)
         .map(|member| member.role)
-}
-
-fn unreachable(failure: Failure) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
 }
 
 #[async_trait]

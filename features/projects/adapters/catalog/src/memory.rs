@@ -4,7 +4,7 @@ use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use async_trait::async_trait;
 use projects_core::{CatalogError, ProjectCatalog, ProjectId, ProjectSummary};
 use time::OffsetDateTime;
-use transacting::{Failure, Transaction};
+use transacting::Transaction;
 
 type Listed = HashMap<ProjectId, ProjectSummary>;
 type Forgotten = HashMap<ProjectId, OffsetDateTime>;
@@ -36,7 +36,7 @@ impl InMemoryProjectCatalog {
             *into_listed.write().expect("project catalog lock poisoned") = listed;
             *into_forgotten.write().expect("the catalog is not poisoned") = forgotten;
         })
-        .map_err(unreachable)
+        .map_err(CatalogError::backend)
     }
 
     fn forgotten_now(&self) -> Forgotten {
@@ -45,10 +45,6 @@ impl InMemoryProjectCatalog {
             .expect("the catalog is not poisoned")
             .clone()
     }
-}
-
-fn unreachable(failure: Failure) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
 }
 
 #[async_trait]

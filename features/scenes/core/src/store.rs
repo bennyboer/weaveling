@@ -18,6 +18,13 @@ pub enum StoreError {
     Backend(#[source] Box<dyn std::error::Error + Send + Sync>),
 }
 
+impl StoreError {
+    /// The store's backend failed, for whatever reason it gives.
+    pub fn backend(failure: impl std::error::Error + Send + Sync + 'static) -> Self {
+        Self::Backend(Box::new(failure))
+    }
+}
+
 impl LostRace for StoreError {
     fn lost_race(&self) -> bool {
         false
@@ -26,7 +33,7 @@ impl LostRace for StoreError {
 
 impl From<Failure> for StoreError {
     fn from(failure: Failure) -> Self {
-        StoreError::Backend(Box::new(failure))
+        StoreError::backend(failure)
     }
 }
 

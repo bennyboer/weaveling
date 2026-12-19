@@ -42,18 +42,6 @@ CREATE TABLE reading_copies (
 CREATE INDEX reading_copies_by_project_newest ON reading_copies (project, made_at DESC, copy DESC);
 CREATE INDEX reading_copies_by_deletion ON reading_copies (deleted_on, copy);
 
-CREATE TABLE account_names (
-    account  TEXT    PRIMARY KEY,
-    name     TEXT    NOT NULL
-);
-
-CREATE TABLE account_name_tombstones (
-    account  TEXT    PRIMARY KEY,
-    laid_at  INTEGER NOT NULL
-);
-
-CREATE INDEX gone_account_names_by_laid_at ON account_name_tombstones (laid_at);
-
 CREATE TABLE reading_copy_contents (
     copy      TEXT    PRIMARY KEY,
     project   TEXT    NOT NULL,

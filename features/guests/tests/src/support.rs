@@ -1,6 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use access::{HearsAccess, InMemoryAccess, KeptAccess, Role};
+use account_names::{HearsAccountNames, InMemoryAccountNames};
 use admitting::Routes;
 use async_trait::async_trait;
 use axum::http::StatusCode;
@@ -10,8 +11,8 @@ use clock::{Clock, FixedClock};
 use email::{AddressDigest, EmailAddress};
 use eventsourcing::{AccountId, Agent, AggregateId, EventStore, InMemoryEventStore, Version};
 use guests_catalog::{
-    InMemoryAccountNameCatalog, InMemoryGuestCatalog, InMemoryGuestInvitationCatalog,
-    InMemoryGuestSessions, InMemoryProjectNameCatalog, InMemorySubjectCatalog,
+    InMemoryGuestCatalog, InMemoryGuestInvitationCatalog, InMemoryGuestSessions,
+    InMemoryProjectNameCatalog, InMemorySubjectCatalog,
 };
 use guests_contract::{
     FORGOTTEN, ForWhomDTO, GUEST_SESSION_COOKIE, GuestEventDTO, GuestInvitationDTO,
@@ -34,7 +35,7 @@ use speech::Language;
 use throttling::InMemoryThrottles;
 use time::{Duration, OffsetDateTime};
 use transacting::InMemoryTransactions;
-use wiring::{Context, Secrets};
+use wiring::{Context, Heard, Secrets};
 
 /// When the tests' clock stands.
 pub const NOW: i64 = 1_700_000_000;
@@ -254,7 +255,7 @@ async fn assembled(mails: bool) -> Guests {
     let ports = guests_wiring::Ports {
         invitations: Arc::new(InMemoryGuestInvitationCatalog::new()),
         subjects: Arc::new(InMemorySubjectCatalog::new()),
-        names: Arc::new(InMemoryAccountNameCatalog::new()),
+        names: Arc::new(InMemoryAccountNames::new()),
         project_names: Arc::new(InMemoryProjectNameCatalog::new()),
         guests: Arc::new(InMemoryGuestCatalog::new()),
         known_project_guests: Arc::new(guests_catalog::InMemoryKnownProjectGuestCatalog::new()),
@@ -271,8 +272,10 @@ async fn assembled(mails: bool) -> Guests {
         throttles: Arc::new(InMemoryThrottles::default()),
         mailing: mails.then(|| GuestMailing::through(mailbox.clone(), SERVED_AT)),
         transactions: Arc::new(InMemoryTransactions::new()),
-        access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
-        inbox: Arc::new(InMemoryInbox::new(clock.clone())),
+        heard: Heard {
+            access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
+            inbox: Arc::new(InMemoryInbox::new(clock.clone())),
+        },
         outbox: outbox.clone(),
     };
     let context = Context {

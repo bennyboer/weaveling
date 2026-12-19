@@ -13,6 +13,7 @@ tracing = { workspace = true }
 time = { workspace = true }
 tokio = { workspace = true, features = ["rt", "sync"] }
 
+account-names = { version = "0.1.0", path = "../../../libraries/account-names", package = "weaveling-account-names" }
 access = { version = "0.1.0", path = "../../../libraries/access", package = "weaveling-access" }
 authorizing = { version = "0.1.0", path = "../../../libraries/authorizing", package = "weaveling-authorizing" }
 email = { version = "0.1.0", path = "../../../libraries/email", package = "weaveling-email", features = ["digest"] }

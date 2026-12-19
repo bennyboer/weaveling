@@ -21,6 +21,13 @@ pub enum CatalogError {
     Backend(#[source] Box<dyn Error + Send + Sync>),
 }
 
+impl CatalogError {
+    /// The catalog's backend failed, for whatever reason it gives.
+    pub fn backend(failure: impl Error + Send + Sync + 'static) -> Self {
+        Self::Backend(Box::new(failure))
+    }
+}
+
 /// Personal data: what the author wrote, as each scene's title and opening words.
 /// `scene_catalog` keeps each scene's title and opening, and when the opening was told.
 /// `scene_tombstones` and `project_tombstones` keep only what is gone, and since when.

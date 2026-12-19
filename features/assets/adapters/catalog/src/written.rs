@@ -14,10 +14,6 @@ const ACCOUNT_PICTURE: &str = "account-picture";
 const SCENE_IMAGE: &str = "scene-image";
 const READING_COPY_IMAGE: &str = "reading-copy-image";
 
-pub(crate) fn unreachable(failure: impl std::error::Error + Send + Sync + 'static) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
-}
-
 /// How an owner is written: its kind and its id.
 pub(crate) fn owner_written(owner: &Owner) -> (&'static str, String) {
     match owner {
@@ -97,7 +93,7 @@ pub(crate) fn format_written(format: Format) -> &'static str {
 }
 
 pub(crate) fn size_written(size: u64) -> Result<i64, CatalogError> {
-    i64::try_from(size).map_err(unreachable)
+    i64::try_from(size).map_err(CatalogError::backend)
 }
 
 /// Returns the totals an asset counts in, each as a bound and whose total it is.
@@ -127,7 +123,7 @@ pub(crate) fn usage_of(
 ) -> Result<Usage, CatalogError> {
     let mut usage = Usage::default();
     for (bound, total) in totals {
-        let total = u64::try_from(total).map_err(unreachable)?;
+        let total = u64::try_from(total).map_err(CatalogError::backend)?;
         match bound.as_str() {
             INSTANCE => usage.instance = total,
             ACCOUNT => usage.account = total,

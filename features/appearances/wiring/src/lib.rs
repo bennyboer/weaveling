@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use access::{InMemoryAccess, KeptAccess};
 use appearances_catalog::InMemoryAppearanceCatalog;
 use appearances_core::{AppearanceCatalog, AppearancesCore};
 use appearances_messaging::{
@@ -8,39 +7,30 @@ use appearances_messaging::{
     ProjectOutlineAppearancesListener, ProjectSceneAppearancesListener,
     RememberIdeaProjectListener, RememberRolesListener, RememberStandingListener,
 };
-use authorizing::Authorizer;
 use chores::ForgetOldTombstones;
-use inbox::{Hearing, InMemoryInbox, Inbox};
 use live::Broadcaster;
 use outbox::Outbox;
 use transacting::{InMemoryTransactions, Transactions};
-use wiring::{Context, Feature, Wired};
+use wiring::{Context, Feature, Heard, Wired};
 
 pub struct Ports {
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn AppearanceCatalog>,
-    pub access: KeptAccess,
-    pub inbox: Arc<dyn Inbox>,
+    pub heard: Heard,
 }
 
 pub fn wire(ports: &Ports, context: &Context) -> Wired {
-    let hearing = Hearing::new(ports.transactions.clone(), ports.inbox.clone());
+    let hearing = ports.heard.hearing(ports.transactions.clone());
     let broadcaster = Broadcaster::new();
     let telling: Arc<dyn AppearanceCatalog> = Arc::new(
         appearances_rest::TellingAppearances::around(ports.catalog.clone(), broadcaster.clone()),
     );
 
-    let authorizer: Arc<dyn Authorizer> = if context.with_accounts {
-        Arc::new(ports.access.clone())
-    } else {
-        Arc::new(ports.access.clone().without_accounts())
-    };
-
     let appearances = AppearancesCore::new(
         ports.transactions.clone(),
         telling,
-        ports.access.clone(),
-        authorizer,
+        ports.heard.access.clone(),
+        ports.heard.authorizer(context),
         context.clock.clone(),
     );
 
@@ -60,16 +50,14 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             Arc::new(hearing.inboxed(RememberStandingListener::new(appearances.clone()))),
         ])
         .doing_chores(vec![
-            Arc::new(ForgetOldTombstones::new(
+            Arc::new(ForgetOldTombstones::of(
                 "forget-old-appearance-tombstones",
-                chores::tombstones_by(move |before, at_most| {
-                    let appearances = appearances.clone();
-                    async move {
-                        appearances
-                            .forget_tombstones_laid_before(before, at_most)
-                            .await
-                    }
-                }),
+                appearances,
+                |appearances: AppearancesCore, before, at_most| async move {
+                    appearances
+                        .forget_tombstones_laid_before(before, at_most)
+                        .await
+                },
                 context.clock.clone(),
             )),
             Arc::new(hearing.forgetting("forget-old-appearance-hearings", context.clock.clone())),
@@ -87,8 +75,7 @@ impl Feature for AppearanceFeature {
         Ports {
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: Arc::new(InMemoryAppearanceCatalog::new()),
-            access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
-            inbox: Arc::new(InMemoryInbox::new(context.clock.clone())),
+            heard: Heard::in_memory(context),
         }
     }
 
@@ -99,18 +86,16 @@ impl Feature for AppearanceFeature {
             catalog: Arc::new(appearances_catalog::PostgresAppearanceCatalog::new(
                 pool.clone(),
             )),
-            access: KeptAccess::new(Arc::new(access::PostgresAccess::new(pool))),
-            inbox: Arc::new(inbox::PostgresInbox::new(context.clock.clone())),
+            heard: Heard::on_postgres(&pool, context),
         })
     }
 
     #[cfg(feature = "postgres")]
     fn postgres_schema() -> Vec<sqlx::migrate::Migrator> {
-        vec![
-            appearances_catalog::postgres::migrations(),
-            inbox::postgres::migrations(),
-            access::postgres::migrations(),
-        ]
+        vec![appearances_catalog::postgres::migrations()]
+            .into_iter()
+            .chain(Heard::postgres_migrations())
+            .collect()
     }
 
     #[cfg(feature = "sqlite")]
@@ -120,18 +105,16 @@ impl Feature for AppearanceFeature {
             catalog: Arc::new(appearances_catalog::SqliteAppearanceCatalog::new(
                 pool.clone(),
             )),
-            access: KeptAccess::new(Arc::new(access::SqliteAccess::new(pool))),
-            inbox: Arc::new(inbox::SqliteInbox::new(context.clock.clone())),
+            heard: Heard::on_sqlite(&pool, context),
         })
     }
 
     #[cfg(feature = "sqlite")]
     fn sqlite_schema() -> Vec<sqlx::migrate::Migrator> {
-        vec![
-            appearances_catalog::sqlite::migrations(),
-            inbox::sqlite::migrations(),
-            access::sqlite::migrations(),
-        ]
+        vec![appearances_catalog::sqlite::migrations()]
+            .into_iter()
+            .chain(Heard::sqlite_migrations())
+            .collect()
     }
 
     fn outbox(_ports: &Ports) -> Option<Arc<dyn Outbox>> {
@@ -207,6 +190,7 @@ mod tests {
                 .await
                 .expect("beginning should succeed");
             ports
+                .heard
                 .access
                 .remember_role(
                     &mut transaction,

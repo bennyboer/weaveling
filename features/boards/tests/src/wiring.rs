@@ -16,7 +16,7 @@ use outbox::{InMemoryOutbox, Outbox};
 use registry::InMemoryRegistry;
 use time::OffsetDateTime;
 use transacting::{InMemoryTransactions, Transaction};
-use wiring::{Context, Secrets};
+use wiring::{Context, Heard, Secrets};
 
 const CATALOGUING: &str = "catalogue-board";
 const INDEXING: &str = "index-pinned-ideas";
@@ -87,8 +87,10 @@ pub fn a_workbench_keeping(
         catalog: catalog.clone(),
         registry: registry.clone(),
         belongings: Arc::new(InMemoryBelongings::new()),
-        access: KeptAccess::new(access),
-        inbox: Arc::new(InMemoryInbox::new(clock.clone())),
+        heard: Heard {
+            access: KeptAccess::new(access),
+            inbox: Arc::new(InMemoryInbox::new(clock.clone())),
+        },
         outbox: outbox.clone(),
     };
     let context = Context {

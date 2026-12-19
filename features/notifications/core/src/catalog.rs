@@ -57,6 +57,13 @@ pub enum CatalogError {
     Backend(#[source] Box<dyn Error + Send + Sync>),
 }
 
+impl CatalogError {
+    /// The catalog's backend failed, for whatever reason it gives.
+    pub fn backend(failure: impl Error + Send + Sync + 'static) -> Self {
+        Self::Backend(Box::new(failure))
+    }
+}
+
 /// Personal data: the names and email addresses of accounts, and whom each notice is for.
 /// `notices` lists each notice: its account, project, subject, and what it is about.
 /// `people` keeps each account's name and email address.

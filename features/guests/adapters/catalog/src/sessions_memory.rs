@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use async_trait::async_trait;
 use guests_core::{CatalogError, GuestId, GuestSession, GuestSessionDigest, GuestSessions};
 use time::OffsetDateTime;
-use transacting::{Failure, Transaction};
+use transacting::Transaction;
 
 /// The guests' sessions, in memory, by the digest of their tokens.
 #[derive(Default, Clone)]
@@ -31,7 +31,7 @@ impl InMemoryGuestSessions {
         transacting::memory::undo_on_rollback(transaction, move || {
             *into.lock().expect("the guests' sessions lock poisoned") = held;
         })
-        .map_err(|failure: Failure| CatalogError::Backend(Box::new(failure)))
+        .map_err(CatalogError::backend)
     }
 }
 

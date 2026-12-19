@@ -8,6 +8,7 @@ async-trait = { workspace = true }
 thiserror = { workspace = true }
 time = { workspace = true }
 
+account-names = { version = "0.1.0", path = "../../../libraries/account-names", package = "weaveling-account-names" }
 access = { version = "0.1.0", path = "../../../libraries/access", package = "weaveling-access" }
 guest-access = { version = "0.1.0", path = "../../../libraries/guest-access", package = "weaveling-guest-access" }
 authorizing = { version = "0.1.0", path = "../../../libraries/authorizing", package = "weaveling-authorizing" }

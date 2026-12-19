@@ -5,7 +5,7 @@ use accounts_core::{
 };
 use transacting::{Transaction, Tried};
 
-use super::{Committing, Secrets, unreachable};
+use super::{Committing, Secrets};
 
 const EVERYTHING: [&str; 8] = [
     "password",
@@ -27,7 +27,7 @@ impl<S: Secrets> Committing<'_, S> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(SecretsError::backend))
     }
 
     async fn forgetting(

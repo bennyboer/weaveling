@@ -3,12 +3,11 @@ use std::sync::Arc;
 
 use crate::sample::SampleBook;
 use access::{InMemoryAccess, KeptAccess};
+use account_names::InMemoryAccountNames;
 use authorizing::AllowingEverything;
 use clock::FixedClock;
 use eventsourcing::InMemoryEventStore;
-use readings_catalog::{
-    InMemoryAccountNameCatalog, InMemoryReadingCopyCatalog, InMemoryReadingCopyContents,
-};
+use readings_catalog::{InMemoryReadingCopyCatalog, InMemoryReadingCopyContents};
 use readings_core::{NobodyFollows, ReadingsCore};
 use transacting::InMemoryTransactions;
 
@@ -19,7 +18,7 @@ pub fn everyone() -> ReadingsCore {
         Arc::new(SampleBook),
         Arc::new(SampleBook),
         Arc::new(InMemoryReadingCopyCatalog::new()),
-        Arc::new(InMemoryAccountNameCatalog::new()),
+        Arc::new(InMemoryAccountNames::new()),
         Arc::new(InMemoryGuestAccess::new()),
         Arc::new(InMemoryReadingCopyContents::new()),
         Arc::new(InMemoryEventStore::new()),

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use access::{KeepsAccess, KeptAccess};
-use authorizing::{AccessWatch, Act, Authorizer, Readable};
+use authorizing::{AccessWatch, Act, Authorizer, Readable, Verdict};
 use clock::Clock;
 use eventsourcing::{Agent, EventStore, ServiceError, Standing, Version};
 use time::{Duration, OffsetDateTime};
@@ -296,16 +296,17 @@ impl ProjectsCore {
         project: &ProjectId,
     ) -> Result<(), ProjectsError> {
         let named = project.to_string();
-        if self.authorizer.may(agent, act, &named).await? {
-            Ok(())
-        } else if self.authorizer.may(agent, Act::Read, &named).await? {
-            Err(ProjectsError::NotAnOwner)
-        } else if act != Act::Read && self.authorizer.may(agent, Act::Restore, &named).await? {
-            Err(ProjectsError::Events(ServiceError::Refused(
-                ProjectError::Trashed,
-            )))
-        } else {
-            Err(service::not_found(project))
+        match self.authorizer.verdict(agent, act, &named).await? {
+            Verdict::Allowed => Ok(()),
+            Verdict::ReadOnly => Err(ProjectsError::NotAnOwner),
+            Verdict::NotThere
+                if act != Act::Read && self.authorizer.may(agent, Act::Restore, &named).await? =>
+            {
+                Err(ProjectsError::Events(ServiceError::Refused(
+                    ProjectError::Trashed,
+                )))
+            }
+            Verdict::NotThere => Err(service::not_found(project)),
         }
     }
 }

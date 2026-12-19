@@ -20,6 +20,13 @@ pub enum CatalogError {
     Backend(#[source] Box<dyn Error + Send + Sync>),
 }
 
+impl CatalogError {
+    /// The catalog's backend failed, for whatever reason it gives.
+    pub fn backend(failure: impl Error + Send + Sync + 'static) -> Self {
+        Self::Backend(Box::new(failure))
+    }
+}
+
 /// Personal data: none, only ids.
 /// `outline_summaries` keeps which project each outline belongs to.
 /// `outline_attachments` keeps which scenes and ideas each outline holds.

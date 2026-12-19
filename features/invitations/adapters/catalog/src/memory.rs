@@ -9,7 +9,7 @@ use invitations_core::{
     Outcome, Person, ProjectLink, ProjectName,
 };
 use time::OffsetDateTime;
-use transacting::{Failure, Transaction};
+use transacting::Transaction;
 
 type Kept = BTreeMap<InvitationId, InvitationSummary>;
 
@@ -96,12 +96,8 @@ impl InMemoryInvitationCatalog {
                 .write()
                 .expect("invitation catalog lock poisoned") = projects;
         })
-        .map_err(unreachable)
+        .map_err(CatalogError::backend)
     }
-}
-
-fn unreachable(failure: Failure) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
 }
 
 #[async_trait]

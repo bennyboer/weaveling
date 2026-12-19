@@ -32,10 +32,6 @@ pub struct Committing<'a, C> {
     transactions: &'a dyn Transactions,
 }
 
-fn unreachable(failure: transacting::Failure) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
-}
-
 impl<C: GuestCatalog> Committing<'_, C> {
     async fn begun(&self) -> Transaction {
         self.transactions
@@ -53,7 +49,7 @@ impl<C: GuestCatalog> Committing<'_, C> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 
     async fn remember(&self, summary: &GuestSummary) {

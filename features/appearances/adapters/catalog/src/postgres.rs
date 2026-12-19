@@ -182,9 +182,9 @@ impl PostgresAppearanceCatalog {
             .bind(place_id)
             .bind(i64::try_from(version).expect("a version fits a signed 64-bit column"))
             .bind(present)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -205,9 +205,9 @@ fn place_type_and_id(place: &Place) -> (&'static str, &str) {
 }
 
 fn appeared_from(row: &PgRow) -> Result<Option<Subject>, CatalogError> {
-    let subject_type: String = row.try_get("subject_type").map_err(unreachable)?;
-    let subject_id: String = row.try_get("subject_id").map_err(unreachable)?;
-    let present: bool = row.try_get("present").map_err(unreachable)?;
+    let subject_type: String = row.try_get("subject_type").map_err(CatalogError::backend)?;
+    let subject_id: String = row.try_get("subject_id").map_err(CatalogError::backend)?;
+    let present: bool = row.try_get("present").map_err(CatalogError::backend)?;
 
     if !present {
         return Ok(None);
@@ -223,8 +223,8 @@ fn appeared_from(row: &PgRow) -> Result<Option<Subject>, CatalogError> {
 }
 
 fn place_from(row: &PgRow) -> Result<Place, CatalogError> {
-    let place_type: String = row.try_get("place_type").map_err(unreachable)?;
-    let place_id: String = row.try_get("place_id").map_err(unreachable)?;
+    let place_type: String = row.try_get("place_type").map_err(CatalogError::backend)?;
+    let place_id: String = row.try_get("place_id").map_err(CatalogError::backend)?;
 
     match place_type.as_str() {
         SCENE => Ok(Place::Scene(SceneLink::from(place_id))),
@@ -233,10 +233,6 @@ fn place_from(row: &PgRow) -> Result<Place, CatalogError> {
             format!("an appearance at a type of place nothing writes: {unknown}").into(),
         )),
     }
-}
-
-fn unreachable(failure: impl std::error::Error + Send + Sync + 'static) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
 }
 
 #[async_trait]
@@ -274,9 +270,9 @@ impl AppearanceCatalog for PostgresAppearanceCatalog {
             .bind(place_type)
             .bind(place_id)
             .bind(i64::try_from(version).expect("a version fits a signed 64-bit column"))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .rows_affected()
             > 0;
         if !newest {
@@ -286,9 +282,9 @@ impl AppearanceCatalog for PostgresAppearanceCatalog {
             .bind(ASSET)
             .bind(place_type)
             .bind(place_id)
-            .fetch_all(connection(transaction).map_err(unreachable)?)
+            .fetch_all(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
         let told: Vec<Subject> = assets.iter().cloned().map(Subject::Asset).collect();
 
         for gone in held
@@ -317,15 +313,15 @@ impl AppearanceCatalog for PostgresAppearanceCatalog {
             .bind(subject_type)
             .bind(subject_id)
             .bind(at)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
         sqlx::query(FORGET_SUBJECT)
             .bind(subject_type)
             .bind(subject_id)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -342,27 +338,27 @@ impl AppearanceCatalog for PostgresAppearanceCatalog {
             .bind(place_type)
             .bind(place_id)
             .bind(at)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
         let forgotten = sqlx::query(FORGET_PLACE)
             .bind(place_type)
             .bind(place_id)
-            .fetch_all(connection(transaction).map_err(unreachable)?)
+            .fetch_all(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
         sqlx::query(FORGET_ASSETS_TOLD)
             .bind(place_type)
             .bind(place_id)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
         sqlx::query(FORGET_PLACE_PROJECT)
             .bind(place_type)
             .bind(place_id)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         let mut appeared = Vec::new();
         for row in &forgotten {
@@ -384,15 +380,15 @@ impl AppearanceCatalog for PostgresAppearanceCatalog {
         let subjects: i64 = sqlx::query_scalar(FORGET_OLD_SUBJECT_TOMBSTONES)
             .bind(before)
             .bind(at_most)
-            .fetch_one(connection(transaction).map_err(unreachable)?)
+            .fetch_one(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
         let places = sqlx::query(FORGET_OLD_PLACE_TOMBSTONES)
             .bind(before)
             .bind(at_most)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .rows_affected();
 
         Ok(u64::try_from(subjects).expect("a count is never negative") + places)
@@ -406,7 +402,7 @@ impl AppearanceCatalog for PostgresAppearanceCatalog {
             .bind(subject_id)
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .iter()
             .map(place_from)
             .collect()
@@ -424,9 +420,9 @@ impl AppearanceCatalog for PostgresAppearanceCatalog {
             .bind(subject_type)
             .bind(subject_id)
             .bind(project.as_str())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -439,7 +435,7 @@ impl AppearanceCatalog for PostgresAppearanceCatalog {
             .bind(subject_id)
             .fetch_optional(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(kept.map(ProjectLink::from))
     }
@@ -453,24 +449,24 @@ impl AppearanceCatalog for PostgresAppearanceCatalog {
         sqlx::query(LAY_TOMBSTONES_OF_PROJECT)
             .bind(project.as_str())
             .bind(at)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
         let forgotten = sqlx::query(FORGET_APPEARANCES_OF_PROJECT)
             .bind(project.as_str())
-            .fetch_all(connection(transaction).map_err(unreachable)?)
+            .fetch_all(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
         sqlx::query(FORGET_ASSETS_TOLD_OF_PROJECT)
             .bind(project.as_str())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
         sqlx::query(FORGET_PLACE_PROJECTS_OF_PROJECT)
             .bind(project.as_str())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         let mut appeared = Vec::new();
         for row in &forgotten {
@@ -494,9 +490,9 @@ impl AppearanceCatalog for PostgresAppearanceCatalog {
             .bind(place_type)
             .bind(place_id)
             .bind(project.as_str())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }

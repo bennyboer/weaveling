@@ -1,9 +1,6 @@
 use std::sync::Arc;
 
-use access::{InMemoryAccess, KeptAccess};
-use authorizing::Authorizer;
 use chores::ForgetOldTombstones;
-use inbox::{Hearing, InMemoryInbox, Inbox};
 use live::Broadcaster;
 use outbox::Outbox;
 use statistics_catalog::InMemoryWordCountCatalog;
@@ -12,34 +9,27 @@ use statistics_messaging::{
     ProjectWordCountsListener, RememberRolesListener, RememberStandingListener,
 };
 use transacting::{InMemoryTransactions, Transactions};
-use wiring::{Context, Feature, Wired};
+use wiring::{Context, Feature, Heard, Wired};
 
 pub struct Ports {
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn WordCountCatalog>,
-    pub access: KeptAccess,
-    pub inbox: Arc<dyn Inbox>,
+    pub heard: Heard,
 }
 
 pub fn wire(ports: &Ports, context: &Context) -> Wired {
-    let hearing = Hearing::new(ports.transactions.clone(), ports.inbox.clone());
+    let hearing = ports.heard.hearing(ports.transactions.clone());
     let broadcaster = Broadcaster::new();
     let telling: Arc<dyn WordCountCatalog> = Arc::new(statistics_rest::TellingWordCounts::around(
         ports.catalog.clone(),
         broadcaster.clone(),
     ));
 
-    let authorizer: Arc<dyn Authorizer> = if context.with_accounts {
-        Arc::new(ports.access.clone())
-    } else {
-        Arc::new(ports.access.clone().without_accounts())
-    };
-
     let statistics = StatisticsCore::new(
         ports.transactions.clone(),
         telling,
-        ports.access.clone(),
-        authorizer,
+        ports.heard.access.clone(),
+        ports.heard.authorizer(context),
         context.clock.clone(),
     );
 
@@ -54,16 +44,14 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             Arc::new(hearing.inboxed(RememberStandingListener::new(statistics.clone()))),
         ])
         .doing_chores(vec![
-            Arc::new(ForgetOldTombstones::new(
+            Arc::new(ForgetOldTombstones::of(
                 "forget-old-statistics-tombstones",
-                chores::tombstones_by(move |before, at_most| {
-                    let statistics = statistics.clone();
-                    async move {
-                        statistics
-                            .forget_tombstones_laid_before(before, at_most)
-                            .await
-                    }
-                }),
+                statistics,
+                |statistics: StatisticsCore, before, at_most| async move {
+                    statistics
+                        .forget_tombstones_laid_before(before, at_most)
+                        .await
+                },
                 context.clock.clone(),
             )),
             Arc::new(hearing.forgetting("forget-old-statistics-hearings", context.clock.clone())),
@@ -81,8 +69,7 @@ impl Feature for StatisticsFeature {
         Ports {
             transactions: Arc::new(InMemoryTransactions::new()),
             catalog: Arc::new(InMemoryWordCountCatalog::new()),
-            access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
-            inbox: Arc::new(InMemoryInbox::new(context.clock.clone())),
+            heard: Heard::in_memory(context),
         }
     }
 
@@ -93,18 +80,16 @@ impl Feature for StatisticsFeature {
             catalog: Arc::new(statistics_catalog::PostgresWordCountCatalog::new(
                 pool.clone(),
             )),
-            access: KeptAccess::new(Arc::new(access::PostgresAccess::new(pool))),
-            inbox: Arc::new(inbox::PostgresInbox::new(context.clock.clone())),
+            heard: Heard::on_postgres(&pool, context),
         })
     }
 
     #[cfg(feature = "postgres")]
     fn postgres_schema() -> Vec<sqlx::migrate::Migrator> {
-        vec![
-            statistics_catalog::postgres::migrations(),
-            inbox::postgres::migrations(),
-            access::postgres::migrations(),
-        ]
+        vec![statistics_catalog::postgres::migrations()]
+            .into_iter()
+            .chain(Heard::postgres_migrations())
+            .collect()
     }
 
     #[cfg(feature = "sqlite")]
@@ -114,18 +99,16 @@ impl Feature for StatisticsFeature {
             catalog: Arc::new(statistics_catalog::SqliteWordCountCatalog::new(
                 pool.clone(),
             )),
-            access: KeptAccess::new(Arc::new(access::SqliteAccess::new(pool))),
-            inbox: Arc::new(inbox::SqliteInbox::new(context.clock.clone())),
+            heard: Heard::on_sqlite(&pool, context),
         })
     }
 
     #[cfg(feature = "sqlite")]
     fn sqlite_schema() -> Vec<sqlx::migrate::Migrator> {
-        vec![
-            statistics_catalog::sqlite::migrations(),
-            inbox::sqlite::migrations(),
-            access::sqlite::migrations(),
-        ]
+        vec![statistics_catalog::sqlite::migrations()]
+            .into_iter()
+            .chain(Heard::sqlite_migrations())
+            .collect()
     }
 
     fn outbox(_ports: &Ports) -> Option<Arc<dyn Outbox>> {
@@ -200,6 +183,7 @@ mod tests {
                 .await
                 .expect("beginning should succeed");
             ports
+                .heard
                 .access
                 .remember_role(
                     &mut transaction,

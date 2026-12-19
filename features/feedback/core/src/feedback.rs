@@ -14,6 +14,7 @@ mod watching;
 use std::sync::Arc;
 
 use ::access::KeptAccess;
+use account_names::AccountNameCatalog;
 use authorizing::{AccessWatch, Act, Authorizer};
 use clock::Clock;
 use eventsourcing::{Agent, EventSourcingService, EventStore};
@@ -22,8 +23,7 @@ use transacting::Transactions;
 
 use crate::about::{About, Subject};
 use crate::catalog::{
-    AccountNameCatalog, FeedbackCatalog, GuestNameCatalog, KnownProjectGuestCatalog,
-    ReadingCopyCatalog, WatchCatalog,
+    FeedbackCatalog, GuestNameCatalog, KnownProjectGuestCatalog, ReadingCopyCatalog, WatchCatalog,
 };
 use crate::error::FeedbackError;
 use crate::following::FeedbackFollowers;

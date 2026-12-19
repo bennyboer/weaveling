@@ -4,7 +4,7 @@ use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use async_trait::async_trait;
 use guests_core::{CatalogError, ProjectLink, ProjectNameCatalog};
 use time::OffsetDateTime;
-use transacting::{Failure, Transaction};
+use transacting::Transaction;
 
 #[derive(Debug, Clone, Default)]
 struct Names {
@@ -40,12 +40,8 @@ impl InMemoryProjectNameCatalog {
         transacting::memory::undo_on_rollback(transaction, move || {
             *into.write().expect("project names lock poisoned") = names;
         })
-        .map_err(unreachable)
+        .map_err(CatalogError::backend)
     }
-}
-
-fn unreachable(failure: Failure) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
 }
 
 #[async_trait]

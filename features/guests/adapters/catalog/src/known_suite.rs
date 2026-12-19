@@ -19,10 +19,6 @@ pub trait Workbench: Sized {
     async fn cleanup(self);
 }
 
-fn unreachable(failure: transacting::Failure) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
-}
-
 fn the_loom() -> ProjectLink {
     ProjectLink::from("project_loom")
 }
@@ -75,7 +71,7 @@ async fn remembered<W: Workbench>(bench: &W, summary: &KnownProjectGuestSummary)
 
         Ok(())
     })
-    .map_err(|tried: Tried<_>| tried.answered(unreachable))
+    .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     .expect("keeping a known guest should succeed");
 }
 
@@ -90,7 +86,7 @@ async fn forgotten<W: Workbench>(bench: &W, known: &KnownProjectGuestId, at: i64
 
         Ok(())
     })
-    .map_err(|tried: Tried<_>| tried.answered(unreachable))
+    .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     .expect("forgetting a known guest should succeed");
 }
 
@@ -134,7 +130,7 @@ pub async fn a_newer_version_is_kept_and_an_older_one_heard_late_changes_nothing
     // given: priya kept at version 2, reachable
     remembered(bench, &known(by_address("priya"), 2, true, 2_000)).await;
 
-    // when: version 1, unreachable, is heard of late
+    // when: version 1, CatalogError::backend, is heard of late
     remembered(bench, &known(by_address("priya"), 1, false, 1_000)).await;
 
     // then: she is listed as at version 2
@@ -235,7 +231,7 @@ pub async fn old_tombstones_are_let_go_the_oldest_first<W: Workbench>(bench: &W)
 
         Ok(let_go)
     })
-    .map_err(|tried: Tried<_>| tried.answered(unreachable))
+    .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     .expect("letting go of tombstones should succeed");
 
     // then: priya's alone is let go, so how she stood before is kept again, and lena's not

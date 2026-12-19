@@ -6,7 +6,7 @@ use outline_core::{
     Attachment, CatalogError, OutlineCatalog, OutlineId, OutlineSummary, ProjectLink,
 };
 use time::OffsetDateTime;
-use transacting::{Failure, Transaction};
+use transacting::Transaction;
 
 type Listed = HashMap<OutlineId, OutlineSummary>;
 
@@ -109,7 +109,7 @@ impl InMemoryOutlineCatalog {
                 .write()
                 .expect("outline catalog lock poisoned") = attached;
         })
-        .map_err(unreachable)
+        .map_err(CatalogError::backend)
     }
 }
 
@@ -130,12 +130,8 @@ impl InMemoryOutlineCatalog {
                 .write()
                 .expect("outline catalog lock poisoned") = projects_gone;
         })
-        .map_err(unreachable)
+        .map_err(CatalogError::backend)
     }
-}
-
-fn unreachable(failure: Failure) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
 }
 
 #[async_trait]

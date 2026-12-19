@@ -5,8 +5,6 @@ use time::OffsetDateTime;
 use transacting::Transaction;
 use transacting::postgres::connection;
 
-use crate::kept::unreachable;
-
 const REMEMBER: &str = "
     INSERT INTO project_names (project, name, version)
     SELECT $1, $2, $3
@@ -57,10 +55,10 @@ impl ProjectNameCatalog for PostgresProjectNameCatalog {
         sqlx::query(REMEMBER)
             .bind(project.as_str())
             .bind(name)
-            .bind(i64::try_from(version).map_err(unreachable)?)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .bind(i64::try_from(version).map_err(CatalogError::backend)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -71,18 +69,18 @@ impl ProjectNameCatalog for PostgresProjectNameCatalog {
         project: &ProjectLink,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
-        let connection = connection(transaction).map_err(unreachable)?;
+        let connection = connection(transaction).map_err(CatalogError::backend)?;
         sqlx::query(FORGET)
             .bind(project.as_str())
             .execute(&mut *connection)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
         sqlx::query(LAY_TOMBSTONE)
             .bind(project.as_str())
             .bind(at)
             .execute(&mut *connection)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -96,9 +94,9 @@ impl ProjectNameCatalog for PostgresProjectNameCatalog {
         Ok(sqlx::query(FORGET_OLD_TOMBSTONES)
             .bind(before)
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .rows_affected())
     }
 
@@ -107,7 +105,7 @@ impl ProjectNameCatalog for PostgresProjectNameCatalog {
             .bind(project.as_str())
             .fetch_optional(&self.pool)
             .await
-            .map_err(unreachable)
+            .map_err(CatalogError::backend)
     }
 }
 

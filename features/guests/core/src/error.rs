@@ -1,4 +1,5 @@
 use access::AccessError;
+use account_names::AccountNameError;
 use authorizing::AuthorizerError;
 use email::InvalidEmailAddress;
 use eventsourcing::ServiceError;
@@ -60,6 +61,8 @@ pub enum GuestsError {
     Authorizer(#[from] AuthorizerError),
     #[error(transparent)]
     Access(#[from] AccessError),
+    #[error(transparent)]
+    AccountNames(#[from] AccountNameError),
     #[error(transparent)]
     Catalog(#[from] CatalogError),
     #[error("the transaction around the change failed")]

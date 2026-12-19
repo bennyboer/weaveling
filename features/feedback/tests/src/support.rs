@@ -3,6 +3,7 @@ use std::ops::Deref;
 use std::sync::{Arc, Mutex};
 
 use access::{HearsAccess, InMemoryAccess, KeptAccess, Role};
+use account_names::{HearsAccountNames, InMemoryAccountNames};
 use axum::Router;
 use axum::extract::Request;
 use axum::http::StatusCode;
@@ -13,8 +14,8 @@ use clock::Clock;
 use eventsourcing::{AccountId, Agent, GuestId};
 use eventsourcing::{InMemoryEventStore, Version};
 use feedback_catalog::{
-    InMemoryAccountNameCatalog, InMemoryFeedbackCatalog, InMemoryGuestNameCatalog,
-    InMemoryKnownProjectGuestCatalog, InMemoryReadingCopyCatalog, InMemoryWatchCatalog,
+    InMemoryFeedbackCatalog, InMemoryGuestNameCatalog, InMemoryKnownProjectGuestCatalog,
+    InMemoryReadingCopyCatalog, InMemoryWatchCatalog,
 };
 use feedback_contract::{
     AboutDTO, CommentBlockDTO, CommentRunDTO, DraftFeedbackRequest, FeedbackDTO,
@@ -210,7 +211,7 @@ async fn feedback_publishing(
         events.clone(),
         Arc::new(InMemoryFeedbackCatalog::new()),
         Arc::new(InMemoryReadingCopyCatalog::new()),
-        Arc::new(InMemoryAccountNameCatalog::new()),
+        Arc::new(InMemoryAccountNames::new()),
         Arc::new(InMemoryGuestNameCatalog::new()),
         Arc::new(InMemoryKnownProjectGuestCatalog::new()),
         Arc::new(InMemoryGuestAccess::new()),

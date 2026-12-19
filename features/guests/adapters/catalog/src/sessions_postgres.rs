@@ -6,7 +6,7 @@ use time::OffsetDateTime;
 use transacting::Transaction;
 use transacting::postgres::connection;
 
-use crate::kept::{unreachable, unreadable};
+use crate::kept;
 
 const OPEN: &str = "
     INSERT INTO guest_sessions (digest, guest, begun_at, runs_until)
@@ -48,14 +48,14 @@ impl PostgresGuestSessions {
 }
 
 fn session_of(row: &PgRow) -> Result<GuestSession, CatalogError> {
-    let guest: String = row.try_get("guest").map_err(unreachable)?;
-    let begun_at: OffsetDateTime = row.try_get("begun_at").map_err(unreachable)?;
-    let runs_until: OffsetDateTime = row.try_get("runs_until").map_err(unreachable)?;
+    let guest: String = row.try_get("guest").map_err(CatalogError::backend)?;
+    let begun_at: OffsetDateTime = row.try_get("begun_at").map_err(CatalogError::backend)?;
+    let runs_until: OffsetDateTime = row.try_get("runs_until").map_err(CatalogError::backend)?;
 
     Ok(GuestSession {
         guest: guest
             .parse::<GuestId>()
-            .map_err(|_| unreadable(format!("{guest:?} is no guest")))?,
+            .map_err(|_| kept::unreadable(format!("{guest:?} is no guest")))?,
         begun: begun_at,
         until: runs_until,
     })
@@ -74,9 +74,9 @@ impl GuestSessions for PostgresGuestSessions {
             .bind(session.guest.to_string())
             .bind(session.begun)
             .bind(session.until)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -89,7 +89,7 @@ impl GuestSessions for PostgresGuestSessions {
             .bind(digest.as_str())
             .fetch_optional(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .as_ref()
             .map(session_of)
             .transpose()
@@ -104,9 +104,9 @@ impl GuestSessions for PostgresGuestSessions {
         sqlx::query(EXTEND)
             .bind(digest.as_str())
             .bind(until)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -118,9 +118,9 @@ impl GuestSessions for PostgresGuestSessions {
     ) -> Result<(), CatalogError> {
         sqlx::query(END)
             .bind(digest.as_str())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -134,9 +134,9 @@ impl GuestSessions for PostgresGuestSessions {
         sqlx::query(END_THOSE_OF)
             .bind(guest.to_string())
             .bind(keeping.map(GuestSessionDigest::as_str))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -150,9 +150,9 @@ impl GuestSessions for PostgresGuestSessions {
         Ok(sqlx::query(FORGET_RUN_OUT)
             .bind(before)
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .rows_affected())
     }
 }

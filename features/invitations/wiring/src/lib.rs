@@ -2,11 +2,9 @@ mod retiring;
 
 use std::sync::Arc;
 
-use access::{InMemoryAccess, KeptAccess};
 use authorizing::{AllowingEverything, Authorizer};
 use chores::ForgetOldTombstones;
 use eventsourcing::EventStore;
-use inbox::{Hearing, InMemoryInbox, Inbox};
 use invitations_catalog::{InMemoryInvitationCatalog, InMemoryKeptBlocks, InMemoryTokenKeys};
 use invitations_core::{
     INVITATIONS_EACH_HOUR, InvitationCatalog, InvitationEvent, InvitationsCore, KeptBlocks,
@@ -23,7 +21,7 @@ use live::Broadcaster;
 use outbox::Outbox;
 use throttling::{ForgetOldTries, InMemoryThrottles, Throttles};
 use transacting::Transactions;
-use wiring::{Assembled, Context, EventSourced, Feature, Storage, Unprepared, Wired};
+use wiring::{Assembled, Context, EventSourced, Feature, Heard, Storage, Unprepared, Wired};
 
 use crate::retiring::RetireDueInvitations;
 
@@ -34,8 +32,7 @@ pub struct Ports {
     pub throttles: Arc<dyn Throttles>,
     pub catalog: Arc<dyn InvitationCatalog>,
     pub kept_blocks: Arc<dyn KeptBlocks>,
-    pub access: KeptAccess,
-    pub inbox: Arc<dyn Inbox>,
+    pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,
     pub links_to: Option<String>,
     pub invitations_each_hour: u32,
@@ -43,7 +40,7 @@ pub struct Ports {
 
 fn authorizer(ports: &Ports, context: &Context) -> Arc<dyn Authorizer> {
     if context.with_accounts {
-        Arc::new(ports.access.clone())
+        Arc::new(ports.heard.access.clone())
     } else {
         Arc::new(AllowingEverything)
     }
@@ -57,7 +54,7 @@ pub fn core(ports: &Ports, context: &Context) -> InvitationsCore {
         ports.throttles.clone(),
         ports.catalog.clone(),
         ports.kept_blocks.clone(),
-        ports.access.clone(),
+        ports.heard.access.clone(),
         crate::authorizer(ports, context),
         context.clock.clone(),
     );
@@ -117,8 +114,7 @@ impl Feature for InvitationFeature {
             throttles: Arc::new(InMemoryThrottles::default()),
             catalog: Arc::new(InMemoryInvitationCatalog::new()),
             kept_blocks: Arc::new(InMemoryKeptBlocks::new()),
-            access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
-            inbox: Arc::new(InMemoryInbox::new(context.clock.clone())),
+            heard: Heard::in_memory(context),
             links_to: None,
             invitations_each_hour: INVITATIONS_EACH_HOUR,
             outbox,
@@ -147,8 +143,7 @@ impl Feature for InvitationFeature {
                 pool.clone(),
             )),
             kept_blocks: Arc::new(invitations_catalog::PostgresKeptBlocks::new(pool.clone())),
-            access: KeptAccess::new(Arc::new(access::PostgresAccess::new(pool))),
-            inbox: Arc::new(inbox::PostgresInbox::new(context.clock.clone())),
+            heard: Heard::on_postgres(&pool, context),
             links_to: None,
             invitations_each_hour: INVITATIONS_EACH_HOUR,
             outbox,
@@ -162,9 +157,10 @@ impl Feature for InvitationFeature {
             outbox::postgres::migrations(),
             throttling::postgres::migrations(),
             invitations_catalog::postgres::migrations(),
-            inbox::postgres::migrations(),
-            access::postgres::migrations(),
         ]
+        .into_iter()
+        .chain(Heard::postgres_migrations())
+        .collect()
     }
 
     #[cfg(feature = "sqlite")]
@@ -189,8 +185,7 @@ impl Feature for InvitationFeature {
                 pool.clone(),
             )),
             kept_blocks: Arc::new(invitations_catalog::SqliteKeptBlocks::new(pool.clone())),
-            access: KeptAccess::new(Arc::new(access::SqliteAccess::new(pool))),
-            inbox: Arc::new(inbox::SqliteInbox::new(context.clock.clone())),
+            heard: Heard::on_sqlite(&pool, context),
             links_to: None,
             invitations_each_hour: INVITATIONS_EACH_HOUR,
             outbox,
@@ -204,9 +199,10 @@ impl Feature for InvitationFeature {
             outbox::sqlite::migrations(),
             throttling::sqlite::migrations(),
             invitations_catalog::sqlite::migrations(),
-            inbox::sqlite::migrations(),
-            access::sqlite::migrations(),
         ]
+        .into_iter()
+        .chain(Heard::sqlite_migrations())
+        .collect()
     }
 
     fn outbox(ports: &Ports) -> Option<Arc<dyn Outbox>> {
@@ -214,7 +210,7 @@ impl Feature for InvitationFeature {
     }
 
     fn wire(ports: &Ports, context: &Context) -> Wired {
-        let hearing = Hearing::new(ports.transactions.clone(), ports.inbox.clone());
+        let hearing = ports.heard.hearing(ports.transactions.clone());
         let broadcaster = Broadcaster::new();
         let invitations = InvitationsCore::new(
             ports.events.clone(),
@@ -226,7 +222,7 @@ impl Feature for InvitationFeature {
                 broadcaster.clone(),
             )),
             ports.kept_blocks.clone(),
-            ports.access.clone(),
+            ports.heard.access.clone(),
             crate::authorizer(ports, context),
             context.clock.clone(),
         );
@@ -264,16 +260,14 @@ impl Feature for InvitationFeature {
             ])
             .doing_chores(vec![
                 Arc::new(RetireDueInvitations::new(invitations.clone())),
-                Arc::new(ForgetOldTombstones::new(
+                Arc::new(ForgetOldTombstones::of(
                     "forget-old-invitation-tombstones",
-                    chores::tombstones_by(move |before, at_most| {
-                        let invitations = invitations.clone();
-                        async move {
-                            invitations
-                                .forget_tombstones_laid_before(before, at_most)
-                                .await
-                        }
-                    }),
+                    invitations.clone(),
+                    |invitations: InvitationsCore, before, at_most| async move {
+                        invitations
+                            .forget_tombstones_laid_before(before, at_most)
+                            .await
+                    },
                     context.clock.clone(),
                 )),
                 Arc::new(

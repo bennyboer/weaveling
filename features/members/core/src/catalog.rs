@@ -49,6 +49,13 @@ pub enum CatalogError {
     Backend(#[source] Box<dyn Error + Send + Sync>),
 }
 
+impl CatalogError {
+    /// The catalog's backend failed, for whatever reason it gives.
+    pub fn backend(failure: impl Error + Send + Sync + 'static) -> Self {
+        Self::Backend(Box::new(failure))
+    }
+}
+
 /// Personal data: in `memberships`, each account's role in each project.
 /// In `people`, each account's name and email address.
 /// In `leaving_accounts`, until when an account that asked to be deleted is kept.

@@ -10,7 +10,7 @@ use guests_core::{
     Subject,
 };
 use time::OffsetDateTime;
-use transacting::{Failure, Transaction};
+use transacting::Transaction;
 
 /// The guests who joined, in memory, with a tombstone for each one forgotten.
 #[derive(Default, Clone)]
@@ -41,7 +41,7 @@ impl InMemoryGuestCatalog {
         transacting::memory::undo_on_rollback(transaction, move || {
             *into.lock().expect("the guests list lock poisoned") = held;
         })
-        .map_err(|failure: Failure| CatalogError::Backend(Box::new(failure)))
+        .map_err(CatalogError::backend)
     }
 }
 

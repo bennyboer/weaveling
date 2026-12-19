@@ -16,8 +16,6 @@ pub fn attachment_from(attachment_type: &str, id: &str) -> Result<Attachment, Ca
     match attachment_type {
         "scene" => Ok(Attachment::scene(id)),
         "idea" => Ok(Attachment::idea(id)),
-        unknown => Err(CatalogError::Backend(Box::new(UnknownKind(
-            unknown.to_owned(),
-        )))),
+        unknown => Err(CatalogError::backend(UnknownKind(unknown.to_owned()))),
     }
 }

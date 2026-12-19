@@ -74,19 +74,14 @@ fn chores(ports: &Ports, context: &Context) -> Vec<Arc<dyn Chore>> {
             ports.secrets.throttles.clone(),
             context.clock.clone(),
         )),
-        Arc::new(ForgetOldTombstones::new(
+        Arc::new(ForgetOldTombstones::of(
             "forget-old-account-tombstones",
-            chores::tombstones_by({
-                let accounts = core(ports, context);
-                move |before, at_most| {
-                    let accounts = accounts.clone();
-                    async move {
-                        accounts
-                            .forget_tombstones_laid_before(before, at_most)
-                            .await
-                    }
-                }
-            }),
+            core(ports, context),
+            |accounts: AccountsCore, before, at_most| async move {
+                accounts
+                    .forget_tombstones_laid_before(before, at_most)
+                    .await
+            },
             context.clock.clone(),
         )),
         Arc::new(ForgetRunOutSessionsAndCodes::new(

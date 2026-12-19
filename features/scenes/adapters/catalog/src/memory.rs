@@ -4,7 +4,7 @@ use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use async_trait::async_trait;
 use scenes_core::{CatalogError, ProjectLink, SceneCatalog, SceneId, SceneSummary, SceneTitle};
 use time::OffsetDateTime;
-use transacting::{Failure, Transaction};
+use transacting::Transaction;
 
 #[derive(Debug, Clone)]
 struct Kept {
@@ -73,7 +73,7 @@ impl InMemorySceneCatalog {
         transacting::memory::undo_on_rollback(transaction, move || {
             *into_scenes.write().expect("scene catalog lock poisoned") = scenes;
         })
-        .map_err(unreachable)
+        .map_err(CatalogError::backend)
     }
 }
 
@@ -84,10 +84,6 @@ fn summarised(id: SceneId, kept: &Kept) -> SceneSummary {
         title: kept.title.clone(),
         opening: kept.opening.clone(),
     }
-}
-
-fn unreachable(failure: Failure) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
 }
 
 #[async_trait]

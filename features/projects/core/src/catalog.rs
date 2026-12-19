@@ -26,6 +26,13 @@ pub enum CatalogError {
     Backend(#[source] Box<dyn Error + Send + Sync>),
 }
 
+impl CatalogError {
+    /// The catalog's backend failed, for whatever reason it gives.
+    pub fn backend(failure: impl Error + Send + Sync + 'static) -> Self {
+        Self::Backend(Box::new(failure))
+    }
+}
+
 /// Personal data: each project's name, which someone wrote.
 /// `project_summaries` keeps each project's name, its times, and until when it is in the trash.
 /// `project_tombstones` keeps which projects are gone, and since when.

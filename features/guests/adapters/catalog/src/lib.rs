@@ -47,9 +47,7 @@ mod memory_tests;
 
 pub use guests_memory::InMemoryGuestCatalog;
 pub use known_memory::InMemoryKnownProjectGuestCatalog;
-pub use memory::{
-    InMemoryAccountNameCatalog, InMemoryGuestInvitationCatalog, InMemorySubjectCatalog,
-};
+pub use memory::{InMemoryGuestInvitationCatalog, InMemorySubjectCatalog};
 pub use project_names_memory::InMemoryProjectNameCatalog;
 pub use sessions_memory::InMemoryGuestSessions;
 
@@ -62,9 +60,7 @@ pub use known_postgres::PostgresKnownProjectGuestCatalog;
 #[cfg(feature = "sqlite")]
 pub use known_sqlite::SqliteKnownProjectGuestCatalog;
 #[cfg(feature = "postgres")]
-pub use postgres::{
-    PostgresAccountNameCatalog, PostgresGuestInvitationCatalog, PostgresSubjectCatalog,
-};
+pub use postgres::{PostgresGuestInvitationCatalog, PostgresSubjectCatalog};
 #[cfg(feature = "postgres")]
 pub use project_names_postgres::PostgresProjectNameCatalog;
 #[cfg(feature = "sqlite")]
@@ -74,4 +70,4 @@ pub use sessions_postgres::PostgresGuestSessions;
 #[cfg(feature = "sqlite")]
 pub use sessions_sqlite::SqliteGuestSessions;
 #[cfg(feature = "sqlite")]
-pub use sqlite::{SqliteAccountNameCatalog, SqliteGuestInvitationCatalog, SqliteSubjectCatalog};
+pub use sqlite::{SqliteGuestInvitationCatalog, SqliteSubjectCatalog};

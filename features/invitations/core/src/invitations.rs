@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use access::{KeepsAccess, KeptAccess};
 use acting::Acting;
-use authorizing::{Act, Authorizer};
+use authorizing::{Act, Authorizer, Verdict};
 use clock::Clock;
 use email::EmailAddress;
 use eventsourcing::{AccountId, Agent, AggregateId, EventStore, ServiceError, Version};
@@ -314,20 +314,14 @@ impl InvitationsCore {
         by: &Acting,
         project: &ProjectLink,
     ) -> Result<(), InvitationsError> {
-        if self
+        match self
             .authorizer
-            .may(&by.agent, Act::Manage, project.as_str())
+            .verdict(&by.agent, Act::Manage, project.as_str())
             .await?
         {
-            Ok(())
-        } else if self
-            .authorizer
-            .may(&by.agent, Act::Read, project.as_str())
-            .await?
-        {
-            Err(InvitationsError::NotAnOwner)
-        } else {
-            Err(InvitationsError::ProjectNotThere)
+            Verdict::Allowed => Ok(()),
+            Verdict::ReadOnly => Err(InvitationsError::NotAnOwner),
+            Verdict::NotThere => Err(InvitationsError::ProjectNotThere),
         }
     }
 

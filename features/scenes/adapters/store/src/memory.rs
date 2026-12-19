@@ -58,7 +58,7 @@ impl InMemorySceneStore {
         transacting::memory::undo_on_rollback(transaction, move || {
             *scenes.write().expect("scene store lock poisoned") = before;
         })
-        .map_err(|failure| StoreError::Backend(Box::new(failure)))
+        .map_err(StoreError::backend)
     }
 
     fn read(&self) -> RwLockReadGuard<'_, Scenes> {
@@ -77,7 +77,7 @@ fn rehydrate(id: SceneId, stored: &StoredScene) -> Result<Scene, StoreError> {
                 .titled(stored.title.clone())
                 .linked_to(stored.ideas.clone())
         })
-        .map_err(|reason| StoreError::Backend(Box::new(reason)))
+        .map_err(StoreError::backend)
 }
 
 #[async_trait]

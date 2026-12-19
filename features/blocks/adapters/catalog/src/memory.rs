@@ -8,7 +8,7 @@ use blocks_core::{
 };
 use eventsourcing::{AccountId, Version};
 use time::OffsetDateTime;
-use transacting::{Failure, Transaction};
+use transacting::Transaction;
 
 /// The active blocks, and since when each lifted one is lifted, kept in memory.
 #[derive(Debug, Default)]
@@ -53,7 +53,7 @@ impl InMemoryBlockCatalog {
             *into.write().expect("block catalog lock poisoned") = before;
             *into_lifted.write().expect("block catalog lock poisoned") = lifted_before;
         })
-        .map_err(unreachable)
+        .map_err(CatalogError::backend)
     }
 }
 
@@ -96,7 +96,7 @@ impl InMemoryKnownProjects {
         transacting::memory::undo_on_rollback(transaction, move || {
             *into.write().expect("known projects lock poisoned") = before;
         })
-        .map_err(unreachable)
+        .map_err(CatalogError::backend)
     }
 }
 
@@ -132,7 +132,7 @@ impl InMemoryKnownAccounts {
                 .write()
                 .expect("known accounts lock poisoned") = tombstones_before;
         })
-        .map_err(unreachable)
+        .map_err(CatalogError::backend)
     }
 }
 
@@ -218,10 +218,6 @@ impl KnownAccounts for InMemoryKnownAccounts {
             .find(|(_, held)| *held == address)
             .map(|(account, _)| account.clone()))
     }
-}
-
-fn unreachable(failure: Failure) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
 }
 
 #[async_trait]

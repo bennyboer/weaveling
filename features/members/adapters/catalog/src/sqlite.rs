@@ -1,5 +1,3 @@
-use std::error::Error;
-
 use async_trait::async_trait;
 use clock::text;
 use eventsourcing::{AccountId, Version};
@@ -125,10 +123,6 @@ impl SqliteMembershipCatalog {
     }
 }
 
-fn unreachable(failure: impl Error + Send + Sync + 'static) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
-}
-
 #[async_trait]
 impl MembershipCatalog for SqliteMembershipCatalog {
     async fn remember(
@@ -138,25 +132,25 @@ impl MembershipCatalog for SqliteMembershipCatalog {
     ) -> Result<(), CatalogError> {
         let claimed = sqlx::query(CLAIM)
             .bind(members.project.as_str())
-            .bind(i64::try_from(members.version.count()).map_err(unreachable)?)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .bind(i64::try_from(members.version.count()).map_err(CatalogError::backend)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         if claimed.rows_affected() > 0 {
             sqlx::query(CLEAR)
                 .bind(members.project.as_str())
-                .execute(connection(transaction).map_err(unreachable)?)
+                .execute(connection(transaction).map_err(CatalogError::backend)?)
                 .await
-                .map_err(unreachable)?;
+                .map_err(CatalogError::backend)?;
             for member in &members.members {
                 sqlx::query(ADD)
                     .bind(members.project.as_str())
                     .bind(member.account.as_str())
                     .bind(role::written(member.role))
-                    .execute(connection(transaction).map_err(unreachable)?)
+                    .execute(connection(transaction).map_err(CatalogError::backend)?)
                     .await
-                    .map_err(unreachable)?;
+                    .map_err(CatalogError::backend)?;
             }
         }
 
@@ -173,7 +167,7 @@ impl MembershipCatalog for SqliteMembershipCatalog {
             .bind(account.as_str())
             .fetch_optional(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         kept.as_deref().map(role::read).transpose()
     }
@@ -183,13 +177,13 @@ impl MembershipCatalog for SqliteMembershipCatalog {
             .bind(account.as_str())
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         found
             .iter()
             .map(|row| {
-                let project: String = row.try_get("project").map_err(unreachable)?;
-                let kept: String = row.try_get("role").map_err(unreachable)?;
+                let project: String = row.try_get("project").map_err(CatalogError::backend)?;
+                let kept: String = row.try_get("role").map_err(CatalogError::backend)?;
 
                 Ok(Membership {
                     project: ProjectLink::from(project),
@@ -208,9 +202,9 @@ impl MembershipCatalog for SqliteMembershipCatalog {
             .bind(person.account.as_str())
             .bind(&person.name)
             .bind(&person.email)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -222,9 +216,9 @@ impl MembershipCatalog for SqliteMembershipCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(FORGET_PERSON)
             .bind(account.as_str())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -236,7 +230,7 @@ impl MembershipCatalog for SqliteMembershipCatalog {
                 .bind(account.as_str())
                 .fetch_optional(&self.pool)
                 .await
-                .map_err(unreachable)?;
+                .map_err(CatalogError::backend)?;
             if let Some(row) = row {
                 found.push(person_in(&row)?);
             }
@@ -255,11 +249,11 @@ impl MembershipCatalog for SqliteMembershipCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(REMEMBER_TRASH)
             .bind(project.as_str())
-            .bind(i64::try_from(version.count()).map_err(unreachable)?)
+            .bind(i64::try_from(version.count()).map_err(CatalogError::backend)?)
             .bind(in_the_trash)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -271,9 +265,9 @@ impl MembershipCatalog for SqliteMembershipCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(FORGET_TRASH)
             .bind(project.as_str())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -283,7 +277,7 @@ impl MembershipCatalog for SqliteMembershipCatalog {
             .bind(project.as_str())
             .fetch_optional(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(kept.unwrap_or(false))
     }
@@ -298,12 +292,12 @@ impl MembershipCatalog for SqliteMembershipCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(REMEMBER_LEAVING)
             .bind(account.as_str())
-            .bind(i64::try_from(version.count()).map_err(unreachable)?)
+            .bind(i64::try_from(version.count()).map_err(CatalogError::backend)?)
             .bind(until.map(text::serialize))
             .bind(until.is_none().then(|| text::written(at)))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -316,10 +310,10 @@ impl MembershipCatalog for SqliteMembershipCatalog {
     ) -> Result<u64, CatalogError> {
         Ok(sqlx::query(FORGET_SETTLED_LEAVING)
             .bind(text::written(before))
-            .bind(i64::try_from(at_most).map_err(unreachable)?)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .rows_affected())
     }
 
@@ -330,9 +324,9 @@ impl MembershipCatalog for SqliteMembershipCatalog {
                 .bind(account.as_str())
                 .fetch_optional(&self.pool)
                 .await
-                .map_err(unreachable)?;
+                .map_err(CatalogError::backend)?;
             if let Some(row) = row {
-                let until: String = row.try_get("until").map_err(unreachable)?;
+                let until: String = row.try_get("until").map_err(CatalogError::backend)?;
                 found.push(Leaving {
                     account: account.clone(),
                     until: text::read(&until).ok_or_else(|| {
@@ -358,12 +352,12 @@ impl MembershipCatalog for SqliteMembershipCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(REMEMBER_PICTURE)
             .bind(account.as_str())
-            .bind(i64::try_from(version.count()).map_err(unreachable)?)
+            .bind(i64::try_from(version.count()).map_err(CatalogError::backend)?)
             .bind(picture)
             .bind(picture.is_none().then(|| text::written(at)))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -376,10 +370,10 @@ impl MembershipCatalog for SqliteMembershipCatalog {
     ) -> Result<u64, CatalogError> {
         Ok(sqlx::query(FORGET_SETTLED_PICTURES)
             .bind(text::written(before))
-            .bind(i64::try_from(at_most).map_err(unreachable)?)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .rows_affected())
     }
 
@@ -390,7 +384,7 @@ impl MembershipCatalog for SqliteMembershipCatalog {
                 .bind(account.as_str())
                 .fetch_optional(&self.pool)
                 .await
-                .map_err(unreachable)?;
+                .map_err(CatalogError::backend)?;
             if let Some(picture) = picture {
                 found.push(Pictured {
                     account: account.clone(),
@@ -405,11 +399,11 @@ impl MembershipCatalog for SqliteMembershipCatalog {
 }
 
 fn person_in(row: &SqliteRow) -> Result<Person, CatalogError> {
-    let account: String = row.try_get("account").map_err(unreachable)?;
+    let account: String = row.try_get("account").map_err(CatalogError::backend)?;
 
     Ok(Person {
         account: AccountId::from(account),
-        name: row.try_get("name").map_err(unreachable)?,
-        email: row.try_get("email").map_err(unreachable)?,
+        name: row.try_get("name").map_err(CatalogError::backend)?,
+        email: row.try_get("email").map_err(CatalogError::backend)?,
     })
 }

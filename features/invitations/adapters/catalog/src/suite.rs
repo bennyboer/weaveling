@@ -34,10 +34,6 @@ pub struct Committing<'a, C> {
     transactions: &'a dyn Transactions,
 }
 
-fn unreachable(failure: transacting::Failure) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
-}
-
 impl<C: InvitationCatalog> Committing<'_, C> {
     pub async fn begun(&self) -> Transaction {
         self.transactions
@@ -59,7 +55,7 @@ impl<C: InvitationCatalog> Committing<'_, C> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 
     pub async fn forget(
@@ -75,7 +71,7 @@ impl<C: InvitationCatalog> Committing<'_, C> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 
     pub async fn forget_invitation_tombstones_laid_before(
@@ -92,7 +88,7 @@ impl<C: InvitationCatalog> Committing<'_, C> {
 
             Ok(done)
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 
     pub async fn remember_person(&self, person: &Person) -> Result<(), CatalogError> {
@@ -104,7 +100,7 @@ impl<C: InvitationCatalog> Committing<'_, C> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 
     pub async fn forget_person(&self, account: &AccountId) -> Result<(), CatalogError> {
@@ -116,7 +112,7 @@ impl<C: InvitationCatalog> Committing<'_, C> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 
     pub async fn remember_project_name(&self, named: &ProjectName) -> Result<(), CatalogError> {
@@ -128,7 +124,7 @@ impl<C: InvitationCatalog> Committing<'_, C> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 
     pub async fn remember_trash(
@@ -150,7 +146,7 @@ impl<C: InvitationCatalog> Committing<'_, C> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 
     pub async fn in_the_trash(&self, project: &str) -> bool {
@@ -173,7 +169,7 @@ impl<C: InvitationCatalog> Committing<'_, C> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 
     pub async fn forget_project_tombstones_laid_before(
@@ -190,7 +186,7 @@ impl<C: InvitationCatalog> Committing<'_, C> {
 
             Ok(done)
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 }
 

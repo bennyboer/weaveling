@@ -1,7 +1,8 @@
 use std::sync::Arc;
 
 use access::KeptAccess;
-use authorizing::{Act, Authorizer};
+use account_names::AccountNameCatalog;
+use authorizing::{Act, Authorizer, Verdict};
 use clock::Clock;
 use email::{AddressDigest, AddressKey};
 use eventsourcing::{
@@ -12,7 +13,7 @@ use time::{Duration, OffsetDateTime};
 use transacting::{Transaction, Transactions};
 
 use crate::catalog::{
-    AccountNameCatalog, GuestCatalog, GuestInvitationCatalog, GuestInvitationSummary, GuestSummary,
+    GuestCatalog, GuestInvitationCatalog, GuestInvitationSummary, GuestSummary,
     KnownProjectGuestCatalog, ProjectNameCatalog, SubjectCatalog,
 };
 use crate::error::GuestsError;
@@ -287,34 +288,6 @@ impl GuestsCore {
             self.subjects
                 .keep_name(transaction, subject, name, version)
                 .await?;
-
-            Ok(())
-        })
-    }
-
-    /// Keeps the name an account signed up with, so whoever follows a link it shared is told who shares it.
-    pub async fn remember_account_name(
-        &self,
-        within: Option<&mut Transaction>,
-        account: &AccountId,
-        name: &str,
-    ) -> Result<(), GuestsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
-            self.names.remember_name(transaction, account, name).await?;
-
-            Ok(())
-        })
-    }
-
-    /// Forgets the name of an account that is gone; its links then tell nobody as who shares them.
-    pub async fn forget_account_name(
-        &self,
-        within: Option<&mut Transaction>,
-        account: &AccountId,
-        at: OffsetDateTime,
-    ) -> Result<(), GuestsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
-            self.names.forget_name(transaction, account, at).await?;
 
             Ok(())
         })
@@ -645,22 +618,15 @@ impl GuestsCore {
         project: &ProjectLink,
         not_there: GuestsError,
     ) -> Result<(), GuestsError> {
-        if !self
+        match self
             .authorizer
-            .may(agent, Act::Read, project.as_str())
+            .verdict(agent, Act::Write, project.as_str())
             .await?
         {
-            return Err(not_there);
+            Verdict::Allowed => Ok(()),
+            Verdict::ReadOnly => Err(GuestsError::InvitationsForAuthors),
+            Verdict::NotThere => Err(not_there),
         }
-        if !self
-            .authorizer
-            .may(agent, Act::Write, project.as_str())
-            .await?
-        {
-            return Err(GuestsError::InvitationsForAuthors);
-        }
-
-        Ok(())
     }
 
     /// What is known of a subject the agent may invite guests to now: one still open, of a project they own or write.

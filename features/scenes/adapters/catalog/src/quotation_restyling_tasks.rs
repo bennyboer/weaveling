@@ -41,7 +41,7 @@ impl InMemoryQuotationRestylingTasks {
                 .lock()
                 .expect("quotation restyling tasks lock poisoned") = before;
         })
-        .map_err(|failure| QuotationRestylingTaskError::Backend(Box::new(failure)))
+        .map_err(QuotationRestylingTaskError::backend)
     }
 }
 

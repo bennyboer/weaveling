@@ -13,11 +13,7 @@ use time::OffsetDateTime;
 use transacting::Transaction;
 use transacting::postgres::{Connection, connection};
 
-use crate::written::{
-    ACCOUNT, INSTANCE, PROJECT, bounds_of, format_read, format_written, holdings_asked, owner_read,
-    owner_written, pattern_of, person_searched, project_searched, size_written, unreachable,
-    uploads_asked, usage_of, whose_written,
-};
+use crate::written::{ACCOUNT, INSTANCE, PROJECT};
 
 const REMEMBER: &str = "
     INSERT INTO asset_summaries
@@ -137,14 +133,14 @@ async fn counted(
     owner: &str,
     total_size: i64,
 ) -> Result<(), CatalogError> {
-    for (bound, id) in bounds_of(uploader, owner_kind, owner) {
+    for (bound, id) in crate::written::bounds_of(uploader, owner_kind, owner) {
         sqlx::query(query)
             .bind(bound)
             .bind(id)
             .bind(total_size)
             .execute(&mut *connection)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
     }
 
     Ok(())
@@ -157,14 +153,14 @@ async fn taken_off(connection: &mut Connection, id: &AssetId) -> Result<(), Cata
         .bind(id.to_string())
         .fetch_optional(&mut *connection)
         .await
-        .map_err(unreachable)?;
+        .map_err(CatalogError::backend)?;
     let Some(held) = held else {
         return Ok(());
     };
-    let uploader: Option<String> = held.try_get("uploader").map_err(unreachable)?;
-    let owner_kind: String = held.try_get("owner_kind").map_err(unreachable)?;
-    let owner: String = held.try_get("owner").map_err(unreachable)?;
-    let total_size: i64 = held.try_get("total_size").map_err(unreachable)?;
+    let uploader: Option<String> = held.try_get("uploader").map_err(CatalogError::backend)?;
+    let owner_kind: String = held.try_get("owner_kind").map_err(CatalogError::backend)?;
+    let owner: String = held.try_get("owner").map_err(CatalogError::backend)?;
+    let total_size: i64 = held.try_get("total_size").map_err(CatalogError::backend)?;
 
     counted(
         connection,
@@ -184,25 +180,25 @@ impl AssetCatalog for PostgresAssetCatalog {
         transaction: &mut Transaction,
         summary: &AssetSummary,
     ) -> Result<(), CatalogError> {
-        let connection = connection(transaction).map_err(unreachable)?;
+        let connection = connection(transaction).map_err(CatalogError::backend)?;
         taken_off(connection, &summary.id).await?;
-        let (owner_kind, owner) = owner_written(&summary.owner);
+        let (owner_kind, owner) = crate::written::owner_written(&summary.owner);
         let uploader = summary.uploader.as_ref().map(ToString::to_string);
-        let total_size = size_written(summary.total_size)?;
+        let total_size = crate::written::size_written(summary.total_size)?;
         sqlx::query(REMEMBER)
             .bind(summary.id.to_string())
             .bind(owner_kind)
             .bind(&owner)
             .bind(&uploader)
-            .bind(format_written(summary.format))
+            .bind(crate::written::format_written(summary.format))
             .bind(i64::from(summary.width))
             .bind(i64::from(summary.height))
-            .bind(size_written(summary.original_size)?)
+            .bind(crate::written::size_written(summary.original_size)?)
             .bind(total_size)
             .bind(summary.uploaded_at)
             .execute(&mut *connection)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         counted(
             connection,
@@ -220,13 +216,13 @@ impl AssetCatalog for PostgresAssetCatalog {
         transaction: &mut Transaction,
         id: &AssetId,
     ) -> Result<(), CatalogError> {
-        let connection = connection(transaction).map_err(unreachable)?;
+        let connection = connection(transaction).map_err(CatalogError::backend)?;
         taken_off(connection, id).await?;
         sqlx::query(FORGET)
             .bind(id.to_string())
             .execute(&mut *connection)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -243,15 +239,15 @@ impl AssetCatalog for PostgresAssetCatalog {
             .bind(uploader.map(ToString::to_string))
             .bind(PROJECT)
             .bind(project.map(ToString::to_string))
-            .fetch_all(connection(transaction).map_err(unreachable)?)
+            .fetch_all(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
-        usage_of(
+        crate::written::usage_of(
             rows.iter()
                 .map(|row| Ok((row.try_get("bound")?, row.try_get("total")?)))
                 .collect::<Result<Vec<_>, sqlx::Error>>()
-                .map_err(unreachable)?,
+                .map_err(CatalogError::backend)?,
         )
     }
 
@@ -268,32 +264,33 @@ impl AssetCatalog for PostgresAssetCatalog {
             Holders::Accounts => ACCOUNT,
             Holders::Projects => PROJECT,
         };
-        let asked = holdings_asked(placeholder, holders, sorted, after, matching.is_some());
+        let asked =
+            crate::written::holdings_asked(placeholder, holders, sorted, after, matching.is_some());
         let mut asking = sqlx::query(AssertSqlSafe(asked))
             .bind(bound)
-            .bind(i64::try_from(at_most).map_err(unreachable)?);
+            .bind(i64::try_from(at_most).map_err(CatalogError::backend)?);
         if let Some(last) = after {
             if sorted == Sorted::MostUsed {
-                asking = asking.bind(size_written(last.total)?);
+                asking = asking.bind(crate::written::size_written(last.total)?);
             }
             asking = asking.bind(last.id.clone());
         }
         if let Some(term) = matching {
-            asking = asking.bind(pattern_of(term));
+            asking = asking.bind(crate::written::pattern_of(term));
         }
         let rows = asking
-            .fetch_all(connection(transaction).map_err(unreachable)?)
+            .fetch_all(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         rows.iter()
             .map(|row| {
-                let total: i64 = row.try_get("total").map_err(unreachable)?;
+                let total: i64 = row.try_get("total").map_err(CatalogError::backend)?;
                 Ok(Held {
-                    id: row.try_get("id").map_err(unreachable)?,
-                    total: u64::try_from(total).map_err(unreachable)?,
-                    name: row.try_get("name").map_err(unreachable)?,
-                    email: row.try_get("email").map_err(unreachable)?,
+                    id: row.try_get("id").map_err(CatalogError::backend)?,
+                    total: u64::try_from(total).map_err(CatalogError::backend)?,
+                    name: row.try_get("name").map_err(CatalogError::backend)?,
+                    email: row.try_get("email").map_err(CatalogError::backend)?,
                 })
             })
             .collect()
@@ -306,14 +303,14 @@ impl AssetCatalog for PostgresAssetCatalog {
     ) -> Result<HashSet<AssetId>, CatalogError> {
         let rows = sqlx::query(HELD_OF)
             .bind(ids.iter().map(ToString::to_string).collect::<Vec<_>>())
-            .fetch_all(connection(transaction).map_err(unreachable)?)
+            .fetch_all(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         rows.iter()
             .map(|row| {
-                let id: String = row.try_get("id").map_err(unreachable)?;
-                id.parse().map_err(unreachable)
+                let id: String = row.try_get("id").map_err(CatalogError::backend)?;
+                id.parse().map_err(CatalogError::backend)
             })
             .collect()
     }
@@ -324,19 +321,19 @@ impl AssetCatalog for PostgresAssetCatalog {
         owner: &Owner,
         at_most: u64,
     ) -> Result<Vec<AssetId>, CatalogError> {
-        let (owner_kind, owner) = owner_written(owner);
+        let (owner_kind, owner) = crate::written::owner_written(owner);
         let rows = sqlx::query(OWNED)
             .bind(owner_kind)
             .bind(owner)
-            .bind(i64::try_from(at_most).map_err(unreachable)?)
-            .fetch_all(connection(transaction).map_err(unreachable)?)
+            .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
+            .fetch_all(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         rows.iter()
             .map(|row| {
-                let id: String = row.try_get("id").map_err(unreachable)?;
-                id.parse().map_err(unreachable)
+                let id: String = row.try_get("id").map_err(CatalogError::backend)?;
+                id.parse().map_err(CatalogError::backend)
             })
             .collect()
     }
@@ -350,40 +347,44 @@ impl AssetCatalog for PostgresAssetCatalog {
         after: Option<&UploadMark>,
         at_most: u64,
     ) -> Result<Vec<Upload>, CatalogError> {
-        let asked = uploads_asked(placeholder, whose, of_type, sorted, after.is_some());
+        let asked =
+            crate::written::uploads_asked(placeholder, whose, of_type, sorted, after.is_some());
         let mut asking = sqlx::query(AssertSqlSafe(asked))
-            .bind(whose_written(whose))
-            .bind(i64::try_from(at_most).map_err(unreachable)?);
+            .bind(crate::written::whose_written(whose))
+            .bind(i64::try_from(at_most).map_err(CatalogError::backend)?);
         if let Some(last) = after {
             asking = match sorted {
-                UploadsSorted::Largest => asking.bind(size_written(last.total_size)?),
+                UploadsSorted::Largest => {
+                    asking.bind(crate::written::size_written(last.total_size)?)
+                }
                 UploadsSorted::Newest => asking.bind(last.uploaded_at),
             };
             asking = asking.bind(last.id.to_string());
         }
         let rows = asking
-            .fetch_all(connection(transaction).map_err(unreachable)?)
+            .fetch_all(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         rows.iter()
             .map(|row| {
-                let id: String = row.try_get("id").map_err(unreachable)?;
-                let owner_kind: String = row.try_get("owner_kind").map_err(unreachable)?;
-                let owner: String = row.try_get("owner").map_err(unreachable)?;
-                let format: String = row.try_get("format").map_err(unreachable)?;
-                let width: i64 = row.try_get("width").map_err(unreachable)?;
-                let height: i64 = row.try_get("height").map_err(unreachable)?;
-                let total_size: i64 = row.try_get("total_size").map_err(unreachable)?;
+                let id: String = row.try_get("id").map_err(CatalogError::backend)?;
+                let owner_kind: String =
+                    row.try_get("owner_kind").map_err(CatalogError::backend)?;
+                let owner: String = row.try_get("owner").map_err(CatalogError::backend)?;
+                let format: String = row.try_get("format").map_err(CatalogError::backend)?;
+                let width: i64 = row.try_get("width").map_err(CatalogError::backend)?;
+                let height: i64 = row.try_get("height").map_err(CatalogError::backend)?;
+                let total_size: i64 = row.try_get("total_size").map_err(CatalogError::backend)?;
                 Ok(Upload {
-                    id: id.parse().map_err(unreachable)?,
-                    owner: owner_read(&owner_kind, &owner)?,
-                    project_name: row.try_get("project_name").map_err(unreachable)?,
-                    format: format_read(&format)?,
-                    width: u32::try_from(width).map_err(unreachable)?,
-                    height: u32::try_from(height).map_err(unreachable)?,
-                    total_size: u64::try_from(total_size).map_err(unreachable)?,
-                    uploaded_at: row.try_get("uploaded_at").map_err(unreachable)?,
+                    id: id.parse().map_err(CatalogError::backend)?,
+                    owner: crate::written::owner_read(&owner_kind, &owner)?,
+                    project_name: row.try_get("project_name").map_err(CatalogError::backend)?,
+                    format: crate::written::format_read(&format)?,
+                    width: u32::try_from(width).map_err(CatalogError::backend)?,
+                    height: u32::try_from(height).map_err(CatalogError::backend)?,
+                    total_size: u64::try_from(total_size).map_err(CatalogError::backend)?,
+                    uploaded_at: row.try_get("uploaded_at").map_err(CatalogError::backend)?,
                 })
             })
             .collect()
@@ -396,17 +397,17 @@ impl AssetCatalog for PostgresAssetCatalog {
     ) -> Result<Vec<Person>, CatalogError> {
         let rows = sqlx::query(PEOPLE)
             .bind(accounts.iter().map(ToString::to_string).collect::<Vec<_>>())
-            .fetch_all(connection(transaction).map_err(unreachable)?)
+            .fetch_all(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         rows.iter()
             .map(|row| {
-                let account: String = row.try_get("account").map_err(unreachable)?;
+                let account: String = row.try_get("account").map_err(CatalogError::backend)?;
                 Ok(Person {
                     account: AccountId::from(account),
-                    name: row.try_get("name").map_err(unreachable)?,
-                    email: row.try_get("email").map_err(unreachable)?,
+                    name: row.try_get("name").map_err(CatalogError::backend)?,
+                    email: row.try_get("email").map_err(CatalogError::backend)?,
                 })
             })
             .collect()
@@ -420,14 +421,14 @@ impl AssetCatalog for PostgresAssetCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(PERSON)
             .bind(person.account.to_string())
-            .bind(size_written(version.count())?)
+            .bind(crate::written::size_written(version.count())?)
             .bind(&person.name)
             .bind(&person.email)
-            .bind(person_searched(&person.name, &person.email))
+            .bind(crate::written::person_searched(&person.name, &person.email))
             .bind(None::<OffsetDateTime>)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -441,14 +442,14 @@ impl AssetCatalog for PostgresAssetCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(PERSON)
             .bind(account.to_string())
-            .bind(size_written(version.count())?)
+            .bind(crate::written::size_written(version.count())?)
             .bind(None::<String>)
             .bind(None::<String>)
             .bind(None::<String>)
             .bind(Some(at))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -462,13 +463,13 @@ impl AssetCatalog for PostgresAssetCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(PROJECT_NAME)
             .bind(project.to_string())
-            .bind(size_written(version.count())?)
+            .bind(crate::written::size_written(version.count())?)
             .bind(name)
-            .bind(project_searched(name))
+            .bind(crate::written::project_searched(name))
             .bind(None::<OffsetDateTime>)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -482,13 +483,13 @@ impl AssetCatalog for PostgresAssetCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(PROJECT_NAME)
             .bind(project.to_string())
-            .bind(size_written(version.count())?)
+            .bind(crate::written::size_written(version.count())?)
             .bind(None::<String>)
             .bind(None::<String>)
             .bind(Some(at))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -499,15 +500,15 @@ impl AssetCatalog for PostgresAssetCatalog {
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, CatalogError> {
-        let at_most = i64::try_from(at_most).map_err(unreachable)?;
+        let at_most = i64::try_from(at_most).map_err(CatalogError::backend)?;
         let mut forgotten = 0;
         for forgetting in [FORGET_OLD_PEOPLE, FORGET_OLD_PROJECT_NAMES] {
             forgotten += sqlx::query(forgetting)
                 .bind(before)
                 .bind(at_most)
-                .execute(connection(transaction).map_err(unreachable)?)
+                .execute(connection(transaction).map_err(CatalogError::backend)?)
                 .await
-                .map_err(unreachable)?
+                .map_err(CatalogError::backend)?
                 .rows_affected();
         }
 

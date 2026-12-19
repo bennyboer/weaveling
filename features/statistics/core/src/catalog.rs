@@ -14,6 +14,13 @@ pub enum CatalogError {
     Backend(#[source] Box<dyn Error + Send + Sync>),
 }
 
+impl CatalogError {
+    /// The catalog's backend failed, for whatever reason it gives.
+    pub fn backend(failure: impl Error + Send + Sync + 'static) -> Self {
+        Self::Backend(Box::new(failure))
+    }
+}
+
 /// Personal data: none.
 /// `word_counts` keeps how many words each scene holds, and when they were counted.
 /// `scene_tombstones` keeps only which scenes are gone, and since when.

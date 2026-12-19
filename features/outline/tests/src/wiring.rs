@@ -20,7 +20,7 @@ use outline_core::{OutlineEvent, OutlinesCore};
 use registry::InMemoryRegistry;
 use time::OffsetDateTime;
 use transacting::{InMemoryTransactions, Transaction};
-use wiring::{Context, Secrets};
+use wiring::{Context, Heard, Secrets};
 
 const CATALOGUING: &str = "catalogue-outline";
 const INDEXING: &str = "index-attachments";
@@ -280,8 +280,10 @@ fn a_workbench_on(clock: Arc<dyn Clock>, with_accounts: bool) -> Wired {
         catalog: catalog.clone(),
         registry: registry.clone(),
         belongings: belongings.clone(),
-        access: KeptAccess::new(access.clone()),
-        inbox: Arc::new(InMemoryInbox::new(clock.clone())),
+        heard: Heard {
+            access: KeptAccess::new(access.clone()),
+            inbox: Arc::new(InMemoryInbox::new(clock.clone())),
+        },
         outbox: outbox.clone(),
     };
     let context = Context {
@@ -299,7 +301,7 @@ fn a_workbench_on(clock: Arc<dyn Clock>, with_accounts: bool) -> Wired {
         let belongings = belongings.clone();
         let clock = context.clock.clone();
         let publisher = dispatcher.clone();
-        let kept = ports.access.clone();
+        let kept = ports.heard.access.clone();
 
         move || {
             outline_wiring::core(
@@ -309,8 +311,10 @@ fn a_workbench_on(clock: Arc<dyn Clock>, with_accounts: bool) -> Wired {
                     catalog: catalog.clone(),
                     registry: registry.clone(),
                     belongings: belongings.clone(),
-                    access: kept.clone(),
-                    inbox: Arc::new(InMemoryInbox::new(clock.clone())),
+                    heard: Heard {
+                        access: kept.clone(),
+                        inbox: Arc::new(InMemoryInbox::new(clock.clone())),
+                    },
                     outbox: outbox.clone(),
                 },
                 &Context {

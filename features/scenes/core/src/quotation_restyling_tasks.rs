@@ -13,6 +13,13 @@ pub enum QuotationRestylingTaskError {
     Backend(#[source] Box<dyn Error + Send + Sync>),
 }
 
+impl QuotationRestylingTaskError {
+    /// The tasks' backend failed, for whatever reason it gives.
+    pub fn backend(failure: impl Error + Send + Sync + 'static) -> Self {
+        Self::Backend(Box::new(failure))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct QuotationRestyling {
     pub project: String,

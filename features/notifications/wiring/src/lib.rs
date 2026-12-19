@@ -138,16 +138,14 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
         ])
         .doing_chores(vec![
             Arc::new(ForgetOldNotices::new(notifications.clone())),
-            Arc::new(ForgetOldTombstones::new(
+            Arc::new(ForgetOldTombstones::of(
                 "forget-old-notification-tombstones",
-                chores::tombstones_by(move |before, at_most| {
-                    let notifications = notifications.clone();
-                    async move {
-                        notifications
-                            .forget_tombstones_laid_before(before, at_most)
-                            .await
-                    }
-                }),
+                notifications,
+                |notifications: NotificationsCore, before, at_most| async move {
+                    notifications
+                        .forget_tombstones_laid_before(before, at_most)
+                        .await
+                },
                 context.clock.clone(),
             )),
             Arc::new(hearing.forgetting("forget-old-notification-hearings", context.clock.clone())),

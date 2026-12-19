@@ -50,7 +50,7 @@ impl InMemoryAssetCatalog {
         memory::undo_on_rollback(transaction, move || {
             *into.lock().expect("the asset catalog is not poisoned") = before;
         })
-        .map_err(|failure| CatalogError::Backend(Box::new(failure)))
+        .map_err(CatalogError::backend)
     }
 }
 

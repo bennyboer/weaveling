@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
 
-use eventsourcing::ServiceError;
+use eventsourcing::{ServiceError, Version};
 use serde_json::Value;
+use transacting::Transaction;
 
 use super::AccountsCore;
 use crate::account::{Account, AccountCommand, AccountError};
@@ -10,6 +11,7 @@ use crate::id::AccountId;
 use crate::key::{Key, KeyId, KeyName, KeyRole};
 use crate::key_ceremonies::{CeremonyFailed, KeyCeremonies};
 use crate::recovery_code::RecoveryCode;
+use crate::secrets::KeyCredential;
 use crate::session::{SessionToken, Stage};
 use crate::throttle::Guarded;
 
@@ -21,6 +23,15 @@ pub struct AddedKey {
     pub key: KeyId,
     pub session: SessionToken,
     pub recovery_codes: Option<Vec<RecoveryCode>>,
+}
+
+/// A passkey the browser just made, to take the place of a key the account holds.
+struct Replacement {
+    replaced: KeyId,
+    key: KeyId,
+    name: KeyName,
+    role: KeyRole,
+    credential: KeyCredential,
 }
 
 impl AccountsCore {
@@ -86,25 +97,15 @@ impl AccountsCore {
         let ceremonies = self.key_ceremonies()?;
         let name = KeyName::new(name).map_err(AccountsError::InvalidKeyName)?;
         self.assert_key_name_free(account, &name).await?;
-        let (role, credential) = ceremonies
-            .finish_adding(account, answer, self.clock.now())
-            .map_err(|refused| match refused {
-                CeremonyFailed::NothingUnderWay => AccountsError::NoKeyBeingAdded,
-                CeremonyFailed::Refused => AccountsError::KeyRefused,
-            })?;
+        let (role, credential) = self.made_key(ceremonies, account, answer)?;
         let key = KeyId::generate(self.clock.now());
         let (codes, hashes) = RecoveryCode::drawn_and_hashed().await;
 
-        let (first, (token, _)) = transacting::retrying!(&*self.transactions, |transaction| {
+        let (first, token) = transacting::retrying!(&*self.transactions, |transaction| {
             let standing = self.get(account).await?;
             let first = role == KeyRole::SecondFactor && standing.state.second_factor().is_none();
-            if !self
-                .key_credentials
-                .keep_credential(transaction, account, &key, &credential)
-                .await?
-            {
-                return Err(AccountsError::KeyHeldAlready);
-            }
+            self.keep_new_credential(transaction, account, &key, &credential)
+                .await?;
             self.commanded_in(
                 transaction,
                 account,
@@ -122,18 +123,11 @@ impl AccountsCore {
                     .keep_recovery_codes(transaction, account, &hashes)
                     .await?;
             }
-            self.sessions.end(transaction, &session.digest()).await?;
-            let opened = self
-                .session_opened_within(
-                    transaction,
-                    *account,
-                    standing.state,
-                    Stage::SignedIn,
-                    self.clock.now(),
-                )
+            let token = self
+                .session_renewed_within(transaction, account, standing.state, session)
                 .await?;
 
-            Ok::<_, AccountsError>((first, opened))
+            Ok::<_, AccountsError>((first, token))
         })?;
         self.check_sessions();
 
@@ -178,17 +172,14 @@ impl AccountsCore {
     ) -> Result<SessionToken, AccountsError> {
         self.assert_password_fits(account, password).await?;
 
-        let (token, _) = transacting::retrying!(&*self.transactions, |transaction| {
+        let token = transacting::retrying!(&*self.transactions, |transaction| {
             let standing = self.get(account).await?;
             self.assert_holds_key(&standing.state, key)?;
             self.key_credentials
                 .forget_credential(transaction, account, key)
                 .await?;
-            if !standing.state.answers_second_step_without_key(key) {
-                self.second_factors
-                    .forget_recovery_codes(transaction, account)
-                    .await?;
-            }
+            self.forget_recovery_codes_with_last_factor(transaction, account, &standing.state, key)
+                .await?;
             self.commanded_in(
                 transaction,
                 account,
@@ -197,16 +188,9 @@ impl AccountsCore {
                 &account.acting(),
             )
             .await?;
-            self.sessions.end(transaction, &session.digest()).await?;
 
-            self.session_opened_within(
-                transaction,
-                *account,
-                standing.state,
-                Stage::SignedIn,
-                self.clock.now(),
-            )
-            .await
+            self.session_renewed_within(transaction, account, standing.state, session)
+                .await
         })?;
         self.check_sessions();
 
@@ -227,72 +211,32 @@ impl AccountsCore {
     ) -> Result<AddedKey, AccountsError> {
         let ceremonies = self.key_ceremonies()?;
         self.assert_password_fits(account, password).await?;
-        let name = match self.get(account).await?.state.keys().get(replaced) {
-            Some(held) => held.name.clone(),
-            None => return Err(AccountsError::NoSuchKey),
-        };
-        let (role, credential) = ceremonies
-            .finish_adding(account, answer, self.clock.now())
-            .map_err(|refused| match refused {
-                CeremonyFailed::NothingUnderWay => AccountsError::NoKeyBeingAdded,
-                CeremonyFailed::Refused => AccountsError::KeyRefused,
-            })?;
-        self.assert_signs_in_alone(role)?;
-        let key = KeyId::generate(self.clock.now());
+        let replacement = self
+            .passkey_replacing(ceremonies, account, replaced, answer)
+            .await?;
 
-        let (token, _) = transacting::retrying!(&*self.transactions, |transaction| {
+        let token = transacting::retrying!(&*self.transactions, |transaction| {
             let standing = self.get(account).await?;
             self.assert_holds_key(&standing.state, replaced)?;
-            self.key_credentials
-                .forget_credential(transaction, account, replaced)
+            self.replace_credential(transaction, account, &replacement)
                 .await?;
-            if !self
-                .key_credentials
-                .keep_credential(transaction, account, &key, &credential)
-                .await?
-            {
-                return Err(AccountsError::KeyHeldAlready);
-            }
-            if !standing.state.answers_second_step_without_key(replaced) {
-                self.second_factors
-                    .forget_recovery_codes(transaction, account)
-                    .await?;
-            }
-            self.commanded_in(
+            self.forget_recovery_codes_with_last_factor(
                 transaction,
                 account,
-                Some(standing.version),
-                AccountCommand::RemoveKey { key: *replaced },
-                &account.acting(),
+                &standing.state,
+                replaced,
             )
             .await?;
-            self.commanded_in(
-                transaction,
-                account,
-                None,
-                AccountCommand::AddKey {
-                    key,
-                    name: name.clone(),
-                    role,
-                },
-                &account.acting(),
-            )
-            .await?;
-            self.sessions.end(transaction, &session.digest()).await?;
+            self.replace_key_within(transaction, account, standing.version, &replacement)
+                .await?;
 
-            self.session_opened_within(
-                transaction,
-                *account,
-                standing.state,
-                Stage::SignedIn,
-                self.clock.now(),
-            )
-            .await
+            self.session_renewed_within(transaction, account, standing.state, session)
+                .await
         })?;
         self.check_sessions();
 
         Ok(AddedKey {
-            key,
+            key: replacement.key,
             session: token,
             recovery_codes: None,
         })
@@ -313,7 +257,7 @@ impl AccountsCore {
         self.assert_password_fits(account, password).await?;
         let (codes, hashes) = RecoveryCode::drawn_and_hashed().await;
 
-        let (first, (token, _)) = transacting::retrying!(&*self.transactions, |transaction| {
+        let (first, token) = transacting::retrying!(&*self.transactions, |transaction| {
             let standing = self.get(account).await?;
             let Some(held) = standing.state.keys().get(key) else {
                 return Err(AccountsError::NoSuchKey);
@@ -332,18 +276,11 @@ impl AccountsCore {
                     .keep_recovery_codes(transaction, account, &hashes)
                     .await?;
             }
-            self.sessions.end(transaction, &session.digest()).await?;
-            let opened = self
-                .session_opened_within(
-                    transaction,
-                    *account,
-                    standing.state,
-                    Stage::SignedIn,
-                    self.clock.now(),
-                )
+            let token = self
+                .session_renewed_within(transaction, account, standing.state, session)
                 .await?;
 
-            Ok::<_, AccountsError>((first, opened))
+            Ok::<_, AccountsError>((first, token))
         })?;
         self.check_sessions();
 
@@ -352,6 +289,168 @@ impl AccountsCore {
             session: token,
             recovery_codes: first.then_some(codes),
         })
+    }
+
+    /// The passkey the browser made to replace the given key, under that key's name.
+    /// It refuses a key the account does not hold, and a key that does not sign in alone.
+    async fn passkey_replacing(
+        &self,
+        ceremonies: &KeyCeremonies,
+        account: &AccountId,
+        replaced: &KeyId,
+        answer: &Value,
+    ) -> Result<Replacement, AccountsError> {
+        let name = self.name_of_key(account, replaced).await?;
+        let (role, credential) = self.made_key(ceremonies, account, answer)?;
+        self.assert_signs_in_alone(role)?;
+
+        Ok(Replacement {
+            replaced: *replaced,
+            key: KeyId::generate(self.clock.now()),
+            name,
+            role,
+            credential,
+        })
+    }
+
+    /// The name of a key the account holds. It refuses a key the account does not hold.
+    async fn name_of_key(
+        &self,
+        account: &AccountId,
+        key: &KeyId,
+    ) -> Result<KeyName, AccountsError> {
+        match self.get(account).await?.state.keys().get(key) {
+            Some(held) => Ok(held.name.clone()),
+            None => Err(AccountsError::NoSuchKey),
+        }
+    }
+
+    /// The role and credential of the key the browser made.
+    /// It refuses an answer when no key is being added, or when the answer does not fit.
+    fn made_key(
+        &self,
+        ceremonies: &KeyCeremonies,
+        account: &AccountId,
+        answer: &Value,
+    ) -> Result<(KeyRole, KeyCredential), AccountsError> {
+        ceremonies
+            .finish_adding(account, answer, self.clock.now())
+            .map_err(|refused| match refused {
+                CeremonyFailed::NothingUnderWay => AccountsError::NoKeyBeingAdded,
+                CeremonyFailed::Refused => AccountsError::KeyRefused,
+            })
+    }
+
+    /// Keeps the credential of a new key. It refuses a credential that a key holds already.
+    async fn keep_new_credential(
+        &self,
+        transaction: &mut Transaction,
+        account: &AccountId,
+        key: &KeyId,
+        credential: &KeyCredential,
+    ) -> Result<(), AccountsError> {
+        if !self
+            .key_credentials
+            .keep_credential(transaction, account, key, credential)
+            .await?
+        {
+            return Err(AccountsError::KeyHeldAlready);
+        }
+
+        Ok(())
+    }
+
+    /// Forgets the replaced key's credential and keeps the new passkey's in its place.
+    async fn replace_credential(
+        &self,
+        transaction: &mut Transaction,
+        account: &AccountId,
+        replacement: &Replacement,
+    ) -> Result<(), AccountsError> {
+        self.key_credentials
+            .forget_credential(transaction, account, &replacement.replaced)
+            .await?;
+
+        self.keep_new_credential(
+            transaction,
+            account,
+            &replacement.key,
+            &replacement.credential,
+        )
+        .await
+    }
+
+    /// Forgets the account's recovery codes when the given key is its last second factor.
+    async fn forget_recovery_codes_with_last_factor(
+        &self,
+        transaction: &mut Transaction,
+        account: &AccountId,
+        holder: &Account,
+        key: &KeyId,
+    ) -> Result<(), AccountsError> {
+        if holder.answers_second_step_without_key(key) {
+            return Ok(());
+        }
+        self.second_factors
+            .forget_recovery_codes(transaction, account)
+            .await?;
+
+        Ok(())
+    }
+
+    /// Removes the replaced key from the account, and adds the new passkey under its name.
+    async fn replace_key_within(
+        &self,
+        transaction: &mut Transaction,
+        account: &AccountId,
+        version: Version,
+        replacement: &Replacement,
+    ) -> Result<(), AccountsError> {
+        self.commanded_in(
+            transaction,
+            account,
+            Some(version),
+            AccountCommand::RemoveKey {
+                key: replacement.replaced,
+            },
+            &account.acting(),
+        )
+        .await?;
+
+        self.commanded_in(
+            transaction,
+            account,
+            None,
+            AccountCommand::AddKey {
+                key: replacement.key,
+                name: replacement.name.clone(),
+                role: replacement.role,
+            },
+            &account.acting(),
+        )
+        .await
+    }
+
+    /// Ends the given session and opens a new, signed-in one in its place.
+    async fn session_renewed_within(
+        &self,
+        transaction: &mut Transaction,
+        account: &AccountId,
+        holder: Account,
+        session: &SessionToken,
+    ) -> Result<SessionToken, AccountsError> {
+        self.sessions.end(transaction, &session.digest()).await?;
+        let (token, _) = self
+            .session_opened_within(
+                transaction,
+                *account,
+                holder,
+                Stage::SignedIn,
+                self.clock.now(),
+            )
+            .await?;
+
+        Ok(token)
     }
 
     /// Refuses a password that does not belong to the account.

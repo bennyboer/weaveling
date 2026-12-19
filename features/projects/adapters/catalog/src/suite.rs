@@ -30,10 +30,6 @@ pub struct Committing<'a, C> {
     transactions: &'a dyn Transactions,
 }
 
-fn unreachable(failure: transacting::Failure) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
-}
-
 impl<C: ProjectCatalog> Committing<'_, C> {
     pub async fn begun(&self) -> Transaction {
         self.transactions
@@ -51,7 +47,7 @@ impl<C: ProjectCatalog> Committing<'_, C> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 
     pub async fn forget(&self, id: &ProjectId, at: OffsetDateTime) -> Result<(), CatalogError> {
@@ -63,7 +59,7 @@ impl<C: ProjectCatalog> Committing<'_, C> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 
     pub async fn forget_tombstones_laid_before(
@@ -80,7 +76,7 @@ impl<C: ProjectCatalog> Committing<'_, C> {
 
             Ok(forgotten)
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 }
 

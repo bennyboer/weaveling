@@ -11,7 +11,7 @@ use notifications_core::{
 };
 use speech::Language;
 use time::OffsetDateTime;
-use transacting::{Failure, Transaction};
+use transacting::Transaction;
 
 #[derive(Debug, Default)]
 pub struct InMemoryNoticeCatalog {
@@ -97,12 +97,8 @@ impl InMemoryNoticeCatalog {
                 .write()
                 .expect("notice catalog lock poisoned") = forgotten;
         })
-        .map_err(unreachable)
+        .map_err(CatalogError::backend)
     }
-}
-
-fn unreachable(failure: Failure) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
 }
 
 #[async_trait]

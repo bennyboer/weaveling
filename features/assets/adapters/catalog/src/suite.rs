@@ -6,7 +6,7 @@ use assets_core::{
 };
 use eventsourcing::{AccountId, Version};
 use time::OffsetDateTime;
-use transacting::{Failure, Transactions};
+use transacting::Transactions;
 
 #[async_trait::async_trait]
 pub trait Workbench: Sized {
@@ -19,10 +19,6 @@ pub trait Workbench: Sized {
     fn transactions(&self) -> &dyn Transactions;
 
     async fn cleanup(self);
-}
-
-fn unreachable(failure: Failure) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
 }
 
 fn ada() -> AccountId {
@@ -114,7 +110,7 @@ async fn usage<W: Workbench>(
         .transactions()
         .begin()
         .await
-        .map_err(unreachable)
+        .map_err(CatalogError::backend)
         .expect("beginning should succeed");
     let usage = bench
         .store()
@@ -151,7 +147,7 @@ async fn found<W: Workbench>(
         .transactions()
         .begin()
         .await
-        .map_err(unreachable)
+        .map_err(CatalogError::backend)
         .expect("beginning should succeed");
     let after = after.map(HeldMark::from);
     let held = bench
@@ -208,7 +204,7 @@ async fn named_as<W: Workbench>(bench: &W, namings: Vec<Naming>) {
         .transactions()
         .begin()
         .await
-        .map_err(unreachable)
+        .map_err(CatalogError::backend)
         .expect("beginning should succeed");
     for naming in namings {
         let store = bench.store();
@@ -270,7 +266,7 @@ async fn names_forgotten<W: Workbench>(bench: &W, before: i64, at_most: u64) -> 
         .transactions()
         .begin()
         .await
-        .map_err(unreachable)
+        .map_err(CatalogError::backend)
         .expect("beginning should succeed");
     let forgotten = bench
         .store()
@@ -657,7 +653,7 @@ async fn uploads<W: Workbench>(
         .transactions()
         .begin()
         .await
-        .map_err(unreachable)
+        .map_err(CatalogError::backend)
         .expect("beginning should succeed");
     let uploads = bench
         .store()
@@ -807,7 +803,7 @@ async fn held_in<W: Workbench>(
         .transactions()
         .begin()
         .await
-        .map_err(unreachable)
+        .map_err(CatalogError::backend)
         .expect("beginning should succeed");
     let uploads = bench
         .store()
@@ -915,7 +911,7 @@ async fn owned<W: Workbench>(bench: &W, owner: &Owner, at_most: u64) -> Vec<Asse
         .transactions()
         .begin()
         .await
-        .map_err(unreachable)
+        .map_err(CatalogError::backend)
         .expect("beginning should succeed");
     let owned = bench
         .store()
@@ -935,7 +931,7 @@ async fn held_of<W: Workbench>(bench: &W, ids: &[AssetId]) -> HashSet<AssetId> {
         .transactions()
         .begin()
         .await
-        .map_err(unreachable)
+        .map_err(CatalogError::backend)
         .expect("beginning should succeed");
     let held = bench
         .store()
@@ -955,7 +951,7 @@ async fn people<W: Workbench>(bench: &W, accounts: &[AccountId]) -> Vec<Person> 
         .transactions()
         .begin()
         .await
-        .map_err(unreachable)
+        .map_err(CatalogError::backend)
         .expect("beginning should succeed");
     let mut people = bench
         .store()

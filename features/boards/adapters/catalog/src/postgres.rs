@@ -94,10 +94,6 @@ impl PostgresBoardCatalog {
     }
 }
 
-fn unreachable(failure: impl std::error::Error + Send + Sync + 'static) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
-}
-
 #[async_trait]
 impl BoardCatalog for PostgresBoardCatalog {
     async fn remember(
@@ -108,9 +104,9 @@ impl BoardCatalog for PostgresBoardCatalog {
         sqlx::query(REMEMBER)
             .bind(summary.id.to_string())
             .bind(summary.project.to_string())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -124,21 +120,21 @@ impl BoardCatalog for PostgresBoardCatalog {
         sqlx::query(LAY_SUMMARY_TOMBSTONE)
             .bind(board.to_string())
             .bind(at)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         sqlx::query(FORGET)
             .bind(board.to_string())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         sqlx::query(LET_GO)
             .bind(board.to_string())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -148,16 +144,16 @@ impl BoardCatalog for PostgresBoardCatalog {
             .bind(project.to_string())
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         found
             .iter()
             .map(|row| {
-                let board: String = row.try_get("board").map_err(unreachable)?;
-                let project: String = row.try_get("project").map_err(unreachable)?;
+                let board: String = row.try_get("board").map_err(CatalogError::backend)?;
+                let project: String = row.try_get("project").map_err(CatalogError::backend)?;
 
                 Ok(BoardSummary {
-                    id: board.parse().map_err(unreachable)?,
+                    id: board.parse().map_err(CatalogError::backend)?,
                     project: ProjectLink::from(project.as_str()),
                 })
             })
@@ -174,16 +170,16 @@ impl BoardCatalog for PostgresBoardCatalog {
 
         sqlx::query(LET_GO)
             .bind(board.to_string())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         sqlx::query(HOLD)
             .bind(board.to_string())
             .bind(&held)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -193,14 +189,14 @@ impl BoardCatalog for PostgresBoardCatalog {
             .bind(idea.to_string())
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         found
             .iter()
             .map(|row| {
-                let board: String = row.try_get("board").map_err(unreachable)?;
+                let board: String = row.try_get("board").map_err(CatalogError::backend)?;
 
-                board.parse().map_err(unreachable)
+                board.parse().map_err(CatalogError::backend)
             })
             .collect()
     }
@@ -214,9 +210,9 @@ impl BoardCatalog for PostgresBoardCatalog {
         sqlx::query(LAY_TOMBSTONE)
             .bind(idea.to_string())
             .bind(at)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -230,24 +226,24 @@ impl BoardCatalog for PostgresBoardCatalog {
         let pieces = sqlx::query(FORGET_OLD_TOMBSTONES)
             .bind(before)
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .rows_affected();
         let summaries = sqlx::query(FORGET_OLD_SUMMARY_TOMBSTONES)
             .bind(before)
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .rows_affected();
 
         let projects = sqlx::query(FORGET_OLD_PROJECT_TOMBSTONES)
             .bind(before)
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .rows_affected();
 
         Ok(pieces + summaries + projects)
@@ -258,12 +254,12 @@ impl BoardCatalog for PostgresBoardCatalog {
             .bind(board.to_string())
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         found
             .iter()
             .map(|row| {
-                let idea: String = row.try_get("idea").map_err(unreachable)?;
+                let idea: String = row.try_get("idea").map_err(CatalogError::backend)?;
 
                 Ok(IdeaLink::from(idea.as_str()))
             })
@@ -279,9 +275,9 @@ impl BoardCatalog for PostgresBoardCatalog {
         sqlx::query(LAY_PROJECT_TOMBSTONE)
             .bind(project.to_string())
             .bind(at)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -291,7 +287,7 @@ impl BoardCatalog for PostgresBoardCatalog {
             .bind(project.to_string())
             .fetch_one(&self.pool)
             .await
-            .map_err(unreachable)
+            .map_err(CatalogError::backend)
     }
 
     async fn has_project_tombstone_within(
@@ -301,8 +297,8 @@ impl BoardCatalog for PostgresBoardCatalog {
     ) -> Result<bool, CatalogError> {
         sqlx::query_scalar(HAS_PROJECT_TOMBSTONE)
             .bind(project.to_string())
-            .fetch_one(connection(transaction).map_err(unreachable)?)
+            .fetch_one(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)
+            .map_err(CatalogError::backend)
     }
 }

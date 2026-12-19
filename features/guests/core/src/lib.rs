@@ -19,6 +19,7 @@ mod known_project_guest;
 mod known_project_guest_tests;
 mod known_project_guests;
 mod mailing;
+mod names;
 mod one_time_tokens;
 mod own_link_again;
 mod renaming;
@@ -29,9 +30,8 @@ mod subject;
 mod who_joined;
 
 pub use catalog::{
-    AccountNameCatalog, CatalogError, GuestCatalog, GuestInvitationCatalog, GuestInvitationSummary,
-    GuestSummary, KnownProjectGuestCatalog, KnownProjectGuestSummary, ProjectNameCatalog,
-    SubjectCatalog,
+    CatalogError, GuestCatalog, GuestInvitationCatalog, GuestInvitationSummary, GuestSummary,
+    KnownProjectGuestCatalog, KnownProjectGuestSummary, ProjectNameCatalog, SubjectCatalog,
 };
 pub use coming_back::CameBack;
 pub use error::GuestsError;

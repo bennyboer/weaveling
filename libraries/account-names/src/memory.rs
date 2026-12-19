@@ -3,9 +3,10 @@ use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use async_trait::async_trait;
 use eventsourcing::AccountId;
-use feedback_core::{AccountNameCatalog, CatalogError};
 use time::OffsetDateTime;
-use transacting::{Failure, Transaction};
+use transacting::Transaction;
+
+use crate::{AccountNameCatalog, AccountNameError};
 
 #[derive(Debug, Clone, Default)]
 struct Names {
@@ -13,53 +14,45 @@ struct Names {
     tombstones: HashMap<AccountId, OffsetDateTime>,
 }
 
+/// The names of the accounts, kept in memory.
+/// What a transaction wrote is undone when it rolls back.
 #[derive(Debug, Default)]
-pub struct InMemoryAccountNameCatalog {
+pub struct InMemoryAccountNames {
     names: Arc<RwLock<Names>>,
 }
 
-impl InMemoryAccountNameCatalog {
+impl InMemoryAccountNames {
     pub fn new() -> Self {
         Self::default()
     }
 
     fn read(&self) -> RwLockReadGuard<'_, Names> {
-        self.names
-            .read()
-            .expect("account name catalog lock poisoned")
+        self.names.read().expect("account names lock poisoned")
     }
 
     fn write(&self) -> RwLockWriteGuard<'_, Names> {
-        self.names
-            .write()
-            .expect("account name catalog lock poisoned")
+        self.names.write().expect("account names lock poisoned")
     }
 
-    fn undo_on_rollback(&self, transaction: &mut Transaction) -> Result<(), CatalogError> {
+    fn undo_on_rollback(&self, transaction: &mut Transaction) -> Result<(), AccountNameError> {
         let names = self.read().clone();
         let into_names = self.names.clone();
 
         transacting::memory::undo_on_rollback(transaction, move || {
-            *into_names
-                .write()
-                .expect("account name catalog lock poisoned") = names;
+            *into_names.write().expect("account names lock poisoned") = names;
         })
-        .map_err(unreachable)
+        .map_err(AccountNameError::backend)
     }
 }
 
-fn unreachable(failure: Failure) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
-}
-
 #[async_trait]
-impl AccountNameCatalog for InMemoryAccountNameCatalog {
+impl AccountNameCatalog for InMemoryAccountNames {
     async fn remember_name(
         &self,
         transaction: &mut Transaction,
         account: &AccountId,
         name: &str,
-    ) -> Result<(), CatalogError> {
+    ) -> Result<(), AccountNameError> {
         self.undo_on_rollback(transaction)?;
         let mut names = self.write();
 
@@ -75,7 +68,7 @@ impl AccountNameCatalog for InMemoryAccountNameCatalog {
         transaction: &mut Transaction,
         account: &AccountId,
         at: OffsetDateTime,
-    ) -> Result<(), CatalogError> {
+    ) -> Result<(), AccountNameError> {
         self.undo_on_rollback(transaction)?;
         let mut names = self.write();
 
@@ -90,7 +83,7 @@ impl AccountNameCatalog for InMemoryAccountNameCatalog {
         transaction: &mut Transaction,
         before: OffsetDateTime,
         at_most: u64,
-    ) -> Result<u64, CatalogError> {
+    ) -> Result<u64, AccountNameError> {
         self.undo_on_rollback(transaction)?;
         let mut names = self.write();
 
@@ -114,7 +107,7 @@ impl AccountNameCatalog for InMemoryAccountNameCatalog {
     async fn names_of(
         &self,
         accounts: &[AccountId],
-    ) -> Result<HashMap<AccountId, String>, CatalogError> {
+    ) -> Result<HashMap<AccountId, String>, AccountNameError> {
         let names = self.read();
 
         Ok(accounts
@@ -137,20 +130,17 @@ mod tests {
     use super::*;
     use crate::suite::Workbench;
 
-    struct InMemory(InMemoryAccountNameCatalog, InMemoryTransactions);
+    struct InMemory(InMemoryAccountNames, InMemoryTransactions);
 
     #[async_trait]
     impl Workbench for InMemory {
-        type Catalog = InMemoryAccountNameCatalog;
+        type Store = InMemoryAccountNames;
 
         async fn setup() -> Self {
-            Self(
-                InMemoryAccountNameCatalog::new(),
-                InMemoryTransactions::new(),
-            )
+            Self(InMemoryAccountNames::new(), InMemoryTransactions::new())
         }
 
-        fn catalog(&self) -> &Self::Catalog {
+        fn store(&self) -> &Self::Store {
             &self.0
         }
 
@@ -161,5 +151,5 @@ mod tests {
         async fn cleanup(self) {}
     }
 
-    crate::names_suite::names_conformance_tests!(InMemory);
+    crate::conformance_tests!(InMemory);
 }

@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use authorizing::{AccessChanges, AccessWatch, Act, Authorizer, AuthorizerError, Readable};
 use eventsourcing::Agent;
 
-use crate::catalog::{CatalogError, MembershipCatalog};
+use crate::catalog::MembershipCatalog;
 use crate::members::{ProjectLink, Role};
 
 pub struct MembersAuthorizer {
@@ -32,10 +32,6 @@ impl Role {
     }
 }
 
-fn unreachable(failure: CatalogError) -> AuthorizerError {
-    AuthorizerError::Unreachable(Box::new(failure))
-}
-
 #[async_trait]
 impl Authorizer for MembersAuthorizer {
     async fn may(&self, agent: &Agent, act: Act, project: &str) -> Result<bool, AuthorizerError> {
@@ -48,7 +44,7 @@ impl Authorizer for MembersAuthorizer {
                     .catalog
                     .role_of(&project, account)
                     .await
-                    .map_err(unreachable)?
+                    .map_err(AuthorizerError::backend)?
                     .is_some_and(|role| role.permits(act));
                 if !permitted || act == Act::Restore {
                     return Ok(permitted);
@@ -58,7 +54,7 @@ impl Authorizer for MembersAuthorizer {
                     .catalog
                     .is_in_the_trash(&project)
                     .await
-                    .map_err(unreachable)?)
+                    .map_err(AuthorizerError::backend)?)
             }
         }
     }
@@ -73,13 +69,13 @@ impl Authorizer for MembersAuthorizer {
                     .catalog
                     .memberships_of(account)
                     .await
-                    .map_err(unreachable)?
+                    .map_err(AuthorizerError::backend)?
                 {
                     if !self
                         .catalog
                         .is_in_the_trash(&membership.project)
                         .await
-                        .map_err(unreachable)?
+                        .map_err(AuthorizerError::backend)?
                     {
                         readable.insert(membership.project.to_string());
                     }
@@ -104,6 +100,8 @@ mod tests {
     use std::sync::Mutex;
 
     use eventsourcing::{AccountId, Version};
+
+    use crate::catalog::CatalogError;
     use time::OffsetDateTime;
 
     use super::*;

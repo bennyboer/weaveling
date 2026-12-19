@@ -70,23 +70,20 @@ impl PostgresProjectCatalog {
     }
 }
 
-fn unreachable(failure: impl std::error::Error + Send + Sync + 'static) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
-}
-
 fn to_summary(row: &PgRow) -> Result<ProjectSummary, CatalogError> {
-    let project: String = row.try_get("project").map_err(unreachable)?;
-    let version: i64 = row.try_get("version").map_err(unreachable)?;
-    let name: String = row.try_get("name").map_err(unreachable)?;
-    let created_at: OffsetDateTime = row.try_get("created_at").map_err(unreachable)?;
-    let updated_at: OffsetDateTime = row.try_get("updated_at").map_err(unreachable)?;
-    let trashed_until: Option<OffsetDateTime> =
-        row.try_get("trashed_until").map_err(unreachable)?;
+    let project: String = row.try_get("project").map_err(CatalogError::backend)?;
+    let version: i64 = row.try_get("version").map_err(CatalogError::backend)?;
+    let name: String = row.try_get("name").map_err(CatalogError::backend)?;
+    let created_at: OffsetDateTime = row.try_get("created_at").map_err(CatalogError::backend)?;
+    let updated_at: OffsetDateTime = row.try_get("updated_at").map_err(CatalogError::backend)?;
+    let trashed_until: Option<OffsetDateTime> = row
+        .try_get("trashed_until")
+        .map_err(CatalogError::backend)?;
 
     Ok(ProjectSummary {
-        id: project.parse().map_err(unreachable)?,
-        version: Version::of(u64::try_from(version).map_err(unreachable)?),
-        name: ProjectName::new(&name).map_err(unreachable)?,
+        id: project.parse().map_err(CatalogError::backend)?,
+        version: Version::of(u64::try_from(version).map_err(CatalogError::backend)?),
+        name: ProjectName::new(&name).map_err(CatalogError::backend)?,
         created_at,
         updated_at,
         trashed_until,
@@ -107,9 +104,9 @@ impl ProjectCatalog for PostgresProjectCatalog {
             .bind(summary.created_at)
             .bind(summary.updated_at)
             .bind(summary.trashed_until)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -123,14 +120,14 @@ impl ProjectCatalog for PostgresProjectCatalog {
         sqlx::query(LAY_TOMBSTONE)
             .bind(id.to_string())
             .bind(at)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
         sqlx::query(FORGET)
             .bind(id.to_string())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -144,9 +141,9 @@ impl ProjectCatalog for PostgresProjectCatalog {
         Ok(sqlx::query(FORGET_OLD_SUMMARY_TOMBSTONES)
             .bind(before)
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .rows_affected())
     }
 
@@ -154,7 +151,7 @@ impl ProjectCatalog for PostgresProjectCatalog {
         let found = sqlx::query(ALL)
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         found.iter().map(to_summary).collect()
     }
@@ -163,7 +160,7 @@ impl ProjectCatalog for PostgresProjectCatalog {
         let found = sqlx::query(IN_THE_TRASH)
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         found.iter().map(to_summary).collect()
     }
@@ -173,7 +170,7 @@ impl ProjectCatalog for PostgresProjectCatalog {
             .bind(ids.iter().map(ToString::to_string).collect::<Vec<String>>())
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         found.iter().map(to_summary).collect()
     }

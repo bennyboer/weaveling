@@ -369,6 +369,7 @@ fn problem_of(refusal: GuestsError) -> Problem {
         | GuestsError::NotKnownToProject => Problem::not_found(serving::NOT_FOUND, refusal),
         GuestsError::Authorizer(_)
         | GuestsError::Access(_)
+        | GuestsError::AccountNames(_)
         | GuestsError::Catalog(_)
         | GuestsError::Transaction(_)
         | GuestsError::Throttles(_)

@@ -29,10 +29,6 @@ pub struct Committing<'a, C> {
     transactions: &'a dyn Transactions,
 }
 
-fn unreachable(failure: transacting::Failure) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
-}
-
 impl<C: BoardCatalog> Committing<'_, C> {
     pub async fn begun(&self) -> Transaction {
         self.transactions
@@ -54,7 +50,7 @@ impl<C: BoardCatalog> Committing<'_, C> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 
     pub async fn forget(&self, board: &BoardId, at: OffsetDateTime) -> Result<(), CatalogError> {
@@ -66,7 +62,7 @@ impl<C: BoardCatalog> Committing<'_, C> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 
     pub async fn holds(&self, board: BoardId, ideas: &[IdeaLink]) -> Result<(), CatalogError> {
@@ -78,7 +74,7 @@ impl<C: BoardCatalog> Committing<'_, C> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 
     pub async fn lay_tombstone(
@@ -94,7 +90,7 @@ impl<C: BoardCatalog> Committing<'_, C> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 
     pub async fn forget_tombstones_laid_before(
@@ -111,7 +107,7 @@ impl<C: BoardCatalog> Committing<'_, C> {
 
             Ok(done)
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 
     pub async fn lay_project_tombstone(
@@ -127,7 +123,7 @@ impl<C: BoardCatalog> Committing<'_, C> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 }
 

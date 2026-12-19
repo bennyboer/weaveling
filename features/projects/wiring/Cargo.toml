@@ -10,7 +10,6 @@ chores = { version = "0.1.0", path = "../../../libraries/chores", package = "wea
 sqlx = { workspace = true, optional = true }
 
 wiring = { version = "0.1.0", path = "../../../libraries/wiring", package = "weaveling-wiring" }
-access = { version = "0.1.0", path = "../../../libraries/access", package = "weaveling-access" }
 authorizing = { version = "0.1.0", path = "../../../libraries/authorizing", package = "weaveling-authorizing" }
 
 
@@ -26,9 +25,8 @@ projects-rest = { version = "0.1.0", path = "../adapters/rest", package = "weave
 projects-catalog = { version = "0.1.0", path = "../adapters/catalog", package = "weaveling-projects-catalog" }
 projects-store = { version = "0.1.0", path = "../adapters/store", package = "weaveling-projects-store" }
 transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
-inbox = { version = "0.1.0", path = "../../../libraries/inbox", package = "weaveling-inbox" }
 trash = { version = "0.1.0", path = "../../../libraries/trash", package = "weaveling-trash" }
 
 [features]
-postgres = ["dep:sqlx", "wiring/postgres", "eventsourcing/postgres", "outbox/postgres", "inbox/postgres", "trash/postgres", "access/postgres", "projects-catalog/postgres"]
-sqlite = ["dep:sqlx", "wiring/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "inbox/sqlite", "trash/sqlite", "access/sqlite", "projects-catalog/sqlite"]
+postgres = ["dep:sqlx", "wiring/postgres", "eventsourcing/postgres", "outbox/postgres", "trash/postgres", "projects-catalog/postgres"]
+sqlite = ["dep:sqlx", "wiring/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "trash/sqlite", "projects-catalog/sqlite"]

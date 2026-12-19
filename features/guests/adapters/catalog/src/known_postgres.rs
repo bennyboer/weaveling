@@ -10,7 +10,7 @@ use time::OffsetDateTime;
 use transacting::Transaction;
 use transacting::postgres::connection;
 
-use crate::kept::{self, unreachable, unreadable};
+use crate::kept;
 
 const REMEMBER: &str = "
     INSERT INTO known_project_guests (
@@ -90,7 +90,7 @@ impl KnownProjectGuestCatalog for PostgresKnownProjectGuestCatalog {
         };
         sqlx::query(REMEMBER)
             .bind(summary.id.to_string())
-            .bind(i64::try_from(summary.version.count()).map_err(unreachable)?)
+            .bind(i64::try_from(summary.version.count()).map_err(CatalogError::backend)?)
             .bind(summary.project.as_str())
             .bind(account)
             .bind(email)
@@ -100,9 +100,9 @@ impl KnownProjectGuestCatalog for PostgresKnownProjectGuestCatalog {
             .bind(summary.with_guests)
             .bind(summary.reachable)
             .bind(summary.last_contacted_at)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -113,18 +113,18 @@ impl KnownProjectGuestCatalog for PostgresKnownProjectGuestCatalog {
         known: &KnownProjectGuestId,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
-        let connection = connection(transaction).map_err(unreachable)?;
+        let connection = connection(transaction).map_err(CatalogError::backend)?;
         sqlx::query(FORGET)
             .bind(known.to_string())
             .execute(&mut *connection)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
         sqlx::query(LAY_TOMBSTONE)
             .bind(known.to_string())
             .bind(at)
             .execute(&mut *connection)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -138,9 +138,9 @@ impl KnownProjectGuestCatalog for PostgresKnownProjectGuestCatalog {
         Ok(sqlx::query(FORGET_OLD_TOMBSTONES)
             .bind(before)
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .rows_affected())
     }
 
@@ -154,13 +154,13 @@ impl KnownProjectGuestCatalog for PostgresKnownProjectGuestCatalog {
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .iter()
             .map(|row| {
-                let known: String = row.try_get("known").map_err(unreachable)?;
+                let known: String = row.try_get("known").map_err(CatalogError::backend)?;
                 known
                     .parse()
-                    .map_err(|_| unreadable(format!("{known:?} is no known guest")))
+                    .map_err(|_| kept::unreadable(format!("{known:?} is no known guest")))
             })
             .collect()
     }
@@ -173,33 +173,36 @@ impl KnownProjectGuestCatalog for PostgresKnownProjectGuestCatalog {
             .bind(project.as_str())
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .iter()
             .map(|row| {
-                let known: String = row.try_get("known").map_err(unreachable)?;
-                let version: i64 = row.try_get("version").map_err(unreachable)?;
-                let project: String = row.try_get("project").map_err(unreachable)?;
-                let account: Option<String> = row.try_get("account").map_err(unreachable)?;
-                let email: Option<String> = row.try_get("email").map_err(unreachable)?;
-                let name: Option<String> = row.try_get("name").map_err(unreachable)?;
-                let subjects: String = row.try_get("subjects").map_err(unreachable)?;
-                let invited_address: Option<String> =
-                    row.try_get("invited_address").map_err(unreachable)?;
+                let known: String = row.try_get("known").map_err(CatalogError::backend)?;
+                let version: i64 = row.try_get("version").map_err(CatalogError::backend)?;
+                let project: String = row.try_get("project").map_err(CatalogError::backend)?;
+                let account: Option<String> =
+                    row.try_get("account").map_err(CatalogError::backend)?;
+                let email: Option<String> = row.try_get("email").map_err(CatalogError::backend)?;
+                let name: Option<String> = row.try_get("name").map_err(CatalogError::backend)?;
+                let subjects: String = row.try_get("subjects").map_err(CatalogError::backend)?;
+                let invited_address: Option<String> = row
+                    .try_get("invited_address")
+                    .map_err(CatalogError::backend)?;
 
                 Ok(KnownProjectGuestSummary {
                     id: known
                         .parse()
-                        .map_err(|_| unreadable(format!("{known:?} is no known guest")))?,
-                    version: Version::of(u64::try_from(version).map_err(unreachable)?),
+                        .map_err(|_| kept::unreadable(format!("{known:?} is no known guest")))?,
+                    version: Version::of(u64::try_from(version).map_err(CatalogError::backend)?),
                     project: ProjectLink::from(project.as_str()),
                     who: match (account, email) {
                         (Some(account), _) => KnownAs::Account(AccountId::from(account)),
-                        (None, Some(email)) => KnownAs::Address(
-                            EmailAddress::new(&email)
-                                .map_err(|_| unreadable(format!("{email:?} is no address")))?,
-                        ),
+                        (None, Some(email)) => {
+                            KnownAs::Address(EmailAddress::new(&email).map_err(|_| {
+                                kept::unreadable(format!("{email:?} is no address"))
+                            })?)
+                        }
                         (None, None) => {
-                            return Err(unreadable(format!(
+                            return Err(kept::unreadable(format!(
                                 "{known:?} is known by neither an account nor an address"
                             )));
                         }
@@ -209,12 +212,14 @@ impl KnownProjectGuestCatalog for PostgresKnownProjectGuestCatalog {
                     invited_address: invited_address
                         .map(|email| {
                             EmailAddress::new(&email)
-                                .map_err(|_| unreadable(format!("{email:?} is no address")))
+                                .map_err(|_| kept::unreadable(format!("{email:?} is no address")))
                         })
                         .transpose()?,
-                    with_guests: row.try_get("with_guests").map_err(unreachable)?,
-                    reachable: row.try_get("reachable").map_err(unreachable)?,
-                    last_contacted_at: row.try_get("last_contacted_at").map_err(unreachable)?,
+                    with_guests: row.try_get("with_guests").map_err(CatalogError::backend)?,
+                    reachable: row.try_get("reachable").map_err(CatalogError::backend)?,
+                    last_contacted_at: row
+                        .try_get("last_contacted_at")
+                        .map_err(CatalogError::backend)?,
                 })
             })
             .collect()

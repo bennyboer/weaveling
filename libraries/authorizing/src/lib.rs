@@ -40,6 +40,13 @@ pub enum AuthorizerError {
     Unreachable(#[source] Box<dyn Error + Send + Sync>),
 }
 
+impl AuthorizerError {
+    /// Who may do what could not be asked, for whatever reason the store gives.
+    pub fn backend(failure: impl Error + Send + Sync + 'static) -> Self {
+        Self::Unreachable(Box::new(failure))
+    }
+}
+
 #[async_trait]
 pub trait Authorizer: Send + Sync {
     async fn may(&self, agent: &Agent, act: Act, project: &str) -> Result<bool, AuthorizerError>;

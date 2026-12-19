@@ -16,8 +16,8 @@ use transacting::Transaction;
 use transacting::sqlite::connection;
 
 use crate::kept;
+use crate::kept::unreadable;
 use crate::kept::{KeptAbout, KeptChannel};
-use crate::kept::{unreachable, unreadable};
 
 const REMEMBER: &str = "
     INSERT INTO notices (
@@ -173,39 +173,39 @@ impl SqliteNoticeCatalog {
 }
 
 fn summary_of(row: &SqliteRow) -> Result<NoticeSummary, CatalogError> {
-    let id: String = row.try_get("notice").map_err(unreachable)?;
-    let version: i64 = row.try_get("version").map_err(unreachable)?;
-    let noted_at: String = row.try_get("noted_at").map_err(unreachable)?;
+    let id: String = row.try_get("notice").map_err(CatalogError::backend)?;
+    let version: i64 = row.try_get("version").map_err(CatalogError::backend)?;
+    let noted_at: String = row.try_get("noted_at").map_err(CatalogError::backend)?;
 
     Ok(NoticeSummary {
         id: id
             .parse::<NoticeId>()
             .map_err(|_| unreadable(format!("{id:?} is no notice")))?,
-        version: Version::of(u64::try_from(version).map_err(unreachable)?),
+        version: Version::of(u64::try_from(version).map_err(CatalogError::backend)?),
         account: row
             .try_get::<Option<String>, _>("account")
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .map(AccountId::from),
         about: kept::read(
-            row.try_get("project").map_err(unreachable)?,
+            row.try_get("project").map_err(CatalogError::backend)?,
             (
-                row.try_get("subject_kind").map_err(unreachable)?,
-                row.try_get("subject_id").map_err(unreachable)?,
+                row.try_get("subject_kind").map_err(CatalogError::backend)?,
+                row.try_get("subject_id").map_err(CatalogError::backend)?,
             ),
             row.try_get::<Json<KeptAbout>, _>("about")
-                .map_err(unreachable)?
+                .map_err(CatalogError::backend)?
                 .0,
         )?,
         channels: kept::read_channels(
             row.try_get::<Json<Vec<KeptChannel>>, _>("channels")
-                .map_err(unreachable)?
+                .map_err(CatalogError::backend)?
                 .0,
         ),
         noted_at: text::read(&noted_at)
             .ok_or_else(|| unreadable(format!("{noted_at:?} is no moment")))?,
         dismissed_at: row
             .try_get::<Option<String>, _>("dismissed_at")
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .map(|written| {
                 text::read(&written).ok_or_else(|| unreadable(format!("{written:?} is no moment")))
             })
@@ -223,7 +223,7 @@ impl NoticeCatalog for SqliteNoticeCatalog {
         let subject = kept::subject_of(&summary.about);
         sqlx::query(REMEMBER)
             .bind(summary.id.to_string())
-            .bind(i64::try_from(summary.version.count()).map_err(unreachable)?)
+            .bind(i64::try_from(summary.version.count()).map_err(CatalogError::backend)?)
             .bind(summary.account.as_ref().map(ToString::to_string))
             .bind(kept::project_of(&summary.about))
             .bind(Json(kept::kept_as(&summary.about)))
@@ -232,9 +232,9 @@ impl NoticeCatalog for SqliteNoticeCatalog {
             .bind(subject.0)
             .bind(subject.1)
             .bind(Json(kept::kept_channels(&summary.channels)))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -249,7 +249,7 @@ impl NoticeCatalog for SqliteNoticeCatalog {
             .bind(kept::channel_named(channel))
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .iter()
             .map(summary_of)
             .collect()
@@ -263,16 +263,16 @@ impl NoticeCatalog for SqliteNoticeCatalog {
         sqlx::query(FORGET_OTHERS_AT_ADDRESS)
             .bind(person.email.as_str())
             .bind(person.account.to_string())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
         sqlx::query(REMEMBER_PERSON)
             .bind(person.account.to_string())
             .bind(&person.name)
             .bind(person.email.as_str())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -284,18 +284,20 @@ impl NoticeCatalog for SqliteNoticeCatalog {
             ))
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .iter()
             .map(|row: &SqliteRow| {
                 Ok(Person {
                     account: AccountId::from(
-                        row.try_get::<String, _>("account").map_err(unreachable)?,
+                        row.try_get::<String, _>("account")
+                            .map_err(CatalogError::backend)?,
                     ),
-                    name: row.try_get("name").map_err(unreachable)?,
+                    name: row.try_get("name").map_err(CatalogError::backend)?,
                     email: EmailAddress::new(
-                        &row.try_get::<String, _>("email").map_err(unreachable)?,
+                        &row.try_get::<String, _>("email")
+                            .map_err(CatalogError::backend)?,
                     )
-                    .map_err(unreachable)?,
+                    .map_err(CatalogError::backend)?,
                 })
             })
             .collect()
@@ -306,7 +308,7 @@ impl NoticeCatalog for SqliteNoticeCatalog {
             .bind(email.as_str())
             .fetch_optional(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .map(AccountId::from))
     }
 
@@ -317,14 +319,14 @@ impl NoticeCatalog for SqliteNoticeCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(FORGET_PERSON)
             .bind(account.to_string())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
         sqlx::query(FORGET_LANGUAGE)
             .bind(account.to_string())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -336,11 +338,11 @@ impl NoticeCatalog for SqliteNoticeCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(REMEMBER_LANGUAGE)
             .bind(spoken.account.to_string())
-            .bind(i64::try_from(spoken.version.count()).map_err(unreachable)?)
+            .bind(i64::try_from(spoken.version.count()).map_err(CatalogError::backend)?)
             .bind(spoken.language.tag())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -350,7 +352,7 @@ impl NoticeCatalog for SqliteNoticeCatalog {
             .bind(account.to_string())
             .fetch_optional(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .map(|tag| {
                 Language::told(&tag).ok_or_else(|| unreadable(format!("{tag:?} is no language")))
             })
@@ -362,7 +364,7 @@ impl NoticeCatalog for SqliteNoticeCatalog {
             .bind(account.to_string())
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .into_iter()
             .map(|id| {
                 id.parse::<NoticeId>()
@@ -378,7 +380,7 @@ impl NoticeCatalog for SqliteNoticeCatalog {
             .bind(id)
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .into_iter()
             .map(|id| {
                 id.parse::<NoticeId>()
@@ -394,11 +396,11 @@ impl NoticeCatalog for SqliteNoticeCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(REMEMBER_PROJECT_NAME)
             .bind(named.project.to_string())
-            .bind(i64::try_from(named.version.count()).map_err(unreachable)?)
+            .bind(i64::try_from(named.version.count()).map_err(CatalogError::backend)?)
             .bind(&named.name)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -413,19 +415,19 @@ impl NoticeCatalog for SqliteNoticeCatalog {
             ))
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .iter()
             .map(|row: &SqliteRow| {
-                let version: i64 = row.try_get("version").map_err(unreachable)?;
+                let version: i64 = row.try_get("version").map_err(CatalogError::backend)?;
 
                 Ok(ProjectName {
                     project: ProjectLink::from(
                         row.try_get::<String, _>("project")
-                            .map_err(unreachable)?
+                            .map_err(CatalogError::backend)?
                             .as_str(),
                     ),
-                    version: Version::of(u64::try_from(version).map_err(unreachable)?),
-                    name: row.try_get("name").map_err(unreachable)?,
+                    version: Version::of(u64::try_from(version).map_err(CatalogError::backend)?),
+                    name: row.try_get("name").map_err(CatalogError::backend)?,
                 })
             })
             .collect()
@@ -440,14 +442,14 @@ impl NoticeCatalog for SqliteNoticeCatalog {
         sqlx::query(LAY_PROJECT_TOMBSTONE)
             .bind(project.to_string())
             .bind(text::written(at))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
         sqlx::query(FORGET_PROJECT_NAME)
             .bind(project.to_string())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -457,7 +459,7 @@ impl NoticeCatalog for SqliteNoticeCatalog {
             .bind(project.to_string())
             .fetch_one(&self.pool)
             .await
-            .map_err(unreachable)
+            .map_err(CatalogError::backend)
     }
 
     async fn accounts_noticed_about(
@@ -468,7 +470,7 @@ impl NoticeCatalog for SqliteNoticeCatalog {
             .bind(project.to_string())
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .into_iter()
             .map(AccountId::from)
             .collect())
@@ -483,10 +485,10 @@ impl NoticeCatalog for SqliteNoticeCatalog {
         sqlx::query_scalar::<_, String>(DUE_FOR_FORGETTING)
             .bind(text::written(dismissed_before))
             .bind(text::written(noted_before))
-            .bind(i64::try_from(at_most).map_err(unreachable)?)
+            .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .into_iter()
             .map(|id| {
                 id.parse::<NoticeId>()
@@ -504,14 +506,14 @@ impl NoticeCatalog for SqliteNoticeCatalog {
         sqlx::query(LAY_NOTICE_TOMBSTONE)
             .bind(notice.to_string())
             .bind(text::written(at))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
         sqlx::query(FORGET)
             .bind(notice.to_string())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -524,10 +526,10 @@ impl NoticeCatalog for SqliteNoticeCatalog {
     ) -> Result<u64, CatalogError> {
         Ok(sqlx::query(FORGET_OLD_NOTICE_TOMBSTONES)
             .bind(text::written(before))
-            .bind(i64::try_from(at_most).map_err(unreachable)?)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .rows_affected())
     }
 
@@ -539,10 +541,10 @@ impl NoticeCatalog for SqliteNoticeCatalog {
     ) -> Result<u64, CatalogError> {
         Ok(sqlx::query(FORGET_OLD_PROJECT_TOMBSTONES)
             .bind(text::written(before))
-            .bind(i64::try_from(at_most).map_err(unreachable)?)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .rows_affected())
     }
 }

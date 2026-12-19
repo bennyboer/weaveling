@@ -6,11 +6,11 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use async_trait::async_trait;
 use eventsourcing::AccountId;
 use guests_core::{
-    AccountNameCatalog, CatalogError, GuestInvitationCatalog, GuestInvitationId,
-    GuestInvitationSummary, KnownSubject, LinkToken, ProjectLink, Subject, SubjectCatalog,
+    CatalogError, GuestInvitationCatalog, GuestInvitationId, GuestInvitationSummary, KnownSubject,
+    LinkToken, ProjectLink, Subject, SubjectCatalog,
 };
 use time::OffsetDateTime;
-use transacting::{Failure, Transaction};
+use transacting::Transaction;
 
 /// The invitations to each subject, in memory, with a tombstone for each one forgotten.
 #[derive(Default, Clone)]
@@ -37,18 +37,6 @@ struct Subjects {
     gone: HashMap<Subject, OffsetDateTime>,
 }
 
-/// The names accounts signed up with, in memory, with a tombstone for each account deleted.
-#[derive(Default, Clone)]
-pub struct InMemoryAccountNameCatalog {
-    kept: Arc<Mutex<AccountNames>>,
-}
-
-#[derive(Default, Clone)]
-struct AccountNames {
-    kept: HashMap<AccountId, String>,
-    gone: HashMap<AccountId, OffsetDateTime>,
-}
-
 /// Takes out the tombstones laid before a time, the oldest first and no more than asked, answering how many.
 pub(crate) fn oldest_forgotten<K: Clone + Eq + Hash>(
     tombstones: &mut HashMap<K, OffsetDateTime>,
@@ -69,10 +57,6 @@ pub(crate) fn oldest_forgotten<K: Clone + Eq + Hash>(
     u64::try_from(due.len()).unwrap_or(u64::MAX)
 }
 
-fn unreachable(failure: Failure) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
-}
-
 /// Puts back what a shared value held, should the transaction be rolled back.
 fn undo_on_rollback<T: Clone + Send + Sync + 'static>(
     transaction: &mut Transaction,
@@ -84,7 +68,7 @@ fn undo_on_rollback<T: Clone + Send + Sync + 'static>(
     transacting::memory::undo_on_rollback(transaction, move || {
         *into.lock().expect("a guests list lock poisoned") = held;
     })
-    .map_err(unreachable)
+    .map_err(CatalogError::backend)
 }
 
 impl InMemoryGuestInvitationCatalog {
@@ -103,16 +87,6 @@ impl InMemorySubjectCatalog {
     }
 
     fn held(&self) -> MutexGuard<'_, Subjects> {
-        self.kept.lock().expect("a guests list lock poisoned")
-    }
-}
-
-impl InMemoryAccountNameCatalog {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    fn held(&self) -> MutexGuard<'_, AccountNames> {
         self.kept.lock().expect("a guests list lock poisoned")
     }
 }
@@ -370,53 +344,5 @@ impl SubjectCatalog for InMemorySubjectCatalog {
         closed.sort();
 
         Ok(closed)
-    }
-}
-
-#[async_trait]
-impl AccountNameCatalog for InMemoryAccountNameCatalog {
-    async fn remember_name(
-        &self,
-        transaction: &mut Transaction,
-        account: &AccountId,
-        name: &str,
-    ) -> Result<(), CatalogError> {
-        undo_on_rollback(transaction, &self.kept)?;
-        let mut kept = self.held();
-        if !kept.gone.contains_key(account) {
-            kept.kept.insert(account.clone(), name.to_owned());
-        }
-
-        Ok(())
-    }
-
-    async fn forget_name(
-        &self,
-        transaction: &mut Transaction,
-        account: &AccountId,
-        at: OffsetDateTime,
-    ) -> Result<(), CatalogError> {
-        undo_on_rollback(transaction, &self.kept)?;
-        let mut kept = self.held();
-        kept.kept.remove(account);
-        kept.gone.entry(account.clone()).or_insert(at);
-
-        Ok(())
-    }
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        undo_on_rollback(transaction, &self.kept)?;
-        let mut kept = self.held();
-
-        Ok(oldest_forgotten(&mut kept.gone, before, at_most))
-    }
-
-    async fn name_of(&self, account: &AccountId) -> Result<Option<String>, CatalogError> {
-        Ok(self.held().kept.get(account).cloned())
     }
 }

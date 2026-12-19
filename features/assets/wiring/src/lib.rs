@@ -4,7 +4,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use access::{InMemoryAccess, KeptAccess};
 use assets_catalog::{InMemoryAccountLimits, InMemoryAssetCatalog, InMemoryAssetUses};
 use assets_contents::{FolderContents, InMemoryContents};
 use assets_core::{AccountLimits, AssetCatalog, AssetEvent, AssetUses, AssetsCore, Contents};
@@ -16,14 +15,12 @@ use assets_messaging::{
     SweepAssetsOfDeletedOwnerListener,
 };
 use async_trait::async_trait;
-use authorizing::Authorizer;
 use chores::{Chore, ForgetOldTombstones};
 use clock::Clock;
 use eventsourcing::EventStore;
-use inbox::{Hearing, InMemoryInbox, Inbox};
 use outbox::Outbox;
 use transacting::Transactions;
-use wiring::{Assembled, Context, EventSourced, Feature, Storage, Unprepared, Wired};
+use wiring::{Assembled, Context, EventSourced, Feature, Heard, Storage, Unprepared, Wired};
 
 pub use assets_core::Limits;
 
@@ -61,12 +58,11 @@ pub struct Ports {
     pub events: Arc<dyn EventStore<AssetEvent>>,
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn AssetCatalog>,
-    pub access: KeptAccess,
     pub account_limits: Arc<dyn AccountLimits>,
     pub uses: Arc<dyn AssetUses>,
     pub guest_access: Arc<dyn GuestAccessCatalog>,
     pub contents: Arc<dyn Contents>,
-    pub inbox: Arc<dyn Inbox>,
+    pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,
     pub limits: Limits,
 }
@@ -81,21 +77,15 @@ pub struct Keeping {
 }
 
 pub fn core(ports: &Ports, context: &Context) -> AssetsCore {
-    let authorizer: Arc<dyn Authorizer> = if context.with_accounts {
-        Arc::new(ports.access.clone())
-    } else {
-        Arc::new(ports.access.clone().without_accounts())
-    };
-
     AssetsCore::new(
         ports.events.clone(),
         ports.transactions.clone(),
         ports.catalog.clone(),
-        ports.access.clone(),
+        ports.heard.access.clone(),
         ports.account_limits.clone(),
         ports.contents.clone(),
         Arc::new(WebpImages),
-        authorizer,
+        ports.heard.authorizer(context),
         ports.uses.clone(),
         ports.guest_access.clone(),
         context.clock.clone(),
@@ -104,7 +94,7 @@ pub fn core(ports: &Ports, context: &Context) -> AssetsCore {
 }
 
 pub fn wire(ports: &Ports, context: &Context) -> Wired {
-    let hearing = Hearing::new(ports.transactions.clone(), ports.inbox.clone());
+    let hearing = ports.heard.hearing(ports.transactions.clone());
     let assets = core(ports, context);
 
     Wired::serving(assets_rest::router(assets.clone()))
@@ -133,12 +123,12 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
                 assets: assets.clone(),
                 clock: context.clock.clone(),
             }),
-            Arc::new(ForgetOldTombstones::new(
+            Arc::new(ForgetOldTombstones::of(
                 "forget-old-asset-tombstones",
-                chores::tombstones_by(move |before, at_most| {
-                    let assets = assets.clone();
-                    async move { assets.forget_tombstones_laid_before(before, at_most).await }
-                }),
+                assets.clone(),
+                |assets: AssetsCore, before, at_most| async move {
+                    assets.forget_tombstones_laid_before(before, at_most).await
+                },
                 context.clock.clone(),
             )),
             Arc::new(hearing.forgetting("forget-old-asset-hearings", context.clock.clone())),
@@ -198,12 +188,11 @@ impl Feature for AssetFeature {
             events,
             transactions,
             catalog: Arc::new(InMemoryAssetCatalog::new()),
-            access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
             account_limits: Arc::new(InMemoryAccountLimits::new()),
             uses: Arc::new(InMemoryAssetUses::new()),
             guest_access: Arc::new(InMemoryGuestAccess::new()),
             contents: Arc::new(InMemoryContents::new()),
-            inbox: Arc::new(InMemoryInbox::new(context.clock.clone())),
+            heard: Heard::in_memory(context),
             outbox,
             limits: Limits::default(),
         }
@@ -226,12 +215,11 @@ impl Feature for AssetFeature {
             events,
             transactions,
             catalog: Arc::new(assets_catalog::PostgresAssetCatalog::new()),
-            access: KeptAccess::new(Arc::new(access::PostgresAccess::new(pool.clone()))),
             account_limits: Arc::new(assets_catalog::PostgresAccountLimits::new()),
             uses: Arc::new(assets_catalog::PostgresAssetUses::new()),
             guest_access: Arc::new(guest_access::PostgresGuestAccess::new(pool.clone())),
-            contents: Arc::new(assets_contents::PostgresContents::new(pool)),
-            inbox: Arc::new(inbox::PostgresInbox::new(context.clock.clone())),
+            contents: Arc::new(assets_contents::PostgresContents::new(pool.clone())),
+            heard: Heard::on_postgres(&pool, context),
             outbox,
             limits: Limits::default(),
         })
@@ -244,10 +232,11 @@ impl Feature for AssetFeature {
             outbox::postgres::migrations(),
             assets_catalog::postgres::migrations(),
             assets_contents::postgres::migrations(),
-            inbox::postgres::migrations(),
-            access::postgres::migrations(),
             guest_access::postgres::migrations(),
         ]
+        .into_iter()
+        .chain(Heard::postgres_migrations())
+        .collect()
     }
 
     #[cfg(feature = "sqlite")]
@@ -268,12 +257,11 @@ impl Feature for AssetFeature {
             events,
             transactions,
             catalog: Arc::new(assets_catalog::SqliteAssetCatalog::new()),
-            access: KeptAccess::new(Arc::new(access::SqliteAccess::new(pool.clone()))),
             account_limits: Arc::new(assets_catalog::SqliteAccountLimits::new()),
             uses: Arc::new(assets_catalog::SqliteAssetUses::new()),
             guest_access: Arc::new(guest_access::SqliteGuestAccess::new(pool.clone())),
             contents: Arc::new(FolderContents::new(folder)),
-            inbox: Arc::new(inbox::SqliteInbox::new(context.clock.clone())),
+            heard: Heard::on_sqlite(&pool, context),
             outbox,
             limits: Limits::default(),
         })
@@ -285,10 +273,11 @@ impl Feature for AssetFeature {
             eventsourcing::sqlite::migrations(),
             outbox::sqlite::migrations(),
             assets_catalog::sqlite::migrations(),
-            inbox::sqlite::migrations(),
-            access::sqlite::migrations(),
             guest_access::sqlite::migrations(),
         ]
+        .into_iter()
+        .chain(Heard::sqlite_migrations())
+        .collect()
     }
 
     fn outbox(ports: &Ports) -> Option<Arc<dyn Outbox>> {

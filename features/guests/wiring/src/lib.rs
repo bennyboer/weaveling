@@ -2,18 +2,17 @@ mod forgetting;
 
 use std::sync::Arc;
 
-use access::{InMemoryAccess, KeptAccess};
+use account_names::{AccountNameCatalog, InMemoryAccountNames};
 use authorizing::Authorizer;
 use chores::ForgetOldTombstones;
 use eventsourcing::{EventStore, InMemoryEventStore};
 use guests_catalog::{
-    InMemoryAccountNameCatalog, InMemoryGuestCatalog, InMemoryGuestInvitationCatalog,
-    InMemoryGuestSessions, InMemoryKnownProjectGuestCatalog, InMemoryProjectNameCatalog,
-    InMemorySubjectCatalog,
+    InMemoryGuestCatalog, InMemoryGuestInvitationCatalog, InMemoryGuestSessions,
+    InMemoryKnownProjectGuestCatalog, InMemoryProjectNameCatalog, InMemorySubjectCatalog,
 };
 use guests_core::{
-    AccountNameCatalog, GuestCatalog, GuestEvent, GuestInvitationCatalog, GuestInvitationEvent,
-    GuestMailing, GuestSessions, GuestsCore, KnownProjectGuestCatalog, KnownProjectGuestEvent,
+    GuestCatalog, GuestEvent, GuestInvitationCatalog, GuestInvitationEvent, GuestMailing,
+    GuestSessions, GuestsCore, KnownProjectGuestCatalog, KnownProjectGuestEvent,
     ProjectNameCatalog, SubjectCatalog,
 };
 use guests_messaging::{
@@ -23,7 +22,6 @@ use guests_messaging::{
     RenameKnownProjectGuestListener, TellMentionedGuestsListener,
     WithdrawLinksOfMembersGoneListener,
 };
-use inbox::{Hearing, InMemoryInbox, Inbox};
 use mailing::Mailer;
 use outbox::{InMemoryOutbox, Outbox};
 use throttling::{ForgetOldTries, HourlyCap, InMemoryThrottles, Throttles};
@@ -32,7 +30,7 @@ use transacting::{InMemoryTransactions, Transactions};
 use wiring::EventSourced;
 
 pub use guests_rest::RecognisingGuests;
-use wiring::{Assembled, Context, Feature, Storage, Unprepared, Wired};
+use wiring::{Assembled, Context, Feature, Heard, Storage, Unprepared, Wired};
 
 use crate::forgetting::{
     DeleteEndedGuestInvitations, ForgetDeletedGuestInvitations, ForgetRunOutGuestSessions,
@@ -54,13 +52,12 @@ pub struct Ports {
     /// How guests are mailed; none where the instance mails nothing to guests.
     pub mailing: Option<GuestMailing>,
     pub transactions: Arc<dyn Transactions>,
-    pub access: KeptAccess,
-    pub inbox: Arc<dyn Inbox>,
+    pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,
 }
 
 pub fn core(ports: &Ports, context: &Context) -> GuestsCore {
-    let authorizer: Arc<dyn Authorizer> = Arc::new(ports.access.clone());
+    let authorizer: Arc<dyn Authorizer> = Arc::new(ports.heard.access.clone());
 
     let guests = GuestsCore::new(
         ports.invitation_events.clone(),
@@ -74,7 +71,7 @@ pub fn core(ports: &Ports, context: &Context) -> GuestsCore {
         ports.known_project_guests.clone(),
         ports.sessions.clone(),
         ports.transactions.clone(),
-        ports.access.clone(),
+        ports.heard.access.clone(),
         authorizer,
         ports.throttles.clone(),
         context.clock.clone(),
@@ -88,7 +85,7 @@ pub fn core(ports: &Ports, context: &Context) -> GuestsCore {
 }
 
 pub fn wire(ports: &Ports, context: &Context) -> Wired {
-    let hearing = Hearing::new(ports.transactions.clone(), ports.inbox.clone());
+    let hearing = ports.heard.hearing(ports.transactions.clone());
     let guests = core(ports, context);
 
     Wired::serving(guests_rest::router(guests.clone()))
@@ -124,12 +121,12 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
                 ports.throttles.clone(),
                 context.clock.clone(),
             )),
-            Arc::new(ForgetOldTombstones::new(
+            Arc::new(ForgetOldTombstones::of(
                 "forget-old-guests-tombstones",
-                chores::tombstones_by(move |before, at_most| {
-                    let guests = guests.clone();
-                    async move { guests.forget_tombstones_laid_before(before, at_most).await }
-                }),
+                guests.clone(),
+                |guests: GuestsCore, before, at_most| async move {
+                    guests.forget_tombstones_laid_before(before, at_most).await
+                },
                 context.clock.clone(),
             )),
             Arc::new(hearing.forgetting("forget-old-guests-hearings", context.clock.clone())),
@@ -146,7 +143,7 @@ fn kept_in_memory(context: &Context) -> Ports {
     Ports {
         invitations: Arc::new(InMemoryGuestInvitationCatalog::new()),
         subjects: Arc::new(InMemorySubjectCatalog::new()),
-        names: Arc::new(InMemoryAccountNameCatalog::new()),
+        names: Arc::new(InMemoryAccountNames::new()),
         project_names: Arc::new(InMemoryProjectNameCatalog::new()),
         guests: Arc::new(InMemoryGuestCatalog::new()),
         known_project_guests: Arc::new(InMemoryKnownProjectGuestCatalog::new()),
@@ -166,8 +163,7 @@ fn kept_in_memory(context: &Context) -> Ports {
         throttles: Arc::new(InMemoryThrottles::default()),
         mailing: None,
         transactions: Arc::new(InMemoryTransactions::new()),
-        access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
-        inbox: Arc::new(InMemoryInbox::new(context.clock.clone())),
+        heard: Heard::in_memory(context),
         outbox,
     }
 }
@@ -237,9 +233,7 @@ impl Feature for GuestsFeature {
                 pool.clone(),
             )),
             subjects: Arc::new(guests_catalog::PostgresSubjectCatalog::new(pool.clone())),
-            names: Arc::new(guests_catalog::PostgresAccountNameCatalog::new(
-                pool.clone(),
-            )),
+            names: Arc::new(account_names::PostgresAccountNames::new(pool.clone())),
             project_names: Arc::new(guests_catalog::PostgresProjectNameCatalog::new(
                 pool.clone(),
             )),
@@ -262,8 +256,7 @@ impl Feature for GuestsFeature {
             throttles: Arc::new(throttling::PostgresThrottles::new(pool.clone())),
             mailing: None,
             transactions,
-            access: KeptAccess::new(Arc::new(access::PostgresAccess::new(pool))),
-            inbox: Arc::new(inbox::PostgresInbox::new(context.clock.clone())),
+            heard: Heard::on_postgres(&pool, context),
             outbox,
         })
     }
@@ -274,10 +267,12 @@ impl Feature for GuestsFeature {
             eventsourcing::postgres::migrations(),
             outbox::postgres::migrations(),
             guests_catalog::postgres::migrations(),
-            inbox::postgres::migrations(),
             throttling::postgres::migrations(),
-            access::postgres::migrations(),
+            account_names::postgres::migrations(),
         ]
+        .into_iter()
+        .chain(Heard::postgres_migrations())
+        .collect()
     }
 
     #[cfg(feature = "sqlite")]
@@ -298,7 +293,7 @@ impl Feature for GuestsFeature {
                 pool.clone(),
             )),
             subjects: Arc::new(guests_catalog::SqliteSubjectCatalog::new(pool.clone())),
-            names: Arc::new(guests_catalog::SqliteAccountNameCatalog::new(pool.clone())),
+            names: Arc::new(account_names::SqliteAccountNames::new(pool.clone())),
             project_names: Arc::new(guests_catalog::SqliteProjectNameCatalog::new(pool.clone())),
             guests: Arc::new(guests_catalog::SqliteGuestCatalog::new(pool.clone())),
             known_project_guests: Arc::new(guests_catalog::SqliteKnownProjectGuestCatalog::new(
@@ -319,8 +314,7 @@ impl Feature for GuestsFeature {
             throttles: Arc::new(throttling::SqliteThrottles::new(pool.clone())),
             mailing: None,
             transactions,
-            access: KeptAccess::new(Arc::new(access::SqliteAccess::new(pool))),
-            inbox: Arc::new(inbox::SqliteInbox::new(context.clock.clone())),
+            heard: Heard::on_sqlite(&pool, context),
             outbox,
         })
     }
@@ -331,10 +325,12 @@ impl Feature for GuestsFeature {
             eventsourcing::sqlite::migrations(),
             outbox::sqlite::migrations(),
             guests_catalog::sqlite::migrations(),
-            inbox::sqlite::migrations(),
             throttling::sqlite::migrations(),
-            access::sqlite::migrations(),
+            account_names::sqlite::migrations(),
         ]
+        .into_iter()
+        .chain(Heard::sqlite_migrations())
+        .collect()
     }
 
     fn outbox(ports: &Ports) -> Option<Arc<dyn Outbox>> {

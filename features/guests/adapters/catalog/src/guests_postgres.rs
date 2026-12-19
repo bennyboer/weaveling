@@ -12,7 +12,6 @@ use transacting::Transaction;
 use transacting::postgres::connection;
 
 use crate::kept;
-use crate::kept::{unreachable, unreadable};
 
 const REMEMBER: &str = "
     INSERT INTO guests (
@@ -101,58 +100,63 @@ impl PostgresGuestCatalog {
 }
 
 fn summary_of(row: &PgRow) -> Result<GuestSummary, CatalogError> {
-    let id: String = row.try_get("guest").map_err(unreachable)?;
-    let version: i64 = row.try_get("version").map_err(unreachable)?;
-    let invitation: String = row.try_get("invitation").map_err(unreachable)?;
-    let kind: String = row.try_get("subject_kind").map_err(unreachable)?;
-    let subject: String = row.try_get("subject_id").map_err(unreachable)?;
-    let project: String = row.try_get("project").map_err(unreachable)?;
+    let id: String = row.try_get("guest").map_err(CatalogError::backend)?;
+    let version: i64 = row.try_get("version").map_err(CatalogError::backend)?;
+    let invitation: String = row.try_get("invitation").map_err(CatalogError::backend)?;
+    let kind: String = row.try_get("subject_kind").map_err(CatalogError::backend)?;
+    let subject: String = row.try_get("subject_id").map_err(CatalogError::backend)?;
+    let project: String = row.try_get("project").map_err(CatalogError::backend)?;
 
     Ok(GuestSummary {
         id: id
             .parse::<GuestId>()
-            .map_err(|_| unreadable(format!("{id:?} is no guest")))?,
-        version: Version::of(u64::try_from(version).map_err(unreachable)?),
+            .map_err(|_| kept::unreadable(format!("{id:?} is no guest")))?,
+        version: Version::of(u64::try_from(version).map_err(CatalogError::backend)?),
         invitation: invitation
             .parse::<GuestInvitationId>()
-            .map_err(|_| unreadable(format!("{invitation:?} is no invitation")))?,
+            .map_err(|_| kept::unreadable(format!("{invitation:?} is no invitation")))?,
         subject: kept::subject_read(&kind, &subject)?,
         project: ProjectLink::from(project.as_str()),
         through: kept::through_read(
             row.try_get::<String, _>("through_meant")
-                .map_err(unreachable)?
+                .map_err(CatalogError::backend)?
                 .as_str(),
-            row.try_get("through_purpose").map_err(unreachable)?,
-            row.try_get("through_email").map_err(unreachable)?,
+            row.try_get("through_purpose")
+                .map_err(CatalogError::backend)?,
+            row.try_get("through_email")
+                .map_err(CatalogError::backend)?,
         )?,
         who: joiner_of(row)?,
-        joined_at: row.try_get("joined_at").map_err(unreachable)?,
-        shut_out_at: row.try_get("shut_out_at").map_err(unreachable)?,
-        shut_out_settled: row.try_get("shut_out_settled").map_err(unreachable)?,
+        joined_at: row.try_get("joined_at").map_err(CatalogError::backend)?,
+        shut_out_at: row.try_get("shut_out_at").map_err(CatalogError::backend)?,
+        shut_out_settled: row
+            .try_get("shut_out_settled")
+            .map_err(CatalogError::backend)?,
     })
 }
 
 /// Who joined, as a row keeps it: an account, or a name with the digest of an access token and perhaps an address.
 fn joiner_of(row: &PgRow) -> Result<Joiner, CatalogError> {
-    let account: Option<String> = row.try_get("account").map_err(unreachable)?;
+    let account: Option<String> = row.try_get("account").map_err(CatalogError::backend)?;
     if let Some(account) = account {
         return Ok(Joiner::Account(AccountId::from(account.as_str())));
     }
-    let name: Option<String> = row.try_get("name").map_err(unreachable)?;
-    let email: Option<String> = row.try_get("email").map_err(unreachable)?;
-    let access_token: Option<String> = row.try_get("access_token").map_err(unreachable)?;
+    let name: Option<String> = row.try_get("name").map_err(CatalogError::backend)?;
+    let email: Option<String> = row.try_get("email").map_err(CatalogError::backend)?;
+    let access_token: Option<String> =
+        row.try_get("access_token").map_err(CatalogError::backend)?;
 
     Ok(Joiner::Named {
-        name: GuestName::kept(
-            name.ok_or_else(|| unreadable("a guest without an account has no name".to_owned()))?,
-        ),
+        name: GuestName::kept(name.ok_or_else(|| {
+            kept::unreadable("a guest without an account has no name".to_owned())
+        })?),
         email: email
             .as_deref()
             .map(EmailAddress::new)
             .transpose()
-            .map_err(|_| unreadable("a guest's address is no address".to_owned()))?,
+            .map_err(|_| kept::unreadable("a guest's address is no address".to_owned()))?,
         access_token: AccessTokenDigest::kept(access_token.ok_or_else(|| {
-            unreadable("a guest without an account has no access token".to_owned())
+            kept::unreadable("a guest without an account has no access token".to_owned())
         })?),
     })
 }
@@ -168,7 +172,7 @@ impl GuestCatalog for PostgresGuestCatalog {
         let through = kept::through_columns(&summary.through);
         sqlx::query(REMEMBER)
             .bind(summary.id.to_string())
-            .bind(i64::try_from(summary.version.count()).map_err(unreachable)?)
+            .bind(i64::try_from(summary.version.count()).map_err(CatalogError::backend)?)
             .bind(summary.invitation.to_string())
             .bind(kind)
             .bind(subject)
@@ -183,9 +187,9 @@ impl GuestCatalog for PostgresGuestCatalog {
             .bind(summary.shut_out_settled)
             .bind(through.meant)
             .bind(through.email)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -198,7 +202,7 @@ impl GuestCatalog for PostgresGuestCatalog {
             .bind(digest.as_str())
             .fetch_optional(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .as_ref()
             .map(summary_of)
             .transpose()
@@ -214,7 +218,7 @@ impl GuestCatalog for PostgresGuestCatalog {
             .bind(email.as_str())
             .fetch_optional(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .as_ref()
             .map(summary_of)
             .transpose()
@@ -228,12 +232,12 @@ impl GuestCatalog for PostgresGuestCatalog {
             .bind(invitation.to_string())
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .iter()
             .map(|guest| {
                 guest
                     .parse::<GuestId>()
-                    .map_err(|_| unreadable(format!("{guest:?} is no guest")))
+                    .map_err(|_| kept::unreadable(format!("{guest:?} is no guest")))
             })
             .collect()
     }
@@ -244,18 +248,18 @@ impl GuestCatalog for PostgresGuestCatalog {
         guest: &GuestId,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
-        let connection = connection(transaction).map_err(unreachable)?;
+        let connection = connection(transaction).map_err(CatalogError::backend)?;
         sqlx::query(FORGET_GUEST)
             .bind(guest.to_string())
             .execute(&mut *connection)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
         sqlx::query(LAY_GUEST_TOMBSTONE)
             .bind(guest.to_string())
             .bind(at)
             .execute(&mut *connection)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -269,9 +273,9 @@ impl GuestCatalog for PostgresGuestCatalog {
         Ok(sqlx::query(FORGET_OLD_GUEST_TOMBSTONES)
             .bind(before)
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .rows_affected())
     }
 
@@ -285,12 +289,12 @@ impl GuestCatalog for PostgresGuestCatalog {
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .iter()
             .map(|guest| {
                 guest
                     .parse::<GuestId>()
-                    .map_err(|_| unreadable(format!("{guest:?} is no guest")))
+                    .map_err(|_| kept::unreadable(format!("{guest:?} is no guest")))
             })
             .collect()
     }
@@ -302,7 +306,7 @@ impl GuestCatalog for PostgresGuestCatalog {
             .bind(id)
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .iter()
             .map(summary_of)
             .collect()
@@ -313,7 +317,7 @@ impl GuestCatalog for PostgresGuestCatalog {
             .bind(account.as_str())
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .iter()
             .map(summary_of)
             .collect()

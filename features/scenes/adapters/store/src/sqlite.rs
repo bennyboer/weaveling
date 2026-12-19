@@ -1,5 +1,4 @@
 use std::collections::BTreeSet;
-use std::error::Error;
 use std::sync::Arc;
 
 use crate::compaction::COMPACT_AFTER;
@@ -140,7 +139,7 @@ impl SqliteSceneStore {
             .bind(id.to_string())
             .fetch_optional(connection(transaction)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(StoreError::backend)?;
         let Some(project) = project else {
             return Err(StoreError::NotFound(id));
         };
@@ -164,7 +163,7 @@ impl SqliteSceneStore {
 
         sqlite::enqueue(transaction, origin, &mapping.message(&change))
             .await
-            .map_err(unreachable)
+            .map_err(StoreError::backend)
     }
 
     pub async fn compact(&self, id: SceneId) -> Result<bool, StoreError> {
@@ -174,7 +173,7 @@ impl SqliteSceneStore {
             .bind(id.to_string())
             .fetch_optional(connection(&mut transaction)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(StoreError::backend)?;
         let Some(project) = found else {
             return Err(StoreError::NotFound(id));
         };
@@ -190,16 +189,16 @@ impl SqliteSceneStore {
             .bind(scene.everything())
             .fetch_one(connection(&mut transaction)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(StoreError::backend)?;
 
         sqlx::query(FORGET_BEFORE)
             .bind(id.to_string())
             .bind(collapsed)
             .execute(connection(&mut transaction)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(StoreError::backend)?;
 
-        transaction.finish().await.map_err(unreachable)?;
+        transaction.finish().await.map_err(StoreError::backend)?;
 
         Ok(true)
     }
@@ -208,7 +207,7 @@ impl SqliteSceneStore {
         SqliteTransactions::new(self.pool.clone())
             .begin()
             .await
-            .map_err(unreachable)
+            .map_err(StoreError::backend)
     }
 
     async fn parts(
@@ -220,7 +219,7 @@ impl SqliteSceneStore {
             .bind(id.to_string())
             .fetch_all(connection(transaction)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(StoreError::backend)?;
 
         Ok(found
             .iter()
@@ -233,9 +232,7 @@ fn grown(id: SceneId, project: ProjectLink, parts: &[Vec<u8>]) -> Result<Scene, 
     let scene = Scene::empty(id, project);
 
     for part in parts {
-        scene
-            .apply(part)
-            .map_err(|reason| StoreError::Backend(Box::new(reason)))?;
+        scene.apply(part).map_err(StoreError::backend)?;
     }
 
     Ok(scene)
@@ -249,7 +246,7 @@ async fn bumped(
         .bind(id.to_string())
         .fetch_one(connection(transaction)?)
         .await
-        .map_err(unreachable)?;
+        .map_err(StoreError::backend)?;
 
     Ok((
         u64::try_from(version).expect("a version counts up from zero"),
@@ -258,11 +255,7 @@ async fn bumped(
 }
 
 fn connection(transaction: &mut Transaction) -> Result<&mut SqliteConnection, StoreError> {
-    transacting::sqlite::connection(transaction).map_err(unreachable)
-}
-
-fn unreachable(failure: impl Error + Send + Sync + 'static) -> StoreError {
-    StoreError::Backend(Box::new(failure))
+    transacting::sqlite::connection(transaction).map_err(StoreError::backend)
 }
 
 fn is_taken(failure: &sqlx::Error) -> bool {
@@ -286,7 +279,7 @@ impl SceneStore for SqliteSceneStore {
             .await
             .map_err(|failure| match is_taken(&failure) {
                 true => StoreError::Conflict(id),
-                false => unreachable(failure),
+                false => StoreError::backend(failure),
             })?;
 
         sqlx::query(WRITE_SNAPSHOT)
@@ -294,7 +287,7 @@ impl SceneStore for SqliteSceneStore {
             .bind(scene.everything())
             .fetch_one(connection(transaction)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(StoreError::backend)?;
 
         self.enqueue_change(
             transaction,
@@ -313,7 +306,7 @@ impl SceneStore for SqliteSceneStore {
             .bind(id.to_string())
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(StoreError::backend)?;
 
         if found.is_empty() {
             return Err(StoreError::NotFound(id));
@@ -328,14 +321,14 @@ impl SceneStore for SqliteSceneStore {
             .bind(id.to_string())
             .fetch_one(&self.pool)
             .await
-            .map_err(unreachable)?;
-        let title = SceneTitle::new(&title).map_err(|why| StoreError::Backend(Box::new(why)))?;
+            .map_err(StoreError::backend)?;
+        let title = SceneTitle::new(&title).map_err(StoreError::backend)?;
 
         let ideas: Vec<String> = sqlx::query_scalar(LINKED_IDEAS)
             .bind(id.to_string())
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(StoreError::backend)?;
 
         Ok(grown(id, ProjectLink::from(project), &parts)?
             .titled(title)
@@ -357,18 +350,18 @@ impl SceneStore for SqliteSceneStore {
             .await
             .map_err(|failure| match is_unknown(&failure) {
                 true => StoreError::NotFound(id),
-                false => unreachable(failure),
+                false => StoreError::backend(failure),
             })?;
         sqlx::query(PROSE_MOVED)
             .bind(id.to_string())
             .execute(connection(transaction)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(StoreError::backend)?;
         let tail: i64 = sqlx::query_scalar(TAIL)
             .bind(id.to_string())
             .fetch_one(connection(transaction)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(StoreError::backend)?;
 
         if tail > self.compact_after {
             let store = self.clone();
@@ -397,7 +390,7 @@ impl SceneStore for SqliteSceneStore {
             .bind(title.as_str())
             .fetch_optional(connection(transaction)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(StoreError::backend)?;
         let Some((project, version)) = retitled else {
             return Err(StoreError::NotFound(id));
         };
@@ -434,7 +427,7 @@ impl SceneStore for SqliteSceneStore {
             .bind(i64::try_from(as_of).expect("a version fits a signed 64-bit column"))
             .execute(connection(transaction)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(StoreError::backend)?;
 
         Ok(())
     }
@@ -498,7 +491,7 @@ impl SceneStore for SqliteSceneStore {
             .await
             .map_err(|failure| match is_unknown(&failure) {
                 true => StoreError::NotFound(id),
-                false => unreachable(failure),
+                false => StoreError::backend(failure),
             })?;
 
         if linked.rows_affected() > 0 {
@@ -528,7 +521,7 @@ impl SceneStore for SqliteSceneStore {
             .bind(id.to_string())
             .fetch_optional(connection(transaction)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(StoreError::backend)?;
         if known.is_none() {
             return Err(StoreError::NotFound(id));
         }
@@ -538,7 +531,7 @@ impl SceneStore for SqliteSceneStore {
             .bind(idea.as_str())
             .execute(connection(transaction)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(StoreError::backend)?;
 
         if unlinked.rows_affected() > 0 {
             let (version, project) = bumped(transaction, id).await?;
@@ -566,7 +559,7 @@ impl SceneStore for SqliteSceneStore {
             .bind(idea.as_str())
             .execute(connection(transaction)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(StoreError::backend)?;
 
         Ok(())
     }
@@ -583,15 +576,11 @@ impl SceneStore for SqliteSceneStore {
             .bind(at_most as i64)
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(StoreError::backend)?;
 
         found
             .iter()
-            .map(|scene| {
-                scene
-                    .parse()
-                    .map_err(|why| StoreError::Backend(Box::new(why)))
-            })
+            .map(|scene| scene.parse().map_err(StoreError::backend))
             .collect()
     }
 
@@ -600,11 +589,11 @@ impl SceneStore for SqliteSceneStore {
             .bind(id.to_string())
             .fetch_optional(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(StoreError::backend)?;
 
-        version.ok_or(StoreError::NotFound(id)).and_then(|version| {
-            u64::try_from(version).map_err(|why| StoreError::Backend(Box::new(why)))
-        })
+        version
+            .ok_or(StoreError::NotFound(id))
+            .and_then(|version| u64::try_from(version).map_err(StoreError::backend))
     }
 
     async fn prose_version_of(&self, id: SceneId) -> Result<u64, StoreError> {
@@ -612,11 +601,11 @@ impl SceneStore for SqliteSceneStore {
             .bind(id.to_string())
             .fetch_optional(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(StoreError::backend)?;
 
-        version.ok_or(StoreError::NotFound(id)).and_then(|version| {
-            u64::try_from(version).map_err(|why| StoreError::Backend(Box::new(why)))
-        })
+        version
+            .ok_or(StoreError::NotFound(id))
+            .and_then(|version| u64::try_from(version).map_err(StoreError::backend))
     }
 
     async fn version_within(
@@ -628,11 +617,11 @@ impl SceneStore for SqliteSceneStore {
             .bind(id.to_string())
             .fetch_optional(connection(transaction)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(StoreError::backend)?;
 
-        version.ok_or(StoreError::NotFound(id)).and_then(|version| {
-            u64::try_from(version).map_err(|why| StoreError::Backend(Box::new(why)))
-        })
+        version
+            .ok_or(StoreError::NotFound(id))
+            .and_then(|version| u64::try_from(version).map_err(StoreError::backend))
     }
 
     async fn untold(&self, at_most: usize) -> Result<Vec<SceneId>, StoreError> {
@@ -640,15 +629,11 @@ impl SceneStore for SqliteSceneStore {
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(StoreError::backend)?;
 
         found
             .iter()
-            .map(|scene| {
-                scene
-                    .parse()
-                    .map_err(|why| StoreError::Backend(Box::new(why)))
-            })
+            .map(|scene| scene.parse().map_err(StoreError::backend))
             .collect()
     }
 
@@ -657,7 +642,7 @@ impl SceneStore for SqliteSceneStore {
             .bind(id.to_string())
             .fetch_optional(connection(transaction)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(StoreError::backend)?;
         let Some(project) = gone else {
             return Err(StoreError::NotFound(id));
         };

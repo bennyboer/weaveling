@@ -3,8 +3,6 @@ use async_trait::async_trait;
 use sqlx::PgPool;
 use sqlx::migrate::Migrator;
 
-use crate::unreachable;
-
 const KEEP: &str = "
     INSERT INTO asset_contents (asset, piece, bytes) VALUES ($1, $2, $3)
     ON CONFLICT (asset, piece) DO UPDATE SET bytes = excluded.bytes
@@ -49,7 +47,7 @@ impl Contents for PostgresContents {
             .bind(bytes)
             .execute(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(ContentsError::backend)?;
 
         Ok(())
     }
@@ -60,7 +58,7 @@ impl Contents for PostgresContents {
             .bind(piece.name())
             .fetch_optional(&self.pool)
             .await
-            .map_err(unreachable)
+            .map_err(ContentsError::backend)
     }
 
     async fn forget(&self, asset: &AssetId) -> Result<(), ContentsError> {
@@ -68,7 +66,7 @@ impl Contents for PostgresContents {
             .bind(asset.to_string())
             .execute(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(ContentsError::backend)?;
 
         Ok(())
     }
@@ -80,14 +78,14 @@ impl Contents for PostgresContents {
     ) -> Result<Vec<AssetId>, ContentsError> {
         let stored: Vec<String> = sqlx::query_scalar(STORED)
             .bind(after.map(ToString::to_string).unwrap_or_default())
-            .bind(i64::try_from(at_most).map_err(unreachable)?)
+            .bind(i64::try_from(at_most).map_err(ContentsError::backend)?)
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(ContentsError::backend)?;
 
         stored
             .iter()
-            .map(|asset| asset.parse().map_err(unreachable))
+            .map(|asset| asset.parse().map_err(ContentsError::backend))
             .collect()
     }
 }

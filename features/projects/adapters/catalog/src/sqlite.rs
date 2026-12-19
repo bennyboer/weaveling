@@ -71,26 +71,24 @@ impl SqliteProjectCatalog {
     }
 }
 
-fn unreachable(failure: impl std::error::Error + Send + Sync + 'static) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
-}
-
 fn unreadable(column: &str, written: &str) -> CatalogError {
     CatalogError::Backend(format!("{column} holds {written:?}, which is no time").into())
 }
 
 fn to_summary(row: &SqliteRow) -> Result<ProjectSummary, CatalogError> {
-    let project: String = row.try_get("project").map_err(unreachable)?;
-    let version: i64 = row.try_get("version").map_err(unreachable)?;
-    let name: String = row.try_get("name").map_err(unreachable)?;
-    let created_at: String = row.try_get("created_at").map_err(unreachable)?;
-    let updated_at: String = row.try_get("updated_at").map_err(unreachable)?;
-    let trashed_until: Option<String> = row.try_get("trashed_until").map_err(unreachable)?;
+    let project: String = row.try_get("project").map_err(CatalogError::backend)?;
+    let version: i64 = row.try_get("version").map_err(CatalogError::backend)?;
+    let name: String = row.try_get("name").map_err(CatalogError::backend)?;
+    let created_at: String = row.try_get("created_at").map_err(CatalogError::backend)?;
+    let updated_at: String = row.try_get("updated_at").map_err(CatalogError::backend)?;
+    let trashed_until: Option<String> = row
+        .try_get("trashed_until")
+        .map_err(CatalogError::backend)?;
 
     Ok(ProjectSummary {
-        id: project.parse().map_err(unreachable)?,
-        version: Version::of(u64::try_from(version).map_err(unreachable)?),
-        name: ProjectName::new(&name).map_err(unreachable)?,
+        id: project.parse().map_err(CatalogError::backend)?,
+        version: Version::of(u64::try_from(version).map_err(CatalogError::backend)?),
+        name: ProjectName::new(&name).map_err(CatalogError::backend)?,
         created_at: text::read(&created_at).ok_or_else(|| unreadable("created_at", &created_at))?,
         updated_at: text::read(&updated_at).ok_or_else(|| unreadable("updated_at", &updated_at))?,
         trashed_until: trashed_until
@@ -113,9 +111,9 @@ impl ProjectCatalog for SqliteProjectCatalog {
             .bind(text::written(summary.created_at))
             .bind(text::written(summary.updated_at))
             .bind(summary.trashed_until.map(text::written))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -129,14 +127,14 @@ impl ProjectCatalog for SqliteProjectCatalog {
         sqlx::query(LAY_TOMBSTONE)
             .bind(id.to_string())
             .bind(clock::text::written(at))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
         sqlx::query(FORGET)
             .bind(id.to_string())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -150,9 +148,9 @@ impl ProjectCatalog for SqliteProjectCatalog {
         Ok(sqlx::query(FORGET_OLD_SUMMARY_TOMBSTONES)
             .bind(clock::text::written(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .rows_affected())
     }
 
@@ -160,7 +158,7 @@ impl ProjectCatalog for SqliteProjectCatalog {
         let found = sqlx::query(ALL)
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         found.iter().map(to_summary).collect()
     }
@@ -169,7 +167,7 @@ impl ProjectCatalog for SqliteProjectCatalog {
         let found = sqlx::query(IN_THE_TRASH)
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         found.iter().map(to_summary).collect()
     }
@@ -182,7 +180,7 @@ impl ProjectCatalog for SqliteProjectCatalog {
             .bind(asked)
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         found.iter().map(to_summary).collect()
     }

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use access::{KeepsAccess, KeptAccess};
-use authorizing::{AccessWatch, Act, Authorizer};
+use authorizing::{AccessWatch, Act, Authorizer, Verdict};
 use belonging::Belongings;
 use clock::Clock;
 use eventsourcing::{Agent, EventStore, ServiceError, Standing, Version};
@@ -573,16 +573,14 @@ impl OutlinesCore {
         project: &ProjectLink,
         otherwise: impl FnOnce() -> OutlinesError,
     ) -> Result<(), OutlinesError> {
-        if self.authorizer.may(agent, act, project.as_str()).await? {
-            Ok(())
-        } else if self
+        match self
             .authorizer
-            .may(agent, Act::Read, project.as_str())
+            .verdict(agent, act, project.as_str())
             .await?
         {
-            Err(OutlinesError::NotAnAuthor)
-        } else {
-            Err(otherwise())
+            Verdict::Allowed => Ok(()),
+            Verdict::ReadOnly => Err(OutlinesError::NotAnAuthor),
+            Verdict::NotThere => Err(otherwise()),
         }
     }
 }

@@ -5,7 +5,7 @@ use accounts_core::{AccountCatalog, AccountId, AccountSummary, CatalogError, InP
 use async_trait::async_trait;
 use eventsourcing::Version;
 use time::OffsetDateTime;
-use transacting::{Failure, Transaction};
+use transacting::Transaction;
 
 type Listed = BTreeMap<AccountId, AccountSummary>;
 
@@ -68,12 +68,8 @@ impl InMemoryAccountCatalog {
                 .expect("account catalog lock poisoned") = disbanded;
             *into_trash.write().expect("account catalog lock poisoned") = trash;
         })
-        .map_err(unreachable)
+        .map_err(CatalogError::backend)
     }
-}
-
-fn unreachable(failure: Failure) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
 }
 
 #[async_trait]

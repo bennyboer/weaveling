@@ -2,8 +2,8 @@ use async_trait::async_trait;
 use clock::text;
 use eventsourcing::{AccountId, Version};
 use guests_core::{
-    AccountNameCatalog, CatalogError, GuestInvitationCatalog, GuestInvitationId,
-    GuestInvitationSummary, KnownSubject, LinkToken, ProjectLink, Subject, SubjectCatalog,
+    CatalogError, GuestInvitationCatalog, GuestInvitationId, GuestInvitationSummary, KnownSubject,
+    LinkToken, ProjectLink, Subject, SubjectCatalog,
 };
 use sqlx::migrate::Migrator;
 use sqlx::sqlite::SqliteRow;
@@ -13,7 +13,6 @@ use transacting::Transaction;
 use transacting::sqlite::connection;
 
 use crate::kept;
-use crate::kept::{unreachable, unreadable};
 
 const REMEMBER: &str = "
     INSERT INTO guest_invitations (
@@ -125,31 +124,6 @@ const KEEP_SUBJECT_NAME: &str = "
 const SUBJECT_NAME: &str =
     "SELECT name FROM subject_names WHERE subject_kind = ?1 AND subject_id = ?2";
 
-const REMEMBER_ACCOUNT_NAME: &str = "
-    INSERT INTO account_names (account, name)
-    SELECT ?1, ?2
-    WHERE NOT EXISTS (SELECT 1 FROM account_name_tombstones WHERE account = ?1)
-    ON CONFLICT (account) DO UPDATE SET name = excluded.name
-";
-
-const FORGET_ACCOUNT_NAME: &str = "DELETE FROM account_names WHERE account = ?1";
-
-const LAY_ACCOUNT_NAME_TOMBSTONE: &str = "
-    INSERT INTO account_name_tombstones (account, laid_at) VALUES (?1, ?2)
-    ON CONFLICT DO NOTHING
-";
-
-const FORGET_OLD_ACCOUNT_NAME_TOMBSTONES: &str = "
-    DELETE FROM account_name_tombstones WHERE account IN (
-        SELECT account FROM account_name_tombstones
-        WHERE laid_at < ?1
-        ORDER BY laid_at, account
-        LIMIT ?2
-    )
-";
-
-const ACCOUNT_NAME: &str = "SELECT name FROM account_names WHERE account = ?1";
-
 const KNOWN_SUBJECT: &str =
     "SELECT project, open_until FROM subjects WHERE subject_kind = ?1 AND subject_id = ?2";
 
@@ -187,17 +161,6 @@ pub struct SqliteSubjectCatalog {
     pool: SqlitePool,
 }
 
-/// The names accounts signed up with, on SQLite, with a tombstone for each account deleted.
-pub struct SqliteAccountNameCatalog {
-    pool: SqlitePool,
-}
-
-impl SqliteAccountNameCatalog {
-    pub fn new(pool: SqlitePool) -> Self {
-        Self { pool }
-    }
-}
-
 impl SqliteGuestInvitationCatalog {
     pub fn new(pool: SqlitePool) -> Self {
         Self { pool }
@@ -211,45 +174,47 @@ impl SqliteSubjectCatalog {
 }
 
 fn summary_of(row: &SqliteRow) -> Result<GuestInvitationSummary, CatalogError> {
-    let id: String = row.try_get("invitation").map_err(unreachable)?;
-    let version: i64 = row.try_get("version").map_err(unreachable)?;
-    let kind: String = row.try_get("subject_kind").map_err(unreachable)?;
-    let subject: String = row.try_get("subject_id").map_err(unreachable)?;
-    let project: String = row.try_get("project").map_err(unreachable)?;
-    let issued_by: Option<String> = row.try_get("issued_by").map_err(unreachable)?;
+    let id: String = row.try_get("invitation").map_err(CatalogError::backend)?;
+    let version: i64 = row.try_get("version").map_err(CatalogError::backend)?;
+    let kind: String = row.try_get("subject_kind").map_err(CatalogError::backend)?;
+    let subject: String = row.try_get("subject_id").map_err(CatalogError::backend)?;
+    let project: String = row.try_get("project").map_err(CatalogError::backend)?;
+    let issued_by: Option<String> = row.try_get("issued_by").map_err(CatalogError::backend)?;
 
     Ok(GuestInvitationSummary {
         id: id
             .parse::<GuestInvitationId>()
-            .map_err(|_| unreadable(format!("{id:?} is no invitation")))?,
-        version: Version::of(u64::try_from(version).map_err(unreachable)?),
+            .map_err(|_| kept::unreadable(format!("{id:?} is no invitation")))?,
+        version: Version::of(u64::try_from(version).map_err(CatalogError::backend)?),
         subject: kept::subject_read(&kind, &subject)?,
         project: ProjectLink::from(project.as_str()),
         issued_by: issued_by.map(AccountId::from),
         meant: kept::meant_read(
             row.try_get::<String, _>("meant")
-                .map_err(unreachable)?
+                .map_err(CatalogError::backend)?
                 .as_str(),
-            row.try_get("purpose").map_err(unreachable)?,
-            row.try_get("email").map_err(unreachable)?,
-            row.try_get("at_most").map_err(unreachable)?,
-            row.try_get("account").map_err(unreachable)?,
+            row.try_get("purpose").map_err(CatalogError::backend)?,
+            row.try_get("email").map_err(CatalogError::backend)?,
+            row.try_get("at_most").map_err(CatalogError::backend)?,
+            row.try_get("account").map_err(CatalogError::backend)?,
         )?,
-        token: LinkToken::kept(row.try_get("token").map_err(unreachable)?),
-        joined: kept::counted(row.try_get("joined").map_err(unreachable)?)?,
-        asks_password: row.try_get("asks_password").map_err(unreachable)?,
-        issued_at: moment(row.try_get("issued_at").map_err(unreachable)?)?,
-        withdrawn_at: maybe_moment(row.try_get("withdrawn_at").map_err(unreachable)?)?,
-        deleted_at: maybe_moment(row.try_get("deleted_at").map_err(unreachable)?)?,
+        token: LinkToken::kept(row.try_get("token").map_err(CatalogError::backend)?),
+        joined: kept::counted(row.try_get("joined").map_err(CatalogError::backend)?)?,
+        asks_password: row
+            .try_get("asks_password")
+            .map_err(CatalogError::backend)?,
+        issued_at: moment(row.try_get("issued_at").map_err(CatalogError::backend)?)?,
+        withdrawn_at: maybe_moment(row.try_get("withdrawn_at").map_err(CatalogError::backend)?)?,
+        deleted_at: maybe_moment(row.try_get("deleted_at").map_err(CatalogError::backend)?)?,
         known: kept::known_read(
-            row.try_get("known").map_err(unreachable)?,
-            row.try_get("address_told").map_err(unreachable)?,
+            row.try_get("known").map_err(CatalogError::backend)?,
+            row.try_get("address_told").map_err(CatalogError::backend)?,
         )?,
     })
 }
 
 fn moment(written: String) -> Result<OffsetDateTime, CatalogError> {
-    text::read(&written).ok_or_else(|| unreadable(format!("{written:?} is no moment")))
+    text::read(&written).ok_or_else(|| kept::unreadable(format!("{written:?} is no moment")))
 }
 
 fn maybe_moment(written: Option<String>) -> Result<Option<OffsetDateTime>, CatalogError> {
@@ -260,7 +225,7 @@ fn invitations_of(ids: Vec<String>) -> Result<Vec<GuestInvitationId>, CatalogErr
     ids.into_iter()
         .map(|id| {
             id.parse::<GuestInvitationId>()
-                .map_err(|_| unreadable(format!("{id:?} is no invitation")))
+                .map_err(|_| kept::unreadable(format!("{id:?} is no invitation")))
         })
         .collect()
 }
@@ -276,7 +241,7 @@ impl GuestInvitationCatalog for SqliteGuestInvitationCatalog {
         let meant = kept::meant_columns(&summary.meant)?;
         sqlx::query(REMEMBER)
             .bind(summary.id.to_string())
-            .bind(i64::try_from(summary.version.count()).map_err(unreachable)?)
+            .bind(i64::try_from(summary.version.count()).map_err(CatalogError::backend)?)
             .bind(kind)
             .bind(subject)
             .bind(summary.project.as_str())
@@ -299,9 +264,9 @@ impl GuestInvitationCatalog for SqliteGuestInvitationCatalog {
             )
             .bind(summary.known.as_ref().map(|invited| invited.address_told))
             .bind(meant.account)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -317,7 +282,7 @@ impl GuestInvitationCatalog for SqliteGuestInvitationCatalog {
             .bind(id)
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .iter()
             .map(summary_of)
             .collect()
@@ -331,7 +296,7 @@ impl GuestInvitationCatalog for SqliteGuestInvitationCatalog {
             .bind(token.as_str())
             .fetch_optional(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .as_ref()
             .map(summary_of)
             .transpose()
@@ -348,7 +313,7 @@ impl GuestInvitationCatalog for SqliteGuestInvitationCatalog {
                 .bind(account.as_str())
                 .fetch_all(&self.pool)
                 .await
-                .map_err(unreachable)?,
+                .map_err(CatalogError::backend)?,
         )
     }
 
@@ -363,7 +328,7 @@ impl GuestInvitationCatalog for SqliteGuestInvitationCatalog {
                 .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
                 .fetch_all(&self.pool)
                 .await
-                .map_err(unreachable)?,
+                .map_err(CatalogError::backend)?,
         )
     }
 
@@ -378,7 +343,7 @@ impl GuestInvitationCatalog for SqliteGuestInvitationCatalog {
                 .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
                 .fetch_all(&self.pool)
                 .await
-                .map_err(unreachable)?,
+                .map_err(CatalogError::backend)?,
         )
     }
 
@@ -388,18 +353,18 @@ impl GuestInvitationCatalog for SqliteGuestInvitationCatalog {
         id: &GuestInvitationId,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
-        let connection = connection(transaction).map_err(unreachable)?;
+        let connection = connection(transaction).map_err(CatalogError::backend)?;
         sqlx::query(FORGET_INVITATION)
             .bind(id.to_string())
             .execute(&mut *connection)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
         sqlx::query(LAY_INVITATION_TOMBSTONE)
             .bind(id.to_string())
             .bind(text::written(at))
             .execute(&mut *connection)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -413,9 +378,9 @@ impl GuestInvitationCatalog for SqliteGuestInvitationCatalog {
         Ok(sqlx::query(FORGET_OLD_INVITATION_TOMBSTONES)
             .bind(text::written(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .rows_affected())
     }
 }
@@ -435,10 +400,10 @@ impl SubjectCatalog for SqliteSubjectCatalog {
             .bind(id)
             .bind(known.project.as_str())
             .bind(known.open_until.map(text::written))
-            .bind(i64::try_from(version).map_err(unreachable)?)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .bind(i64::try_from(version).map_err(CatalogError::backend)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -450,14 +415,14 @@ impl SubjectCatalog for SqliteSubjectCatalog {
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
         let (kind, id) = kept::subject_columns(subject);
-        let connection = connection(transaction).map_err(unreachable)?;
+        let connection = connection(transaction).map_err(CatalogError::backend)?;
         for forgetting in [FORGET_SUBJECT, FORGET_SUBJECT_NAME] {
             sqlx::query(forgetting)
                 .bind(kind)
                 .bind(id)
                 .execute(&mut *connection)
                 .await
-                .map_err(unreachable)?;
+                .map_err(CatalogError::backend)?;
         }
         sqlx::query(LAY_SUBJECT_TOMBSTONE)
             .bind(kind)
@@ -465,7 +430,7 @@ impl SubjectCatalog for SqliteSubjectCatalog {
             .bind(text::written(at))
             .execute(&mut *connection)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -478,13 +443,15 @@ impl SubjectCatalog for SqliteSubjectCatalog {
             .bind(id)
             .fetch_optional(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .map(|row| {
-                let project: String = row.try_get("project").map_err(unreachable)?;
+                let project: String = row.try_get("project").map_err(CatalogError::backend)?;
 
                 Ok(KnownSubject {
                     project: ProjectLink::from(project.as_str()),
-                    open_until: maybe_moment(row.try_get("open_until").map_err(unreachable)?)?,
+                    open_until: maybe_moment(
+                        row.try_get("open_until").map_err(CatalogError::backend)?,
+                    )?,
                 })
             })
             .transpose()
@@ -502,10 +469,10 @@ impl SubjectCatalog for SqliteSubjectCatalog {
             .bind(kind)
             .bind(id)
             .bind(name)
-            .bind(i64::try_from(version).map_err(unreachable)?)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .bind(i64::try_from(version).map_err(CatalogError::backend)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -518,7 +485,7 @@ impl SubjectCatalog for SqliteSubjectCatalog {
             .bind(id)
             .fetch_optional(&self.pool)
             .await
-            .map_err(unreachable)
+            .map_err(CatalogError::backend)
     }
 
     async fn closed_before(&self, before: OffsetDateTime) -> Result<Vec<Subject>, CatalogError> {
@@ -526,11 +493,11 @@ impl SubjectCatalog for SqliteSubjectCatalog {
             .bind(text::written(before))
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .iter()
             .map(|row| {
-                let kind: String = row.try_get("subject_kind").map_err(unreachable)?;
-                let id: String = row.try_get("subject_id").map_err(unreachable)?;
+                let kind: String = row.try_get("subject_kind").map_err(CatalogError::backend)?;
+                let id: String = row.try_get("subject_id").map_err(CatalogError::backend)?;
 
                 kept::subject_read(&kind, &id)
             })
@@ -546,73 +513,9 @@ impl SubjectCatalog for SqliteSubjectCatalog {
         Ok(sqlx::query(FORGET_OLD_SUBJECT_TOMBSTONES)
             .bind(text::written(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .rows_affected())
-    }
-}
-
-#[async_trait]
-impl AccountNameCatalog for SqliteAccountNameCatalog {
-    async fn remember_name(
-        &self,
-        transaction: &mut Transaction,
-        account: &AccountId,
-        name: &str,
-    ) -> Result<(), CatalogError> {
-        sqlx::query(REMEMBER_ACCOUNT_NAME)
-            .bind(account.as_str())
-            .bind(name)
-            .execute(connection(transaction).map_err(unreachable)?)
-            .await
-            .map_err(unreachable)?;
-
-        Ok(())
-    }
-
-    async fn forget_name(
-        &self,
-        transaction: &mut Transaction,
-        account: &AccountId,
-        at: OffsetDateTime,
-    ) -> Result<(), CatalogError> {
-        let connection = connection(transaction).map_err(unreachable)?;
-        sqlx::query(FORGET_ACCOUNT_NAME)
-            .bind(account.as_str())
-            .execute(&mut *connection)
-            .await
-            .map_err(unreachable)?;
-        sqlx::query(LAY_ACCOUNT_NAME_TOMBSTONE)
-            .bind(account.as_str())
-            .bind(text::written(at))
-            .execute(&mut *connection)
-            .await
-            .map_err(unreachable)?;
-
-        Ok(())
-    }
-
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError> {
-        Ok(sqlx::query(FORGET_OLD_ACCOUNT_NAME_TOMBSTONES)
-            .bind(text::written(before))
-            .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(unreachable)?)
-            .await
-            .map_err(unreachable)?
-            .rows_affected())
-    }
-
-    async fn name_of(&self, account: &AccountId) -> Result<Option<String>, CatalogError> {
-        sqlx::query_scalar::<_, String>(ACCOUNT_NAME)
-            .bind(account.as_str())
-            .fetch_optional(&self.pool)
-            .await
-            .map_err(unreachable)
     }
 }

@@ -1,11 +1,12 @@
 use std::sync::Arc;
 
 use access::{InMemoryAccess, KeptAccess};
+use account_names::InMemoryAccountNames;
 use clock::FixedClock;
 use eventsourcing::{AccountId, Agent, GuestId, InMemoryEventStore};
 use feedback_catalog::{
-    InMemoryAccountNameCatalog, InMemoryFeedbackCatalog, InMemoryGuestNameCatalog,
-    InMemoryKnownProjectGuestCatalog, InMemoryReadingCopyCatalog, InMemoryWatchCatalog,
+    InMemoryFeedbackCatalog, InMemoryGuestNameCatalog, InMemoryKnownProjectGuestCatalog,
+    InMemoryReadingCopyCatalog, InMemoryWatchCatalog,
 };
 use feedback_core::{
     FeedbackCore, GuestNameCatalog, KnownProjectGuestCatalog, NobodyFollows, ReadingCopyLink,
@@ -89,7 +90,7 @@ fn hearing() -> Hearing {
         Arc::new(InMemoryEventStore::new()),
         Arc::new(InMemoryFeedbackCatalog::new()),
         Arc::new(InMemoryReadingCopyCatalog::new()),
-        Arc::new(InMemoryAccountNameCatalog::new()),
+        Arc::new(InMemoryAccountNames::new()),
         names.clone(),
         known.clone(),
         guest_access.clone(),

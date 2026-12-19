@@ -72,11 +72,6 @@ on_postgres!(
     crate::reading_copies_suite::reading_copies_conformance_tests
 );
 on_postgres!(
-    names,
-    crate::PostgresAccountNameCatalog,
-    crate::names_suite::names_conformance_tests
-);
-on_postgres!(
     guest_names,
     crate::PostgresGuestNameCatalog,
     crate::guest_names_suite::guest_names_conformance_tests

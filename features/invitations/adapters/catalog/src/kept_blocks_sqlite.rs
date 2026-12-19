@@ -7,7 +7,6 @@ use transacting::Transaction;
 use transacting::sqlite::connection;
 
 use crate::kept_blocks_columns;
-use crate::kept_blocks_columns::unreachable;
 
 const REMEMBER: &str = "
     INSERT INTO kept_blocks
@@ -80,9 +79,9 @@ impl SqliteKeptBlocks {
             .bind(block.map(|block| kept_blocks_columns::from(block.from)))
             .bind(active)
             .bind(i64::try_from(version.count()).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -119,14 +118,14 @@ impl KeptBlocks for SqliteKeptBlocks {
         sqlx::query(LAY_TOMBSTONE)
             .bind(id.as_str())
             .bind(clock::text::written(at))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
         sqlx::query(FORGET)
             .bind(id.as_str())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -140,9 +139,9 @@ impl KeptBlocks for SqliteKeptBlocks {
         Ok(sqlx::query(FORGET_OLD_TOMBSTONES)
             .bind(clock::text::written(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .rows_affected())
     }
 
@@ -157,7 +156,7 @@ impl KeptBlocks for SqliteKeptBlocks {
             .bind(kept_blocks_columns::from(block.from))
             .fetch_one(&self.pool)
             .await
-            .map_err(unreachable)
+            .map_err(CatalogError::backend)
     }
 }
 

@@ -61,6 +61,13 @@ pub enum CatalogError {
     Backend(#[source] Box<dyn Error + Send + Sync>),
 }
 
+impl CatalogError {
+    /// The lists could not be reached, for the reason given.
+    pub fn backend(failure: impl Error + Send + Sync + 'static) -> Self {
+        Self::Backend(Box::new(failure))
+    }
+}
+
 /// A known guest as the owners and authors find them: whom the project knows,
 /// whether they can be reached again, and when they were last contacted.
 /// Also the name they last gave, none for an account, the copies they joined, and the address last invited.
@@ -380,43 +387,6 @@ pub trait ProjectNameCatalog: Send + Sync {
 
     /// The name a project goes by; none if it was never heard of, or was deleted.
     async fn name_of(&self, project: &ProjectLink) -> Result<Option<String>, CatalogError>;
-}
-
-/// The names accounts signed up with, as the accounts told them, so whoever follows a link is told who shares it.
-/// A deleted account's name is forgotten.
-/// Personal data: `account_names` keeps the name each account signed up with.
-/// `account_name_tombstones` keeps only ids and times.
-/// Kept so that whoever follows a link is told who shares it.
-/// Cleaned up: `guests-remember-account-names` forgets a name once its account is deleted.
-/// `forget-old-guests-tombstones` forgets the tombstone later.
-#[async_trait]
-pub trait AccountNameCatalog: Send + Sync {
-    /// Keeps the name an account signed up with, unless the account is deleted.
-    async fn remember_name(
-        &self,
-        transaction: &mut Transaction,
-        account: &AccountId,
-        name: &str,
-    ) -> Result<(), CatalogError>;
-
-    /// Forgets a deleted account's name, and lays a tombstone so a late sign-up does not bring it back.
-    async fn forget_name(
-        &self,
-        transaction: &mut Transaction,
-        account: &AccountId,
-        at: OffsetDateTime,
-    ) -> Result<(), CatalogError>;
-
-    /// Forgets the tombstones laid before a time, the oldest first and no more than asked; it answers how many.
-    async fn forget_tombstones_laid_before(
-        &self,
-        transaction: &mut Transaction,
-        before: OffsetDateTime,
-        at_most: u64,
-    ) -> Result<u64, CatalogError>;
-
-    /// The name the account signed up with; none if it is not kept.
-    async fn name_of(&self, account: &AccountId) -> Result<Option<String>, CatalogError>;
 }
 
 impl GuestInvitationSummary {

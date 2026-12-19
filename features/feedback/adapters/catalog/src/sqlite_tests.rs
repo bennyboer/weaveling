@@ -72,11 +72,6 @@ on_sqlite!(
     crate::reading_copies_suite::reading_copies_conformance_tests
 );
 on_sqlite!(
-    names,
-    crate::SqliteAccountNameCatalog,
-    crate::names_suite::names_conformance_tests
-);
-on_sqlite!(
     guest_names,
     crate::SqliteGuestNameCatalog,
     crate::guest_names_suite::guest_names_conformance_tests

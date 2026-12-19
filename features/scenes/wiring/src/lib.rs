@@ -2,12 +2,9 @@ mod telling;
 
 use std::sync::Arc;
 
-use access::{InMemoryAccess, KeptAccess};
 use async_trait::async_trait;
-use authorizing::Authorizer;
 use belonging::{Belongings, InMemoryBelongings};
 use chores::ForgetOldTombstones;
-use inbox::{Hearing, InMemoryInbox, Inbox};
 use live::Broadcaster;
 use outbox::{InMemoryOutbox, Outbox};
 use scenes_catalog::{InMemoryQuotationRestylingTasks, InMemorySceneCatalog};
@@ -20,7 +17,7 @@ use scenes_messaging::{
 use scenes_store::InMemorySceneStore;
 use scenes_sync::LiveScenes;
 use transacting::{InMemoryTransactions, Transactions};
-use wiring::{Context, Feature, Settling, Wired};
+use wiring::{Context, Feature, Heard, Settling, Wired};
 
 use crate::telling::TellTheUntold;
 
@@ -30,13 +27,12 @@ pub struct Ports {
     pub catalog: Arc<dyn SceneCatalog>,
     pub quotation_restyling_tasks: Arc<dyn QuotationRestylingTasks>,
     pub belongings: Arc<dyn Belongings>,
-    pub access: KeptAccess,
-    pub inbox: Arc<dyn Inbox>,
+    pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,
 }
 
 pub fn wire(ports: &Ports, context: &Context) -> Wired {
-    let hearing = Hearing::new(ports.transactions.clone(), ports.inbox.clone());
+    let hearing = ports.heard.hearing(ports.transactions.clone());
     let scenes_told = Broadcaster::new();
     let catalog: Arc<dyn SceneCatalog> = Arc::new(scenes_rest::TellingScenes::around(
         ports.catalog.clone(),
@@ -48,19 +44,14 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             ports.quotation_restyling_tasks.clone(),
             restylings.clone(),
         ));
-    let authorizer: Arc<dyn Authorizer> = if context.with_accounts {
-        Arc::new(ports.access.clone())
-    } else {
-        Arc::new(ports.access.clone().without_accounts())
-    };
     let core = ScenesCore::new(
         ports.store.clone(),
         ports.transactions.clone(),
         catalog,
         tasks,
         ports.belongings.clone(),
-        ports.access.clone(),
-        authorizer,
+        ports.heard.access.clone(),
+        ports.heard.authorizer(context),
         context.clock.clone(),
     );
 
@@ -104,15 +95,12 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
     .settling_before_stopping(vec![Arc::new(SettlingLiveScenes(live.clone()))])
     .doing_chores(vec![
         Arc::new(TellTheUntold::of(live)),
-        Arc::new(ForgetOldTombstones::new(
+        Arc::new(ForgetOldTombstones::of(
             "forget-old-scene-tombstones",
-            chores::tombstones_by({
-                let core = core.clone();
-                move |before, at_most| {
-                    let core = core.clone();
-                    async move { core.forget_tombstones_laid_before(before, at_most).await }
-                }
-            }),
+            core.clone(),
+            |core: ScenesCore, before, at_most| async move {
+                core.forget_tombstones_laid_before(before, at_most).await
+            },
             context.clock.clone(),
         )),
         Arc::new(hearing.forgetting("forget-old-scene-hearings", context.clock.clone())),
@@ -151,8 +139,7 @@ impl Feature for SceneFeature {
             catalog: Arc::new(InMemorySceneCatalog::new()),
             quotation_restyling_tasks: Arc::new(InMemoryQuotationRestylingTasks::new()),
             belongings: Arc::new(InMemoryBelongings::new()),
-            access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
-            inbox: Arc::new(InMemoryInbox::new(context.clock.clone())),
+            heard: Heard::in_memory(context),
             outbox,
         }
     }
@@ -170,8 +157,7 @@ impl Feature for SceneFeature {
                 scenes_catalog::PostgresQuotationRestylingTasks::new(pool.clone()),
             ),
             belongings: Arc::new(belonging::PostgresBelongings::new(pool.clone())),
-            access: KeptAccess::new(Arc::new(access::PostgresAccess::new(pool.clone()))),
-            inbox: Arc::new(inbox::PostgresInbox::new(context.clock.clone())),
+            heard: Heard::on_postgres(&pool, context),
             outbox: Arc::new(outbox::PostgresOutbox::new(
                 pool,
                 context.publisher.clone(),
@@ -186,10 +172,11 @@ impl Feature for SceneFeature {
             outbox::postgres::migrations(),
             scenes_store::postgres::migrations(),
             scenes_catalog::postgres::migrations(),
-            inbox::postgres::migrations(),
             belonging::postgres::migrations(),
-            access::postgres::migrations(),
         ]
+        .into_iter()
+        .chain(Heard::postgres_migrations())
+        .collect()
     }
 
     #[cfg(feature = "sqlite")]
@@ -205,8 +192,7 @@ impl Feature for SceneFeature {
                 scenes_catalog::SqliteQuotationRestylingTasks::new(pool.clone()),
             ),
             belongings: Arc::new(belonging::SqliteBelongings::new(pool.clone())),
-            access: KeptAccess::new(Arc::new(access::SqliteAccess::new(pool.clone()))),
-            inbox: Arc::new(inbox::SqliteInbox::new(context.clock.clone())),
+            heard: Heard::on_sqlite(&pool, context),
             outbox: Arc::new(outbox::SqliteOutbox::new(
                 pool,
                 context.publisher.clone(),
@@ -221,10 +207,11 @@ impl Feature for SceneFeature {
             outbox::sqlite::migrations(),
             scenes_store::sqlite::migrations(),
             scenes_catalog::sqlite::migrations(),
-            inbox::sqlite::migrations(),
             belonging::sqlite::migrations(),
-            access::sqlite::migrations(),
         ]
+        .into_iter()
+        .chain(Heard::sqlite_migrations())
+        .collect()
     }
 
     fn outbox(ports: &Ports) -> Option<Arc<dyn Outbox>> {

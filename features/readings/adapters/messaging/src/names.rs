@@ -1,3 +1,4 @@
+use account_names::HearsAccountNames;
 use accounts_contract::{AccountEventDTO, DELETED, SIGNED_UP, SIGNED_UP_BY_INVITATION};
 use eventsourcing::AccountId;
 use inbox::KeptHandler;

@@ -109,15 +109,12 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             Arc::new(sweep),
         ])
         .doing_chores(vec![
-            Arc::new(ForgetOldTombstones::new(
+            Arc::new(ForgetOldTombstones::of(
                 "forget-old-blocks-tombstones",
-                chores::tombstones_by({
-                    let blocks = blocks.clone();
-                    move |before, at_most| {
-                        let blocks = blocks.clone();
-                        async move { blocks.forget_tombstones_laid_before(before, at_most).await }
-                    }
-                }),
+                blocks.clone(),
+                |blocks: BlocksCore, before, at_most| async move {
+                    blocks.forget_tombstones_laid_before(before, at_most).await
+                },
                 context.clock.clone(),
             )),
             Arc::new(ForgetOldLiftedBlocks::new(blocks.clone())),

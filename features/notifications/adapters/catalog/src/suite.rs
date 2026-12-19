@@ -38,10 +38,6 @@ pub struct Committing<'a, C> {
     transactions: &'a dyn Transactions,
 }
 
-fn unreachable(failure: transacting::Failure) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
-}
-
 impl<C: NoticeCatalog> Committing<'_, C> {
     pub async fn begun(&self) -> Transaction {
         self.transactions
@@ -63,7 +59,7 @@ impl<C: NoticeCatalog> Committing<'_, C> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 
     pub async fn remember_person(&self, person: &Person) -> Result<(), CatalogError> {
@@ -75,7 +71,7 @@ impl<C: NoticeCatalog> Committing<'_, C> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 
     pub async fn forget_person(&self, account: &AccountId) -> Result<(), CatalogError> {
@@ -87,7 +83,7 @@ impl<C: NoticeCatalog> Committing<'_, C> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 
     pub async fn remember_language(&self, spoken: &SpokenLanguage) -> Result<(), CatalogError> {
@@ -99,7 +95,7 @@ impl<C: NoticeCatalog> Committing<'_, C> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 
     pub async fn remember_project_name(&self, named: &ProjectName) -> Result<(), CatalogError> {
@@ -111,7 +107,7 @@ impl<C: NoticeCatalog> Committing<'_, C> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 
     pub async fn lay_project_tombstone(
@@ -127,7 +123,7 @@ impl<C: NoticeCatalog> Committing<'_, C> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 
     pub async fn forget(&self, notice: &NoticeId) -> Result<(), CatalogError> {
@@ -147,7 +143,7 @@ impl<C: NoticeCatalog> Committing<'_, C> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 
     pub async fn forget_notice_tombstones_laid_before(
@@ -164,7 +160,7 @@ impl<C: NoticeCatalog> Committing<'_, C> {
 
             Ok(done)
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 
     pub async fn forget_project_tombstones_laid_before(
@@ -181,7 +177,7 @@ impl<C: NoticeCatalog> Committing<'_, C> {
 
             Ok(done)
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 }
 

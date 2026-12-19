@@ -1,6 +1,4 @@
-use std::error::Error;
-
-use invitations_core::{BlockedBy, BlockedFrom, BlockedSubject, CatalogError};
+use invitations_core::{BlockedBy, BlockedFrom, BlockedSubject};
 
 const ACCOUNT: &str = "account";
 const PROJECT: &str = "project";
@@ -25,8 +23,4 @@ pub(crate) fn from(from: BlockedFrom) -> &'static str {
     match from {
         BlockedFrom::Inviting => INVITING,
     }
-}
-
-pub(crate) fn unreachable(failure: impl Error + Send + Sync + 'static) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
 }

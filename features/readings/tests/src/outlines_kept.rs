@@ -2,6 +2,7 @@ use guest_access::InMemoryGuestAccess;
 use std::sync::Arc;
 
 use access::{InMemoryAccess, KeptAccess};
+use account_names::InMemoryAccountNames;
 use authorizing::AllowingEverything;
 use clock::FixedClock;
 use eventsourcing::{Agent, InMemoryEventStore};
@@ -9,10 +10,8 @@ use inbox::{InMemoryInbox, Inboxed, KeptHandler};
 use messaging::{Listener, Message, RoutingKey};
 use outline_contract::{AttachmentDTO, OutlineStateDTO, STATE_CHANGED, SectionStateDTO};
 use projects_contract::{DELETED, RENAMED, STARTED};
-use readings_catalog::{
-    InMemoryAccountNameCatalog, InMemoryReadingCopyCatalog, InMemoryReadingCopyContents,
-};
 use readings_catalog::{InMemoryOutlineCatalog, InMemorySceneTextCatalog};
+use readings_catalog::{InMemoryReadingCopyCatalog, InMemoryReadingCopyContents};
 use readings_core::{
     Block, Contents, NobodyFollows, Part, ProjectLink, ReadingsCore, ReadingsError, Run, SceneLink,
     SectionLink,
@@ -45,7 +44,7 @@ async fn a_workbench() -> Wired {
         Arc::new(InMemoryOutlineCatalog::new()),
         Arc::new(InMemorySceneTextCatalog::new()),
         Arc::new(InMemoryReadingCopyCatalog::new()),
-        Arc::new(InMemoryAccountNameCatalog::new()),
+        Arc::new(InMemoryAccountNames::new()),
         Arc::new(InMemoryGuestAccess::new()),
         Arc::new(InMemoryReadingCopyContents::new()),
         Arc::new(InMemoryEventStore::new()),

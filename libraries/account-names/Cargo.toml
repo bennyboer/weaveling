@@ -1,0 +1,23 @@
+[package]
+name = "weaveling-account-names"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+async-trait = { workspace = true }
+serde_json = { workspace = true, optional = true }
+sqlx = { workspace = true, optional = true }
+thiserror = { workspace = true }
+time = { workspace = true }
+
+eventsourcing = { version = "0.1.0", path = "../eventsourcing", package = "weaveling-eventsourcing" }
+transacting = { version = "0.1.0", path = "../transacting", package = "weaveling-transacting" }
+
+[features]
+postgres = ["dep:sqlx", "transacting/postgres"]
+sqlite = ["dep:sqlx", "dep:serde_json", "sqlx/sqlite", "transacting/sqlite"]
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "time"] }
+clock = { version = "0.1.0", path = "../clock", package = "weaveling-clock" }
+test-harness = { version = "0.1.0", path = "../test-harness", package = "weaveling-test-harness" }

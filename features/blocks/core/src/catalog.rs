@@ -26,6 +26,13 @@ pub enum CatalogError {
     Backend(#[source] Box<dyn Error + Send + Sync>),
 }
 
+impl CatalogError {
+    /// The catalog's backend failed, for whatever reason it gives.
+    pub fn backend(failure: impl Error + Send + Sync + 'static) -> Self {
+        Self::Backend(Box::new(failure))
+    }
+}
+
 /// Personal data: who blocks, an account's id or an address's digest, beside what they keep out.
 /// `blocks` keeps each active block, to list someone's blocks and to find whether one holds.
 /// `lifted_blocks` keeps, by its id alone, since when a block by an address is lifted,

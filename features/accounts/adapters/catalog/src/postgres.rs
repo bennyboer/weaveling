@@ -1,5 +1,3 @@
-use std::error::Error;
-
 use accounts_core::{
     AccountCatalog, AccountId, AccountName, AccountSummary, CatalogError, DeletionAskedBy,
     EmailAddress, InProject, PendingDeletion,
@@ -167,30 +165,31 @@ impl PostgresAccountCatalog {
     }
 }
 
-fn unreachable(failure: impl Error + Send + Sync + 'static) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
-}
-
 fn to_summary(row: &PgRow) -> Result<AccountSummary, CatalogError> {
-    let account: String = row.try_get("account").map_err(unreachable)?;
-    let version: i64 = row.try_get("version").map_err(unreachable)?;
-    let name: String = row.try_get("name").map_err(unreachable)?;
-    let email: String = row.try_get("email").map_err(unreachable)?;
-    let signed_up_at: OffsetDateTime = row.try_get("signed_up_at").map_err(unreachable)?;
-    let kept_locks: String = row.try_get("locks").map_err(unreachable)?;
-    let deletion_until: Option<OffsetDateTime> =
-        row.try_get("deletion_until").map_err(unreachable)?;
-    let deletion_asked_by: Option<String> =
-        row.try_get("deletion_asked_by").map_err(unreachable)?;
+    let account: String = row.try_get("account").map_err(CatalogError::backend)?;
+    let version: i64 = row.try_get("version").map_err(CatalogError::backend)?;
+    let name: String = row.try_get("name").map_err(CatalogError::backend)?;
+    let email: String = row.try_get("email").map_err(CatalogError::backend)?;
+    let signed_up_at: OffsetDateTime =
+        row.try_get("signed_up_at").map_err(CatalogError::backend)?;
+    let kept_locks: String = row.try_get("locks").map_err(CatalogError::backend)?;
+    let deletion_until: Option<OffsetDateTime> = row
+        .try_get("deletion_until")
+        .map_err(CatalogError::backend)?;
+    let deletion_asked_by: Option<String> = row
+        .try_get("deletion_asked_by")
+        .map_err(CatalogError::backend)?;
 
     Ok(AccountSummary {
-        id: account.parse().map_err(unreachable)?,
-        version: Version::of(u64::try_from(version).map_err(unreachable)?),
-        name: AccountName::new(&name).map_err(unreachable)?,
-        email: EmailAddress::new(&email).map_err(unreachable)?,
-        verified: row.try_get("verified").map_err(unreachable)?,
-        operator: row.try_get("operator").map_err(unreachable)?,
-        second_factor: row.try_get("second_factor").map_err(unreachable)?,
+        id: account.parse().map_err(CatalogError::backend)?,
+        version: Version::of(u64::try_from(version).map_err(CatalogError::backend)?),
+        name: AccountName::new(&name).map_err(CatalogError::backend)?,
+        email: EmailAddress::new(&email).map_err(CatalogError::backend)?,
+        verified: row.try_get("verified").map_err(CatalogError::backend)?,
+        operator: row.try_get("operator").map_err(CatalogError::backend)?,
+        second_factor: row
+            .try_get("second_factor")
+            .map_err(CatalogError::backend)?,
         signed_up_at,
         locks: locks::read(&kept_locks)?,
         deletion: deletion_until
@@ -231,7 +230,7 @@ impl AccountCatalog for PostgresAccountCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(REMEMBER)
             .bind(summary.id.to_string())
-            .bind(i64::try_from(summary.version.count()).map_err(unreachable)?)
+            .bind(i64::try_from(summary.version.count()).map_err(CatalogError::backend)?)
             .bind(summary.name.as_str())
             .bind(summary.email.to_string())
             .bind(summary.verified)
@@ -245,9 +244,9 @@ impl AccountCatalog for PostgresAccountCatalog {
                     .deletion
                     .map(|pending| asked_by_named(pending.asked_by)),
             )
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -259,10 +258,10 @@ impl AccountCatalog for PostgresAccountCatalog {
     ) -> Result<Vec<AccountSummary>, CatalogError> {
         let found = sqlx::query(LISTED_AFTER)
             .bind(after.map(ToString::to_string))
-            .bind(i64::try_from(at_most).map_err(unreachable)?)
+            .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         found.iter().map(to_summary).collect()
     }
@@ -275,9 +274,9 @@ impl AccountCatalog for PostgresAccountCatalog {
         for forgetting in [FORGET_SUMMARY, FORGET_HOLDINGS] {
             sqlx::query(forgetting)
                 .bind(account.to_string())
-                .execute(connection(transaction).map_err(unreachable)?)
+                .execute(connection(transaction).map_err(CatalogError::backend)?)
                 .await
-                .map_err(unreachable)?;
+                .map_err(CatalogError::backend)?;
         }
 
         Ok(())
@@ -295,12 +294,12 @@ impl AccountCatalog for PostgresAccountCatalog {
         sqlx::query(REMEMBER_HOLDING)
             .bind(project)
             .bind(account.to_string())
-            .bind(i64::try_from(version.count()).map_err(unreachable)?)
+            .bind(i64::try_from(version.count()).map_err(CatalogError::backend)?)
             .bind(held_named(held))
             .bind(held.is_none().then_some(at))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -314,11 +313,11 @@ impl AccountCatalog for PostgresAccountCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(REMEMBER_DISBANDED)
             .bind(project)
-            .bind(i64::try_from(version.count()).map_err(unreachable)?)
+            .bind(i64::try_from(version.count()).map_err(CatalogError::backend)?)
             .bind(at)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -329,31 +328,31 @@ impl AccountCatalog for PostgresAccountCatalog {
         before: OffsetDateTime,
         at_most: u64,
     ) -> Result<u64, CatalogError> {
-        let at_most = i64::try_from(at_most).map_err(unreachable)?;
+        let at_most = i64::try_from(at_most).map_err(CatalogError::backend)?;
         let disbanded = sqlx::query_scalar::<_, String>(OLD_DISBANDED)
             .bind(before)
             .bind(at_most)
-            .fetch_all(connection(transaction).map_err(unreachable)?)
+            .fetch_all(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .len();
         for forgetting in [FORGET_HOLDINGS_IN_OLD_DISBANDED, FORGET_OLD_DISBANDED] {
             sqlx::query(forgetting)
                 .bind(before)
                 .bind(at_most)
-                .execute(connection(transaction).map_err(unreachable)?)
+                .execute(connection(transaction).map_err(CatalogError::backend)?)
                 .await
-                .map_err(unreachable)?;
+                .map_err(CatalogError::backend)?;
         }
         let gone = sqlx::query(FORGET_OLD_GONE)
             .bind(before)
             .bind(at_most)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .rows_affected();
 
-        Ok(u64::try_from(disbanded).map_err(unreachable)? + gone)
+        Ok(u64::try_from(disbanded).map_err(CatalogError::backend)? + gone)
     }
 
     async fn remember_trash(
@@ -365,11 +364,11 @@ impl AccountCatalog for PostgresAccountCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(REMEMBER_TRASH)
             .bind(project)
-            .bind(i64::try_from(version.count()).map_err(unreachable)?)
+            .bind(i64::try_from(version.count()).map_err(CatalogError::backend)?)
             .bind(in_the_trash)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -381,9 +380,9 @@ impl AccountCatalog for PostgresAccountCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(FORGET_TRASH)
             .bind(project)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -393,7 +392,7 @@ impl AccountCatalog for PostgresAccountCatalog {
             .bind(project)
             .fetch_optional(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(kept.unwrap_or(false))
     }
@@ -406,7 +405,7 @@ impl AccountCatalog for PostgresAccountCatalog {
             .bind(account.to_string())
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)
+            .map_err(CatalogError::backend)
     }
 
     async fn share_a_project(
@@ -419,7 +418,7 @@ impl AccountCatalog for PostgresAccountCatalog {
             .bind(other.to_string())
             .fetch_one(&self.pool)
             .await
-            .map_err(unreachable)
+            .map_err(CatalogError::backend)
     }
 }
 

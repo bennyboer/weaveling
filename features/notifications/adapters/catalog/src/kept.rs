@@ -1,5 +1,3 @@
-use std::error::Error;
-
 use email::EmailAddress;
 use eventsourcing::AccountId;
 use notifications_core::{
@@ -135,10 +133,6 @@ pub fn read_channels(kept: Vec<KeptChannel>) -> Channels {
             KeptChannel::Mail => Channel::Mail,
         })
         .collect()
-}
-
-pub fn unreachable(failure: impl Error + Send + Sync + 'static) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
 }
 
 pub fn unreadable(what: String) -> CatalogError {

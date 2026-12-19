@@ -4,8 +4,6 @@ use eventsourcing::AccountId;
 use transacting::Transaction;
 use transacting::postgres::connection;
 
-use crate::written::{size_written, unreachable};
-
 const LIMIT_OF: &str = "SELECT most FROM asset_account_limits WHERE account = $1";
 
 const GIVE: &str = "
@@ -35,10 +33,10 @@ impl AccountLimits for PostgresAccountLimits {
     ) -> Result<Option<u64>, CatalogError> {
         sqlx::query_scalar::<_, i64>(LIMIT_OF)
             .bind(account.to_string())
-            .fetch_optional(connection(transaction).map_err(unreachable)?)
+            .fetch_optional(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?
-            .map(|most| u64::try_from(most).map_err(unreachable))
+            .map_err(CatalogError::backend)?
+            .map(|most| u64::try_from(most).map_err(CatalogError::backend))
             .transpose()
     }
 
@@ -50,10 +48,10 @@ impl AccountLimits for PostgresAccountLimits {
     ) -> Result<(), CatalogError> {
         sqlx::query(GIVE)
             .bind(account.to_string())
-            .bind(size_written(most)?)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .bind(crate::written::size_written(most)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -65,9 +63,9 @@ impl AccountLimits for PostgresAccountLimits {
     ) -> Result<(), CatalogError> {
         sqlx::query(TAKE_BACK)
             .bind(account.to_string())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }

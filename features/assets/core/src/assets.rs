@@ -10,7 +10,7 @@ mod uploading;
 use std::sync::Arc;
 
 use access::KeptAccess;
-use authorizing::{Act, Authorizer};
+use authorizing::{Act, Authorizer, Verdict};
 use clock::Clock;
 use eventsourcing::{
     AccountId, Agent, AggregateId, EventSourcingService, EventStore, ServiceError, Standing,
@@ -245,16 +245,14 @@ impl AssetsCore {
         project: &ProjectLink,
         otherwise: impl FnOnce() -> AssetsError,
     ) -> Result<(), AssetsError> {
-        if self.authorizer.may(agent, act, project.as_str()).await? {
-            Ok(())
-        } else if self
+        match self
             .authorizer
-            .may(agent, Act::Read, project.as_str())
+            .verdict(agent, act, project.as_str())
             .await?
         {
-            Err(AssetsError::NotAnAuthor)
-        } else {
-            Err(otherwise())
+            Verdict::Allowed => Ok(()),
+            Verdict::ReadOnly => Err(AssetsError::NotAnAuthor),
+            Verdict::NotThere => Err(otherwise()),
         }
     }
 }

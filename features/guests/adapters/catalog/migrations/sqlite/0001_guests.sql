@@ -80,11 +80,6 @@ CREATE TABLE subject_names (
     PRIMARY KEY (subject_kind, subject_id)
 );
 
-CREATE TABLE account_names (
-    account          TEXT    PRIMARY KEY,
-    name             TEXT    NOT NULL
-);
-
 CREATE TABLE project_names (
     project          TEXT    PRIMARY KEY,
     name             TEXT             NOT NULL,
@@ -97,13 +92,6 @@ CREATE TABLE project_name_tombstones (
 );
 
 CREATE INDEX project_name_tombstones_by_laid_at ON project_name_tombstones (laid_at);
-
-CREATE TABLE account_name_tombstones (
-    account          TEXT    PRIMARY KEY,
-    laid_at          TEXT    NOT NULL
-);
-
-CREATE INDEX account_name_tombstones_by_laid_at ON account_name_tombstones (laid_at);
 
 CREATE TABLE guests (
     guest            TEXT    PRIMARY KEY,

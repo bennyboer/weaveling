@@ -28,10 +28,6 @@ pub struct Committing<'a, S> {
     transactions: &'a dyn Transactions,
 }
 
-fn unreachable(failure: transacting::Failure) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
-}
-
 impl<S: GuestSessions> Committing<'_, S> {
     async fn begun(&self) -> Transaction {
         self.transactions
@@ -53,7 +49,7 @@ impl<S: GuestSessions> Committing<'_, S> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
         .expect("opening should succeed");
     }
 
@@ -70,7 +66,7 @@ impl<S: GuestSessions> Committing<'_, S> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
         .expect("extending should succeed");
     }
 
@@ -83,7 +79,7 @@ impl<S: GuestSessions> Committing<'_, S> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
         .expect("ending should succeed");
     }
 
@@ -97,7 +93,7 @@ impl<S: GuestSessions> Committing<'_, S> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
         .expect("ending should succeed");
     }
 
@@ -108,7 +104,7 @@ impl<S: GuestSessions> Committing<'_, S> {
                 .await
                 .map_err(Tried::Refused)
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
         .expect("forgetting should succeed")
     }
 

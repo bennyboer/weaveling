@@ -1,5 +1,3 @@
-use std::error::Error;
-
 use async_trait::async_trait;
 use clock::text;
 use email::EmailAddress;
@@ -188,7 +186,7 @@ impl TokenKeys for SqliteTokenKeys {
         let kept: Option<Vec<u8>> = sqlx::query_scalar(KEPT_KEY)
             .fetch_optional(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
         let kept = match kept {
             Some(kept) => kept,
             None => {
@@ -196,11 +194,11 @@ impl TokenKeys for SqliteTokenKeys {
                     .bind(TokenKey::drawn().as_bytes())
                     .execute(&self.pool)
                     .await
-                    .map_err(unreachable)?;
+                    .map_err(CatalogError::backend)?;
                 sqlx::query_scalar(KEPT_KEY)
                     .fetch_one(&self.pool)
                     .await
-                    .map_err(unreachable)?
+                    .map_err(CatalogError::backend)?
             }
         };
 
@@ -209,12 +207,8 @@ impl TokenKeys for SqliteTokenKeys {
     }
 }
 
-fn unreachable(failure: impl Error + Send + Sync + 'static) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
-}
-
 fn moment(row: &SqliteRow, column: &str) -> Result<OffsetDateTime, CatalogError> {
-    let written: String = row.try_get(column).map_err(unreachable)?;
+    let written: String = row.try_get(column).map_err(CatalogError::backend)?;
 
     text::read(&written).ok_or_else(|| {
         CatalogError::Backend(format!("{column} holds {written:?}, which is no time").into())
@@ -222,21 +216,23 @@ fn moment(row: &SqliteRow, column: &str) -> Result<OffsetDateTime, CatalogError>
 }
 
 fn to_summary(row: &SqliteRow) -> Result<InvitationSummary, CatalogError> {
-    let invitation: String = row.try_get("invitation").map_err(unreachable)?;
-    let version: i64 = row.try_get("version").map_err(unreachable)?;
-    let email: String = row.try_get("email").map_err(unreachable)?;
-    let kept: String = row.try_get("outcome").map_err(unreachable)?;
-    let declined_for: Option<String> = row.try_get("declined_for").map_err(unreachable)?;
-    let project: Option<String> = row.try_get("project").map_err(unreachable)?;
-    let project_role: Option<String> = row.try_get("project_role").map_err(unreachable)?;
-    let issued_by: Option<String> = row.try_get("issued_by").map_err(unreachable)?;
-    let for_account: Option<String> = row.try_get("for_account").map_err(unreachable)?;
-    let digest: String = row.try_get("digest").map_err(unreachable)?;
+    let invitation: String = row.try_get("invitation").map_err(CatalogError::backend)?;
+    let version: i64 = row.try_get("version").map_err(CatalogError::backend)?;
+    let email: String = row.try_get("email").map_err(CatalogError::backend)?;
+    let kept: String = row.try_get("outcome").map_err(CatalogError::backend)?;
+    let declined_for: Option<String> =
+        row.try_get("declined_for").map_err(CatalogError::backend)?;
+    let project: Option<String> = row.try_get("project").map_err(CatalogError::backend)?;
+    let project_role: Option<String> =
+        row.try_get("project_role").map_err(CatalogError::backend)?;
+    let issued_by: Option<String> = row.try_get("issued_by").map_err(CatalogError::backend)?;
+    let for_account: Option<String> = row.try_get("for_account").map_err(CatalogError::backend)?;
+    let digest: String = row.try_get("digest").map_err(CatalogError::backend)?;
 
     Ok(InvitationSummary {
-        id: invitation.parse().map_err(unreachable)?,
-        version: Version::of(u64::try_from(version).map_err(unreachable)?),
-        to: EmailAddress::new(&email).map_err(unreachable)?,
+        id: invitation.parse().map_err(CatalogError::backend)?,
+        version: Version::of(u64::try_from(version).map_err(CatalogError::backend)?),
+        to: EmailAddress::new(&email).map_err(CatalogError::backend)?,
         digest: InvitationTokenDigest::kept(digest),
         scope: scope::read(project, project_role.as_deref())?,
         issued_by: issued_by.map(AccountId::from),
@@ -260,7 +256,7 @@ impl InvitationCatalog for SqliteInvitationCatalog {
 
         sqlx::query(REMEMBER)
             .bind(summary.id.to_string())
-            .bind(i64::try_from(summary.version.count()).map_err(unreachable)?)
+            .bind(i64::try_from(summary.version.count()).map_err(CatalogError::backend)?)
             .bind(summary.to.as_str())
             .bind(text::written(summary.issued_at))
             .bind(text::written(summary.until))
@@ -272,9 +268,9 @@ impl InvitationCatalog for SqliteInvitationCatalog {
             .bind(summary.issued_by.as_ref().map(AccountId::as_str))
             .bind(summary.digest.as_str())
             .bind(summary.for_account.as_ref().map(AccountId::as_str))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -286,10 +282,10 @@ impl InvitationCatalog for SqliteInvitationCatalog {
     ) -> Result<Vec<InvitationSummary>, CatalogError> {
         let found = sqlx::query(LISTED_AFTER)
             .bind(after.map(ToString::to_string))
-            .bind(i64::try_from(at_most).map_err(unreachable)?)
+            .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         found.iter().map(to_summary).collect()
     }
@@ -303,10 +299,10 @@ impl InvitationCatalog for SqliteInvitationCatalog {
         let found = sqlx::query(IN_PROJECT_AFTER)
             .bind(project.as_str())
             .bind(after.map(ToString::to_string))
-            .bind(i64::try_from(at_most).map_err(unreachable)?)
+            .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         found.iter().map(to_summary).collect()
     }
@@ -316,7 +312,7 @@ impl InvitationCatalog for SqliteInvitationCatalog {
             .bind(to.as_str())
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         found.iter().map(to_summary).collect()
     }
@@ -326,11 +322,11 @@ impl InvitationCatalog for SqliteInvitationCatalog {
             .bind(project.as_str())
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         found
             .iter()
-            .map(|email| EmailAddress::new(email).map_err(unreachable))
+            .map(|email| EmailAddress::new(email).map_err(CatalogError::backend))
             .collect()
     }
 
@@ -342,7 +338,7 @@ impl InvitationCatalog for SqliteInvitationCatalog {
             .bind(digest.as_str())
             .fetch_optional(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .as_ref()
             .map(to_summary)
             .transpose()
@@ -355,13 +351,13 @@ impl InvitationCatalog for SqliteInvitationCatalog {
     ) -> Result<Vec<InvitationId>, CatalogError> {
         let due: Vec<String> = sqlx::query_scalar(DUE_FOR_RETIRING)
             .bind(text::written(now))
-            .bind(i64::try_from(at_most).map_err(unreachable)?)
+            .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         due.iter()
-            .map(|invitation| invitation.parse().map_err(unreachable))
+            .map(|invitation| invitation.parse().map_err(CatalogError::backend))
             .collect()
     }
 
@@ -374,14 +370,14 @@ impl InvitationCatalog for SqliteInvitationCatalog {
         sqlx::query(LAY_INVITATION_TOMBSTONE)
             .bind(invitation.to_string())
             .bind(text::written(at))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
         sqlx::query(FORGET)
             .bind(invitation.to_string())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -395,9 +391,9 @@ impl InvitationCatalog for SqliteInvitationCatalog {
         Ok(sqlx::query(FORGET_OLD_INVITATION_TOMBSTONES)
             .bind(text::written(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .rows_affected())
     }
 
@@ -410,9 +406,9 @@ impl InvitationCatalog for SqliteInvitationCatalog {
             .bind(person.account.as_str())
             .bind(&person.name)
             .bind(person.email.as_str())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -424,9 +420,9 @@ impl InvitationCatalog for SqliteInvitationCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(FORGET_PERSON)
             .bind(account.as_str())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -438,7 +434,7 @@ impl InvitationCatalog for SqliteInvitationCatalog {
                 .bind(account.as_str())
                 .fetch_optional(&self.pool)
                 .await
-                .map_err(unreachable)?;
+                .map_err(CatalogError::backend)?;
             if let Some(row) = row {
                 found.push(person_in(&row)?);
             }
@@ -455,11 +451,11 @@ impl InvitationCatalog for SqliteInvitationCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(REMEMBER_PROJECT_NAME)
             .bind(named.project.as_str())
-            .bind(i64::try_from(named.version.count()).map_err(unreachable)?)
+            .bind(i64::try_from(named.version.count()).map_err(CatalogError::backend)?)
             .bind(&named.name)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -473,19 +469,19 @@ impl InvitationCatalog for SqliteInvitationCatalog {
         sqlx::query(LAY_PROJECT_TOMBSTONE)
             .bind(project.as_str())
             .bind(text::written(at))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
         sqlx::query(FORGET_PROJECT_NAME)
             .bind(project.as_str())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
         sqlx::query(FORGET_PROJECT_TRASH)
             .bind(project.as_str())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -495,7 +491,7 @@ impl InvitationCatalog for SqliteInvitationCatalog {
             .bind(project.as_str())
             .fetch_one(&self.pool)
             .await
-            .map_err(unreachable)
+            .map_err(CatalogError::backend)
     }
 
     async fn forget_project_tombstones_laid_before(
@@ -507,9 +503,9 @@ impl InvitationCatalog for SqliteInvitationCatalog {
         Ok(sqlx::query(FORGET_OLD_PROJECT_TOMBSTONES)
             .bind(text::written(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .rows_affected())
     }
 
@@ -522,11 +518,11 @@ impl InvitationCatalog for SqliteInvitationCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(REMEMBER_PROJECT_TRASH)
             .bind(project.as_str())
-            .bind(i64::try_from(version.count()).map_err(unreachable)?)
+            .bind(i64::try_from(version.count()).map_err(CatalogError::backend)?)
             .bind(in_the_trash)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -536,7 +532,7 @@ impl InvitationCatalog for SqliteInvitationCatalog {
             .bind(project.as_str())
             .fetch_optional(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(kept.unwrap_or(false))
     }
@@ -551,7 +547,7 @@ impl InvitationCatalog for SqliteInvitationCatalog {
                 .bind(project.as_str())
                 .fetch_optional(&self.pool)
                 .await
-                .map_err(unreachable)?;
+                .map_err(CatalogError::backend)?;
             if let Some(row) = row {
                 found.push(project_name_in(&row)?);
             }
@@ -563,23 +559,23 @@ impl InvitationCatalog for SqliteInvitationCatalog {
 }
 
 fn project_name_in(row: &SqliteRow) -> Result<ProjectName, CatalogError> {
-    let project: String = row.try_get("project").map_err(unreachable)?;
-    let version: i64 = row.try_get("version").map_err(unreachable)?;
+    let project: String = row.try_get("project").map_err(CatalogError::backend)?;
+    let version: i64 = row.try_get("version").map_err(CatalogError::backend)?;
 
     Ok(ProjectName {
         project: ProjectLink::from(project),
-        version: Version::of(u64::try_from(version).map_err(unreachable)?),
-        name: row.try_get("name").map_err(unreachable)?,
+        version: Version::of(u64::try_from(version).map_err(CatalogError::backend)?),
+        name: row.try_get("name").map_err(CatalogError::backend)?,
     })
 }
 
 fn person_in(row: &SqliteRow) -> Result<Person, CatalogError> {
-    let account: String = row.try_get("account").map_err(unreachable)?;
-    let email: String = row.try_get("email").map_err(unreachable)?;
+    let account: String = row.try_get("account").map_err(CatalogError::backend)?;
+    let email: String = row.try_get("email").map_err(CatalogError::backend)?;
 
     Ok(Person {
         account: AccountId::from(account),
-        name: row.try_get("name").map_err(unreachable)?,
-        email: EmailAddress::new(&email).map_err(unreachable)?,
+        name: row.try_get("name").map_err(CatalogError::backend)?,
+        email: EmailAddress::new(&email).map_err(CatalogError::backend)?,
     })
 }

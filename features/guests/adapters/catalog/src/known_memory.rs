@@ -7,7 +7,7 @@ use guests_core::{
     ProjectLink,
 };
 use time::OffsetDateTime;
-use transacting::{Failure, Transaction};
+use transacting::Transaction;
 
 #[derive(Debug, Clone, Default)]
 struct Known {
@@ -46,12 +46,8 @@ impl InMemoryKnownProjectGuestCatalog {
         transacting::memory::undo_on_rollback(transaction, move || {
             *into.write().expect("known project guests lock poisoned") = known;
         })
-        .map_err(unreachable)
+        .map_err(CatalogError::backend)
     }
-}
-
-fn unreachable(failure: Failure) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
 }
 
 #[async_trait]

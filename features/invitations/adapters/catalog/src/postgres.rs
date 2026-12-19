@@ -1,5 +1,3 @@
-use std::error::Error;
-
 use async_trait::async_trait;
 use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
@@ -197,7 +195,7 @@ impl TokenKeys for PostgresTokenKeys {
         let kept: Option<Vec<u8>> = sqlx::query_scalar(KEPT_KEY)
             .fetch_optional(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
         let kept = match kept {
             Some(kept) => kept,
             None => {
@@ -208,11 +206,11 @@ impl TokenKeys for PostgresTokenKeys {
                         .execute(&self.pool)
                 })
                 .await
-                .map_err(unreachable)?;
+                .map_err(CatalogError::backend)?;
                 sqlx::query_scalar(KEPT_KEY)
                     .fetch_one(&self.pool)
                     .await
-                    .map_err(unreachable)?
+                    .map_err(CatalogError::backend)?
             }
         };
 
@@ -221,29 +219,28 @@ impl TokenKeys for PostgresTokenKeys {
     }
 }
 
-fn unreachable(failure: impl Error + Send + Sync + 'static) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
-}
-
 fn to_summary(row: &PgRow) -> Result<InvitationSummary, CatalogError> {
-    let invitation: String = row.try_get("invitation").map_err(unreachable)?;
-    let version: i64 = row.try_get("version").map_err(unreachable)?;
-    let email: String = row.try_get("email").map_err(unreachable)?;
-    let issued_at: OffsetDateTime = row.try_get("issued_at").map_err(unreachable)?;
-    let until: OffsetDateTime = row.try_get("until").map_err(unreachable)?;
-    let kept: String = row.try_get("outcome").map_err(unreachable)?;
-    let declined_for: Option<String> = row.try_get("declined_for").map_err(unreachable)?;
-    let project: Option<String> = row.try_get("project").map_err(unreachable)?;
-    let project_role: Option<String> = row.try_get("project_role").map_err(unreachable)?;
-    let issued_by: Option<String> = row.try_get("issued_by").map_err(unreachable)?;
-    let for_account: Option<String> = row.try_get("for_account").map_err(unreachable)?;
-    let digest: String = row.try_get("digest").map_err(unreachable)?;
-    let retire_after: OffsetDateTime = row.try_get("retire_after").map_err(unreachable)?;
+    let invitation: String = row.try_get("invitation").map_err(CatalogError::backend)?;
+    let version: i64 = row.try_get("version").map_err(CatalogError::backend)?;
+    let email: String = row.try_get("email").map_err(CatalogError::backend)?;
+    let issued_at: OffsetDateTime = row.try_get("issued_at").map_err(CatalogError::backend)?;
+    let until: OffsetDateTime = row.try_get("until").map_err(CatalogError::backend)?;
+    let kept: String = row.try_get("outcome").map_err(CatalogError::backend)?;
+    let declined_for: Option<String> =
+        row.try_get("declined_for").map_err(CatalogError::backend)?;
+    let project: Option<String> = row.try_get("project").map_err(CatalogError::backend)?;
+    let project_role: Option<String> =
+        row.try_get("project_role").map_err(CatalogError::backend)?;
+    let issued_by: Option<String> = row.try_get("issued_by").map_err(CatalogError::backend)?;
+    let for_account: Option<String> = row.try_get("for_account").map_err(CatalogError::backend)?;
+    let digest: String = row.try_get("digest").map_err(CatalogError::backend)?;
+    let retire_after: OffsetDateTime =
+        row.try_get("retire_after").map_err(CatalogError::backend)?;
 
     Ok(InvitationSummary {
-        id: invitation.parse().map_err(unreachable)?,
-        version: Version::of(u64::try_from(version).map_err(unreachable)?),
-        to: EmailAddress::new(&email).map_err(unreachable)?,
+        id: invitation.parse().map_err(CatalogError::backend)?,
+        version: Version::of(u64::try_from(version).map_err(CatalogError::backend)?),
+        to: EmailAddress::new(&email).map_err(CatalogError::backend)?,
         digest: InvitationTokenDigest::kept(digest),
         scope: scope::read(project, project_role.as_deref())?,
         for_account: for_account.map(AccountId::from),
@@ -267,7 +264,7 @@ impl InvitationCatalog for PostgresInvitationCatalog {
 
         sqlx::query(REMEMBER)
             .bind(summary.id.to_string())
-            .bind(i64::try_from(summary.version.count()).map_err(unreachable)?)
+            .bind(i64::try_from(summary.version.count()).map_err(CatalogError::backend)?)
             .bind(summary.to.as_str())
             .bind(summary.issued_at)
             .bind(summary.until)
@@ -279,9 +276,9 @@ impl InvitationCatalog for PostgresInvitationCatalog {
             .bind(summary.issued_by.as_ref().map(AccountId::as_str))
             .bind(summary.digest.as_str())
             .bind(summary.for_account.as_ref().map(AccountId::as_str))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -293,10 +290,10 @@ impl InvitationCatalog for PostgresInvitationCatalog {
     ) -> Result<Vec<InvitationSummary>, CatalogError> {
         let found = sqlx::query(LISTED_AFTER)
             .bind(after.map(ToString::to_string))
-            .bind(i64::try_from(at_most).map_err(unreachable)?)
+            .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         found.iter().map(to_summary).collect()
     }
@@ -310,10 +307,10 @@ impl InvitationCatalog for PostgresInvitationCatalog {
         let found = sqlx::query(IN_PROJECT_AFTER)
             .bind(project.as_str())
             .bind(after.map(ToString::to_string))
-            .bind(i64::try_from(at_most).map_err(unreachable)?)
+            .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         found.iter().map(to_summary).collect()
     }
@@ -323,7 +320,7 @@ impl InvitationCatalog for PostgresInvitationCatalog {
             .bind(to.as_str())
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         found.iter().map(to_summary).collect()
     }
@@ -333,11 +330,11 @@ impl InvitationCatalog for PostgresInvitationCatalog {
             .bind(project.as_str())
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         found
             .iter()
-            .map(|email| EmailAddress::new(email).map_err(unreachable))
+            .map(|email| EmailAddress::new(email).map_err(CatalogError::backend))
             .collect()
     }
 
@@ -349,7 +346,7 @@ impl InvitationCatalog for PostgresInvitationCatalog {
             .bind(digest.as_str())
             .fetch_optional(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .as_ref()
             .map(to_summary)
             .transpose()
@@ -362,13 +359,13 @@ impl InvitationCatalog for PostgresInvitationCatalog {
     ) -> Result<Vec<InvitationId>, CatalogError> {
         let due: Vec<String> = sqlx::query_scalar(DUE_FOR_RETIRING)
             .bind(now)
-            .bind(i64::try_from(at_most).map_err(unreachable)?)
+            .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         due.iter()
-            .map(|invitation| invitation.parse().map_err(unreachable))
+            .map(|invitation| invitation.parse().map_err(CatalogError::backend))
             .collect()
     }
 
@@ -381,14 +378,14 @@ impl InvitationCatalog for PostgresInvitationCatalog {
         sqlx::query(LAY_INVITATION_TOMBSTONE)
             .bind(invitation.to_string())
             .bind(at)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
         sqlx::query(FORGET)
             .bind(invitation.to_string())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -402,9 +399,9 @@ impl InvitationCatalog for PostgresInvitationCatalog {
         Ok(sqlx::query(FORGET_OLD_INVITATION_TOMBSTONES)
             .bind(before)
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .rows_affected())
     }
 
@@ -417,9 +414,9 @@ impl InvitationCatalog for PostgresInvitationCatalog {
             .bind(person.account.as_str())
             .bind(&person.name)
             .bind(person.email.as_str())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -431,9 +428,9 @@ impl InvitationCatalog for PostgresInvitationCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(FORGET_PERSON)
             .bind(account.as_str())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -444,7 +441,7 @@ impl InvitationCatalog for PostgresInvitationCatalog {
             .bind(asked)
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         found.iter().map(person_in).collect()
     }
@@ -456,11 +453,11 @@ impl InvitationCatalog for PostgresInvitationCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(REMEMBER_PROJECT_NAME)
             .bind(named.project.as_str())
-            .bind(i64::try_from(named.version.count()).map_err(unreachable)?)
+            .bind(i64::try_from(named.version.count()).map_err(CatalogError::backend)?)
             .bind(&named.name)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -474,19 +471,19 @@ impl InvitationCatalog for PostgresInvitationCatalog {
         sqlx::query(LAY_PROJECT_TOMBSTONE)
             .bind(project.as_str())
             .bind(at)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
         sqlx::query(FORGET_PROJECT_NAME)
             .bind(project.as_str())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
         sqlx::query(FORGET_PROJECT_TRASH)
             .bind(project.as_str())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -496,7 +493,7 @@ impl InvitationCatalog for PostgresInvitationCatalog {
             .bind(project.as_str())
             .fetch_one(&self.pool)
             .await
-            .map_err(unreachable)
+            .map_err(CatalogError::backend)
     }
 
     async fn forget_project_tombstones_laid_before(
@@ -508,9 +505,9 @@ impl InvitationCatalog for PostgresInvitationCatalog {
         Ok(sqlx::query(FORGET_OLD_PROJECT_TOMBSTONES)
             .bind(before)
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .rows_affected())
     }
 
@@ -523,11 +520,11 @@ impl InvitationCatalog for PostgresInvitationCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(REMEMBER_PROJECT_TRASH)
             .bind(project.as_str())
-            .bind(i64::try_from(version.count()).map_err(unreachable)?)
+            .bind(i64::try_from(version.count()).map_err(CatalogError::backend)?)
             .bind(in_the_trash)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -537,7 +534,7 @@ impl InvitationCatalog for PostgresInvitationCatalog {
             .bind(project.as_str())
             .fetch_optional(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(kept.unwrap_or(false))
     }
@@ -551,31 +548,31 @@ impl InvitationCatalog for PostgresInvitationCatalog {
             .bind(asked)
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         found.iter().map(project_name_in).collect()
     }
 }
 
 fn project_name_in(row: &PgRow) -> Result<ProjectName, CatalogError> {
-    let project: String = row.try_get("project").map_err(unreachable)?;
-    let version: i64 = row.try_get("version").map_err(unreachable)?;
+    let project: String = row.try_get("project").map_err(CatalogError::backend)?;
+    let version: i64 = row.try_get("version").map_err(CatalogError::backend)?;
 
     Ok(ProjectName {
         project: ProjectLink::from(project),
-        version: Version::of(u64::try_from(version).map_err(unreachable)?),
-        name: row.try_get("name").map_err(unreachable)?,
+        version: Version::of(u64::try_from(version).map_err(CatalogError::backend)?),
+        name: row.try_get("name").map_err(CatalogError::backend)?,
     })
 }
 
 fn person_in(row: &PgRow) -> Result<Person, CatalogError> {
-    let account: String = row.try_get("account").map_err(unreachable)?;
-    let email: String = row.try_get("email").map_err(unreachable)?;
+    let account: String = row.try_get("account").map_err(CatalogError::backend)?;
+    let email: String = row.try_get("email").map_err(CatalogError::backend)?;
 
     Ok(Person {
         account: AccountId::from(account),
-        name: row.try_get("name").map_err(unreachable)?,
-        email: EmailAddress::new(&email).map_err(unreachable)?,
+        name: row.try_get("name").map_err(CatalogError::backend)?,
+        email: EmailAddress::new(&email).map_err(CatalogError::backend)?,
     })
 }
 

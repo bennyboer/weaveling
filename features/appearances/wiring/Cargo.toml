@@ -7,11 +7,8 @@ edition.workspace = true
 transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
 sqlx = { workspace = true, optional = true }
 time = { workspace = true }
-inbox = { version = "0.1.0", path = "../../../libraries/inbox", package = "weaveling-inbox" }
 chores = { version = "0.1.0", path = "../../../libraries/chores", package = "weaveling-chores" }
 
-access = { version = "0.1.0", path = "../../../libraries/access", package = "weaveling-access" }
-authorizing = { version = "0.1.0", path = "../../../libraries/authorizing", package = "weaveling-authorizing" }
 live = { version = "0.1.0", path = "../../../libraries/live", package = "weaveling-live" }
 outbox = { version = "0.1.0", path = "../../../libraries/outbox", package = "weaveling-outbox" }
 wiring = { version = "0.1.0", path = "../../../libraries/wiring", package = "weaveling-wiring" }
@@ -22,8 +19,8 @@ appearances-messaging = { version = "0.1.0", path = "../adapters/messaging", pac
 appearances-rest = { version = "0.1.0", path = "../adapters/rest", package = "weaveling-appearances-rest" }
 
 [features]
-postgres = ["dep:sqlx", "wiring/postgres", "appearances-catalog/postgres", "transacting/postgres", "inbox/postgres", "access/postgres"]
-sqlite = ["dep:sqlx", "wiring/sqlite", "appearances-catalog/sqlite", "transacting/sqlite", "inbox/sqlite", "access/sqlite"]
+postgres = ["dep:sqlx", "wiring/postgres", "appearances-catalog/postgres", "transacting/postgres"]
+sqlite = ["dep:sqlx", "wiring/sqlite", "appearances-catalog/sqlite", "transacting/sqlite"]
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }

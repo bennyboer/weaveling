@@ -143,7 +143,7 @@ impl SqliteBlockCatalog {
             .bind(at_most.map_or(-1, |at_most| i64::try_from(at_most).unwrap_or(i64::MAX)))
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         found.iter().map(crate::sqlite::summary_in).collect()
     }
@@ -157,18 +157,14 @@ impl SqliteKnownProjects {
 
 fn summary_in(row: &SqliteRow) -> Result<BlockSummary, CatalogError> {
     columns::Row {
-        block: row.try_get("block").map_err(unreachable)?,
-        blocker_kind: row.try_get("blocker_kind").map_err(unreachable)?,
-        blocker: row.try_get("blocker").map_err(unreachable)?,
-        subject_kind: row.try_get("subject_kind").map_err(unreachable)?,
-        subject: row.try_get("subject").map_err(unreachable)?,
-        blocked_from: row.try_get("blocked_from").map_err(unreachable)?,
+        block: row.try_get("block").map_err(CatalogError::backend)?,
+        blocker_kind: row.try_get("blocker_kind").map_err(CatalogError::backend)?,
+        blocker: row.try_get("blocker").map_err(CatalogError::backend)?,
+        subject_kind: row.try_get("subject_kind").map_err(CatalogError::backend)?,
+        subject: row.try_get("subject").map_err(CatalogError::backend)?,
+        blocked_from: row.try_get("blocked_from").map_err(CatalogError::backend)?,
     }
     .summary()
-}
-
-fn unreachable(failure: impl std::error::Error + Send + Sync + 'static) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
 }
 
 #[async_trait]
@@ -187,9 +183,9 @@ impl BlockCatalog for SqliteBlockCatalog {
             .bind(subject_kind)
             .bind(subject)
             .bind(columns::from(summary.from))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -201,9 +197,9 @@ impl BlockCatalog for SqliteBlockCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(FORGET)
             .bind(block.to_string())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -217,9 +213,9 @@ impl BlockCatalog for SqliteBlockCatalog {
         sqlx::query(REMEMBER_LIFTED)
             .bind(block.to_string())
             .bind(clock::text::written(at))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -231,9 +227,9 @@ impl BlockCatalog for SqliteBlockCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(FORGET_LIFTED)
             .bind(block.to_string())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -248,7 +244,7 @@ impl BlockCatalog for SqliteBlockCatalog {
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         due.iter()
             .map(|block| {
@@ -297,9 +293,9 @@ impl KnownProjects for SqliteKnownProjects {
             .bind(project.as_str())
             .bind(name)
             .bind(i64::try_from(version.count()).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -313,14 +309,14 @@ impl KnownProjects for SqliteKnownProjects {
         sqlx::query(LAY_PROJECT_TOMBSTONE)
             .bind(project.as_str())
             .bind(clock::text::written(at))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
         sqlx::query(FORGET_PROJECT)
             .bind(project.as_str())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -334,9 +330,9 @@ impl KnownProjects for SqliteKnownProjects {
         Ok(sqlx::query(FORGET_OLD_PROJECT_TOMBSTONES)
             .bind(clock::text::written(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .rows_affected())
     }
 
@@ -345,7 +341,7 @@ impl KnownProjects for SqliteKnownProjects {
             .bind(project.as_str())
             .fetch_optional(&self.pool)
             .await
-            .map_err(unreachable)
+            .map_err(CatalogError::backend)
     }
 
     async fn names_of(
@@ -357,13 +353,13 @@ impl KnownProjects for SqliteKnownProjects {
             .bind(Json(&asked))
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         found
             .iter()
             .map(|row| {
-                let project: String = row.try_get("project").map_err(unreachable)?;
-                let name: String = row.try_get("name").map_err(unreachable)?;
+                let project: String = row.try_get("project").map_err(CatalogError::backend)?;
+                let name: String = row.try_get("name").map_err(CatalogError::backend)?;
 
                 Ok((ProjectLink::from(project), name))
             })
@@ -393,9 +389,9 @@ impl KnownAccounts for SqliteKnownAccounts {
         sqlx::query(REMEMBER_ACCOUNT)
             .bind(account.as_str())
             .bind(address.as_str())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -408,15 +404,15 @@ impl KnownAccounts for SqliteKnownAccounts {
     ) -> Result<(), CatalogError> {
         sqlx::query(FORGET_ACCOUNT)
             .bind(account.as_str())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
         sqlx::query(LAY_ACCOUNT_TOMBSTONE)
             .bind(account.as_str())
             .bind(clock::text::written(at))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -430,9 +426,9 @@ impl KnownAccounts for SqliteKnownAccounts {
         Ok(sqlx::query(FORGET_OLD_ACCOUNT_TOMBSTONES)
             .bind(clock::text::written(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .rows_affected())
     }
 
@@ -441,7 +437,7 @@ impl KnownAccounts for SqliteKnownAccounts {
             .bind(address.as_str())
             .fetch_optional(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(found.map(AccountId::from))
     }

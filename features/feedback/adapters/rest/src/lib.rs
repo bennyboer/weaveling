@@ -632,6 +632,7 @@ pub(crate) fn problem_of(refusal: FeedbackError) -> Problem {
         | FeedbackError::Watches(_)
         | FeedbackError::Authorizer(_)
         | FeedbackError::Access(_)
+        | FeedbackError::AccountNames(_)
         | FeedbackError::GuestAccess(_) => Problem::unexpected(refusal),
     }
 }

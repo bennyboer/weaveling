@@ -21,13 +21,6 @@ mod known_project_guests_postgres;
 mod known_project_guests_sqlite;
 #[cfg(test)]
 mod known_project_guests_suite;
-mod names_memory;
-#[cfg(feature = "postgres")]
-mod names_postgres;
-#[cfg(feature = "sqlite")]
-mod names_sqlite;
-#[cfg(test)]
-mod names_suite;
 #[cfg(feature = "postgres")]
 pub mod postgres;
 #[cfg(all(test, feature = "postgres"))]
@@ -64,7 +57,6 @@ pub use known_project_guests_memory::InMemoryKnownProjectGuestCatalog;
 pub use known_project_guests_postgres::PostgresKnownProjectGuestCatalog;
 #[cfg(feature = "sqlite")]
 pub use known_project_guests_sqlite::SqliteKnownProjectGuestCatalog;
-pub use names_memory::InMemoryAccountNameCatalog;
 pub use reading_copies_memory::InMemoryReadingCopyCatalog;
 pub use watches_memory::InMemoryWatchCatalog;
 #[cfg(feature = "postgres")]
@@ -75,13 +67,9 @@ pub use watches_sqlite::SqliteWatchCatalog;
 #[cfg(feature = "postgres")]
 pub use feedback_postgres::PostgresFeedbackCatalog;
 #[cfg(feature = "postgres")]
-pub use names_postgres::PostgresAccountNameCatalog;
-#[cfg(feature = "postgres")]
 pub use reading_copies_postgres::PostgresReadingCopyCatalog;
 
 #[cfg(feature = "sqlite")]
 pub use feedback_sqlite::SqliteFeedbackCatalog;
-#[cfg(feature = "sqlite")]
-pub use names_sqlite::SqliteAccountNameCatalog;
 #[cfg(feature = "sqlite")]
 pub use reading_copies_sqlite::SqliteReadingCopyCatalog;

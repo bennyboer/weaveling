@@ -1,7 +1,7 @@
 use std::slice;
 use std::sync::Arc;
 
-use authorizing::{AccessWatch, Act, Authorizer};
+use authorizing::{AccessWatch, Act, Authorizer, Verdict};
 use clock::Clock;
 use eventsourcing::{AccountId, Agent, EventStore, ServiceError, Standing, Version};
 use time::OffsetDateTime;
@@ -485,16 +485,14 @@ impl MembersCore {
         act: Act,
         project: &ProjectLink,
     ) -> Result<(), MembersCoreError> {
-        if self.authorizer.may(agent, act, project.as_str()).await? {
-            Ok(())
-        } else if self
+        match self
             .authorizer
-            .may(agent, Act::Read, project.as_str())
+            .verdict(agent, act, project.as_str())
             .await?
         {
-            Err(MembersCoreError::NotAnOwner)
-        } else {
-            Err(MembersCoreError::ProjectNotThere)
+            Verdict::Allowed => Ok(()),
+            Verdict::ReadOnly => Err(MembersCoreError::NotAnOwner),
+            Verdict::NotThere => Err(MembersCoreError::ProjectNotThere),
         }
     }
 

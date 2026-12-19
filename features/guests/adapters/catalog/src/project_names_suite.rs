@@ -15,10 +15,6 @@ pub trait Workbench: Sized {
     async fn cleanup(self);
 }
 
-fn unreachable(failure: transacting::Failure) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
-}
-
 fn the_loom() -> ProjectLink {
     ProjectLink::from("project_loom")
 }
@@ -38,7 +34,7 @@ async fn named<W: Workbench>(bench: &W, project: &ProjectLink, name: &str, versi
 
         Ok(())
     })
-    .map_err(|tried: Tried<_>| tried.answered(unreachable))
+    .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     .expect("keeping a project's name should succeed");
 }
 
@@ -53,7 +49,7 @@ async fn deleted<W: Workbench>(bench: &W, project: &ProjectLink, when: i64) {
 
         Ok(())
     })
-    .map_err(|tried: Tried<_>| tried.answered(unreachable))
+    .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     .expect("forgetting a project's name should succeed");
 }
 
@@ -113,7 +109,7 @@ pub async fn old_tombstones_are_let_go_the_oldest_first<W: Workbench>(bench: &W)
 
         Ok(forgotten)
     })
-    .map_err(|tried: Tried<_>| tried.answered(unreachable))
+    .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     .expect("letting go of tombstones should succeed");
 
     // then: the loom's alone is let go, so a name heard later is kept again

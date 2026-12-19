@@ -140,12 +140,13 @@ mod tests {
     use std::sync::Arc;
 
     use access::{InMemoryAccess, KeptAccess};
+    use account_names::InMemoryAccountNames;
     use clock::FixedClock;
     use email::{AddressKey, EmailAddress};
     use eventsourcing::{Agent, AggregateId, EventSourcingService, InMemoryEventStore};
     use guests_catalog::{
-        InMemoryAccountNameCatalog, InMemoryGuestCatalog, InMemoryGuestInvitationCatalog,
-        InMemoryGuestSessions, InMemoryProjectNameCatalog, InMemorySubjectCatalog,
+        InMemoryGuestCatalog, InMemoryGuestInvitationCatalog, InMemoryGuestSessions,
+        InMemoryProjectNameCatalog, InMemorySubjectCatalog,
     };
     use guests_core::{
         AccessToken, Guest, GuestCatalog, GuestCommand, GuestEvent, GuestName, Joiner, Joining,
@@ -175,7 +176,7 @@ mod tests {
                 Arc::new(InMemoryEventStore::new()),
                 Arc::new(InMemoryGuestInvitationCatalog::new()),
                 Arc::new(InMemorySubjectCatalog::new()),
-                Arc::new(InMemoryAccountNameCatalog::new()),
+                Arc::new(InMemoryAccountNames::new()),
                 Arc::new(InMemoryProjectNameCatalog::new()),
                 listed.clone(),
                 Arc::new(guests_catalog::InMemoryKnownProjectGuestCatalog::new()),

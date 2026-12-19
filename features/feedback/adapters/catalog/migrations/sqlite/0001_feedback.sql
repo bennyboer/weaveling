@@ -65,18 +65,6 @@ CREATE TABLE reading_copy_tombstones (
 
 CREATE INDEX gone_reading_copies_by_laid_at ON reading_copy_tombstones (laid_at);
 
-CREATE TABLE account_names (
-    account TEXT PRIMARY KEY,
-    name TEXT NOT NULL
-);
-
-CREATE TABLE account_name_tombstones (
-    account TEXT PRIMARY KEY,
-    laid_at INTEGER NOT NULL
-);
-
-CREATE INDEX gone_account_names_by_laid_at ON account_name_tombstones (laid_at);
-
 CREATE TABLE guest_names (
     guest TEXT PRIMARY KEY,
     name TEXT NOT NULL,

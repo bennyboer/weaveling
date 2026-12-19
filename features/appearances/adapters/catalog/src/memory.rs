@@ -4,7 +4,7 @@ use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use appearances_core::{AppearanceCatalog, AssetLink, CatalogError, Place, ProjectLink, Subject};
 use async_trait::async_trait;
 use time::OffsetDateTime;
-use transacting::{Failure, Transaction};
+use transacting::Transaction;
 
 #[derive(Debug, Clone, Copy)]
 struct Seen {
@@ -76,7 +76,7 @@ impl InMemoryAppearanceCatalog {
                 .write()
                 .expect("appearance catalog lock poisoned") = appearances;
         })
-        .map_err(unreachable)
+        .map_err(CatalogError::backend)
     }
 }
 
@@ -97,10 +97,6 @@ fn oldest_laid_before<Gone: Clone + Ord>(
         .take(usize::try_from(at_most).unwrap_or(usize::MAX))
         .map(|(_, gone)| gone)
         .collect()
-}
-
-fn unreachable(failure: Failure) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
 }
 
 #[async_trait]

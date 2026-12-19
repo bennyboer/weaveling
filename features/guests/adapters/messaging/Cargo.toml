@@ -6,6 +6,7 @@ edition.workspace = true
 [dependencies]
 async-trait = { workspace = true }
 
+account-names = { version = "0.1.0", path = "../../../../libraries/account-names", package = "weaveling-account-names" }
 access = { version = "0.1.0", path = "../../../../libraries/access", package = "weaveling-access" }
 clock = { version = "0.1.0", path = "../../../../libraries/clock", package = "weaveling-clock" }
 eventpublishing = { version = "0.1.0", path = "../../../../libraries/eventpublishing", package = "weaveling-eventpublishing" }

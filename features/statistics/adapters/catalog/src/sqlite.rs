@@ -53,17 +53,13 @@ fn in_microseconds(at: OffsetDateTime) -> i64 {
 }
 
 fn count_from(row: &SqliteRow) -> Result<WordCount, CatalogError> {
-    let scene: String = row.try_get("scene").map_err(unreachable)?;
-    let words: i64 = row.try_get("words").map_err(unreachable)?;
+    let scene: String = row.try_get("scene").map_err(CatalogError::backend)?;
+    let words: i64 = row.try_get("words").map_err(CatalogError::backend)?;
 
     Ok(WordCount {
         scene: SceneLink::from(scene),
-        words: u64::try_from(words).map_err(|why| CatalogError::Backend(Box::new(why)))?,
+        words: u64::try_from(words).map_err(CatalogError::backend)?,
     })
-}
-
-fn unreachable(failure: impl std::error::Error + Send + Sync + 'static) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
 }
 
 #[async_trait]
@@ -81,16 +77,16 @@ impl WordCountCatalog for SqliteWordCountCatalog {
             .bind(project.as_str())
             .bind(i64::try_from(words).expect("a word count fits a signed 64-bit column"))
             .bind(in_microseconds(counted_at))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
         let kept: Option<i64> = sqlx::query_scalar(COUNT_OF)
             .bind(scene.as_str())
-            .fetch_optional(connection(transaction).map_err(unreachable)?)
+            .fetch_optional(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
-        kept.map(|words| u64::try_from(words).map_err(|why| CatalogError::Backend(Box::new(why))))
+        kept.map(|words| u64::try_from(words).map_err(CatalogError::backend))
             .transpose()
     }
 
@@ -103,14 +99,14 @@ impl WordCountCatalog for SqliteWordCountCatalog {
         sqlx::query(LAY_TOMBSTONE)
             .bind(scene.as_str())
             .bind(in_microseconds(at))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
         sqlx::query(FORGET)
             .bind(scene.as_str())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -124,9 +120,9 @@ impl WordCountCatalog for SqliteWordCountCatalog {
         Ok(sqlx::query(FORGET_OLD_TOMBSTONES)
             .bind(in_microseconds(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .rows_affected())
     }
 
@@ -135,7 +131,7 @@ impl WordCountCatalog for SqliteWordCountCatalog {
             .bind(project.as_str())
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .iter()
             .map(count_from)
             .collect()

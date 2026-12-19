@@ -8,10 +8,6 @@ use time::OffsetDateTime;
 use transacting::Transaction;
 use transacting::sqlite::connection;
 
-use crate::written::{
-    holder_read, holder_written, purpose_read, purpose_written, size_written, unreachable,
-};
-
 const HOLD: &str = "
     INSERT INTO asset_use_holders (purpose, holder_kind, holder, version, gone_at)
     VALUES (?1, ?2, ?3, ?4, ?5)
@@ -58,17 +54,17 @@ impl AssetUses for SqliteAssetUses {
         version: Version,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
-        let purpose = purpose_written(purpose);
-        let (holder_kind, holder) = holder_written(by);
+        let purpose = crate::written::purpose_written(purpose);
+        let (holder_kind, holder) = crate::written::holder_written(by);
         let stored: Option<i64> = sqlx::query_scalar(HOLD)
             .bind(purpose)
             .bind(holder_kind)
             .bind(&holder)
-            .bind(size_written(version.count())?)
+            .bind(crate::written::size_written(version.count())?)
             .bind(assets.is_empty().then(|| clock::text::written(at)))
-            .fetch_optional(connection(transaction).map_err(unreachable)?)
+            .fetch_optional(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
         if stored.is_none() {
             return Ok(());
         }
@@ -77,18 +73,18 @@ impl AssetUses for SqliteAssetUses {
             .bind(purpose)
             .bind(holder_kind)
             .bind(&holder)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
         for asset in assets {
             sqlx::query(USE)
                 .bind(purpose)
                 .bind(holder_kind)
                 .bind(&holder)
                 .bind(asset.to_string())
-                .execute(connection(transaction).map_err(unreachable)?)
+                .execute(connection(transaction).map_err(CatalogError::backend)?)
                 .await
-                .map_err(unreachable)?;
+                .map_err(CatalogError::backend)?;
         }
 
         Ok(())
@@ -114,21 +110,22 @@ impl AssetUses for SqliteAssetUses {
             asking = asking.bind(asset.to_string());
         }
         let rows = asking
-            .fetch_all(connection(transaction).map_err(unreachable)?)
+            .fetch_all(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         rows.iter()
             .map(|row| {
-                let asset: String = row.try_get("asset").map_err(unreachable)?;
-                let purpose: String = row.try_get("purpose").map_err(unreachable)?;
-                let holder_kind: String = row.try_get("holder_kind").map_err(unreachable)?;
-                let holder: String = row.try_get("holder").map_err(unreachable)?;
+                let asset: String = row.try_get("asset").map_err(CatalogError::backend)?;
+                let purpose: String = row.try_get("purpose").map_err(CatalogError::backend)?;
+                let holder_kind: String =
+                    row.try_get("holder_kind").map_err(CatalogError::backend)?;
+                let holder: String = row.try_get("holder").map_err(CatalogError::backend)?;
                 Ok((
-                    asset.parse().map_err(unreachable)?,
+                    asset.parse().map_err(CatalogError::backend)?,
                     AssetUse {
-                        purpose: purpose_read(&purpose)?,
-                        by: holder_read(&holder_kind, &holder)?,
+                        purpose: crate::written::purpose_read(&purpose)?,
+                        by: crate::written::holder_read(&holder_kind, &holder)?,
                     },
                 ))
             })
@@ -143,10 +140,10 @@ impl AssetUses for SqliteAssetUses {
     ) -> Result<u64, CatalogError> {
         Ok(sqlx::query(FORGET_OLD)
             .bind(clock::text::written(before))
-            .bind(i64::try_from(at_most).map_err(unreachable)?)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .rows_affected())
     }
 }

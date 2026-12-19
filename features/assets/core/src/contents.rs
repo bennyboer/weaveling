@@ -19,6 +19,13 @@ pub enum ContentsError {
     Backend(#[source] Box<dyn Error + Send + Sync>),
 }
 
+impl ContentsError {
+    /// Where the contents are stored failed, for whatever reason it gives.
+    pub fn backend(failure: impl Error + Send + Sync + 'static) -> Self {
+        Self::Backend(Box::new(failure))
+    }
+}
+
 /// Where the bytes of assets are stored, apart from their events: a folder, or the database.
 /// Nothing here is part of a transaction, because a folder cannot take part in one.
 /// A piece is stored before the asset is recorded as uploaded.

@@ -1,3 +1,4 @@
+use account_names::HearsAccountNames;
 use accounts_contract::{AccountEventDTO, DELETED, SIGNED_UP, SIGNED_UP_BY_INVITATION};
 use eventsourcing::AccountId;
 use guests_core::GuestsCore;
@@ -51,14 +52,14 @@ mod tests {
     use std::sync::Arc;
 
     use access::{InMemoryAccess, KeptAccess};
+    use account_names::{AccountNameCatalog, InMemoryAccountNames};
     use clock::FixedClock;
     use email::AddressKey;
     use eventsourcing::InMemoryEventStore;
     use guests_catalog::{
-        InMemoryAccountNameCatalog, InMemoryGuestCatalog, InMemoryGuestInvitationCatalog,
-        InMemoryGuestSessions, InMemoryProjectNameCatalog, InMemorySubjectCatalog,
+        InMemoryGuestCatalog, InMemoryGuestInvitationCatalog, InMemoryGuestSessions,
+        InMemoryProjectNameCatalog, InMemorySubjectCatalog,
     };
-    use guests_core::AccountNameCatalog;
     use inbox::{InMemoryInbox, Inboxed};
     use messaging::{Listener, RoutingKey};
     use serde_json::{Value, json};
@@ -87,7 +88,7 @@ mod tests {
         // given: the listener remembering account names
         let clock = Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH));
         let transactions = Arc::new(InMemoryTransactions::new());
-        let names = Arc::new(InMemoryAccountNameCatalog::new());
+        let names = Arc::new(InMemoryAccountNames::new());
         let access = KeptAccess::new(Arc::new(InMemoryAccess::new()));
         let listener = Inboxed::new(
             RememberAccountNamesListener::new(GuestsCore::new(

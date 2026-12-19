@@ -85,12 +85,13 @@ mod tests {
     use std::sync::Arc;
 
     use access::{InMemoryAccess, KeptAccess};
+    use account_names::InMemoryAccountNames;
     use clock::FixedClock;
     use email::AddressKey;
     use eventsourcing::InMemoryEventStore;
     use guests_catalog::{
-        InMemoryAccountNameCatalog, InMemoryGuestCatalog, InMemoryGuestInvitationCatalog,
-        InMemoryGuestSessions, InMemoryProjectNameCatalog, InMemorySubjectCatalog,
+        InMemoryGuestCatalog, InMemoryGuestInvitationCatalog, InMemoryGuestSessions,
+        InMemoryProjectNameCatalog, InMemorySubjectCatalog,
     };
     use guests_core::SubjectCatalog;
     use inbox::{InMemoryInbox, Inboxed};
@@ -118,7 +119,7 @@ mod tests {
             Arc::new(InMemoryEventStore::new()),
             Arc::new(InMemoryGuestInvitationCatalog::new()),
             subjects.clone(),
-            Arc::new(InMemoryAccountNameCatalog::new()),
+            Arc::new(InMemoryAccountNames::new()),
             Arc::new(InMemoryProjectNameCatalog::new()),
             Arc::new(InMemoryGuestCatalog::new()),
             Arc::new(guests_catalog::InMemoryKnownProjectGuestCatalog::new()),

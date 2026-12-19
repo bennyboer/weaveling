@@ -2,15 +2,14 @@ use guest_access::InMemoryGuestAccess;
 use std::sync::Arc;
 
 use access::{InMemoryAccess, KeptAccess};
+use account_names::InMemoryAccountNames;
 use authorizing::AllowingEverything;
 use clock::FixedClock;
 use eventsourcing::{Agent, InMemoryEventStore};
 use inbox::{InMemoryInbox, Inboxed};
 use messaging::{Listener, Message, RoutingKey};
 use readings_catalog::InMemorySceneTextCatalog;
-use readings_catalog::{
-    InMemoryAccountNameCatalog, InMemoryReadingCopyCatalog, InMemoryReadingCopyContents,
-};
+use readings_catalog::{InMemoryReadingCopyCatalog, InMemoryReadingCopyContents};
 use readings_core::{Block, NobodyFollows, Part, ReadingsCore, Run};
 use readings_messaging::KeepSceneTextsListener;
 use scenes_contract::{
@@ -32,7 +31,7 @@ fn a_workbench() -> Wired {
         Arc::new(SampleBook),
         Arc::new(InMemorySceneTextCatalog::new()),
         Arc::new(InMemoryReadingCopyCatalog::new()),
-        Arc::new(InMemoryAccountNameCatalog::new()),
+        Arc::new(InMemoryAccountNames::new()),
         Arc::new(InMemoryGuestAccess::new()),
         Arc::new(InMemoryReadingCopyContents::new()),
         Arc::new(InMemoryEventStore::new()),

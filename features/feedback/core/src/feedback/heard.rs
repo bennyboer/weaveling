@@ -1,6 +1,7 @@
-use eventsourcing::{AccountId, GuestId};
+use account_names::{AccountNameCatalog, KeepsAccountNames};
+use eventsourcing::GuestId;
 use time::OffsetDateTime;
-use transacting::Transaction;
+use transacting::{Transaction, Transactions};
 
 use crate::catalog::KnownReadingCopy;
 use crate::error::FeedbackError;
@@ -8,35 +9,20 @@ use crate::feedback;
 use crate::feedback::FeedbackCore;
 use crate::link::{KnownProjectGuestLink, ReadingCopyLink};
 
+/// The names accounts signed up with name whoever gave feedback.
+impl KeepsAccountNames for FeedbackCore {
+    type Refused = FeedbackError;
+
+    fn kept_names(&self) -> &dyn AccountNameCatalog {
+        &*self.names
+    }
+
+    fn transactions(&self) -> &dyn Transactions {
+        &*self.transactions
+    }
+}
+
 impl FeedbackCore {
-    /// Keeps the name an account signed up with, so its feedback names it.
-    pub async fn remember_account_name(
-        &self,
-        within: Option<&mut Transaction>,
-        account: &AccountId,
-        name: &str,
-    ) -> Result<(), FeedbackError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
-            self.names.remember_name(transaction, account, name).await?;
-
-            Ok(())
-        })
-    }
-
-    /// Forgets a deleted account's name, so its feedback names nobody from now on.
-    pub async fn forget_account_name(
-        &self,
-        within: Option<&mut Transaction>,
-        account: &AccountId,
-        at: OffsetDateTime,
-    ) -> Result<(), FeedbackError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
-            self.names.forget_name(transaction, account, at).await?;
-
-            Ok(())
-        })
-    }
-
     /// Keeps the name a guest without an account goes by, as the guests told it at a version of the guest,
     /// on joining or renamed since.
     pub async fn remember_guest_name(

@@ -4,7 +4,7 @@ use accounts_core::{
 use futures_util::future;
 use transacting::Tried;
 
-use super::{Committing, Secrets, unreachable};
+use super::{Committing, Secrets};
 
 impl<S: Secrets> Committing<'_, S> {
     pub async fn begin_setting_up(
@@ -20,7 +20,7 @@ impl<S: Secrets> Committing<'_, S> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(SecretsError::backend))
     }
 
     pub async fn finish_setting_up(
@@ -38,7 +38,7 @@ impl<S: Secrets> Committing<'_, S> {
 
             Ok(finished)
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(SecretsError::backend))
     }
 
     pub async fn accept_step(
@@ -55,7 +55,7 @@ impl<S: Secrets> Committing<'_, S> {
 
             Ok(accepted)
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(SecretsError::backend))
     }
 
     pub async fn keep_recovery_codes(
@@ -71,7 +71,7 @@ impl<S: Secrets> Committing<'_, S> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(SecretsError::backend))
     }
 
     pub async fn use_recovery_code(
@@ -88,7 +88,7 @@ impl<S: Secrets> Committing<'_, S> {
 
             Ok(used)
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(SecretsError::backend))
     }
 
     pub async fn forget_totp(&self, account: &AccountId) -> Result<(), SecretsError> {
@@ -100,7 +100,7 @@ impl<S: Secrets> Committing<'_, S> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(SecretsError::backend))
     }
 
     pub async fn forget_recovery_codes(&self, account: &AccountId) -> Result<(), SecretsError> {
@@ -112,7 +112,7 @@ impl<S: Secrets> Committing<'_, S> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(SecretsError::backend))
     }
 
     pub async fn note_answered_by(
@@ -128,7 +128,7 @@ impl<S: Secrets> Committing<'_, S> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(SecretsError::backend))
     }
 
     async fn codes_of(&self, account: &AccountId) -> Vec<String> {

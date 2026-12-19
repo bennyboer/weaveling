@@ -31,7 +31,7 @@ impl InMemoryAccountLimits {
         memory::undo_on_rollback(transaction, move || {
             *into.lock().expect("the account limits are not poisoned") = before;
         })
-        .map_err(|failure| CatalogError::Backend(Box::new(failure)))
+        .map_err(CatalogError::backend)
     }
 }
 

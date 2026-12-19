@@ -1,4 +1,5 @@
 use access::AccessError;
+use account_names::AccountNameError;
 use authorizing::AuthorizerError;
 use std::convert::Infallible;
 
@@ -47,6 +48,8 @@ pub enum FeedbackError {
     Authorizer(#[from] AuthorizerError),
     #[error(transparent)]
     Access(#[from] AccessError),
+    #[error(transparent)]
+    AccountNames(#[from] AccountNameError),
     #[error(transparent)]
     GuestAccess(#[from] GuestAccessError),
     #[error(transparent)]

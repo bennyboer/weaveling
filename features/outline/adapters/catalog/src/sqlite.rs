@@ -128,10 +128,6 @@ impl SqliteOutlineCatalog {
     }
 }
 
-fn unreachable(failure: impl std::error::Error + Send + Sync + 'static) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
-}
-
 #[async_trait]
 impl OutlineCatalog for SqliteOutlineCatalog {
     async fn remember(
@@ -142,9 +138,9 @@ impl OutlineCatalog for SqliteOutlineCatalog {
         sqlx::query(REMEMBER)
             .bind(summary.id.to_string())
             .bind(summary.project.to_string())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -158,21 +154,21 @@ impl OutlineCatalog for SqliteOutlineCatalog {
         sqlx::query(LAY_SUMMARY_TOMBSTONE)
             .bind(outline.to_string())
             .bind(clock::text::written(at))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         sqlx::query(FORGET)
             .bind(outline.to_string())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         sqlx::query(LET_GO_OF_EVERYTHING)
             .bind(outline.to_string())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -182,16 +178,16 @@ impl OutlineCatalog for SqliteOutlineCatalog {
             .bind(project.to_string())
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         found
             .iter()
             .map(|row| {
-                let outline: String = row.try_get("outline").map_err(unreachable)?;
-                let project: String = row.try_get("project").map_err(unreachable)?;
+                let outline: String = row.try_get("outline").map_err(CatalogError::backend)?;
+                let project: String = row.try_get("project").map_err(CatalogError::backend)?;
 
                 Ok(OutlineSummary {
-                    id: outline.parse().map_err(unreachable)?,
+                    id: outline.parse().map_err(CatalogError::backend)?,
                     project: ProjectLink::from(project.as_str()),
                 })
             })
@@ -207,23 +203,23 @@ impl OutlineCatalog for SqliteOutlineCatalog {
     ) -> Result<(), CatalogError> {
         let newer = sqlx::query(INDEXED_AS_OF)
             .bind(outline.to_string())
-            .bind(i64::try_from(version).map_err(unreachable)?)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .bind(i64::try_from(version).map_err(CatalogError::backend)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
         if newer.rows_affected() == 0 {
             return Ok(());
         }
 
         let before: HashSet<(String, String)> = sqlx::query(HELD)
             .bind(outline.to_string())
-            .fetch_all(connection(transaction).map_err(unreachable)?)
+            .fetch_all(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .iter()
             .map(|row| Ok((row.try_get(0)?, row.try_get(1)?)))
             .collect::<Result<_, sqlx::Error>>()
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
         let after: HashSet<(String, String)> = attachments
             .iter()
             .map(|attachment| {
@@ -239,18 +235,18 @@ impl OutlineCatalog for SqliteOutlineCatalog {
                 .bind(outline.to_string())
                 .bind(attachment_type)
                 .bind(id)
-                .execute(connection(transaction).map_err(unreachable)?)
+                .execute(connection(transaction).map_err(CatalogError::backend)?)
                 .await
-                .map_err(unreachable)?;
+                .map_err(CatalogError::backend)?;
         }
         for (attachment_type, id) in after.difference(&before) {
             sqlx::query(HOLD)
                 .bind(outline.to_string())
                 .bind(attachment_type)
                 .bind(id)
-                .execute(connection(transaction).map_err(unreachable)?)
+                .execute(connection(transaction).map_err(CatalogError::backend)?)
                 .await
-                .map_err(unreachable)?;
+                .map_err(CatalogError::backend)?;
         }
 
         Ok(())
@@ -265,14 +261,14 @@ impl OutlineCatalog for SqliteOutlineCatalog {
             .bind(attachment.to_string())
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         found
             .iter()
             .map(|row| {
-                let outline: String = row.try_get("outline").map_err(unreachable)?;
+                let outline: String = row.try_get("outline").map_err(CatalogError::backend)?;
 
-                outline.parse().map_err(unreachable)
+                outline.parse().map_err(CatalogError::backend)
             })
             .collect()
     }
@@ -287,9 +283,9 @@ impl OutlineCatalog for SqliteOutlineCatalog {
             .bind(rows::attachment_type_of(attachment))
             .bind(attachment.to_string())
             .bind(clock::text::written(at))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -303,24 +299,24 @@ impl OutlineCatalog for SqliteOutlineCatalog {
         let pieces = sqlx::query(FORGET_OLD_TOMBSTONES)
             .bind(clock::text::written(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .rows_affected();
         let summaries = sqlx::query(FORGET_OLD_SUMMARY_TOMBSTONES)
             .bind(clock::text::written(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .rows_affected();
 
         let projects = sqlx::query(FORGET_OLD_PROJECT_TOMBSTONES)
             .bind(clock::text::written(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .rows_affected();
 
         Ok(pieces + summaries + projects)
@@ -334,14 +330,17 @@ impl OutlineCatalog for SqliteOutlineCatalog {
             .bind(outline.to_string())
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         found
             .iter()
             .map(|row| {
-                let attachment_type: String =
-                    row.try_get("attachment_type").map_err(unreachable)?;
-                let attachment_id: String = row.try_get("attachment_id").map_err(unreachable)?;
+                let attachment_type: String = row
+                    .try_get("attachment_type")
+                    .map_err(CatalogError::backend)?;
+                let attachment_id: String = row
+                    .try_get("attachment_id")
+                    .map_err(CatalogError::backend)?;
 
                 rows::attachment_from(&attachment_type, &attachment_id)
             })
@@ -357,9 +356,9 @@ impl OutlineCatalog for SqliteOutlineCatalog {
         sqlx::query(LAY_PROJECT_TOMBSTONE)
             .bind(project.to_string())
             .bind(clock::text::written(at))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -369,7 +368,7 @@ impl OutlineCatalog for SqliteOutlineCatalog {
             .bind(project.to_string())
             .fetch_one(&self.pool)
             .await
-            .map_err(unreachable)
+            .map_err(CatalogError::backend)
     }
 
     async fn has_project_tombstone_within(
@@ -379,8 +378,8 @@ impl OutlineCatalog for SqliteOutlineCatalog {
     ) -> Result<bool, CatalogError> {
         sqlx::query_scalar(HAS_PROJECT_TOMBSTONE)
             .bind(project.to_string())
-            .fetch_one(connection(transaction).map_err(unreachable)?)
+            .fetch_one(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)
+            .map_err(CatalogError::backend)
     }
 }

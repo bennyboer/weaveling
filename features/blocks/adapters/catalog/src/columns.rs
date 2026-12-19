@@ -63,10 +63,7 @@ impl Row {
         };
 
         Ok(BlockSummary {
-            id: self
-                .block
-                .parse()
-                .map_err(|failure| CatalogError::Backend(Box::new(failure)))?,
+            id: self.block.parse().map_err(CatalogError::backend)?,
             by,
             subject,
             from,

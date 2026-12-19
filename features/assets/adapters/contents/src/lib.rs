@@ -13,9 +13,3 @@ pub use memory::InMemoryContents;
 
 #[cfg(feature = "postgres")]
 pub use postgres::PostgresContents;
-
-use assets_core::ContentsError;
-
-fn unreachable(failure: impl std::error::Error + Send + Sync + 'static) -> ContentsError {
-    ContentsError::Backend(Box::new(failure))
-}

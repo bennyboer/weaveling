@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use access::{KeepsAccess, KeptAccess};
-use authorizing::{AccessWatch, Act, Authorizer};
+use authorizing::{AccessWatch, Act, Authorizer, Verdict};
 use belonging::Belongings;
 use clock::Clock;
 use eventsourcing::{Agent, Standing, Version};
@@ -194,12 +194,10 @@ impl ScenesCore {
     pub async fn access(&self, scene: &Scene, agent: &Agent) -> Result<Access, ScenesError> {
         let project = scene.project().as_str();
 
-        if self.authorizer.may(agent, Act::Write, project).await? {
-            Ok(Access::Author)
-        } else if self.authorizer.may(agent, Act::Read, project).await? {
-            Ok(Access::Reader)
-        } else {
-            Ok(Access::Stranger)
+        match self.authorizer.verdict(agent, Act::Write, project).await? {
+            Verdict::Allowed => Ok(Access::Author),
+            Verdict::ReadOnly => Ok(Access::Reader),
+            Verdict::NotThere => Ok(Access::Stranger),
         }
     }
 
@@ -602,16 +600,14 @@ impl ScenesCore {
         project: &ProjectLink,
         otherwise: impl FnOnce() -> ScenesError,
     ) -> Result<(), ScenesError> {
-        if self.authorizer.may(agent, act, project.as_str()).await? {
-            Ok(())
-        } else if self
+        match self
             .authorizer
-            .may(agent, Act::Read, project.as_str())
+            .verdict(agent, act, project.as_str())
             .await?
         {
-            Err(ScenesError::NotAnAuthor)
-        } else {
-            Err(otherwise())
+            Verdict::Allowed => Ok(()),
+            Verdict::ReadOnly => Err(ScenesError::NotAnAuthor),
+            Verdict::NotThere => Err(otherwise()),
         }
     }
 }

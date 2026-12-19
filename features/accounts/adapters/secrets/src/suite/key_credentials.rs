@@ -2,7 +2,7 @@ use accounts_core::{AccountId, KeyCredential, KeyId, SecretsError};
 use futures_util::future;
 use transacting::Tried;
 
-use super::{Committing, Secrets, unreachable};
+use super::{Committing, Secrets};
 
 impl<S: Secrets> Committing<'_, S> {
     pub async fn keep_credential(
@@ -20,7 +20,7 @@ impl<S: Secrets> Committing<'_, S> {
 
             Ok(kept)
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(SecretsError::backend))
     }
 
     pub async fn renew_credential(
@@ -38,7 +38,7 @@ impl<S: Secrets> Committing<'_, S> {
 
             Ok(renewed)
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(SecretsError::backend))
     }
 
     pub async fn forget_credential(
@@ -54,7 +54,7 @@ impl<S: Secrets> Committing<'_, S> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(SecretsError::backend))
     }
 
     async fn held_by(&self, account: &AccountId) -> Vec<(KeyId, KeyCredential)> {

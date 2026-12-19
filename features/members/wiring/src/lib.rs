@@ -206,12 +206,12 @@ impl Feature for MembersFeature {
             ])
             .doing_chores(vec![
                 Arc::new(hearing.forgetting("forget-old-member-hearings", context.clock.clone())),
-                Arc::new(ForgetOldTombstones::new(
+                Arc::new(ForgetOldTombstones::of(
                     "forget-old-member-tombstones",
-                    chores::tombstones_by(move |before, at_most| {
-                        let members = members.clone();
-                        async move { members.forget_tombstones_laid_before(before, at_most).await }
-                    }),
+                    members,
+                    |members: MembersCore, before, at_most| async move {
+                        members.forget_tombstones_laid_before(before, at_most).await
+                    },
                     context.clock.clone(),
                 )),
             ])

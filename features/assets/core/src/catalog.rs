@@ -17,6 +17,13 @@ pub enum CatalogError {
     Backend(#[source] Box<dyn Error + Send + Sync>),
 }
 
+impl CatalogError {
+    /// The catalog's backend failed, for whatever reason it gives.
+    pub fn backend(failure: impl Error + Send + Sync + 'static) -> Self {
+        Self::Backend(Box::new(failure))
+    }
+}
+
 /// An asset as the catalog stores it.
 /// It holds its owner, its uploader, the picture's format and size, and all bytes stored for it.
 #[derive(Debug, Clone, PartialEq, Eq)]

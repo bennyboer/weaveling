@@ -1,7 +1,5 @@
 use std::sync::Arc;
 
-use access::{InMemoryAccess, KeptAccess};
-use authorizing::Authorizer;
 use belonging::{Belongings, InMemoryBelongings};
 use boards_catalog::InMemoryBoardCatalog;
 use boards_contract::EVERY_BOARD;
@@ -14,12 +12,11 @@ use boards_messaging::{
 };
 use chores::ForgetOldTombstones;
 use eventsourcing::EventStore;
-use inbox::{Hearing, InMemoryInbox, Inbox};
 use live::{BroadcastChangesListener, Broadcaster};
 use outbox::Outbox;
 use registry::{InMemoryRegistry, Registry};
 use transacting::Transactions;
-use wiring::{Context, EventSourced, Feature, Wired};
+use wiring::{Context, EventSourced, Feature, Heard, Wired};
 
 pub const LIVE: &str = "broadcast-board-changes";
 
@@ -29,32 +26,25 @@ pub struct Ports {
     pub catalog: Arc<dyn BoardCatalog>,
     pub registry: Arc<dyn Registry>,
     pub belongings: Arc<dyn Belongings>,
-    pub access: KeptAccess,
-    pub inbox: Arc<dyn Inbox>,
+    pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,
 }
 
 pub fn core(ports: &Ports, context: &Context) -> BoardsCore {
-    let authorizer: Arc<dyn Authorizer> = if context.with_accounts {
-        Arc::new(ports.access.clone())
-    } else {
-        Arc::new(ports.access.clone().without_accounts())
-    };
-
     BoardsCore::new(
         ports.events.clone(),
         ports.transactions.clone(),
         ports.catalog.clone(),
         ports.registry.clone(),
         ports.belongings.clone(),
-        ports.access.clone(),
-        authorizer,
+        ports.heard.access.clone(),
+        ports.heard.authorizer(context),
         context.clock.clone(),
     )
 }
 
 pub fn wire(ports: &Ports, context: &Context) -> Wired {
-    let hearing = Hearing::new(ports.transactions.clone(), ports.inbox.clone());
+    let hearing = ports.heard.hearing(ports.transactions.clone());
     let boards = core(ports, context);
     let catalogue = hearing.inboxed(CatalogueBoardsListener::new(boards.clone()));
     let index = hearing.inboxed(ProjectPinnedIdeasListener::new(
@@ -104,15 +94,12 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             Arc::new(sweep),
         ])
         .doing_chores(vec![
-            Arc::new(ForgetOldTombstones::new(
+            Arc::new(ForgetOldTombstones::of(
                 "forget-old-board-tombstones",
-                chores::tombstones_by({
-                    let boards = boards.clone();
-                    move |before, at_most| {
-                        let boards = boards.clone();
-                        async move { boards.forget_tombstones_laid_before(before, at_most).await }
-                    }
-                }),
+                boards.clone(),
+                |boards: BoardsCore, before, at_most| async move {
+                    boards.forget_tombstones_laid_before(before, at_most).await
+                },
                 context.clock.clone(),
             )),
             Arc::new(hearing.forgetting("forget-old-board-hearings", context.clock.clone())),
@@ -139,8 +126,7 @@ impl Feature for BoardFeature {
             catalog: Arc::new(InMemoryBoardCatalog::new()),
             registry: Arc::new(InMemoryRegistry::new()),
             belongings: Arc::new(InMemoryBelongings::new()),
-            access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
-            inbox: Arc::new(InMemoryInbox::new(context.clock.clone())),
+            heard: Heard::in_memory(context),
             outbox,
         }
     }
@@ -164,8 +150,7 @@ impl Feature for BoardFeature {
             catalog: Arc::new(boards_catalog::PostgresBoardCatalog::new(pool.clone())),
             registry: Arc::new(registry::PostgresRegistry::new(pool.clone())),
             belongings: Arc::new(belonging::PostgresBelongings::new(pool.clone())),
-            access: KeptAccess::new(Arc::new(access::PostgresAccess::new(pool))),
-            inbox: Arc::new(inbox::PostgresInbox::new(context.clock.clone())),
+            heard: Heard::on_postgres(&pool, context),
             outbox,
         })
     }
@@ -178,9 +163,10 @@ impl Feature for BoardFeature {
             boards_catalog::postgres::migrations(),
             registry::postgres::migrations(),
             belonging::postgres::migrations(),
-            inbox::postgres::migrations(),
-            access::postgres::migrations(),
         ]
+        .into_iter()
+        .chain(Heard::postgres_migrations())
+        .collect()
     }
 
     #[cfg(feature = "sqlite")]
@@ -202,8 +188,7 @@ impl Feature for BoardFeature {
             catalog: Arc::new(boards_catalog::SqliteBoardCatalog::new(pool.clone())),
             registry: Arc::new(registry::SqliteRegistry::new(pool.clone())),
             belongings: Arc::new(belonging::SqliteBelongings::new(pool.clone())),
-            access: KeptAccess::new(Arc::new(access::SqliteAccess::new(pool))),
-            inbox: Arc::new(inbox::SqliteInbox::new(context.clock.clone())),
+            heard: Heard::on_sqlite(&pool, context),
             outbox,
         })
     }
@@ -216,9 +201,10 @@ impl Feature for BoardFeature {
             boards_catalog::sqlite::migrations(),
             registry::sqlite::migrations(),
             belonging::sqlite::migrations(),
-            inbox::sqlite::migrations(),
-            access::sqlite::migrations(),
         ]
+        .into_iter()
+        .chain(Heard::sqlite_migrations())
+        .collect()
     }
 
     fn outbox(ports: &Ports) -> Option<Arc<dyn Outbox>> {

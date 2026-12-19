@@ -38,7 +38,7 @@ impl InMemoryAssetUses {
         memory::undo_on_rollback(transaction, move || {
             *into.lock().expect("the asset uses are not poisoned") = before;
         })
-        .map_err(|failure| CatalogError::Backend(Box::new(failure)))
+        .map_err(CatalogError::backend)
     }
 }
 

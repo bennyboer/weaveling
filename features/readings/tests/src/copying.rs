@@ -2,15 +2,14 @@ use guest_access::InMemoryGuestAccess;
 use std::sync::Arc;
 
 use access::KeptAccess;
+use account_names::InMemoryAccountNames;
 use authorizing::Authorizer;
 use clock::Clock;
 use eventsourcing::InMemoryEventStore;
 use inbox::{InMemoryInbox, Inboxed};
 use messaging::{DeliveryConsumer, InMemoryDeliveries, InProcessDispatcher, Message, Publisher};
 use outbox::{InMemoryOutbox, Outbox};
-use readings_catalog::{
-    InMemoryAccountNameCatalog, InMemoryReadingCopyCatalog, InMemoryReadingCopyContents,
-};
+use readings_catalog::{InMemoryReadingCopyCatalog, InMemoryReadingCopyContents};
 use readings_core::{NobodyFollows, ReadingsCore};
 use readings_messaging::{
     CatalogueReadingCopiesListener, DeleteCopiesOfDeletedProjectListener, LetGuestsReadListener,
@@ -46,7 +45,7 @@ pub fn a_workbench(
         Arc::new(SampleBook),
         Arc::new(SampleBook),
         Arc::new(InMemoryReadingCopyCatalog::new()),
-        Arc::new(InMemoryAccountNameCatalog::new()),
+        Arc::new(InMemoryAccountNames::new()),
         guest_access.clone(),
         contents.clone(),
         Arc::new(InMemoryEventStore::enqueuing_to(

@@ -2,6 +2,7 @@ use guest_access::InMemoryGuestAccess;
 use std::sync::Arc;
 
 use access::{InMemoryAccess, KeptAccess};
+use account_names::InMemoryAccountNames;
 use authorizing::AllowingEverything;
 use axum_test::TestServer;
 use clock::FixedClock;
@@ -11,10 +12,8 @@ use live::testing::Subscriber;
 use live::{Broadcaster, Topics};
 use messaging::{Listener, Message, RoutingKey};
 use projects_contract::context::PROJECT;
-use readings_catalog::{
-    InMemoryAccountNameCatalog, InMemoryReadingCopyCatalog, InMemoryReadingCopyContents,
-};
 use readings_catalog::{InMemoryOutlineCatalog, InMemorySceneTextCatalog};
+use readings_catalog::{InMemoryReadingCopyCatalog, InMemoryReadingCopyContents};
 use readings_core::{
     Block, OutlineCatalog, ReadingsCore, Run, SceneLink, SceneTextCatalog, SectionLink, ToldSection,
 };
@@ -42,7 +41,7 @@ async fn a_book_followed() -> Followed {
         outlines.clone(),
         texts.clone(),
         Arc::new(InMemoryReadingCopyCatalog::new()),
-        Arc::new(InMemoryAccountNameCatalog::new()),
+        Arc::new(InMemoryAccountNames::new()),
         Arc::new(InMemoryGuestAccess::new()),
         Arc::new(InMemoryReadingCopyContents::new()),
         Arc::new(InMemoryEventStore::new()),
