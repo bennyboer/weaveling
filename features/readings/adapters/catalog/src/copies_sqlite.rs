@@ -10,7 +10,6 @@ use transacting::sqlite::connection;
 
 use crate::kept;
 use crate::kept::copies::KeptReadingCopySummary;
-use crate::sqlite::unreachable;
 
 const REMEMBER: &str = "
     INSERT INTO reading_copies
@@ -56,7 +55,7 @@ impl SqliteReadingCopyCatalog {
 
 fn moment_in(row: &SqliteRow, column: &str) -> Result<Option<OffsetDateTime>, CatalogError> {
     row.try_get::<Option<String>, _>(column)
-        .map_err(unreachable)?
+        .map_err(CatalogError::backend)?
         .map(|written| {
             clock::text::read(&written)
                 .ok_or_else(|| CatalogError::Backend(format!("{written} is not a moment").into()))
@@ -66,15 +65,15 @@ fn moment_in(row: &SqliteRow, column: &str) -> Result<Option<OffsetDateTime>, Ca
 
 fn kept_in(row: &SqliteRow) -> Result<KeptReadingCopySummary, CatalogError> {
     Ok(KeptReadingCopySummary {
-        copy: row.try_get("copy").map_err(unreachable)?,
-        project: row.try_get("project").map_err(unreachable)?,
-        name: row.try_get("name").map_err(unreachable)?,
-        made_by_kind: row.try_get("made_by_kind").map_err(unreachable)?,
-        made_by: row.try_get("made_by").map_err(unreachable)?,
+        copy: row.try_get("copy").map_err(CatalogError::backend)?,
+        project: row.try_get("project").map_err(CatalogError::backend)?,
+        name: row.try_get("name").map_err(CatalogError::backend)?,
+        made_by_kind: row.try_get("made_by_kind").map_err(CatalogError::backend)?,
+        made_by: row.try_get("made_by").map_err(CatalogError::backend)?,
         made_at: moment_in(row, "made_at")?
             .ok_or_else(|| CatalogError::Backend("a copy was made at no moment".into()))?,
-        extent: row.try_get("extent").map_err(unreachable)?,
-        extent_count: row.try_get("extent_count").map_err(unreachable)?,
+        extent: row.try_get("extent").map_err(CatalogError::backend)?,
+        extent_count: row.try_get("extent_count").map_err(CatalogError::backend)?,
         open_until: moment_in(row, "open_until")?,
         deleted_on: moment_in(row, "deleted_on")?,
     })
@@ -100,9 +99,9 @@ impl ReadingCopyCatalog for SqliteReadingCopyCatalog {
             .bind(extent_count)
             .bind(summary.times.open_until.map(clock::text::written))
             .bind(summary.times.deleted_on.map(clock::text::written))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -114,9 +113,9 @@ impl ReadingCopyCatalog for SqliteReadingCopyCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(FORGET)
             .bind(copy.to_string())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -129,7 +128,7 @@ impl ReadingCopyCatalog for SqliteReadingCopyCatalog {
             .bind(project.as_str())
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .iter()
             .map(|row| kept_in(row)?.summary())
             .collect()
@@ -145,10 +144,10 @@ impl ReadingCopyCatalog for SqliteReadingCopyCatalog {
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .iter()
             .map(|row| {
-                let copy: String = row.try_get("copy").map_err(unreachable)?;
+                let copy: String = row.try_get("copy").map_err(CatalogError::backend)?;
 
                 copy.parse::<ReadingCopyId>()
                     .map_err(|why| CatalogError::Backend(why.to_string().into()))

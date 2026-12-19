@@ -1,87 +1,47 @@
-use guest_access::InMemoryGuestAccess;
 use std::sync::Arc;
 
-use access::{InMemoryAccess, KeptAccess};
-use account_names::InMemoryAccountNames;
-use authorizing::AllowingEverything;
 use clock::FixedClock;
-use eventsourcing::{Agent, InMemoryEventStore};
-use inbox::{InMemoryInbox, Inboxed};
-use messaging::{Listener, Message, RoutingKey};
+use eventsourcing::Agent;
+use messaging::{Message, RoutingKey};
 use readings_catalog::InMemorySceneTextCatalog;
-use readings_catalog::{InMemoryReadingCopyCatalog, InMemoryReadingCopyContents};
-use readings_core::{Block, NobodyFollows, Part, ReadingsCore, Run};
-use readings_messaging::KeepSceneTextsListener;
+use readings_core::{Block, Part, Run};
 use scenes_contract::{
     BlockDTO, DELETED, MarksDTO, RunDTO, SceneDeletedDTO, SceneTextStateDTO, TEXT_STATE_CHANGED,
 };
-use time::OffsetDateTime;
-use transacting::InMemoryTransactions;
 
-use crate::sample::SampleBook;
+use crate::wiring::{Bench, Wired};
 
-struct Wired {
-    readings: ReadingsCore,
-    keeping: Inboxed<KeepSceneTextsListener>,
-}
+const KEEPING: &str = "readings-keep-scene-texts";
 
-/// The core around the sample outline, whose scenes' texts are kept as they are heard.
+/// The readings around the sample outline, whose scenes' texts are kept as they are heard.
 fn a_workbench() -> Wired {
-    let readings = ReadingsCore::new(
-        Arc::new(SampleBook),
-        Arc::new(InMemorySceneTextCatalog::new()),
-        Arc::new(InMemoryReadingCopyCatalog::new()),
-        Arc::new(InMemoryAccountNames::new()),
-        Arc::new(InMemoryGuestAccess::new()),
-        Arc::new(InMemoryReadingCopyContents::new()),
-        Arc::new(InMemoryEventStore::new()),
-        Arc::new(NobodyFollows),
-        Arc::new(InMemoryTransactions::new()),
-        KeptAccess::new(Arc::new(InMemoryAccess::new())),
-        Arc::new(AllowingEverything),
-        Arc::new(FixedClock::new(clock::at(1_700_000_000))),
-    );
-
-    Wired {
-        keeping: Inboxed::new(
-            KeepSceneTextsListener::new(readings.clone()),
-            Arc::new(InMemoryTransactions::new()),
-            Arc::new(InMemoryInbox::new(Arc::new(FixedClock::new(
-                OffsetDateTime::UNIX_EPOCH,
-            )))),
-        ),
-        readings,
+    Bench {
+        texts: Arc::new(InMemorySceneTextCatalog::new()),
+        ..Bench::sample(Arc::new(FixedClock::new(clock::at(1_700_000_000))))
     }
+    .wired()
 }
 
-impl Wired {
-    async fn hears(&self, message: Message) {
-        self.keeping
-            .handle(&message)
-            .await
-            .expect("the listener should take this message");
-    }
-
-    /// The scenes of the book that have a text, each with it, in reading order.
-    async fn scenes(&self) -> Vec<(String, Vec<Block>)> {
-        self.readings
-            .live_book("project_loom", &Agent::Local)
-            .await
-            .expect("the book should be put together")
-            .parts
-            .into_iter()
-            .filter_map(|part| match part {
-                Part::Scene { scene, blocks } => {
-                    if blocks.is_empty() {
-                        return None;
-                    }
-
-                    Some((scene.to_string(), blocks))
+/// The scenes of the book that have a text, each with it, in reading order.
+async fn scenes(bench: &Wired) -> Vec<(String, Vec<Block>)> {
+    bench
+        .readings
+        .live_book("project_loom", &Agent::Local)
+        .await
+        .expect("the book should be put together")
+        .parts
+        .into_iter()
+        .filter_map(|part| match part {
+            Part::Scene { scene, blocks } => {
+                if blocks.is_empty() {
+                    return None;
                 }
-                Part::Section { .. } => None,
-            })
-            .collect()
-    }
+
+                Some((scene.to_string(), blocks))
+            }
+            Part::Section { .. } => None,
+        })
+        .collect()
 }
 
 fn settled(scene: &str, words: &str, version: u64) -> Message {
@@ -126,7 +86,7 @@ fn it_listens_for_settled_texts_and_for_deletions() {
     for routing in [TEXT_STATE_CHANGED, DELETED] {
         assert!(
             bench
-                .keeping
+                .listener(KEEPING)
                 .hears(&RoutingKey::parse(routing).expect("a declared key")),
             "{routing}"
         );
@@ -140,15 +100,13 @@ async fn a_book_shows_the_texts_its_scenes_were_told_and_leaves_out_the_others()
 
     // when: the texts of two of the book's three scenes are heard
     bench
-        .hears(settled("scene_harbour", "The boats came in.", 1))
+        .told(settled("scene_harbour", "The boats came in.", 1))
         .await;
-    bench
-        .hears(settled("scene_stalls", "Fresh today.", 1))
-        .await;
+    bench.told(settled("scene_stalls", "Fresh today.", 1)).await;
 
     // then: those two are shown, in the book's order, and the third not yet
     assert_eq!(
-        bench.scenes().await,
+        scenes(&bench).await,
         vec![
             ("scene_harbour".to_owned(), saying("The boats came in.")),
             ("scene_stalls".to_owned(), saying("Fresh today.")),
@@ -161,17 +119,17 @@ async fn a_late_text_does_not_undo_a_newer_one() {
     // given: a scene's text heard at a version
     let bench = a_workbench();
     bench
-        .hears(settled("scene_harbour", "The boats came in at dawn.", 4))
+        .told(settled("scene_harbour", "The boats came in at dawn.", 4))
         .await;
 
     // when: a text it was told earlier arrives late
     bench
-        .hears(settled("scene_harbour", "The boats came in.", 3))
+        .told(settled("scene_harbour", "The boats came in.", 3))
         .await;
 
     // then: the newer text stands
     assert_eq!(
-        bench.scenes().await,
+        scenes(&bench).await,
         vec![(
             "scene_harbour".to_owned(),
             saying("The boats came in at dawn.")
@@ -184,13 +142,13 @@ async fn a_deleted_scene_is_left_out_for_good() {
     // given: a scene's text heard
     let bench = a_workbench();
     bench
-        .hears(settled("scene_harbour", "The boats came in.", 1))
+        .told(settled("scene_harbour", "The boats came in.", 1))
         .await;
 
     // when: the scene is deleted, and a text of it arrives late
-    bench.hears(deleted("scene_harbour")).await;
-    bench.hears(settled("scene_harbour", "Too late.", 9)).await;
+    bench.told(deleted("scene_harbour")).await;
+    bench.told(settled("scene_harbour", "Too late.", 9)).await;
 
     // then: the book shows it no more
-    assert_eq!(bench.scenes().await, vec![]);
+    assert_eq!(scenes(&bench).await, vec![]);
 }

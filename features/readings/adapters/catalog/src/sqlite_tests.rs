@@ -40,7 +40,7 @@ impl<C> OnSqlite<C> {
 
 mod texts {
     use super::*;
-    use crate::sqlite::SqliteSceneTextCatalog;
+    use crate::scene_texts_sqlite::SqliteSceneTextCatalog;
 
     #[async_trait]
     impl Workbench for OnSqlite<SqliteSceneTextCatalog> {
@@ -63,7 +63,7 @@ mod texts {
         }
     }
 
-    crate::suite::conformance_tests!(OnSqlite<SqliteSceneTextCatalog>);
+    crate::scene_texts_suite::scene_texts_conformance_tests!(OnSqlite<SqliteSceneTextCatalog>);
 }
 
 mod outlines {

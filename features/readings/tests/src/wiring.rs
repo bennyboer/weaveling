@@ -1,0 +1,173 @@
+use std::sync::Arc;
+
+use access::{AccessCatalog, InMemoryAccess, KeptAccess};
+use account_names::InMemoryAccountNames;
+use admitting::Routes;
+use axum_test::TestServer;
+use clock::Clock;
+use eventsourcing::{Agent, InMemoryEventStore};
+use guest_access::InMemoryGuestAccess;
+use inbox::InMemoryInbox;
+use live::{Broadcaster, Topics};
+use messaging::{DeliveryConsumer, InMemoryDeliveries, InProcessDispatcher, Listener, Message};
+use outbox::{InMemoryOutbox, Outbox};
+use readings_catalog::{InMemoryReadingCopyCatalog, InMemoryReadingCopyContents};
+use readings_core::{OutlineCatalog, ReadingsCore, SceneTextCatalog};
+use transacting::InMemoryTransactions;
+use wiring::{Context, Heard, Secrets};
+
+use crate::sample::SampleBook;
+
+/// The projects the tests work in, heard of as started.
+pub const STARTED: &[&str] = &["project_1", "project_2", "project_loom"];
+
+/// How the readings are set up: who may do what, and where their books come from.
+pub struct Bench {
+    pub clock: Arc<dyn Clock>,
+    pub access: Arc<dyn AccessCatalog>,
+    pub with_accounts: bool,
+    pub outlines: Arc<dyn OutlineCatalog>,
+    pub texts: Arc<dyn SceneTextCatalog>,
+}
+
+impl Bench {
+    /// The readings without accounts around the sample book,
+    /// where everyone may do everything in the projects the tests work in, as they were started.
+    pub fn sample(clock: Arc<dyn Clock>) -> Self {
+        Self {
+            clock,
+            access: Arc::new(InMemoryAccess::having_heard_of(STARTED)),
+            with_accounts: false,
+            outlines: Arc::new(SampleBook),
+            texts: Arc::new(SampleBook),
+        }
+    }
+
+    /// The readings wired as production wires them, on these ports.
+    pub fn wired(self) -> Wired {
+        let deliveries = Arc::new(InMemoryDeliveries::new());
+        let dispatcher = Arc::new(InProcessDispatcher::queueing_to(deliveries.clone()));
+        let outbox = Arc::new(InMemoryOutbox::new(dispatcher.clone(), self.clock.clone()));
+        let contents = Arc::new(InMemoryReadingCopyContents::new());
+        let guest_access = Arc::new(InMemoryGuestAccess::new());
+        let ports = readings_wiring::Ports {
+            outlines: self.outlines,
+            texts: self.texts,
+            copies: Arc::new(InMemoryReadingCopyCatalog::new()),
+            names: Arc::new(InMemoryAccountNames::new()),
+            guest_access: guest_access.clone(),
+            reading_copy_contents: contents.clone(),
+            events: Arc::new(InMemoryEventStore::enqueuing_to(
+                outbox.clone(),
+                readings_messaging::message_for,
+            )),
+            transactions: Arc::new(InMemoryTransactions::new()),
+            heard: Heard {
+                access: KeptAccess::new(self.access),
+                inbox: Arc::new(InMemoryInbox::new(self.clock.clone())),
+            },
+            outbox: outbox.clone(),
+        };
+        let context = Context {
+            with_accounts: self.with_accounts,
+            clock: self.clock,
+            publisher: dispatcher.clone(),
+            secrets: Secrets::drawn(),
+        };
+        let broadcaster = Broadcaster::new();
+        let wired = readings_wiring::wire_telling(&ports, &context, broadcaster.clone());
+
+        for listener in &wired.listeners {
+            dispatcher.listen(listener.clone());
+        }
+
+        Wired {
+            readings: readings_wiring::core(&ports, &context, &broadcaster),
+            routes: wired
+                .routes
+                .merge(live::live_socket(Topics::of(wired.topics))),
+            listeners: wired.listeners,
+            contents,
+            guest_access,
+            outbox,
+            consuming: DeliveryConsumer::new(dispatcher, deliveries, context.clock.clone()),
+        }
+    }
+}
+
+/// The readings without accounts around the sample book, as `Bench::sample` sets them up.
+pub fn a_workbench(clock: Arc<dyn Clock>) -> Wired {
+    Bench::sample(clock).wired()
+}
+
+/// The readings with accounts around the sample book, where nobody has been heard of yet.
+pub fn a_workbench_with_accounts(clock: Arc<dyn Clock>) -> Wired {
+    Bench {
+        access: Arc::new(InMemoryAccess::new()),
+        with_accounts: true,
+        ..Bench::sample(clock)
+    }
+    .wired()
+}
+
+pub struct Wired {
+    pub readings: ReadingsCore,
+    pub routes: Routes,
+    pub listeners: Vec<Arc<dyn Listener>>,
+    pub contents: Arc<InMemoryReadingCopyContents>,
+    pub guest_access: Arc<InMemoryGuestAccess>,
+    outbox: Arc<InMemoryOutbox>,
+    consuming: DeliveryConsumer,
+}
+
+impl Wired {
+    /// The readings' routes, as the agent asks them.
+    pub fn served_as(&self, agent: Agent) -> TestServer {
+        TestServer::new(self.routes.clone().served_as(agent))
+    }
+
+    /// The one socket, as the agent opens it.
+    pub fn socket_as(&self, agent: Agent) -> TestServer {
+        TestServer::builder()
+            .http_transport()
+            .build(self.routes.clone().served_as(agent))
+    }
+
+    /// The wired listener of that name.
+    pub fn listener(&self, named: &str) -> &Arc<dyn Listener> {
+        self.listeners
+            .iter()
+            .find(|listener| listener.named().as_str() == named)
+            .expect("the feature should wire a listener of that name")
+    }
+
+    /// Hands a message from another feature to every listener that hears it, and settles what follows.
+    pub async fn told(&self, message: Message) {
+        for listener in &self.listeners {
+            if listener.hears(&message.routing) {
+                listener
+                    .handle(&message)
+                    .await
+                    .expect("the listener should take this message");
+            }
+        }
+        self.settle().await;
+    }
+
+    /// Delivers every message the readings told, until none is left.
+    pub async fn settle(&self) {
+        loop {
+            let published = self
+                .outbox
+                .deliver(128)
+                .await
+                .expect("delivering should succeed")
+                .published;
+            let taken = self.consuming.drain(128).await;
+
+            if published == 0 && taken == 0 {
+                break;
+            }
+        }
+    }
+}

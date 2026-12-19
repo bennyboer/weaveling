@@ -10,9 +10,9 @@ use std::str::FromStr;
 
 use feedback_core::{FeedbackEvent, FeedbackId, KIND, Subject, Submission};
 
-use crate::support::{
-    READING_COPY, a_passage, as_, drafted, feedback_with_events, saying, submitting_on,
-};
+use crate::support;
+use crate::support::READING_COPY;
+use crate::wiring;
 
 fn watching_the_copy() -> String {
     format!("/feedback/watching?subject=reading_copy:{READING_COPY}")
@@ -37,7 +37,7 @@ async fn remarked(server: &axum_test::TestServer, comment: Vec<CommentBlockDTO>)
         .post("/feedback")
         .json(&DraftFeedbackRequest {
             kind: FeedbackKindDTO::Remark,
-            about: a_passage(),
+            about: support::a_passage(),
             comment,
         })
         .await
@@ -68,18 +68,23 @@ fn mentioning_hedy() -> Vec<CommentBlockDTO> {
 async fn a_submission_counts_its_comments_and_remarks_and_tells_whoever_watches_but_its_giver_and_whom_it_mentions()
  {
     // given: the feedback, ada, bea, otto and hedy watching the loom's copy
-    let (feedback, events) = feedback_with_events().await;
+    let feedback = wiring::a_workbench().await;
+    let events = feedback.events();
     for account in ["account_ada", "account_bea", "account_otto", "account_hedy"] {
-        as_(&feedback, account).put(&watching_the_copy()).await;
+        support::as_(&feedback, account)
+            .put(&watching_the_copy())
+            .await;
     }
     feedback.settle().await;
-    let otto = as_(&feedback, "account_otto");
+    let otto = support::as_(&feedback, "account_otto");
 
     // when: otto submits a comment and two remarks, one of them mentioning hedy
-    let comment = drafted(&otto, a_passage(), saying("Slow.")).await;
-    let remark = remarked(&otto, saying("Read closely.")).await;
+    let comment = support::drafted(&otto, support::a_passage(), support::saying("Slow.")).await;
+    let remark = remarked(&otto, support::saying("Read closely.")).await;
     let mentioning = remarked(&otto, mentioning_hedy()).await;
-    submitting_on(&otto, READING_COPY).await.assert_status_ok();
+    support::submitting_on(&otto, READING_COPY)
+        .await
+        .assert_status_ok();
 
     // then: each piece carries the same submission, of one comment and two remarks
     let submission = submission_of(&events, &comment.id).await;
@@ -99,12 +104,15 @@ async fn a_submission_counts_its_comments_and_remarks_and_tells_whoever_watches_
 #[tokio::test]
 async fn a_submission_nobody_watches_tells_nobody() {
     // given: the feedback, nobody watching the loom's copy
-    let (feedback, events) = feedback_with_events().await;
-    let otto = as_(&feedback, "account_otto");
+    let feedback = wiring::a_workbench().await;
+    let events = feedback.events();
+    let otto = support::as_(&feedback, "account_otto");
 
     // when: otto submits a comment
-    let comment = drafted(&otto, a_passage(), saying("Slow.")).await;
-    submitting_on(&otto, READING_COPY).await.assert_status_ok();
+    let comment = support::drafted(&otto, support::a_passage(), support::saying("Slow.")).await;
+    support::submitting_on(&otto, READING_COPY)
+        .await
+        .assert_status_ok();
 
     // then: its submission tells nobody
     let submission = submission_of(&events, &comment.id).await;
@@ -115,8 +123,9 @@ async fn a_submission_nobody_watches_tells_nobody() {
 #[tokio::test]
 async fn a_watcher_who_may_no_longer_read_the_project_is_not_told() {
     // given: the feedback, bea watching the loom's copy, who is then let go of as a reader
-    let (feedback, events) = feedback_with_events().await;
-    as_(&feedback, "account_bea")
+    let feedback = wiring::a_workbench().await;
+    let events = feedback.events();
+    support::as_(&feedback, "account_bea")
         .put(&watching_the_copy())
         .await;
     feedback.settle().await;
@@ -130,11 +139,13 @@ async fn a_watcher_who_may_no_longer_read_the_project_is_not_told() {
         )
         .await
         .expect("hearing bea let go of should succeed");
-    let otto = as_(&feedback, "account_otto");
+    let otto = support::as_(&feedback, "account_otto");
 
     // when: otto submits a comment
-    let comment = drafted(&otto, a_passage(), saying("Slow.")).await;
-    submitting_on(&otto, READING_COPY).await.assert_status_ok();
+    let comment = support::drafted(&otto, support::a_passage(), support::saying("Slow.")).await;
+    support::submitting_on(&otto, READING_COPY)
+        .await
+        .assert_status_ok();
 
     // then: bea is not told
     assert!(
@@ -153,7 +164,7 @@ async fn replied(server: &axum_test::TestServer, to: &str, said: &str) -> Feedba
             about: AboutDTO::Feedback {
                 feedback: to.to_owned(),
             },
-            comment: saying(said),
+            comment: support::saying(said),
         })
         .await
         .json::<FeedbackDTO>()
@@ -163,14 +174,17 @@ async fn replied(server: &axum_test::TestServer, to: &str, said: &str) -> Feedba
 async fn whoever_wrote_a_comment_and_whoever_replied_is_told_of_the_replies_on_it_but_not_their_own()
  {
     // given: the feedback, and otto's comment submitted on the loom's copy
-    let (feedback, events) = feedback_with_events().await;
-    let otto = as_(&feedback, "account_otto");
-    let comment = drafted(&otto, a_passage(), saying("Slow.")).await;
-    submitting_on(&otto, READING_COPY).await.assert_status_ok();
+    let feedback = wiring::a_workbench().await;
+    let events = feedback.events();
+    let otto = support::as_(&feedback, "account_otto");
+    let comment = support::drafted(&otto, support::a_passage(), support::saying("Slow.")).await;
+    support::submitting_on(&otto, READING_COPY)
+        .await
+        .assert_status_ok();
     feedback.settle().await;
 
     // when: bea replies to it
-    let bea = as_(&feedback, "account_bea");
+    let bea = support::as_(&feedback, "account_bea");
     let by_bea = replied(&bea, &comment.id, "Agreed.").await;
     feedback.settle().await;
 
@@ -196,11 +210,19 @@ async fn whoever_wrote_a_comment_and_whoever_replied_is_told_of_the_replies_on_i
 #[tokio::test]
 async fn a_comment_deleted_takes_the_watches_on_its_thread_with_it() {
     // given: the feedback, otto's comment submitted, and bea having replied to it
-    let (feedback, _) = feedback_with_events().await;
-    let otto = as_(&feedback, "account_otto");
-    let comment = drafted(&otto, a_passage(), saying("Slow.")).await;
-    submitting_on(&otto, READING_COPY).await.assert_status_ok();
-    replied(&as_(&feedback, "account_bea"), &comment.id, "Agreed.").await;
+    let feedback = wiring::a_workbench().await;
+    let _ = feedback.events();
+    let otto = support::as_(&feedback, "account_otto");
+    let comment = support::drafted(&otto, support::a_passage(), support::saying("Slow.")).await;
+    support::submitting_on(&otto, READING_COPY)
+        .await
+        .assert_status_ok();
+    replied(
+        &support::as_(&feedback, "account_bea"),
+        &comment.id,
+        "Agreed.",
+    )
+    .await;
     feedback.settle().await;
     let thread = Subject::Feedback(FeedbackId::from_str(&comment.id).expect("a piece's id"));
     let watching = feedback

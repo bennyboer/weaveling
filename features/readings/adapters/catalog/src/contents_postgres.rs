@@ -5,7 +5,6 @@ use transacting::Transaction;
 use transacting::postgres::connection;
 
 use crate::kept;
-use crate::postgres::unreachable;
 
 const KEEP: &str = "
     INSERT INTO reading_copy_contents (copy, project, contents)
@@ -40,10 +39,10 @@ impl ReadingCopyContents for PostgresReadingCopyContents {
         sqlx::query(KEEP)
             .bind(copy.to_string())
             .bind(contents.project.as_str())
-            .bind(kept::contents::to_json(contents))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .bind(kept::contents::written(contents))
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -53,14 +52,14 @@ impl ReadingCopyContents for PostgresReadingCopyContents {
             .bind(copy.to_string())
             .fetch_optional(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
         else {
             return Ok(None);
         };
-        let project: String = row.try_get("project").map_err(unreachable)?;
-        let contents: String = row.try_get("contents").map_err(unreachable)?;
+        let project: String = row.try_get("project").map_err(CatalogError::backend)?;
+        let contents: String = row.try_get("contents").map_err(CatalogError::backend)?;
 
-        Ok(Some(kept::contents::from_json(&project, &contents)?))
+        Ok(Some(kept::contents::read(&project, &contents)?))
     }
 
     async fn copies_of(&self, project: &ProjectLink) -> Result<Vec<ReadingCopyId>, CatalogError> {
@@ -68,10 +67,10 @@ impl ReadingCopyContents for PostgresReadingCopyContents {
             .bind(project.as_str())
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .iter()
             .map(|row| {
-                let copy: String = row.try_get("copy").map_err(unreachable)?;
+                let copy: String = row.try_get("copy").map_err(CatalogError::backend)?;
 
                 copy.parse::<ReadingCopyId>()
                     .map_err(|why| CatalogError::Backend(why.to_string().into()))
@@ -86,9 +85,9 @@ impl ReadingCopyContents for PostgresReadingCopyContents {
     ) -> Result<(), CatalogError> {
         sqlx::query(FORGET)
             .bind(copy.to_string())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }

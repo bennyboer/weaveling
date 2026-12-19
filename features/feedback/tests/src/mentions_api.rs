@@ -4,6 +4,7 @@ use axum::http::StatusCode;
 use axum_test::{TestResponse, TestServer};
 use std::sync::Arc;
 
+use clock::TickingClock;
 use eventsourcing::{AccountId, Agent, AggregateId, EventStore, GuestId, Version};
 use feedback_contract::{
     AboutDTO, CommentBlockDTO, CommentRunDTO, DraftFeedbackRequest, FeedbackDTO, MentionableDTO,
@@ -14,10 +15,10 @@ use feedback_core::{
 };
 use guest_access::{HearsGuestAccess, Subject};
 
-use crate::support::{
-    CLOSING_COPY, Fed, NOW, READING_COPY, TickingClock, a_passage, as_, as_guest, drafted,
-    feedback, feedback_on, feedback_with_events, on_the_copy, refusal, saying, submitting_on,
-};
+use crate::support;
+use crate::support::{CLOSING_COPY, NOW, READING_COPY};
+use crate::wiring;
+use crate::wiring::Fed;
 
 /// A comment mentioning someone, by their account, and saying a few words after.
 fn mentioning(account: &str, then: &str) -> Vec<CommentBlockDTO> {
@@ -62,7 +63,7 @@ async fn drafting(server: &TestServer, comment: Vec<CommentBlockDTO>) -> TestRes
         .post("/feedback")
         .json(&DraftFeedbackRequest {
             kind: feedback_contract::FeedbackKindDTO::Comment,
-            about: a_passage(),
+            about: support::a_passage(),
             comment,
         })
         .await
@@ -79,8 +80,8 @@ fn first_run(piece: &FeedbackDTO) -> CommentRunDTO {
 #[tokio::test]
 async fn a_guest_who_gave_no_feedback_on_the_copy_is_mentioned_by_nobody() {
     // given: ada, an owner of the loom, and nobody else given feedback on its copy
-    let feedback = feedback().await;
-    let ada = as_(&feedback, "account_ada");
+    let feedback = wiring::a_workbench().await;
+    let ada = support::as_(&feedback, "account_ada");
 
     // when: she drafts a comment mentioning a guest
     let mentioning_a_guest = drafting(
@@ -99,15 +100,18 @@ async fn a_guest_who_gave_no_feedback_on_the_copy_is_mentioned_by_nobody() {
 
     // then: the mention is refused
     mentioning_a_guest.assert_status(StatusCode::BAD_REQUEST);
-    assert_eq!(refusal(&mentioning_a_guest), refused::MENTION_UNKNOWN);
+    assert_eq!(
+        support::refusal(&mentioning_a_guest),
+        refused::MENTION_UNKNOWN
+    );
 }
 
 #[tokio::test]
 async fn the_members_of_a_project_are_offered_by_the_names_they_go_by_to_whoever_reads_it() {
     // given: the loom, with ada, its owner, and bea, its reader, named, and otto and hedy, its authors, not
-    let feedback = feedback().await;
+    let feedback = wiring::a_workbench().await;
     let asking = |account| {
-        as_(&feedback, account)
+        support::as_(&feedback, account)
             .get("/feedback/mentionable?project=project_loom&subject=reading_copy:copy_loom")
     };
 
@@ -144,8 +148,8 @@ async fn the_members_of_a_project_are_offered_by_the_names_they_go_by_to_whoever
 #[tokio::test]
 async fn someone_in_the_project_is_mentioned_and_named_as_they_go_by_now() {
     // given: ada, an owner, and bea, a reader, in the loom
-    let feedback = feedback().await;
-    let ada = as_(&feedback, "account_ada");
+    let feedback = wiring::a_workbench().await;
+    let ada = support::as_(&feedback, "account_ada");
 
     // when: ada drafts a comment mentioning bea
     let response = drafting(&ada, mentioning("account_bea", " which boats?")).await;
@@ -182,10 +186,10 @@ async fn someone_in_the_project_is_mentioned_and_named_as_they_go_by_now() {
 #[tokio::test]
 async fn nobody_outside_the_project_is_mentioned_in_a_draft_a_change_or_a_reply() {
     // given: ada's comment given in the loom, and grace, who is in no project of it
-    let feedback = feedback().await;
-    let ada = as_(&feedback, "account_ada");
-    let given = drafted(&ada, a_passage(), saying("Which boats?")).await;
-    crate::support::submitting_on(&ada, "copy_loom")
+    let feedback = wiring::a_workbench().await;
+    let ada = support::as_(&feedback, "account_ada");
+    let given = support::drafted(&ada, support::a_passage(), support::saying("Which boats?")).await;
+    support::submitting_on(&ada, "copy_loom")
         .await
         .assert_status_ok();
 
@@ -211,15 +215,15 @@ async fn nobody_outside_the_project_is_mentioned_in_a_draft_a_change_or_a_reply(
     // then: each is refused, as only someone in the project is mentioned
     for refused_one in [in_a_draft, in_a_change, in_a_reply] {
         refused_one.assert_status(StatusCode::BAD_REQUEST);
-        assert_eq!(refusal(&refused_one), refused::MENTION_UNKNOWN);
+        assert_eq!(support::refusal(&refused_one), refused::MENTION_UNKNOWN);
     }
 }
 
 #[tokio::test]
 async fn someone_mentioned_whose_account_is_gone_is_named_no_more() {
     // given: ada's draft mentioning bea
-    let feedback = feedback().await;
-    let ada = as_(&feedback, "account_ada");
+    let feedback = wiring::a_workbench().await;
+    let ada = support::as_(&feedback, "account_ada");
     drafting(&ada, mentioning("account_bea", " which boats?"))
         .await
         .assert_status(StatusCode::CREATED);
@@ -251,8 +255,8 @@ async fn someone_mentioned_whose_account_is_gone_is_named_no_more() {
 async fn someone_mentioned_who_left_the_project_is_still_named_and_the_comment_still_changed_but_not_mentioned_anew()
  {
     // given: ada's draft mentioning bea
-    let feedback = feedback().await;
-    let ada = as_(&feedback, "account_ada");
+    let feedback = wiring::a_workbench().await;
+    let ada = support::as_(&feedback, "account_ada");
     let draft = drafting(&ada, mentioning("account_bea", " which boats?"))
         .await
         .json::<FeedbackDTO>();
@@ -299,12 +303,12 @@ async fn someone_mentioned_who_left_the_project_is_still_named_and_the_comment_s
     let anew = drafting(&ada, mentioning("account_bea", " look.")).await;
     // then: it is refused, as bea is in the project no more
     anew.assert_status(StatusCode::BAD_REQUEST);
-    assert_eq!(refusal(&anew), refused::MENTION_UNKNOWN);
+    assert_eq!(support::refusal(&anew), refused::MENTION_UNKNOWN);
 }
 
 /// Who may be mentioned on a subject, named as `subjects=` names it, as ada asks, by name.
 async fn offered_on(feedback: &Fed, subject: &str) -> Vec<String> {
-    as_(feedback, "account_ada")
+    support::as_(feedback, "account_ada")
         .get(&format!(
             "/feedback/mentionable?project=project_loom&subject={subject}"
         ))
@@ -333,27 +337,27 @@ async fn gave_on(feedback: &Fed, copy: &str, who: Agent, name: &str) {
                 .remember_guest_name(None, guest, name, 1)
                 .await
                 .expect("hearing a guest's name should succeed");
-            as_guest(feedback, guest.as_str())
+            support::as_guest(feedback, guest.as_str())
         }
         Agent::Account(account) => {
             feedback
                 .remember_account_name(None, account, name)
                 .await
                 .expect("hearing a name should succeed");
-            as_(feedback, account.as_str())
+            support::as_(feedback, account.as_str())
         }
         Agent::Local | Agent::System => panic!("only a guest or an account gives feedback"),
     };
-    drafted(
+    support::drafted(
         &server,
         AboutDTO::ReadingCopy {
             reading_copy: copy.to_owned(),
             place: ReadingCopyPlaceDTO::Whole,
         },
-        saying("Lovely."),
+        support::saying("Lovely."),
     )
     .await;
-    submitting_on(&server, copy)
+    support::submitting_on(&server, copy)
         .await
         .assert_status(StatusCode::OK);
 }
@@ -379,7 +383,7 @@ async fn on_a_copy_whoever_gave_feedback_there_is_offered_besides_a_guest_only_w
     let feedback = three_gave_on_the_copy().await;
 
     // when: ada asks whom the copy's feedback may mention, a thread's there, and the weft's, where nobody gave any
-    let thread = on_the_copy(&as_(&feedback, "account_ada")).await[0]
+    let thread = support::on_the_copy(&support::as_(&feedback, "account_ada")).await[0]
         .id
         .clone();
     let on_the_loom = offered_on(&feedback, &format!("reading_copy:{READING_COPY}")).await;
@@ -397,7 +401,7 @@ async fn on_a_copy_whoever_gave_feedback_there_is_offered_besides_a_guest_only_w
 async fn once_a_copy_closed_nobody_but_the_members_is_offered_on_it() {
     // given: marta, an account outside the project, gave feedback on a copy that closes a day from now
     let clock = Arc::new(TickingClock::at(clock::at(NOW)));
-    let feedback = feedback_on(clock.clone()).await;
+    let feedback = wiring::a_workbench_on(clock.clone()).await;
     gave_on(
         &feedback,
         CLOSING_COPY,
@@ -423,7 +427,7 @@ async fn once_a_copy_closed_nobody_but_the_members_is_offered_on_it() {
 /// The feedback, on whose copy of the loom priya, a guest consenting to mentions by mail, jonas, one not,
 /// and marta, an account outside the project, each gave feedback.
 async fn three_gave_on_the_copy() -> Fed {
-    let feedback = feedback().await;
+    let feedback = wiring::a_workbench().await;
     for (guest, name, consents) in [
         ("guest_priya", "Priya", true),
         ("guest_jonas", "Jonas", false),
@@ -452,7 +456,7 @@ async fn three_gave_on_the_copy() -> Fed {
 async fn whoever_is_offered_on_a_copy_is_mentioned_there_by_name_and_nobody_else() {
     // given: priya, consenting, jonas, not, and marta, outside the project, gave feedback on the loom's copy
     let feedback = three_gave_on_the_copy().await;
-    let ada = as_(&feedback, "account_ada");
+    let ada = support::as_(&feedback, "account_ada");
 
     // when: ada drafts a comment mentioning priya, one mentioning marta, and one mentioning jonas
     let priya = drafting(&ada, mentioning_a_guest("guest_priya", " which boats?")).await;
@@ -484,10 +488,10 @@ async fn whoever_is_offered_on_a_copy_is_mentioned_there_by_name_and_nobody_else
     );
     // and: jonas, who does not consent, is refused
     jonas.assert_status(StatusCode::BAD_REQUEST);
-    assert_eq!(refusal(&jonas), refused::MENTION_UNKNOWN);
+    assert_eq!(support::refusal(&jonas), refused::MENTION_UNKNOWN);
 
     // when: ada replies in a thread on the copy, mentioning priya, and rewrites her draft to mention jonas
-    let thread = on_the_copy(&ada).await[0].id.clone();
+    let thread = support::on_the_copy(&ada).await[0].id.clone();
     let replying = ada
         .post("/feedback")
         .json(&DraftFeedbackRequest {
@@ -509,13 +513,14 @@ async fn whoever_is_offered_on_a_copy_is_mentioned_there_by_name_and_nobody_else
     // then: the reply is sent, and the rewriting refused
     replying.assert_status(StatusCode::CREATED);
     rewriting.assert_status(StatusCode::BAD_REQUEST);
-    assert_eq!(refusal(&rewriting), refused::MENTION_UNKNOWN);
+    assert_eq!(support::refusal(&rewriting), refused::MENTION_UNKNOWN);
 }
 
 #[tokio::test]
 async fn an_account_outside_the_project_is_told_apart_with_the_copy_it_reads_the_mention_in() {
     // given: marta, outside the loom project, gave feedback on its copy
-    let (feedback, events) = feedback_with_events().await;
+    let feedback = wiring::a_workbench().await;
+    let events = feedback.events();
     gave_on(
         &feedback,
         READING_COPY,
@@ -523,13 +528,15 @@ async fn an_account_outside_the_project_is_told_apart_with_the_copy_it_reads_the
         "Marta",
     )
     .await;
-    let ada = as_(&feedback, "account_ada");
+    let ada = support::as_(&feedback, "account_ada");
 
     // when: ada gives a comment mentioning marta and bea, who reads the project
     let mut comment = mentioning("account_marta", " and ");
     comment.extend(mentioning("account_bea", " agreed?"));
     let piece = drafting(&ada, comment).await.json::<FeedbackDTO>().id;
-    submitting_on(&ada, READING_COPY).await.assert_status_ok();
+    support::submitting_on(&ada, READING_COPY)
+        .await
+        .assert_status_ok();
 
     // then: both are told of it, marta as a guest, reading it in the loom's copy
     let kept = events

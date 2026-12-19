@@ -4,7 +4,7 @@ use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use async_trait::async_trait;
 use readings_core::{Block, CatalogError, SceneLink, SceneTextCatalog};
 use time::OffsetDateTime;
-use transacting::{Failure, Transaction};
+use transacting::Transaction;
 
 #[derive(Debug, Clone)]
 struct Kept {
@@ -47,12 +47,8 @@ impl InMemorySceneTextCatalog {
                 .write()
                 .expect("scene text catalog lock poisoned") = texts;
         })
-        .map_err(unreachable)
+        .map_err(CatalogError::backend)
     }
-}
-
-fn unreachable(failure: Failure) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
 }
 
 #[async_trait]
@@ -172,5 +168,5 @@ mod tests {
         async fn cleanup(self) {}
     }
 
-    crate::suite::conformance_tests!(InMemory);
+    crate::scene_texts_suite::scene_texts_conformance_tests!(InMemory);
 }

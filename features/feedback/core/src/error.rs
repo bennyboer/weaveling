@@ -22,7 +22,10 @@ pub enum FeedbackError {
     FeedbackNotThere,
     #[error("only whoever wrote a piece of feedback may change it")]
     NotYours,
-    #[error("at most {} are asked for at once", crate::feedback::COUNTED_AT_ONCE)]
+    #[error(
+        "at most {} are asked for at once",
+        crate::feedback::limit::COUNTED_AT_ONCE
+    )]
     TooManyCounted,
     #[error("the reading copy is closed for feedback")]
     ReadingCopyClosed,

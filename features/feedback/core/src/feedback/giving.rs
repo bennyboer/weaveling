@@ -1,32 +1,17 @@
 use authorizing::Act;
-use eventsourcing::{Agent, AggregateId};
-use transacting::Transaction;
+use eventsourcing::Agent;
 
 use crate::about::{About, Subject};
 use crate::catalog::CataloguedFeedback;
 use crate::comment::{Comment, CommentBlock};
 use crate::error::FeedbackError;
 use crate::feedback;
-use crate::feedback::{FeedbackCore, ListedFeedback};
+use crate::feedback::{FeedbackCore, ListedFeedback, limit};
 use crate::id::FeedbackId;
 use crate::link::ReadingCopyLink;
 use crate::piece::{Deleter, FeedbackCommand, FeedbackKind};
 
 impl FeedbackCore {
-    /// A piece as its events leave it within a transaction, as a change answers with it; none once it is deleted.
-    pub(crate) async fn as_it_stands(
-        &self,
-        transaction: &mut Transaction,
-        piece: FeedbackId,
-    ) -> Result<Option<CataloguedFeedback>, FeedbackError> {
-        let standing = self
-            .events
-            .latest_within(transaction, &AggregateId::from(&piece))
-            .await?;
-
-        Ok(CataloguedFeedback::of(piece, &standing.state).filter(|_| !standing.state.is_deleted()))
-    }
-
     /// The agent's own drafts among the pieces named, oldest first; any other piece named is passed over.
     pub(crate) async fn own_drafts(
         &self,
@@ -70,25 +55,38 @@ impl FeedbackCore {
         Ok(root)
     }
 
-    /// Carries out a command on a piece, answering with it as it then stands; the catalog follows from its events.
-    pub(crate) async fn carried_out(
+    /// Begins a new piece with the command, answering with it as listed; the catalog follows from its events.
+    pub(crate) async fn begun(
+        &self,
+        command: FeedbackCommand,
+        agent: &Agent,
+    ) -> Result<ListedFeedback, FeedbackError> {
+        let piece = FeedbackId::generate(self.clock.now());
+        let begun = transacting::retrying!(&*self.transactions, |transaction| {
+            self.service
+                .begin(transaction, piece, command.clone(), agent)
+                .await
+        })?;
+
+        self.listed_one(begun.ok_or(FeedbackError::FeedbackNotThere)?)
+            .await
+    }
+
+    /// Carries out a command on a piece, answering with it as listed; the catalog follows from its events.
+    pub(crate) async fn changed(
         &self,
         piece: FeedbackId,
         command: FeedbackCommand,
         agent: &Agent,
-    ) -> Result<Option<CataloguedFeedback>, FeedbackError> {
-        transacting::retrying!(&*self.transactions, |transaction| {
-            self.events
-                .execute(
-                    transaction,
-                    &AggregateId::from(&piece),
-                    command.clone(),
-                    agent,
-                )
-                .await?;
+    ) -> Result<ListedFeedback, FeedbackError> {
+        let changed = transacting::retrying!(&*self.transactions, |transaction| {
+            self.service
+                .carry_out(transaction, piece, command.clone(), agent)
+                .await
+        })?;
 
-            self.as_it_stands(transaction, piece).await
-        })
+        self.listed_one(changed.ok_or(FeedbackError::FeedbackNotThere)?)
+            .await
     }
 
     /// Submits the drafts named together, so everyone who may see their subject's feedback sees them:
@@ -100,7 +98,7 @@ impl FeedbackCore {
         named: &[String],
         agent: &Agent,
     ) -> Result<Vec<ListedFeedback>, FeedbackError> {
-        self.assert_within_counted_at_once(named.len())?;
+        limit::assert_within(named.len())?;
         let drafts = self.own_drafts(named, agent).await?;
         let mut copies: Vec<ReadingCopyLink> = drafts
             .iter()
@@ -129,18 +127,15 @@ impl FeedbackCore {
                 let Some(submission) = submissions.get(&draft.about.subject()) else {
                     continue;
                 };
-                self.events
-                    .execute(
-                        transaction,
-                        &AggregateId::from(&draft.id),
-                        FeedbackCommand::Submit {
-                            mentioned_as_guests: mentioned_as_guests.clone(),
-                            submission: submission.clone(),
-                        },
-                        agent,
-                    )
-                    .await?;
-                submitted.extend(self.as_it_stands(transaction, draft.id).await?);
+                let command = FeedbackCommand::Submit {
+                    mentioned_as_guests: mentioned_as_guests.clone(),
+                    submission: submission.clone(),
+                };
+                submitted.extend(
+                    self.service
+                        .carry_out(transaction, draft.id, command, agent)
+                        .await?,
+                );
             }
 
             Ok::<_, FeedbackError>(submitted)
@@ -179,28 +174,17 @@ impl FeedbackCore {
             &Subject::ReadingCopy(copy.clone()),
         )
         .await?;
-        let piece = FeedbackId::generate(self.clock.now());
 
-        let drafted = transacting::retrying!(&*self.transactions, |transaction| {
-            self.events
-                .begin(
-                    transaction,
-                    &AggregateId::from(&piece),
-                    FeedbackCommand::Draft {
-                        project: project.clone(),
-                        about: about.clone(),
-                        kind,
-                        comment: comment.clone(),
-                    },
-                    agent,
-                )
-                .await?;
-
-            self.as_it_stands(transaction, piece).await
-        })?;
-
-        self.listed_one(drafted.ok_or(FeedbackError::FeedbackNotThere)?)
-            .await
+        self.begun(
+            FeedbackCommand::Draft {
+                project,
+                about,
+                kind,
+                comment,
+            },
+            agent,
+        )
+        .await
     }
 
     /// Replies on a piece given, sent at once, by whoever may read its project, while the copy it was given in is open.
@@ -223,30 +207,19 @@ impl FeedbackCore {
         let submission = self
             .reply_submission(&on, &root.project, &comment.mentioned(), agent)
             .await?;
-        let piece = FeedbackId::generate(self.clock.now());
 
-        let replied = transacting::retrying!(&*self.transactions, |transaction| {
-            self.events
-                .begin(
-                    transaction,
-                    &AggregateId::from(&piece),
-                    FeedbackCommand::Reply {
-                        project: root.project.clone(),
-                        to: root.id,
-                        comment: comment.clone(),
-                        mentioned_as_guests: mentioned_as_guests.clone(),
-                        thread_passage: root.about.passage().map(str::to_owned),
-                        submission: submission.clone(),
-                    },
-                    agent,
-                )
-                .await?;
-
-            self.as_it_stands(transaction, piece).await
-        })?;
-
-        self.listed_one(replied.ok_or(FeedbackError::FeedbackNotThere)?)
-            .await
+        self.begun(
+            FeedbackCommand::Reply {
+                thread_passage: root.about.passage().map(str::to_owned),
+                project: root.project,
+                to: root.id,
+                comment,
+                mentioned_as_guests,
+                submission,
+            },
+            agent,
+        )
+        .await
     }
 
     /// Rewrites what a piece of feedback says, for whoever wrote it; once submitted, it is marked edited.
@@ -275,20 +248,17 @@ impl FeedbackCore {
                 .map(str::to_owned),
             None => None,
         };
-        let rewritten = self
-            .carried_out(
-                piece.id,
-                FeedbackCommand::Reword {
-                    comment,
-                    mentioned_as_guests,
-                    thread_passage,
-                },
-                agent,
-            )
-            .await?;
 
-        self.listed_one(rewritten.ok_or(FeedbackError::FeedbackNotThere)?)
-            .await
+        self.changed(
+            piece.id,
+            FeedbackCommand::Reword {
+                comment,
+                mentioned_as_guests,
+                thread_passage,
+            },
+            agent,
+        )
+        .await
     }
 
     /// Marks a piece of feedback submitted as done, or not done again.
@@ -300,7 +270,7 @@ impl FeedbackCore {
         agent: &Agent,
     ) -> Result<ListedFeedback, FeedbackError> {
         let piece = self.found(feedback, agent).await?;
-        self.allowed(
+        self.assert_may(
             agent,
             Act::Write,
             &piece.project,
@@ -312,10 +282,8 @@ impl FeedbackCore {
         } else {
             FeedbackCommand::MarkNotDone
         };
-        let marked = self.carried_out(piece.id, command, agent).await?;
 
-        self.listed_one(marked.ok_or(FeedbackError::FeedbackNotThere)?)
-            .await
+        self.changed(piece.id, command, agent).await
     }
 
     /// Deletes a piece of feedback, for whoever wrote it, or for an owner of its project once it is given; its words are erased.
@@ -324,7 +292,7 @@ impl FeedbackCore {
         let deleter = if &piece.written_by == agent {
             Deleter::Writer
         } else {
-            self.allowed(agent, Act::Manage, &piece.project, FeedbackError::NotYours)
+            self.assert_may(agent, Act::Manage, &piece.project, FeedbackError::NotYours)
                 .await?;
             Deleter::Owner
         };

@@ -4,7 +4,7 @@ use eventsourcing::GuestId;
 use feedback_core::{CatalogError, KnownProjectGuestCatalog, KnownProjectGuestLink};
 use transacting::Tried;
 
-use crate::suite::Committing;
+use crate::workbench::Committing;
 
 /// What is told of whom a project knows, each in a transaction of its own, as a listener does.
 enum Told {
@@ -62,7 +62,7 @@ impl<C: KnownProjectGuestCatalog> Committing<'_, C> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(crate::suite::unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 }
 
@@ -278,7 +278,7 @@ macro_rules! known_project_guests_conformance_case {
     ($workbench:ty, $case:ident) => {
         #[tokio::test]
         async fn $case() {
-            use $crate::suite::Workbench;
+            use $crate::workbench::Workbench;
 
             let bench = <$workbench>::setup().await;
             $crate::known_project_guests_suite::$case(&bench.committing()).await;

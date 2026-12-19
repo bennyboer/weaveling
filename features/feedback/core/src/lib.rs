@@ -11,6 +11,7 @@ mod piece;
 #[cfg(test)]
 mod piece_tests;
 mod quote;
+mod service;
 mod watches;
 
 pub use about::{About, ReadingCopyPlace, Subject};

@@ -24,3 +24,5 @@ mod submitting_api;
 mod support;
 #[cfg(test)]
 mod watching_api;
+#[cfg(test)]
+mod wiring;

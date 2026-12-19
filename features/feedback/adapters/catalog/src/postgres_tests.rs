@@ -4,7 +4,7 @@ use test_harness::PostgresFixture;
 use transacting::{PostgresTransactions, Transactions};
 
 use crate::postgres;
-use crate::suite::Workbench;
+use crate::workbench::Workbench;
 
 /// The feature's database, laid out afresh, with a catalog over it.
 struct OnPostgres<C> {

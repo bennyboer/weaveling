@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use eventsourcing::GuestId;
 use feedback_core::{CatalogError, GuestNameCatalog};
 use time::OffsetDateTime;
-use transacting::{Failure, Transaction};
+use transacting::Transaction;
 
 /// The names guests go by, each at the version of the guest it was told at, in memory,
 /// with a tombstone for each guest forgotten.
@@ -40,12 +40,8 @@ impl InMemoryGuestNameCatalog {
         transacting::memory::undo_on_rollback(transaction, move || {
             *into.write().expect("guest names lock poisoned") = names;
         })
-        .map_err(unreachable)
+        .map_err(CatalogError::backend)
     }
-}
-
-fn unreachable(failure: Failure) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
 }
 
 #[async_trait]
@@ -133,7 +129,7 @@ mod tests {
     use transacting::{InMemoryTransactions, Transactions};
 
     use super::*;
-    use crate::suite::Workbench;
+    use crate::workbench::Workbench;
 
     struct InMemory(InMemoryGuestNameCatalog, InMemoryTransactions);
 

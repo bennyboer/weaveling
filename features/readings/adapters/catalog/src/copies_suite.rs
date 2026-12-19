@@ -18,7 +18,7 @@ impl<C: ReadingCopyCatalog> Committing<'_, C> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(crate::suite::unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 
     pub async fn forget(&self, copy: &ReadingCopyId) -> Result<(), CatalogError> {
@@ -30,7 +30,7 @@ impl<C: ReadingCopyCatalog> Committing<'_, C> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(crate::suite::unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 }
 

@@ -14,7 +14,6 @@ use transacting::Transaction;
 use transacting::sqlite::connection;
 
 use crate::kept;
-use crate::sqlite::unreachable;
 
 const COLUMNS: &str =
     "feedback, project, about, comment, written_by, written_at, submitted_at, edited, done, kind";
@@ -104,9 +103,9 @@ async fn giver_found_again(
         sqlx::query(refreshing)
             .bind(project)
             .bind(giver)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
     }
 
     Ok(())
@@ -133,7 +132,7 @@ fn asking(sql: String, asked: &Asked) -> Query<'static, Sqlite, SqliteArguments>
         as_json(
             &subjects
                 .iter()
-                .map(kept::subject_columns)
+                .map(kept::subjects::written)
                 .map(|(kind, id)| [kind, id])
                 .collect::<Vec<[String; 2]>>(),
         )
@@ -155,7 +154,7 @@ fn asking(sql: String, asked: &Asked) -> Query<'static, Sqlite, SqliteArguments>
         as_json(
             &givers
                 .iter()
-                .map(kept::agent_to_text)
+                .map(kept::writers::written)
                 .collect::<Vec<String>>(),
         )
     });
@@ -169,35 +168,35 @@ fn asking(sql: String, asked: &Asked) -> Query<'static, Sqlite, SqliteArguments>
             &asked
                 .kinds_from_anyone
                 .iter()
-                .map(|kind| kept::kind_to_text(*kind))
+                .map(|kind| kept::feedback::kind_written(*kind))
                 .collect::<Vec<&str>>(),
         ))
 }
 
 fn catalogued(row: &SqliteRow) -> Result<CataloguedFeedback, CatalogError> {
-    let id: String = row.try_get("feedback").map_err(unreachable)?;
-    let project: String = row.try_get("project").map_err(unreachable)?;
-    let about: String = row.try_get("about").map_err(unreachable)?;
-    let kind: String = row.try_get("kind").map_err(unreachable)?;
-    let comment: Option<String> = row.try_get("comment").map_err(unreachable)?;
-    let written_by: String = row.try_get("written_by").map_err(unreachable)?;
-    let written_at: i64 = row.try_get("written_at").map_err(unreachable)?;
-    let submitted_at: Option<i64> = row.try_get("submitted_at").map_err(unreachable)?;
+    let id: String = row.try_get("feedback").map_err(CatalogError::backend)?;
+    let project: String = row.try_get("project").map_err(CatalogError::backend)?;
+    let about: String = row.try_get("about").map_err(CatalogError::backend)?;
+    let kind: String = row.try_get("kind").map_err(CatalogError::backend)?;
+    let comment: Option<String> = row.try_get("comment").map_err(CatalogError::backend)?;
+    let written_by: String = row.try_get("written_by").map_err(CatalogError::backend)?;
+    let written_at: i64 = row.try_get("written_at").map_err(CatalogError::backend)?;
+    let submitted_at: Option<i64> = row.try_get("submitted_at").map_err(CatalogError::backend)?;
 
     Ok(CataloguedFeedback {
-        id: FeedbackId::from_str(&id).map_err(unreachable)?,
+        id: FeedbackId::from_str(&id).map_err(CatalogError::backend)?,
         project: ProjectLink::from(project),
-        about: kept::about_from_json(&about)?,
-        kind: kept::kind_from_text(&kind)?,
+        about: kept::feedback::about_read(&about)?,
+        kind: kept::feedback::kind_read(&kind)?,
         comment: comment
             .as_deref()
-            .map(kept::comment_from_json)
+            .map(kept::feedback::comment_read)
             .transpose()?,
-        written_by: kept::agent_from_text(&written_by)?,
-        written_at: kept::from_microseconds(written_at)?,
-        submitted_at: submitted_at.map(kept::from_microseconds).transpose()?,
-        edited: row.try_get("edited").map_err(unreachable)?,
-        done: row.try_get("done").map_err(unreachable)?,
+        written_by: kept::writers::read(&written_by)?,
+        written_at: kept::moments::read(written_at)?,
+        submitted_at: submitted_at.map(kept::moments::read).transpose()?,
+        edited: row.try_get("edited").map_err(CatalogError::backend)?,
+        done: row.try_get("done").map_err(CatalogError::backend)?,
     })
 }
 
@@ -212,14 +211,14 @@ impl FeedbackCatalog for SqliteFeedbackCatalog {
         transaction: &mut Transaction,
         piece: &CataloguedFeedback,
     ) -> Result<(), CatalogError> {
-        let (subject_kind, subject_id) = kept::subject_columns(&piece.about.subject());
-        let (place_kind, place_id) = kept::place_columns(&piece.about);
-        let written_by = kept::agent_to_text(&piece.written_by);
+        let (subject_kind, subject_id) = kept::subjects::written(&piece.about.subject());
+        let (place_kind, place_id) = kept::feedback::place_written(&piece.about);
+        let written_by = kept::writers::written(&piece.written_by);
         let written_before: Option<String> = sqlx::query_scalar(WRITTEN_BY)
             .bind(piece.id.to_string())
-            .fetch_optional(connection(transaction).map_err(unreachable)?)
+            .fetch_optional(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
         sqlx::query(KEEP)
             .bind(piece.id.to_string())
             .bind(piece.project.as_str())
@@ -227,17 +226,17 @@ impl FeedbackCatalog for SqliteFeedbackCatalog {
             .bind(subject_id)
             .bind(place_kind)
             .bind(place_id)
-            .bind(kept::about_to_json(&piece.about))
-            .bind(piece.comment.as_ref().map(kept::comment_to_json))
+            .bind(kept::feedback::about_written(&piece.about))
+            .bind(piece.comment.as_ref().map(kept::feedback::comment_written))
             .bind(&written_by)
-            .bind(kept::in_microseconds(piece.written_at))
-            .bind(piece.submitted_at.map(kept::in_microseconds))
+            .bind(kept::moments::written(piece.written_at))
+            .bind(piece.submitted_at.map(kept::moments::written))
             .bind(piece.edited)
             .bind(piece.done)
-            .bind(kept::kind_to_text(piece.kind))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .bind(kept::feedback::kind_written(piece.kind))
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         giver_found_again(transaction, piece.project.as_str(), &written_by).await?;
         match written_before {
@@ -255,21 +254,25 @@ impl FeedbackCatalog for SqliteFeedbackCatalog {
     ) -> Result<Option<Subject>, CatalogError> {
         let forgotten = sqlx::query(FORGET)
             .bind(piece.to_string())
-            .fetch_optional(connection(transaction).map_err(unreachable)?)
+            .fetch_optional(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
         let Some(forgotten) = forgotten else {
             return Ok(None);
         };
-        let project: String = forgotten.try_get("project").map_err(unreachable)?;
-        let giver: String = forgotten.try_get("written_by").map_err(unreachable)?;
-        let subject = kept::subject_from_columns(
+        let project: String = forgotten
+            .try_get("project")
+            .map_err(CatalogError::backend)?;
+        let giver: String = forgotten
+            .try_get("written_by")
+            .map_err(CatalogError::backend)?;
+        let subject = kept::subjects::read(
             &forgotten
                 .try_get::<String, _>("subject_kind")
-                .map_err(unreachable)?,
+                .map_err(CatalogError::backend)?,
             &forgotten
                 .try_get::<String, _>("subject_id")
-                .map_err(unreachable)?,
+                .map_err(CatalogError::backend)?,
         )?;
         giver_found_again(transaction, &project, &giver).await?;
 
@@ -283,7 +286,7 @@ impl FeedbackCatalog for SqliteFeedbackCatalog {
         .bind(piece.to_string())
         .fetch_optional(&self.pool)
         .await
-        .map_err(unreachable)?
+        .map_err(CatalogError::backend)?
         .as_ref()
         .map(catalogued)
         .transpose()
@@ -300,10 +303,10 @@ impl FeedbackCatalog for SqliteFeedbackCatalog {
              ORDER BY written_at, feedback"
         );
         let rows = asking(sql, asked)
-            .bind(kept::agent_to_text(writer))
+            .bind(kept::writers::written(writer))
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         all_catalogued(&rows)
     }
@@ -339,7 +342,7 @@ impl FeedbackCatalog for SqliteFeedbackCatalog {
             )
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         all_catalogued(&rows)
     }
@@ -352,12 +355,12 @@ impl FeedbackCatalog for SqliteFeedbackCatalog {
         let rows = asking(sql, asked)
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         let mut pending = Pending::default();
         for row in rows {
-            let kind: Option<String> = row.try_get("place_kind").map_err(unreachable)?;
-            let id: Option<String> = row.try_get("place_id").map_err(unreachable)?;
+            let kind: Option<String> = row.try_get("place_kind").map_err(CatalogError::backend)?;
+            let id: Option<String> = row.try_get("place_id").map_err(CatalogError::backend)?;
             match (kind.as_deref(), id) {
                 (Some("scene"), Some(scene)) => {
                     *pending.scenes.entry(scene.into()).or_insert(0) += 1;
@@ -379,7 +382,7 @@ impl FeedbackCatalog for SqliteFeedbackCatalog {
         after: Option<&FeedbackId>,
         at_most: usize,
     ) -> Result<Vec<FeedbackId>, CatalogError> {
-        let (kind, id) = kept::subject_columns(subject);
+        let (kind, id) = kept::subjects::written(subject);
 
         sqlx::query(DRAFTS_ON)
             .bind(kind)
@@ -388,12 +391,12 @@ impl FeedbackCatalog for SqliteFeedbackCatalog {
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .iter()
             .map(|row| {
-                let piece: String = row.try_get("feedback").map_err(unreachable)?;
+                let piece: String = row.try_get("feedback").map_err(CatalogError::backend)?;
 
-                FeedbackId::from_str(&piece).map_err(unreachable)
+                FeedbackId::from_str(&piece).map_err(CatalogError::backend)
             })
             .collect()
     }
@@ -404,7 +407,7 @@ impl FeedbackCatalog for SqliteFeedbackCatalog {
         after: Option<&FeedbackId>,
         at_most: usize,
     ) -> Result<Vec<FeedbackId>, CatalogError> {
-        let (kind, id) = kept::subject_columns(subject);
+        let (kind, id) = kept::subjects::written(subject);
 
         sqlx::query(PIECES_ON)
             .bind(kind)
@@ -413,12 +416,12 @@ impl FeedbackCatalog for SqliteFeedbackCatalog {
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .iter()
             .map(|row| {
-                let piece: String = row.try_get("feedback").map_err(unreachable)?;
+                let piece: String = row.try_get("feedback").map_err(CatalogError::backend)?;
 
-                FeedbackId::from_str(&piece).map_err(unreachable)
+                FeedbackId::from_str(&piece).map_err(CatalogError::backend)
             })
             .collect()
     }
@@ -430,35 +433,35 @@ impl FeedbackCatalog for SqliteFeedbackCatalog {
         at_most: usize,
     ) -> Result<Vec<FeedbackId>, CatalogError> {
         sqlx::query(GIVEN_BY)
-            .bind(kept::agent_to_text(writer))
+            .bind(kept::writers::written(writer))
             .bind(after.map(ToString::to_string))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .iter()
             .map(|row| {
-                let piece: String = row.try_get("feedback").map_err(unreachable)?;
+                let piece: String = row.try_get("feedback").map_err(CatalogError::backend)?;
 
-                FeedbackId::from_str(&piece).map_err(unreachable)
+                FeedbackId::from_str(&piece).map_err(CatalogError::backend)
             })
             .collect()
     }
 
     async fn givers_on(&self, subject: &Subject) -> Result<Vec<Agent>, CatalogError> {
-        let (kind, id) = kept::subject_columns(subject);
+        let (kind, id) = kept::subjects::written(subject);
 
         sqlx::query(GIVERS_ON)
             .bind(kind)
             .bind(id)
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .iter()
             .map(|row| {
-                let giver: String = row.try_get("written_by").map_err(unreachable)?;
+                let giver: String = row.try_get("written_by").map_err(CatalogError::backend)?;
 
-                kept::agent_from_text(&giver)
+                kept::writers::read(&giver)
             })
             .collect()
     }
@@ -468,12 +471,12 @@ impl FeedbackCatalog for SqliteFeedbackCatalog {
             .bind(project.as_str())
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .iter()
             .map(|row| {
-                let giver: String = row.try_get("giver").map_err(unreachable)?;
+                let giver: String = row.try_get("giver").map_err(CatalogError::backend)?;
 
-                kept::agent_from_text(&giver)
+                kept::writers::read(&giver)
             })
             .collect()
     }
@@ -486,29 +489,29 @@ impl FeedbackCatalog for SqliteFeedbackCatalog {
         let asked = as_json(
             &subjects
                 .iter()
-                .map(kept::subject_columns)
+                .map(kept::subjects::written)
                 .map(|(kind, id)| [kind, id])
                 .collect::<Vec<[String; 2]>>(),
         );
         let mut counts: HashMap<(String, String), (usize, usize, usize)> = HashMap::new();
         for row in sqlx::query(COUNTED_ON)
             .bind(asked)
-            .bind(kept::agent_to_text(asker))
+            .bind(kept::writers::written(asker))
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
         {
-            let kind: String = row.try_get("subject_kind").map_err(unreachable)?;
-            let id: String = row.try_get("subject_id").map_err(unreachable)?;
-            let submitted: i64 = row.try_get("submitted").map_err(unreachable)?;
-            let not_done: i64 = row.try_get("not_done").map_err(unreachable)?;
-            let your_drafts: i64 = row.try_get("your_drafts").map_err(unreachable)?;
+            let kind: String = row.try_get("subject_kind").map_err(CatalogError::backend)?;
+            let id: String = row.try_get("subject_id").map_err(CatalogError::backend)?;
+            let submitted: i64 = row.try_get("submitted").map_err(CatalogError::backend)?;
+            let not_done: i64 = row.try_get("not_done").map_err(CatalogError::backend)?;
+            let your_drafts: i64 = row.try_get("your_drafts").map_err(CatalogError::backend)?;
             counts.insert(
                 (kind, id),
                 (
-                    usize::try_from(submitted).map_err(unreachable)?,
-                    usize::try_from(not_done).map_err(unreachable)?,
-                    usize::try_from(your_drafts).map_err(unreachable)?,
+                    usize::try_from(submitted).map_err(CatalogError::backend)?,
+                    usize::try_from(not_done).map_err(CatalogError::backend)?,
+                    usize::try_from(your_drafts).map_err(CatalogError::backend)?,
                 ),
             );
         }
@@ -517,7 +520,7 @@ impl FeedbackCatalog for SqliteFeedbackCatalog {
             .iter()
             .map(|subject| {
                 let (submitted, not_done, your_drafts) = counts
-                    .get(&kept::subject_columns(subject))
+                    .get(&kept::subjects::written(subject))
                     .copied()
                     .unwrap_or_default();
 

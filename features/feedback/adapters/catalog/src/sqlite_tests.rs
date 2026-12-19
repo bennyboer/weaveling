@@ -4,7 +4,7 @@ use test_harness::SqliteFixture;
 use transacting::{SqliteTransactions, Transactions};
 
 use crate::sqlite;
-use crate::suite::Workbench;
+use crate::workbench::Workbench;
 
 /// The feature's database, laid out afresh, with a catalog over it.
 struct OnSqlite<C> {

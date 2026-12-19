@@ -7,13 +7,13 @@ use feedback_contract::{
 use eventsourcing::{AccountId, Agent, AggregateId, EventStore, Version};
 use feedback_core::{FeedbackEvent, KIND, ReadingCopyLink};
 
-use crate::support::{
-    READING_COPY, a_passage, as_, drafted, feedback, feedback_with_events, refusal, saying,
-};
+use crate::support;
+use crate::support::READING_COPY;
+use crate::wiring;
 
 /// One's drafts in the loom copy, submitted together.
 async fn given(server: &TestServer) -> Vec<FeedbackDTO> {
-    let response = crate::support::submitting_on(server, READING_COPY).await;
+    let response = support::submitting_on(server, READING_COPY).await;
     response.assert_status_ok();
 
     response.json::<Vec<FeedbackDTO>>()
@@ -22,10 +22,10 @@ async fn given(server: &TestServer) -> Vec<FeedbackDTO> {
 #[tokio::test]
 async fn to_someone_who_is_no_member_a_project_s_feedback_is_not_there() {
     // given: ada's feedback given in the loom project, and zed, who is no member of it
-    let feedback = feedback().await;
-    let ada = as_(&feedback, "account_ada");
-    let zed = as_(&feedback, "account_zed");
-    drafted(&ada, a_passage(), saying("Which boats?")).await;
+    let feedback = wiring::a_workbench().await;
+    let ada = support::as_(&feedback, "account_ada");
+    let zed = support::as_(&feedback, "account_zed");
+    support::drafted(&ada, support::a_passage(), support::saying("Which boats?")).await;
     let boats = given(&ada).await.remove(0);
 
     // expect: the project's feedback, its copy's, its givers, its counts and what is pending are not there for zed
@@ -43,8 +43,8 @@ async fn to_someone_who_is_no_member_a_project_s_feedback_is_not_there() {
     zed.post("/feedback")
         .json(&DraftFeedbackRequest {
             kind: feedback_contract::FeedbackKindDTO::Comment,
-            about: a_passage(),
-            comment: saying("Me too."),
+            about: support::a_passage(),
+            comment: support::saying("Me too."),
         })
         .await
         .assert_status(StatusCode::NOT_FOUND);
@@ -56,10 +56,10 @@ async fn to_someone_who_is_no_member_a_project_s_feedback_is_not_there() {
 #[tokio::test]
 async fn a_reader_gives_feedback_and_the_authors_mark_it_done() {
     // given: bea, who reads the loom project, giving feedback in it
-    let feedback = feedback().await;
-    let bea = as_(&feedback, "account_bea");
-    let otto = as_(&feedback, "account_otto");
-    drafted(&bea, a_passage(), saying("Which boats?")).await;
+    let feedback = wiring::a_workbench().await;
+    let bea = support::as_(&feedback, "account_bea");
+    let otto = support::as_(&feedback, "account_otto");
+    support::drafted(&bea, support::a_passage(), support::saying("Which boats?")).await;
     let boats = given(&bea).await.remove(0);
 
     // when: bea marks it done
@@ -67,7 +67,7 @@ async fn a_reader_gives_feedback_and_the_authors_mark_it_done() {
 
     // then: it is refused, as only the authors and owners work feedback through
     by_a_reader.assert_status(StatusCode::FORBIDDEN);
-    assert_eq!(refusal(&by_a_reader), refused::MARKED_BY_AUTHORS);
+    assert_eq!(support::refusal(&by_a_reader), refused::MARKED_BY_AUTHORS);
 
     // when: otto, who writes the project, marks it done
     let by_an_author = otto.put(&format!("/feedback/{}/done", boats.id)).await;
@@ -80,19 +80,19 @@ async fn a_reader_gives_feedback_and_the_authors_mark_it_done() {
 #[tokio::test]
 async fn an_owner_deletes_anyone_s_feedback_given_but_an_author_does_not() {
     // given: bea's feedback given, and bea's draft
-    let feedback = feedback().await;
-    let ada = as_(&feedback, "account_ada");
-    let bea = as_(&feedback, "account_bea");
-    let otto = as_(&feedback, "account_otto");
-    drafted(&bea, a_passage(), saying("Which boats?")).await;
+    let feedback = wiring::a_workbench().await;
+    let ada = support::as_(&feedback, "account_ada");
+    let bea = support::as_(&feedback, "account_bea");
+    let otto = support::as_(&feedback, "account_otto");
+    support::drafted(&bea, support::a_passage(), support::saying("Which boats?")).await;
     let boats = given(&bea).await.remove(0);
-    let draft = drafted(
+    let draft = support::drafted(
         &bea,
         AboutDTO::ReadingCopy {
             reading_copy: READING_COPY.to_owned(),
             place: ReadingCopyPlaceDTO::Whole,
         },
-        saying("Still thinking."),
+        support::saying("Still thinking."),
     )
     .await;
 
@@ -101,7 +101,7 @@ async fn an_owner_deletes_anyone_s_feedback_given_but_an_author_does_not() {
 
     // then: it is refused as not theirs
     by_an_author.assert_status(StatusCode::FORBIDDEN);
-    assert_eq!(refusal(&by_an_author), refused::NOT_YOURS);
+    assert_eq!(support::refusal(&by_an_author), refused::NOT_YOURS);
 
     // when: ada, who owns the project, deletes it
     ada.delete(&format!("/feedback/{}", boats.id))
@@ -120,22 +120,23 @@ async fn an_owner_deletes_anyone_s_feedback_given_but_an_author_does_not() {
 #[tokio::test]
 async fn feedback_asked_for_in_no_project_and_on_no_copy_is_refused() {
     // given: ada
-    let ada = as_(&feedback().await, "account_ada");
+    let ada = support::as_(&wiring::a_workbench().await, "account_ada");
 
     // when: feedback is asked for on a scene alone, which may lie in any project
     let response = ada.get("/feedback/on?places=scene:scene_harbour").await;
 
     // then: it is refused as no place named that tells whose it is
     response.assert_status(StatusCode::BAD_REQUEST);
-    assert_eq!(refusal(&response), refused::PLACE_UNNAMED);
+    assert_eq!(support::refusal(&response), refused::PLACE_UNNAMED);
 }
 
 #[tokio::test]
 async fn a_piece_deleted_leaves_no_word_of_it_behind() {
     // given: ada's feedback given on a passage
-    let (feedback, events) = feedback_with_events().await;
-    let ada = as_(&feedback, "account_ada");
-    drafted(&ada, a_passage(), saying("Which boats?")).await;
+    let feedback = wiring::a_workbench().await;
+    let events = feedback.events();
+    let ada = support::as_(&feedback, "account_ada");
+    support::drafted(&ada, support::a_passage(), support::saying("Which boats?")).await;
     let boats = given(&ada).await.remove(0);
 
     // when: ada deletes it
@@ -170,22 +171,28 @@ async fn a_piece_deleted_leaves_no_word_of_it_behind() {
 #[tokio::test]
 async fn a_deleted_reading_copy_takes_its_feedback_with_it_drafts_and_all() {
     // given: in the loom copy feedback given by ada and bea's draft, and in the weft copy ada's feedback
-    let (feedback, events) = feedback_with_events().await;
-    let ada = as_(&feedback, "account_ada");
-    let bea = as_(&feedback, "account_bea");
-    drafted(&ada, a_passage(), saying("Which boats?")).await;
+    let feedback = wiring::a_workbench().await;
+    let events = feedback.events();
+    let ada = support::as_(&feedback, "account_ada");
+    let bea = support::as_(&feedback, "account_bea");
+    support::drafted(&ada, support::a_passage(), support::saying("Which boats?")).await;
     let boats = given(&ada).await.remove(0);
-    let draft = drafted(&bea, a_passage(), saying("Still thinking.")).await;
-    drafted(
+    let draft = support::drafted(
+        &bea,
+        support::a_passage(),
+        support::saying("Still thinking."),
+    )
+    .await;
+    support::drafted(
         &ada,
         AboutDTO::ReadingCopy {
             reading_copy: "copy_weft".to_owned(),
             place: ReadingCopyPlaceDTO::Whole,
         },
-        saying("Lovely."),
+        support::saying("Lovely."),
     )
     .await;
-    crate::support::submitting_on(&ada, "copy_weft")
+    support::submitting_on(&ada, "copy_weft")
         .await
         .assert_status_ok();
 
@@ -236,19 +243,20 @@ async fn a_deleted_reading_copy_takes_its_feedback_with_it_drafts_and_all() {
 #[tokio::test]
 async fn a_reply_heard_of_only_once_its_comment_was_deleted_is_erased_all_the_same() {
     // given: ada's feedback given on a passage
-    let (feedback, events) = feedback_with_events().await;
-    let ada = as_(&feedback, "account_ada");
-    drafted(&ada, a_passage(), saying("Which boats?")).await;
+    let feedback = wiring::a_workbench().await;
+    let events = feedback.events();
+    let ada = support::as_(&feedback, "account_ada");
+    support::drafted(&ada, support::a_passage(), support::saying("Which boats?")).await;
     let boats = given(&ada).await.remove(0);
     // and: bea's reply to it, written but not yet in the catalog
-    let reply = crate::support::unsettled_as(&feedback, "account_bea")
+    let reply = support::unsettled_as(&feedback, "account_bea")
         .post("/feedback")
         .json(&feedback_contract::DraftFeedbackRequest {
             kind: feedback_contract::FeedbackKindDTO::Comment,
             about: AboutDTO::Feedback {
                 feedback: boats.id.clone(),
             },
-            comment: saying("The fishing boats."),
+            comment: support::saying("The fishing boats."),
         })
         .await
         .json::<FeedbackDTO>();

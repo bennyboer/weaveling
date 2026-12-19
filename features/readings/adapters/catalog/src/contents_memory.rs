@@ -3,7 +3,7 @@ use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use async_trait::async_trait;
 use readings_core::{CatalogError, Contents, ProjectLink, ReadingCopyContents, ReadingCopyId};
-use transacting::{Failure, Transaction};
+use transacting::Transaction;
 
 #[derive(Debug, Default)]
 pub struct InMemoryReadingCopyContents {
@@ -36,12 +36,8 @@ impl InMemoryReadingCopyContents {
                 .write()
                 .expect("reading copy contents lock poisoned") = contents;
         })
-        .map_err(unreachable)
+        .map_err(CatalogError::backend)
     }
-}
-
-fn unreachable(failure: Failure) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
 }
 
 #[async_trait]

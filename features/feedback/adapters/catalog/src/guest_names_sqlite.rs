@@ -8,8 +8,7 @@ use time::OffsetDateTime;
 use transacting::Transaction;
 use transacting::sqlite::connection;
 
-use crate::kept::in_microseconds;
-use crate::sqlite::unreachable;
+use crate::kept;
 
 const NAMED: &str = "
     INSERT INTO guest_names (guest, name, version)
@@ -62,10 +61,10 @@ impl GuestNameCatalog for SqliteGuestNameCatalog {
         sqlx::query(NAMED)
             .bind(guest.as_str())
             .bind(name)
-            .bind(i64::try_from(version).map_err(unreachable)?)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .bind(i64::try_from(version).map_err(CatalogError::backend)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -77,11 +76,11 @@ impl GuestNameCatalog for SqliteGuestNameCatalog {
             .bind(serde_json::to_string(&asked).expect("guests are plain data"))
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .iter()
             .map(|row| {
-                let guest: String = row.try_get("guest").map_err(unreachable)?;
-                let name: String = row.try_get("name").map_err(unreachable)?;
+                let guest: String = row.try_get("guest").map_err(CatalogError::backend)?;
+                let name: String = row.try_get("name").map_err(CatalogError::backend)?;
 
                 Ok((GuestId::from(guest), name))
             })
@@ -96,15 +95,15 @@ impl GuestNameCatalog for SqliteGuestNameCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(LAY_TOMBSTONE)
             .bind(guest.as_str())
-            .bind(in_microseconds(at))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .bind(kept::moments::written(at))
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
         sqlx::query(FORGET)
             .bind(guest.as_str())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -116,11 +115,11 @@ impl GuestNameCatalog for SqliteGuestNameCatalog {
         at_most: u64,
     ) -> Result<u64, CatalogError> {
         Ok(sqlx::query(FORGET_OLD_TOMBSTONES)
-            .bind(in_microseconds(before))
+            .bind(kept::moments::written(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .rows_affected())
     }
 }

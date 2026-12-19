@@ -2,15 +2,16 @@ use readings_core::{Block, CatalogError};
 
 use crate::kept::blocks::{self, KeptBlock};
 
-pub(crate) fn to_json(blocks: &[Block]) -> String {
+/// A scene's blocks as the scene texts table keeps them.
+pub(crate) fn written(blocks: &[Block]) -> String {
     let kept: Vec<KeptBlock> = blocks.iter().map(blocks::kept_as).collect();
 
     serde_json::to_string(&kept).expect("blocks are plain data and cannot fail to serialize")
 }
 
-pub(crate) fn from_json(kept: &str) -> Result<Vec<Block>, CatalogError> {
-    let kept: Vec<KeptBlock> =
-        serde_json::from_str(kept).map_err(|why| CatalogError::Backend(Box::new(why)))?;
+/// A scene's blocks the scene texts table keeps, read back.
+pub(crate) fn read(kept: &str) -> Result<Vec<Block>, CatalogError> {
+    let kept: Vec<KeptBlock> = serde_json::from_str(kept).map_err(CatalogError::backend)?;
 
     Ok(kept.into_iter().map(blocks::block_of).collect())
 }
@@ -56,7 +57,7 @@ mod tests {
         ];
 
         // when: they are written as kept and read back
-        let read = from_json(&to_json(&blocks)).expect("what was written reads back");
+        let read = read(&written(&blocks)).expect("what was written reads back");
 
         // then: they are as they were
         assert_eq!(read, blocks);
@@ -68,7 +69,7 @@ mod tests {
         let blocks = vec![Block::Paragraph(vec![Run::plain("The boats came in.")])];
 
         // when: it is written as kept
-        let kept = to_json(&blocks);
+        let kept = written(&blocks);
 
         // then: it names only what it has, so a book's worth of plain text stays small
         assert_eq!(

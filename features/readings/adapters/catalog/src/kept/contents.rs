@@ -25,7 +25,8 @@ enum KeptPart {
     },
 }
 
-pub(crate) fn to_json(contents: &Contents) -> String {
+/// A copy's contents as the contents table keeps them.
+pub(crate) fn written(contents: &Contents) -> String {
     let kept = KeptContents {
         title: contents.title.clone(),
         parts: contents
@@ -52,9 +53,9 @@ pub(crate) fn to_json(contents: &Contents) -> String {
     serde_json::to_string(&kept).expect("contents are plain data and cannot fail to serialize")
 }
 
-pub(crate) fn from_json(project: &str, kept: &str) -> Result<Contents, CatalogError> {
-    let kept: KeptContents =
-        serde_json::from_str(kept).map_err(|why| CatalogError::Backend(Box::new(why)))?;
+/// A copy's contents the contents table keeps, read back.
+pub(crate) fn read(project: &str, kept: &str) -> Result<Contents, CatalogError> {
+    let kept: KeptContents = serde_json::from_str(kept).map_err(CatalogError::backend)?;
 
     Ok(Contents {
         project: ProjectLink::from(project),

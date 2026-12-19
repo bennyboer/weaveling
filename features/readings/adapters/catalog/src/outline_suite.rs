@@ -22,7 +22,7 @@ impl<C: OutlineCatalog> Committing<'_, C> {
 
             Ok(kept)
         })
-        .map_err(|tried: Tried<_>| tried.answered(crate::suite::unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 
     pub async fn keep_title(
@@ -40,7 +40,7 @@ impl<C: OutlineCatalog> Committing<'_, C> {
 
             Ok(kept)
         })
-        .map_err(|tried: Tried<_>| tried.answered(crate::suite::unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 
     pub async fn forget_book(
@@ -56,7 +56,7 @@ impl<C: OutlineCatalog> Committing<'_, C> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(crate::suite::unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 
     pub async fn forget_book_tombstones_laid_before(
@@ -73,7 +73,7 @@ impl<C: OutlineCatalog> Committing<'_, C> {
 
             Ok(forgotten)
         })
-        .map_err(|tried: Tried<_>| tried.answered(crate::suite::unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 }
 

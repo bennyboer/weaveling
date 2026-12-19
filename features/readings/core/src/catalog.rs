@@ -20,6 +20,13 @@ pub enum CatalogError {
     Backend(#[source] Box<dyn Error + Send + Sync>),
 }
 
+impl CatalogError {
+    /// The catalog's backend failed, for whatever reason it gives.
+    pub fn backend(failure: impl Error + Send + Sync + 'static) -> Self {
+        Self::Backend(Box::new(failure))
+    }
+}
+
 /// The book as its outline holds it: its title, and its sections in reading order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BookOutline {

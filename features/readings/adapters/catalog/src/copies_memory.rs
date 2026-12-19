@@ -7,7 +7,7 @@ use readings_core::{
     CatalogError, ProjectLink, ReadingCopyCatalog, ReadingCopyId, ReadingCopySummary,
 };
 use time::OffsetDateTime;
-use transacting::{Failure, Transaction};
+use transacting::Transaction;
 
 #[derive(Debug, Default)]
 pub struct InMemoryReadingCopyCatalog {
@@ -40,12 +40,8 @@ impl InMemoryReadingCopyCatalog {
                 .write()
                 .expect("reading copy catalog lock poisoned") = copies;
         })
-        .map_err(unreachable)
+        .map_err(CatalogError::backend)
     }
-}
-
-fn unreachable(failure: Failure) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
 }
 
 #[async_trait]

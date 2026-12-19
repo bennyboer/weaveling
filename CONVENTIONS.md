@@ -262,6 +262,13 @@ Nothing is kept for ever by default. A store that is never cleaned up says why. 
 - One arm for each pattern. Never split one pattern across several match arms by guards (`X if a => …`, `X if b => …`, `X => …`). Write one arm and decide inside it: the special cases first, each returning early or as an `if`, and the common path last. Then the checks read top to bottom in the order they apply, and the pattern is written once. A guard that holds for several patterns at once moves into each of them, or before the `match`. This holds in every match, an aggregate's commands as much as an `Option`. *Agreed with the user 2026-12-09.*
 - Use `thiserror` for every error type. Use `#[error(transparent)]` when wrapping another error whole.
 - Every `expect` states the reason why it cannot fail: `.expect("a plain title is fine")`.
+- **What every feature needs is written once and borrowed, not copied.**
+  - A core that keeps access implements `access::KeepsAccess`, and one that keeps account names `account_names::KeepsAccountNames`: three or two getters, and the hearing comes from the blanket impl.
+  - A backend failure becomes the feature's error through its constructor, `.map_err(CatalogError::backend)`; no feature writes an `unreachable` of its own.
+  - Who may do what is asked once, with `Authorizer::verdict(agent, act, project)`, and the feature turns `Allowed`, `ReadOnly` and `NotThere` into its own refusals.
+  - A wiring keeps what the feature hears from the others in `wiring::Heard` (access and inbox, their migrations, the authorizer with or without accounts), and its tombstone chore is `ForgetOldTombstones::of`.
+  - A feature's tests run on its real wiring, through a `tests/src/wiring.rs` with `a_workbench(..)`, never on a core built by hand or a fake authorizer.
+  *Decided 2026-11-28 by the user, carried out 2026-12-19.*
 - Modules and re-exports that sit behind a cargo feature come last. They follow a blank line and are grouped by feature. This keeps what a build may leave out apart from what every build has. A feature's test module sits in that feature's group. The blank line also stops rustfmt from sorting them back in among the others.
 
 ## State messages

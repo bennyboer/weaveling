@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use ::access::KeptAccess;
 use account_names::AccountNameCatalog;
-use authorizing::{AccessWatch, Act, Authorizer};
+use authorizing::{AccessWatch, Act, Authorizer, Verdict};
 use clock::Clock;
 use eventsourcing::{Agent, EventSourcingService, EventStore};
 use guest_access::GuestAccessCatalog;
@@ -106,18 +106,30 @@ impl ReadingsCore {
         project: &str,
         agent: &Agent,
     ) -> Result<(), ReadingsError> {
-        if !self.authorizer.may(agent, Act::Read, project).await? {
+        if !self.may_read_project(project, agent).await? {
             return Err(ReadingsError::ProjectNotThere);
         }
 
         Ok(())
+    }
+
+    /// Whether the agent may read the project; to anyone else it is not there.
+    pub(crate) async fn may_read_project(
+        &self,
+        project: &str,
+        agent: &Agent,
+    ) -> Result<bool, ReadingsError> {
+        Ok(matches!(
+            self.authorizer.verdict(agent, Act::Read, project).await?,
+            Verdict::Allowed
+        ))
     }
 }
 
 impl ReadingsCore {
     /// Whether the agent may follow a project's live book, as they may read it.
     pub async fn may_follow(&self, project: &str, agent: &Agent) -> Result<bool, ReadingsError> {
-        Ok(self.authorizer.may(agent, Act::Read, project).await?)
+        self.may_read_project(project, agent).await
     }
 
     pub fn watch_access(&self, project: &str) -> AccessWatch {

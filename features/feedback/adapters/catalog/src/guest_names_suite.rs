@@ -5,7 +5,7 @@ use feedback_core::{CatalogError, GuestNameCatalog};
 use time::OffsetDateTime;
 use transacting::Tried;
 
-use crate::suite::Committing;
+use crate::workbench::Committing;
 
 impl<C: GuestNameCatalog> Committing<'_, C> {
     pub async fn remember_guest_name(
@@ -22,7 +22,7 @@ impl<C: GuestNameCatalog> Committing<'_, C> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(crate::suite::unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 }
 
@@ -166,7 +166,7 @@ macro_rules! guest_names_conformance_case {
     ($workbench:ty, $case:ident) => {
         #[tokio::test]
         async fn $case() {
-            use $crate::suite::Workbench;
+            use $crate::workbench::Workbench;
 
             let bench = <$workbench>::setup().await;
             $crate::guest_names_suite::$case(&bench.committing()).await;

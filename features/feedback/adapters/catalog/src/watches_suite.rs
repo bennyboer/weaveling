@@ -2,7 +2,7 @@ use eventsourcing::AccountId;
 use feedback_core::{CatalogError, FeedbackId, ReadingCopyLink, Subject, WatchCatalog};
 use transacting::Tried;
 
-use crate::suite::Committing;
+use crate::workbench::Committing;
 
 impl<C: WatchCatalog> Committing<'_, C> {
     /// Keeps what an account watches as a whole, in a transaction of its own, as the listener does.
@@ -15,7 +15,7 @@ impl<C: WatchCatalog> Committing<'_, C> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(crate::suite::unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 }
 
@@ -102,7 +102,7 @@ macro_rules! watches_conformance_case {
     ($workbench:ty, $case:ident) => {
         #[tokio::test]
         async fn $case() {
-            use $crate::suite::Workbench;
+            use $crate::workbench::Workbench;
 
             let bench = <$workbench>::setup().await;
             $crate::watches_suite::$case(&bench.committing()).await;

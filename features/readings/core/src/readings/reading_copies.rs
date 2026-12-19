@@ -258,7 +258,7 @@ impl ReadingsCore {
             return Ok(self.guest_access.lets_in(agent, &subject).await?);
         }
 
-        Ok(self.authorizer.may(agent, Act::Read, project).await?
+        Ok(self.may_read_project(project, agent).await?
             || self.guest_access.lets_in(agent, &subject).await?)
     }
 

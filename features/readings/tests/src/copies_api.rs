@@ -1,13 +1,10 @@
-use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use access::{InMemoryAccess, KeptAccess};
-use async_trait::async_trait;
-use authorizing::{Act, Authorizer, AuthorizerError, Readable};
+use access::{HearsAccess, Role};
 use axum::http::StatusCode;
 use axum_test::{TestResponse, TestServer};
 use clock::FixedClock;
-use eventsourcing::{AccountId, Agent, GuestId};
+use eventsourcing::{AccountId, Agent, GuestId, Version};
 use guest_access::{GuestAccessCatalog, Subject};
 use guests_contract::{JOINED, LET_BACK_IN, SHUT_OUT};
 use messaging::Message;
@@ -19,34 +16,13 @@ use readings_core::{ReadingCopyContents, ReadingCopyId};
 use serde_json::{Value, json};
 use time::{Duration, OffsetDateTime};
 
-use crate::copying::Copying;
+use crate::wiring;
+use crate::wiring::Wired;
 
 const LOOM: &str = "project_loom";
 
-/// Hedy owns the loom and Ada reads it; nobody else is a member of anything.
-struct Members;
-
-#[async_trait]
-impl Authorizer for Members {
-    async fn may(&self, agent: &Agent, act: Act, project: &str) -> Result<bool, AuthorizerError> {
-        Ok(project == LOOM
-            && match agent {
-                Agent::Account(account) => match account.as_str() {
-                    "account_hedy" => true,
-                    "account_ada" => act == Act::Read,
-                    _ => false,
-                },
-                _ => false,
-            })
-    }
-
-    async fn readable_by(&self, _agent: &Agent) -> Result<Readable, AuthorizerError> {
-        Ok(Readable::Only(BTreeSet::from([LOOM.to_owned()])))
-    }
-}
-
 struct Readings {
-    copying: Copying,
+    wired: Wired,
     clock: Arc<FixedClock>,
 }
 
@@ -54,17 +30,28 @@ fn started() -> OffsetDateTime {
     clock::at(1_700_000_000)
 }
 
-fn readings() -> Readings {
+/// The readings with accounts, where Hedy owns the loom and Ada reads it; nobody else is a member of anything.
+async fn readings() -> Readings {
     let clock = Arc::new(FixedClock::new(started()));
-
-    Readings {
-        copying: crate::copying::a_workbench(
-            KeptAccess::new(Arc::new(InMemoryAccess::new())),
-            Arc::new(Members),
-            clock.clone(),
-        ),
-        clock,
+    let wired = wiring::a_workbench_with_accounts(clock.clone());
+    for (account, version, role) in [
+        ("account_hedy", 1, Role::Owner),
+        ("account_ada", 2, Role::Reader),
+    ] {
+        wired
+            .readings
+            .remember_role(
+                None,
+                LOOM,
+                &AccountId::from(account),
+                Version::of(version),
+                Some(role),
+            )
+            .await
+            .expect("remembering should succeed");
     }
+
+    Readings { wired, clock }
 }
 
 fn account(named: &str) -> Agent {
@@ -73,7 +60,7 @@ fn account(named: &str) -> Agent {
 
 impl Readings {
     fn as_(&self, agent: Agent) -> TestServer {
-        TestServer::new(readings_rest::router(self.copying.readings.clone()).served_as(agent))
+        self.wired.served_as(agent)
     }
 
     fn hedy(&self) -> TestServer {
@@ -90,7 +77,7 @@ impl Readings {
 
     /// The project's copies as listed for whoever asks, once every change has reached the list.
     async fn listed(&self, server: &TestServer) -> Vec<ListedReadingCopyDTO> {
-        self.copying.settle().await;
+        self.wired.settle().await;
         let response = server
             .get(&format!("/readings/copies?project={LOOM}"))
             .await;
@@ -134,7 +121,7 @@ fn refusal(response: &TestResponse) -> Value {
 #[tokio::test]
 async fn a_copy_made_is_listed_for_every_member_as_it_was_made() {
     // given: the readings
-    let readings = readings();
+    let readings = readings().await;
 
     // when: a reader makes a copy of both sections, open for a month and kept for three
     let made = made(&readings.ada(), "For Lena").await;
@@ -163,7 +150,7 @@ async fn a_copy_made_is_listed_for_every_member_as_it_was_made() {
 #[tokio::test]
 async fn a_project_s_copies_are_listed_newest_first() {
     // given: three copies made a day apart
-    let readings = readings();
+    let readings = readings().await;
     for (day, name) in ["First", "Second", "Third"].into_iter().enumerate() {
         readings.later(Duration::days(day as i64));
         made(&readings.hedy(), name).await;
@@ -184,7 +171,7 @@ async fn a_project_s_copies_are_listed_newest_first() {
 #[tokio::test]
 async fn a_copy_closes_once_its_opening_has_passed() {
     // given: a copy open for a month
-    let readings = readings();
+    let readings = readings().await;
     made(&readings.hedy(), "For Lena").await;
 
     // when: two months pass
@@ -217,7 +204,7 @@ async fn read(readings: &Readings, made: &ListedReadingCopyDTO) -> ReadingCopyDT
 #[tokio::test]
 async fn a_copy_answers_with_what_it_holds() {
     // given: a copy of both sections of the work
-    let readings = readings();
+    let readings = readings().await;
     let made = made(&readings.hedy(), "For Lena").await;
 
     // when: it is asked for
@@ -247,7 +234,7 @@ async fn a_copy_answers_with_what_it_holds() {
 #[tokio::test]
 async fn a_copy_of_scenes_holds_the_sections_they_stand_in() {
     // given: a copy of the work from its second scene to its last
-    let readings = readings();
+    let readings = readings().await;
     let response = readings
         .hedy()
         .post("/readings/copies")
@@ -277,7 +264,7 @@ async fn a_copy_of_scenes_holds_the_sections_they_stand_in() {
 #[tokio::test]
 async fn a_copy_nobody_made_is_not_there() {
     // given: the readings
-    let readings = readings();
+    let readings = readings().await;
 
     // expect: a copy nobody made, or that could be no copy at all, is not there
     for nobody_made in [
@@ -295,7 +282,7 @@ async fn a_copy_nobody_made_is_not_there() {
 #[tokio::test]
 async fn a_copy_of_scenes_in_a_row_counts_them_across_sections() {
     // given: a copy asked for from the first scene of one section to the last of the next
-    let readings = readings();
+    let readings = readings().await;
     let asked = asked_for(
         "Harbour to stalls",
         SharedDTO::Scenes {
@@ -318,7 +305,7 @@ async fn a_copy_of_scenes_in_a_row_counts_them_across_sections() {
 #[tokio::test]
 async fn a_copy_of_what_is_not_in_the_work_is_refused() {
     // given: the readings
-    let readings = readings();
+    let readings = readings().await;
 
     // expect: a section the work does not hold, or a run that ends before it begins, is refused
     for shared in [
@@ -346,7 +333,7 @@ async fn a_copy_of_what_is_not_in_the_work_is_refused() {
 #[tokio::test]
 async fn a_copy_with_a_blank_name_or_open_beyond_its_deletion_is_refused() {
     // given: the readings
-    let readings = readings();
+    let readings = readings().await;
     let mut open_too_long = asked_for("For Lena", both_sections());
     open_too_long.open_until = None;
 
@@ -376,6 +363,7 @@ async fn a_moment_that_cannot_be_read_is_refused() {
 
     // when: it is asked for
     let response = readings()
+        .await
         .hedy()
         .post("/readings/copies")
         .json(&asked)
@@ -389,7 +377,7 @@ async fn a_moment_that_cannot_be_read_is_refused() {
 #[tokio::test]
 async fn a_copy_renamed_is_listed_under_its_new_name() {
     // given: a copy a reader made
-    let readings = readings();
+    let readings = readings().await;
     let made = made(&readings.ada(), "For Lena").await;
 
     // when: they rename it
@@ -414,7 +402,7 @@ async fn a_copy_renamed_is_listed_under_its_new_name() {
 #[tokio::test]
 async fn a_copy_s_times_move_later_and_never_earlier() {
     // given: a copy open for a month and kept for three
-    let readings = readings();
+    let readings = readings().await;
     let made = made(&readings.hedy(), "For Lena").await;
     let times = format!("/readings/copies/{}/times", made.id);
 
@@ -443,7 +431,7 @@ async fn a_copy_s_times_move_later_and_never_earlier() {
 #[tokio::test]
 async fn a_copy_deleted_is_gone() {
     // given: a copy
-    let readings = readings();
+    let readings = readings().await;
     let made = made(&readings.hedy(), "For Lena").await;
     let copy = format!("/readings/copies/{}", made.id);
 
@@ -461,7 +449,7 @@ async fn a_copy_deleted_is_gone() {
         .expect("a copy's id reads back");
     assert_eq!(
         readings
-            .copying
+            .wired
             .contents
             .contents_of(&id)
             .await
@@ -485,7 +473,7 @@ async fn a_copy_deleted_is_gone() {
 #[tokio::test]
 async fn a_late_message_about_a_copy_since_deleted_does_not_bring_it_back() {
     // given: a copy made, listed, and deleted
-    let readings = readings();
+    let readings = readings().await;
     let made = made(&readings.hedy(), "For Lena").await;
     readings.listed(&readings.hedy()).await;
     readings
@@ -493,11 +481,11 @@ async fn a_late_message_about_a_copy_since_deleted_does_not_bring_it_back() {
         .delete(&format!("/readings/copies/{}", made.id))
         .await
         .assert_status(StatusCode::NO_CONTENT);
-    readings.copying.settle().await;
+    readings.wired.settle().await;
 
     // when: the message that it was made arrives once more
     readings
-        .copying
+        .wired
         .readings
         .catalogue(
             None,
@@ -516,7 +504,7 @@ async fn a_late_message_about_a_copy_since_deleted_does_not_bring_it_back() {
 #[tokio::test]
 async fn copies_are_deleted_once_their_deletion_has_come_and_those_kept_for_good_stay() {
     // given: a copy deleted after three months, and one kept for good
-    let readings = readings();
+    let readings = readings().await;
     let due = made(&readings.hedy(), "For Lena").await;
     let mut kept_for_good = asked_for("Kept", both_sections());
     kept_for_good.deleted_on = None;
@@ -526,12 +514,12 @@ async fn copies_are_deleted_once_their_deletion_has_come_and_those_kept_for_good
         .json(&kept_for_good)
         .await
         .assert_status(StatusCode::CREATED);
-    readings.copying.settle().await;
+    readings.wired.settle().await;
 
     // expect: none is deleted before its day
     assert_eq!(
         readings
-            .copying
+            .wired
             .readings
             .delete_due_copies(10)
             .await
@@ -542,7 +530,7 @@ async fn copies_are_deleted_once_their_deletion_has_come_and_those_kept_for_good
     // when: the day it is deleted on has come
     readings.later(Duration::days(92));
     let deleted = readings
-        .copying
+        .wired
         .readings
         .delete_due_copies(10)
         .await
@@ -561,7 +549,7 @@ async fn copies_are_deleted_once_their_deletion_has_come_and_those_kept_for_good
         .expect("a copy's id reads back");
     assert_eq!(
         readings
-            .copying
+            .wired
             .contents
             .contents_of(&id)
             .await
@@ -571,7 +559,7 @@ async fn copies_are_deleted_once_their_deletion_has_come_and_those_kept_for_good
     // and: deleting again before the list has heard of it deletes nothing more
     assert_eq!(
         readings
-            .copying
+            .wired
             .readings
             .delete_due_copies(10)
             .await
@@ -591,14 +579,14 @@ async fn copies_are_deleted_once_their_deletion_has_come_and_those_kept_for_good
 #[tokio::test]
 async fn every_copy_of_a_deleted_project_is_deleted_with_what_it_holds() {
     // given: two copies of the project, made by different members
-    let readings = readings();
+    let readings = readings().await;
     let hedys = made(&readings.hedy(), "For Lena").await;
     readings.later(Duration::HOUR);
     let adas = made(&readings.ada(), "Ada's").await;
 
     // when: the project is deleted
     readings
-        .copying
+        .wired
         .told(eventpublishing::published(
             projects_contract::DELETED,
             "project",
@@ -610,7 +598,7 @@ async fn every_copy_of_a_deleted_project_is_deleted_with_what_it_holds() {
         ))
         .await;
 
-    // then: both are deleted, with what they held, and none is listed
+    // then: both are deleted, with what they held
     for copy in [&hedys, &adas] {
         let id = copy
             .id
@@ -618,7 +606,7 @@ async fn every_copy_of_a_deleted_project_is_deleted_with_what_it_holds() {
             .expect("a copy's id reads back");
         assert_eq!(
             readings
-                .copying
+                .wired
                 .contents
                 .contents_of(&id)
                 .await
@@ -633,7 +621,21 @@ async fn every_copy_of_a_deleted_project_is_deleted_with_what_it_holds() {
             .await
             .assert_status(StatusCode::NOT_FOUND);
     }
-    assert_eq!(readings.listed(&readings.hedy()).await, vec![]);
+    // and: none is listed, while the project is no longer there for its members
+    assert!(
+        readings
+            .wired
+            .readings
+            .copies_of(LOOM, &Agent::System)
+            .await
+            .expect("listing should succeed")
+            .is_empty()
+    );
+    readings
+        .hedy()
+        .get(&format!("/readings/copies?project={LOOM}"))
+        .await
+        .assert_status(StatusCode::NOT_FOUND);
 }
 
 /// The guests telling that a guest joined a copy.
@@ -677,11 +679,11 @@ fn account_joined(account: &str, copy: &str) -> Message {
 #[tokio::test]
 async fn an_account_that_joined_a_copy_reads_it_as_itself_and_nothing_else_of_the_project() {
     // given: two copies of the loom, and marta, an account outside the project, who joined the first as herself
-    let readings = readings();
+    let readings = readings().await;
     let joined = made(&readings.hedy(), "For the writing group").await;
     let other = made(&readings.hedy(), "For Lena").await;
     readings
-        .copying
+        .wired
         .told(account_joined("account_marta", &joined.id))
         .await;
     let marta = readings.as_(Agent::Account(AccountId::from("account_marta")));
@@ -733,10 +735,10 @@ fn guest_let(guest: &str, copy: &str, version: u64, shut_out: bool) -> Message {
 #[tokio::test]
 async fn a_guest_shut_out_reads_their_copy_no_more_until_let_back_in() {
     // given: a copy priya joined
-    let readings = readings();
+    let readings = readings().await;
     let joined = made(&readings.hedy(), "For the writing group").await;
     readings
-        .copying
+        .wired
         .told(guest_joined("guest_priya", &joined.id))
         .await;
     let priya = readings.as_(Agent::Guest(GuestId::from("guest_priya")));
@@ -745,7 +747,7 @@ async fn a_guest_shut_out_reads_their_copy_no_more_until_let_back_in() {
 
     // when: she is shut out
     readings
-        .copying
+        .wired
         .told(guest_let("guest_priya", &joined.id, 2, true))
         .await;
 
@@ -754,7 +756,7 @@ async fn a_guest_shut_out_reads_their_copy_no_more_until_let_back_in() {
 
     // when: she is let back in
     readings
-        .copying
+        .wired
         .told(guest_let("guest_priya", &joined.id, 3, false))
         .await;
 
@@ -765,11 +767,11 @@ async fn a_guest_shut_out_reads_their_copy_no_more_until_let_back_in() {
 #[tokio::test]
 async fn a_guest_reads_the_copy_they_joined_and_nothing_else() {
     // given: two copies of the loom, and priya, who joined the first
-    let readings = readings();
+    let readings = readings().await;
     let joined = made(&readings.hedy(), "For the writing group").await;
     let other = made(&readings.hedy(), "For Lena").await;
     readings
-        .copying
+        .wired
         .told(guest_joined("guest_priya", &joined.id))
         .await;
     let priya = readings.as_(Agent::Guest(GuestId::from("guest_priya")));
@@ -807,7 +809,7 @@ async fn a_guest_reads_the_copy_they_joined_and_nothing_else() {
 
 async fn subjects_of(readings: &Readings, guest: &str) -> Vec<Subject> {
     readings
-        .copying
+        .wired
         .guest_access
         .subjects_of(&Agent::Guest(GuestId::from(guest)))
         .await
@@ -817,10 +819,10 @@ async fn subjects_of(readings: &Readings, guest: &str) -> Vec<Subject> {
 #[tokio::test]
 async fn a_deleted_copy_s_guests_are_forgotten_with_it() {
     // given: a copy priya joined
-    let readings = readings();
+    let readings = readings().await;
     let joined = made(&readings.hedy(), "For the writing group").await;
     readings
-        .copying
+        .wired
         .told(guest_joined("guest_priya", &joined.id))
         .await;
     assert_eq!(
@@ -834,7 +836,7 @@ async fn a_deleted_copy_s_guests_are_forgotten_with_it() {
         .delete(&format!("/readings/copies/{}", joined.id))
         .await
         .assert_status(StatusCode::NO_CONTENT);
-    readings.copying.settle().await;
+    readings.wired.settle().await;
 
     // then: nothing is kept of her reading it
     assert_eq!(subjects_of(&readings, "guest_priya").await, vec![]);
@@ -843,18 +845,18 @@ async fn a_deleted_copy_s_guests_are_forgotten_with_it() {
 #[tokio::test]
 async fn a_guest_heard_of_only_once_the_copy_is_deleted_is_kept_nowhere() {
     // given: a copy deleted
-    let readings = readings();
+    let readings = readings().await;
     let deleted = made(&readings.hedy(), "For the writing group").await;
     readings
         .hedy()
         .delete(&format!("/readings/copies/{}", deleted.id))
         .await
         .assert_status(StatusCode::NO_CONTENT);
-    readings.copying.settle().await;
+    readings.wired.settle().await;
 
     // when: a guest who joined it is heard of only now
     readings
-        .copying
+        .wired
         .told(guest_joined("guest_priya", &deleted.id))
         .await;
 

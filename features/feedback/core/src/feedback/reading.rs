@@ -1,12 +1,12 @@
 use std::str::FromStr;
 
-use authorizing::Act;
-use eventsourcing::{Agent, AggregateId, GuestId};
+use eventsourcing::{Agent, GuestId};
 
 use crate::about::Subject;
 use crate::catalog::CataloguedFeedback;
 use crate::comment::Mentioned;
 use crate::error::FeedbackError;
+use crate::feedback::limit;
 use crate::feedback::{
     Asked, Counted, FeedbackCore, Giver, ListedFeedback, Mentionable, Page, Pending, ReadAs, Status,
 };
@@ -25,7 +25,7 @@ impl FeedbackCore {
         agent: &Agent,
     ) -> Result<CataloguedFeedback, FeedbackError> {
         let id = FeedbackId::from_str(piece).map_err(|_| FeedbackError::FeedbackNotThere)?;
-        let standing = self.events.latest(&AggregateId::from(&id)).await?;
+        let standing = self.service.latest(&id).await?;
         let found = CataloguedFeedback::of(id, &standing.state)
             .filter(|_| !standing.state.is_deleted())
             .ok_or(FeedbackError::FeedbackNotThere)?;
@@ -44,7 +44,7 @@ impl FeedbackCore {
         asked: &Asked,
         agent: &Agent,
     ) -> Result<Vec<ListedFeedback>, FeedbackError> {
-        self.assert_within_counted_at_once(asked.looked_on())?;
+        asked.assert_within_limit()?;
         self.readable(asked, agent).await?;
 
         self.listed(self.feedback.drafts_of(asked, agent).await?)
@@ -57,7 +57,7 @@ impl FeedbackCore {
         subjects: Vec<Subject>,
         agent: &Agent,
     ) -> Result<Vec<Counted>, FeedbackError> {
-        self.assert_within_counted_at_once(subjects.len())?;
+        limit::assert_within(subjects.len())?;
         self.assert_may_count_on(&subjects, agent).await?;
         let mut counted = self.feedback.counted_on(&subjects, agent).await?;
         for count in &mut counted {
@@ -87,8 +87,8 @@ impl FeedbackCore {
         page: &Page,
         agent: &Agent,
     ) -> Result<Vec<ListedFeedback>, FeedbackError> {
-        self.assert_within_counted_at_once(asked.looked_on())?;
-        self.assert_within_counted_at_once(page.at_most.unwrap_or_default())?;
+        asked.assert_within_limit()?;
+        page.assert_within_limit()?;
         let read_as = self.readable(asked, agent).await?;
         let in_threads_alone = asked
             .subjects
@@ -134,7 +134,7 @@ impl FeedbackCore {
         ids: &[String],
         agent: &Agent,
     ) -> Result<Vec<ListedFeedback>, FeedbackError> {
-        self.assert_within_counted_at_once(ids.len())?;
+        limit::assert_within(ids.len())?;
         let mut found = Vec::new();
         let mut as_a_guest = false;
         for id in ids {
@@ -162,8 +162,7 @@ impl FeedbackCore {
         agent: &Agent,
     ) -> Result<Vec<Giver>, FeedbackError> {
         let project = ProjectLink::from(project);
-        self.allowed(agent, Act::Read, &project, FeedbackError::ProjectNotThere)
-            .await?;
+        self.assert_may_read(agent, &project).await?;
         let givers = self.feedback.givers_in(&project).await?;
         let names = self.names_of(givers.iter()).await?;
 
@@ -186,8 +185,7 @@ impl FeedbackCore {
         agent: &Agent,
     ) -> Result<Vec<Mentionable>, FeedbackError> {
         let project = ProjectLink::from(project);
-        self.allowed(agent, Act::Read, &project, FeedbackError::ProjectNotThere)
-            .await?;
+        self.assert_may_read(agent, &project).await?;
         let mut mentionable: Vec<Agent> = self
             .access
             .members_of(project.as_str())
@@ -307,7 +305,7 @@ impl FeedbackCore {
 
     /// How much feedback given where asked is pending, not done yet: on each scene and section, and in all.
     pub async fn pending(&self, asked: &Asked, agent: &Agent) -> Result<Pending, FeedbackError> {
-        self.assert_within_counted_at_once(asked.looked_on())?;
+        asked.assert_within_limit()?;
         self.assert_may_count_pending(asked, agent).await?;
 
         Ok(self.feedback.pending(asked).await?)

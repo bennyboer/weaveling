@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use eventsourcing::GuestId;
 use feedback_core::{CatalogError, KnownProjectGuestCatalog, KnownProjectGuestLink};
 use time::OffsetDateTime;
-use transacting::{Failure, Transaction};
+use transacting::Transaction;
 
 /// Whom their project knows the guests as, and whether they consent to be told of mentions by mail, in memory,
 /// with a tombstone for each forgotten.
@@ -52,12 +52,8 @@ impl InMemoryKnownProjectGuestCatalog {
         transacting::memory::undo_on_rollback(transaction, move || {
             *into.write().expect("known project guests lock poisoned") = known;
         })
-        .map_err(unreachable)
+        .map_err(CatalogError::backend)
     }
-}
-
-fn unreachable(failure: Failure) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
 }
 
 #[async_trait]
@@ -185,7 +181,7 @@ mod tests {
     use transacting::{InMemoryTransactions, Transactions};
 
     use super::*;
-    use crate::suite::Workbench;
+    use crate::workbench::Workbench;
 
     struct InMemory(InMemoryKnownProjectGuestCatalog, InMemoryTransactions);
 

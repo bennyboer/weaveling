@@ -11,9 +11,9 @@ serde_json = { workspace = true }
 time = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt"] }
 account-names = { version = "0.1.0", path = "../../../libraries/account-names", package = "weaveling-account-names" }
+admitting = { version = "0.1.0", path = "../../../libraries/admitting", package = "weaveling-admitting" }
 access = { version = "0.1.0", path = "../../../libraries/access", package = "weaveling-access" }
 guest-access = { version = "0.1.0", path = "../../../libraries/guest-access", package = "weaveling-guest-access" }
-authorizing = { version = "0.1.0", path = "../../../libraries/authorizing", package = "weaveling-authorizing" }
 clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weaveling-clock" }
 eventpublishing = { version = "0.1.0", path = "../../../libraries/eventpublishing", package = "weaveling-eventpublishing", features = ["testing"] }
 eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
@@ -22,12 +22,13 @@ inbox = { version = "0.1.0", path = "../../../libraries/inbox", package = "weave
 messaging = { version = "0.1.0", path = "../../../libraries/messaging", package = "weaveling-messaging" }
 outbox = { version = "0.1.0", path = "../../../libraries/outbox", package = "weaveling-outbox" }
 transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
+wiring = { version = "0.1.0", path = "../../../libraries/wiring", package = "weaveling-wiring" }
 
 readings-catalog = { version = "0.1.0", path = "../adapters/catalog", package = "weaveling-readings-catalog" }
 readings-contract = { version = "0.1.0", path = "../contract", package = "weaveling-readings-contract" }
 readings-core = { version = "0.1.0", path = "../core", package = "weaveling-readings-core" }
 readings-messaging = { version = "0.1.0", path = "../adapters/messaging", package = "weaveling-readings-messaging" }
-readings-rest = { version = "0.1.0", path = "../adapters/rest", package = "weaveling-readings-rest" }
+readings-wiring = { version = "0.1.0", path = "../wiring", package = "weaveling-readings-wiring" }
 
 # Foreign contracts: another feature's published events. A feature may reach across the seam
 # for a `contract` crate and nothing else — never its `core`, never its adapters.

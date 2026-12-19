@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use authorizing::Act;
+use authorizing::{Act, Verdict};
 use eventsourcing::Agent;
 
 use crate::about::{About, Subject};
@@ -8,7 +8,7 @@ use crate::catalog::{CataloguedFeedback, KnownReadingCopy};
 use crate::comment::Mentioned;
 use crate::error::FeedbackError;
 use crate::feedback;
-use crate::feedback::{Asked, COUNTED_AT_ONCE, FeedbackCore};
+use crate::feedback::{Asked, FeedbackCore};
 use crate::link::{ProjectLink, ReadingCopyLink};
 
 /// As whom an agent reads the feedback they ask for: as one who may read its project, or as a guest let in to a copy.
@@ -20,21 +20,32 @@ pub(crate) enum ReadAs {
 
 impl FeedbackCore {
     /// Refuses unless the agent may act so in the project; a project they may not even read is not there for them.
-    pub(crate) async fn allowed(
+    pub(crate) async fn assert_may(
         &self,
         agent: &Agent,
         act: Act,
         project: &ProjectLink,
         refused: FeedbackError,
     ) -> Result<(), FeedbackError> {
-        if self.may_not_read(agent, project).await? {
-            return Err(FeedbackError::ProjectNotThere);
+        match self
+            .authorizer
+            .verdict(agent, act, project.as_str())
+            .await?
+        {
+            Verdict::Allowed => Ok(()),
+            Verdict::ReadOnly => Err(refused),
+            Verdict::NotThere => Err(FeedbackError::ProjectNotThere),
         }
-        if act != Act::Read && !self.authorizer.may(agent, act, project.as_str()).await? {
-            return Err(refused);
-        }
+    }
 
-        Ok(())
+    /// Refuses unless the agent may read the project; one they may not read is not there for them.
+    pub(crate) async fn assert_may_read(
+        &self,
+        agent: &Agent,
+        project: &ProjectLink,
+    ) -> Result<(), FeedbackError> {
+        self.assert_may(agent, Act::Read, project, FeedbackError::ProjectNotThere)
+            .await
     }
 
     /// Refuses a remark from anyone but the project's owners and authors, who may write in it.
@@ -123,8 +134,7 @@ impl FeedbackCore {
             (None, None) => return Err(FeedbackError::ProjectUnnamed),
         };
         for project in &projects {
-            self.allowed(agent, Act::Read, project, FeedbackError::ProjectNotThere)
-                .await?;
+            self.assert_may_read(agent, project).await?;
         }
 
         Ok(())
@@ -143,10 +153,7 @@ impl FeedbackCore {
                 true => Ok(()),
                 false => Err(FeedbackError::ProjectNotThere),
             },
-            _ => match self
-                .allowed(agent, Act::Read, project, FeedbackError::ProjectNotThere)
-                .await
-            {
+            _ => match self.assert_may_read(agent, project).await {
                 Err(FeedbackError::ProjectNotThere) => {
                     if matches!(agent, Agent::Account(_)) && self.let_in_to(agent, copy).await? {
                         Ok(())
@@ -283,15 +290,6 @@ impl FeedbackCore {
         }
     }
 
-    /// Refuses where more than `COUNTED_AT_ONCE` subjects, places or pieces are asked for at once.
-    pub(crate) fn assert_within_counted_at_once(&self, asked: usize) -> Result<(), FeedbackError> {
-        if asked > COUNTED_AT_ONCE {
-            return Err(FeedbackError::TooManyCounted);
-        }
-
-        Ok(())
-    }
-
     /// Refuses a piece about a passage that holds no words, as nothing could be pointed at.
     pub(crate) fn assert_about_something(&self, about: &About) -> Result<(), FeedbackError> {
         if !about.holds_something() {
@@ -346,8 +344,7 @@ impl FeedbackCore {
         agent: &Agent,
     ) -> Result<(), FeedbackError> {
         for project in self.projects_of(subjects).await? {
-            self.allowed(agent, Act::Read, &project, FeedbackError::ProjectNotThere)
-                .await?;
+            self.assert_may_read(agent, &project).await?;
         }
 
         Ok(())

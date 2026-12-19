@@ -20,6 +20,13 @@ pub enum CatalogError {
     Backend(#[source] Box<dyn Error + Send + Sync>),
 }
 
+impl CatalogError {
+    /// The catalog's backend failed, for whatever reason it gives.
+    pub fn backend(failure: impl Error + Send + Sync + 'static) -> Self {
+        Self::Backend(Box::new(failure))
+    }
+}
+
 /// Who watches what, as the accounts chose, so whoever watches a subject is found to be told of feedback given on it.
 /// Kept from each account's watches as they stand, by the listener of their events.
 /// Personal data: `watches` keeps which account watches which subject.

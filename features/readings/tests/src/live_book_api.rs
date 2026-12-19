@@ -1,9 +1,14 @@
+use std::sync::Arc;
+
 use axum_test::TestServer;
+use clock::FixedClock;
 use eventsourcing::Agent;
 use readings_contract::{BlockDTO, ContentsDTO, MarksDTO, PartDTO, RunDTO};
 
+use crate::wiring;
+
 fn server() -> TestServer {
-    TestServer::new(readings_rest::router(crate::allowing::everyone()).served_as(Agent::Local))
+    wiring::a_workbench(Arc::new(FixedClock::new(clock::at(1_700_000_000)))).served_as(Agent::Local)
 }
 
 #[tokio::test]

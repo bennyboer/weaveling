@@ -8,8 +8,7 @@ use time::OffsetDateTime;
 use transacting::Transaction;
 use transacting::postgres::connection;
 
-use crate::kept::in_microseconds;
-use crate::postgres::unreachable;
+use crate::kept;
 
 const JOINED: &str = "
     INSERT INTO known_project_guest_guests (guest, known)
@@ -85,10 +84,10 @@ impl KnownProjectGuestCatalog for PostgresKnownProjectGuestCatalog {
         sqlx::query(JOINED)
             .bind(guest.as_str())
             .bind(known.as_str())
-            .bind(in_microseconds(at))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .bind(kept::moments::written(at))
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -104,11 +103,11 @@ impl KnownProjectGuestCatalog for PostgresKnownProjectGuestCatalog {
         sqlx::query(CONSENTS)
             .bind(known.as_str())
             .bind(consents)
-            .bind(in_microseconds(at))
-            .bind(i64::try_from(version).map_err(unreachable)?)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .bind(kept::moments::written(at))
+            .bind(i64::try_from(version).map_err(CatalogError::backend)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -122,9 +121,9 @@ impl KnownProjectGuestCatalog for PostgresKnownProjectGuestCatalog {
         sqlx::query(LEFT)
             .bind(guest.as_str())
             .bind(known.as_str())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -137,16 +136,16 @@ impl KnownProjectGuestCatalog for PostgresKnownProjectGuestCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(LAY_TOMBSTONE)
             .bind(known.as_str())
-            .bind(in_microseconds(at))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .bind(kept::moments::written(at))
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
         for forgetting in [FORGET_GUESTS, FORGET_CONSENTS] {
             sqlx::query(forgetting)
                 .bind(known.as_str())
-                .execute(connection(transaction).map_err(unreachable)?)
+                .execute(connection(transaction).map_err(CatalogError::backend)?)
                 .await
-                .map_err(unreachable)?;
+                .map_err(CatalogError::backend)?;
         }
 
         Ok(())
@@ -159,11 +158,11 @@ impl KnownProjectGuestCatalog for PostgresKnownProjectGuestCatalog {
         at_most: u64,
     ) -> Result<u64, CatalogError> {
         Ok(sqlx::query(FORGET_OLD_TOMBSTONES)
-            .bind(in_microseconds(before))
+            .bind(kept::moments::written(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .rows_affected())
     }
 
@@ -177,10 +176,10 @@ impl KnownProjectGuestCatalog for PostgresKnownProjectGuestCatalog {
             .bind(asked)
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .iter()
             .map(|row| {
-                let guest: String = row.try_get("guest").map_err(unreachable)?;
+                let guest: String = row.try_get("guest").map_err(CatalogError::backend)?;
 
                 Ok(GuestId::from(guest))
             })

@@ -2,20 +2,20 @@ use std::sync::Arc;
 
 use axum::http::StatusCode;
 use axum_test::TestServer;
+use clock::TickingClock;
 use feedback_contract::{
     AboutDTO, DraftFeedbackRequest, FeedbackDTO, ReadingCopyPlaceDTO, RewriteFeedbackRequest,
     refused,
 };
 use feedback_core::ReadingCopyLink;
 
-use crate::support::{
-    CLOSING_COPY, NOW, READING_COPY, TickingClock, a_passage, as_, drafted, feedback, feedback_on,
-    refusal, saying,
-};
+use crate::support;
+use crate::support::{CLOSING_COPY, NOW, READING_COPY};
+use crate::wiring;
 
 async fn given(server: &TestServer, comment: &str) -> FeedbackDTO {
-    drafted(server, a_passage(), saying(comment)).await;
-    let response = crate::support::submitting_on(server, READING_COPY).await;
+    support::drafted(server, support::a_passage(), support::saying(comment)).await;
+    let response = support::submitting_on(server, READING_COPY).await;
     response.assert_status_ok();
 
     response.json::<Vec<FeedbackDTO>>().remove(0)
@@ -29,7 +29,7 @@ async fn replying(server: &TestServer, to: &str, comment: &str) -> axum_test::Te
             about: AboutDTO::Feedback {
                 feedback: to.to_owned(),
             },
-            comment: saying(comment),
+            comment: support::saying(comment),
         })
         .await
 }
@@ -53,10 +53,10 @@ async fn thread_of(server: &TestServer, root: &str) -> Vec<FeedbackDTO> {
 #[tokio::test]
 async fn a_reply_is_sent_at_once_and_listed_in_its_thread_oldest_first() {
     // given: a comment ada gave
-    let feedback = feedback().await;
-    let ada = as_(&feedback, "account_ada");
-    let bea = as_(&feedback, "account_bea");
-    let otto = as_(&feedback, "account_otto");
+    let feedback = wiring::a_workbench().await;
+    let ada = support::as_(&feedback, "account_ada");
+    let bea = support::as_(&feedback, "account_bea");
+    let otto = support::as_(&feedback, "account_otto");
     let root = given(&ada, "Which boats?").await;
 
     // when: bea and then otto reply to it
@@ -87,9 +87,9 @@ async fn a_reply_is_sent_at_once_and_listed_in_its_thread_oldest_first() {
 #[tokio::test]
 async fn a_reply_to_a_reply_joins_the_thread_of_the_comment_it_began_from() {
     // given: a comment ada gave, and bea's reply to it
-    let feedback = feedback().await;
-    let ada = as_(&feedback, "account_ada");
-    let bea = as_(&feedback, "account_bea");
+    let feedback = wiring::a_workbench().await;
+    let ada = support::as_(&feedback, "account_ada");
+    let bea = support::as_(&feedback, "account_bea");
     let root = given(&ada, "Which boats?").await;
     let reply = replied(&bea, &root.id, "The fishing boats.").await;
 
@@ -113,10 +113,10 @@ async fn a_reply_to_a_reply_joins_the_thread_of_the_comment_it_began_from() {
 #[tokio::test]
 async fn a_reply_is_changed_and_deleted_by_whoever_wrote_it_alone() {
     // given: bea's reply to ada's comment
-    let feedback = feedback().await;
-    let ada = as_(&feedback, "account_ada");
-    let bea = as_(&feedback, "account_bea");
-    let hedy = as_(&feedback, "account_hedy");
+    let feedback = wiring::a_workbench().await;
+    let ada = support::as_(&feedback, "account_ada");
+    let bea = support::as_(&feedback, "account_bea");
+    let hedy = support::as_(&feedback, "account_hedy");
     let root = given(&ada, "Which boats?").await;
     let reply = replied(&bea, &root.id, "The fishing boats.").await;
 
@@ -124,21 +124,21 @@ async fn a_reply_is_changed_and_deleted_by_whoever_wrote_it_alone() {
     let changed_by_hedy = hedy
         .put(&format!("/feedback/{}/comment", reply.id))
         .json(&RewriteFeedbackRequest {
-            comment: saying("Not mine."),
+            comment: support::saying("Not mine."),
         })
         .await;
     let deleted_by_hedy = hedy.delete(&format!("/feedback/{}", reply.id)).await;
 
     // then: both are refused as not hers
     changed_by_hedy.assert_status(StatusCode::FORBIDDEN);
-    assert_eq!(refusal(&changed_by_hedy), refused::NOT_YOURS);
+    assert_eq!(support::refusal(&changed_by_hedy), refused::NOT_YOURS);
     deleted_by_hedy.assert_status(StatusCode::FORBIDDEN);
 
     // when: bea changes it
     let changed = bea
         .put(&format!("/feedback/{}/comment", reply.id))
         .json(&RewriteFeedbackRequest {
-            comment: saying("The fishing boats, at dawn."),
+            comment: support::saying("The fishing boats, at dawn."),
         })
         .await;
 
@@ -158,12 +158,17 @@ async fn a_reply_is_changed_and_deleted_by_whoever_wrote_it_alone() {
 #[tokio::test]
 async fn nobody_replies_to_or_reads_the_thread_of_what_they_cannot_see() {
     // given: a comment ada gave, and a draft of hers
-    let feedback = feedback().await;
-    let ada = as_(&feedback, "account_ada");
-    let bea = as_(&feedback, "account_bea");
-    let grace = as_(&feedback, "account_grace");
+    let feedback = wiring::a_workbench().await;
+    let ada = support::as_(&feedback, "account_ada");
+    let bea = support::as_(&feedback, "account_bea");
+    let grace = support::as_(&feedback, "account_grace");
     let root = given(&ada, "Which boats?").await;
-    let draft = drafted(&ada, a_passage(), saying("Still thinking.")).await;
+    let draft = support::drafted(
+        &ada,
+        support::a_passage(),
+        support::saying("Still thinking."),
+    )
+    .await;
 
     // when: bea replies to ada's draft
     let to_a_draft = replying(&bea, &draft.id, "Me too.").await;
@@ -183,9 +188,9 @@ async fn nobody_replies_to_or_reads_the_thread_of_what_they_cannot_see() {
 #[tokio::test]
 async fn a_blank_reply_is_refused() {
     // given: a comment ada gave
-    let feedback = feedback().await;
-    let ada = as_(&feedback, "account_ada");
-    let bea = as_(&feedback, "account_bea");
+    let feedback = wiring::a_workbench().await;
+    let ada = support::as_(&feedback, "account_ada");
+    let bea = support::as_(&feedback, "account_bea");
     let root = given(&ada, "Which boats?").await;
 
     // when: bea replies with nothing to say
@@ -193,7 +198,7 @@ async fn a_blank_reply_is_refused() {
 
     // then: it is refused as blank
     response.assert_status(StatusCode::BAD_REQUEST);
-    assert_eq!(refusal(&response), refused::COMMENT_BLANK);
+    assert_eq!(support::refusal(&response), refused::COMMENT_BLANK);
 }
 
 /// The pieces named, as whoever asks finds them: those gone are left out.
@@ -213,11 +218,11 @@ async fn still_there(server: &TestServer, pieces: &[&str]) -> Vec<String> {
 #[tokio::test]
 async fn an_owner_deletes_someone_else_s_reply_and_an_author_may_not() {
     // given: bea's reply to otto's comment
-    let feedback = feedback().await;
-    let otto = as_(&feedback, "account_otto");
-    let bea = as_(&feedback, "account_bea");
-    let ada = as_(&feedback, "account_ada");
-    let hedy = as_(&feedback, "account_hedy");
+    let feedback = wiring::a_workbench().await;
+    let otto = support::as_(&feedback, "account_otto");
+    let bea = support::as_(&feedback, "account_bea");
+    let ada = support::as_(&feedback, "account_ada");
+    let hedy = support::as_(&feedback, "account_hedy");
     let root = given(&otto, "Which boats?").await;
     let reply = replied(&bea, &root.id, "The fishing boats.").await;
 
@@ -225,7 +230,7 @@ async fn an_owner_deletes_someone_else_s_reply_and_an_author_may_not() {
     let by_hedy = hedy.delete(&format!("/feedback/{}", reply.id)).await;
     // then: it is not hers to delete
     by_hedy.assert_status(StatusCode::FORBIDDEN);
-    assert_eq!(refusal(&by_hedy), refused::NOT_YOURS);
+    assert_eq!(support::refusal(&by_hedy), refused::NOT_YOURS);
 
     // when: ada, an owner, deletes it
     ada.delete(&format!("/feedback/{}", reply.id))
@@ -238,9 +243,9 @@ async fn an_owner_deletes_someone_else_s_reply_and_an_author_may_not() {
 #[tokio::test]
 async fn a_reply_is_never_marked_done_as_being_done_stays_with_its_comment() {
     // given: bea's reply to ada's comment
-    let feedback = feedback().await;
-    let ada = as_(&feedback, "account_ada");
-    let bea = as_(&feedback, "account_bea");
+    let feedback = wiring::a_workbench().await;
+    let ada = support::as_(&feedback, "account_ada");
+    let bea = support::as_(&feedback, "account_bea");
     let root = given(&ada, "Which boats?").await;
     let reply = replied(&bea, &root.id, "The fishing boats.").await;
 
@@ -249,15 +254,15 @@ async fn a_reply_is_never_marked_done_as_being_done_stays_with_its_comment() {
 
     // then: it is refused
     marked.assert_status(StatusCode::CONFLICT);
-    assert_eq!(refusal(&marked), refused::REPLY_NOT_MARKED);
+    assert_eq!(support::refusal(&marked), refused::REPLY_NOT_MARKED);
 }
 
 #[tokio::test]
 async fn a_comment_deleted_takes_its_replies_with_it() {
     // given: ada's comment, with two replies
-    let feedback = feedback().await;
-    let ada = as_(&feedback, "account_ada");
-    let bea = as_(&feedback, "account_bea");
+    let feedback = wiring::a_workbench().await;
+    let ada = support::as_(&feedback, "account_ada");
+    let bea = support::as_(&feedback, "account_bea");
     let root = given(&ada, "Which boats?").await;
     let first = replied(&bea, &root.id, "The fishing boats.").await;
     let second = replied(&ada, &root.id, "Thanks!").await;
@@ -278,9 +283,9 @@ async fn a_comment_deleted_takes_its_replies_with_it() {
 #[tokio::test]
 async fn a_swept_reading_copy_takes_the_replies_given_in_it_with_it() {
     // given: a comment in the copy, with a reply
-    let feedback = feedback().await;
-    let ada = as_(&feedback, "account_ada");
-    let bea = as_(&feedback, "account_bea");
+    let feedback = wiring::a_workbench().await;
+    let ada = support::as_(&feedback, "account_ada");
+    let bea = support::as_(&feedback, "account_bea");
     let root = given(&ada, "Which boats?").await;
     let reply = replied(&bea, &root.id, "The fishing boats.").await;
 
@@ -298,19 +303,19 @@ async fn a_swept_reading_copy_takes_the_replies_given_in_it_with_it() {
 async fn nobody_replies_once_the_copy_the_comment_was_given_in_closed() {
     // given: ada's comment given in a copy that closes a day from now
     let clock = Arc::new(TickingClock::at(clock::at(NOW)));
-    let feedback = feedback_on(clock.clone()).await;
-    let ada = as_(&feedback, "account_ada");
-    let bea = as_(&feedback, "account_bea");
-    drafted(
+    let feedback = wiring::a_workbench_on(clock.clone()).await;
+    let ada = support::as_(&feedback, "account_ada");
+    let bea = support::as_(&feedback, "account_bea");
+    support::drafted(
         &ada,
         AboutDTO::ReadingCopy {
             reading_copy: CLOSING_COPY.to_owned(),
             place: ReadingCopyPlaceDTO::Whole,
         },
-        saying("Lovely."),
+        support::saying("Lovely."),
     )
     .await;
-    let root = crate::support::submitting_on(&ada, CLOSING_COPY)
+    let root = support::submitting_on(&ada, CLOSING_COPY)
         .await
         .json::<Vec<FeedbackDTO>>()
         .remove(0);
@@ -321,5 +326,8 @@ async fn nobody_replies_once_the_copy_the_comment_was_given_in_closed() {
 
     // then: the copy is closed for it
     replying_late.assert_status(StatusCode::CONFLICT);
-    assert_eq!(refusal(&replying_late), refused::READING_COPY_CLOSED);
+    assert_eq!(
+        support::refusal(&replying_late),
+        refused::READING_COPY_CLOSED
+    );
 }

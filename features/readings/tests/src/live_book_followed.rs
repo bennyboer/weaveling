@@ -1,63 +1,35 @@
-use guest_access::InMemoryGuestAccess;
 use std::sync::Arc;
 
-use access::{InMemoryAccess, KeptAccess};
-use account_names::InMemoryAccountNames;
-use authorizing::AllowingEverything;
 use axum_test::TestServer;
 use clock::FixedClock;
-use eventsourcing::{Agent, AggregateContext, InMemoryEventStore};
-use inbox::{InMemoryInbox, Inboxed};
+use eventsourcing::{Agent, AggregateContext};
 use live::testing::Subscriber;
-use live::{Broadcaster, Topics};
-use messaging::{Listener, Message, RoutingKey};
+use messaging::{Message, RoutingKey};
 use projects_contract::context::PROJECT;
 use readings_catalog::{InMemoryOutlineCatalog, InMemorySceneTextCatalog};
-use readings_catalog::{InMemoryReadingCopyCatalog, InMemoryReadingCopyContents};
-use readings_core::{
-    Block, OutlineCatalog, ReadingsCore, Run, SceneLink, SceneTextCatalog, SectionLink, ToldSection,
-};
-use readings_messaging::KeepSceneTextsListener;
-use readings_rest::TellingFollowers;
+use readings_core::{Block, Run, SceneLink, SectionLink, ToldSection};
 use scenes_contract::{BlockDTO, MarksDTO, RunDTO, SceneTextStateDTO, TEXT_STATE_CHANGED};
 use serde_json::{Value, json};
-use transacting::InMemoryTransactions;
+
+use crate::wiring::{Bench, Wired};
 
 const THE_LOOM: &str = "project_loom";
 
 struct Followed {
-    readings: ReadingsCore,
-    texts: Inboxed<KeepSceneTextsListener>,
+    wired: Wired,
     reader: Subscriber,
     _server: TestServer,
 }
 
-/// The core telling whoever follows a book, and a reader following the loom's.
+/// The readings keeping the books they hear of, and a reader following the loom's.
 async fn a_book_followed() -> Followed {
-    let outlines: Arc<dyn OutlineCatalog> = Arc::new(InMemoryOutlineCatalog::new());
-    let texts: Arc<dyn SceneTextCatalog> = Arc::new(InMemorySceneTextCatalog::new());
-    let broadcaster = Broadcaster::new();
-    let readings = ReadingsCore::new(
-        outlines.clone(),
-        texts.clone(),
-        Arc::new(InMemoryReadingCopyCatalog::new()),
-        Arc::new(InMemoryAccountNames::new()),
-        Arc::new(InMemoryGuestAccess::new()),
-        Arc::new(InMemoryReadingCopyContents::new()),
-        Arc::new(InMemoryEventStore::new()),
-        Arc::new(TellingFollowers::new(outlines, texts, broadcaster.clone())),
-        Arc::new(InMemoryTransactions::new()),
-        KeptAccess::new(Arc::new(InMemoryAccess::new())),
-        Arc::new(AllowingEverything),
-        Arc::new(FixedClock::new(clock::at(1_700_000_000))),
-    );
-    let server = TestServer::builder().http_transport().build(
-        live::live_socket(Topics::of(vec![readings_rest::topic(
-            readings.clone(),
-            broadcaster,
-        )]))
-        .served_as(Agent::Local),
-    );
+    let wired = Bench {
+        outlines: Arc::new(InMemoryOutlineCatalog::new()),
+        texts: Arc::new(InMemorySceneTextCatalog::new()),
+        ..Bench::sample(Arc::new(FixedClock::new(clock::at(1_700_000_000))))
+    }
+    .wired();
+    let server = wired.socket_as(Agent::Local);
     let mut reader = Subscriber::on(&server).await;
     reader
         .subscribe("book", "readings", &[("project", THE_LOOM)])
@@ -65,14 +37,7 @@ async fn a_book_followed() -> Followed {
     reader.following("book").await;
 
     Followed {
-        texts: Inboxed::new(
-            KeepSceneTextsListener::new(readings.clone()),
-            Arc::new(InMemoryTransactions::new()),
-            Arc::new(InMemoryInbox::new(Arc::new(FixedClock::new(clock::at(
-                1_700_000_000,
-            ))))),
-        ),
-        readings,
+        wired,
         reader,
         _server: server,
     }
@@ -102,10 +67,7 @@ fn settled(project: &str, scene: &str, words: &str, version: u64) -> Message {
 
 impl Followed {
     async fn hears(&self, message: Message) {
-        self.texts
-            .handle(&message)
-            .await
-            .expect("the listener should take this message");
+        self.wired.told(message).await;
     }
 
     async fn told(&mut self) -> Value {
@@ -143,6 +105,7 @@ async fn the_book_s_sections_and_title_kept_are_told_to_whoever_follows_it() {
 
     // when: its sections are kept, a part under a chapter, and then its title
     followed
+        .wired
         .readings
         .remember_outline(
             None,
@@ -166,6 +129,7 @@ async fn the_book_s_sections_and_title_kept_are_told_to_whoever_follows_it() {
         .await
         .expect("keeping the outline should succeed");
     followed
+        .wired
         .readings
         .remember_book_title(None, THE_LOOM, "The Loom", 1)
         .await
@@ -218,6 +182,7 @@ async fn a_text_whose_project_is_not_named_is_kept_but_told_to_nobody() {
 
     // when: a scene's text is kept without its project
     followed
+        .wired
         .readings
         .remember_scene_text(
             None,

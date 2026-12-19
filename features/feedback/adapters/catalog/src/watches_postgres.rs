@@ -5,8 +5,7 @@ use sqlx::{PgPool, Row};
 use transacting::Transaction;
 use transacting::postgres::connection;
 
-use crate::kept::subject_columns;
-use crate::postgres::unreachable;
+use crate::kept;
 
 const FORGET_WATCHED: &str = "DELETE FROM watches WHERE account = $1";
 
@@ -35,35 +34,35 @@ impl WatchCatalog for PostgresWatchCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(FORGET_WATCHED)
             .bind(account.as_str())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
         for subject in watched {
-            let (kind, id) = subject_columns(subject);
+            let (kind, id) = kept::subjects::written(subject);
             sqlx::query(WATCHED)
                 .bind(account.as_str())
                 .bind(kind)
                 .bind(id)
-                .execute(connection(transaction).map_err(unreachable)?)
+                .execute(connection(transaction).map_err(CatalogError::backend)?)
                 .await
-                .map_err(unreachable)?;
+                .map_err(CatalogError::backend)?;
         }
 
         Ok(())
     }
 
     async fn watchers_of(&self, subject: &Subject) -> Result<Vec<AccountId>, CatalogError> {
-        let (kind, id) = subject_columns(subject);
+        let (kind, id) = kept::subjects::written(subject);
 
         sqlx::query(WATCHERS_OF)
             .bind(kind)
             .bind(id)
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .iter()
             .map(|row| {
-                let account: String = row.try_get("account").map_err(unreachable)?;
+                let account: String = row.try_get("account").map_err(CatalogError::backend)?;
 
                 Ok(AccountId::from(account))
             })

@@ -299,14 +299,15 @@ impl ProjectsCore {
         match self.authorizer.verdict(agent, act, &named).await? {
             Verdict::Allowed => Ok(()),
             Verdict::ReadOnly => Err(ProjectsError::NotAnOwner),
-            Verdict::NotThere
-                if act != Act::Read && self.authorizer.may(agent, Act::Restore, &named).await? =>
-            {
-                Err(ProjectsError::Events(ServiceError::Refused(
-                    ProjectError::Trashed,
-                )))
+            Verdict::NotThere => {
+                if act != Act::Read && self.authorizer.may(agent, Act::Restore, &named).await? {
+                    return Err(ProjectsError::Events(ServiceError::Refused(
+                        ProjectError::Trashed,
+                    )));
+                }
+
+                Err(service::not_found(project))
             }
-            Verdict::NotThere => Err(service::not_found(project)),
         }
     }
 }

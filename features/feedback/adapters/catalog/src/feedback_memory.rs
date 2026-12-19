@@ -6,7 +6,7 @@ use feedback_core::{
     Asked, CatalogError, CataloguedFeedback, Counted, FeedbackCatalog, FeedbackId, Order, Page,
     Pending, ProjectLink, Status, Subject,
 };
-use transacting::{Failure, Transaction};
+use transacting::Transaction;
 
 #[derive(Debug, Default)]
 pub struct InMemoryFeedbackCatalog {
@@ -33,12 +33,8 @@ impl InMemoryFeedbackCatalog {
         transacting::memory::undo_on_rollback(transaction, move || {
             *into_pieces.write().expect("feedback catalog lock poisoned") = pieces;
         })
-        .map_err(unreachable)
+        .map_err(CatalogError::backend)
     }
-}
-
-fn unreachable(failure: Failure) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
 }
 
 #[async_trait]
@@ -285,7 +281,7 @@ mod tests {
     use transacting::{InMemoryTransactions, Transactions};
 
     use super::*;
-    use crate::suite::Workbench;
+    use crate::workbench::Workbench;
 
     struct InMemory(InMemoryFeedbackCatalog, InMemoryTransactions);
 

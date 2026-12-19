@@ -1,0 +1,265 @@
+use std::ops::Deref;
+use std::sync::Arc;
+
+use access::{HearsAccess, InMemoryAccess, KeptAccess, Role};
+use account_names::{HearsAccountNames, InMemoryAccountNames};
+use admitting::Routes;
+use axum::Router;
+use axum::extract::{Request, State};
+use axum::middleware::{self, Next};
+use axum::response::Response;
+use clock::{Clock, TickingClock};
+use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
+use feedback_catalog::{
+    InMemoryFeedbackCatalog, InMemoryGuestNameCatalog, InMemoryKnownProjectGuestCatalog,
+    InMemoryReadingCopyCatalog, InMemoryWatchCatalog,
+};
+use feedback_core::{
+    FeedbackCore, FeedbackEvent, KnownReadingCopy, ProjectLink, ReadingCopyLink, WatchCatalog,
+};
+use guest_access::InMemoryGuestAccess;
+use inbox::InMemoryInbox;
+use live::{Broadcaster, Topics};
+use messaging::{DeliveryConsumer, InMemoryDeliveries, InProcessDispatcher, Listener, Message};
+use outbox::{InMemoryOutbox, Outbox};
+use time::OffsetDateTime;
+use transacting::InMemoryTransactions;
+use wiring::{Context, Heard, Secrets};
+
+use crate::support::{CLOSING_COPY, NOW, READING_COPY};
+
+/// The feedback feature as it runs: wired as the service wires it, its events published,
+/// and its catalog kept by its listeners once a request lets what was published settle, before and after each one.
+#[derive(Clone)]
+pub struct Fed {
+    core: FeedbackCore,
+    routes: Routes,
+    listeners: Vec<Arc<dyn Listener>>,
+    events: Arc<InMemoryEventStore<FeedbackEvent>>,
+    outbox: Arc<InMemoryOutbox>,
+    consuming: Arc<DeliveryConsumer>,
+    watchers: Arc<InMemoryWatchCatalog>,
+    guest_names: Arc<InMemoryGuestNameCatalog>,
+    known_guests: Arc<InMemoryKnownProjectGuestCatalog>,
+    guest_access: Arc<InMemoryGuestAccess>,
+}
+
+impl Deref for Fed {
+    type Target = FeedbackCore;
+
+    fn deref(&self) -> &FeedbackCore {
+        &self.core
+    }
+}
+
+/// The feedback feature from `NOW` on, on a clock that moves on a millisecond each time it is read.
+pub async fn a_workbench() -> Fed {
+    a_workbench_on(Arc::new(TickingClock::at(clock::at(NOW)))).await
+}
+
+/// The feedback feature with accounts on a clock a test may move, having heard that the loom, the weft and the closing copy
+/// were made of the loom project, the closing one open for a day, and the shuttle copy of another;
+/// that ada and bea signed up as Ada and Bea; that ada owns the loom project, otto and hedy write it,
+/// and bea reads it; and that ada owns the shuttle project, of which bea is no member.
+pub async fn a_workbench_on(clock: Arc<dyn Clock>) -> Fed {
+    let fed = wired(clock.clone());
+    fed.hear_the_members().await;
+    for (copy, project, open_until) in [
+        (READING_COPY, "project_loom", None),
+        ("copy_weft", "project_loom", None),
+        (
+            CLOSING_COPY,
+            "project_loom",
+            Some(clock::at(NOW + 24 * 60 * 60)),
+        ),
+        ("copy_shuttle", "project_shuttle", None),
+    ] {
+        fed.heard_of(copy, project, open_until).await;
+    }
+
+    fed
+}
+
+/// The feedback feature wired over ports kept in memory, having heard nothing yet.
+fn wired(clock: Arc<dyn Clock>) -> Fed {
+    let deliveries = Arc::new(InMemoryDeliveries::new());
+    let dispatcher = Arc::new(InProcessDispatcher::queueing_to(deliveries.clone()));
+    let outbox = Arc::new(InMemoryOutbox::new(dispatcher.clone(), clock.clone()));
+    let events = Arc::new(InMemoryEventStore::enqueuing_to(
+        outbox.clone(),
+        feedback_messaging::message_for,
+    ));
+    let watchers = Arc::new(InMemoryWatchCatalog::new());
+    let guest_names = Arc::new(InMemoryGuestNameCatalog::new());
+    let known_guests = Arc::new(InMemoryKnownProjectGuestCatalog::new());
+    let guest_access = Arc::new(InMemoryGuestAccess::new());
+    let ports = feedback_wiring::Ports {
+        feedback: Arc::new(InMemoryFeedbackCatalog::new()),
+        copies: Arc::new(InMemoryReadingCopyCatalog::new()),
+        names: Arc::new(InMemoryAccountNames::new()),
+        guest_names: guest_names.clone(),
+        known_guests: known_guests.clone(),
+        guest_access: guest_access.clone(),
+        events: events.clone(),
+        watches: Arc::new(InMemoryEventStore::enqueuing_to(
+            outbox.clone(),
+            feedback_messaging::watches_message_for,
+        )),
+        watchers: watchers.clone(),
+        transactions: Arc::new(InMemoryTransactions::new()),
+        heard: Heard {
+            access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
+            inbox: Arc::new(InMemoryInbox::new(clock.clone())),
+        },
+        outbox: outbox.clone(),
+    };
+    let context = Context {
+        with_accounts: true,
+        clock,
+        publisher: dispatcher.clone(),
+        secrets: Secrets::drawn(),
+    };
+    let wired = feedback_wiring::wire(&ports, &context);
+    for listener in &wired.listeners {
+        dispatcher.listen(listener.clone());
+    }
+
+    Fed {
+        core: feedback_wiring::core(&ports, &context, Broadcaster::new()),
+        routes: wired
+            .routes
+            .merge(live::live_socket(Topics::of(wired.topics))),
+        listeners: wired.listeners,
+        events,
+        outbox,
+        consuming: Arc::new(DeliveryConsumer::new(
+            dispatcher,
+            deliveries,
+            context.clock.clone(),
+        )),
+        watchers,
+        guest_names,
+        known_guests,
+        guest_access,
+    }
+}
+
+impl Fed {
+    /// The store the feature keeps its pieces' events in, for a test to look into.
+    pub fn events(&self) -> Arc<InMemoryEventStore<FeedbackEvent>> {
+        self.events.clone()
+    }
+
+    /// The outbox the feature publishes through, for a listener under test to ask its follow-ups with.
+    pub fn outbox(&self) -> Arc<dyn Outbox> {
+        self.outbox.clone()
+    }
+
+    /// The list of who watches what, as its listener keeps it.
+    pub fn watchers(&self) -> Arc<dyn WatchCatalog> {
+        self.watchers.clone()
+    }
+
+    /// The names guests go by, as the feature keeps them.
+    pub fn guest_names(&self) -> Arc<InMemoryGuestNameCatalog> {
+        self.guest_names.clone()
+    }
+
+    /// The guests of each project, as the feature keeps them.
+    pub fn known_guests(&self) -> Arc<InMemoryKnownProjectGuestCatalog> {
+        self.known_guests.clone()
+    }
+
+    /// What each guest was let in to, as the feature keeps it.
+    pub fn guest_access(&self) -> Arc<InMemoryGuestAccess> {
+        self.guest_access.clone()
+    }
+
+    /// Hands a message another feature sent to every wired listener that hears it.
+    pub async fn told(&self, message: &Message) {
+        for listener in &self.listeners {
+            if listener.hears(&message.routing) {
+                listener
+                    .handle(message)
+                    .await
+                    .expect("what is told is taken in");
+            }
+        }
+    }
+
+    /// Delivers what was published, and what that leads to, until nothing is left.
+    pub async fn settle(&self) {
+        loop {
+            let published = self
+                .outbox
+                .deliver(128)
+                .await
+                .expect("delivering should succeed")
+                .published;
+            let taken = self.consuming.drain(128).await;
+
+            if published == 0 && taken == 0 {
+                break;
+            }
+        }
+    }
+
+    /// The routes as the agent calls them, letting the feature settle before a request reads and after it writes,
+    /// as a client a moment later would find it.
+    pub fn settled_as(&self, agent: Agent) -> Router {
+        self.unsettled_as(agent)
+            .layer(middleware::from_fn_with_state(self.clone(), settled_around))
+    }
+
+    /// The routes as the agent calls them, letting nothing settle: what is written is not yet in the catalog.
+    pub fn unsettled_as(&self, agent: Agent) -> Router {
+        self.routes.clone().served_as(agent)
+    }
+
+    async fn hear_the_members(&self) {
+        for (version, project, account, role) in [
+            (1, "project_loom", "account_ada", Role::Owner),
+            (2, "project_loom", "account_bea", Role::Reader),
+            (3, "project_loom", "account_otto", Role::Author),
+            (4, "project_loom", "account_hedy", Role::Author),
+            (1, "project_shuttle", "account_ada", Role::Owner),
+        ] {
+            self.remember_role(
+                None,
+                project,
+                &AccountId::from(account),
+                Version::of(version),
+                Some(role),
+            )
+            .await
+            .expect("hearing a role should succeed");
+        }
+        for (account, name) in [("account_ada", "Ada"), ("account_bea", "Bea")] {
+            self.remember_account_name(None, &AccountId::from(account), name)
+                .await
+                .expect("hearing a name should succeed");
+        }
+    }
+
+    async fn heard_of(&self, copy: &str, project: &str, open_until: Option<OffsetDateTime>) {
+        self.remember_reading_copy(
+            None,
+            &ReadingCopyLink::from(copy),
+            &KnownReadingCopy {
+                project: ProjectLink::from(project),
+                open_until,
+            },
+            1,
+        )
+        .await
+        .expect("hearing of a copy should succeed");
+    }
+}
+
+async fn settled_around(State(fed): State<Fed>, request: Request, next: Next) -> Response {
+    fed.settle().await;
+    let response = next.run(request).await;
+    fed.settle().await;
+
+    response
+}

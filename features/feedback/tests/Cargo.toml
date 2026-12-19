@@ -23,6 +23,7 @@ inbox = { version = "0.1.0", path = "../../../libraries/inbox", package = "weave
 messaging = { version = "0.1.0", path = "../../../libraries/messaging", package = "weaveling-messaging" }
 outbox = { version = "0.1.0", path = "../../../libraries/outbox", package = "weaveling-outbox" }
 transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
+wiring = { version = "0.1.0", path = "../../../libraries/wiring", package = "weaveling-wiring" }
 
 feedback-contract = { version = "0.1.0", path = "../contract", package = "weaveling-feedback-contract" }
 feedback-catalog = { version = "0.1.0", path = "../adapters/catalog", package = "weaveling-feedback-catalog" }
@@ -31,3 +32,4 @@ feedback-messaging = { version = "0.1.0", path = "../adapters/messaging", packag
 members-contract = { version = "0.1.0", path = "../../members/contract", package = "weaveling-members-contract" }
 readings-contract = { version = "0.1.0", path = "../../readings/contract", package = "weaveling-readings-contract" }
 feedback-rest = { version = "0.1.0", path = "../adapters/rest", package = "weaveling-feedback-rest" }
+feedback-wiring = { version = "0.1.0", path = "../wiring", package = "weaveling-feedback-wiring" }

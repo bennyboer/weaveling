@@ -12,7 +12,10 @@ use readings_contract::MADE;
 use serde_json::json;
 use transacting::InMemoryTransactions;
 
-use crate::support::{CLOSING_COPY, READING_COPY, as_, as_guest, feedback, refusal};
+use crate::support;
+use crate::support::{CLOSING_COPY, READING_COPY};
+use crate::wiring;
+use crate::wiring::Fed;
 
 fn watching_the_copy() -> String {
     format!("/feedback/watching?subject=reading_copy:{READING_COPY}")
@@ -28,8 +31,8 @@ async fn watches(server: &axum_test::TestServer) -> bool {
 #[tokio::test]
 async fn a_member_starts_watching_a_copy_and_stops_again() {
     // given: the feedback, and bea, a reader of the loom, who does not watch its copy
-    let feedback = feedback().await;
-    let bea = as_(&feedback, "account_bea");
+    let feedback = wiring::a_workbench().await;
+    let bea = support::as_(&feedback, "account_bea");
     assert!(!watches(&bea).await);
 
     // when: she starts watching it
@@ -50,9 +53,9 @@ async fn a_member_starts_watching_a_copy_and_stops_again() {
 #[tokio::test]
 async fn the_list_of_who_watches_a_copy_follows_once_the_changes_are_heard() {
     // given: the feedback, and bea and otto, members of the loom
-    let feedback = feedback().await;
-    let bea = as_(&feedback, "account_bea");
-    let otto = as_(&feedback, "account_otto");
+    let feedback = wiring::a_workbench().await;
+    let bea = support::as_(&feedback, "account_bea");
+    let otto = support::as_(&feedback, "account_otto");
     let the_copy = Subject::ReadingCopy(ReadingCopyLink::from(READING_COPY));
 
     // when: both start watching the copy, and bea stops again
@@ -73,8 +76,8 @@ async fn the_list_of_who_watches_a_copy_follows_once_the_changes_are_heard() {
 #[tokio::test]
 async fn watching_twice_or_stopping_what_is_not_watched_changes_nothing() {
     // given: the feedback, and bea, who watches the copy
-    let feedback = feedback().await;
-    let bea = as_(&feedback, "account_bea");
+    let feedback = wiring::a_workbench().await;
+    let bea = support::as_(&feedback, "account_bea");
     bea.put(&watching_the_copy()).await;
 
     // when: she watches it again
@@ -86,7 +89,7 @@ async fn watching_twice_or_stopping_what_is_not_watched_changes_nothing() {
     assert!(watches(&bea).await);
 
     // when: otto stops watching it, never having watched it
-    let otto = as_(&feedback, "account_otto");
+    let otto = support::as_(&feedback, "account_otto");
     otto.delete(&watching_the_copy())
         .await
         .assert_status(StatusCode::NO_CONTENT);
@@ -99,9 +102,9 @@ async fn watching_twice_or_stopping_what_is_not_watched_changes_nothing() {
 #[tokio::test]
 async fn a_copy_is_watched_only_by_members_of_its_project_and_only_once_feedback_knows_it() {
     // given: the feedback, zed, who is no member of the loom, and bea, who is
-    let feedback = feedback().await;
-    let zed = as_(&feedback, "account_zed");
-    let bea = as_(&feedback, "account_bea");
+    let feedback = wiring::a_workbench().await;
+    let zed = support::as_(&feedback, "account_zed");
+    let bea = support::as_(&feedback, "account_bea");
 
     // when: zed asks to watch the loom's copy
     let by_zed = zed.put(&watching_the_copy()).await;
@@ -121,8 +124,8 @@ async fn a_copy_is_watched_only_by_members_of_its_project_and_only_once_feedback
 #[tokio::test]
 async fn watching_is_asked_of_one_subject_at_a_time_and_only_one_feedback_is_given_on() {
     // given: the feedback, and bea, a reader of the loom
-    let feedback = feedback().await;
-    let bea = as_(&feedback, "account_bea");
+    let feedback = wiring::a_workbench().await;
+    let bea = support::as_(&feedback, "account_bea");
 
     for asked in [
         "/feedback/watching",
@@ -134,7 +137,11 @@ async fn watching_is_asked_of_one_subject_at_a_time_and_only_one_feedback_is_giv
 
         // then: it is refused as no subject feedback knows
         answered.assert_status(StatusCode::BAD_REQUEST);
-        assert_eq!(refusal(&answered), refused::SUBJECT_UNKNOWN, "{asked}");
+        assert_eq!(
+            support::refusal(&answered),
+            refused::SUBJECT_UNKNOWN,
+            "{asked}"
+        );
     }
 }
 
@@ -145,8 +152,8 @@ fn watched_among_the_copies() -> String {
 #[tokio::test]
 async fn a_member_is_told_which_of_the_copies_asked_she_watches() {
     // given: the feedback, and bea, a reader of the loom, who watches one of its two copies
-    let feedback = feedback().await;
-    let bea = as_(&feedback, "account_bea");
+    let feedback = wiring::a_workbench().await;
+    let bea = support::as_(&feedback, "account_bea");
     bea.put(&watching_the_copy()).await;
 
     // when: she asks which of both copies she watches
@@ -163,8 +170,8 @@ async fn a_member_is_told_which_of_the_copies_asked_she_watches() {
 #[tokio::test]
 async fn which_copies_are_watched_is_told_only_to_members_of_their_project() {
     // given: the feedback, and zed, who is no member of the loom
-    let feedback = feedback().await;
-    let zed = as_(&feedback, "account_zed");
+    let feedback = wiring::a_workbench().await;
+    let zed = support::as_(&feedback, "account_zed");
 
     // when: zed asks which of the loom's copies he watches
     let asked = zed.get(&watched_among_the_copies()).await;
@@ -176,8 +183,8 @@ async fn which_copies_are_watched_is_told_only_to_members_of_their_project() {
 #[tokio::test]
 async fn a_guest_watches_nothing() {
     // given: the feedback, and priya, a guest
-    let feedback = feedback().await;
-    let priya = as_guest(&feedback, "guest_priya");
+    let feedback = wiring::a_workbench().await;
+    let priya = support::as_guest(&feedback, "guest_priya");
 
     // when: she asks to watch the copy
     let asked = priya.put(&watching_the_copy()).await;
@@ -207,7 +214,7 @@ fn the_copy_made_by(maker: &Agent) -> messaging::Message {
     )
 }
 
-async fn heard(feedback: &crate::support::Fed, message: &messaging::Message) {
+async fn heard(feedback: &Fed, message: &messaging::Message) {
     Inboxed::new(
         WatchReadingCopiesMadeListener::new((**feedback).clone()),
         Arc::new(InMemoryTransactions::new()),
@@ -223,8 +230,8 @@ async fn heard(feedback: &crate::support::Fed, message: &messaging::Message) {
 #[tokio::test]
 async fn whoever_made_a_copy_watches_it_from_the_start() {
     // given: the feedback, and otto, an author of the loom, watching nothing
-    let feedback = feedback().await;
-    let otto = as_(&feedback, "account_otto");
+    let feedback = wiring::a_workbench().await;
+    let otto = support::as_(&feedback, "account_otto");
     assert!(!watches(&otto).await);
 
     // when: the readings tell that he made the copy
@@ -236,13 +243,13 @@ async fn whoever_made_a_copy_watches_it_from_the_start() {
 
     // then: he watches it, and nobody else does
     assert!(watches(&otto).await);
-    assert!(!watches(&as_(&feedback, "account_bea")).await);
+    assert!(!watches(&support::as_(&feedback, "account_bea")).await);
 }
 
 #[tokio::test]
 async fn a_copy_made_by_no_account_is_watched_by_nobody() {
     // given: the feedback
-    let feedback = feedback().await;
+    let feedback = wiring::a_workbench().await;
 
     // when: the readings tell that the system made the copy
     heard(&feedback, &the_copy_made_by(&Agent::System)).await;
@@ -261,9 +268,11 @@ async fn a_copy_made_by_no_account_is_watched_by_nobody() {
 #[tokio::test]
 async fn a_copy_swept_once_deleted_is_watched_by_nobody_any_more() {
     // given: the feedback, and bea and otto watching the copy
-    let feedback = feedback().await;
+    let feedback = wiring::a_workbench().await;
     for account in ["account_bea", "account_otto"] {
-        as_(&feedback, account).put(&watching_the_copy()).await;
+        support::as_(&feedback, account)
+            .put(&watching_the_copy())
+            .await;
     }
     feedback.settle().await;
 
@@ -297,7 +306,7 @@ fn bea_removed_from_the_loom() -> messaging::Message {
     )
 }
 
-async fn watchers_of_the_copy(feedback: &crate::support::Fed) -> Vec<AccountId> {
+async fn watchers_of_the_copy(feedback: &Fed) -> Vec<AccountId> {
     feedback.settle().await;
     let mut watchers = feedback
         .watchers()
@@ -312,10 +321,10 @@ async fn watchers_of_the_copy(feedback: &crate::support::Fed) -> Vec<AccountId> 
 #[tokio::test]
 async fn a_member_removed_from_a_project_watches_nothing_in_it_any_more() {
     // given: the feedback, and bea and otto watching the loom's copy
-    let feedback = feedback().await;
-    let bea = as_(&feedback, "account_bea");
+    let feedback = wiring::a_workbench().await;
+    let bea = support::as_(&feedback, "account_bea");
     bea.put(&watching_the_copy()).await;
-    as_(&feedback, "account_otto")
+    support::as_(&feedback, "account_otto")
         .put(&watching_the_copy())
         .await;
 
@@ -342,10 +351,10 @@ async fn a_member_removed_from_a_project_watches_nothing_in_it_any_more() {
 #[tokio::test]
 async fn a_deleted_account_watches_nothing_and_is_listed_nowhere() {
     // given: the feedback, and bea and otto watching the loom's copy
-    let feedback = feedback().await;
-    let bea = as_(&feedback, "account_bea");
+    let feedback = wiring::a_workbench().await;
+    let bea = support::as_(&feedback, "account_bea");
     bea.put(&watching_the_copy()).await;
-    as_(&feedback, "account_otto")
+    support::as_(&feedback, "account_otto")
         .put(&watching_the_copy())
         .await;
     feedback.settle().await;

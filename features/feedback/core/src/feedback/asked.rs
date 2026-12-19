@@ -1,49 +1,11 @@
-use std::collections::BTreeMap;
-
 use eventsourcing::Agent;
 
 use crate::about::{About, Subject};
 use crate::catalog::CataloguedFeedback;
+use crate::error::FeedbackError;
+use crate::feedback::limit;
 use crate::link::{SceneLink, SectionLink};
 use crate::piece::FeedbackKind;
-
-/// How much feedback a subject holds, as one who may see it counts it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Counted {
-    pub subject: Subject,
-    /// The feedback submitted, done or not; on a piece of feedback, its replies.
-    pub submitted: usize,
-    /// The feedback submitted and not done yet.
-    pub not_done: usize,
-    /// The asker's own drafts.
-    pub your_drafts: usize,
-}
-
-/// How much feedback given is not done yet on each scene, on it or a passage in it, and on each section itself, in every copy.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Pending {
-    pub scenes: BTreeMap<SceneLink, usize>,
-    pub sections: BTreeMap<SectionLink, usize>,
-    /// All of it, on a whole copy too, which lies on no scene and no section.
-    pub total: usize,
-}
-
-/// In which order feedback submitted is listed, by when it was submitted.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum Order {
-    #[default]
-    Oldest,
-    Newest,
-}
-
-/// One page of a listing: in which order, after which piece it goes on, and how many at most.
-/// By default all of it, oldest first; never more than `COUNTED_AT_ONCE` at once when a page is asked for.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Page {
-    pub order: Order,
-    pub after: Option<String>,
-    pub at_most: Option<usize>,
-}
 
 /// Which feedback is asked for: in a project, on some subjects, at some places in them, given by some.
 /// Each narrows what the others leave; what is not named does not narrow, so nothing named would be everything.
@@ -93,6 +55,11 @@ impl Asked {
         self.subjects.as_ref().map_or(0, Vec::len) + self.places.as_ref().map_or(0, Places::len)
     }
 
+    /// Refuses where more than `COUNTED_AT_ONCE` subjects and places are looked on at once.
+    pub(crate) fn assert_within_limit(&self) -> Result<(), FeedbackError> {
+        limit::assert_within(self.looked_on())
+    }
+
     /// Whether a piece is among those asked for: in the project, on a subject, at a place and by a giver named.
     /// With no subjects named it is feedback on the work alone, as replies are asked for by the piece they are given on.
     pub fn holds(&self, piece: &CataloguedFeedback) -> bool {
@@ -116,20 +83,3 @@ impl Asked {
             })
     }
 }
-
-/// Whether feedback given is still to be worked through, or done.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Status {
-    Pending,
-    Done,
-}
-
-impl Status {
-    /// Whether a piece is pending or done as asked.
-    pub fn holds(self, piece: &CataloguedFeedback) -> bool {
-        piece.done == (self == Self::Done)
-    }
-}
-
-/// The most subjects counted at once, so one question stays small however many subjects there are.
-pub const COUNTED_AT_ONCE: usize = 100;

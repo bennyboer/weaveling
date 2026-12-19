@@ -11,9 +11,10 @@ use messaging::{Listener, Message, RoutingKey};
 use serde_json::json;
 use transacting::InMemoryTransactions;
 
-use crate::support::{
-    READING_COPY, a_passage, as_, drafted, feedback, feedback_with_events, saying,
-};
+use crate::support;
+use crate::support::READING_COPY;
+use crate::wiring;
+use crate::wiring::Fed;
 
 fn ada() -> Agent {
     Agent::Account(AccountId::from("account_ada"))
@@ -21,8 +22,8 @@ fn ada() -> Agent {
 
 /// One comment given on a passage of the loom copy.
 async fn given(server: &TestServer, comment: &str) -> FeedbackDTO {
-    drafted(server, a_passage(), saying(comment)).await;
-    let response = crate::support::submitting_on(server, READING_COPY).await;
+    support::drafted(server, support::a_passage(), support::saying(comment)).await;
+    let response = support::submitting_on(server, READING_COPY).await;
     response.assert_status_ok();
 
     response.json::<Vec<FeedbackDTO>>().remove(0)
@@ -36,7 +37,7 @@ async fn replied(server: &TestServer, to: &str, comment: &str) -> FeedbackDTO {
             about: AboutDTO::Feedback {
                 feedback: to.to_owned(),
             },
-            comment: saying(comment),
+            comment: support::saying(comment),
         })
         .await;
     response.assert_status(StatusCode::CREATED);
@@ -62,8 +63,11 @@ fn found<'a>(listed: &'a [FeedbackDTO], piece: &FeedbackDTO) -> &'a FeedbackDTO 
 async fn what_a_writer_erased_keeps_its_place_saying_nothing_and_naming_nobody_and_the_replies_on_it_stay()
  {
     // given: ada's comment and bea's reply on it, bea's comment and ada's reply on that
-    let feedback = feedback().await;
-    let (ada_s, bea_s) = (as_(&feedback, "account_ada"), as_(&feedback, "account_bea"));
+    let feedback = wiring::a_workbench().await;
+    let (ada_s, bea_s) = (
+        support::as_(&feedback, "account_ada"),
+        support::as_(&feedback, "account_bea"),
+    );
     let adas = given(&ada_s, "Which boats?").await;
     let beas_reply = replied(&bea_s, &adas.id, "The fishing boats.").await;
     let beas = given(&bea_s, "Too slow.").await;
@@ -86,13 +90,13 @@ async fn what_a_writer_erased_keeps_its_place_saying_nothing_and_naming_nobody_a
     // and: bea's comment stands as she gave it
     let kept = found(&on_the_copy, &beas);
     assert!(!kept.erased);
-    assert_eq!(kept.comment, saying("Too slow."));
+    assert_eq!(kept.comment, support::saying("Too slow."));
     // and: bea's reply on ada's comment still reads
     let on_adas = listed_on(&bea_s, &format!("feedback:{}", adas.id)).await;
     assert_eq!(on_adas.len(), 1);
     assert_eq!(
         found(&on_adas, &beas_reply).comment,
-        saying("The fishing boats.")
+        support::saying("The fishing boats.")
     );
     // and: ada's reply on bea's comment stays in its thread, erased too
     let on_beas = listed_on(&bea_s, &format!("feedback:{}", beas.id)).await;
@@ -105,8 +109,9 @@ async fn what_a_writer_erased_keeps_its_place_saying_nothing_and_naming_nobody_a
 #[tokio::test]
 async fn what_was_erased_leaves_no_word_of_it_nor_its_writer_in_its_events() {
     // given: ada's comment given on a passage
-    let (feedback, events) = feedback_with_events().await;
-    let ada_s = as_(&feedback, "account_ada");
+    let feedback = wiring::a_workbench().await;
+    let events = feedback.events();
+    let ada_s = support::as_(&feedback, "account_ada");
     let adas = given(&ada_s, "Which boats?").await;
 
     // when: ada's comments are erased
@@ -144,10 +149,15 @@ async fn what_was_erased_leaves_no_word_of_it_nor_its_writer_in_its_events() {
 #[tokio::test]
 async fn erasing_again_changes_nothing_and_leaves_drafts_to_be_dropped_apart() {
     // given: ada's comment given, and her draft
-    let feedback = feedback().await;
-    let ada_s = as_(&feedback, "account_ada");
+    let feedback = wiring::a_workbench().await;
+    let ada_s = support::as_(&feedback, "account_ada");
     let adas = given(&ada_s, "Which boats?").await;
-    let draft = drafted(&ada_s, a_passage(), saying("Still thinking.")).await;
+    let draft = support::drafted(
+        &ada_s,
+        support::a_passage(),
+        support::saying("Still thinking."),
+    )
+    .await;
 
     // when: ada's comments are erased twice
     for _ in 0..2 {
@@ -158,7 +168,7 @@ async fn erasing_again_changes_nothing_and_leaves_drafts_to_be_dropped_apart() {
     }
 
     // then: her comment is erased once and for all
-    let bea_s = as_(&feedback, "account_bea");
+    let bea_s = support::as_(&feedback, "account_bea");
     let on_the_copy = listed_on(&bea_s, &format!("reading_copy:{READING_COPY}")).await;
     assert!(found(&on_the_copy, &adas).erased);
     // and: her draft is still hers, as drafts are dropped rather than erased
@@ -170,7 +180,7 @@ async fn erasing_again_changes_nothing_and_leaves_drafts_to_be_dropped_apart() {
         .json::<Vec<FeedbackDTO>>();
     assert_eq!(drafts.len(), 1);
     assert_eq!(drafts[0].id, draft.id);
-    assert_eq!(drafts[0].comment, saying("Still thinking."));
+    assert_eq!(drafts[0].comment, support::saying("Still thinking."));
 }
 
 /// `account.deleted` for ada, saying whether her comments are to be deleted too.
@@ -189,7 +199,7 @@ fn ada_deleted(delete_comments: bool) -> Message {
 }
 
 /// The feedback hearing ada's account deleted, as its listener of account names does, and settling after.
-async fn hears_ada_deleted(feedback: &crate::support::Fed, delete_comments: bool) {
+async fn hears_ada_deleted(feedback: &Fed, delete_comments: bool) {
     let listener = Inboxed::new(
         RememberAccountNamesListener::new(
             (**feedback).clone(),
@@ -212,8 +222,11 @@ async fn hears_ada_deleted(feedback: &crate::support::Fed, delete_comments: bool
 async fn an_account_deleted_asking_for_its_comments_to_go_finds_them_erased_and_the_replies_on_them_stay()
  {
     // given: ada's comment, and bea's reply on it
-    let feedback = feedback().await;
-    let (ada_s, bea_s) = (as_(&feedback, "account_ada"), as_(&feedback, "account_bea"));
+    let feedback = wiring::a_workbench().await;
+    let (ada_s, bea_s) = (
+        support::as_(&feedback, "account_ada"),
+        support::as_(&feedback, "account_bea"),
+    );
     let adas = given(&ada_s, "Which boats?").await;
     let beas_reply = replied(&bea_s, &adas.id, "The fishing boats.").await;
 
@@ -230,24 +243,24 @@ async fn an_account_deleted_asking_for_its_comments_to_go_finds_them_erased_and_
     let on_adas = listed_on(&bea_s, &format!("feedback:{}", adas.id)).await;
     assert_eq!(
         found(&on_adas, &beas_reply).comment,
-        saying("The fishing boats.")
+        support::saying("The fishing boats.")
     );
 }
 
 #[tokio::test]
 async fn an_account_deleted_keeping_its_comments_leaves_them_saying_what_they_said_naming_nobody() {
     // given: ada's comment
-    let feedback = feedback().await;
-    let adas = given(&as_(&feedback, "account_ada"), "Which boats?").await;
+    let feedback = wiring::a_workbench().await;
+    let adas = given(&support::as_(&feedback, "account_ada"), "Which boats?").await;
 
     // when: ada's account is deleted, her comments kept
     hears_ada_deleted(&feedback, false).await;
 
     // then: her comment still says what it said, naming nobody
-    let bea_s = as_(&feedback, "account_bea");
+    let bea_s = support::as_(&feedback, "account_bea");
     let on_the_copy = listed_on(&bea_s, &format!("reading_copy:{READING_COPY}")).await;
     let kept = found(&on_the_copy, &adas);
     assert!(!kept.erased);
-    assert_eq!(kept.comment, saying("Which boats?"));
+    assert_eq!(kept.comment, support::saying("Which boats?"));
     assert_eq!(kept.written_by, None);
 }

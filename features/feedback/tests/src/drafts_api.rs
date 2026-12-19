@@ -4,56 +4,63 @@ use feedback_contract::{
     RewriteFeedbackRequest, refused,
 };
 
-use crate::support::{
-    a_passage, as_, drafted, feedback, in_the_copy, on_the_copy, refusal, saying,
-};
+use crate::support;
+use crate::wiring;
 
 #[tokio::test]
 async fn a_draft_is_written_about_a_passage_a_scene_a_section_or_the_whole_copy() {
     // given: the feedback
-    let feedback = feedback().await;
-    let ada = as_(&feedback, "account_ada");
+    let feedback = wiring::a_workbench().await;
+    let ada = support::as_(&feedback, "account_ada");
 
     // when: ada drafts on each kind of place
     let mut made = Vec::new();
     for about in [
-        a_passage(),
-        in_the_copy(ReadingCopyPlaceDTO::Scene {
+        support::a_passage(),
+        support::in_the_copy(ReadingCopyPlaceDTO::Scene {
             scene: "scene_harbour".to_owned(),
         }),
-        in_the_copy(ReadingCopyPlaceDTO::Section {
+        support::in_the_copy(ReadingCopyPlaceDTO::Section {
             section: "section_morning".to_owned(),
         }),
-        in_the_copy(ReadingCopyPlaceDTO::Whole),
+        support::in_the_copy(ReadingCopyPlaceDTO::Whole),
     ] {
-        made.push(drafted(&ada, about, saying("This stopped me.")).await);
+        made.push(support::drafted(&ada, about, support::saying("This stopped me.")).await);
     }
 
     // then: each is a draft of hers, about what she chose
     for draft in &made {
         assert!(draft.draft);
         assert!(draft.by_you);
-        assert_eq!(draft.comment, saying("This stopped me."));
+        assert_eq!(draft.comment, support::saying("This stopped me."));
     }
-    assert_eq!(made[0].about, a_passage());
-    assert_eq!(made[3].about, in_the_copy(ReadingCopyPlaceDTO::Whole));
+    assert_eq!(made[0].about, support::a_passage());
+    assert_eq!(
+        made[3].about,
+        support::in_the_copy(ReadingCopyPlaceDTO::Whole)
+    );
     // and: she finds them on the copy, in the order she wrote them
-    assert_eq!(on_the_copy(&ada).await, made);
+    assert_eq!(support::on_the_copy(&ada).await, made);
 }
 
 #[tokio::test]
 async fn a_draft_is_seen_by_whoever_wrote_it_alone() {
     // given: a draft of ada's
-    let feedback = feedback().await;
-    let draft = drafted(&as_(&feedback, "account_ada"), a_passage(), saying("Mine.")).await;
-    let hedy = as_(&feedback, "account_hedy");
+    let feedback = wiring::a_workbench().await;
+    let draft = support::drafted(
+        &support::as_(&feedback, "account_ada"),
+        support::a_passage(),
+        support::saying("Mine."),
+    )
+    .await;
+    let hedy = support::as_(&feedback, "account_hedy");
 
     // expect: hedy finds nothing on the copy
-    assert_eq!(on_the_copy(&hedy).await, vec![]);
+    assert_eq!(support::on_the_copy(&hedy).await, vec![]);
     // and: to her it is not there to rewrite or delete
     hedy.put(&format!("/feedback/{}/comment", draft.id))
         .json(&RewriteFeedbackRequest {
-            comment: saying("Not mine."),
+            comment: support::saying("Not mine."),
         })
         .await
         .assert_status(StatusCode::NOT_FOUND);
@@ -65,9 +72,14 @@ async fn a_draft_is_seen_by_whoever_wrote_it_alone() {
 #[tokio::test]
 async fn a_draft_is_rewritten_and_deleted_by_whoever_wrote_it() {
     // given: a draft of ada's
-    let feedback = feedback().await;
-    let ada = as_(&feedback, "account_ada");
-    let draft = drafted(&ada, a_passage(), saying("First thought.")).await;
+    let feedback = wiring::a_workbench().await;
+    let ada = support::as_(&feedback, "account_ada");
+    let draft = support::drafted(
+        &ada,
+        support::a_passage(),
+        support::saying("First thought."),
+    )
+    .await;
     // and: what she says now, formatted
     let now = vec![
         CommentBlockDTO::Paragraph {
@@ -118,7 +130,7 @@ async fn a_draft_is_rewritten_and_deleted_by_whoever_wrote_it() {
     // then: it says what she says now, as she formatted it
     rewritten.assert_status_ok();
     assert_eq!(rewritten.json::<FeedbackDTO>().comment, now);
-    assert_eq!(on_the_copy(&ada).await[0].comment, now);
+    assert_eq!(support::on_the_copy(&ada).await[0].comment, now);
 
     // when: she deletes it
     ada.delete(&format!("/feedback/{}", draft.id))
@@ -126,32 +138,32 @@ async fn a_draft_is_rewritten_and_deleted_by_whoever_wrote_it() {
         .assert_status(StatusCode::NO_CONTENT);
 
     // then: it is gone
-    assert_eq!(on_the_copy(&ada).await, vec![]);
+    assert_eq!(support::on_the_copy(&ada).await, vec![]);
 }
 
 #[tokio::test]
 async fn a_blank_draft_an_unsafe_link_or_a_passage_holding_nothing_is_refused() {
     // given: the feedback
-    let feedback = feedback().await;
-    let ada = as_(&feedback, "account_ada");
+    let feedback = wiring::a_workbench().await;
+    let ada = support::as_(&feedback, "account_ada");
 
     // expect: a draft saying nothing is refused
     let blank = ada
         .post("/feedback")
         .json(&DraftFeedbackRequest {
             kind: feedback_contract::FeedbackKindDTO::Comment,
-            about: in_the_copy(ReadingCopyPlaceDTO::Whole),
-            comment: saying("  "),
+            about: support::in_the_copy(ReadingCopyPlaceDTO::Whole),
+            comment: support::saying("  "),
         })
         .await;
     blank.assert_status(StatusCode::BAD_REQUEST);
-    assert_eq!(refusal(&blank), refused::COMMENT_BLANK);
+    assert_eq!(support::refusal(&blank), refused::COMMENT_BLANK);
     // and: a link to a script is refused
     let scripted = ada
         .post("/feedback")
         .json(&DraftFeedbackRequest {
             kind: feedback_contract::FeedbackKindDTO::Comment,
-            about: in_the_copy(ReadingCopyPlaceDTO::Whole),
+            about: support::in_the_copy(ReadingCopyPlaceDTO::Whole),
             comment: vec![CommentBlockDTO::Paragraph {
                 runs: vec![CommentRunDTO::Text {
                     text: "click".to_owned(),
@@ -163,34 +175,34 @@ async fn a_blank_draft_an_unsafe_link_or_a_passage_holding_nothing_is_refused() 
         })
         .await;
     scripted.assert_status(StatusCode::BAD_REQUEST);
-    assert_eq!(refusal(&scripted), refused::COMMENT_LINK_UNSAFE);
+    assert_eq!(support::refusal(&scripted), refused::COMMENT_LINK_UNSAFE);
     // and: a passage of no characters is refused
     let empty = ada
         .post("/feedback")
         .json(&DraftFeedbackRequest {
             kind: feedback_contract::FeedbackKindDTO::Comment,
-            about: in_the_copy(ReadingCopyPlaceDTO::Passage {
+            about: support::in_the_copy(ReadingCopyPlaceDTO::Passage {
                 scene: "scene_harbour".to_owned(),
                 block_path: vec![0],
                 from: 4,
                 to: 4,
                 quote: String::new(),
             }),
-            comment: saying("Hm."),
+            comment: support::saying("Hm."),
         })
         .await;
     empty.assert_status(StatusCode::UNPROCESSABLE_ENTITY);
-    assert_eq!(refusal(&empty), refused::PASSAGE_EMPTY);
+    assert_eq!(support::refusal(&empty), refused::PASSAGE_EMPTY);
     // and: nothing was drafted
-    assert_eq!(on_the_copy(&ada).await, vec![]);
+    assert_eq!(support::on_the_copy(&ada).await, vec![]);
 }
 
 #[tokio::test]
 async fn drafts_are_asked_for_by_where_they_lie_and_are_neither_pending_nor_done() {
     // given: a draft of ada's on the copy
-    let feedback = feedback().await;
-    let ada = as_(&feedback, "account_ada");
-    let draft = drafted(&ada, a_passage(), saying("Mine.")).await;
+    let feedback = wiring::a_workbench().await;
+    let ada = support::as_(&feedback, "account_ada");
+    let draft = support::drafted(&ada, support::a_passage(), support::saying("Mine.")).await;
 
     // expect: she finds it on its scene as on its copy
     let on_scene = ada
@@ -203,5 +215,5 @@ async fn drafts_are_asked_for_by_where_they_lie_and_are_neither_pending_nor_done
         .get("/feedback/drafts?project=project_loom&places=scene:scene_harbour&status=pending")
         .await;
     by_status.assert_status(StatusCode::BAD_REQUEST);
-    assert_eq!(refusal(&by_status), refused::STATUS_UNKNOWN);
+    assert_eq!(support::refusal(&by_status), refused::STATUS_UNKNOWN);
 }

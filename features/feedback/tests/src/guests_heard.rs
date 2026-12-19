@@ -1,53 +1,33 @@
 use std::sync::Arc;
 
-use access::{InMemoryAccess, KeptAccess};
-use account_names::InMemoryAccountNames;
 use clock::FixedClock;
-use eventsourcing::{AccountId, Agent, GuestId, InMemoryEventStore};
-use feedback_catalog::{
-    InMemoryFeedbackCatalog, InMemoryGuestNameCatalog, InMemoryKnownProjectGuestCatalog,
-    InMemoryReadingCopyCatalog, InMemoryWatchCatalog,
-};
-use feedback_core::{
-    FeedbackCore, GuestNameCatalog, KnownProjectGuestCatalog, NobodyFollows, ReadingCopyLink,
-};
-use feedback_messaging::{
-    LetGuestsGiveFeedbackListener, RememberGuestNamesListener, RememberKnownProjectGuestsListener,
-};
-use guest_access::{GuestAccessCatalog, InMemoryGuestAccess, Subject};
+use eventsourcing::{AccountId, Agent, GuestId};
+use feedback_core::{GuestNameCatalog, KnownProjectGuestCatalog, ReadingCopyLink};
+use guest_access::{GuestAccessCatalog, Subject};
 use guests_contract::{FORGOTTEN, JOINED, LET_BACK_IN, RENAMED, SHUT_OUT, known_project_guest};
-use inbox::{InMemoryInbox, Inboxed};
-use messaging::{Listener, Message, RoutingKey};
+use messaging::{Message, RoutingKey};
 use serde_json::{Value, json};
-use transacting::InMemoryTransactions;
+
+use crate::wiring;
+use crate::wiring::Fed;
 
 const FOR_LENA: &str = "copy_for_lena";
 
-/// The feedback, what it keeps of guests, and its listeners for them.
+/// The feedback as it is wired, told what the guests tell.
 struct Hearing {
-    feedback: FeedbackCore,
-    names: Arc<InMemoryGuestNameCatalog>,
-    known: Arc<InMemoryKnownProjectGuestCatalog>,
-    access: Arc<InMemoryGuestAccess>,
-    listeners: Vec<Box<dyn Listener>>,
+    feedback: Fed,
 }
 
 impl Hearing {
     async fn told(&self, message: &Message) {
-        for listener in &self.listeners {
-            if listener.hears(&message.routing) {
-                listener
-                    .handle(message)
-                    .await
-                    .expect("what the guests tell is taken in");
-            }
-        }
+        self.feedback.told(message).await;
     }
 
     async fn name_of_priya(&self) -> Option<String> {
         let priya = GuestId::from("guest_priya");
 
-        self.names
+        self.feedback
+            .guest_names()
             .names_of(std::slice::from_ref(&priya))
             .await
             .expect("asking should succeed")
@@ -57,7 +37,8 @@ impl Hearing {
     /// Those of priya's guests the feedback would tell of mentions.
     async fn told_of_mentions(&self) -> Vec<GuestId> {
         let mut told: Vec<GuestId> = self
-            .known
+            .feedback
+            .known_guests()
             .told_of_mentions_among(&[
                 GuestId::from("guest_priya"),
                 GuestId::from("guest_priya_on_the_weft"),
@@ -72,61 +53,17 @@ impl Hearing {
     }
 
     async fn subjects_of(&self, guest: &Agent) -> Vec<Subject> {
-        self.access
+        self.feedback
+            .guest_access()
             .subjects_of(guest)
             .await
             .expect("asking should succeed")
     }
 }
 
-fn hearing() -> Hearing {
-    let clock = Arc::new(FixedClock::new(clock::at(1_700_000_000)));
-    let transactions = Arc::new(InMemoryTransactions::new());
-    let access = KeptAccess::new(Arc::new(InMemoryAccess::new()));
-    let names = Arc::new(InMemoryGuestNameCatalog::new());
-    let known = Arc::new(InMemoryKnownProjectGuestCatalog::new());
-    let guest_access = Arc::new(InMemoryGuestAccess::new());
-    let feedback = FeedbackCore::new(
-        Arc::new(InMemoryEventStore::new()),
-        Arc::new(InMemoryFeedbackCatalog::new()),
-        Arc::new(InMemoryReadingCopyCatalog::new()),
-        Arc::new(InMemoryAccountNames::new()),
-        names.clone(),
-        known.clone(),
-        guest_access.clone(),
-        Arc::new(NobodyFollows),
-        Arc::new(InMemoryEventStore::new()),
-        Arc::new(InMemoryWatchCatalog::new()),
-        transactions.clone(),
-        access.clone(),
-        Arc::new(access),
-        clock.clone(),
-    );
-    let inbox = Arc::new(InMemoryInbox::new(clock));
-    let listeners: Vec<Box<dyn Listener>> = vec![
-        Box::new(Inboxed::new(
-            RememberGuestNamesListener::new(feedback.clone()),
-            transactions.clone(),
-            inbox.clone(),
-        )),
-        Box::new(Inboxed::new(
-            RememberKnownProjectGuestsListener::new(feedback.clone()),
-            transactions.clone(),
-            inbox.clone(),
-        )),
-        Box::new(Inboxed::new(
-            LetGuestsGiveFeedbackListener::new(feedback.clone()),
-            transactions,
-            inbox,
-        )),
-    ];
-
+async fn hearing() -> Hearing {
     Hearing {
-        feedback,
-        names,
-        known,
-        access: guest_access,
-        listeners,
+        feedback: wiring::a_workbench_on(Arc::new(FixedClock::new(clock::at(1_700_000_000)))).await,
     }
 }
 
@@ -208,7 +145,7 @@ fn priya() -> Agent {
 #[tokio::test]
 async fn a_guest_who_joined_is_let_in_under_the_name_they_go_by_until_their_copy_is_deleted() {
     // given: the feedback hearing of guests
-    let hearing = hearing();
+    let hearing = hearing().await;
 
     // when: priya joins the copy for lena, and is renamed
     hearing.told(&priya_joined()).await;
@@ -240,7 +177,7 @@ async fn a_guest_who_joined_is_let_in_under_the_name_they_go_by_until_their_copy
 #[tokio::test]
 async fn an_account_that_joined_is_let_in_as_itself_and_named_by_no_guest_s_name() {
     // given: the feedback hearing of guests
-    let hearing = hearing();
+    let hearing = hearing().await;
 
     // when: marta, an account, joins the copy for lena as herself
     hearing.told(&marta_joined()).await;
@@ -255,7 +192,8 @@ async fn an_account_that_joined_is_let_in_as_itself_and_named_by_no_guest_s_name
     // and: no guest is named for her, as she goes by her account's name
     assert!(
         hearing
-            .names
+            .feedback
+            .guest_names()
             .names_of(&[GuestId::from("guest_of_marta")])
             .await
             .expect("asking should succeed")
@@ -266,7 +204,7 @@ async fn an_account_that_joined_is_let_in_as_itself_and_named_by_no_guest_s_name
 #[tokio::test]
 async fn a_guest_let_back_in_stays_in_whatever_order_their_shut_out_and_let_back_in_are_heard() {
     // given: the feedback hearing of guests, and priya, who joined the copy for lena
-    let hearing = hearing();
+    let hearing = hearing().await;
     hearing.told(&priya_joined()).await;
     let shut_out = told_of(
         "guest_priya",
@@ -295,7 +233,7 @@ async fn a_guest_let_back_in_stays_in_whatever_order_their_shut_out_and_let_back
 #[tokio::test]
 async fn a_guest_shut_out_gives_feedback_on_their_copy_no_more() {
     // given: the feedback hearing of guests, and priya, who joined the copy for lena
-    let hearing = hearing();
+    let hearing = hearing().await;
     hearing.told(&priya_joined()).await;
 
     // when: she is shut out
@@ -328,7 +266,7 @@ fn marta() -> Agent {
 #[tokio::test]
 async fn a_guest_forgotten_gives_feedback_no_more_until_they_join_again_after() {
     // given: the feedback hearing of guests, and priya and marta, who joined the copy for lena
-    let hearing = hearing();
+    let hearing = hearing().await;
     hearing.told(&priya_joined()).await;
     hearing.told(&marta_joined()).await;
     let lena_s = vec![Subject::new("reading_copy", FOR_LENA)];
@@ -383,7 +321,7 @@ async fn a_guest_forgotten_gives_feedback_no_more_until_they_join_again_after() 
 #[tokio::test]
 async fn a_guest_forgotten_is_named_no_more_however_late_their_renaming_comes() {
     // given: the feedback hearing of guests, and priya, who joined the copy for lena
-    let hearing = hearing();
+    let hearing = hearing().await;
     hearing.told(&priya_joined()).await;
 
     // when: she is forgotten, and only then is her renaming heard, late
@@ -407,7 +345,7 @@ async fn a_guest_forgotten_is_named_no_more_however_late_their_renaming_comes() 
 #[tokio::test]
 async fn a_guest_is_told_of_mentions_while_whom_their_project_knows_them_as_consents_by_mail() {
     // given: the feedback hearing of guests
-    let hearing = hearing();
+    let hearing = hearing().await;
 
     // when: priya joins the loom and its weft as whom the loom knows, consenting to mentions by mail on the loom
     for told in [
@@ -481,7 +419,7 @@ async fn a_guest_is_told_of_mentions_while_whom_their_project_knows_them_as_cons
 #[tokio::test]
 async fn whom_a_project_forgot_is_told_of_mentions_no_more() {
     // given: priya joined the loom, consenting to mentions by mail
-    let hearing = hearing();
+    let hearing = hearing().await;
     hearing
         .told(&told_of_known(
             known_project_guest::JOINED,

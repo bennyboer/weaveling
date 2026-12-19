@@ -1,4 +1,4 @@
-use eventsourcing::{AccountId, Agent, AggregateId};
+use eventsourcing::{AccountId, Agent};
 
 use crate::about::Subject;
 use crate::error::FeedbackError;
@@ -96,25 +96,10 @@ impl FeedbackCore {
     /// Takes a piece's words and its writer away and collapses its events into a snapshot without them,
     /// forgetting the messages already sent about it, all in one transaction.
     async fn erase_words_of(&self, piece: FeedbackId) -> Result<(), FeedbackError> {
-        let aggregate = AggregateId::from(&piece);
-
         transacting::retrying!(&*self.transactions, |transaction| {
-            self.events
-                .execute(
-                    transaction,
-                    &aggregate,
-                    FeedbackCommand::Erase,
-                    &Agent::System,
-                )
-                .await?;
-            self.events
-                .compact(transaction, &aggregate, &Agent::System)
-                .await?;
-            self.events
-                .forget_published(transaction, &aggregate)
-                .await?;
-
-            Ok::<_, FeedbackError>(())
+            self.service
+                .erase(transaction, piece, FeedbackCommand::Erase, &Agent::System)
+                .await
         })
     }
 
@@ -176,23 +161,10 @@ impl FeedbackCore {
     ) -> Result<(), FeedbackError> {
         Box::pin(self.erased_in_batches(&Subject::Feedback(piece), Swept::Everything)).await?;
 
-        let aggregate = AggregateId::from(&piece);
-
         transacting::retrying!(&*self.transactions, |transaction| {
-            self.events
-                .execute(
-                    transaction,
-                    &aggregate,
-                    FeedbackCommand::Delete(deleter),
-                    agent,
-                )
-                .await?;
-            self.events.compact(transaction, &aggregate, agent).await?;
-            self.events
-                .forget_published(transaction, &aggregate)
-                .await?;
-
-            Ok::<_, FeedbackError>(())
+            self.service
+                .erase(transaction, piece, FeedbackCommand::Delete(deleter), agent)
+                .await
         })
     }
 }

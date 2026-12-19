@@ -1,12 +1,9 @@
-use guest_access::{GuestAccessCatalog, InMemoryGuestAccess};
 use std::error::Error;
 use std::sync::Arc;
 use std::time::Duration;
 
-use access::{InMemoryAccess, KeptAccess};
 use account_names::{AccountNameCatalog, InMemoryAccountNames};
 use async_trait::async_trait;
-use authorizing::Authorizer;
 use chores::{Chore, ForgetOldTombstones};
 use eventsourcing::{EventStore, InMemoryEventStore};
 use feedback_catalog::{
@@ -27,11 +24,14 @@ use feedback_messaging::{
     StopWatchingOfMembersGoneListener, SweepFeedbackOfDeletedReadingCopyListener,
     WatchReadingCopiesMadeListener, WatchThreadsWrittenInListener,
 };
-use inbox::{Hearing, InMemoryInbox, Inbox};
+use feedback_rest::{GivenFeedbackChanges, TellingFollowers};
+use guest_access::{GuestAccessCatalog, InMemoryGuestAccess};
 use live::Broadcaster;
 use outbox::{InMemoryOutbox, Outbox};
 use transacting::{InMemoryTransactions, Transactions};
-use wiring::{Context, EventSourced, Feature, Wired};
+#[cfg(any(feature = "postgres", feature = "sqlite"))]
+use wiring::EventSourced;
+use wiring::{Context, Feature, Heard, Wired};
 
 /// How many closed reading copies have their drafts dropped together, before the chore asks for more.
 const CLOSED_EACH_BATCH: usize = 100;
@@ -78,20 +78,17 @@ pub struct Ports {
     pub watches: Arc<dyn EventStore<WatchesEvent>>,
     pub watchers: Arc<dyn WatchCatalog>,
     pub transactions: Arc<dyn Transactions>,
-    pub access: KeptAccess,
-    pub inbox: Arc<dyn Inbox>,
+    pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,
 }
 
-pub fn wire(ports: &Ports, context: &Context) -> Wired {
-    let hearing = Hearing::new(ports.transactions.clone(), ports.inbox.clone());
-    let authorizer: Arc<dyn Authorizer> = if context.with_accounts {
-        Arc::new(ports.access.clone())
-    } else {
-        Arc::new(ports.access.clone().without_accounts())
-    };
-    let broadcaster = Broadcaster::new();
-    let feedback = FeedbackCore::new(
+/// The feedback core over its ports, telling whoever follows its projects live on the broadcaster.
+pub fn core(
+    ports: &Ports,
+    context: &Context,
+    broadcaster: Broadcaster<GivenFeedbackChanges>,
+) -> FeedbackCore {
+    FeedbackCore::new(
         ports.events.clone(),
         ports.feedback.clone(),
         ports.copies.clone(),
@@ -99,14 +96,20 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
         ports.guest_names.clone(),
         ports.known_guests.clone(),
         ports.guest_access.clone(),
-        Arc::new(feedback_rest::TellingFollowers::new(broadcaster.clone())),
+        Arc::new(TellingFollowers::new(broadcaster)),
         ports.watches.clone(),
         ports.watchers.clone(),
         ports.transactions.clone(),
-        ports.access.clone(),
-        authorizer,
+        ports.heard.access.clone(),
+        ports.heard.authorizer(context),
         context.clock.clone(),
-    );
+    )
+}
+
+pub fn wire(ports: &Ports, context: &Context) -> Wired {
+    let hearing = ports.heard.hearing(ports.transactions.clone());
+    let broadcaster = Broadcaster::new();
+    let feedback = core(ports, context, broadcaster.clone());
 
     Wired::serving(feedback_rest::router(feedback.clone()))
         .followed_live(vec![feedback_rest::topic(feedback.clone(), broadcaster)])
@@ -151,16 +154,14 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             Arc::new(DropDraftsOfClosedCopies {
                 feedback: feedback.clone(),
             }),
-            Arc::new(ForgetOldTombstones::new(
+            Arc::new(ForgetOldTombstones::of(
                 "forget-old-feedback-tombstones",
-                chores::tombstones_by(move |before, at_most| {
-                    let feedback = feedback.clone();
-                    async move {
-                        feedback
-                            .forget_tombstones_laid_before(before, at_most)
-                            .await
-                    }
-                }),
+                feedback,
+                |feedback: FeedbackCore, before, at_most| async move {
+                    feedback
+                        .forget_tombstones_laid_before(before, at_most)
+                        .await
+                },
                 context.clock.clone(),
             )),
             Arc::new(hearing.forgetting("forget-old-feedback-hearings", context.clock.clone())),
@@ -191,8 +192,7 @@ fn kept_in_memory(context: &Context) -> Ports {
         )),
         watchers: Arc::new(InMemoryWatchCatalog::new()),
         transactions: Arc::new(InMemoryTransactions::new()),
-        access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
-        inbox: Arc::new(InMemoryInbox::new(context.clock.clone())),
+        heard: Heard::in_memory(context),
         outbox,
     }
 }
@@ -242,8 +242,7 @@ impl Feature for FeedbackFeature {
             )),
             watchers: Arc::new(feedback_catalog::PostgresWatchCatalog::new(pool.clone())),
             transactions,
-            access: KeptAccess::new(Arc::new(access::PostgresAccess::new(pool))),
-            inbox: Arc::new(inbox::PostgresInbox::new(context.clock.clone())),
+            heard: Heard::on_postgres(&pool, context),
             outbox,
         })
     }
@@ -254,11 +253,12 @@ impl Feature for FeedbackFeature {
             eventsourcing::postgres::migrations(),
             outbox::postgres::migrations(),
             feedback_catalog::postgres::migrations(),
-            inbox::postgres::migrations(),
-            access::postgres::migrations(),
             account_names::postgres::migrations(),
             guest_access::postgres::migrations(),
         ]
+        .into_iter()
+        .chain(Heard::postgres_migrations())
+        .collect()
     }
 
     #[cfg(feature = "sqlite")]
@@ -293,8 +293,7 @@ impl Feature for FeedbackFeature {
             )),
             watchers: Arc::new(feedback_catalog::SqliteWatchCatalog::new(pool.clone())),
             transactions,
-            access: KeptAccess::new(Arc::new(access::SqliteAccess::new(pool))),
-            inbox: Arc::new(inbox::SqliteInbox::new(context.clock.clone())),
+            heard: Heard::on_sqlite(&pool, context),
             outbox,
         })
     }
@@ -305,11 +304,12 @@ impl Feature for FeedbackFeature {
             eventsourcing::sqlite::migrations(),
             outbox::sqlite::migrations(),
             feedback_catalog::sqlite::migrations(),
-            inbox::sqlite::migrations(),
-            access::sqlite::migrations(),
             account_names::sqlite::migrations(),
             guest_access::sqlite::migrations(),
         ]
+        .into_iter()
+        .chain(Heard::sqlite_migrations())
+        .collect()
     }
 
     fn outbox(ports: &Ports) -> Option<Arc<dyn Outbox>> {

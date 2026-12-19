@@ -10,7 +10,6 @@ use transacting::postgres::connection;
 
 use crate::kept;
 use crate::kept::copies::KeptReadingCopySummary;
-use crate::postgres::unreachable;
 
 const REMEMBER: &str = "
     INSERT INTO reading_copies
@@ -89,9 +88,9 @@ impl ReadingCopyCatalog for PostgresReadingCopyCatalog {
             .bind(extent_count)
             .bind(summary.times.open_until)
             .bind(summary.times.deleted_on)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -103,9 +102,9 @@ impl ReadingCopyCatalog for PostgresReadingCopyCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(FORGET)
             .bind(copy.to_string())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -118,9 +117,9 @@ impl ReadingCopyCatalog for PostgresReadingCopyCatalog {
             .bind(project.as_str())
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .iter()
-            .map(|row| kept_in(row).map_err(unreachable)?.summary())
+            .map(|row| kept_in(row).map_err(CatalogError::backend)?.summary())
             .collect()
     }
 
@@ -134,10 +133,10 @@ impl ReadingCopyCatalog for PostgresReadingCopyCatalog {
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .iter()
             .map(|row| {
-                let copy: String = row.try_get("copy").map_err(unreachable)?;
+                let copy: String = row.try_get("copy").map_err(CatalogError::backend)?;
 
                 copy.parse::<ReadingCopyId>()
                     .map_err(|why| CatalogError::Backend(why.to_string().into()))

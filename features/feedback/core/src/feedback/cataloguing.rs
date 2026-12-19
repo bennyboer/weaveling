@@ -1,4 +1,4 @@
-use eventsourcing::{Agent, AggregateId, ServiceError};
+use eventsourcing::{Agent, ServiceError};
 use transacting::Transaction;
 
 use crate::about::About;
@@ -28,11 +28,7 @@ impl FeedbackCore {
         piece: &FeedbackId,
     ) -> Result<Catalogued, FeedbackError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
-            let standing = match self
-                .events
-                .latest_within(transaction, &AggregateId::from(piece))
-                .await
-            {
+            let standing = match self.service.latest_within(transaction, piece).await {
                 Ok(standing) => standing,
                 Err(ServiceError::NotFound { .. }) => return Ok(Catalogued::Kept),
                 Err(failure) => return Err(failure.into()),
@@ -94,7 +90,7 @@ impl FeedbackCore {
                 .contains_key(&copy));
         }
         match about.replying_to() {
-            Some(root) => match self.events.latest(&AggregateId::from(root)).await {
+            Some(root) => match self.service.latest(root).await {
                 Ok(standing) => Ok(standing.state.is_deleted()),
                 Err(ServiceError::NotFound { .. }) => Ok(true),
                 Err(failure) => Err(failure.into()),

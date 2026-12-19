@@ -6,7 +6,7 @@ use feedback_core::{
 use time::OffsetDateTime;
 use transacting::Tried;
 
-use crate::suite::{Committing, unreachable};
+use crate::workbench::Committing;
 
 impl<C: ReadingCopyCatalog> Committing<'_, C> {
     pub async fn keep(
@@ -24,7 +24,7 @@ impl<C: ReadingCopyCatalog> Committing<'_, C> {
 
             Ok(kept)
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 
     pub async fn forget(
@@ -40,7 +40,7 @@ impl<C: ReadingCopyCatalog> Committing<'_, C> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 
     pub async fn forget_tombstones_laid_before(
@@ -57,7 +57,7 @@ impl<C: ReadingCopyCatalog> Committing<'_, C> {
 
             Ok(forgotten)
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 }
 
@@ -237,7 +237,7 @@ impl<C: ReadingCopyCatalog> Committing<'_, C> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 }
 
@@ -300,7 +300,7 @@ macro_rules! reading_copies_conformance_case {
     ($workbench:ty, $case:ident) => {
         #[tokio::test]
         async fn $case() {
-            use $crate::suite::Workbench;
+            use $crate::workbench::Workbench;
 
             let bench = <$workbench>::setup().await;
             $crate::reading_copies_suite::$case(&bench.committing()).await;

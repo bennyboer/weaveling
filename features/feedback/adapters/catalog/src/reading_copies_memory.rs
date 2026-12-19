@@ -4,7 +4,7 @@ use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use async_trait::async_trait;
 use feedback_core::{CatalogError, KnownReadingCopy, ReadingCopyCatalog, ReadingCopyLink};
 use time::OffsetDateTime;
-use transacting::{Failure, Transaction};
+use transacting::Transaction;
 
 #[derive(Debug, Clone)]
 struct Kept {
@@ -44,12 +44,8 @@ impl InMemoryReadingCopyCatalog {
         transacting::memory::undo_on_rollback(transaction, move || {
             *into_copies.write().expect("copy catalog lock poisoned") = copies;
         })
-        .map_err(unreachable)
+        .map_err(CatalogError::backend)
     }
-}
-
-fn unreachable(failure: Failure) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
 }
 
 #[async_trait]
@@ -188,7 +184,7 @@ mod tests {
     use transacting::{InMemoryTransactions, Transactions};
 
     use super::*;
-    use crate::suite::Workbench;
+    use crate::workbench::Workbench;
 
     struct InMemory(InMemoryReadingCopyCatalog, InMemoryTransactions);
 

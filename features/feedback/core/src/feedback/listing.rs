@@ -1,108 +1,16 @@
 use std::collections::{HashMap, HashSet};
 
-use authorizing::Act;
 use eventsourcing::{AccountId, Agent, GuestId};
-use time::OffsetDateTime;
 
-use crate::about::{About, Subject};
+use crate::about::Subject;
 use crate::catalog::CataloguedFeedback;
-use crate::comment::{Comment, Mentioned};
+use crate::comment::Mentioned;
 use crate::error::FeedbackError;
 use crate::feedback;
-use crate::feedback::FeedbackCore;
+use crate::feedback::{FeedbackCore, ListedFeedback};
 use crate::id::FeedbackId;
 use crate::link::{ProjectLink, ReadingCopyLink};
-use crate::piece::{Feedback, FeedbackKind};
-
-/// A piece of feedback, as whoever may see it finds it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ListedFeedback {
-    pub id: FeedbackId,
-    pub project: ProjectLink,
-    pub about: About,
-    pub kind: FeedbackKind,
-    /// What it says; none once it was erased, as its writer left.
-    pub comment: Option<Comment>,
-    /// When it was submitted; until then it is a draft, which only whoever wrote it sees.
-    pub submitted_at: Option<OffsetDateTime>,
-    /// Whether what it says was changed after it was submitted.
-    pub edited: bool,
-    /// Whether the authors marked it done.
-    pub done: bool,
-    pub written_by: Agent,
-    /// The name its writer signed up with, where it is known; none once their account is deleted.
-    pub written_by_name: Option<String>,
-    /// Whether its writer is a guest to the project: someone without an account,
-    /// or an account outside the project that was let in to the copy it is given in.
-    pub by_a_guest: bool,
-    pub written_at: OffsetDateTime,
-    /// How many replies are given on it.
-    pub replies: usize,
-    /// Whoever it mentions, as they are now.
-    pub mentioned: HashMap<Mentioned, MentionedAs>,
-}
-
-/// Someone a piece mentions, as they are now: the name they go by, none once they are gone,
-/// and whether they are still in the project, so whoever reads it may find them there; a guest never is.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MentionedAs {
-    pub name: Option<String>,
-    pub in_project: bool,
-}
-
-impl ListedFeedback {
-    pub fn is_draft(&self) -> bool {
-        self.submitted_at.is_none()
-    }
-
-    /// Whether its words and its writer were taken away as its writer left.
-    pub fn is_erased(&self) -> bool {
-        self.comment.is_none()
-    }
-
-    pub(crate) fn of(
-        piece: CataloguedFeedback,
-        names: &Names,
-        replies: &HashMap<FeedbackId, usize>,
-        in_projects: &HashSet<(ProjectLink, AccountId)>,
-        by_guests: &HashSet<FeedbackId>,
-    ) -> Self {
-        let mentioned = piece
-            .mentioned()
-            .into_iter()
-            .map(|who| {
-                let found = MentionedAs {
-                    name: names.of(&Agent::from(&who)),
-                    in_project: match &who {
-                        Mentioned::Account(account) => {
-                            in_projects.contains(&(piece.project.clone(), account.clone()))
-                        }
-                        Mentioned::Guest(_) => false,
-                    },
-                };
-
-                (who, found)
-            })
-            .collect();
-
-        Self {
-            mentioned,
-            written_by_name: names.of(&piece.written_by),
-            by_a_guest: by_guests.contains(&piece.id),
-            replies: replies.get(&piece.id).copied().unwrap_or(0),
-            id: piece.id,
-            project: piece.project,
-            about: piece.about,
-            kind: piece.kind,
-            comment: piece.comment,
-            submitted_at: piece.submitted_at,
-            edited: piece.edited,
-            done: piece.done,
-            written_by: piece.written_by,
-            written_at: piece.written_at,
-        }
-    }
-}
+use crate::piece::Feedback;
 
 impl CataloguedFeedback {
     /// The piece as the catalog keeps it, while it still holds its place; a deleted one is kept no more,
@@ -296,8 +204,7 @@ impl FeedbackCore {
                     continue;
                 }
                 if self
-                    .authorizer
-                    .may(&Agent::Account(account), Act::Read, piece.project.as_str())
+                    .may_read(&Agent::Account(account), &piece.project)
                     .await?
                 {
                     in_projects.insert(pair);

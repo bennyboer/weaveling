@@ -10,7 +10,8 @@ struct KeptSection {
     scenes: Vec<String>,
 }
 
-pub(crate) fn to_json(sections: &[OutlinedSection]) -> String {
+/// The sections as the books table keeps them.
+pub(crate) fn written(sections: &[OutlinedSection]) -> String {
     let kept: Vec<KeptSection> = sections
         .iter()
         .map(|outlined| KeptSection {
@@ -24,9 +25,9 @@ pub(crate) fn to_json(sections: &[OutlinedSection]) -> String {
     serde_json::to_string(&kept).expect("sections are plain data and cannot fail to serialize")
 }
 
-pub(crate) fn from_json(kept: &str) -> Result<Vec<OutlinedSection>, CatalogError> {
-    let kept: Vec<KeptSection> =
-        serde_json::from_str(kept).map_err(|why| CatalogError::Backend(Box::new(why)))?;
+/// The sections the books table keeps, read back.
+pub(crate) fn read(kept: &str) -> Result<Vec<OutlinedSection>, CatalogError> {
+    let kept: Vec<KeptSection> = serde_json::from_str(kept).map_err(CatalogError::backend)?;
 
     Ok(kept
         .into_iter()
@@ -65,7 +66,7 @@ mod tests {
         ];
 
         // when: they are written as kept and read back
-        let read = from_json(&to_json(&sections)).expect("what was written reads back");
+        let read = read(&written(&sections)).expect("what was written reads back");
 
         // then: they are as they were
         assert_eq!(read, sections);

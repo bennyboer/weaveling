@@ -1,14 +1,15 @@
-//! What a piece is about and what it says, and who wrote it, as the catalog's tables keep them, in their own form.
+//! What a piece is about, what it says and what kind it is, as the feedback table keeps them, in their own form.
 
-use eventsourcing::{AccountId, Agent, GuestId};
 use std::str::FromStr;
 
+use eventsourcing::{AccountId, GuestId};
 use feedback_core::{
     About, BlockPath, CatalogError, Comment, CommentBlock, CommentRun, FeedbackId, FeedbackKind,
-    Mentioned, ReadingCopyLink, ReadingCopyPlace, SceneLink, SectionLink, Subject,
+    Mentioned, ReadingCopyLink, ReadingCopyPlace, SceneLink, SectionLink,
 };
 use serde::{Deserialize, Serialize};
-use time::OffsetDateTime;
+
+use crate::kept::NoLongerReadable;
 
 #[derive(Serialize, Deserialize)]
 enum KeptAbout {
@@ -65,22 +66,8 @@ enum KeptMentioned {
     Guest(String),
 }
 
-fn unreadable(failure: impl std::error::Error + Send + Sync + 'static) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
-}
-
-#[derive(Debug)]
-struct NoLongerReadable(&'static str);
-
-impl std::fmt::Display for NoLongerReadable {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "the catalog keeps {} that no longer reads back", self.0)
-    }
-}
-
-impl std::error::Error for NoLongerReadable {}
-
-pub(crate) fn about_to_json(about: &About) -> String {
+/// What a piece is about, as its row keeps it.
+pub(crate) fn about_written(about: &About) -> String {
     let kept = match about {
         About::ReadingCopy {
             reading_copy,
@@ -114,8 +101,9 @@ pub(crate) fn about_to_json(about: &About) -> String {
     serde_json::to_string(&kept).expect("what a piece is about is plain data")
 }
 
-pub(crate) fn about_from_json(json: &str) -> Result<About, CatalogError> {
-    let kept: KeptAbout = serde_json::from_str(json).map_err(unreadable)?;
+/// What a piece is about, read back from its row.
+pub(crate) fn about_read(json: &str) -> Result<About, CatalogError> {
+    let kept: KeptAbout = serde_json::from_str(json).map_err(CatalogError::backend)?;
 
     Ok(match kept {
         KeptAbout::ReadingCopy {
@@ -145,13 +133,14 @@ pub(crate) fn about_from_json(json: &str) -> Result<About, CatalogError> {
             },
         },
         KeptAbout::Feedback { feedback } => About::Feedback {
-            feedback: FeedbackId::from_str(&feedback)
-                .map_err(|_| unreadable(NoLongerReadable("the piece a reply answers")))?,
+            feedback: FeedbackId::from_str(&feedback).map_err(|_| {
+                CatalogError::backend(NoLongerReadable("the piece a reply answers"))
+            })?,
         },
     })
 }
 
-fn kept_run(run: &CommentRun) -> KeptRun {
+fn run_written(run: &CommentRun) -> KeptRun {
     match run {
         CommentRun::Text {
             text,
@@ -174,7 +163,7 @@ fn kept_run(run: &CommentRun) -> KeptRun {
     }
 }
 
-fn run_of(kept: KeptRun) -> CommentRun {
+fn run_read(kept: KeptRun) -> CommentRun {
     match kept {
         KeptRun::Text {
             text,
@@ -199,72 +188,55 @@ fn run_of(kept: KeptRun) -> CommentRun {
     }
 }
 
-pub(crate) fn comment_to_json(comment: &Comment) -> String {
+/// What a piece says, as its row keeps it.
+pub(crate) fn comment_written(comment: &Comment) -> String {
     let kept: Vec<KeptBlock> = comment
         .blocks()
         .iter()
         .map(|block| match block {
             CommentBlock::Paragraph(runs) => {
-                KeptBlock::Paragraph(runs.iter().map(kept_run).collect())
+                KeptBlock::Paragraph(runs.iter().map(run_written).collect())
             }
             CommentBlock::List { ordered, items } => KeptBlock::List {
                 ordered: *ordered,
                 items: items
                     .iter()
-                    .map(|item| item.iter().map(kept_run).collect())
+                    .map(|item| item.iter().map(run_written).collect())
                     .collect(),
             },
-            CommentBlock::Quote(runs) => KeptBlock::Quote(runs.iter().map(kept_run).collect()),
+            CommentBlock::Quote(runs) => KeptBlock::Quote(runs.iter().map(run_written).collect()),
         })
         .collect();
 
     serde_json::to_string(&kept).expect("what a piece says is plain data")
 }
 
-pub(crate) fn comment_from_json(json: &str) -> Result<Comment, CatalogError> {
-    let kept: Vec<KeptBlock> = serde_json::from_str(json).map_err(unreadable)?;
+/// What a piece says, read back from its row.
+pub(crate) fn comment_read(json: &str) -> Result<Comment, CatalogError> {
+    let kept: Vec<KeptBlock> = serde_json::from_str(json).map_err(CatalogError::backend)?;
     let blocks = kept
         .into_iter()
         .map(|block| match block {
             KeptBlock::Paragraph(runs) => {
-                CommentBlock::Paragraph(runs.into_iter().map(run_of).collect())
+                CommentBlock::Paragraph(runs.into_iter().map(run_read).collect())
             }
             KeptBlock::List { ordered, items } => CommentBlock::List {
                 ordered,
                 items: items
                     .into_iter()
-                    .map(|item| item.into_iter().map(run_of).collect())
+                    .map(|item| item.into_iter().map(run_read).collect())
                     .collect(),
             },
-            KeptBlock::Quote(runs) => CommentBlock::Quote(runs.into_iter().map(run_of).collect()),
+            KeptBlock::Quote(runs) => CommentBlock::Quote(runs.into_iter().map(run_read).collect()),
         })
         .collect();
 
-    Comment::new(blocks).map_err(|_| unreadable(NoLongerReadable("a comment")))
-}
-
-/// A subject as two columns keep it: its kind and its id, named as feedback is asked for by them.
-pub(crate) fn subject_columns(subject: &Subject) -> (String, String) {
-    match subject {
-        Subject::ReadingCopy(copy) => ("reading_copy".to_owned(), copy.to_string()),
-        Subject::Feedback(piece) => ("feedback".to_owned(), piece.to_string()),
-    }
-}
-
-/// A subject read back from its two columns.
-pub(crate) fn subject_from_columns(kind: &str, id: &str) -> Result<Subject, CatalogError> {
-    match kind {
-        "reading_copy" => Ok(Subject::ReadingCopy(ReadingCopyLink::from(id))),
-        "feedback" => FeedbackId::from_str(id)
-            .map(Subject::Feedback)
-            .map_err(|_| unreadable(NoLongerReadable("the piece feedback is given on"))),
-        _ => Err(unreadable(NoLongerReadable("what feedback is given on"))),
-    }
+    Comment::new(blocks).map_err(|_| CatalogError::backend(NoLongerReadable("a comment")))
 }
 
 /// Where in its subject a piece lies, as two columns keep it to be asked by: in a reading copy's text the scene,
 /// on it or a passage in it, or the section itself; none for a whole copy. The exact place is kept with what it is about.
-pub(crate) fn place_columns(about: &About) -> (Option<String>, Option<String>) {
+pub(crate) fn place_written(about: &About) -> (Option<String>, Option<String>) {
     match (about.in_scene(), about.on_section()) {
         (Some(scene), _) => (Some("scene".to_owned()), Some(scene.to_string())),
         (None, Some(section)) => (Some("section".to_owned()), Some(section.to_string())),
@@ -272,16 +244,16 @@ pub(crate) fn place_columns(about: &About) -> (Option<String>, Option<String>) {
     }
 }
 
-/// Whoever wrote a piece, as one column keeps them: `account:<id>`, `guest:<id>`, `local` or `system`.
 /// What a piece is, as its row keeps it.
-pub(crate) fn kind_to_text(kind: FeedbackKind) -> &'static str {
+pub(crate) fn kind_written(kind: FeedbackKind) -> &'static str {
     match kind {
         FeedbackKind::Comment => COMMENT,
         FeedbackKind::Remark => "remark",
     }
 }
 
-pub(crate) fn kind_from_text(text: &str) -> Result<FeedbackKind, CatalogError> {
+/// What a piece is, read back from its row.
+pub(crate) fn kind_read(text: &str) -> Result<FeedbackKind, CatalogError> {
     match text {
         COMMENT => Ok(FeedbackKind::Comment),
         "remark" => Ok(FeedbackKind::Remark),
@@ -294,53 +266,9 @@ pub(crate) fn kind_from_text(text: &str) -> Result<FeedbackKind, CatalogError> {
 /// How a comment's row names its kind, which is all that is ever pending.
 pub(crate) const COMMENT: &str = "comment";
 
-pub(crate) fn agent_to_text(agent: &Agent) -> String {
-    match agent {
-        Agent::Account(account) => format!("account:{account}"),
-        Agent::Guest(guest) => format!("guest:{guest}"),
-        Agent::Local => "local".to_owned(),
-        Agent::System => "system".to_owned(),
-    }
-}
-
-pub(crate) fn agent_from_text(text: &str) -> Result<Agent, CatalogError> {
-    match text {
-        "local" => Ok(Agent::Local),
-        "system" => Ok(Agent::System),
-        _ => match text.split_once(':') {
-            Some(("account", account)) => Ok(Agent::Account(AccountId::from(account))),
-            Some(("guest", guest)) => Ok(Agent::Guest(GuestId::from(guest))),
-            _ => Err(unreadable(NoLongerReadable("a writer"))),
-        },
-    }
-}
-
-/// A moment as the tables keep it, in microseconds since the epoch.
-pub(crate) fn in_microseconds(at: OffsetDateTime) -> i64 {
-    i64::try_from(at.unix_timestamp_nanos() / 1_000).expect("a moment fits a signed 64-bit column")
-}
-
-pub(crate) fn from_microseconds(micros: i64) -> Result<OffsetDateTime, CatalogError> {
-    OffsetDateTime::from_unix_timestamp_nanos(i128::from(micros) * 1_000).map_err(unreadable)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn whoever_wrote_a_piece_reads_back_as_kept_whatever_kind_of_agent() {
-        // given: every kind of agent
-        for agent in [
-            Agent::Local,
-            Agent::System,
-            Agent::Account(AccountId::from("account_ada")),
-            Agent::Guest(GuestId::from("guest_priya")),
-        ] {
-            // then: it reads back as it was kept
-            assert_eq!(agent_from_text(&agent_to_text(&agent)).ok(), Some(agent));
-        }
-    }
 
     fn said(text: &str, strong: bool) -> CommentRun {
         CommentRun::Text {
@@ -374,7 +302,7 @@ mod tests {
         .expect("a comment saying something is fine");
 
         // when: it is kept and read back
-        let read = comment_from_json(&comment_to_json(&comment));
+        let read = comment_read(&comment_written(&comment));
 
         // then: it is the same comment
         assert_eq!(read.ok(), Some(comment));
@@ -388,7 +316,7 @@ mod tests {
         };
 
         // when: it is kept and read back
-        let read = about_from_json(&about_to_json(&about));
+        let read = about_read(&about_written(&about));
 
         // then: it is the same
         assert_eq!(read.ok(), Some(about));

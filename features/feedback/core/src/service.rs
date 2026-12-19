@@ -1,0 +1,105 @@
+use std::sync::Arc;
+
+use clock::Clock;
+use eventsourcing::{Agent, AggregateId, EventSourcingService, EventStore, ServiceError, Standing};
+use transacting::Transaction;
+
+use crate::catalog::CataloguedFeedback;
+use crate::error::FeedbackError;
+use crate::id::FeedbackId;
+use crate::piece::{Feedback, FeedbackCommand, FeedbackEvent, FeedbackRefused};
+
+/// The pieces of feedback as their events leave them, each change made within the transaction it is given.
+#[derive(Clone)]
+pub(crate) struct FeedbackService {
+    events: Arc<EventSourcingService<Feedback>>,
+}
+
+impl FeedbackService {
+    pub(crate) fn new(store: Arc<dyn EventStore<FeedbackEvent>>, clock: Arc<dyn Clock>) -> Self {
+        Self {
+            events: Arc::new(EventSourcingService::new(store, clock)),
+        }
+    }
+
+    /// A piece as its events now leave it.
+    pub(crate) async fn latest(
+        &self,
+        piece: &FeedbackId,
+    ) -> Result<Standing<Feedback>, ServiceError<FeedbackRefused>> {
+        self.events.latest(&AggregateId::from(piece)).await
+    }
+
+    /// A piece as its events leave it within a transaction.
+    pub(crate) async fn latest_within(
+        &self,
+        transaction: &mut Transaction,
+        piece: &FeedbackId,
+    ) -> Result<Standing<Feedback>, ServiceError<FeedbackRefused>> {
+        self.events
+            .latest_within(transaction, &AggregateId::from(piece))
+            .await
+    }
+
+    /// A piece as its events leave it within a transaction, as a change answers with it; none once it is deleted.
+    pub(crate) async fn as_it_stands(
+        &self,
+        transaction: &mut Transaction,
+        piece: FeedbackId,
+    ) -> Result<Option<CataloguedFeedback>, FeedbackError> {
+        let standing = self.latest_within(transaction, &piece).await?;
+
+        Ok(CataloguedFeedback::of(piece, &standing.state).filter(|_| !standing.state.is_deleted()))
+    }
+
+    /// Begins a new piece with the command, answering with it as it then stands.
+    pub(crate) async fn begin(
+        &self,
+        transaction: &mut Transaction,
+        piece: FeedbackId,
+        command: FeedbackCommand,
+        agent: &Agent,
+    ) -> Result<Option<CataloguedFeedback>, FeedbackError> {
+        self.events
+            .begin(transaction, &AggregateId::from(&piece), command, agent)
+            .await?;
+
+        self.as_it_stands(transaction, piece).await
+    }
+
+    /// Carries out a command on a piece, answering with it as it then stands.
+    pub(crate) async fn carry_out(
+        &self,
+        transaction: &mut Transaction,
+        piece: FeedbackId,
+        command: FeedbackCommand,
+        agent: &Agent,
+    ) -> Result<Option<CataloguedFeedback>, FeedbackError> {
+        self.events
+            .execute(transaction, &AggregateId::from(&piece), command, agent)
+            .await?;
+
+        self.as_it_stands(transaction, piece).await
+    }
+
+    /// Carries out a command that takes words away from a piece, then collapses its events into a snapshot
+    /// without them and forgets the messages already sent about it.
+    pub(crate) async fn erase(
+        &self,
+        transaction: &mut Transaction,
+        piece: FeedbackId,
+        command: FeedbackCommand,
+        agent: &Agent,
+    ) -> Result<(), FeedbackError> {
+        let aggregate = AggregateId::from(&piece);
+        self.events
+            .execute(transaction, &aggregate, command, agent)
+            .await?;
+        self.events.compact(transaction, &aggregate, agent).await?;
+        self.events
+            .forget_published(transaction, &aggregate)
+            .await?;
+
+        Ok(())
+    }
+}

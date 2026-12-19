@@ -9,8 +9,7 @@ use time::OffsetDateTime;
 use transacting::Transaction;
 use transacting::postgres::connection;
 
-use crate::kept::{from_microseconds, in_microseconds};
-use crate::postgres::unreachable;
+use crate::kept;
 
 const KEEP: &str = "
     INSERT INTO reading_copies_heard (reading_copy, project, open_until, version)
@@ -69,11 +68,11 @@ impl ReadingCopyCatalog for PostgresReadingCopyCatalog {
         let kept = sqlx::query(KEEP)
             .bind(copy.as_str())
             .bind(known.project.as_str())
-            .bind(known.open_until.map(in_microseconds))
-            .bind(i64::try_from(version).map_err(unreachable)?)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .bind(known.open_until.map(kept::moments::written))
+            .bind(i64::try_from(version).map_err(CatalogError::backend)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(kept.rows_affected() > 0)
     }
@@ -86,15 +85,15 @@ impl ReadingCopyCatalog for PostgresReadingCopyCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(LAY_TOMBSTONE)
             .bind(copy.as_str())
-            .bind(in_microseconds(at))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .bind(kept::moments::written(at))
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
         sqlx::query(FORGET)
             .bind(copy.as_str())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -106,11 +105,11 @@ impl ReadingCopyCatalog for PostgresReadingCopyCatalog {
         at_most: u64,
     ) -> Result<u64, CatalogError> {
         Ok(sqlx::query(FORGET_OLD_TOMBSTONES)
-            .bind(in_microseconds(before))
+            .bind(kept::moments::written(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .rows_affected())
     }
 
@@ -120,14 +119,14 @@ impl ReadingCopyCatalog for PostgresReadingCopyCatalog {
         at_most: usize,
     ) -> Result<Vec<ReadingCopyLink>, CatalogError> {
         sqlx::query(CLOSED_WITH_DRAFTS_LEFT)
-            .bind(in_microseconds(by))
+            .bind(kept::moments::written(by))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .iter()
             .map(|row| {
-                let copy: String = row.try_get("reading_copy").map_err(unreachable)?;
+                let copy: String = row.try_get("reading_copy").map_err(CatalogError::backend)?;
 
                 Ok(ReadingCopyLink::from(copy))
             })
@@ -141,9 +140,9 @@ impl ReadingCopyCatalog for PostgresReadingCopyCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(DRAFTS_DROPPED)
             .bind(copy.as_str())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -158,18 +157,19 @@ impl ReadingCopyCatalog for PostgresReadingCopyCatalog {
             .bind(asked)
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .iter()
             .map(|row| {
-                let copy: String = row.try_get("reading_copy").map_err(unreachable)?;
-                let project: String = row.try_get("project").map_err(unreachable)?;
-                let open_until: Option<i64> = row.try_get("open_until").map_err(unreachable)?;
+                let copy: String = row.try_get("reading_copy").map_err(CatalogError::backend)?;
+                let project: String = row.try_get("project").map_err(CatalogError::backend)?;
+                let open_until: Option<i64> =
+                    row.try_get("open_until").map_err(CatalogError::backend)?;
 
                 Ok((
                     ReadingCopyLink::from(copy),
                     KnownReadingCopy {
                         project: ProjectLink::from(project),
-                        open_until: open_until.map(from_microseconds).transpose()?,
+                        open_until: open_until.map(kept::moments::read).transpose()?,
                     },
                 ))
             })

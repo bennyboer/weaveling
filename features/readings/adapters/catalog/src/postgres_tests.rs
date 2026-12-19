@@ -40,7 +40,7 @@ impl<C> OnPostgres<C> {
 
 mod texts {
     use super::*;
-    use crate::postgres::PostgresSceneTextCatalog;
+    use crate::scene_texts_postgres::PostgresSceneTextCatalog;
 
     #[async_trait]
     impl Workbench for OnPostgres<PostgresSceneTextCatalog> {
@@ -63,7 +63,7 @@ mod texts {
         }
     }
 
-    crate::suite::conformance_tests!(OnPostgres<PostgresSceneTextCatalog>);
+    crate::scene_texts_suite::scene_texts_conformance_tests!(OnPostgres<PostgresSceneTextCatalog>);
 }
 
 mod outlines {

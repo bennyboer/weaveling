@@ -1,15 +1,12 @@
-use guest_access::{GuestAccessCatalog, InMemoryGuestAccess};
 use std::error::Error;
 use std::sync::Arc;
 use std::time::Duration;
 
-use access::{InMemoryAccess, KeptAccess};
 use account_names::{AccountNameCatalog, InMemoryAccountNames};
 use async_trait::async_trait;
-use authorizing::Authorizer;
 use chores::{Chore, ForgetOldTombstones};
 use eventsourcing::EventStore;
-use inbox::{Hearing, InMemoryInbox, Inbox};
+use guest_access::{GuestAccessCatalog, InMemoryGuestAccess};
 use live::Broadcaster;
 use outbox::Outbox;
 use readings_catalog::{
@@ -26,8 +23,9 @@ use readings_messaging::{
     RememberAccountNamesListener, RememberRolesListener, RememberStandingListener,
     SweepCopiesOfDeletedProjectListener,
 };
+use readings_rest::BookChanges;
 use transacting::Transactions;
-use wiring::{Context, EventSourced, Feature, Wired};
+use wiring::{Context, EventSourced, Feature, Heard, Wired};
 
 /// How many copies due for deletion are deleted together, before the chore asks for more.
 const DUE_EACH_BATCH: u64 = 100;
@@ -72,21 +70,17 @@ pub struct Ports {
     pub reading_copy_contents: Arc<dyn ReadingCopyContents>,
     pub events: Arc<dyn EventStore<ReadingCopyEvent>>,
     pub transactions: Arc<dyn Transactions>,
-    pub access: KeptAccess,
-    pub inbox: Arc<dyn Inbox>,
+    pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,
 }
 
-pub fn wire(ports: &Ports, context: &Context) -> Wired {
-    let hearing = Hearing::new(ports.transactions.clone(), ports.inbox.clone());
-    let authorizer: Arc<dyn Authorizer> = if context.with_accounts {
-        Arc::new(ports.access.clone())
-    } else {
-        Arc::new(ports.access.clone().without_accounts())
-    };
-
-    let broadcaster = Broadcaster::new();
-    let readings = ReadingsCore::new(
+/// The core, telling whoever follows a book through the broadcaster.
+pub fn core(
+    ports: &Ports,
+    context: &Context,
+    broadcaster: &Broadcaster<BookChanges>,
+) -> ReadingsCore {
+    ReadingsCore::new(
         ports.outlines.clone(),
         ports.texts.clone(),
         ports.copies.clone(),
@@ -100,10 +94,25 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             broadcaster.clone(),
         )),
         ports.transactions.clone(),
-        ports.access.clone(),
-        authorizer,
+        ports.heard.access.clone(),
+        ports.heard.authorizer(context),
         context.clock.clone(),
-    );
+    )
+}
+
+pub fn wire(ports: &Ports, context: &Context) -> Wired {
+    wire_telling(ports, context, Broadcaster::new())
+}
+
+/// Wires the feature, telling whoever follows a book through the broadcaster given.
+/// A core built with `core` on the same broadcaster tells the same followers.
+pub fn wire_telling(
+    ports: &Ports,
+    context: &Context,
+    broadcaster: Broadcaster<BookChanges>,
+) -> Wired {
+    let hearing = ports.heard.hearing(ports.transactions.clone());
+    let readings = core(ports, context, &broadcaster);
 
     Wired::serving(readings_rest::router(readings.clone()))
         .followed_live(vec![readings_rest::topic(readings.clone(), broadcaster)])
@@ -126,16 +135,14 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             Arc::new(DeleteDueCopies {
                 readings: readings.clone(),
             }),
-            Arc::new(ForgetOldTombstones::new(
+            Arc::new(ForgetOldTombstones::of(
                 "forget-old-readings-tombstones",
-                chores::tombstones_by(move |before, at_most| {
-                    let readings = readings.clone();
-                    async move {
-                        readings
-                            .forget_tombstones_laid_before(before, at_most)
-                            .await
-                    }
-                }),
+                readings,
+                |readings: ReadingsCore, before, at_most| async move {
+                    readings
+                        .forget_tombstones_laid_before(before, at_most)
+                        .await
+                },
                 context.clock.clone(),
             )),
             Arc::new(hearing.forgetting("forget-old-readings-hearings", context.clock.clone())),
@@ -165,8 +172,7 @@ impl Feature for ReadingsFeature {
             reading_copy_contents: Arc::new(InMemoryReadingCopyContents::new()),
             events,
             transactions,
-            access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
-            inbox: Arc::new(InMemoryInbox::new(context.clock.clone())),
+            heard: Heard::in_memory(context),
             outbox,
         }
     }
@@ -199,8 +205,7 @@ impl Feature for ReadingsFeature {
             )),
             events,
             transactions,
-            access: KeptAccess::new(Arc::new(access::PostgresAccess::new(pool))),
-            inbox: Arc::new(inbox::PostgresInbox::new(context.clock.clone())),
+            heard: Heard::on_postgres(&pool, context),
             outbox,
         })
     }
@@ -211,11 +216,12 @@ impl Feature for ReadingsFeature {
             eventsourcing::postgres::migrations(),
             outbox::postgres::migrations(),
             readings_catalog::postgres::migrations(),
-            inbox::postgres::migrations(),
-            access::postgres::migrations(),
             account_names::postgres::migrations(),
             guest_access::postgres::migrations(),
         ]
+        .into_iter()
+        .chain(Heard::postgres_migrations())
+        .collect()
     }
 
     #[cfg(feature = "sqlite")]
@@ -244,8 +250,7 @@ impl Feature for ReadingsFeature {
             )),
             events,
             transactions,
-            access: KeptAccess::new(Arc::new(access::SqliteAccess::new(pool))),
-            inbox: Arc::new(inbox::SqliteInbox::new(context.clock.clone())),
+            heard: Heard::on_sqlite(&pool, context),
             outbox,
         })
     }
@@ -256,11 +261,12 @@ impl Feature for ReadingsFeature {
             eventsourcing::sqlite::migrations(),
             outbox::sqlite::migrations(),
             readings_catalog::sqlite::migrations(),
-            inbox::sqlite::migrations(),
-            access::sqlite::migrations(),
             account_names::sqlite::migrations(),
             guest_access::sqlite::migrations(),
         ]
+        .into_iter()
+        .chain(Heard::sqlite_migrations())
+        .collect()
     }
 
     fn outbox(ports: &Ports) -> Option<Arc<dyn Outbox>> {
@@ -315,6 +321,7 @@ mod tests {
                 .await
                 .expect("beginning should succeed");
             ports
+                .heard
                 .access
                 .remember_role(
                     &mut transaction,

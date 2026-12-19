@@ -7,14 +7,14 @@ use feedback_contract::{
 use live::testing::Subscriber;
 use serde_json::json;
 
-use crate::support::{
-    READING_COPY, a_passage, as_, drafted, feedback_followed, refusal, saying, socket_as,
-};
+use crate::support;
+use crate::support::READING_COPY;
+use crate::wiring;
 
 const THE_LOOM: &str = "project_loom";
 
 async fn submitted_in(server: &TestServer, copy: &str) -> Vec<FeedbackDTO> {
-    let response = crate::support::submitting_on(server, copy).await;
+    let response = support::submitting_on(server, copy).await;
     response.assert_status_ok();
 
     response.json::<Vec<FeedbackDTO>>()
@@ -34,11 +34,11 @@ async fn following_the_loom(server: &TestServer) -> Subscriber {
 #[tokio::test]
 async fn whoever_may_read_the_project_is_told_of_feedback_given_there_as_it_changes_and_goes() {
     // given: bea, a reader, following the loom's feedback, and a draft of ada's
-    let (feedback, broadcaster) = feedback_followed().await;
-    let socket = socket_as(&feedback, &broadcaster, "account_bea");
+    let feedback = wiring::a_workbench().await;
+    let socket = support::socket_as(&feedback, "account_bea");
     let mut bea = following_the_loom(&socket).await;
-    let ada = as_(&feedback, "account_ada");
-    drafted(&ada, a_passage(), saying("Which boats?")).await;
+    let ada = support::as_(&feedback, "account_ada");
+    support::drafted(&ada, support::a_passage(), support::saying("Which boats?")).await;
 
     // when: ada submits it
     let given = submitted_in(&ada, READING_COPY).await.remove(0);
@@ -54,7 +54,7 @@ async fn whoever_may_read_the_project_is_told_of_feedback_given_there_as_it_chan
     // when: ada rewords it, and marks it done
     ada.put(&format!("/feedback/{}/comment", given.id))
         .json(&RewriteFeedbackRequest {
-            comment: saying("Which ships?"),
+            comment: support::saying("Which ships?"),
         })
         .await
         .assert_status_ok();
@@ -84,15 +84,15 @@ async fn whoever_may_read_the_project_is_told_of_feedback_given_there_as_it_chan
 #[tokio::test]
 async fn a_reply_is_told_of_as_given_on_the_comment_it_replies_to() {
     // given: bea following the loom's feedback, and ada's comment given there
-    let (feedback, broadcaster) = feedback_followed().await;
-    let ada = as_(&feedback, "account_ada");
-    drafted(&ada, a_passage(), saying("Which boats?")).await;
+    let feedback = wiring::a_workbench().await;
+    let ada = support::as_(&feedback, "account_ada");
+    support::drafted(&ada, support::a_passage(), support::saying("Which boats?")).await;
     let root = submitted_in(&ada, READING_COPY).await.remove(0);
-    let socket = socket_as(&feedback, &broadcaster, "account_bea");
+    let socket = support::socket_as(&feedback, "account_bea");
     let mut bea = following_the_loom(&socket).await;
 
     // when: otto replies to it
-    let otto = as_(&feedback, "account_otto");
+    let otto = support::as_(&feedback, "account_otto");
     let response = otto
         .post("/feedback")
         .json(&DraftFeedbackRequest {
@@ -100,7 +100,7 @@ async fn a_reply_is_told_of_as_given_on_the_comment_it_replies_to() {
             about: AboutDTO::Feedback {
                 feedback: root.id.clone(),
             },
-            comment: saying("The fishing boats."),
+            comment: support::saying("The fishing boats."),
         })
         .await;
     let reply = response.json::<FeedbackDTO>();
@@ -131,16 +131,16 @@ async fn a_reply_is_told_of_as_given_on_the_comment_it_replies_to() {
 #[tokio::test]
 async fn a_draft_is_never_told_of_while_it_is_written_changed_and_deleted() {
     // given: bea following the loom's feedback
-    let (feedback, broadcaster) = feedback_followed().await;
-    let socket = socket_as(&feedback, &broadcaster, "account_bea");
+    let feedback = wiring::a_workbench().await;
+    let socket = support::socket_as(&feedback, "account_bea");
     let mut bea = following_the_loom(&socket).await;
-    let ada = as_(&feedback, "account_ada");
+    let ada = support::as_(&feedback, "account_ada");
 
     // when: ada drafts, rewords and deletes a draft
-    let draft = drafted(&ada, a_passage(), saying("Which boats?")).await;
+    let draft = support::drafted(&ada, support::a_passage(), support::saying("Which boats?")).await;
     ada.put(&format!("/feedback/{}/comment", draft.id))
         .json(&RewriteFeedbackRequest {
-            comment: saying("Which ships?"),
+            comment: support::saying("Which ships?"),
         })
         .await
         .assert_status_ok();
@@ -155,19 +155,19 @@ async fn a_draft_is_never_told_of_while_it_is_written_changed_and_deleted() {
 #[tokio::test]
 async fn feedback_given_in_another_project_is_not_told() {
     // given: bea following the loom's feedback
-    let (feedback, broadcaster) = feedback_followed().await;
-    let socket = socket_as(&feedback, &broadcaster, "account_bea");
+    let feedback = wiring::a_workbench().await;
+    let socket = support::socket_as(&feedback, "account_bea");
     let mut bea = following_the_loom(&socket).await;
 
     // when: ada gives feedback in the shuttle
-    let ada = as_(&feedback, "account_ada");
-    drafted(
+    let ada = support::as_(&feedback, "account_ada");
+    support::drafted(
         &ada,
         AboutDTO::ReadingCopy {
             reading_copy: "copy_shuttle".to_owned(),
             place: ReadingCopyPlaceDTO::Whole,
         },
-        saying("Lovely."),
+        support::saying("Lovely."),
     )
     .await;
     submitted_in(&ada, "copy_shuttle").await;
@@ -179,8 +179,8 @@ async fn feedback_given_in_another_project_is_not_told() {
 #[tokio::test]
 async fn whoever_may_not_read_the_project_cannot_follow_its_feedback_as_if_it_were_not_there() {
     // given: grace, who is no member of the loom
-    let (feedback, broadcaster) = feedback_followed().await;
-    let socket = socket_as(&feedback, &broadcaster, "account_grace");
+    let feedback = wiring::a_workbench().await;
+    let socket = support::socket_as(&feedback, "account_grace");
     let mut grace = Subscriber::on(&socket).await;
 
     // when: grace follows the loom's feedback
@@ -204,15 +204,15 @@ async fn pieces(server: &TestServer, ids: &[&str]) -> Vec<FeedbackDTO> {
 #[tokio::test]
 async fn the_pieces_heard_of_are_asked_for_by_their_ids_in_the_order_asked() {
     // given: two pieces ada gave in the loom
-    let (feedback, _) = feedback_followed().await;
-    let ada = as_(&feedback, "account_ada");
-    drafted(&ada, a_passage(), saying("Which boats?")).await;
-    drafted(&ada, a_passage(), saying("Lovely.")).await;
+    let feedback = wiring::a_workbench().await;
+    let ada = support::as_(&feedback, "account_ada");
+    support::drafted(&ada, support::a_passage(), support::saying("Which boats?")).await;
+    support::drafted(&ada, support::a_passage(), support::saying("Lovely.")).await;
     let given = submitted_in(&ada, READING_COPY).await;
     let (boats, lovely) = (&given[0].id, &given[1].id);
 
     // when: bea asks for them, the later first
-    let bea = as_(&feedback, "account_bea");
+    let bea = support::as_(&feedback, "account_bea");
     let found = pieces(&bea, &[lovely, boats]).await;
 
     // then: she finds both, in the order asked, as ada's
@@ -225,24 +225,29 @@ async fn the_pieces_heard_of_are_asked_for_by_their_ids_in_the_order_asked() {
 #[tokio::test]
 async fn a_piece_not_there_for_the_asker_is_left_out_of_the_pieces_asked_for() {
     // given: a piece ada gave in the loom, her draft there, and a piece she gave in the shuttle, which bea may not read
-    let (feedback, _) = feedback_followed().await;
-    let ada = as_(&feedback, "account_ada");
-    drafted(&ada, a_passage(), saying("Which boats?")).await;
+    let feedback = wiring::a_workbench().await;
+    let ada = support::as_(&feedback, "account_ada");
+    support::drafted(&ada, support::a_passage(), support::saying("Which boats?")).await;
     let given = submitted_in(&ada, READING_COPY).await.remove(0);
-    let draft = drafted(&ada, a_passage(), saying("Still thinking.")).await;
-    drafted(
+    let draft = support::drafted(
+        &ada,
+        support::a_passage(),
+        support::saying("Still thinking."),
+    )
+    .await;
+    support::drafted(
         &ada,
         AboutDTO::ReadingCopy {
             reading_copy: "copy_shuttle".to_owned(),
             place: ReadingCopyPlaceDTO::Whole,
         },
-        saying("Lovely."),
+        support::saying("Lovely."),
     )
     .await;
     let elsewhere = submitted_in(&ada, "copy_shuttle").await.remove(0);
 
     // when: bea asks for all of them, and for a piece that never was
-    let bea = as_(&feedback, "account_bea");
+    let bea = support::as_(&feedback, "account_bea");
     let found = pieces(&bea, &[&draft.id, "not-a-piece", &elsewhere.id, &given.id]).await;
 
     // then: she finds only the piece given where she may read
@@ -253,8 +258,8 @@ async fn a_piece_not_there_for_the_asker_is_left_out_of_the_pieces_asked_for() {
 #[tokio::test]
 async fn more_pieces_than_are_counted_at_once_are_refused() {
     // given: more ids than are counted at once
-    let (feedback, _) = feedback_followed().await;
-    let bea = as_(&feedback, "account_bea");
+    let feedback = wiring::a_workbench().await;
+    let bea = support::as_(&feedback, "account_bea");
     let ids: Vec<String> = (0..=COUNTED_AT_ONCE)
         .map(|n| format!("piece_{n}"))
         .collect();
@@ -266,5 +271,5 @@ async fn more_pieces_than_are_counted_at_once_are_refused() {
 
     // then: it is refused
     response.assert_status(StatusCode::BAD_REQUEST);
-    assert_eq!(refusal(&response), refused::TOO_MANY_COUNTED);
+    assert_eq!(support::refusal(&response), refused::TOO_MANY_COUNTED);
 }

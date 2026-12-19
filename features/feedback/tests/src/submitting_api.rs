@@ -10,15 +10,15 @@ use std::sync::Arc;
 
 use feedback_contract::DraftFeedbackRequest;
 
+use clock::TickingClock;
 use eventsourcing::AccountId;
 
-use crate::support::{
-    CLOSING_COPY, NOW, READING_COPY, TickingClock, a_passage, as_, drafted, feedback, feedback_on,
-    in_the_copy, on_the_copy, refusal, saying,
-};
+use crate::support;
+use crate::support::{CLOSING_COPY, NOW, READING_COPY};
+use crate::wiring;
 
 async fn submitted(server: &TestServer) -> Vec<FeedbackDTO> {
-    let response = crate::support::submitting_on(server, "copy_loom").await;
+    let response = support::submitting_on(server, "copy_loom").await;
     response.assert_status_ok();
 
     response.json::<Vec<FeedbackDTO>>()
@@ -27,17 +27,22 @@ async fn submitted(server: &TestServer) -> Vec<FeedbackDTO> {
 #[tokio::test]
 async fn drafts_are_submitted_together_and_then_seen_by_everyone() {
     // given: two drafts of ada's, and one of hedy's
-    let feedback = feedback().await;
-    let ada = as_(&feedback, "account_ada");
-    let hedy = as_(&feedback, "account_hedy");
-    drafted(&ada, a_passage(), saying("Which boats?")).await;
-    drafted(
+    let feedback = wiring::a_workbench().await;
+    let ada = support::as_(&feedback, "account_ada");
+    let hedy = support::as_(&feedback, "account_hedy");
+    support::drafted(&ada, support::a_passage(), support::saying("Which boats?")).await;
+    support::drafted(
         &ada,
-        in_the_copy(ReadingCopyPlaceDTO::Whole),
-        saying("Lovely."),
+        support::in_the_copy(ReadingCopyPlaceDTO::Whole),
+        support::saying("Lovely."),
     )
     .await;
-    drafted(&hedy, a_passage(), saying("Still thinking.")).await;
+    support::drafted(
+        &hedy,
+        support::a_passage(),
+        support::saying("Still thinking."),
+    )
+    .await;
 
     // when: ada submits hers
     let sent = submitted(&ada).await;
@@ -51,7 +56,7 @@ async fn drafts_are_submitted_together_and_then_seen_by_everyone() {
         assert!(!piece.edited && !piece.done);
     }
     // and: hedy sees them, not hers, beside her own draft
-    let seen = on_the_copy(&hedy).await;
+    let seen = support::on_the_copy(&hedy).await;
     assert_eq!(seen.len(), 3);
     assert_eq!(
         seen.iter().filter(|piece| !piece.by_you).count(),
@@ -66,34 +71,39 @@ async fn drafts_are_submitted_together_and_then_seen_by_everyone() {
 #[tokio::test]
 async fn submitted_feedback_is_marked_edited_once_changed_and_deleted_by_its_writer_alone() {
     // given: a comment of ada's, submitted
-    let feedback = feedback().await;
-    let ada = as_(&feedback, "account_ada");
-    let hedy = as_(&feedback, "account_hedy");
-    let given = drafted(&ada, a_passage(), saying("First thought.")).await;
+    let feedback = wiring::a_workbench().await;
+    let ada = support::as_(&feedback, "account_ada");
+    let hedy = support::as_(&feedback, "account_hedy");
+    let given = support::drafted(
+        &ada,
+        support::a_passage(),
+        support::saying("First thought."),
+    )
+    .await;
     submitted(&ada).await;
 
     // when: she changes it
     let changed = ada
         .put(&format!("/feedback/{}/comment", given.id))
         .json(&RewriteFeedbackRequest {
-            comment: saying("Second thought."),
+            comment: support::saying("Second thought."),
         })
         .await;
 
     // then: it says the new words and is marked edited
     changed.assert_status_ok();
     let changed = changed.json::<FeedbackDTO>();
-    assert_eq!(changed.comment, saying("Second thought."));
+    assert_eq!(changed.comment, support::saying("Second thought."));
     assert!(changed.edited);
     // and: hedy may neither change nor delete it
     let rewriting = hedy
         .put(&format!("/feedback/{}/comment", given.id))
         .json(&RewriteFeedbackRequest {
-            comment: saying("Not mine."),
+            comment: support::saying("Not mine."),
         })
         .await;
     rewriting.assert_status(StatusCode::FORBIDDEN);
-    assert_eq!(refusal(&rewriting), refused::NOT_YOURS);
+    assert_eq!(support::refusal(&rewriting), refused::NOT_YOURS);
     hedy.delete(&format!("/feedback/{}", given.id))
         .await
         .assert_status(StatusCode::FORBIDDEN);
@@ -104,7 +114,7 @@ async fn submitted_feedback_is_marked_edited_once_changed_and_deleted_by_its_wri
         .assert_status(StatusCode::NO_CONTENT);
 
     // then: nobody finds it
-    assert_eq!(on_the_copy(&hedy).await, vec![]);
+    assert_eq!(support::on_the_copy(&hedy).await, vec![]);
 }
 
 async fn counted(server: &TestServer, ids: &[&str]) -> Vec<FeedbackCountDTO> {
@@ -125,14 +135,19 @@ async fn counted(server: &TestServer, ids: &[&str]) -> Vec<FeedbackCountDTO> {
 #[tokio::test]
 async fn each_copy_counts_what_is_not_done_and_your_drafts_on_it_in_the_order_asked() {
     // given: two comments of ada's submitted on the copy, and a draft of hers and of hedy's after
-    let feedback = feedback().await;
-    let ada = as_(&feedback, "account_ada");
-    let hedy = as_(&feedback, "account_hedy");
-    drafted(&ada, a_passage(), saying("Which boats?")).await;
-    drafted(&ada, a_passage(), saying("Lovely.")).await;
+    let feedback = wiring::a_workbench().await;
+    let ada = support::as_(&feedback, "account_ada");
+    let hedy = support::as_(&feedback, "account_hedy");
+    support::drafted(&ada, support::a_passage(), support::saying("Which boats?")).await;
+    support::drafted(&ada, support::a_passage(), support::saying("Lovely.")).await;
     submitted(&ada).await;
-    drafted(&ada, a_passage(), saying("Still thinking.")).await;
-    drafted(&hedy, a_passage(), saying("Mine.")).await;
+    support::drafted(
+        &ada,
+        support::a_passage(),
+        support::saying("Still thinking."),
+    )
+    .await;
+    support::drafted(&hedy, support::a_passage(), support::saying("Mine.")).await;
 
     // when: ada counts the copy and another
     let seen = counted(&ada, &["copy_weft", "copy_loom"]).await;
@@ -160,8 +175,8 @@ async fn each_copy_counts_what_is_not_done_and_your_drafts_on_it_in_the_order_as
 #[tokio::test]
 async fn no_more_copies_are_counted_at_once_than_the_contract_says() {
     // given: as many copies as are counted at once, and one more
-    let feedback = feedback().await;
-    let ada = as_(&feedback, "account_ada");
+    let feedback = wiring::a_workbench().await;
+    let ada = support::as_(&feedback, "account_ada");
     let ids: Vec<String> = (0..=COUNTED_AT_ONCE)
         .map(|at| format!("copy_{at}"))
         .collect();
@@ -183,18 +198,26 @@ async fn no_more_copies_are_counted_at_once_than_the_contract_says() {
         ))
         .await;
     refused_one_more.assert_status(StatusCode::BAD_REQUEST);
-    assert_eq!(refusal(&refused_one_more), refused::TOO_MANY_COUNTED);
+    assert_eq!(
+        support::refusal(&refused_one_more),
+        refused::TOO_MANY_COUNTED
+    );
 }
 
 #[tokio::test]
 async fn feedback_given_is_marked_done_and_not_done_again_but_a_draft_is_not_there_for_it() {
     // given: a comment of ada's submitted, and a draft of hers
-    let feedback = feedback().await;
-    let ada = as_(&feedback, "account_ada");
-    let hedy = as_(&feedback, "account_hedy");
-    let given = drafted(&ada, a_passage(), saying("Which boats?")).await;
+    let feedback = wiring::a_workbench().await;
+    let ada = support::as_(&feedback, "account_ada");
+    let hedy = support::as_(&feedback, "account_hedy");
+    let given = support::drafted(&ada, support::a_passage(), support::saying("Which boats?")).await;
     submitted(&ada).await;
-    let draft = drafted(&ada, a_passage(), saying("Still thinking.")).await;
+    let draft = support::drafted(
+        &ada,
+        support::a_passage(),
+        support::saying("Still thinking."),
+    )
+    .await;
 
     // when: hedy marks the comment done
     let marked = hedy.put(&format!("/feedback/{}/done", given.id)).await;
@@ -203,7 +226,7 @@ async fn feedback_given_is_marked_done_and_not_done_again_but_a_draft_is_not_the
     marked.assert_status_ok();
     assert!(marked.json::<FeedbackDTO>().done);
     assert!(
-        on_the_copy(&ada)
+        support::on_the_copy(&ada)
             .await
             .iter()
             .any(|piece| piece.id == given.id && piece.done)
@@ -225,42 +248,47 @@ async fn feedback_given_is_marked_done_and_not_done_again_but_a_draft_is_not_the
 #[tokio::test]
 async fn a_scene_s_feedback_is_found_in_every_copy_on_it_and_on_passages_in_it_but_no_draft() {
     // given: in two copies, a passage and the scene commented on and submitted
-    let feedback = feedback().await;
-    let ada = as_(&feedback, "account_ada");
+    let feedback = wiring::a_workbench().await;
+    let ada = support::as_(&feedback, "account_ada");
     let in_another = |place| AboutDTO::ReadingCopy {
         reading_copy: "copy_weft".to_owned(),
         place,
     };
-    drafted(&ada, a_passage(), saying("Which boats?")).await;
-    drafted(
+    support::drafted(&ada, support::a_passage(), support::saying("Which boats?")).await;
+    support::drafted(
         &ada,
         in_another(ReadingCopyPlaceDTO::Scene {
             scene: "scene_harbour".to_owned(),
         }),
-        saying("Slow."),
+        support::saying("Slow."),
     )
     .await;
     // and: one on another scene and one on the whole copy
-    drafted(
+    support::drafted(
         &ada,
-        in_the_copy(ReadingCopyPlaceDTO::Scene {
+        support::in_the_copy(ReadingCopyPlaceDTO::Scene {
             scene: "scene_market".to_owned(),
         }),
-        saying("Elsewhere."),
+        support::saying("Elsewhere."),
     )
     .await;
-    drafted(
+    support::drafted(
         &ada,
-        in_the_copy(ReadingCopyPlaceDTO::Whole),
-        saying("Lovely."),
+        support::in_the_copy(ReadingCopyPlaceDTO::Whole),
+        support::saying("Lovely."),
     )
     .await;
     submitted(&ada).await;
-    crate::support::submitting_on(&ada, "copy_weft")
+    support::submitting_on(&ada, "copy_weft")
         .await
         .assert_status_ok();
     // and: a draft on the scene still
-    drafted(&ada, a_passage(), saying("Still thinking.")).await;
+    support::drafted(
+        &ada,
+        support::a_passage(),
+        support::saying("Still thinking."),
+    )
+    .await;
 
     // when: the scene's feedback is asked for
     let response = ada
@@ -286,29 +314,29 @@ async fn a_scene_s_feedback_is_found_in_every_copy_on_it_and_on_passages_in_it_b
 #[tokio::test]
 async fn a_section_asked_for_with_its_scenes_finds_the_feedback_on_any_of_them() {
     // given: a passage in a scene, the section itself, another scene, and the whole copy commented on and submitted
-    let feedback = feedback().await;
-    let ada = as_(&feedback, "account_ada");
-    let boats = drafted(&ada, a_passage(), saying("Which boats?")).await;
-    let long = drafted(
+    let feedback = wiring::a_workbench().await;
+    let ada = support::as_(&feedback, "account_ada");
+    let boats = support::drafted(&ada, support::a_passage(), support::saying("Which boats?")).await;
+    let long = support::drafted(
         &ada,
-        in_the_copy(ReadingCopyPlaceDTO::Section {
+        support::in_the_copy(ReadingCopyPlaceDTO::Section {
             section: "section_morning".to_owned(),
         }),
-        saying("Long."),
+        support::saying("Long."),
     )
     .await;
-    drafted(
+    support::drafted(
         &ada,
-        in_the_copy(ReadingCopyPlaceDTO::Scene {
+        support::in_the_copy(ReadingCopyPlaceDTO::Scene {
             scene: "scene_market".to_owned(),
         }),
-        saying("Elsewhere."),
+        support::saying("Elsewhere."),
     )
     .await;
-    drafted(
+    support::drafted(
         &ada,
-        in_the_copy(ReadingCopyPlaceDTO::Whole),
-        saying("Lovely."),
+        support::in_the_copy(ReadingCopyPlaceDTO::Whole),
+        support::saying("Lovely."),
     )
     .await;
     submitted(&ada).await;
@@ -332,31 +360,31 @@ async fn a_section_asked_for_with_its_scenes_finds_the_feedback_on_any_of_them()
 async fn a_section_s_feedback_is_found_on_it_alone_and_what_is_not_done_is_counted_by_scene_and_section()
  {
     // given: a passage and its scene, a section, and the whole copy commented on and submitted, and a draft on the section
-    let feedback = feedback().await;
-    let ada = as_(&feedback, "account_ada");
+    let feedback = wiring::a_workbench().await;
+    let ada = support::as_(&feedback, "account_ada");
     let the_section = || {
-        in_the_copy(ReadingCopyPlaceDTO::Section {
+        support::in_the_copy(ReadingCopyPlaceDTO::Section {
             section: "section_morning".to_owned(),
         })
     };
-    drafted(&ada, a_passage(), saying("Which boats?")).await;
-    drafted(
+    support::drafted(&ada, support::a_passage(), support::saying("Which boats?")).await;
+    support::drafted(
         &ada,
-        in_the_copy(ReadingCopyPlaceDTO::Scene {
+        support::in_the_copy(ReadingCopyPlaceDTO::Scene {
             scene: "scene_harbour".to_owned(),
         }),
-        saying("Slow."),
+        support::saying("Slow."),
     )
     .await;
-    let on_section = drafted(&ada, the_section(), saying("Long.")).await;
-    drafted(
+    let on_section = support::drafted(&ada, the_section(), support::saying("Long.")).await;
+    support::drafted(
         &ada,
-        in_the_copy(ReadingCopyPlaceDTO::Whole),
-        saying("Lovely."),
+        support::in_the_copy(ReadingCopyPlaceDTO::Whole),
+        support::saying("Lovely."),
     )
     .await;
     submitted(&ada).await;
-    drafted(&ada, the_section(), saying("Still thinking.")).await;
+    support::drafted(&ada, the_section(), support::saying("Still thinking.")).await;
 
     // when: the section's feedback is asked for
     let found = ada
@@ -387,7 +415,7 @@ async fn a_section_s_feedback_is_found_on_it_alone_and_what_is_not_done_is_count
 #[tokio::test]
 async fn feedback_asked_for_nowhere_in_particular_or_on_what_is_not_known_is_refused() {
     // given: the feedback
-    let ada = as_(&feedback().await, "account_ada");
+    let ada = support::as_(&wiring::a_workbench().await, "account_ada");
 
     // expect: nothing named, a subject of no known kind, or a place of no known kind are refused
     for (asked, refused_as) in [
@@ -405,28 +433,37 @@ async fn feedback_asked_for_nowhere_in_particular_or_on_what_is_not_known_is_ref
     ] {
         let response = ada.get(asked).await;
         response.assert_status(StatusCode::BAD_REQUEST);
-        assert_eq!(refusal(&response), refused_as, "{asked}");
+        assert_eq!(support::refusal(&response), refused_as, "{asked}");
     }
 }
 
 #[tokio::test]
 async fn a_project_copies_and_places_in_the_text_narrow_the_feedback_together() {
     // given: the same scene commented on in two copies of the project, and in a copy of another project
-    let feedback = feedback().await;
-    let ada = as_(&feedback, "account_ada");
+    let feedback = wiring::a_workbench().await;
+    let ada = support::as_(&feedback, "account_ada");
     let on_the_harbour = |copy: &str| AboutDTO::ReadingCopy {
         reading_copy: copy.to_owned(),
         place: ReadingCopyPlaceDTO::Scene {
             scene: "scene_harbour".to_owned(),
         },
     };
-    let in_loom = drafted(&ada, on_the_harbour("copy_loom"), saying("Slow.")).await;
-    let in_weft = drafted(&ada, on_the_harbour("copy_weft"), saying("Still slow.")).await;
-    drafted(&ada, on_the_harbour("copy_shuttle"), saying("Elsewhere.")).await;
+    let in_loom =
+        support::drafted(&ada, on_the_harbour("copy_loom"), support::saying("Slow.")).await;
+    let in_weft = support::drafted(
+        &ada,
+        on_the_harbour("copy_weft"),
+        support::saying("Still slow."),
+    )
+    .await;
+    support::drafted(
+        &ada,
+        on_the_harbour("copy_shuttle"),
+        support::saying("Elsewhere."),
+    )
+    .await;
     for copy in ["copy_loom", "copy_weft", "copy_shuttle"] {
-        crate::support::submitting_on(&ada, copy)
-            .await
-            .assert_status_ok();
+        support::submitting_on(&ada, copy).await.assert_status_ok();
     }
     let found = |response: TestResponse| -> Vec<String> {
         response.assert_status_ok();
@@ -455,33 +492,38 @@ async fn a_project_copies_and_places_in_the_text_narrow_the_feedback_together() 
 #[tokio::test]
 async fn a_project_s_feedback_given_is_found_in_every_copy_of_it_but_no_draft() {
     // given: a comment given in one copy and another, a draft, and a comment in a copy of another project
-    let feedback = feedback().await;
-    let ada = as_(&feedback, "account_ada");
-    drafted(&ada, a_passage(), saying("Which boats?")).await;
-    drafted(
+    let feedback = wiring::a_workbench().await;
+    let ada = support::as_(&feedback, "account_ada");
+    support::drafted(&ada, support::a_passage(), support::saying("Which boats?")).await;
+    support::drafted(
         &ada,
         AboutDTO::ReadingCopy {
             reading_copy: "copy_weft".to_owned(),
             place: ReadingCopyPlaceDTO::Whole,
         },
-        saying("Lovely."),
+        support::saying("Lovely."),
     )
     .await;
     submitted(&ada).await;
-    crate::support::submitting_on(&ada, "copy_weft")
+    support::submitting_on(&ada, "copy_weft")
         .await
         .assert_status_ok();
-    drafted(&ada, a_passage(), saying("Still thinking.")).await;
-    drafted(
+    support::drafted(
+        &ada,
+        support::a_passage(),
+        support::saying("Still thinking."),
+    )
+    .await;
+    support::drafted(
         &ada,
         AboutDTO::ReadingCopy {
             reading_copy: "copy_shuttle".to_owned(),
             place: ReadingCopyPlaceDTO::Whole,
         },
-        saying("Elsewhere."),
+        support::saying("Elsewhere."),
     )
     .await;
-    crate::support::submitting_on(&ada, "copy_shuttle")
+    support::submitting_on(&ada, "copy_shuttle")
         .await
         .assert_status_ok();
 
@@ -503,30 +545,30 @@ async fn a_project_s_feedback_given_is_found_in_every_copy_of_it_but_no_draft() 
 async fn the_feedback_pending_on_some_scenes_is_found_at_once_and_no_more_scenes_than_the_contract_says()
  {
     // given: passages in two scenes commented on, one marked done, the scene itself, and a draft, all in a copy
-    let feedback = feedback().await;
-    let ada = as_(&feedback, "account_ada");
-    let in_the_market = in_the_copy(ReadingCopyPlaceDTO::Passage {
+    let feedback = wiring::a_workbench().await;
+    let ada = support::as_(&feedback, "account_ada");
+    let in_the_market = support::in_the_copy(ReadingCopyPlaceDTO::Passage {
         scene: "scene_market".to_owned(),
         block_path: vec![1],
         from: 0,
         to: 4,
         quote: "fish".to_owned(),
     });
-    let boats = drafted(&ada, a_passage(), saying("Which boats?")).await;
-    let done = drafted(&ada, in_the_market.clone(), saying("Done with.")).await;
-    let slow = drafted(
+    let boats = support::drafted(&ada, support::a_passage(), support::saying("Which boats?")).await;
+    let done = support::drafted(&ada, in_the_market.clone(), support::saying("Done with.")).await;
+    let slow = support::drafted(
         &ada,
-        in_the_copy(ReadingCopyPlaceDTO::Scene {
+        support::in_the_copy(ReadingCopyPlaceDTO::Scene {
             scene: "scene_harbour".to_owned(),
         }),
-        saying("Slow."),
+        support::saying("Slow."),
     )
     .await;
     submitted(&ada).await;
     ada.put(&format!("/feedback/{}/done", done.id))
         .await
         .assert_status_ok();
-    drafted(&ada, in_the_market, saying("Still thinking.")).await;
+    support::drafted(&ada, in_the_market, support::saying("Still thinking.")).await;
     let on_both = "/feedback/on?project=project_loom&places=scene:scene_harbour,scene:scene_market";
     let ids = |found: Vec<FeedbackDTO>| found.into_iter().map(|piece| piece.id).collect::<Vec<_>>();
 
@@ -549,7 +591,7 @@ async fn the_feedback_pending_on_some_scenes_is_found_at_once_and_no_more_scenes
     // and: a status unheard of is refused
     let unheard = ada.get(&format!("{on_both}&status=urgent")).await;
     unheard.assert_status(StatusCode::BAD_REQUEST);
-    assert_eq!(refusal(&unheard), refused::STATUS_UNKNOWN);
+    assert_eq!(support::refusal(&unheard), refused::STATUS_UNKNOWN);
     // and: no more scenes than the contract says are looked on at once
     let many: Vec<String> = (0..=COUNTED_AT_ONCE)
         .map(|at| format!("scene:scene_{at}"))
@@ -561,26 +603,30 @@ async fn the_feedback_pending_on_some_scenes_is_found_at_once_and_no_more_scenes
         ))
         .await;
     refused_many.assert_status(StatusCode::BAD_REQUEST);
-    assert_eq!(refusal(&refused_many), refused::TOO_MANY_COUNTED);
+    assert_eq!(support::refusal(&refused_many), refused::TOO_MANY_COUNTED);
 }
 
 #[tokio::test]
 async fn a_project_s_feedback_is_paged_newest_or_oldest_first_and_counted_whole() {
     // given: three comments submitted one after another, the last on the whole copy
-    let feedback = feedback().await;
-    let ada = as_(&feedback, "account_ada");
+    let feedback = wiring::a_workbench().await;
+    let ada = support::as_(&feedback, "account_ada");
     let mut ids = Vec::new();
     for (place, said) in [
-        (a_passage(), "First."),
+        (support::a_passage(), "First."),
         (
-            in_the_copy(ReadingCopyPlaceDTO::Scene {
+            support::in_the_copy(ReadingCopyPlaceDTO::Scene {
                 scene: "scene_harbour".to_owned(),
             }),
             "Second.",
         ),
-        (in_the_copy(ReadingCopyPlaceDTO::Whole), "Third."),
+        (support::in_the_copy(ReadingCopyPlaceDTO::Whole), "Third."),
     ] {
-        ids.push(drafted(&ada, place, saying(said)).await.id);
+        ids.push(
+            support::drafted(&ada, place, support::saying(said))
+                .await
+                .id,
+        );
         submitted(&ada).await;
     }
     let listed =
@@ -612,7 +658,7 @@ async fn a_project_s_feedback_is_paged_newest_or_oldest_first_and_counted_whole(
         .get("/feedback/on?project=project_loom&order=random")
         .await;
     unheard.assert_status(StatusCode::BAD_REQUEST);
-    assert_eq!(refusal(&unheard), refused::ORDER_UNKNOWN);
+    assert_eq!(support::refusal(&unheard), refused::ORDER_UNKNOWN);
     let too_many = ada
         .get(&format!(
             "/feedback/on?project=project_loom&limit={}",
@@ -620,7 +666,7 @@ async fn a_project_s_feedback_is_paged_newest_or_oldest_first_and_counted_whole(
         ))
         .await;
     too_many.assert_status(StatusCode::BAD_REQUEST);
-    assert_eq!(refusal(&too_many), refused::TOO_MANY_COUNTED);
+    assert_eq!(support::refusal(&too_many), refused::TOO_MANY_COUNTED);
     // and: all three are counted pending, the one on the whole copy too
     let pending = ada.get("/feedback/pending?project=project_loom").await;
     assert_eq!(pending.json::<PendingDTO>().total, 3);
@@ -629,16 +675,21 @@ async fn a_project_s_feedback_is_paged_newest_or_oldest_first_and_counted_whole(
 #[tokio::test]
 async fn whoever_gave_feedback_in_a_project_is_listed_as_a_giver_and_their_feedback_found_alone() {
     // given: ada and then bea commenting in the project, ada again, and bea's draft not yet submitted
-    let feedback = feedback().await;
-    let ada = as_(&feedback, "account_ada");
-    let bea = as_(&feedback, "account_bea");
-    let boats = drafted(&ada, a_passage(), saying("Which boats?")).await;
+    let feedback = wiring::a_workbench().await;
+    let ada = support::as_(&feedback, "account_ada");
+    let bea = support::as_(&feedback, "account_bea");
+    let boats = support::drafted(&ada, support::a_passage(), support::saying("Which boats?")).await;
     submitted(&ada).await;
-    let slow = drafted(&bea, a_passage(), saying("Slow.")).await;
+    let slow = support::drafted(&bea, support::a_passage(), support::saying("Slow.")).await;
     submitted(&bea).await;
-    let lovely = drafted(&ada, a_passage(), saying("Lovely.")).await;
+    let lovely = support::drafted(&ada, support::a_passage(), support::saying("Lovely.")).await;
     submitted(&ada).await;
-    drafted(&bea, a_passage(), saying("Still thinking.")).await;
+    support::drafted(
+        &bea,
+        support::a_passage(),
+        support::saying("Still thinking."),
+    )
+    .await;
 
     // when: bea asks who gave feedback in the project
     let givers = bea.get("/feedback/givers?project=project_loom").await;
@@ -690,28 +741,28 @@ async fn whoever_gave_feedback_in_a_project_is_listed_as_a_giver_and_their_feedb
     // and: a giver of no known kind is refused
     let unknown = bea.get("/feedback/on?given_by=robot:someone").await;
     unknown.assert_status(StatusCode::BAD_REQUEST);
-    assert_eq!(refusal(&unknown), refused::GIVER_UNKNOWN);
+    assert_eq!(support::refusal(&unknown), refused::GIVER_UNKNOWN);
 }
 
 #[tokio::test]
 async fn feedback_is_drafted_and_submitted_only_while_its_copy_is_open() {
     // given: a draft in a copy that closes a day from now
     let clock = Arc::new(TickingClock::at(clock::at(NOW)));
-    let feedback = feedback_on(clock.clone()).await;
-    let ada = as_(&feedback, "account_ada");
+    let feedback = wiring::a_workbench_on(clock.clone()).await;
+    let ada = support::as_(&feedback, "account_ada");
     let in_the_closing_copy = || AboutDTO::ReadingCopy {
         reading_copy: CLOSING_COPY.to_owned(),
         place: ReadingCopyPlaceDTO::Whole,
     };
-    drafted(&ada, in_the_closing_copy(), saying("Lovely.")).await;
+    support::drafted(&ada, in_the_closing_copy(), support::saying("Lovely.")).await;
 
     // when: two days pass, and the draft is submitted
     clock.set(clock::at(NOW + 2 * 24 * 60 * 60));
-    let submitting = crate::support::submitting_on(&ada, CLOSING_COPY).await;
+    let submitting = support::submitting_on(&ada, CLOSING_COPY).await;
 
     // then: it is refused, as the copy is closed
     submitting.assert_status(StatusCode::CONFLICT);
-    assert_eq!(refusal(&submitting), refused::READING_COPY_CLOSED);
+    assert_eq!(support::refusal(&submitting), refused::READING_COPY_CLOSED);
 
     // when: another draft is begun in it
     let drafting = ada
@@ -719,24 +770,24 @@ async fn feedback_is_drafted_and_submitted_only_while_its_copy_is_open() {
         .json(&DraftFeedbackRequest {
             kind: feedback_contract::FeedbackKindDTO::Comment,
             about: in_the_closing_copy(),
-            comment: saying("Too late?"),
+            comment: support::saying("Too late?"),
         })
         .await;
 
     // then: it is refused too
     drafting.assert_status(StatusCode::CONFLICT);
-    assert_eq!(refusal(&drafting), refused::READING_COPY_CLOSED);
+    assert_eq!(support::refusal(&drafting), refused::READING_COPY_CLOSED);
     // and: a copy open without end still takes feedback
-    drafted(&ada, a_passage(), saying("Which boats?")).await;
+    support::drafted(&ada, support::a_passage(), support::saying("Which boats?")).await;
 }
 
 #[tokio::test]
 async fn feedback_names_whoever_gave_it_until_their_account_is_deleted() {
     // given: ada's feedback given
-    let feedback = feedback().await;
-    let ada = as_(&feedback, "account_ada");
-    let bea = as_(&feedback, "account_bea");
-    drafted(&ada, a_passage(), saying("Which boats?")).await;
+    let feedback = wiring::a_workbench().await;
+    let ada = support::as_(&feedback, "account_ada");
+    let bea = support::as_(&feedback, "account_bea");
+    support::drafted(&ada, support::a_passage(), support::saying("Which boats?")).await;
     submitted(&ada).await;
     let named_by = |found: Vec<FeedbackDTO>| -> Vec<Option<String>> {
         found.into_iter().map(|piece| piece.written_by).collect()
@@ -775,7 +826,7 @@ async fn feedback_names_whoever_gave_it_until_their_account_is_deleted() {
 #[tokio::test]
 async fn a_draft_on_a_copy_the_feedback_has_not_heard_of_yet_is_refused_to_be_asked_again() {
     // given: a copy the readings have not told the feedback of yet
-    let ada = as_(&feedback().await, "account_ada");
+    let ada = support::as_(&wiring::a_workbench().await, "account_ada");
 
     // when: a draft is begun in it
     let drafting = ada
@@ -786,33 +837,33 @@ async fn a_draft_on_a_copy_the_feedback_has_not_heard_of_yet_is_refused_to_be_as
                 reading_copy: "copy_just_made".to_owned(),
                 place: ReadingCopyPlaceDTO::Whole,
             },
-            comment: saying("Lovely."),
+            comment: support::saying("Lovely."),
         })
         .await;
 
     // then: it is refused as not known yet, to be asked again shortly
     drafting.assert_status(StatusCode::CONFLICT);
-    assert_eq!(refusal(&drafting), refused::READING_COPY_UNKNOWN);
+    assert_eq!(support::refusal(&drafting), refused::READING_COPY_UNKNOWN);
 }
 
 #[tokio::test]
 async fn drafts_left_in_a_copy_once_it_closes_are_dropped_and_feedback_given_stays() {
     // given: in the copy closing a day from now ada's feedback given and drafts of ada and bea, and in an open copy a draft
     let clock = Arc::new(TickingClock::at(clock::at(NOW)));
-    let feedback = feedback_on(clock.clone()).await;
-    let ada = as_(&feedback, "account_ada");
-    let bea = as_(&feedback, "account_bea");
+    let feedback = wiring::a_workbench_on(clock.clone()).await;
+    let ada = support::as_(&feedback, "account_ada");
+    let bea = support::as_(&feedback, "account_bea");
     let in_the_closing_copy = || AboutDTO::ReadingCopy {
         reading_copy: CLOSING_COPY.to_owned(),
         place: ReadingCopyPlaceDTO::Whole,
     };
-    drafted(&ada, in_the_closing_copy(), saying("Lovely.")).await;
-    crate::support::submitting_on(&ada, CLOSING_COPY)
+    support::drafted(&ada, in_the_closing_copy(), support::saying("Lovely.")).await;
+    support::submitting_on(&ada, CLOSING_COPY)
         .await
         .assert_status_ok();
-    drafted(&ada, in_the_closing_copy(), saying("And then?")).await;
-    drafted(&bea, in_the_closing_copy(), saying("Hm.")).await;
-    let open = drafted(&ada, a_passage(), saying("Which boats?")).await;
+    support::drafted(&ada, in_the_closing_copy(), support::saying("And then?")).await;
+    support::drafted(&bea, in_the_closing_copy(), support::saying("Hm.")).await;
+    let open = support::drafted(&ada, support::a_passage(), support::saying("Which boats?")).await;
 
     // when: two days pass, and the drafts of closed copies are dropped
     clock.set(clock::at(NOW + 2 * 24 * 60 * 60));
@@ -867,19 +918,24 @@ async fn drafts_left_in_a_copy_once_it_closes_are_dropped_and_feedback_given_sta
 #[tokio::test]
 async fn a_deleted_account_s_drafts_go_and_what_it_gave_stays_naming_nobody() {
     // given: ada's feedback given, and ada's drafts in two copies
-    let feedback = feedback().await;
-    let ada = as_(&feedback, "account_ada");
-    let bea = as_(&feedback, "account_bea");
-    drafted(&ada, a_passage(), saying("Which boats?")).await;
+    let feedback = wiring::a_workbench().await;
+    let ada = support::as_(&feedback, "account_ada");
+    let bea = support::as_(&feedback, "account_bea");
+    support::drafted(&ada, support::a_passage(), support::saying("Which boats?")).await;
     submitted(&ada).await;
-    drafted(&ada, a_passage(), saying("Still thinking.")).await;
-    drafted(
+    support::drafted(
+        &ada,
+        support::a_passage(),
+        support::saying("Still thinking."),
+    )
+    .await;
+    support::drafted(
         &ada,
         AboutDTO::ReadingCopy {
             reading_copy: "copy_weft".to_owned(),
             place: ReadingCopyPlaceDTO::Whole,
         },
-        saying("Later."),
+        support::saying("Later."),
     )
     .await;
     let account = AccountId::from("account_ada");
@@ -915,18 +971,28 @@ async fn a_deleted_account_s_drafts_go_and_what_it_gave_stays_naming_nobody() {
 async fn only_the_drafts_named_are_submitted_and_someone_else_s_or_one_given_already_is_passed_over()
  {
     // given: two drafts of ada's, one of hedy's, and a comment of ada's given already
-    let feedback = feedback().await;
+    let feedback = wiring::a_workbench().await;
     let (ada, hedy) = (
-        as_(&feedback, "account_ada"),
-        as_(&feedback, "account_hedy"),
+        support::as_(&feedback, "account_ada"),
+        support::as_(&feedback, "account_hedy"),
     );
-    let given = drafted(&ada, a_passage(), saying("Given already.")).await;
-    crate::support::submitting_on(&ada, READING_COPY)
+    let given = support::drafted(
+        &ada,
+        support::a_passage(),
+        support::saying("Given already."),
+    )
+    .await;
+    support::submitting_on(&ada, READING_COPY)
         .await
         .assert_status_ok();
-    let shown = drafted(&ada, a_passage(), saying("Which boats?")).await;
-    let later = drafted(&ada, a_passage(), saying("Saved a moment later.")).await;
-    let hedys = drafted(&hedy, a_passage(), saying("Mine.")).await;
+    let shown = support::drafted(&ada, support::a_passage(), support::saying("Which boats?")).await;
+    let later = support::drafted(
+        &ada,
+        support::a_passage(),
+        support::saying("Saved a moment later."),
+    )
+    .await;
+    let hedys = support::drafted(&hedy, support::a_passage(), support::saying("Mine.")).await;
 
     // when: ada submits the draft she was shown, naming hedy's and the one given too
     let response = ada

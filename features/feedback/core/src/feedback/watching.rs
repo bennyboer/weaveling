@@ -1,6 +1,5 @@
 use std::convert::Infallible;
 
-use authorizing::Act;
 use eventsourcing::{AccountId, Agent, AggregateId, ServiceError};
 use transacting::Transaction;
 
@@ -10,7 +9,7 @@ use crate::about::Subject;
 use crate::catalog::CataloguedFeedback;
 use crate::comment::Mentioned;
 use crate::error::FeedbackError;
-use crate::feedback::FeedbackCore;
+use crate::feedback::{FeedbackCore, limit};
 use crate::id::{FeedbackId, SubmissionId};
 use crate::link::{ProjectLink, ReadingCopyLink};
 use crate::piece::{FeedbackKind, Submission};
@@ -32,7 +31,7 @@ impl FeedbackCore {
         subjects: Vec<Subject>,
         agent: &Agent,
     ) -> Result<Vec<Subject>, FeedbackError> {
-        self.assert_within_counted_at_once(subjects.len())?;
+        limit::assert_within(subjects.len())?;
         let Agent::Account(account) = agent else {
             return Err(FeedbackError::ProjectNotThere);
         };
@@ -80,8 +79,7 @@ impl FeedbackCore {
         let Some(project) = projects.first() else {
             return Err(FeedbackError::ProjectNotThere);
         };
-        self.allowed(agent, Act::Read, project, FeedbackError::ProjectNotThere)
-            .await?;
+        self.assert_may_read(agent, project).await?;
 
         Ok(account.clone())
     }

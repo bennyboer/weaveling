@@ -4,7 +4,7 @@ use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use async_trait::async_trait;
 use eventsourcing::AccountId;
 use feedback_core::{CatalogError, Subject, WatchCatalog};
-use transacting::{Failure, Transaction};
+use transacting::Transaction;
 
 /// Who watches what, in memory.
 #[derive(Debug, Default)]
@@ -32,12 +32,8 @@ impl InMemoryWatchCatalog {
         transacting::memory::undo_on_rollback(transaction, move || {
             *into.write().expect("watches lock poisoned") = watches;
         })
-        .map_err(unreachable)
+        .map_err(CatalogError::backend)
     }
-}
-
-fn unreachable(failure: Failure) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
 }
 
 #[async_trait]
@@ -76,7 +72,7 @@ mod tests {
     use transacting::{InMemoryTransactions, Transactions};
 
     use super::*;
-    use crate::suite::Workbench;
+    use crate::workbench::Workbench;
 
     struct InMemory(InMemoryWatchCatalog, InMemoryTransactions);
 

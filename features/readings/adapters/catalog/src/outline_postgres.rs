@@ -6,7 +6,7 @@ use transacting::Transaction;
 use transacting::postgres::connection;
 
 use crate::kept;
-use crate::postgres::{in_microseconds, unreachable};
+use crate::postgres;
 
 const KEEP_OUTLINE: &str = "
     INSERT INTO books (project, sections, outline_version)
@@ -63,11 +63,11 @@ impl OutlineCatalog for PostgresOutlineCatalog {
     ) -> Result<bool, CatalogError> {
         let kept = sqlx::query(KEEP_OUTLINE)
             .bind(project.as_str())
-            .bind(kept::books::to_json(sections))
-            .bind(i64::try_from(version).map_err(unreachable)?)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .bind(kept::books::written(sections))
+            .bind(i64::try_from(version).map_err(CatalogError::backend)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(kept.rows_affected() > 0)
     }
@@ -82,10 +82,10 @@ impl OutlineCatalog for PostgresOutlineCatalog {
         let kept = sqlx::query(KEEP_TITLE)
             .bind(project.as_str())
             .bind(title)
-            .bind(i64::try_from(version).map_err(unreachable)?)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .bind(i64::try_from(version).map_err(CatalogError::backend)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(kept.rows_affected() > 0)
     }
@@ -98,15 +98,15 @@ impl OutlineCatalog for PostgresOutlineCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(LAY_TOMBSTONE)
             .bind(project.as_str())
-            .bind(in_microseconds(at))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .bind(postgres::in_microseconds(at))
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
         sqlx::query(FORGET)
             .bind(project.as_str())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -118,11 +118,11 @@ impl OutlineCatalog for PostgresOutlineCatalog {
         at_most: u64,
     ) -> Result<u64, CatalogError> {
         Ok(sqlx::query(FORGET_OLD_TOMBSTONES)
-            .bind(in_microseconds(before))
+            .bind(postgres::in_microseconds(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .rows_affected())
     }
 
@@ -131,18 +131,18 @@ impl OutlineCatalog for PostgresOutlineCatalog {
             .bind(project.as_str())
             .fetch_optional(&self.pool)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
         else {
             return Ok(None);
         };
-        let title: Option<String> = row.try_get("title").map_err(unreachable)?;
-        let sections: Option<String> = row.try_get("sections").map_err(unreachable)?;
+        let title: Option<String> = row.try_get("title").map_err(CatalogError::backend)?;
+        let sections: Option<String> = row.try_get("sections").map_err(CatalogError::backend)?;
 
         Ok(Some(BookOutline {
             title: title.unwrap_or_default(),
             sections: sections
                 .as_deref()
-                .map(kept::books::from_json)
+                .map(kept::books::read)
                 .transpose()?
                 .unwrap_or_default(),
         }))

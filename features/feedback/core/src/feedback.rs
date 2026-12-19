@@ -1,13 +1,19 @@
 mod access;
 mod allowing;
-mod asking;
+mod asked;
 mod cataloguing;
+mod counted;
 mod giving;
 mod guests;
 mod heard;
 mod letting_in;
+pub(crate) mod limit;
+mod listed_feedback;
 mod listing;
+mod page;
+mod pending;
 mod reading;
+mod status;
 mod sweeping;
 mod watching;
 
@@ -28,13 +34,20 @@ use crate::catalog::{
 use crate::error::FeedbackError;
 use crate::following::FeedbackFollowers;
 use crate::link::ReadingCopyLink;
-use crate::piece::{Feedback, FeedbackEvent};
+use crate::piece::FeedbackEvent;
+use crate::service::FeedbackService;
 use crate::watches::{Watches, WatchesEvent};
 
 pub(crate) use allowing::ReadAs;
-pub use asking::{Asked, COUNTED_AT_ONCE, Counted, Order, Page, Pending, Places, Status};
+pub use asked::{Asked, Places};
 pub use cataloguing::Catalogued;
-pub use listing::{Giver, ListedFeedback, Mentionable, MentionedAs};
+pub use counted::Counted;
+pub use limit::COUNTED_AT_ONCE;
+pub use listed_feedback::{ListedFeedback, MentionedAs};
+pub use listing::{Giver, Mentionable};
+pub use page::{Order, Page};
+pub use pending::Pending;
+pub use status::Status;
 
 /// The reading copy a piece is given in; none for a reply, given on another piece.
 pub(crate) fn reading_copy_of(about: &About) -> Option<ReadingCopyLink> {
@@ -47,7 +60,7 @@ pub(crate) fn reading_copy_of(about: &About) -> Option<ReadingCopyLink> {
 /// The feedback feature's only way in.
 #[derive(Clone)]
 pub struct FeedbackCore {
-    pub(crate) events: Arc<EventSourcingService<Feedback>>,
+    pub(crate) service: FeedbackService,
     pub(crate) feedback: Arc<dyn FeedbackCatalog>,
     pub(crate) copies: Arc<dyn ReadingCopyCatalog>,
     pub(crate) names: Arc<dyn AccountNameCatalog>,
@@ -83,7 +96,7 @@ impl FeedbackCore {
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
-            events: Arc::new(EventSourcingService::new(events, clock.clone())),
+            service: FeedbackService::new(events, clock.clone()),
             feedback,
             copies,
             names,

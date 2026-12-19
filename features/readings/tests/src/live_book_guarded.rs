@@ -1,19 +1,18 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::copying::Copying;
-use access::{AccessCatalog, AccessError, HearsAccess, InMemoryAccess, KeptAccess, Role};
+use access::{AccessCatalog, AccessError, HearsAccess, InMemoryAccess, Role};
 use async_trait::async_trait;
 use axum::http::StatusCode;
 use axum_test::TestServer;
 use clock::FixedClock;
 use eventsourcing::{AccountId, Agent, Version};
 use live::testing::Subscriber;
-use live::{Broadcaster, Topics};
-use readings_core::ReadingsCore;
 use serde_json::Value;
 use time::OffsetDateTime;
 use transacting::Transaction;
+
+use crate::wiring::{Bench, Wired};
 
 const PROJECT: &str = "project_loom";
 
@@ -150,22 +149,26 @@ impl AccessCatalog for Reachable {
 
 struct Guarded {
     access: Arc<Reachable>,
-    copying: Copying,
-    readings: ReadingsCore,
+    wired: Wired,
     ada: TestServer,
     grace: TestServer,
 }
 
+fn account(named: &str) -> Agent {
+    Agent::Account(AccountId::from(named))
+}
+
+/// The readings with accounts, where Ada reads the project and nobody else is a member.
 async fn a_project_only_ada_may_read() -> Guarded {
     let access = Arc::new(Reachable::default());
-    let kept_access = KeptAccess::new(access.clone());
-    let copying = crate::copying::a_workbench(
-        kept_access.clone(),
-        Arc::new(kept_access),
-        Arc::new(FixedClock::new(clock::at(1_700_000_000))),
-    );
-    let readings = copying.readings.clone();
-    readings
+    let wired = Bench {
+        access: access.clone(),
+        with_accounts: true,
+        ..Bench::sample(Arc::new(FixedClock::new(clock::at(1_700_000_000))))
+    }
+    .wired();
+    wired
+        .readings
         .remember_role(
             None,
             PROJECT,
@@ -175,40 +178,20 @@ async fn a_project_only_ada_may_read() -> Guarded {
         )
         .await
         .expect("remembering should succeed");
-    let routes = readings_rest::router(readings.clone());
-    let as_account = |account: &str| {
-        TestServer::new(
-            routes
-                .clone()
-                .served_as(Agent::Account(AccountId::from(account))),
-        )
-    };
 
     Guarded {
-        ada: as_account("account_ada"),
-        grace: as_account("account_grace"),
+        ada: wired.served_as(account("account_ada")),
+        grace: wired.served_as(account("account_grace")),
         access,
-        copying,
-        readings,
+        wired,
     }
-}
-
-/// The one socket, as an account opens it.
-fn socket_of(readings: &ReadingsCore, account: &str) -> TestServer {
-    TestServer::builder().http_transport().build(
-        live::live_socket(Topics::of(vec![readings_rest::topic(
-            readings.clone(),
-            Broadcaster::new(),
-        )]))
-        .served_as(Agent::Account(AccountId::from(account))),
-    )
 }
 
 #[tokio::test]
 async fn whoever_may_read_the_project_follows_its_book() {
     // given: a project only ada may read
     let guarded = a_project_only_ada_may_read().await;
-    let server = socket_of(&guarded.readings, "account_ada");
+    let server = guarded.wired.socket_as(account("account_ada"));
     let mut ada = Subscriber::on(&server).await;
 
     // when: ada follows its live book
@@ -223,7 +206,7 @@ async fn whoever_may_read_the_project_follows_its_book() {
 async fn whoever_may_not_read_the_project_cannot_follow_its_book_as_if_it_were_not_there() {
     // given: a project only ada may read
     let guarded = a_project_only_ada_may_read().await;
-    let server = socket_of(&guarded.readings, "account_grace");
+    let server = guarded.wired.socket_as(account("account_grace"));
     let mut grace = Subscriber::on(&server).await;
 
     // when: grace follows its live book
@@ -302,6 +285,7 @@ async fn a_copy_is_changed_by_whoever_made_it_or_an_owner_and_by_no_other_member
     // given: a project ada may only read, and otto owns
     let guarded = a_project_only_ada_may_read().await;
     guarded
+        .wired
         .readings
         .remember_role(
             None,
@@ -312,16 +296,13 @@ async fn a_copy_is_changed_by_whoever_made_it_or_an_owner_and_by_no_other_member
         )
         .await
         .expect("remembering should succeed");
-    let otto = TestServer::new(
-        readings_rest::router(guarded.readings.clone())
-            .served_as(Agent::Account(AccountId::from("account_otto"))),
-    );
+    let otto = guarded.wired.served_as(account("account_otto"));
     // and: a copy each of them made
     let hers = copy_made_by(&guarded.ada, "Ada's copy").await;
     let ottos = copy_made_by(&otto, "Otto's copy").await;
 
     // expect: ada is told she may change her own copy and not otto's
-    guarded.copying.settle().await;
+    guarded.wired.settle().await;
     let listed: Vec<Value> = guarded
         .ada
         .get(&format!("/readings/copies?project={PROJECT}"))
@@ -419,6 +400,7 @@ async fn a_project_in_the_trash_shows_its_book_to_nobody() {
     let guarded = a_project_only_ada_may_read().await;
     // and: the project put in the trash
     guarded
+        .wired
         .readings
         .remember_trash(None, PROJECT, Version::of(3), true)
         .await
@@ -461,6 +443,7 @@ async fn a_maker_who_left_the_project_may_no_longer_change_their_copy() {
 
     // when: she leaves the project
     guarded
+        .wired
         .readings
         .remember_role(
             None,

@@ -6728,6 +6728,7 @@ dependencies = [
  "weaveling-feedback-core",
  "weaveling-feedback-messaging",
  "weaveling-feedback-rest",
+ "weaveling-feedback-wiring",
  "weaveling-guest-access",
  "weaveling-guests-contract",
  "weaveling-inbox",
@@ -6737,6 +6738,7 @@ dependencies = [
  "weaveling-outbox",
  "weaveling-readings-contract",
  "weaveling-transacting",
+ "weaveling-wiring",
 ]
 
 [[package]]
@@ -6745,9 +6747,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "sqlx",
- "weaveling-access",
  "weaveling-account-names",
- "weaveling-authorizing",
  "weaveling-chores",
  "weaveling-eventsourcing",
  "weaveling-feedback-catalog",
@@ -6756,7 +6756,6 @@ dependencies = [
  "weaveling-feedback-rest",
  "weaveling-feedback-store",
  "weaveling-guest-access",
- "weaveling-inbox",
  "weaveling-live",
  "weaveling-outbox",
  "weaveling-transacting",
@@ -8102,7 +8101,7 @@ dependencies = [
  "weaveling-access",
  "weaveling-account-names",
  "weaveling-accounts-contract",
- "weaveling-authorizing",
+ "weaveling-admitting",
  "weaveling-clock",
  "weaveling-eventpublishing",
  "weaveling-eventsourcing",
@@ -8119,9 +8118,10 @@ dependencies = [
  "weaveling-readings-contract",
  "weaveling-readings-core",
  "weaveling-readings-messaging",
- "weaveling-readings-rest",
+ "weaveling-readings-wiring",
  "weaveling-scenes-contract",
  "weaveling-transacting",
+ "weaveling-wiring",
 ]
 
 [[package]]
@@ -8132,14 +8132,11 @@ dependencies = [
  "sqlx",
  "time",
  "tokio",
- "weaveling-access",
  "weaveling-account-names",
- "weaveling-authorizing",
  "weaveling-chores",
  "weaveling-clock",
  "weaveling-eventsourcing",
  "weaveling-guest-access",
- "weaveling-inbox",
  "weaveling-live",
  "weaveling-messaging",
  "weaveling-outbox",

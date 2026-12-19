@@ -2,13 +2,7 @@
 mod access_kept;
 
 #[cfg(test)]
-mod allowing;
-
-#[cfg(test)]
 mod copies_api;
-
-#[cfg(test)]
-mod copying;
 
 #[cfg(test)]
 mod live_book_api;
@@ -30,3 +24,6 @@ mod sample;
 
 #[cfg(test)]
 mod scene_texts_kept;
+
+#[cfg(test)]
+mod wiring;

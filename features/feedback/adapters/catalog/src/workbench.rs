@@ -1,4 +1,3 @@
-use feedback_core::CatalogError;
 use transacting::{Transaction, Transactions};
 
 #[async_trait::async_trait]
@@ -25,10 +24,6 @@ pub trait Workbench: Sized {
 pub struct Committing<'a, C> {
     pub(crate) catalog: &'a C,
     pub(crate) transactions: &'a dyn Transactions,
-}
-
-pub(crate) fn unreachable(failure: transacting::Failure) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
 }
 
 impl<C> Committing<'_, C> {

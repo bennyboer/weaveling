@@ -7,7 +7,7 @@ use feedback_core::{
 use time::OffsetDateTime;
 use transacting::Tried;
 
-use crate::suite::{Committing, unreachable};
+use crate::workbench::Committing;
 
 impl<C: FeedbackCatalog> Committing<'_, C> {
     pub async fn keep_piece(&self, piece: &CataloguedFeedback) -> Result<(), CatalogError> {
@@ -19,7 +19,7 @@ impl<C: FeedbackCatalog> Committing<'_, C> {
 
             Ok(())
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 
     pub async fn forget_piece(&self, piece: &FeedbackId) -> Result<Option<Subject>, CatalogError> {
@@ -29,7 +29,7 @@ impl<C: FeedbackCatalog> Committing<'_, C> {
                 .await
                 .map_err(Tried::Refused)
         })
-        .map_err(|tried: Tried<_>| tried.answered(unreachable))
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 }
 
@@ -1138,7 +1138,7 @@ macro_rules! feedback_conformance_case {
     ($workbench:ty, $case:ident) => {
         #[tokio::test]
         async fn $case() {
-            use $crate::suite::Workbench;
+            use $crate::workbench::Workbench;
 
             let bench = <$workbench>::setup().await;
             $crate::feedback_suite::$case(&bench.committing()).await;
