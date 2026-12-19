@@ -42,6 +42,10 @@ pub struct Mail {
     pub caused_by: Option<String>,
 }
 
+/// How long a mail is waited on at most, before it is taken as not sent,
+/// so a mail server that does not answer holds nothing up for long.
+pub const SENDING_TAKES_AT_MOST: std::time::Duration = std::time::Duration::from_secs(20);
+
 #[derive(Debug, Error)]
 #[error("a mail to {to} could not be sent: {because}")]
 pub struct Unsent {

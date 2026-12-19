@@ -1,5 +1,6 @@
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
+use wasm_bindgen::JsCast;
 
 use crate::shared::components::icons;
 use crate::shared::components::icons::Icon;
@@ -75,11 +76,112 @@ fn framed(
     closing: Option<impl IntoView + 'static>,
     body: impl IntoView + 'static,
 ) -> impl IntoView {
+    let held = NodeRef::<html::Div>::new();
+    let opener = StoredValue::new_local(document().active_element());
+    held.on_load(move |dialog| {
+        _ = request_animation_frame(move || {
+            crate::shared::components::dialog::focused_within(&dialog)
+        });
+    });
+    on_cleanup(move || {
+        _ = opener.try_with_value(crate::shared::components::dialog::focus_given_back);
+    });
+
     html::div()
+        .node_ref(held)
         .class(format!("dialog {style_class}").trim_end().to_owned())
         .role("dialog")
         .attr("aria-modal", "true")
         .attr("aria-label", title)
+        .attr("tabindex", "-1")
         .on(ev::click, |event| event.stop_propagation())
+        .on(ev::keydown, move |event| {
+            if let Some(dialog) = held.get_untracked() {
+                crate::shared::components::dialog::kept_within(&event, &dialog);
+            }
+        })
         .child((closing, html::h2().child(title), body))
+}
+
+/// What may hold the focus inside a dialog, in the order Tab moves through it.
+const FOCUSABLE: &str = "a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), \
+                         select:not([disabled]), textarea:not([disabled]), [contenteditable=true], \
+                         [tabindex]:not([tabindex='-1'])";
+
+/// Where the focus goes as a dialog opens: its first field to fill in, else the first of its answers at its foot.
+const FIRST_FOCUSED: [&str; 2] = [
+    "input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), \
+     [contenteditable=true]",
+    ".dialog-actions button:not([disabled])",
+];
+
+/// Moves the focus into a dialog that just opened, unless the dialog placed it there itself:
+/// on its first field, else on its first answer, else on the dialog, so the keyboard starts inside it.
+fn focused_within(dialog: &web_sys::HtmlElement) {
+    let holding = document()
+        .active_element()
+        .is_some_and(|active| dialog.contains(Some(&active)));
+    if holding {
+        return;
+    }
+    let first = FIRST_FOCUSED.iter().find_map(|selector| {
+        crate::shared::components::dialog::seen_within(dialog, selector)
+            .into_iter()
+            .next()
+    });
+    match first {
+        Some(first) => _ = first.focus(),
+        None => _ = dialog.focus(),
+    }
+}
+
+/// Keeps Tab and Shift+Tab inside a dialog, going round from its last element to its first and back.
+fn kept_within(event: &ev::KeyboardEvent, dialog: &web_sys::HtmlElement) {
+    if event.key() != "Tab" {
+        return;
+    }
+    let focusable = crate::shared::components::dialog::seen_within(dialog, FOCUSABLE);
+    let (Some(first), Some(last)) = (focusable.first(), focusable.last()) else {
+        return;
+    };
+    let active = document().active_element();
+    let on = |element: &web_sys::HtmlElement| {
+        active
+            .as_ref()
+            .is_some_and(|active| active == element.unchecked_ref::<web_sys::Element>())
+    };
+    let on_the_dialog = active
+        .as_ref()
+        .is_some_and(|active| active == dialog.unchecked_ref::<web_sys::Element>());
+    if event.shift_key() && (on(first) || on_the_dialog) {
+        event.prevent_default();
+        _ = last.focus();
+    } else if !event.shift_key() && on(last) {
+        event.prevent_default();
+        _ = first.focus();
+    }
+}
+
+/// Gives the focus back to what opened the dialog, if it is still on the page.
+fn focus_given_back(opener: &Option<web_sys::Element>) {
+    if let Some(opener) = opener
+        .as_ref()
+        .and_then(|opener| opener.dyn_ref::<web_sys::HtmlElement>())
+        && opener.is_connected()
+    {
+        _ = opener.focus();
+    }
+}
+
+/// The elements inside a dialog that match, as far as they are shown, in the order of the page.
+fn seen_within(dialog: &web_sys::HtmlElement, selector: &str) -> Vec<web_sys::HtmlElement> {
+    let Ok(found) = dialog.query_selector_all(selector) else {
+        return Vec::new();
+    };
+
+    (0..found.length())
+        .filter_map(|nth| found.get(nth))
+        .filter_map(|node| node.dyn_into::<web_sys::HtmlElement>().ok())
+        .filter(|element| element.get_client_rects().length() > 0)
+        .collect()
 }

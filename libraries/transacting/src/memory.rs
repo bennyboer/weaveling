@@ -1,5 +1,6 @@
 use std::any::Any;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU8, Ordering};
 
 use async_trait::async_trait;
 use tokio::sync::{Mutex, OwnedMutexGuard};
@@ -12,6 +13,7 @@ type Undo = Box<dyn FnOnce() + Send>;
 pub struct InMemoryTransactions {
     writing: Arc<Mutex<()>>,
     refusing_commits: bool,
+    races_to_lose: Arc<AtomicU8>,
 }
 
 impl InMemoryTransactions {
@@ -25,6 +27,12 @@ impl InMemoryTransactions {
             ..Self::default()
         }
     }
+
+    /// Lets the next commit lose a race, as a busy database may, so the work is tried again;
+    /// the commits after it go through.
+    pub fn lose_next_race(&self) {
+        self.races_to_lose.fetch_add(1, Ordering::SeqCst);
+    }
 }
 
 #[async_trait]
@@ -34,6 +42,7 @@ impl Transactions for InMemoryTransactions {
             _writing: self.writing.clone().lock_owned().await,
             undos: Vec::new(),
             refusing_commits: self.refusing_commits,
+            races_to_lose: self.races_to_lose.clone(),
         }))
     }
 }
@@ -42,6 +51,7 @@ struct InMemoryUnit {
     _writing: OwnedMutexGuard<()>,
     undos: Vec<Undo>,
     refusing_commits: bool,
+    races_to_lose: Arc<AtomicU8>,
 }
 
 #[async_trait]
@@ -49,6 +59,15 @@ impl Unit for InMemoryUnit {
     async fn commit(mut self: Box<Self>) -> Result<(), Failure> {
         if self.refusing_commits {
             return Err(Failure::Backend("the commit was refused".into()));
+        }
+        let losing = self
+            .races_to_lose
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, |left| {
+                left.checked_sub(1)
+            })
+            .is_ok();
+        if losing {
+            return Err(Failure::LostRace);
         }
         self.undos.clear();
 

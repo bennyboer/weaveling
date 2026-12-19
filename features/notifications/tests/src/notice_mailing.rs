@@ -5,14 +5,19 @@ use clock::FixedClock;
 use email::EmailAddress;
 use eventsourcing::InMemoryEventStore;
 use eventsourcing::{AccountId, Agent, Version};
+use inbox::{Hearing, InMemoryInbox};
 use mailing::{FakeMailbox, Mail, Mailer, Unsent};
+use messaging::Listener;
 use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
+use notifications_contract::NOTED;
 use notifications_core::{
     About, AddressDigest, AddressKey, Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject,
     Channel, FeedbackLink, GuestInvitationLink, NoticeId, NoticeMailing, NotificationsCore, Person,
     ProjectLink, ReadingCopyLink, Recipient, Role, Sharable, Shared, SpokenLanguage, Undelivered,
     UnsubscribeToken,
 };
+use notifications_messaging::MailNoticeListener;
+use serde_json::json;
 use speech::Language;
 use throttling::{HourlyCap, InMemoryThrottles};
 use time::OffsetDateTime;
@@ -225,6 +230,57 @@ async fn a_notice_by_mail_is_mailed_to_its_account_s_address_and_recorded_as_del
         delivered_by_mail(&mailing.notifications, &notice).await,
         Some(true)
     );
+}
+
+#[tokio::test]
+async fn a_notice_heard_once_is_mailed_once_even_when_a_commit_loses_its_race_and_is_tried_again() {
+    // given: bo signed up and mentioned, on transactions that may lose a race
+    let mailbox = Arc::new(FakeMailbox::default());
+    let transactions = Arc::new(InMemoryTransactions::new());
+    let notifications = NotificationsCore::new(
+        Arc::new(InMemoryEventStore::new()),
+        Arc::new(InMemoryEventStore::new()),
+        transactions.clone(),
+        Arc::new(InMemoryNoticeCatalog::new()),
+        Arc::new(InMemoryKeptBlocks::new()),
+        Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH)),
+        AddressKey::drawn(),
+    )
+    .mailing_notices(NoticeMailing::through(
+        mailbox.clone(),
+        "https://weaveling.example/",
+        a_cap(),
+    ));
+    bo_signed_up(&notifications).await;
+    let notice = noted_for_bo(&notifications, mentioned()).await;
+    // and: the mail listener, hearing through the inbox as it is wired
+    let mailing = Hearing::new(
+        transactions.clone(),
+        Arc::new(InMemoryInbox::new(Arc::new(FixedClock::new(
+            OffsetDateTime::UNIX_EPOCH,
+        )))),
+    )
+    .inboxed_effect(MailNoticeListener::new(notifications.clone()));
+
+    // when: the notice is heard while the next commit loses its race
+    transactions.lose_next_race();
+    mailing
+        .handle(&eventpublishing::published(
+            NOTED,
+            "notice",
+            &notice.to_string(),
+            1,
+            json!({ "version": 0, "name": "NOTED" }),
+            &Agent::System,
+            OffsetDateTime::UNIX_EPOCH,
+        ))
+        .await
+        .expect("hearing the notice should succeed");
+
+    // then: bo got one mail, not one for each try
+    assert_eq!(mailbox.sent_to(BO).len(), 1);
+    // and: it is recorded as delivered by mail
+    assert_eq!(delivered_by_mail(&notifications, &notice).await, Some(true));
 }
 
 #[tokio::test]

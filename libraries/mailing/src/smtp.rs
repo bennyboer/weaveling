@@ -75,6 +75,7 @@ impl SmtpMailer {
             )),
         }
         .map_err(unfit)?;
+        builder = builder.timeout(Some(crate::SENDING_TAKES_AT_MOST));
         if let Some(port) = through.port {
             builder = builder.port(port);
         }

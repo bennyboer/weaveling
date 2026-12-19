@@ -116,7 +116,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             Arc::new(hearing.inboxed(NoteSharedWithYouListener::new(notifications.clone()))),
             Arc::new(hearing.inboxed(NoteInvitedListener::new(notifications.clone()))),
             Arc::new(hearing.inboxed(CatalogueNoticeListener::new(notifications.clone()))),
-            Arc::new(hearing.inboxed(MailNoticeListener::new(notifications.clone()))),
+            Arc::new(hearing.inboxed_effect(MailNoticeListener::new(notifications.clone()))),
             Arc::new(hearing.inboxed(RememberWhoSignedUpListener::new(notifications.clone()))),
             Arc::new(hearing.inboxed(RememberLanguagesListener::new(notifications.clone()))),
             Arc::new(hearing.inboxed(RememberProjectNamesListener::new(notifications.clone()))),

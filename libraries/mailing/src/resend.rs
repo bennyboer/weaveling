@@ -76,16 +76,21 @@ impl ResendMailer {
 impl Mailer for ResendMailer {
     async fn send(&self, mail: Mail) -> Result<(), Unsent> {
         let to = mail.to.clone();
-        self.resend
-            .emails
-            .send(self.email(mail))
-            .await
-            .map_err(|why| Unsent {
+        let sending = self.resend.emails.send(self.email(mail));
+        match tokio::time::timeout(crate::SENDING_TAKES_AT_MOST, sending).await {
+            Ok(Ok(_)) => Ok(()),
+            Ok(Err(why)) => Err(Unsent {
                 to,
                 because: why.to_string(),
-            })?;
-
-        Ok(())
+            }),
+            Err(_) => Err(Unsent {
+                to,
+                because: format!(
+                    "Resend did not answer within {} seconds",
+                    crate::SENDING_TAKES_AT_MOST.as_secs()
+                ),
+            }),
+        }
     }
 }
 
@@ -151,6 +156,24 @@ mod tests {
         (mailer, asked)
     }
 
+    /// A mailer whose Resend never answers.
+    fn unanswering() -> ResendMailer {
+        let config = Config::builder("re_secret")
+            .base_url("https://resend.weaveling.example".parse().expect("a URL"))
+            .rate_limit(None)
+            .request_executor(|_: reqwest::Request| async {
+                std::future::pending::<()>().await;
+
+                Ok(reqwest::Response::from(http::Response::new("")))
+            });
+
+        ResendMailer::through(
+            FromAddress::parsed("Weaveling <mail@weaveling.example>")
+                .expect("an address to send from"),
+            config,
+        )
+    }
+
     fn sent() -> (ResendMailer, Asked) {
         crate::resend::tests::answering(200, r#"{"id":"mail_1"}"#)
     }
@@ -164,6 +187,24 @@ mod tests {
             unsubscribe_link: None,
             caused_by: None,
         }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_mail_resend_does_not_answer_is_given_up_after_a_while() {
+        // given: Resend, never answering
+        let mailer = crate::resend::tests::unanswering();
+
+        // when: a mail is sent
+        let sent = mailer.send(a_mail()).await;
+
+        // then: it is given up as not sent, rather than waited on for ever
+        let unsent = sent.expect_err("a mail Resend never answers is not sent");
+        assert_eq!(unsent.to, "ada@example.com");
+        assert!(
+            unsent.because.contains("did not answer"),
+            "{}",
+            unsent.because
+        );
     }
 
     #[tokio::test]

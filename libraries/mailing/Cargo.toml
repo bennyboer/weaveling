@@ -13,9 +13,10 @@ serde_json = { workspace = true }
 speech = { version = "0.1.0", path = "../speech", package = "weaveling-speech" }
 thiserror = { workspace = true }
 tracing = { workspace = true }
+tokio = { workspace = true, features = ["time"] }
 
 [dev-dependencies]
 speech = { version = "0.1.0", path = "../speech", package = "weaveling-speech", features = ["testing"] }
-tokio = { workspace = true, features = ["macros", "rt"] }
+tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
 http = "1.6.0"
 reqwest = "0.13.5"
