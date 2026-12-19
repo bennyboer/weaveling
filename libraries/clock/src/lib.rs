@@ -42,6 +42,35 @@ impl Clock for FixedClock {
 
 /// The moment `seconds` after the Unix epoch.
 /// Tests and their suites use it to write an instant.
+/// A clock that moves on a millisecond each time it is read, so what happens one after another
+/// happens at times one after another, as on a real clock. A test may set it to a time of its own.
+#[derive(Debug)]
+pub struct TickingClock {
+    now: Mutex<OffsetDateTime>,
+}
+
+impl TickingClock {
+    pub fn at(now: OffsetDateTime) -> Self {
+        Self {
+            now: Mutex::new(now),
+        }
+    }
+
+    pub fn set(&self, now: OffsetDateTime) {
+        *self.now.lock().expect("clock lock poisoned") = now;
+    }
+}
+
+impl Clock for TickingClock {
+    fn now(&self) -> OffsetDateTime {
+        let mut now = self.now.lock().expect("clock lock poisoned");
+        let read = *now;
+        *now += Duration::milliseconds(1);
+
+        read
+    }
+}
+
 pub fn at(seconds: i64) -> OffsetDateTime {
     OffsetDateTime::UNIX_EPOCH + Duration::seconds(seconds)
 }
@@ -75,5 +104,25 @@ mod tests {
 
         // then: it reports the new moment
         assert_eq!(clock.now(), at(2_000));
+    }
+
+    #[test]
+    fn a_ticking_clock_moves_on_a_millisecond_each_time_it_is_read() {
+        // given: a ticking clock at a time
+        let clock = TickingClock::at(crate::at(1_000));
+
+        // when: it is read twice
+        let first = clock.now();
+        let second = clock.now();
+
+        // then: the second reading is a millisecond after the first
+        assert_eq!(first, crate::at(1_000));
+        assert_eq!(second - first, Duration::milliseconds(1));
+
+        // when: it is set to another time
+        clock.set(crate::at(5_000));
+
+        // then: it reads that time next
+        assert_eq!(clock.now(), crate::at(5_000));
     }
 }

@@ -4,7 +4,7 @@ use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use async_trait::async_trait;
 use ideas_core::{CatalogError, IdeaCatalog, IdeaId, IdeaSummary, ProjectLink};
 use time::OffsetDateTime;
-use transacting::{Failure, Transaction};
+use transacting::Transaction;
 
 type Listed = HashMap<IdeaId, IdeaSummary>;
 
@@ -55,12 +55,8 @@ impl InMemoryIdeaCatalog {
                 .write()
                 .expect("idea catalog lock poisoned") = projects_gone;
         })
-        .map_err(unreachable)
+        .map_err(CatalogError::backend)
     }
-}
-
-fn unreachable(failure: Failure) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
 }
 
 #[async_trait]

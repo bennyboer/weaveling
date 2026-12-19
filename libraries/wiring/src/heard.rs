@@ -1,0 +1,71 @@
+use std::sync::Arc;
+
+use access::{InMemoryAccess, KeptAccess};
+use authorizing::Authorizer;
+use inbox::{Hearing, InMemoryInbox, Inbox};
+use transacting::Transactions;
+
+use crate::Context;
+
+/// What a feature keeps of what the other features tell it: who may do what in its projects,
+/// and which messages it has taken in already.
+/// Built beside `EventSourced` on the same backend, it spares each feature the same lines.
+pub struct Heard {
+    pub access: KeptAccess,
+    pub inbox: Arc<dyn Inbox>,
+}
+
+impl Heard {
+    pub fn in_memory(context: &Context) -> Self {
+        Self {
+            access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
+            inbox: Arc::new(InMemoryInbox::new(context.clock.clone())),
+        }
+    }
+
+    #[cfg(feature = "postgres")]
+    pub fn on_postgres(pool: &sqlx::PgPool, context: &Context) -> Self {
+        Self {
+            access: KeptAccess::new(Arc::new(access::PostgresAccess::new(pool.clone()))),
+            inbox: Arc::new(inbox::PostgresInbox::new(context.clock.clone())),
+        }
+    }
+
+    /// The tables of what is heard, to be set up beside the feature's own.
+    #[cfg(feature = "postgres")]
+    pub fn postgres_migrations() -> Vec<sqlx::migrate::Migrator> {
+        vec![
+            inbox::postgres::migrations(),
+            access::postgres::migrations(),
+        ]
+    }
+
+    #[cfg(feature = "sqlite")]
+    pub fn on_sqlite(pool: &sqlx::SqlitePool, context: &Context) -> Self {
+        Self {
+            access: KeptAccess::new(Arc::new(access::SqliteAccess::new(pool.clone()))),
+            inbox: Arc::new(inbox::SqliteInbox::new(context.clock.clone())),
+        }
+    }
+
+    /// The tables of what is heard, to be set up beside the feature's own.
+    #[cfg(feature = "sqlite")]
+    pub fn sqlite_migrations() -> Vec<sqlx::migrate::Migrator> {
+        vec![inbox::sqlite::migrations(), access::sqlite::migrations()]
+    }
+
+    /// Who may do what, decided from the access heard.
+    /// Without accounts there is nobody to tell apart, so the access allows everyone.
+    pub fn authorizer(&self, context: &Context) -> Arc<dyn Authorizer> {
+        if context.with_accounts {
+            Arc::new(self.access.clone())
+        } else {
+            Arc::new(self.access.clone().without_accounts())
+        }
+    }
+
+    /// Takes in messages through the inbox, in the feature's own transactions, each once.
+    pub fn hearing(&self, transactions: Arc<dyn Transactions>) -> Hearing {
+        Hearing::new(transactions, self.inbox.clone())
+    }
+}

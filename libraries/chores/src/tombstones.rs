@@ -62,6 +62,28 @@ pub struct ForgetOldTombstones {
 }
 
 impl ForgetOldTombstones {
+    /// The chore that forgets the tombstones `keeper` laid long ago, by calling `forget` on it.
+    pub fn of<K, F, Forgetting, E>(
+        named: &'static str,
+        keeper: K,
+        forget: F,
+        clock: Arc<dyn Clock>,
+    ) -> Self
+    where
+        K: Clone + Send + Sync + 'static,
+        F: Fn(K, OffsetDateTime, u64) -> Forgetting + Send + Sync + 'static,
+        Forgetting: Future<Output = Result<u64, E>> + Send,
+        E: Into<Box<dyn Error + Send + Sync>>,
+    {
+        Self::new(
+            named,
+            crate::tombstones::tombstones_by(move |before, at_most| {
+                forget(keeper.clone(), before, at_most)
+            }),
+            clock,
+        )
+    }
+
     pub fn new(
         named: &'static str,
         tombstones: Arc<dyn Tombstones>,

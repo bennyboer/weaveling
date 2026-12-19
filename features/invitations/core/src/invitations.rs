@@ -1,8 +1,7 @@
 use std::sync::Arc;
 
-use access::{HearsAccess, KeptAccess, Role as MemberRole};
+use access::{KeepsAccess, KeptAccess};
 use acting::Acting;
-use async_trait::async_trait;
 use authorizing::{Act, Authorizer};
 use clock::Clock;
 use email::EmailAddress;
@@ -628,71 +627,22 @@ impl InvitationsCore {
     }
 }
 
-#[async_trait]
-impl HearsAccess for InvitationsCore {
+/// The stored roles decide who may invite people into the project.
+/// Nobody may invite people into a project in the trash.
+/// The list of invitations stores this separately.
+impl KeepsAccess for InvitationsCore {
     type Refused = InvitationsError;
 
-    /// Stores an account's role in a project, or that the account is no longer a member.
-    /// The members feature reports this at a version.
-    /// The stored roles decide who may invite people into the project.
-    async fn remember_role(
-        &self,
-        within: Option<&mut Transaction>,
-        project: &str,
-        account: &AccountId,
-        version: Version,
-        role: Option<MemberRole>,
-    ) -> Result<(), InvitationsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
-            self.access
-                .remember_role(
-                    transaction,
-                    project,
-                    account,
-                    version,
-                    role,
-                    self.clock.now(),
-                )
-                .await?;
-
-            Ok::<_, InvitationsError>(())
-        })
+    fn kept_access(&self) -> &KeptAccess {
+        &self.access
     }
 
-    /// Stores that a project's members were disbanded because the project was deleted.
-    /// After this, nobody is a member of the project.
-    async fn remember_disbanded(
-        &self,
-        within: Option<&mut Transaction>,
-        project: &str,
-        version: Version,
-    ) -> Result<(), InvitationsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
-            self.access
-                .remember_disbanded(transaction, project, version, self.clock.now())
-                .await?;
-
-            Ok::<_, InvitationsError>(())
-        })
+    fn transactions(&self) -> &dyn Transactions {
+        &*self.transactions
     }
 
-    /// Stores whether a project is in the trash, as the projects feature reported it at a version.
-    /// Nobody may invite people into a project in the trash.
-    /// The list of invitations stores this separately.
-    async fn remember_trash(
-        &self,
-        within: Option<&mut Transaction>,
-        project: &str,
-        version: Version,
-        in_the_trash: bool,
-    ) -> Result<(), InvitationsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
-            self.access
-                .remember_trash(transaction, project, version, in_the_trash)
-                .await?;
-
-            Ok::<_, InvitationsError>(())
-        })
+    fn clock(&self) -> &dyn Clock {
+        &*self.clock
     }
 }
 

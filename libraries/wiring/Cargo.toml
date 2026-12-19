@@ -11,6 +11,8 @@ tracing = { workspace = true }
 axum = { workspace = true }
 
 email = { version = "0.1.0", path = "../email", package = "weaveling-email", features = ["digest"] }
+access = { version = "0.1.0", path = "../access", package = "weaveling-access" }
+inbox = { version = "0.1.0", path = "../inbox", package = "weaveling-inbox" }
 authorizing = { version = "0.1.0", path = "../authorizing", package = "weaveling-authorizing" }
 chores = { version = "0.1.0", path = "../chores", package = "weaveling-chores" }
 clock = { version = "0.1.0", path = "../clock", package = "weaveling-clock" }
@@ -22,8 +24,8 @@ transacting = { version = "0.1.0", path = "../transacting", package = "weaveling
 messaging = { version = "0.1.0", path = "../messaging", package = "weaveling-messaging" }
 
 [features]
-postgres = ["dep:sqlx", "eventsourcing/postgres", "outbox/postgres", "transacting/postgres"]
-sqlite = ["dep:sqlx", "sqlx/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "transacting/sqlite"]
+postgres = ["dep:sqlx", "eventsourcing/postgres", "outbox/postgres", "transacting/postgres", "access/postgres", "inbox/postgres"]
+sqlite = ["dep:sqlx", "sqlx/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "transacting/sqlite", "access/sqlite", "inbox/sqlite"]
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }

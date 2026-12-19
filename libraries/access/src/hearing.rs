@@ -1,10 +1,11 @@
 use std::error::Error;
 
 use async_trait::async_trait;
+use clock::Clock;
 use eventsourcing::{AccountId, Version};
-use transacting::Transaction;
+use transacting::{Failure, LostRace, Transaction, Transactions};
 
-use crate::Role;
+use crate::{AccessError, KeptAccess, Role};
 
 /// The access updates a feature's core receives: who may do what in its projects.
 ///
@@ -58,4 +59,84 @@ pub trait HearsOperators: Send + Sync {
         version: Version,
         operator: bool,
     ) -> Result<(), Self::Refused>;
+}
+
+/// A feature's core that keeps who may do what in its projects.
+///
+/// It hands over where it keeps access, its transactions and its clock, and hears every access update
+/// through them in the same way, so no core writes the hearing again.
+pub trait KeepsAccess: Send + Sync {
+    /// The core's own refusal, which an access store's failure and a transaction's failure become.
+    type Refused: Error + From<AccessError> + From<Failure> + LostRace + Send + Sync + 'static;
+
+    fn kept_access(&self) -> &KeptAccess;
+
+    fn transactions(&self) -> &dyn Transactions;
+
+    fn clock(&self) -> &dyn Clock;
+}
+
+#[async_trait]
+impl<T: KeepsAccess> HearsAccess for T {
+    type Refused = T::Refused;
+
+    /// Stores an account's role in a project, or that the account is no longer a member,
+    /// as the members feature reported it at a version.
+    async fn remember_role(
+        &self,
+        within: Option<&mut Transaction>,
+        project: &str,
+        account: &AccountId,
+        version: Version,
+        role: Option<Role>,
+    ) -> Result<(), T::Refused> {
+        transacting::joining!(self.transactions(), within, |transaction| {
+            self.kept_access()
+                .remember_role(
+                    transaction,
+                    project,
+                    account,
+                    version,
+                    role,
+                    self.clock().now(),
+                )
+                .await?;
+
+            Ok::<_, T::Refused>(())
+        })
+    }
+
+    /// Stores that a project's members were disbanded because the project was deleted.
+    /// After this, nobody is a member of the project.
+    async fn remember_disbanded(
+        &self,
+        within: Option<&mut Transaction>,
+        project: &str,
+        version: Version,
+    ) -> Result<(), T::Refused> {
+        transacting::joining!(self.transactions(), within, |transaction| {
+            self.kept_access()
+                .remember_disbanded(transaction, project, version, self.clock().now())
+                .await?;
+
+            Ok::<_, T::Refused>(())
+        })
+    }
+
+    /// Stores whether a project is in the trash, as the projects feature reported it at a version.
+    async fn remember_trash(
+        &self,
+        within: Option<&mut Transaction>,
+        project: &str,
+        version: Version,
+        in_the_trash: bool,
+    ) -> Result<(), T::Refused> {
+        transacting::joining!(self.transactions(), within, |transaction| {
+            self.kept_access()
+                .remember_trash(transaction, project, version, in_the_trash)
+                .await?;
+
+            Ok::<_, T::Refused>(())
+        })
+    }
 }

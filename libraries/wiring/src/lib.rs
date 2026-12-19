@@ -1,5 +1,6 @@
 mod event_sourced;
 mod feature;
+mod heard;
 mod unprepared;
 
 #[cfg(feature = "postgres")]
@@ -10,6 +11,7 @@ pub mod sqlite;
 
 pub use event_sourced::EventSourced;
 pub use feature::{Assembled, Feature, Storage, assemble, ports};
+pub use heard::Heard;
 pub use unprepared::Unprepared;
 
 #[cfg(feature = "postgres")]

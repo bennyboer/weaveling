@@ -10,7 +10,7 @@ use inbox::InMemoryInbox;
 use messaging::{DeliveryConsumer, InMemoryDeliveries, InProcessDispatcher, Listener};
 use outbox::{InMemoryOutbox, Outbox};
 use transacting::InMemoryTransactions;
-use wiring::{Context, Secrets};
+use wiring::{Context, Heard, Secrets};
 
 const CATALOGUING: &str = "catalogue-idea";
 
@@ -58,8 +58,10 @@ pub fn a_workbench_keeping(
         events: store.clone(),
         transactions: Arc::new(InMemoryTransactions::new()),
         catalog: catalog.clone(),
-        access: KeptAccess::new(access),
-        inbox: Arc::new(InMemoryInbox::new(clock.clone())),
+        heard: Heard {
+            access: KeptAccess::new(access),
+            inbox: Arc::new(InMemoryInbox::new(clock.clone())),
+        },
         outbox: outbox.clone(),
     };
     let context = Context {

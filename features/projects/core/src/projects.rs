@@ -1,10 +1,9 @@
 use std::sync::Arc;
 
-use access::{HearsAccess, KeptAccess, Role};
-use async_trait::async_trait;
+use access::{KeepsAccess, KeptAccess};
 use authorizing::{AccessWatch, Act, Authorizer, Readable};
 use clock::Clock;
-use eventsourcing::{AccountId, Agent, EventStore, ServiceError, Standing, Version};
+use eventsourcing::{Agent, EventStore, ServiceError, Standing, Version};
 use time::{Duration, OffsetDateTime};
 use transacting::{Transaction, Transactions};
 use trash::Trash;
@@ -311,68 +310,20 @@ impl ProjectsCore {
     }
 }
 
-#[async_trait]
-impl HearsAccess for ProjectsCore {
+/// The stored roles decide who may do what.
+/// Stores whether a project is in the trash, as reported by its own trashing or restoring at a version.
+impl KeepsAccess for ProjectsCore {
     type Refused = ProjectsError;
 
-    /// Stores an account's role in a project, or that the account is no longer a member.
-    /// The members feature reports this at a version.
-    /// The stored roles decide who may do what.
-    async fn remember_role(
-        &self,
-        within: Option<&mut Transaction>,
-        project: &str,
-        account: &AccountId,
-        version: Version,
-        role: Option<Role>,
-    ) -> Result<(), ProjectsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
-            self.access
-                .remember_role(
-                    transaction,
-                    project,
-                    account,
-                    version,
-                    role,
-                    self.clock.now(),
-                )
-                .await?;
-
-            Ok::<_, ProjectsError>(())
-        })
+    fn kept_access(&self) -> &KeptAccess {
+        &self.access
     }
 
-    /// Stores that a project's members were disbanded because the project was deleted.
-    /// After this, nobody is a member of the project.
-    async fn remember_disbanded(
-        &self,
-        within: Option<&mut Transaction>,
-        project: &str,
-        version: Version,
-    ) -> Result<(), ProjectsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
-            self.access
-                .remember_disbanded(transaction, project, version, self.clock.now())
-                .await?;
-
-            Ok::<_, ProjectsError>(())
-        })
+    fn transactions(&self) -> &dyn Transactions {
+        &*self.transactions
     }
 
-    /// Stores whether a project is in the trash, as reported by its own trashing or restoring at a version.
-    async fn remember_trash(
-        &self,
-        within: Option<&mut Transaction>,
-        project: &str,
-        version: Version,
-        in_the_trash: bool,
-    ) -> Result<(), ProjectsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
-            self.access
-                .remember_trash(transaction, project, version, in_the_trash)
-                .await?;
-
-            Ok::<_, ProjectsError>(())
-        })
+    fn clock(&self) -> &dyn Clock {
+        &*self.clock
     }
 }

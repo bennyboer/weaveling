@@ -77,21 +77,17 @@ impl PostgresIdeaCatalog {
     }
 }
 
-fn unreachable(failure: impl std::error::Error + Send + Sync + 'static) -> CatalogError {
-    CatalogError::Backend(Box::new(failure))
-}
-
 fn to_summary(row: &PgRow) -> Result<IdeaSummary, CatalogError> {
-    let idea: String = row.try_get("idea").map_err(unreachable)?;
-    let version: i64 = row.try_get("version").map_err(unreachable)?;
-    let project: String = row.try_get("project").map_err(unreachable)?;
-    let title: String = row.try_get("title").map_err(unreachable)?;
+    let idea: String = row.try_get("idea").map_err(CatalogError::backend)?;
+    let version: i64 = row.try_get("version").map_err(CatalogError::backend)?;
+    let project: String = row.try_get("project").map_err(CatalogError::backend)?;
+    let title: String = row.try_get("title").map_err(CatalogError::backend)?;
 
     Ok(IdeaSummary {
-        id: idea.parse().map_err(unreachable)?,
-        version: Version::of(u64::try_from(version).map_err(unreachable)?),
+        id: idea.parse().map_err(CatalogError::backend)?,
+        version: Version::of(u64::try_from(version).map_err(CatalogError::backend)?),
         project: ProjectLink::from(project.as_str()),
-        title: IdeaTitle::new(&title).map_err(unreachable)?,
+        title: IdeaTitle::new(&title).map_err(CatalogError::backend)?,
     })
 }
 
@@ -107,9 +103,9 @@ impl IdeaCatalog for PostgresIdeaCatalog {
             .bind(summary.version.count() as i64)
             .bind(summary.project.to_string())
             .bind(summary.title.as_str())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -123,14 +119,14 @@ impl IdeaCatalog for PostgresIdeaCatalog {
         sqlx::query(LAY_TOMBSTONE)
             .bind(id.to_string())
             .bind(at)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
         sqlx::query(FORGET)
             .bind(id.to_string())
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -144,16 +140,16 @@ impl IdeaCatalog for PostgresIdeaCatalog {
         let ideas = sqlx::query(FORGET_OLD_SUMMARY_TOMBSTONES)
             .bind(before)
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .rows_affected();
         let projects = sqlx::query(FORGET_OLD_PROJECT_TOMBSTONES)
             .bind(before)
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?
+            .map_err(CatalogError::backend)?
             .rows_affected();
 
         Ok(ideas + projects)
@@ -168,9 +164,9 @@ impl IdeaCatalog for PostgresIdeaCatalog {
         sqlx::query(LAY_PROJECT_TOMBSTONE)
             .bind(project.to_string())
             .bind(at)
-            .execute(connection(transaction).map_err(unreachable)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         Ok(())
     }
@@ -182,9 +178,9 @@ impl IdeaCatalog for PostgresIdeaCatalog {
     ) -> Result<bool, CatalogError> {
         sqlx::query_scalar(HAS_PROJECT_TOMBSTONE)
             .bind(project.to_string())
-            .fetch_one(connection(transaction).map_err(unreachable)?)
+            .fetch_one(connection(transaction).map_err(CatalogError::backend)?)
             .await
-            .map_err(unreachable)
+            .map_err(CatalogError::backend)
     }
 
     async fn in_project_after(
@@ -199,7 +195,7 @@ impl IdeaCatalog for PostgresIdeaCatalog {
             .bind(at_most as i64)
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         found.iter().map(to_summary).collect()
     }
@@ -209,7 +205,7 @@ impl IdeaCatalog for PostgresIdeaCatalog {
             .bind(project.to_string())
             .fetch_all(&self.pool)
             .await
-            .map_err(unreachable)?;
+            .map_err(CatalogError::backend)?;
 
         found.iter().map(to_summary).collect()
     }

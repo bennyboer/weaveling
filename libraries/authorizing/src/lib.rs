@@ -23,6 +23,17 @@ pub enum Readable {
     Only(BTreeSet<String>),
 }
 
+/// What an agent may do about an act in a project, as one answer a feature turns into its own refusals.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Verdict {
+    /// The agent may do the act.
+    Allowed,
+    /// The agent may read the project, but not do the act.
+    ReadOnly,
+    /// The agent may not even read the project, so for them it is not there.
+    NotThere,
+}
+
 #[derive(Debug, Error)]
 pub enum AuthorizerError {
     #[error("who may do what could not be asked")]
@@ -34,6 +45,23 @@ pub trait Authorizer: Send + Sync {
     async fn may(&self, agent: &Agent, act: Act, project: &str) -> Result<bool, AuthorizerError>;
 
     async fn readable_by(&self, agent: &Agent) -> Result<Readable, AuthorizerError>;
+
+    /// Whether the agent may do the act in the project, may only read it, or may not see it at all.
+    async fn verdict(
+        &self,
+        agent: &Agent,
+        act: Act,
+        project: &str,
+    ) -> Result<Verdict, AuthorizerError> {
+        if self.may(agent, act, project).await? {
+            return Ok(Verdict::Allowed);
+        }
+        if act != Act::Read && self.may(agent, Act::Read, project).await? {
+            return Ok(Verdict::ReadOnly);
+        }
+
+        Ok(Verdict::NotThere)
+    }
 
     /// Whether the agent runs the instance.
     /// By default nobody does.
@@ -105,5 +133,62 @@ mod tests {
                     .expect("nothing to ask")
             );
         }
+    }
+
+    /// Lets every agent read the one project, and nobody do anything else.
+    struct ReadingOnly;
+
+    #[async_trait]
+    impl Authorizer for ReadingOnly {
+        async fn may(
+            &self,
+            _agent: &Agent,
+            act: Act,
+            project: &str,
+        ) -> Result<bool, AuthorizerError> {
+            Ok(act == Act::Read && project == "project_1")
+        }
+
+        async fn readable_by(&self, _agent: &Agent) -> Result<Readable, AuthorizerError> {
+            Ok(Readable::Only(BTreeSet::from(["project_1".to_owned()])))
+        }
+    }
+
+    #[tokio::test]
+    async fn a_verdict_tells_allowed_read_only_and_not_there_apart() {
+        // given: an agent who may only read one project
+        let agent = Agent::Account("account_ada".into());
+
+        // expect: reading it is allowed
+        assert_eq!(
+            ReadingOnly
+                .verdict(&agent, Act::Read, "project_1")
+                .await
+                .expect("nothing to ask"),
+            Verdict::Allowed
+        );
+        // and: writing in it is refused as read only
+        assert_eq!(
+            ReadingOnly
+                .verdict(&agent, Act::Write, "project_1")
+                .await
+                .expect("nothing to ask"),
+            Verdict::ReadOnly
+        );
+        // and: any other project is not there, for reading and writing alike
+        assert_eq!(
+            ReadingOnly
+                .verdict(&agent, Act::Read, "project_2")
+                .await
+                .expect("nothing to ask"),
+            Verdict::NotThere
+        );
+        assert_eq!(
+            ReadingOnly
+                .verdict(&agent, Act::Write, "project_2")
+                .await
+                .expect("nothing to ask"),
+            Verdict::NotThere
+        );
     }
 }

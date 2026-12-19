@@ -1,7 +1,5 @@
 use std::sync::Arc;
 
-use access::{InMemoryAccess, KeptAccess};
-use authorizing::Authorizer;
 use chores::ForgetOldTombstones;
 use eventsourcing::EventStore;
 use ideas_catalog::InMemoryIdeaCatalog;
@@ -10,40 +8,32 @@ use ideas_messaging::{
     BroadcastIdeaChangesListener, CatalogueIdeasListener, DiscardOnProjectDeletedListener,
     RememberRolesListener, RememberStandingListener,
 };
-use inbox::{Hearing, InMemoryInbox, Inbox};
 use live::Broadcaster;
 use outbox::Outbox;
 use transacting::Transactions;
-use wiring::{Context, EventSourced, Feature, Wired};
+use wiring::{Context, EventSourced, Feature, Heard, Wired};
 
 pub struct Ports {
     pub events: Arc<dyn EventStore<IdeaEvent>>,
     pub transactions: Arc<dyn Transactions>,
     pub catalog: Arc<dyn IdeaCatalog>,
-    pub access: KeptAccess,
-    pub inbox: Arc<dyn Inbox>,
+    pub heard: Heard,
     pub outbox: Arc<dyn Outbox>,
 }
 
 pub fn core(ports: &Ports, context: &Context) -> IdeasCore {
-    let authorizer: Arc<dyn Authorizer> = if context.with_accounts {
-        Arc::new(ports.access.clone())
-    } else {
-        Arc::new(ports.access.clone().without_accounts())
-    };
-
     IdeasCore::new(
         ports.events.clone(),
         ports.transactions.clone(),
         ports.catalog.clone(),
-        ports.access.clone(),
-        authorizer,
+        ports.heard.access.clone(),
+        ports.heard.authorizer(context),
         context.clock.clone(),
     )
 }
 
 pub fn wire(ports: &Ports, context: &Context) -> Wired {
-    let hearing = Hearing::new(ports.transactions.clone(), ports.inbox.clone());
+    let hearing = ports.heard.hearing(ports.transactions.clone());
     let ideas = core(ports, context);
     let sweep = DiscardOnProjectDeletedListener::new(
         ideas.clone(),
@@ -68,15 +58,12 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             Arc::new(sweep),
         ])
         .doing_chores(vec![
-            Arc::new(ForgetOldTombstones::new(
+            Arc::new(ForgetOldTombstones::of(
                 "forget-old-idea-tombstones",
-                chores::tombstones_by({
-                    let ideas = ideas.clone();
-                    move |before, at_most| {
-                        let ideas = ideas.clone();
-                        async move { ideas.forget_tombstones_laid_before(before, at_most).await }
-                    }
-                }),
+                ideas.clone(),
+                |ideas: IdeasCore, before, at_most| async move {
+                    ideas.forget_tombstones_laid_before(before, at_most).await
+                },
                 context.clock.clone(),
             )),
             Arc::new(hearing.forgetting("forget-old-idea-hearings", context.clock.clone())),
@@ -101,8 +88,7 @@ impl Feature for IdeaFeature {
             events,
             transactions,
             catalog: Arc::new(InMemoryIdeaCatalog::new()),
-            access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
-            inbox: Arc::new(InMemoryInbox::new(context.clock.clone())),
+            heard: Heard::in_memory(context),
             outbox,
         }
     }
@@ -124,8 +110,7 @@ impl Feature for IdeaFeature {
             events,
             transactions,
             catalog: Arc::new(ideas_catalog::PostgresIdeaCatalog::new(pool.clone())),
-            access: KeptAccess::new(Arc::new(access::PostgresAccess::new(pool))),
-            inbox: Arc::new(inbox::PostgresInbox::new(context.clock.clone())),
+            heard: Heard::on_postgres(&pool, context),
             outbox,
         })
     }
@@ -136,9 +121,10 @@ impl Feature for IdeaFeature {
             eventsourcing::postgres::migrations(),
             outbox::postgres::migrations(),
             ideas_catalog::postgres::migrations(),
-            inbox::postgres::migrations(),
-            access::postgres::migrations(),
         ]
+        .into_iter()
+        .chain(Heard::postgres_migrations())
+        .collect()
     }
 
     #[cfg(feature = "sqlite")]
@@ -158,8 +144,7 @@ impl Feature for IdeaFeature {
             events,
             transactions,
             catalog: Arc::new(ideas_catalog::SqliteIdeaCatalog::new(pool.clone())),
-            access: KeptAccess::new(Arc::new(access::SqliteAccess::new(pool))),
-            inbox: Arc::new(inbox::SqliteInbox::new(context.clock.clone())),
+            heard: Heard::on_sqlite(&pool, context),
             outbox,
         })
     }
@@ -170,9 +155,10 @@ impl Feature for IdeaFeature {
             eventsourcing::sqlite::migrations(),
             outbox::sqlite::migrations(),
             ideas_catalog::sqlite::migrations(),
-            inbox::sqlite::migrations(),
-            access::sqlite::migrations(),
         ]
+        .into_iter()
+        .chain(Heard::sqlite_migrations())
+        .collect()
     }
 
     fn outbox(ports: &Ports) -> Option<Arc<dyn Outbox>> {
