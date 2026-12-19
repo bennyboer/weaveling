@@ -1,6 +1,7 @@
 mod accounts;
 mod backend;
 mod client;
+mod compressing;
 mod flaky;
 mod its_own;
 mod mail;
@@ -411,7 +412,11 @@ pub fn app(adapters: Adapters) -> Router {
     ));
 
     Router::new()
-        .nest("/api", api.fallback(no_such_route))
+        .nest(
+            "/api",
+            api.fallback(no_such_route)
+                .layer(crate::compressing::answers()),
+        )
         .layer(TraceLayer::new_for_http())
 }
 

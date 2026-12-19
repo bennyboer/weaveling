@@ -167,13 +167,14 @@ test("the masthead centres its lettering, not just its boxes", async ({
   // given: a project open
   await aNewProject(page, "Centred");
 
-  // when: the masthead's lettering is measured, once what it shows of the account has come in
+  // when: the masthead's lettering is measured, once what it shows of the account has come in,
+  // leaving out the bell's count, a badge at its corner rather than lettering
   const measured = () =>
     page.evaluate(() => {
       const bar = document.querySelector(".masthead")!.getBoundingClientRect();
       const middle = (bar.top + bar.bottom - 1) / 2;
 
-      return [...document.querySelectorAll(".masthead span")].map((lettering) => {
+      return [...document.querySelectorAll(".masthead span:not(.bell-button .count)")].map((lettering) => {
         const seen = lettering.getBoundingClientRect();
 
         return {

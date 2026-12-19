@@ -2,8 +2,9 @@ use std::path::PathBuf;
 
 use axum::Router;
 use axum::extract::State;
-use axum::http::StatusCode;
-use axum::http::header::CONTENT_TYPE;
+use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
+use axum::http::{HeaderValue, StatusCode};
+use axum::middleware;
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing;
 use tower_http::services::ServeDir;
@@ -22,16 +23,34 @@ pub struct ServedClient {
 
 /// Serves the client's files, and the client's page for every other address.
 /// This way the client's own routes open when someone follows a link to them.
+/// A file is handed out as its brotli or gzip copy where the build made one and the browser takes it.
+/// The files keep their names from one build to the next, so a browser asks again each time it uses one,
+/// and is told it did not change where it did not.
 pub fn serving_the_client(routes: Router, client: ServedClient) -> Router {
     let page = routing::get(page).with_state(client.clone());
     let routes = match client.changes_told_at {
         Some(_) => routes.route(LIVE_RELOAD_AT, routing::get(live_reload)),
         None => routes,
     };
+    let files = ServeDir::new(&client.dir)
+        .precompressed_br()
+        .precompressed_gzip()
+        .fallback(page.clone());
+    let served = Router::new()
+        .route("/", page)
+        .fallback_service(files)
+        .layer(middleware::map_response(crate::client::asked_again));
 
-    routes
-        .route("/", page.clone())
-        .fallback_service(ServeDir::new(&client.dir).fallback(page))
+    routes.merge(served)
+}
+
+/// Lets the browser keep what it was handed, as long as it asks again before using it.
+async fn asked_again(mut handed: Response) -> Response {
+    handed
+        .headers_mut()
+        .insert(CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+
+    handed
 }
 
 async fn page(State(client): State<ServedClient>) -> Response {

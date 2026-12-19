@@ -10,7 +10,8 @@ use authorizing::{Act, Authorizer};
 use axum::Router;
 use axum::body;
 use axum::body::Body;
-use axum::http::{Request, StatusCode};
+use axum::http::header::{ACCEPT_ENCODING, CACHE_CONTROL, CONTENT_ENCODING};
+use axum::http::{HeaderName, Request, StatusCode};
 use axum_test::{TestServer, WsMessage};
 use clock::{Clock, FixedClock, SystemClock};
 use eventsourcing::Agent;
@@ -155,6 +156,109 @@ async fn the_client_is_handed_out_beside_the_api_its_page_at_every_address_of_it
         handed_out(client, "/api/no-such-thing").await.0,
         StatusCode::NOT_FOUND
     );
+}
+
+/// What the server hands out for an address, asked by a browser that takes these encodings, if any.
+async fn handed_out_encoded(
+    client: ServedClient,
+    path: &str,
+    accepted: Option<&str>,
+) -> axum::response::Response {
+    let mut asked = Request::builder().uri(path);
+    if let Some(accepted) = accepted {
+        asked = asked.header(ACCEPT_ENCODING, accepted);
+    }
+
+    weaveling_service_api::serving_the_client(an_app().await, client)
+        .oneshot(asked.body(Body::empty()).expect("should build the request"))
+        .await
+        .expect("the app should respond")
+}
+
+fn header(handed: &axum::response::Response, name: HeaderName) -> Option<&str> {
+    handed
+        .headers()
+        .get(name)
+        .map(|value| value.to_str().expect("a plain header"))
+}
+
+#[tokio::test]
+async fn a_file_of_the_client_is_handed_out_compressed_where_taken_and_asked_again_before_use() {
+    // given: a built client, with a brotli copy beside one of its files
+    let client = ServedClient {
+        dir: a_built_client(),
+        changes_told_at: None,
+    };
+    fs::write(client.dir.join("pkg/weaveling.js.br"), "brotli bytes")
+        .expect("the copy should be written");
+
+    // when: the file is asked for by a browser that takes brotli
+    let compressed =
+        handed_out_encoded(client.clone(), "/pkg/weaveling.js", Some("br, gzip")).await;
+
+    // then: its brotli copy is handed out, said to be brotli
+    assert_eq!(header(&compressed, CONTENT_ENCODING), Some("br"));
+    let body = body::to_bytes(compressed.into_body(), usize::MAX)
+        .await
+        .expect("the body should be readable");
+    assert_eq!(&body[..], b"brotli bytes");
+
+    // when: it is asked for by a browser that takes none
+    let plain = handed_out_encoded(client.clone(), "/pkg/weaveling.js", None).await;
+
+    // then: it is handed out as built
+    assert_eq!(header(&plain, CONTENT_ENCODING), None);
+    // and: the file and the page are both to be asked for again before they are used
+    assert_eq!(header(&plain, CACHE_CONTROL), Some("no-cache"));
+    let page = handed_out_encoded(client, "/projects/a-book/write", None).await;
+    assert_eq!(header(&page, CACHE_CONTROL), Some("no-cache"));
+}
+
+#[tokio::test]
+async fn an_answer_of_the_api_is_compressed_where_the_browser_takes_it() {
+    // given: a project made, on the server beside the client
+    let served = weaveling_service_api::serving_the_client(
+        an_app().await,
+        ServedClient {
+            dir: a_built_client(),
+            changes_told_at: None,
+        },
+    );
+    let made = served
+        .clone()
+        .oneshot(
+            Request::post("/api/projects")
+                .header("content-type", "application/json")
+                .body(Body::from(json!({ "name": "The Loom" }).to_string()))
+                .expect("should build the request"),
+        )
+        .await
+        .expect("the app should respond");
+    assert_eq!(made.status(), StatusCode::CREATED);
+    let made: Value = serde_json::from_slice(
+        &body::to_bytes(made.into_body(), usize::MAX)
+            .await
+            .expect("the body should be readable"),
+    )
+    .expect("a project is told as json");
+    let id = made["id"].as_str().expect("a project has an id").to_owned();
+
+    // when: the project is asked for by a browser that takes gzip
+    let asked = served
+        .oneshot(
+            Request::get(format!("/api/projects/{id}"))
+                .header(ACCEPT_ENCODING, "gzip")
+                .body(Body::empty())
+                .expect("should build the request"),
+        )
+        .await
+        .expect("the app should respond");
+
+    // then: it is compressed with gzip
+    assert_eq!(asked.status(), StatusCode::OK);
+    assert_eq!(header(&asked, CONTENT_ENCODING), Some("gzip"));
+    // and: it is not told to be asked again, as that is the client's files' rule alone
+    assert_eq!(header(&asked, CACHE_CONTROL), None);
 }
 
 #[tokio::test]
