@@ -475,6 +475,23 @@ test("what an account joined is shared with it, beside its projects, a copy clos
         ],
       }),
   );
+  // and: two drafts of hers wait unsent in the loom's copy, and none in the ferryman's
+  await page.route(
+    (url) => url.pathname === "/api/feedback/drafts",
+    (route) => {
+      const loom = route.request().url().includes("copy_loom");
+      return route.fulfill({
+        json: (loom ? ["feedback_1", "feedback_2"] : []).map((id) => ({
+          id,
+          about: { kind: "reading_copy", reading_copy: "copy_loom", place: { kind: "whole" } },
+          comment: [],
+          draft: true,
+          by_you: true,
+          written_at: "2026-12-03T10:00:00Z",
+        })),
+      });
+    },
+  );
   await page.goto("/");
   await signIn(page, ADA.email, HER_PASSWORD);
 
@@ -498,6 +515,9 @@ test("what an account joined is shared with it, beside its projects, a copy clos
   await expect(rows.nth(0)).toContainText("The Loom · Chapters 1–3");
   await expect(rows.nth(0)).toContainText("open for your feedback until 17 Dec 2099");
   await expect(rows.nth(0)).not.toHaveClass(/closed/);
+  // and: its drafts not sent are counted on it, and the ferryman's has none to count
+  await expect(rows.nth(0).locator(".chip.drafts")).toHaveText("2 drafts not sent");
+  await expect(rows.nth(1).locator(".chip.drafts")).toHaveCount(0);
   // and: the ferryman's, whose sharer is gone, is closed for feedback, greyed
   await expect(rows.nth(1)).toContainText("Reading copy");
   await expect(rows.nth(1)).not.toContainText("shared by");

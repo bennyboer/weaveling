@@ -293,6 +293,11 @@
     color: var(--tint-3);
   }
 
+  .chip.drafts {
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+    color: var(--accent);
+  }
+
   .stamp {
     color: var(--muted);
     font-size: 0.8rem;

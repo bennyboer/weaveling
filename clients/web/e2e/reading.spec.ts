@@ -4,6 +4,23 @@ import { ADA, HER_PASSWORD, aServerWithAccounts, signIn } from "./support/accoun
 import { aBookShaped, aBookWithScenes } from "./support/book";
 import { followedOn, routingLive } from "./support/live";
 import {
+  book,
+  feedback,
+  feedbackTab,
+  madeForTheComment,
+  next,
+  onlyMade,
+  openTheReadingView,
+  readable,
+  sectionsKnownToTheReadings,
+  selecting,
+  sharing,
+  switcher,
+  toTheLastStep,
+  toldToTheReadings,
+  whatToRead,
+} from "./support/reading";
+import {
   aNewProject,
   API,
   aSceneMade,
@@ -24,18 +41,11 @@ import {
   titled,
 } from "./support/writing";
 
-const book = (page: Page) => page.locator(".reading-view").getByRole("article");
-
 const contents = (page: Page) =>
   page.getByRole("complementary", { name: "Contents" });
 
 const contentsTab = (page: Page) =>
   page.locator('.drawer-tab[aria-controls="reading-contents"]');
-
-async function openTheReadingView(page: Page) {
-  await openView(page, "Read");
-  await expect(book(page)).toBeVisible();
-}
 
 /// A chapter with two scenes, and a part under it with one, each scene with nothing written yet.
 async function aBookOfThreeScenes(page: Page) {
@@ -65,43 +75,6 @@ async function aBookOfThreeScenes(page: Page) {
   await scenesCatalogued(page, Object.values(placed));
 
   return placed;
-}
-
-/// Waits until the readings have been told every one of these words.
-/// A scene first tells its text as it opens, still empty, so counting scenes is not enough.
-async function toldToTheReadings(page: Page, words: string[]) {
-  await expect
-    .poll(
-      async () => {
-        const live = await page.request.get(
-          `${API}/readings/live?project=${projectOf(page)}`,
-        );
-        const told = live.ok() ? JSON.stringify(await live.json()) : "";
-
-        return words.filter((said) => !told.includes(said));
-      },
-      {
-        message:
-          "a live scene tells its text every couple of seconds, and the readings keep it from the message",
-        timeout: 20_000,
-      },
-    )
-    .toEqual([]);
-}
-
-/// Waits until the readings have heard of the project, so its book is there to be read.
-async function readable(page: Page) {
-  await expect
-    .poll(
-      async () =>
-        (
-          await page.request.get(
-            `${API}/readings/live?project=${projectOf(page)}`,
-          )
-        ).status(),
-      { message: "the readings learn of a project from its start" },
-    )
-    .toBe(200);
 }
 
 /// A book of three scenes, written in the writing view: one with words in italics, one plain, and one in bold.
@@ -415,11 +388,6 @@ test("a reader sees the book as its author writes it, the words and the sections
     book(reader).getByRole("heading", { level: 2, name: "Evening" }),
   ).toBeVisible({ timeout: 15_000 });
 });
-
-const switcher = (page: Page) => page.locator(".reading-view .switcher");
-
-const whatToRead = (page: Page) =>
-  page.getByRole("dialog", { name: "What to read" });
 
 const DAY = 86_400_000;
 
@@ -1798,31 +1766,12 @@ test("on a phone, the contents start closed and open from a bar above the text, 
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
 });
 
-const sharing = (page: Page) =>
-  page.getByRole("dialog", { name: "Share a reading copy" });
-
 async function openTheShareDialog(page: Page) {
   await switcher(page).click();
   await whatToRead(page)
     .getByRole("button", { name: "Share a reading copy" })
     .click();
   await expect(sharing(page)).toBeVisible();
-}
-
-const next = (page: Page) => sharing(page).getByRole("button", { name: "Next" });
-
-/// Chooses on the last step to only make the copy, inviting nobody yet.
-async function onlyMade(page: Page) {
-  await sharing(page)
-    .getByRole("radio", { name: /^Only make it, I want to add remarks first/ })
-    .check();
-}
-
-/// Goes on from the first step to the last, taking what each step holds.
-async function toTheLastStep(page: Page) {
-  await next(page).click();
-  await next(page).click();
-  await expect(sharing(page)).toContainText("Step 3 of 3");
 }
 
 function copyAskedFor(page: Page) {
@@ -2251,6 +2200,7 @@ test("a section is shared as a reading copy from its menu in the writing view, w
     { title: "Two", after: "One" },
   ]);
   await readable(page);
+  await sectionsKnownToTheReadings(page, ["One", "Within", "Two"]);
   await openTheWritingView(page);
 
   // when: the first part's menu shares it
@@ -2542,14 +2492,9 @@ test("a copy kept for good offers no deletion to extend", async ({ page }) => {
   await expect(extending).toContainText("Kept for good, with its comments.");
 });
 
-const feedback = (page: Page) =>
-  page.getByRole("complementary", { name: "Feedback" });
-
-const feedbackTab = (page: Page) =>
-  page.locator('.drawer-tab[aria-controls="reading-feedback"]');
-
 /// A draft written through the API on the copy being read, saying one plain sentence.
 /// Drafts in the copy being read, asking again while the feedback has not heard of the copy yet, as the client does.
+/// Waits until the drafts' list shows it, as a page reloaded next reads the list, which catches up a moment after.
 async function aDraftOn(page: Page, place: object, saying: string) {
   const copy = new URL(page.url()).pathname.split("/").pop()!;
   let answered = "";
@@ -2579,6 +2524,7 @@ async function aDraftOn(page: Page, place: object, saying: string) {
       { message: answered },
     )
     .toBe(201);
+  await draftsListed(page, copy);
 }
 
 /// The first section of the copy being read, as it was frozen.
@@ -2862,6 +2808,18 @@ test("a draft is changed in place, its formatting kept, and Escape leaves it as 
   await expect(note.locator(".comment")).toHaveText(
     "First thought. Second thought.",
   );
+  const copy = new URL(page.url()).pathname.split("/").pop()!;
+  await expect
+    .poll(
+      async () =>
+        JSON.stringify(
+          await (
+            await page.request.get(`${API}/feedback/drafts?subjects=reading_copy:${copy}`)
+          ).json(),
+        ),
+      { message: "the drafts' list is kept by a listener, and catches up a moment after a change" },
+    )
+    .toContain("Second thought.");
   await page.reload();
   await expect(feedback(page).locator(".drafts .note .comment")).toHaveText(
     "First thought. Second thought.",
@@ -3230,9 +3188,6 @@ test("a section or a scene of a copy is commented on from the text, the feedback
   ]);
 });
 
-const madeForTheComment = (page: Page) =>
-  page.getByRole("dialog", { name: "Your comment goes into a reading copy" });
-
 test("on the live work a scene offers a comment, which first asks to make a copy for it, and nothing is made when put off", async ({
   page,
 }) => {
@@ -3265,41 +3220,6 @@ test("on the live work a scene offers a comment, which first asks to make a copy
   await copiesListed(page, []);
   await expect(page).toHaveURL(/\/read$/);
 });
-
-/// Selects the words given in the copy's text, from where the first begins to where the last ends, as a reader would with the mouse.
-async function selecting(page: Page, from: string, to: string, letGo = true) {
-  await book(page).evaluate(
-    (text, [from, to, letGo]) => {
-      const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
-      const found: { node: Text; at: number }[] = [];
-      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        for (const words of [from, to]) {
-          const at = node.textContent!.indexOf(words);
-          if (
-            at >= 0 &&
-            found.length < 2 &&
-            (found.length === 0 ? words === from : words === to)
-          ) {
-            found.push({
-              node: node as Text,
-              at: words === to ? at + words.length : at,
-            });
-          }
-        }
-      }
-      const range = document.createRange();
-      range.setStart(found[0].node, found[0].at);
-      range.setEnd(found[1].node, found[1].at);
-      const selection = window.getSelection()!;
-      selection.removeAllRanges();
-      selection.addRange(range);
-      if (letGo) {
-        window.dispatchEvent(new PointerEvent("pointerup"));
-      }
-    },
-    [from, to, letGo] as const,
-  );
-}
 
 test("a passage selected in a copy is commented on from the offer beside it", async ({
   page,
@@ -3466,10 +3386,19 @@ test("an author leaves a remark on the whole copy beside a comment on it, kept a
   await expect(drafts.locator(".submit")).toHaveText("Submit 1 remark");
   // and: the server keeps it as a remark
   const copy = new URL(page.url()).pathname.split("/").pop();
-  const kept = await (
-    await page.request.get(`${API}/feedback/drafts?subjects=reading_copy:${copy}`)
-  ).json();
-  expect(kept.map((draft: { kind: string; about: { place: unknown } }) => [draft.kind, draft.about.place]))
+  await expect
+    .poll(
+      async () =>
+        (
+          await (
+            await page.request.get(`${API}/feedback/drafts?subjects=reading_copy:${copy}`)
+          ).json()
+        ).map((draft: { kind: string; about: { place: unknown } }) => [
+          draft.kind,
+          draft.about.place,
+        ]),
+      { message: "the drafts' list is kept by a listener, and catches up a moment after a draft is made" },
+    )
     .toEqual([["remark", { kind: "whole" }]]);
   // and: commenting on the whole copy is still offered beside it
   await expect(

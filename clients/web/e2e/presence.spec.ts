@@ -1,49 +1,10 @@
-import { test, expect, request, type Browser, type BrowserContext, type Page } from "./support/test";
+import { test, expect, type Page } from "./support/test";
 
 import { aBookInTheWritingView, flow, projectOf, scene } from "./support/writing";
-import { API } from "./support/shell";
-import { lastCodeDropped, withAccounts } from "./support/signed-in";
+import { anotherAccount, letInAs } from "./support/members";
+import { withAccounts } from "./support/signed-in";
 
 test.skip(!withAccounts, "who is writing where is only told between accounts");
-
-const PASSWORD = "a password only grace knows";
-
-/// Signs up a second account, confirms its address and signs it in, in a browser of its own.
-async function anotherAccount(browser: Browser, named: string): Promise<{ email: string; context: BrowserContext }> {
-  const email = `${named.toLowerCase()}-${crypto.randomUUID().slice(0, 8)}@example.com`;
-  const server = await request.newContext({ baseURL: `${API}/` });
-  expect((await server.post("accounts", { data: { email, name: named, password: PASSWORD } })).status()).toBe(202);
-  const code = lastCodeDropped(process.env.WEAVELING_E2E_MAIL_DROP!, email);
-  expect((await server.post("accounts/verification", { data: { email, code } })).status()).toBe(204);
-  expect((await server.post("sessions", { data: { email, password: PASSWORD } })).ok()).toBe(true);
-  const state = await server.storageState();
-  await server.dispose();
-  const cookies = state.cookies.map((cookie) => ({ ...cookie, secure: true }));
-
-  return {
-    email,
-    context: await browser.newContext({
-      storageState: {
-        ...state,
-        cookies: [...cookies, ...cookies.map((cookie) => ({ ...cookie, domain: "localhost" }))],
-      },
-    }),
-  };
-}
-
-/// Has the owner invite the account into the project as an author, and the account take the invitation up.
-async function madeAnAuthor(owner: Page, author: BrowserContext, email: string, project: string) {
-  const invited = await owner.request.post(`${API}/invitations`, {
-    data: { emails: [email], scope: { kind: "project", project, role: "author" } },
-  });
-  expect(invited.ok(), await invited.text()).toBe(true);
-  const mine = await (await author.request.get(`${API}/invitations/mine`)).json();
-  const invitation = mine.find((each: { project: string }) => each.project === project);
-  const accepted = await author.request.post(
-    `${API}/accounts/current/invitations/${invitation.id}/accept`,
-  );
-  expect(accepted.ok(), await accepted.text()).toBe(true);
-}
 
 const writingHere = (page: Page, id: string) =>
   flow(page)
@@ -60,7 +21,7 @@ test("another author shows in the margin of the scene where their cursor is, and
   const project = projectOf(page)!;
   // and: grace, an author in it, writing in it too
   const grace = await anotherAccount(browser, "Grace");
-  await madeAnAuthor(page, grace.context, grace.email, project);
+  await letInAs(page, grace.context, grace.email, project, "author");
   const graces = await grace.context.newPage();
   await graces.goto(page.url());
   await expect(flow(graces)).toBeVisible();

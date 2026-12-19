@@ -1639,6 +1639,10 @@ shared-with-you-empty = Noch ist nichts mit dir geteilt.
 shared-reading-copy = Leseexemplar
 shared-reading-copy-by = Leseexemplar · geteilt von { $by }
 shared-closed-on = für Feedback geschlossen am { $day }
+shared-drafts-waiting = { $drafts ->
+        [one] 1 Entwurf nicht gesendet
+       *[other] { $drafts } Entwürfe nicht gesendet
+    }
 shared-joined = beigetreten am { $day }
 guest-nowhere-title = Dieser Link führt nirgendwohin
 guest-nowhere = Vielleicht wurde er zurückgezogen oder gelöscht. Frag die Person, die ihn dir geschickt hat.

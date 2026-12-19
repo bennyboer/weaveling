@@ -167,29 +167,33 @@ test("the masthead centres its lettering, not just its boxes", async ({
   // given: a project open
   await aNewProject(page, "Centred");
 
-  // when: the masthead's lettering is measured
-  const off = await page.evaluate(() => {
-    const bar = document.querySelector(".masthead")!.getBoundingClientRect();
-    const middle = (bar.top + bar.bottom - 1) / 2;
+  // when: the masthead's lettering is measured, once what it shows of the account has come in
+  const measured = () =>
+    page.evaluate(() => {
+      const bar = document.querySelector(".masthead")!.getBoundingClientRect();
+      const middle = (bar.top + bar.bottom - 1) / 2;
 
-    return [...document.querySelectorAll(".masthead span")].map((lettering) => {
-      const seen = lettering.getBoundingClientRect();
+      return [...document.querySelectorAll(".masthead span")].map((lettering) => {
+        const seen = lettering.getBoundingClientRect();
 
-      return {
-        said: lettering.textContent,
-        by: Math.abs((seen.top + seen.bottom) / 2 - middle),
-      };
+        return {
+          said: lettering.textContent,
+          by: Math.abs((seen.top + seen.bottom) / 2 - middle),
+        };
+      });
     });
-  });
 
-  // then: each sits in its middle
-  expect(off.length).toBeGreaterThan(2);
-  for (const { said, by } of off) {
-    expect(
-      by,
-      `"${said}" should sit in the middle of the masthead`,
-    ).toBeLessThan(1);
-  }
+  // then: there is lettering to measure, and each sits in its middle
+  await expect.poll(async () => (await measured()).length).toBeGreaterThan(2);
+  await expect
+    .poll(
+      async () =>
+        (await measured())
+          .filter(({ by }) => by >= 1)
+          .map(({ said }) => `"${said}" should sit in the middle of the masthead`),
+      { message: "the masthead settles once the account's parts in it are laid out" },
+    )
+    .toEqual([]);
 });
 
 test("the masthead is there whether or not a project is open", async ({

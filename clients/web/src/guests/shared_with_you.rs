@@ -3,6 +3,8 @@ use leptos::{IntoView, ev, html, task, view};
 use leptos_router::components::A;
 use time::OffsetDateTime;
 
+use crate::feedback::service as feedback;
+use crate::feedback::service::Asked;
 use crate::guests::model::JoinedSubject;
 use crate::guests::service;
 use crate::readings::left_off::Progress;
@@ -107,19 +109,29 @@ pub fn SharedWithYouPage(with_accounts: bool) -> impl IntoView {
 }
 
 /// A reading copy shared with the account: marked as one, of whose work, who shared it,
-/// until when it is open for feedback or since when it is closed, and how far it was read on this device,
-/// with a way to mark it read, or not read again.
+/// until when it is open for feedback or since when it is closed, how many drafts wait there unsent,
+/// and how far it was read on this device, with a way to mark it read, or not read again.
 #[derive(Clone, Copy)]
 struct SharedRow {
     joined: StoredValue<JoinedSubject>,
     progress: Progress,
     /// Whether it is closed for feedback.
     closed: bool,
+    /// How many drafts of the account wait there unsent, as the feedback counts them.
+    waiting: RwSignal<usize>,
 }
 
 impl SharedRow {
     fn of(joined: JoinedSubject) -> Self {
-        let progress = Progress::of(ReadingCopyId::from(joined.subject.id().to_owned()));
+        let reading_copy = ReadingCopyId::from(joined.subject.id().to_owned());
+        let progress = Progress::of(reading_copy.clone());
+        let waiting = RwSignal::new(0_usize);
+        task::spawn_local(async move {
+            let asked = Asked::in_reading_copy(&reading_copy);
+            if let Ok(drafts) = feedback::drafts(&asked).await {
+                _ = waiting.try_set(drafts.len());
+            }
+        });
         let closed = joined
             .open_until
             .filter(|until| *until <= moment::now())
@@ -129,6 +141,7 @@ impl SharedRow {
             joined: StoredValue::new(joined),
             progress,
             closed,
+            waiting,
         }
     }
 
@@ -158,6 +171,7 @@ impl SharedRow {
             };
             let href = route::shared_subject(joined.subject.kind(), joined.subject.id());
             let progress = self.progress;
+            let waiting = self.waiting;
 
             html::div().class("what").child((
                 html::span().class("kind").child(kind),
@@ -168,6 +182,7 @@ impl SharedRow {
                 },
                 html::div().class("chips").child((
                     open_for_feedback(joined.open_until, self.closed),
+                    move || crate::guests::shared_with_you::drafts_waiting(waiting.get()),
                     move || {
                         crate::readings::left_off::how_far(progress.left_off().as_ref())
                             .map(|how_far| html::span().class("chip how-far").child(how_far))
@@ -202,8 +217,17 @@ impl SharedRow {
     }
 }
 
+/// How many drafts wait unsent in the copy, shown only while there are some.
+fn drafts_waiting(drafts: usize) -> Option<impl IntoView + use<>> {
+    (drafts > 0).then(|| {
+        html::span().class("chip drafts").child(speech::say_with(
+            "shared-drafts-waiting",
+            &[("drafts", drafts.into())],
+        ))
+    })
+}
+
 /// Until when the copy is open for feedback, or since when it is closed.
-// TODO G7e: the drafts not sent there, as the feedback counts them.
 fn open_for_feedback(open_until: Option<OffsetDateTime>, closed: bool) -> impl IntoView {
     let (class, text) = match open_until {
         Some(until) => {

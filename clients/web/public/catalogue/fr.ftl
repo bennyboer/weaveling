@@ -1639,6 +1639,10 @@ shared-with-you-empty = Rien n’est encore partagé avec vous.
 shared-reading-copy = Copie de lecture
 shared-reading-copy-by = Copie de lecture · partagée par { $by }
 shared-closed-on = fermée aux retours le { $day }
+shared-drafts-waiting = { $drafts ->
+        [one] 1 brouillon non envoyé
+       *[other] { $drafts } brouillons non envoyés
+    }
 shared-joined = rejointe le { $day }
 guest-nowhere-title = Ce lien ne mène nulle part
 guest-nowhere = Il a peut-être été retiré ou supprimé. Demandez à la personne qui vous l’a envoyé.
