@@ -1,6 +1,6 @@
 use crate::accounts::model::AccountId;
 use crate::members::model::{Members, Role};
-use crate::working_copy;
+use crate::shared::networking::working_copy;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Intent {
@@ -51,7 +51,7 @@ impl Intent {
 mod tests {
     use super::*;
     use crate::members::model::Member;
-    use crate::working_copy::Intent as _;
+    use crate::shared::networking::working_copy::Intent as _;
 
     fn a_member(account: &str, role: Role) -> Member {
         Member {

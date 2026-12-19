@@ -7,9 +7,9 @@ use crate::guests::model::{InvitedTo, Joined, Subject};
 use crate::guests::reading;
 use crate::guests::service;
 use crate::guests::ways_in::{Shared, WaysIn};
-use crate::http::ApiError;
-use crate::problem;
-use crate::route;
+use crate::shared::browser::route;
+use crate::shared::networking::http::ApiError;
+use crate::shared::networking::problem;
 use crate::shell;
 use crate::speech;
 
@@ -185,7 +185,7 @@ fn joined_card(joined: Joined) -> impl IntoView {
                 .attr("readonly", "")
                 .attr("aria-label", speech::said("guest-own-link-label"))
                 .prop("value", address.clone()),
-            crate::copy_button::copy_button("guest-copy-own-link", address),
+            crate::shared::components::copy_button::copy_button("guest-copy-own-link", address),
         )),
         joined.mailed.then(|| {
             html::p()

@@ -9,7 +9,7 @@ use crate::feedback::model::{Feedback, FeedbackId};
 use crate::feedback::service;
 use crate::feedback::service::PageAsked;
 use crate::feedback::view::chosen::{Chosen, Showing};
-use crate::moment;
+use crate::shared::browser::moment;
 
 /// Which pieces are asked for: the first page, as what is shown was asked for anew;
 /// as many as are shown, as the feedback given changed meanwhile; or the next page after them.

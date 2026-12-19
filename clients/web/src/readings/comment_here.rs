@@ -3,8 +3,8 @@ use leptos::{IntoView, ev, html};
 
 use crate::feedback::column::Commenting;
 use crate::feedback::model::{FeedbackKind, ReadingCopyPlace};
-use crate::icons;
-use crate::icons::Icon;
+use crate::shared::components::icons;
+use crate::shared::components::icons::Icon;
 use crate::speech;
 
 /// A quiet button beside a section or a scene that begins feedback on it, shown at all times and filled

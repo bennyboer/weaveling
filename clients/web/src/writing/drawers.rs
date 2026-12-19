@@ -1,8 +1,8 @@
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
-use crate::icons;
-use crate::icons::Icon;
+use crate::shared::components::icons;
+use crate::shared::components::icons::Icon;
 use crate::speech;
 use crate::writing::contents::BOOK_RAIL;
 use crate::writing::desk::WritingDesk;

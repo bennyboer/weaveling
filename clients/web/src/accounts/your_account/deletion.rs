@@ -6,13 +6,13 @@ use time::{Duration, OffsetDateTime};
 
 use crate::accounts::your_account::{Deleting, YourAccount};
 use crate::accounts::{SignInState, service};
-use crate::act::{Act, Here};
-use crate::dialog;
-use crate::http::{ApiError, Particular};
-use crate::moment;
-use crate::problem::Refused;
 use crate::projects::service as projects;
-use crate::route;
+use crate::shared::browser::moment;
+use crate::shared::browser::route;
+use crate::shared::components::dialog;
+use crate::shared::networking::act::{Act, Here};
+use crate::shared::networking::http::{ApiError, Particular};
+use crate::shared::networking::problem::Refused;
 use crate::speech;
 
 const KEPT_BEFORE_DELETION: Duration = Duration::days(30);
@@ -215,7 +215,7 @@ async fn named(ids: Vec<String>) -> Vec<ToHandOver> {
 
 #[cfg(test)]
 mod tests {
-    use crate::http::Refusal;
+    use crate::shared::networking::http::Refusal;
 
     use super::*;
 

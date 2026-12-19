@@ -2,10 +2,10 @@ use leptos::portal::Portal;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html, view};
 
-use crate::dialog;
 use crate::feedback::column::FeedbackColumn;
 use crate::feedback::column::note;
 use crate::feedback::model::{Feedback, FeedbackKind};
+use crate::shared::components::dialog;
 use crate::speech;
 
 /// What the button that submits your drafts says: how many comments, how many remarks, or both.

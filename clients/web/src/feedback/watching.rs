@@ -2,9 +2,9 @@ use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
 use crate::feedback::service;
-use crate::icons;
-use crate::icons::Icon;
 use crate::readings::reading_copies::ReadingCopyId;
+use crate::shared::components::icons;
+use crate::shared::components::icons::Icon;
 use crate::speech;
 
 /// The toggle every member finds above a reading copy: whether you watch it, so you are told of feedback given on it.

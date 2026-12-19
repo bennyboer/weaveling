@@ -3,14 +3,14 @@ use leptos::{IntoView, ev, html, view};
 use leptos_router::components::A;
 
 use crate::accounts::{CurrentSession, SignInState};
-use crate::icons;
-use crate::icons::Icon;
 use crate::notifications::invited;
 use crate::notifications::invited::Invited;
 use crate::notifications::notice::{Group, Notice};
 use crate::notifications::notice_row;
 use crate::notifications::noticed::Noticed;
-use crate::route;
+use crate::shared::browser::route;
+use crate::shared::components::icons;
+use crate::shared::components::icons::Icon;
 use crate::speech;
 use crate::speech::Speech;
 

@@ -2,9 +2,9 @@ use leptos::IntoView;
 use leptos::prelude::*;
 
 use crate::app::project_page;
-use crate::blocks;
-use crate::blocks::PageFrame;
 use crate::ideas::pool::IdeaPool;
+use crate::shared::components::blocks;
+use crate::shared::components::blocks::PageFrame;
 use crate::shell::Viewing;
 use crate::speech;
 

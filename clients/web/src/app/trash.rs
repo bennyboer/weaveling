@@ -2,12 +2,12 @@ use leptos::html;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, view};
 
-use crate::blocks;
-use crate::blocks::PageFrame;
-use crate::moment;
-use crate::problem;
 use crate::projects::model::TrashedProject;
 use crate::projects::workspace::Workspace;
+use crate::shared::browser::moment;
+use crate::shared::components::blocks;
+use crate::shared::components::blocks::PageFrame;
+use crate::shared::networking::problem;
 use crate::shell;
 use crate::speech;
 use crate::speech::Speech;

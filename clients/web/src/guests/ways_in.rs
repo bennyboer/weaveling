@@ -4,7 +4,7 @@ use leptos::{IntoView, ev, html};
 use crate::accounts::sign_in::Opening;
 use crate::accounts::{CurrentSession, SigningUp};
 use crate::guests::followed_link::FollowedLink;
-use crate::option_cards::OptionCard;
+use crate::shared::components::option_cards::OptionCard;
 use crate::speech;
 
 /// A way to read what a link shares, chosen by whoever follows it signed out.
@@ -81,9 +81,9 @@ impl WaysIn {
             self.card(Way::AsGuest, "guest-way-guest", "guest-way-guest-hint"),
             move || {
                 (self.way.get() == Some(Way::AsGuest)).then(|| {
-                    crate::option_cards::within(crate::guests::joining_form::joining_form(
-                        self.link, false,
-                    ))
+                    crate::shared::components::option_cards::within(
+                        crate::guests::joining_form::joining_form(self.link, false),
+                    )
                 })
             },
             move || {
@@ -119,7 +119,7 @@ impl WaysIn {
     fn card(self, this: Way, name: &'static str, hint: &'static str) -> impl IntoView {
         let way = self.way;
 
-        crate::option_cards::option_card(OptionCard {
+        crate::shared::components::option_cards::option_card(OptionCard {
             group: "way-in",
             chosen: Signal::derive(move || way.get() == Some(this)),
             unavailable: Signal::stored(false),
@@ -133,7 +133,7 @@ impl WaysIn {
     fn opening(self, this: Way, opening: Opening, label: &'static str) -> impl IntoView {
         move || {
             (self.way.get() == Some(this)).then(|| {
-                crate::option_cards::within(
+                crate::shared::components::option_cards::within(
                     html::button()
                         .r#type("button")
                         .class("primary")

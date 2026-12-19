@@ -2,13 +2,13 @@ use leptos::prelude::*;
 use leptos::task;
 use statistics_contract::WordCountDTO;
 
-use crate::drawer;
-use crate::live::Subscription;
-use crate::problem::Refused;
 use crate::projects::model::ProjectId;
-use crate::quiet_note::QuietNote;
 use crate::scenes::followed as scenes_followed;
 use crate::scenes::prose::SyncConnection;
+use crate::shared::components::drawer;
+use crate::shared::components::quiet_note::QuietNote;
+use crate::shared::networking::live::Subscription;
+use crate::shared::networking::problem::Refused;
 use crate::statistics::model::SceneWordCount;
 use crate::statistics::service as statistics;
 use crate::writing::beginnings::Beginnings;
@@ -39,7 +39,7 @@ use crate::writing::word_count::WordCount;
 use crate::writing::writing_in::WritingIn;
 use live_contract::FrameDTO;
 
-use crate::text_set_up::SetUp;
+use crate::shared::components::text_set_up::SetUp;
 
 /// Where how the text looks while writing is kept on this device, apart from how it reads in the reading view,
 /// as an author may write and read differently.

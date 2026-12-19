@@ -5,8 +5,8 @@ use crate::feedback::column::FeedbackColumn;
 use crate::feedback::column::{listed, note};
 use crate::feedback::model::Feedback;
 use crate::feedback::piece_shown;
-use crate::icons;
-use crate::icons::Icon;
+use crate::shared::components::icons;
+use crate::shared::components::icons::Icon;
 use crate::speech;
 
 /// How the feedback everyone submitted is shown: what is left to do, what is done, or each reader's together.
@@ -81,12 +81,12 @@ impl GivenList {
     /// each reader's together only where it is offered.
     fn shown_as_chosen(self, offered_by_reader: bool) -> impl IntoView {
         (
-            html::div()
-                .class("showing")
-                .child(crate::button_group::button_group(
+            html::div().class("showing").child(
+                crate::shared::components::button_group::button_group(
                     speech::said("feedback-showing"),
                     self.choices(offered_by_reader),
-                )),
+                ),
+            ),
             move || match self.showing.get() {
                 Showing::ByReader => self.by_reader().into_any(),
                 kept => self.done_or_not(kept == Showing::Done).into_any(),
@@ -98,7 +98,7 @@ impl GivenList {
     fn choices(self, offered_by_reader: bool) -> impl IntoView {
         let (pieces, showing, done) = (self.pieces, self.showing, self.done);
         let choice = move |shown: Showing, said: Signal<String>| {
-            crate::button_group::group_button(
+            crate::shared::components::button_group::group_button(
                 Signal::derive(move || showing.get() == shown),
                 move || showing.set(shown),
                 said,

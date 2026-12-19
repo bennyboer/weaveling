@@ -3,7 +3,7 @@ use leptos::{IntoView, html};
 
 use crate::guests::model::Joined;
 use crate::guests::ways_in::Shared;
-use crate::moment;
+use crate::shared::browser::moment;
 use crate::speech;
 
 /// A link that lets someone in, as its page holds it: its token, what it shares, whether it asks a password,

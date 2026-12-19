@@ -7,8 +7,8 @@ use gloo_net::http::Request;
 
 use crate::accounts::model::{HeldKey, KeyId, PreferredWay, SecondStepWay};
 use crate::accounts::service::SUBJECT;
-use crate::http;
-use crate::http::ApiError;
+use crate::shared::networking::http;
+use crate::shared::networking::http::ApiError;
 
 const TOTP: &str = "/api/accounts/current/totp";
 const KEYS: &str = "/api/accounts/current/keys";

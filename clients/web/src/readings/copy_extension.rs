@@ -2,14 +2,14 @@ use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 use time::{Date, Duration, OffsetDateTime, UtcOffset};
 
-use crate::act::{Act, Here};
-use crate::dialog;
-use crate::moment;
-use crate::problem::Refused;
 use crate::readings::copy_tools::{Asking, Changing};
 use crate::readings::service;
 use crate::readings::sharing;
 use crate::readings::sharing::{Extending, TimesToExtend};
+use crate::shared::browser::moment;
+use crate::shared::components::dialog;
+use crate::shared::networking::act::{Act, Here};
+use crate::shared::networking::problem::Refused;
 use crate::speech;
 
 /// The dialog a copy's times are moved later in: until when it is open, and when it is deleted.

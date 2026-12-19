@@ -10,7 +10,7 @@ use fluent_bundle::{FluentArgs, FluentValue};
 use leptos::prelude::*;
 use leptos::task;
 
-use crate::kept;
+use crate::shared::browser::kept;
 use crate::speech::language::Language;
 
 const SPOKEN: &str = "weaveling.language";

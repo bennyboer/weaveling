@@ -1,9 +1,9 @@
 use appearances_contract::PlaceDTO;
 
 use crate::appearances::model::Place;
-use crate::http;
-use crate::http::ApiError;
 use crate::ideas::model::IdeaId;
+use crate::shared::networking::http;
+use crate::shared::networking::http::ApiError;
 
 const APPEARANCES: &str = "/api/appearances";
 const SUBJECT: &str = "appearances";

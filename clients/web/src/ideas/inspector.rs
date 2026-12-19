@@ -3,11 +3,11 @@ use leptos::prelude::*;
 use leptos::{IntoView, ev, view};
 use leptos_router::components::A;
 
-use crate::icons;
-use crate::icons::Icon;
 use crate::ideas::idea_inspector::IdeaInspector;
 use crate::members::roles::Roles;
-use crate::route;
+use crate::shared::browser::route;
+use crate::shared::components::icons;
+use crate::shared::components::icons::Icon;
 use crate::speech;
 
 impl IdeaInspector {

@@ -1,12 +1,12 @@
 use leptos::prelude::*;
 
-use crate::http::ApiError;
 use crate::outline::model::{Attachment, Outline, OutlineChange, SectionId};
 use crate::outline::service;
 use crate::outline::service::{NewAttachment, NewSection, Placement};
 use crate::projects::model::ProjectId;
-use crate::working_copy;
-use crate::working_copy::Versioned;
+use crate::shared::networking::http::ApiError;
+use crate::shared::networking::working_copy;
+use crate::shared::networking::working_copy::Versioned;
 
 /// A change the outline page intends to make to the outline, held over the outline shown until it is sent.
 #[derive(Clone, Debug, PartialEq)]

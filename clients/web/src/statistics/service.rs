@@ -1,8 +1,8 @@
 use statistics_contract::WordCountDTO;
 
-use crate::http;
-use crate::http::ApiError;
 use crate::projects::model::ProjectId;
+use crate::shared::networking::http;
+use crate::shared::networking::http::ApiError;
 use crate::statistics::model::SceneWordCount;
 
 const WORD_COUNTS: &str = "/api/statistics/word-counts";

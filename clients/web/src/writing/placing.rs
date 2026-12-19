@@ -2,10 +2,10 @@ use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 use leptos_router::hooks;
 
-use crate::dialog;
 use crate::outline::model::Section;
-use crate::route;
 use crate::scenes::model::SceneId;
+use crate::shared::browser::route;
+use crate::shared::components::dialog;
 use crate::speech;
 use crate::writing::desk::WritingDesk;
 

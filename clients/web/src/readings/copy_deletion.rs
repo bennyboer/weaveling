@@ -3,12 +3,12 @@ use leptos::{IntoView, ev, html};
 use leptos_router::NavigateOptions;
 use leptos_router::hooks;
 
-use crate::act::{Act, Here};
-use crate::dialog;
-use crate::problem::Refused;
 use crate::readings::copy_tools::{Asking, Changing};
 use crate::readings::service;
-use crate::route;
+use crate::shared::browser::route;
+use crate::shared::components::dialog;
+use crate::shared::networking::act::{Act, Here};
+use crate::shared::networking::problem::Refused;
 use crate::speech;
 
 /// The dialog a copy is deleted in, which leads back to the live work once it is gone.

@@ -10,7 +10,7 @@ use crate::feedback::piece_shown::{LEAVING_FOR, SETTLED_BEFORE_LEAVING};
 use crate::feedback::service;
 use crate::feedback::thread;
 use crate::readings;
-use crate::route;
+use crate::shared::browser::route;
 use crate::speech;
 
 pub(super) fn notes(shown: Memo<Vec<Feedback>>, column: FeedbackColumn) -> impl IntoView {

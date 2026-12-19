@@ -1,11 +1,11 @@
 use time::macros::datetime;
 
-use crate::http::ApiError;
 use crate::projects::intent::*;
 use crate::projects::model::{
     DescribedProject, Project, ProjectDetails, ProjectId, TrashedProject, Version,
 };
-use crate::working_copy::Intent as _;
+use crate::shared::networking::http::ApiError;
+use crate::shared::networking::working_copy::Intent as _;
 
 fn a_project() -> Project {
     Project {

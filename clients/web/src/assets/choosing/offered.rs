@@ -1,10 +1,10 @@
 use crate::assets::choosing::model::{Kept, Offered, Whose};
 use crate::assets::model::{AssetType, Holder, UploadsSorted, Use};
 use crate::assets::service;
-use crate::http::ApiError;
-use crate::moment;
-use crate::paged::Page;
 use crate::projects::model::ProjectId;
+use crate::shared::browser::moment;
+use crate::shared::networking::http::ApiError;
+use crate::shared::networking::paged::Page;
 use crate::speech::Speech;
 
 pub(super) fn used_in_a_reading_copy(uses: &[Use]) -> bool {

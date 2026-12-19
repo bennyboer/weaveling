@@ -4,13 +4,13 @@ use leptos_router::components::A;
 use leptos_router::hooks;
 
 use crate::app::project_page;
-use crate::blocks;
-use crate::blocks::{ListCard, PageFrame};
 use crate::invitations::listing;
 use crate::invitations::service::InvitedInto;
 use crate::members::people;
 use crate::members::people::People;
-use crate::route;
+use crate::shared::browser::route;
+use crate::shared::components::blocks;
+use crate::shared::components::blocks::{ListCard, PageFrame};
 use crate::shell;
 use crate::shell::Inside;
 use crate::speech;

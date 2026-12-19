@@ -2,17 +2,17 @@ use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
 use crate::accounts::model::AccountId;
-use crate::avatar;
-use crate::blocks;
-use crate::blocks::{ListCard, Row};
 use crate::invitations::invited::{Invited, Inviting};
 use crate::invitations::model::InvitedInto;
 use crate::invitations::model::{
     DeclineReason, InvitedPerson, ListedInvitation, Scope, Status, WorkedWith,
 };
 use crate::members::model::Role;
-use crate::moment;
-use crate::people_field::PeopleFieldOnForm;
+use crate::shared::browser::moment;
+use crate::shared::components::avatar;
+use crate::shared::components::blocks;
+use crate::shared::components::blocks::{ListCard, Row};
+use crate::shared::components::people_field::PeopleFieldOnForm;
 use crate::speech;
 
 /// The invitations as a list card, with the form to invite someone at its top.
@@ -110,7 +110,7 @@ impl Invited {
     /// The field for whom to invite: people or addresses into a project, addresses into the instance.
     fn people_invited(self) -> AnyView {
         match self.into_a_project() {
-            true => crate::people_field::people_field(PeopleFieldOnForm {
+            true => crate::shared::components::people_field::people_field(PeopleFieldOnForm {
                 field: self.people,
                 id: "invite-people",
                 label: "members-invite-people",
@@ -118,7 +118,7 @@ impl Invited {
                 suggestions: move || self.suggestions(),
             })
             .into_any(),
-            false => crate::people_field::people_field(PeopleFieldOnForm {
+            false => crate::shared::components::people_field::people_field(PeopleFieldOnForm {
                 field: self.people,
                 id: "invite-instance",
                 label: "instance-invite-emails",
@@ -166,7 +166,7 @@ impl Invited {
             .worked_with
             .with(|offered| crate::invitations::listing::suggested(offered, &picked, &typed));
 
-        crate::people_field::suggestions(
+        crate::shared::components::people_field::suggestions(
             "members-worked-with",
             suggested
                 .into_iter()
@@ -177,10 +177,14 @@ impl Invited {
                     );
                     let picked = StoredValue::new((offered.account, offered.name.clone()));
 
-                    crate::people_field::a_suggestion(offered.name, facts, move || {
-                        let (id, name) = picked.get_value();
-                        self.people.pick(id.to_string(), name)
-                    })
+                    crate::shared::components::people_field::a_suggestion(
+                        offered.name,
+                        facts,
+                        move || {
+                            let (id, name) = picked.get_value();
+                            self.people.pick(id.to_string(), name)
+                        },
+                    )
                 })
                 .collect(),
         )
@@ -259,8 +263,8 @@ fn suggested(offered: &[WorkedWith], picked: &[AccountId], typed: &str) -> Vec<W
     offered
         .iter()
         .filter(|each| !picked.contains(&each.account))
-        .filter(|each| crate::people_field::name_fits(&each.name, typed))
-        .take(crate::people_field::SUGGESTED_AT_MOST)
+        .filter(|each| crate::shared::components::people_field::name_fits(&each.name, typed))
+        .take(crate::shared::components::people_field::SUGGESTED_AT_MOST)
         .cloned()
         .collect()
 }

@@ -3,8 +3,8 @@ use leptos::{IntoView, ev, html};
 
 use crate::feedback::composer::Composer;
 use crate::feedback::composer::editor::CommentEditor;
-use crate::icons;
-use crate::icons::Icon;
+use crate::shared::components::icons;
+use crate::shared::components::icons::Icon;
 use crate::speech;
 
 pub(super) fn toolbar(composer: Composer) -> impl IntoView {

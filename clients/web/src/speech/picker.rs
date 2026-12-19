@@ -3,8 +3,8 @@ use leptos::prelude::*;
 use leptos::{IntoView, ev};
 
 use crate::accounts::CurrentSession;
-use crate::icons;
-use crate::icons::Icon;
+use crate::shared::components::icons;
+use crate::shared::components::icons::Icon;
 use crate::speech;
 use crate::speech::Speech;
 use crate::speech::language::Language;

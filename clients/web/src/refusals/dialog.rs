@@ -1,10 +1,10 @@
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
-use crate::dialog;
-use crate::moment;
 use crate::refusals::alarm::Alarm;
 use crate::refusals::model::Refusal;
+use crate::shared::browser::moment;
+use crate::shared::components::dialog;
 use crate::speech;
 
 pub fn refusals_dialog(alarm: Alarm) -> impl IntoView {

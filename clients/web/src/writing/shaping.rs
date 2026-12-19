@@ -1,12 +1,12 @@
 use leptos::prelude::*;
 
-use crate::http::ApiError;
 use crate::outline::model::{Attachment, Outline, SectionId};
 use crate::outline::service;
 use crate::outline::service::{NewAttachment, NewSection};
 use crate::projects::model::ProjectId;
 use crate::scenes::model::SceneId;
-use crate::working_copy;
+use crate::shared::networking::http::ApiError;
+use crate::shared::networking::working_copy;
 use crate::writing::scene_copies::SceneCopies;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -180,7 +180,7 @@ fn behind_in(on: &Outline, to: &SectionId, spot: &Spot) -> Option<Attachment> {
 mod tests {
     use super::*;
     use crate::outline::model::{OutlineId, Section};
-    use crate::working_copy::Intent as _;
+    use crate::shared::networking::working_copy::Intent as _;
 
     fn section(id: &str) -> SectionId {
         SectionId::from(id.to_owned())

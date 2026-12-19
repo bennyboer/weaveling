@@ -1,7 +1,6 @@
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
-use crate::dialog;
 use crate::guests::invitations::{Invitations, Invited, Making};
 use crate::guests::invite_by_email;
 use crate::guests::invite_by_email::ByEmail;
@@ -11,9 +10,10 @@ use crate::guests::link_row::LinkRow;
 use crate::guests::new_link::NewLink;
 use crate::guests::who_joined;
 use crate::guests::who_joined::WhoJoined;
-use crate::icons;
-use crate::icons::Icon;
 use crate::readings::reading_copies::ReadingCopyId;
+use crate::shared::components::dialog;
+use crate::shared::components::icons;
+use crate::shared::components::icons::Icon;
 use crate::speech;
 
 /// Which of the dialog's lists is shown: the links, who joined through them,

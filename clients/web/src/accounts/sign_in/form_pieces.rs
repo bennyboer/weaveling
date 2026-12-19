@@ -3,9 +3,9 @@ use leptos::{IntoView, ev, html};
 
 use crate::accounts::SecondStepWay;
 use crate::accounts::sign_in::Forms;
-use crate::act::Act;
-use crate::http::ApiError;
-use crate::problem::Refused;
+use crate::shared::networking::act::Act;
+use crate::shared::networking::http::ApiError;
+use crate::shared::networking::problem::Refused;
 use crate::speech;
 
 pub(super) fn said_hint(said: RwSignal<Option<&'static str>>) -> impl IntoView {

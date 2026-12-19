@@ -3,8 +3,8 @@ use leptos::{IntoView, ev, html};
 
 use crate::accounts::service;
 use crate::accounts::sign_in::{Forms, form_pieces};
-use crate::act::{Act, Here};
-use crate::problem::Refused;
+use crate::shared::networking::act::{Act, Here};
+use crate::shared::networking::problem::Refused;
 use crate::speech;
 
 /// Answering the second step with one of the recovery codes.

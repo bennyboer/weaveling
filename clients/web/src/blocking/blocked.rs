@@ -4,11 +4,11 @@ use leptos::{IntoView, component, ev, html, task};
 use crate::accounts::{CurrentSession, SignInState};
 use crate::blocking::service;
 use crate::blocking::service::{Blocked, BlockedProject};
-use crate::blocks;
-use crate::blocks::{ListCard, PageFrame, Row};
-use crate::http::ApiError;
-use crate::problem::Refused;
-use crate::quiet_note::QuietNote;
+use crate::shared::components::blocks;
+use crate::shared::components::blocks::{ListCard, PageFrame, Row};
+use crate::shared::components::quiet_note::QuietNote;
+use crate::shared::networking::http::ApiError;
+use crate::shared::networking::problem::Refused;
 use crate::shell;
 use crate::speech;
 

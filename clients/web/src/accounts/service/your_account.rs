@@ -3,9 +3,9 @@ use gloo_net::http::Request;
 
 use crate::accounts::model::{AccountId, SignedInAccount};
 use crate::accounts::service::{ACCOUNT, ACCOUNTS, SUBJECT};
-use crate::http;
-use crate::http::ApiError;
 use crate::members::model::Profile;
+use crate::shared::networking::http;
+use crate::shared::networking::http::ApiError;
 use crate::speech::language::Language;
 
 const DELETION: &str = "/api/accounts/current/deletion";

@@ -5,7 +5,7 @@ use web_sys::{HtmlElement, ImageBitmap};
 
 use crate::assets::squaring;
 use crate::assets::squaring::{Framing, MOST_ZOOM, Square};
-use crate::dialog;
+use crate::shared::components::dialog;
 use crate::speech;
 
 /// How far one press of an arrow key moves the picture, as a share of the view's width.

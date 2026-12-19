@@ -3,14 +3,14 @@ use std::future::Future;
 use leptos::prelude::*;
 use leptos::task;
 
-use crate::http::ApiError;
 use crate::ideas::model::IdeaId;
 use crate::outline::model::{Attachment, Outline, OutlineId, Section, SectionId};
 use crate::outline::service;
-use crate::problem::Refused;
 use crate::projects::model::ProjectId;
 use crate::scenes::model::SceneId;
-use crate::working_copy::{Landed, WorkingCopy};
+use crate::shared::networking::http::ApiError;
+use crate::shared::networking::problem::Refused;
+use crate::shared::networking::working_copy::{Landed, WorkingCopy};
 use crate::writing::cursor_kept;
 use crate::writing::rearranged;
 use crate::writing::rearranged::Removed;

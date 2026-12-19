@@ -2,9 +2,9 @@ use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 use web_sys::HtmlElement;
 
-use crate::kept;
 use crate::projects::model::ProjectId;
 use crate::scenes::model::SceneId;
+use crate::shared::browser::kept;
 use crate::writing::loose_scenes::LooseScenes;
 use crate::writing::side::Side;
 use crate::writing::structure::Structure;

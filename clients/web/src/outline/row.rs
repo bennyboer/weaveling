@@ -5,14 +5,14 @@ use leptos::prelude::*;
 use leptos::{IntoView, ev};
 use web_sys::HtmlInputElement;
 
-use crate::dialog;
-use crate::icons;
-use crate::icons::Icon;
 use crate::outline::dragging;
 use crate::outline::dragging::Landing;
 use crate::outline::intent::Urge;
 use crate::outline::model::{Section, SectionId};
 use crate::outline::tree::OutlineTree;
+use crate::shared::components::dialog;
+use crate::shared::components::icons;
+use crate::shared::components::icons::Icon;
 use crate::speech;
 use crate::speech::Speech;
 

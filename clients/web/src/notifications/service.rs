@@ -8,11 +8,11 @@ use time::format_description::well_known::Rfc3339;
 
 use crate::feedback::model::FeedbackId;
 use crate::guests::model::Subject;
-use crate::http;
-use crate::http::ApiError;
 use crate::members::listed::Role;
 use crate::notifications::notice::{InvitedInto, News, Told, Undelivered};
 use crate::notifications::settings::{Kind, Settings, Way};
+use crate::shared::networking::http;
+use crate::shared::networking::http::ApiError;
 
 const NOTIFICATIONS: &str = "/api/notifications";
 const NOTICE: &str = "notice";

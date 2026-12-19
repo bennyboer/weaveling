@@ -3,20 +3,12 @@ use leptos::{IntoView, html};
 use live_contract::FrameDTO;
 use readings_contract::BookChangeDTO;
 
-use crate::asking::Asking;
-use crate::drawer;
-use crate::drawer::Drawer;
 use crate::feedback::column::Allowed;
 use crate::feedback::column::Commenting;
 use crate::feedback::column::FeedbackColumn;
 use crate::feedback::column::ReadingCopyShown;
 use crate::feedback::marks as feedback_marks;
 use crate::feedback::mentioning::Mentionable;
-use crate::http::ApiError;
-use crate::kept::Switch;
-use crate::live::Subscription;
-use crate::problem;
-use crate::problem::Refused;
 use crate::projects::model::ProjectId;
 use crate::readings::comment_on_live;
 use crate::readings::contents::Contents;
@@ -28,9 +20,17 @@ use crate::readings::reading_bar::{ReadingBar, WhatIsRead};
 use crate::readings::reading_copies::{ListedReadingCopy, ReadingCopyId};
 use crate::readings::service;
 use crate::readings::way_through::WayThrough;
-use crate::route;
+use crate::shared::browser::kept::Switch;
+use crate::shared::browser::route;
+use crate::shared::components::drawer;
+use crate::shared::components::drawer::Drawer;
+use crate::shared::components::text_set_up::SetUp;
+use crate::shared::networking::asking::Asking;
+use crate::shared::networking::http::ApiError;
+use crate::shared::networking::live::Subscription;
+use crate::shared::networking::problem;
+use crate::shared::networking::problem::Refused;
 use crate::speech;
-use crate::text_set_up::SetUp;
 
 pub(crate) use crate::readings::book_text::safe_link;
 
@@ -261,7 +261,7 @@ impl ReadingView {
                     .role("toolbar")
                     .attr("aria-label", speech::said("copy-bar"))
                     .child((
-                        crate::text_set_up::set_up_button(self.set_up),
+                        crate::shared::components::text_set_up::set_up_button(self.set_up),
                         self.progress
                             .map(|progress| copy_tools::copy_tools(progress, None)),
                     )),

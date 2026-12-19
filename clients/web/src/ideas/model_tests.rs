@@ -1,6 +1,6 @@
 use crate::ideas::model::*;
 use crate::projects::model::ProjectId;
-use crate::working_copy::Told;
+use crate::shared::networking::working_copy::Told;
 use live_contract::FrameDTO;
 
 fn an_idea(title: &str) -> Idea {
@@ -46,7 +46,11 @@ mod told_about_tests {
     }
 
     fn told_about(held: Option<&Idea>, told: FrameDTO) -> Option<Told<Idea>> {
-        crate::working_copy::told_about(held, told, crate::ideas::model::changed_by)
+        crate::shared::networking::working_copy::told_about(
+            held,
+            told,
+            crate::ideas::model::changed_by,
+        )
     }
 
     #[test]

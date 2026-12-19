@@ -3,10 +3,10 @@ use leptos::prelude::*;
 use leptos::task;
 use leptos::{IntoView, ev, html};
 
-use crate::dialog;
 use crate::outline::model::SectionId;
 use crate::scenes::model::{SceneId, SceneSummary};
 use crate::scenes::service as scenes;
+use crate::shared::components::dialog;
 use crate::speech;
 use crate::writing::desk::WritingDesk;
 

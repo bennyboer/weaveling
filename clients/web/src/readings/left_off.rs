@@ -1,8 +1,8 @@
 use leptos::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::kept;
 use crate::readings::reading_copies::ReadingCopyId;
+use crate::shared::browser::kept;
 use crate::speech;
 
 const KEPT: &str = "weaveling.read";

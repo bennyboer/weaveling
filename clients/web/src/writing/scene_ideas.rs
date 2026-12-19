@@ -5,10 +5,10 @@ use leptos::task;
 
 use crate::ideas::followed::FollowedIdeas;
 use crate::ideas::model::{Idea, IdeaId};
-use crate::problem::Refused;
 use crate::projects::model::ProjectId;
 use crate::scenes::model::SceneId;
 use crate::scenes::service as scenes;
+use crate::shared::networking::problem::Refused;
 use crate::writing::scene_copies::SceneCopies;
 
 #[derive(Clone, Copy)]

@@ -3,7 +3,7 @@ use scenes_contract::SceneSummaryDTO;
 use crate::ideas::model::IdeaId;
 use crate::speech;
 
-crate::ids::id! {
+crate::shared::ids::id! {
     /// Names a scene.
     SceneId
 }

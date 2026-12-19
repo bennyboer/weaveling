@@ -7,9 +7,9 @@ use web_sys::{Element, FocusEvent};
 
 use crate::outline::model::{Section, SectionId};
 use crate::projects::open_project::OpenProject;
-use crate::route;
-use crate::scene_break;
 use crate::scenes::model::SceneId;
+use crate::shared::browser::route;
+use crate::shared::components::scene_break;
 use crate::speech;
 use crate::writing::beginnings::Pending;
 use crate::writing::bringing_back::Landing;

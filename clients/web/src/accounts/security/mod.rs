@@ -20,8 +20,8 @@ use leptos::{IntoView, component, html};
 use crate::accounts::CurrentSession;
 use crate::accounts::security::overview::Overview;
 use crate::accounts::security::setting_up_app::SettingUpApp;
-use crate::blocks;
-use crate::blocks::PageFrame;
+use crate::shared::components::blocks;
+use crate::shared::components::blocks::PageFrame;
 use crate::shell;
 use crate::speech;
 

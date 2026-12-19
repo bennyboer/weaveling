@@ -7,8 +7,8 @@ use crate::feedback::model::ReadingCopyPlace;
 use crate::outline::model::SectionId;
 use crate::readings::comment_here::CommentHere;
 use crate::readings::model::{Block, Book, FigureSize, Marks, Run};
-use crate::scene_break;
 use crate::scenes::model::SceneId;
+use crate::shared::components::scene_break;
 use crate::speech;
 
 const FIGURE_WIDTH: u32 = 1536;

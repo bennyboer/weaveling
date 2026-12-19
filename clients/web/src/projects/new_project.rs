@@ -4,14 +4,14 @@ use leptos::{IntoView, ev};
 use leptos_router::NavigateOptions;
 use leptos_router::hooks;
 
-use crate::dialog;
-use crate::problem;
 use crate::projects::details_form;
 use crate::projects::details_form::DetailsDraft;
 use crate::projects::languages;
 use crate::projects::model::{ProjectDetails, ProjectId};
 use crate::projects::workspace::Workspace;
-use crate::route;
+use crate::shared::browser::route;
+use crate::shared::components::dialog;
+use crate::shared::networking::problem;
 use crate::speech;
 
 /// A new project, begun by its working title and set up in a dialog with its details;

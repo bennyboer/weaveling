@@ -22,10 +22,10 @@ use crate::feedback::mentioning::Someone;
 use crate::feedback::model::{
     About, CommentBlock, Feedback, FeedbackCount, FeedbackId, FeedbackKind, Giver, Pending,
 };
-use crate::http;
-use crate::http::ApiError;
 use crate::projects::model::ProjectId;
 use crate::readings::reading_copies::ReadingCopyId;
+use crate::shared::networking::http;
+use crate::shared::networking::http::ApiError;
 
 const FEEDBACK: &str = "/api/feedback";
 const SUBJECT: &str = "comment";

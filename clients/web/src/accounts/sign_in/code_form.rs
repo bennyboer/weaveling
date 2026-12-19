@@ -3,9 +3,9 @@ use leptos::{IntoView, html};
 
 use crate::accounts::service;
 use crate::accounts::sign_in::{Form, Forms, code_boxes, form_pieces};
-use crate::act::{Act, Here};
-use crate::http::ApiError;
-use crate::problem::Refused;
+use crate::shared::networking::act::{Act, Here};
+use crate::shared::networking::http::ApiError;
+use crate::shared::networking::problem::Refused;
 use crate::speech;
 
 #[derive(Clone, Copy, PartialEq, Eq)]

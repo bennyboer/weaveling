@@ -28,8 +28,8 @@ pub use recovery_note::recovery_note;
 use leptos::prelude::*;
 use leptos::task;
 
-use crate::http;
-use crate::live;
+use crate::shared::networking::http;
+use crate::shared::networking::live;
 use crate::speech::Speech;
 use crate::speech::language::Language;
 

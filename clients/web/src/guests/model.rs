@@ -5,7 +5,7 @@ use guests_contract::{
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
-use crate::http::ApiError;
+use crate::shared::networking::http::ApiError;
 
 /// An invitation to a reading copy, as owners and authors find it listed; the UI calls it a link.
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -3,13 +3,13 @@ use time::OffsetDateTime;
 use web_sys::{AbortSignal, File};
 
 use crate::accounts::model::AccountId;
-use crate::http::ApiError;
-use crate::paged::Page;
 use crate::projects::model::ProjectId;
 use crate::readings::reading_copies::ReadingCopyId;
 use crate::scenes::model::SceneId;
+use crate::shared::networking::http::ApiError;
+use crate::shared::networking::paged::Page;
 
-crate::ids::id! {
+crate::shared::ids::id! {
     /// Names an asset, such as an uploaded image.
     AssetId
 }

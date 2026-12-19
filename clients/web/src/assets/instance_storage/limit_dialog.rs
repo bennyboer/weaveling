@@ -1,12 +1,12 @@
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
-use crate::act::{Act, Here};
 use crate::assets::instance_storage::overview;
 use crate::assets::instance_storage::overview::StorageOverview;
 use crate::assets::model::AccountStorage;
 use crate::assets::service;
-use crate::dialog;
+use crate::shared::components::dialog;
+use crate::shared::networking::act::{Act, Here};
 use crate::speech;
 
 const MEGABYTE: u64 = 1024 * 1024;

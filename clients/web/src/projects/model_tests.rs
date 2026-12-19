@@ -3,7 +3,7 @@ use std::time::Duration;
 use quotation::QuotationMarks;
 
 use crate::projects::model::*;
-use crate::working_copy::Told;
+use crate::shared::networking::working_copy::Told;
 use live_contract::FrameDTO;
 
 mod membership_tests {
@@ -125,7 +125,11 @@ mod told_about_tests {
     }
 
     fn told_about(held: Option<&Project>, told: FrameDTO) -> Option<Told<Project>> {
-        crate::working_copy::told_about(held, told, crate::projects::model::changed_by)
+        crate::shared::networking::working_copy::told_about(
+            held,
+            told,
+            crate::projects::model::changed_by,
+        )
     }
 
     fn changed_at_the_moment_told(id: &str, version: u64, name: &str) -> Option<Told<Project>> {

@@ -3,13 +3,13 @@ use leptos::prelude::*;
 use leptos::{IntoView, view};
 use leptos_router::components::A;
 
-use crate::icons;
-use crate::icons::Icon;
 use crate::outline::in_view::LEAVES_PLACE;
 use crate::outline::model::{Attachment, SectionId};
 use crate::outline::tree;
 use crate::outline::tree::OutlineTree;
-use crate::route;
+use crate::shared::browser::route;
+use crate::shared::components::icons;
+use crate::shared::components::icons::Icon;
 use crate::speech;
 
 /// How many scenes or ideas are drawn together, as one flock, while near the window.

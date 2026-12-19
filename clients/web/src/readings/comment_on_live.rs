@@ -6,20 +6,13 @@ use leptos_router::hooks;
 use readings_contract::SharedDTO;
 use time::{OffsetDateTime, UtcOffset};
 
-use crate::act::{Act, Here};
-use crate::dialog;
-use crate::drawer::Drawer;
 use crate::feedback::column;
 use crate::feedback::column::Commenting;
 use crate::feedback::composer;
 use crate::feedback::composer::Composing;
 use crate::feedback::model::{About, CommentBlock, FeedbackKind, ReadingCopyPlace};
 use crate::feedback::service as feedback;
-use crate::http::ApiError;
-use crate::moment;
-use crate::problem::Refused;
 use crate::projects::model::ProjectId;
-use crate::quiet_note::QuietNote;
 use crate::readings::model::{Book, Text};
 use crate::readings::reading_copies::ReadingCopyId;
 use crate::readings::service;
@@ -27,7 +20,14 @@ use crate::readings::service::CopyToMake;
 use crate::readings::sharing;
 use crate::readings::sharing::{KeptFor, OpenFor};
 use crate::readings::view;
-use crate::route;
+use crate::shared::browser::moment;
+use crate::shared::browser::route;
+use crate::shared::components::dialog;
+use crate::shared::components::drawer::Drawer;
+use crate::shared::components::quiet_note::QuietNote;
+use crate::shared::networking::act::{Act, Here};
+use crate::shared::networking::http::ApiError;
+use crate::shared::networking::problem::Refused;
 use crate::speech;
 
 /// How long a copy made for a comment is open for feedback, and kept before it is deleted with it, as when sharing one.

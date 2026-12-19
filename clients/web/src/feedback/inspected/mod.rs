@@ -21,8 +21,8 @@ use crate::projects::model::ProjectId;
 use crate::readings::reading_copies::{ListedReadingCopy, ReadingCopyId};
 use crate::readings::service as readings;
 use crate::readings::switcher;
-use crate::route;
 use crate::scenes::model::SceneId;
+use crate::shared::browser::route;
 use crate::speech;
 
 /// The feedback given on a scene, in the scene's inspector.

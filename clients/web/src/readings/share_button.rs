@@ -2,9 +2,9 @@ use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
 use crate::guests;
-use crate::icons;
-use crate::icons::Icon;
 use crate::readings::reading_copies::ListedReadingCopy;
+use crate::shared::components::icons;
+use crate::shared::components::icons::Icon;
 use crate::speech;
 
 /// Sharing a copy by links, for an owner or an author: a button that opens the copy's links.

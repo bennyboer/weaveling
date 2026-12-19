@@ -4,9 +4,9 @@ use leptos_router::hooks;
 use projects_contract::refused::ID_INVALID;
 
 use crate::app::missing;
-use crate::http::ApiError;
 use crate::projects::open_project::OpenProject;
-use crate::route;
+use crate::shared::browser::route;
+use crate::shared::networking::http::ApiError;
 use crate::shell;
 use crate::shell::{Inside, Viewing};
 use crate::speech;

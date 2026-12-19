@@ -3,7 +3,7 @@ use leptos::{IntoView, html};
 
 use crate::feedback::model::{CommentBlock, CommentRun, Who};
 use crate::readings::view::safe_link;
-use crate::route;
+use crate::shared::browser::route;
 use crate::speech;
 
 /// Someone mentioned, as a comment shows them: by the name they go by, or as a former member.

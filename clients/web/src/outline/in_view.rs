@@ -2,8 +2,8 @@ use leptos::html::Li;
 use leptos::prelude::*;
 use web_sys::Element;
 
-use crate::nearness;
-use crate::nearness::Nearness;
+use crate::shared::browser::nearness;
+use crate::shared::browser::nearness::Nearness;
 
 pub const LEAVES_PLACE: &str = "data-leaves";
 

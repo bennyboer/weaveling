@@ -3,8 +3,8 @@ use leptos::{IntoView, html};
 
 use crate::accounts::service;
 use crate::accounts::sign_in::{Form, Forms, form_pieces};
-use crate::act::{Act, Here};
-use crate::problem::Refused;
+use crate::shared::networking::act::{Act, Here};
+use crate::shared::networking::problem::Refused;
 use crate::speech;
 
 /// Signing up with a name, an email and a password; a code is sent to the email to confirm it.

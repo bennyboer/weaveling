@@ -11,12 +11,12 @@ use feedback_contract::{
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
-use crate::http::ApiError;
 use crate::outline::model::SectionId;
 use crate::readings::reading_copies::ReadingCopyId;
 use crate::scenes::model::SceneId;
+use crate::shared::networking::http::ApiError;
 
-crate::ids::id! {
+crate::shared::ids::id! {
     /// Names a piece of feedback.
     FeedbackId
 }

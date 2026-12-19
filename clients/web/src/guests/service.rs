@@ -10,9 +10,9 @@ use guests_contract::{
 use crate::guests::model::{
     GuestInvitation, InvitedTo, Joined, JoinedGuest, JoinedSubject, KnownGuest,
 };
-use crate::http;
-use crate::http::ApiError;
 use crate::readings::reading_copies::ReadingCopyId;
+use crate::shared::networking::http;
+use crate::shared::networking::http::ApiError;
 use crate::speech::language::Language;
 
 const INVITATIONS: &str = "/api/guests/invitations";

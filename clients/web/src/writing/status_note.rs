@@ -5,8 +5,8 @@ use leptos::{IntoView, ev, html};
 
 use crate::feedback::marks;
 use crate::feedback::marks::MarksWhileWriting;
-use crate::icons;
-use crate::icons::Icon;
+use crate::shared::components::icons;
+use crate::shared::components::icons::Icon;
 use crate::speech;
 use crate::writing::desk::WritingDesk;
 use crate::writing::side::Side;
@@ -75,7 +75,7 @@ impl StatusNote {
                 .child(icons::mark(Icon::Focus)),
             use_context::<MarksWhileWriting>()
                 .map(|MarksWhileWriting(shown)| marks::marks_switch(shown)),
-            crate::text_set_up::set_up_button(desk.set_up),
+            crate::shared::components::text_set_up::set_up_button(desk.set_up),
             html::button()
                 .r#type("button")
                 .class("open-settings")

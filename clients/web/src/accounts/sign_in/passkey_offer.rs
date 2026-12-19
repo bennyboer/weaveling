@@ -4,10 +4,10 @@ use leptos::{IntoView, ev, html, task};
 use crate::accounts::authenticator::{self, NoKey};
 use crate::accounts::sign_in::form_pieces;
 use crate::accounts::{CurrentSession, SignInState, service};
-use crate::act::{Act, Here};
-use crate::http::ApiError;
-use crate::icons::{self, Icon};
-use crate::problem::Refused;
+use crate::shared::components::icons::{self, Icon};
+use crate::shared::networking::act::{Act, Here};
+use crate::shared::networking::http::ApiError;
+use crate::shared::networking::problem::Refused;
 use crate::speech;
 
 /// Signs in with a passkey alone.

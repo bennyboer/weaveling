@@ -2,12 +2,12 @@ use feedback_contract::{AskedDTO, COUNTED_AT_ONCE, FeedbackDTO, GiverDTO, PlaceD
 
 use crate::feedback::model::Feedback;
 use crate::feedback::service::{FEEDBACK, SUBJECT};
-use crate::http;
-use crate::http::ApiError;
 use crate::outline::model::SectionId;
 use crate::projects::model::ProjectId;
 use crate::readings::reading_copies::ReadingCopyId;
 use crate::scenes::model::SceneId;
+use crate::shared::networking::http;
+use crate::shared::networking::http::ApiError;
 
 /// Which feedback is asked for: in a project, in some reading copies, on some scenes and sections of their text.
 /// Each narrows what the others leave.

@@ -16,8 +16,6 @@ use std::collections::{HashMap, HashSet};
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
-use crate::blocks;
-use crate::blocks::PageFrame;
 use crate::feedback::column::Allowed;
 use crate::feedback::followed::FollowedFeedback;
 use crate::feedback::mentioning::Mentionable;
@@ -28,7 +26,9 @@ use crate::feedback::view::chosen::{Chosen, Showing};
 use crate::feedback::view::listed::{Listed, Paged};
 use crate::feedback::view::listed_piece::ListedPiece;
 use crate::readings::reading_copies::{ListedReadingCopy, ReadingCopyId};
-use crate::route;
+use crate::shared::browser::route;
+use crate::shared::components::blocks;
+use crate::shared::components::blocks::PageFrame;
 use crate::speech;
 
 /// The feedback view: every piece submitted in the project, in every copy, newest first unless asked,
@@ -161,7 +161,7 @@ impl FeedbackView {
         let showing = self.chosen.showing;
         let pending = self.pending;
         let choice = move |shown: Showing, said: &'static str| {
-            crate::button_group::group_button(
+            crate::shared::components::button_group::group_button(
                 Signal::derive(move || showing.get() == shown),
                 move || showing.set(shown),
                 move || match (shown, pending.get().filter(|count| *count > 0)) {
@@ -174,7 +174,7 @@ impl FeedbackView {
 
         html::div()
             .class("showing")
-            .child(crate::button_group::button_group(
+            .child(crate::shared::components::button_group::button_group(
                 speech::said("feedback-showing"),
                 (
                     choice(Showing::Pending, "feedback-filter-pending"),

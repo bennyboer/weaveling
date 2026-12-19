@@ -1,16 +1,16 @@
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html, task};
 
-use crate::act::{Act, Here};
-use crate::dialog;
 use crate::guests::consents;
 use crate::guests::forgetting;
 use crate::guests::service;
-use crate::icons;
-use crate::icons::Icon;
-use crate::problem::Refused;
-use crate::quiet_note::QuietNote;
-use crate::route;
+use crate::shared::browser::route;
+use crate::shared::components::dialog;
+use crate::shared::components::icons;
+use crate::shared::components::icons::Icon;
+use crate::shared::components::quiet_note::QuietNote;
+use crate::shared::networking::act::{Act, Here};
+use crate::shared::networking::problem::Refused;
 use crate::speech;
 
 /// The guest's name in the masthead, opening their menu: another name, leaving on this device,

@@ -4,8 +4,8 @@ use leptos::prelude::*;
 use crate::feedback::followed::Heard;
 use crate::feedback::model::{CommentBlock, FeedbackId, Reply};
 use crate::feedback::service;
-use crate::http::ApiError;
-use crate::problem::Refused;
+use crate::shared::networking::http::ApiError;
+use crate::shared::networking::problem::Refused;
 
 /// A thread under a piece given, its root, and what is going on in it:
 /// its replies once asked for, how many there are, whether it is open, and which of yours is being changed.

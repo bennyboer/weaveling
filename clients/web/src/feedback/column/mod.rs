@@ -24,20 +24,20 @@ use std::time::Duration;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
-use crate::drawer;
-use crate::drawer::{Drawer, Edge, Inside};
 use crate::feedback::column::commenting::Writing;
 use crate::feedback::model::{About, Feedback, FeedbackId, FeedbackKind, ReadingCopyPlace};
 use crate::feedback::service;
 use crate::feedback::thread;
 use crate::feedback::under_the_mark;
 use crate::feedback::under_the_mark::{MarkedPiece, Marks};
-use crate::http::ApiError;
 use crate::members::roles::Roles;
-use crate::problem::Refused;
 use crate::readings;
 use crate::readings::model::Book;
 use crate::readings::reading_copies::ReadingCopyId;
+use crate::shared::components::drawer;
+use crate::shared::components::drawer::{Drawer, Edge, Inside};
+use crate::shared::networking::http::ApiError;
+use crate::shared::networking::problem::Refused;
 use crate::speech;
 
 pub const FEEDBACK: &str = "reading-feedback";

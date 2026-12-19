@@ -5,11 +5,11 @@ use leptos::{IntoView, ev, view};
 use leptos_router::components::A;
 
 use crate::members::roles::Roles;
-use crate::moment;
 use crate::projects::model::Project;
 use crate::projects::overlays::Overlays;
 use crate::projects::workspace::Workspace;
-use crate::route;
+use crate::shared::browser::moment;
+use crate::shared::browser::route;
 use crate::speech;
 
 /// A project in the workspace's list: its name leading into it, when it last changed, and its menu;

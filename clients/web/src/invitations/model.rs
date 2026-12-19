@@ -5,12 +5,12 @@ use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
 use crate::accounts::model::AccountId;
-use crate::http::ApiError;
 use crate::members::model::Role;
-use crate::paged::Page;
 use crate::projects::model::ProjectId;
+use crate::shared::networking::http::ApiError;
+use crate::shared::networking::paged::Page;
 
-crate::ids::id! {
+crate::shared::ids::id! {
     /// Names an invitation.
     InvitationId
 }

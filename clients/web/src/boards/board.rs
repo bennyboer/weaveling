@@ -18,9 +18,9 @@ use crate::boards::viewport::{NEARER, Viewport};
 use crate::ideas::idea_inspector::IdeaInspector;
 use crate::ideas::model::{Idea, IdeaId};
 use crate::members::roles::Roles;
-use crate::route;
+use crate::shared::browser::route;
+use crate::shared::components::tray;
 use crate::speech;
-use crate::tray;
 
 const DOTS: i64 = 20;
 

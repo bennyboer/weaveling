@@ -5,8 +5,8 @@ use leptos::{IntoView, ev, html};
 use crate::accounts::model::{AccountId, ListedAccount};
 use crate::accounts::roster::{Intent, Roster};
 use crate::accounts::{HeldKey, WaysIn, service};
-use crate::dialog;
-use crate::moment;
+use crate::shared::browser::moment;
+use crate::shared::components::dialog;
 use crate::speech;
 
 /// The sign-in way the operator is about to remove from the account.

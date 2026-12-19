@@ -7,8 +7,8 @@ use leptos_router::hooks;
 
 use crate::app::project_page;
 use crate::members::roles::Roles;
-use crate::route;
 use crate::scenes::model::SceneId;
+use crate::shared::browser::route;
 use crate::shell::Viewing;
 use crate::writing::side::Side;
 

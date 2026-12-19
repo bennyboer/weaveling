@@ -4,9 +4,9 @@ use leptos::{IntoView, ev, html};
 use crate::accounts::security::overview::Overview;
 use crate::accounts::security::password_asking::Asked;
 use crate::accounts::{PreferredWay, SecondFactorInUse, SecondStepWay, service};
-use crate::act::{Act, Here};
-use crate::blocks;
-use crate::moment;
+use crate::shared::browser::moment;
+use crate::shared::components::blocks;
+use crate::shared::networking::act::{Act, Here};
 use crate::speech;
 
 /// How many recovery codes are drawn at once.

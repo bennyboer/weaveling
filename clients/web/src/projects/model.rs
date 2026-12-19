@@ -8,10 +8,10 @@ use time::format_description::well_known::Rfc3339;
 
 use quotation::QuotationMarks;
 
-use crate::working_copy::{Awaited, Heard, Told, Versioned};
+use crate::shared::networking::working_copy::{Awaited, Heard, Told, Versioned};
 use live_contract::FrameDTO;
 
-crate::ids::id! {
+crate::shared::ids::id! {
     /// Names a project.
     ProjectId
 }

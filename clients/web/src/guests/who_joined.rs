@@ -1,13 +1,13 @@
 use leptos::prelude::*;
 use leptos::{IntoView, html, task};
 
-use crate::act::{Act, Here};
 use crate::guests::joined_row::JoinedRow;
 use crate::guests::model::JoinedGuest;
 use crate::guests::service;
-use crate::moment;
-use crate::problem::Refused;
 use crate::readings::reading_copies::ReadingCopyId;
+use crate::shared::browser::moment;
+use crate::shared::networking::act::{Act, Here};
+use crate::shared::networking::problem::Refused;
 use crate::speech;
 
 /// What a guest's row asks before it is done: whether to shut them out, or to send them a new link.

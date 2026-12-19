@@ -16,11 +16,11 @@ use crate::assets::model::{
 };
 use crate::assets::service::address;
 use crate::assets::service::address::{ASSET, ASSETS};
-use crate::http;
-use crate::http::{ApiError, Particular, Refusal};
 use crate::projects::model::ProjectId;
 use crate::readings::reading_copies::ReadingCopyId;
 use crate::scenes::model::SceneId;
+use crate::shared::networking::http;
+use crate::shared::networking::http::{ApiError, Particular, Refusal};
 
 const USAGE: &str = "/api/assets/usage";
 const LIMITS: &str = "/api/assets/limits";

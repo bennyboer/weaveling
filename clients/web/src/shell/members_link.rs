@@ -5,12 +5,12 @@ use leptos::{html, task};
 use leptos_router::components::A;
 
 use crate::accounts::{CurrentSession, SignInState};
-use crate::avatar;
-use crate::icons;
-use crate::icons::Icon;
 use crate::members::listed::Member;
 use crate::members::service as members;
-use crate::route;
+use crate::shared::browser::route;
+use crate::shared::components::avatar;
+use crate::shared::components::icons;
+use crate::shared::components::icons::Icon;
 use crate::speech::Speech;
 
 pub(super) const AVATARS_SHOWN: usize = 3;

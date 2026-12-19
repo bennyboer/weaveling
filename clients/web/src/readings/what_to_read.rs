@@ -5,11 +5,11 @@ use leptos::{IntoView, ev, html};
 
 use crate::feedback;
 use crate::feedback::model::FeedbackCount;
-use crate::icons;
-use crate::icons::Icon;
 use crate::readings::reading_copies::{Extent, ListedReadingCopy, ReadingCopyId};
 use crate::readings::switcher::{PANEL, Switcher};
-use crate::route;
+use crate::shared::browser::route;
+use crate::shared::components::icons;
+use crate::shared::components::icons::Icon;
 use crate::speech;
 
 fn extent(extent: Extent) -> String {

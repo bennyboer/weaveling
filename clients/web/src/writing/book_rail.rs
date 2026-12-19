@@ -2,8 +2,8 @@ use std::collections::HashMap;
 
 use leptos::prelude::*;
 
-use crate::drawer::Drawer;
 use crate::outline::model::SectionId;
+use crate::shared::components::drawer::Drawer;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Fold {

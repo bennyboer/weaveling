@@ -7,7 +7,7 @@ use serde_json::Value;
 use crate::accounts::authenticator::{self, NoKey};
 use crate::accounts::security::Step;
 use crate::accounts::{CurrentSession, HeldKey, KeyId, service};
-use crate::problem::Refused;
+use crate::shared::networking::problem::Refused;
 
 /// What a key dialog is about.
 /// It is either naming the key the browser just made, or changing a key the account already has.

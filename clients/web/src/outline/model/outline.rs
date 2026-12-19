@@ -3,12 +3,12 @@ use outline_contract::AttachmentDTO;
 use crate::ideas::model::IdeaId;
 use crate::scenes::model::SceneId;
 
-crate::ids::id! {
+crate::shared::ids::id! {
     /// Names the outline of a book.
     OutlineId
 }
 
-crate::ids::id! {
+crate::shared::ids::id! {
     /// Names a section of an outline.
     SectionId
 }

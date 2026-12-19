@@ -5,7 +5,7 @@ use leptos::{IntoView, ev, html};
 use crate::accounts::CurrentSession;
 use crate::accounts::model::{AccountId, ListedAccount};
 use crate::accounts::roster::{Intent, Roster};
-use crate::dialog;
+use crate::shared::components::dialog;
 use crate::speech;
 
 /// The texts of the role dialog: its title, its hint, and the label of the button that changes the role.

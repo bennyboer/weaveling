@@ -4,9 +4,9 @@ use leptos::prelude::*;
 use leptos::task;
 use web_sys::ClipboardEvent;
 
-use crate::problem::Refused;
 use crate::scenes::model::SceneId;
 use crate::scenes::service as scenes;
+use crate::shared::networking::problem::Refused;
 use crate::writing::choosing::Choosing;
 use crate::writing::editors::Editors;
 use crate::writing::structure::Structure;

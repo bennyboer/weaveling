@@ -2,9 +2,9 @@ use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
 use crate::accounts::model::AccountId;
-use crate::dialog;
 use crate::members::model::Member;
 use crate::members::people::People;
+use crate::shared::components::dialog;
 use crate::speech;
 
 pub(super) fn leaving(people: People, left: impl Fn() + Copy + 'static) -> impl IntoView {

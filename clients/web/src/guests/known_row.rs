@@ -4,7 +4,7 @@ use leptos::{IntoView, ev, html};
 use crate::guests::known_guests::KnownGuests;
 use crate::guests::model::{GuestInvitation, InReadingCopy, KnownGuest};
 use crate::guests::row_menu;
-use crate::moment;
+use crate::shared::browser::moment;
 use crate::speech;
 
 /// One known guest: their name, the copies they joined, when they were last contacted,

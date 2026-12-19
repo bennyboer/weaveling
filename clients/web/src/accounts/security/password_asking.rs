@@ -3,9 +3,9 @@ use std::future::Future;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
-use crate::act::{Act, Here};
-use crate::http::ApiError;
-use crate::problem::Refused;
+use crate::shared::networking::act::{Act, Here};
+use crate::shared::networking::http::ApiError;
+use crate::shared::networking::problem::Refused;
 use crate::speech;
 
 /// A change that asks for the password first.

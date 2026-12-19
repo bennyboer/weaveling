@@ -2,7 +2,7 @@ use boards_contract::{BoardEventDTO, SizeDTO, SpotDTO};
 
 use crate::ideas::model::IdeaId;
 
-crate::ids::id! {
+crate::shared::ids::id! {
     /// Names a board of ideas.
     BoardId
 }

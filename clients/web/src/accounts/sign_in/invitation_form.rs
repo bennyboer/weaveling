@@ -5,10 +5,10 @@ use leptos_router::hooks;
 
 use crate::accounts::service;
 use crate::accounts::sign_in::{Form, Forms, form_pieces};
-use crate::act::{Act, Here};
 use crate::invitations::service as invitations;
-use crate::problem::Refused;
-use crate::route;
+use crate::shared::browser::route;
+use crate::shared::networking::act::{Act, Here};
+use crate::shared::networking::problem::Refused;
 use crate::speech;
 
 #[derive(Clone, Copy, PartialEq, Eq)]

@@ -2,16 +2,16 @@ use leptos::prelude::*;
 use leptos::task;
 
 use crate::accounts::model::AccountId;
-use crate::act::{Act, Here};
 use crate::invitations::model::InvitedInto;
 use crate::invitations::model::{InvitationId, InvitedPerson, ListedInvitation, Scope, WorkedWith};
 use crate::invitations::service;
 use crate::members::model::Role;
-use crate::paged::Paged;
-use crate::people_field::PeopleField;
-use crate::problem::Refused;
-use crate::working_copy;
-use crate::working_copy::{Versioned, WorkingCopies};
+use crate::shared::components::people_field::PeopleField;
+use crate::shared::networking::act::{Act, Here};
+use crate::shared::networking::paged::Paged;
+use crate::shared::networking::problem::Refused;
+use crate::shared::networking::working_copy;
+use crate::shared::networking::working_copy::{Versioned, WorkingCopies};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Intent {
@@ -272,7 +272,7 @@ mod tests {
 
     use super::*;
     use crate::invitations::model::Status;
-    use crate::working_copy::Intent as _;
+    use crate::shared::networking::working_copy::Intent as _;
 
     fn an_open_invitation() -> ListedInvitation {
         held(ListedInvitation {

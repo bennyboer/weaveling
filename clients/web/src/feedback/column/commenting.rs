@@ -2,7 +2,6 @@ use std::collections::HashMap;
 
 use leptos::prelude::*;
 
-use crate::drawer::Drawer;
 use crate::feedback::column::FEEDBACK;
 use crate::feedback::model::{About, Feedback, FeedbackId, FeedbackKind, ReadingCopyPlace};
 use crate::outline::model::SectionId;
@@ -10,6 +9,7 @@ use crate::readings;
 use crate::readings::model::Book;
 use crate::readings::reading_copies::ReadingCopyId;
 use crate::scenes::model::SceneId;
+use crate::shared::components::drawer::Drawer;
 
 /// What is being written in the column, if anything: a new draft of a comment or a remark about something,
 /// or one of your drafts changed.

@@ -4,17 +4,17 @@ use std::time::Duration;
 use leptos::prelude::*;
 use leptos::task;
 
-use crate::act::{Act, Here};
-use crate::http::ApiError;
-use crate::live::Subscription;
-use crate::problem::Refused;
 use crate::projects::arriving;
 use crate::projects::arriving::Opening;
 use crate::projects::intent::Intent;
 use crate::projects::model;
 use crate::projects::model::{Membership, Project, ProjectDetails, ProjectId, TrashedProject};
 use crate::projects::service;
-use crate::working_copy::{Awaited, WorkingCopies};
+use crate::shared::networking::act::{Act, Here};
+use crate::shared::networking::http::ApiError;
+use crate::shared::networking::live::Subscription;
+use crate::shared::networking::problem::Refused;
+use crate::shared::networking::working_copy::{Awaited, WorkingCopies};
 use live_contract::FrameDTO;
 
 pub(super) type Listed = WorkingCopies<ProjectId, Project, Intent>;

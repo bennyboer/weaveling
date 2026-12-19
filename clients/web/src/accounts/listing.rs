@@ -8,12 +8,12 @@ use crate::accounts::role_dialog::RoleDialog;
 use crate::accounts::roster::Roster;
 use crate::accounts::ways_in_dialog::WaysInDialog;
 use crate::accounts::{CurrentSession, SignInState};
-use crate::avatar;
-use crate::blocks;
-use crate::blocks::{ListCard, Row};
-use crate::icons;
-use crate::icons::Icon;
-use crate::moment;
+use crate::shared::browser::moment;
+use crate::shared::components::avatar;
+use crate::shared::components::blocks;
+use crate::shared::components::blocks::{ListCard, Row};
+use crate::shared::components::icons;
+use crate::shared::components::icons::Icon;
 use crate::speech;
 
 pub fn accounts_listing() -> impl IntoView {

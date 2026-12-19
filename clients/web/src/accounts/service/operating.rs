@@ -3,8 +3,8 @@ use gloo_net::http::Request;
 
 use crate::accounts::model::{AccountId, AccountPage, KeyId, ListedAccount, WaysIn};
 use crate::accounts::service::ACCOUNT;
-use crate::http;
-use crate::http::ApiError;
+use crate::shared::networking::http;
+use crate::shared::networking::http::ApiError;
 
 const INSTANCE_ACCOUNTS: &str = "/api/accounts";
 

@@ -7,11 +7,11 @@ use crate::assets::instance_storage::searched::Searched;
 use crate::assets::model::{AccountStorage, ProjectOwner, ProjectStorage, Usage};
 use crate::assets::service;
 use crate::assets::storage_page;
-use crate::avatar;
-use crate::blocks;
-use crate::blocks::{ListCard, Row};
-use crate::problem::Refused;
-use crate::size;
+use crate::shared::components::avatar;
+use crate::shared::components::blocks;
+use crate::shared::components::blocks::{ListCard, Row};
+use crate::shared::networking::problem::Refused;
+use crate::shared::size;
 use crate::speech;
 use crate::speech::Speech;
 

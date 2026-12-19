@@ -3,19 +3,19 @@ use leptos::prelude::*;
 
 use crate::appearances::model::Place;
 use crate::appearances::service as appearance_service;
-use crate::asking::Asking;
 use crate::ideas::model::{Idea, IdeaId};
 use crate::ideas::service as idea_service;
 use crate::ideas::working;
 use crate::ideas::working::{Ideas, Intent};
-use crate::live::Subscription;
 use crate::outline::model::{Section, SectionId};
 use crate::outline::service as outline_service;
-use crate::problem::Refused;
-use crate::route;
 use crate::scenes::followed as scenes_followed;
 use crate::scenes::model;
 use crate::scenes::model::{SceneId, SceneSummary};
+use crate::shared::browser::route;
+use crate::shared::networking::asking::Asking;
+use crate::shared::networking::live::Subscription;
+use crate::shared::networking::problem::Refused;
 use crate::speech;
 use live_contract::FrameDTO;
 

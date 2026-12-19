@@ -5,9 +5,9 @@ use leptos::html::Div;
 use leptos::prelude::*;
 use web_sys::{Element, IntersectionObserverEntry};
 
-use crate::nearness;
-use crate::nearness::Nearness;
 use crate::scenes::model::SceneId;
+use crate::shared::browser::nearness;
+use crate::shared::browser::nearness::Nearness;
 use crate::writing::saving::Saving;
 
 pub const SCENE_PLACE: &str = "data-place-of";

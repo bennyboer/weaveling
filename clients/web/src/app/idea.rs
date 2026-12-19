@@ -5,7 +5,7 @@ use leptos_router::hooks;
 
 use crate::app::project_page;
 use crate::ideas::idea_inspector::IdeaInspector;
-use crate::route;
+use crate::shared::browser::route;
 use crate::shell;
 use crate::shell::Inside;
 use crate::speech;

@@ -2,7 +2,7 @@ use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
 use crate::accounts::security::Step;
-use crate::copy_button::copy_button;
+use crate::shared::components::copy_button::copy_button;
 use crate::speech;
 
 pub(super) fn keeping(

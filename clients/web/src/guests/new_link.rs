@@ -1,9 +1,9 @@
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
-use crate::dialog;
 use crate::guests::invitations::{Invitations, Making};
 use crate::guests::service;
+use crate::shared::components::dialog;
 use crate::speech;
 
 /// A new link: what it is for, how many may join through it, and the password it asks, if any.
@@ -121,16 +121,16 @@ impl NewLink {
                 .class("label")
                 .child(speech::said("links-how-many")),
             html::div().class("seg").child((
-                crate::button_group::button_group(
+                crate::shared::components::button_group::button_group(
                     speech::said("links-how-many"),
                     (
-                        crate::button_group::group_button(
+                        crate::shared::components::button_group::group_button(
                             Signal::derive(move || !limited.get()),
                             move || limited.set(false),
                             speech::said("links-anyone"),
                             None,
                         ),
-                        crate::button_group::group_button(
+                        crate::shared::components::button_group::group_button(
                             Signal::derive(move || limited.get()),
                             move || limited.set(true),
                             speech::said("links-at-most"),

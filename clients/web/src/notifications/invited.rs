@@ -4,22 +4,22 @@ use leptos::{IntoView, ev, html};
 
 use crate::accounts::service as accounts;
 use crate::accounts::service::Answer;
-use crate::avatar;
 use crate::blocking;
-use crate::http::ApiError;
 use crate::invitations::model::InvitationId;
 use crate::invitations::service;
 use crate::invitations::to_you::InvitationToYou;
-use crate::live::Subscription;
-use crate::moment;
 use crate::notifications::notice::Notice;
-use crate::problem::Refused;
 use crate::projects::model::ProjectId;
-use crate::quiet_note::QuietNote;
+use crate::shared::browser::moment;
+use crate::shared::components::avatar;
+use crate::shared::components::quiet_note::QuietNote;
+use crate::shared::networking::http::ApiError;
+use crate::shared::networking::live::Subscription;
+use crate::shared::networking::problem::Refused;
+use crate::shared::networking::working_copy;
+use crate::shared::networking::working_copy::{Versioned, WorkingCopies};
 use crate::speech;
 use crate::speech::Speech;
-use crate::working_copy;
-use crate::working_copy::{Versioned, WorkingCopies};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct HeldInvitation {
@@ -351,7 +351,7 @@ fn project_named(invitation: &InvitationToYou, speech: Speech) -> String {
 mod tests {
     use super::*;
     use crate::members::listed::Role;
-    use crate::working_copy::Intent as _;
+    use crate::shared::networking::working_copy::Intent as _;
 
     fn an_invitation_to_shared() -> HeldInvitation {
         held(

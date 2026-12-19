@@ -1,6 +1,6 @@
-use crate::http::ApiError;
 use crate::projects::model::{DescribedProject, Project, ProjectDetails, TrashedProject};
-use crate::working_copy;
+use crate::shared::networking::http::ApiError;
+use crate::shared::networking::working_copy;
 
 const SUBJECT: &str = "project";
 

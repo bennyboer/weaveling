@@ -3,13 +3,13 @@ use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 use time::format_description::well_known::Rfc3339;
 
-use crate::avatar;
-use crate::icons;
-use crate::icons::Icon;
-use crate::moment;
 use crate::notifications::notice::{InvitedInto, News, Told, Undelivered};
 use crate::notifications::noticed::Noticed;
-use crate::route;
+use crate::shared::browser::moment;
+use crate::shared::browser::route;
+use crate::shared::components::avatar;
+use crate::shared::components::icons;
+use crate::shared::components::icons::Icon;
 use crate::speech;
 use crate::speech::Speech;
 

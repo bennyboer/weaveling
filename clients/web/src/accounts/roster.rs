@@ -8,11 +8,11 @@ use time::OffsetDateTime;
 
 use crate::accounts::model::{AccountId, KeyId, ListedAccount, OperatorLock, PendingDeletion};
 use crate::accounts::service;
-use crate::http::ApiError;
-use crate::paged::Paged;
-use crate::problem::Refused;
-use crate::working_copy;
-use crate::working_copy::{Versioned, WorkingCopies};
+use crate::shared::networking::http::ApiError;
+use crate::shared::networking::paged::Paged;
+use crate::shared::networking::problem::Refused;
+use crate::shared::networking::working_copy;
+use crate::shared::networking::working_copy::{Versioned, WorkingCopies};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Intent {
@@ -286,7 +286,7 @@ mod tests {
     use time::macros::datetime;
 
     use super::*;
-    use crate::working_copy::Intent as _;
+    use crate::shared::networking::working_copy::Intent as _;
 
     fn grace(operator: bool, lock: Option<OperatorLock>) -> ListedAccount {
         ListedAccount {

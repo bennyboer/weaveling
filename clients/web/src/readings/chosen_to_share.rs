@@ -2,11 +2,11 @@ use leptos::prelude::*;
 use readings_contract::SharedDTO;
 use time::{OffsetDateTime, UtcOffset};
 
-use crate::moment;
 use crate::readings::model::OutlinedSection;
 use crate::readings::sharing;
 use crate::readings::sharing::{ChosenAtFirst, KeptFor, OpenFor};
 use crate::scenes::model::SceneId;
+use crate::shared::browser::moment;
 use crate::speech;
 
 /// How many days a copy is open for, as it is chosen at first.

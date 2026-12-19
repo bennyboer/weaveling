@@ -5,12 +5,12 @@ use leptos::task;
 use leptos::{IntoView, ev, html};
 
 use crate::accounts::{CurrentSession, SignInState};
-use crate::icons;
-use crate::icons::Icon;
-use crate::live::Subscription;
 use crate::refusals::dialog;
 use crate::refusals::model::Refusal;
 use crate::refusals::service;
+use crate::shared::components::icons;
+use crate::shared::components::icons::Icon;
+use crate::shared::networking::live::Subscription;
 use crate::speech;
 
 /// The alarm in the masthead of an operator: the refusals given up on, followed live,

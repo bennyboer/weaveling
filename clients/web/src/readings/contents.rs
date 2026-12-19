@@ -4,13 +4,13 @@ use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 use web_sys::{ScrollIntoViewOptions, ScrollLogicalPosition};
 
-use crate::drawer;
-use crate::drawer::{Drawer, Edge, Inside};
 use crate::feedback::column::Commenting;
-use crate::icons;
-use crate::icons::Icon;
 use crate::outline::model::SectionId;
 use crate::readings::model::{Book, OutlinedSection};
+use crate::shared::components::drawer;
+use crate::shared::components::drawer::{Drawer, Edge, Inside};
+use crate::shared::components::icons;
+use crate::shared::components::icons::Icon;
 use crate::speech;
 
 /// The id of the contents' drawer, which the button that opens it controls.

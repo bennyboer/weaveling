@@ -9,8 +9,8 @@ use crate::readings::reading_copies::{ListedReadingCopy, ReadingCopyId};
 use crate::readings::share_dialog;
 use crate::readings::sharing::ChosenAtFirst;
 use crate::readings::switcher::Switcher;
+use crate::shared::components::text_set_up::SetUp;
 use crate::speech;
-use crate::text_set_up::SetUp;
 
 /// What the bar above the text is built for: the project, the reading copy read or none on the live work,
 /// the copies to switch to, the copy chosen as it is listed, how the text reads, and how far a copy is read.
@@ -117,7 +117,7 @@ impl ReadingBar {
                     .get()
                     .then(|| crate::readings::share_button::share_button(self.chosen))
             },
-            crate::text_set_up::set_up_button(self.set_up),
+            crate::shared::components::text_set_up::set_up_button(self.set_up),
             tools,
         )
     }

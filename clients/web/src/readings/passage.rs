@@ -8,9 +8,9 @@ use web_sys::{Element, Node, Range};
 
 use crate::feedback::column::Commenting;
 use crate::feedback::model::{FeedbackKind, ReadingCopyPlace};
-use crate::icons;
-use crate::icons::Icon;
 use crate::scenes::model::SceneId;
+use crate::shared::components::icons;
+use crate::shared::components::icons::Icon;
 use crate::speech;
 
 /// A passage selected in the text, offered to be commented on, and where the offer stands below it in the text.

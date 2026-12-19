@@ -6,11 +6,11 @@ use leptos::{IntoView, html};
 use serde_json::json;
 
 use crate::accounts::{CurrentSession, SignInState};
-use crate::avatar;
 use crate::members::listed::Member;
 use crate::members::service as members;
 use crate::projects::model::ProjectId;
 use crate::scenes::model::SceneId;
+use crate::shared::components::avatar;
 use crate::speech;
 
 /// Who else is writing in which scene of the book.

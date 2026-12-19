@@ -7,10 +7,10 @@ use leptos_router::hooks;
 use crate::accounts::sign_in::passkey_offer::PasskeyOffer;
 use crate::accounts::sign_in::{Form, Forms, form_pieces};
 use crate::accounts::{SigningUp, service};
-use crate::act::{Act, Here};
-use crate::http::ApiError;
-use crate::problem::Refused;
-use crate::route;
+use crate::shared::browser::route;
+use crate::shared::networking::act::{Act, Here};
+use crate::shared::networking::http::ApiError;
+use crate::shared::networking::problem::Refused;
 use crate::speech;
 
 /// Signing in with an email and a password, or with a passkey where one is offered.

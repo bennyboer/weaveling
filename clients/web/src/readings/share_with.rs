@@ -5,10 +5,10 @@ use leptos::{IntoView, html, task};
 use crate::guests::model::KnownGuest;
 use crate::guests::service as guests;
 use crate::guests::service::EmailInvitations;
-use crate::option_cards::OptionCard;
-use crate::people_field::PeopleField;
-use crate::people_field::PeopleFieldOnForm;
 use crate::readings::reading_copies::ReadingCopyId;
+use crate::shared::components::option_cards::OptionCard;
+use crate::shared::components::people_field::PeopleField;
+use crate::shared::components::people_field::PeopleFieldOnForm;
 use crate::speech;
 use crate::speech::Speech;
 use crate::speech::language::Language;
@@ -118,7 +118,7 @@ impl Whom {
     /// the first is greyed out and says why, and only making it stands chosen.
     pub(crate) fn choice(self) -> impl IntoView {
         let option = move |now: bool, named: &'static str, hint: Signal<String>| {
-            crate::option_cards::option_card(OptionCard {
+            crate::shared::components::option_cards::option_card(OptionCard {
                 group: "share-then",
                 chosen: Signal::derive(move || self.shares_now() == now),
                 unavailable: Signal::derive(move || now && !self.may_reach_anyone()),
@@ -144,7 +144,7 @@ impl Whom {
             option(true, "share-now", now_hint),
             move || {
                 self.shares_now()
-                    .then(|| crate::option_cards::within(self.field()))
+                    .then(|| crate::shared::components::option_cards::within(self.field()))
             },
             option(
                 false,
@@ -161,7 +161,7 @@ impl Whom {
         move || {
             if !self.mails.get() {
                 return (
-                    crate::people_field::people_field(PeopleFieldOnForm {
+                    crate::shared::components::people_field::people_field(PeopleFieldOnForm {
                         field: self.people,
                         id: "share-invite-addresses",
                         label: "share-known-accounts",
@@ -180,7 +180,7 @@ impl Whom {
             }
 
             (
-                crate::people_field::people_field(PeopleFieldOnForm {
+                crate::shared::components::people_field::people_field(PeopleFieldOnForm {
                     field: self.people,
                     id: "share-invite-addresses",
                     label: "invite-addresses",
@@ -210,7 +210,7 @@ impl Whom {
             crate::guests::known_guests::suggested_among(&reached, &self.people.typing(), &picked)
         });
 
-        crate::people_field::suggestions(
+        crate::shared::components::people_field::suggestions(
             "invite-suggested",
             suggested
                 .into_iter()

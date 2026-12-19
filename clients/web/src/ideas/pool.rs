@@ -4,13 +4,13 @@ use leptos::prelude::*;
 use leptos::{IntoView, ev, view};
 use leptos_router::components::A;
 
-use crate::act::{Act, Here};
 use crate::ideas::followed::FollowedIdeas;
 use crate::ideas::model::Idea;
 use crate::ideas::service;
 use crate::members::roles::Roles;
-use crate::problem::Refused;
-use crate::route;
+use crate::shared::browser::route;
+use crate::shared::networking::act::{Act, Here};
+use crate::shared::networking::problem::Refused;
 use crate::speech;
 
 /// The ideas of a project, each leading to its own page, followed live;

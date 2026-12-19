@@ -7,10 +7,10 @@ use crate::feedback::service::Asked;
 use crate::guests::menu;
 use crate::guests::reading;
 use crate::guests::service;
-use crate::http::ApiError;
-use crate::problem;
-use crate::quiet_note::QuietNote;
 use crate::readings::reading_copies::ReadingCopyId;
+use crate::shared::components::quiet_note::QuietNote;
+use crate::shared::networking::http::ApiError;
+use crate::shared::networking::problem;
 use crate::shell;
 use crate::speech;
 
@@ -73,7 +73,7 @@ impl WelcomePage {
                 Ok(came_back) => Back::Welcome(came_back),
                 Err(ApiError::NotFound(_)) => Back::Nowhere,
                 Err(failure) => {
-                    if crate::http::refused_as(&failure, refused::SHUT_OUT) {
+                    if crate::shared::networking::http::refused_as(&failure, refused::SHUT_OUT) {
                         Back::ShutOut
                     } else {
                         Back::Failed(failure)

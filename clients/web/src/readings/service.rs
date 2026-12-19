@@ -6,11 +6,11 @@ use readings_contract::{
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
-use crate::http;
-use crate::http::ApiError;
 use crate::projects::model::ProjectId;
 use crate::readings::model::Book;
 use crate::readings::reading_copies::{ListedReadingCopy, ReadingCopyId};
+use crate::shared::networking::http;
+use crate::shared::networking::http::ApiError;
 
 const LIVE: &str = "/api/readings/live";
 const SUBJECT: &str = "work";

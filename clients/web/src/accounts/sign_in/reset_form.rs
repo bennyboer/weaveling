@@ -5,8 +5,8 @@ use leptos::{IntoView, html};
 use crate::accounts::service;
 use crate::accounts::sign_in::code_form::CodeAsk;
 use crate::accounts::sign_in::{Form, Forms, code_boxes, form_pieces};
-use crate::act::{Act, Here};
-use crate::problem::Refused;
+use crate::shared::networking::act::{Act, Here};
+use crate::shared::networking::problem::Refused;
 use crate::speech;
 
 /// Resetting the password with the code sent to the email, or asking for another code.
@@ -34,7 +34,7 @@ impl ResetForm {
                 match ask {
                     CodeAsk::Confirm => {
                         let reset = service::reset_password(&email, &typed, &chosen).await;
-                        if matches!(&reset, Err(failed) if crate::http::refused_as(failed, refused::CODE_WRONG))
+                        if matches!(&reset, Err(failed) if crate::shared::networking::http::refused_as(failed, refused::CODE_WRONG))
                         {
                             code.set(String::new());
                         }

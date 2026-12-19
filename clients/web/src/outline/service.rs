@@ -5,12 +5,12 @@ use outline_contract::{
     RetitleSectionRequest, refused,
 };
 
-use crate::http;
-use crate::http::ApiError;
 use crate::outline::model::{
     Attachment, Outline, OutlineChange, OutlineId, Section, SectionChange, SectionId,
 };
 use crate::projects::model::ProjectId;
+use crate::shared::networking::http;
+use crate::shared::networking::http::ApiError;
 
 const OUTLINES: &str = "/api/outlines";
 const SUBJECT: &str = "outline";

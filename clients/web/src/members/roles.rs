@@ -6,12 +6,12 @@ use live_contract::FrameDTO;
 use members_contract::MembersEventDTO;
 
 use crate::accounts::{CurrentSession, SignInState};
-use crate::asking::Asking;
-use crate::live::Subscription;
 use crate::members::model::Role;
 use crate::members::service;
-use crate::quiet_note::QuietNote;
-use crate::route;
+use crate::shared::browser::route;
+use crate::shared::components::quiet_note::QuietNote;
+use crate::shared::networking::asking::Asking;
+use crate::shared::networking::live::Subscription;
 use crate::speech::Speech;
 
 #[derive(Clone, Copy)]

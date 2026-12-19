@@ -6,12 +6,7 @@ use leptos_router::NavigateOptions;
 use leptos_router::hooks;
 use time::{Date, OffsetDateTime, UtcOffset};
 
-use crate::act::{Act, Here};
-use crate::dialog;
-use crate::http::ApiError;
-use crate::problem::Refused;
 use crate::projects::model::ProjectId;
-use crate::quiet_note::QuietNote;
 use crate::readings::chosen_to_share::{Chosen, What};
 use crate::readings::model::OutlinedSection;
 use crate::readings::reading_copies::ReadingCopyId;
@@ -19,11 +14,16 @@ use crate::readings::service;
 use crate::readings::service::CopyToMake;
 use crate::readings::share_with::{Asked, Whom};
 use crate::readings::sharing::ChosenAtFirst;
-use crate::route;
 use crate::scenes::model::SceneId;
 use crate::scenes::service as scenes;
+use crate::shared::browser::route;
+use crate::shared::components::dialog;
+use crate::shared::components::quiet_note::QuietNote;
+use crate::shared::components::wizard;
+use crate::shared::networking::act::{Act, Here};
+use crate::shared::networking::http::ApiError;
+use crate::shared::networking::problem::Refused;
 use crate::speech;
-use crate::wizard;
 
 /// The steps a reading copy is made in, one after the other, so each fits a phone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

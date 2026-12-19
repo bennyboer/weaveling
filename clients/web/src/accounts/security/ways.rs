@@ -5,10 +5,10 @@ use crate::accounts::security::key_change::KeyDialog;
 use crate::accounts::security::overview::Overview;
 use crate::accounts::security::password_asking::Asked;
 use crate::accounts::{HeldKey, SecondFactorInUse, authenticator};
-use crate::blocks;
-use crate::blocks::Row;
-use crate::icons::{self, Icon};
-use crate::moment;
+use crate::shared::browser::moment;
+use crate::shared::components::blocks;
+use crate::shared::components::blocks::Row;
+use crate::shared::components::icons::{self, Icon};
 use crate::speech;
 
 const THE_APP: &str = "app";

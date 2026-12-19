@@ -9,10 +9,10 @@ use web_sys::{AbortController, AbortSignal, File, HtmlInputElement};
 use crate::assets::choosing::model::{Kept, Offered};
 use crate::assets::model::{AssetId, ProjectUploads};
 use crate::assets::service;
-use crate::paged::Paged;
-use crate::problem;
-use crate::problem::Refused;
 use crate::projects::model::ProjectId;
+use crate::shared::networking::paged::Paged;
+use crate::shared::networking::problem;
+use crate::shared::networking::problem::Refused;
 use crate::speech::Speech;
 
 /// The image types that may be uploaded from the dialog.

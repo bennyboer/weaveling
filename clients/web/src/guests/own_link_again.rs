@@ -3,7 +3,7 @@ use leptos::{IntoView, ev, html};
 
 use crate::guests::joining_form::Field;
 use crate::guests::service;
-use crate::problem::Refused;
+use crate::shared::networking::problem::Refused;
 use crate::speech;
 
 /// For a guest who joined on another device: their own link sent again to the address they joined with.

@@ -2,13 +2,13 @@ use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 use web_sys::{ScrollIntoViewOptions, ScrollLogicalPosition};
 
-use crate::drawer;
-use crate::drawer::{Edge, Inside};
 use crate::feedback::pending::PendingHere;
-use crate::icons;
-use crate::icons::Icon;
 use crate::outline::model::{Section, SectionId};
 use crate::scenes::model::SceneId;
+use crate::shared::components::drawer;
+use crate::shared::components::drawer::{Edge, Inside};
+use crate::shared::components::icons;
+use crate::shared::components::icons::Icon;
 use crate::speech;
 use crate::writing::book_rail::Fold;
 use crate::writing::desk::WritingDesk;

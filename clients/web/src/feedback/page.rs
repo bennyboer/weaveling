@@ -13,11 +13,11 @@ use crate::feedback::piece_shown;
 use crate::feedback::service;
 use crate::feedback::thread;
 use crate::feedback::view;
-use crate::icons;
-use crate::icons::Icon;
 use crate::readings::model::Book;
 use crate::readings::reading_copies::{ListedReadingCopy, ReadingCopyId};
-use crate::route;
+use crate::shared::browser::route;
+use crate::shared::components::icons;
+use crate::shared::components::icons::Icon;
 use crate::speech;
 
 /// What the page holds of its piece: nothing yet, the piece, or word that it is not there for whoever looks.

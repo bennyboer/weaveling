@@ -5,9 +5,9 @@ use leptos::task;
 use web_sys::File;
 
 use crate::outline::model::SectionId;
-use crate::problem::Refused;
 use crate::scenes::model::SceneId;
 use crate::scenes::service as scenes;
+use crate::shared::networking::problem::Refused;
 use crate::writing::scene_copies::SceneCopies;
 use crate::writing::structure::Structure;
 use crate::writing::viewport::Viewport;

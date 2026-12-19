@@ -6,9 +6,9 @@ use qrcodegen::{QrCode, QrCodeEcc};
 use crate::accounts::security::Step;
 use crate::accounts::sign_in::code_boxes;
 use crate::accounts::{CurrentSession, service};
-use crate::act::{Act, Here};
-use crate::copy_button::copy_button;
-use crate::problem::Refused;
+use crate::shared::components::copy_button::copy_button;
+use crate::shared::networking::act::{Act, Here};
+use crate::shared::networking::problem::Refused;
 use crate::speech;
 
 const QUIET_ZONE: i32 = 2;

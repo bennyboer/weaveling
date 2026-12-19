@@ -7,9 +7,9 @@ use web_sys::AbortSignal;
 use crate::assets::model::{Asset, AssetId, AssetInfo, AssetPage, AssetType};
 use crate::assets::service::address;
 use crate::assets::service::address::{ASSET, ASSETS};
-use crate::http;
-use crate::http::ApiError;
 use crate::projects::model::ProjectId;
+use crate::shared::networking::http;
+use crate::shared::networking::http::ApiError;
 
 /// Returns the address of an image's variant at least as wide as asked.
 pub fn content(id: &str, width: u32) -> String {

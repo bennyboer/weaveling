@@ -5,10 +5,10 @@ use std::time::Duration;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
-use crate::blocks;
-use crate::http::ApiError;
-use crate::paged::{Page, Paged};
-use crate::problem::Refused;
+use crate::shared::components::blocks;
+use crate::shared::networking::http::ApiError;
+use crate::shared::networking::paged::{Page, Paged};
+use crate::shared::networking::problem::Refused;
 use crate::speech;
 
 /// How long typing in a search field must pause before the list is asked for.

@@ -8,8 +8,8 @@ use crate::feedback::composer::Composing;
 use crate::feedback::model::{About, CommentBlock, FeedbackKind};
 use crate::feedback::piece_shown;
 use crate::feedback::service;
-use crate::icons;
-use crate::icons::Icon;
+use crate::shared::components::icons;
+use crate::shared::components::icons::Icon;
 use crate::speech;
 
 /// What begins feedback on the whole copy: a comment, and beside it a remark for whoever may leave one.

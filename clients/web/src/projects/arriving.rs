@@ -3,11 +3,11 @@ use std::time::Duration;
 use leptos::prelude::*;
 use leptos::task;
 
-use crate::http::{ApiError, Refusal};
 use crate::projects::model;
 use crate::projects::model::{Project, ProjectId};
 use crate::projects::service;
 use crate::projects::workspace::Listed;
+use crate::shared::networking::http::{ApiError, Refusal};
 
 const NOT_YET_OPEN: &str = "project-not-yet-open";
 

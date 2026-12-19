@@ -3,11 +3,11 @@ use leptos::{IntoView, component, ev, html};
 use leptos_router::hooks;
 
 use crate::accounts::{CurrentSession, SignInState, service};
-use crate::act::{Act, Here};
-use crate::http::ApiError;
-use crate::problem::Refused;
-use crate::quiet_note::QuietNote;
-use crate::route;
+use crate::shared::browser::route;
+use crate::shared::components::quiet_note::QuietNote;
+use crate::shared::networking::act::{Act, Here};
+use crate::shared::networking::http::ApiError;
+use crate::shared::networking::problem::Refused;
 use crate::shell;
 use crate::speech;
 use crate::speech::Speech;

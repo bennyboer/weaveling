@@ -4,10 +4,10 @@ use leptos_router::hooks;
 
 use crate::accounts::model::AccountId;
 use crate::accounts::service as accounts;
-use crate::avatar;
-use crate::blocks;
-use crate::blocks::PageFrame;
 use crate::members::model::Profile;
+use crate::shared::components::avatar;
+use crate::shared::components::blocks;
+use crate::shared::components::blocks::PageFrame;
 use crate::shell;
 use crate::speech;
 

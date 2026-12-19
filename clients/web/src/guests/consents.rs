@@ -5,9 +5,9 @@ use leptos::prelude::*;
 use leptos::{IntoView, ev, html, task};
 
 use crate::guests::service;
-use crate::icons;
-use crate::icons::Icon;
-use crate::quiet_note::QuietNote;
+use crate::shared::components::icons;
+use crate::shared::components::icons::Icon;
+use crate::shared::components::quiet_note::QuietNote;
 use crate::speech;
 
 /// A consent a guest gives for one purpose, and the words it is asked and told in:

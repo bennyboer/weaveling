@@ -1,11 +1,11 @@
 use ideas_contract::IdeaEventDTO;
 
 use crate::projects::model::ProjectId;
+use crate::shared::networking::working_copy::{Awaited, Heard, Told};
 use crate::speech;
-use crate::working_copy::{Awaited, Heard, Told};
 use live_contract::FrameDTO;
 
-crate::ids::id! {
+crate::shared::ids::id! {
     /// Names an idea.
     IdeaId
 }

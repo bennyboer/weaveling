@@ -3,19 +3,19 @@ use leptos::task::spawn_local;
 use leptos::{IntoView, component, ev, html};
 
 use crate::accounts::{CurrentSession, SignInState};
-use crate::act::{Act, Here};
 use crate::assets::model::{AssetId, Purpose, Upload, UploadsSorted, Usage, Use};
 use crate::assets::service;
 use crate::assets::uses as assets_uses;
-use crate::blocks;
-use crate::blocks::{ListCard, PageFrame, Row};
-use crate::dialog;
-use crate::moment;
-use crate::paged::Paged;
-use crate::problem::Refused;
 use crate::projects::model::ProjectId;
+use crate::shared::browser::moment;
+use crate::shared::components::blocks;
+use crate::shared::components::blocks::{ListCard, PageFrame, Row};
+use crate::shared::components::dialog;
+use crate::shared::networking::act::{Act, Here};
+use crate::shared::networking::paged::Paged;
+use crate::shared::networking::problem::Refused;
+use crate::shared::size;
 use crate::shell;
-use crate::size;
 use crate::speech;
 use crate::speech::Speech;
 

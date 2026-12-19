@@ -1,9 +1,9 @@
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
-use crate::icons;
-use crate::icons::Icon;
 use crate::scenes::model::SceneId;
+use crate::shared::components::icons;
+use crate::shared::components::icons::Icon;
 use crate::speech;
 use crate::writing::desk::WritingDesk;
 use crate::writing::viewport::SCENE_PLACE;

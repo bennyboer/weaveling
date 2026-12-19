@@ -4,8 +4,8 @@ use leptos::{IntoView, ev, html};
 use crate::guests::invitations::{Invitations, Question};
 use crate::guests::model::GuestInvitation;
 use crate::guests::row_menu;
-use crate::moment;
-use crate::route;
+use crate::shared::browser::moment;
+use crate::shared::browser::route;
 use crate::speech;
 
 /// One link: what it is for, or the address it was made for, how many joined,
@@ -139,7 +139,9 @@ impl LinkRow {
             .class("acts")
             .on(ev::click, |event| event.stop_propagation())
             .child((
-                address.map(|address| crate::copy_button::copy_button("links-copy", address)),
+                address.map(|address| {
+                    crate::shared::components::copy_button::copy_button("links-copy", address)
+                }),
                 self.may_be_mailed_again().then(|| {
                     html::button()
                         .r#type("button")

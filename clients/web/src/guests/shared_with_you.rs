@@ -3,18 +3,18 @@ use leptos::{IntoView, ev, html, task, view};
 use leptos_router::components::A;
 use time::OffsetDateTime;
 
-use crate::blocks;
-use crate::blocks::PageFrame;
 use crate::guests::model::JoinedSubject;
 use crate::guests::service;
-use crate::http::ApiError;
-use crate::icons;
-use crate::icons::Icon;
-use crate::moment;
-use crate::problem;
 use crate::readings::left_off::Progress;
 use crate::readings::reading_copies::ReadingCopyId;
-use crate::route;
+use crate::shared::browser::moment;
+use crate::shared::browser::route;
+use crate::shared::components::blocks;
+use crate::shared::components::blocks::PageFrame;
+use crate::shared::components::icons;
+use crate::shared::components::icons::Icon;
+use crate::shared::networking::http::ApiError;
+use crate::shared::networking::problem;
 use crate::shell;
 use crate::speech;
 

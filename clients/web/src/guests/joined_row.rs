@@ -4,7 +4,7 @@ use leptos::{IntoView, ev, html};
 use crate::guests::model::{JoinedGuest, Reached, Through};
 use crate::guests::row_menu;
 use crate::guests::who_joined::{Question, WhoJoined};
-use crate::moment;
+use crate::shared::browser::moment;
 use crate::speech;
 
 /// One who joined, with what may be done about them.

@@ -2,12 +2,12 @@ use leptos::prelude::*;
 use leptos::task;
 use scenes_contract::SceneSummaryDTO;
 
-use crate::asking::Asking;
-use crate::http::ApiError;
-use crate::live::Subscription;
 use crate::projects::model::ProjectId;
 use crate::scenes::model::SceneSummary;
 use crate::scenes::service;
+use crate::shared::networking::asking::Asking;
+use crate::shared::networking::http::ApiError;
+use crate::shared::networking::live::Subscription;
 use live_contract::FrameDTO;
 
 pub fn follow(

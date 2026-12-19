@@ -8,10 +8,10 @@ use web_sys::{Element, MutationObserver, MutationObserverInit, Node, Range};
 
 use crate::feedback::model::PendingPassage;
 use crate::feedback::pending::PendingHere;
-use crate::icons;
-use crate::icons::Icon;
-use crate::kept::Switch;
 use crate::readings;
+use crate::shared::browser::kept::Switch;
+use crate::shared::components::icons;
+use crate::shared::components::icons::Icon;
 use crate::speech;
 
 /// The class on the page that puts feedback's marks in the text out of sight, as `::highlight` follows it.

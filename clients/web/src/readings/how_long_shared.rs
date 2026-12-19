@@ -3,9 +3,9 @@ use leptos::{IntoView, ev, html};
 use time::macros::format_description;
 use time::{Date, Duration, OffsetDateTime};
 
-use crate::moment;
 use crate::readings::chosen_to_share::{KEPT_BY_DEFAULT, OPEN_BY_DEFAULT};
 use crate::readings::sharing::{KeptFor, OpenFor};
+use crate::shared::browser::moment;
 use crate::speech;
 
 fn day_written(day: Date) -> String {
@@ -23,12 +23,12 @@ pub(crate) fn chosen_among<T: Copy + PartialEq + Send + Sync + 'static>(
     options: Vec<(&'static str, T)>,
     is: fn(T, T) -> bool,
 ) -> impl IntoView {
-    crate::button_group::button_group(
+    crate::shared::components::button_group::button_group(
         speech::said(named),
         options
             .into_iter()
             .map(|(label, option)| {
-                crate::button_group::group_button(
+                crate::shared::components::button_group::group_button(
                     Signal::derive(move || is(choice.get(), option)),
                     move || choice.set(option),
                     speech::said(label),

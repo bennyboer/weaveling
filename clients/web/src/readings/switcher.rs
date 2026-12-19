@@ -4,10 +4,10 @@ use wasm_bindgen::JsCast;
 use web_sys::Node;
 
 use crate::members::roles::Roles;
-use crate::moment;
 use crate::readings::reading_bar::ReadingBar;
 use crate::readings::reading_copies::ListedReadingCopy;
 use crate::readings::what_to_read::WhatToRead;
+use crate::shared::browser::moment;
 use crate::speech;
 
 /// The id of the panel the switcher opens.

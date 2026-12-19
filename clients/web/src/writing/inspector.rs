@@ -1,8 +1,8 @@
 use leptos::prelude::*;
 
-use crate::drawer::Drawer;
 use crate::outline::model::SectionId;
 use crate::scenes::model::SceneId;
+use crate::shared::components::drawer::Drawer;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Inspected {

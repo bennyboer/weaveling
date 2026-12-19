@@ -6,7 +6,7 @@ use leptos::prelude::*;
 use live_contract::FrameDTO;
 
 use crate::feedback::model::{Feedback, FeedbackId};
-use crate::live::Subscription;
+use crate::shared::networking::live::Subscription;
 
 /// How long after a change is heard what was heard is handed on:
 /// changes heard close together, as when many drafts are submitted at once, are taken in together,

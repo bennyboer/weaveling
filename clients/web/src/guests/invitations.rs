@@ -1,12 +1,12 @@
 use leptos::prelude::*;
 use leptos::task;
 
-use crate::act::{Act, Here};
 use crate::guests::model::GuestInvitation;
 use crate::guests::service;
-use crate::moment;
-use crate::problem::Refused;
 use crate::readings::reading_copies::ReadingCopyId;
+use crate::shared::browser::moment;
+use crate::shared::networking::act::{Act, Here};
+use crate::shared::networking::problem::Refused;
 
 /// How many working links are listed before "Show all" unfolds the rest.
 const SHOWN_AT_FIRST: usize = 4;

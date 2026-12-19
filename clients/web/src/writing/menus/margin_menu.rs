@@ -4,11 +4,11 @@ use leptos::{IntoView, ev, html};
 use wasm_bindgen::JsCast;
 use web_sys::{Element, HtmlElement, KeyboardEvent};
 
-use crate::icons;
-use crate::icons::Icon;
 use crate::outline::model::SectionId;
-use crate::scene_break;
 use crate::scenes::model::SceneId;
+use crate::shared::components::icons;
+use crate::shared::components::icons::Icon;
+use crate::shared::components::scene_break;
 use crate::speech;
 use crate::writing::desk::WritingDesk;
 use crate::writing::margin::{Marked, Menu};

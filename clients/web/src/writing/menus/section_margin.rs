@@ -1,9 +1,9 @@
 use leptos::prelude::*;
 use leptos::{IntoView, html};
 
-use crate::icons::Icon;
 use crate::outline::model::SectionId;
 use crate::readings::sharing::ChosenAtFirst;
+use crate::shared::components::icons::Icon;
 use crate::writing::desk::WritingDesk;
 use crate::writing::heading;
 use crate::writing::inspector::Inspected;

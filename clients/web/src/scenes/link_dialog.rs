@@ -2,10 +2,10 @@ use leptos::html;
 use leptos::prelude::*;
 use leptos::{IntoView, ev};
 
-use crate::dialog;
-use crate::icons;
-use crate::icons::Icon;
 use crate::ideas::model::{Idea, IdeaId};
+use crate::shared::components::dialog;
+use crate::shared::components::icons;
+use crate::shared::components::icons::Icon;
 use crate::speech;
 #[derive(Clone, Copy)]
 pub struct Wording {

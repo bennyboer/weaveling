@@ -6,8 +6,8 @@ use gloo_net::http::Request;
 
 use crate::feedback::model::{CommentBlock, FeedbackId, Reply};
 use crate::feedback::service::{FEEDBACK, SUBJECT};
-use crate::http;
-use crate::http::ApiError;
+use crate::shared::networking::http;
+use crate::shared::networking::http::ApiError;
 
 /// The replies on a piece given, oldest first.
 pub async fn thread(root: &FeedbackId) -> Result<Vec<Reply>, ApiError> {

@@ -2,16 +2,16 @@ use accounts_contract::{AccountPageDTO, AccountSummaryDTO, deletion_asked_by, lo
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
-use crate::http::ApiError;
-use crate::paged::Page;
+use crate::shared::networking::http::ApiError;
+use crate::shared::networking::paged::Page;
 use crate::speech::language::Language;
 
-crate::ids::id! {
+crate::shared::ids::id! {
     /// Names an account.
     AccountId
 }
 
-crate::ids::id! {
+crate::shared::ids::id! {
     /// Names a passkey or a security key of an account.
     KeyId
 }

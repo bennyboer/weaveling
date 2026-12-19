@@ -1909,7 +1909,7 @@ If an item is removed while one of its intents is still on its way, that intent 
 Only the board, an outline and a project's members are a single aggregate each.
 
 **Built once, used by each: the `WorkingCopy`.**
-`WorkingCopy<Board>` and `WorkingCopy<Outline>` live in `clients/web/src/working_copy.rs`.
+`WorkingCopy<Board>` and `WorkingCopy<Outline>` live in `clients/web/src/shared/networking/working_copy/`.
 A working copy holds:
 
 - an aggregate's confirmed state,

@@ -9,7 +9,7 @@ use crate::feedback::thread;
 use crate::feedback::view::FeedbackView;
 use crate::feedback::view::chosen::Showing;
 use crate::feedback::view::told;
-use crate::route;
+use crate::shared::browser::route;
 
 /// A piece listed in the feedback view, with who gave it, when, in which copy and on what;
 /// marked done there by whoever may write, deleted by whoever wrote it or owns the project,

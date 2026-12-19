@@ -7,22 +7,22 @@ use leptos_router::hooks;
 
 use crate::accounts::model::AccountId;
 use crate::accounts::{CurrentSession, SignInState};
-use crate::avatar;
-use crate::blocks;
-use crate::blocks::Row;
-use crate::http::ApiError;
-use crate::live::Subscription;
 use crate::members::intent::Intent;
 use crate::members::leaving;
 use crate::members::model::{Member, Members, Role};
 use crate::members::service;
-use crate::problem::Refused;
 use crate::projects::intent::Intent as ProjectIntent;
 use crate::projects::model::ProjectId;
 use crate::projects::open_project::OpenProject;
-use crate::route;
+use crate::shared::browser::route;
+use crate::shared::components::avatar;
+use crate::shared::components::blocks;
+use crate::shared::components::blocks::Row;
+use crate::shared::networking::http::ApiError;
+use crate::shared::networking::live::Subscription;
+use crate::shared::networking::problem::Refused;
+use crate::shared::networking::working_copy::WorkingCopy;
 use crate::speech;
-use crate::working_copy::WorkingCopy;
 use live_contract::FrameDTO;
 
 /// The people of a project as its members see them, each in their role,

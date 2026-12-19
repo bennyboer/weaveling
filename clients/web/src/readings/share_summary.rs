@@ -1,11 +1,11 @@
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
-use crate::icons;
-use crate::icons::Icon;
-use crate::moment;
 use crate::readings::chosen_to_share::{Chosen, What};
 use crate::readings::share_dialog::Step;
+use crate::shared::browser::moment;
+use crate::shared::components::icons;
+use crate::shared::components::icons::Icon;
 use crate::speech;
 
 /// What the last step sums up, a row each: what is shared, until when it is open, and when it is deleted.

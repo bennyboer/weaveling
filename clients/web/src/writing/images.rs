@@ -5,11 +5,11 @@ use web_sys::File;
 
 use crate::assets::service as assets;
 use crate::assets::service::ProjectUploads;
-use crate::http::{ApiError, Refusal};
-use crate::kept;
-use crate::problem;
 use crate::scenes::model::SceneId;
 use crate::scenes::prose::ProseEditor;
+use crate::shared::browser::kept;
+use crate::shared::networking::http::{ApiError, Refusal};
+use crate::shared::networking::problem;
 use crate::speech::Speech;
 use crate::writing::beginnings::{Carried, CarriedImage};
 use crate::writing::desk::WritingDesk;

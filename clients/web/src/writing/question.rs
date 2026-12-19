@@ -4,9 +4,9 @@ use leptos::{IntoView, ev, html};
 use leptos_router::NavigateOptions;
 use leptos_router::hooks;
 
-use crate::dialog;
 use crate::outline::model::SectionId;
 use crate::scenes::model::SceneId;
+use crate::shared::components::dialog;
 use crate::speech;
 use crate::writing::beginnings::Unplaced;
 use crate::writing::desk::WritingDesk;

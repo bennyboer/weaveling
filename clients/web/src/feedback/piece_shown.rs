@@ -5,12 +5,12 @@ use leptos::prelude::*;
 use leptos::{IntoView, ev, html, view};
 use time::OffsetDateTime;
 
-use crate::dialog;
 use crate::feedback::model::{Feedback, FeedbackKind, ReadingCopyPlace};
-use crate::icons;
-use crate::icons::Icon;
-use crate::moment;
 use crate::readings::model::Book;
+use crate::shared::browser::moment;
+use crate::shared::components::dialog;
+use crate::shared::components::icons;
+use crate::shared::components::icons::Icon;
 use crate::speech;
 
 /// The mark of a remark, beside who left it or on a draft of one.

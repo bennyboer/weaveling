@@ -1,13 +1,13 @@
 use leptos::prelude::*;
 use leptos::task;
 
-use crate::http::ApiError;
-use crate::live::{Following, Subscription};
-use crate::problem::Refused;
 use crate::projects::intent::Intent;
 use crate::projects::model::{DescribedProject, ProjectId, Version};
 use crate::projects::service;
-use crate::working_copy::{Landed, WorkingCopies};
+use crate::shared::networking::http::ApiError;
+use crate::shared::networking::live::{Following, Subscription};
+use crate::shared::networking::problem::Refused;
+use crate::shared::networking::working_copy::{Landed, WorkingCopies};
 use live_contract::FrameDTO;
 use quotation::QuotationMarks;
 

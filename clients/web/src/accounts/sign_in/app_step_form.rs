@@ -3,8 +3,8 @@ use leptos::{IntoView, html};
 
 use crate::accounts::sign_in::{Forms, code_boxes, form_pieces};
 use crate::accounts::{PreferredWay, SecondStepWay, service};
-use crate::act::{Act, Here};
-use crate::problem::Refused;
+use crate::shared::networking::act::{Act, Here};
+use crate::shared::networking::problem::Refused;
 use crate::speech;
 
 /// Answering the second step with a code from the authenticator app; a whole code is answered at once.

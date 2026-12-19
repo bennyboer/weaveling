@@ -1,7 +1,7 @@
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
-use crate::dialog;
+use crate::shared::components::dialog;
 use crate::speech;
 use crate::writing::desk::WritingDesk;
 

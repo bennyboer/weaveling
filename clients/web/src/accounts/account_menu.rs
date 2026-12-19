@@ -4,10 +4,10 @@ use leptos_router::components::A;
 
 use crate::accounts::{CurrentSession, SignInState, SignedInAccount};
 use crate::assets::service as assets;
-use crate::avatar;
-use crate::icons;
-use crate::icons::Icon;
-use crate::route;
+use crate::shared::browser::route;
+use crate::shared::components::avatar;
+use crate::shared::components::icons;
+use crate::shared::components::icons::Icon;
 use crate::speech;
 use crate::speech::Speech;
 

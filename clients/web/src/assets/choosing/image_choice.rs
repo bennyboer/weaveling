@@ -3,7 +3,6 @@ use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
 use crate::accounts::{CurrentSession, SignInState};
-use crate::act::{Act, Here};
 use crate::assets::choosing::model::{InUse, Kept, Offered, Whose};
 use crate::assets::choosing::offered;
 use crate::assets::choosing::tile;
@@ -12,16 +11,17 @@ use crate::assets::choosing::uploads::{Halting, Sending, Uploads};
 use crate::assets::model::{AssetId, AssetType};
 use crate::assets::service;
 use crate::assets::uses;
-use crate::blocks;
-use crate::dialog;
-use crate::http::ApiError;
-use crate::icons;
-use crate::icons::Icon;
 use crate::members::roles::Roles;
-use crate::paged::Paged;
-use crate::problem::Refused;
 use crate::projects::model::ProjectId;
 use crate::scenes::model::SceneId;
+use crate::shared::components::blocks;
+use crate::shared::components::dialog;
+use crate::shared::components::icons;
+use crate::shared::components::icons::Icon;
+use crate::shared::networking::act::{Act, Here};
+use crate::shared::networking::http::ApiError;
+use crate::shared::networking::paged::Paged;
+use crate::shared::networking::problem::Refused;
 use crate::speech::Speech;
 
 /// What the dialog is opened for, and whom it tells:
@@ -192,7 +192,7 @@ impl ImageChoice {
                     tile::focus_tile_at(at.unwrap_or(0));
                 }
                 Err(failure) => {
-                    if !crate::http::refused_as(&failure, refused::IN_USE) {
+                    if !crate::shared::networking::http::refused_as(&failure, refused::IN_USE) {
                         removal_failed.tell(failure);
                         return;
                     }
@@ -339,7 +339,7 @@ impl ImageChoice {
     fn filter(self) -> impl IntoView {
         let (whose, speech) = (self.whose, self.speech);
         let choice = move |shown: Whose, label: &'static str| {
-            crate::button_group::group_button(
+            crate::shared::components::button_group::group_button(
                 Signal::derive(move || whose.get() == shown),
                 move || whose.set(shown),
                 move || speech.say(label),
@@ -347,15 +347,15 @@ impl ImageChoice {
             )
         };
 
-        html::div()
-            .class("image-filter")
-            .child(crate::button_group::button_group(
+        html::div().class("image-filter").child(
+            crate::shared::components::button_group::button_group(
                 move || speech.say("image-choice-whose"),
                 (
                     choice(Whose::Project, "image-choice-project"),
                     choice(Whose::Mine, "image-choice-mine"),
                 ),
-            ))
+            ),
+        )
     }
 
     /// An asset that could not be deleted, and where it is used, to be removed there first.

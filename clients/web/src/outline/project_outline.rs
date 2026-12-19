@@ -1,20 +1,20 @@
 use leptos::prelude::*;
 use leptos_router::hooks;
 
-use crate::act::{Act, Here};
 use crate::ideas::followed::FollowedIdeas;
 use crate::ideas::model::Idea;
 use crate::outline::intent::{Intent, Urge};
 use crate::outline::model::{Attachment, Outline, Section, SectionId};
 use crate::outline::service;
-use crate::problem::Refused;
 use crate::projects::model::ProjectId;
-use crate::route;
 use crate::scenes::followed as scenes_followed;
 use crate::scenes::model;
 use crate::scenes::model::SceneSummary;
 use crate::scenes::service as scene_service;
-use crate::working_copy::WorkingCopy;
+use crate::shared::browser::route;
+use crate::shared::networking::act::{Act, Here};
+use crate::shared::networking::problem::Refused;
+use crate::shared::networking::working_copy::WorkingCopy;
 use outline_contract::OutlineEventDTO;
 
 /// The outline of a project as its page holds it: the sections with what is placed in them,

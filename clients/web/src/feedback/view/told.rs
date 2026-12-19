@@ -5,13 +5,13 @@ use leptos::{IntoView, html};
 
 use crate::feedback::model::{About, Feedback, ReadingCopyPlace};
 use crate::feedback::piece_shown;
-use crate::icons;
-use crate::icons::Icon;
 use crate::projects::model::ProjectId;
 use crate::readings::model::Book;
 use crate::readings::reading_copies::{ListedReadingCopy, ReadingCopyId};
 use crate::readings::service as readings;
-use crate::route;
+use crate::shared::browser::route;
+use crate::shared::components::icons;
+use crate::shared::components::icons::Icon;
 use crate::speech;
 
 /// The project's reading copies, by their ids, to tell which copy a piece was given in.

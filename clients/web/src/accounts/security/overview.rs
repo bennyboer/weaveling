@@ -12,12 +12,12 @@ use crate::accounts::security::{second_step, ways};
 use crate::accounts::{
     CurrentSession, SecondFactorInUse, SignInState, authenticator, key_dialogs, service,
 };
-use crate::act::{Act, Here};
-use crate::blocks;
-use crate::blocks::ListCard;
-use crate::problem::Refused;
-use crate::route;
-use crate::setup;
+use crate::instance::setup;
+use crate::shared::browser::route;
+use crate::shared::components::blocks;
+use crate::shared::components::blocks::ListCard;
+use crate::shared::networking::act::{Act, Here};
+use crate::shared::networking::problem::Refused;
 use crate::speech;
 
 /// Greets someone who has just signed up.

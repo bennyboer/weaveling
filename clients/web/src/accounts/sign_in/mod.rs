@@ -45,8 +45,8 @@ use crate::accounts::sign_in::sign_up_form::SignUpForm;
 use crate::accounts::{
     CurrentSession, SecondFactorInUse, SecondStepWay, SignInState, SignedInAccount,
 };
-use crate::http::ApiError;
-use crate::route;
+use crate::shared::browser::route;
+use crate::shared::networking::http::ApiError;
 use crate::shell;
 use crate::speech;
 use crate::speech::Speech;
@@ -162,7 +162,7 @@ impl Forms {
 
     /// Hands on a failure of the second step; where the step ran out, the forms turn back to signing in.
     fn ran_out_or(self, failed: ApiError) -> ApiError {
-        if crate::http::refused_as(&failed, refused::NOT_SIGNED_IN) {
+        if crate::shared::networking::http::refused_as(&failed, refused::NOT_SIGNED_IN) {
             self.turn_to(Form::SignIn, Some("second-step-ran-out"));
         }
 

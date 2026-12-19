@@ -2,10 +2,10 @@ use gloo_net::http::{Request, Response};
 use members_contract::{ChangeRoleRequest, MemberDTO, MembershipDTO};
 
 use crate::accounts::model::AccountId;
-use crate::http;
-use crate::http::ApiError;
 use crate::members::model::{Member, Members, Role};
 use crate::projects::model::ProjectId;
+use crate::shared::networking::http;
+use crate::shared::networking::http::ApiError;
 
 const MEMBERS: &str = "/api/members";
 const MEMBER: &str = "member";

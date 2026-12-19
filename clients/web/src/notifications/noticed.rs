@@ -3,13 +3,13 @@ use leptos::prelude::*;
 use leptos::task;
 
 use crate::blocking;
-use crate::http::ApiError;
-use crate::live::Subscription;
 use crate::notifications::notice::{News, Notice};
 use crate::notifications::service;
-use crate::problem::Refused;
-use crate::working_copy;
-use crate::working_copy::{Versioned, WorkingCopies};
+use crate::shared::networking::http::ApiError;
+use crate::shared::networking::live::Subscription;
+use crate::shared::networking::problem::Refused;
+use crate::shared::networking::working_copy;
+use crate::shared::networking::working_copy::{Versioned, WorkingCopies};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Intent {
@@ -155,7 +155,7 @@ mod tests {
     use super::*;
     use crate::members::listed::Role;
     use crate::notifications::notice::Told;
-    use crate::working_copy::Intent as _;
+    use crate::shared::networking::working_copy::Intent as _;
 
     fn a_role_changed() -> News {
         held(News {

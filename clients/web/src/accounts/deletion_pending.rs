@@ -3,9 +3,9 @@ use leptos::{IntoView, component, ev, html};
 use time::Duration;
 
 use crate::accounts::{CurrentSession, PendingDeletion, SignInState, service};
-use crate::act::{Act, Here};
-use crate::moment;
-use crate::problem::Refused;
+use crate::shared::browser::moment;
+use crate::shared::networking::act::{Act, Here};
+use crate::shared::networking::problem::Refused;
 use crate::shell;
 use crate::speech;
 

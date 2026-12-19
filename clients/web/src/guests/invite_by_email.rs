@@ -2,16 +2,16 @@ use guests_contract::MOST_PEOPLE_AT_ONCE;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
-use crate::act::{Act, Here};
-use crate::dialog;
 use crate::guests::known_guests::KnownGuests;
 use crate::guests::model::{GuestInvitation, KnownGuest};
 use crate::guests::service;
 use crate::guests::service::EmailInvitations;
-use crate::people_field::PeopleField;
-use crate::people_field::PeopleFieldOnForm;
-use crate::problem::Refused;
 use crate::readings::reading_copies::ReadingCopyId;
+use crate::shared::components::dialog;
+use crate::shared::components::people_field::PeopleField;
+use crate::shared::components::people_field::PeopleFieldOnForm;
+use crate::shared::networking::act::{Act, Here};
+use crate::shared::networking::problem::Refused;
 use crate::speech;
 use crate::speech::Speech;
 use crate::speech::language::Language;
@@ -87,7 +87,7 @@ impl Inviting {
         let picked = untrack(|| self.people.picked_ids());
         let suggested = self.known.suggested(&self.people.typing(), &picked);
 
-        crate::people_field::suggestions(
+        crate::shared::components::people_field::suggestions(
             "invite-suggested",
             suggested
                 .into_iter()
@@ -126,7 +126,7 @@ impl Inviting {
         let inviting = self;
 
         html::div().class("new-link invite-by-email").child((
-            crate::people_field::people_field(PeopleFieldOnForm {
+            crate::shared::components::people_field::people_field(PeopleFieldOnForm {
                 field: inviting.people,
                 id: "invite-addresses",
                 label: "invite-addresses",
@@ -174,7 +174,7 @@ pub(crate) fn a_suggestion(guest: KnownGuest, people: PeopleField) -> AnyView {
     let id = StoredValue::new(guest.id.clone());
     let picked = StoredValue::new(name.clone());
 
-    crate::people_field::a_suggestion(name, facts.join(" · "), move || {
+    crate::shared::components::people_field::a_suggestion(name, facts.join(" · "), move || {
         people.pick(id.get_value(), picked.get_value())
     })
 }

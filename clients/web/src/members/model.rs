@@ -1,8 +1,8 @@
 use members_contract::{MemberDTO, role};
 
 use crate::accounts::model::AccountId;
-use crate::http::ApiError;
-use crate::working_copy::Versioned;
+use crate::shared::networking::http::ApiError;
+use crate::shared::networking::working_copy::Versioned;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {

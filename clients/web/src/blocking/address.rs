@@ -1,13 +1,13 @@
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
-use crate::act::{Act, Here};
 use crate::blocking::blocked::{BlockedList, Whose};
 use crate::blocking::service;
-use crate::blocks;
-use crate::blocks::PageFrame;
-use crate::problem::Refused;
-use crate::route;
+use crate::shared::browser::route;
+use crate::shared::components::blocks;
+use crate::shared::components::blocks::PageFrame;
+use crate::shared::networking::act::{Act, Here};
+use crate::shared::networking::problem::Refused;
 use crate::shell;
 use crate::speech;
 

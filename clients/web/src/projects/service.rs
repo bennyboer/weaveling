@@ -7,11 +7,11 @@ use projects_contract::{
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
-use crate::http;
-use crate::http::{ApiError, Refusal};
 use crate::projects::model::{
     DescribedProject, Project, ProjectDetails, ProjectId, TrashedProject, Version,
 };
+use crate::shared::networking::http;
+use crate::shared::networking::http::{ApiError, Refusal};
 use quotation::QuotationMarks;
 
 const PROJECTS: &str = "/api/projects";

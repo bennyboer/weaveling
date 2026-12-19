@@ -2,9 +2,9 @@ use readings_contract::{ExtentDTO, ListedReadingCopyDTO};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
-use crate::http::ApiError;
+use crate::shared::networking::http::ApiError;
 
-crate::ids::id! {
+crate::shared::ids::id! {
     /// Names a reading copy.
     ReadingCopyId
 }

@@ -5,11 +5,11 @@ use invitations_contract::{
 };
 
 use crate::accounts::model::AccountId;
-use crate::http;
-use crate::http::ApiError;
 use crate::invitations::model::{
     InvitationId, InvitationPage, InvitationToYou, ListedInvitation, Scope, WorkedWith,
 };
+use crate::shared::networking::http;
+use crate::shared::networking::http::ApiError;
 
 pub use crate::invitations::model::InvitedInto;
 

@@ -1,8 +1,8 @@
-use crate::http::ApiError;
 use crate::ideas::model::{Idea, IdeaId};
 use crate::ideas::service;
-use crate::working_copy;
-use crate::working_copy::{Versioned, WorkingCopies};
+use crate::shared::networking::http::ApiError;
+use crate::shared::networking::working_copy;
+use crate::shared::networking::working_copy::{Versioned, WorkingCopies};
 
 /// The ideas the author works on, each with its own working copy.
 /// Each idea is its own aggregate, so a change to one never waits for a change to another.
@@ -55,7 +55,7 @@ impl Intent {
 mod tests {
     use super::*;
     use crate::projects::model::ProjectId;
-    use crate::working_copy::Intent as _;
+    use crate::shared::networking::working_copy::Intent as _;
 
     fn an_idea(title: &str) -> Idea {
         Idea {

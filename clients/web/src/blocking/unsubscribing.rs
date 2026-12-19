@@ -2,8 +2,8 @@ use leptos::prelude::*;
 use leptos::{IntoView, ev, html, task};
 
 use crate::blocking::service;
-use crate::http::ApiError;
-use crate::problem;
+use crate::shared::networking::http::ApiError;
+use crate::shared::networking::problem;
 use crate::shell;
 use crate::speech;
 

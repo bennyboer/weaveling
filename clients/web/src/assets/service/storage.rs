@@ -10,9 +10,9 @@ use crate::assets::model::{
 };
 use crate::assets::service::address;
 use crate::assets::service::address::{ASSET, ASSETS};
-use crate::http;
-use crate::http::ApiError;
 use crate::projects::model::ProjectId;
+use crate::shared::networking::http;
+use crate::shared::networking::http::ApiError;
 
 const INSTANCE: &str = "/api/assets/storage";
 const ACCOUNTS: &str = "/api/assets/storage/accounts";

@@ -3,9 +3,9 @@ use messaging_contract::RefusalDTO;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
-use crate::http;
-use crate::http::ApiError;
 use crate::refusals::model::Refusal;
+use crate::shared::networking::http;
+use crate::shared::networking::http::ApiError;
 
 const REFUSALS: &str = "/api/service/refusals";
 const SUBJECT: &str = "refusal";

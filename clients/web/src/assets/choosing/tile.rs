@@ -9,7 +9,7 @@ use crate::assets::choosing::model::Offered;
 use crate::assets::choosing::offered;
 use crate::assets::model::AssetId;
 use crate::assets::service;
-use crate::problem;
+use crate::shared::networking::problem;
 
 /// The width the assets are fetched at to be offered as small tiles.
 const OFFERED_WIDE: u32 = 384;

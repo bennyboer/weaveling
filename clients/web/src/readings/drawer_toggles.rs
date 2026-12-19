@@ -1,12 +1,12 @@
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
-use crate::drawer::Drawer;
 use crate::feedback::column as feedback;
 use crate::feedback::column::Commenting;
-use crate::icons;
-use crate::icons::Icon;
 use crate::readings::contents::CONTENTS;
+use crate::shared::components::drawer::Drawer;
+use crate::shared::components::icons;
+use crate::shared::components::icons::Icon;
 use crate::speech;
 
 /// On a phone the contents, and a copy's feedback, open from the status bar, as no tab may lie over the text.

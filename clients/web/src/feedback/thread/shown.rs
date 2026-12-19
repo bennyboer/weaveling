@@ -12,8 +12,8 @@ use crate::feedback::service;
 use crate::feedback::thread::ReadByGuests;
 use crate::feedback::thread::held::Thread;
 use crate::feedback::thread::shown_reply::ShownReply;
-use crate::icons;
-use crate::icons::Icon;
+use crate::shared::components::icons;
+use crate::shared::components::icons::Icon;
 use crate::speech;
 
 /// A thread as it is shown under its piece, for as long as it is: who reads a reply there, and the reply being sent.

@@ -9,8 +9,8 @@ use crate::accounts::service::SUBJECT;
 use crate::accounts::{
     PendingDeletion, PreferredWay, SecondFactorInUse, SecondStepWay, SignInState, SignedInAccount,
 };
-use crate::http;
-use crate::http::ApiError;
+use crate::shared::networking::http;
+use crate::shared::networking::http::ApiError;
 use crate::speech::language::Language;
 
 const MODE: &str = "/api/service/mode";

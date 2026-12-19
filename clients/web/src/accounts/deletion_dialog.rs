@@ -5,8 +5,8 @@ use time::{Duration, OffsetDateTime};
 
 use crate::accounts::model::{AccountId, ListedAccount};
 use crate::accounts::roster::{Intent, Roster};
-use crate::dialog;
-use crate::moment;
+use crate::shared::browser::moment;
+use crate::shared::components::dialog;
 use crate::speech;
 
 const KEPT_BEFORE_DELETION: Duration = Duration::days(30);

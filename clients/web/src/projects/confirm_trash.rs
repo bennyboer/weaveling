@@ -2,10 +2,10 @@ use leptos::html;
 use leptos::prelude::*;
 use leptos::{IntoView, ev};
 
-use crate::dialog;
 use crate::projects::model::Project;
 use crate::projects::overlays::Overlays;
 use crate::projects::workspace::Workspace;
+use crate::shared::components::dialog;
 use crate::speech;
 use crate::speech::Speech;
 

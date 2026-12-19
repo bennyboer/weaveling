@@ -4,13 +4,13 @@ use scenes_contract::{
     ScenePageDTO,
 };
 
-use crate::http;
-use crate::http::ApiError;
 use crate::ideas::model::IdeaId;
 use crate::projects::model::ProjectId;
 use crate::scenes::model::{Scene, SceneId, SceneSummary};
 use crate::scenes::restyling::QuotationRestyling;
 use crate::scenes::written;
+use crate::shared::networking::http;
+use crate::shared::networking::http::ApiError;
 
 const SCENES: &str = "/api/scenes";
 const SUBJECT: &str = "scene";

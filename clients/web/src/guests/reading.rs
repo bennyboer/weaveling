@@ -6,10 +6,10 @@ use leptos_router::hooks;
 use crate::guests::menu;
 use crate::guests::model::Subject;
 use crate::guests::service;
-use crate::http::ApiError;
-use crate::problem;
 use crate::readings::view;
-use crate::route;
+use crate::shared::browser::route;
+use crate::shared::networking::http::ApiError;
+use crate::shared::networking::problem;
 use crate::shell;
 use crate::speech;
 
@@ -41,7 +41,7 @@ impl GuestReadingPage {
             _ = reading.try_set(match service::signed_in_guest().await {
                 Ok(guest) => Reading::AsGuest(guest),
                 Err(failure) => {
-                    if crate::http::refused_as(&failure, refused::NO_SESSION) {
+                    if crate::shared::networking::http::refused_as(&failure, refused::NO_SESSION) {
                         Reading::NoSession
                     } else {
                         Reading::Failed(failure)

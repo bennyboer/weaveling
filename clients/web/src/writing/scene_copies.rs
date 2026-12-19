@@ -2,13 +2,13 @@ use std::future::Future;
 
 use leptos::prelude::*;
 
-use crate::http::ApiError;
 use crate::ideas::model::IdeaId;
-use crate::problem::Refused;
 use crate::scenes::model::{Scene, SceneId};
 use crate::scenes::service as scenes;
-use crate::working_copy;
-use crate::working_copy::{Landed, Versioned, WorkingCopies};
+use crate::shared::networking::http::ApiError;
+use crate::shared::networking::problem::Refused;
+use crate::shared::networking::working_copy;
+use crate::shared::networking::working_copy::{Landed, Versioned, WorkingCopies};
 use crate::writing::saving::Saving;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -181,7 +181,7 @@ impl Intent {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::working_copy::Intent as _;
+    use crate::shared::networking::working_copy::Intent as _;
 
     fn a_scene(ideas: &[&str]) -> Scene {
         Scene {

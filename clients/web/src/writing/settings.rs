@@ -1,6 +1,6 @@
 use leptos::prelude::*;
 
-use crate::kept::Switch;
+use crate::shared::browser::kept::Switch;
 
 const SPELLING: &str = "weaveling.writing.spellcheck";
 const JUSTIFIED: &str = "weaveling.writing.justified";

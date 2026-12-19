@@ -1,12 +1,12 @@
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html, task};
 
-use crate::dialog;
 use crate::guests::service;
-use crate::http::ApiError;
-use crate::problem;
-use crate::problem::Refused;
-use crate::route;
+use crate::shared::browser::route;
+use crate::shared::components::dialog;
+use crate::shared::networking::http::ApiError;
+use crate::shared::networking::problem;
+use crate::shared::networking::problem::Refused;
 use crate::shell;
 use crate::speech;
 
@@ -162,7 +162,7 @@ impl ForgetMe {
     }
 
     fn view(self, close: impl Fn() + Copy + Send + Sync + 'static) -> impl IntoView {
-        crate::dialog::modal(
+        crate::shared::components::dialog::modal(
             Signal::derive(speech::said("guest-forget-title")),
             "guest-forget",
             close,

@@ -3,7 +3,7 @@ use leptos::html;
 use leptos::prelude::*;
 use leptos_router::components::A;
 
-use crate::route;
+use crate::shared::browser::route;
 use crate::shell;
 use crate::speech;
 

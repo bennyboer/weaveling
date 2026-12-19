@@ -1,14 +1,14 @@
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
-use crate::icons;
-use crate::icons::Icon;
 use crate::readings::copy_deletion::CopyDeletion;
 use crate::readings::copy_extension::CopyExtension;
 use crate::readings::copy_renaming::CopyRenaming;
 use crate::readings::left_off::Progress;
 use crate::readings::reading_copies::{ListedReadingCopy, ReadingCopyId};
 use crate::readings::switcher;
+use crate::shared::components::icons;
+use crate::shared::components::icons::Icon;
 use crate::speech;
 
 const MENU: &str = "copy-tools";

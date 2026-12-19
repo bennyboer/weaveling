@@ -1,5 +1,9 @@
 /// The link to a project's members in the masthead.
 mod members_link;
+/// The masthead's ⋮ menu: the language, the theme and further ways.
+pub mod more_menu;
+/// Where in the work the page stands, shown in the masthead.
+pub mod path;
 
 use leptos::prelude::*;
 use leptos::{IntoView, view};
@@ -9,20 +13,18 @@ use leptos_router::components::A;
 use crate::accounts;
 use crate::feedback;
 use crate::feedback::followed::FollowedFeedback;
-use crate::icons;
-use crate::icons::Icon;
 use crate::members::roles::Roles;
 use crate::members::sharing;
-use crate::more_menu;
 use crate::notifications::bell;
-use crate::path;
 use crate::projects::open_project::OpenProject;
 use crate::projects::project_details;
 use crate::refusals::alarm::Alarm;
-use crate::route;
+use crate::shared::browser::route;
+use crate::shared::browser::theme;
+use crate::shared::components::icons;
+use crate::shared::components::icons::Icon;
 use crate::speech;
 use crate::speech::picker;
-use crate::theme;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Viewing {

@@ -4,8 +4,6 @@ use leptos::html;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, view};
 
-use crate::icons;
-use crate::icons::Icon;
 use crate::members::roles::Roles;
 use crate::outline::dragging::Landing;
 use crate::outline::in_view::InView;
@@ -13,9 +11,11 @@ use crate::outline::model::{Attachment, Section, SectionId};
 use crate::outline::project_outline::ProjectOutline;
 use crate::outline::row;
 use crate::outline::row::{RenamedMeanwhile, Row};
-use crate::route;
+use crate::shared::browser::route;
+use crate::shared::components::icons;
+use crate::shared::components::icons::Icon;
+use crate::shared::components::tray;
 use crate::speech;
-use crate::tray;
 
 /// The outline page of a project: the manuscript as a tree of sections with what is placed in them,
 /// and beside it the scenes and ideas waiting to be placed.

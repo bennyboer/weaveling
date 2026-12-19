@@ -6,8 +6,8 @@ use gloo_net::http::Request;
 
 use crate::accounts::SignedInAccount;
 use crate::accounts::service::{ACCOUNTS, SUBJECT};
-use crate::http;
-use crate::http::ApiError;
+use crate::shared::networking::http;
+use crate::shared::networking::http::ApiError;
 
 const BY_INVITATION: &str = "/api/accounts/by-invitation";
 const VERIFICATION: &str = "/api/accounts/verification";

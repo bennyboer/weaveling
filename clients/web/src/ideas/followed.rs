@@ -1,15 +1,15 @@
 use leptos::prelude::*;
 use leptos::task;
 
-use crate::http::ApiError;
 use crate::ideas::model;
 use crate::ideas::model::{Idea, IdeaId};
 use crate::ideas::service;
 use crate::ideas::working;
 use crate::ideas::working::Ideas;
-use crate::live::Subscription;
 use crate::projects::model::ProjectId;
-use crate::working_copy::Awaited;
+use crate::shared::networking::http::ApiError;
+use crate::shared::networking::live::Subscription;
+use crate::shared::networking::working_copy::Awaited;
 use live_contract::FrameDTO;
 
 /// The ideas of a project, as the author works on them.

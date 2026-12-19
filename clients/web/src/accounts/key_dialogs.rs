@@ -1,9 +1,9 @@
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
-use crate::act::Act;
-use crate::dialog;
-use crate::problem::Refused;
+use crate::shared::components::dialog;
+use crate::shared::networking::act::Act;
+use crate::shared::networking::problem::Refused;
 use crate::speech;
 
 fn name_field(name: RwSignal<String>) -> impl IntoView {

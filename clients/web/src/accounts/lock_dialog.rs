@@ -4,8 +4,8 @@ use leptos::{IntoView, ev, html};
 
 use crate::accounts::model::{AccountId, ListedAccount};
 use crate::accounts::roster::{Intent, Roster};
-use crate::dialog;
-use crate::moment;
+use crate::shared::browser::moment;
+use crate::shared::components::dialog;
 use crate::speech;
 
 /// Asks the operator for the reason before an account is locked; it closes once the lock landed.

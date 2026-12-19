@@ -9,9 +9,9 @@ use crate::guests::followed_link::FollowedLink;
 use crate::guests::model::Joined;
 use crate::guests::service;
 use crate::guests::service::JoiningAsGuest;
-use crate::http::ApiError;
-use crate::problem::Refused;
-use crate::route;
+use crate::shared::browser::route;
+use crate::shared::networking::http::ApiError;
+use crate::shared::networking::problem::Refused;
 use crate::speech;
 
 /// How whoever follows the link joins: as a guest, or as the account signed in.

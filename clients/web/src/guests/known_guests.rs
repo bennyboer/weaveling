@@ -4,9 +4,9 @@ use leptos::{IntoView, ev, html, task};
 use crate::guests::known_row::KnownRow;
 use crate::guests::model::{GuestInvitation, InReadingCopy, KnownGuest};
 use crate::guests::service;
-use crate::http::ApiError;
-use crate::problem::Refused;
 use crate::readings::reading_copies::ReadingCopyId;
+use crate::shared::networking::http::ApiError;
+use crate::shared::networking::problem::Refused;
 use crate::speech;
 
 /// Someone whose removal is asked about, by their id and the name they are shown with.
@@ -244,12 +244,11 @@ pub(crate) fn suggested_among(
         .iter()
         .filter(|guest| guest.in_reading_copy.is_none() && !picked.contains(&guest.id))
         .filter(|guest| {
-            guest
-                .name
-                .as_deref()
-                .is_some_and(|name| crate::people_field::name_fits(name, &typed))
+            guest.name.as_deref().is_some_and(|name| {
+                crate::shared::components::people_field::name_fits(name, &typed)
+            })
         })
-        .take(crate::people_field::SUGGESTED_AT_MOST)
+        .take(crate::shared::components::people_field::SUGGESTED_AT_MOST)
         .cloned()
         .collect()
 }

@@ -4,8 +4,8 @@ use blocks_contract::{
 };
 use gloo_net::http::Request;
 
-use crate::http;
-use crate::http::ApiError;
+use crate::shared::networking::http;
+use crate::shared::networking::http::ApiError;
 
 const BLOCKS: &str = "/api/blocks";
 const ADDRESS: &str = "/api/blocks/address";

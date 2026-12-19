@@ -3,11 +3,11 @@ use std::collections::HashMap;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
-use crate::option_cards::OptionCard;
 use crate::readings::chosen_to_share::What;
 use crate::readings::model::OutlinedSection;
 use crate::readings::sharing;
 use crate::scenes::model::SceneId;
+use crate::shared::components::option_cards::OptionCard;
 use crate::speech;
 
 /// The three things that can be shared, each a card to choose.
@@ -25,7 +25,7 @@ pub(crate) fn what_to_share(what: RwSignal<What>) -> impl IntoView {
         options
             .into_iter()
             .map(|(label, hint, option)| {
-                crate::option_cards::option_card(OptionCard {
+                crate::shared::components::option_cards::option_card(OptionCard {
                     group: "share-what",
                     chosen: Signal::derive(move || what.get() == option),
                     unavailable: Signal::stored(false),

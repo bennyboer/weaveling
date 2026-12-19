@@ -4,10 +4,10 @@ use leptos::{IntoView, ev};
 use wasm_bindgen::JsCast;
 use web_sys::HtmlElement;
 
-use crate::icons;
-use crate::icons::Icon;
 use crate::outline::model::{Attachment, SectionId};
 use crate::outline::tree::OutlineTree;
+use crate::shared::components::icons;
+use crate::shared::components::icons::Icon;
 use crate::speech;
 
 #[derive(Clone, PartialEq, Eq)]

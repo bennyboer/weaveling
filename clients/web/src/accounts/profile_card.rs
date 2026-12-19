@@ -6,15 +6,15 @@ use web_sys::{HtmlInputElement, ImageBitmap};
 
 use crate::accounts::model::AccountId;
 use crate::accounts::{CurrentSession, SignedInAccount, service};
-use crate::act::{Act, Here};
 use crate::assets::service as assets;
 use crate::assets::squaring::Square;
 use crate::assets::{framing, squaring};
-use crate::avatar;
-use crate::blocks;
-use crate::dialog;
-use crate::http::ApiError;
-use crate::problem::Refused;
+use crate::shared::components::avatar;
+use crate::shared::components::blocks;
+use crate::shared::components::dialog;
+use crate::shared::networking::act::{Act, Here};
+use crate::shared::networking::http::ApiError;
+use crate::shared::networking::problem::Refused;
 use crate::speech;
 
 /// The width asked for the picture on the account page, which shows it 192 pixels wide.
