@@ -75,41 +75,6 @@ fn a_section_added_after_another_lands_beside_it_and_the_version_moves_on() {
 }
 
 #[test]
-fn a_section_added_with_no_neighbour_comes_first_among_its_siblings() {
-    // when: a section is added at the top with nothing before it
-    let outline = a_book()
-        .taken_in(OutlineEventDTO::SectionAdded {
-            section: "zero".to_owned(),
-            under: None,
-            after: None,
-            title: String::new(),
-        })
-        .expect("the top of the book is known");
-
-    // then: it comes first
-    assert_eq!(shape(&outline)[0], "zero");
-}
-
-#[test]
-fn a_section_added_twice_or_beside_one_not_there_does_not_fit() {
-    // given: a book
-    let added = |section: &str, under: Option<&str>, after: Option<&str>| {
-        a_book().taken_in(OutlineEventDTO::SectionAdded {
-            section: section.to_owned(),
-            under: under.map(str::to_owned),
-            after: after.map(str::to_owned),
-            title: String::new(),
-        })
-    };
-
-    // expect: adding a section there already does not fit
-    assert_eq!(added("two", None, None), None);
-    // and: neither does adding one under a section not there nor after one not among its siblings
-    assert_eq!(added("new", Some("nowhere"), None), None);
-    assert_eq!(added("new", None, Some("one_a")), None);
-}
-
-#[test]
 fn a_section_retitled_keeps_its_place() {
     // when: a section is retitled
     let outline = a_book()
@@ -140,23 +105,6 @@ fn a_section_moved_takes_what_is_inside_it_along() {
         shape(&outline),
         vec!["two", "one", "one_a in one", "one_b in one", "one_c in one"]
     );
-}
-
-#[test]
-fn a_section_moved_inside_itself_or_after_itself_does_not_fit() {
-    // given: a book
-    let moved = |under: Option<&str>, after: Option<&str>| {
-        a_book().taken_in(OutlineEventDTO::SectionMoved {
-            section: "one".to_owned(),
-            under: under.map(str::to_owned),
-            after: after.map(str::to_owned),
-        })
-    };
-
-    // expect: moving a section under one inside it does not fit
-    assert_eq!(moved(Some("one_a"), None), None);
-    // and: neither does moving it after itself
-    assert_eq!(moved(None, Some("one")), None);
 }
 
 #[test]
@@ -198,24 +146,6 @@ fn a_section_demoted_goes_last_into_the_one_before_it() {
 }
 
 #[test]
-fn a_section_with_nowhere_to_step_does_not_fit() {
-    // expect: the first top section can neither be promoted
-    assert_eq!(
-        a_book().taken_in(OutlineEventDTO::SectionPromoted {
-            section: "one".to_owned()
-        }),
-        None
-    );
-    // and: nor demoted
-    assert_eq!(
-        a_book().taken_in(OutlineEventDTO::SectionDemoted {
-            section: "one".to_owned()
-        }),
-        None
-    );
-}
-
-#[test]
 fn a_section_removed_leaves_what_was_inside_it_in_its_place() {
     // when: a top section with sections inside is removed
     let outline = a_book()
@@ -226,35 +156,6 @@ fn a_section_removed_leaves_what_was_inside_it_in_its_place() {
 
     // then: they take its place at the top
     assert_eq!(shape(&outline), vec!["one_a", "one_b", "one_c", "two"]);
-}
-
-#[test]
-fn a_section_removed_from_among_its_siblings_leaves_its_own_in_its_place_there() {
-    // when: a middle child with children of its own is removed
-    let outline = an_outline(vec![
-        a_section("one", None),
-        a_section("one_a", Some("one")),
-        a_section("one_b", Some("one")),
-        a_section("one_b_i", Some("one_b")),
-        a_section("one_b_ii", Some("one_b")),
-        a_section("one_c", Some("one")),
-    ])
-    .taken_in(OutlineEventDTO::SectionRemoved {
-        section: "one_b".to_owned(),
-    })
-    .expect("the section is there");
-
-    // then: its children take its place between its siblings
-    assert_eq!(
-        shape(&outline),
-        vec![
-            "one",
-            "one_a in one",
-            "one_b_i in one",
-            "one_b_ii in one",
-            "one_c in one"
-        ]
-    );
 }
 
 #[test]
@@ -320,25 +221,10 @@ fn something_detached_leaves_and_what_is_not_there_does_not_fit() {
 
 #[test]
 fn a_change_to_a_section_not_there_or_an_outline_started_or_discarded_does_not_fit() {
-    // expect: retitling, removing or attaching to a section not there does not fit
-    assert_eq!(
-        a_book().taken_in(OutlineEventDTO::SectionRetitled {
-            section: "nowhere".to_owned(),
-            title: String::new(),
-        }),
-        None
-    );
+    // expect: a change to a section not there does not fit
     assert_eq!(
         a_book().taken_in(OutlineEventDTO::SectionRemoved {
             section: "nowhere".to_owned(),
-        }),
-        None
-    );
-    assert_eq!(
-        a_book().taken_in(OutlineEventDTO::Attached {
-            attachment: scene("scene_1"),
-            to: "nowhere".to_owned(),
-            after: None,
         }),
         None
     );

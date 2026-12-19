@@ -1,7 +1,8 @@
 use std::fmt::{self, Display, Formatter};
 
-use indexmap::IndexMap;
 use projects_contract::context;
+
+use outline_tree::{Tree, Unfit};
 
 use eventsourcing::{
     Agent, Aggregate, AggregateContext, AggregateId, AggregateType, Event, EventMetadata,
@@ -47,13 +48,8 @@ pub enum Attachment {
     Idea(IdeaLink),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PlacedSection {
-    pub section: SectionId,
-    pub parent: Option<SectionId>,
-    pub title: SectionTitle,
-    pub attachments: Vec<Attachment>,
-}
+/// A section as it stands in the outline, as the snapshot keeps it.
+pub type PlacedSection = outline_tree::PlacedSection<SectionId, SectionTitle, Attachment>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OutlineCommand {
@@ -141,14 +137,6 @@ pub enum OutlineEvent {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct HeldSection {
-    title: SectionTitle,
-    parent: Option<SectionId>,
-    children: Vec<SectionId>,
-    attachments: Vec<Attachment>,
-}
-
 /// Personal data: what the author wrote, as the titles of the sections.
 /// Its events also say which account made each change.
 /// Kept so that authors can shape their book.
@@ -159,8 +147,7 @@ struct HeldSection {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Outline {
     project: ProjectLink,
-    sections: IndexMap<SectionId, HeldSection>,
-    children: Vec<SectionId>,
+    sections_tree: Tree<SectionId, SectionTitle, Attachment>,
     discarded: bool,
 }
 
@@ -279,6 +266,18 @@ impl Display for Attachment {
     }
 }
 
+impl From<Unfit> for OutlineError {
+    fn from(unfit: Unfit) -> Self {
+        match unfit {
+            Unfit::NoSuchSection => Self::NoSuchSection,
+            Unfit::AlreadyThere => Self::AlreadyThere,
+            Unfit::WouldContainItself => Self::WouldContainItself,
+            Unfit::NoSuchNeighbour => Self::NoSuchNeighbour,
+            Unfit::NotAttached => Self::NotAttached,
+        }
+    }
+}
+
 impl Outline {
     pub fn is_discarded(&self) -> bool {
         self.discarded
@@ -289,50 +288,35 @@ impl Outline {
     }
 
     pub fn holds(&self, section: &SectionId) -> bool {
-        self.sections.contains_key(section)
+        self.sections_tree.holds(section)
     }
 
     pub fn title_of(&self, section: &SectionId) -> Option<&SectionTitle> {
-        self.sections.get(section).map(|held| &held.title)
+        self.sections_tree.title_of(section)
     }
 
     pub fn parent_of(&self, section: &SectionId) -> Option<SectionId> {
-        self.sections.get(section).and_then(|held| held.parent)
+        self.sections_tree.parent_of(section).copied()
     }
 
     pub fn children_of(&self, section: &SectionId) -> Vec<SectionId> {
-        self.sections
-            .get(section)
-            .map(|held| held.children.clone())
-            .unwrap_or_default()
+        self.sections_tree.children_of(section).to_vec()
     }
 
     pub fn children(&self) -> &[SectionId] {
-        &self.children
+        self.sections_tree.top()
     }
 
     pub fn attachments_in(&self, section: &SectionId) -> Vec<Attachment> {
-        self.sections
-            .get(section)
-            .map(|held| held.attachments.clone())
-            .unwrap_or_default()
+        self.sections_tree.attachments_in(section).to_vec()
     }
 
     pub fn section_holding(&self, attachment: &Attachment) -> Option<SectionId> {
-        self.sections
-            .iter()
-            .find(|(_, held)| held.attachments.contains(attachment))
-            .map(|(section, _)| *section)
+        self.sections_tree.section_holding(attachment).copied()
     }
 
     pub fn sections(&self) -> Vec<PlacedSection> {
-        let mut walked = Vec::with_capacity(self.sections.len());
-
-        for child in &self.children {
-            self.walk(child, &mut walked);
-        }
-
-        walked
+        self.sections_tree.placed()
     }
 
     pub fn attachments(&self) -> Vec<Attachment> {
@@ -353,259 +337,9 @@ impl Outline {
             .collect()
     }
 
-    fn walk(&self, section: &SectionId, into: &mut Vec<PlacedSection>) {
-        let Some(held) = self.sections.get(section) else {
-            return;
-        };
-
-        into.push(PlacedSection {
-            section: *section,
-            parent: held.parent,
-            title: held.title.clone(),
-            attachments: held.attachments.clone(),
-        });
-
-        for child in &held.children {
-            self.walk(child, into);
-        }
-    }
-
-    fn siblings_of(&self, parent: Option<&SectionId>) -> &[SectionId] {
-        match parent {
-            None => &self.children,
-            Some(parent) => self
-                .sections
-                .get(parent)
-                .map(|held| held.children.as_slice())
-                .unwrap_or_default(),
-        }
-    }
-
-    fn rank_of(&self, section: &SectionId) -> Option<usize> {
-        let among = self.siblings_of(self.parent_of(section).as_ref());
-
-        among.iter().position(|held| held == section)
-    }
-
-    fn descends_from(&self, section: &SectionId, ancestor: &SectionId) -> bool {
-        let mut walking = Some(*section);
-
-        while let Some(here) = walking {
-            if &here == ancestor {
-                return true;
-            }
-
-            walking = self.parent_of(&here);
-        }
-
-        false
-    }
-
-    fn knows_where(
-        &self,
-        under: Option<&SectionId>,
-        after: Option<&SectionId>,
-    ) -> Result<(), OutlineError> {
-        if under.is_some_and(|under| !self.holds(under)) {
-            return Err(OutlineError::NoSuchSection);
-        }
-
-        match after {
-            None => Ok(()),
-            Some(after) => match self.siblings_of(under).contains(after) {
-                true => Ok(()),
-                false => Err(OutlineError::NoSuchNeighbour),
-            },
-        }
-    }
-
-    fn lift(&mut self, section: &SectionId) {
-        let parent = self.parent_of(section);
-
-        match parent {
-            None => self.children.retain(|held| held != section),
-            Some(parent) => {
-                if let Some(held) = self.sections.get_mut(&parent) {
-                    held.children.retain(|held| held != section);
-                }
-            }
-        }
-    }
-
-    fn put(&mut self, section: &SectionId, under: Option<SectionId>, after: Option<&SectionId>) {
-        self.lift(section);
-
-        if let Some(held) = self.sections.get_mut(section) {
-            held.parent = under;
-        }
-
-        let at = match after {
-            None => 0,
-            Some(after) => self
-                .siblings_of(under.as_ref())
-                .iter()
-                .position(|held| held == after)
-                .map_or(0, |nth| nth + 1),
-        };
-
-        match under {
-            None => self.children.insert(at.min(self.children.len()), *section),
-            Some(under) => {
-                if let Some(held) = self.sections.get_mut(&under) {
-                    let at = at.min(held.children.len());
-                    held.children.insert(at, *section);
-                }
-            }
-        }
-    }
-
-    fn last_child_of(&self, section: &SectionId) -> Option<SectionId> {
-        self.sections
-            .get(section)
-            .and_then(|held| held.children.last().copied())
-    }
-
-    fn add(
-        &mut self,
-        section: &SectionId,
-        under: Option<SectionId>,
-        after: Option<&SectionId>,
-        title: SectionTitle,
-    ) {
-        self.sections.insert(
-            *section,
-            HeldSection {
-                title,
-                parent: None,
-                children: Vec::new(),
-                attachments: Vec::new(),
-            },
-        );
-        self.put(section, under, after);
-    }
-
-    fn retitle(&mut self, section: &SectionId, title: SectionTitle) {
-        if let Some(held) = self.sections.get_mut(section) {
-            held.title = title;
-        }
-    }
-
-    fn promote(&mut self, section: &SectionId) {
-        let Some(parent) = self.parent_of(section) else {
-            return;
-        };
-        let Some(rank) = self.rank_of(section) else {
-            return;
-        };
-        let adopted = self.siblings_of(Some(&parent))[rank + 1..].to_vec();
-        let grandparent = self.parent_of(&parent);
-
-        self.put(section, grandparent, Some(&parent));
-
-        for each in &adopted {
-            let last = self.last_child_of(section);
-            self.put(each, Some(*section), last.as_ref());
-        }
-    }
-
-    fn demote(&mut self, section: &SectionId) {
-        let Some(rank) = self.rank_of(section) else {
-            return;
-        };
-
-        if rank == 0 {
-            return;
-        }
-
-        let elder = self.siblings_of(self.parent_of(section).as_ref())[rank - 1];
-        let last = self.last_child_of(&elder);
-
-        self.put(section, Some(elder), last.as_ref());
-    }
-
-    fn remove(&mut self, section: &SectionId) {
-        let Some(rank) = self.rank_of(section) else {
-            return;
-        };
-        let parent = self.parent_of(section);
-        let orphans = self.children_of(section);
-
-        self.lift(section);
-        self.sections.shift_remove(section);
-
-        for (at, orphan) in (rank..).zip(orphans) {
-            if let Some(held) = self.sections.get_mut(&orphan) {
-                held.parent = parent;
-            }
-
-            match &parent {
-                None => {
-                    let at = at.min(self.children.len());
-                    self.children.insert(at, orphan);
-                }
-                Some(parent) => {
-                    if let Some(held) = self.sections.get_mut(parent) {
-                        let at = at.min(held.children.len());
-                        held.children.insert(at, orphan);
-                    }
-                }
-            }
-        }
-    }
-
-    fn attach(&mut self, attachment: &Attachment, to: &SectionId, after: Option<&Attachment>) {
-        self.detach(attachment);
-
-        let Some(held) = self.sections.get_mut(to) else {
-            return;
-        };
-        let at = match after {
-            None => 0,
-            Some(after) => held
-                .attachments
-                .iter()
-                .position(|held| held == after)
-                .map_or(0, |nth| nth + 1),
-        };
-
-        held.attachments
-            .insert(at.min(held.attachments.len()), attachment.clone());
-    }
-
-    fn detach(&mut self, attachment: &Attachment) {
-        for held in self.sections.values_mut() {
-            held.attachments.retain(|held| held != attachment);
-        }
-    }
-
-    fn holding(sections: &[PlacedSection]) -> (IndexMap<SectionId, HeldSection>, Vec<SectionId>) {
-        let mut held = IndexMap::with_capacity(sections.len());
-        let mut children = Vec::new();
-
-        for placed in sections {
-            held.insert(
-                placed.section,
-                HeldSection {
-                    title: placed.title.clone(),
-                    parent: placed.parent,
-                    children: Vec::new(),
-                    attachments: placed.attachments.clone(),
-                },
-            );
-        }
-
-        for placed in sections {
-            match &placed.parent {
-                None => children.push(placed.section),
-                Some(parent) => {
-                    if let Some(parent) = held.get_mut(parent) {
-                        parent.children.push(placed.section);
-                    }
-                }
-            }
-        }
-
-        (held, children)
+    /// Stops a debug build when a change the outline decided on did not fit, as it never should.
+    fn kept(change: Result<(), Unfit>) {
+        debug_assert!(change.is_ok(), "a decided change should fit: {change:?}");
     }
 }
 
@@ -657,24 +391,18 @@ impl Aggregate for Outline {
         match event {
             OutlineEvent::Started { project } => Some(Self {
                 project: project.clone(),
-                sections: IndexMap::new(),
-                children: Vec::new(),
+                sections_tree: Tree::new(),
                 discarded: false,
             }),
             OutlineEvent::Snapshotted {
                 project,
                 sections,
                 discarded,
-            } => {
-                let (sections, children) = Self::holding(sections);
-
-                Some(Self {
-                    project: project.clone(),
-                    sections,
-                    children,
-                    discarded: *discarded,
-                })
-            }
+            } => Some(Self {
+                project: project.clone(),
+                sections_tree: Tree::of(sections.iter().cloned()),
+                discarded: *discarded,
+            }),
             _ => None,
         }
     }
@@ -697,11 +425,8 @@ impl Aggregate for Outline {
                 after,
                 title,
             } => {
-                if self.holds(&section) {
-                    return Err(OutlineError::AlreadyThere);
-                }
-
-                self.knows_where(under.as_ref(), after.as_ref())?;
+                self.sections_tree
+                    .assert_addable(&section, under.as_ref(), after.as_ref())?;
 
                 Ok(vec![OutlineEvent::SectionAdded {
                     section,
@@ -711,9 +436,7 @@ impl Aggregate for Outline {
                 }])
             }
             OutlineCommand::Retitle { section, title } => {
-                if !self.holds(&section) {
-                    return Err(OutlineError::NoSuchSection);
-                }
+                self.sections_tree.assert_holds(&section)?;
 
                 if self.title_of(&section) == Some(&title) {
                     return Ok(Vec::new());
@@ -726,22 +449,8 @@ impl Aggregate for Outline {
                 under,
                 after,
             } => {
-                if !self.holds(&section) {
-                    return Err(OutlineError::NoSuchSection);
-                }
-
-                if under
-                    .as_ref()
-                    .is_some_and(|under| self.descends_from(under, &section))
-                {
-                    return Err(OutlineError::WouldContainItself);
-                }
-
-                self.knows_where(under.as_ref(), after.as_ref())?;
-
-                if after.as_ref() == Some(&section) {
-                    return Err(OutlineError::NoSuchNeighbour);
-                }
+                self.sections_tree
+                    .assert_movable(&section, under.as_ref(), after.as_ref())?;
 
                 Ok(vec![OutlineEvent::SectionMoved {
                     section,
@@ -750,9 +459,7 @@ impl Aggregate for Outline {
                 }])
             }
             OutlineCommand::Promote { section } => {
-                if !self.holds(&section) {
-                    return Err(OutlineError::NoSuchSection);
-                }
+                self.sections_tree.assert_holds(&section)?;
 
                 match self.parent_of(&section) {
                     None => Ok(Vec::new()),
@@ -760,19 +467,15 @@ impl Aggregate for Outline {
                 }
             }
             OutlineCommand::Demote { section } => {
-                if !self.holds(&section) {
-                    return Err(OutlineError::NoSuchSection);
-                }
+                self.sections_tree.assert_holds(&section)?;
 
-                match self.rank_of(&section) {
+                match self.sections_tree.rank_of(&section) {
                     Some(0) | None => Ok(Vec::new()),
                     Some(_) => Ok(vec![OutlineEvent::SectionDemoted { section }]),
                 }
             }
             OutlineCommand::Remove { section } => {
-                if !self.holds(&section) {
-                    return Err(OutlineError::NoSuchSection);
-                }
+                self.sections_tree.assert_holds(&section)?;
 
                 Ok(vec![OutlineEvent::SectionRemoved { section }])
             }
@@ -781,15 +484,8 @@ impl Aggregate for Outline {
                 to,
                 after,
             } => {
-                if !self.holds(&to) {
-                    return Err(OutlineError::NoSuchSection);
-                }
-
-                if let Some(after) = &after
-                    && (after == &attachment || !self.attachments_in(&to).contains(after))
-                {
-                    return Err(OutlineError::NoSuchNeighbour);
-                }
+                self.sections_tree
+                    .assert_attachable(&attachment, &to, after.as_ref())?;
 
                 let mut decided = Vec::with_capacity(2);
                 if let Some(from) = self.section_holding(&attachment) {
@@ -825,34 +521,47 @@ impl Aggregate for Outline {
                 under,
                 after,
                 title,
-            } => self.add(section, *under, after.as_ref(), title.clone()),
+            } => {
+                Self::kept(
+                    self.sections_tree
+                        .add(*section, *under, after.as_ref(), title.clone()),
+                )
+            }
             OutlineEvent::SectionRetitled { section, title } => {
-                self.retitle(section, title.clone())
+                Self::kept(self.sections_tree.retitle(section, title.clone()))
             }
             OutlineEvent::SectionMoved {
                 section,
                 under,
                 after,
-            } => self.put(section, *under, after.as_ref()),
-            OutlineEvent::SectionPromoted { section } => self.promote(section),
-            OutlineEvent::SectionDemoted { section } => self.demote(section),
-            OutlineEvent::SectionRemoved { section } => self.remove(section),
+            } => Self::kept(self.sections_tree.move_to(section, *under, after.as_ref())),
+            OutlineEvent::SectionPromoted { section } => {
+                Self::kept(self.sections_tree.promote(section))
+            }
+            OutlineEvent::SectionDemoted { section } => {
+                Self::kept(self.sections_tree.demote(section))
+            }
+            OutlineEvent::SectionRemoved { section } => {
+                Self::kept(self.sections_tree.remove(section))
+            }
             OutlineEvent::Attached {
                 attachment,
                 to,
                 after,
-            } => self.attach(attachment, to, after.as_ref()),
-            OutlineEvent::Detached { attachment, .. } => self.detach(attachment),
+            } => Self::kept(
+                self.sections_tree
+                    .attach(attachment.clone(), to, after.as_ref()),
+            ),
+            OutlineEvent::Detached { attachment, .. } => {
+                Self::kept(self.sections_tree.detach(attachment))
+            }
             OutlineEvent::Snapshotted {
                 project,
                 sections,
                 discarded,
             } => {
-                let (held, children) = Self::holding(sections);
-
                 self.project = project.clone();
-                self.sections = held;
-                self.children = children;
+                self.sections_tree = Tree::of(sections.iter().cloned());
                 self.discarded = *discarded;
             }
         }

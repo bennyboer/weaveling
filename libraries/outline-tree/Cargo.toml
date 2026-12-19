@@ -1,0 +1,6 @@
+[package]
+name = "weaveling-outline-tree"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]

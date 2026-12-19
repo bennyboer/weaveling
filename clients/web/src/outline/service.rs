@@ -7,12 +7,10 @@ use outline_contract::{
 
 use crate::http;
 use crate::http::ApiError;
-use crate::ideas::model::IdeaId;
 use crate::outline::model::{
     Attachment, Outline, OutlineChange, OutlineId, Section, SectionChange, SectionId,
 };
 use crate::projects::model::ProjectId;
-use crate::scenes::model::SceneId;
 
 const OUTLINES: &str = "/api/outlines";
 const SUBJECT: &str = "outline";
@@ -249,13 +247,6 @@ fn to_dto(attachment: &Attachment) -> AttachmentDTO {
     }
 }
 
-fn as_attachment(dto: AttachmentDTO) -> Attachment {
-    match dto {
-        AttachmentDTO::Scene { id } => Attachment::Scene(SceneId::from(id)),
-        AttachmentDTO::Idea { id } => Attachment::Idea(IdeaId::from(id)),
-    }
-}
-
 fn as_outline(dto: OutlineDTO) -> Outline {
     Outline {
         id: OutlineId::from(dto.id),
@@ -269,7 +260,7 @@ fn as_section(dto: PlacedSectionDTO) -> Section {
         id: SectionId::from(dto.section),
         parent: dto.parent.map(SectionId::from),
         title: dto.title,
-        attachments: dto.attachments.into_iter().map(as_attachment).collect(),
+        attachments: dto.attachments.into_iter().map(Attachment::from).collect(),
     }
 }
 
@@ -289,6 +280,6 @@ fn as_section_change(dto: ChangedSectionDTO) -> SectionChange {
         title: dto.title,
         attachments: dto
             .attachments
-            .map(|attachments| attachments.into_iter().map(as_attachment).collect()),
+            .map(|attachments| attachments.into_iter().map(Attachment::from).collect()),
     }
 }
