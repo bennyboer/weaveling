@@ -11,8 +11,10 @@ use quotation::QuotationMarks;
 use crate::working_copy::{Awaited, Heard, Told, Versioned};
 use live_contract::FrameDTO;
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct ProjectId(String);
+crate::ids::id! {
+    /// Names a project.
+    ProjectId
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Version(u64);
@@ -221,12 +223,6 @@ impl Versioned for TrashedProject {
     }
 }
 
-impl From<String> for ProjectId {
-    fn from(given: String) -> Self {
-        Self(given)
-    }
-}
-
 impl From<u64> for Version {
     fn from(counted: u64) -> Self {
         Self(counted)
@@ -240,12 +236,6 @@ impl From<Version> for u64 {
 }
 
 impl Display for Version {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        Display::fmt(&self.0, f)
-    }
-}
-
-impl Display for ProjectId {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         Display::fmt(&self.0, f)
     }

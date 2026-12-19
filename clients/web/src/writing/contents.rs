@@ -150,7 +150,7 @@ fn not_done_count(not_done: u32) -> impl IntoView {
     (not_done > 0).then(|| {
         let mut args = FluentArgs::new();
         args.set("count", not_done);
-        let said = speech::say_with("contents-not-done", &args);
+        let said = speech::say_with_args("contents-not-done", &args);
 
         html::span()
             .class("not-done")

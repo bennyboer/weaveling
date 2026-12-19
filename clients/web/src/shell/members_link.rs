@@ -71,7 +71,7 @@ impl MembersLink {
                 .collect::<Vec<_>>()
                 .join(", "),
         );
-        speech.say_with("members-link-of", &told)
+        speech.say_with_args("members-link-of", &told)
     }
 
     fn view(self) -> impl IntoView {

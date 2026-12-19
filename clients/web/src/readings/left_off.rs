@@ -132,7 +132,7 @@ pub fn how_far(left_off: Option<&LeftOff>) -> Option<String> {
     let mut told = FluentArgs::new();
     told.set("percent", left_off.furthest);
 
-    Some(speech::say_with("copy-read-percent", &told))
+    Some(speech::say_with_args("copy-read-percent", &told))
 }
 
 #[cfg(test)]

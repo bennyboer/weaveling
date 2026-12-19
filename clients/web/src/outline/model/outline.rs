@@ -1,13 +1,15 @@
-use std::fmt::{self, Display, Formatter};
-
 use crate::ideas::model::IdeaId;
 use crate::scenes::model::SceneId;
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct OutlineId(String);
+crate::ids::id! {
+    /// Names the outline of a book.
+    OutlineId
+}
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct SectionId(String);
+crate::ids::id! {
+    /// Names a section of an outline.
+    SectionId
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Attachment {
@@ -44,30 +46,6 @@ pub struct OutlineChange {
     pub since: u64,
     pub version: u64,
     pub sections: Vec<SectionChange>,
-}
-
-impl From<String> for OutlineId {
-    fn from(given: String) -> Self {
-        Self(given)
-    }
-}
-
-impl Display for OutlineId {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        Display::fmt(&self.0, f)
-    }
-}
-
-impl From<String> for SectionId {
-    fn from(given: String) -> Self {
-        Self(given)
-    }
-}
-
-impl Display for SectionId {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        Display::fmt(&self.0, f)
-    }
 }
 
 impl Section {

@@ -204,7 +204,7 @@ impl Forms {
         html::p().class("sent-to").child(move || {
             let mut args = FluentArgs::new();
             args.set("email", self.email.get());
-            speech.say_with("code-sent", &args)
+            speech.say_with_args("code-sent", &args)
         })
     }
 
@@ -258,7 +258,7 @@ pub fn on_a_link(subject_name: String, opening: Opening) -> impl IntoView {
             _ => "guest-sign-in-to-read",
         };
 
-        speech::say_with(key, &told)
+        speech::say_with_args(key, &told)
     };
 
     (html::p().class("for-a-link").child(told), forms.view())

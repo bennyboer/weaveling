@@ -95,7 +95,7 @@ impl MarkedFeedback {
                 self.named(&reading_copy).map(|name| {
                     let mut told = FluentArgs::new();
                     told.set("copy", name);
-                    speech::say_with("mark-card-in-copy", &told)
+                    speech::say_with_args("mark-card-in-copy", &told)
                 })
             }),
             html::div().class("buttons").child((

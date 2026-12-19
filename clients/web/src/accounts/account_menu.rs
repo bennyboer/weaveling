@@ -1,4 +1,3 @@
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html, view};
 use leptos_router::components::A;
@@ -65,11 +64,7 @@ impl AccountMenu {
     fn signed_in(self, account: SignedInAccount) -> impl IntoView {
         let speech = expect_context::<Speech>();
         let named = account.name.clone();
-        let labelled = move || {
-            let mut args = FluentArgs::new();
-            args.set("name", named.clone());
-            speech.say_with("account-menu", &args)
-        };
+        let labelled = move || speech.say_with("account-menu", &[("name", named.clone().into())]);
         let account = StoredValue::new(account);
         let (tint, pictured) = account.with_value(|account| {
             (

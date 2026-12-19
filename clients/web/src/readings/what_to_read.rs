@@ -17,7 +17,7 @@ fn counted(key: &'static str, count: u32) -> String {
     let mut told = FluentArgs::new();
     told.set("count", count);
 
-    speech::say_with(key, &told)
+    speech::say_with_args(key, &told)
 }
 
 fn extent(extent: Extent) -> String {

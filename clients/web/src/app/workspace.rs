@@ -79,7 +79,7 @@ fn trash_link(workspace: Workspace) -> Option<impl IntoView> {
         let mut args = FluentArgs::new();
         args.set("count", held);
 
-        speech.say_with("workspace-trash-link", &args)
+        speech.say_with_args("workspace-trash-link", &args)
     };
 
     Some(view! {

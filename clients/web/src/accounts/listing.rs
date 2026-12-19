@@ -23,7 +23,7 @@ fn said_with(key: &'static str, args: &[(&'static str, String)]) -> String {
         told.set(*name, value.clone());
     }
 
-    speech::say_with(key, &told)
+    speech::say_with_args(key, &told)
 }
 
 pub fn accounts_listing() -> impl IntoView {

@@ -25,7 +25,7 @@ fn submitted_said(drafts: &[Feedback]) -> String {
             args.set("comments", comments);
             args.set("remarks", remarks);
 
-            speech::say_with("feedback-submit-both", &args)
+            speech::say_with_args("feedback-submit-both", &args)
         }
     }
 }

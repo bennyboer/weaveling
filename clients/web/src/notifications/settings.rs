@@ -223,9 +223,10 @@ impl NotificationChoices {
                 heading: speech::said("notification-settings-kinds"),
                 tools: (),
                 body: (
-                    html::p()
-                        .class("hint")
-                        .child(speech::say_with("notification-settings-mail-to", &mail_to)),
+                    html::p().class("hint").child(speech::say_with_args(
+                        "notification-settings-mail-to",
+                        &mail_to,
+                    )),
                     blocks::rows(move || {
                         self.held.get().map(|settings| {
                             settings

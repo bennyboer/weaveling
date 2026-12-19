@@ -1,5 +1,3 @@
-use std::fmt::{self, Display, Formatter};
-
 use ideas_contract::IdeaEventDTO;
 
 use crate::projects::model::ProjectId;
@@ -7,8 +5,10 @@ use crate::speech;
 use crate::working_copy::{Awaited, Heard, Told};
 use live_contract::FrameDTO;
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct IdeaId(String);
+crate::ids::id! {
+    /// Names an idea.
+    IdeaId
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Idea {
@@ -16,18 +16,6 @@ pub struct Idea {
     pub version: u64,
     pub project: ProjectId,
     pub title: String,
-}
-
-impl From<String> for IdeaId {
-    fn from(given: String) -> Self {
-        Self(given)
-    }
-}
-
-impl Display for IdeaId {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        Display::fmt(&self.0, f)
-    }
 }
 
 impl Idea {

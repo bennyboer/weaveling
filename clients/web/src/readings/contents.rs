@@ -213,8 +213,11 @@ fn not_done_count(not_done: usize) -> Option<impl IntoView> {
 
         html::span()
             .class("not-done")
-            .attr("aria-label", speech::say_with("contents-not-done", &args))
-            .attr("title", speech::say_with("contents-not-done", &args))
+            .attr(
+                "aria-label",
+                speech::say_with_args("contents-not-done", &args),
+            )
+            .attr("title", speech::say_with_args("contents-not-done", &args))
             .child(not_done.to_string())
     })
 }

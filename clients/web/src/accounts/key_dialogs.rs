@@ -11,7 +11,7 @@ fn naming(key: &'static str, name: &str) -> String {
     let mut args = FluentArgs::new();
     args.set("name", name.to_owned());
 
-    speech::say_with(key, &args)
+    speech::say_with_args(key, &args)
 }
 
 fn name_field(name: RwSignal<String>) -> impl IntoView {

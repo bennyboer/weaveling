@@ -209,7 +209,7 @@ fn run_hint(
             let mut told = FluentArgs::new();
             told.set("count", last - first + 1);
 
-            speech::say_with(chosen, &told)
+            speech::say_with_args(chosen, &told)
         }
         None => speech::say(none),
     })

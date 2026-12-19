@@ -142,7 +142,7 @@ fn answered_one_by_one(
             accounts::answer_invitation(&id, given).await?;
             let mut told = FluentArgs::new();
             told.set("project", project_named(&on.invitation, speech));
-            note.tell(speech.say_with(
+            note.tell(speech.say_with_args(
                 match given {
                     Answer::Accept => "notice-invitation-joined",
                     Answer::Decline => "notice-invitation-declined",
@@ -224,7 +224,7 @@ pub fn row(invited: Invited, invitation: InvitationToYou) -> impl IntoView {
     let until = move || {
         let mut told = FluentArgs::new();
         told.set("day", moment::human_day(until));
-        speech.say_with("notice-invitation-until", &told)
+        speech.say_with_args("notice-invitation-until", &told)
     };
     let id = StoredValue::new(invitation.id.clone());
     let project = StoredValue::new(invitation.project.clone());
@@ -268,9 +268,9 @@ fn said(invitation: &InvitationToYou, speech: Speech) -> String {
     match &invitation.invited_by {
         Some(by) => {
             told.set("by", crate::notifications::names_set_apart::named(by));
-            speech.say_with("notice-invitation-by", &told)
+            speech.say_with_args("notice-invitation-by", &told)
         }
-        None => speech.say_with("notice-invitation", &told),
+        None => speech.say_with_args("notice-invitation", &told),
     }
 }
 

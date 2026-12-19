@@ -54,7 +54,7 @@ impl JoinedRow {
         let mut asked_about = FluentArgs::new();
         asked_about.set("name", self.name.get_value());
 
-        speech::say_with(key, &asked_about)
+        speech::say_with_args(key, &asked_about)
     }
 
     pub(crate) fn view(self) -> impl IntoView {
@@ -203,7 +203,7 @@ fn day(key: &'static str, at: time::OffsetDateTime) -> String {
     let mut told = FluentArgs::new();
     told.set("day", moment::human_day(at));
 
-    speech::say_with(key, &told)
+    speech::say_with_args(key, &told)
 }
 
 /// The link someone came through: the purpose or address it was made for, or a notice to their account.
@@ -212,7 +212,7 @@ fn through(through: &Through) -> String {
         Through::Purpose(named) | Through::Address(named) => {
             let mut told = FluentArgs::new();
             told.set("purpose", named.clone());
-            speech::say_with("joined-through", &told)
+            speech::say_with_args("joined-through", &told)
         }
         Through::Account => speech::say("links-told-by-notice"),
     }

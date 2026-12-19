@@ -207,5 +207,5 @@ pub(super) fn replies_counted(counted: u32) -> String {
     let mut args = FluentArgs::new();
     args.set("count", counted);
 
-    speech::say_with("feedback-replies", &args)
+    speech::say_with_args("feedback-replies", &args)
 }

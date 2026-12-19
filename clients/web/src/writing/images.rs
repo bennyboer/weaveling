@@ -162,7 +162,7 @@ impl ImagesInto {
         } = self;
         let project = desk.structure.project().to_string();
         for (nth, file) in (0u32..).zip(&files) {
-            let label = speech.say_with("image-uploading", &named(file));
+            let label = speech.say_with_args("image-uploading", &named(file));
             desk.editors.told(&scene, |editor| {
                 editor.upload_started(ticket, nth, &file.name(), &label)
             });

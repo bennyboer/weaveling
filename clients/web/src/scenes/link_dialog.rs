@@ -162,7 +162,7 @@ impl IdeaLinking {
                     let mut args = FluentArgs::new();
                     args.set("count", chosen.with(Vec::len));
 
-                    speech::say_with(confirmed, &args)
+                    speech::say_with_args(confirmed, &args)
                 }),
         ))
     }

@@ -159,7 +159,7 @@ fn counted(desk: WritingDesk) -> String {
                 args.set("words", words);
                 args.set("section", title);
 
-                speech::say_with("words-in-section", &args)
+                speech::say_with_args("words-in-section", &args)
             }
             None => speech::say_about("words-in-this-section", "words", &words),
         },
@@ -179,7 +179,7 @@ fn in_words(count: usize) -> String {
     args.set("count", count);
     args.set("shown", grouped);
 
-    speech::say_with("words", &args)
+    speech::say_with_args("words", &args)
 }
 
 #[cfg(test)]

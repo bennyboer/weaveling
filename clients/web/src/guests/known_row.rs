@@ -99,7 +99,7 @@ impl KnownRow {
                         .collect::<Vec<_>>(),
                     html::span()
                         .class("chip")
-                        .child(speech::say_with("known-contacted", &contacted)),
+                        .child(speech::say_with_args("known-contacted", &contacted)),
                     reached.map(|reached| html::span().class("chip").child(reached)),
                 )),
             ))

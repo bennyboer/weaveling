@@ -113,7 +113,7 @@ fn about(message: &str, subject: &'static str, speech: Speech) -> String {
     let mut args = FluentArgs::new();
     args.set("subject", subject);
 
-    speech.say_with(message, &args)
+    speech.say_with_args(message, &args)
 }
 
 /// The particulars of a refusal that are sizes in bytes, so they are told as sizes.
@@ -153,5 +153,5 @@ fn refused(refusal: &Refusal, speech: Speech) -> String {
         }
     }
 
-    speech.say_with(&message, &args)
+    speech.say_with_args(&message, &args)
 }

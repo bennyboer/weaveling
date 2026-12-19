@@ -1,12 +1,12 @@
-use std::fmt::{self, Display, Formatter};
-
 use scenes_contract::SceneSummaryDTO;
 
 use crate::ideas::model::IdeaId;
 use crate::speech;
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct SceneId(String);
+crate::ids::id! {
+    /// Names a scene.
+    SceneId
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Scene {
@@ -44,24 +44,6 @@ impl SceneSummary {
             "" => speech::say("scene-empty"),
             opening => opening.to_owned(),
         }
-    }
-}
-
-impl SceneId {
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl From<String> for SceneId {
-    fn from(given: String) -> Self {
-        Self(given)
-    }
-}
-
-impl Display for SceneId {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        Display::fmt(&self.0, f)
     }
 }
 

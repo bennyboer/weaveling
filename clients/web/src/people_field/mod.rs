@@ -232,7 +232,7 @@ fn not_an_address(field: PeopleField) -> Option<impl IntoView + use<>> {
             told.set("address", address);
             html::p()
                 .class("hint problem")
-                .child(speech::say_with("invite-not-an-address", &told))
+                .child(speech::say_with_args("invite-not-an-address", &told))
         })
 }
 
@@ -249,7 +249,7 @@ fn too_many(field: PeopleField) -> Option<impl IntoView + use<>> {
             told.set("max", most);
             html::p()
                 .class("hint problem")
-                .child(speech::say_with("invite-too-many", &told))
+                .child(speech::say_with_args("invite-too-many", &told))
         })
 }
 
@@ -266,7 +266,7 @@ fn an_address(address: String, addresses: RwSignal<Addresses>) -> impl IntoView 
             html::span().child(address),
             html::button()
                 .r#type("button")
-                .attr("aria-label", speech::say_with("invite-remove", &told))
+                .attr("aria-label", speech::say_with_args("invite-remove", &told))
                 .on(ev::click, move |_| {
                     addresses.update(|held| held.remove(&removing))
                 })

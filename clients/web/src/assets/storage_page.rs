@@ -344,9 +344,9 @@ pub(crate) fn used(usage: Usage, speech: Speech) -> impl IntoView {
         match usage.most {
             Some(most) => {
                 args.set("most", size::told(most, speech.language()));
-                speech.say_with("storage-used", &args)
+                speech.say_with_args("storage-used", &args)
             }
-            None => speech.say_with("storage-used-unbounded", &args),
+            None => speech.say_with_args("storage-used-unbounded", &args),
         }
     };
 
@@ -362,7 +362,7 @@ fn whose(upload: &Upload, speech: Speech) -> String {
         (Some(_), Some(name)) => {
             let mut args = FluentArgs::new();
             args.set("project", name.clone());
-            speech.say_with("storage-in-project", &args)
+            speech.say_with_args("storage-in-project", &args)
         }
         (Some(_), None) => speech.say("storage-in-a-project"),
     }
@@ -373,7 +373,7 @@ fn detail(upload: &Upload, speech: Speech) -> String {
     let mut args = FluentArgs::new();
     args.set("size", size::told(upload.total_size, speech.language()));
     args.set("when", moment::human_day(upload.uploaded_at));
-    speech.say_with("storage-detail", &args)
+    speech.say_with_args("storage-detail", &args)
 }
 
 /// The mark that says why an upload cannot be deleted.

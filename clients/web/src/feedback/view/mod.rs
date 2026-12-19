@@ -227,7 +227,7 @@ impl FeedbackView {
                 .r#type("button")
                 .class("given-since")
                 .on(ev::click, move |_| self.ask(Paged::Afresh))
-                .child(speech::say_with("feedback-given-since", &args))
+                .child(speech::say_with_args("feedback-given-since", &args))
         })
     }
 

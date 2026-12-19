@@ -102,7 +102,7 @@ impl Answer {
                 told.set("email", account.email);
             }
 
-            speech::say_with("invitation-signed-in", &told)
+            speech::say_with_args("invitation-signed-in", &told)
         };
 
         (

@@ -135,7 +135,7 @@ fn quotation_field(draft: DetailsDraft) -> impl IntoView {
                             crate::projects::details_form::marks_of(&language).shown(),
                         );
 
-                        speech.say_with("details-quotation-as-the-language-has-it", &args)
+                        speech.say_with_args("details-quotation-as-the-language-has-it", &args)
                     }),
                 QuotationMarks::ALL
                     .iter()

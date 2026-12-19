@@ -114,7 +114,7 @@ impl WayThrough {
                     Some(section) => {
                         let mut named = FluentArgs::new();
                         named.set("section", section);
-                        speech::say_with("reading-back-in", &named)
+                        speech::say_with_args("reading-back-in", &named)
                     }
                     None => speech::say("reading-back"),
                 };

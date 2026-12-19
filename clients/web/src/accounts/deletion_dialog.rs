@@ -18,7 +18,7 @@ fn naming(key: &'static str, args: &[(&'static str, String)]) -> String {
         told.set(*name, value.clone());
     }
 
-    speech::say_with(key, &told)
+    speech::say_with_args(key, &told)
 }
 
 /// Asks the operator to confirm before another account is marked for deletion.

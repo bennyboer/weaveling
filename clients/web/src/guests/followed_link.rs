@@ -42,7 +42,7 @@ pub(crate) fn shared(
         Some(by) => {
             let mut told = FluentArgs::new();
             told.set("by", by.clone());
-            speech::say_with("guest-shared-by", &told)
+            speech::say_with_args("guest-shared-by", &told)
         }
         None => speech::say("guest-shared"),
     };
@@ -50,7 +50,7 @@ pub(crate) fn shared(
         Some(until) => {
             let mut told = FluentArgs::new();
             told.set("day", moment::human_day(until));
-            speech::say_with("guest-open-until", &told)
+            speech::say_with_args("guest-open-until", &told)
         }
         None => speech::say("guest-open"),
     };

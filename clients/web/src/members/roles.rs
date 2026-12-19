@@ -74,7 +74,7 @@ impl Roles {
         {
             let mut told = FluentArgs::new();
             told.set("role", speech.say(role.message()));
-            note.tell(speech.say_with("roles-changed", &told));
+            note.tell(speech.say_with_args("roles-changed", &told));
         }
     }
 

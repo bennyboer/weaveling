@@ -6,7 +6,7 @@ pub mod picker;
 
 use std::cell::Cell;
 
-use fluent_bundle::FluentArgs;
+use fluent_bundle::{FluentArgs, FluentValue};
 use leptos::prelude::*;
 use leptos::task;
 
@@ -80,8 +80,15 @@ impl Speech {
         crate::speech::catalogue::worded(self.spoken.get(), message, None)
     }
 
-    pub fn say_with(self, message: &str, args: &FluentArgs) -> String {
+    pub fn say_with_args(self, message: &str, args: &FluentArgs) -> String {
         crate::speech::catalogue::worded(self.spoken.get(), message, Some(args))
+    }
+
+    /// Says a message with the values it names, as `("name", value.into())` pairs.
+    pub fn say_with(self, message: &str, args: &[(&str, FluentValue<'_>)]) -> String {
+        let args = crate::speech::arguments(args);
+
+        crate::speech::catalogue::worded(self.spoken.get(), message, Some(&args))
     }
 
     pub fn knows(self, message: &str) -> bool {
@@ -93,8 +100,21 @@ pub fn say(message: &str) -> String {
     crate::speech::catalogue::worded(spoken_here(), message, None)
 }
 
-pub fn say_with(message: &str, args: &FluentArgs) -> String {
+pub fn say_with_args(message: &str, args: &FluentArgs) -> String {
     crate::speech::catalogue::worded(spoken_here(), message, Some(args))
+}
+
+/// Says a message with the values it names, as `("name", value.into())` pairs.
+pub fn say_with(message: &str, args: &[(&str, FluentValue<'_>)]) -> String {
+    let args = crate::speech::arguments(args);
+
+    crate::speech::catalogue::worded(spoken_here(), message, Some(&args))
+}
+
+fn arguments<'a>(args: &[(&str, FluentValue<'a>)]) -> FluentArgs<'a> {
+    args.iter()
+        .map(|(name, value)| ((*name).to_owned(), value.clone()))
+        .collect()
 }
 
 pub fn say_about(message: &str, name: &str, value: &str) -> String {

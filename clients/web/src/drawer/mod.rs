@@ -11,11 +11,8 @@ use crate::drawer::handle::Grows;
 use crate::drawer::width::DrawerWidth;
 use crate::icons;
 use crate::icons::Icon;
-use crate::kept;
+use crate::kept::Switch;
 use crate::speech;
-
-const OPEN: &str = "open";
-const SHUT: &str = "shut";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Edge {
@@ -50,18 +47,14 @@ impl Edge {
 
 #[derive(Clone, Copy)]
 pub struct Drawer {
-    kept: StoredValue<String>,
-    open: RwSignal<bool>,
+    open: Switch,
     width: DrawerWidth,
 }
 
 impl Drawer {
     pub fn as_last_left(kept: &str, open_at_first: bool) -> Self {
-        let open = kept::recall(kept).map_or(open_at_first, |kept| kept == OPEN);
-
         Self {
-            kept: StoredValue::new(kept.to_owned()),
-            open: RwSignal::new(open),
+            open: Switch::new(kept, open_at_first),
             width: DrawerWidth::as_last_left(format!("{kept}.width")),
         }
     }
@@ -71,34 +64,27 @@ impl Drawer {
     }
 
     pub fn is_open(self) -> bool {
-        self.open.get()
+        self.open.is_on()
     }
 
     pub fn toggle(self) {
-        self.keep_open(!self.open.get_untracked());
+        self.open.toggle();
     }
 
     pub fn open(self) {
-        self.keep_open(true);
+        self.open.set(true);
     }
 
     pub fn close(self) {
-        self.keep_open(false);
+        self.open.set(false);
     }
 
     /// Closes the drawer on Escape, while it is open, so nothing behind it hears the key.
     fn close_on_escape(self, event: &ev::KeyboardEvent) {
-        if event.key() == "Escape" && self.open.get_untracked() {
+        if event.key() == "Escape" && self.open.is_on_untracked() {
             event.stop_propagation();
             self.close();
         }
-    }
-
-    fn keep_open(self, open: bool) {
-        self.open.set(open);
-
-        self.kept
-            .with_value(|kept| kept::keep(kept, if open { OPEN } else { SHUT }));
     }
 }
 

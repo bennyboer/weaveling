@@ -79,8 +79,7 @@ pub async fn in_project(project: &ProjectId) -> Result<Vec<SceneSummary>, ApiErr
             Some(last) => format!("{SCENES}?project={project}&after={last}"),
             None => format!("{SCENES}?project={project}"),
         };
-        let response = http::sent(Request::get(&asked)).await?;
-        let page: ScenePageDTO = http::parsed(response, SUBJECT).await?;
+        let page: ScenePageDTO = http::got(&asked, SUBJECT).await?;
         listed.extend(page.scenes.into_iter().map(SceneSummary::from));
 
         match page.next {

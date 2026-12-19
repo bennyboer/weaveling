@@ -227,7 +227,7 @@ where
                     told.set("count", more);
                     html::p()
                         .class("more")
-                        .child(speech::say_with("mark-card-more", &told))
+                        .child(speech::say_with_args("mark-card-more", &told))
                 }),
             ))
     }
@@ -238,7 +238,7 @@ where
         let mut replies = FluentArgs::new();
         replies.set("count", piece.replies);
         let told = [
-            (piece.replies > 0).then(|| speech::say_with("mark-card-replies", &replies)),
+            (piece.replies > 0).then(|| speech::say_with_args("mark-card-replies", &replies)),
             piece.done.then(|| speech::say("mark-card-done")),
         ]
         .into_iter()

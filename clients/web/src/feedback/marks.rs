@@ -10,13 +10,12 @@ use crate::feedback::model::PendingPassage;
 use crate::feedback::pending::PendingHere;
 use crate::icons;
 use crate::icons::Icon;
-use crate::kept;
+use crate::kept::Switch;
 use crate::readings;
 use crate::speech;
 
 /// The class on the page that puts feedback's marks in the text out of sight, as `::highlight` follows it.
 const MARKS_OFF: &str = "feedback-marks-off";
-const OFF: &str = "off";
 /// The name the writing view paints the passages feedback is pending on under, as a copy's text paints them.
 const GIVEN_IN_THE_TEXT: &str = "feedback-given";
 /// How long the text rests after a change before the passages are found in it again.
@@ -24,7 +23,7 @@ const FOUND_AGAIN_AFTER: Duration = Duration::from_millis(300);
 
 /// Whether feedback is marked in the writing view's text, for its status note to offer the switch.
 #[derive(Clone, Copy)]
-pub struct MarksWhileWriting(pub RwSignal<bool>);
+pub struct MarksWhileWriting(pub Switch);
 
 /// Where whether feedback is marked in each view's text is kept.
 pub const KEPT_WHILE_WRITING: &str = "weaveling.writing-feedback-marks";
@@ -32,17 +31,12 @@ pub const KEPT_WHILE_READING: &str = "weaveling.reading-feedback-marks";
 
 /// Whether feedback is marked in the text of one view, kept as it was last left there, for whoever reads or writes without it.
 /// While shown, the page lets the marks be painted; else it puts them out of sight, and back when the view is left.
-pub fn marks_shown(kept_as: &'static str) -> RwSignal<bool> {
-    let shown = RwSignal::new(kept::recall(kept_as).as_deref() != Some(OFF));
+pub fn marks_shown(kept_as: &'static str) -> Switch {
+    let shown = Switch::new(kept_as, true);
     Effect::new(move |_| {
-        let shown = shown.get();
+        let shown = shown.is_on();
         if let Some(body) = document().body() {
             _ = body.class_list().toggle_with_force(MARKS_OFF, !shown);
-        }
-        if shown {
-            kept::forget(kept_as);
-        } else {
-            kept::keep(kept_as, OFF);
         }
     });
     on_cleanup(|| {
@@ -55,20 +49,20 @@ pub fn marks_shown(kept_as: &'static str) -> RwSignal<bool> {
 }
 
 /// The switch for feedback's marks in the text, named, pressed while they are shown.
-pub fn marks_switch(shown: RwSignal<bool>) -> impl IntoView {
+pub fn marks_switch(shown: Switch) -> impl IntoView {
     html::button()
         .r#type("button")
         .class("marks-switch")
         .attr("aria-label", speech::said("feedback-marks"))
         .attr("title", move || {
-            speech::say(if shown.get() {
+            speech::say(if shown.is_on() {
                 "feedback-marks-hide"
             } else {
                 "feedback-marks-show"
             })
         })
-        .attr("aria-pressed", move || shown.get().to_string())
-        .on(ev::click, move |_| shown.update(|shown| *shown = !*shown))
+        .attr("aria-pressed", move || shown.is_on().to_string())
+        .on(ev::click, move |_| shown.toggle())
         .child(icons::mark(Icon::Comment))
 }
 

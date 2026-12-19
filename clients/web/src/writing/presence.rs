@@ -190,7 +190,7 @@ pub fn shown(scene: SceneId, presence: Presence) -> impl IntoView {
                                 .unwrap_or_else(|| speech::say("members-unnamed"));
                             let mut told = FluentArgs::new();
                             told.set("name", name.clone());
-                            let writing = speech::say_with("presence-writing", &told);
+                            let writing = speech::say_with_args("presence-writing", &told);
 
                             html::span()
                                 .class("present")

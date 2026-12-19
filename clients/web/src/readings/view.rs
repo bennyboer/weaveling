@@ -13,6 +13,7 @@ use crate::feedback::column::ReadingCopyShown;
 use crate::feedback::marks as feedback_marks;
 use crate::feedback::mentioning::Mentionable;
 use crate::http::ApiError;
+use crate::kept::Switch;
 use crate::live::Subscription;
 use crate::problem;
 use crate::problem::Refused;
@@ -89,7 +90,7 @@ struct ReadingView {
     set_up: SetUp,
     progress: Option<Progress>,
     /// Whether feedback is marked in the text, switched below it; offered in a copy only.
-    marks: Option<RwSignal<bool>>,
+    marks: Option<Switch>,
 }
 
 impl ReadingView {
@@ -416,7 +417,7 @@ impl CopyToRead {
 }
 
 /// The switch below the text that marks feedback in it or not.
-fn marks_switched(marks: RwSignal<bool>) -> impl IntoView {
+fn marks_switched(marks: Switch) -> impl IntoView {
     html::div()
         .class("status-note")
         .child(feedback_marks::marks_switch(marks))

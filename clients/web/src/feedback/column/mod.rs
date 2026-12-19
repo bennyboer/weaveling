@@ -376,5 +376,5 @@ pub(super) fn counted(message: &str, count: usize) -> String {
     let mut args = FluentArgs::new();
     args.set("count", count);
 
-    speech::say_with(message, &args)
+    speech::say_with_args(message, &args)
 }

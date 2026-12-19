@@ -26,7 +26,7 @@ pub fn human_day(moment: OffsetDateTime) -> String {
     args.set("month", u8::from(moment.month()));
     args.set("year", moment.year().to_string());
 
-    speech::say_with("day", &args)
+    speech::say_with_args("day", &args)
 }
 
 /// How long ago a moment was, for something noted lately: just now, minutes or hours ago,
@@ -45,17 +45,17 @@ fn ago(moment: OffsetDateTime, now: OffsetDateTime) -> String {
     }
     if gone.whole_hours() < 1 {
         args.set("minutes", gone.whole_minutes());
-        return speech::say_with("ago-minutes", &args);
+        return speech::say_with_args("ago-minutes", &args);
     }
     if gone.whole_days() < 1 {
         args.set("hours", gone.whole_hours());
-        return speech::say_with("ago-hours", &args);
+        return speech::say_with_args("ago-hours", &args);
     }
     args.set("day", moment.day());
     args.set("month", u8::from(moment.month()));
     args.set("year", moment.year().to_string());
 
-    speech::say_with("day", &args)
+    speech::say_with_args("day", &args)
 }
 
 fn told(moment: OffsetDateTime) -> String {
@@ -66,7 +66,7 @@ fn told(moment: OffsetDateTime) -> String {
     args.set("hour", format!("{:02}", moment.hour()));
     args.set("minute", format!("{:02}", moment.minute()));
 
-    speech::say_with("moment", &args)
+    speech::say_with_args("moment", &args)
 }
 
 #[cfg(test)]

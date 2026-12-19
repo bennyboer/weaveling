@@ -100,7 +100,7 @@ impl ProjectSharing {
         let titled = Signal::derive(move || {
             let mut told = FluentArgs::new();
             told.set("project", named.get());
-            speech.say_with("share-title", &told)
+            speech.say_with_args("share-title", &told)
         });
         let (owning, invited) = (self.owning, self.invited);
 

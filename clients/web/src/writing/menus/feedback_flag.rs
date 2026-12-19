@@ -33,7 +33,7 @@ pub(super) fn feedback_flag(inspected: Inspected, desk: WritingDesk) -> impl Int
         (count > 0).then(|| {
             let mut args = FluentArgs::new();
             args.set("count", count);
-            let said = speech::say_with(told, &args);
+            let said = speech::say_with_args(told, &args);
 
             html::button()
                 .r#type("button")

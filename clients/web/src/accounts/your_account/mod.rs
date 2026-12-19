@@ -118,7 +118,7 @@ fn security_card(factor: Option<SecondFactorInUse>) -> impl IntoView {
         }
         let mut args = FluentArgs::new();
         args.set("left", factor.recovery_codes_left);
-        ways.push(speech::say_with("your-account-codes-left", &args));
+        ways.push(speech::say_with_args("your-account-codes-left", &args));
 
         Some(ways.join(" · "))
     };

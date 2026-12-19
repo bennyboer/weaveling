@@ -151,7 +151,7 @@ impl SharedRow {
             let kind = match &joined.shared_by {
                 Some(name) => {
                     by.set("by", name.clone());
-                    speech::say_with("shared-reading-copy-by", &by)
+                    speech::say_with_args("shared-reading-copy-by", &by)
                 }
                 None => speech::say("shared-reading-copy"),
             };
@@ -192,7 +192,7 @@ impl SharedRow {
         html::div().class("aside").child((
             html::span()
                 .class("stamp")
-                .child(speech::say_with("shared-joined", &when)),
+                .child(speech::say_with_args("shared-joined", &when)),
             html::button()
                 .r#type("button")
                 .class("turning")
@@ -216,8 +216,14 @@ fn open_for_feedback(open_until: Option<OffsetDateTime>, closed: bool) -> impl I
         Some(until) => {
             told.set("day", moment::human_day(until));
             match closed {
-                true => ("chip closed", speech::say_with("shared-closed-on", &told)),
-                false => ("chip open", speech::say_with("guest-open-until", &told)),
+                true => (
+                    "chip closed",
+                    speech::say_with_args("shared-closed-on", &told),
+                ),
+                false => (
+                    "chip open",
+                    speech::say_with_args("guest-open-until", &told),
+                ),
             }
         }
         None => ("chip open", speech::say("guest-open")),

@@ -41,7 +41,7 @@ fn said_with(key: &'static str, args: &[(&'static str, String)]) -> String {
         told.set(*name, value.clone());
     }
 
-    speech::say_with(key, &told)
+    speech::say_with_args(key, &told)
 }
 
 /// Once a comment or a remark is begun on the live work, asks to make a reading copy of the whole work for it,

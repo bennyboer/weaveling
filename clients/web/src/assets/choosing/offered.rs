@@ -50,13 +50,13 @@ pub(super) fn described(image: &Offered, speech: Speech) -> String {
     let mut args = FluentArgs::new();
     args.set("when", moment::human_day(image.uploaded_at));
     match &image.kept {
-        Kept::Here => speech.say_with("image-choice-here", &args),
-        Kept::Own => speech.say_with("image-choice-own", &args),
+        Kept::Here => speech.say_with_args("image-choice-here", &args),
+        Kept::Own => speech.say_with_args("image-choice-own", &args),
         Kept::Elsewhere(Some(name)) => {
             args.set("project", name.clone());
-            speech.say_with("image-choice-elsewhere", &args)
+            speech.say_with_args("image-choice-elsewhere", &args)
         }
-        Kept::Elsewhere(None) => speech.say_with("image-choice-elsewhere-unnamed", &args),
+        Kept::Elsewhere(None) => speech.say_with_args("image-choice-elsewhere-unnamed", &args),
     }
 }
 

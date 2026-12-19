@@ -1,11 +1,11 @@
-use std::fmt::{self, Display, Formatter};
-
 use boards_contract::{BoardEventDTO, SizeDTO, SpotDTO};
 
 use crate::ideas::model::IdeaId;
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct BoardId(String);
+crate::ids::id! {
+    /// Names a board of ideas.
+    BoardId
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Spot {
@@ -37,18 +37,6 @@ pub struct Board {
     pub id: BoardId,
     pub version: u64,
     pub ideas: Vec<PositionedIdea>,
-}
-
-impl From<String> for BoardId {
-    fn from(given: String) -> Self {
-        Self(given)
-    }
-}
-
-impl Display for BoardId {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        Display::fmt(&self.0, f)
-    }
 }
 
 impl Board {

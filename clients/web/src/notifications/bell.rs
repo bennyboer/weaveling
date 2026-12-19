@@ -91,7 +91,7 @@ impl Bell {
             waiting => {
                 let mut told = FluentArgs::new();
                 told.set("count", waiting);
-                speech.say_with("notifications-waiting", &told)
+                speech.say_with_args("notifications-waiting", &told)
             }
         };
 

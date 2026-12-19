@@ -85,7 +85,7 @@ impl DeletionAsked {
                     html::p().child(move || {
                         let mut args = FluentArgs::new();
                         args.set("until", until.clone());
-                        speech::say_with("your-account-delete-kept", &args)
+                        speech::say_with_args("your-account-delete-kept", &args)
                     }),
                     html::p()
                         .class("hint")

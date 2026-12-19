@@ -163,7 +163,7 @@ impl JoiningForm {
                 .r#type("submit")
                 .class("primary")
                 .attr("aria-busy", move || self.busy())
-                .child(speech::say_with("guest-as-yourself", &told)),
+                .child(speech::say_with_args("guest-as-yourself", &told)),
             html::p()
                 .class("hint")
                 .child(speech::said("guest-as-yourself-hint")),

@@ -187,8 +187,8 @@ fn reading_copy_named(listed: &ListedReadingCopy) -> String {
     match listed.deleted_on {
         Some(day) => {
             told.set("day", moment::human_day(day));
-            speech::say_with("storage-use-reading-copy-until", &told)
+            speech::say_with_args("storage-use-reading-copy-until", &told)
         }
-        None => speech::say_with("storage-use-reading-copy", &told),
+        None => speech::say_with_args("storage-use-reading-copy", &told),
     }
 }

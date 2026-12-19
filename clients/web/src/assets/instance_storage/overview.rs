@@ -236,9 +236,9 @@ fn usage_told(usage: Usage, speech: Speech) -> impl Fn() -> String + Send + Sync
         match usage.most {
             Some(most) => {
                 args.set("most", size::told(most, speech.language()));
-                speech.say_with("storage-used", &args)
+                speech.say_with_args("storage-used", &args)
             }
-            None => speech.say_with("storage-used-unbounded", &args),
+            None => speech.say_with_args("storage-used-unbounded", &args),
         }
     }
 }
@@ -272,7 +272,7 @@ fn project_listed(project: ProjectStorage, speech: Speech) -> impl IntoView {
                 html::span().class("owners").child(move || {
                     let mut args = FluentArgs::new();
                     args.set("names", owners.clone());
-                    speech.say_with("instance-storage-owners", &args)
+                    speech.say_with_args("instance-storage-owners", &args)
                 })
             }),
             crate::assets::instance_storage::overview::gauge(

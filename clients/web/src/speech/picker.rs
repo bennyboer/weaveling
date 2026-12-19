@@ -55,5 +55,5 @@ fn named(language: Language, speech: Speech) -> String {
     let mut args = FluentArgs::new();
     args.set("language", language.own_name());
 
-    speech.say_with("language-machine-translated", &args)
+    speech.say_with_args("language-machine-translated", &args)
 }

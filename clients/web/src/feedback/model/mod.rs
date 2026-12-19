@@ -4,7 +4,6 @@ mod comment;
 pub use comment::{CommentBlock, CommentRun, Who};
 
 use std::collections::HashMap;
-use std::fmt::{self, Display, Formatter};
 
 use feedback_contract::{
     AboutDTO, FeedbackDTO, FeedbackKindDTO, ListedGiverDTO, PendingDTO, ReadingCopyPlaceDTO,
@@ -17,19 +16,9 @@ use crate::outline::model::SectionId;
 use crate::readings::reading_copies::ReadingCopyId;
 use crate::scenes::model::SceneId;
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct FeedbackId(String);
-
-impl From<String> for FeedbackId {
-    fn from(id: String) -> Self {
-        Self(id)
-    }
-}
-
-impl Display for FeedbackId {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        Display::fmt(&self.0, f)
-    }
+crate::ids::id! {
+    /// Names a piece of feedback.
+    FeedbackId
 }
 
 /// What a piece of feedback is about: the thing it is given on, and where in it.

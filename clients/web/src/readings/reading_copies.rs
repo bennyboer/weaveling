@@ -1,24 +1,12 @@
-use std::fmt::{self, Display, Formatter};
-
 use readings_contract::{ExtentDTO, ListedReadingCopyDTO};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
 use crate::http::ApiError;
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct ReadingCopyId(String);
-
-impl From<String> for ReadingCopyId {
-    fn from(id: String) -> Self {
-        Self(id)
-    }
-}
-
-impl Display for ReadingCopyId {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        Display::fmt(&self.0, f)
-    }
+crate::ids::id! {
+    /// Names a reading copy.
+    ReadingCopyId
 }
 
 /// What a reading copy holds of the work.

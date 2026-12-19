@@ -152,7 +152,7 @@ impl Welcome {
         named.set("name", self.name.get_value());
 
         (
-            html::h1().child(speech::say_with("guest-welcome-back", &named)),
+            html::h1().child(speech::say_with_args("guest-welcome-back", &named)),
             html::div().class("reading-now").child((
                 html::p()
                     .class("label")
@@ -187,7 +187,7 @@ impl Welcome {
             told.set("drafts", drafts);
             html::p()
                 .class("drafts")
-                .child(speech::say_with("guest-drafts-waiting", &told))
+                .child(speech::say_with_args("guest-drafts-waiting", &told))
         })
     }
 }

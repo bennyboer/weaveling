@@ -55,7 +55,7 @@ pub fn where_it_stands<S: Step>(step: RwSignal<S>) -> impl IntoView {
             told.set("count", S::ALL.len());
             told.set("named", speech::say(at.named()));
 
-            speech::say_with("wizard-step", &told)
+            speech::say_with_args("wizard-step", &told)
         }),
         html::div()
             .class("wizard-bar")

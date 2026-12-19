@@ -1252,7 +1252,6 @@ instance-delete-confirm = Supprimer le compte
 instance-lock-dialog = Verrouiller { $name }
 instance-lock-hint = { $name } est déconnecté aussitôt et ne peut plus se connecter tant que le compte n’est pas déverrouillé. La raison est enregistrée avec le verrou et affichée ici.
 instance-lock-reason = Raison
-instance-lock-cancel = Annuler
 instance-lock-confirm = Verrouiller
 refused-last-operator = Le dernier opérateur ne peut pas renoncer au rôle, sinon personne ne pourrait gérer cette instance de Weaveling.
 refused-operator-address-not-verified = Seul un compte dont l’adresse est confirmée peut devenir opérateur.

@@ -13,7 +13,7 @@ fn naming(key: &'static str, name: &str) -> String {
     let mut args = FluentArgs::new();
     args.set("name", name.to_owned());
 
-    speech::say_with(key, &args)
+    speech::say_with_args(key, &args)
 }
 
 /// The texts of the role dialog: its title, its hint, and the label of the button that changes the role.

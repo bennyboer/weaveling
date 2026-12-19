@@ -52,7 +52,7 @@ pub(crate) fn said_with(key: &'static str, args: &[(&'static str, String)]) -> S
         told.set(*name, value.clone());
     }
 
-    speech::say_with(key, &told)
+    speech::say_with_args(key, &told)
 }
 
 /// The dialog an author makes a reading copy in, in three steps: what of the work to share and its name,

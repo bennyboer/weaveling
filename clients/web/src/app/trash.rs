@@ -68,7 +68,7 @@ fn trashed_row(project: TrashedProject, workspace: Workspace) -> impl IntoView {
         let mut args = FluentArgs::new();
         args.set("moment", kept_until.clone());
 
-        speech.say_with("trash-kept-until", &args)
+        speech.say_with_args("trash-kept-until", &args)
     };
     let id = StoredValue::new(project.id);
 

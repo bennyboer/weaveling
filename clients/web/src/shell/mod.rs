@@ -290,7 +290,7 @@ fn counted(pending: LocalResource<u32>) -> impl IntoView {
             args.set("count", count);
 
             view! {
-                <span class="count" title=speech::say_with("feedback-pending-tab", &args)>
+                <span class="count" title=speech::say_with_args("feedback-pending-tab", &args)>
                     {count.to_string()}
                 </span>
             }

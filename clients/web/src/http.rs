@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use accounts_contract::refused::NOT_SIGNED_IN;
-use gloo_net::http::{RequestBuilder, Response};
+use gloo_net::http::{Request, RequestBuilder, Response};
 use js_sys::{Promise, Uint8Array};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -172,6 +172,16 @@ fn answer_of(request: &XmlHttpRequest) -> Result<Response, ApiError> {
     web_sys::Response::new_with_opt_str_and_init(body.as_deref(), &init)
         .map(Response::from)
         .map_err(|_| ApiError::Unexpected)
+}
+
+/// Gets what lies at `url` and reads it as a `T`; `subject` names what is asked for when it is not found.
+pub(crate) async fn got<T: DeserializeOwned>(
+    url: &str,
+    subject: &'static str,
+) -> Result<T, ApiError> {
+    let response = crate::http::sent(Request::get(url)).await?;
+
+    crate::http::parsed(response, subject).await
 }
 
 pub(crate) async fn parsed<T: DeserializeOwned>(

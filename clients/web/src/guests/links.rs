@@ -81,7 +81,7 @@ impl LinksDialog {
             Making::Nothing => self.known.removing_title().unwrap_or_else(|| {
                 let mut told = FluentArgs::new();
                 told.set("copy", self.named.get_value());
-                speech::say_with("links-title", &told)
+                speech::say_with_args("links-title", &told)
             }),
         }
     }
@@ -190,7 +190,7 @@ impl LinksDialog {
                 html::span().class("long").child(move || {
                     let mut told = FluentArgs::new();
                     told.set("count", count.get().unwrap_or(0));
-                    speech::say_with(key, &told)
+                    speech::say_with_args(key, &told)
                 }),
                 html::span().class("short").child(speech::said(short)),
                 html::span()
@@ -268,7 +268,7 @@ fn listed(
                     .class("links-more")
                     .attr("aria-expanded", "false")
                     .on(ev::click, move |_| invitations.showing_all.set(true))
-                    .child(speech::say_with("links-show-all", &told))
+                    .child(speech::say_with_args("links-show-all", &told))
             })
         },
         closing(close),
@@ -283,5 +283,5 @@ fn on_their_way(invited: Invited) -> impl IntoView {
     html::p()
         .class("links-invited")
         .role("status")
-        .child(speech::say_with("invited", &told))
+        .child(speech::say_with_args("invited", &told))
 }

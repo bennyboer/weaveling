@@ -53,6 +53,20 @@ pub fn unclosable(
     ))
 }
 
+/// The answers at the foot of a dialog: Cancel, which closes it, and the dialog's own confirmation after it.
+pub fn actions(
+    cancel: impl Fn() + Copy + Send + Sync + 'static,
+    confirm: impl IntoView + 'static,
+) -> impl IntoView {
+    html::div().class("dialog-actions").child((
+        html::button()
+            .r#type("button")
+            .on(ev::click, move |_| cancel())
+            .child(speech::said("cancel")),
+        confirm,
+    ))
+}
+
 fn framed(
     title: Signal<String>,
     style_class: &'static str,

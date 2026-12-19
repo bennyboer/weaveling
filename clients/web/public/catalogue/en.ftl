@@ -1255,7 +1255,6 @@ instance-delete-confirm = Delete the account
 instance-lock-dialog = Lock { $name }
 instance-lock-hint = { $name } is signed out at once and cannot sign in again until the account is unlocked. The reason is stored with the lock and shown here.
 instance-lock-reason = Reason
-instance-lock-cancel = Cancel
 instance-lock-confirm = Lock
 refused-last-operator = The last operator cannot give up the role, or nobody could manage this Weaveling instance.
 refused-operator-address-not-verified = Only an account whose address is confirmed can become an operator.

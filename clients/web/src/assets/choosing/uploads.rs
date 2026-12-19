@@ -187,7 +187,7 @@ impl Uploads {
         let uploading = {
             let mut args = FluentArgs::new();
             args.set("name", name.clone());
-            speech.say_with("image-uploading", &args)
+            speech.say_with_args("image-uploading", &args)
         };
 
         html::li().child(

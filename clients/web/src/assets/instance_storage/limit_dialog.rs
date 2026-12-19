@@ -135,7 +135,7 @@ impl LimitDialog {
         let heading = Signal::derive(move || {
             let mut args = FluentArgs::new();
             args.set("name", name.get_value());
-            speech::say_with("instance-storage-limit-heading", &args)
+            speech::say_with_args("instance-storage-limit-heading", &args)
         });
 
         dialog::modal(

@@ -28,7 +28,7 @@ fn asked(project: Project, workspace: Workspace, overlays: Overlays) -> impl Int
         let mut args = FluentArgs::new();
         args.set("name", project.with_value(|project| project.name.clone()));
 
-        speech.say_with("trash-project-fate", &args)
+        speech.say_with_args("trash-project-fate", &args)
     };
 
     dialog::modal(

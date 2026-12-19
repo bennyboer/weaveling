@@ -305,5 +305,5 @@ fn say_about_side(shown: &str, side: &str) -> String {
     args.set("idea", shown.to_owned());
     args.set("side", side.to_owned());
 
-    speech::say_with("board-resize", &args)
+    speech::say_with_args("board-resize", &args)
 }

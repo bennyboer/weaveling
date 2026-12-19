@@ -180,7 +180,7 @@ fn worded(question: &Question, desk: WritingDesk) -> (&'static str, String) {
 
             (
                 "renamed-meanwhile",
-                speech::say_with("renamed-meanwhile-heading-told", &args),
+                speech::say_with_args("renamed-meanwhile-heading-told", &args),
             )
         }
         Question::RemoveSection(_) => (
@@ -193,7 +193,7 @@ fn worded(question: &Question, desk: WritingDesk) -> (&'static str, String) {
             args.set("sections", sections.len());
             let told = chosen_told(scenes.len(), sections.len(), desk.side)
                 .into_iter()
-                .map(|sentence| speech::say_with(sentence, &args))
+                .map(|sentence| speech::say_with_args(sentence, &args))
                 .collect::<Vec<_>>()
                 .join(" ");
 
@@ -207,11 +207,11 @@ fn removed_meanwhile_told(title: &str, scene: &SceneId, desk: WritingDesk) -> St
     let mut args = FluentArgs::new();
     args.set("section", title.trim().to_owned());
     match shown.trim() {
-        "" => speech::say_with("removed-meanwhile-told-unnamed", &args),
+        "" => speech::say_with_args("removed-meanwhile-told-unnamed", &args),
         shown => {
             args.set("scene", shown.to_owned());
 
-            speech::say_with("removed-meanwhile-told", &args)
+            speech::say_with_args("removed-meanwhile-told", &args)
         }
     }
 }

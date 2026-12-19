@@ -160,7 +160,7 @@ fn given(speech: Speech, comments: u32, remarks: u32) -> String {
         let mut told = FluentArgs::new();
         told.set("count", count);
 
-        speech.say_with(message, &told)
+        speech.say_with_args(message, &told)
     };
     match (comments, remarks) {
         (_, 0) => counted("notice-feedback-given-comments", comments),
@@ -173,7 +173,7 @@ fn given(speech: Speech, comments: u32, remarks: u32) -> String {
             );
             told.set("remarks", counted("notice-feedback-given-remarks", remarks));
 
-            speech.say_with("notice-feedback-given-both", &told)
+            speech.say_with_args("notice-feedback-given-both", &told)
         }
     }
 }
@@ -262,7 +262,7 @@ fn said(speech: Speech, news: &News) -> String {
         Told::SharedWithYou { .. } => by_or_not(news, "notice-shared-by", "notice-shared"),
     };
 
-    speech.say_with(message, &told)
+    speech.say_with_args(message, &told)
 }
 
 /// The message of a notice, one naming who it is from where it is from someone named.

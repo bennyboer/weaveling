@@ -243,7 +243,7 @@ impl DetailsChange {
                 args.set("from", from.shown());
                 args.set("to", to.shown());
 
-                speech.say_with("project-details-changing-the-marks", &args)
+                speech.say_with_args("project-details-changing-the-marks", &args)
             }),
             html::div().class("dialog-actions").child((
                 html::button()
@@ -277,12 +277,12 @@ fn restyling(
                     args.set("done", done);
                     args.set("total", total);
 
-                    speech.say_with("restyling-running", &args)
+                    speech.say_with_args("restyling-running", &args)
                 }
                 Restyled::Finished => {
                     args.set("marks", to.shown());
 
-                    speech.say_with("restyling-finished", &args)
+                    speech.say_with_args("restyling-finished", &args)
                 }
             }
         }),

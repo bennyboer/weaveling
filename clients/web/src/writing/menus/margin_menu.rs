@@ -99,7 +99,7 @@ impl MarginMenu {
                     args.set("menu", speech::say(named));
                     args.set("keys", speech::say("keys-shift-f10"));
 
-                    speech::say_with("menu-button-title", &args)
+                    speech::say_with_args("menu-button-title", &args)
                 })
             })
             .attr("aria-haspopup", "menu")

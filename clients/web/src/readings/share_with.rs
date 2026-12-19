@@ -235,7 +235,7 @@ pub(crate) async fn invited_into(copy: &ReadingCopyId, asked: Asked) -> String {
             let mut told = FluentArgs::new();
             told.set("count", made.len());
 
-            speech::say_with("share-made-invited", &told)
+            speech::say_with_args("share-made-invited", &told)
         }
         Err(_) => speech::say("share-made-not-invited"),
     }

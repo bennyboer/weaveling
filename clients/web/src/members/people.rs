@@ -264,7 +264,7 @@ impl People {
             .attr("aria-label", move || {
                 let mut told = FluentArgs::new();
                 told.set("name", crate::members::people::shown_name(&named));
-                speech::say_with("members-role-of", &told)
+                speech::say_with_args("members-role-of", &told)
             })
             .on(ev::change, move |event| {
                 if let Some(to) = Role::of(&event_target_value(&event)) {

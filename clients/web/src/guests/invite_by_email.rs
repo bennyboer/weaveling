@@ -150,7 +150,7 @@ impl Inviting {
                     .child(move || {
                         let mut told = FluentArgs::new();
                         told.set("count", inviting.people.count().max(1));
-                        speech::say_with("invite-send", &told)
+                        speech::say_with_args("invite-send", &told)
                     }),
             )),
         ))

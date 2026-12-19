@@ -27,7 +27,7 @@ fn candidate(member: &Member) -> String {
     told.set("name", crate::members::people::shown_name(&member.name));
     told.set("role", speech::say(member.role.message()));
 
-    speech::say_with("members-candidate", &told)
+    speech::say_with_args("members-candidate", &told)
 }
 
 fn handing_over(

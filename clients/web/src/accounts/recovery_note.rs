@@ -33,7 +33,7 @@ pub fn recovery_note() -> impl IntoView {
                     html::span().child(if last {
                         speech::say("recovery-note-last")
                     } else {
-                        speech::say_about("recovery-note", "left", &left.to_string())
+                        speech::say_with("recovery-note", &[("left", left.to_string().into())])
                     }),
                     view! {
                         <A href=route::SECURITY on:click=move |_| session.recovery_code_noted()>

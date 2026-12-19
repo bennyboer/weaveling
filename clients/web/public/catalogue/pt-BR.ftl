@@ -1255,7 +1255,6 @@ instance-delete-confirm = Excluir a conta
 instance-lock-dialog = Bloquear { $name }
 instance-lock-hint = { $name } sai da sessão na hora e não pode entrar de novo até a conta ser desbloqueada. O motivo fica salvo com o bloqueio e aparece aqui.
 instance-lock-reason = Motivo
-instance-lock-cancel = Cancelar
 instance-lock-confirm = Bloquear
 refused-last-operator = O último operador não pode abrir mão do papel, senão ninguém poderia gerenciar esta instância do Weaveling.
 refused-operator-address-not-verified = Só uma conta com endereço confirmado pode operar a instância.

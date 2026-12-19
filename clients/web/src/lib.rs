@@ -19,6 +19,7 @@ mod guests;
 mod http;
 mod icons;
 mod ideas;
+mod ids;
 mod instance;
 mod invitations;
 mod kept;

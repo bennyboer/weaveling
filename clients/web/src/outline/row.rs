@@ -343,7 +343,7 @@ pub(super) fn renamed_meanwhile(asked: RenamedMeanwhile, tree: OutlineTree) -> i
             args.set("theirs", asked.theirs.clone());
             args.set("mine", asked.mine.clone());
 
-            speech.say_with("renamed-meanwhile-told", &args)
+            speech.say_with_args("renamed-meanwhile-told", &args)
         })
     };
 

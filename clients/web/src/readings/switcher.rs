@@ -20,7 +20,7 @@ pub(super) fn said_with(key: &'static str, args: &[(&'static str, String)]) -> S
         told.set(*name, value.clone());
     }
 
-    speech::say_with(key, &told)
+    speech::say_with_args(key, &told)
 }
 
 pub(super) fn day(moment: time::OffsetDateTime) -> String {

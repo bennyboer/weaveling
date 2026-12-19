@@ -98,5 +98,5 @@ fn counted(key: &'static str, run: Option<(usize, usize)>) -> String {
     let mut told = FluentArgs::new();
     told.set("count", run.map_or(0, |(first, last)| last - first + 1));
 
-    speech::say_with(key, &told)
+    speech::say_with_args(key, &told)
 }

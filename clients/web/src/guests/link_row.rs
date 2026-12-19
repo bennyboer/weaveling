@@ -138,7 +138,7 @@ impl LinkRow {
         let open = Memo::new(move |_| self.invitations.menu_open_for(&self.id()));
         let mut told = FluentArgs::new();
         told.set("link", self.named.get_value());
-        let labelled = speech::say_with("links-more", &told);
+        let labelled = speech::say_with_args("links-more", &told);
 
         html::div()
             .class("acts")
@@ -204,7 +204,7 @@ impl LinkRow {
         told.set("address", self.named.get_value());
 
         html::div().class("acts asked").child((
-            html::p().child(speech::say_with("links-mail-again-asked", &told)),
+            html::p().child(speech::say_with_args("links-mail-again-asked", &told)),
             html::button()
                 .r#type("button")
                 .on(ev::click, move |_| self.invitations.stop_asking())
@@ -222,7 +222,7 @@ fn day(key: &'static str, at: OffsetDateTime) -> String {
     let mut told = FluentArgs::new();
     told.set("day", moment::human_day(at));
 
-    speech::say_with(key, &told)
+    speech::say_with_args(key, &told)
 }
 
 /// How many joined through a link, and how many may; or, for a link made for one person, that it is.
@@ -235,8 +235,8 @@ fn joined_through(invitation: &GuestInvitation) -> String {
     match invitation.meant.at_most() {
         Some(at_most) => {
             told.set("at_most", at_most);
-            speech::say_with("links-joined-of", &told)
+            speech::say_with_args("links-joined-of", &told)
         }
-        None => speech::say_with("links-joined", &told),
+        None => speech::say_with_args("links-joined", &told),
     }
 }

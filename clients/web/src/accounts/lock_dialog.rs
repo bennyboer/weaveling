@@ -1,4 +1,3 @@
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::task;
 use leptos::{IntoView, ev, html};
@@ -8,13 +7,6 @@ use crate::accounts::roster::{Intent, Roster};
 use crate::dialog;
 use crate::moment;
 use crate::speech;
-
-fn naming(key: &'static str, name: &str) -> String {
-    let mut args = FluentArgs::new();
-    args.set("name", name.to_owned());
-
-    speech::say_with(key, &args)
-}
 
 /// Asks the operator for the reason before an account is locked; it closes once the lock landed.
 #[derive(Clone, Copy)]
@@ -58,8 +50,10 @@ impl LockDialog {
 
     pub(super) fn view(self) -> impl IntoView {
         let name = self.account.with_value(|account| account.name.clone());
-        let hint = naming("instance-lock-hint", &name);
-        let title = Signal::derive(move || naming("instance-lock-dialog", &name));
+        let hint = speech::say_with("instance-lock-hint", &[("name", name.as_str().into())]);
+        let title = Signal::derive(move || {
+            speech::say_with("instance-lock-dialog", &[("name", name.as_str().into())])
+        });
 
         dialog::modal(
             title,
@@ -96,11 +90,8 @@ impl LockDialog {
     }
 
     fn actions(self) -> impl IntoView {
-        html::div().class("dialog-actions").child((
-            html::button()
-                .r#type("button")
-                .on(ev::click, move |_| self.close())
-                .child(speech::said("instance-lock-cancel")),
+        dialog::actions(
+            move || self.close(),
             html::button()
                 .r#type("submit")
                 .class("danger")
@@ -108,6 +99,6 @@ impl LockDialog {
                     self.roster.changing(&self.id()).then_some("true")
                 })
                 .child(speech::said("instance-lock-confirm")),
-        ))
+        )
     }
 }

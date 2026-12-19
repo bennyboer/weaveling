@@ -1252,7 +1252,6 @@ instance-delete-confirm = Konto löschen
 instance-lock-dialog = { $name } sperren
 instance-lock-hint = { $name } wird sofort abgemeldet und kann sich erst wieder anmelden, wenn das Konto entsperrt ist. Der Grund wird mit der Sperre gespeichert und hier angezeigt.
 instance-lock-reason = Grund
-instance-lock-cancel = Abbrechen
 instance-lock-confirm = Sperren
 refused-last-operator = Wer die Instanz als Letzte oder Letzter verwaltet, kann die Verwaltung nicht abgeben, sonst könnte niemand mehr diese Weaveling-Instanz verwalten.
 refused-operator-address-not-verified = Nur ein Konto mit bestätigter Adresse kann die Instanz verwalten.
