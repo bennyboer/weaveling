@@ -7,6 +7,7 @@ use serde::de::DeserializeOwned;
 
 use crate::http::ApiError;
 use crate::live::Subscription;
+use crate::working_copy::intent_queue::IntentQueue;
 use crate::working_copy::landed::{Lander, Landing};
 use crate::working_copy::{Answer, Failing, Intent, Landed, Versioned};
 use live_contract::FrameDTO;
@@ -33,9 +34,7 @@ enum ReadingAgain {
 /// So a held key sends only the final state, not every step.
 pub struct WorkingCopy<A: Send + Sync + 'static, I: Send + Sync + 'static> {
     confirmed: RwSignal<Option<A>>,
-    pending: RwSignal<Vec<I>>,
-    sending: RwSignal<bool>,
-    awaited: StoredValue<Vec<Option<Lander>>, LocalStorage>,
+    queue: RwSignal<IntentQueue<I, Lander>, LocalStorage>,
     send: StoredValue<Sending<A, I>, LocalStorage>,
     read: StoredValue<Reading<A>, LocalStorage>,
     failed: StoredValue<Failing, LocalStorage>,
@@ -71,9 +70,7 @@ impl<A: Versioned, I: Intent<A>> WorkingCopy<A, I> {
 
         Self {
             confirmed: RwSignal::new(None),
-            pending: RwSignal::new(Vec::new()),
-            sending: RwSignal::new(false),
-            awaited: StoredValue::new_local(Vec::new()),
+            queue: RwSignal::new_local(IntentQueue::new()),
             send: StoredValue::new_local(send),
             read: StoredValue::new_local(read),
             failed: StoredValue::new_local(failed),
@@ -99,8 +96,8 @@ impl<A: Versioned, I: Intent<A>> WorkingCopy<A, I> {
     /// It is the confirmed state with every unanswered intent of the author laid over it.
     pub fn shown(self) -> Option<A> {
         self.confirmed.get().map(|mut shown| {
-            self.pending.with(|pending| {
-                for intent in pending {
+            self.queue.with(|queue| {
+                for intent in queue.intents() {
                     intent.lay_over(&mut shown);
                 }
             });
@@ -116,33 +113,18 @@ impl<A: Versioned, I: Intent<A>> WorkingCopy<A, I> {
     /// Whether any of the author's intents is still being sent or waiting to be sent.
     /// Buttons use this to show as busy, and saving waits for it.
     pub fn unanswered(self) -> bool {
-        self.pending.with(|pending| !pending.is_empty())
+        self.queue.with(|queue| !queue.is_empty())
     }
 
     pub fn confirmed_untracked(self) -> Option<A> {
         self.confirmed.get_untracked()
     }
 
+    /// Queues an intent, merged into the last one waiting where it can be, and sends it when its
+    /// turn comes.
     pub fn intend(self, intent: I) {
-        let awaited_last = self
-            .awaited
-            .with_value(|awaited| awaited.last().is_some_and(Option::is_some));
-        let merged = self.pending.with_untracked(|pending| {
-            let waiting_last = pending.len() > usize::from(self.sending.get_untracked());
-
-            (waiting_last && !awaited_last)
-                .then(|| pending.last().and_then(|last| intent.merged_after(last)))
-                .flatten()
-        });
-
-        match merged {
-            Some(merged) => self.pending.update(|pending| {
-                if let Some(last) = pending.last_mut() {
-                    *last = merged;
-                }
-            }),
-            None => self.queue(intent, None),
-        }
+        self.queue
+            .update(|queue| queue.intend(intent, I::merged_after));
         self.send_next();
     }
 
@@ -154,16 +136,11 @@ impl<A: Versioned, I: Intent<A>> WorkingCopy<A, I> {
     /// A refusal is reported only to the caller.
     pub fn intended(self, intent: I) -> Landed {
         let landing = Rc::new(Landing::default());
-        self.queue(intent, Some(landing.clone()));
+        let lander = Lander(landing.clone());
+        self.queue.update(|queue| queue.awaited(intent, lander));
         self.send_next();
 
         Landed(landing)
-    }
-
-    fn queue(self, intent: I, landing: Option<Rc<Landing>>) {
-        self.pending.update(|pending| pending.push(intent));
-        self.awaited
-            .update_value(|awaited| awaited.push(landing.map(Lander)));
     }
 
     /// Takes in the aggregate at a version reported by the server.
@@ -245,8 +222,8 @@ impl<A: Versioned, I: Intent<A>> WorkingCopy<A, I> {
             .try_with_value(Option::is_some)
             .unwrap_or(false);
         let unanswered = self
-            .pending
-            .try_with_untracked(|pending| !pending.is_empty())
+            .queue
+            .try_with_untracked(|queue| !queue.is_empty())
             .unwrap_or(false);
         if noticing && unanswered {
             _ = self.told_meanwhile.try_set_value(true);
@@ -304,30 +281,22 @@ impl<A: Versioned, I: Intent<A>> WorkingCopy<A, I> {
     }
 
     fn send_next(self) {
-        if self.sending.get_untracked() {
-            return;
-        }
         let Some(on) = self.confirmed.get_untracked() else {
-            return;
-        };
-        let Some(intent) = self
-            .pending
-            .with_untracked(|pending| pending.first().cloned())
-        else {
             return;
         };
         let (Some(send), Some(read)) = (self.send.try_get_value(), self.read.try_get_value())
         else {
             return;
         };
-        self.sending.set(true);
+        let Some(intent) = self.queue.try_update_untracked(IntentQueue::next).flatten() else {
+            return;
+        };
 
         task::spawn_local(async move {
             let answered = self.sent(on, intent, send, read.clone()).await;
             let landed = self.taken_in_from(answered, read).await;
             self.answered(landed);
-            _ = self.sending.try_set(false);
-            if self.sending.try_get_untracked().is_some() {
+            if !self.queue.is_disposed() {
                 self.send_next();
                 self.read_what_was_held_back();
             }
@@ -387,16 +356,7 @@ impl<A: Versioned, I: Intent<A>> WorkingCopy<A, I> {
     /// Drops the intent answered from the queue, and tells whoever waits on it how it landed;
     /// a refusal nobody waits on is reported.
     fn answered(self, landed: Result<(), ApiError>) {
-        _ = self.pending.try_update(|pending| {
-            if !pending.is_empty() {
-                pending.remove(0);
-            }
-        });
-        let landing = self
-            .awaited
-            .try_update_value(|awaited| (!awaited.is_empty()).then(|| awaited.remove(0)))
-            .flatten()
-            .flatten();
+        let landing = self.queue.try_update(IntentQueue::answered).flatten();
         match (&landing, landed) {
             (Some(Lander(landing)), landed) => landing.land(landed),
             (None, Err(failure)) => self.fail(failure),
@@ -406,8 +366,8 @@ impl<A: Versioned, I: Intent<A>> WorkingCopy<A, I> {
 
     fn read_what_was_held_back(self) {
         let answered = self
-            .pending
-            .try_with_untracked(Vec::is_empty)
+            .queue
+            .try_with_untracked(IntentQueue::is_empty)
             .unwrap_or(false);
         if answered
             && self

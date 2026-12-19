@@ -1,5 +1,9 @@
 /// The working copy of one aggregate.
 mod aggregate;
+/// The author's intents not answered yet, sent one at a time.
+mod intent_queue;
+#[cfg(test)]
+mod intent_queue_tests;
 /// The answer to an intent that someone waits for.
 mod landed;
 /// A list of aggregates, each kept in its own working copy.
