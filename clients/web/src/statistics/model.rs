@@ -8,11 +8,9 @@ pub struct SceneWordCount {
     pub words: usize,
 }
 
-impl From<WordCountDTO> for SceneWordCount {
-    fn from(dto: WordCountDTO) -> Self {
-        Self {
-            scene: SceneId::from(dto.scene),
-            words: dto.words as usize,
-        }
+pub fn to_scene_word_count(dto: WordCountDTO) -> SceneWordCount {
+    SceneWordCount {
+        scene: SceneId::from(dto.scene),
+        words: dto.words as usize,
     }
 }

@@ -34,9 +34,9 @@ pub struct Blocked {
 
 /// What the account blocks.
 pub async fn blocked() -> Result<Blocked, ApiError> {
-    let told: BlocksDTO = http::parsed(http::sent(Request::get(BLOCKS)).await?, BLOCK).await?;
+    let told: BlocksDTO = http::got(BLOCKS, BLOCK).await?;
 
-    Ok(crate::blocking::service::blocked_in(told))
+    Ok(crate::blocking::service::to_blocked(told))
 }
 
 /// Allows again what a block kept out.
@@ -63,7 +63,7 @@ pub async fn blocked_for_address(token: &str) -> Result<Blocked, ApiError> {
     let response = http::sent(Request::get(ADDRESS).query([("token", token)])).await?;
     let told: BlocksDTO = http::parsed(response, BLOCK).await?;
 
-    Ok(crate::blocking::service::blocked_in(told))
+    Ok(crate::blocking::service::to_blocked(told))
 }
 
 /// Allows again what a block of the address the link's token stands for kept out.
@@ -94,7 +94,7 @@ async fn sent_link(to: &str, token: &str) -> Result<(), ApiError> {
     .map(|_| ())
 }
 
-fn blocked_in(told: BlocksDTO) -> Blocked {
+fn to_blocked(told: BlocksDTO) -> Blocked {
     let mut blocked = Blocked::default();
     for block in told.blocks {
         match (block.subject, block.from) {
@@ -162,7 +162,7 @@ mod tests {
 
         // expect: each project is read with its id, its project and its name where told, and the mail by its block
         assert_eq!(
-            crate::blocking::service::blocked_in(told),
+            crate::blocking::service::to_blocked(told),
             Blocked {
                 projects: vec![
                     BlockedProject {

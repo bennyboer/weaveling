@@ -80,10 +80,6 @@ impl Speech {
         crate::speech::catalogue::worded(self.spoken.get(), message, None)
     }
 
-    pub fn say_with_args(self, message: &str, args: &FluentArgs) -> String {
-        crate::speech::catalogue::worded(self.spoken.get(), message, Some(args))
-    }
-
     /// Says a message with the values it names, as `("name", value.into())` pairs.
     pub fn say_with(self, message: &str, args: &[(&str, FluentValue<'_>)]) -> String {
         let args = crate::speech::arguments(args);
@@ -100,28 +96,22 @@ pub fn say(message: &str) -> String {
     crate::speech::catalogue::worded(spoken_here(), message, None)
 }
 
-pub fn say_with_args(message: &str, args: &FluentArgs) -> String {
-    crate::speech::catalogue::worded(spoken_here(), message, Some(args))
-}
-
 /// Says a message with the values it names, as `("name", value.into())` pairs.
 pub fn say_with(message: &str, args: &[(&str, FluentValue<'_>)]) -> String {
+    crate::speech::say_in(spoken_here(), message, args)
+}
+
+/// Says a message with the values it names in the language given, wherever the words are asked for.
+pub fn say_in(language: Language, message: &str, args: &[(&str, FluentValue<'_>)]) -> String {
     let args = crate::speech::arguments(args);
 
-    crate::speech::catalogue::worded(spoken_here(), message, Some(&args))
+    crate::speech::catalogue::worded(language, message, Some(&args))
 }
 
 fn arguments<'a>(args: &[(&str, FluentValue<'a>)]) -> FluentArgs<'a> {
     args.iter()
         .map(|(name, value)| ((*name).to_owned(), value.clone()))
         .collect()
-}
-
-pub fn say_about(message: &str, name: &str, value: &str) -> String {
-    let mut args = FluentArgs::new();
-    args.set(name.to_owned(), value.to_owned());
-
-    crate::speech::catalogue::worded(spoken_here(), message, Some(&args))
 }
 
 /// The language spoken where the words are asked for.

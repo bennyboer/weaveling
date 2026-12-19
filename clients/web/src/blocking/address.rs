@@ -123,10 +123,9 @@ impl LinkAsked {
     fn mailed(self, to: String) -> impl IntoView {
         (
             html::h1().child(speech::said("blocked-address-mailed-title")),
-            html::p().class("hint").child(speech::say_about(
+            html::p().class("hint").child(speech::say_with(
                 "blocked-address-mailed",
-                "address",
-                &to,
+                &[("address", to.as_str().into())],
             )),
             html::p()
                 .class("hint")

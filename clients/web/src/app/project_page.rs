@@ -46,10 +46,10 @@ pub fn unless_gone<V: IntoView + 'static, P: Fn() -> V + Send + Sync + 'static>(
     let gone = Memo::new(move |_| open_project.refused().as_ref().and_then(gone_as));
 
     move || match gone.get() {
-        Some(Gone::NoMore) => {
-            missing::not_found(|| speech::say_about("problem-not-found", "subject", "project"))
-                .into_any()
-        }
+        Some(Gone::NoMore) => missing::not_found(|| {
+            speech::say_with("problem-not-found", &[("subject", "project".into())])
+        })
+        .into_any(),
         Some(Gone::NeverThere) => missing::not_found(|| speech::say("missing")).into_any(),
         None => page().into_any(),
     }

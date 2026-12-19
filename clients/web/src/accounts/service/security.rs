@@ -5,9 +5,8 @@ use accounts_contract::{
 };
 use gloo_net::http::Request;
 
-use crate::accounts::listed::moment;
+use crate::accounts::model::{HeldKey, KeyId, PreferredWay, SecondStepWay};
 use crate::accounts::service::SUBJECT;
-use crate::accounts::{HeldKey, PreferredWay, SecondStepWay};
 use crate::http;
 use crate::http::ApiError;
 
@@ -90,16 +89,16 @@ pub async fn draw_recovery_codes(password: &str) -> Result<Vec<String>, ApiError
 
 /// Returns the account's keys that answer its second step, the oldest first.
 pub async fn keys() -> Result<Vec<HeldKey>, ApiError> {
-    let listed: Vec<KeyDTO> = http::parsed(http::sent(Request::get(KEYS)).await?, SUBJECT).await?;
+    let listed: Vec<KeyDTO> = http::got(KEYS, SUBJECT).await?;
 
-    listed.into_iter().map(held_key).collect()
+    listed.into_iter().map(to_held_key).collect()
 }
 
-pub(super) fn held_key(key: KeyDTO) -> Result<HeldKey, ApiError> {
+pub(super) fn to_held_key(key: KeyDTO) -> Result<HeldKey, ApiError> {
     Ok(HeldKey {
-        since: moment(&key.since)?,
+        since: crate::accounts::model::moment(&key.since)?,
         signs_in_alone: key.role == key_role::PRIMARY,
-        id: key.key,
+        id: KeyId::from(key.key),
         name: key.name,
     })
 }
@@ -109,7 +108,7 @@ pub(super) fn held_key(key: KeyDTO) -> Result<HeldKey, ApiError> {
 /// If `replacing` names a key, the new key takes its place.
 pub async fn begin_adding_key(
     passkey: bool,
-    replacing: Option<&str>,
+    replacing: Option<&KeyId>,
     password: &str,
 ) -> Result<serde_json::Value, ApiError> {
     let payload = KeyChallengeRequest {
@@ -119,7 +118,7 @@ pub async fn begin_adding_key(
             key_role::SECOND_FACTOR
         }
         .to_owned(),
-        replacing: replacing.map(ToOwned::to_owned),
+        replacing: replacing.map(|key| key.as_str().to_owned()),
         password: password.to_owned(),
     };
     let asked: KeyChallengeDTO = http::parsed(
@@ -132,7 +131,7 @@ pub async fn begin_adding_key(
 }
 
 pub async fn promote_key(
-    id: &str,
+    id: &KeyId,
     answer: serde_json::Value,
     password: &str,
 ) -> Result<(), ApiError> {
@@ -151,7 +150,7 @@ pub async fn promote_key(
 
 /// Turns a passkey into a key that answers the second step.
 /// Returns the new recovery codes if this is the account's first second step.
-pub async fn demote_key(id: &str, password: &str) -> Result<Option<Vec<String>>, ApiError> {
+pub async fn demote_key(id: &KeyId, password: &str) -> Result<Option<Vec<String>>, ApiError> {
     let payload = PasswordRequest {
         password: password.to_owned(),
     };
@@ -183,7 +182,7 @@ pub async fn finish_adding_key(
     Ok(added.recovery_codes)
 }
 
-pub async fn rename_key(id: &str, name: &str) -> Result<(), ApiError> {
+pub async fn rename_key(id: &KeyId, name: &str) -> Result<(), ApiError> {
     let payload = RenameKeyRequest {
         name: name.to_owned(),
     };
@@ -196,7 +195,7 @@ pub async fn rename_key(id: &str, name: &str) -> Result<(), ApiError> {
     .map(|_| ())
 }
 
-pub async fn remove_key(id: &str, password: &str) -> Result<(), ApiError> {
+pub async fn remove_key(id: &KeyId, password: &str) -> Result<(), ApiError> {
     let payload = PasswordRequest {
         password: password.to_owned(),
     };

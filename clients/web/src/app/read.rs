@@ -21,8 +21,10 @@ pub fn ReadPage() -> impl IntoView {
     });
 
     move || match copy_gone.get() {
-        true => missing::not_found(|| speech::say_about("problem-not-found", "subject", "copy"))
-            .into_any(),
+        true => missing::not_found(|| {
+            speech::say_with("problem-not-found", &[("subject", "copy".into())])
+        })
+        .into_any(),
         false => project_page::project_page(Viewing::Read, move |project| {
             view::reading_view(project, params.read().get("copy"), copy_gone)
         })

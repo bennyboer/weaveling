@@ -1,10 +1,11 @@
-use crate::members::listed::{Members, Role};
+use crate::accounts::model::AccountId;
+use crate::members::model::{Members, Role};
 use crate::working_copy;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Intent {
-    ChangeRole { account: String, to: Role },
-    Remove { account: String },
+    ChangeRole { account: AccountId, to: Role },
+    Remove { account: AccountId },
 }
 
 impl working_copy::Intent<Members> for Intent {
@@ -14,12 +15,12 @@ impl working_copy::Intent<Members> for Intent {
                 if let Some(member) = on
                     .people
                     .iter_mut()
-                    .find(|member| &member.account == account)
+                    .find(|member| member.account == *account)
                 {
                     member.role = *to;
                 }
             }
-            Self::Remove { account } => on.people.retain(|member| &member.account != account),
+            Self::Remove { account } => on.people.retain(|member| member.account != *account),
         }
     }
 
@@ -49,12 +50,12 @@ impl Intent {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::members::listed::Member;
+    use crate::members::model::Member;
     use crate::working_copy::Intent as _;
 
     fn a_member(account: &str, role: Role) -> Member {
         Member {
-            account: account.to_owned(),
+            account: AccountId::from(account.to_owned()),
             role,
             name: None,
             email: None,
@@ -83,7 +84,7 @@ mod tests {
 
     fn changing(account: &str, to: Role) -> Intent {
         Intent::ChangeRole {
-            account: account.to_owned(),
+            account: AccountId::from(account.to_owned()),
             to,
         }
     }
@@ -114,11 +115,11 @@ mod tests {
 
         // when: a member is removed, and an account that is none of them
         Intent::Remove {
-            account: "account_hedy".to_owned(),
+            account: AccountId::from("account_hedy".to_owned()),
         }
         .lay_over(&mut members);
         Intent::Remove {
-            account: "account_lin".to_owned(),
+            account: AccountId::from("account_lin".to_owned()),
         }
         .lay_over(&mut members);
 
@@ -152,14 +153,14 @@ mod tests {
             ),
             (
                 Intent::Remove {
-                    account: "account_grace".to_owned(),
+                    account: AccountId::from("account_grace".to_owned()),
                 },
                 changing("account_grace", Role::Owner),
             ),
             (
                 changing("account_grace", Role::Owner),
                 Intent::Remove {
-                    account: "account_grace".to_owned(),
+                    account: AccountId::from("account_grace".to_owned()),
                 },
             ),
         ] {
@@ -171,7 +172,7 @@ mod tests {
     fn a_removal_that_landed_is_the_members_without_them_one_version_on() {
         // when: a removal lands on some members
         let landed = Intent::Remove {
-            account: "account_grace".to_owned(),
+            account: AccountId::from("account_grace".to_owned()),
         }
         .landed_on(&some_members());
 

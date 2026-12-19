@@ -185,7 +185,12 @@ impl Composer {
                 .map(|held| held.editor.written())
         })?;
         match serde_json::from_str::<Vec<CommentBlockDTO>>(&written) {
-            Ok(blocks) => Some(blocks.into_iter().map(CommentBlock::from).collect()),
+            Ok(blocks) => Some(
+                blocks
+                    .into_iter()
+                    .map(crate::feedback::model::to_comment_block)
+                    .collect(),
+            ),
             Err(failed) => {
                 warn!("the comment written could not be read: {failed}");
                 None

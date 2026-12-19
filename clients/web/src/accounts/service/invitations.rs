@@ -7,6 +7,7 @@ use crate::accounts::service::ACCOUNT;
 use crate::asking;
 use crate::http;
 use crate::http::ApiError;
+use crate::invitations::model::InvitationId;
 
 const TAKEN_UP: &str = "/api/accounts/current/invitations/accept";
 const MY_INVITATIONS: &str = "/api/accounts/current/invitations";
@@ -45,7 +46,7 @@ pub enum Answer {
     Decline,
 }
 
-fn answered_at(invitation: &str, answer: Answer) -> String {
+fn answered_at(invitation: &InvitationId, answer: Answer) -> String {
     let answered = match answer {
         Answer::Accept => "accept",
         Answer::Decline => "decline",
@@ -58,7 +59,7 @@ fn answered_at(invitation: &str, answer: Answer) -> String {
 ///
 /// If the server refuses the invitation as invalid, the answer is sent again a few times.
 /// This is because the list of invitations can show an invitation a moment before it can be accepted.
-pub async fn answer_invitation(invitation: &str, answer: Answer) -> Result<(), ApiError> {
+pub async fn answer_invitation(invitation: &InvitationId, answer: Answer) -> Result<(), ApiError> {
     asking::until_it_holds(
         || invitation_answered(invitation, answer),
         |answered| !not_yet_takeable(answered),
@@ -67,7 +68,7 @@ pub async fn answer_invitation(invitation: &str, answer: Answer) -> Result<(), A
     .await
 }
 
-async fn invitation_answered(invitation: &str, answer: Answer) -> Result<(), ApiError> {
+async fn invitation_answered(invitation: &InvitationId, answer: Answer) -> Result<(), ApiError> {
     http::checked(
         http::sent(Request::post(&answered_at(invitation, answer))).await?,
         ACCOUNT,
@@ -88,11 +89,17 @@ mod tests {
     fn an_invitation_is_accepted_or_declined_at_its_own_address() {
         // expect: each answer goes to the invitation's address under its own name
         assert_eq!(
-            answered_at("invitation_1", Answer::Accept),
+            answered_at(
+                &InvitationId::from("invitation_1".to_owned()),
+                Answer::Accept
+            ),
             "/api/accounts/current/invitations/invitation_1/accept"
         );
         assert_eq!(
-            answered_at("invitation_1", Answer::Decline),
+            answered_at(
+                &InvitationId::from("invitation_1".to_owned()),
+                Answer::Decline
+            ),
             "/api/accounts/current/invitations/invitation_1/decline"
         );
     }

@@ -1,4 +1,3 @@
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
@@ -79,9 +78,7 @@ impl LinksDialog {
             Making::Link => speech::say("links-new-title"),
             Making::ByEmail => speech::say("invite-title"),
             Making::Nothing => self.known.removing_title().unwrap_or_else(|| {
-                let mut told = FluentArgs::new();
-                told.set("copy", self.named.get_value());
-                speech::say_with_args("links-title", &told)
+                speech::say_with("links-title", &[("copy", self.named.get_value().into())])
             }),
         }
     }
@@ -188,9 +185,7 @@ impl LinksDialog {
             .on(ev::click, move |_| tab.set(shown))
             .child((
                 html::span().class("long").child(move || {
-                    let mut told = FluentArgs::new();
-                    told.set("count", count.get().unwrap_or(0));
-                    speech::say_with_args(key, &told)
+                    speech::say_with(key, &[("count", count.get().unwrap_or(0).into())])
                 }),
                 html::span().class("short").child(speech::said(short)),
                 html::span()
@@ -259,16 +254,17 @@ fn listed(
         },
         move || {
             invitations.folded().map(|(count, withdrawn)| {
-                let mut told = FluentArgs::new();
-                told.set("count", count);
-                told.set("withdrawn", withdrawn);
+                let told = speech::say_with(
+                    "links-show-all",
+                    &[("count", count.into()), ("withdrawn", withdrawn.into())],
+                );
 
                 html::button()
                     .r#type("button")
                     .class("links-more")
                     .attr("aria-expanded", "false")
                     .on(ev::click, move |_| invitations.showing_all.set(true))
-                    .child(speech::say_with_args("links-show-all", &told))
+                    .child(told)
             })
         },
         closing(close),
@@ -277,11 +273,11 @@ fn listed(
 
 /// That the last invitations by email are on their way.
 fn on_their_way(invited: Invited) -> impl IntoView {
-    let mut told = FluentArgs::new();
-    told.set("count", invited.count);
-
     html::p()
         .class("links-invited")
         .role("status")
-        .child(speech::say_with_args("invited", &told))
+        .child(speech::say_with(
+            "invited",
+            &[("count", invited.count.into())],
+        ))
 }

@@ -6,8 +6,7 @@ use leptos::ev;
 use leptos::prelude::*;
 use time::OffsetDateTime;
 
-use crate::accounts::PendingDeletion;
-use crate::accounts::listed::{ListedAccount, OperatorLock};
+use crate::accounts::model::{AccountId, KeyId, ListedAccount, OperatorLock, PendingDeletion};
 use crate::accounts::service;
 use crate::http::ApiError;
 use crate::paged::Paged;
@@ -25,7 +24,7 @@ pub(super) enum Intent {
     Appoint,
     Dismiss,
     TurnOffSecondFactor,
-    RemoveKey(String),
+    RemoveKey(KeyId),
     MarkForDeletion {
         until: OffsetDateTime,
     },
@@ -36,7 +35,7 @@ pub(super) enum Intent {
 /// their working copies; what failed last, the menu open, and the dialog asked for an account.
 #[derive(Clone, Copy)]
 pub(super) struct Roster {
-    accounts: WorkingCopies<String, ListedAccount, Intent>,
+    accounts: WorkingCopies<AccountId, ListedAccount, Intent>,
     pages: Paged<ListedAccount>,
     pub(super) refused: Refused,
     /// Whether what failed last was a deletion refused until the account's projects are handed over.
@@ -44,14 +43,14 @@ pub(super) struct Roster {
     pub(super) changing_role: RwSignal<Option<ListedAccount>>,
     pub(super) seeing_ways_in: RwSignal<Option<ListedAccount>>,
     pub(super) deleting: RwSignal<Option<ListedAccount>>,
-    menu: RwSignal<Option<String>>,
+    menu: RwSignal<Option<AccountId>>,
 }
 
 impl Roster {
     pub(super) fn asked() -> Self {
         let refused = Refused::new();
         let accounts = WorkingCopies::new(
-            move |id: String, on: ListedAccount, intent: Intent| async move {
+            move |id: AccountId, on: ListedAccount, intent: Intent| async move {
                 match &intent {
                     Intent::Lock { typed, .. } => {
                         service::lock_account(&id, typed, on.version).await?
@@ -73,7 +72,7 @@ impl Roster {
                     service::listed_account(&id).await.ok(),
                 ))
             },
-            move |id: String| async move { service::listed_account(&id).await },
+            move |id: AccountId| async move { service::listed_account(&id).await },
             move |failure| refused.tell(failure),
         );
         let roster = Self {
@@ -97,7 +96,7 @@ impl Roster {
     /// version keeps it.
     fn take_in_each_page(self) {
         Effect::new(move |_| {
-            let listed: Vec<(String, ListedAccount)> = self.pages.listed.with(|listed| {
+            let listed: Vec<(AccountId, ListedAccount)> = self.pages.listed.with(|listed| {
                 listed
                     .iter()
                     .map(|account| (account.id.clone(), account.clone()))
@@ -178,14 +177,14 @@ impl Roster {
             || self.deleting.with(Option::is_some)
     }
 
-    pub(super) fn menu_open_on(self, id: &str) -> bool {
-        self.menu.with(|menu| menu.as_deref() == Some(id))
+    pub(super) fn menu_open_on(self, id: &AccountId) -> bool {
+        self.menu.with(|menu| menu.as_ref() == Some(id))
     }
 
     /// Opens the menu of the account, or closes it where it was open.
-    pub(super) fn toggle_menu(self, id: &str) {
+    pub(super) fn toggle_menu(self, id: &AccountId) {
         self.menu
-            .update(|menu| *menu = (menu.as_deref() != Some(id)).then(|| id.to_owned()));
+            .update(|menu| *menu = (menu.as_ref() != Some(id)).then(|| id.clone()));
     }
 
     pub(super) fn close_menu(self) {
@@ -194,7 +193,7 @@ impl Roster {
 
     pub(super) fn intended(
         self,
-        id: &String,
+        id: &AccountId,
         intent: Intent,
     ) -> impl Future<Output = bool> + use<> {
         let landing = (!untrack(|| self.accounts.unanswered_on(id))).then(|| {
@@ -213,16 +212,16 @@ impl Roster {
         }
     }
 
-    pub(super) fn changing(self, id: &String) -> bool {
+    pub(super) fn changing(self, id: &AccountId) -> bool {
         self.accounts.unanswered_on(id)
     }
 
-    pub(super) fn unlock(self, id: String) {
+    pub(super) fn unlock(self, id: AccountId) {
         self.forget_refused();
         self.accounts.intend(&id, Intent::Unlock);
     }
 
-    pub(super) fn keep(self, id: String) {
+    pub(super) fn keep(self, id: AccountId) {
         self.forget_refused();
         self.accounts.intend(&id, Intent::Keep);
     }
@@ -291,7 +290,7 @@ mod tests {
 
     fn grace(operator: bool, lock: Option<OperatorLock>) -> ListedAccount {
         ListedAccount {
-            id: "account_2".to_owned(),
+            id: AccountId::from("account_2".to_owned()),
             version: 3,
             name: "Grace Hopper".to_owned(),
             email: "grace@example.com".to_owned(),
@@ -359,7 +358,13 @@ mod tests {
 
         // expect: turning the app off or removing a key, another way may still answer it
         assert!(shown(stepping.clone(), &Intent::TurnOffSecondFactor).second_factor);
-        assert!(shown(stepping, &Intent::RemoveKey("key_blue".to_owned())).second_factor);
+        assert!(
+            shown(
+                stepping,
+                &Intent::RemoveKey(KeyId::from("key_blue".to_owned()))
+            )
+            .second_factor
+        );
     }
 
     #[test]
@@ -393,9 +398,9 @@ mod tests {
         assert_eq!(Intent::Unlock.merged_after(&a_lock_for("First.")), None);
         assert_eq!(Intent::Dismiss.merged_after(&Intent::Appoint), None);
         // and: removing one key never stands in for removing another
-        let blue = Intent::RemoveKey("key_blue".to_owned());
+        let blue = Intent::RemoveKey(KeyId::from("key_blue".to_owned()));
         assert_eq!(
-            Intent::RemoveKey("key_green".to_owned()).merged_after(&blue),
+            Intent::RemoveKey(KeyId::from("key_green".to_owned())).merged_after(&blue),
             None
         );
         assert_eq!(blue.merged_after(&blue), Some(blue.clone()));

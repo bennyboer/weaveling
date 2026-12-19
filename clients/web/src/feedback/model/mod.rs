@@ -1,7 +1,7 @@
 /// What a comment says, in blocks and runs, and who is mentioned in it.
 mod comment;
 
-pub use comment::{CommentBlock, CommentRun, Who};
+pub use comment::{CommentBlock, CommentRun, Who, to_comment_block, to_comment_run, to_who};
 
 use std::collections::HashMap;
 
@@ -39,12 +39,11 @@ pub enum FeedbackKind {
     Remark,
 }
 
-impl From<FeedbackKindDTO> for FeedbackKind {
-    fn from(dto: FeedbackKindDTO) -> Self {
-        match dto {
-            FeedbackKindDTO::Comment => Self::Comment,
-            FeedbackKindDTO::Remark => Self::Remark,
-        }
+/// What a piece of feedback is, as the feedback tells it.
+pub fn to_feedback_kind(dto: FeedbackKindDTO) -> FeedbackKind {
+    match dto {
+        FeedbackKindDTO::Comment => FeedbackKind::Comment,
+        FeedbackKindDTO::Remark => FeedbackKind::Remark,
     }
 }
 
@@ -74,14 +73,13 @@ pub struct Giver {
     pub a_guest: bool,
 }
 
-impl From<ListedGiverDTO> for Giver {
-    fn from(dto: ListedGiverDTO) -> Self {
-        Self {
-            a_guest: dto.giver.starts_with("guest:"),
-            giver: dto.giver,
-            by_you: dto.by_you,
-            name: dto.name,
-        }
+/// Whoever gave feedback, as the feedback lists them.
+pub fn to_giver(dto: ListedGiverDTO) -> Giver {
+    Giver {
+        a_guest: dto.giver.starts_with("guest:"),
+        giver: dto.giver,
+        by_you: dto.by_you,
+        name: dto.name,
     }
 }
 
@@ -94,21 +92,20 @@ pub struct Pending {
     pub total: u32,
 }
 
-impl From<PendingDTO> for Pending {
-    fn from(dto: PendingDTO) -> Self {
-        Self {
-            scenes: dto
-                .scenes
-                .into_iter()
-                .map(|(scene, count)| (SceneId::from(scene), count))
-                .collect(),
-            sections: dto
-                .sections
-                .into_iter()
-                .map(|(section, count)| (SectionId::from(section), count))
-                .collect(),
-            total: dto.total,
-        }
+/// How much feedback is not done yet, as the feedback counts it.
+pub fn to_pending(dto: PendingDTO) -> Pending {
+    Pending {
+        scenes: dto
+            .scenes
+            .into_iter()
+            .map(|(scene, count)| (SceneId::from(scene), count))
+            .collect(),
+        sections: dto
+            .sections
+            .into_iter()
+            .map(|(section, count)| (SectionId::from(section), count))
+            .collect(),
+        total: dto.total,
     }
 }
 
@@ -192,94 +189,98 @@ pub struct Reply {
     pub erased: bool,
 }
 
-impl TryFrom<FeedbackDTO> for Reply {
-    type Error = ApiError;
+/// A reply, as the feedback tells it.
+/// A reply is about the piece it replies to; anything else is no reply.
+pub fn to_reply(dto: FeedbackDTO) -> Result<Reply, ApiError> {
+    let AboutDTO::Feedback { feedback: root } = dto.about else {
+        return Err(ApiError::Unexpected);
+    };
 
-    /// A reply is about the piece it replies to; anything else is no reply.
-    fn try_from(dto: FeedbackDTO) -> Result<Self, ApiError> {
-        let AboutDTO::Feedback { feedback: root } = dto.about else {
-            return Err(ApiError::Unexpected);
-        };
-
-        Ok(Self {
-            id: FeedbackId::from(dto.id),
-            root: FeedbackId::from(root),
-            comment: dto.comment.into_iter().map(CommentBlock::from).collect(),
-            by_you: dto.by_you,
-            written_by: dto.written_by,
-            by_a_guest: dto.by_a_guest,
-            written_at: moment(&dto.written_at)?,
-            edited: dto.edited,
-            erased: dto.erased,
-        })
-    }
+    Ok(Reply {
+        id: FeedbackId::from(dto.id),
+        root: FeedbackId::from(root),
+        comment: dto
+            .comment
+            .into_iter()
+            .map(crate::feedback::model::to_comment_block)
+            .collect(),
+        by_you: dto.by_you,
+        written_by: dto.written_by,
+        by_a_guest: dto.by_a_guest,
+        written_at: crate::feedback::model::moment(&dto.written_at)?,
+        edited: dto.edited,
+        erased: dto.erased,
+    })
 }
 
 fn moment(written: &str) -> Result<OffsetDateTime, ApiError> {
     OffsetDateTime::parse(written, &Rfc3339).map_err(|_| ApiError::Unexpected)
 }
 
-impl TryFrom<FeedbackDTO> for Feedback {
-    type Error = ApiError;
+/// A piece of feedback, as the feedback tells it.
+pub fn to_feedback(dto: FeedbackDTO) -> Result<Feedback, ApiError> {
+    Ok(Feedback {
+        id: FeedbackId::from(dto.id),
+        about: crate::feedback::model::to_about(dto.about)?,
+        kind: crate::feedback::model::to_feedback_kind(dto.kind),
+        comment: dto
+            .comment
+            .into_iter()
+            .map(crate::feedback::model::to_comment_block)
+            .collect(),
+        draft: dto.draft,
+        by_you: dto.by_you,
+        written_by: dto.written_by,
+        by_a_guest: dto.by_a_guest,
+        written_at: crate::feedback::model::moment(&dto.written_at)?,
+        submitted_at: dto
+            .submitted_at
+            .as_deref()
+            .map(crate::feedback::model::moment)
+            .transpose()?,
+        edited: dto.edited,
+        done: dto.done,
+        replies: dto.replies,
+        erased: dto.erased,
+    })
+}
 
-    fn try_from(dto: FeedbackDTO) -> Result<Self, ApiError> {
-        Ok(Self {
-            id: FeedbackId::from(dto.id),
-            about: About::try_from(dto.about)?,
-            kind: FeedbackKind::from(dto.kind),
-            comment: dto.comment.into_iter().map(CommentBlock::from).collect(),
-            draft: dto.draft,
-            by_you: dto.by_you,
-            written_by: dto.written_by,
-            by_a_guest: dto.by_a_guest,
-            written_at: moment(&dto.written_at)?,
-            submitted_at: dto.submitted_at.as_deref().map(moment).transpose()?,
-            edited: dto.edited,
-            done: dto.done,
-            replies: dto.replies,
-            erased: dto.erased,
-        })
+/// What a piece of feedback is about, as the feedback tells it.
+/// A comment is about a place in a reading copy; a reply, about another piece, is read as a reply instead.
+pub fn to_about(dto: AboutDTO) -> Result<About, ApiError> {
+    match dto {
+        AboutDTO::ReadingCopy {
+            reading_copy,
+            place,
+        } => Ok(About::ReadingCopy {
+            reading_copy: ReadingCopyId::from(reading_copy),
+            place: crate::feedback::model::to_reading_copy_place(place),
+        }),
+        AboutDTO::Feedback { .. } => Err(ApiError::Unexpected),
     }
 }
 
-impl TryFrom<AboutDTO> for About {
-    type Error = ApiError;
-
-    /// A comment is about a place in a reading copy; a reply, about another piece, is read as a reply instead.
-    fn try_from(dto: AboutDTO) -> Result<Self, ApiError> {
-        match dto {
-            AboutDTO::ReadingCopy {
-                reading_copy,
-                place,
-            } => Ok(Self::ReadingCopy {
-                reading_copy: ReadingCopyId::from(reading_copy),
-                place: ReadingCopyPlace::from(place),
-            }),
-            AboutDTO::Feedback { .. } => Err(ApiError::Unexpected),
+/// Where in a reading copy a piece of feedback is, as the feedback tells it.
+pub fn to_reading_copy_place(dto: ReadingCopyPlaceDTO) -> ReadingCopyPlace {
+    match dto {
+        ReadingCopyPlaceDTO::Passage {
+            scene,
+            block_path,
+            from,
+            to,
+            quote,
+        } => ReadingCopyPlace::Passage {
+            scene: SceneId::from(scene),
+            block_path,
+            from,
+            to,
+            quote,
+        },
+        ReadingCopyPlaceDTO::Scene { scene } => ReadingCopyPlace::Scene(SceneId::from(scene)),
+        ReadingCopyPlaceDTO::Section { section } => {
+            ReadingCopyPlace::Section(SectionId::from(section))
         }
-    }
-}
-
-impl From<ReadingCopyPlaceDTO> for ReadingCopyPlace {
-    fn from(dto: ReadingCopyPlaceDTO) -> Self {
-        match dto {
-            ReadingCopyPlaceDTO::Passage {
-                scene,
-                block_path,
-                from,
-                to,
-                quote,
-            } => Self::Passage {
-                scene: SceneId::from(scene),
-                block_path,
-                from,
-                to,
-                quote,
-            },
-            ReadingCopyPlaceDTO::Scene { scene } => Self::Scene(SceneId::from(scene)),
-            ReadingCopyPlaceDTO::Section { section } => Self::Section(SectionId::from(section)),
-            ReadingCopyPlaceDTO::Whole => Self::Whole,
-        }
+        ReadingCopyPlaceDTO::Whole => ReadingCopyPlace::Whole,
     }
 }
 

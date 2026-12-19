@@ -1,4 +1,3 @@
-use fluent_bundle::FluentArgs;
 use js_sys::Array;
 use leptos::task::spawn_local;
 use wasm_bindgen::JsCast;
@@ -162,7 +161,7 @@ impl ImagesInto {
         } = self;
         let project = desk.structure.project().to_string();
         for (nth, file) in (0u32..).zip(&files) {
-            let label = speech.say_with_args("image-uploading", &named(file));
+            let label = speech.say_with("image-uploading", &[("name", file.name().into())]);
             desk.editors.told(&scene, |editor| {
                 editor.upload_started(ticket, nth, &file.name(), &label)
             });
@@ -198,11 +197,4 @@ impl ImagesInto {
                 .told(&scene, |editor| editor.forget_waiting(ticket));
         });
     }
-}
-
-fn named(file: &File) -> FluentArgs<'static> {
-    let mut args = FluentArgs::new();
-    args.set("name", file.name());
-
-    args
 }

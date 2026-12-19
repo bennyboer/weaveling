@@ -1,4 +1,3 @@
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, component, ev, html};
 use leptos_router::hooks;
@@ -96,13 +95,11 @@ impl Answer {
 
     fn view(self) -> impl IntoView {
         let session = self.session;
-        let signed_in_as = move || {
-            let mut told = FluentArgs::new();
-            if let SignInState::SignedIn(account) = session.state() {
-                told.set("email", account.email);
+        let signed_in_as = move || match session.state() {
+            SignInState::SignedIn(account) => {
+                speech::say_with("invitation-signed-in", &[("email", account.email.into())])
             }
-
-            speech::say_with_args("invitation-signed-in", &told)
+            _ => speech::say_with("invitation-signed-in", &[]),
         };
 
         (

@@ -1,4 +1,3 @@
-use fluent_bundle::FluentArgs;
 use leptos::html;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, view};
@@ -65,10 +64,10 @@ fn trashed_row(project: TrashedProject, workspace: Workspace) -> impl IntoView {
     let speech = expect_context::<Speech>();
     let kept_until = moment::human_time(project.until);
     let until = move || {
-        let mut args = FluentArgs::new();
-        args.set("moment", kept_until.clone());
-
-        speech.say_with_args("trash-kept-until", &args)
+        speech.say_with(
+            "trash-kept-until",
+            &[("moment", kept_until.as_str().into())],
+        )
     };
     let id = StoredValue::new(project.id);
 

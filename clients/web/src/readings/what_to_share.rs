@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
@@ -205,12 +204,7 @@ fn run_hint(
     run: RwSignal<Option<(usize, usize)>>,
 ) -> impl IntoView {
     html::p().class("hint").child(move || match run.get() {
-        Some((first, last)) => {
-            let mut told = FluentArgs::new();
-            told.set("count", last - first + 1);
-
-            speech::say_with_args(chosen, &told)
-        }
+        Some((first, last)) => speech::say_with(chosen, &[("count", (last - first + 1).into())]),
         None => speech::say(none),
     })
 }

@@ -18,31 +18,29 @@ const COPIES: &str = "/api/readings/copies";
 const COPY: &str = "copy";
 
 pub async fn live_book(project: &ProjectId) -> Result<Book, ApiError> {
-    let response = http::sent(Request::get(&format!("{LIVE}?project={project}"))).await?;
-    let told: ContentsDTO = http::parsed(response, SUBJECT).await?;
+    let told: ContentsDTO = http::got(&format!("{LIVE}?project={project}"), SUBJECT).await?;
 
-    Ok(Book::from(told))
+    Ok(crate::readings::model::to_book(told))
 }
 
 /// Every reading copy of a project, newest first.
 pub async fn copies(project: &ProjectId) -> Result<Vec<ListedReadingCopy>, ApiError> {
-    let response = http::sent(Request::get(&format!("{COPIES}?project={project}"))).await?;
-    let listed: Vec<ListedReadingCopyDTO> = http::parsed(response, SUBJECT).await?;
+    let listed: Vec<ListedReadingCopyDTO> =
+        http::got(&format!("{COPIES}?project={project}"), SUBJECT).await?;
 
     listed
         .into_iter()
-        .map(ListedReadingCopy::try_from)
+        .map(crate::readings::reading_copies::to_listed_reading_copy)
         .collect()
 }
 
 /// One reading copy, with the work as it was frozen.
 pub async fn reading_copy(copy: &ReadingCopyId) -> Result<(ListedReadingCopy, Book), ApiError> {
-    let response = http::sent(Request::get(&format!("{COPIES}/{copy}"))).await?;
-    let read: ReadingCopyDTO = http::parsed(response, COPY).await?;
+    let read: ReadingCopyDTO = http::got(&format!("{COPIES}/{copy}"), COPY).await?;
 
     Ok((
-        ListedReadingCopy::try_from(read.copy)?,
-        Book::from(read.contents),
+        crate::readings::reading_copies::to_listed_reading_copy(read.copy)?,
+        crate::readings::model::to_book(read.contents),
     ))
 }
 
@@ -68,7 +66,7 @@ pub async fn make_copy(copy: CopyToMake) -> Result<ListedReadingCopy, ApiError> 
     let response = http::sent_with(Request::post(COPIES), &payload).await?;
     let made: ListedReadingCopyDTO = http::parsed(response, COPY).await?;
 
-    ListedReadingCopy::try_from(made)
+    crate::readings::reading_copies::to_listed_reading_copy(made)
 }
 
 fn written(moment: OffsetDateTime) -> String {
@@ -86,7 +84,7 @@ pub async fn rename_copy(copy: &ReadingCopyId, name: &str) -> Result<ListedReadi
         http::sent_with(Request::put(&format!("{COPIES}/{copy}/name")), &payload).await?;
     let renamed: ListedReadingCopyDTO = http::parsed(response, COPY).await?;
 
-    ListedReadingCopy::try_from(renamed)
+    crate::readings::reading_copies::to_listed_reading_copy(renamed)
 }
 
 /// Deletes a reading copy for good, with its feedback.
@@ -112,5 +110,5 @@ pub async fn extend_copy(
         http::sent_with(Request::put(&format!("{COPIES}/{copy}/times")), &payload).await?;
     let extended: ListedReadingCopyDTO = http::parsed(response, COPY).await?;
 
-    ListedReadingCopy::try_from(extended)
+    crate::readings::reading_copies::to_listed_reading_copy(extended)
 }

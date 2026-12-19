@@ -145,11 +145,8 @@ impl PictureFrame {
                 html::p().child(speech::said("picture-frame-hint")),
                 self.picture(),
                 self.zooming(),
-                html::div().class("dialog-actions").child((
-                    html::button()
-                        .r#type("button")
-                        .on(ev::click, move |_| close())
-                        .child(speech::said("picture-cancel")),
+                dialog::actions(
+                    close,
                     html::button()
                         .r#type("button")
                         .class("primary")
@@ -157,7 +154,7 @@ impl PictureFrame {
                             chosen(self.framing.get_untracked().square())
                         })
                         .child(speech::said("picture-frame-confirm")),
-                )),
+                ),
             ),
         )
     }

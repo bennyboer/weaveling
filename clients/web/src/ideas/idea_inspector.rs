@@ -139,7 +139,11 @@ impl IdeaInspector {
             return;
         };
         self.asking.next();
-        let appearing: Vec<Place> = found.places.into_iter().map(Place::from).collect();
+        let appearing: Vec<Place> = found
+            .places
+            .into_iter()
+            .map(crate::appearances::model::to_place)
+            .collect();
         let unknown = self.sections.with_untracked(|sections| {
             self.scenes.with_untracked(|scenes| {
                 crate::ideas::places::any_unknown(&appearing, sections, scenes)

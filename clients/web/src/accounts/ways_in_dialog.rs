@@ -1,9 +1,8 @@
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::task;
 use leptos::{IntoView, ev, html};
 
-use crate::accounts::listed::ListedAccount;
+use crate::accounts::model::{AccountId, ListedAccount};
 use crate::accounts::roster::{Intent, Roster};
 use crate::accounts::{HeldKey, WaysIn, service};
 use crate::dialog;
@@ -18,20 +17,13 @@ enum Removing {
     Totp,
 }
 
-fn naming(key: &'static str, name: &str) -> String {
-    let mut args = FluentArgs::new();
-    args.set("name", name.to_owned());
-
-    speech::say_with_args(key, &args)
-}
-
 /// Shows the ways an account can sign in.
 ///
 /// Every way except the password can be removed, for an account holder who lost it.
 /// Each removal must be confirmed, and the dialog says what happens after it.
 #[derive(Clone, Copy)]
 pub(super) struct WaysInDialog {
-    id: StoredValue<String>,
+    id: StoredValue<AccountId>,
     name: StoredValue<String>,
     roster: Roster,
     ways: RwSignal<Option<WaysIn>>,
@@ -93,7 +85,12 @@ impl WaysInDialog {
     }
 
     pub(super) fn view(self) -> impl IntoView {
-        let title = Signal::derive(move || naming("instance-ways-dialog", &self.name.get_value()));
+        let title = Signal::derive(move || {
+            speech::say_with(
+                "instance-ways-dialog",
+                &[("name", self.name.get_value().into())],
+            )
+        });
 
         dialog::modal(
             title,
@@ -132,7 +129,10 @@ impl WaysInDialog {
     fn sure(self, seen: &WaysIn, removing: Removing) -> impl IntoView + use<> {
         let (heading, confirm) = match &removing {
             Removing::Key(key) => (
-                naming("instance-ways-removing", &key.name),
+                speech::say_with(
+                    "instance-ways-removing",
+                    &[("name", key.name.as_str().into())],
+                ),
                 if key.signs_in_alone {
                     "instance-ways-remove-passkey"
                 } else {
@@ -144,7 +144,10 @@ impl WaysInDialog {
                 "instance-ways-turn-off-app",
             ),
         };
-        let follows = naming(what_follows(seen, &removing), &self.name.get_value());
+        let follows = speech::say_with(
+            what_follows(seen, &removing),
+            &[("name", self.name.get_value().into())],
+        );
         let removing = StoredValue::new(removing);
 
         html::section()
@@ -205,19 +208,21 @@ fn row(way: Way, dialog: WaysInDialog) -> impl IntoView {
 }
 
 fn key_way(key: &HeldKey) -> Way {
-    let named = speech::say_about(
+    let named = speech::say_with(
         if key.signs_in_alone {
             "security-passkey-named"
         } else {
             "security-key-named"
         },
-        "name",
-        &key.name,
+        &[("name", key.name.as_str().into())],
     );
 
     Way {
         what: named.clone(),
-        meta: speech::say_about("security-key-added", "when", &moment::human_time(key.since)),
+        meta: speech::say_with(
+            "security-key-added",
+            &[("when", moment::human_time(key.since).into())],
+        ),
         tag: Some(if key.signs_in_alone {
             "instance-ways-signs-in-alone"
         } else {
@@ -225,7 +230,10 @@ fn key_way(key: &HeldKey) -> Way {
         }),
         act: Some((
             "instance-ways-remove",
-            naming("instance-ways-remove-named", &named),
+            speech::say_with(
+                "instance-ways-remove-named",
+                &[("name", named.as_str().into())],
+            ),
             Removing::Key(key.clone()),
         )),
     }
@@ -250,10 +258,9 @@ fn rows(seen: &WaysIn, dialog: WaysInDialog) -> impl IntoView + use<> {
         row(
             Way {
                 what: speech::say("security-app"),
-                meta: speech::say_about(
+                meta: speech::say_with(
                     "security-app-on-since",
-                    "when",
-                    &moment::human_time(since),
+                    &[("when", moment::human_time(since).into())],
                 ),
                 tag: Some("instance-ways-second-step"),
                 act: Some((
@@ -269,7 +276,7 @@ fn rows(seen: &WaysIn, dialog: WaysInDialog) -> impl IntoView + use<> {
         row(
             Way {
                 what: speech::say("security-codes"),
-                meta: speech::say_about("security-codes-left", "left", &left.to_string()),
+                meta: speech::say_with("security-codes-left", &[("left", left.to_string().into())]),
                 tag: None,
                 act: None,
             },
@@ -312,7 +319,7 @@ mod tests {
 
     fn key(id: &str, signs_in_alone: bool) -> HeldKey {
         HeldKey {
-            id: id.to_owned(),
+            id: crate::accounts::KeyId::from(id.to_owned()),
             name: id.to_owned(),
             since: OffsetDateTime::UNIX_EPOCH,
             signs_in_alone,

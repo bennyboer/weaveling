@@ -1,7 +1,6 @@
 /// The link to a project's members in the masthead.
 mod members_link;
 
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, view};
 use leptos::{ev, html};
@@ -286,11 +285,10 @@ pub(crate) fn views_switch(views: Views, here: bool) -> impl IntoView {
 fn counted(pending: LocalResource<u32>) -> impl IntoView {
     move || {
         pending.get().filter(|count| *count > 0).map(|count| {
-            let mut args = FluentArgs::new();
-            args.set("count", count);
+            let title = speech::say_with("feedback-pending-tab", &[("count", count.into())]);
 
             view! {
-                <span class="count" title=speech::say_with_args("feedback-pending-tab", &args)>
+                <span class="count" title=title>
                     {count.to_string()}
                 </span>
             }

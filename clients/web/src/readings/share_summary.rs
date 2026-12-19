@@ -1,4 +1,3 @@
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
@@ -15,10 +14,12 @@ pub(crate) fn summed_up(chosen: Chosen, step: RwSignal<Step>) -> impl IntoView {
     let what = move || match chosen.what.get() {
         What::Book => speech::say("share-whole"),
         What::Sections => {
-            crate::readings::share_summary::counted("share-summary-sections", chosen.run.get())
+            let count = crate::readings::share_summary::held_in(chosen.run.get());
+            speech::say_with("share-summary-sections", &[("count", count.into())])
         }
         What::Scenes => {
-            crate::readings::share_summary::counted("share-summary-scenes", chosen.scene_run.get())
+            let count = crate::readings::share_summary::held_in(chosen.scene_run.get());
+            speech::say_with("share-summary-scenes", &[("count", count.into())])
         }
     };
     let open = move || match chosen.times.get().0 {
@@ -93,10 +94,7 @@ impl<F: Fn() -> String + Send + Sync + 'static> SummaryRow<F> {
     }
 }
 
-/// How many sections or scenes a run holds, in words.
-fn counted(key: &'static str, run: Option<(usize, usize)>) -> String {
-    let mut told = FluentArgs::new();
-    told.set("count", run.map_or(0, |(first, last)| last - first + 1));
-
-    speech::say_with_args(key, &told)
+/// How many sections or scenes a run holds.
+fn held_in(run: Option<(usize, usize)>) -> usize {
+    run.map_or(0, |(first, last)| last - first + 1)
 }

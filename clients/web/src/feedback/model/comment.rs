@@ -47,54 +47,65 @@ pub enum CommentRun {
     Break,
 }
 
-impl From<CommentBlockDTO> for CommentBlock {
-    fn from(dto: CommentBlockDTO) -> Self {
-        match dto {
-            CommentBlockDTO::Paragraph { runs } => {
-                Self::Paragraph(runs.into_iter().map(CommentRun::from).collect())
-            }
-            CommentBlockDTO::List { ordered, items } => Self::List {
-                ordered,
-                items: items
-                    .into_iter()
-                    .map(|item| item.into_iter().map(CommentRun::from).collect())
-                    .collect(),
-            },
-            CommentBlockDTO::Quote { runs } => {
-                Self::Quote(runs.into_iter().map(CommentRun::from).collect())
-            }
-        }
+/// What a comment block says, as the feedback tells it.
+pub fn to_comment_block(dto: CommentBlockDTO) -> CommentBlock {
+    match dto {
+        CommentBlockDTO::Paragraph { runs } => CommentBlock::Paragraph(
+            runs.into_iter()
+                .map(crate::feedback::model::to_comment_run)
+                .collect(),
+        ),
+        CommentBlockDTO::List { ordered, items } => CommentBlock::List {
+            ordered,
+            items: items
+                .into_iter()
+                .map(|item| {
+                    item.into_iter()
+                        .map(crate::feedback::model::to_comment_run)
+                        .collect()
+                })
+                .collect(),
+        },
+        CommentBlockDTO::Quote { runs } => CommentBlock::Quote(
+            runs.into_iter()
+                .map(crate::feedback::model::to_comment_run)
+                .collect(),
+        ),
     }
 }
 
-impl From<CommentRunDTO> for CommentRun {
-    fn from(dto: CommentRunDTO) -> Self {
-        match dto {
-            CommentRunDTO::Mention {
-                who,
-                name,
-                in_project,
-            } => Self::Mention {
-                who: match who {
-                    MentionedDTO::Account { account } => Who::Account(account),
-                    MentionedDTO::Guest { guest } => Who::Guest(guest),
-                },
-                name,
-                in_project,
-            },
-            CommentRunDTO::Text {
-                text,
-                emphasis,
-                strong,
-                link,
-            } => Self::Text {
-                text,
-                emphasis,
-                strong,
-                link,
-            },
-            CommentRunDTO::Break => Self::Break,
-        }
+/// A run of a comment, as the feedback tells it.
+pub fn to_comment_run(dto: CommentRunDTO) -> CommentRun {
+    match dto {
+        CommentRunDTO::Mention {
+            who,
+            name,
+            in_project,
+        } => CommentRun::Mention {
+            who: crate::feedback::model::to_who(who),
+            name,
+            in_project,
+        },
+        CommentRunDTO::Text {
+            text,
+            emphasis,
+            strong,
+            link,
+        } => CommentRun::Text {
+            text,
+            emphasis,
+            strong,
+            link,
+        },
+        CommentRunDTO::Break => CommentRun::Break,
+    }
+}
+
+/// Who is mentioned, as the feedback tells it.
+pub fn to_who(dto: MentionedDTO) -> Who {
+    match dto {
+        MentionedDTO::Account { account } => Who::Account(account),
+        MentionedDTO::Guest { guest } => Who::Guest(guest),
     }
 }
 

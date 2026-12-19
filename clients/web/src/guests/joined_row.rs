@@ -1,4 +1,3 @@
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
@@ -49,14 +48,6 @@ impl JoinedRow {
         self.guest.with_value(JoinedGuest::may_be_sent_link_again) && self.mails.get()
     }
 
-    /// What is asked about them, said with their name.
-    fn asked_said(self, key: &'static str) -> String {
-        let mut asked_about = FluentArgs::new();
-        asked_about.set("name", self.name.get_value());
-
-        speech::say_with_args(key, &asked_about)
-    }
-
     pub(crate) fn view(self) -> impl IntoView {
         let shut_out = self.guest.with_value(|guest| guest.shut_out_at.is_some());
 
@@ -79,9 +70,10 @@ impl JoinedRow {
                 html::b().child(self.name.get_value()),
                 html::div().class("facts").child((
                     html::span().class("chip").child(through(&guest.through)),
-                    html::span()
-                        .class("chip")
-                        .child(crate::guests::joined_row::day("joined-on", guest.joined_at)),
+                    html::span().class("chip").child(speech::say_with(
+                        "joined-on",
+                        &[("day", moment::human_day(guest.joined_at).into())],
+                    )),
                     html::span()
                         .class("chip")
                         .child(speech::say(reached(guest.reached))),
@@ -96,9 +88,10 @@ impl JoinedRow {
                             })
                     }),
                     guest.shut_out_at.map(|at| {
-                        html::span()
-                            .class("chip gone")
-                            .child(crate::guests::joined_row::day("joined-shut-out-on", at))
+                        html::span().class("chip gone").child(speech::say_with(
+                            "joined-shut-out-on",
+                            &[("day", moment::human_day(at).into())],
+                        ))
                     }),
                 )),
             ))
@@ -119,7 +112,7 @@ impl JoinedRow {
         let open = Memo::new(move |_| self.joined.menu_open_for(&self.id()));
         let labelled = self
             .name
-            .with_value(|name| speech::say_about("links-more", "link", name));
+            .with_value(|name| speech::say_with("links-more", &[("link", name.as_str().into())]));
 
         html::div()
             .class("acts")
@@ -170,7 +163,10 @@ impl JoinedRow {
 
     fn shutting_out_asked(self) -> impl IntoView {
         html::div().class("acts asked").child((
-            html::p().child(self.asked_said("joined-shut-out-asked")),
+            html::p().child(speech::say_with(
+                "joined-shut-out-asked",
+                &[("name", self.name.get_value().into())],
+            )),
             html::button()
                 .r#type("button")
                 .on(ev::click, move |_| self.joined.stop_asking())
@@ -185,7 +181,10 @@ impl JoinedRow {
 
     fn sending_again_asked(self) -> impl IntoView {
         html::div().class("acts asked").child((
-            html::p().child(self.asked_said("joined-send-again-asked")),
+            html::p().child(speech::say_with(
+                "joined-send-again-asked",
+                &[("name", self.name.get_value().into())],
+            )),
             html::button()
                 .r#type("button")
                 .on(ev::click, move |_| self.joined.stop_asking())
@@ -199,20 +198,11 @@ impl JoinedRow {
     }
 }
 
-fn day(key: &'static str, at: time::OffsetDateTime) -> String {
-    let mut told = FluentArgs::new();
-    told.set("day", moment::human_day(at));
-
-    speech::say_with_args(key, &told)
-}
-
 /// The link someone came through: the purpose or address it was made for, or a notice to their account.
 fn through(through: &Through) -> String {
     match through {
         Through::Purpose(named) | Through::Address(named) => {
-            let mut told = FluentArgs::new();
-            told.set("purpose", named.clone());
-            speech::say_with_args("joined-through", &told)
+            speech::say_with("joined-through", &[("purpose", named.clone().into())])
         }
         Through::Account => speech::say("links-told-by-notice"),
     }

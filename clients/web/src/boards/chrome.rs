@@ -7,16 +7,15 @@ use crate::boards::card;
 use crate::boards::handles::{Handles, Naming};
 use crate::boards::model::{Placement, Spot};
 use crate::boards::viewport::{NEARER, Viewport};
-use crate::ideas::model::Idea;
+use crate::ideas::model::{Idea, IdeaId};
 use crate::speech;
 
 const ROOM_ABOVE: i64 = 42;
 const BAR_GAP: i64 = 8;
 
 pub fn actions(href: String, idea: Idea, at: Placement, handles: Handles) -> impl IntoView {
-    let opening = hooks::use_navigate();
     let shown = idea.shown_as().to_owned();
-    let idea = StoredValue::new((idea.id, shown.clone()));
+    let idea = StoredValue::new((idea.id, shown));
     let alongside = move || {
         let seen = handles.viewport.get();
         let corner = seen.on_screen(at.spot);
@@ -28,7 +27,11 @@ pub fn actions(href: String, idea: Idea, at: Placement, handles: Handles) -> imp
         .class("pinned-actions")
         .class(("below", move || alongside().1))
         .attr("role", "toolbar")
-        .attr("aria-label", about("board-actions", &shown))
+        .attr("aria-label", move || {
+            idea.with_value(|(_, shown)| {
+                speech::say_with("board-actions", &[("idea", shown.as_str().into())])
+            })
+        })
         .attr("style", move || {
             let (corner, cramped, tall) = alongside();
             let top = match cramped {
@@ -39,28 +42,57 @@ pub fn actions(href: String, idea: Idea, at: Placement, handles: Handles) -> imp
             format!("left: {}px; top: {}px;", corner.x, top)
         })
         .on(ev::pointerdown, |event| event.stop_propagation())
-        .child((
-            handles.may_write.get_untracked().then(|| {
-                deed(about("board-rename", &shown), "\u{270e}", move || {
-                    let (idea, was) = idea.get_value();
-                    handles.naming.set(Some(Naming::Renaming { idea, at, was }));
-                })
-            }),
-            deed(about("board-open", &shown), "\u{2197}", move || {
-                opening(&href, Default::default());
-            }),
-            handles.may_write.get_untracked().then(|| {
-                deed(about("board-unpin", &shown), "\u{00d7}", move || {
-                    handles.board.unpin(idea.get_value().0);
-                })
-            }),
-        ))
+        .child(crate::boards::chrome::deeds(href, idea, at, handles))
 }
 
-fn about(message: &'static str, shown: &str) -> impl Fn() -> String + Send + Sync + use<> {
-    let shown = shown.to_owned();
+fn deeds(
+    href: String,
+    idea: StoredValue<(IdeaId, String)>,
+    at: Placement,
+    handles: Handles,
+) -> impl IntoView {
+    let opening = hooks::use_navigate();
 
-    move || speech::say_about(message, "idea", &shown)
+    (
+        handles.may_write.get_untracked().then(|| {
+            deed(
+                move || {
+                    idea.with_value(|(_, shown)| {
+                        speech::say_with("board-rename", &[("idea", shown.as_str().into())])
+                    })
+                },
+                "\u{270e}",
+                move || {
+                    let (idea, was) = idea.get_value();
+                    handles.naming.set(Some(Naming::Renaming { idea, at, was }));
+                },
+            )
+        }),
+        deed(
+            move || {
+                idea.with_value(|(_, shown)| {
+                    speech::say_with("board-open", &[("idea", shown.as_str().into())])
+                })
+            },
+            "\u{2197}",
+            move || {
+                opening(&href, Default::default());
+            },
+        ),
+        handles.may_write.get_untracked().then(|| {
+            deed(
+                move || {
+                    idea.with_value(|(_, shown)| {
+                        speech::say_with("board-unpin", &[("idea", shown.as_str().into())])
+                    })
+                },
+                "\u{00d7}",
+                move || {
+                    handles.board.unpin(idea.get_value().0);
+                },
+            )
+        }),
+    )
 }
 
 fn deed(

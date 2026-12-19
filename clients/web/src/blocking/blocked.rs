@@ -190,7 +190,10 @@ impl BlockedList {
             tools: (),
             body: blocks::rows(blocks::row(Row {
                 leading: (),
-                name: speech::say_about("blocked-mail-stopped", "instance", &instance),
+                name: speech::say_with(
+                    "blocked-mail-stopped",
+                    &[("instance", instance.as_str().into())],
+                ),
                 detail: speech::said("blocked-mail-hint"),
                 marks: (),
                 actions: html::button()

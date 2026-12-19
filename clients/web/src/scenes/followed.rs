@@ -49,7 +49,7 @@ pub fn follow(
         &[("project", project.to_string().as_str())],
         move |frame: FrameDTO| {
             if let Ok(found) = serde_json::from_value::<SceneSummaryDTO>(frame.event) {
-                let summary = SceneSummary::from(found);
+                let summary = crate::scenes::model::to_scene_summary(found);
                 _ = meanwhile.try_update_value(|held| {
                     if let Some(held) = held {
                         held.push(summary.clone());

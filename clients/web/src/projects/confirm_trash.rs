@@ -1,4 +1,3 @@
-use fluent_bundle::FluentArgs;
 use leptos::html;
 use leptos::prelude::*;
 use leptos::{IntoView, ev};
@@ -25,10 +24,12 @@ fn asked(project: Project, workspace: Workspace, overlays: Overlays) -> impl Int
     let speech = expect_context::<Speech>();
     let project = StoredValue::new(project);
     let fate = move || {
-        let mut args = FluentArgs::new();
-        args.set("name", project.with_value(|project| project.name.clone()));
-
-        speech.say_with_args("trash-project-fate", &args)
+        project.with_value(|project| {
+            speech.say_with(
+                "trash-project-fate",
+                &[("name", project.name.as_str().into())],
+            )
+        })
     };
 
     dialog::modal(
@@ -37,10 +38,8 @@ fn asked(project: Project, workspace: Workspace, overlays: Overlays) -> impl Int
         move || overlays.dismiss(),
         (
             html::p().child(fate),
-            html::div().class("dialog-actions").child((
-                html::button()
-                    .on(ev::click, move |_| overlays.dismiss())
-                    .child(speech::said("trash-project-cancel")),
+            dialog::actions(
+                move || overlays.dismiss(),
                 html::button()
                     .class("danger")
                     .attr("aria-busy", move || {
@@ -52,7 +51,7 @@ fn asked(project: Project, workspace: Workspace, overlays: Overlays) -> impl Int
                         workspace.trash(id);
                     })
                     .child(speech::said("trash-project-confirm")),
-            )),
+            ),
         ),
     )
 }

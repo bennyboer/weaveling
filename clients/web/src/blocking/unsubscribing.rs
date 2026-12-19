@@ -85,10 +85,9 @@ impl Unsubscribing {
 
     fn stopped(self) -> impl IntoView {
         (
-            html::h1().child(speech::say_about(
+            html::h1().child(speech::say_with(
                 "unsubscribed-title",
-                "instance",
-                &self.instance.get_value(),
+                &[("instance", self.instance.get_value().into())],
             )),
             html::p()
                 .class("hint")
@@ -102,10 +101,9 @@ impl Unsubscribing {
 
     fn again(self) -> impl IntoView {
         (
-            html::h1().child(speech::say_about(
+            html::h1().child(speech::say_with(
                 "unsubscribed-again-title",
-                "instance",
-                &self.instance.get_value(),
+                &[("instance", self.instance.get_value().into())],
             )),
             html::p()
                 .class("hint")

@@ -1,4 +1,3 @@
-use fluent_bundle::FluentArgs;
 use leptos::either::Either;
 use leptos::prelude::*;
 use leptos::{IntoView, view};
@@ -39,7 +38,7 @@ pub(super) struct MembersLink {
 impl MembersLink {
     fn of(project: &str) -> Self {
         let known = RwSignal::new(Vec::<Member>::new());
-        let id = route::project_id(project).to_string();
+        let id = route::project_id(project);
         task::spawn_local(async move {
             if let Ok(found) = members::members_of(&id).await {
                 _ = known.try_set(found.people);
@@ -58,20 +57,18 @@ impl MembersLink {
         if held.is_empty() {
             return speech.say("members-link");
         }
-        let mut told = FluentArgs::new();
-        told.set(
-            "names",
-            held.iter()
-                .map(|member| {
-                    member
-                        .name
-                        .clone()
-                        .unwrap_or_else(|| speech.say("members-unnamed"))
-                })
-                .collect::<Vec<_>>()
-                .join(", "),
-        );
-        speech.say_with_args("members-link-of", &told)
+        let names = held
+            .iter()
+            .map(|member| {
+                member
+                    .name
+                    .clone()
+                    .unwrap_or_else(|| speech.say("members-unnamed"))
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+
+        speech.say_with("members-link-of", &[("names", names.into())])
     }
 
     fn view(self) -> impl IntoView {
@@ -111,7 +108,7 @@ pub(super) fn stacked(held: Vec<Member>) -> impl IntoView {
             .take(AVATARS_SHOWN)
             .map(|member| {
                 avatar::avatar(
-                    &member.account,
+                    member.account.as_str(),
                     member.name.as_deref(),
                     member.picture.as_deref(),
                 )

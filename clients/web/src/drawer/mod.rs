@@ -168,7 +168,7 @@ where
         .on(ev::keydown, move |event| drawer.close_on_escape(&event))
         .child((
             crate::drawer::handle::drawer_handle(width, edge.grows(), move || {
-                speech::say_about("drawer-resize", "drawer", called)
+                speech::say_with("drawer-resize", &[("drawer", called.into())])
             }),
             html::div().class("inside").child((
                 html::div().class("head").child((
@@ -177,7 +177,7 @@ where
                         .r#type("button")
                         .class("shut")
                         .attr("aria-label", move || {
-                            speech::say_about("drawer-close", "drawer", called)
+                            speech::say_with("drawer-close", &[("drawer", called.into())])
                         })
                         .on(ev::click, move |_| drawer.close())
                         .child("\u{00d7}"),

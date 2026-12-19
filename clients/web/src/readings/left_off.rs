@@ -1,4 +1,3 @@
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use serde::{Deserialize, Serialize};
 
@@ -129,10 +128,10 @@ pub fn how_far(left_off: Option<&LeftOff>) -> Option<String> {
     if left_off.read_to_the_end() {
         return Some(speech::say("copy-read-to-the-end"));
     }
-    let mut told = FluentArgs::new();
-    told.set("percent", left_off.furthest);
-
-    Some(speech::say_with_args("copy-read-percent", &told))
+    Some(speech::say_with(
+        "copy-read-percent",
+        &[("percent", left_off.furthest.into())],
+    ))
 }
 
 #[cfg(test)]

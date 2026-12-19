@@ -1,4 +1,4 @@
-use gloo_net::http::{Request, Response};
+use gloo_net::http::Request;
 use scenes_contract::{
     CreateSceneRequest, LinkIdeaRequest, QuotationRestylingDTO, RetitleSceneRequest, SceneDTO,
     ScenePageDTO,
@@ -17,9 +17,9 @@ const SUBJECT: &str = "scene";
 const RESTYLING: &str = "rewriting of the quotation marks";
 
 pub async fn open(id: &SceneId) -> Result<Scene, ApiError> {
-    let response = http::sent(Request::get(&format!("{SCENES}/{id}"))).await?;
+    let found: SceneDTO = http::got(&format!("{SCENES}/{id}"), SUBJECT).await?;
 
-    told(response).await
+    Ok(crate::scenes::service::to_scene(found))
 }
 
 pub async fn retitle(id: &SceneId, title: &str, on: u64) -> Result<Scene, ApiError> {
@@ -32,7 +32,9 @@ pub async fn retitle(id: &SceneId, title: &str, on: u64) -> Result<Scene, ApiErr
     )
     .await?;
 
-    told(response).await
+    let found: SceneDTO = http::parsed(response, SUBJECT).await?;
+
+    Ok(crate::scenes::service::to_scene(found))
 }
 
 pub async fn link(id: &SceneId, idea: &IdeaId, on: u64) -> Result<Scene, ApiError> {
@@ -45,7 +47,9 @@ pub async fn link(id: &SceneId, idea: &IdeaId, on: u64) -> Result<Scene, ApiErro
     )
     .await?;
 
-    told(response).await
+    let found: SceneDTO = http::parsed(response, SUBJECT).await?;
+
+    Ok(crate::scenes::service::to_scene(found))
 }
 
 pub async fn unlink(id: &SceneId, idea: &IdeaId, on: u64) -> Result<Scene, ApiError> {
@@ -55,7 +59,9 @@ pub async fn unlink(id: &SceneId, idea: &IdeaId, on: u64) -> Result<Scene, ApiEr
     ))
     .await?;
 
-    told(response).await
+    let found: SceneDTO = http::parsed(response, SUBJECT).await?;
+
+    Ok(crate::scenes::service::to_scene(found))
 }
 
 pub async fn delete(id: &SceneId, on: u64) -> Result<(), ApiError> {
@@ -80,7 +86,11 @@ pub async fn in_project(project: &ProjectId) -> Result<Vec<SceneSummary>, ApiErr
             None => format!("{SCENES}?project={project}"),
         };
         let page: ScenePageDTO = http::got(&asked, SUBJECT).await?;
-        listed.extend(page.scenes.into_iter().map(SceneSummary::from));
+        listed.extend(
+            page.scenes
+                .into_iter()
+                .map(crate::scenes::model::to_scene_summary),
+        );
 
         match page.next {
             Some(next) => after = Some(next),
@@ -101,7 +111,9 @@ pub async fn quotation_restyling(
     }
     let found: QuotationRestylingDTO = http::parsed(response, RESTYLING).await?;
 
-    Ok(Some(QuotationRestyling::from(found)))
+    Ok(Some(crate::scenes::restyling::to_quotation_restyling(
+        found,
+    )))
 }
 
 pub async fn create(project: &ProjectId) -> Result<Scene, ApiError> {
@@ -109,20 +121,19 @@ pub async fn create(project: &ProjectId) -> Result<Scene, ApiError> {
         project: project.to_string(),
     };
     let response = http::sent_with(Request::post(SCENES), &payload).await?;
-    let made = told(response).await?;
+    let found: SceneDTO = http::parsed(response, SUBJECT).await?;
+    let made = crate::scenes::service::to_scene(found);
     written::remember(project, made.summarized());
 
     Ok(made)
 }
 
-async fn told(response: Response) -> Result<Scene, ApiError> {
-    let dto: SceneDTO = http::parsed(response, SUBJECT).await?;
-
-    Ok(Scene {
+fn to_scene(dto: SceneDTO) -> Scene {
+    Scene {
         id: SceneId::from(dto.id),
         title: dto.title,
         ideas: dto.ideas.into_iter().map(IdeaId::from).collect(),
         text: dto.text,
         version: dto.version,
-    })
+    }
 }

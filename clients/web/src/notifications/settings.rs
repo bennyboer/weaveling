@@ -1,4 +1,3 @@
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::task;
 use leptos::{IntoView, component, ev, html};
@@ -213,8 +212,10 @@ impl NotificationChoices {
     }
 
     fn view(self) -> impl IntoView {
-        let mut mail_to = FluentArgs::new();
-        mail_to.set("email", self.email.get_value());
+        let mail_to = speech::say_with(
+            "notification-settings-mail-to",
+            &[("email", self.email.get_value().into())],
+        );
 
         (
             self.refused.shown(),
@@ -223,10 +224,7 @@ impl NotificationChoices {
                 heading: speech::said("notification-settings-kinds"),
                 tools: (),
                 body: (
-                    html::p().class("hint").child(speech::say_with_args(
-                        "notification-settings-mail-to",
-                        &mail_to,
-                    )),
+                    html::p().class("hint").child(mail_to),
                     blocks::rows(move || {
                         self.held.get().map(|settings| {
                             settings

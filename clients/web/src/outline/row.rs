@@ -1,6 +1,5 @@
 use std::time::Duration;
 
-use fluent_bundle::FluentArgs;
 use leptos::html;
 use leptos::prelude::*;
 use leptos::{IntoView, ev};
@@ -85,9 +84,9 @@ impl Row {
             .with_value(|section| self.tree.outline().title_of(section))
     }
 
-    /// A message about the section, naming it by its title.
-    fn about(self, message: &str) -> String {
-        crate::outline::tree::about_section(message, &self.title())
+    /// The title the section is named by, or "untitled" while it has none.
+    fn named_as(self) -> String {
+        crate::outline::tree::shown_or_blank(&self.title())
     }
 
     fn bears(self) -> bool {
@@ -138,7 +137,9 @@ impl Row {
         html::button()
             .r#type("button")
             .class("fold")
-            .attr("aria-label", move || self.about("outline-fold"))
+            .attr("aria-label", move || {
+                speech::say_with("outline-fold", &[("section", self.named_as().into())])
+            })
             .attr("aria-expanded", move || (!self.folded()).to_string())
             .on(ev::click, move |event| {
                 event.stop_propagation();
@@ -159,7 +160,9 @@ impl Row {
         html::input()
             .r#type("text")
             .class("title")
-            .attr("aria-label", move || self.about("outline-section"))
+            .attr("aria-label", move || {
+                speech::say_with("outline-section", &[("section", self.named_as().into())])
+            })
             .placeholder(speech::said("untitled"))
             .prop("readOnly", move || !tree.may_write())
             .prop("value", move || self.shown_title(own.get()))
@@ -265,7 +268,9 @@ impl Row {
         html::div()
             .class("row-actions")
             .attr("role", "toolbar")
-            .attr("aria-label", move || self.about("outline-actions"))
+            .attr("aria-label", move || {
+                speech::say_with("outline-actions", &[("section", self.named_as().into())])
+            })
             .child((
                 self.urging(Urge::Earlier),
                 self.urging(Urge::Later),
@@ -287,7 +292,9 @@ impl Row {
 
         html::button()
             .r#type("button")
-            .attr("aria-label", move || self.about(named))
+            .attr("aria-label", move || {
+                speech::say_with(named, &[("section", self.named_as().into())])
+            })
             .prop("disabled", move || {
                 !self
                     .section
@@ -309,8 +316,12 @@ impl Row {
                 self.section
                     .with_value(|section| outline.writing_in(section))
             })
-            .attr("aria-label", move || self.about("outline-write-in"))
-            .attr("title", move || self.about("outline-write-in"))
+            .attr("aria-label", move || {
+                speech::say_with("outline-write-in", &[("section", self.named_as().into())])
+            })
+            .attr("title", move || {
+                speech::say_with("outline-write-in", &[("section", self.named_as().into())])
+            })
             .on(ev::click, move |event| {
                 event.stop_propagation();
                 outline.write_in(self.id());
@@ -323,7 +334,9 @@ impl Row {
 
         html::button()
             .r#type("button")
-            .attr("aria-label", move || self.about("outline-remove"))
+            .attr("aria-label", move || {
+                speech::say_with("outline-remove", &[("section", self.named_as().into())])
+            })
             .on(ev::click, move |event| {
                 event.stop_propagation();
                 outline.remove(self.id());
@@ -339,11 +352,13 @@ pub(super) fn renamed_meanwhile(asked: RenamedMeanwhile, tree: OutlineTree) -> i
     let asked = StoredValue::new(asked);
     let told = move || {
         asked.with_value(|asked| {
-            let mut args = FluentArgs::new();
-            args.set("theirs", asked.theirs.clone());
-            args.set("mine", asked.mine.clone());
-
-            speech.say_with_args("renamed-meanwhile-told", &args)
+            speech.say_with(
+                "renamed-meanwhile-told",
+                &[
+                    ("theirs", asked.theirs.as_str().into()),
+                    ("mine", asked.mine.as_str().into()),
+                ],
+            )
         })
     };
 

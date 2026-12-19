@@ -1,6 +1,5 @@
 use std::collections::{BTreeMap, HashMap};
 
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::task;
 use leptos::{IntoView, html};
@@ -20,7 +19,7 @@ use crate::speech;
 /// The members of the project give each account its name, picture and tint.
 #[derive(Clone, Copy)]
 pub struct Presence {
-    project: StoredValue<String>,
+    project: StoredValue<ProjectId>,
     session: CurrentSession,
     own: StoredValue<String>,
     people: RwSignal<HashMap<String, Member>>,
@@ -34,7 +33,7 @@ impl Presence {
     /// Without accounts there is nobody else, so nothing is asked.
     pub fn of(project: &ProjectId) -> Self {
         let presence = Self {
-            project: StoredValue::new(project.to_string()),
+            project: StoredValue::new(project.clone()),
             session: expect_context::<CurrentSession>(),
             own: StoredValue::new(String::new()),
             people: RwSignal::new(HashMap::new()),
@@ -43,9 +42,9 @@ impl Presence {
         };
         Effect::new(move |_| {
             if let SignInState::SignedIn(signed_in) = presence.session.state()
-                && presence.own.get_value() != signed_in.account
+                && presence.own.get_value() != signed_in.account.as_str()
             {
-                presence.own.set_value(signed_in.account);
+                presence.own.set_value(signed_in.account.to_string());
                 presence.ask_for_people();
             }
         });
@@ -62,7 +61,7 @@ impl Presence {
         }
 
         match untrack(|| self.session.state()) {
-            SignInState::SignedIn(signed_in) => signed_in.account,
+            SignInState::SignedIn(signed_in) => signed_in.account.to_string(),
             _ => String::new(),
         }
     }
@@ -161,7 +160,7 @@ impl Presence {
                     found
                         .people
                         .into_iter()
-                        .map(|member| (member.account.clone(), member))
+                        .map(|member| (member.account.to_string(), member))
                         .collect(),
                 );
             }
@@ -188,9 +187,10 @@ pub fn shown(scene: SceneId, presence: Presence) -> impl IntoView {
                                 .as_ref()
                                 .and_then(|member| member.name.clone())
                                 .unwrap_or_else(|| speech::say("members-unnamed"));
-                            let mut told = FluentArgs::new();
-                            told.set("name", name.clone());
-                            let writing = speech::say_with_args("presence-writing", &told);
+                            let writing = speech::say_with(
+                                "presence-writing",
+                                &[("name", name.clone().into())],
+                            );
 
                             html::span()
                                 .class("present")

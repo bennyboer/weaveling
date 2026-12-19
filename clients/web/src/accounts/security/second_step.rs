@@ -23,10 +23,9 @@ pub(super) fn second_step_card(
         (
             html::h2().child(speech::said("security-second-step")),
             html::p().class("status").child(match factor {
-                Some(factor) => speech::say_about(
+                Some(factor) => speech::say_with(
                     "security-second-step-on",
-                    "when",
-                    &moment::human_time(factor.since),
+                    &[("when", moment::human_time(factor.since).into())],
                 ),
                 None => speech::say("security-second-step-off"),
             }),
@@ -52,7 +51,7 @@ pub(super) fn codes_card(overview: Overview, factor: SecondFactorInUse) -> impl 
         (
             html::h2().child(speech::said("security-codes")),
             blocks::usage(
-                speech::say_about("security-codes-left", "left", &left.to_string()),
+                speech::say_with("security-codes-left", &[("left", left.to_string().into())]),
                 left as u64,
                 Some(RECOVERY_CODES),
                 || speech::say("security-codes"),

@@ -17,7 +17,7 @@ const out = join(here, "..", "public", "js");
 
 const missing = [
   join(here, "..", "src", "scenes", "prose.rs"),
-  join(here, "..", "src", "feedback", "composer.rs"),
+  join(here, "..", "src", "feedback", "composer", "editor.rs"),
 ].flatMap((bridge) => missingFromTheBridge(here, bridge));
 if (missing.length > 0) {
   console.error(

@@ -1,6 +1,5 @@
 use std::collections::BTreeMap;
 
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::task;
 use live_contract::FrameDTO;
@@ -9,7 +8,7 @@ use members_contract::MembersEventDTO;
 use crate::accounts::{CurrentSession, SignInState};
 use crate::asking::Asking;
 use crate::live::Subscription;
-use crate::members::listed::Role;
+use crate::members::model::Role;
 use crate::members::service;
 use crate::quiet_note::QuietNote;
 use crate::route;
@@ -72,9 +71,10 @@ impl Roles {
             serde_json::from_value::<MembersEventDTO>(frame.event.clone())
             && let Some(role) = Role::of(&to)
         {
-            let mut told = FluentArgs::new();
-            told.set("role", speech.say(role.message()));
-            note.tell(speech.say_with_args("roles-changed", &told));
+            note.tell(speech.say_with(
+                "roles-changed",
+                &[("role", speech.say(role.message()).into())],
+            ));
         }
     }
 

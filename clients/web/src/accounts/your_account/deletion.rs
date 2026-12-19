@@ -1,5 +1,4 @@
 use accounts_contract::refused;
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html, view};
 use leptos_router::components::A;
@@ -83,9 +82,10 @@ impl DeletionAsked {
                 })
                 .child((
                     html::p().child(move || {
-                        let mut args = FluentArgs::new();
-                        args.set("until", until.clone());
-                        speech::say_with_args("your-account-delete-kept", &args)
+                        speech::say_with(
+                            "your-account-delete-kept",
+                            &[("until", until.as_str().into())],
+                        )
                     }),
                     html::p()
                         .class("hint")

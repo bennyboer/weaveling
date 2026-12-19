@@ -10,14 +10,12 @@ pub struct QuotationRestyling {
     pub finished: bool,
 }
 
-impl From<QuotationRestylingDTO> for QuotationRestyling {
-    fn from(found: QuotationRestylingDTO) -> Self {
-        Self {
-            change: Version::from(found.change),
-            total: found.total,
-            done: found.done,
-            finished: found.finished,
-        }
+pub fn to_quotation_restyling(dto: QuotationRestylingDTO) -> QuotationRestyling {
+    QuotationRestyling {
+        change: Version::from(dto.change),
+        total: dto.total,
+        done: dto.done,
+        finished: dto.finished,
     }
 }
 

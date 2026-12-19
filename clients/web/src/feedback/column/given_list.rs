@@ -110,16 +110,16 @@ impl GivenList {
             choice(
                 Showing::NotDone,
                 Signal::derive(move || {
-                    crate::feedback::column::counted(
+                    speech::say_with(
                         "feedback-not-done",
-                        pieces.with(Vec::len) - done.get(),
+                        &[("count", (pieces.with(Vec::len) - done.get()).into())],
                     )
                 }),
             ),
             choice(
                 Showing::Done,
                 Signal::derive(move || {
-                    crate::feedback::column::counted("feedback-done", done.get())
+                    speech::say_with("feedback-done", &[("count", done.get().into())])
                 }),
             ),
             offered_by_reader.then(|| {
@@ -199,7 +199,7 @@ pub(super) fn given_feedback(given: Memo<Vec<Feedback>>, column: FeedbackColumn)
         .attr("aria-label", speech::said("feedback-given-named"))
         .child((
             folding(
-                move || speech::say_about("feedback-given", "count", &list.count()),
+                move || speech::say_with("feedback-given", &[("count", list.count().into())]),
                 list.open,
             ),
             move || {
@@ -242,7 +242,7 @@ pub(super) fn remarks_given(remarks: Memo<Vec<Feedback>>, column: FeedbackColumn
         .attr("aria-label", speech::said(named))
         .child((
             folding(
-                move || speech::say_about(title, "count", &list.count()),
+                move || speech::say_with(title, &[("count", list.count().into())]),
                 list.open,
             ),
             move || {

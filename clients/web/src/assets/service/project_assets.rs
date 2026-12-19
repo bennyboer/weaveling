@@ -1,49 +1,24 @@
-use assets_contract::{AssetDTO, OwnerDTO, ProjectAssetsDTO, asset_type};
+use assets_contract::{AssetDTO, OwnerDTO, ProjectAssetDTO, ProjectAssetsDTO};
 use gloo_net::http::Request;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 use web_sys::AbortSignal;
 
+use crate::assets::model::{Asset, AssetId, AssetInfo, AssetPage, AssetType};
+use crate::assets::service::address;
 use crate::assets::service::address::{ASSET, ASSETS};
-use crate::assets::service::{Holder, Purpose, Use};
-use crate::assets::service::{address, uploads};
 use crate::http;
 use crate::http::ApiError;
-use crate::paged::Page;
-
-/// What kind of asset a listing is asked for: the first part of a media type.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AssetType {
-    Image,
-}
-
-impl AssetType {
-    pub(super) fn named(self) -> &'static str {
-        match self {
-            Self::Image => asset_type::IMAGE,
-        }
-    }
-}
+use crate::projects::model::ProjectId;
 
 /// Returns the address of an image's variant at least as wide as asked.
 pub fn content(id: &str, width: u32) -> String {
     format!("{ASSETS}/{id}/content?width={width}")
 }
 
-/// One asset a project holds, with its media type, such as `image/png`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Asset {
-    pub id: String,
-    pub content_type: String,
-    pub uploaded_at: OffsetDateTime,
-}
-
-/// One page of a project's assets, the newest first.
-pub type AssetPage = Page<Asset>;
-
-fn assets_listing(project: &str, of_type: Option<AssetType>, after: Option<&str>) -> String {
+fn assets_listing(project: &ProjectId, of_type: Option<AssetType>, after: Option<&str>) -> String {
     address::addressed(
-        &format!("{ASSETS}/projects/{}", address::encoded(project)),
+        &format!("{ASSETS}/projects/{}", address::encoded(project.as_str())),
         &[
             ("type", of_type.map(|of_type| of_type.named().to_owned())),
             ("after", after.map(str::to_owned)),
@@ -54,31 +29,29 @@ fn assets_listing(project: &str, of_type: Option<AssetType>, after: Option<&str>
 /// Lists a project's assets, the newest first, a page at a time.
 /// Given a type, it lists only the assets of that type.
 pub async fn assets_in(
-    project: &str,
+    project: &ProjectId,
     of_type: Option<AssetType>,
     after: Option<&str>,
 ) -> Result<AssetPage, ApiError> {
-    let page: ProjectAssetsDTO = http::parsed(
-        http::sent(Request::get(&assets_listing(project, of_type, after))).await?,
-        ASSET,
-    )
-    .await?;
+    let page: ProjectAssetsDTO = http::got(&assets_listing(project, of_type, after), ASSET).await?;
     let assets = page
         .assets
         .into_iter()
-        .map(|asset| {
-            Ok(Asset {
-                uploaded_at: OffsetDateTime::parse(&asset.uploaded_at, &Rfc3339)
-                    .map_err(|_| ApiError::Unexpected)?,
-                content_type: asset.content_type,
-                id: asset.id,
-            })
-        })
+        .map(crate::assets::service::project_assets::to_asset)
         .collect::<Result<_, ApiError>>()?;
 
     Ok(AssetPage {
         items: assets,
         next: page.next,
+    })
+}
+
+fn to_asset(told: ProjectAssetDTO) -> Result<Asset, ApiError> {
+    Ok(Asset {
+        uploaded_at: OffsetDateTime::parse(&told.uploaded_at, &Rfc3339)
+            .map_err(|_| ApiError::Unexpected)?,
+        content_type: told.content_type,
+        id: AssetId::from(told.id),
     })
 }
 
@@ -102,47 +75,28 @@ pub async fn copy_into(
     Ok(copy.id)
 }
 
-/// What the client is told of one asset: the project that holds it, if one does, and what uses it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AssetInfo {
-    pub project: Option<String>,
-    pub uses: Vec<Use>,
-}
-
-impl AssetInfo {
-    /// Whether the asset is used for nothing but the given account's picture.
-    /// Only then may the account decide to delete it when it shows another picture.
-    pub fn only_as_picture_of(&self, account: &str) -> bool {
-        matches!(
-            self.uses.as_slice(),
-            [used] if used.purpose == Purpose::AccountPicture
-                && used.by == Holder::Account(account.to_owned())
-        )
-    }
-}
-
 /// Tells what is known of one asset to whoever may see it.
 pub async fn asset(id: &str) -> Result<AssetInfo, ApiError> {
-    let told: AssetDTO = http::parsed(
-        http::sent(Request::get(&format!("{ASSETS}/{id}"))).await?,
-        ASSET,
-    )
-    .await?;
+    let told: AssetDTO = http::got(&format!("{ASSETS}/{id}"), ASSET).await?;
 
-    Ok(info_of(told))
+    Ok(crate::assets::service::project_assets::to_asset_info(told))
 }
 
-fn info_of(told: AssetDTO) -> AssetInfo {
+fn to_asset_info(told: AssetDTO) -> AssetInfo {
     AssetInfo {
         project: match told.owner {
             OwnerDTO::Project(project) => Some(project),
             OwnerDTO::Account(_) => None,
         },
-        uses: told.uses.into_iter().map(uploads::use_read).collect(),
+        uses: told
+            .uses
+            .into_iter()
+            .map(crate::assets::service::uploads::to_use)
+            .collect(),
     }
 }
 
-pub async fn delete(id: &str) -> Result<(), ApiError> {
+pub async fn delete(id: &AssetId) -> Result<(), ApiError> {
     http::checked(
         http::sent(Request::delete(&format!("{ASSETS}/{id}"))).await?,
         ASSET,
@@ -157,17 +111,22 @@ mod tests {
     use assets_contract::{AssetUseDTO, HolderDTO, purpose};
 
     use super::*;
+    use crate::accounts::model::AccountId;
+
+    fn project_1() -> ProjectId {
+        ProjectId::from("project_1".to_owned())
+    }
 
     #[test]
     fn a_project_s_assets_are_asked_for_by_their_type_and_from_the_cursor() {
         // expect: every asset of a project, the first page
         assert_eq!(
-            assets_listing("project_1", None, None),
+            assets_listing(&project_1(), None, None),
             "/api/assets/projects/project_1"
         );
         // and: only its images, from a cursor
         assert_eq!(
-            assets_listing("project_1", Some(AssetType::Image), Some("120.5.asset_1")),
+            assets_listing(&project_1(), Some(AssetType::Image), Some("120.5.asset_1")),
             "/api/assets/projects/project_1?type=image&after=120.5.asset_1"
         );
     }
@@ -193,19 +152,28 @@ mod tests {
         };
 
         // expect: Ada's picture alone is hers to decide about
-        assert!(info_of(told(vec![picture_of("account_ada")])).only_as_picture_of("account_ada"));
-        // and: not when it is someone else's, used for more, or used for nothing
-        assert!(!info_of(told(vec![picture_of("account_bo")])).only_as_picture_of("account_ada"));
         assert!(
-            !info_of(told(vec![
+            to_asset_info(told(vec![picture_of("account_ada")]))
+                .only_as_picture_of(&AccountId::from("account_ada".to_owned()))
+        );
+        // and: not when it is someone else's, used for more, or used for nothing
+        assert!(
+            !to_asset_info(told(vec![picture_of("account_bo")]))
+                .only_as_picture_of(&AccountId::from("account_ada".to_owned()))
+        );
+        assert!(
+            !to_asset_info(told(vec![
                 picture_of("account_ada"),
                 AssetUseDTO {
                     purpose: "idea-cover".to_owned(),
                     by: HolderDTO::Account("account_ada".to_owned()),
                 },
             ]))
-            .only_as_picture_of("account_ada")
+            .only_as_picture_of(&AccountId::from("account_ada".to_owned()))
         );
-        assert!(!info_of(told(vec![])).only_as_picture_of("account_ada"));
+        assert!(
+            !to_asset_info(told(vec![]))
+                .only_as_picture_of(&AccountId::from("account_ada".to_owned()))
+        );
     }
 }

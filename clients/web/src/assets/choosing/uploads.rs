@@ -1,4 +1,3 @@
-use fluent_bundle::FluentArgs;
 use leptos::html::Input;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -7,12 +6,13 @@ use time::OffsetDateTime;
 use wasm_bindgen::JsCast;
 use web_sys::{AbortController, AbortSignal, File, HtmlInputElement};
 
-use crate::assets::choosing::offered::{Kept, Offered};
+use crate::assets::choosing::model::{Kept, Offered};
+use crate::assets::model::{AssetId, ProjectUploads};
 use crate::assets::service;
-use crate::assets::service::ProjectUploads;
 use crate::paged::Paged;
 use crate::problem;
 use crate::problem::Refused;
+use crate::projects::model::ProjectId;
 use crate::speech::Speech;
 
 /// The image types that may be uploaded from the dialog.
@@ -52,7 +52,7 @@ impl Drop for Halting {
 /// until it is offered like any other asset of the project, and the hidden field that picks them.
 #[derive(Clone, Copy)]
 pub(super) struct Uploads {
-    project: StoredValue<String>,
+    project: StoredValue<ProjectId>,
     offered: Paged<Offered>,
     halting: StoredValue<Halting, LocalStorage>,
     pub(super) sending: RwSignal<Vec<Sending>>,
@@ -65,7 +65,7 @@ impl Uploads {
     /// Uploads into the project, offering what was uploaded among `offered`,
     /// and stopping once `halting` goes.
     pub(super) fn into_project(
-        project: StoredValue<String>,
+        project: StoredValue<ProjectId>,
         offered: Paged<Offered>,
         halting: StoredValue<Halting, LocalStorage>,
         speech: Speech,
@@ -108,7 +108,7 @@ impl Uploads {
         let Some(halted) = self.halting.with_value(Halting::signal) else {
             return;
         };
-        let project = self.project.get_value();
+        let project = self.project.get_value().to_string();
         let progressing = tiles.clone();
         spawn_local(async move {
             service::upload_each_into(ProjectUploads {
@@ -119,7 +119,7 @@ impl Uploads {
                     progressing[nth].done.try_set(fraction);
                 },
                 finished: |nth, told| match told {
-                    Ok(id) => self.uploaded(tiles[nth].key, id),
+                    Ok(id) => self.uploaded(tiles[nth].key, AssetId::from(id)),
                     Err(failure) => {
                         tiles[nth].refused.tell(failure);
                     }
@@ -130,7 +130,7 @@ impl Uploads {
     }
 
     /// Offers a file uploaded first, in place of its tile showing how far it got.
-    fn uploaded(self, key: u32, id: String) {
+    fn uploaded(self, key: u32, id: AssetId) {
         self.dismiss(key);
         self.offered.listed.update(|offered| {
             offered.insert(
@@ -184,11 +184,7 @@ impl Uploads {
     pub(super) fn tile(self, shown: Sending) -> impl IntoView {
         let speech = self.speech;
         let name = shown.name.get_value();
-        let uploading = {
-            let mut args = FluentArgs::new();
-            args.set("name", name.clone());
-            speech.say_with_args("image-uploading", &args)
-        };
+        let uploading = speech.say_with("image-uploading", &[("name", name.as_str().into())]);
 
         html::li().child(
             html::div()

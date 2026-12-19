@@ -68,7 +68,7 @@ impl AccountMenu {
         let account = StoredValue::new(account);
         let (tint, pictured) = account.with_value(|account| {
             (
-                avatar::tint_of(&account.account),
+                avatar::tint_of(account.account.as_str()),
                 match &account.picture {
                     Some(picture) => html::img()
                         .class("picture")

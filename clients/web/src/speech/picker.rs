@@ -1,4 +1,3 @@
-use fluent_bundle::FluentArgs;
 use leptos::html;
 use leptos::prelude::*;
 use leptos::{IntoView, ev};
@@ -52,8 +51,8 @@ fn named(language: Language, speech: Speech) -> String {
     if !language.machine_translated() {
         return language.own_name().to_owned();
     }
-    let mut args = FluentArgs::new();
-    args.set("language", language.own_name());
-
-    speech.say_with_args("language-machine-translated", &args)
+    speech.say_with(
+        "language-machine-translated",
+        &[("language", language.own_name().into())],
+    )
 }

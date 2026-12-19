@@ -151,7 +151,7 @@ fn pinned_idea(idea: IdeaId, project: StoredValue<String>, desk: WritingDesk) ->
         let named = idea.with_value(|idea| desk.scene_ideas.named(idea));
         let at = project
             .with_value(|project| idea.with_value(|idea| route::idea(project, idea, &named)));
-        let unpin = speech::say_about("section-unpin", "idea", &named);
+        let unpin = speech::say_with("section-unpin", &[("idea", named.as_str().into())]);
 
         html::li().child((
             icons::mark(Icon::Idea),
@@ -265,7 +265,7 @@ fn linked_idea(
 ) -> impl IntoView {
     let named = desk.scene_ideas.named(&idea);
     let at = project.with_value(|project| route::idea(project, &idea, &named));
-    let unlink = speech::say_about("unlink-idea", "idea", &named);
+    let unlink = speech::say_with("unlink-idea", &[("idea", named.as_str().into())]);
     let linked = StoredValue::new((scene, idea));
 
     html::li().child((

@@ -5,7 +5,7 @@ use accounts_contract::{
 use gloo_net::http::Request;
 
 use crate::accounts::SignedInAccount;
-use crate::accounts::service::{ACCOUNTS, SUBJECT, sessions};
+use crate::accounts::service::{ACCOUNTS, SUBJECT};
 use crate::http;
 use crate::http::ApiError;
 
@@ -28,7 +28,7 @@ pub async fn sign_up_by_invitation(
     };
     let response = http::sent_with(Request::post(BY_INVITATION), &payload).await?;
 
-    sessions::as_signed_in_account(http::parsed(response, SUBJECT).await?)
+    crate::accounts::service::sessions::to_signed_in_account(http::parsed(response, SUBJECT).await?)
 }
 
 pub async fn sign_up(

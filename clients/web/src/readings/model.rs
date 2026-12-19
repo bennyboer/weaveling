@@ -108,63 +108,65 @@ impl Book {
     }
 }
 
-impl From<ContentsDTO> for Book {
-    fn from(dto: ContentsDTO) -> Self {
-        let mut sections: Vec<OutlinedSection> = Vec::new();
-        let mut texts = HashMap::new();
-        for part in dto.parts {
-            match part {
-                PartDTO::Section {
-                    section,
-                    depth,
-                    title,
-                } => sections.push(OutlinedSection {
-                    section: SectionId::from(section),
-                    depth,
-                    title,
-                    scenes: Vec::new(),
-                }),
-                PartDTO::Scene { scene, blocks } => {
-                    let scene = SceneId::from(scene);
-                    if let Some(holding) = sections.last_mut() {
-                        holding.scenes.push(scene.clone());
-                    }
-                    texts.insert(scene, Text(Arc::new(blocks_of(blocks))));
+/// The book as the server tells it, part after part.
+pub fn to_book(dto: ContentsDTO) -> Book {
+    let mut sections: Vec<OutlinedSection> = Vec::new();
+    let mut texts = HashMap::new();
+    for part in dto.parts {
+        match part {
+            PartDTO::Section {
+                section,
+                depth,
+                title,
+            } => sections.push(OutlinedSection {
+                section: SectionId::from(section),
+                depth,
+                title,
+                scenes: Vec::new(),
+            }),
+            PartDTO::Scene { scene, blocks } => {
+                let scene = SceneId::from(scene);
+                if let Some(holding) = sections.last_mut() {
+                    holding.scenes.push(scene.clone());
                 }
+                texts.insert(
+                    scene,
+                    Text(Arc::new(crate::readings::model::to_blocks(blocks))),
+                );
             }
         }
+    }
 
-        Self {
-            title: dto.title,
-            sections,
-            texts,
-        }
+    Book {
+        title: dto.title,
+        sections,
+        texts,
     }
 }
 
-impl From<BookChangeDTO> for Change {
-    fn from(dto: BookChangeDTO) -> Self {
-        match dto {
-            BookChangeDTO::Text { scene, blocks } => Self::Text {
-                scene: SceneId::from(scene),
-                blocks: blocks_of(blocks),
-            },
-            BookChangeDTO::Outline { sections } => {
-                Self::Outline(sections.into_iter().map(OutlinedSection::from).collect())
-            }
-            BookChangeDTO::Title { title } => Self::Title(title),
-        }
+/// A change to the book as the server tells it.
+pub fn to_change(dto: BookChangeDTO) -> Change {
+    match dto {
+        BookChangeDTO::Text { scene, blocks } => Change::Text {
+            scene: SceneId::from(scene),
+            blocks: crate::readings::model::to_blocks(blocks),
+        },
+        BookChangeDTO::Outline { sections } => Change::Outline(
+            sections
+                .into_iter()
+                .map(crate::readings::model::to_outlined_section)
+                .collect(),
+        ),
+        BookChangeDTO::Title { title } => Change::Title(title),
     }
 }
 
-impl From<OutlinedSectionDTO> for OutlinedSection {
-    fn from(dto: OutlinedSectionDTO) -> Self {
-        Self {
-            section: SectionId::from(dto.section),
-            depth: dto.depth,
-            title: dto.title,
-            scenes: dto.scenes.into_iter().map(SceneId::from).collect(),
-        }
+fn to_outlined_section(dto: OutlinedSectionDTO) -> OutlinedSection {
+    OutlinedSection {
+        section: SectionId::from(dto.section),
+        depth: dto.depth,
+        title: dto.title,
+        scenes: dto.scenes.into_iter().map(SceneId::from).collect(),
     }
 }
 
@@ -210,31 +212,32 @@ pub struct Marks {
     pub link: Option<String>,
 }
 
-impl From<BlockDTO> for Block {
-    fn from(dto: BlockDTO) -> Self {
-        match dto {
-            BlockDTO::Paragraph { runs } => Self::Paragraph(runs_of(runs)),
-            BlockDTO::Heading { level, runs } => Self::Heading {
-                level,
-                runs: runs_of(runs),
-            },
-            BlockDTO::Quote { blocks } => Self::Quote(blocks_of(blocks)),
-            BlockDTO::List { ordered, items } => Self::List {
-                ordered,
-                items: items.into_iter().map(blocks_of).collect(),
-            },
-            BlockDTO::Code { text } => Self::Code(text),
-            BlockDTO::Rule => Self::Rule,
-            BlockDTO::Figure {
-                asset,
-                size,
-                caption,
-            } => Self::Figure {
-                asset,
-                size: FigureSize::named(&size),
-                caption,
-            },
-        }
+fn to_block(dto: BlockDTO) -> Block {
+    match dto {
+        BlockDTO::Paragraph { runs } => Block::Paragraph(crate::readings::model::to_runs(runs)),
+        BlockDTO::Heading { level, runs } => Block::Heading {
+            level,
+            runs: crate::readings::model::to_runs(runs),
+        },
+        BlockDTO::Quote { blocks } => Block::Quote(crate::readings::model::to_blocks(blocks)),
+        BlockDTO::List { ordered, items } => Block::List {
+            ordered,
+            items: items
+                .into_iter()
+                .map(crate::readings::model::to_blocks)
+                .collect(),
+        },
+        BlockDTO::Code { text } => Block::Code(text),
+        BlockDTO::Rule => Block::Rule,
+        BlockDTO::Figure {
+            asset,
+            size,
+            caption,
+        } => Block::Figure {
+            asset,
+            size: FigureSize::named(&size),
+            caption,
+        },
     }
 }
 
@@ -256,35 +259,35 @@ impl FigureSize {
     }
 }
 
-impl From<RunDTO> for Run {
-    fn from(dto: RunDTO) -> Self {
-        match dto {
-            RunDTO::Text { text, marks } => Self::Text {
-                text,
-                marks: Marks::from(marks),
-            },
-            RunDTO::Break => Self::Break,
-        }
+fn to_run(dto: RunDTO) -> Run {
+    match dto {
+        RunDTO::Text { text, marks } => Run::Text {
+            text,
+            marks: crate::readings::model::to_marks(marks),
+        },
+        RunDTO::Break => Run::Break,
     }
 }
 
-impl From<MarksDTO> for Marks {
-    fn from(dto: MarksDTO) -> Self {
-        Self {
-            emphasis: dto.emphasis,
-            strong: dto.strong,
-            code: dto.code,
-            link: dto.link,
-        }
+fn to_marks(dto: MarksDTO) -> Marks {
+    Marks {
+        emphasis: dto.emphasis,
+        strong: dto.strong,
+        code: dto.code,
+        link: dto.link,
     }
 }
 
-fn blocks_of(told: Vec<BlockDTO>) -> Vec<Block> {
-    told.into_iter().map(Block::from).collect()
+fn to_blocks(told: Vec<BlockDTO>) -> Vec<Block> {
+    told.into_iter()
+        .map(crate::readings::model::to_block)
+        .collect()
 }
 
-fn runs_of(told: Vec<RunDTO>) -> Vec<Run> {
-    told.into_iter().map(Run::from).collect()
+fn to_runs(told: Vec<RunDTO>) -> Vec<Run> {
+    told.into_iter()
+        .map(crate::readings::model::to_run)
+        .collect()
 }
 
 #[cfg(test)]
@@ -301,7 +304,7 @@ mod tests {
     }
 
     fn said(words: &str) -> Vec<Block> {
-        blocks_of(saying(words))
+        crate::readings::model::to_blocks(saying(words))
     }
 
     fn scene(id: &str) -> SceneId {
@@ -319,7 +322,7 @@ mod tests {
 
     /// A chapter of two scenes, the second with nothing written yet.
     fn a_book() -> Book {
-        Book::from(ContentsDTO {
+        crate::readings::model::to_book(ContentsDTO {
             project: "project_1".to_owned(),
             title: "The Loom".to_owned(),
             parts: vec![
@@ -451,7 +454,7 @@ mod tests {
     #[test]
     fn a_change_is_read_as_the_server_tells_it() {
         // when: an outline is read as told
-        let read = Change::from(
+        let read = crate::readings::model::to_change(
             serde_json::from_str::<BookChangeDTO>(
                 r#"{"kind":"outline","sections":[{"section":"morning","depth":0,"title":"morning","scenes":["harbour"]}]}"#,
             )
@@ -475,7 +478,7 @@ mod tests {
         };
 
         // when: it is read
-        let read = Block::from(told);
+        let read = crate::readings::model::to_block(told);
 
         // then: it is shown full
         assert_eq!(

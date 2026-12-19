@@ -6,5 +6,5 @@ mod taken_in;
 mod taken_in_tests;
 
 pub use outline::{
-    Attachment, Outline, OutlineChange, OutlineId, Section, SectionChange, SectionId,
+    Attachment, Outline, OutlineChange, OutlineId, Section, SectionChange, SectionId, to_attachment,
 };

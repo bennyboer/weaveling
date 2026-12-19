@@ -108,11 +108,13 @@ impl InspectedPiece {
             match place {
                 ReadingCopyPlace::Passage { quote, .. } => html::p()
                     .class("quote")
-                    .attr("title", speech::say_about("feedback-quote", "quote", quote))
-                    .child(speech::say_about(
+                    .attr(
+                        "title",
+                        speech::say_with("feedback-quote", &[("quote", quote.as_str().into())]),
+                    )
+                    .child(speech::say_with(
                         "feedback-quote",
-                        "quote",
-                        &piece_shown::shortened(quote),
+                        &[("quote", piece_shown::shortened(quote).into())],
                     ))
                     .into_any(),
                 _ => html::p()

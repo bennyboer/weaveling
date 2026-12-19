@@ -1,6 +1,5 @@
 use std::collections::BTreeSet;
 
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
@@ -155,15 +154,14 @@ impl JoiningForm {
 
     /// Joining as the account signed in, or as a guest instead where the link allows it.
     fn as_yourself(self, account_name: String) -> impl IntoView {
-        let mut told = FluentArgs::new();
-        told.set("name", account_name);
+        let as_yourself = speech::say_with("guest-as-yourself", &[("name", account_name.into())]);
 
         (
             html::button()
                 .r#type("submit")
                 .class("primary")
                 .attr("aria-busy", move || self.busy())
-                .child(speech::say_with_args("guest-as-yourself", &told)),
+                .child(as_yourself),
             html::p()
                 .class("hint")
                 .child(speech::said("guest-as-yourself-hint")),

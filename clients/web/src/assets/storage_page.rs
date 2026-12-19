@@ -1,12 +1,11 @@
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos::{IntoView, component, ev, html};
 
 use crate::accounts::{CurrentSession, SignInState};
 use crate::act::{Act, Here};
+use crate::assets::model::{AssetId, Purpose, Upload, UploadsSorted, Usage, Use};
 use crate::assets::service;
-use crate::assets::service::{Purpose, Upload, UploadsSorted, Usage, Use};
 use crate::assets::uses as assets_uses;
 use crate::blocks;
 use crate::blocks::{ListCard, PageFrame, Row};
@@ -14,6 +13,7 @@ use crate::dialog;
 use crate::moment;
 use crate::paged::Paged;
 use crate::problem::Refused;
+use crate::projects::model::ProjectId;
 use crate::shell;
 use crate::size;
 use crate::speech;
@@ -45,9 +45,9 @@ struct StorageShelf {
 /// the project it is in, if any, and what uses it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Viewed {
-    id: String,
+    id: AssetId,
     whose: String,
-    project: Option<String>,
+    project: Option<ProjectId>,
     uses: Vec<Use>,
 }
 
@@ -105,10 +105,10 @@ impl StorageShelf {
         self.load(None);
     }
 
-    fn gone(self, id: &str) {
+    fn gone(self, id: &AssetId) {
         self.uploads
             .listed
-            .update(|shown| shown.retain(|upload| upload.id != id));
+            .update(|shown| shown.retain(|upload| &upload.id != id));
         self.measure();
     }
 
@@ -224,7 +224,7 @@ impl StorageShelf {
                 .child(
                     html::img()
                         .class("thumbnail")
-                        .src(service::content(&id, THUMBNAIL))
+                        .src(service::content(id.as_str(), THUMBNAIL))
                         .alt("")
                         .attr("loading", "lazy"),
                 ),
@@ -268,7 +268,7 @@ impl StorageShelf {
             (
                 html::img()
                     .class("viewed")
-                    .src(service::content(&viewed.id, VIEWED))
+                    .src(service::content(viewed.id.as_str(), VIEWED))
                     .alt(""),
                 used_in,
                 html::div().class("dialog-actions").child(
@@ -283,7 +283,7 @@ impl StorageShelf {
 
     fn deletion(self, upload: Upload) -> impl IntoView {
         let close = move || self.stop_deleting();
-        let deleting = Act::new(move |id: String, _: Here| async move {
+        let deleting = Act::new(move |id: AssetId, _: Here| async move {
             match service::delete(&id).await {
                 Ok(()) => {
                     self.gone(&id);
@@ -301,18 +301,15 @@ impl StorageShelf {
             (
                 html::p().child(speech::said("storage-delete-hint")),
                 self.refused.shown(),
-                html::div().class("dialog-actions").child((
-                    html::button()
-                        .r#type("button")
-                        .on(ev::click, move |_| close())
-                        .child(speech::said("storage-delete-cancel")),
+                dialog::actions(
+                    close,
                     html::button()
                         .r#type("button")
                         .class("danger")
                         .attr("aria-busy", move || deleting.busy())
                         .on(ev::click, move |_| deleting.start(id.get_value()))
                         .child(speech::said("storage-delete-confirm")),
-                )),
+                ),
             ),
         )
     }
@@ -339,14 +336,16 @@ pub fn StoragePage() -> impl IntoView {
 
 pub(crate) fn used(usage: Usage, speech: Speech) -> impl IntoView {
     let told = move || {
-        let mut args = FluentArgs::new();
-        args.set("used", size::told(usage.used, speech.language()));
+        let used = size::told(usage.used, speech.language());
         match usage.most {
-            Some(most) => {
-                args.set("most", size::told(most, speech.language()));
-                speech.say_with_args("storage-used", &args)
-            }
-            None => speech.say_with_args("storage-used-unbounded", &args),
+            Some(most) => speech.say_with(
+                "storage-used",
+                &[
+                    ("used", used.into()),
+                    ("most", size::told(most, speech.language()).into()),
+                ],
+            ),
+            None => speech.say_with("storage-used-unbounded", &[("used", used.into())]),
         }
     };
 
@@ -360,9 +359,7 @@ fn whose(upload: &Upload, speech: Speech) -> String {
     match (&upload.project, &upload.project_name) {
         (None, _) => speech.say("storage-own"),
         (Some(_), Some(name)) => {
-            let mut args = FluentArgs::new();
-            args.set("project", name.clone());
-            speech.say_with_args("storage-in-project", &args)
+            speech.say_with("storage-in-project", &[("project", name.as_str().into())])
         }
         (Some(_), None) => speech.say("storage-in-a-project"),
     }
@@ -370,10 +367,16 @@ fn whose(upload: &Upload, speech: Speech) -> String {
 
 /// How big an upload is and when it was uploaded.
 fn detail(upload: &Upload, speech: Speech) -> String {
-    let mut args = FluentArgs::new();
-    args.set("size", size::told(upload.total_size, speech.language()));
-    args.set("when", moment::human_day(upload.uploaded_at));
-    speech.say_with_args("storage-detail", &args)
+    speech.say_with(
+        "storage-detail",
+        &[
+            (
+                "size",
+                size::told(upload.total_size, speech.language()).into(),
+            ),
+            ("when", moment::human_day(upload.uploaded_at).into()),
+        ],
+    )
 }
 
 /// The mark that says why an upload cannot be deleted.
@@ -392,7 +395,7 @@ fn not_deletable_because(uses: &[Use]) -> &'static str {
 }
 
 /// Lists what uses an upload, under a heading, each a link to where it is used.
-fn used_in(id: String, project: Option<String>, uses: Vec<Use>) -> impl IntoView {
+fn used_in(id: AssetId, project: Option<ProjectId>, uses: Vec<Use>) -> impl IntoView {
     (!uses.is_empty()).then(|| {
         html::section().class("used-in").child((
             html::h3().child(speech::said("storage-used-in")),
@@ -403,14 +406,15 @@ fn used_in(id: String, project: Option<String>, uses: Vec<Use>) -> impl IntoView
 
 #[cfg(test)]
 mod tests {
-    use crate::assets::service::Holder;
+    use crate::assets::model::Holder;
 
     use super::*;
+    use crate::accounts::model::AccountId;
 
     fn used_for(purpose: Purpose) -> Use {
         Use {
             purpose,
-            by: Holder::Account("account_ada".to_owned()),
+            by: Holder::Account(AccountId::from("account_ada".to_owned())),
         }
     }
 

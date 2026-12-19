@@ -1,10 +1,9 @@
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
 use crate::accounts::deletion_dialog::DeletionDialog;
-use crate::accounts::listed::ListedAccount;
 use crate::accounts::lock_dialog::LockDialog;
+use crate::accounts::model::ListedAccount;
 use crate::accounts::role_dialog::RoleDialog;
 use crate::accounts::roster::Roster;
 use crate::accounts::ways_in_dialog::WaysInDialog;
@@ -16,15 +15,6 @@ use crate::icons;
 use crate::icons::Icon;
 use crate::moment;
 use crate::speech;
-
-fn said_with(key: &'static str, args: &[(&'static str, String)]) -> String {
-    let mut told = FluentArgs::new();
-    for (name, value) in args {
-        told.set(*name, value.clone());
-    }
-
-    speech::say_with_args(key, &told)
-}
 
 pub fn accounts_listing() -> impl IntoView {
     Roster::asked().view(expect_context::<CurrentSession>())
@@ -174,9 +164,9 @@ fn choices(account: &ListedAccount, yourself: bool) -> Vec<Choice> {
 /// This keeps room in the row for the account's name and details.
 fn actions(roster: Roster, account: ListedAccount, yourself: bool) -> impl IntoView {
     let anything = crate::accounts::listing::any_actions(&account, yourself);
-    let labelled = said_with(
+    let labelled = speech::say_with(
         "instance-account-actions",
-        &[("name", account.name.clone())],
+        &[("name", account.name.as_str().into())],
     );
     let account = StoredValue::new(account);
     let id = move || account.with_value(|account| account.id.clone());
@@ -232,13 +222,13 @@ fn menu_items(
 
 fn listed(roster: Roster, account: ListedAccount, yourself: bool) -> impl IntoView {
     let acting = actions(roster, account.clone(), yourself);
-    let signed_up = said_with(
+    let signed_up = speech::say_with(
         "instance-account-signed-up",
-        &[("when", moment::human_time(account.signed_up_at))],
+        &[("when", moment::human_time(account.signed_up_at).into())],
     );
 
     blocks::row(Row {
-        leading: avatar::avatar(&account.id, Some(&account.name), None),
+        leading: avatar::avatar(account.id.as_str(), Some(&account.name), None),
         name: account.name.clone(),
         detail: (
             html::span().class("email").child(account.email.clone()),
@@ -269,16 +259,16 @@ fn marks(account: ListedAccount) -> impl IntoView {
                 .child(speech::said("instance-account-two-step"))
         }),
         account.deletion.map(|deletion| {
-            html::span().class("mark leaving").child(said_with(
+            html::span().class("mark leaving").child(speech::say_with(
                 "instance-account-leaving",
-                &[("when", moment::human_day(deletion.until))],
+                &[("when", moment::human_day(deletion.until).into())],
             ))
         }),
         account.lock.map(|lock| {
             html::p().class("lock").child((
-                html::span().class("mark locked").child(said_with(
+                html::span().class("mark locked").child(speech::say_with(
                     "instance-account-locked",
-                    &[("when", moment::human_time(lock.since))],
+                    &[("when", moment::human_time(lock.since).into())],
                 )),
                 html::span().class("reason").child(lock.reason),
             ))
@@ -291,12 +281,11 @@ mod tests {
     use time::macros::datetime;
 
     use super::*;
-    use crate::accounts::PendingDeletion;
-    use crate::accounts::listed::OperatorLock;
+    use crate::accounts::model::{AccountId, OperatorLock, PendingDeletion};
 
     fn grace() -> ListedAccount {
         ListedAccount {
-            id: "account_2".to_owned(),
+            id: AccountId::from("account_2".to_owned()),
             version: 3,
             name: "Grace Hopper".to_owned(),
             email: "grace@example.com".to_owned(),

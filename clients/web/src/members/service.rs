@@ -1,21 +1,18 @@
 use gloo_net::http::{Request, Response};
 use members_contract::{ChangeRoleRequest, MemberDTO, MembershipDTO};
 
+use crate::accounts::model::AccountId;
 use crate::http;
 use crate::http::ApiError;
-use crate::members::listed;
-use crate::members::listed::{Member, Members, Role};
+use crate::members::model::{Member, Members, Role};
+use crate::projects::model::ProjectId;
 
 const MEMBERS: &str = "/api/members";
 const MEMBER: &str = "member";
 const ETAG: &str = "ETag";
 
-fn membership(project: &str, account: &str) -> String {
+fn membership(project: &ProjectId, account: &AccountId) -> String {
     format!("{MEMBERS}/{project}/accounts/{account}")
-}
-
-fn read(told: Vec<MemberDTO>) -> Result<Vec<Member>, ApiError> {
-    told.into_iter().map(listed::listed).collect()
 }
 
 fn version_in(tag: Option<String>) -> Option<u64> {
@@ -24,22 +21,22 @@ fn version_in(tag: Option<String>) -> Option<u64> {
 
 async fn to_members(response: Response) -> Result<Members, ApiError> {
     let version = version_in(response.headers().get(ETAG));
-    let people = read(http::parsed(response, MEMBER).await?)?;
+    let told: Vec<MemberDTO> = http::parsed(response, MEMBER).await?;
+    let people = told
+        .into_iter()
+        .map(crate::members::model::to_member)
+        .collect::<Result<Vec<Member>, _>>()?;
     let version = version.ok_or(ApiError::Unexpected)?;
 
     Ok(Members { version, people })
 }
 
-pub async fn members_of(project: &str) -> Result<Members, ApiError> {
+pub async fn members_of(project: &ProjectId) -> Result<Members, ApiError> {
     to_members(http::sent(Request::get(&format!("{MEMBERS}?project={project}"))).await?).await
 }
 
 pub async fn mine() -> Result<Vec<(String, Role)>, ApiError> {
-    let told: Vec<MembershipDTO> = http::parsed(
-        http::sent(Request::get(&format!("{MEMBERS}/mine"))).await?,
-        MEMBER,
-    )
-    .await?;
+    let told: Vec<MembershipDTO> = http::got(&format!("{MEMBERS}/mine"), MEMBER).await?;
 
     Ok(told
         .into_iter()
@@ -48,8 +45,8 @@ pub async fn mine() -> Result<Vec<(String, Role)>, ApiError> {
 }
 
 pub async fn change_role(
-    project: &str,
-    account: &str,
+    project: &ProjectId,
+    account: &AccountId,
     to: Role,
     on: u64,
 ) -> Result<Members, ApiError> {
@@ -67,7 +64,7 @@ pub async fn change_role(
     .await
 }
 
-pub async fn remove(project: &str, account: &str, on: u64) -> Result<(), ApiError> {
+pub async fn remove(project: &ProjectId, account: &AccountId, on: u64) -> Result<(), ApiError> {
     http::checked(
         http::sent(http::made_on(
             Request::delete(&membership(project, account)),

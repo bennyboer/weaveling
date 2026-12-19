@@ -53,12 +53,16 @@ impl Board {
                 }
                 self.ideas.push(PositionedIdea {
                     idea,
-                    spot: spot_of(at),
-                    size: size_of(size),
+                    spot: crate::boards::model::to_spot(at),
+                    size: crate::boards::model::to_size(size),
                 });
             }
-            BoardEventDTO::IdeaMoved { idea, to } => self.held_mut(idea)?.spot = spot_of(to),
-            BoardEventDTO::IdeaResized { idea, to } => self.held_mut(idea)?.size = size_of(to),
+            BoardEventDTO::IdeaMoved { idea, to } => {
+                self.held_mut(idea)?.spot = crate::boards::model::to_spot(to)
+            }
+            BoardEventDTO::IdeaResized { idea, to } => {
+                self.held_mut(idea)?.size = crate::boards::model::to_size(to)
+            }
             BoardEventDTO::IdeaRaised { idea } => {
                 let at = self.place_of(idea)?;
                 let raised = self.ideas.remove(at);
@@ -88,11 +92,11 @@ impl Board {
     }
 }
 
-fn spot_of(dto: SpotDTO) -> Spot {
+pub fn to_spot(dto: SpotDTO) -> Spot {
     Spot { x: dto.x, y: dto.y }
 }
 
-fn size_of(dto: SizeDTO) -> Size {
+pub fn to_size(dto: SizeDTO) -> Size {
     Size {
         width: dto.width,
         height: dto.height,

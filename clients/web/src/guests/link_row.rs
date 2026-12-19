@@ -1,7 +1,5 @@
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
-use time::OffsetDateTime;
 
 use crate::guests::invitations::{Invitations, Question};
 use crate::guests::model::GuestInvitation;
@@ -116,15 +114,14 @@ impl LinkRow {
                             .child(speech::said("links-password"))
                     }),
                     match invitation.withdrawn_at {
-                        Some(at) => html::span()
-                            .class("chip gone")
-                            .child(crate::guests::link_row::day("links-withdrawn-on", at)),
-                        None => html::span()
-                            .class("chip")
-                            .child(crate::guests::link_row::day(
-                                "links-made",
-                                invitation.issued_at,
-                            )),
+                        Some(at) => html::span().class("chip gone").child(speech::say_with(
+                            "links-withdrawn-on",
+                            &[("day", moment::human_day(at).into())],
+                        )),
+                        None => html::span().class("chip").child(speech::say_with(
+                            "links-made",
+                            &[("day", moment::human_day(invitation.issued_at).into())],
+                        )),
                     },
                 )),
             ))
@@ -136,9 +133,7 @@ impl LinkRow {
     /// On a narrow screen, all but the copying go into a menu of their own.
     fn acts(self, address: Option<String>) -> impl IntoView {
         let open = Memo::new(move |_| self.invitations.menu_open_for(&self.id()));
-        let mut told = FluentArgs::new();
-        told.set("link", self.named.get_value());
-        let labelled = speech::say_with_args("links-more", &told);
+        let labelled = speech::say_with("links-more", &[("link", self.named.get_value().into())]);
 
         html::div()
             .class("acts")
@@ -200,11 +195,11 @@ impl LinkRow {
     }
 
     fn mailing_again_asked(self) -> impl IntoView {
-        let mut told = FluentArgs::new();
-        told.set("address", self.named.get_value());
-
         html::div().class("acts asked").child((
-            html::p().child(speech::say_with_args("links-mail-again-asked", &told)),
+            html::p().child(speech::say_with(
+                "links-mail-again-asked",
+                &[("address", self.named.get_value().into())],
+            )),
             html::button()
                 .r#type("button")
                 .on(ev::click, move |_| self.invitations.stop_asking())
@@ -218,25 +213,19 @@ impl LinkRow {
     }
 }
 
-fn day(key: &'static str, at: OffsetDateTime) -> String {
-    let mut told = FluentArgs::new();
-    told.set("day", moment::human_day(at));
-
-    speech::say_with_args(key, &told)
-}
-
 /// How many joined through a link, and how many may; or, for a link made for one person, that it is.
 fn joined_through(invitation: &GuestInvitation) -> String {
-    let mut told = FluentArgs::new();
-    told.set("joined", invitation.joined);
     if invitation.awaits_its_person() {
         return speech::say("links-for-one");
     }
     match invitation.meant.at_most() {
-        Some(at_most) => {
-            told.set("at_most", at_most);
-            speech::say_with_args("links-joined-of", &told)
-        }
-        None => speech::say_with_args("links-joined", &told),
+        Some(at_most) => speech::say_with(
+            "links-joined-of",
+            &[
+                ("joined", invitation.joined.into()),
+                ("at_most", at_most.into()),
+            ],
+        ),
+        None => speech::say_with("links-joined", &[("joined", invitation.joined.into())]),
     }
 }

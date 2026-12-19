@@ -1,4 +1,3 @@
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
@@ -50,12 +49,15 @@ pub fn where_it_stands<S: Step>(step: RwSignal<S>) -> impl IntoView {
     (
         html::p().class("wizard-step").child(move || {
             let at = step.get();
-            let mut told = FluentArgs::new();
-            told.set("step", at.counted());
-            told.set("count", S::ALL.len());
-            told.set("named", speech::say(at.named()));
 
-            speech::say_with_args("wizard-step", &told)
+            speech::say_with(
+                "wizard-step",
+                &[
+                    ("step", at.counted().into()),
+                    ("count", S::ALL.len().into()),
+                    ("named", speech::say(at.named()).into()),
+                ],
+            )
         }),
         html::div()
             .class("wizard-bar")

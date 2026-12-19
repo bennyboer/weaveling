@@ -28,7 +28,6 @@ mod sign_in_form;
 mod sign_up_form;
 
 use accounts_contract::refused;
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, component, ev, html};
 use leptos_router::hooks;
@@ -201,11 +200,9 @@ impl Forms {
     fn sent_to(self) -> impl IntoView {
         let speech = expect_context::<Speech>();
 
-        html::p().class("sent-to").child(move || {
-            let mut args = FluentArgs::new();
-            args.set("email", self.email.get());
-            speech.say_with_args("code-sent", &args)
-        })
+        html::p()
+            .class("sent-to")
+            .child(move || speech.say_with("code-sent", &[("email", self.email.get().into())]))
     }
 
     fn owing_as(self) -> impl IntoView {
@@ -251,14 +248,12 @@ pub fn SignInPage() -> impl IntoView {
 pub fn on_a_link(subject_name: String, opening: Opening) -> impl IntoView {
     let forms = Forms::on_a_link(opening);
     let told = move || {
-        let mut told = FluentArgs::new();
-        told.set("subject", subject_name.clone());
         let key = match forms.form.get() {
             Form::SignUp | Form::EnterCode => "guest-sign-up-to-read",
             _ => "guest-sign-in-to-read",
         };
 
-        speech::say_with_args(key, &told)
+        speech::say_with(key, &[("subject", subject_name.as_str().into())])
     };
 
     (html::p().class("for-a-link").child(told), forms.view())

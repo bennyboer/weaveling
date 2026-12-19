@@ -4,13 +4,13 @@ use leptos::{IntoView, ev, html};
 
 use crate::accounts::{CurrentSession, SignInState};
 use crate::act::{Act, Here};
+use crate::assets::choosing::model::{InUse, Kept, Offered, Whose};
 use crate::assets::choosing::offered;
-use crate::assets::choosing::offered::{InUse, Kept, Offered, Whose};
 use crate::assets::choosing::tile;
 use crate::assets::choosing::tile::Tile;
 use crate::assets::choosing::uploads::{Halting, Sending, Uploads};
+use crate::assets::model::{AssetId, AssetType};
 use crate::assets::service;
-use crate::assets::service::AssetType;
 use crate::assets::uses;
 use crate::blocks;
 use crate::dialog;
@@ -20,6 +20,7 @@ use crate::icons::Icon;
 use crate::members::roles::Roles;
 use crate::paged::Paged;
 use crate::problem::Refused;
+use crate::projects::model::ProjectId;
 use crate::scenes::model::SceneId;
 use crate::speech::Speech;
 
@@ -40,7 +41,7 @@ pub struct Choosing<Chosen, Closed, Followed> {
 /// Built once, it reads the first page of what it offers, and again whenever whose assets it offers changes.
 #[derive(Clone, Copy)]
 pub(super) struct ImageChoice {
-    project: StoredValue<String>,
+    project: StoredValue<ProjectId>,
     of_type: AssetType,
     whose: RwSignal<Whose>,
     offered: Paged<Offered>,
@@ -48,15 +49,15 @@ pub(super) struct ImageChoice {
     uploads: Uploads,
     copying: Act<Offered>,
     /// The asset that could not be copied in, and why.
-    copy_refused: RwSignal<Option<(String, ApiError)>>,
+    copy_refused: RwSignal<Option<(AssetId, ApiError)>>,
     /// The asset whose tile asks whether to delete it.
-    asking: RwSignal<Option<String>>,
+    asking: RwSignal<Option<AssetId>>,
     deleting: Act<Offered>,
     in_use: RwSignal<Option<InUse>>,
     removal_failed: Refused,
-    chosen: Callback<String>,
+    chosen: Callback<AssetId>,
     closed: Callback<()>,
-    followed: Callback<(SceneId, String)>,
+    followed: Callback<(SceneId, AssetId)>,
     roles: Roles,
     signed_in: bool,
     pub(super) speech: Speech,
@@ -89,9 +90,11 @@ pub fn dialog(
     ImageChoice::in_project(Choosing {
         project,
         of_type,
-        chosen: Callback::new(chosen),
+        chosen: Callback::new(move |asset: AssetId| chosen(asset.to_string())),
         closed: Callback::new(move |()| closed()),
-        followed: Callback::new(move |(scene, asset)| followed(scene, asset)),
+        followed: Callback::new(move |(scene, asset): (SceneId, AssetId)| {
+            followed(scene, asset.to_string())
+        }),
     })
     .view()
 }
@@ -100,10 +103,10 @@ impl ImageChoice {
     /// Opens the dialog for a project, and reads the first page of what it offers.
     /// `chosen` is told the id of the project's asset that was chosen, a copy made here if it was kept elsewhere.
     fn in_project(
-        choosing: Choosing<Callback<String>, Callback<()>, Callback<(SceneId, String)>>,
+        choosing: Choosing<Callback<AssetId>, Callback<()>, Callback<(SceneId, AssetId)>>,
     ) -> Self {
         let halting = StoredValue::new_local(Halting::new());
-        let project = StoredValue::new(choosing.project);
+        let project = StoredValue::new(ProjectId::from(choosing.project));
         let copy_refused = RwSignal::new(None);
         let offered = Paged::new();
         let in_use = RwSignal::new(None);
@@ -142,21 +145,26 @@ impl ImageChoice {
     }
 
     fn copying(
-        project: StoredValue<String>,
+        project: StoredValue<ProjectId>,
         halting: StoredValue<Halting, LocalStorage>,
-        chosen: Callback<String>,
-        copy_refused: RwSignal<Option<(String, ApiError)>>,
+        chosen: Callback<AssetId>,
+        copy_refused: RwSignal<Option<(AssetId, ApiError)>>,
     ) -> Act<Offered> {
         Act::new(move |offered: Offered, here: Here| async move {
             let Some(halted) = halting.try_with_value(Halting::signal).flatten() else {
                 return;
             };
-            let copied = service::copy_into(&offered.id, &project.get_value(), Some(&halted)).await;
+            let copied = service::copy_into(
+                offered.id.as_str(),
+                project.get_value().as_str(),
+                Some(&halted),
+            )
+            .await;
             if halted.aborted() || !here.still() {
                 return;
             }
             match copied {
-                Ok(asset) => chosen.run(asset),
+                Ok(asset) => chosen.run(AssetId::from(asset)),
                 Err(failure) => copy_refused.set(Some((offered.id, failure))),
             }
         })
@@ -189,7 +197,7 @@ impl ImageChoice {
                         return;
                     }
 
-                    match service::asset(&asset.id).await {
+                    match service::asset(asset.id.as_str()).await {
                         Ok(told) => in_use.set(Some(InUse {
                             id: asset.id,
                             project: asset.project,
@@ -239,16 +247,16 @@ impl ImageChoice {
 
     pub(super) fn may_delete(self, asset: &Offered) -> bool {
         match &asset.project {
-            Some(project) => self.roles.may_write(project),
+            Some(project) => self.roles.may_write(project.as_str()),
             None => asset.kept == Kept::Own,
         }
     }
 
-    pub(super) fn asks_about_deleting(self, asset: &str) -> bool {
-        self.asking.with(|asking| asking.as_deref() == Some(asset))
+    pub(super) fn asks_about_deleting(self, asset: &AssetId) -> bool {
+        self.asking.with(|asking| asking.as_ref() == Some(asset))
     }
 
-    pub(super) fn ask_about_deleting(self, asset: String) {
+    pub(super) fn ask_about_deleting(self, asset: AssetId) {
         self.asking.set(Some(asset));
     }
 
@@ -276,7 +284,7 @@ impl ImageChoice {
     }
 
     /// Why the asset could not be copied in, if it could not.
-    pub(super) fn copy_refused_for(self, asset: &str) -> Option<ApiError> {
+    pub(super) fn copy_refused_for(self, asset: &AssetId) -> Option<ApiError> {
         self.copy_refused
             .get()
             .filter(|(refused, _)| refused == asset)
@@ -356,7 +364,7 @@ impl ImageChoice {
         let followed = self.followed;
         let in_this_project = self
             .project
-            .with_value(|here| asset.project.as_deref() == Some(here.as_str()));
+            .with_value(|here| asset.project.as_ref() == Some(here));
         let follow = in_this_project.then(|| {
             Callback::new(move |scene: SceneId| {
                 if let Some(asset) = self.in_use.get_untracked() {

@@ -1,6 +1,5 @@
 use std::collections::{HashMap, HashSet};
 
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
@@ -13,18 +12,13 @@ use crate::readings::switcher::{PANEL, Switcher};
 use crate::route;
 use crate::speech;
 
-fn counted(key: &'static str, count: u32) -> String {
-    let mut told = FluentArgs::new();
-    told.set("count", count);
-
-    speech::say_with_args(key, &told)
-}
-
 fn extent(extent: Extent) -> String {
     match extent {
         Extent::Book => speech::say("copy-extent-book"),
-        Extent::Sections(count) => counted("copy-extent-sections", count),
-        Extent::Scenes(count) => counted("copy-extent-scenes", count),
+        Extent::Sections(count) => {
+            speech::say_with("copy-extent-sections", &[("count", count.into())])
+        }
+        Extent::Scenes(count) => speech::say_with("copy-extent-scenes", &[("count", count.into())]),
     }
 }
 
@@ -155,7 +149,10 @@ impl CopyEntries {
             .collect::<Vec<_>>();
 
         (
-            html::h2().child(counted("reading-copies", count)),
+            html::h2().child(speech::say_with(
+                "reading-copies",
+                &[("count", count.into())],
+            )),
             (count == 0).then(|| {
                 html::p()
                     .class("none")
@@ -224,14 +221,16 @@ fn how_far_chip(copy: &ReadingCopyId) -> impl IntoView + use<> {
 fn feedback_chips(held: FeedbackCount) -> impl IntoView {
     (
         (held.not_done > 0).then(|| {
-            html::span()
-                .class("chip not-done")
-                .child(counted("copy-not-done", held.not_done))
+            html::span().class("chip not-done").child(speech::say_with(
+                "copy-not-done",
+                &[("count", held.not_done.into())],
+            ))
         }),
         (held.your_drafts > 0).then(|| {
-            html::span()
-                .class("chip drafts")
-                .child(counted("copy-your-drafts", held.your_drafts))
+            html::span().class("chip drafts").child(speech::say_with(
+                "copy-your-drafts",
+                &[("count", held.your_drafts.into())],
+            ))
         }),
     )
 }
@@ -240,29 +239,30 @@ fn chips(copy: &ListedReadingCopy) -> Vec<impl IntoView + use<>> {
     let open = match (copy.open, copy.open_until) {
         (true, Some(until)) => (
             "chip open",
-            crate::readings::switcher::said_with(
+            speech::say_with(
                 "copy-open-until",
-                &[("day", crate::readings::switcher::day(until))],
+                &[("day", crate::readings::switcher::day(until).into())],
             ),
         ),
         (true, None) => ("chip open", speech::say("copy-open-no-end")),
         (false, until) => (
             "chip closed",
-            crate::readings::switcher::said_with(
+            speech::say_with(
                 "copy-closed-since",
                 &[(
                     "day",
                     until
                         .map(crate::readings::switcher::day)
-                        .unwrap_or_default(),
+                        .unwrap_or_default()
+                        .into(),
                 )],
             ),
         ),
     };
     let kept = match copy.deleted_on {
-        Some(on) => crate::readings::switcher::said_with(
+        Some(on) => speech::say_with(
             "copy-deleted-on",
-            &[("day", crate::readings::switcher::day(on))],
+            &[("day", crate::readings::switcher::day(on).into())],
         ),
         None => speech::say("copy-kept"),
     };

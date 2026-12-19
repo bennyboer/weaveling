@@ -20,7 +20,9 @@ pub async fn open(project: &ProjectId) -> Result<Board, ApiError> {
     };
     let response = http::sent_with(Request::post(BOARDS), &payload).await?;
 
-    Ok(as_board(http::parsed(response, OPENED_IN).await?))
+    let found: BoardDTO = http::parsed(response, OPENED_IN).await?;
+
+    Ok(crate::boards::service::to_board(found))
 }
 
 pub async fn pin(
@@ -40,7 +42,9 @@ pub async fn pin(
     )
     .await?;
 
-    Ok(as_board(http::parsed(response, SUBJECT).await?))
+    let found: BoardDTO = http::parsed(response, SUBJECT).await?;
+
+    Ok(crate::boards::service::to_board(found))
 }
 
 /// An idea pinned on a board, moved, resized or both, on the version of the board it is sent on.
@@ -73,7 +77,9 @@ pub async fn reshape(reshaping: Reshaping<'_>) -> Result<Board, ApiError> {
     )
     .await?;
 
-    Ok(as_board(http::parsed(response, SUBJECT).await?))
+    let found: BoardDTO = http::parsed(response, SUBJECT).await?;
+
+    Ok(crate::boards::service::to_board(found))
 }
 
 pub async fn unpin(board: &BoardId, idea: &IdeaId, on: u64) -> Result<(), ApiError> {
@@ -93,25 +99,23 @@ pub async fn unpin(board: &BoardId, idea: &IdeaId, on: u64) -> Result<(), ApiErr
     }
 }
 
-fn as_board(dto: BoardDTO) -> Board {
+fn to_board(dto: BoardDTO) -> Board {
     Board {
         id: BoardId::from(dto.id),
         version: dto.version,
-        ideas: dto.ideas.iter().map(as_positioned).collect(),
+        ideas: dto
+            .ideas
+            .into_iter()
+            .map(crate::boards::service::to_positioned_idea)
+            .collect(),
     }
 }
 
-fn as_positioned(dto: &PositionedIdeaDTO) -> PositionedIdea {
+fn to_positioned_idea(dto: PositionedIdeaDTO) -> PositionedIdea {
     PositionedIdea {
-        idea: IdeaId::from(dto.idea.clone()),
-        spot: Spot {
-            x: dto.spot.x,
-            y: dto.spot.y,
-        },
-        size: Size {
-            width: dto.size.width,
-            height: dto.size.height,
-        },
+        idea: IdeaId::from(dto.idea),
+        spot: crate::boards::model::to_spot(dto.spot),
+        size: crate::boards::model::to_size(dto.size),
     }
 }
 

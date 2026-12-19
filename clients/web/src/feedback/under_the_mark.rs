@@ -1,6 +1,5 @@
 use std::time::Duration;
 
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 use wasm_bindgen::JsCast;
@@ -223,11 +222,10 @@ where
                     .map(|piece| self.piece_shown(piece))
                     .collect::<Vec<_>>(),
                 (more > 0).then(|| {
-                    let mut told = FluentArgs::new();
-                    told.set("count", more);
-                    html::p()
-                        .class("more")
-                        .child(speech::say_with_args("mark-card-more", &told))
+                    html::p().class("more").child(speech::say_with(
+                        "mark-card-more",
+                        &[("count", more.into())],
+                    ))
                 }),
             ))
     }
@@ -235,10 +233,9 @@ where
     /// One piece in the card: who gave it, when and which kind, its words cut after a few lines,
     /// its replies and whether it is done, and what may be done with it, which closes the card.
     fn piece_shown(self, piece: Feedback) -> impl IntoView {
-        let mut replies = FluentArgs::new();
-        replies.set("count", piece.replies);
         let told = [
-            (piece.replies > 0).then(|| speech::say_with_args("mark-card-replies", &replies)),
+            (piece.replies > 0)
+                .then(|| speech::say_with("mark-card-replies", &[("count", piece.replies.into())])),
             piece.done.then(|| speech::say("mark-card-done")),
         ]
         .into_iter()

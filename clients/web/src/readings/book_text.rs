@@ -91,7 +91,10 @@ fn section_part(
     title: String,
     commenting: Commenting,
 ) -> impl IntoView + use<> {
-    let named = speech::say_about("feedback-comment-on-section", "section", &title);
+    let named = speech::say_with(
+        "feedback-comment-on-section",
+        &[("section", title.as_str().into())],
+    );
 
     html::div().class("section-head").child((
         crate::readings::book_text::section_heading(section, depth, title),

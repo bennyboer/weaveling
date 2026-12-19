@@ -1,4 +1,3 @@
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
@@ -6,13 +5,6 @@ use crate::act::Act;
 use crate::dialog;
 use crate::problem::Refused;
 use crate::speech;
-
-fn naming(key: &'static str, name: &str) -> String {
-    let mut args = FluentArgs::new();
-    args.set("name", name.to_owned());
-
-    speech::say_with_args(key, &args)
-}
 
 fn name_field(name: RwSignal<String>) -> impl IntoView {
     html::label().class("field").child((
@@ -71,7 +63,7 @@ pub fn renaming(
     refused: Refused,
     close: impl Fn() + Copy + Send + Sync + 'static,
 ) -> impl IntoView {
-    let title = naming("key-rename-heading", &was);
+    let title = speech::say_with("key-rename-heading", &[("name", was.as_str().into())]);
     let name = RwSignal::new(was);
 
     dialog::modal(
@@ -86,17 +78,14 @@ pub fn renaming(
             .child((
                 name_field(name),
                 refused.shown(),
-                html::div().class("dialog-actions").child((
-                    html::button()
-                        .r#type("button")
-                        .on(ev::click, move |_| close())
-                        .child(speech::said("two-step-cancel")),
+                dialog::actions(
+                    close,
                     html::button()
                         .r#type("submit")
                         .class("primary")
                         .attr("aria-busy", move || done.busy())
                         .child(speech::said("key-rename-confirm")),
-                )),
+                ),
             )),
     )
 }
@@ -154,7 +143,7 @@ pub fn asking_the_password(
         refused,
         close,
     } = asked;
-    let title = naming(words.heading, named);
+    let title = speech::say_with(words.heading, &[("name", named.into())]);
     let password = RwSignal::new(String::new());
 
     dialog::modal(
@@ -180,17 +169,14 @@ pub fn asking_the_password(
                         }),
                 )),
                 refused.shown(),
-                html::div().class("dialog-actions").child((
-                    html::button()
-                        .r#type("button")
-                        .on(ev::click, move |_| close())
-                        .child(speech::said("two-step-cancel")),
+                dialog::actions(
+                    close,
                     html::button()
                         .r#type("submit")
                         .class(if words.danger { "danger" } else { "primary" })
                         .attr("aria-busy", move || done.busy())
                         .child(speech::said(words.confirm)),
-                )),
+                ),
             )),
     )
 }

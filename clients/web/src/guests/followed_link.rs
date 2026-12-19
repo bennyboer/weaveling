@@ -1,4 +1,3 @@
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, html};
 
@@ -39,19 +38,14 @@ pub(crate) fn shared(
     open_until: Option<time::OffsetDateTime>,
 ) -> impl IntoView {
     let from = move || match &shared_by {
-        Some(by) => {
-            let mut told = FluentArgs::new();
-            told.set("by", by.clone());
-            speech::say_with_args("guest-shared-by", &told)
-        }
+        Some(by) => speech::say_with("guest-shared-by", &[("by", by.clone().into())]),
         None => speech::say("guest-shared"),
     };
     let open = move || match open_until {
-        Some(until) => {
-            let mut told = FluentArgs::new();
-            told.set("day", moment::human_day(until));
-            speech::say_with_args("guest-open-until", &told)
-        }
+        Some(until) => speech::say_with(
+            "guest-open-until",
+            &[("day", moment::human_day(until).into())],
+        ),
         None => speech::say("guest-open"),
     };
 

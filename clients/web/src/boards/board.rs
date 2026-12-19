@@ -58,10 +58,9 @@ pub fn of_project(project: String) -> impl IntoView {
 }
 
 fn not_on_it(board: OpenBoard) -> String {
-    speech::say_about(
+    speech::say_with(
         "board-not-on-it",
-        "count",
-        &board.unpinned().len().to_string(),
+        &[("count", board.unpinned().len().to_string().into())],
     )
 }
 
@@ -367,7 +366,9 @@ fn pinnable(idea: Idea, handles: Handles) -> impl IntoView {
         html::button()
             .r#type("button")
             .attr("aria-label", move || {
-                named.with_value(|named| speech::say_about("board-pin", "idea", named))
+                named.with_value(|named| {
+                    speech::say_with("board-pin", &[("idea", named.as_str().into())])
+                })
             })
             .attr("disabled", move || {
                 (!handles.may_write.get()).then_some("disabled")

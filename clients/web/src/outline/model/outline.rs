@@ -1,3 +1,5 @@
+use outline_contract::AttachmentDTO;
+
 use crate::ideas::model::IdeaId;
 use crate::scenes::model::SceneId;
 
@@ -15,6 +17,13 @@ crate::ids::id! {
 pub enum Attachment {
     Scene(SceneId),
     Idea(IdeaId),
+}
+
+pub fn to_attachment(dto: AttachmentDTO) -> Attachment {
+    match dto {
+        AttachmentDTO::Scene { id } => Attachment::Scene(SceneId::from(id)),
+        AttachmentDTO::Idea { id } => Attachment::Idea(IdeaId::from(id)),
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

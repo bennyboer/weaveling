@@ -1,12 +1,11 @@
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos::{IntoView, ev, html};
 
 use crate::assets::instance_storage::limit_dialog::LimitDialog;
 use crate::assets::instance_storage::searched::Searched;
+use crate::assets::model::{AccountStorage, ProjectOwner, ProjectStorage, Usage};
 use crate::assets::service;
-use crate::assets::service::{AccountStorage, ProjectOwner, ProjectStorage, Usage};
 use crate::assets::storage_page;
 use crate::avatar;
 use crate::blocks;
@@ -183,7 +182,7 @@ impl StorageOverview {
         };
         let limitable = account.most.is_some();
         let name = crate::assets::instance_storage::overview::named(&account);
-        let avatar = avatar::avatar(&account.account, account.name.as_deref(), None);
+        let avatar = avatar::avatar(account.account.as_str(), account.name.as_deref(), None);
         let email = account
             .email
             .clone()
@@ -231,14 +230,16 @@ fn gauge(usage: Usage, speech: Speech) -> impl IntoView {
 /// How much is used of a limit, for example "2 MB of 1 GB used", or only "2 MB used" without a limit.
 fn usage_told(usage: Usage, speech: Speech) -> impl Fn() -> String + Send + Sync + 'static {
     move || {
-        let mut args = FluentArgs::new();
-        args.set("used", size::told(usage.used, speech.language()));
+        let used = size::told(usage.used, speech.language());
         match usage.most {
-            Some(most) => {
-                args.set("most", size::told(most, speech.language()));
-                speech.say_with_args("storage-used", &args)
-            }
-            None => speech.say_with_args("storage-used-unbounded", &args),
+            Some(most) => speech.say_with(
+                "storage-used",
+                &[
+                    ("used", used.into()),
+                    ("most", size::told(most, speech.language()).into()),
+                ],
+            ),
+            None => speech.say_with("storage-used-unbounded", &[("used", used.into())]),
         }
     }
 }
@@ -250,7 +251,7 @@ fn owners_named(owners: &[ProjectOwner]) -> String {
         .map(|owner| match (&owner.name, &owner.email) {
             (Some(name), Some(email)) => format!("{name} ({email})"),
             (Some(name), None) => name.clone(),
-            _ => owner.account.clone(),
+            _ => owner.account.to_string(),
         })
         .collect::<Vec<_>>()
         .join(", ")
@@ -262,17 +263,18 @@ fn project_listed(project: ProjectStorage, speech: Speech) -> impl IntoView {
     let name = project
         .name
         .clone()
-        .unwrap_or_else(|| project.project.clone());
+        .unwrap_or_else(|| project.project.to_string());
 
     blocks::row(Row {
-        leading: avatar::avatar(&project.project, Some(&name), None),
+        leading: avatar::avatar(project.project.as_str(), Some(&name), None),
         name: name.clone(),
         detail: (
             has_owners.then(|| {
                 html::span().class("owners").child(move || {
-                    let mut args = FluentArgs::new();
-                    args.set("names", owners.clone());
-                    speech.say_with_args("instance-storage-owners", &args)
+                    speech.say_with(
+                        "instance-storage-owners",
+                        &[("names", owners.as_str().into())],
+                    )
                 })
             }),
             crate::assets::instance_storage::overview::gauge(
@@ -293,29 +295,30 @@ pub(super) fn named(account: &AccountStorage) -> String {
     account
         .name
         .clone()
-        .unwrap_or_else(|| account.account.clone())
+        .unwrap_or_else(|| account.account.to_string())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::accounts::model::AccountId;
 
     #[test]
     fn owners_are_named_by_name_and_email_by_name_or_else_by_account() {
         // given:
         let owners = [
             ProjectOwner {
-                account: "account_1".to_owned(),
+                account: AccountId::from("account_1".to_owned()),
                 name: Some("Ada".to_owned()),
                 email: Some("ada@example.org".to_owned()),
             },
             ProjectOwner {
-                account: "account_2".to_owned(),
+                account: AccountId::from("account_2".to_owned()),
                 name: Some("Ben".to_owned()),
                 email: None,
             },
             ProjectOwner {
-                account: "account_3".to_owned(),
+                account: AccountId::from("account_3".to_owned()),
                 name: None,
                 email: Some("cy@example.org".to_owned()),
             },

@@ -1,4 +1,3 @@
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
@@ -156,7 +155,7 @@ fn worded(question: &Question, desk: WritingDesk) -> (&'static str, String) {
             let shown = untrack(|| desk.labels.of_scene(scene)).shown;
             let told = match shown.trim() {
                 "" => speech::say("asked-delete-scene-told-unnamed"),
-                shown => speech::say_about("asked-delete-scene-told", "scene", shown),
+                shown => speech::say_with("asked-delete-scene-told", &[("scene", shown.into())]),
             };
 
             ("asked-delete-scene", told)
@@ -167,33 +166,38 @@ fn worded(question: &Question, desk: WritingDesk) -> (&'static str, String) {
         ),
         Question::PlaceGone(Unplaced::Scene { begins, .. }) => (
             "place-gone",
-            speech::say_about("place-gone-scene", "begins", begins.trim()),
+            speech::say_with("place-gone-scene", &[("begins", begins.trim().into())]),
         ),
         Question::PlaceGone(Unplaced::Section { titled }) => (
             "place-gone",
-            speech::say_about("place-gone-section", "section", titled.trim()),
+            speech::say_with("place-gone-section", &[("section", titled.trim().into())]),
         ),
-        Question::RenamedMeanwhile(RenamedTitles { mine, theirs, .. }) => {
-            let mut args = FluentArgs::new();
-            args.set("theirs", theirs.clone());
-            args.set("mine", mine.clone());
-
-            (
-                "renamed-meanwhile",
-                speech::say_with_args("renamed-meanwhile-heading-told", &args),
-            )
-        }
+        Question::RenamedMeanwhile(RenamedTitles { mine, theirs, .. }) => (
+            "renamed-meanwhile",
+            speech::say_with(
+                "renamed-meanwhile-heading-told",
+                &[
+                    ("theirs", theirs.as_str().into()),
+                    ("mine", mine.as_str().into()),
+                ],
+            ),
+        ),
         Question::RemoveSection(_) => (
             "asked-remove-section",
             speech::say("asked-remove-section-told"),
         ),
         Question::RemoveChosen { scenes, sections } => {
-            let mut args = FluentArgs::new();
-            args.set("scenes", scenes.len());
-            args.set("sections", sections.len());
             let told = chosen_told(scenes.len(), sections.len(), desk.side)
                 .into_iter()
-                .map(|sentence| speech::say_with_args(sentence, &args))
+                .map(|sentence| {
+                    speech::say_with(
+                        sentence,
+                        &[
+                            ("scenes", scenes.len().into()),
+                            ("sections", sections.len().into()),
+                        ],
+                    )
+                })
                 .collect::<Vec<_>>()
                 .join(" ");
 
@@ -204,15 +208,15 @@ fn worded(question: &Question, desk: WritingDesk) -> (&'static str, String) {
 
 fn removed_meanwhile_told(title: &str, scene: &SceneId, desk: WritingDesk) -> String {
     let shown = untrack(|| desk.labels.of_scene(scene)).shown;
-    let mut args = FluentArgs::new();
-    args.set("section", title.trim().to_owned());
     match shown.trim() {
-        "" => speech::say_with_args("removed-meanwhile-told-unnamed", &args),
-        shown => {
-            args.set("scene", shown.to_owned());
-
-            speech::say_with_args("removed-meanwhile-told", &args)
-        }
+        "" => speech::say_with(
+            "removed-meanwhile-told-unnamed",
+            &[("section", title.trim().into())],
+        ),
+        shown => speech::say_with(
+            "removed-meanwhile-told",
+            &[("section", title.trim().into()), ("scene", shown.into())],
+        ),
     }
 }
 

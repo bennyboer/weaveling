@@ -23,9 +23,14 @@ pub(super) fn grip(section: StoredValue<SectionId>, tree: OutlineTree) -> impl I
         .class("grip")
         .attr("aria-label", move || {
             section.with_value(|section| {
-                crate::outline::tree::about_section(
+                let title = tree.outline().title_of(section);
+
+                speech::say_with(
                     "outline-move",
-                    &tree.outline().title_of(section),
+                    &[(
+                        "section",
+                        crate::outline::tree::shown_or_blank(&title).into(),
+                    )],
                 )
             })
         })
@@ -99,7 +104,9 @@ pub(super) fn carried(attachment: Attachment, shown: String, tree: OutlineTree) 
                 attachment.with_value(|attachment| tree.carries(attachment))
             }))
             .attr("aria-label", move || {
-                named.with_value(|shown| speech::say_about("outline-place", "name", shown))
+                named.with_value(|shown| {
+                    speech::say_with("outline-place", &[("name", shown.as_str().into())])
+                })
             })
             .on(ev::pointerdown, move |event| {
                 crate::outline::dragging::capture(&event);

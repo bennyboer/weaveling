@@ -1,4 +1,3 @@
-use fluent_bundle::FluentArgs;
 use leptos::html;
 use leptos::prelude::*;
 use leptos::{IntoView, view};
@@ -75,12 +74,7 @@ fn trash_link(workspace: Workspace) -> Option<impl IntoView> {
         return None;
     }
     let speech = expect_context::<Speech>();
-    let told = move || {
-        let mut args = FluentArgs::new();
-        args.set("count", held);
-
-        speech.say_with_args("workspace-trash-link", &args)
-    };
+    let told = move || speech.say_with("workspace-trash-link", &[("count", held.into())]);
 
     Some(view! {
         <A href=route::TRASH attr:class="trash-link" attr:aria-label=told attr:title=told>

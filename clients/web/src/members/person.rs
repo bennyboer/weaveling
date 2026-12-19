@@ -2,20 +2,14 @@ use leptos::prelude::*;
 use leptos::{IntoView, component, html};
 use leptos_router::hooks;
 
+use crate::accounts::model::AccountId;
 use crate::accounts::service as accounts;
 use crate::avatar;
 use crate::blocks;
 use crate::blocks::PageFrame;
+use crate::members::model::Profile;
 use crate::shell;
 use crate::speech;
-
-/// Someone as others who know them see them: the name they signed up with, and the picture they show if any.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Profile {
-    pub account: String,
-    pub name: String,
-    pub picture: Option<String>,
-}
 
 /// What the page holds of the person: nothing yet, them, or word that they are not there for whoever looks.
 #[derive(Clone, PartialEq)]
@@ -49,7 +43,7 @@ impl Person {
             };
             held.set(Held::Asking);
             leptos::task::spawn_local(async move {
-                _ = held.try_set(match accounts::profile(&account).await {
+                _ = held.try_set(match accounts::profile(&AccountId::from(account)).await {
                     Ok(profile) => Held::Shown(profile),
                     Err(_) => Held::NotThere,
                 });
@@ -89,7 +83,7 @@ impl Person {
 fn card(profile: Profile) -> impl IntoView {
     html::div().class("person-card").child((
         html::div().class("person-picture").child(avatar::avatar(
-            &profile.account,
+            profile.account.as_str(),
             Some(&profile.name),
             profile.picture.as_deref(),
         )),

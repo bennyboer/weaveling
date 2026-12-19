@@ -1,4 +1,3 @@
-use fluent_bundle::FluentArgs;
 use time::{OffsetDateTime, UtcOffset};
 
 use crate::speech;
@@ -21,12 +20,8 @@ pub fn human_time(moment: OffsetDateTime) -> String {
 pub fn human_day(moment: OffsetDateTime) -> String {
     let here = UtcOffset::current_local_offset().unwrap_or(UtcOffset::UTC);
     let moment = moment.to_offset(here);
-    let mut args = FluentArgs::new();
-    args.set("day", moment.day());
-    args.set("month", u8::from(moment.month()));
-    args.set("year", moment.year().to_string());
 
-    speech::say_with_args("day", &args)
+    crate::moment::day_of(moment)
 }
 
 /// How long ago a moment was, for something noted lately: just now, minutes or hours ago,
@@ -39,34 +34,41 @@ pub fn how_long_ago(moment: OffsetDateTime) -> String {
 
 fn ago(moment: OffsetDateTime, now: OffsetDateTime) -> String {
     let gone = now - moment;
-    let mut args = FluentArgs::new();
     if gone.whole_minutes() < 1 {
         return speech::say("ago-just-now");
     }
     if gone.whole_hours() < 1 {
-        args.set("minutes", gone.whole_minutes());
-        return speech::say_with_args("ago-minutes", &args);
+        return speech::say_with("ago-minutes", &[("minutes", gone.whole_minutes().into())]);
     }
     if gone.whole_days() < 1 {
-        args.set("hours", gone.whole_hours());
-        return speech::say_with_args("ago-hours", &args);
+        return speech::say_with("ago-hours", &[("hours", gone.whole_hours().into())]);
     }
-    args.set("day", moment.day());
-    args.set("month", u8::from(moment.month()));
-    args.set("year", moment.year().to_string());
 
-    speech::say_with_args("day", &args)
+    crate::moment::day_of(moment)
+}
+
+fn day_of(moment: OffsetDateTime) -> String {
+    speech::say_with(
+        "day",
+        &[
+            ("day", moment.day().into()),
+            ("month", u8::from(moment.month()).into()),
+            ("year", moment.year().to_string().into()),
+        ],
+    )
 }
 
 fn told(moment: OffsetDateTime) -> String {
-    let mut args = FluentArgs::new();
-    args.set("day", moment.day());
-    args.set("month", u8::from(moment.month()));
-    args.set("year", moment.year().to_string());
-    args.set("hour", format!("{:02}", moment.hour()));
-    args.set("minute", format!("{:02}", moment.minute()));
-
-    speech::say_with_args("moment", &args)
+    speech::say_with(
+        "moment",
+        &[
+            ("day", moment.day().into()),
+            ("month", u8::from(moment.month()).into()),
+            ("year", moment.year().to_string().into()),
+            ("hour", format!("{:02}", moment.hour()).into()),
+            ("minute", format!("{:02}", moment.minute()).into()),
+        ],
+    )
 }
 
 #[cfg(test)]

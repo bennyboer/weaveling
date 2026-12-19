@@ -1,6 +1,5 @@
 use std::future::Future;
 
-use fluent_bundle::FluentArgs;
 use leptos::html::{self, Input};
 use leptos::prelude::*;
 use leptos::task;
@@ -213,11 +212,8 @@ impl DetailsChange {
                     move || self.save(false),
                 )),
             self.refused.shown(),
-            html::div().class("dialog-actions").child((
-                html::button()
-                    .r#type("button")
-                    .on(ev::click, move |_| self.close())
-                    .child(speech::said("project-details-cancel")),
+            dialog::actions(
+                move || self.close(),
                 move || {
                     self.owning.get().then(|| {
                         html::button()
@@ -229,7 +225,7 @@ impl DetailsChange {
                             .child(speech::said("project-details-save"))
                     })
                 },
-            )),
+            ),
         )
     }
 
@@ -239,11 +235,10 @@ impl DetailsChange {
 
         (
             html::p().child(move || {
-                let mut args = FluentArgs::new();
-                args.set("from", from.shown());
-                args.set("to", to.shown());
-
-                speech.say_with_args("project-details-changing-the-marks", &args)
+                speech.say_with(
+                    "project-details-changing-the-marks",
+                    &[("from", from.shown().into()), ("to", to.shown().into())],
+                )
             }),
             html::div().class("dialog-actions").child((
                 html::button()
@@ -269,23 +264,18 @@ fn restyling(
     let speech = expect_context::<Speech>();
 
     (
-        html::p().attr("aria-live", "polite").child(move || {
-            let mut args = FluentArgs::new();
-            match restyled.get() {
+        html::p()
+            .attr("aria-live", "polite")
+            .child(move || match restyled.get() {
                 Restyled::Waiting => speech.say("restyling-waiting"),
-                Restyled::Running { done, total } => {
-                    args.set("done", done);
-                    args.set("total", total);
-
-                    speech.say_with_args("restyling-running", &args)
-                }
+                Restyled::Running { done, total } => speech.say_with(
+                    "restyling-running",
+                    &[("done", done.into()), ("total", total.into())],
+                ),
                 Restyled::Finished => {
-                    args.set("marks", to.shown());
-
-                    speech.say_with_args("restyling-finished", &args)
+                    speech.say_with("restyling-finished", &[("marks", to.shown().into())])
                 }
-            }
-        }),
+            }),
         html::progress()
             .class("restyling")
             .attr("aria-label", speech::said("restyling"))
@@ -322,7 +312,8 @@ fn follow(
         &[("project", project.to_string().as_str())],
         move |told: FrameDTO| {
             if let Ok(found) = serde_json::from_value::<QuotationRestylingDTO>(told.event) {
-                let found = crate::scenes::restyling::standing(Some(found.into()), saved_against);
+                let found = crate::scenes::restyling::to_quotation_restyling(found);
+                let found = crate::scenes::restyling::standing(Some(found), saved_against);
                 _ = restyled.try_update(|held| *held = held.advanced_to(found));
             }
         },

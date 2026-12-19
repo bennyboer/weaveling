@@ -2,7 +2,7 @@ use leptos::prelude::*;
 use leptos::{IntoView, ev, html, task};
 
 use crate::guests::known_row::KnownRow;
-use crate::guests::model::{GuestInvitation, InCopy, KnownGuest};
+use crate::guests::model::{GuestInvitation, InReadingCopy, KnownGuest};
 use crate::guests::service;
 use crate::http::ApiError;
 use crate::problem::Refused;
@@ -70,9 +70,12 @@ impl KnownGuests {
     /// The dialog's title while someone's removal is asked about, such as "Remove Lena?".
     pub(crate) fn removing_title(self) -> Option<String> {
         self.asking.with(|asking| {
-            asking
-                .as_ref()
-                .map(|removing| speech::say_about("known-remove-asked", "name", &removing.name))
+            asking.as_ref().map(|removing| {
+                speech::say_with(
+                    "known-remove-asked",
+                    &[("name", removing.name.as_str().into())],
+                )
+            })
         })
     }
 
@@ -121,7 +124,7 @@ impl KnownGuests {
                         if let Some(invited) =
                             listed.iter_mut().flatten().find(|held| held.id == known)
                         {
-                            invited.in_copy = Some(InCopy::Invited);
+                            invited.in_reading_copy = Some(InReadingCopy::Invited);
                         }
                     });
                     made(invitations);
@@ -239,7 +242,7 @@ pub(crate) fn suggested_among(
 
     listed
         .iter()
-        .filter(|guest| guest.in_copy.is_none() && !picked.contains(&guest.id))
+        .filter(|guest| guest.in_reading_copy.is_none() && !picked.contains(&guest.id))
         .filter(|guest| {
             guest
                 .name
@@ -257,7 +260,7 @@ mod tests {
 
     use super::*;
 
-    fn known(id: &str, name: Option<&str>, in_copy: Option<InCopy>) -> KnownGuest {
+    fn known(id: &str, name: Option<&str>, in_reading_copy: Option<InReadingCopy>) -> KnownGuest {
         KnownGuest {
             id: id.to_owned(),
             name: name.map(str::to_owned),
@@ -265,7 +268,7 @@ mod tests {
             copies: Vec::new(),
             last_contacted_at: OffsetDateTime::UNIX_EPOCH,
             invited_address: Some(format!("{id}@example.org")),
-            in_copy,
+            in_reading_copy,
         }
     }
 
@@ -307,8 +310,8 @@ mod tests {
         // given: priya picked already, prim invited, pia in the copy, and an account deleted since
         let listed = [
             known("priya", Some("Priya"), None),
-            known("prim", Some("Prim"), Some(InCopy::Invited)),
-            known("pia", Some("Pia"), Some(InCopy::Joined)),
+            known("prim", Some("Prim"), Some(InReadingCopy::Invited)),
+            known("pia", Some("Pia"), Some(InReadingCopy::Joined)),
             known("gone", None, None),
             known("pino", Some("Pino"), None),
         ];

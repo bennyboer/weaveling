@@ -93,10 +93,9 @@ impl ReadByGuests {
             (true, _) => self
                 .on_a_remark
                 .then(|| speech::say("feedback-reply-seen-by-authors")),
-            (false, Some(guest)) => Some(speech::say_about(
+            (false, Some(guest)) => Some(speech::say_with(
                 "feedback-reply-read-by-the-guest",
-                "guest",
-                guest,
+                &[("guest", guest.as_str().into())],
             )),
             (false, None) => (self.on_a_remark && a_guest_replied)
                 .then(|| speech::say("feedback-reply-reaches-guests-named")),

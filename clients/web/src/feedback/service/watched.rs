@@ -10,11 +10,11 @@ use crate::readings::reading_copies::ReadingCopyId;
 
 /// Whether you watch the reading copy, so you are told of feedback given on it.
 pub async fn watching(copy: &ReadingCopyId) -> Result<bool, ApiError> {
-    let response = http::sent(Request::get(
+    let told: WatchingDTO = http::got(
         &crate::feedback::service::watched::watching_at(copy),
-    ))
+        SUBJECT,
+    )
     .await?;
-    let told: WatchingDTO = http::parsed(response, SUBJECT).await?;
 
     Ok(told.watching)
 }
@@ -44,12 +44,8 @@ pub async fn watched_among(copies: &[ReadingCopyId]) -> Result<HashSet<ReadingCo
                 .collect(),
             ..AskedDTO::default()
         };
-        let response = http::sent(Request::get(&format!(
-            "{FEEDBACK}/watched?{}",
-            asked.to_query()
-        )))
-        .await?;
-        let told: Vec<String> = http::parsed(response, SUBJECT).await?;
+        let told: Vec<String> =
+            http::got(&format!("{FEEDBACK}/watched?{}", asked.to_query()), SUBJECT).await?;
         watched.extend(
             SubjectDTO::listed(&told.join(","))
                 .unwrap_or_default()

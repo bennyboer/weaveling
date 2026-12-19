@@ -1,4 +1,4 @@
-use fluent_bundle::FluentArgs;
+use fluent_bundle::FluentValue;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
@@ -110,10 +110,7 @@ pub fn worded(failure: &ApiError, speech: Speech) -> String {
 }
 
 fn about(message: &str, subject: &'static str, speech: Speech) -> String {
-    let mut args = FluentArgs::new();
-    args.set("subject", subject);
-
-    speech.say_with_args(message, &args)
+    speech.say_with(message, &[("subject", subject.into())])
 }
 
 /// The particulars of a refusal that are sizes in bytes, so they are told as sizes.
@@ -134,24 +131,21 @@ fn refused(refusal: &Refusal, speech: Speech) -> String {
     let Some(message) = message else {
         return refusal.detail.clone();
     };
-    let mut args = FluentArgs::new();
-    for (name, particular) in &refusal.particulars {
-        match particular {
-            Particular::Count(count) => {
-                if is_a_size(refusal.kind.as_deref(), name) {
-                    args.set(
-                        name.clone(),
-                        size::told(u64::try_from(*count).unwrap_or(0), speech.language()),
-                    );
-                    continue;
+    let args: Vec<(&str, FluentValue)> = refusal
+        .particulars
+        .iter()
+        .map(|(name, particular)| {
+            let value: FluentValue = match particular {
+                Particular::Count(count) if is_a_size(refusal.kind.as_deref(), name) => {
+                    size::told(u64::try_from(*count).unwrap_or(0), speech.language()).into()
                 }
+                Particular::Count(count) => (*count).into(),
+                Particular::Text(text) => text.as_str().into(),
+                Particular::Texts(texts) => texts.join(", ").into(),
+            };
+            (name.as_str(), value)
+        })
+        .collect();
 
-                args.set(name.clone(), *count);
-            }
-            Particular::Text(text) => args.set(name.clone(), text.clone()),
-            Particular::Texts(texts) => args.set(name.clone(), texts.join(", ")),
-        }
-    }
-
-    speech.say_with_args(&message, &args)
+    speech.say_with(&message, &args)
 }

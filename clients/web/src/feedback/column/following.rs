@@ -49,7 +49,7 @@ impl FeedbackColumn {
 
     /// Asks for the copy's feedback anew: everyone's submitted, then your drafts.
     fn ask_anew(self) {
-        let asked = Asked::in_copy(&self.reading_copy.get_value());
+        let asked = Asked::in_reading_copy(&self.reading_copy.get_value());
         leptos::task::spawn_local(async move {
             let found = match service::submitted(&asked, None).await {
                 Ok(mut found) => service::drafts(&asked).await.map(|drafts| {

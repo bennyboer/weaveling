@@ -1,4 +1,3 @@
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html, view};
 use leptos_router::components::A;
@@ -98,9 +97,7 @@ impl ProjectSharing {
         let speech = expect_context::<Speech>();
         let named = self.named;
         let titled = Signal::derive(move || {
-            let mut told = FluentArgs::new();
-            told.set("project", named.get());
-            speech.say_with_args("share-title", &told)
+            speech.say_with("share-title", &[("project", named.get().into())])
         });
         let (owning, invited) = (self.owning, self.invited);
 

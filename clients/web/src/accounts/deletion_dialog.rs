@@ -1,25 +1,15 @@
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::task;
 use leptos::{IntoView, ev, html};
 use time::{Duration, OffsetDateTime};
 
-use crate::accounts::listed::ListedAccount;
+use crate::accounts::model::{AccountId, ListedAccount};
 use crate::accounts::roster::{Intent, Roster};
 use crate::dialog;
 use crate::moment;
 use crate::speech;
 
 const KEPT_BEFORE_DELETION: Duration = Duration::days(30);
-
-fn naming(key: &'static str, args: &[(&'static str, String)]) -> String {
-    let mut told = FluentArgs::new();
-    for (name, value) in args {
-        told.set(*name, value.clone());
-    }
-
-    speech::say_with_args(key, &told)
-}
 
 /// Asks the operator to confirm before another account is marked for deletion.
 /// The dialog says when the account will be deleted, and closes once the mark landed.
@@ -39,7 +29,7 @@ impl DeletionDialog {
         }
     }
 
-    fn id(self) -> String {
+    fn id(self) -> AccountId {
         self.account.with_value(|account| account.id.clone())
     }
 
@@ -63,13 +53,14 @@ impl DeletionDialog {
     }
 
     pub(super) fn view(self) -> impl IntoView {
-        let title =
-            Signal::derive(move || naming("instance-delete-dialog", &[("name", self.name())]));
-        let told = naming(
+        let title = Signal::derive(move || {
+            speech::say_with("instance-delete-dialog", &[("name", self.name().into())])
+        });
+        let told = speech::say_with(
             "instance-delete-hint",
             &[
-                ("name", self.name()),
-                ("until", moment::human_day(self.until)),
+                ("name", self.name().into()),
+                ("until", moment::human_day(self.until).into()),
             ],
         );
 
@@ -80,11 +71,8 @@ impl DeletionDialog {
             (
                 html::p().class("hint").child(told),
                 self.refused(),
-                html::div().class("dialog-actions").child((
-                    html::button()
-                        .r#type("button")
-                        .on(ev::click, move |_| self.close())
-                        .child(speech::said("instance-delete-cancel")),
+                dialog::actions(
+                    move || self.close(),
                     html::button()
                         .r#type("button")
                         .class("danger")
@@ -93,7 +81,7 @@ impl DeletionDialog {
                         })
                         .on(ev::click, move |_| self.mark())
                         .child(speech::said("instance-delete-confirm")),
-                )),
+                ),
             ),
         )
     }
@@ -105,9 +93,9 @@ impl DeletionDialog {
             true => html::p()
                 .class("problem")
                 .role("alert")
-                .child(naming(
+                .child(speech::say_with(
                     "instance-delete-hand-over",
-                    &[("name", self.name())],
+                    &[("name", self.name().into())],
                 ))
                 .into_any(),
         }

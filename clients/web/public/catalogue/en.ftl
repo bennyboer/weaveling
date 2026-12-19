@@ -41,14 +41,12 @@ project-rename-cancel = Cancel
 
 trash-project-dialog = Move this project to the trash?
 trash-project-fate = “{ $name }” can be restored from the trash for 30 days. Then it is gone for good.
-trash-project-cancel = Cancel
 trash-project-confirm = Move to trash
 trash-heading = Trash
 trash-empty = Nothing is in the trash.
 trash-kept-until = Can be restored until { $moment }
 trash-restore = Restore
 
-new-project-cancel = Cancel
 
 details-title = Title
 details-book-language = Language of the work
@@ -75,7 +73,6 @@ book-language-fi = Finnish (Suomi)
 book-language-cs = Czech (Čeština)
 
 project-details = Project details
-project-details-cancel = Cancel
 project-details-save = Save
 project-details-changing-the-marks = Changing the quotation marks from { $from } to { $to } rewrites them in every scene of the work. In a long work that takes a while.
 project-details-back = Back
@@ -1250,7 +1247,6 @@ instance-account-keep = Keep this account
 instance-delete-dialog = Delete { $name }’s account?
 instance-delete-hint = { $name } is signed out everywhere and cannot sign in. Their account is kept for 30 days, until { $until }, and you can keep it until then. After that, it is deleted together with the projects that only they are a member of. Make sure first, outside Weaveling, that this is wanted. Their account’s history shows that you did this.
 instance-delete-hand-over = { $name } is the last owner of projects that others are members of. They have to hand them over first.
-instance-delete-cancel = Cancel
 instance-delete-confirm = Delete the account
 instance-lock-dialog = Lock { $name }
 instance-lock-hint = { $name } is signed out at once and cannot sign in again until the account is unlocked. The reason is stored with the lock and shown here.
@@ -1298,7 +1294,6 @@ instance-dismiss-dialog = Take the operator role from { $name }
 instance-dismiss-hint = { $name } can then no longer manage this Weaveling instance.
 instance-dismiss-yourself-hint = You can then no longer manage this Weaveling instance, and only another operator can give the role back.
 instance-dismiss-confirm = Take away the role
-instance-role-cancel = Cancel
 refused-public-url-missing = This Weaveling instance does not know where it is served, so its invitations would lead nowhere. Ask its operator to set its public URL.
 refused-invitation-id-invalid = That is not a valid invitation ID.
 refused-invitation-not-found = There is no such invitation.
@@ -1446,7 +1441,6 @@ storage-mark-in-use = in use
 storage-mark-read-only = read only
 storage-delete-heading = Delete this file?
 storage-delete-hint = The file is deleted for good. This cannot be undone.
-storage-delete-cancel = Cancel
 storage-delete-confirm = Delete the file
 
 size-unit-megabytes = MB
@@ -1486,7 +1480,6 @@ picture-replaced-heading = What should happen to your previous picture?
 picture-replaced-hint = You can keep it as a file in your storage, or delete it for good.
 picture-keep = Keep it as a file
 picture-delete = Delete it
-picture-cancel = Cancel
 picture-frame-heading = Choose what your picture shows
 picture-frame-hint = Drag the picture to move it, and zoom in with the slider. The circle shows what others see.
 picture-frame-move = The picture. Drag it or use the arrow keys to move it.

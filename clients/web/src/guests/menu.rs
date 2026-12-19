@@ -95,7 +95,7 @@ impl GuestMenu {
                     .r#type("button")
                     .class("guest-name")
                     .attr("aria-label", move || {
-                        speech::say_about("guest-menu", "name", &name.get())
+                        speech::say_with("guest-menu", &[("name", name.get().into())])
                     })
                     .attr("aria-haspopup", "menu")
                     .attr("aria-expanded", move || self.open.get().to_string())
@@ -227,11 +227,8 @@ impl NewName {
             (
                 self.field(),
                 self.failed.shown(),
-                html::div().class("dialog-actions").child((
-                    html::button()
-                        .r#type("button")
-                        .on(ev::click, move |_| close())
-                        .child(speech::said("cancel")),
+                dialog::actions(
+                    close,
                     html::button()
                         .r#type("button")
                         .class("primary")
@@ -239,7 +236,7 @@ impl NewName {
                         .attr("aria-busy", move || self.renaming.busy())
                         .on(ev::click, move |_| self.renaming.start(()))
                         .child(speech::said("guest-rename-save")),
-                )),
+                ),
             ),
         )
     }

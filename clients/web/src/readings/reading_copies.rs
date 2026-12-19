@@ -32,27 +32,32 @@ pub struct ListedReadingCopy {
     pub may_change: bool,
 }
 
-impl TryFrom<ListedReadingCopyDTO> for ListedReadingCopy {
-    type Error = ApiError;
-
-    fn try_from(dto: ListedReadingCopyDTO) -> Result<Self, ApiError> {
-        Ok(Self {
-            id: ReadingCopyId::from(dto.id),
-            name: dto.name,
-            maker: dto.maker,
-            made_by_you: dto.made_by_you,
-            made_at: moment(&dto.made_at)?,
-            extent: match dto.extent {
-                ExtentDTO::Book => Extent::Book,
-                ExtentDTO::Sections { count } => Extent::Sections(count),
-                ExtentDTO::Scenes { count } => Extent::Scenes(count),
-            },
-            open_until: dto.open_until.as_deref().map(moment).transpose()?,
-            deleted_on: dto.deleted_on.as_deref().map(moment).transpose()?,
-            open: dto.open,
-            may_change: dto.may_change,
-        })
-    }
+/// A listed reading copy as the server tells it; a moment it cannot read is unexpected.
+pub fn to_listed_reading_copy(dto: ListedReadingCopyDTO) -> Result<ListedReadingCopy, ApiError> {
+    Ok(ListedReadingCopy {
+        id: ReadingCopyId::from(dto.id),
+        name: dto.name,
+        maker: dto.maker,
+        made_by_you: dto.made_by_you,
+        made_at: crate::readings::reading_copies::moment(&dto.made_at)?,
+        extent: match dto.extent {
+            ExtentDTO::Book => Extent::Book,
+            ExtentDTO::Sections { count } => Extent::Sections(count),
+            ExtentDTO::Scenes { count } => Extent::Scenes(count),
+        },
+        open_until: dto
+            .open_until
+            .as_deref()
+            .map(crate::readings::reading_copies::moment)
+            .transpose()?,
+        deleted_on: dto
+            .deleted_on
+            .as_deref()
+            .map(crate::readings::reading_copies::moment)
+            .transpose()?,
+        open: dto.open,
+        may_change: dto.may_change,
+    })
 }
 
 fn moment(written: &str) -> Result<OffsetDateTime, ApiError> {

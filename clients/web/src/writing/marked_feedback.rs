@@ -1,6 +1,5 @@
 use std::time::Duration;
 
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
@@ -92,11 +91,8 @@ impl MarkedFeedback {
 
         (
             html::span().class("in-copy").child(move || {
-                self.named(&reading_copy).map(|name| {
-                    let mut told = FluentArgs::new();
-                    told.set("copy", name);
-                    speech::say_with_args("mark-card-in-copy", &told)
-                })
+                self.named(&reading_copy)
+                    .map(|name| speech::say_with("mark-card-in-copy", &[("copy", name.into())]))
             }),
             html::div().class("buttons").child((
                 self.done_mark(piece.id.clone(), piece.done),

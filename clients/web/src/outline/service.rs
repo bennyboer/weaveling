@@ -22,7 +22,9 @@ pub async fn open(project: &ProjectId) -> Result<Outline, ApiError> {
     };
     let response = http::sent_with(Request::post(OUTLINES), &payload).await?;
 
-    Ok(as_outline(http::parsed(response, OPENED_IN).await?))
+    let found: OutlineDTO = http::parsed(response, OPENED_IN).await?;
+
+    Ok(crate::outline::service::to_outline(found))
 }
 
 /// A section to add to an outline: under which section and after which, with its title.
@@ -55,7 +57,10 @@ pub async fn add(section: NewSection<'_>) -> Result<(SectionId, OutlineChange), 
     .await?;
     let added: AddedSectionResponse = http::parsed(answered(response).await?, SUBJECT).await?;
 
-    Ok((SectionId::from(added.section), as_change(added.outline)))
+    Ok((
+        SectionId::from(added.section),
+        crate::outline::service::to_outline_change(added.outline),
+    ))
 }
 
 pub async fn retitle(
@@ -198,9 +203,9 @@ pub async fn detach(outline: &OutlineId, attachment: &Attachment, on: u64) -> Re
 const TOLD_AS_THEY_ARE: [&str; 2] = [refused::TITLE_TOO_LONG, refused::TITLE_CONTROL_CHARACTER];
 
 async fn changed(response: Response) -> Result<OutlineChange, ApiError> {
-    Ok(as_change(
-        http::parsed(answered(response).await?, SUBJECT).await?,
-    ))
+    let found: OutlineChangeDTO = http::parsed(answered(response).await?, SUBJECT).await?;
+
+    Ok(crate::outline::service::to_outline_change(found))
 }
 
 async fn answered(response: Response) -> Result<Response, ApiError> {
@@ -247,39 +252,54 @@ fn to_dto(attachment: &Attachment) -> AttachmentDTO {
     }
 }
 
-fn as_outline(dto: OutlineDTO) -> Outline {
+fn to_outline(dto: OutlineDTO) -> Outline {
     Outline {
         id: OutlineId::from(dto.id),
         version: dto.version,
-        sections: dto.sections.into_iter().map(as_section).collect(),
+        sections: dto
+            .sections
+            .into_iter()
+            .map(crate::outline::service::to_section)
+            .collect(),
     }
 }
 
-fn as_section(dto: PlacedSectionDTO) -> Section {
+fn to_section(dto: PlacedSectionDTO) -> Section {
     Section {
-        id: SectionId::from(dto.section),
-        parent: dto.parent.map(SectionId::from),
-        title: dto.title,
-        attachments: dto.attachments.into_iter().map(Attachment::from).collect(),
-    }
-}
-
-fn as_change(dto: OutlineChangeDTO) -> OutlineChange {
-    OutlineChange {
-        id: OutlineId::from(dto.id),
-        since: dto.since,
-        version: dto.version,
-        sections: dto.sections.into_iter().map(as_section_change).collect(),
-    }
-}
-
-fn as_section_change(dto: ChangedSectionDTO) -> SectionChange {
-    SectionChange {
         id: SectionId::from(dto.section),
         parent: dto.parent.map(SectionId::from),
         title: dto.title,
         attachments: dto
             .attachments
-            .map(|attachments| attachments.into_iter().map(Attachment::from).collect()),
+            .into_iter()
+            .map(crate::outline::model::to_attachment)
+            .collect(),
+    }
+}
+
+fn to_outline_change(dto: OutlineChangeDTO) -> OutlineChange {
+    OutlineChange {
+        id: OutlineId::from(dto.id),
+        since: dto.since,
+        version: dto.version,
+        sections: dto
+            .sections
+            .into_iter()
+            .map(crate::outline::service::to_section_change)
+            .collect(),
+    }
+}
+
+fn to_section_change(dto: ChangedSectionDTO) -> SectionChange {
+    SectionChange {
+        id: SectionId::from(dto.section),
+        parent: dto.parent.map(SectionId::from),
+        title: dto.title,
+        attachments: dto.attachments.map(|attachments| {
+            attachments
+                .into_iter()
+                .map(crate::outline::model::to_attachment)
+                .collect()
+        }),
     }
 }

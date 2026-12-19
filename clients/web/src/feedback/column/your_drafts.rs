@@ -1,4 +1,3 @@
-use fluent_bundle::FluentArgs;
 use leptos::portal::Portal;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html, view};
@@ -18,15 +17,12 @@ fn submitted_said(drafts: &[Feedback]) -> String {
     let comments = drafts.len() - remarks;
 
     match (comments, remarks) {
-        (_, 0) => crate::feedback::column::counted("feedback-submit", comments),
-        (0, _) => crate::feedback::column::counted("feedback-submit-remarks", remarks),
-        _ => {
-            let mut args = FluentArgs::new();
-            args.set("comments", comments);
-            args.set("remarks", remarks);
-
-            speech::say_with_args("feedback-submit-both", &args)
-        }
+        (_, 0) => speech::say_with("feedback-submit", &[("count", comments.into())]),
+        (0, _) => speech::say_with("feedback-submit-remarks", &[("count", remarks.into())]),
+        _ => speech::say_with(
+            "feedback-submit-both",
+            &[("comments", comments.into()), ("remarks", remarks.into())],
+        ),
     }
 }
 
@@ -47,10 +43,9 @@ pub(super) fn your_drafts(column: FeedbackColumn) -> impl IntoView {
         .child((
             html::div().class("drafts-head").child((
                 html::b().child(move || {
-                    speech::say_about(
+                    speech::say_with(
                         "feedback-your-drafts",
-                        "count",
-                        &drafts.with(Vec::len).to_string(),
+                        &[("count", drafts.with(Vec::len).to_string().into())],
                     )
                 }),
                 html::span()
@@ -97,9 +92,9 @@ fn submitting_asked(column: FeedbackColumn, asking: RwSignal<bool>) -> impl Into
                 });
 
                 (comments > 0).then(|| {
-                    html::p().child(crate::feedback::column::counted(
+                    html::p().child(speech::say_with(
                         "feedback-submit-fate",
-                        comments,
+                        &[("count", comments.into())],
                     ))
                 })
             },

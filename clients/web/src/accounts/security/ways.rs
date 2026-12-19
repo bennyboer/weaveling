@@ -142,10 +142,16 @@ pub(super) fn key_row(key: HeldKey, overview: Overview) -> impl IntoView {
             "key-promote",
         )
     };
-    let title = speech::say_about(named, "name", &key.name);
-    let added = speech::say_about("security-key-added", "when", &moment::human_time(key.since));
-    let labelled = speech::say_about("security-key-actions", "name", &key.name);
-    let id = key.id.clone();
+    let title = speech::say_with(named, &[("name", key.name.as_str().into())]);
+    let added = speech::say_with(
+        "security-key-added",
+        &[("when", moment::human_time(key.since).into())],
+    );
+    let labelled = speech::say_with(
+        "security-key-actions",
+        &[("name", key.name.as_str().into())],
+    );
+    let id = key.id.to_string();
     let held = StoredValue::new(key);
     let change = overview.change;
     let changed = move || {
@@ -186,10 +192,9 @@ pub(super) fn app_row(app: SecondFactorInUse, overview: Overview) -> impl IntoVi
     blocks::row(Row {
         leading: (),
         name: speech::said("security-app"),
-        detail: speech::say_about(
+        detail: speech::say_with(
             "security-app-on-since",
-            "when",
-            &moment::human_time(app.since),
+            &[("when", moment::human_time(app.since).into())],
         ),
         marks: blocks::mark(speech::said("security-mark-second-step")),
         actions: way_menu(
@@ -218,7 +223,7 @@ mod tests {
 
     fn key(id: &str, signs_in_alone: bool) -> HeldKey {
         HeldKey {
-            id: id.to_owned(),
+            id: crate::accounts::KeyId::from(id.to_owned()),
             name: id.to_owned(),
             since: time::macros::datetime!(2026-12-18 10:00 UTC),
             signs_in_alone,

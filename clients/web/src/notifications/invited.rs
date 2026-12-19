@@ -1,4 +1,3 @@
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::task;
 use leptos::{IntoView, ev, html};
@@ -8,12 +7,14 @@ use crate::accounts::service::Answer;
 use crate::avatar;
 use crate::blocking;
 use crate::http::ApiError;
+use crate::invitations::model::InvitationId;
 use crate::invitations::service;
 use crate::invitations::to_you::InvitationToYou;
 use crate::live::Subscription;
 use crate::moment;
 use crate::notifications::notice::Notice;
 use crate::problem::Refused;
+use crate::projects::model::ProjectId;
 use crate::quiet_note::QuietNote;
 use crate::speech;
 use crate::speech::Speech;
@@ -32,8 +33,8 @@ struct HeldInvitation {
 /// from inviting again, and what last failed.
 #[derive(Clone, Copy)]
 pub struct Invited {
-    mine: WorkingCopies<String, HeldInvitation, Answer>,
-    asking: RwSignal<Option<String>>,
+    mine: WorkingCopies<InvitationId, HeldInvitation, Answer>,
+    asking: RwSignal<Option<InvitationId>>,
     blocking: RwSignal<bool>,
     refused: Refused,
     turns: StoredValue<u64>,
@@ -92,7 +93,7 @@ impl Invited {
         self.refused.shown()
     }
 
-    fn answer(self, id: String, given: Answer) {
+    fn answer(self, id: InvitationId, given: Answer) {
         self.refused.clear();
         self.asking.set(None);
         let ending = self.mine.ending(&id, given);
@@ -101,27 +102,27 @@ impl Invited {
         });
     }
 
-    fn ask_about_declining(self, id: String) {
+    fn ask_about_declining(self, id: InvitationId) {
         self.blocking.set(false);
         self.asking.set(Some(id));
     }
 
     /// Declines the invitation, blocking its project from inviting again first where that was ticked.
-    fn decline(self, id: String, project: String) {
+    fn decline(self, id: InvitationId, project: ProjectId) {
         if !self.blocking.get_untracked() {
             return self.answer(id, Answer::Decline);
         }
         self.refused.clear();
         self.asking.set(None);
         task::spawn_local(async move {
-            match blocking::service::block_inviting_by(&project).await {
+            match blocking::service::block_inviting_by(project.as_str()).await {
                 Ok(()) => self.answer(id, Answer::Decline),
                 Err(failure) => self.refused.tell(failure),
             }
         });
     }
 
-    fn busy_on(self, id: &String, given: Answer) -> Option<&'static str> {
+    fn busy_on(self, id: &InvitationId, given: Answer) -> Option<&'static str> {
         self.mine
             .shown_one(id)
             .is_some_and(|held| held.answering == Some(given))
@@ -134,25 +135,23 @@ impl Invited {
 fn answered_one_by_one(
     turns: StoredValue<u64>,
     refused: Refused,
-) -> WorkingCopies<String, HeldInvitation, Answer> {
+) -> WorkingCopies<InvitationId, HeldInvitation, Answer> {
     let (note, speech) = (expect_context::<QuietNote>(), expect_context::<Speech>());
 
     WorkingCopies::new(
-        move |id: String, on: HeldInvitation, given: Answer| async move {
+        move |id: InvitationId, on: HeldInvitation, given: Answer| async move {
             accounts::answer_invitation(&id, given).await?;
-            let mut told = FluentArgs::new();
-            told.set("project", project_named(&on.invitation, speech));
-            note.tell(speech.say_with_args(
+            note.tell(speech.say_with(
                 match given {
                     Answer::Accept => "notice-invitation-joined",
                     Answer::Decline => "notice-invitation-declined",
                 },
-                &told,
+                &[("project", project_named(&on.invitation, speech).into())],
             ));
 
             Ok(answered(on, given, next_turn(turns)))
         },
-        move |id: String| {
+        move |id: InvitationId| {
             let turn = next_turn(turns);
 
             async move {
@@ -193,7 +192,7 @@ fn next_turn(turns: StoredValue<u64>) -> u64 {
         .unwrap_or_default()
 }
 
-fn held(invitation: InvitationToYou, turn: u64) -> (String, HeldInvitation) {
+fn held(invitation: InvitationToYou, turn: u64) -> (InvitationId, HeldInvitation) {
     (
         invitation.id.clone(),
         HeldInvitation {
@@ -222,9 +221,10 @@ pub fn row(invited: Invited, invitation: InvitationToYou) -> impl IntoView {
     };
     let until = invitation.until;
     let until = move || {
-        let mut told = FluentArgs::new();
-        told.set("day", moment::human_day(until));
-        speech.say_with_args("notice-invitation-until", &told)
+        speech.say_with(
+            "notice-invitation-until",
+            &[("day", moment::human_day(until).into())],
+        )
     };
     let id = StoredValue::new(invitation.id.clone());
     let project = StoredValue::new(invitation.project.clone());
@@ -256,25 +256,31 @@ pub fn row(invited: Invited, invitation: InvitationToYou) -> impl IntoView {
 
 /// What an invitation says: into which project, as what, and by whom where it is known.
 fn said(invitation: &InvitationToYou, speech: Speech) -> String {
-    let mut told = FluentArgs::new();
-    told.set(
-        "project",
-        invitation.project_name.as_deref().map_or_else(
-            || speech.say("notice-invitation-unnamed-project"),
-            crate::notifications::names_set_apart::named,
-        ),
+    let project = invitation.project_name.as_deref().map_or_else(
+        || speech.say("notice-invitation-unnamed-project"),
+        crate::notifications::names_set_apart::named,
     );
-    told.set("role", invitation.role.named());
+    let role = invitation.role.named();
     match &invitation.invited_by {
-        Some(by) => {
-            told.set("by", crate::notifications::names_set_apart::named(by));
-            speech.say_with_args("notice-invitation-by", &told)
-        }
-        None => speech.say_with_args("notice-invitation", &told),
+        Some(by) => speech.say_with(
+            "notice-invitation-by",
+            &[
+                ("project", project.into()),
+                ("role", role.into()),
+                (
+                    "by",
+                    crate::notifications::names_set_apart::named(by).into(),
+                ),
+            ],
+        ),
+        None => speech.say_with(
+            "notice-invitation",
+            &[("project", project.into()), ("role", role.into())],
+        ),
     }
 }
 
-fn answers(invited: Invited, id: StoredValue<String>) -> impl IntoView {
+fn answers(invited: Invited, id: StoredValue<InvitationId>) -> impl IntoView {
     html::div().class("answers").child((
         html::button()
             .r#type("button")
@@ -303,8 +309,8 @@ fn answers(invited: Invited, id: StoredValue<String>) -> impl IntoView {
 /// whether the project may invite again, unticked, then declining or going back.
 fn declining(
     invited: Invited,
-    id: StoredValue<String>,
-    project: StoredValue<String>,
+    id: StoredValue<InvitationId>,
+    project: StoredValue<ProjectId>,
 ) -> impl IntoView {
     html::div().class("declining").child((
         html::p()
@@ -350,8 +356,8 @@ mod tests {
     fn an_invitation_to_shared() -> HeldInvitation {
         held(
             InvitationToYou {
-                id: "invitation_7".to_owned(),
-                project: "project_1".to_owned(),
+                id: InvitationId::from("invitation_7".to_owned()),
+                project: ProjectId::from("project_1".to_owned()),
                 project_name: Some("Shared".to_owned()),
                 role: Role::Author,
                 invited_by: Some("Grace".to_owned()),

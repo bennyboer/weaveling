@@ -1,4 +1,4 @@
-use fluent_bundle::FluentArgs;
+use fluent_bundle::FluentValue;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 use time::format_description::well_known::Rfc3339;
@@ -156,25 +156,24 @@ fn leads_to(told: &Told) -> Option<(String, &'static str)> {
 
 /// How much feedback a submission held, as a notice of it says: its comments, its remarks, or both.
 fn given(speech: Speech, comments: u32, remarks: u32) -> String {
-    let counted = |message: &'static str, count: u32| {
-        let mut told = FluentArgs::new();
-        told.set("count", count);
-
-        speech.say_with_args(message, &told)
-    };
+    let counted =
+        |message: &'static str, count: u32| speech.say_with(message, &[("count", count.into())]);
     match (comments, remarks) {
         (_, 0) => counted("notice-feedback-given-comments", comments),
         (0, _) => counted("notice-feedback-given-remarks", remarks),
-        _ => {
-            let mut told = FluentArgs::new();
-            told.set(
-                "comments",
-                counted("notice-feedback-given-comments", comments),
-            );
-            told.set("remarks", counted("notice-feedback-given-remarks", remarks));
-
-            speech.say_with_args("notice-feedback-given-both", &told)
-        }
+        _ => speech.say_with(
+            "notice-feedback-given-both",
+            &[
+                (
+                    "comments",
+                    counted("notice-feedback-given-comments", comments).into(),
+                ),
+                (
+                    "remarks",
+                    counted("notice-feedback-given-remarks", remarks).into(),
+                ),
+            ],
+        ),
     }
 }
 
@@ -218,43 +217,51 @@ fn asking_before_blocking(
 
 /// What a notice says, naming whoever and wherever it can.
 fn said(speech: Speech, news: &News) -> String {
-    let mut told = FluentArgs::new();
-    told.set(
+    let mut told: Vec<(&str, FluentValue<'_>)> = vec![(
         "project",
-        news.project_name.as_deref().map_or_else(
-            || speech.say("notice-unnamed-project"),
-            crate::notifications::names_set_apart::named,
-        ),
-    );
+        news.project_name
+            .as_deref()
+            .map_or_else(
+                || speech.say("notice-unnamed-project"),
+                crate::notifications::names_set_apart::named,
+            )
+            .into(),
+    )];
     if let Some(by) = &news.by_name {
-        told.set("by", crate::notifications::names_set_apart::named(by));
+        told.push((
+            "by",
+            crate::notifications::names_set_apart::named(by).into(),
+        ));
     }
     let shared = match &news.told {
         Told::NotDelivered { .. } => "notice-not-delivered-shared-copy",
         _ => "notice-shared-copy",
     };
-    told.set("comment", speech.say("notice-mentioned-comment"));
-    told.set("copy", speech.say(shared));
-    told.set(
+    told.push(("comment", speech.say("notice-mentioned-comment").into()));
+    told.push(("copy", speech.say(shared).into()));
+    told.push((
         "invitations",
-        speech.say("notice-not-delivered-invitations"),
-    );
+        speech.say("notice-not-delivered-invitations").into(),
+    ));
     let message = match &news.told {
         Told::NotDelivered { to, undelivered } => {
-            told.set("to", crate::notifications::names_set_apart::named(to));
+            told.push((
+                "to",
+                crate::notifications::names_set_apart::named(to).into(),
+            ));
             crate::notifications::notice_row::not_delivered(undelivered)
         }
         Told::FeedbackGiven {
             comments, remarks, ..
         } => {
-            told.set(
+            told.push((
                 "given",
-                crate::notifications::notice_row::given(speech, *comments, *remarks),
-            );
+                crate::notifications::notice_row::given(speech, *comments, *remarks).into(),
+            ));
             by_or_not(news, "notice-feedback-given-by", "notice-feedback-given")
         }
         Told::RoleChanged { role } => {
-            told.set("role", role.named());
+            told.push(("role", role.named().into()));
             by_or_not(news, "notice-role-changed-by", "notice-role-changed")
         }
         Told::Mentioned { .. } => by_or_not(news, "notice-mentioned-by", "notice-mentioned"),
@@ -262,7 +269,7 @@ fn said(speech: Speech, news: &News) -> String {
         Told::SharedWithYou { .. } => by_or_not(news, "notice-shared-by", "notice-shared"),
     };
 
-    speech.say_with_args(message, &told)
+    speech.say_with(message, &told)
 }
 
 /// The message of a notice, one naming who it is from where it is from someone named.

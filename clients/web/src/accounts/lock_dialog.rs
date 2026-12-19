@@ -2,7 +2,7 @@ use leptos::prelude::*;
 use leptos::task;
 use leptos::{IntoView, ev, html};
 
-use crate::accounts::listed::ListedAccount;
+use crate::accounts::model::{AccountId, ListedAccount};
 use crate::accounts::roster::{Intent, Roster};
 use crate::dialog;
 use crate::moment;
@@ -25,7 +25,7 @@ impl LockDialog {
         }
     }
 
-    fn id(self) -> String {
+    fn id(self) -> AccountId {
         self.account.with_value(|account| account.id.clone())
     }
 

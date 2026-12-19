@@ -106,10 +106,9 @@ pub(super) fn book_options(
                         about_option(
                             narrowed,
                             Narrowed::Scene(scene.clone()),
-                            speech::say_about(
+                            speech::say_with(
                                 "feedback-about-scene",
-                                "number",
-                                &(at + 1).to_string(),
+                                &[("number", (at + 1).to_string().into())],
                             ),
                         )
                     })
@@ -165,7 +164,9 @@ pub(super) fn giver_named(giver: &Giver) -> String {
     }
 
     match (&giver.name, giver.a_guest) {
-        (Some(name), true) => speech::say_about("feedback-giver-guest", "name", name),
+        (Some(name), true) => {
+            speech::say_with("feedback-giver-guest", &[("name", name.as_str().into())])
+        }
         (Some(name), false) => name.clone(),
         (None, _) => speech::say("feedback-by-a-former-member"),
     }

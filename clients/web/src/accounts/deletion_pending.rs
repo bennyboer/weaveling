@@ -1,4 +1,3 @@
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, component, ev, html};
 use time::Duration;
@@ -83,7 +82,12 @@ impl Deletion {
     fn by_the_operator(self) -> impl IntoView {
         let until = moment::human_day(self.pending.until);
 
-        html::p().child(move || said_with("deletion-pending-by-the-operator", &[("until", &until)]))
+        html::p().child(move || {
+            speech::say_with(
+                "deletion-pending-by-the-operator",
+                &[("until", until.as_str().into())],
+            )
+        })
     }
 
     /// The deletion the account asked for, with the button that keeps the account.
@@ -93,9 +97,12 @@ impl Deletion {
 
         (
             html::p().child(move || {
-                said_with(
+                speech::say_with(
                     "deletion-pending-asked",
-                    &[("asked", &asked), ("until", &until)],
+                    &[
+                        ("asked", asked.as_str().into()),
+                        ("until", until.as_str().into()),
+                    ],
                 )
             }),
             html::p().child(speech::said("deletion-pending-nothing-lost")),
@@ -108,13 +115,4 @@ impl Deletion {
                 .child(speech::said("deletion-pending-keep")),
         )
     }
-}
-
-fn said_with(key: &'static str, args: &[(&'static str, &String)]) -> String {
-    let mut told = FluentArgs::new();
-    for (name, value) in args {
-        told.set(*name, (*value).clone());
-    }
-
-    speech::say_with_args(key, &told)
 }

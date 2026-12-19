@@ -1,9 +1,8 @@
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
 use crate::guests::known_guests::KnownGuests;
-use crate::guests::model::{GuestInvitation, InCopy, KnownGuest};
+use crate::guests::model::{GuestInvitation, InReadingCopy, KnownGuest};
 use crate::guests::row_menu;
 use crate::moment;
 use crate::speech;
@@ -48,7 +47,7 @@ impl KnownRow {
         let open = Memo::new(move |_| self.known.menu_open_for(&self.id()));
         let labelled = self
             .name
-            .with_value(|name| speech::say_about("links-more", "link", name));
+            .with_value(|name| speech::say_with("links-more", &[("link", name.as_str().into())]));
 
         html::li().class("link").child((
             self.what(),
@@ -56,7 +55,7 @@ impl KnownRow {
                 .class("acts")
                 .on(ev::click, |event| event.stop_propagation())
                 .child((
-                    self.in_copy(made),
+                    self.in_reading_copy(made),
                     html::button()
                         .r#type("button")
                         .class("quiet wide")
@@ -75,8 +74,6 @@ impl KnownRow {
     /// Their name, the copies they joined, when they were last contacted, and how they are reached.
     fn what(self) -> impl IntoView {
         self.guest.with_value(|guest| {
-            let mut contacted = FluentArgs::new();
-            contacted.set("day", moment::human_day(guest.last_contacted_at));
             let reached = match (guest.with_account, guest.invited_address.clone()) {
                 (true, _) => Some(speech::say("known-with-account")),
                 (false, Some(address)) => Some(address),
@@ -90,16 +87,16 @@ impl KnownRow {
                         .copies
                         .iter()
                         .map(|copy| {
-                            html::span().class("chip").child(speech::say_about(
+                            html::span().class("chip").child(speech::say_with(
                                 "known-copy",
-                                "copy",
-                                copy,
+                                &[("copy", copy.as_str().into())],
                             ))
                         })
                         .collect::<Vec<_>>(),
-                    html::span()
-                        .class("chip")
-                        .child(speech::say_with_args("known-contacted", &contacted)),
+                    html::span().class("chip").child(speech::say_with(
+                        "known-contacted",
+                        &[("day", moment::human_day(guest.last_contacted_at).into())],
+                    )),
                     reached.map(|reached| html::span().class("chip").child(reached)),
                 )),
             ))
@@ -107,25 +104,31 @@ impl KnownRow {
     }
 
     /// Where they stand in the copy: in it, invited to it, or else a way to invite them.
-    fn in_copy(
+    fn in_reading_copy(
         self,
         made: impl Fn(Vec<GuestInvitation>) + Copy + Send + Sync + 'static,
     ) -> impl IntoView {
         let named = self.known.copy_name.get_value();
 
-        match self.guest.with_value(|guest| guest.in_copy) {
-            Some(InCopy::Joined) => html::span()
+        match self.guest.with_value(|guest| guest.in_reading_copy) {
+            Some(InReadingCopy::Joined) => html::span()
                 .class("in-copy")
-                .child(speech::say_about("known-in-copy", "copy", &named))
+                .child(speech::say_with(
+                    "known-in-copy",
+                    &[("copy", named.as_str().into())],
+                ))
                 .into_any(),
-            Some(InCopy::Invited) => html::span()
+            Some(InReadingCopy::Invited) => html::span()
                 .class("in-copy invited")
                 .child(speech::said("known-invited"))
                 .into_any(),
             None => html::button()
                 .r#type("button")
                 .on(ev::click, move |_| self.known.invite(self.id(), made))
-                .child(speech::say_about("known-invite", "copy", &named))
+                .child(speech::say_with(
+                    "known-invite",
+                    &[("copy", named.as_str().into())],
+                ))
                 .into_any(),
         }
     }

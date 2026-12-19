@@ -21,7 +21,6 @@ pub use commenting::Commenting;
 
 use std::time::Duration;
 
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
@@ -370,11 +369,3 @@ impl Allowed {
 
 /// How long the pointer rests on a mark in a copy before the card with its feedback shows.
 const CARD_AFTER: Duration = Duration::from_millis(400);
-
-/// A message told with a count, so the language may choose its plural.
-pub(super) fn counted(message: &str, count: usize) -> String {
-    let mut args = FluentArgs::new();
-    args.set("count", count);
-
-    speech::say_with_args(message, &args)
-}

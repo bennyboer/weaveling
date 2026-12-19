@@ -1,4 +1,3 @@
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 use wasm_bindgen::JsCast;
@@ -13,15 +12,6 @@ use crate::speech;
 
 /// The id of the panel the switcher opens.
 pub(super) const PANEL: &str = "what-to-read";
-
-pub(super) fn said_with(key: &'static str, args: &[(&'static str, String)]) -> String {
-    let mut told = FluentArgs::new();
-    for (name, value) in args {
-        told.set(*name, value.clone());
-    }
-
-    speech::say_with_args(key, &told)
-}
 
 pub(super) fn day(moment: time::OffsetDateTime) -> String {
     moment::human_day(moment)
@@ -151,17 +141,19 @@ impl Switcher {
 
 /// When a copy was frozen, until when it is open, and when it is deleted, in one quiet line.
 pub(crate) fn copy_line(copy: &ListedReadingCopy) -> String {
-    let frozen = said_with("copy-line-frozen", &[("day", day(copy.made_at))]);
+    let frozen = speech::say_with("copy-line-frozen", &[("day", day(copy.made_at).into())]);
     let open = match (copy.open, copy.open_until) {
-        (true, Some(until)) => said_with("copy-line-open-until", &[("day", day(until))]),
+        (true, Some(until)) => {
+            speech::say_with("copy-line-open-until", &[("day", day(until).into())])
+        }
         (true, None) => speech::say("copy-line-open-no-end"),
-        (false, until) => said_with(
+        (false, until) => speech::say_with(
             "copy-line-closed",
-            &[("day", until.map(day).unwrap_or_default())],
+            &[("day", until.map(day).unwrap_or_default().into())],
         ),
     };
     let kept = match copy.deleted_on {
-        Some(on) => said_with("copy-line-deleted", &[("day", day(on))]),
+        Some(on) => speech::say_with("copy-line-deleted", &[("day", day(on).into())]),
         None => speech::say("copy-line-kept"),
     };
 

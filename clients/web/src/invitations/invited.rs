@@ -1,11 +1,12 @@
 use leptos::prelude::*;
 use leptos::task;
 
+use crate::accounts::model::AccountId;
 use crate::act::{Act, Here};
-use crate::invitations::listed::{InvitedPerson, ListedInvitation, Scope, WorkedWith};
+use crate::invitations::model::InvitedInto;
+use crate::invitations::model::{InvitationId, InvitedPerson, ListedInvitation, Scope, WorkedWith};
 use crate::invitations::service;
-use crate::invitations::service::InvitedInto;
-use crate::members::listed::Role;
+use crate::members::model::Role;
 use crate::paged::Paged;
 use crate::people_field::PeopleField;
 use crate::problem::Refused;
@@ -22,7 +23,7 @@ pub(super) enum Intent {
 #[derive(Clone, Copy)]
 pub struct Invited {
     pub(super) into: StoredValue<InvitedInto>,
-    pub(super) invitations: WorkingCopies<String, ListedInvitation, Intent>,
+    pub(super) invitations: WorkingCopies<InvitationId, ListedInvitation, Intent>,
     /// The pages read so far, with the invitations made here since; each change is taken into the working copies.
     pub(super) pages: Paged<ListedInvitation>,
     pub(super) refused: Refused,
@@ -38,7 +39,7 @@ pub struct Invited {
 /// the people picked and the role offered, the people worked with, and where a refusal is told.
 struct InviteForm {
     into: StoredValue<InvitedInto>,
-    invitations: WorkingCopies<String, ListedInvitation, Intent>,
+    invitations: WorkingCopies<InvitationId, ListedInvitation, Intent>,
     pages: Paged<ListedInvitation>,
     people: PeopleField,
     role: RwSignal<Role>,
@@ -49,7 +50,7 @@ struct InviteForm {
 #[derive(Clone, PartialEq, Eq)]
 pub(super) enum Inviting {
     Typed,
-    Again(String),
+    Again(InvitationId),
 }
 
 impl Invited {
@@ -64,14 +65,14 @@ impl Invited {
         let into = StoredValue::new(into);
         let refused = Refused::new();
         let invitations = WorkingCopies::new(
-            move |id: String, on: ListedInvitation, intent: Intent| async move {
+            move |id: InvitationId, on: ListedInvitation, intent: Intent| async move {
                 match intent {
                     Intent::Withdraw => service::withdraw(&id, on.version).await?,
                 }
 
                 Ok(on)
             },
-            move |id: String| {
+            move |id: InvitationId| {
                 let into = into.get_value();
 
                 async move { service::listed_invitation(&into, &id).await }
@@ -124,7 +125,11 @@ impl Invited {
             let asked = match &inviting {
                 Inviting::Typed => Some(Asked {
                     emails: people.emails(),
-                    accounts: people.picked_ids(),
+                    accounts: people
+                        .picked_ids()
+                        .into_iter()
+                        .map(AccountId::from)
+                        .collect(),
                     scope: into.with_value(|into| {
                         crate::invitations::invited::scope_of(into, role.get_untracked())
                     }),
@@ -192,7 +197,7 @@ impl Invited {
         );
     }
 
-    pub(super) fn withdraw(self, id: String) {
+    pub(super) fn withdraw(self, id: InvitationId) {
         self.refused.clear();
         let ending = self.invitations.ending(&id, Intent::Withdraw);
         task::spawn_local(async move {
@@ -227,11 +232,11 @@ impl working_copy::Intent<ListedInvitation> for Intent {
 /// Whom to invite at once, and into what.
 struct Asked {
     emails: Vec<String>,
-    accounts: Vec<String>,
+    accounts: Vec<AccountId>,
     scope: Scope,
 }
 
-fn held(invitation: ListedInvitation) -> (String, ListedInvitation) {
+fn held(invitation: ListedInvitation) -> (InvitationId, ListedInvitation) {
     (invitation.id.clone(), invitation)
 }
 
@@ -266,12 +271,12 @@ mod tests {
     use time::macros::datetime;
 
     use super::*;
-    use crate::invitations::listed::Status;
+    use crate::invitations::model::Status;
     use crate::working_copy::Intent as _;
 
     fn an_open_invitation() -> ListedInvitation {
         held(ListedInvitation {
-            id: "invitation_1".to_owned(),
+            id: InvitationId::from("invitation_1".to_owned()),
             version: 1,
             to: InvitedPerson::Address("grace@example.com".to_owned()),
             issued_at: datetime!(2026-10-23 08:00 UTC),
@@ -328,7 +333,7 @@ mod tests {
         // given:
         let expired = ListedInvitation {
             to: InvitedPerson::Account {
-                id: "account_ada".to_owned(),
+                id: AccountId::from("account_ada".to_owned()),
                 name: Some("Ada".to_owned()),
             },
             status: Status::Expired,
@@ -341,7 +346,10 @@ mod tests {
         // then:
         assert!(asked.emails.is_empty());
         // and:
-        assert_eq!(asked.accounts, vec!["account_ada".to_owned()]);
+        assert_eq!(
+            asked.accounts,
+            vec![AccountId::from("account_ada".to_owned())]
+        );
     }
 
     #[test]

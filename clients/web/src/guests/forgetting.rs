@@ -1,6 +1,7 @@
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html, task};
 
+use crate::dialog;
 use crate::guests::service;
 use crate::http::ApiError;
 use crate::problem;
@@ -171,18 +172,15 @@ impl ForgetMe {
                     .child(speech::said("guest-forget-hint")),
                 crate::guests::forgetting::deleting_comments_choice(self.deleting_comments),
                 self.failed.shown(),
-                html::div().class("dialog-actions").child((
-                    html::button()
-                        .r#type("button")
-                        .on(ev::click, move |_| close())
-                        .child(speech::said("cancel")),
+                dialog::actions(
+                    close,
                     html::button()
                         .r#type("button")
                         .class("danger")
                         .attr("aria-busy", move || self.busy.get())
                         .on(ev::click, move |_| self.forget())
                         .child(speech::said("guest-forget-confirm")),
-                )),
+                ),
             ),
         )
     }

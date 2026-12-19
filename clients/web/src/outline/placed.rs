@@ -86,7 +86,7 @@ fn leaf(tree: OutlineTree, attachment: Attachment) -> impl IntoView {
         let attachment = StoredValue::new(attachment);
 
         tree::deed(
-            speech::say_about("outline-take-out", "name", &shown),
+            speech::say_with("outline-take-out", &[("name", shown.as_str().into())]),
             Icon::Remove,
             move || outline.detach(attachment.get_value()),
         )

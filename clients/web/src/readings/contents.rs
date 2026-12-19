@@ -1,6 +1,5 @@
 use std::collections::{HashMap, HashSet};
 
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 use web_sys::{ScrollIntoViewOptions, ScrollLogicalPosition};
@@ -189,9 +188,9 @@ impl Contents {
             .attr(
                 "aria-label",
                 if unfolded {
-                    speech::say_about("outline-fold", "section", shown)
+                    speech::say_with("outline-fold", &[("section", shown.into())])
                 } else {
-                    speech::say_about("contents-unfold", "section", shown)
+                    speech::say_with("contents-unfold", &[("section", shown.into())])
                 },
             )
             .on(ev::click, move |_| {
@@ -208,16 +207,12 @@ impl Contents {
 /// How many comments in a section are not done yet, where there are any.
 fn not_done_count(not_done: usize) -> Option<impl IntoView> {
     (not_done > 0).then(|| {
-        let mut args = FluentArgs::new();
-        args.set("count", not_done);
+        let told = speech::say_with("contents-not-done", &[("count", not_done.into())]);
 
         html::span()
             .class("not-done")
-            .attr(
-                "aria-label",
-                speech::say_with_args("contents-not-done", &args),
-            )
-            .attr("title", speech::say_with_args("contents-not-done", &args))
+            .attr("aria-label", told.clone())
+            .attr("title", told)
             .child(not_done.to_string())
     })
 }

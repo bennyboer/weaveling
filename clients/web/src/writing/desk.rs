@@ -201,7 +201,7 @@ impl WritingDesk {
             &[("project", project.to_string().as_str())],
             move |told: FrameDTO| {
                 if let Ok(found) = serde_json::from_value::<WordCountDTO>(told.event) {
-                    let count = SceneWordCount::from(found);
+                    let count = crate::statistics::model::to_scene_word_count(found);
                     _ = counts_told_meanwhile.try_update_value(|told| told.push(count.clone()));
                     self.word_count.told(vec![count]);
                 }

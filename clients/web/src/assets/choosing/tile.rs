@@ -5,8 +5,9 @@ use wasm_bindgen::JsCast;
 use web_sys::HtmlElement;
 
 use crate::assets::choosing::image_choice::ImageChoice;
+use crate::assets::choosing::model::Offered;
 use crate::assets::choosing::offered;
-use crate::assets::choosing::offered::Offered;
+use crate::assets::model::AssetId;
 use crate::assets::service;
 use crate::problem;
 
@@ -33,7 +34,7 @@ impl Tile {
         }
     }
 
-    fn id(self) -> String {
+    fn id(self) -> AssetId {
         self.image.with_value(|image| image.id.clone())
     }
 
@@ -64,7 +65,7 @@ impl Tile {
         let (label, source) = self.image.with_value(|image| {
             (
                 offered::described(image, speech),
-                service::content(&image.id, OFFERED_WIDE),
+                service::content(image.id.as_str(), OFFERED_WIDE),
             )
         });
 

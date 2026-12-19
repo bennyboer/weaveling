@@ -1,4 +1,3 @@
-use fluent_bundle::FluentArgs;
 use leptos::html::Div;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
@@ -95,11 +94,13 @@ impl MarginMenu {
             .attr("aria-keyshortcuts", opened_by)
             .attr("title", move || {
                 opened_by.map(|_| {
-                    let mut args = FluentArgs::new();
-                    args.set("menu", speech::say(named));
-                    args.set("keys", speech::say("keys-shift-f10"));
-
-                    speech::say_with_args("menu-button-title", &args)
+                    speech::say_with(
+                        "menu-button-title",
+                        &[
+                            ("menu", speech::say(named).into()),
+                            ("keys", speech::say("keys-shift-f10").into()),
+                        ],
+                    )
                 })
             })
             .attr("aria-haspopup", "menu")

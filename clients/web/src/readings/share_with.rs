@@ -1,4 +1,3 @@
-use fluent_bundle::FluentArgs;
 use guests_contract::MOST_PEOPLE_AT_ONCE;
 use leptos::prelude::*;
 use leptos::{IntoView, html, task};
@@ -231,12 +230,7 @@ pub(crate) async fn invited_into(copy: &ReadingCopyId, asked: Asked) -> String {
         language: asked.language,
     };
     match guests::invite_by_email(invitations).await {
-        Ok(made) => {
-            let mut told = FluentArgs::new();
-            told.set("count", made.len());
-
-            speech::say_with_args("share-made-invited", &told)
-        }
+        Ok(made) => speech::say_with("share-made-invited", &[("count", made.len().into())]),
         Err(_) => speech::say("share-made-not-invited"),
     }
 }

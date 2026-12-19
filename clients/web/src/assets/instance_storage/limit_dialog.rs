@@ -1,12 +1,11 @@
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
 use crate::act::{Act, Here};
 use crate::assets::instance_storage::overview;
 use crate::assets::instance_storage::overview::StorageOverview;
+use crate::assets::model::AccountStorage;
 use crate::assets::service;
-use crate::assets::service::AccountStorage;
 use crate::dialog;
 use crate::speech;
 
@@ -133,9 +132,10 @@ impl LimitDialog {
     pub(super) fn view(self) -> impl IntoView {
         let name = self.name;
         let heading = Signal::derive(move || {
-            let mut args = FluentArgs::new();
-            args.set("name", name.get_value());
-            speech::say_with_args("instance-storage-limit-heading", &args)
+            speech::say_with(
+                "instance-storage-limit-heading",
+                &[("name", name.get_value().into())],
+            )
         });
 
         dialog::modal(

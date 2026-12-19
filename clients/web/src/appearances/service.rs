@@ -1,5 +1,4 @@
 use appearances_contract::PlaceDTO;
-use gloo_net::http::Request;
 
 use crate::appearances::model::Place;
 use crate::http;
@@ -10,8 +9,10 @@ const APPEARANCES: &str = "/api/appearances";
 const SUBJECT: &str = "appearances";
 
 pub async fn of(idea: &IdeaId) -> Result<Vec<Place>, ApiError> {
-    let response = http::sent(Request::get(&format!("{APPEARANCES}?idea={idea}"))).await?;
-    let places: Vec<PlaceDTO> = http::parsed(response, SUBJECT).await?;
+    let places: Vec<PlaceDTO> = http::got(&format!("{APPEARANCES}?idea={idea}"), SUBJECT).await?;
 
-    Ok(places.into_iter().map(Place::from).collect())
+    Ok(places
+        .into_iter()
+        .map(crate::appearances::model::to_place)
+        .collect())
 }

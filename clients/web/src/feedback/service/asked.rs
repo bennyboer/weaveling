@@ -1,5 +1,4 @@
 use feedback_contract::{AskedDTO, COUNTED_AT_ONCE, FeedbackDTO, GiverDTO, PlaceDTO, SubjectDTO};
-use gloo_net::http::Request;
 
 use crate::feedback::model::Feedback;
 use crate::feedback::service::{FEEDBACK, SUBJECT};
@@ -32,7 +31,7 @@ impl Asked {
     }
 
     /// Everything in one reading copy.
-    pub fn in_copy(copy: &ReadingCopyId) -> Self {
+    pub fn in_reading_copy(copy: &ReadingCopyId) -> Self {
         Self {
             reading_copies: vec![copy.clone()],
             ..Self::default()
@@ -97,14 +96,13 @@ pub(super) async fn listed(
 ) -> Result<Vec<Feedback>, ApiError> {
     let mut found = Vec::new();
     for question in asked.in_questions() {
-        let response = http::sent(Request::get(&format!(
-            "{FEEDBACK}/{route}?{}{only}",
-            question.query()
-        )))
+        let told: Vec<FeedbackDTO> = http::got(
+            &format!("{FEEDBACK}/{route}?{}{only}", question.query()),
+            SUBJECT,
+        )
         .await?;
-        let told: Vec<FeedbackDTO> = http::parsed(response, SUBJECT).await?;
         for piece in told {
-            found.push(Feedback::try_from(piece)?);
+            found.push(crate::feedback::model::to_feedback(piece)?);
         }
     }
 
@@ -143,7 +141,7 @@ mod tests {
         let asked = Asked {
             scenes: scenes(COUNTED_AT_ONCE + 10),
             sections: vec![SectionId::from("section_morning".to_owned())],
-            ..Asked::in_copy(&ReadingCopyId::from("copy_loom".to_owned()))
+            ..Asked::in_reading_copy(&ReadingCopyId::from("copy_loom".to_owned()))
         };
 
         // when: it is parted into questions

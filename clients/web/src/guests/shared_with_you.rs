@@ -1,4 +1,3 @@
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html, task, view};
 use leptos_router::components::A;
@@ -147,11 +146,9 @@ impl SharedRow {
     /// What it is, of whose work and who shared it, how long it is open, and how far it was read.
     fn what(self) -> impl IntoView {
         self.joined.with_value(|joined| {
-            let mut by = FluentArgs::new();
             let kind = match &joined.shared_by {
                 Some(name) => {
-                    by.set("by", name.clone());
-                    speech::say_with_args("shared-reading-copy-by", &by)
+                    speech::say_with("shared-reading-copy-by", &[("by", name.clone().into())])
                 }
                 None => speech::say("shared-reading-copy"),
             };
@@ -182,17 +179,14 @@ impl SharedRow {
 
     /// When it was joined, and marking it read, or not read again.
     fn aside(self) -> impl IntoView {
-        let mut when = FluentArgs::new();
-        when.set(
-            "day",
-            moment::human_day(self.joined.with_value(|joined| joined.joined_at)),
-        );
+        let joined_at = self.joined.with_value(|joined| joined.joined_at);
         let progress = self.progress;
 
         html::div().class("aside").child((
-            html::span()
-                .class("stamp")
-                .child(speech::say_with_args("shared-joined", &when)),
+            html::span().class("stamp").child(speech::say_with(
+                "shared-joined",
+                &[("day", moment::human_day(joined_at).into())],
+            )),
             html::button()
                 .r#type("button")
                 .class("turning")
@@ -211,18 +205,17 @@ impl SharedRow {
 /// Until when the copy is open for feedback, or since when it is closed.
 // TODO G7e: the drafts not sent there, as the feedback counts them.
 fn open_for_feedback(open_until: Option<OffsetDateTime>, closed: bool) -> impl IntoView {
-    let mut told = FluentArgs::new();
     let (class, text) = match open_until {
         Some(until) => {
-            told.set("day", moment::human_day(until));
+            let day = moment::human_day(until);
             match closed {
                 true => (
                     "chip closed",
-                    speech::say_with_args("shared-closed-on", &told),
+                    speech::say_with("shared-closed-on", &[("day", day.into())]),
                 ),
                 false => (
                     "chip open",
-                    speech::say_with_args("guest-open-until", &told),
+                    speech::say_with("guest-open-until", &[("day", day.into())]),
                 ),
             }
         }

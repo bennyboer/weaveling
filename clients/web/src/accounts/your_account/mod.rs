@@ -1,7 +1,6 @@
 /// Asking for the account's own deletion, and the projects to hand over first.
 mod deletion;
 
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::task;
 use leptos::{IntoView, component, ev, html, view};
@@ -116,9 +115,10 @@ fn security_card(factor: Option<SecondFactorInUse>) -> impl IntoView {
         if factor.answered_by_key {
             ways.push(speech::say("another-way-key"));
         }
-        let mut args = FluentArgs::new();
-        args.set("left", factor.recovery_codes_left);
-        ways.push(speech::say_with_args("your-account-codes-left", &args));
+        ways.push(speech::say_with(
+            "your-account-codes-left",
+            &[("left", factor.recovery_codes_left.into())],
+        ));
 
         Some(ways.join(" · "))
     };

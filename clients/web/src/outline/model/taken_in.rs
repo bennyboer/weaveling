@@ -1,9 +1,7 @@
-use outline_contract::{AttachmentDTO, OutlineEventDTO};
+use outline_contract::OutlineEventDTO;
 use outline_tree::{PlacedSection, Tree};
 
-use crate::ideas::model::IdeaId;
 use crate::outline::model::{Attachment, Outline, Section, SectionId};
-use crate::scenes::model::SceneId;
 
 /// The sections of an outline as the tree that holds the rules for changing them,
 /// the same rules the server keeps its outline by.
@@ -51,12 +49,12 @@ impl Outline {
                 to,
                 after,
             } => tree.attach(
-                Attachment::from(attachment),
+                crate::outline::model::to_attachment(attachment),
                 &to.into(),
-                after.map(Attachment::from).as_ref(),
+                after.map(crate::outline::model::to_attachment).as_ref(),
             ),
             OutlineEventDTO::Detached { attachment, .. } => {
-                tree.detach(&Attachment::from(attachment))
+                tree.detach(&crate::outline::model::to_attachment(attachment))
             }
             OutlineEventDTO::Started { .. } | OutlineEventDTO::Discarded => return None,
         };
@@ -67,15 +65,6 @@ impl Outline {
             version: version + 1,
             sections: tree.placed().into_iter().map(Section::from).collect(),
         })
-    }
-}
-
-impl From<AttachmentDTO> for Attachment {
-    fn from(dto: AttachmentDTO) -> Self {
-        match dto {
-            AttachmentDTO::Scene { id } => Self::Scene(SceneId::from(id)),
-            AttachmentDTO::Idea { id } => Self::Idea(IdeaId::from(id)),
-        }
     }
 }
 

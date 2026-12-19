@@ -1,6 +1,6 @@
 use assets_contract::{
     AssetDTO, AssetUseDTO, HolderDTO, OwnerDTO, UploadDTO, UploadLimitsDTO, UploadsDTO, UsageDTO,
-    bound, purpose, refused, sort,
+    bound, refused,
 };
 use gloo_net::http::Request;
 use js_sys::Uint8Array;
@@ -9,99 +9,21 @@ use time::format_description::well_known::Rfc3339;
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{AbortSignal, File};
 
-use crate::assets::service::AssetType;
+use crate::accounts::model::AccountId;
+use crate::assets::model::{
+    AssetId, AssetType, Holder, ProjectUploads, Purpose, Upload, UploadPage, UploadsSorted, Usage,
+    Use,
+};
 use crate::assets::service::address;
 use crate::assets::service::address::{ASSET, ASSETS};
 use crate::http;
 use crate::http::{ApiError, Particular, Refusal};
-use crate::paged::Page;
+use crate::projects::model::ProjectId;
+use crate::readings::reading_copies::ReadingCopyId;
 use crate::scenes::model::SceneId;
 
 const USAGE: &str = "/api/assets/usage";
 const LIMITS: &str = "/api/assets/limits";
-
-/// The order of one's uploads: the newest first, or the largest first.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum UploadsSorted {
-    Newest,
-    Largest,
-}
-
-impl UploadsSorted {
-    pub fn named(self) -> &'static str {
-        match self {
-            Self::Newest => sort::NEWEST,
-            Self::Largest => sort::LARGEST,
-        }
-    }
-
-    pub fn of(named: &str) -> Option<Self> {
-        match named {
-            sort::NEWEST => Some(Self::Newest),
-            sort::LARGEST => Some(Self::Largest),
-            _ => None,
-        }
-    }
-}
-
-/// What an upload is used for.
-/// `Other` stands for a purpose this client does not know yet, told by a newer server.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Purpose {
-    AccountPicture,
-    SceneImage,
-    Other,
-}
-
-impl Purpose {
-    fn of(named: &str) -> Self {
-        match named {
-            purpose::ACCOUNT_PICTURE => Self::AccountPicture,
-            purpose::SCENE_IMAGE => Self::SceneImage,
-            _ => Self::Other,
-        }
-    }
-}
-
-/// What holds an upload in use: an account, as its picture, or a scene, in its text.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Holder {
-    Account(String),
-    Scene(SceneId),
-    ReadingCopy(String),
-}
-
-/// One use of an upload: what it is used for, and what uses it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Use {
-    pub purpose: Purpose,
-    pub by: Holder,
-}
-
-/// One of the signed-in account's uploads.
-/// `project` is missing for the account's own images, and `project_name` also when the name is not known.
-/// `uses` says what the upload is used for. An upload in use cannot be deleted.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Upload {
-    pub id: String,
-    pub content_type: String,
-    pub project: Option<String>,
-    pub project_name: Option<String>,
-    pub total_size: u64,
-    pub uploaded_at: OffsetDateTime,
-    pub deletable: bool,
-    pub uses: Vec<Use>,
-}
-
-/// One page of uploads.
-pub type UploadPage = Page<Upload>;
-
-/// How much storage the account's uploads use, and its limit, if it has one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Usage {
-    pub used: u64,
-    pub most: Option<u64>,
-}
 
 fn listing(sorted: UploadsSorted, of_type: Option<AssetType>, after: Option<&str>) -> String {
     address::addressed(
@@ -114,10 +36,10 @@ fn listing(sorted: UploadsSorted, of_type: Option<AssetType>, after: Option<&str
     )
 }
 
-fn read(told: UploadDTO) -> Result<Upload, ApiError> {
+fn to_upload(told: UploadDTO) -> Result<Upload, ApiError> {
     Ok(Upload {
         project: match told.owner {
-            OwnerDTO::Project(project) => Some(project),
+            OwnerDTO::Project(project) => Some(ProjectId::from(project)),
             OwnerDTO::Account(_) => None,
         },
         project_name: told.project_name,
@@ -126,18 +48,24 @@ fn read(told: UploadDTO) -> Result<Upload, ApiError> {
             .map_err(|_| ApiError::Unexpected)?,
         deletable: told.deletable,
         content_type: told.content_type,
-        uses: told.uses.into_iter().map(use_read).collect(),
-        id: told.id,
+        uses: told
+            .uses
+            .into_iter()
+            .map(crate::assets::service::uploads::to_use)
+            .collect(),
+        id: AssetId::from(told.id),
     })
 }
 
-pub(super) fn use_read(used: AssetUseDTO) -> Use {
+pub(super) fn to_use(used: AssetUseDTO) -> Use {
     Use {
         purpose: Purpose::of(&used.purpose),
         by: match used.by {
-            HolderDTO::Account(account) => Holder::Account(account),
+            HolderDTO::Account(account) => Holder::Account(AccountId::from(account)),
             HolderDTO::Scene(scene) => Holder::Scene(SceneId::from(scene)),
-            HolderDTO::ReadingCopy(copy) => Holder::ReadingCopy(copy),
+            HolderDTO::ReadingCopy(reading_copy) => {
+                Holder::ReadingCopy(ReadingCopyId::from(reading_copy))
+            }
         },
     }
 }
@@ -149,24 +77,20 @@ pub async fn uploads(
     of_type: Option<AssetType>,
     after: Option<&str>,
 ) -> Result<UploadPage, ApiError> {
-    let page: UploadsDTO = http::parsed(
-        http::sent(Request::get(&listing(sorted, of_type, after))).await?,
-        ASSET,
-    )
-    .await?;
+    let page: UploadsDTO = http::got(&listing(sorted, of_type, after), ASSET).await?;
 
     Ok(UploadPage {
         items: page
             .uploads
             .into_iter()
-            .map(read)
+            .map(crate::assets::service::uploads::to_upload)
             .collect::<Result<_, _>>()?,
         next: page.next,
     })
 }
 
 pub async fn usage() -> Result<Usage, ApiError> {
-    let told: UsageDTO = http::parsed(http::sent(Request::get(USAGE)).await?, ASSET).await?;
+    let told: UsageDTO = http::got(USAGE, ASSET).await?;
 
     Ok(Usage {
         used: told.used,
@@ -202,21 +126,6 @@ pub async fn upload_into(
     .await?;
 
     Ok(uploaded.id)
-}
-
-/// Image files to upload into a project, and whom they tell how they go.
-/// Each file is known by its place in `files`.
-/// Given a signal, the uploads stop once it is aborted.
-pub struct ProjectUploads<Progressed, Finished>
-where
-    Progressed: Fn(usize, f64) + Clone + 'static,
-    Finished: Fn(usize, Result<String, ApiError>),
-{
-    pub project: String,
-    pub files: Vec<File>,
-    pub halted: Option<AbortSignal>,
-    pub progressed: Progressed,
-    pub finished: Finished,
 }
 
 /// Uploads image files into a project, one after the other, telling how each goes by its place in `files`.
@@ -287,8 +196,7 @@ fn too_large(most: u64) -> ApiError {
 
 /// The most a single upload may be, in bytes, or nothing if there is no such limit.
 pub async fn most_each_upload() -> Result<Option<u64>, ApiError> {
-    let limits: UploadLimitsDTO =
-        http::parsed(http::sent(Request::get(LIMITS)).await?, "limits").await?;
+    let limits: UploadLimitsDTO = http::got(LIMITS, "limits").await?;
 
     Ok(limits.each_upload)
 }
@@ -339,13 +247,13 @@ mod tests {
 
         // expect: the project is read from the one, and none from the other
         assert_eq!(
-            read(told(OwnerDTO::Project("project_1".to_owned())))
+            to_upload(told(OwnerDTO::Project("project_1".to_owned())))
                 .expect("a readable upload")
                 .project,
-            Some("project_1".to_owned())
+            Some(ProjectId::from("project_1".to_owned()))
         );
         assert_eq!(
-            read(told(OwnerDTO::Account("account_ada".to_owned())))
+            to_upload(told(OwnerDTO::Account("account_ada".to_owned())))
                 .expect("a readable upload")
                 .project,
             None
@@ -384,11 +292,11 @@ mod tests {
 
         // expect: every use is read with what holds it, the unknown one as another purpose
         assert_eq!(
-            read(told).expect("a readable upload").uses,
+            to_upload(told).expect("a readable upload").uses,
             vec![
                 Use {
                     purpose: Purpose::AccountPicture,
-                    by: Holder::Account("account_ada".to_owned()),
+                    by: Holder::Account(AccountId::from("account_ada".to_owned())),
                 },
                 Use {
                     purpose: Purpose::SceneImage,
@@ -396,7 +304,7 @@ mod tests {
                 },
                 Use {
                     purpose: Purpose::Other,
-                    by: Holder::Account("account_ada".to_owned()),
+                    by: Holder::Account(AccountId::from("account_ada".to_owned())),
                 },
             ]
         );

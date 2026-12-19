@@ -13,14 +13,14 @@ use std::collections::HashMap;
 
 use feedback_contract::{
     AboutDTO, AskedDTO, COUNTED_AT_ONCE, CommentBlockDTO, DraftFeedbackRequest, FeedbackCountDTO,
-    FeedbackDTO, FeedbackKindDTO, ListedGiverDTO, MentionableDTO, MentionedDTO, PendingDTO,
+    FeedbackDTO, FeedbackKindDTO, ListedGiverDTO, MentionableDTO, PendingDTO,
     RewriteFeedbackRequest, SubjectDTO, SubmitDraftsRequest, refused,
 };
 use gloo_net::http::Request;
 
 use crate::feedback::mentioning::Someone;
 use crate::feedback::model::{
-    About, CommentBlock, Feedback, FeedbackCount, FeedbackId, FeedbackKind, Giver, Pending, Who,
+    About, CommentBlock, Feedback, FeedbackCount, FeedbackId, FeedbackKind, Giver, Pending,
 };
 use crate::http;
 use crate::http::ApiError;
@@ -39,7 +39,10 @@ pub async fn submit(drafts: &[FeedbackId]) -> Result<Vec<Feedback>, ApiError> {
         http::sent_with(Request::post(&format!("{FEEDBACK}/submitted")), &payload).await?;
     let submitted: Vec<FeedbackDTO> = http::parsed(response, SUBJECT).await?;
 
-    submitted.into_iter().map(Feedback::try_from).collect()
+    submitted
+        .into_iter()
+        .map(crate::feedback::model::to_feedback)
+        .collect()
 }
 
 /// How much feedback each reading copy holds: what is not done yet, and your drafts.
@@ -56,12 +59,8 @@ pub async fn counted_on_reading_copies(
                 .collect(),
             ..AskedDTO::default()
         };
-        let response = http::sent(Request::get(&format!(
-            "{FEEDBACK}/counts?{}",
-            asked.to_query()
-        )))
-        .await?;
-        let told: Vec<FeedbackCountDTO> = http::parsed(response, SUBJECT).await?;
+        let told: Vec<FeedbackCountDTO> =
+            http::got(&format!("{FEEDBACK}/counts?{}", asked.to_query()), SUBJECT).await?;
         counted.extend(told.into_iter().map(|count| {
             (
                 ReadingCopyId::from(count.id),
@@ -86,10 +85,10 @@ pub async fn pieces(ids: &[FeedbackId]) -> Result<Vec<Feedback>, ApiError> {
             .map(ToString::to_string)
             .collect::<Vec<_>>()
             .join(",");
-        let response = http::sent(Request::get(&format!("{FEEDBACK}/pieces?ids={named}"))).await?;
-        let told: Vec<FeedbackDTO> = http::parsed(response, SUBJECT).await?;
+        let told: Vec<FeedbackDTO> =
+            http::got(&format!("{FEEDBACK}/pieces?ids={named}"), SUBJECT).await?;
         for piece in told {
-            found.push(Feedback::try_from(piece)?);
+            found.push(crate::feedback::model::to_feedback(piece)?);
         }
     }
 
@@ -101,18 +100,22 @@ pub async fn pieces(ids: &[FeedbackId]) -> Result<Vec<Feedback>, ApiError> {
 pub async fn on_its_page(
     id: &FeedbackId,
 ) -> Result<Option<(Feedback, Option<FeedbackId>)>, ApiError> {
-    let response = http::sent(Request::get(&format!("{FEEDBACK}/pieces?ids={id}"))).await?;
-    let told: Vec<FeedbackDTO> = http::parsed(response, SUBJECT).await?;
+    let told: Vec<FeedbackDTO> = http::got(&format!("{FEEDBACK}/pieces?ids={id}"), SUBJECT).await?;
     let Some(found) = told.into_iter().next() else {
         return Ok(None);
     };
     match found.about {
         AboutDTO::Feedback { feedback: root } => {
-            let root = pieces(&[FeedbackId::from(root)]).await?.into_iter().next();
+            let root = crate::feedback::service::pieces(&[FeedbackId::from(root)])
+                .await?
+                .into_iter()
+                .next();
 
             Ok(root.map(|root| (root, Some(id.clone()))))
         }
-        AboutDTO::ReadingCopy { .. } => Ok(Some((Feedback::try_from(found)?, None))),
+        AboutDTO::ReadingCopy { .. } => {
+            Ok(Some((crate::feedback::model::to_feedback(found)?, None)))
+        }
     }
 }
 
@@ -161,37 +164,38 @@ pub async fn page_in(page: PageAsked<'_>) -> Result<Vec<Feedback>, ApiError> {
     let after = after
         .map(|after| format!("&after={after}"))
         .unwrap_or_default();
-    let response = http::sent(Request::get(&format!(
-        "{FEEDBACK}/on?{}&order={order}&limit={at_most}{only}{after}",
-        asked.query()
-    )))
+    let found: Vec<FeedbackDTO> = http::got(
+        &format!(
+            "{FEEDBACK}/on?{}&order={order}&limit={at_most}{only}{after}",
+            asked.query()
+        ),
+        SUBJECT,
+    )
     .await?;
-    let found: Vec<FeedbackDTO> = http::parsed(response, SUBJECT).await?;
 
-    found.into_iter().map(Feedback::try_from).collect()
+    found
+        .into_iter()
+        .map(crate::feedback::model::to_feedback)
+        .collect()
 }
 
 /// How much feedback given where asked is not done yet, in every copy: on each scene, on each section itself, and in all.
 pub async fn pending(asked: &Asked) -> Result<Pending, ApiError> {
-    let response = http::sent(Request::get(&format!(
-        "{FEEDBACK}/pending?{}",
-        asked.query()
-    )))
-    .await?;
-    let told: PendingDTO = http::parsed(response, SUBJECT).await?;
+    let told: PendingDTO =
+        http::got(&format!("{FEEDBACK}/pending?{}", asked.query()), SUBJECT).await?;
 
-    Ok(Pending::from(told))
+    Ok(crate::feedback::model::to_pending(told))
 }
 
 /// Whoever gave feedback in a project, in the order they first submitted any.
 pub async fn givers_in(project: &ProjectId) -> Result<Vec<Giver>, ApiError> {
-    let response = http::sent(Request::get(&format!(
-        "{FEEDBACK}/givers?project={project}"
-    )))
-    .await?;
-    let told: Vec<ListedGiverDTO> = http::parsed(response, SUBJECT).await?;
+    let told: Vec<ListedGiverDTO> =
+        http::got(&format!("{FEEDBACK}/givers?project={project}"), SUBJECT).await?;
 
-    Ok(told.into_iter().map(Giver::from).collect())
+    Ok(told
+        .into_iter()
+        .map(crate::feedback::model::to_giver)
+        .collect())
 }
 
 /// Whom feedback in a project may mention, and on a subject, a reading copy or a thread on one,
@@ -201,19 +205,16 @@ pub async fn mentionable_in(
     on: Option<&SubjectDTO>,
 ) -> Result<Vec<Someone>, ApiError> {
     let on = on.map_or_else(String::new, |on| format!("&subject={on}"));
-    let response = http::sent(Request::get(&format!(
-        "{FEEDBACK}/mentionable?project={project}{on}"
-    )))
+    let told: Vec<MentionableDTO> = http::got(
+        &format!("{FEEDBACK}/mentionable?project={project}{on}"),
+        SUBJECT,
+    )
     .await?;
-    let told: Vec<MentionableDTO> = http::parsed(response, SUBJECT).await?;
 
     Ok(told
         .into_iter()
         .map(|mentionable| Someone {
-            who: match mentionable.who {
-                MentionedDTO::Account { account } => Who::Account(account),
-                MentionedDTO::Guest { guest } => Who::Guest(guest),
-            },
+            who: crate::feedback::model::to_who(mentionable.who),
             name: mentionable.name,
         })
         .collect())
@@ -249,7 +250,7 @@ pub async fn draft_in_new_copy(
 /// Waits a few seconds at most until your drafts in a reading copy list the draft,
 /// as the list hears of each draft a moment after it is begun; a page read before then would miss it.
 pub async fn until_listed_among_your_drafts(copy: &ReadingCopyId, draft: &FeedbackId) {
-    let asked = Asked::in_copy(copy);
+    let asked = Asked::in_reading_copy(copy);
     for _ in 0..ASKED_AGAIN_AT_MOST {
         if let Ok(drafts) = drafts(&asked).await
             && drafts.iter().any(|listed| &listed.id == draft)
@@ -277,7 +278,7 @@ pub async fn draft(
     let response = http::sent_with(Request::post(FEEDBACK), &payload).await?;
     let drafted: FeedbackDTO = http::parsed(response, SUBJECT).await?;
 
-    Feedback::try_from(drafted)
+    crate::feedback::model::to_feedback(drafted)
 }
 
 /// Rewrites what a piece of your feedback says.
@@ -295,7 +296,7 @@ pub async fn rewrite(
     .await?;
     let rewritten: FeedbackDTO = http::parsed(response, SUBJECT).await?;
 
-    Feedback::try_from(rewritten)
+    crate::feedback::model::to_feedback(rewritten)
 }
 
 /// Marks a piece of feedback given as done, or not done again.
@@ -309,7 +310,7 @@ pub async fn mark_done(feedback: &FeedbackId, done: bool) -> Result<Feedback, Ap
     .await?;
     let marked: FeedbackDTO = http::parsed(response, SUBJECT).await?;
 
-    Feedback::try_from(marked)
+    crate::feedback::model::to_feedback(marked)
 }
 
 /// Deletes a piece of your feedback.

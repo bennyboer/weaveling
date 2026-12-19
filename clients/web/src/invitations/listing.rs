@@ -1,28 +1,19 @@
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
+use crate::accounts::model::AccountId;
 use crate::avatar;
 use crate::blocks;
 use crate::blocks::{ListCard, Row};
 use crate::invitations::invited::{Invited, Inviting};
-use crate::invitations::listed::{
+use crate::invitations::model::InvitedInto;
+use crate::invitations::model::{
     DeclineReason, InvitedPerson, ListedInvitation, Scope, Status, WorkedWith,
 };
-use crate::invitations::service::InvitedInto;
-use crate::members::listed::Role;
+use crate::members::model::Role;
 use crate::moment;
 use crate::people_field::PeopleFieldOnForm;
 use crate::speech;
-
-fn said_with(key: &'static str, args: &[(&'static str, String)]) -> String {
-    let mut told = FluentArgs::new();
-    for (name, value) in args {
-        told.set(*name, value.clone());
-    }
-
-    speech::say_with_args(key, &told)
-}
 
 /// The invitations as a list card, with the form to invite someone at its top.
 /// An instance's invitations are headed "Invitations", a project's "Invited".
@@ -167,7 +158,10 @@ impl Invited {
     /// with the projects the two share; none already picked.
     fn suggestions(self) -> Option<AnyView> {
         let typed = self.people.typing();
-        let picked = untrack(|| self.people.picked_ids());
+        let picked: Vec<AccountId> = untrack(|| self.people.picked_ids())
+            .into_iter()
+            .map(AccountId::from)
+            .collect();
         let suggested = self
             .worked_with
             .with(|offered| crate::invitations::listing::suggested(offered, &picked, &typed));
@@ -177,15 +171,15 @@ impl Invited {
             suggested
                 .into_iter()
                 .map(|offered| {
-                    let facts = said_with(
+                    let facts = speech::say_with(
                         "members-worked-with-in",
-                        &[("projects", offered.projects.join(", "))],
+                        &[("projects", offered.projects.join(", ").into())],
                     );
                     let picked = StoredValue::new((offered.account, offered.name.clone()));
 
                     crate::people_field::a_suggestion(offered.name, facts, move || {
                         let (id, name) = picked.get_value();
-                        self.people.pick(id, name)
+                        self.people.pick(id.to_string(), name)
                     })
                 })
                 .collect(),
@@ -193,14 +187,14 @@ impl Invited {
     }
 
     fn listed(self, invitation: ListedInvitation) -> impl IntoView {
-        let issued = said_with(
+        let issued = speech::say_with(
             "instance-invitation-issued",
-            &[("when", moment::human_time(invitation.issued_at))],
+            &[("when", moment::human_time(invitation.issued_at).into())],
         );
         let (seed, shown, by_notice) = match &invitation.to {
             InvitedPerson::Address(email) => (email.clone(), email.clone(), false),
             InvitedPerson::Account { id, name } => (
-                id.clone(),
+                id.to_string(),
                 name.clone()
                     .unwrap_or_else(|| speech::say("joined-former-account")),
                 true,
@@ -261,7 +255,7 @@ impl Invited {
 }
 
 /// The people worked with whose name fits what is typed, at most as many as are suggested, none already picked.
-fn suggested(offered: &[WorkedWith], picked: &[String], typed: &str) -> Vec<WorkedWith> {
+fn suggested(offered: &[WorkedWith], picked: &[AccountId], typed: &str) -> Vec<WorkedWith> {
     offered
         .iter()
         .filter(|each| !picked.contains(&each.account))
@@ -277,11 +271,17 @@ fn status_mark(invitation: &ListedInvitation) -> impl IntoView + use<> {
     let (mark, told) = match invitation.status {
         Status::Open => (
             "mark",
-            said_with("instance-invitation-open", &[("when", until)]),
+            speech::say_with(
+                "instance-invitation-open",
+                &[("when", until.as_str().into())],
+            ),
         ),
         Status::Expired => (
             "mark expired",
-            said_with("instance-invitation-expired", &[("when", until)]),
+            speech::say_with(
+                "instance-invitation-expired",
+                &[("when", until.as_str().into())],
+            ),
         ),
         Status::Declined(DeclineReason::AddressHasAccount) => (
             "mark declined",
@@ -302,7 +302,7 @@ mod tests {
 
     fn worked_with(account: &str, name: &str) -> WorkedWith {
         WorkedWith {
-            account: account.to_owned(),
+            account: AccountId::from(account.to_owned()),
             name: name.to_owned(),
             projects: vec!["Book".to_owned()],
         }
@@ -316,7 +316,7 @@ mod tests {
             worked_with("account_alan", "Alan Turing"),
             worked_with("account_grace", "Grace Hopper"),
         ];
-        let picked = ["account_alan".to_owned()];
+        let picked = [AccountId::from("account_alan".to_owned())];
 
         // when:
         let suggested = crate::invitations::listing::suggested(&offered, &picked, "a");

@@ -1,4 +1,3 @@
-use fluent_bundle::FluentArgs;
 use guests_contract::{CameBackDTO, SubjectDTO, refused};
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html, task};
@@ -134,7 +133,7 @@ impl Welcome {
         let waiting = RwSignal::new(0_usize);
         let SubjectDTO::ReadingCopy(copy) = came_back.subject.clone();
         task::spawn_local(async move {
-            let asked = Asked::in_copy(&ReadingCopyId::from(copy));
+            let asked = Asked::in_reading_copy(&ReadingCopyId::from(copy));
             if let Ok(drafts) = feedback::drafts(&asked).await {
                 _ = waiting.try_set(drafts.len());
             }
@@ -148,11 +147,11 @@ impl Welcome {
     }
 
     fn view(self, subject_name: String, leads_to: Option<String>) -> impl IntoView {
-        let mut named = FluentArgs::new();
-        named.set("name", self.name.get_value());
-
         (
-            html::h1().child(speech::say_with_args("guest-welcome-back", &named)),
+            html::h1().child(speech::say_with(
+                "guest-welcome-back",
+                &[("name", self.name.get_value().into())],
+            )),
             html::div().class("reading-now").child((
                 html::p()
                     .class("label")
@@ -183,11 +182,10 @@ impl Welcome {
         let drafts = self.waiting.get();
 
         (drafts > 0).then(|| {
-            let mut told = FluentArgs::new();
-            told.set("drafts", drafts);
-            html::p()
-                .class("drafts")
-                .child(speech::say_with_args("guest-drafts-waiting", &told))
+            html::p().class("drafts").child(speech::say_with(
+                "guest-drafts-waiting",
+                &[("drafts", drafts.into())],
+            ))
         })
     }
 }

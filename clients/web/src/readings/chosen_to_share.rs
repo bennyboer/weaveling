@@ -7,6 +7,7 @@ use crate::readings::model::OutlinedSection;
 use crate::readings::sharing;
 use crate::readings::sharing::{ChosenAtFirst, KeptFor, OpenFor};
 use crate::scenes::model::SceneId;
+use crate::speech;
 
 /// How many days a copy is open for, as it is chosen at first.
 pub(crate) const OPEN_BY_DEFAULT: i64 = 30;
@@ -60,9 +61,9 @@ impl Chosen {
             what: RwSignal::new(What::Book),
             run: RwSignal::new(None),
             scene_run: RwSignal::new(None),
-            name: RwSignal::new(crate::readings::share_dialog::said_with(
+            name: RwSignal::new(speech::say_with(
                 "share-name-default",
-                &[("day", moment::human_day(now))],
+                &[("day", moment::human_day(now).into())],
             )),
             open,
             kept,

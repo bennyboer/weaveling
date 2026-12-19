@@ -1,9 +1,9 @@
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
+use crate::accounts::model::AccountId;
 use crate::dialog;
-use crate::members::listed::Member;
+use crate::members::model::Member;
 use crate::members::people::People;
 use crate::speech;
 
@@ -11,7 +11,7 @@ pub(super) fn leaving(people: People, left: impl Fn() + Copy + 'static) -> impl 
     let own = people.own();
     let others: Vec<Member> = untrack(|| people.members())
         .into_iter()
-        .filter(|member| own.as_deref() != Some(member.account.as_str()))
+        .filter(|member| own.as_ref() != Some(&member.account))
         .collect();
     let close = move || people.stop_leaving();
 
@@ -23,11 +23,16 @@ pub(super) fn leaving(people: People, left: impl Fn() + Copy + 'static) -> impl 
 }
 
 fn candidate(member: &Member) -> String {
-    let mut told = FluentArgs::new();
-    told.set("name", crate::members::people::shown_name(&member.name));
-    told.set("role", speech::say(member.role.message()));
-
-    speech::say_with_args("members-candidate", &told)
+    speech::say_with(
+        "members-candidate",
+        &[
+            (
+                "name",
+                crate::members::people::shown_name(&member.name).into(),
+            ),
+            ("role", speech::say(member.role.message()).into()),
+        ],
+    )
 }
 
 fn handing_over(
@@ -50,14 +55,14 @@ fn handing_over(
                 html::span().child(speech::said("members-new-owner")),
                 html::select()
                     .on(ev::change, move |event| {
-                        chosen.set(event_target_value(&event))
+                        chosen.set(AccountId::from(event_target_value(&event)))
                     })
                     .child(
                         others
                             .iter()
                             .map(|member| {
                                 html::option()
-                                    .value(member.account.clone())
+                                    .value(member.account.to_string())
                                     .child(candidate(member))
                             })
                             .collect::<Vec<_>>(),

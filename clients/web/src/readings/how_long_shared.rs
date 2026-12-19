@@ -96,9 +96,9 @@ pub(crate) fn how_long_open(
             move |day| open.set(OpenFor::Until(day)),
         ),
         html::p().class("hint").child(move || match times.get().0 {
-            Some(until) => crate::readings::share_dialog::said_with(
+            Some(until) => speech::say_with(
                 "share-open-hint",
-                &[("day", moment::human_day(until))],
+                &[("day", moment::human_day(until).into())],
             ),
             None => speech::say("share-open-hint-no-end"),
         }),
@@ -139,10 +139,9 @@ pub(crate) fn how_long_kept(
             move |day| kept.set(KeptFor::Until(day)),
         ),
         html::p().class("hint").child(move || match times.get().1 {
-            Some(on) => crate::readings::share_dialog::said_with(
-                "share-kept-hint",
-                &[("day", moment::human_day(on))],
-            ),
+            Some(on) => {
+                speech::say_with("share-kept-hint", &[("day", moment::human_day(on).into())])
+            }
             None => speech::say("share-kept-hint-ever"),
         }),
     ))

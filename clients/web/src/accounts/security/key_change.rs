@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use crate::accounts::authenticator::{self, NoKey};
 use crate::accounts::security::Step;
-use crate::accounts::{CurrentSession, HeldKey, service};
+use crate::accounts::{CurrentSession, HeldKey, KeyId, service};
 use crate::problem::Refused;
 
 /// What a key dialog is about.
@@ -100,7 +100,7 @@ impl KeyChange {
     }
 
     /// The id of the key in the dialog shown, if it is the dialog `wanted`.
-    fn key_in(self, wanted: fn(&KeyDialog) -> bool) -> Option<String> {
+    fn key_in(self, wanted: fn(&KeyDialog) -> bool) -> Option<KeyId> {
         self.shown
             .get_untracked()
             .filter(wanted)

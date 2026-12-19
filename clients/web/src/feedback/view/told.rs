@@ -89,9 +89,9 @@ fn about_line(
         html::b().child(move || crate::feedback::view::told::named_in_the_book(&place, book)),
         html::span().class("in").child(move || {
             copies.get().and_then(|copies| {
-                copies
-                    .get(&reading_copy)
-                    .map(|listed| speech::say_about("feedback-in-copy", "copy", &listed.name))
+                copies.get(&reading_copy).map(|listed| {
+                    speech::say_with("feedback-in-copy", &[("copy", listed.name.as_str().into())])
+                })
             })
         }),
     ))
@@ -102,11 +102,13 @@ fn said_on(place: &ReadingCopyPlace) -> AnyView {
     match place {
         ReadingCopyPlace::Passage { quote, .. } => html::p()
             .class("quote")
-            .attr("title", speech::say_about("feedback-quote", "quote", quote))
-            .child(speech::say_about(
+            .attr(
+                "title",
+                speech::say_with("feedback-quote", &[("quote", quote.as_str().into())]),
+            )
+            .child(speech::say_with(
                 "feedback-quote",
-                "quote",
-                &piece_shown::shortened(quote),
+                &[("quote", piece_shown::shortened(quote).into())],
             ))
             .into_any(),
         ReadingCopyPlace::Scene(_) => html::p()

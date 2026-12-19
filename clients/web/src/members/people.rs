@@ -1,11 +1,11 @@
 use std::future::Future;
 
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::task;
 use leptos::{IntoView, ev, html};
 use leptos_router::hooks;
 
+use crate::accounts::model::AccountId;
 use crate::accounts::{CurrentSession, SignInState};
 use crate::avatar;
 use crate::blocks;
@@ -14,7 +14,7 @@ use crate::http::ApiError;
 use crate::live::Subscription;
 use crate::members::intent::Intent;
 use crate::members::leaving;
-use crate::members::listed::{Member, Members, Role};
+use crate::members::model::{Member, Members, Role};
 use crate::members::service;
 use crate::problem::Refused;
 use crate::projects::intent::Intent as ProjectIntent;
@@ -32,7 +32,7 @@ use live_contract::FrameDTO;
 pub struct People {
     session: CurrentSession,
     open_project: OpenProject,
-    project: StoredValue<String>,
+    project: StoredValue<ProjectId>,
     working: WorkingCopy<Members, Intent>,
     refused: Refused,
     /// Whether the dialog shows that asks the only owner how to leave.
@@ -42,7 +42,7 @@ pub struct People {
 
 impl People {
     pub fn asked(project: ProjectId) -> Self {
-        let project = StoredValue::new(project.to_string());
+        let project = StoredValue::new(project);
         let refused = Refused::new();
         let working = WorkingCopy::new(
             move |on: Members, intent: Intent| {
@@ -68,7 +68,7 @@ impl People {
         };
         people.following.set_value(Some(Subscription::start(
             "members",
-            &[("project", &people.project.get_value())],
+            &[("project", people.project.get_value().as_str())],
             move |_: FrameDTO| people.working.read_again(),
             move || people.working.read_again(),
         )));
@@ -76,7 +76,7 @@ impl People {
         people
     }
 
-    pub(super) fn own(self) -> Option<String> {
+    pub(super) fn own(self) -> Option<AccountId> {
         match self.session.state() {
             SignInState::SignedIn(account) => Some(account.account),
             _ => None,
@@ -91,19 +91,19 @@ impl People {
     }
 
     pub fn owning(self) -> bool {
-        crate::members::people::owns(&self.members(), self.own().as_deref())
+        crate::members::people::owns(&self.members(), self.own().as_ref())
     }
 
     fn the_only_owner(self) -> bool {
-        crate::members::people::the_only_owner(&self.members(), self.own().as_deref())
+        crate::members::people::the_only_owner(&self.members(), self.own().as_ref())
     }
 
-    fn change_role(self, account: String, to: Role) {
+    fn change_role(self, account: AccountId, to: Role) {
         self.refused.clear();
         self.working.intend(Intent::ChangeRole { account, to });
     }
 
-    pub(super) fn hand_over_and_leave(self, to: String, then: impl Fn() + 'static) {
+    pub(super) fn hand_over_and_leave(self, to: AccountId, then: impl Fn() + 'static) {
         let Some(own) = self.own() else {
             return;
         };
@@ -123,7 +123,7 @@ impl People {
     }
 
     pub(super) fn trash_project(self, then: impl Fn() + 'static) {
-        let project = ProjectId::from(self.project.get_value());
+        let project = self.project.get_value();
         self.refused.clear();
         self.once_landed(
             self.open_project.intended(&project, ProjectIntent::Trash),
@@ -161,7 +161,7 @@ impl People {
         });
     }
 
-    fn remove(self, account: String) {
+    fn remove(self, account: AccountId) {
         self.refused.clear();
         self.working.intend(Intent::Remove { account });
     }
@@ -180,7 +180,7 @@ impl People {
                 self.members()
                     .into_iter()
                     .map(|member| {
-                        let yourself = own.as_deref() == Some(member.account.as_str());
+                        let yourself = own.as_ref() == Some(&member.account);
                         self.listed(member, yourself, owning, left)
                     })
                     .collect_view()
@@ -207,7 +207,7 @@ impl People {
         };
         let action = self.action(&member, yourself, owning, left);
         let pictured = avatar::avatar(
-            &member.account,
+            member.account.as_str(),
             member.name.as_deref(),
             member.picture.as_deref(),
         );
@@ -262,9 +262,10 @@ impl People {
         html::select()
             .class("role")
             .attr("aria-label", move || {
-                let mut told = FluentArgs::new();
-                told.set("name", crate::members::people::shown_name(&named));
-                speech::say_with_args("members-role-of", &told)
+                speech::say_with(
+                    "members-role-of",
+                    &[("name", crate::members::people::shown_name(&named).into())],
+                )
             })
             .on(ev::change, move |event| {
                 if let Some(to) = Role::of(&event_target_value(&event)) {
@@ -286,7 +287,7 @@ impl People {
 }
 
 /// Carries out an intent on the members of a project; a removal reads the members anew where they moved on.
-async fn sent(project: &str, on: &Members, intent: Intent) -> Result<Members, ApiError> {
+async fn sent(project: &ProjectId, on: &Members, intent: Intent) -> Result<Members, ApiError> {
     match &intent {
         Intent::ChangeRole { account, to } => {
             service::change_role(project, account, *to, on.version).await
@@ -303,14 +304,14 @@ async fn sent(project: &str, on: &Members, intent: Intent) -> Result<Members, Ap
 }
 
 /// Whether `own` is an owner among the members.
-fn owns(members: &[Member], own: Option<&str>) -> bool {
+fn owns(members: &[Member], own: Option<&AccountId>) -> bool {
     members
         .iter()
-        .any(|member| member.role == Role::Owner && own == Some(member.account.as_str()))
+        .any(|member| member.role == Role::Owner && own == Some(&member.account))
 }
 
 /// Whether `own` is an owner among the members, and the only one.
-fn the_only_owner(members: &[Member], own: Option<&str>) -> bool {
+fn the_only_owner(members: &[Member], own: Option<&AccountId>) -> bool {
     crate::members::people::owns(members, own)
         && members
             .iter()
@@ -335,7 +336,7 @@ mod tests {
 
     fn a_member(account: &str, role: Role) -> Member {
         Member {
-            account: account.to_owned(),
+            account: AccountId::from(account.to_owned()),
             role,
             name: None,
             email: None,
@@ -352,11 +353,14 @@ mod tests {
         ];
 
         // expect:
-        assert!(crate::members::people::owns(&members, Some("account_ada")));
+        assert!(crate::members::people::owns(
+            &members,
+            Some(&AccountId::from("account_ada".to_owned()))
+        ));
         // and:
         assert!(!crate::members::people::the_only_owner(
             &members,
-            Some("account_ada")
+            Some(&AccountId::from("account_ada".to_owned()))
         ));
     }
 
@@ -371,12 +375,12 @@ mod tests {
         // expect:
         assert!(crate::members::people::the_only_owner(
             &members,
-            Some("account_ada")
+            Some(&AccountId::from("account_ada".to_owned()))
         ));
         // and:
         assert!(!crate::members::people::owns(
             &members,
-            Some("account_grace")
+            Some(&AccountId::from("account_grace".to_owned()))
         ));
     }
 

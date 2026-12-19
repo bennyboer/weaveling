@@ -1,4 +1,3 @@
-use fluent_bundle::FluentArgs;
 use leptos::html::{self, Input};
 use leptos::prelude::*;
 use leptos::{IntoView, ev};
@@ -129,13 +128,12 @@ fn quotation_field(draft: DetailsDraft) -> impl IntoView {
                     .prop("selected", move || draft.quotation.get().is_empty())
                     .child(move || {
                         let language = draft.language.get();
-                        let mut args = FluentArgs::new();
-                        args.set(
-                            "marks",
-                            crate::projects::details_form::marks_of(&language).shown(),
-                        );
+                        let marks = crate::projects::details_form::marks_of(&language).shown();
 
-                        speech.say_with_args("details-quotation-as-the-language-has-it", &args)
+                        speech.say_with(
+                            "details-quotation-as-the-language-has-it",
+                            &[("marks", marks.into())],
+                        )
                     }),
                 QuotationMarks::ALL
                     .iter()

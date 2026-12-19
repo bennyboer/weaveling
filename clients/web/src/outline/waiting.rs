@@ -74,9 +74,8 @@ fn waiting_ideas(tree: OutlineTree) -> impl IntoView {
 
 /// How many scenes are not in the work yet, as the tray tells it.
 pub(super) fn not_in_the_book(outline: ProjectOutline) -> String {
-    speech::say_about(
+    speech::say_with(
         "outline-not-in-the-book",
-        "count",
-        &outline.waiting_scenes().len().to_string(),
+        &[("count", outline.waiting_scenes().len().to_string().into())],
     )
 }

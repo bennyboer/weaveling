@@ -9,11 +9,9 @@ pub enum Place {
     Section(SectionId),
 }
 
-impl From<PlaceDTO> for Place {
-    fn from(dto: PlaceDTO) -> Self {
-        match dto {
-            PlaceDTO::Scene { id } => Self::Scene(SceneId::from(id)),
-            PlaceDTO::Section { id } => Self::Section(SectionId::from(id)),
-        }
+pub fn to_place(dto: PlaceDTO) -> Place {
+    match dto {
+        PlaceDTO::Scene { id } => Place::Scene(SceneId::from(id)),
+        PlaceDTO::Section { id } => Place::Section(SectionId::from(id)),
     }
 }

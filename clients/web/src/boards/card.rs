@@ -1,4 +1,3 @@
-use fluent_bundle::FluentArgs;
 use leptos::html;
 use leptos::prelude::*;
 use leptos::{IntoView, ev};
@@ -153,8 +152,12 @@ impl PinnedCard {
             .class(format!("grip {side}"))
             .attr("role", "separator")
             .attr("aria-label", move || {
-                self.shown
-                    .with_value(|shown| crate::boards::card::say_about_side(shown, side))
+                self.shown.with_value(|shown| {
+                    speech::say_with(
+                        "board-resize",
+                        &[("idea", shown.as_str().into()), ("side", side.into())],
+                    )
+                })
             })
             .on(ev::pointerdown, move |event| {
                 crate::boards::card::grab(Grabbing {
@@ -298,12 +301,4 @@ fn name(href: String, shown: String) -> impl IntoView {
 
 fn opening_elsewhere(event: &ev::MouseEvent) -> bool {
     event.ctrl_key() || event.meta_key() || event.shift_key()
-}
-
-fn say_about_side(shown: &str, side: &str) -> String {
-    let mut args = FluentArgs::new();
-    args.set("idea", shown.to_owned());
-    args.set("side", side.to_owned());
-
-    speech::say_with_args("board-resize", &args)
 }

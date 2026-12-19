@@ -82,11 +82,8 @@ impl CopyRenaming {
                         }),
                 )),
                 self.failed.shown(),
-                html::div().class("dialog-actions").child((
-                    html::button()
-                        .r#type("button")
-                        .on(ev::click, move |_| close())
-                        .child(speech::said("share-cancel")),
+                dialog::actions(
+                    close,
                     html::button()
                         .r#type("button")
                         .class("primary")
@@ -94,7 +91,7 @@ impl CopyRenaming {
                         .attr("aria-busy", move || self.renaming.busy())
                         .on(ev::click, move |_| self.renaming.start(()))
                         .child(speech::said("copy-rename-confirm")),
-                )),
+                ),
             ),
         )
     }

@@ -11,8 +11,7 @@ const REFUSALS: &str = "/api/service/refusals";
 const SUBJECT: &str = "refusal";
 
 pub async fn all() -> Result<Vec<Refusal>, ApiError> {
-    let response = http::sent(Request::get(REFUSALS)).await?;
-    let refused: Vec<RefusalDTO> = http::parsed(response, SUBJECT).await?;
+    let refused: Vec<RefusalDTO> = http::got(REFUSALS, SUBJECT).await?;
 
     refused.into_iter().map(to_refusal).collect()
 }

@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 use leptos_router::NavigateOptions;
@@ -44,15 +43,6 @@ impl wizard::Step for Step {
             Step::Who => "share-step-who",
         }
     }
-}
-
-pub(crate) fn said_with(key: &'static str, args: &[(&'static str, String)]) -> String {
-    let mut told = FluentArgs::new();
-    for (name, value) in args {
-        told.set(*name, value.clone());
-    }
-
-    speech::say_with_args(key, &told)
 }
 
 /// The dialog an author makes a reading copy in, in three steps: what of the work to share and its name,
@@ -269,9 +259,10 @@ impl ShareDialog {
             .child(move || match (self.whom.shares_now(), self.whom.count()) {
                 (false, _) => speech::say("share-make"),
                 (true, 0) => speech::say("share-make-and-invite-nobody-yet"),
-                (true, count) => {
-                    said_with("share-make-and-invite", &[("count", count.to_string())])
-                }
+                (true, count) => speech::say_with(
+                    "share-make-and-invite",
+                    &[("count", count.to_string().into())],
+                ),
             })
     }
 }

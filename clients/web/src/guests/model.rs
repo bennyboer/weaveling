@@ -1,6 +1,6 @@
 use guests_contract::{
-    GuestInvitationDTO, InSubjectDTO, InvitedToDTO, IssuedInvitationResponse, JoinedDTO,
-    JoinedGuestDTO, JoinedSubjectDTO, KnownGuestDTO, MeantDTO, SubjectDTO, ThroughDTO,
+    GuestInvitationDTO, InSubjectDTO, InvitedToDTO, JoinedDTO, JoinedGuestDTO, JoinedSubjectDTO,
+    KnownGuestDTO, MeantDTO, SubjectDTO, ThroughDTO,
 };
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -94,33 +94,22 @@ impl GuestInvitation {
     }
 }
 
-impl TryFrom<IssuedInvitationResponse> for GuestInvitation {
-    type Error = ApiError;
-
-    fn try_from(issued: IssuedInvitationResponse) -> Result<Self, ApiError> {
-        Self::try_from(issued.invitation)
-    }
-}
-
-impl TryFrom<GuestInvitationDTO> for GuestInvitation {
-    type Error = ApiError;
-
-    fn try_from(dto: GuestInvitationDTO) -> Result<Self, ApiError> {
-        Ok(Self {
-            id: dto.id,
-            meant: match dto.meant {
-                MeantDTO::Anyone { purpose, at_most } => Meant::Anyone { purpose, at_most },
-                MeantDTO::Address { email, known } => Meant::Address { email, known },
-                MeantDTO::KnownGuest { name } => Meant::KnownGuest { name },
-                MeantDTO::Account { name } => Meant::Account { name },
-            },
-            token: dto.token,
-            joined: dto.joined,
-            asks_password: dto.asks_password,
-            issued_at: moment(&dto.issued_at)?,
-            withdrawn_at: dto.withdrawn_at.as_deref().map(moment).transpose()?,
-        })
-    }
+/// A link as the server lists it; a moment it cannot read is unexpected.
+pub fn to_guest_invitation(dto: GuestInvitationDTO) -> Result<GuestInvitation, ApiError> {
+    Ok(GuestInvitation {
+        id: dto.id,
+        meant: match dto.meant {
+            MeantDTO::Anyone { purpose, at_most } => Meant::Anyone { purpose, at_most },
+            MeantDTO::Address { email, known } => Meant::Address { email, known },
+            MeantDTO::KnownGuest { name } => Meant::KnownGuest { name },
+            MeantDTO::Account { name } => Meant::Account { name },
+        },
+        token: dto.token,
+        joined: dto.joined,
+        asks_password: dto.asks_password,
+        issued_at: moment(&dto.issued_at)?,
+        withdrawn_at: dto.withdrawn_at.as_deref().map(moment).transpose()?,
+    })
 }
 
 fn moment(written: &str) -> Result<OffsetDateTime, ApiError> {
@@ -178,11 +167,9 @@ impl Subject {
     }
 }
 
-impl From<SubjectDTO> for Subject {
-    fn from(dto: SubjectDTO) -> Self {
-        match dto {
-            SubjectDTO::ReadingCopy(id) => Self::ReadingCopy(id),
-        }
+fn to_subject(dto: SubjectDTO) -> Subject {
+    match dto {
+        SubjectDTO::ReadingCopy(id) => Subject::ReadingCopy(id),
     }
 }
 
@@ -195,34 +182,31 @@ pub struct Joined {
     pub mailed: bool,
 }
 
-impl TryFrom<InvitedToDTO> for InvitedTo {
-    type Error = ApiError;
-
-    fn try_from(dto: InvitedToDTO) -> Result<Self, ApiError> {
-        Ok(match dto {
-            InvitedToDTO::AlreadyMember { project, subject } => Self::AlreadyMember {
-                project,
-                subject: Subject::from(subject),
-            },
-            InvitedToDTO::Open {
-                shared_by,
-                subject_name,
-                open_until,
-                asks_password,
-                email,
-                for_account,
-            } => Self::Open {
-                shared_by,
-                subject_name,
-                open_until: open_until.as_deref().map(moment).transpose()?,
-                asks_password,
-                email,
-                for_account,
-            },
-            InvitedToDTO::Full => Self::Full,
-            InvitedToDTO::Closed => Self::Closed,
-        })
-    }
+/// What a link leads to, as the server tells it.
+pub fn to_invited_to(dto: InvitedToDTO) -> Result<InvitedTo, ApiError> {
+    Ok(match dto {
+        InvitedToDTO::AlreadyMember { project, subject } => InvitedTo::AlreadyMember {
+            project,
+            subject: crate::guests::model::to_subject(subject),
+        },
+        InvitedToDTO::Open {
+            shared_by,
+            subject_name,
+            open_until,
+            asks_password,
+            email,
+            for_account,
+        } => InvitedTo::Open {
+            shared_by,
+            subject_name,
+            open_until: open_until.as_deref().map(moment).transpose()?,
+            asks_password,
+            email,
+            for_account,
+        },
+        InvitedToDTO::Full => InvitedTo::Full,
+        InvitedToDTO::Closed => InvitedTo::Closed,
+    })
 }
 
 /// Someone who joined a copy, as its owners and authors find them: how they are reached,
@@ -268,28 +252,25 @@ impl JoinedGuest {
     }
 }
 
-impl TryFrom<JoinedGuestDTO> for JoinedGuest {
-    type Error = ApiError;
-
-    fn try_from(dto: JoinedGuestDTO) -> Result<Self, ApiError> {
-        Ok(Self {
-            guest: dto.guest,
-            name: dto.name,
-            reached: match (dto.with_account, dto.left_email) {
-                (true, _) => Reached::WithAccount,
-                (false, true) => Reached::ByEmail,
-                (false, false) => Reached::NoWay,
-            },
-            through: match dto.through {
-                ThroughDTO::Purpose(purpose) => Through::Purpose(purpose),
-                ThroughDTO::Address(email) => Through::Address(email),
-                ThroughDTO::Account => Through::Account,
-            },
-            joined_at: moment(&dto.joined_at)?,
-            shut_out_at: dto.shut_out_at.as_deref().map(moment).transpose()?,
-            sent_again: None,
-        })
-    }
+/// Someone who joined, as the server lists them.
+pub fn to_joined_guest(dto: JoinedGuestDTO) -> Result<JoinedGuest, ApiError> {
+    Ok(JoinedGuest {
+        guest: dto.guest,
+        name: dto.name,
+        reached: match (dto.with_account, dto.left_email) {
+            (true, _) => Reached::WithAccount,
+            (false, true) => Reached::ByEmail,
+            (false, false) => Reached::NoWay,
+        },
+        through: match dto.through {
+            ThroughDTO::Purpose(purpose) => Through::Purpose(purpose),
+            ThroughDTO::Address(email) => Through::Address(email),
+            ThroughDTO::Account => Through::Account,
+        },
+        joined_at: moment(&dto.joined_at)?,
+        shut_out_at: dto.shut_out_at.as_deref().map(moment).transpose()?,
+        sent_again: None,
+    })
 }
 
 /// Someone the owners and authors may invite again: the name they joined with, the copies they joined,
@@ -304,39 +285,34 @@ pub struct KnownGuest {
     pub last_contacted_at: OffsetDateTime,
     pub invited_address: Option<String>,
     /// Where they stand in the copy the dialog is about; none if they are neither invited to it nor in it.
-    pub in_copy: Option<InCopy>,
+    pub in_reading_copy: Option<InReadingCopy>,
 }
 
-/// Where a known guest stands in a copy: invited to it and not joined yet, or joined it.
+/// Where a known guest stands in a reading copy: invited to it and not joined yet, or joined it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum InCopy {
+pub enum InReadingCopy {
     Invited,
     Joined,
 }
 
-impl From<InSubjectDTO> for InCopy {
-    fn from(dto: InSubjectDTO) -> Self {
-        match dto {
-            InSubjectDTO::Invited => Self::Invited,
-            InSubjectDTO::Joined => Self::Joined,
-        }
+fn to_in_reading_copy(dto: InSubjectDTO) -> InReadingCopy {
+    match dto {
+        InSubjectDTO::Invited => InReadingCopy::Invited,
+        InSubjectDTO::Joined => InReadingCopy::Joined,
     }
 }
 
-impl TryFrom<KnownGuestDTO> for KnownGuest {
-    type Error = ApiError;
-
-    fn try_from(dto: KnownGuestDTO) -> Result<Self, ApiError> {
-        Ok(Self {
-            id: dto.id,
-            name: dto.name,
-            with_account: dto.with_account,
-            copies: dto.copies,
-            last_contacted_at: moment(&dto.last_contacted_at)?,
-            invited_address: dto.invited_address,
-            in_copy: dto.in_subject.map(InCopy::from),
-        })
-    }
+/// A known guest as the server lists them.
+pub fn to_known_guest(dto: KnownGuestDTO) -> Result<KnownGuest, ApiError> {
+    Ok(KnownGuest {
+        id: dto.id,
+        name: dto.name,
+        with_account: dto.with_account,
+        copies: dto.copies,
+        last_contacted_at: moment(&dto.last_contacted_at)?,
+        invited_address: dto.invited_address,
+        in_reading_copy: dto.in_subject.map(crate::guests::model::to_in_reading_copy),
+    })
 }
 
 /// What an account joined through a link, as it finds it among what is shared with it.
@@ -351,29 +327,25 @@ pub struct JoinedSubject {
     pub joined_at: OffsetDateTime,
 }
 
-impl TryFrom<JoinedSubjectDTO> for JoinedSubject {
-    type Error = ApiError;
-
-    fn try_from(dto: JoinedSubjectDTO) -> Result<Self, ApiError> {
-        Ok(Self {
-            subject: Subject::from(dto.subject),
-            subject_name: dto.subject_name,
-            work_name: dto.work_name,
-            shared_by: dto.shared_by,
-            open_until: dto.open_until.as_deref().map(moment).transpose()?,
-            joined_at: moment(&dto.joined_at)?,
-        })
-    }
+/// What an account joined, as the server lists it.
+pub fn to_joined_subject(dto: JoinedSubjectDTO) -> Result<JoinedSubject, ApiError> {
+    Ok(JoinedSubject {
+        subject: crate::guests::model::to_subject(dto.subject),
+        subject_name: dto.subject_name,
+        work_name: dto.work_name,
+        shared_by: dto.shared_by,
+        open_until: dto.open_until.as_deref().map(moment).transpose()?,
+        joined_at: moment(&dto.joined_at)?,
+    })
 }
 
-impl From<JoinedDTO> for Joined {
-    fn from(dto: JoinedDTO) -> Self {
-        Self {
-            subject: Subject::from(dto.subject),
-            subject_name: dto.subject_name,
-            personal_link: dto.personal_link,
-            mailed: dto.mailed,
-        }
+/// What joining led to, as the server tells it.
+pub fn to_joined(dto: JoinedDTO) -> Joined {
+    Joined {
+        subject: crate::guests::model::to_subject(dto.subject),
+        subject_name: dto.subject_name,
+        personal_link: dto.personal_link,
+        mailed: dto.mailed,
     }
 }
 
@@ -462,12 +434,12 @@ mod tests {
     #[test]
     fn an_invitation_listed_is_meant_for_its_purpose_or_its_address() {
         // given: one listed for the writing group, one for lena's address
-        let for_group = GuestInvitation::try_from(listed(MeantDTO::Anyone {
+        let for_group = crate::guests::model::to_guest_invitation(listed(MeantDTO::Anyone {
             purpose: "Writing group".to_owned(),
             at_most: Some(3),
         }))
         .expect("one for anyone reads");
-        let for_lena = GuestInvitation::try_from(listed(MeantDTO::Address {
+        let for_lena = crate::guests::model::to_guest_invitation(listed(MeantDTO::Address {
             email: "lena@example.org".to_owned(),
             known: false,
         }))
@@ -496,7 +468,7 @@ mod tests {
     fn an_invitation_to_a_known_guest_is_named_by_whom_it_was_made_for_and_told_so() {
         // given: one listed for priyanka's address, known, one for prim's own address, and one for priya's account
         let read = |meant| {
-            GuestInvitation::try_from(listed(meant))
+            crate::guests::model::to_guest_invitation(listed(meant))
                 .expect("one for a known guest reads")
                 .meant
         };

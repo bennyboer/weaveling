@@ -316,6 +316,14 @@ Keeping a catalog in the writing transaction instead needs a good reason, writte
 
 - **A function or constructor with more than four values takes one struct of its own** instead, named for what the values gather, with each value a named field. Four values or fewer stay plain parameters. `#[component]` is kept for what the router mounts as a page; a part anywhere else is a struct with `view()`, as above. *Decided 2026-12-18 with the user, for point 5 of the client rework; four values still read well, five rarely do.*
 - **One file holds one thing you would give a name to**, with the private helpers only it uses. In the client that is one visible part: its struct, its `view()` and its small sub-views. Small value types may stay beside the type they belong to, and related DTOs may share a file. A module's `mod.rs` re-exports what it holds, so callers keep short paths. Tests longer than the code they test move into a `<file>_tests.rs` beside it, declared in the parent module under `#[cfg(test)]`, as the features' cores do (`account.rs` and `account_tests.rs`). The styles follow the same cut: one root for each feature, opened once in its own partial. *The rule noted 2026-11-28 by the user, after Java's one file for each class; tried and taken in 2026-12-18.*
+- **The same thing is written the same way**, through one shared piece each:
+  - a DTO becomes a client type in a free function `to_<thing>(dto)`, as on the server, never in a `From` impl;
+  - a plain get is `http::got::<T>(url, subject)`;
+  - words with values are `speech::say_with(key, &[("name", value.into())])`, or `speech::say_in(language, ..)` for a language given; no `FluentArgs` is built by hand;
+  - a dialog footer of Cancel and a confirmation is `dialog::actions(cancel, confirm)`, with the catalog's one `cancel`;
+  - an id is a type of its own, made by `crate::ids::id! { Name }`;
+  - a switch the browser keeps is a `kept::Switch::new(key, default)`.
+  *Decided 2026-11-28 in the review, carried out 2026-12-19 as point 9 of the client rework.*
 
 ## HTTP
 

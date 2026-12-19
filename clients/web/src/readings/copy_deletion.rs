@@ -66,23 +66,19 @@ impl CopyDeletion {
             "copy-delete",
             close,
             (
-                html::p().child(
-                    self.named
-                        .with_value(|named| speech::say_about("copy-delete-told", "name", named)),
-                ),
+                html::p().child(self.named.with_value(|named| {
+                    speech::say_with("copy-delete-told", &[("name", named.as_str().into())])
+                })),
                 self.failed.shown(),
-                html::div().class("dialog-actions").child((
-                    html::button()
-                        .r#type("button")
-                        .on(ev::click, move |_| close())
-                        .child(speech::said("share-cancel")),
+                dialog::actions(
+                    close,
                     html::button()
                         .r#type("button")
                         .class("danger")
                         .attr("aria-busy", move || self.deleting.busy())
                         .on(ev::click, move |_| self.deleting.start(()))
                         .child(speech::said("copy-delete-confirm")),
-                )),
+                ),
             ),
         )
     }

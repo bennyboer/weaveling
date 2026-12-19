@@ -54,13 +54,11 @@ pub fn hold(held: &mut Vec<SceneSummary>, summary: SceneSummary) {
     }
 }
 
-impl From<SceneSummaryDTO> for SceneSummary {
-    fn from(dto: SceneSummaryDTO) -> Self {
-        Self {
-            id: SceneId::from(dto.id),
-            title: dto.title,
-            opening: dto.opening,
-        }
+pub fn to_scene_summary(dto: SceneSummaryDTO) -> SceneSummary {
+    SceneSummary {
+        id: SceneId::from(dto.id),
+        title: dto.title,
+        opening: dto.opening,
     }
 }
 

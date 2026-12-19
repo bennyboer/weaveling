@@ -1,4 +1,4 @@
-use fluent_bundle::FluentArgs;
+use crate::speech;
 
 use crate::speech::catalogue;
 use crate::speech::language::Language;
@@ -81,10 +81,7 @@ pub fn told(bytes: u64, language: Language) -> String {
         ),
         None => whole.to_string(),
     };
-    let mut args = FluentArgs::new();
-    args.set("amount", amount);
-
-    catalogue::worded(language, UNITS[unit], Some(&args))
+    speech::say_in(language, UNITS[unit], &[("amount", amount.into())])
 }
 
 #[cfg(test)]
@@ -143,18 +140,15 @@ mod tests {
     #[test]
     fn a_limit_reached_tells_its_sizes_as_sizes() {
         // given: an account's limit reached, its sizes told
-        let mut args = FluentArgs::new();
-        args.set("bound", "account");
-        args.set("used", told(1536 * KB, Language::English));
-        args.set("most", told(2 * MB, Language::English));
+        let args = [
+            ("bound", "account".into()),
+            ("used", told(1536 * KB, Language::English).into()),
+            ("most", told(2 * MB, Language::English).into()),
+        ];
 
         // expect: the refusal names both sizes
         assert_eq!(
-            catalogue::worded(
-                Language::English,
-                "refused-asset-limit-reached",
-                Some(&args)
-            ),
+            speech::say_in(Language::English, "refused-asset-limit-reached", &args),
             "You have no room left for this image. You use 1.5\u{a0}MB of 2\u{a0}MB. Delete what you no longer need under Storage in your account."
         );
     }

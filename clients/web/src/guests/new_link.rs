@@ -1,6 +1,7 @@
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
+use crate::dialog;
 use crate::guests::invitations::{Invitations, Making};
 use crate::guests::service;
 use crate::speech;
@@ -79,13 +80,8 @@ impl NewLink {
             self.how_many_field(),
             self.password_field(),
             html::p().class("hint").child(speech::said("links-until")),
-            html::div().class("dialog-actions").child((
-                html::button()
-                    .r#type("button")
-                    .on(ev::click, move |_| {
-                        self.invitations.making.set(Making::Nothing)
-                    })
-                    .child(speech::said("share-cancel")),
+            dialog::actions(
+                move || self.invitations.making.set(Making::Nothing),
                 html::button()
                     .r#type("button")
                     .class("primary")
@@ -95,7 +91,7 @@ impl NewLink {
                     })
                     .on(ev::click, move |_| _ = self.making.dispatch(()))
                     .child(speech::said("links-make")),
-            )),
+            ),
         ))
     }
 

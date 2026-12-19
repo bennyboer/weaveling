@@ -1,4 +1,3 @@
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
@@ -31,9 +30,7 @@ pub(super) fn feedback_flag(inspected: Inspected, desk: WritingDesk) -> impl Int
         let count = counted.get();
 
         (count > 0).then(|| {
-            let mut args = FluentArgs::new();
-            args.set("count", count);
-            let said = speech::say_with_args(told, &args);
+            let said = speech::say_with(told, &[("count", count.into())]);
 
             html::button()
                 .r#type("button")

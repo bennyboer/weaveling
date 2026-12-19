@@ -1,4 +1,3 @@
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 use web_sys::{ScrollIntoViewOptions, ScrollLogicalPosition};
@@ -148,9 +147,7 @@ fn entries(desk: WritingDesk, not_done: Option<PendingHere>) -> Vec<Entry> {
 /// How many comments not done yet lie in an entry, beside its name, where there are any.
 fn not_done_count(not_done: u32) -> impl IntoView {
     (not_done > 0).then(|| {
-        let mut args = FluentArgs::new();
-        args.set("count", not_done);
-        let said = speech::say_with_args("contents-not-done", &args);
+        let said = speech::say_with("contents-not-done", &[("count", not_done.into())]);
 
         html::span()
             .class("not-done")
@@ -227,8 +224,8 @@ fn fold_button(
         .attr(
             "aria-label",
             match unfolded {
-                true => speech::say_about("outline-fold", "section", shown),
-                false => speech::say_about("contents-unfold", "section", shown),
+                true => speech::say_with("outline-fold", &[("section", shown.into())]),
+                false => speech::say_with("contents-unfold", &[("section", shown.into())]),
             },
         )
         .on(ev::click, move |_| {

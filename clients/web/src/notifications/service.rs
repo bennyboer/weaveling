@@ -20,7 +20,7 @@ const IN_THE_BELL: &str = "/api/notifications?channel=bell";
 const SETTINGS: &str = "/api/notifications/settings";
 const SETTING: &str = "notification-setting";
 
-fn read(told: NoticeDTO) -> Result<News, ApiError> {
+fn to_news(told: NoticeDTO) -> Result<News, ApiError> {
     let name_of = |id: &str| told.names.get(id).cloned();
     let (project, by, what) = match told.about {
         AboutDTO::NotDelivered {
@@ -168,10 +168,11 @@ fn undelivered(about: AboutDTO) -> Result<(Option<String>, Undelivered), ApiErro
 }
 
 pub async fn open() -> Result<Vec<News>, ApiError> {
-    let told: Vec<NoticeDTO> =
-        http::parsed(http::sent(Request::get(IN_THE_BELL)).await?, NOTICE).await?;
+    let told: Vec<NoticeDTO> = http::got(IN_THE_BELL, NOTICE).await?;
 
-    told.into_iter().map(read).collect()
+    told.into_iter()
+        .map(crate::notifications::service::to_news)
+        .collect()
 }
 
 pub async fn dismiss(notice: &str, on: u64) -> Result<(), ApiError> {
@@ -189,13 +190,17 @@ pub async fn dismiss(notice: &str, on: u64) -> Result<(), ApiError> {
 
 /// The way the account hears of each kind of notice.
 pub async fn settings() -> Result<Settings, ApiError> {
-    let told: NotificationSettingsDTO =
-        http::parsed(http::sent(Request::get(SETTINGS)).await?, SETTING).await?;
+    let told: NotificationSettingsDTO = http::got(SETTINGS, SETTING).await?;
 
     Ok(Settings(
         told.settings
             .into_iter()
-            .filter_map(|setting| Some((Kind::of(&setting.kind)?, way_of(setting.channels))))
+            .filter_map(|setting| {
+                Some((
+                    Kind::of(&setting.kind)?,
+                    crate::notifications::service::to_way(setting.channels),
+                ))
+            })
             .collect(),
     ))
 }
@@ -219,7 +224,7 @@ pub async fn choose_way(kind: Kind, way: Way) -> Result<(), ApiError> {
 }
 
 /// The way the channels told add up to, whatever their order.
-fn way_of(told: Vec<ChannelDTO>) -> Way {
+fn to_way(told: Vec<ChannelDTO>) -> Way {
     let bell = told.contains(&ChannelDTO::Bell);
     let mail = told.contains(&ChannelDTO::Mail);
 
@@ -248,7 +253,7 @@ mod tests {
     fn each_way_goes_out_as_its_channels_and_reads_back_from_them() {
         // expect: every way the dropdown offers goes out as channels and comes back the same
         for way in Way::ALL {
-            assert_eq!(way_of(channels_of(way)), way);
+            assert_eq!(crate::notifications::service::to_way(channels_of(way)), way);
         }
     }
 
@@ -256,7 +261,7 @@ mod tests {
     fn the_channels_told_make_a_way_in_any_order() {
         // expect: mail before bell is bell and mail
         assert_eq!(
-            way_of(vec![ChannelDTO::Mail, ChannelDTO::Bell]),
+            crate::notifications::service::to_way(vec![ChannelDTO::Mail, ChannelDTO::Bell]),
             Way::BellAndMail
         );
     }

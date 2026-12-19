@@ -41,14 +41,12 @@ project-rename-cancel = Cancelar
 
 trash-project-dialog = ¿Mover este proyecto a la papelera?
 trash-project-fate = «{ $name }» se puede restaurar desde la papelera durante 30 días. Después desaparecerá para siempre.
-trash-project-cancel = Cancelar
 trash-project-confirm = Mover a la papelera
 trash-heading = Papelera
 trash-empty = La papelera está vacía.
 trash-kept-until = Se puede restaurar hasta el { $moment }
 trash-restore = Restaurar
 
-new-project-cancel = Cancelar
 
 details-title = Título
 details-book-language = Idioma de la obra
@@ -75,7 +73,6 @@ book-language-fi = Finés (Suomi)
 book-language-cs = Checo (Čeština)
 
 project-details = Detalles del proyecto
-project-details-cancel = Cancelar
 project-details-save = Guardar
 project-details-changing-the-marks = Cambiar las comillas de { $from } a { $to } las reescribe en todas las escenas de la obra. En una obra larga, eso lleva un rato.
 project-details-back = Volver
@@ -1250,7 +1247,6 @@ instance-account-keep = Conservar esta cuenta
 instance-delete-dialog = ¿Eliminar la cuenta de { $name }?
 instance-delete-hint = Se cierra la sesión de { $name } en todas partes y no puede iniciarla. Su cuenta se conserva durante 30 días, hasta el { $until }, y hasta entonces puedes conservarla. Después se elimina junto con los proyectos de los que solo esa persona es miembro. Asegúrate antes, fuera de Weaveling, de que se quiere. El historial de la cuenta muestra que lo hiciste tú.
 instance-delete-hand-over = { $name } es la última persona propietaria de proyectos de los que otras personas son miembros. Primero tiene que entregarlos.
-instance-delete-cancel = Cancelar
 instance-delete-confirm = Eliminar la cuenta
 instance-lock-dialog = Bloquear a { $name }
 instance-lock-hint = { $name } sale de su sesión al instante y no puede volver a entrar hasta que se desbloquee la cuenta. El motivo se guarda con el bloqueo y se muestra aquí.
@@ -1298,7 +1294,6 @@ instance-dismiss-dialog = Quitar el rol de operador a { $name }
 instance-dismiss-hint = { $name } ya no podrá administrar esta instancia de Weaveling.
 instance-dismiss-yourself-hint = Ya no podrás administrar esta instancia de Weaveling, y solo otro operador podrá devolverte el rol.
 instance-dismiss-confirm = Quitar el rol
-instance-role-cancel = Cancelar
 refused-public-url-missing = Esta instancia de Weaveling no sabe dónde se sirve, así que sus invitaciones no llevarían a ninguna parte. Pide a quien la opera que fije su dirección pública.
 refused-invitation-id-invalid = Ese no es un identificador de invitación válido.
 refused-invitation-not-found = Esa invitación no existe.
@@ -1446,7 +1441,6 @@ storage-mark-in-use = en uso
 storage-mark-read-only = solo lectura
 storage-delete-heading = ¿Borrar este archivo?
 storage-delete-hint = El archivo se borra para siempre. No se puede deshacer.
-storage-delete-cancel = Cancelar
 storage-delete-confirm = Borrar el archivo
 
 size-unit-megabytes = MB
@@ -1486,7 +1480,6 @@ picture-replaced-heading = ¿Qué hacemos con tu imagen anterior?
 picture-replaced-hint = Puedes guardarla como archivo en tu almacenamiento o borrarla para siempre.
 picture-keep = Guardarla como archivo
 picture-delete = Borrarla
-picture-cancel = Cancelar
 picture-frame-heading = Elige lo que muestra tu imagen
 picture-frame-hint = Arrastra la imagen para moverla y amplíala con el control deslizante. El círculo muestra lo que ven los demás.
 picture-frame-move = La imagen. Arrástrala o usa las flechas para moverla.

@@ -4,6 +4,7 @@ use leptos::{IntoView, ev, html};
 use wasm_bindgen::JsCast;
 use web_sys::{HtmlInputElement, ImageBitmap};
 
+use crate::accounts::model::AccountId;
 use crate::accounts::{CurrentSession, SignedInAccount, service};
 use crate::act::{Act, Here};
 use crate::assets::service as assets;
@@ -221,9 +222,12 @@ impl ProfileCard {
     }
 
     fn picture(self) -> impl IntoView {
-        let (name, tint) = self
-            .account
-            .with_value(|account| (account.name.clone(), avatar::tint_of(&account.account)));
+        let (name, tint) = self.account.with_value(|account| {
+            (
+                account.name.clone(),
+                avatar::tint_of(account.account.as_str()),
+            )
+        });
 
         move || match self.shown.get() {
             Some(picture) => html::img()
@@ -300,23 +304,22 @@ impl ProfileCard {
             (
                 html::p().child(speech::said("picture-replaced-hint")),
                 self.refused.shown(),
-                html::div().class("dialog-actions").child((
-                    html::button()
-                        .r#type("button")
-                        .on(ev::click, move |_| close())
-                        .child(speech::said("picture-cancel")),
-                    html::button()
-                        .r#type("button")
-                        .attr("aria-busy", move || changing.busy())
-                        .on(ev::click, move |_| show(false))
-                        .child(speech::said("picture-keep")),
-                    html::button()
-                        .r#type("button")
-                        .class("danger")
-                        .attr("aria-busy", move || changing.busy())
-                        .on(ev::click, move |_| show(true))
-                        .child(speech::said("picture-delete")),
-                )),
+                dialog::actions(
+                    close,
+                    (
+                        html::button()
+                            .r#type("button")
+                            .attr("aria-busy", move || changing.busy())
+                            .on(ev::click, move |_| show(false))
+                            .child(speech::said("picture-keep")),
+                        html::button()
+                            .r#type("button")
+                            .class("danger")
+                            .attr("aria-busy", move || changing.busy())
+                            .on(ev::click, move |_| show(true))
+                            .child(speech::said("picture-delete")),
+                    ),
+                ),
             ),
         )
     }
@@ -333,27 +336,26 @@ impl ProfileCard {
             (
                 html::p().child(speech::said("picture-removed-hint")),
                 self.refused.shown(),
-                html::div().class("dialog-actions").child((
-                    html::button()
-                        .r#type("button")
-                        .on(ev::click, move |_| close())
-                        .child(speech::said("picture-cancel")),
-                    html::button()
-                        .r#type("button")
-                        .attr("aria-busy", move || changing.busy())
-                        .on(ev::click, move |_| {
-                            changing.start(Change::Remove { drop: false })
-                        })
-                        .child(speech::said("picture-remove-keep")),
-                    html::button()
-                        .r#type("button")
-                        .class("danger")
-                        .attr("aria-busy", move || changing.busy())
-                        .on(ev::click, move |_| {
-                            changing.start(Change::Remove { drop: true })
-                        })
-                        .child(speech::said("picture-remove-delete")),
-                )),
+                dialog::actions(
+                    close,
+                    (
+                        html::button()
+                            .r#type("button")
+                            .attr("aria-busy", move || changing.busy())
+                            .on(ev::click, move |_| {
+                                changing.start(Change::Remove { drop: false })
+                            })
+                            .child(speech::said("picture-remove-keep")),
+                        html::button()
+                            .r#type("button")
+                            .class("danger")
+                            .attr("aria-busy", move || changing.busy())
+                            .on(ev::click, move |_| {
+                                changing.start(Change::Remove { drop: true })
+                            })
+                            .child(speech::said("picture-remove-delete")),
+                    ),
+                ),
             ),
         )
     }
@@ -384,7 +386,7 @@ async fn uploaded(
     image: &ImageBitmap,
     square: Square,
     previous: Option<String>,
-    me: &str,
+    me: &AccountId,
 ) -> Result<Next, Failed> {
     let bytes = squaring::cut(image, square)
         .await

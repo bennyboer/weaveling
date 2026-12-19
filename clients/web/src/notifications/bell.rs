@@ -1,4 +1,3 @@
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html, view};
 use leptos_router::components::A;
@@ -88,11 +87,7 @@ impl Bell {
         let speech = expect_context::<Speech>();
         let labelled = move || match self.waiting() {
             0 => speech.say("notifications"),
-            waiting => {
-                let mut told = FluentArgs::new();
-                told.set("count", waiting);
-                speech.say_with_args("notifications-waiting", &told)
-            }
+            waiting => speech.say_with("notifications-waiting", &[("count", waiting.into())]),
         };
 
         html::button()

@@ -11,12 +11,14 @@ const IDEAS: &str = "/api/ideas";
 const SUBJECT: &str = "idea";
 
 pub async fn list(project: &ProjectId) -> Result<Vec<Idea>, ApiError> {
-    let response = http::sent(Request::get(&format!("{IDEAS}?project={project}"))).await?;
-    let listed: Vec<IdeaDTO> = http::parsed(response, SUBJECT).await?;
+    let listed: Vec<IdeaDTO> = http::got(&format!("{IDEAS}?project={project}"), SUBJECT).await?;
 
     Ok(written::caught_up(
         project,
-        listed.into_iter().map(as_idea).collect(),
+        listed
+            .into_iter()
+            .map(crate::ideas::service::to_idea)
+            .collect(),
     ))
 }
 
@@ -27,7 +29,9 @@ pub async fn capture(project: &ProjectId, title: &str) -> Result<Idea, ApiError>
     };
     let response = http::sent_with(Request::post(IDEAS), &payload).await?;
 
-    Ok(kept(as_idea(http::parsed(response, SUBJECT).await?)))
+    let found: IdeaDTO = http::parsed(response, SUBJECT).await?;
+
+    Ok(kept(crate::ideas::service::to_idea(found)))
 }
 
 pub async fn retitle(id: &IdeaId, title: &str, on: u64) -> Result<Idea, ApiError> {
@@ -40,7 +44,9 @@ pub async fn retitle(id: &IdeaId, title: &str, on: u64) -> Result<Idea, ApiError
     )
     .await?;
 
-    Ok(kept(as_idea(http::parsed(response, SUBJECT).await?)))
+    let found: IdeaDTO = http::parsed(response, SUBJECT).await?;
+
+    Ok(kept(crate::ideas::service::to_idea(found)))
 }
 
 fn kept(idea: Idea) -> Idea {
@@ -49,7 +55,7 @@ fn kept(idea: Idea) -> Idea {
     idea
 }
 
-fn as_idea(dto: IdeaDTO) -> Idea {
+fn to_idea(dto: IdeaDTO) -> Idea {
     Idea {
         id: IdeaId::from(dto.id),
         version: dto.version,
@@ -59,7 +65,7 @@ fn as_idea(dto: IdeaDTO) -> Idea {
 }
 
 pub async fn get(id: &IdeaId) -> Result<Idea, ApiError> {
-    let response = http::sent(Request::get(&format!("{IDEAS}/{id}"))).await?;
+    let found: IdeaDTO = http::got(&format!("{IDEAS}/{id}"), SUBJECT).await?;
 
-    Ok(as_idea(http::parsed(response, SUBJECT).await?))
+    Ok(crate::ideas::service::to_idea(found))
 }

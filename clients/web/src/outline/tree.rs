@@ -321,15 +321,7 @@ pub(super) fn deed(what: String, icon: Icon, done: impl Fn() + 'static) -> impl 
         .child(icons::mark(icon))
 }
 
-pub(super) fn about_section(message: &str, title: &str) -> String {
-    speech::say_about(
-        message,
-        "section",
-        &crate::outline::tree::shown_or_blank(title),
-    )
-}
-
-fn shown_or_blank(shown: &str) -> String {
+pub(super) fn shown_or_blank(shown: &str) -> String {
     match shown.is_empty() {
         true => speech::say("untitled"),
         false => shown.to_owned(),

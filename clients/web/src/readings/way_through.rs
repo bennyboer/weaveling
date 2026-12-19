@@ -1,6 +1,5 @@
 use std::time::Duration;
 
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 use wasm_bindgen::JsCast;
@@ -112,9 +111,7 @@ impl WayThrough {
             self.told.get().map(|section| {
                 let back = match section {
                     Some(section) => {
-                        let mut named = FluentArgs::new();
-                        named.set("section", section);
-                        speech::say_with_args("reading-back-in", &named)
+                        speech::say_with("reading-back-in", &[("section", section.into())])
                     }
                     None => speech::say("reading-back"),
                 };

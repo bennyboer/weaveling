@@ -95,9 +95,10 @@ pub(crate) fn deleting_asked_of(piece: &Feedback) -> String {
     match (piece.by_you, piece.erased) {
         (true, _) => speech::say("feedback-delete-yours-asked"),
         (false, true) => speech::say("feedback-delete-erased-asked"),
-        (false, false) => {
-            speech::say_about("feedback-delete-theirs-asked", "who", &writer_of(piece))
-        }
+        (false, false) => speech::say_with(
+            "feedback-delete-theirs-asked",
+            &[("who", writer_of(piece).into())],
+        ),
     }
 }
 
@@ -321,9 +322,11 @@ pub(crate) fn what_about(place: &ReadingCopyPlace, book: RwSignal<Option<Book>>)
             html::span()
                 .class("quote")
                 .attr("title", move || {
-                    speech::say_about("feedback-quote", "quote", &whole)
+                    speech::say_with("feedback-quote", &[("quote", whole.as_str().into())])
                 })
-                .child(move || speech::say_about("feedback-quote", "quote", &shortened))
+                .child(move || {
+                    speech::say_with("feedback-quote", &[("quote", shortened.as_str().into())])
+                })
                 .into_any()
         }
         ReadingCopyPlace::Section(section) => {
@@ -340,7 +343,9 @@ pub(crate) fn what_about(place: &ReadingCopyPlace, book: RwSignal<Option<Book>>)
 
             html::span()
                 .class("on")
-                .child(move || speech::say_about("feedback-on-section", "section", &title()))
+                .child(move || {
+                    speech::say_with("feedback-on-section", &[("section", title().into())])
+                })
                 .into_any()
         }
         ReadingCopyPlace::Scene(scene) => {
@@ -357,7 +362,9 @@ pub(crate) fn what_about(place: &ReadingCopyPlace, book: RwSignal<Option<Book>>)
 
             html::span()
                 .class("on")
-                .child(move || speech::say_about("feedback-on-scene", "section", &title()))
+                .child(move || {
+                    speech::say_with("feedback-on-scene", &[("section", title().into())])
+                })
                 .into_any()
         }
         ReadingCopyPlace::Whole => html::span()

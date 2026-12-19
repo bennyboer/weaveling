@@ -100,11 +100,8 @@ impl CopyExtension {
                 self.open_field(),
                 self.kept_field(),
                 self.failed.shown(),
-                html::div().class("dialog-actions").child((
-                    html::button()
-                        .r#type("button")
-                        .on(ev::click, move |_| close())
-                        .child(speech::said("share-cancel")),
+                dialog::actions(
+                    close,
                     html::button()
                         .r#type("button")
                         .class("primary")
@@ -112,7 +109,7 @@ impl CopyExtension {
                         .attr("aria-busy", move || self.extending.busy())
                         .on(ev::click, move |_| self.extending.start(()))
                         .child(speech::said("copy-extend-confirm")),
-                )),
+                ),
             ),
         )
     }
@@ -146,9 +143,9 @@ impl CopyExtension {
             html::p()
                 .class("hint")
                 .child(move || match self.moved.get().0 {
-                    Some(until) => crate::readings::share_dialog::said_with(
+                    Some(until) => speech::say_with(
                         "share-open-hint",
-                        &[("day", moment::human_day(until))],
+                        &[("day", moment::human_day(until).into())],
                     ),
                     None => speech::say("share-open-hint-no-end"),
                 }),
@@ -184,9 +181,9 @@ impl CopyExtension {
             html::p()
                 .class("hint")
                 .child(move || match self.moved.get().1 {
-                    Some(on) => crate::readings::share_dialog::said_with(
+                    Some(on) => speech::say_with(
                         "share-kept-hint",
-                        &[("day", moment::human_day(on))],
+                        &[("day", moment::human_day(on).into())],
                     ),
                     None => speech::say("share-kept-hint-ever"),
                 }),

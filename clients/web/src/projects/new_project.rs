@@ -180,11 +180,8 @@ impl NewProjectDetails {
         let creating = self.new.workspace.creating();
         let setting_up = self.new.workspace.setting_up();
 
-        html::div().class("dialog-actions").child((
-            html::button()
-                .r#type("button")
-                .on(ev::click, move |_| self.new.stop_asking())
-                .child(speech::said("new-project-cancel")),
+        dialog::actions(
+            move || self.new.stop_asking(),
             html::button()
                 .r#type("button")
                 .class("primary")
@@ -192,6 +189,6 @@ impl NewProjectDetails {
                 .attr("aria-busy", move || creating.get().then_some("true"))
                 .on(ev::click, move |_| self.create())
                 .child(speech::said("new-project-confirm")),
-        ))
+        )
     }
 }

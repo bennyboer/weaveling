@@ -41,14 +41,12 @@ project-rename-cancel = Abbrechen
 
 trash-project-dialog = Dieses Projekt in den Papierkorb verschieben?
 trash-project-fate = „{ $name }“ lässt sich 30 Tage lang aus dem Papierkorb wiederherstellen. Danach ist es für immer weg.
-trash-project-cancel = Abbrechen
 trash-project-confirm = In den Papierkorb
 trash-heading = Papierkorb
 trash-empty = Der Papierkorb ist leer.
 trash-kept-until = Wiederherstellbar bis { $moment }
 trash-restore = Wiederherstellen
 
-new-project-cancel = Abbrechen
 
 details-title = Titel
 details-book-language = Sprache des Werks
@@ -75,7 +73,6 @@ book-language-fi = Finnisch (Suomi)
 book-language-cs = Tschechisch (Čeština)
 
 project-details = Projektdetails
-project-details-cancel = Abbrechen
 project-details-save = Speichern
 project-details-changing-the-marks = Wechseln die Anführungszeichen von { $from } zu { $to }, werden sie in jeder Szene des Werks neu gesetzt. In einem langen Werk dauert das eine Weile.
 project-details-back = Zurück
@@ -1247,7 +1244,6 @@ instance-account-keep = Dieses Konto behalten
 instance-delete-dialog = Das Konto von { $name } löschen?
 instance-delete-hint = { $name } wird überall abgemeldet und kann sich nicht anmelden. Das Konto bleibt 30 Tage erhalten, bis zum { $until }, und bis dahin kannst du es behalten. Danach wird es gelöscht, zusammen mit den Projekten, in denen nur diese Person Mitglied ist. Stell vorher außerhalb von Weaveling sicher, dass das gewollt ist. Der Verlauf des Kontos zeigt, dass du das getan hast.
 instance-delete-hand-over = { $name } ist die letzte Person, der Projekte gehören, in denen noch andere Mitglied sind. Sie muss sie zuerst übergeben.
-instance-delete-cancel = Abbrechen
 instance-delete-confirm = Konto löschen
 instance-lock-dialog = { $name } sperren
 instance-lock-hint = { $name } wird sofort abgemeldet und kann sich erst wieder anmelden, wenn das Konto entsperrt ist. Der Grund wird mit der Sperre gespeichert und hier angezeigt.
@@ -1295,7 +1291,6 @@ instance-dismiss-dialog = { $name } als Verwalter abberufen
 instance-dismiss-hint = { $name } kann diese Weaveling-Instanz dann nicht mehr verwalten.
 instance-dismiss-yourself-hint = Du kannst diese Weaveling-Instanz dann nicht mehr verwalten, und nur wer sie weiter verwaltet, kann dir die Verwaltung zurückgeben.
 instance-dismiss-confirm = Abberufen
-instance-role-cancel = Abbrechen
 refused-public-url-missing = Diese Weaveling-Instanz weiß nicht, wo sie erreichbar ist, also führten ihre Einladungen nirgendwohin. Bitte die Person, die sie verwaltet, ihre öffentliche Adresse festzulegen.
 refused-invitation-id-invalid = Das ist keine gültige Einladungs-ID.
 refused-invitation-not-found = Diese Einladung gibt es nicht.
@@ -1443,7 +1438,6 @@ storage-mark-in-use = in Verwendung
 storage-mark-read-only = nur lesend
 storage-delete-heading = Diese Datei löschen?
 storage-delete-hint = Die Datei wird endgültig gelöscht. Das lässt sich nicht rückgängig machen.
-storage-delete-cancel = Abbrechen
 storage-delete-confirm = Datei löschen
 
 size-unit-megabytes = MB
@@ -1483,7 +1477,6 @@ picture-replaced-heading = Was soll mit deinem bisherigen Bild passieren?
 picture-replaced-hint = Du kannst es als Datei in deinem Speicher behalten oder endgültig löschen.
 picture-keep = Als Datei behalten
 picture-delete = Löschen
-picture-cancel = Abbrechen
 picture-frame-heading = Wähle, was dein Bild zeigt
 picture-frame-hint = Zieh das Bild, um es zu verschieben, und zoome mit dem Regler hinein. Der Kreis zeigt, was andere sehen.
 picture-frame-move = Das Bild. Zieh es oder nutze die Pfeiltasten, um es zu verschieben.

@@ -1,4 +1,3 @@
-use fluent_bundle::FluentArgs;
 use leptos::portal::Portal;
 use leptos::prelude::*;
 use leptos::{IntoView, html, view};
@@ -34,15 +33,6 @@ use crate::speech;
 /// How long a copy made for a comment is open for feedback, and kept before it is deleted with it, as when sharing one.
 const OPEN_FOR_DAYS: i64 = 30;
 const KEPT_FOR_DAYS: i64 = 90;
-
-fn said_with(key: &'static str, args: &[(&'static str, String)]) -> String {
-    let mut told = FluentArgs::new();
-    for (name, value) in args {
-        told.set(*name, value.clone());
-    }
-
-    speech::say_with_args(key, &told)
-}
 
 /// Once a comment or a remark is begun on the live work, asks to make a reading copy of the whole work for it,
 /// as feedback is kept in a copy: the live work keeps changing.
@@ -112,9 +102,9 @@ impl NewCopy {
 
         Self {
             slug: StoredValue::new(slug),
-            name: RwSignal::new(said_with(
+            name: RwSignal::new(speech::say_with(
                 "share-name-default",
-                &[("day", moment::human_day(now))],
+                &[("day", moment::human_day(now).into())],
             )),
             open_until,
             deleted_on,
@@ -245,18 +235,18 @@ impl CopyForFeedback {
             html::div().class("time").child((
                 html::b().child(speech::said("comment-on-live-open")),
                 html::span().child(self.new_copy.open_until.map(|until| {
-                    said_with(
+                    speech::say_with(
                         "comment-on-live-open-until",
-                        &[("day", moment::human_day(until))],
+                        &[("day", moment::human_day(until).into())],
                     )
                 })),
             )),
             html::div().class("time").child((
                 html::b().child(speech::said("comment-on-live-deleted")),
                 html::span().child(self.new_copy.deleted_on.map(|on| {
-                    said_with(
+                    speech::say_with(
                         "comment-on-live-deleted-on",
-                        &[("day", moment::human_day(on))],
+                        &[("day", moment::human_day(on).into())],
                     )
                 })),
             )),

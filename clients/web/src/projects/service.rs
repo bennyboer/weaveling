@@ -18,10 +18,12 @@ const PROJECTS: &str = "/api/projects";
 const SUBJECT: &str = "project";
 
 pub async fn list() -> Result<Vec<Project>, ApiError> {
-    let response = http::sent(Request::get(PROJECTS)).await?;
-    let listed: Vec<ProjectDTO> = http::parsed(response, SUBJECT).await?;
+    let listed: Vec<ProjectDTO> = http::got(PROJECTS, SUBJECT).await?;
 
-    listed.into_iter().map(as_project).collect()
+    listed
+        .into_iter()
+        .map(crate::projects::service::to_project)
+        .collect()
 }
 
 pub async fn create(name: &str, details: &ProjectDetails) -> Result<Project, ApiError> {
@@ -32,14 +34,15 @@ pub async fn create(name: &str, details: &ProjectDetails) -> Result<Project, Api
         description: details.description.clone(),
     };
     let response = http::sent_with(Request::post(PROJECTS), &payload).await?;
+    let made: ProjectDTO = http::parsed(response, SUBJECT).await?;
 
-    as_project(http::parsed(response, SUBJECT).await?)
+    crate::projects::service::to_project(made)
 }
 
 pub async fn one(id: &ProjectId) -> Result<Project, ApiError> {
-    let response = http::sent(Request::get(&format!("{PROJECTS}/{id}"))).await?;
+    let found: ProjectDetailsDTO = http::got(&format!("{PROJECTS}/{id}"), SUBJECT).await?;
 
-    as_listed(http::parsed(response, SUBJECT).await?)
+    crate::projects::service::to_listed_project(found)
 }
 
 /// Reads a listed project again.
@@ -69,9 +72,9 @@ pub fn moved_to_the_trash() -> ApiError {
 }
 
 pub async fn details(id: &ProjectId) -> Result<DescribedProject, ApiError> {
-    let response = http::sent(Request::get(&format!("{PROJECTS}/{id}"))).await?;
+    let found: ProjectDetailsDTO = http::got(&format!("{PROJECTS}/{id}"), SUBJECT).await?;
 
-    Ok(as_described(http::parsed(response, SUBJECT).await?))
+    Ok(crate::projects::service::to_described_project(found))
 }
 
 pub async fn change_details(
@@ -92,8 +95,9 @@ pub async fn change_details(
         &payload,
     )
     .await?;
+    let changed: ProjectDetailsDTO = http::parsed(response, SUBJECT).await?;
 
-    Ok(as_described(http::parsed(response, SUBJECT).await?))
+    Ok(crate::projects::service::to_described_project(changed))
 }
 
 pub async fn rename(id: &ProjectId, name: &str, on: Version) -> Result<Project, ApiError> {
@@ -105,8 +109,9 @@ pub async fn rename(id: &ProjectId, name: &str, on: Version) -> Result<Project, 
         &payload,
     )
     .await?;
+    let renamed: ProjectDTO = http::parsed(response, SUBJECT).await?;
 
-    as_project(http::parsed(response, SUBJECT).await?)
+    crate::projects::service::to_project(renamed)
 }
 
 pub async fn trash(id: &ProjectId, on: Version) -> Result<(), ApiError> {
@@ -120,10 +125,12 @@ pub async fn trash(id: &ProjectId, on: Version) -> Result<(), ApiError> {
 }
 
 pub async fn in_the_trash() -> Result<Vec<TrashedProject>, ApiError> {
-    let response = http::sent(Request::get(&format!("{PROJECTS}/trash"))).await?;
-    let trashed: Vec<TrashedProjectDTO> = http::parsed(response, SUBJECT).await?;
+    let trashed: Vec<TrashedProjectDTO> = http::got(&format!("{PROJECTS}/trash"), SUBJECT).await?;
 
-    trashed.into_iter().map(as_trashed).collect()
+    trashed
+        .into_iter()
+        .map(crate::projects::service::to_trashed_project)
+        .collect()
 }
 
 pub async fn restore(id: &ProjectId, on: Version) -> Result<(), ApiError> {
@@ -136,7 +143,7 @@ pub async fn restore(id: &ProjectId, on: Version) -> Result<(), ApiError> {
     http::checked(response, SUBJECT).await.map(|_| ())
 }
 
-fn as_trashed(dto: TrashedProjectDTO) -> Result<TrashedProject, ApiError> {
+fn to_trashed_project(dto: TrashedProjectDTO) -> Result<TrashedProject, ApiError> {
     Ok(TrashedProject {
         id: ProjectId::from(dto.id),
         version: Version::from(dto.version),
@@ -146,7 +153,7 @@ fn as_trashed(dto: TrashedProjectDTO) -> Result<TrashedProject, ApiError> {
     })
 }
 
-fn as_project(dto: ProjectDTO) -> Result<Project, ApiError> {
+fn to_project(dto: ProjectDTO) -> Result<Project, ApiError> {
     let updated_at =
         OffsetDateTime::parse(&dto.updated_at, &Rfc3339).map_err(|_| ApiError::Unexpected)?;
 
@@ -159,24 +166,24 @@ fn as_project(dto: ProjectDTO) -> Result<Project, ApiError> {
     })
 }
 
-fn as_listed(found: ProjectDetailsDTO) -> Result<Project, ApiError> {
-    as_project(ProjectDTO {
-        id: found.id,
-        version: found.version,
-        name: found.name,
-        created_at: found.created_at,
-        updated_at: found.updated_at,
+fn to_listed_project(dto: ProjectDetailsDTO) -> Result<Project, ApiError> {
+    crate::projects::service::to_project(ProjectDTO {
+        id: dto.id,
+        version: dto.version,
+        name: dto.name,
+        created_at: dto.created_at,
+        updated_at: dto.updated_at,
     })
 }
 
-fn as_described(found: ProjectDetailsDTO) -> DescribedProject {
+fn to_described_project(dto: ProjectDetailsDTO) -> DescribedProject {
     DescribedProject {
-        version: Version::from(found.version),
-        name: found.name,
+        version: Version::from(dto.version),
+        name: dto.name,
         details: ProjectDetails {
-            language: found.language,
-            quotation: found.quotation.as_deref().and_then(QuotationMarks::named),
-            description: found.description,
+            language: dto.language,
+            quotation: dto.quotation.as_deref().and_then(QuotationMarks::named),
+            description: dto.description,
         },
     }
 }

@@ -3,7 +3,6 @@ mod addresses;
 
 pub(crate) use addresses::Addresses;
 
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 use web_sys::{ClipboardEvent, KeyboardEvent};
@@ -228,11 +227,10 @@ fn not_an_address(field: PeopleField) -> Option<impl IntoView + use<>> {
         .addresses
         .with(Addresses::first_broken)
         .map(|address| {
-            let mut told = FluentArgs::new();
-            told.set("address", address);
-            html::p()
-                .class("hint problem")
-                .child(speech::say_with_args("invite-not-an-address", &told))
+            html::p().class("hint problem").child(speech::say_with(
+                "invite-not-an-address",
+                &[("address", address.into())],
+            ))
         })
 }
 
@@ -245,18 +243,15 @@ fn too_many(field: PeopleField) -> Option<impl IntoView + use<>> {
         .addresses
         .with(|held| held.too_many(picked, most))
         .then(|| {
-            let mut told = FluentArgs::new();
-            told.set("max", most);
             html::p()
                 .class("hint problem")
-                .child(speech::say_with_args("invite-too-many", &told))
+                .child(speech::say_with("invite-too-many", &[("max", most.into())]))
         })
 }
 
 /// One address finished, marked where it is none, with a way to remove it.
 fn an_address(address: String, addresses: RwSignal<Addresses>) -> impl IntoView {
-    let mut told = FluentArgs::new();
-    told.set("address", address.clone());
+    let remove = speech::say_with("invite-remove", &[("address", address.as_str().into())]);
     let removing = address.clone();
 
     html::span()
@@ -266,7 +261,7 @@ fn an_address(address: String, addresses: RwSignal<Addresses>) -> impl IntoView 
             html::span().child(address),
             html::button()
                 .r#type("button")
-                .attr("aria-label", speech::say_with_args("invite-remove", &told))
+                .attr("aria-label", remove)
                 .on(ev::click, move |_| {
                     addresses.update(|held| held.remove(&removing))
                 })
@@ -294,7 +289,7 @@ fn someone_picked(picked: Picked, all: RwSignal<Vec<Picked>>) -> impl IntoView {
             .r#type("button")
             .attr(
                 "aria-label",
-                speech::say_about("invite-remove", "address", &picked.name),
+                speech::say_with("invite-remove", &[("address", picked.name.as_str().into())]),
             )
             .on(ev::click, move |_| {
                 all.update(|held| held.retain(|each| each.id != removing))

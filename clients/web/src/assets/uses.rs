@@ -1,13 +1,12 @@
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos::{IntoView, ev, html, view};
 use leptos_router::components::A;
 
-use crate::assets::service::{Holder, Purpose, Use};
+use crate::assets::model::{AssetId, Holder, Purpose, Use};
 use crate::moment;
 use crate::projects::model::ProjectId;
-use crate::readings::reading_copies::ListedReadingCopy;
+use crate::readings::reading_copies::{ListedReadingCopy, ReadingCopyId};
 use crate::readings::service as readings;
 use crate::route;
 use crate::scenes::model::{SceneId, SceneSummary};
@@ -21,8 +20,8 @@ use crate::speech;
 /// Given `followed`, a scene's link is followed by it rather than by the browser,
 /// so a view that shows the scene already can go there itself.
 pub fn listed(
-    id: String,
-    project: Option<String>,
+    id: AssetId,
+    project: Option<ProjectId>,
     uses: Vec<Use>,
     followed: Option<Callback<SceneId>>,
 ) -> impl IntoView {
@@ -40,8 +39,8 @@ pub fn listed(
 /// Built once for the uses, it asks only for the scenes or reading copies that use the asset.
 #[derive(Clone, Copy)]
 struct AssetUses {
-    asset: StoredValue<String>,
-    project: StoredValue<Option<String>>,
+    asset: StoredValue<AssetId>,
+    project: StoredValue<Option<ProjectId>>,
     scenes: RwSignal<Option<Vec<SceneSummary>>>,
     reading_copies: RwSignal<Option<Vec<ListedReadingCopy>>>,
     followed: Option<Callback<SceneId>>,
@@ -49,8 +48,8 @@ struct AssetUses {
 
 impl AssetUses {
     fn of(
-        asset: String,
-        project: Option<String>,
+        asset: AssetId,
+        project: Option<ProjectId>,
         uses: &[Use],
         followed: Option<Callback<SceneId>>,
     ) -> Self {
@@ -79,9 +78,7 @@ impl AssetUses {
             return;
         };
         spawn_local(async move {
-            let known = scenes::in_project(&ProjectId::from(project))
-                .await
-                .unwrap_or_default();
+            let known = scenes::in_project(&project).await.unwrap_or_default();
             self.scenes.try_set(Some(known));
         });
     }
@@ -91,9 +88,7 @@ impl AssetUses {
             return;
         };
         spawn_local(async move {
-            let known = readings::copies(&ProjectId::from(project))
-                .await
-                .unwrap_or_default();
+            let known = readings::copies(&project).await.unwrap_or_default();
             self.reading_copies.try_set(Some(known));
         });
     }
@@ -118,21 +113,19 @@ impl AssetUses {
     }
 
     /// A reading copy named, with when it is deleted, as that is when it lets go of the asset.
-    fn reading_copy_used(self, reading_copy: &str) -> AnyView {
+    fn reading_copy_used(self, reading_copy: &ReadingCopyId) -> AnyView {
         let Some(known) = self.reading_copies.get() else {
             return html::span()
                 .class("hint")
                 .child(speech::said("storage-use-finding-copy"))
                 .into_any();
         };
-        let listed = known
-            .iter()
-            .find(|listed| listed.id.to_string() == reading_copy);
+        let listed = known.iter().find(|listed| &listed.id == reading_copy);
 
         match (listed, self.project.get_value()) {
             (Some(listed), Some(project)) => {
                 let named = crate::assets::uses::reading_copy_named(listed);
-                let at = route::reading_copy(&project, reading_copy);
+                let at = route::reading_copy(project.as_str(), reading_copy.as_str());
 
                 view! { <A href=at>{named}</A> }.into_any()
             }
@@ -154,9 +147,10 @@ impl AssetUses {
             .find(|summary| &summary.id == scene)
             .map(SceneSummary::shown_as);
         let at = self.project.with_value(|project| {
-            project.as_deref().map(|project| {
-                self.asset
-                    .with_value(|asset| route::writing_at_asset(project, scene, asset))
+            project.as_ref().map(|project| {
+                self.asset.with_value(|asset| {
+                    route::writing_at_asset(project.as_str(), scene, asset.as_str())
+                })
             })
         });
 
@@ -182,13 +176,15 @@ impl AssetUses {
 
 /// A reading copy named, and when it is deleted where it is.
 fn reading_copy_named(listed: &ListedReadingCopy) -> String {
-    let mut told = FluentArgs::new();
-    told.set("name", listed.name.clone());
+    let name = listed.name.as_str();
     match listed.deleted_on {
-        Some(day) => {
-            told.set("day", moment::human_day(day));
-            speech::say_with_args("storage-use-reading-copy-until", &told)
-        }
-        None => speech::say_with_args("storage-use-reading-copy", &told),
+        Some(day) => speech::say_with(
+            "storage-use-reading-copy-until",
+            &[
+                ("name", name.into()),
+                ("day", moment::human_day(day).into()),
+            ],
+        ),
+        None => speech::say_with("storage-use-reading-copy", &[("name", name.into())]),
     }
 }

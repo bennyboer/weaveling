@@ -22,7 +22,7 @@ use crate::readings::comment_on_live;
 use crate::readings::contents::Contents;
 use crate::readings::copy_tools;
 use crate::readings::left_off::Progress;
-use crate::readings::model::{Applied, Book, Change};
+use crate::readings::model::{Applied, Book};
 use crate::readings::passage::PassageOffer;
 use crate::readings::reading_bar::{ReadingBar, WhatIsRead};
 use crate::readings::reading_copies::{ListedReadingCopy, ReadingCopyId};
@@ -374,7 +374,10 @@ fn follow_the_live_work(project: ProjectId, book: RwSignal<Option<Book>>, failed
             return;
         };
         let applied = book
-            .try_update(|held| held.as_mut().map(|held| held.apply(Change::from(change))))
+            .try_update(|held| {
+                held.as_mut()
+                    .map(|held| held.apply(crate::readings::model::to_change(change)))
+            })
             .flatten();
         if reading_now.get_value() || applied != Some(Applied::Whole) {
             reading.dispatch(());

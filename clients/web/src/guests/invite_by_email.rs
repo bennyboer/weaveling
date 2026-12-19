@@ -1,9 +1,9 @@
-use fluent_bundle::FluentArgs;
 use guests_contract::MOST_PEOPLE_AT_ONCE;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
 use crate::act::{Act, Here};
+use crate::dialog;
 use crate::guests::known_guests::KnownGuests;
 use crate::guests::model::{GuestInvitation, KnownGuest};
 use crate::guests::service;
@@ -136,11 +136,8 @@ impl Inviting {
             language_field(inviting.language, inviting.people),
             crate::guests::invite_by_email::password_field(inviting),
             html::p().class("hint").child(speech::said("invite-until")),
-            html::div().class("dialog-actions").child((
-                html::button()
-                    .r#type("button")
-                    .on(ev::click, move |_| cancel())
-                    .child(speech::said("share-cancel")),
+            dialog::actions(
+                cancel,
                 html::button()
                     .r#type("button")
                     .class("primary")
@@ -148,11 +145,12 @@ impl Inviting {
                     .attr("aria-busy", move || inviting.sending.busy())
                     .on(ev::click, move |_| inviting.sending.start(()))
                     .child(move || {
-                        let mut told = FluentArgs::new();
-                        told.set("count", inviting.people.count().max(1));
-                        speech::say_with_args("invite-send", &told)
+                        speech::say_with(
+                            "invite-send",
+                            &[("count", inviting.people.count().max(1).into())],
+                        )
                     }),
-            )),
+            ),
         ))
     }
 }
@@ -166,7 +164,7 @@ pub(crate) fn a_suggestion(guest: KnownGuest, people: PeopleField) -> AnyView {
     let mut facts: Vec<String> = guest
         .copies
         .iter()
-        .map(|copy| speech::say_about("known-copy", "copy", copy))
+        .map(|copy| speech::say_with("known-copy", &[("copy", copy.as_str().into())]))
         .collect();
     match (guest.with_account, &guest.invited_address) {
         (true, _) => facts.push(speech::say("known-with-account")),

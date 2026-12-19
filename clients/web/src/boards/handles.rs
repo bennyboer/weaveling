@@ -37,7 +37,9 @@ impl Naming {
     pub fn asked(&self) -> String {
         match self {
             Self::Capturing { .. } => speech::say("idea-asked"),
-            Self::Renaming { was, .. } => speech::say_about("board-rename", "idea", was),
+            Self::Renaming { was, .. } => {
+                speech::say_with("board-rename", &[("idea", was.as_str().into())])
+            }
         }
     }
 

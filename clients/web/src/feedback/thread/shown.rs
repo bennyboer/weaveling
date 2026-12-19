@@ -1,4 +1,3 @@
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
@@ -97,7 +96,10 @@ impl ShownThread {
                 .on(ev::click, move |_| thread.fold())
                 .child(move || match thread.open.get() {
                     true => speech::say("feedback-hide-replies"),
-                    false => replies_counted(thread.counted.get()),
+                    false => speech::say_with(
+                        "feedback-replies",
+                        &[("count", thread.counted.get().into())],
+                    ),
                 })
         })
     }
@@ -201,11 +203,4 @@ pub(super) fn quoted(reply: &Reply) -> Vec<CommentBlock> {
         ]),
         CommentBlock::Paragraph(Vec::new()),
     ]
-}
-
-pub(super) fn replies_counted(counted: u32) -> String {
-    let mut args = FluentArgs::new();
-    args.set("count", counted);
-
-    speech::say_with_args("feedback-replies", &args)
 }

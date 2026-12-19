@@ -13,7 +13,6 @@ pub(crate) use told::{copies_listed, read_into, told_of};
 
 use std::collections::{HashMap, HashSet};
 
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
@@ -220,14 +219,14 @@ impl FeedbackView {
         let given = self.listed.given_since.with(HashSet::len);
 
         (given > 0).then(|| {
-            let mut args = FluentArgs::new();
-            args.set("count", given);
-
             html::button()
                 .r#type("button")
                 .class("given-since")
                 .on(ev::click, move |_| self.ask(Paged::Afresh))
-                .child(speech::say_with_args("feedback-given-since", &args))
+                .child(speech::say_with(
+                    "feedback-given-since",
+                    &[("count", given.into())],
+                ))
         })
     }
 

@@ -27,7 +27,7 @@ fn section_chooser(
     let named = untrack(|| desk.labels.of_scene(&scene)).shown;
     let told = match named.trim() {
         "" => speech::say("placing-told-unnamed"),
-        named => speech::say_about("placing-told", "scene", named),
+        named => speech::say_with("placing-told", &[("scene", named.into())]),
     };
 
     dialog::modal(

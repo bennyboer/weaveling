@@ -1,20 +1,12 @@
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::task;
 use leptos::{IntoView, ev, html};
 
 use crate::accounts::CurrentSession;
-use crate::accounts::listed::ListedAccount;
+use crate::accounts::model::{AccountId, ListedAccount};
 use crate::accounts::roster::{Intent, Roster};
 use crate::dialog;
 use crate::speech;
-
-fn naming(key: &'static str, name: &str) -> String {
-    let mut args = FluentArgs::new();
-    args.set("name", name.to_owned());
-
-    speech::say_with_args(key, &args)
-}
 
 /// The texts of the role dialog: its title, its hint, and the label of the button that changes the role.
 /// Dismissing yourself warns that you lose the operator's pages.
@@ -63,7 +55,7 @@ impl RoleDialog {
         }
     }
 
-    fn id(self) -> String {
+    fn id(self) -> AccountId {
         self.account.with_value(|account| account.id.clone())
     }
 
@@ -98,8 +90,9 @@ impl RoleDialog {
         let (title_key, hint_key, confirm_key) =
             crate::accounts::role_dialog::words(dismissing, self.yourself);
         let name = self.account.with_value(|account| account.name.clone());
-        let hint = naming(hint_key, &name);
-        let title = Signal::derive(move || naming(title_key, &name));
+        let hint = speech::say_with(hint_key, &[("name", name.as_str().into())]);
+        let title =
+            Signal::derive(move || speech::say_with(title_key, &[("name", name.as_str().into())]));
 
         dialog::modal(
             title,
@@ -108,11 +101,8 @@ impl RoleDialog {
             (
                 html::p().class("hint").child(hint),
                 self.roster.refused.shown(),
-                html::div().class("dialog-actions").child((
-                    html::button()
-                        .r#type("button")
-                        .on(ev::click, move |_| self.close())
-                        .child(speech::said("instance-role-cancel")),
+                dialog::actions(
+                    move || self.close(),
                     html::button()
                         .r#type("button")
                         .class(if dismissing { "danger" } else { "primary" })
@@ -121,7 +111,7 @@ impl RoleDialog {
                         })
                         .on(ev::click, move |_| self.change())
                         .child(speech::said(confirm_key)),
-                )),
+                ),
             ),
         )
     }

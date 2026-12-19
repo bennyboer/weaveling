@@ -21,10 +21,13 @@ const INVITATION: &str = "invitation";
 /// The invitations to a copy, the newest first, those withdrawn after all that still work.
 pub async fn invitations_to(copy: &ReadingCopyId) -> Result<Vec<GuestInvitation>, ApiError> {
     let on = SubjectDTO::ReadingCopy(copy.to_string());
-    let response = http::sent(Request::get(&format!("{INVITATIONS}?subject={on}"))).await?;
-    let listed: Vec<GuestInvitationDTO> = http::parsed(response, INVITATION).await?;
+    let listed: Vec<GuestInvitationDTO> =
+        http::got(&format!("{INVITATIONS}?subject={on}"), INVITATION).await?;
 
-    listed.into_iter().map(GuestInvitation::try_from).collect()
+    listed
+        .into_iter()
+        .map(crate::guests::model::to_guest_invitation)
+        .collect()
 }
 
 pub async fn issue_invitation(
@@ -104,7 +107,10 @@ async fn issued(
     let response = http::sent_with(Request::post(INVITATIONS), &payload).await?;
     let issued: Vec<IssuedInvitationResponse> = http::parsed(response, INVITATION).await?;
 
-    issued.into_iter().map(GuestInvitation::try_from).collect()
+    issued
+        .into_iter()
+        .map(|issued| crate::guests::model::to_guest_invitation(issued.invitation))
+        .collect()
 }
 
 /// Shares a link made for an address with it again; whoever shared it is told if it cannot be mailed.
@@ -116,8 +122,7 @@ pub async fn mail_again(invitation: &str) -> Result<(), ApiError> {
 
 /// Whether this Weaveling instance mails guests, so they may be invited by email.
 pub async fn mails_guests() -> Result<bool, ApiError> {
-    let response = http::sent(Request::get("/api/guests/status")).await?;
-    let told: GuestsStatusResponse = http::parsed(response, INVITATION).await?;
+    let told: GuestsStatusResponse = http::got("/api/guests/status", INVITATION).await?;
 
     Ok(told.mails)
 }
@@ -138,10 +143,12 @@ const GUEST: &str = "guest";
 /// Who joined a copy, for its project's owners and authors.
 pub async fn guests_on(copy: &ReadingCopyId) -> Result<Vec<JoinedGuest>, ApiError> {
     let on = SubjectDTO::ReadingCopy(copy.to_string());
-    let response = http::sent(Request::get(&format!("{GUESTS}?subject={on}"))).await?;
-    let listed: Vec<JoinedGuestDTO> = http::parsed(response, GUEST).await?;
+    let listed: Vec<JoinedGuestDTO> = http::got(&format!("{GUESTS}?subject={on}"), GUEST).await?;
 
-    listed.into_iter().map(JoinedGuest::try_from).collect()
+    listed
+        .into_iter()
+        .map(crate::guests::model::to_joined_guest)
+        .collect()
 }
 
 /// Shuts someone who joined out of the copy.
@@ -150,19 +157,25 @@ const KNOWN_GUEST: &str = "known-guest";
 
 /// The known guests of a project, before any copy of it is made, to pick among when making one.
 pub async fn known_guests_in_project(project: &str) -> Result<Vec<KnownGuest>, ApiError> {
-    let response = http::sent(Request::get(&format!("{KNOWN}?project={project}"))).await?;
-    let listed: Vec<KnownGuestDTO> = http::parsed(response, KNOWN_GUEST).await?;
+    let listed: Vec<KnownGuestDTO> =
+        http::got(&format!("{KNOWN}?project={project}"), KNOWN_GUEST).await?;
 
-    listed.into_iter().map(KnownGuest::try_from).collect()
+    listed
+        .into_iter()
+        .map(crate::guests::model::to_known_guest)
+        .collect()
 }
 
 /// The known guests of the project the copy belongs to, for its owners and authors.
 pub async fn known_guests_around(copy: &ReadingCopyId) -> Result<Vec<KnownGuest>, ApiError> {
     let on = SubjectDTO::ReadingCopy(copy.to_string());
-    let response = http::sent(Request::get(&format!("{KNOWN}?subject={on}"))).await?;
-    let listed: Vec<KnownGuestDTO> = http::parsed(response, KNOWN_GUEST).await?;
+    let listed: Vec<KnownGuestDTO> =
+        http::got(&format!("{KNOWN}?subject={on}"), KNOWN_GUEST).await?;
 
-    listed.into_iter().map(KnownGuest::try_from).collect()
+    listed
+        .into_iter()
+        .map(crate::guests::model::to_known_guest)
+        .collect()
 }
 
 /// Forgets a known guest, so they are no longer offered to be invited again.
@@ -209,7 +222,7 @@ const LINK: &str = "link";
 pub async fn invited_to(token: &str) -> Result<Option<InvitedTo>, ApiError> {
     let response = http::sent(Request::get(&format!("{INVITATIONS}/{token}"))).await?;
     match http::parsed::<InvitedToDTO>(response, LINK).await {
-        Ok(told) => InvitedTo::try_from(told).map(Some),
+        Ok(told) => crate::guests::model::to_invited_to(told).map(Some),
         Err(ApiError::NotFound(_)) => Ok(None),
         Err(failure) => Err(failure),
     }
@@ -252,7 +265,7 @@ pub async fn join_as_guest(joining: JoiningAsGuest) -> Result<Joined, ApiError> 
     let response = http::sent_with(Request::post(JOIN), &payload).await?;
     let joined: JoinedDTO = http::parsed(response, LINK).await?;
 
-    Ok(Joined::from(joined))
+    Ok(crate::guests::model::to_joined(joined))
 }
 
 /// Joins through a link as the account signed in.
@@ -264,15 +277,17 @@ pub async fn join_as_account(token: &str, password: Option<String>) -> Result<Jo
     let response = http::sent_with(Request::post(&format!("{JOIN}/as-account")), &payload).await?;
     let joined: JoinedDTO = http::parsed(response, LINK).await?;
 
-    Ok(Joined::from(joined))
+    Ok(crate::guests::model::to_joined(joined))
 }
 
 /// What the account signed in joined through links, the newest first.
 pub async fn joined() -> Result<Vec<JoinedSubject>, ApiError> {
-    let response = http::sent(Request::get("/api/guests/joined")).await?;
-    let joined: Vec<JoinedSubjectDTO> = http::parsed(response, LINK).await?;
+    let joined: Vec<JoinedSubjectDTO> = http::got("/api/guests/joined", LINK).await?;
 
-    joined.into_iter().map(JoinedSubject::try_from).collect()
+    joined
+        .into_iter()
+        .map(crate::guests::model::to_joined_subject)
+        .collect()
 }
 
 /// Comes back through a guest's own link, as that guest: who they are, and what they read.
@@ -297,9 +312,7 @@ pub async fn sign_in_once(token: &str) -> Result<CameBackDTO, ApiError> {
 
 /// The guest signed in on this device, and what they read; refused where no guest's session is held.
 pub async fn signed_in_guest() -> Result<SignedInGuestDTO, ApiError> {
-    let response = http::sent(Request::get("/api/guests/sessions/current")).await?;
-
-    http::parsed(response, SESSION).await
+    http::got("/api/guests/sessions/current", SESSION).await
 }
 
 const SESSION: &str = "session";

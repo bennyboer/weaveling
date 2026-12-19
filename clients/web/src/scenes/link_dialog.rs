@@ -1,4 +1,3 @@
-use fluent_bundle::FluentArgs;
 use leptos::html;
 use leptos::prelude::*;
 use leptos::{IntoView, ev};
@@ -146,11 +145,8 @@ impl IdeaLinking {
     ) -> impl IntoView {
         let (chosen, confirmed) = (self.chosen, self.wording.confirmed);
 
-        html::div().class("dialog-actions").child((
-            html::button()
-                .r#type("button")
-                .on(ev::click, move |_| close())
-                .child(speech::said("cancel")),
+        dialog::actions(
+            close,
             html::button()
                 .r#type("button")
                 .disabled(move || chosen.with(Vec::is_empty))
@@ -159,12 +155,9 @@ impl IdeaLinking {
                     close();
                 })
                 .child(move || {
-                    let mut args = FluentArgs::new();
-                    args.set("count", chosen.with(Vec::len));
-
-                    speech::say_with_args(confirmed, &args)
+                    speech::say_with(confirmed, &[("count", chosen.with(Vec::len).into())])
                 }),
-        ))
+        )
     }
 }
 

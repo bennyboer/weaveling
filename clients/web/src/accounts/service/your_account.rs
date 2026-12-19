@@ -1,11 +1,11 @@
 use accounts_contract::{DeletionRequest, LanguageRequest, PictureRequest, ProfileDTO};
 use gloo_net::http::Request;
 
-use crate::accounts::SignedInAccount;
-use crate::accounts::service::{ACCOUNT, ACCOUNTS, SUBJECT, sessions};
+use crate::accounts::model::{AccountId, SignedInAccount};
+use crate::accounts::service::{ACCOUNT, ACCOUNTS, SUBJECT};
 use crate::http;
 use crate::http::ApiError;
-use crate::members::person::Profile;
+use crate::members::model::Profile;
 use crate::speech::language::Language;
 
 const DELETION: &str = "/api/accounts/current/deletion";
@@ -14,18 +14,18 @@ const LANGUAGE: &str = "/api/accounts/current/language";
 
 /// Someone as whoever asks knows them: their name and their picture;
 /// not there for anyone sharing no project with them.
-pub async fn profile(account: &str) -> Result<Profile, ApiError> {
-    let told: ProfileDTO = http::parsed(
-        http::sent(Request::get(&format!("{ACCOUNTS}/{account}/profile"))).await?,
-        "account",
-    )
-    .await?;
+pub async fn profile(account: &AccountId) -> Result<Profile, ApiError> {
+    let told: ProfileDTO = http::got(&format!("{ACCOUNTS}/{account}/profile"), "account").await?;
 
-    Ok(Profile {
-        account: told.account,
+    Ok(to_profile(told))
+}
+
+fn to_profile(told: ProfileDTO) -> Profile {
+    Profile {
+        account: AccountId::from(told.account),
         name: told.name,
         picture: told.picture,
-    })
+    }
 }
 
 /// Shows another image as the signed-in account's picture.
@@ -93,7 +93,7 @@ pub async fn ask_deletion(password: &str, delete_comments: bool) -> Result<(), A
 /// This is called from a session that signed in while the deletion was pending.
 /// Returns the account, signed in again.
 pub async fn keep_account() -> Result<SignedInAccount, ApiError> {
-    sessions::as_signed_in_account(
+    crate::accounts::service::sessions::to_signed_in_account(
         http::parsed(http::sent(Request::delete(DELETION)).await?, ACCOUNT).await?,
     )
 }

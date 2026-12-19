@@ -59,10 +59,9 @@ fn refused(refusal: Refusal, alarm: Alarm) -> impl IntoView {
                     .plainly
                     .unwrap_or_else(|| speech::say("refusal-wordless")),
             ),
-            html::p().class("when").child(speech::say_about(
+            html::p().class("when").child(speech::say_with(
                 "refusal-given-up",
-                "when",
-                &moment::human_time(refusal.given_up_at),
+                &[("when", moment::human_time(refusal.given_up_at).into())],
             )),
             html::details().child((
                 html::summary().child(speech::said("refusal-details")),

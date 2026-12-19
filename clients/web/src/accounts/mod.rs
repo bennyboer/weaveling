@@ -4,9 +4,9 @@ mod deletion_dialog;
 pub mod deletion_pending;
 pub mod invitation;
 mod key_dialogs;
-mod listed;
 pub mod listing;
 mod lock_dialog;
+pub mod model;
 mod profile_card;
 mod recovery_note;
 mod role_dialog;
@@ -19,125 +19,19 @@ mod ways_in_dialog;
 pub mod your_account;
 
 pub use account_menu::account_in_masthead;
+pub use model::{
+    HeldKey, KeyId, PendingDeletion, PreferredWay, Screen, SecondFactorInUse, SecondStepWay,
+    SignInState, SignedInAccount, SigningUp, WaysIn,
+};
 pub use recovery_note::recovery_note;
 
-use accounts_contract::sign_up;
 use leptos::prelude::*;
 use leptos::task;
-use time::OffsetDateTime;
 
 use crate::http;
 use crate::live;
 use crate::speech::Speech;
 use crate::speech::language::Language;
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SignedInAccount {
-    pub account: String,
-    pub name: String,
-    pub email: String,
-    pub operator: bool,
-    pub second_factor: Option<SecondFactorInUse>,
-    pub owes_second_factor: bool,
-    pub deletion: Option<PendingDeletion>,
-    /// The id of the image the account shows as its picture, if it shows one.
-    pub picture: Option<String>,
-    /// The language the account speaks, once it has one.
-    pub language: Option<Language>,
-}
-
-/// An account that is marked to be deleted on a certain day.
-/// A session that signs in while the deletion is pending is told about it this way.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct PendingDeletion {
-    pub until: OffsetDateTime,
-    pub by_the_operator: bool,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SecondFactorInUse {
-    pub since: OffsetDateTime,
-    pub recovery_codes_left: usize,
-    pub answered_by_totp: bool,
-    pub answered_by_key: bool,
-    pub preferred_way: PreferredWay,
-    pub asked_way: SecondStepWay,
-}
-
-/// A way to answer the second sign-in step, not counting recovery codes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SecondStepWay {
-    Totp,
-    Key,
-}
-
-/// Which way of the second step the account wants to be asked first.
-/// It is either one chosen way or the way that was used last.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PreferredWay {
-    Chosen(SecondStepWay),
-    LastUsed,
-}
-
-/// A key of the account, as its Security page lists it.
-/// It is either a passkey that signs in on its own or a key that answers the second step.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct HeldKey {
-    pub id: String,
-    pub name: String,
-    pub since: OffsetDateTime,
-    pub signs_in_alone: bool,
-}
-
-/// The ways an account can sign in, as the operator sees them.
-/// The password is not listed, because the account always keeps it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct WaysIn {
-    pub keys: Vec<HeldKey>,
-    pub totp_since: Option<OffsetDateTime>,
-    pub recovery_codes_left: Option<usize>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SignInState {
-    Unknown,
-    Unreachable,
-    NoAccounts,
-    SignedOut,
-    OwingSecondFactor(SignedInAccount),
-    DeletionPending(SignedInAccount),
-    SignedIn(SignedInAccount),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SigningUp {
-    Open,
-    ByInvitation,
-}
-
-impl SigningUp {
-    fn told(told: Option<&str>) -> Self {
-        match told {
-            None => Self::Open,
-            Some(told) => {
-                if told == sign_up::OPEN {
-                    return Self::Open;
-                }
-
-                Self::ByInvitation
-            }
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Screen {
-    Blank,
-    Unreachable,
-    SignIn,
-    DeletionPending,
-    Work,
-}
 
 #[derive(Clone, Copy)]
 pub struct CurrentSession {
@@ -200,7 +94,7 @@ impl CurrentSession {
             match service::current().await {
                 Ok((state, mode)) => {
                     let accounts = mode.accounts.as_ref();
-                    self.signing_up.set(SigningUp::told(
+                    self.signing_up.set(crate::accounts::model::to_signing_up(
                         accounts.map(|accounts| accounts.sign_up.as_str()),
                     ));
                     self.totp_offered
@@ -313,6 +207,7 @@ fn screen_for(state: &SignInState) -> Screen {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::accounts::model::AccountId;
 
     #[test]
     fn nothing_is_shown_until_the_server_has_said_who_is_signed_in() {
@@ -343,7 +238,7 @@ mod tests {
         // and: signed in it does too
         assert_eq!(
             screen_for(&SignInState::SignedIn(SignedInAccount {
-                account: "account_1".to_owned(),
+                account: AccountId::from("account_1".to_owned()),
                 name: "Ada".to_owned(),
                 email: "ada@example.com".to_owned(),
                 operator: false,
@@ -362,7 +257,7 @@ mod tests {
         // expect: an account to be deleted shows its deletion, not the work
         assert_eq!(
             screen_for(&SignInState::DeletionPending(SignedInAccount {
-                account: "account_1".to_owned(),
+                account: AccountId::from("account_1".to_owned()),
                 name: "Ada".to_owned(),
                 email: "ada@example.com".to_owned(),
                 operator: false,
@@ -376,21 +271,6 @@ mod tests {
                 language: None,
             })),
             Screen::DeletionPending
-        );
-    }
-
-    #[test]
-    fn signing_up_is_open_unless_the_server_says_otherwise_and_closed_for_anything_unknown() {
-        // expect: signing up is open when told so or told nothing
-        assert_eq!(SigningUp::told(None), SigningUp::Open);
-        assert_eq!(SigningUp::told(Some("open")), SigningUp::Open);
-        // and: by invitation when told so
-        assert_eq!(SigningUp::told(Some("invitation")), SigningUp::ByInvitation);
-        // and: by invitation when told anything unknown
-        assert_eq!(
-            SigningUp::told(Some("by-application")),
-            SigningUp::ByInvitation,
-            "a way in this page does not know is no reason to offer the open one"
         );
     }
 }

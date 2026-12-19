@@ -7,12 +7,7 @@ mod storage;
 /// What the signed-in account uploads, and how much storage it uses.
 mod uploads;
 
-pub use project_assets::{AssetType, asset, assets_in, content, copy_into, delete};
-pub use storage::{
-    AccountStorage, ProjectOwner, ProjectStorage, accounts, give_limit, instance, projects,
-    take_back_limit,
-};
-pub use uploads::{
-    Holder, ProjectUploads, Purpose, Upload, UploadsSorted, Usage, Use, upload_each_into,
-    upload_own, uploads, usage,
-};
+pub use crate::assets::model::{AssetType, ProjectUploads};
+pub use project_assets::{asset, assets_in, content, copy_into, delete};
+pub use storage::{accounts, give_limit, instance, projects, take_back_limit};
+pub use uploads::{upload_each_into, upload_own, uploads, usage};

@@ -174,7 +174,10 @@ impl InspectedFeedback {
             .attr("aria-label", speech::said("feedback"))
             .child((
                 html::h3().class("tally").child(move || {
-                    speech::say_about("feedback-given", "count", &self.not_done.get().to_string())
+                    speech::say_with(
+                        "feedback-given",
+                        &[("count", self.not_done.get().to_string().into())],
+                    )
                 }),
                 move || {
                     self.empty_said()
@@ -200,7 +203,10 @@ impl InspectedFeedback {
             .on(ev::click, move |_| self.show_done_or_put_away())
             .child(move || match showing_done.get() {
                 true => speech::say("feedback-hide-done"),
-                false => speech::say_about("feedback-show-done", "count", &self.done().to_string()),
+                false => speech::say_with(
+                    "feedback-show-done",
+                    &[("count", self.done().to_string().into())],
+                ),
             })
     }
 }

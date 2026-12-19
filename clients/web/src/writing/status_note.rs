@@ -1,6 +1,5 @@
 use std::time::Duration;
 
-use fluent_bundle::FluentArgs;
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
@@ -109,7 +108,10 @@ impl StatusNote {
                 .child(move || {
                     let words = desk.word_count.words_in(&desk.loose.in_order());
 
-                    speech::say_about("words-not-in-the-book", "words", &in_words(words))
+                    speech::say_with(
+                        "words-not-in-the-book",
+                        &[("words", in_words(words).into())],
+                    )
                 })
                 .into_any(),
         }
@@ -147,21 +149,18 @@ fn counted(desk: WritingDesk) -> String {
     let words = in_words(desk.word_count.words());
 
     match desk.word_count.counted() {
-        Counted::Book => speech::say_about("words-in-the-book", "words", &words),
+        Counted::Book => speech::say_with("words-in-the-book", &[("words", words.as_str().into())]),
         Counted::Section => match desk
             .writing_in
             .section()
             .and_then(|section| desk.structure.title_of(&section))
             .filter(|title| !title.trim().is_empty())
         {
-            Some(title) => {
-                let mut args = FluentArgs::new();
-                args.set("words", words);
-                args.set("section", title);
-
-                speech::say_with_args("words-in-section", &args)
-            }
-            None => speech::say_about("words-in-this-section", "words", &words),
+            Some(title) => speech::say_with(
+                "words-in-section",
+                &[("words", words.into()), ("section", title.into())],
+            ),
+            None => speech::say_with("words-in-this-section", &[("words", words.as_str().into())]),
         },
     }
 }
@@ -175,11 +174,10 @@ fn in_words(count: usize) -> String {
         .map(|group| String::from_utf8_lossy(group).into_owned())
         .collect::<Vec<_>>()
         .join(&speech::say("digit-group"));
-    let mut args = FluentArgs::new();
-    args.set("count", count);
-    args.set("shown", grouped);
-
-    speech::say_with_args("words", &args)
+    speech::say_with(
+        "words",
+        &[("count", count.into()), ("shown", grouped.into())],
+    )
 }
 
 #[cfg(test)]
