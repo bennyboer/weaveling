@@ -7,6 +7,8 @@ mod own_uploads;
 mod reading;
 mod uploading;
 
+pub use in_use::ReadingCopyMade;
+
 use std::sync::Arc;
 
 use access::KeptAccess;
@@ -26,7 +28,7 @@ use crate::error::AssetsError;
 use crate::id::AssetId;
 use crate::images::Images;
 use crate::limits::Limits;
-use crate::uses::{AssetUses, Holder};
+use crate::uses::{AssetUses, Holder, ReadingCopyLink};
 
 pub use deleting::SWEPT_AT_ONCE;
 pub use own_uploads::OwnUsage;
@@ -161,12 +163,12 @@ impl AssetsCore {
         owner: &Owner,
     ) -> Result<bool, AssetsError> {
         match (owner, agent) {
-            (_, Agent::Guest(_)) => self.shown_to_guest(agent, id).await,
+            (_, Agent::Guest(_)) => self.shown_to_guest(agent, id, owner).await,
             (Owner::Project(project), _) => Ok(self
                 .authorizer
                 .may(agent, Act::Read, project.as_str())
                 .await?
-                || self.shown_to_guest(agent, id).await?),
+                || self.shown_to_guest(agent, id, owner).await?),
             (Owner::Account(account), Agent::Account(acting)) => {
                 if acting == account {
                     return Ok(true);
@@ -179,26 +181,46 @@ impl AssetsCore {
     }
 
     /// Whether a reading copy the agent was let in to as a guest shows the asset.
-    async fn shown_to_guest(&self, guest: &Agent, id: &AssetId) -> Result<bool, AssetsError> {
-        let shown_by: Vec<Holder> = self
+    /// Once the copy closes, or while its project lies in the trash, nobody who came by a link sees it.
+    async fn shown_to_guest(
+        &self,
+        guest: &Agent,
+        id: &AssetId,
+        owner: &Owner,
+    ) -> Result<bool, AssetsError> {
+        if let Owner::Project(project) = owner
+            && self.access.lies_in_the_trash(project.as_str()).await?
+        {
+            return Ok(false);
+        }
+        let shown_by: Vec<ReadingCopyLink> = self
             .guest_access
             .subjects_of(guest)
             .await?
             .iter()
             .filter_map(guests::reading_copy_of)
-            .map(Holder::ReadingCopy)
             .collect();
         if shown_by.is_empty() {
             return Ok(false);
         }
+        let now = self.clock.now();
 
         transacting::retrying!(&*self.transactions, |transaction| {
+            let open: Vec<Holder> = self
+                .uses
+                .open_until_of(transaction, &shown_by)
+                .await?
+                .into_iter()
+                .filter(|(_, until)| until.is_none_or(|until| now < until))
+                .map(|(copy, _)| Holder::ReadingCopy(copy))
+                .collect();
+
             Ok::<_, AssetsError>(
                 self.uses
                     .uses_of(transaction, &[*id])
                     .await?
                     .into_iter()
-                    .any(|(_, used)| shown_by.contains(&used.by)),
+                    .any(|(_, used)| open.contains(&used.by)),
             )
         })
     }

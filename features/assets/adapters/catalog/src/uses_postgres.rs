@@ -1,6 +1,8 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
-use assets_core::{AssetId, AssetUse, AssetUses, CatalogError, Holder, Purpose};
+use assets_core::{
+    AssetId, AssetUse, AssetUses, CatalogError, Holder, LAST_VERSION, Purpose, ReadingCopyLink,
+};
 use async_trait::async_trait;
 use eventsourcing::Version;
 use sqlx::Row;
@@ -27,6 +29,22 @@ const USE: &str = "
 
 const USES_OF: &str =
     "SELECT asset, purpose, holder_kind, holder FROM asset_uses WHERE asset = ANY($1)";
+
+const KEEP_READING_COPY: &str = "
+    INSERT INTO asset_reading_copies (copy, version, open_until)
+    SELECT $1, $2, $3
+    WHERE NOT EXISTS (
+        SELECT 1 FROM asset_use_holders
+        WHERE purpose = $4 AND holder_kind = $5 AND holder = $1 AND version = $6
+    )
+    ON CONFLICT (copy) DO UPDATE SET version = excluded.version, open_until = excluded.open_until
+    WHERE asset_reading_copies.version <= excluded.version
+";
+
+const FORGET_READING_COPY: &str = "DELETE FROM asset_reading_copies WHERE copy = $1";
+
+const OPEN_UNTIL_OF: &str =
+    "SELECT copy, open_until FROM asset_reading_copies WHERE copy = ANY($1)";
 
 const FORGET_OLD: &str = "
     DELETE FROM asset_use_holders WHERE (purpose, holder_kind, holder) IN (
@@ -118,6 +136,62 @@ impl AssetUses for PostgresAssetUses {
                         by: crate::written::holder_read(&holder_kind, &holder)?,
                     },
                 ))
+            })
+            .collect()
+    }
+
+    async fn keep_reading_copy(
+        &self,
+        transaction: &mut Transaction,
+        copy: &ReadingCopyLink,
+        open_until: Option<OffsetDateTime>,
+        version: Version,
+    ) -> Result<(), CatalogError> {
+        sqlx::query(KEEP_READING_COPY)
+            .bind(copy.to_string())
+            .bind(crate::written::size_written(version.count())?)
+            .bind(open_until)
+            .bind(crate::written::purpose_written(Purpose::ReadingCopyImage))
+            .bind(crate::written::holder_written(&Holder::ReadingCopy(copy.clone())).0)
+            .bind(crate::written::size_written(LAST_VERSION.count())?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        Ok(())
+    }
+
+    async fn forget_reading_copy(
+        &self,
+        transaction: &mut Transaction,
+        copy: &ReadingCopyLink,
+    ) -> Result<(), CatalogError> {
+        sqlx::query(FORGET_READING_COPY)
+            .bind(copy.to_string())
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        Ok(())
+    }
+
+    async fn open_until_of(
+        &self,
+        transaction: &mut Transaction,
+        copies: &[ReadingCopyLink],
+    ) -> Result<HashMap<ReadingCopyLink, Option<OffsetDateTime>>, CatalogError> {
+        let rows = sqlx::query(OPEN_UNTIL_OF)
+            .bind(copies.iter().map(ToString::to_string).collect::<Vec<_>>())
+            .fetch_all(connection(transaction).map_err(CatalogError::backend)?)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        rows.iter()
+            .map(|row| {
+                let copy: String = row.try_get("copy").map_err(CatalogError::backend)?;
+                let open_until: Option<OffsetDateTime> =
+                    row.try_get("open_until").map_err(CatalogError::backend)?;
+                Ok((ReadingCopyLink::from(copy.as_str()), open_until))
             })
             .collect()
     }

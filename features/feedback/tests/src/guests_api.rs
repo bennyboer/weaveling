@@ -1,5 +1,6 @@
+use access::HearsAccess;
 use axum::http::StatusCode;
-use eventsourcing::{AccountId, Agent, GuestId};
+use eventsourcing::{AccountId, Agent, GuestId, Version};
 use feedback_contract::{
     AboutDTO, CommentBlockDTO, CommentRunDTO, DraftFeedbackRequest, FeedbackDTO, ListedGiverDTO,
     MentionedDTO, ReadingCopyPlaceDTO, RewriteFeedbackRequest, refused,
@@ -178,6 +179,70 @@ async fn a_guest_gives_and_asks_for_feedback_on_their_copy_alone() {
     ] {
         refused.assert_status(StatusCode::NOT_FOUND);
     }
+}
+
+#[tokio::test]
+async fn a_guest_finds_the_feedback_on_their_copy_no_more_once_it_closes() {
+    // given: priya, a guest of the copy that closes a day after now
+    let clock = Arc::new(clock::TickingClock::at(clock::at(support::NOW)));
+    let feedback = wiring::a_workbench_on(clock.clone()).await;
+    feedback
+        .let_guest_in(
+            None,
+            &Agent::Guest(GuestId::from("guest_priya")),
+            &Subject::new("reading_copy", support::CLOSING_COPY),
+            1,
+            clock::at(1_000),
+        )
+        .await
+        .expect("hearing of a guest should succeed");
+    let priya = support::as_guest(&feedback, "guest_priya");
+    let asked = format!(
+        "/feedback/on?subjects=reading_copy:{}",
+        support::CLOSING_COPY
+    );
+    priya.get(&asked).await.assert_status_ok();
+
+    // when: two days pass, and the copy closes
+    clock.set(clock::at(support::NOW + 2 * 24 * 60 * 60));
+
+    // then: its feedback is not there for her
+    priya.get(&asked).await.assert_status(StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn while_its_project_lies_in_the_trash_a_guest_finds_and_gives_no_feedback_on_their_copy() {
+    // given: priya, a guest of the loom's copy
+    let feedback = priya_joined().await;
+    let priya = support::as_guest(&feedback, "guest_priya");
+    let asked = format!("/feedback/on?subjects=reading_copy:{READING_COPY}");
+    let draft = || {
+        priya.post("/feedback").json(&DraftFeedbackRequest {
+            kind: feedback_contract::FeedbackKindDTO::Comment,
+            about: support::a_passage(),
+            comment: support::saying("Still here?"),
+        })
+    };
+
+    // when: the loom is put in the trash
+    feedback
+        .remember_trash(None, "project_loom", Version::of(1), true)
+        .await
+        .expect("remembering should succeed");
+
+    // then: its copy's feedback is not there for her, and she gives none
+    priya.get(&asked).await.assert_status(StatusCode::NOT_FOUND);
+    draft().await.assert_status(StatusCode::NOT_FOUND);
+
+    // when: the loom is taken out of the trash again
+    feedback
+        .remember_trash(None, "project_loom", Version::of(2), false)
+        .await
+        .expect("remembering should succeed");
+
+    // then: she finds its feedback and gives hers again
+    priya.get(&asked).await.assert_status_ok();
+    draft().await.assert_status(StatusCode::CREATED);
 }
 
 #[tokio::test]

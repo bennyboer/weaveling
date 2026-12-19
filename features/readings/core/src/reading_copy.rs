@@ -133,6 +133,11 @@ impl ReadingCopy {
     pub fn is_deleted(&self) -> bool {
         self.deleted
     }
+
+    /// Whether the copy is still open at a moment, for its readers to read it and give feedback.
+    pub fn is_open_at(&self, at: OffsetDateTime) -> bool {
+        self.times.open_until.is_none_or(|until| at < until)
+    }
 }
 
 impl Times {

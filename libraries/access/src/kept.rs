@@ -145,6 +145,11 @@ impl KeptAccess {
     }
 
     /// The projects the account is a member of, neither disbanded nor in the trash.
+    /// Whether the project lies in the trash, where nobody reads it, guests let in to its copies as much as its members.
+    pub async fn lies_in_the_trash(&self, project: &str) -> Result<bool, AccessError> {
+        self.catalog.is_in_the_trash(project).await
+    }
+
     pub async fn projects_of(&self, account: &AccountId) -> Result<Vec<String>, AccessError> {
         self.catalog.projects_of(account).await
     }

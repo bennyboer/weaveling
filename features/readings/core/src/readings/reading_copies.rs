@@ -10,7 +10,7 @@ use crate::error::ReadingsError;
 use crate::id::ReadingCopyId;
 use crate::link::{ProjectLink, ReadingCopyLink};
 use crate::reading_copies::{ListedReadingCopy, Shared};
-use crate::reading_copy::{ReadingCopyCommand, Times};
+use crate::reading_copy::{ReadingCopy, ReadingCopyCommand, Times};
 use crate::reading_copy_name::ReadingCopyName;
 use crate::readings::ReadingsCore;
 use crate::readings::guests;
@@ -230,11 +230,7 @@ impl ReadingsCore {
             Err(ServiceError::NotFound { .. }) => return Err(ReadingsError::ReadingCopyNotThere),
             Err(failed) => return Err(failed.into()),
         };
-        if standing.is_deleted()
-            || !self
-                .may_read(agent, &id, standing.project().as_str())
-                .await?
-        {
+        if standing.is_deleted() || !self.may_read(agent, &id, &standing).await? {
             return Err(ReadingsError::ReadingCopyNotThere);
         }
         let listed = self
@@ -249,16 +245,40 @@ impl ReadingsCore {
     async fn may_read(
         &self,
         agent: &Agent,
-        copy: &ReadingCopyId,
-        project: &str,
+        id: &ReadingCopyId,
+        copy: &ReadingCopy,
     ) -> Result<bool, ReadingsError> {
-        let subject = guests::as_subject(copy);
         if let Agent::Guest(_) = agent {
-            return Ok(self.guest_access.lets_in(agent, &subject).await?);
+            return self.let_in_while_open(agent, id, copy).await;
         }
 
-        Ok(self.may_read_project(project, agent).await?
-            || self.guest_access.lets_in(agent, &subject).await?)
+        Ok(self
+            .may_read_project(copy.project().as_str(), agent)
+            .await?
+            || self.let_in_while_open(agent, id, copy).await?)
+    }
+
+    /// Whether the agent was let in to the copy as a guest and may still read it:
+    /// once the copy closes, or while its project lies in the trash, nobody who came by a link reads it.
+    async fn let_in_while_open(
+        &self,
+        agent: &Agent,
+        id: &ReadingCopyId,
+        copy: &ReadingCopy,
+    ) -> Result<bool, ReadingsError> {
+        if !copy.is_open_at(self.clock.now())
+            || self
+                .access
+                .lies_in_the_trash(copy.project().as_str())
+                .await?
+        {
+            return Ok(false);
+        }
+
+        Ok(self
+            .guest_access
+            .lets_in(agent, &guests::as_subject(id))
+            .await?)
     }
 
     /// The copy, for an agent who may change it; a member who may not is refused.

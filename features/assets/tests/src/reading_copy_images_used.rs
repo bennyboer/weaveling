@@ -6,7 +6,7 @@ use axum::http::StatusCode;
 use axum_test::TestServer;
 use eventsourcing::{AccountId, Agent, GuestId, Version};
 use messaging::{Listener, Message, RoutingKey};
-use readings_contract::{DELETED, MADE};
+use readings_contract::{DELETED, EXTENDED, MADE};
 use serde_json::{Value, json};
 
 use crate::names_heard::inboxed;
@@ -313,6 +313,106 @@ async fn a_guest_shut_out_sees_their_copy_s_images_no_more() {
         .get(&format!("/assets/{shown}/content"))
         .await
         .assert_status(StatusCode::NOT_FOUND);
+}
+
+/// The copy for lena told made in the loom, showing an image, open until a day after it was made.
+fn made_open_for_a_day(image: &AssetId) -> Message {
+    told(
+        MADE,
+        1,
+        json!({
+            "version": 0,
+            "name": "MADE",
+            "copy_name": "For Lena",
+            "extent": { "kind": "book" },
+            "open_until": clock::text::written(clock::at(1_700_000_000 + 24 * 60 * 60)),
+            "deleted_on": null,
+            "assets": [image.to_string()],
+        }),
+        THE_LOOM,
+    )
+}
+
+/// The copy for lena told extended to stay open a week after it was made.
+fn extended_for_a_week() -> Message {
+    told(
+        EXTENDED,
+        2,
+        json!({
+            "version": 0,
+            "name": "EXTENDED",
+            "open_until": clock::text::written(clock::at(1_700_000_000 + 7 * 24 * 60 * 60)),
+            "deleted_on": null,
+        }),
+        THE_LOOM,
+    )
+}
+
+#[tokio::test]
+async fn once_their_copy_closes_a_guest_sees_its_images_no_more_until_it_is_extended() {
+    // given: a photo the copy for lena shows while it is open for a day, and priya, who joined it
+    let wired = wiring::a_workbench().await;
+    let shown = a_photo_in(&wired, THE_LOOM).await;
+    heard(&wired, made_open_for_a_day(&shown)).await;
+    inboxed(LetGuestsSeeListener::new(wired.assets.clone()))
+        .handle(&joined_for_lena("guest_priya"))
+        .await
+        .expect("a guest who joined is taken in");
+    let priya = as_guest(&wired, "guest_priya");
+    let content = format!("/assets/{shown}/content");
+    priya.get(&content).await.assert_status_ok();
+
+    // when: two days pass, and the copy closes
+    wired.clock.set(clock::at(1_700_000_000 + 2 * 24 * 60 * 60));
+
+    // then: the photo is not there for her
+    priya
+        .get(&content)
+        .await
+        .assert_status(StatusCode::NOT_FOUND);
+
+    // when: the copy is extended for a week
+    heard(&wired, extended_for_a_week()).await;
+
+    // then: she sees it again
+    priya.get(&content).await.assert_status_ok();
+}
+
+#[tokio::test]
+async fn while_its_project_lies_in_the_trash_a_guest_sees_their_copy_s_images_no_more() {
+    // given: a photo the copy for lena shows, and priya, who joined it
+    let wired = wiring::a_workbench().await;
+    let shown = a_photo_in(&wired, THE_LOOM).await;
+    heard(&wired, made_showing(THE_LOOM, &[&shown])).await;
+    inboxed(LetGuestsSeeListener::new(wired.assets.clone()))
+        .handle(&joined_for_lena("guest_priya"))
+        .await
+        .expect("a guest who joined is taken in");
+    let priya = as_guest(&wired, "guest_priya");
+    let content = format!("/assets/{shown}/content");
+
+    // when: the loom is put in the trash
+    wired
+        .assets
+        .remember_trash(None, THE_LOOM, Version::of(1), true)
+        .await
+        .expect("remembering should succeed");
+
+    // then: the photo is not there for her
+    priya
+        .get(&content)
+        .await
+        .assert_status(StatusCode::NOT_FOUND);
+
+    // when: the loom is taken out of the trash again
+    wired
+        .assets
+        .remember_trash(None, THE_LOOM, Version::of(2), false)
+        .await
+        .expect("remembering should succeed");
+
+    // then: she sees it again
+    priya.get(&content).await.assert_status_ok();
 }
 
 #[tokio::test]

@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::fmt::{self, Display, Formatter};
 
 use async_trait::async_trait;
@@ -92,8 +92,9 @@ pub const LAST_VERSION: Version = Version::of(i64::MAX as u64);
 /// Personal data: which account uses which image as its picture.
 /// `asset_uses` keeps the assets each holder uses, by purpose.
 /// `asset_use_holders` keeps each holder's version, and when it stopped using anything.
-/// Kept so that an image in use is not deleted.
-/// Cleaned up: a deleted scene or reading copy stops using its images.
+/// `asset_reading_copies` keeps until when each reading copy is open, as the readings told it.
+/// Kept so that an image in use is not deleted, and a guest sees a copy's images only while the copy is open.
+/// Cleaned up: a deleted scene or reading copy stops using its images, and a deleted copy's time is forgotten.
 /// `assets-remember-scene-images` and `assets-remember-reading-copy-images` hear that.
 /// This leaves a tombstone. `forget-old-asset-tombstones` forgets it after a while.
 /// The picture of a deleted account is not forgotten yet.
@@ -120,6 +121,32 @@ pub trait AssetUses: Send + Sync {
         transaction: &mut Transaction,
         assets: &[AssetId],
     ) -> Result<Vec<(AssetId, AssetUse)>, CatalogError>;
+
+    /// Keeps a reading copy as the readings told it at a version: until when it is open for its readers, none for no end.
+    /// A version older than the one stored changes nothing, and neither does a late report of a copy deleted,
+    /// whose uses ended at the last version: that tombstone keeps it forgotten.
+    async fn keep_reading_copy(
+        &self,
+        transaction: &mut Transaction,
+        copy: &ReadingCopyLink,
+        open_until: Option<OffsetDateTime>,
+        version: Version,
+    ) -> Result<(), CatalogError>;
+
+    /// Forgets a deleted reading copy, and with it until when it was open.
+    async fn forget_reading_copy(
+        &self,
+        transaction: &mut Transaction,
+        copy: &ReadingCopyLink,
+    ) -> Result<(), CatalogError>;
+
+    /// Until when each of these reading copies is open, none for no end.
+    /// A copy never heard of, or forgotten, is left out.
+    async fn open_until_of(
+        &self,
+        transaction: &mut Transaction,
+        copies: &[ReadingCopyLink],
+    ) -> Result<HashMap<ReadingCopyLink, Option<OffsetDateTime>>, CatalogError>;
 
     /// Deletes the tombstones laid before the given time, at most `at_most` of them.
     /// A tombstone is a holder that uses nothing for a purpose any more.

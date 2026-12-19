@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+time = { workspace = true }
 async-trait = { workspace = true }
 access = { version = "0.1.0", path = "../../../../libraries/access", package = "weaveling-access" }
 guest-access = { version = "0.1.0", path = "../../../../libraries/guest-access", package = "weaveling-guest-access" }

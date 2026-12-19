@@ -18,6 +18,7 @@ pub use asset::{
     Asset, AssetCommand, AssetError, AssetEvent, AssetType, Format, ImageInfo, KIND, Owner,
     ProjectLink,
 };
+pub use assets::ReadingCopyMade;
 pub use assets::{AssetsCore, Content, OwnUsage, SWEPT_AT_ONCE};
 pub use catalog::{
     AssetCatalog, AssetSummary, CatalogError, Held, HeldMark, Holders, Person, Sorted, Upload,

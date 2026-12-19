@@ -11,6 +11,16 @@ use crate::error::AssetsError;
 use crate::id::AssetId;
 use crate::uses::{Holder, LAST_VERSION, Purpose, ReadingCopyLink, SceneLink};
 
+/// A reading copy as the readings told it made: the copy, its project, the assets it shows,
+/// until when it is open, and the copy's version.
+pub struct ReadingCopyMade<'a> {
+    pub copy: &'a ReadingCopyLink,
+    pub project: &'a ProjectLink,
+    pub assets: &'a [String],
+    pub open_until: Option<OffsetDateTime>,
+    pub version: Version,
+}
+
 impl AssetsCore {
     /// Records an account's new picture, as the accounts feature reported it at a version.
     ///
@@ -152,21 +162,16 @@ impl AssetsCore {
         })
     }
 
-    /// Records which images a reading copy shows, as the readings feature reported it when the copy was made.
-    /// A copy never changes what it shows, so this is told once.
-    ///
-    /// Only the images of the copy's own project are kept as its uses, as for a scene.
+    /// Records which of its project's images a reading copy shows, and until when it is open,
+    /// as the readings told it made at a version.
     pub async fn remember_reading_copy_uses(
         &self,
         within: Option<&mut Transaction>,
-        copy: &ReadingCopyLink,
-        project: &ProjectLink,
-        assets: &[String],
-        version: Version,
+        made: ReadingCopyMade<'_>,
     ) -> Result<(), AssetsError> {
-        let owner = Owner::Project(project.clone());
+        let owner = Owner::Project(made.project.clone());
         let mut shown = BTreeSet::new();
-        for asset in assets {
+        for asset in made.assets {
             if let Some(image) = self.image_of(&owner, asset).await? {
                 shown.insert(image);
             }
@@ -177,11 +182,31 @@ impl AssetsCore {
                 .used_for(
                     transaction,
                     Purpose::ReadingCopyImage,
-                    &Holder::ReadingCopy(copy.clone()),
+                    &Holder::ReadingCopy(made.copy.clone()),
                     &shown,
-                    version,
+                    made.version,
                     self.clock.now(),
                 )
+                .await?;
+            self.uses
+                .keep_reading_copy(transaction, made.copy, made.open_until, made.version)
+                .await?;
+
+            Ok::<_, AssetsError>(())
+        })
+    }
+
+    /// Records until when a reading copy is open, as the readings told it extended at a version.
+    pub async fn remember_reading_copy_open_until(
+        &self,
+        within: Option<&mut Transaction>,
+        copy: &ReadingCopyLink,
+        open_until: Option<OffsetDateTime>,
+        version: Version,
+    ) -> Result<(), AssetsError> {
+        transacting::joining!(&*self.transactions, within, |transaction| {
+            self.uses
+                .keep_reading_copy(transaction, copy, open_until, version)
                 .await?;
 
             Ok::<_, AssetsError>(())
@@ -207,6 +232,7 @@ impl AssetsCore {
                     at,
                 )
                 .await?;
+            self.uses.forget_reading_copy(transaction, copy).await?;
             self.guest_access
                 .subject_gone(transaction, &guests::as_subject(copy), at)
                 .await?;

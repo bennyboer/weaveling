@@ -765,6 +765,77 @@ async fn a_guest_shut_out_reads_their_copy_no_more_until_let_back_in() {
 }
 
 #[tokio::test]
+async fn whoever_came_by_a_link_reads_a_copy_no_more_once_it_closes_while_its_members_still_do() {
+    // given: a copy open for a month, which priya joined as a guest and marta as an account outside the project
+    let readings = readings().await;
+    let joined = made(&readings.hedy(), "For the writing group").await;
+    readings
+        .wired
+        .told(guest_joined("guest_priya", &joined.id))
+        .await;
+    readings
+        .wired
+        .told(account_joined("account_marta", &joined.id))
+        .await;
+    let path = format!("/readings/copies/{}", joined.id);
+    let priya = readings.as_(Agent::Guest(GuestId::from("guest_priya")));
+    let marta = readings.as_(Agent::Account(AccountId::from("account_marta")));
+    priya.get(&path).await.assert_status_ok();
+    marta.get(&path).await.assert_status_ok();
+
+    // when: two months pass, and the copy closes
+    readings.later(Duration::days(60));
+
+    // then: it is not there for the guest, nor for the account that came by the link
+    priya.get(&path).await.assert_status(StatusCode::NOT_FOUND);
+    marta.get(&path).await.assert_status(StatusCode::NOT_FOUND);
+    // and: the project's members still read it
+    readings.hedy().get(&path).await.assert_status_ok();
+}
+
+#[tokio::test]
+async fn while_its_project_lies_in_the_trash_nobody_who_came_by_a_link_reads_a_copy() {
+    // given: a copy priya joined as a guest and marta as an account outside the project
+    let readings = readings().await;
+    let joined = made(&readings.hedy(), "For the writing group").await;
+    readings
+        .wired
+        .told(guest_joined("guest_priya", &joined.id))
+        .await;
+    readings
+        .wired
+        .told(account_joined("account_marta", &joined.id))
+        .await;
+    let path = format!("/readings/copies/{}", joined.id);
+    let priya = readings.as_(Agent::Guest(GuestId::from("guest_priya")));
+    let marta = readings.as_(Agent::Account(AccountId::from("account_marta")));
+
+    // when: the project is put in the trash
+    readings
+        .wired
+        .readings
+        .remember_trash(None, LOOM, Version::of(1), true)
+        .await
+        .expect("remembering should succeed");
+
+    // then: the copy is not there for either of them
+    priya.get(&path).await.assert_status(StatusCode::NOT_FOUND);
+    marta.get(&path).await.assert_status(StatusCode::NOT_FOUND);
+
+    // when: the project is taken out of the trash again
+    readings
+        .wired
+        .readings
+        .remember_trash(None, LOOM, Version::of(2), false)
+        .await
+        .expect("remembering should succeed");
+
+    // then: both read it again
+    priya.get(&path).await.assert_status_ok();
+    marta.get(&path).await.assert_status_ok();
+}
+
+#[tokio::test]
 async fn a_guest_reads_the_copy_they_joined_and_nothing_else() {
     // given: two copies of the loom, and priya, who joined the first
     let readings = readings().await;

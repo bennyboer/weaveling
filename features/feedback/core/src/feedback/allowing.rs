@@ -149,13 +149,15 @@ impl FeedbackCore {
         project: &ProjectLink,
     ) -> Result<(), FeedbackError> {
         match agent {
-            Agent::Guest(_) => match self.let_in_to(agent, copy).await? {
+            Agent::Guest(_) => match self.let_in_while_open(agent, copy).await? {
                 true => Ok(()),
                 false => Err(FeedbackError::ProjectNotThere),
             },
             _ => match self.assert_may_read(agent, project).await {
                 Err(FeedbackError::ProjectNotThere) => {
-                    if matches!(agent, Agent::Account(_)) && self.let_in_to(agent, copy).await? {
+                    if matches!(agent, Agent::Account(_))
+                        && self.let_in_while_open(agent, copy).await?
+                    {
                         Ok(())
                     } else {
                         Err(FeedbackError::ProjectNotThere)

@@ -1,7 +1,9 @@
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use assets_core::{AssetId, AssetUse, AssetUses, CatalogError, Holder, Purpose};
+use assets_core::{
+    AssetId, AssetUse, AssetUses, CatalogError, Holder, LAST_VERSION, Purpose, ReadingCopyLink,
+};
 use async_trait::async_trait;
 use eventsourcing::Version;
 use time::OffsetDateTime;
@@ -15,7 +17,12 @@ struct Uses {
     gone_at: Option<OffsetDateTime>,
 }
 
-type Kept = HashMap<(Purpose, Holder), Uses>;
+/// What the uses keep: each holder's uses by purpose, and until when each reading copy is open, at its version.
+#[derive(Debug, Clone, Default)]
+struct Kept {
+    uses: HashMap<(Purpose, Holder), Uses>,
+    copies: HashMap<ReadingCopyLink, (u64, Option<OffsetDateTime>)>,
+}
 
 #[derive(Debug, Default)]
 pub struct InMemoryAssetUses {
@@ -56,10 +63,11 @@ impl AssetUses for InMemoryAssetUses {
         self.undo_on_rollback(transaction)?;
         let mut kept = self.kept();
         let newer = kept
+            .uses
             .get(&(purpose, by.clone()))
             .is_none_or(|held| held.version < version.count());
         if newer {
-            kept.insert(
+            kept.uses.insert(
                 (purpose, by.clone()),
                 Uses {
                     version: version.count(),
@@ -79,6 +87,7 @@ impl AssetUses for InMemoryAssetUses {
     ) -> Result<Vec<(AssetId, AssetUse)>, CatalogError> {
         Ok(self
             .kept()
+            .uses
             .iter()
             .flat_map(|((purpose, by), uses)| {
                 uses.assets
@@ -97,6 +106,59 @@ impl AssetUses for InMemoryAssetUses {
             .collect())
     }
 
+    async fn keep_reading_copy(
+        &self,
+        transaction: &mut Transaction,
+        copy: &ReadingCopyLink,
+        open_until: Option<OffsetDateTime>,
+        version: Version,
+    ) -> Result<(), CatalogError> {
+        self.undo_on_rollback(transaction)?;
+        let mut kept = self.kept();
+        let deleted = kept
+            .uses
+            .get(&(Purpose::ReadingCopyImage, Holder::ReadingCopy(copy.clone())))
+            .is_some_and(|uses| uses.version == LAST_VERSION.count());
+        let newer = kept
+            .copies
+            .get(copy)
+            .is_none_or(|(held, _)| *held <= version.count());
+        if newer && !deleted {
+            kept.copies
+                .insert(copy.clone(), (version.count(), open_until));
+        }
+
+        Ok(())
+    }
+
+    async fn forget_reading_copy(
+        &self,
+        transaction: &mut Transaction,
+        copy: &ReadingCopyLink,
+    ) -> Result<(), CatalogError> {
+        self.undo_on_rollback(transaction)?;
+        self.kept().copies.remove(copy);
+
+        Ok(())
+    }
+
+    async fn open_until_of(
+        &self,
+        _transaction: &mut Transaction,
+        copies: &[ReadingCopyLink],
+    ) -> Result<HashMap<ReadingCopyLink, Option<OffsetDateTime>>, CatalogError> {
+        let kept = self.kept();
+
+        Ok(copies
+            .iter()
+            .filter_map(|copy| {
+                kept.copies
+                    .get(copy)
+                    .map(|(_, open_until)| (copy.clone(), *open_until))
+            })
+            .collect())
+    }
+
     async fn forget_tombstones_laid_before(
         &self,
         transaction: &mut Transaction,
@@ -106,6 +168,7 @@ impl AssetUses for InMemoryAssetUses {
         self.undo_on_rollback(transaction)?;
         let mut kept = self.kept();
         let mut old: Vec<(OffsetDateTime, (Purpose, Holder))> = kept
+            .uses
             .iter()
             .filter_map(|(key, uses)| {
                 uses.gone_at
@@ -116,7 +179,7 @@ impl AssetUses for InMemoryAssetUses {
         old.sort_by_key(|(at, _)| *at);
         old.truncate(usize::try_from(at_most).unwrap_or(usize::MAX));
         for (_, key) in &old {
-            kept.remove(key);
+            kept.uses.remove(key);
         }
 
         Ok(old.len() as u64)

@@ -40,7 +40,7 @@ impl FeedbackCore {
                     || self.remark_on_the_subject_joined(&root, guest).await?),
                 None => Ok(false),
             },
-            Subject::ReadingCopy(copy) => self.let_in_to(guest, copy).await,
+            Subject::ReadingCopy(copy) => self.let_in_while_open(guest, copy).await,
         }
     }
 
@@ -55,7 +55,7 @@ impl FeedbackCore {
         }
 
         match feedback::reading_copy_of(&piece.about) {
-            Some(copy) => self.let_in_to(guest, &copy).await,
+            Some(copy) => self.let_in_while_open(guest, &copy).await,
             None => Ok(false),
         }
     }
@@ -110,7 +110,30 @@ impl FeedbackCore {
         }
     }
 
-    /// Whether a guest was let in to a reading copy, as the guests told it.
+    /// Whether a guest was let in to a reading copy and may still read it:
+    /// once the copy closes, or while its project lies in the trash, nobody who came by a link reads it.
+    pub(crate) async fn let_in_while_open(
+        &self,
+        guest: &Agent,
+        copy: &ReadingCopyLink,
+    ) -> Result<bool, FeedbackError> {
+        let known = self.copies.known(std::slice::from_ref(copy)).await?;
+        let Some(known) = known.get(copy) else {
+            return Ok(false);
+        };
+        if !known.is_open_at(self.clock.now())
+            || self
+                .access
+                .lies_in_the_trash(known.project.as_str())
+                .await?
+        {
+            return Ok(false);
+        }
+
+        self.let_in_to(guest, copy).await
+    }
+
+    /// Whether a guest was let in to a reading copy, as the guests told it, whether or not it is still open.
     pub(crate) async fn let_in_to(
         &self,
         guest: &Agent,
@@ -133,7 +156,7 @@ impl FeedbackCore {
         }
 
         match feedback::reading_copy_of(&piece.about) {
-            Some(copy) => self.let_in_to(guest, &copy).await,
+            Some(copy) => self.let_in_while_open(guest, &copy).await,
             None => Ok(false),
         }
     }
