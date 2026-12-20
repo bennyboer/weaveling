@@ -5,7 +5,7 @@ use crate::feedback::model::Feedback;
 use crate::feedback::service::Asked;
 use crate::outline::model::SectionId;
 use crate::projects::model::ProjectId;
-use crate::readings::model::Book;
+use crate::readings::model::BookOutline;
 use crate::readings::reading_copies::ReadingCopyId;
 use crate::scenes::model::SceneId;
 
@@ -38,7 +38,7 @@ impl Narrowed {
     }
 
     /// Which of the project's feedback is paged through: a section with the sections under it and every scene in them.
-    pub(super) fn asked(&self, project: &ProjectId, book: Option<&Book>) -> Asked {
+    pub(super) fn asked(&self, project: &ProjectId, book: Option<&BookOutline>) -> Asked {
         let in_project = Asked::in_project(project);
         match self {
             Self::Anything => in_project,
@@ -63,7 +63,10 @@ impl Narrowed {
 }
 
 /// A section, the sections under it, and every scene in them, as the book reads now.
-pub(super) fn held_in(section: &SectionId, book: Option<&Book>) -> (Vec<SceneId>, Vec<SectionId>) {
+pub(super) fn held_in(
+    section: &SectionId,
+    book: Option<&BookOutline>,
+) -> (Vec<SceneId>, Vec<SectionId>) {
     let mut scenes = Vec::new();
     let mut sections = vec![section.clone()];
     let Some(book) = book else {
@@ -121,7 +124,7 @@ pub(super) struct Chosen {
     pub(super) narrowed: RwSignal<Narrowed>,
     pub(super) by: RwSignal<Option<String>>,
     /// The project's live book, which tells what a section holds and names the places feedback is on.
-    pub(super) book: RwSignal<Option<Book>>,
+    pub(super) book: RwSignal<Option<BookOutline>>,
 }
 
 impl Chosen {

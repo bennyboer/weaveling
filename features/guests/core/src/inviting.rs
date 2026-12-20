@@ -13,7 +13,8 @@ use crate::invitation::{
     GuestInvitation, GuestInvitationCommand, InvitedKnownGuest, Issuing, Meant, SharedAs,
 };
 use crate::known_project_guest::KnownAs;
-use crate::secrets::{ForgetToken, InvitationPassword, LinkToken};
+use crate::pending::{Invitees, PendingInvitationId};
+use crate::secrets::{ForgetToken, InvitationPassword, LinkToken, PasswordDigest};
 use crate::subject::ProjectLink;
 use crate::subject::Subject;
 
@@ -51,6 +52,8 @@ impl GuestsCore {
     /// an invitation made for one keeps whom it was made for, and whether its address may be told,
     /// as only an address the owners or authors invited themselves may.
     /// One who is not a known guest of the subject's project who may be reached is refused as not known.
+    /// A subject not heard of yet, as a copy made a moment ago may not be, keeps the people invited to it,
+    /// to be invited as the account that asked once it is heard of; whatever would refuse them then drops them.
     pub async fn invite_people(
         &self,
         subject: &Subject,
@@ -59,11 +62,48 @@ impl GuestsCore {
         password: Option<&str>,
         language: Language,
         agent: &Agent,
-    ) -> Result<Vec<GuestInvitationSummary>, GuestsError> {
+    ) -> Result<InvitedPeople, GuestsError> {
         let typed = crate::inviting::addresses_of(emails)?;
         let password = password.map(InvitationPassword::new).transpose()?;
+        if self.subjects.known(subject).await?.is_none() {
+            crate::inviting::assert_may_be_invited_at_once(typed.len() + known.len())?;
+            let invitees = Invitees {
+                emails: typed,
+                known: known.to_vec(),
+                password: crate::inviting::digested(password).await,
+                language,
+            };
+            self.invite_once_heard_of(subject, invitees, agent).await?;
+            return Ok(InvitedPeople::Pending);
+        }
+        self.subject_open_to_invite(subject, agent).await?;
+        let invitees = Invitees {
+            emails: typed,
+            known: known.to_vec(),
+            password: crate::inviting::digested(password).await,
+            language,
+        };
+
+        Ok(InvitedPeople::Issued(
+            self.invite(subject, &invitees, agent, None).await?,
+        ))
+    }
+
+    /// Invites the people to a subject that is still open, for an owner or an author of its project,
+    /// as `invite_people` tells; one waiting for the subject is let go of in the same transaction,
+    /// and nobody is invited where it was let go of already.
+    pub(crate) async fn invite(
+        &self,
+        subject: &Subject,
+        invitees: &Invitees,
+        agent: &Agent,
+        pending: Option<&PendingInvitationId>,
+    ) -> Result<Vec<GuestInvitationSummary>, GuestsError> {
+        let typed = &invitees.emails;
         let open = self.subject_open_to_invite(subject, agent).await?;
-        let picked = self.known_guests_picked(&open.project, known).await?;
+        let picked = self
+            .known_guests_picked(&open.project, &invitees.known)
+            .await?;
         let mut meant: Vec<Meant> = typed.iter().cloned().map(Meant::ForAddress).collect();
         for each in &picked {
             if !meant.contains(&each.meant) {
@@ -71,10 +111,6 @@ impl GuestsCore {
             }
         }
         crate::inviting::assert_may_be_invited_at_once(meant.len())?;
-        let password = match password {
-            Some(password) => Some(password.digested().await),
-            None => None,
-        };
         let listed = self.invitations.invitations_on(subject).await?;
         let shared_as = SharedAs {
             name: self.subject_name(subject).await?,
@@ -98,10 +134,13 @@ impl GuestsCore {
                     meant,
                     token: LinkToken::drawn(),
                     forget_token: (!for_account).then(|| ForgetToken::drawn(id)),
-                    password: password.clone(),
+                    password: invitees.password.clone(),
                     shared_as: shared_as.clone(),
-                    language: (!for_account)
-                        .then(|| picked.and_then(|each| each.language).unwrap_or(language)),
+                    language: (!for_account).then(|| {
+                        picked
+                            .and_then(|each| each.language)
+                            .unwrap_or(invitees.language)
+                    }),
                     known: picked.map(|each| InvitedKnownGuest {
                         known: each.invited.known,
                         address_told: each.invited.address_told || typed_too,
@@ -109,7 +148,9 @@ impl GuestsCore {
                 },
             )
         });
-        let issued = self.issue_together(&plan.issuing, agent).await?;
+        let Some(issued) = self.issue_together(&plan.issuing, agent, pending).await? else {
+            return Ok(Vec::new());
+        };
         for kept in plan.kept() {
             self.share_again(&kept, &shared_as, agent).await?;
         }
@@ -230,12 +271,19 @@ impl GuestsCore {
     }
 
     /// Issues the invitations in one transaction, and answers each as it stands once issued.
+    /// The invitation waiting for them, if any, is let go of in it; where it was let go of already, nothing is issued.
     async fn issue_together(
         &self,
         issuing: &[(GuestInvitationId, Issuing)],
         agent: &Agent,
-    ) -> Result<Vec<GuestInvitationSummary>, GuestsError> {
+        pending: Option<&PendingInvitationId>,
+    ) -> Result<Option<Vec<GuestInvitationSummary>>, GuestsError> {
         transacting::retrying!(&*self.transactions, |transaction| {
+            if let Some(pending) = pending
+                && !self.pending.forget(transaction, pending).await?
+            {
+                return Ok(None);
+            }
             let mut issued = Vec::with_capacity(issuing.len());
             for (id, issuing) in issuing {
                 let key = AggregateId::from(id);
@@ -258,8 +306,24 @@ impl GuestsCore {
                 ));
             }
 
-            Ok::<_, GuestsError>(issued)
+            Ok::<_, GuestsError>(Some(issued))
         })
+    }
+}
+
+/// What inviting people came to: their links, issued or kept for them; or, for a subject not heard of yet,
+/// the people kept to be invited once it is.
+#[derive(Debug)]
+pub enum InvitedPeople {
+    Issued(Vec<GuestInvitationSummary>),
+    Pending,
+}
+
+/// The password digested, if one is given.
+async fn digested(password: Option<InvitationPassword>) -> Option<PasswordDigest> {
+    match password {
+        Some(password) => Some(password.digested().await),
+        None => None,
     }
 }
 

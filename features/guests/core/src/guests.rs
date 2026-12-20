@@ -25,7 +25,9 @@ use crate::invitation::{
     KIND, Meant, Purpose, SharedAs,
 };
 use crate::known_project_guest::{KnownProjectGuest, KnownProjectGuestEvent};
+use crate::mail_blocks::MailBlocks;
 use crate::mailing::GuestMailing;
+use crate::pending::PendingGuestInvitations;
 use crate::secrets::{InvitationPassword, LinkToken};
 use crate::subject::{KnownSubject, ProjectLink, Subject};
 
@@ -68,6 +70,8 @@ pub struct GuestsCore {
     pub(crate) access: KeptAccess,
     pub(crate) authorizer: Arc<dyn Authorizer>,
     pub(crate) throttles: Arc<dyn Throttles>,
+    pub(crate) mail_blocks: Arc<dyn MailBlocks>,
+    pub(crate) pending: Arc<dyn PendingGuestInvitations>,
     pub(crate) mailing: Option<GuestMailing>,
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) address_key: AddressKey,
@@ -90,6 +94,8 @@ impl GuestsCore {
         access: KeptAccess,
         authorizer: Arc<dyn Authorizer>,
         throttles: Arc<dyn Throttles>,
+        mail_blocks: Arc<dyn MailBlocks>,
+        pending: Arc<dyn PendingGuestInvitations>,
         clock: Arc<dyn Clock>,
         address_key: AddressKey,
     ) -> Self {
@@ -120,6 +126,8 @@ impl GuestsCore {
             access,
             authorizer,
             throttles,
+            mail_blocks,
+            pending,
             mailing: None,
             clock,
             address_key,
@@ -543,7 +551,8 @@ impl GuestsCore {
     }
 
     /// Forgets, in batches, the tombstones laid long enough ago that no message about them can still arrive:
-    /// those of invitations and guests forgotten, of subjects gone, of accounts deleted and of projects deleted.
+    /// those of invitations and guests forgotten, of subjects gone, of accounts deleted, of projects deleted
+    /// and of blocks forgotten.
     /// It answers how many it forgot.
     pub async fn forget_tombstones_laid_before(
         &self,
@@ -580,8 +589,19 @@ impl GuestsCore {
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
 
+            let mail_blocks = self
+                .mail_blocks
+                .forget_tombstones_laid_before(transaction, before, at_most)
+                .await?;
+
             Ok::<_, GuestsError>(
-                invitations + subjects + names + project_names + guests + known_project_guests,
+                invitations
+                    + subjects
+                    + names
+                    + project_names
+                    + guests
+                    + known_project_guests
+                    + mail_blocks,
             )
         })
     }

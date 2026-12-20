@@ -58,10 +58,8 @@ impl Spot {
 
 impl working_copy::Intent<Outline> for Intent {
     fn lay_over(&self, book: &mut Outline) {
-        if let Self::Retitle { section, title } = self
-            && let Some(held) = book.sections.iter_mut().find(|held| &held.id == section)
-        {
-            held.title = title.clone();
+        if let Self::Retitle { section, title } = self {
+            _ = book.sections.retitle(section, title.clone());
         }
     }
 
@@ -168,18 +166,14 @@ fn behind_in(on: &Outline, to: &SectionId, spot: &Spot) -> Option<Attachment> {
     match spot {
         Spot::First => None,
         Spot::After(behind) => Some(behind.clone()),
-        Spot::Last => on
-            .sections
-            .iter()
-            .find(|section| &section.id == to)
-            .and_then(|section| section.attachments.last().cloned()),
+        Spot::Last => on.sections.attachments_in(to).last().cloned(),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::outline::model::{OutlineId, Section};
+    use crate::outline::model::{OutlineId, Section, Sections};
     use crate::shared::networking::working_copy::Intent as _;
 
     fn section(id: &str) -> SectionId {
@@ -190,12 +184,12 @@ mod tests {
         Outline {
             id: OutlineId::from("outline_1".to_owned()),
             version: 4,
-            sections: vec![Section {
-                id: section("one"),
+            sections: Sections::of([Section {
+                section: section("one"),
                 parent: None,
                 title: "Part One".to_owned(),
                 attachments: Vec::new(),
-            }],
+            }]),
         }
     }
 
@@ -215,7 +209,10 @@ mod tests {
         retitled("one", "The Beginning").lay_over(&mut book);
 
         // then: the section shows the new title
-        assert_eq!(book.sections[0].title, "The Beginning");
+        assert_eq!(
+            book.sections.title_of(&section("one")).map(String::as_str),
+            Some("The Beginning")
+        );
     }
 
     #[test]
@@ -295,7 +292,12 @@ mod tests {
             Attachment::Scene(SceneId::from("scene_1".to_owned())),
             Attachment::Scene(SceneId::from("scene_2".to_owned())),
         );
-        book.sections[0].attachments = vec![first.clone(), last.clone()];
+        book.sections
+            .attach(last.clone(), &section("one"), None)
+            .expect("the section is there");
+        book.sections
+            .attach(first.clone(), &section("one"), None)
+            .expect("the section is there");
 
         // expect: put last, it goes behind the last scene
         assert_eq!(behind_in(&book, &section("one"), &Spot::Last), Some(last));

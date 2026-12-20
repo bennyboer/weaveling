@@ -159,10 +159,9 @@ impl Walk {
 
     fn reading_order(self) -> Vec<Stop> {
         match self.side {
-            Side::Book => self
-                .structure
-                .read_untracked(stops_in_reading_order)
-                .unwrap_or_default(),
+            Side::Book => {
+                untrack(|| self.structure.read(stops_in_reading_order)).unwrap_or_default()
+            }
             Side::Loose => self
                 .loose
                 .in_order_untracked()
@@ -208,10 +207,7 @@ impl Walk {
     }
 
     pub fn last_stop_in(self, section: &SectionId) -> Option<Stop> {
-        let read = self
-            .structure
-            .read_untracked(stops_in_reading_order)
-            .unwrap_or_default();
+        let read = untrack(|| self.structure.read(stops_in_reading_order)).unwrap_or_default();
         let start = read
             .iter()
             .position(|stop| stop == &Stop::Heading(section.clone()))?;
@@ -239,13 +235,14 @@ fn caret_in(shown: &HtmlElement, towards: Towards) {
 
 pub fn stops_in_reading_order(outline: &Outline) -> Vec<Stop> {
     outline
-        .in_reading_order()
+        .sections
+        .reading_order()
         .into_iter()
         .flat_map(|(_, section)| {
-            let scenes = section.scenes();
-            let opening = scenes.is_empty().then(|| Stop::Opening(section.id.clone()));
+            let scenes = outline.scenes_of(section);
+            let opening = scenes.is_empty().then(|| Stop::Opening(section.clone()));
 
-            std::iter::once(Stop::Heading(section.id.clone()))
+            std::iter::once(Stop::Heading(section.clone()))
                 .chain(scenes.into_iter().map(Stop::Scene))
                 .chain(opening)
         })
@@ -265,11 +262,11 @@ fn neighbour(read: &[Stop], from: &Stop, towards: Towards) -> Option<Stop> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::outline::model::{Attachment, OutlineId, Section};
+    use crate::outline::model::{Attachment, OutlineId, Section, Sections};
 
     fn a_section(id: &str, parent: Option<&str>, scenes: &[&str]) -> Section {
         Section {
-            id: SectionId::from(id.to_owned()),
+            section: SectionId::from(id.to_owned()),
             parent: parent.map(|parent| SectionId::from(parent.to_owned())),
             title: id.to_owned(),
             attachments: scenes
@@ -283,11 +280,11 @@ mod tests {
         Outline {
             id: OutlineId::from("outline_1".to_owned()),
             version: 1,
-            sections: vec![
+            sections: Sections::of([
                 a_section("part_1", None, &["scene_1"]),
                 a_section("part_2", None, &[]),
                 a_section("chapter_1", Some("part_1"), &["scene_2", "scene_3"]),
-            ],
+            ]),
         }
     }
 

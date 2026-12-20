@@ -8,11 +8,11 @@ use chores::{Chore, ForgetOldTombstones};
 use eventsourcing::{EventStore, InMemoryEventStore};
 use feedback_catalog::{
     InMemoryFeedbackCatalog, InMemoryGuestNameCatalog, InMemoryKnownProjectGuestCatalog,
-    InMemoryReadingCopyCatalog, InMemoryWatchCatalog,
+    InMemoryPendingDraftCatalog, InMemoryReadingCopyCatalog, InMemoryWatchCatalog,
 };
 use feedback_core::{
     FeedbackCatalog, FeedbackCore, FeedbackEvent, GuestNameCatalog, KnownProjectGuestCatalog,
-    ReadingCopyCatalog, WatchCatalog, WatchesEvent,
+    PendingDraftCatalog, ReadingCopyCatalog, WatchCatalog, WatchesEvent,
 };
 use feedback_messaging::{
     CatalogueFeedbackListener, CatalogueWatchesListener, DropDraftsOfDeletedAccountListener,
@@ -67,9 +67,45 @@ impl Chore for DropDraftsOfClosedCopies {
     }
 }
 
+/// How many drafts that waited too long on their copy are settled together, before the chore asks for more.
+const PENDING_EACH_BATCH: usize = 100;
+
+/// Every ten minutes, settles the drafts that waited on their reading copy for more than an hour:
+/// one whose copy was heard of meanwhile becomes an ordinary draft where it fits, any other is dropped.
+struct SettlePendingDrafts {
+    feedback: FeedbackCore,
+}
+
+#[async_trait]
+impl Chore for SettlePendingDrafts {
+    fn named(&self) -> &'static str {
+        "settle-pending-drafts"
+    }
+
+    fn every(&self) -> Duration {
+        Duration::from_secs(10 * 60)
+    }
+
+    /// Asks again while a whole batch of drafts was settled.
+    async fn carry_out(&self) -> Result<u64, Box<dyn Error + Send + Sync>> {
+        let mut done = 0;
+        loop {
+            let batch = self
+                .feedback
+                .settle_drafts_pending_too_long(PENDING_EACH_BATCH)
+                .await?;
+            done += batch;
+            if batch < PENDING_EACH_BATCH as u64 {
+                return Ok(done);
+            }
+        }
+    }
+}
+
 pub struct Ports {
     pub feedback: Arc<dyn FeedbackCatalog>,
     pub copies: Arc<dyn ReadingCopyCatalog>,
+    pub pending_drafts: Arc<dyn PendingDraftCatalog>,
     pub names: Arc<dyn AccountNameCatalog>,
     pub guest_names: Arc<dyn GuestNameCatalog>,
     pub known_guests: Arc<dyn KnownProjectGuestCatalog>,
@@ -92,6 +128,7 @@ pub fn core(
         ports.events.clone(),
         ports.feedback.clone(),
         ports.copies.clone(),
+        ports.pending_drafts.clone(),
         ports.names.clone(),
         ports.guest_names.clone(),
         ports.known_guests.clone(),
@@ -154,6 +191,9 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             Arc::new(DropDraftsOfClosedCopies {
                 feedback: feedback.clone(),
             }),
+            Arc::new(SettlePendingDrafts {
+                feedback: feedback.clone(),
+            }),
             Arc::new(ForgetOldTombstones::of(
                 "forget-old-feedback-tombstones",
                 feedback,
@@ -178,6 +218,7 @@ fn kept_in_memory(context: &Context) -> Ports {
     Ports {
         feedback: Arc::new(InMemoryFeedbackCatalog::new()),
         copies: Arc::new(InMemoryReadingCopyCatalog::new()),
+        pending_drafts: Arc::new(InMemoryPendingDraftCatalog::new()),
         names: Arc::new(InMemoryAccountNames::new()),
         guest_names: Arc::new(InMemoryGuestNameCatalog::new()),
         known_guests: Arc::new(InMemoryKnownProjectGuestCatalog::new()),
@@ -224,6 +265,9 @@ impl Feature for FeedbackFeature {
         Ok(Ports {
             feedback: Arc::new(feedback_catalog::PostgresFeedbackCatalog::new(pool.clone())),
             copies: Arc::new(feedback_catalog::PostgresReadingCopyCatalog::new(
+                pool.clone(),
+            )),
+            pending_drafts: Arc::new(feedback_catalog::PostgresPendingDraftCatalog::new(
                 pool.clone(),
             )),
             names: Arc::new(account_names::PostgresAccountNames::new(pool.clone())),
@@ -277,6 +321,9 @@ impl Feature for FeedbackFeature {
         Ok(Ports {
             feedback: Arc::new(feedback_catalog::SqliteFeedbackCatalog::new(pool.clone())),
             copies: Arc::new(feedback_catalog::SqliteReadingCopyCatalog::new(
+                pool.clone(),
+            )),
+            pending_drafts: Arc::new(feedback_catalog::SqlitePendingDraftCatalog::new(
                 pool.clone(),
             )),
             names: Arc::new(account_names::SqliteAccountNames::new(pool.clone())),

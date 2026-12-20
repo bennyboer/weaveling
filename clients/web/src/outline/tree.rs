@@ -264,7 +264,7 @@ impl OutlineTree {
         view! {
             <For
                 each=move || outline.sections_under(parent.as_ref())
-                key=|section| section.id.clone()
+                key=|section| section.section.clone()
                 let:section
             >
                 {self.branch(section)}
@@ -274,7 +274,7 @@ impl OutlineTree {
     }
 
     fn branch(self, section: Section) -> AnyView {
-        let under = StoredValue::new(section.id.clone());
+        let under = StoredValue::new(section.section.clone());
 
         html::li()
             .class("branch")

@@ -9,7 +9,7 @@ body {
   margin: 0;
   background: var(--surface);
   color: var(--ink);
-  font: 300 16px/1.6 var(--reading);
+  font: 300 1rem/1.6 var(--reading);
 }
 
 a {
@@ -58,3 +58,6 @@ h1 {
   margin: 0 0 2.5rem;
 }
 
+.live-status {
+  display: contents;
+}

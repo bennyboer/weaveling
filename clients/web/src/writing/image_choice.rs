@@ -132,7 +132,7 @@ fn follow(
 ) {
     desk.image_choice.closed();
     let shown_here = match desk.side {
-        Side::Book => desk.structure.holds(&used_in),
+        Side::Book => untrack(|| desk.structure.holds(&used_in)),
         Side::Loose => desk.loose.in_order_untracked().contains(&used_in),
     };
     if shown_here {

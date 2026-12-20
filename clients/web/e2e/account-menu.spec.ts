@@ -7,7 +7,7 @@ const masthead = (page: Page) => page.getByRole("banner");
 const accountButton = (page: Page) =>
   masthead(page).getByRole("button", { name: "Account: Ada Lovelace" });
 
-const menu = (page: Page) => page.getByRole("menu");
+const menu = (page: Page) => page.locator(".account .menu");
 
 async function signedIn(page: Page) {
   await aServerWithAccounts(page);
@@ -28,7 +28,7 @@ test("the account opens a menu naming who is signed in", async ({ page }) => {
   await expect(menu(page)).toContainText(ADA.name);
   await expect(menu(page)).toContainText(ADA.email);
   await expect(
-    menu(page).getByRole("menuitem", { name: "Sign out" }),
+    menu(page).getByRole("button", { name: "Sign out" }),
   ).toBeVisible();
 });
 
@@ -75,4 +75,35 @@ test("on a phone, the account takes no row of its own", async ({ page }) => {
     Math.abs(account!.y + account!.height / 2 - (more!.y + more!.height / 2)),
     "the account sits beside the masthead's More, not on a line below it",
   ).toBeLessThan(4);
+});
+
+test("Escape inside the menu closes it and gives the focus back to the account", async ({
+  page,
+}) => {
+  // given: an author signed in, their menu opened from the keyboard and the focus inside it
+  await signedIn(page);
+  await accountButton(page).focus();
+  await page.keyboard.press("Enter");
+  const signOut = menu(page).getByRole("button", { name: "Sign out" });
+  await signOut.focus();
+
+  // when: Escape is pressed
+  await page.keyboard.press("Escape");
+
+  // then: the menu is closed, and the focus is on the account again
+  await expect(menu(page)).toHaveCount(0);
+  await expect(accountButton(page)).toBeFocused();
+});
+
+test("the menu is a list of plain links and buttons, not a menu", async ({ page }) => {
+  // given: an author signed in
+  await signedIn(page);
+
+  // when: they open their account
+  await accountButton(page).click();
+
+  // then: nothing claims to be a menu, as the keys of one are not there
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(page.getByRole("menuitem")).toHaveCount(0);
+  await expect(menu(page).getByRole("link", { name: "Your account" })).toBeVisible();
 });

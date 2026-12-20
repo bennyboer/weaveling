@@ -49,7 +49,8 @@ impl StoreError {
 /// Kept because an aggregate's events are its history.
 /// Its state is built from them.
 /// Cleaned up: a feature calls `forget` when it deletes an aggregate for good.
-/// That removes the whole stream, snapshots included.
+/// That removes the whole stream, snapshots included,
+/// and the outbox messages of the stream that were already published.
 /// `prune_through` removes the events that a newer snapshot replaced.
 /// Each aggregate says when its feature forgets it.
 #[async_trait]
@@ -124,6 +125,7 @@ pub trait EventStore<E>: Send + Sync {
     /// Deletes the outbox messages of this aggregate that were already published.
     /// After this, the content of its events exists only in its own event stream.
     /// Messages not yet published are kept and still sent.
+    /// `forget` does this too, so a feature calls it only for a stream it keeps.
     async fn forget_published(
         &self,
         transaction: &mut Transaction,

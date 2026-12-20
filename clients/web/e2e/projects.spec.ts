@@ -182,7 +182,7 @@ test("a project can be renamed", async ({ page }) => {
   await rowFor(page, title)
     .getByRole("button", { name: "More actions" })
     .click();
-  await page.getByRole("menuitem", { name: "Rename" }).click();
+  await page.locator(".menu").getByRole("button", { name: "Rename" }).click();
   await page.getByRole("listitem").getByRole("textbox").fill(rewoven);
   await page.getByRole("button", { name: "Save" }).click();
 
@@ -202,7 +202,7 @@ test("moving to the trash asks first, and cancelling keeps the project", async (
   await rowFor(page, title)
     .getByRole("button", { name: "More actions" })
     .click();
-  await page.getByRole("menuitem", { name: "Move to trash" }).click();
+  await page.locator(".menu").getByRole("button", { name: "Move to trash" }).click();
   // then: confirming is asked first
   await expect(page.getByRole("dialog", { name: "Move this project to the trash?" })).toContainText(
     `“${title}” can be restored from the trash for 30 days. Then it is gone for good.`,
@@ -212,6 +212,36 @@ test("moving to the trash asks first, and cancelling keeps the project", async (
 
   // then: the project stays
   await expect(rowFor(page, title)).toBeVisible();
+});
+
+test("a dialog opened from a project's menu gives the focus back to the menu's button", async ({
+  page,
+}) => {
+  // given: a project in the list, its menu opened
+  const title = aTitle();
+  await aProjectCalled(page, title);
+  const more = rowFor(page, title).getByRole("button", { name: "More actions" });
+  await more.click();
+
+  // when: moving it to the trash is chosen, and the question cancelled
+  await page.locator(".menu").getByRole("button", { name: "Move to trash" }).click();
+  await page
+    .getByRole("dialog", { name: "Move this project to the trash?" })
+    .getByRole("button", { name: "Cancel" })
+    .click();
+
+  // then: the focus is on the menu's button, as the item that opened the dialog is gone
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(more).toBeFocused();
+
+  // when: the menu is opened again, and Escape pressed in it
+  await more.click();
+  await page.locator(".menu").getByRole("button", { name: "Rename" }).focus();
+  await page.keyboard.press("Escape");
+
+  // then: the menu is closed, and the focus is on its button again
+  await expect(rowFor(page, title).locator(".menu")).toHaveCount(0);
+  await expect(more).toBeFocused();
 });
 
 test("confirming moves the project to the trash, from where it is restored", async ({
@@ -225,7 +255,7 @@ test("confirming moves the project to the trash, from where it is restored", asy
   await rowFor(page, title)
     .getByRole("button", { name: "More actions" })
     .click();
-  await page.getByRole("menuitem", { name: "Move to trash" }).click();
+  await page.locator(".menu").getByRole("button", { name: "Move to trash" }).click();
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "Move to trash" })
@@ -285,7 +315,7 @@ async function renaming(page: Page, from: string, to: string) {
   await rowFor(page, from)
     .getByRole("button", { name: "More actions" })
     .click();
-  await page.getByRole("menuitem", { name: "Rename" }).click();
+  await page.locator(".menu").getByRole("button", { name: "Rename" }).click();
   await page.getByRole("listitem").getByRole("textbox").fill(to);
   await page.getByRole("button", { name: "Save" }).click();
 }
@@ -365,7 +395,7 @@ test("renaming a project shows Save and Cancel beside the field", async ({
 
   // when: it is renamed
   await row.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("menuitem", { name: "Rename" }).click();
+  await page.locator(".menu").getByRole("button", { name: "Rename" }).click();
 
   // then: save and cancel show beside the field, apart
   const editing = page
@@ -522,7 +552,7 @@ test("a new project that cannot be opened at once is waited for while it is set 
   await page.getByRole("button", { name: "Create", exact: true }).click();
   // then: nothing is said to be set up yet
   await expect(
-    newProject(page).getByRole("status"),
+    newProject(page).getByRole("status").filter({ hasText: /\S/ }),
     "nothing is set up before it is asked for",
   ).toHaveCount(0);
   // when: it is created
@@ -531,7 +561,7 @@ test("a new project that cannot be opened at once is waited for while it is set 
     .click();
 
   // then: it is waited for while it is set up, not made twice
-  await expect(newProject(page).getByRole("status")).toHaveText(
+  await expect(newProject(page).getByRole("status").filter({ hasText: /\S/ })).toHaveText(
     "Setting up your project…",
   );
   await expect(
@@ -564,7 +594,7 @@ test("a new project that never opens says so, and is in the list all the same", 
     "cannot be opened yet",
     { timeout: 15_000 },
   );
-  await expect(newProject(page).getByRole("status")).toHaveCount(0);
+  await expect(newProject(page).getByRole("status").filter({ hasText: /\S/ })).toHaveCount(0);
   await expect(page).toHaveURL(/\/$/);
   // and: the list has it all the same
   await newProject(page).getByRole("button", { name: "Cancel" }).click();

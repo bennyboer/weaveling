@@ -156,14 +156,13 @@ impl NewProjectDetails {
                     move || self.attempted.set(false),
                     move || self.create(),
                 ),
-                move || {
+                crate::shared::components::status::status(move || {
                     setting_up.get().then(|| {
                         html::p()
                             .class("hint")
-                            .role("status")
                             .child(speech::said("new-project-setting-up"))
                     })
-                },
+                }),
                 move || {
                     self.attempted
                         .get()

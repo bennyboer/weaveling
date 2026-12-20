@@ -37,6 +37,8 @@ test("the page is handed out with its security policy", async ({ page }) => {
     "frame-ancestors 'none'",
   );
   expect(headers["x-content-type-options"]).toBe("nosniff");
+  // and: that it tells no other site where a link was followed from
+  expect(headers["referrer-policy"]).toBe("no-referrer");
 });
 
 test("writing, the outline and the board run with nothing refused by the policy", async ({

@@ -291,7 +291,7 @@ async fn drafted_in_a_new_copy(asked: Asked) -> Result<(ReadingCopyId, bool), Ap
         reading_copy: made.id.clone(),
         place,
     };
-    let drafted = feedback::draft_in_new_copy(&about, asked.kind, &asked.comment).await?;
+    let drafted = feedback::draft(&about, asked.kind, &asked.comment).await?;
     feedback::until_listed_among_your_drafts(&made.id, &drafted.id).await;
 
     Ok((made.id, moved))

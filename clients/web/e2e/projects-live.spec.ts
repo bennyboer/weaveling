@@ -185,7 +185,7 @@ test("a rename answered after a newer one was told leaves the newer name", async
   await rowFor(page, title)
     .getByRole("button", { name: "More actions" })
     .click();
-  await page.getByRole("menuitem", { name: "Rename" }).click();
+  await page.locator(".menu").getByRole("button", { name: "Rename" }).click();
   await page.getByRole("listitem").getByRole("textbox").fill(mine);
   await page.getByRole("button", { name: "Save" }).click();
 
@@ -215,7 +215,7 @@ test("a row being renamed keeps what is typed while another project changes", as
   await rowFor(page, loom)
     .getByRole("button", { name: "More actions" })
     .click();
-  await page.getByRole("menuitem", { name: "Rename" }).click();
+  await page.locator(".menu").getByRole("button", { name: "Rename" }).click();
   const field = page.getByRole("listitem").getByRole("textbox");
   await field.fill(typed);
 

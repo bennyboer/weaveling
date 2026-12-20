@@ -1,10 +1,10 @@
 use gloo_net::http::Request;
 use guests_contract::{
     CameBackDTO, ComeBackRequest, ConsentRequest, ForWhomDTO, GuestInvitationDTO,
-    GuestsStatusResponse, InvitedToDTO, IssuedInvitationResponse, JoinAsAccountRequest,
-    JoinAsGuestRequest, JoinedDTO, JoinedGuestDTO, JoinedSubjectDTO, KnownGuestDTO, MailedResponse,
-    MakeGuestInvitationsRequest, RenameGuestRequest, SendOwnLinkAgainRequest, SignedInGuestDTO,
-    SubjectDTO,
+    GuestsStatusResponse, InvitedToDTO, InvitedToRequest, IssuedInvitationResponse,
+    JoinAsAccountRequest, JoinAsGuestRequest, JoinedDTO, JoinedGuestDTO, JoinedSubjectDTO,
+    KnownGuestDTO, MailedResponse, MakeGuestInvitationsRequest, RenameGuestRequest,
+    SendOwnLinkAgainRequest, SignedInGuestDTO, SubjectDTO,
 };
 
 use crate::guests::model::{
@@ -220,7 +220,10 @@ const LINK: &str = "link";
 
 /// What a link leads to; none where it leads nowhere, withdrawn or never made.
 pub async fn invited_to(token: &str) -> Result<Option<InvitedTo>, ApiError> {
-    let response = http::sent(Request::get(&format!("{INVITATIONS}/{token}"))).await?;
+    let payload = InvitedToRequest {
+        token: token.to_owned(),
+    };
+    let response = http::sent_with(Request::post("/api/guests/invited-to"), &payload).await?;
     match http::parsed::<InvitedToDTO>(response, LINK).await {
         Ok(told) => crate::guests::model::to_invited_to(told).map(Some),
         Err(ApiError::NotFound(_)) => Ok(None),

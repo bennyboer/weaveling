@@ -4,6 +4,7 @@ mod file;
 mod hosts;
 mod listen;
 mod mail_caps;
+mod pool;
 mod public_url;
 mod secrets;
 mod sending;
@@ -35,8 +36,9 @@ pub use hosts::{UnreadableHosts, WEAVELING_HOSTS};
 pub use listen::{Unlistenable, WEAVELING_LISTEN};
 pub use mail_caps::{
     MailCaps, UnreadableMailCap, WEAVELING_MAIL_ANYONE_EACH_HOUR,
-    WEAVELING_MAIL_INVITATIONS_EACH_HOUR,
+    WEAVELING_MAIL_GUEST_LINKS_EACH_HOUR, WEAVELING_MAIL_INVITATIONS_EACH_HOUR,
 };
+pub use pool::{POOL_PER_FEATURE, UnreadablePool, WEAVELING_POOL_PER_FEATURE};
 pub use public_url::{UnreadablePublicUrl, WEAVELING_PUBLIC_URL};
 pub use secrets::{UnsetSecrets, WEAVELING_ADDRESS_KEY, WEAVELING_ADDRESS_KEY_FILE};
 pub use sending::{
@@ -62,6 +64,8 @@ pub enum Unsettled {
     SecretFile(String, PathBuf, String),
     #[error(transparent)]
     Backend(#[from] Unchosen),
+    #[error(transparent)]
+    Pool(#[from] UnreadablePool),
     #[error(transparent)]
     Accounts(#[from] UnreadableAccounts),
     #[error(transparent)]
@@ -93,6 +97,7 @@ pub struct Settings {
     client_dir: Option<Setting>,
     reload_port: Option<u16>,
     database_url: Option<Setting>,
+    pool_per_feature: Option<Setting>,
     data: Option<Setting>,
     accounts: Option<Setting>,
     sign_up: Option<Setting>,
@@ -100,6 +105,7 @@ pub struct Settings {
     mail_log: Option<Setting>,
     mail_anyone_each_hour: Option<Setting>,
     mail_invitations_each_hour: Option<Setting>,
+    mail_guest_links_each_hour: Option<Setting>,
     mail_from: Option<Setting>,
     mail_smtp_host: Option<Setting>,
     mail_smtp_port: Option<Setting>,
@@ -155,8 +161,12 @@ impl Settings {
         Ok(settings)
     }
 
-    pub fn backend(&self) -> Result<Backend, Unchosen> {
-        Backend::chosen(self.database_url.clone(), self.data.clone())
+    pub fn backend(&self) -> Result<Backend, Unsettled> {
+        Ok(Backend::chosen(
+            self.database_url.clone(),
+            self.data.clone(),
+            self.pool_per_feature()?,
+        )?)
     }
 
     pub fn accounts(&self) -> Result<Accounts, UnreadableAccounts> {
@@ -195,6 +205,7 @@ impl Settings {
             (WEAVELING_HOSTS, &mut self.hosts),
             (WEAVELING_CLIENT_DIR, &mut self.client_dir),
             (WEAVELING_DATABASE_URL, &mut self.database_url),
+            (WEAVELING_POOL_PER_FEATURE, &mut self.pool_per_feature),
             (WEAVELING_DATA, &mut self.data),
             (WEAVELING_ACCOUNTS, &mut self.accounts),
             (WEAVELING_SIGN_UP, &mut self.sign_up),
@@ -207,6 +218,10 @@ impl Settings {
             (
                 WEAVELING_MAIL_INVITATIONS_EACH_HOUR,
                 &mut self.mail_invitations_each_hour,
+            ),
+            (
+                WEAVELING_MAIL_GUEST_LINKS_EACH_HOUR,
+                &mut self.mail_guest_links_each_hour,
             ),
             (WEAVELING_MAIL_FROM, &mut self.mail_from),
             (WEAVELING_MAIL_SMTP_HOST, &mut self.mail_smtp_host),

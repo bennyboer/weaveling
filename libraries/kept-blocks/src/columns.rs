@@ -1,4 +1,4 @@
-use notifications_core::{BlockedBy, BlockedFrom, BlockedSubject};
+use crate::{BlockedBy, BlockedFrom, BlockedSubject};
 
 const ACCOUNT: &str = "account";
 const ADDRESS: &str = "address";

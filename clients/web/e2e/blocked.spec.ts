@@ -66,7 +66,7 @@ test("a project kept from inviting is allowed again", async ({ page }) => {
   await keptOut(page).getByRole("button", { name: "Allow again" }).click();
 
   // then: it is lifted and leaves the list, said so quietly
-  await expect(page.getByRole("status")).toContainText("The project may invite you again.");
+  await expect(page.getByRole("status").filter({ hasText: /\S/ })).toContainText("The project may invite you again.");
   expect(server.allowedAgain).toEqual(["block_1"]);
   await expect(keptOut(page).getByRole("listitem")).toHaveCount(0);
   await expect(keptOut(page)).toContainText("None yet.");
@@ -99,7 +99,7 @@ test("mail from the instance, blocked, is shown beside the projects and allowed 
   await mail.getByRole("button", { name: "Mail me again" }).click();
 
   // then: its block is lifted, and the card goes, said so quietly
-  await expect(page.getByRole("status")).toContainText(
+  await expect(page.getByRole("status").filter({ hasText: /\S/ })).toContainText(
     "You get mail from this Weaveling instance again.",
   );
   expect(server.allowedAgain).toEqual(["block_3"]);
@@ -123,7 +123,7 @@ test("the account menu leads to what is blocked", async ({ page }) => {
 
   // when: they open their account and choose what is blocked
   await page.getByRole("banner").getByRole("button", { name: `Account: ${ADA.name}` }).click();
-  await page.getByRole("menuitem", { name: "Blocked" }).click();
+  await page.locator(".account .menu").getByRole("link", { name: "Blocked" }).click();
 
   // then: the page is open, with the projects kept from inviting, and the menu closed
   await expect(page).toHaveURL(/\/account\/blocked$/);
@@ -131,5 +131,5 @@ test("the account menu leads to what is blocked", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: "Projects that may not invite you" }),
   ).toBeVisible();
-  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(page.locator(".account .menu")).toHaveCount(0);
 });

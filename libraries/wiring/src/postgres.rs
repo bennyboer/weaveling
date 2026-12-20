@@ -5,7 +5,6 @@ use sqlx::{AssertSqlSafe, Executor, PgPool};
 
 use crate::Unprepared;
 
-const POOLED: u32 = 5;
 const DUPLICATE_DATABASE: &str = "42P04";
 
 #[async_trait]
@@ -13,14 +12,18 @@ pub trait Databases: Send + Sync {
     async fn ready(&self, feature: &str) -> Result<PgPool, Unprepared>;
 }
 
+/// Each feature's database on one PostgreSQL server, each with a pool of its own.
+/// The server must allow every pool at once, beside the connections that listen for notifications.
 pub struct ServerDatabases {
     server: String,
+    pool_per_feature: u32,
 }
 
 impl ServerDatabases {
-    pub fn on(server: &str) -> Self {
+    pub fn on(server: &str, pool_per_feature: u32) -> Self {
         Self {
             server: server.to_owned(),
+            pool_per_feature,
         }
     }
 }
@@ -30,7 +33,7 @@ impl Databases for ServerDatabases {
     async fn ready(&self, feature: &str) -> Result<PgPool, Unprepared> {
         ensure(&self.server, feature).await?;
 
-        connect(&self.server, feature).await
+        connect(&self.server, feature, self.pool_per_feature).await
     }
 }
 
@@ -94,11 +97,15 @@ pub async fn ensure(server: &str, feature: &str) -> Result<(), Unprepared> {
     Ok(())
 }
 
-pub async fn connect(server: &str, feature: &str) -> Result<PgPool, Unprepared> {
+pub async fn connect(
+    server: &str,
+    feature: &str,
+    pool_per_feature: u32,
+) -> Result<PgPool, Unprepared> {
     let database = named(feature);
 
     PgPoolOptions::new()
-        .max_connections(POOLED)
+        .max_connections(pool_per_feature)
         .after_connect(|connection, _| {
             Box::pin(async move {
                 connection

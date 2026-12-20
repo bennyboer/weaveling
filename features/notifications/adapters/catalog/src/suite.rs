@@ -6,9 +6,9 @@ use transacting::{Transaction, Transactions, Tried};
 use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use notifications_core::{
-    About, CatalogError, Channel, Channels, FeedbackLink, GuestInvitationLink, InvitationLink,
-    InvitedInto, NoticeCatalog, NoticeId, NoticeSummary, Person, ProjectLink, ProjectName,
-    ReadingCopyLink, Role, Sharable, Shared, SpokenLanguage, Subject, Undelivered,
+    About, CatalogError, Channel, Channels, FeedbackLink, GuestInvitationLink, GuestLink,
+    InvitationLink, InvitedInto, NoticeCatalog, NoticeId, NoticeSummary, Person, ProjectLink,
+    ProjectName, ReadingCopyLink, Role, Sharable, Shared, SpokenLanguage, Subject, Undelivered,
 };
 use speech::Language;
 use time::OffsetDateTime;
@@ -210,7 +210,7 @@ async fn open_for(
     account: &str,
 ) -> Vec<NoticeSummary> {
     catalog
-        .open_for(&AccountId::from(account), Channel::Bell)
+        .open_for(&AccountId::from(account), Channel::Bell, 100)
         .await
         .expect("listing should succeed")
 }
@@ -257,7 +257,7 @@ pub async fn a_notice_by_mail_alone_is_not_open_in_the_bell_but_listed_to_be_for
     // and: both are open by mail, the newest first
     assert_eq!(
         catalog
-            .open_for(&AccountId::from("account_bo"), Channel::Mail)
+            .open_for(&AccountId::from("account_bo"), Channel::Mail, 100)
             .await
             .expect("listing should succeed"),
         vec![by_mail.clone(), in_bell.clone()]
@@ -323,6 +323,49 @@ pub async fn the_newest_notice_comes_first(catalog: &Committing<'_, impl NoticeC
 
     // then: the newer is listed first
     assert_eq!(open_for(catalog, "account_bo").await, vec![newer, older]);
+}
+
+pub async fn no_more_open_notices_are_listed_than_asked_the_newest_first_and_all_are_counted(
+    catalog: &Committing<'_, impl NoticeCatalog>,
+) {
+    // given: three open notices for bo, a dismissed one, and one for cy
+    let oldest = a_summary("account_bo", 1_000, 1, false);
+    let older = a_summary("account_bo", 2_000, 1, false);
+    let newest = a_summary("account_bo", 3_000, 1, false);
+    for summary in [
+        &oldest,
+        &older,
+        &newest,
+        &a_summary("account_bo", 4_000, 2, true),
+        &a_summary("account_cy", 5_000, 1, false),
+    ] {
+        remembered(catalog, summary).await;
+    }
+
+    // when: bo's open notices are listed, two at most
+    let listed = catalog
+        .open_for(&AccountId::from("account_bo"), Channel::Bell, 2)
+        .await
+        .expect("listing should succeed");
+
+    // then: the newest two are listed, the newest first
+    assert_eq!(listed, vec![newest, older]);
+    // and: all three open ones are counted
+    assert_eq!(
+        catalog
+            .count_open_for(&AccountId::from("account_bo"), Channel::Bell)
+            .await
+            .expect("counting should succeed"),
+        3
+    );
+    // and: none are counted by a channel none of them comes by
+    assert_eq!(
+        catalog
+            .count_open_for(&AccountId::from("account_bo"), Channel::Mail)
+            .await
+            .expect("counting should succeed"),
+        0
+    );
 }
 
 pub async fn a_dismissed_notice_is_listed_no_more(catalog: &Committing<'_, impl NoticeCatalog>) {
@@ -409,13 +452,14 @@ pub async fn a_mention_reads_back_as_it_was_kept(catalog: &Committing<'_, impl N
     assert_eq!(open_for(catalog, "account_bo").await, vec![summary]);
 }
 
-pub async fn a_guest_s_mention_is_kept_for_no_account_and_found_by_its_comment(
+pub async fn a_guest_s_mention_is_kept_for_no_account_and_found_by_its_comment_and_its_guest(
     catalog: &Committing<'_, impl NoticeCatalog>,
 ) {
     // given: a notice of ada mentioning lena, a guest, kept for her bare address
     let summary = NoticeSummary {
         account: None,
         about: About::GuestMentioned {
+            guest: GuestLink::from("guest_lena"),
             project: ProjectLink::from("project_1"),
             feedback: FeedbackLink::from("feedback_1"),
             subject_name: "Chapters 1–3".to_owned(),
@@ -435,6 +479,21 @@ pub async fn a_guest_s_mention_is_kept_for_no_account_and_found_by_its_comment(
             .await
             .expect("finding should succeed"),
         vec![summary.id]
+    );
+    // and: it is found by its guest, so it goes with them, and nobody else's is
+    assert_eq!(
+        catalog
+            .notices_of_guest(&GuestLink::from("guest_lena"))
+            .await
+            .expect("finding should succeed"),
+        vec![summary.id]
+    );
+    assert!(
+        catalog
+            .notices_of_guest(&GuestLink::from("guest_priya"))
+            .await
+            .expect("finding should succeed")
+            .is_empty()
     );
 }
 
@@ -1362,6 +1421,10 @@ macro_rules! conformance_tests {
         $crate::catalog_conformance_case!($workbench, the_newest_notice_comes_first);
         $crate::catalog_conformance_case!(
             $workbench,
+            no_more_open_notices_are_listed_than_asked_the_newest_first_and_all_are_counted
+        );
+        $crate::catalog_conformance_case!(
+            $workbench,
             a_notice_that_could_not_be_delivered_reads_back_as_it_was_kept_with_its_subject
         );
         $crate::catalog_conformance_case!(
@@ -1385,7 +1448,7 @@ macro_rules! conformance_tests {
         $crate::catalog_conformance_case!($workbench, a_mention_reads_back_as_it_was_kept);
         $crate::catalog_conformance_case!(
             $workbench,
-            a_guest_s_mention_is_kept_for_no_account_and_found_by_its_comment
+            a_guest_s_mention_is_kept_for_no_account_and_found_by_its_comment_and_its_guest
         );
         $crate::catalog_conformance_case!(
             $workbench,

@@ -129,7 +129,7 @@ test("a reader member and a guest each comment on a passage, and the authors fin
   let link = "";
   await expect
     .poll(async () => (link = await page.evaluate(() => navigator.clipboard.readText())))
-    .toMatch(/\/shared\/[^/]+$/);
+    .toMatch(/\/shared#[^/]+$/);
 
   // when: priya, who has no account, follows the link in a browser of her own and joins under her name
   const priyas = await (

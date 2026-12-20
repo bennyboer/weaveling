@@ -86,3 +86,8 @@ on_postgres!(
     crate::PostgresWatchCatalog,
     crate::watches_suite::watches_conformance_tests
 );
+on_postgres!(
+    pending_drafts,
+    crate::PostgresPendingDraftCatalog,
+    crate::pending_drafts_suite::pending_drafts_conformance_tests
+);

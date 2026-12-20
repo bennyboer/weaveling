@@ -45,6 +45,7 @@ fn the_loom() -> Contents {
     Contents {
         project: ProjectLink::from("project_loom"),
         title: "The Loom".to_owned(),
+        language: Some("en-GB".to_owned()),
         parts: vec![
             Part::Section {
                 section: SectionLink::from("section_morning"),
@@ -81,6 +82,7 @@ fn another_work() -> Contents {
     Contents {
         project: ProjectLink::from("project_other"),
         title: "Another".to_owned(),
+        language: None,
         parts: vec![],
     }
 }

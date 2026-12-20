@@ -1,16 +1,17 @@
+-- Every id is compared byte by byte, so a reply's subject meets the piece it replies to on the index.
 CREATE TABLE feedback (
     feedback TEXT COLLATE "C" PRIMARY KEY,
-    project TEXT NOT NULL,
+    project TEXT COLLATE "C" NOT NULL,
     subject_kind TEXT NOT NULL,
-    subject_id TEXT NOT NULL,
+    subject_id TEXT COLLATE "C" NOT NULL,
     place_kind TEXT,
-    place_id TEXT,
+    place_id TEXT COLLATE "C",
     about TEXT NOT NULL,
     -- 'comment', which the project sees, or 'remark', which the authors leave for every reader of a copy.
     kind TEXT NOT NULL,
     -- NULL once the piece was erased, keeping its place without its words.
     comment TEXT,
-    written_by TEXT NOT NULL,
+    written_by TEXT COLLATE "C" NOT NULL,
     written_at BIGINT NOT NULL,
     submitted_at BIGINT,
     edited BOOLEAN NOT NULL,
@@ -36,8 +37,8 @@ CREATE INDEX feedback_pending_by_subject ON feedback (subject_kind, subject_id)
 
 -- Whoever gave feedback in a project, with their first piece submitted, so they are listed without reading all of it.
 CREATE TABLE givers (
-    project TEXT NOT NULL,
-    giver TEXT NOT NULL,
+    project TEXT COLLATE "C" NOT NULL,
+    giver TEXT COLLATE "C" NOT NULL,
     submitted_at BIGINT NOT NULL,
     written_at BIGINT NOT NULL,
     feedback TEXT COLLATE "C" NOT NULL,
@@ -107,3 +108,17 @@ CREATE TABLE watches (
 );
 
 CREATE INDEX watches_by_subject ON watches (subject_kind, subject_id);
+
+-- Drafts begun on a reading copy not heard of yet, found by their copy once it is heard of, and by their age once it never is.
+CREATE TABLE pending_drafts (
+    draft TEXT COLLATE "C" PRIMARY KEY,
+    reading_copy TEXT COLLATE "C" NOT NULL,
+    about TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    comment TEXT NOT NULL,
+    written_by TEXT COLLATE "C" NOT NULL,
+    written_at BIGINT NOT NULL
+);
+
+CREATE INDEX pending_drafts_by_copy ON pending_drafts (reading_copy, written_at, draft);
+CREATE INDEX pending_drafts_by_age ON pending_drafts (written_at, draft);

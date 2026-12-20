@@ -166,9 +166,9 @@ test("the account menu leads to the notification settings", async ({ page }) => 
 
   // when: they open their account and choose its notifications
   await page.getByRole("banner").getByRole("button", { name: `Account: ${ADA.name}` }).click();
-  await page.getByRole("menuitem", { name: "Notifications" }).click();
+  await page.locator(".account .menu").getByRole("link", { name: "Notifications" }).click();
 
   // then: the settings are open, and the menu closed
   await expect(page).toHaveURL(/\/account\/notifications$/);
-  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(page.locator(".account .menu")).toHaveCount(0);
 });

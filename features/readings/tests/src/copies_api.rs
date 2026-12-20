@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use access::{HearsAccess, Role};
+use access::{HearsAccess, InMemoryAccess, Role};
 use axum::http::StatusCode;
 use axum_test::{TestResponse, TestServer};
 use clock::FixedClock;
@@ -8,16 +8,17 @@ use eventsourcing::{AccountId, Agent, GuestId, Version};
 use guest_access::{GuestAccessCatalog, Subject};
 use guests_contract::{JOINED, LET_BACK_IN, SHUT_OUT};
 use messaging::Message;
+use readings_catalog::InMemoryOutlineCatalog;
 use readings_contract::{
-    ExtentDTO, ListedReadingCopyDTO, MakeReadingCopyRequest, PartDTO, ReadingCopyDTO, SharedDTO,
-    refused,
+    ContentsDTO, ExtentDTO, ListedReadingCopyDTO, MakeReadingCopyRequest, PartDTO, ReadingCopyDTO,
+    SharedDTO, refused,
 };
 use readings_core::{ReadingCopyContents, ReadingCopyId};
 use serde_json::{Value, json};
 use time::{Duration, OffsetDateTime};
 
 use crate::wiring;
-use crate::wiring::Wired;
+use crate::wiring::{Bench, Wired};
 
 const LOOM: &str = "project_loom";
 
@@ -33,7 +34,26 @@ fn started() -> OffsetDateTime {
 /// The readings with accounts, where Hedy owns the loom and Ada reads it; nobody else is a member of anything.
 async fn readings() -> Readings {
     let clock = Arc::new(FixedClock::new(started()));
-    let wired = wiring::a_workbench_with_accounts(clock.clone());
+
+    readings_on(wiring::a_workbench_with_accounts(clock.clone()), clock).await
+}
+
+/// The readings as `readings` sets them up, but keeping the books they hear of in place of the sample book.
+async fn readings_keeping_books() -> Readings {
+    let clock = Arc::new(FixedClock::new(started()));
+    let wired = Bench {
+        access: Arc::new(InMemoryAccess::new()),
+        with_accounts: true,
+        outlines: Arc::new(InMemoryOutlineCatalog::new()),
+        ..Bench::sample(clock.clone())
+    }
+    .wired();
+
+    readings_on(wired, clock).await
+}
+
+/// Hedy made owner and Ada reader of the loom, in the readings given.
+async fn readings_on(wired: Wired, clock: Arc<FixedClock>) -> Readings {
     for (account, version, role) in [
         ("account_hedy", 1, Role::Owner),
         ("account_ada", 2, Role::Reader),
@@ -228,6 +248,58 @@ async fn a_copy_answers_with_what_it_holds() {
         serde_json::to_string(&read.contents)
             .expect("contents are plain data")
             .contains("she had stopped pretending she was counting at all.")
+    );
+}
+
+/// The loom's details as the projects feature tells them at a version, written in a language.
+fn details_in(language: &str, version: u64) -> Message {
+    eventpublishing::published(
+        projects_contract::DETAILS_CHANGED,
+        "project",
+        LOOM,
+        version,
+        json!({ "version": 0, "name": "DETAILS_CHANGED", "language": language, "quotation": null, "description": "" }),
+        &account("account_hedy"),
+        started(),
+    )
+}
+
+#[tokio::test]
+async fn a_copy_holds_the_work_s_language_as_it_was_when_the_copy_was_made() {
+    // given: the loom kept with its title, written in German
+    let readings = readings_keeping_books().await;
+    readings
+        .wired
+        .readings
+        .remember_book_title(None, LOOM, "Der Webstuhl", 1)
+        .await
+        .expect("keeping the title should succeed");
+    readings.wired.told(details_in("de", 2)).await;
+
+    // when: a copy of the whole work is made, and the work is written in French afterwards
+    let response = readings
+        .hedy()
+        .post("/readings/copies")
+        .json(&asked_for("For Lena", SharedDTO::Book))
+        .await;
+    response.assert_status(StatusCode::CREATED);
+    let made = response.json::<ListedReadingCopyDTO>();
+    readings.wired.told(details_in("fr", 3)).await;
+
+    // then: the copy is in German, and the live work in French
+    assert_eq!(
+        read(&readings, &made).await.contents.language.as_deref(),
+        Some("de")
+    );
+    let live = readings
+        .hedy()
+        .get(&format!("/readings/live?project={LOOM}"))
+        .await;
+    live.assert_status_ok();
+    assert_eq!(
+        live.json::<ContentsDTO>().language.as_deref(),
+        Some("fr"),
+        "the live work follows the project's details as they change"
     );
 }
 

@@ -6779,6 +6779,7 @@ dependencies = [
 name = "weaveling-feedback-tests"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "axum",
  "axum-test",
  "serde_json",
@@ -6804,6 +6805,7 @@ dependencies = [
  "weaveling-members-contract",
  "weaveling-messaging",
  "weaveling-outbox",
+ "weaveling-projects-contract",
  "weaveling-readings-contract",
  "weaveling-transacting",
  "weaveling-wiring",
@@ -6856,6 +6858,7 @@ dependencies = [
  "weaveling-email",
  "weaveling-eventsourcing",
  "weaveling-guests-core",
+ "weaveling-speech",
  "weaveling-test-harness",
  "weaveling-transacting",
 ]
@@ -6901,12 +6904,14 @@ name = "weaveling-guests-messaging"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "serde",
  "serde_json",
  "time",
  "tokio",
  "weaveling-access",
  "weaveling-account-names",
  "weaveling-accounts-contract",
+ "weaveling-blocks-contract",
  "weaveling-clock",
  "weaveling-email",
  "weaveling-eventpublishing",
@@ -6961,12 +6966,14 @@ dependencies = [
  "async-trait",
  "axum",
  "axum-test",
+ "futures-util",
  "serde_json",
  "time",
  "tokio",
  "weaveling-access",
  "weaveling-account-names",
  "weaveling-admitting",
+ "weaveling-blocks-contract",
  "weaveling-clock",
  "weaveling-email",
  "weaveling-eventpublishing",
@@ -6983,6 +6990,8 @@ dependencies = [
  "weaveling-members-contract",
  "weaveling-messaging",
  "weaveling-outbox",
+ "weaveling-projects-contract",
+ "weaveling-readings-contract",
  "weaveling-speech",
  "weaveling-throttling",
  "weaveling-transacting",
@@ -7192,6 +7201,7 @@ dependencies = [
  "weaveling-email",
  "weaveling-eventsourcing",
  "weaveling-invitations-core",
+ "weaveling-kept-blocks",
  "weaveling-test-harness",
  "weaveling-transacting",
 ]
@@ -7220,6 +7230,7 @@ dependencies = [
  "weaveling-email",
  "weaveling-eventsourcing",
  "weaveling-ids",
+ "weaveling-kept-blocks",
  "weaveling-throttling",
  "weaveling-transacting",
 ]
@@ -7335,6 +7346,7 @@ dependencies = [
  "weaveling-invitations-messaging",
  "weaveling-invitations-rest",
  "weaveling-invitations-store",
+ "weaveling-kept-blocks",
  "weaveling-live",
  "weaveling-messaging",
  "weaveling-outbox",
@@ -7342,6 +7354,22 @@ dependencies = [
  "weaveling-throttling",
  "weaveling-transacting",
  "weaveling-wiring",
+]
+
+[[package]]
+name = "weaveling-kept-blocks"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "sqlx",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+ "weaveling-clock",
+ "weaveling-email",
+ "weaveling-eventsourcing",
+ "weaveling-test-harness",
+ "weaveling-transacting",
 ]
 
 [[package]]
@@ -7575,6 +7603,7 @@ dependencies = [
  "weaveling-clock",
  "weaveling-email",
  "weaveling-eventsourcing",
+ "weaveling-kept-blocks",
  "weaveling-notifications-core",
  "weaveling-speech",
  "weaveling-test-harness",
@@ -7601,6 +7630,7 @@ dependencies = [
  "weaveling-email",
  "weaveling-eventsourcing",
  "weaveling-ids",
+ "weaveling-kept-blocks",
  "weaveling-mailing",
  "weaveling-speech",
  "weaveling-throttling",
@@ -7630,6 +7660,7 @@ dependencies = [
  "weaveling-notifications-catalog",
  "weaveling-notifications-contract",
  "weaveling-notifications-core",
+ "weaveling-notifications-wire",
  "weaveling-outbox",
  "weaveling-projects-contract",
  "weaveling-speech",
@@ -7650,6 +7681,7 @@ dependencies = [
  "weaveling-live",
  "weaveling-notifications-contract",
  "weaveling-notifications-core",
+ "weaveling-notifications-wire",
  "weaveling-serving",
  "weaveling-speech",
  "weaveling-transacting",
@@ -7683,19 +7715,32 @@ dependencies = [
  "weaveling-email",
  "weaveling-eventpublishing",
  "weaveling-eventsourcing",
+ "weaveling-guests-contract",
  "weaveling-inbox",
  "weaveling-live",
  "weaveling-mailing",
+ "weaveling-members-contract",
  "weaveling-messaging",
  "weaveling-notifications-catalog",
  "weaveling-notifications-contract",
  "weaveling-notifications-core",
  "weaveling-notifications-messaging",
  "weaveling-notifications-rest",
+ "weaveling-notifications-wiring",
+ "weaveling-outbox",
  "weaveling-projects-contract",
  "weaveling-speech",
  "weaveling-throttling",
  "weaveling-transacting",
+ "weaveling-wiring",
+]
+
+[[package]]
+name = "weaveling-notifications-wire"
+version = "0.1.0"
+dependencies = [
+ "weaveling-notifications-contract",
+ "weaveling-notifications-core",
 ]
 
 [[package]]
@@ -7710,6 +7755,7 @@ dependencies = [
  "weaveling-clock",
  "weaveling-eventsourcing",
  "weaveling-inbox",
+ "weaveling-kept-blocks",
  "weaveling-live",
  "weaveling-mailing",
  "weaveling-messaging",
@@ -8449,6 +8495,7 @@ dependencies = [
  "weaveling-ending",
  "weaveling-eventsourcing",
  "weaveling-feedback-wiring",
+ "weaveling-guests-core",
  "weaveling-guests-wiring",
  "weaveling-ideas-wiring",
  "weaveling-invitations-core",

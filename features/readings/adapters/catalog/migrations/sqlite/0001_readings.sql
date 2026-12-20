@@ -15,6 +15,8 @@ CREATE TABLE books (
     project          TEXT    PRIMARY KEY,
     title            TEXT,
     title_version    INTEGER,
+    language         TEXT,
+    language_version INTEGER,
     sections         TEXT,
     outline_version  INTEGER
 );

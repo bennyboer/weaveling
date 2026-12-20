@@ -43,6 +43,14 @@
 # WEAVELING_DATABASE_URL
 # database_url = "postgres://weaveling:weaveling@127.0.0.1:5432/weaveling"
 #
+# How many connections each feature holds to its PostgreSQL database at most.
+# There are 17 of these databases, and each feature holds at most one connection more
+# to hear what wakes its relay. So PostgreSQL's max_connections must be at least
+# 17 * (pool_per_feature + 1), 68 unless set, plus what else connects to it,
+# such as psql or backups. PostgreSQL allows 100 unless told otherwise.
+# WEAVELING_POOL_PER_FEATURE
+# pool_per_feature = 3
+#
 # Local mode: one SQLite file per feature in this folder, made if missing.
 # WEAVELING_DATA
 # data = "/home/author/weaveling"
@@ -129,6 +137,14 @@
 # it, they wait for the next hour. A whole number above nought; left out, 20.
 # WEAVELING_MAIL_INVITATIONS_EACH_HOUR
 # invitations_each_hour = 20
+#
+# How many own links the instance may mail guests each hour, across the
+# instance: a guest's link on joining, and one sent again. Whoever holds a
+# link to a reading copy may cause these, so they are counted apart from the
+# mail above. Past it, the link is shown but not mailed until the next hour.
+# A whole number above nought; left out, 100.
+# WEAVELING_MAIL_GUEST_LINKS_EACH_HOUR
+# guest_links_each_hour = 100
 
 [assets]
 # Sizes are written with their unit, B, KB, MB, GB or TB, in any case, a

@@ -86,7 +86,7 @@ impl Beginnings {
     }
 
     pub fn start_pending_scene_after(self, scene: &SceneId) {
-        if let Some(section) = self.structure.section_holding(scene) {
+        if let Some(section) = untrack(|| self.structure.section_holding(scene)) {
             self.pending.set(Some(Pending::Scene {
                 section,
                 after: Some(scene.clone()),
@@ -146,7 +146,7 @@ impl Beginnings {
     pub fn begin_section(self, after: Option<SectionId>) {
         let under = after
             .as_ref()
-            .and_then(|after| self.structure.parent_of(after));
+            .and_then(|after| untrack(|| self.structure.parent_of(after)));
 
         self.begin_section_at(under, after);
     }
@@ -157,7 +157,7 @@ impl Beginnings {
     }
 
     fn begin_section_at(self, under: Option<SectionId>, after: Option<SectionId>) {
-        if self.beginning_section.get_value() || self.structure.id().is_none() {
+        if self.beginning_section.get_value() || untrack(|| self.structure.id()).is_none() {
             return;
         }
         self.beginning_section.set_value(true);
@@ -217,7 +217,7 @@ impl Beginnings {
             .opening
             .try_update(|opening| opening.insert(section.clone()))
             .unwrap_or(false);
-        if !started || self.structure.id().is_none() {
+        if !started || untrack(|| self.structure.id()).is_none() {
             return;
         }
         let project = self.structure.project();
@@ -272,7 +272,7 @@ impl Beginnings {
                 }
             }
             Unplaced::Section { .. } => {
-                let after = self.structure.top_level().last().cloned();
+                let after = untrack(|| self.structure.top_level()).last().cloned();
                 self.begin_section_at(None, after);
             }
         }

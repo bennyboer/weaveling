@@ -10,7 +10,7 @@ pub enum Order {
 }
 
 /// One page of a listing: in which order, after which piece it goes on, and how many at most.
-/// By default all of it, oldest first; never more than `COUNTED_AT_ONCE` at once when a page is asked for.
+/// By default all of it, oldest first, as the catalog reads it; whoever asks gets no more than `COUNTED_AT_ONCE` at once.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Page {
     pub order: Order,
@@ -22,5 +22,13 @@ impl Page {
     /// Refuses a page of more than `COUNTED_AT_ONCE` pieces.
     pub(crate) fn assert_within_limit(&self) -> Result<(), FeedbackError> {
         limit::assert_within(self.at_most.unwrap_or_default())
+    }
+
+    /// The page as whoever asks gets it: as many as asked, or `COUNTED_AT_ONCE` where they asked for no number.
+    pub(crate) fn as_asked(&self) -> Self {
+        Self {
+            at_most: Some(self.at_most.unwrap_or(limit::COUNTED_AT_ONCE)),
+            ..self.clone()
+        }
     }
 }

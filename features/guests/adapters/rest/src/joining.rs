@@ -1,12 +1,12 @@
-use axum::extract::{Path, State};
+use axum::extract::State;
 use axum::http::HeaderName;
 use axum::http::StatusCode;
 use axum::http::header::SET_COOKIE;
 use axum::{Extension, Json};
 use eventsourcing::Agent;
 use guests_contract::{
-    CameBackDTO, ComeBackRequest, InvitedToDTO, JoinAsAccountRequest, JoinAsGuestRequest,
-    JoinedDTO, JoinedSubjectDTO, SendOwnLinkAgainRequest,
+    CameBackDTO, ComeBackRequest, InvitedToDTO, InvitedToRequest, JoinAsAccountRequest,
+    JoinAsGuestRequest, JoinedDTO, JoinedSubjectDTO, SendOwnLinkAgainRequest,
 };
 use guests_core::{CameBack, GuestsCore, InvitedTo, JoinAsked, JoinedAsAccount};
 use serving::Problem;
@@ -18,13 +18,13 @@ use crate::problem_of;
 pub(crate) async fn invited_to(
     State(guests): State<GuestsCore>,
     following: Option<Extension<Agent>>,
-    Path(token): Path<String>,
+    Json(link): Json<InvitedToRequest>,
 ) -> Result<Json<InvitedToDTO>, Problem> {
     let following = following.map(|Extension(agent)| agent);
 
     Ok(Json(
         match guests
-            .invited_to(&token, following.as_ref())
+            .invited_to(&link.token, following.as_ref())
             .await
             .map_err(problem_of)?
         {

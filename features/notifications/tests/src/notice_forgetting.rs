@@ -239,7 +239,7 @@ async fn a_notice_catalogued_after_it_was_forgotten_is_nothing_to_catalogue() {
     // then: nothing is listed
     assert!(
         kept.catalog
-            .open_for(&AccountId::from("account_bo"), Channel::Bell)
+            .open_for(&AccountId::from("account_bo"), Channel::Bell, 100)
             .await
             .expect("listing should succeed")
             .is_empty(),

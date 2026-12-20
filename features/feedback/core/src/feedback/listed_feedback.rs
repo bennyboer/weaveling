@@ -4,7 +4,7 @@ use eventsourcing::{AccountId, Agent};
 use time::OffsetDateTime;
 
 use crate::about::About;
-use crate::catalog::CataloguedFeedback;
+use crate::catalog::{CataloguedFeedback, PendingDraft};
 use crate::comment::{Comment, Mentioned};
 use crate::feedback::listing::Names;
 use crate::id::FeedbackId;
@@ -15,7 +15,6 @@ use crate::piece::FeedbackKind;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ListedFeedback {
     pub id: FeedbackId,
-    pub project: ProjectLink,
     pub about: About,
     pub kind: FeedbackKind,
     /// What it says; none once it was erased, as its writer left.
@@ -57,6 +56,40 @@ impl ListedFeedback {
         self.comment.is_none()
     }
 
+    /// A draft pending on a copy not heard of yet, as its writer finds it: whoever it mentions is not known
+    /// to be in the project, as its project is not known yet.
+    pub(crate) fn of_pending(draft: PendingDraft, names: &Names) -> Self {
+        let mentioned = draft
+            .comment
+            .mentioned()
+            .into_iter()
+            .map(|who| {
+                let found = MentionedAs {
+                    name: names.of(&Agent::from(&who)),
+                    in_project: false,
+                };
+
+                (who, found)
+            })
+            .collect();
+
+        Self {
+            mentioned,
+            written_by_name: names.of(&draft.written_by),
+            by_a_guest: false,
+            replies: 0,
+            id: draft.id,
+            about: draft.about,
+            kind: draft.kind,
+            comment: Some(draft.comment),
+            submitted_at: None,
+            edited: false,
+            done: false,
+            written_by: draft.written_by,
+            written_at: draft.written_at,
+        }
+    }
+
     pub(crate) fn of(
         piece: CataloguedFeedback,
         names: &Names,
@@ -88,7 +121,6 @@ impl ListedFeedback {
             by_a_guest: by_guests.contains(&piece.id),
             replies: replies.get(&piece.id).copied().unwrap_or(0),
             id: piece.id,
-            project: piece.project,
             about: piece.about,
             kind: piece.kind,
             comment: piece.comment,

@@ -121,6 +121,8 @@ impl FeedbackCore {
     }
 
     /// Keeps a reading copy as the readings told it at a version of it: its project, and until when it is open.
+    /// Once kept, the drafts that waited on it are settled: each that fits it becomes an ordinary draft,
+    /// any other is dropped. A copy deleted, or told by a message older than one kept, is not kept again.
     pub async fn remember_reading_copy(
         &self,
         within: Option<&mut Transaction>,
@@ -129,13 +131,17 @@ impl FeedbackCore {
         version: u64,
     ) -> Result<(), FeedbackError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
-            self.copies.keep(transaction, copy, known, version).await?;
+            if self.copies.keep(transaction, copy, known, version).await? {
+                self.settle_drafts_pending_on(transaction, copy, known)
+                    .await?;
+            }
 
             Ok(())
         })
     }
 
-    /// Forgets a deleted reading copy, and who was let in to it, so a late message about either does not bring them back.
+    /// Forgets a deleted reading copy, and who was let in to it, so a late message about either does not bring them back,
+    /// and drops the drafts that waited on it.
     pub async fn forget_reading_copy(
         &self,
         within: Option<&mut Transaction>,
@@ -144,6 +150,7 @@ impl FeedbackCore {
     ) -> Result<(), FeedbackError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
             self.copies.forget(transaction, copy, at).await?;
+            self.drop_drafts_pending_on(transaction, copy).await?;
             self.guest_access
                 .subject_gone(transaction, &feedback::letting_in::as_subject(copy), at)
                 .await?;

@@ -8,6 +8,8 @@ use crate::link::{AssetLink, ProjectLink, SceneLink, SectionLink};
 pub struct Contents {
     pub project: ProjectLink,
     pub title: String,
+    /// The language the work is written in, as a language tag, where the project's details name one.
+    pub language: Option<String>,
     pub parts: Vec<Part>,
 }
 
@@ -124,6 +126,7 @@ mod tests {
         let contents = Contents {
             project: ProjectLink::from("project_loom"),
             title: "The Loom".to_owned(),
+            language: None,
             parts: vec![
                 Part::Scene {
                     scene: SceneLink::from("scene_harbour"),

@@ -2,6 +2,7 @@ use leptos::prelude::*;
 use leptos_router::{LazyRoute, lazy_route};
 
 use crate::accounts::security::SecurityPage;
+use crate::accounts::your_account::YourAccountPage;
 use crate::app::board::BoardPage;
 use crate::app::feedback::{FeedbackPage, FeedbackPiecePage};
 use crate::app::idea::IdeaPage;
@@ -9,11 +10,26 @@ use crate::app::ideas::IdeasPage;
 use crate::app::members::{MembersInvitedPage, MembersPage};
 use crate::app::outline::OutlinePage;
 use crate::app::read::ReadPage;
+use crate::app::trash::{TrashPage, TrashPageProps};
 use crate::app::write::{LooseScenesPage, ProjectPage, WritePage};
 use crate::assets::storage_page::StoragePage;
+use crate::blocking::blocked::BlockedPage;
+use crate::guests::reading::SharedSubjectPage;
+use crate::guests::shared_with_you::{SharedWithYouPage, SharedWithYouPageProps};
 use crate::instance::{
     InstanceAccountsPage, InstanceInvitationsPage, InstancePage, InstanceStoragePage,
 };
+use crate::members::person::PersonPage;
+use crate::notifications::settings::NotificationSettingsPage;
+use crate::projects::workspace::Workspace;
+
+/// What the pages beside the workspace are opened with: the projects listed,
+/// and whether there are accounts.
+#[derive(Clone, Copy)]
+pub struct WorkspaceOpened {
+    pub workspace: Workspace,
+    pub with_accounts: bool,
+}
 
 /// A project, opened at its first view.
 pub struct ProjectRoute;
@@ -279,5 +295,117 @@ impl LazyRoute for InstanceStorageRoute {
 
     fn view(_: Self) -> AnyView {
         InstanceStoragePage().into_any()
+    }
+}
+
+/// The projects in the trash.
+pub struct TrashRoute {
+    workspace: Workspace,
+}
+
+#[lazy_route]
+impl LazyRoute for TrashRoute {
+    fn data() -> Self {
+        Self {
+            workspace: expect_context::<WorkspaceOpened>().workspace,
+        }
+    }
+
+    fn view(this: Self) -> AnyView {
+        TrashPage(TrashPageProps {
+            workspace: this.workspace,
+        })
+        .into_any()
+    }
+}
+
+/// What others shared with the account.
+pub struct SharedWithYouRoute {
+    with_accounts: bool,
+}
+
+#[lazy_route]
+impl LazyRoute for SharedWithYouRoute {
+    fn data() -> Self {
+        Self {
+            with_accounts: expect_context::<WorkspaceOpened>().with_accounts,
+        }
+    }
+
+    fn view(this: Self) -> AnyView {
+        SharedWithYouPage(SharedWithYouPageProps {
+            with_accounts: this.with_accounts,
+        })
+        .into_any()
+    }
+}
+
+/// One thing shared with the account, read as a guest reads it.
+pub struct SharedSubjectRoute;
+
+#[lazy_route]
+impl LazyRoute for SharedSubjectRoute {
+    fn data() -> Self {
+        Self
+    }
+
+    fn view(_: Self) -> AnyView {
+        SharedSubjectPage().into_any()
+    }
+}
+
+/// The account itself.
+pub struct YourAccountRoute;
+
+#[lazy_route]
+impl LazyRoute for YourAccountRoute {
+    fn data() -> Self {
+        Self
+    }
+
+    fn view(_: Self) -> AnyView {
+        YourAccountPage().into_any()
+    }
+}
+
+/// Another person, as the account knows them.
+pub struct PersonRoute;
+
+#[lazy_route]
+impl LazyRoute for PersonRoute {
+    fn data() -> Self {
+        Self
+    }
+
+    fn view(_: Self) -> AnyView {
+        PersonPage().into_any()
+    }
+}
+
+/// How the account is told of what happens.
+pub struct NotificationSettingsRoute;
+
+#[lazy_route]
+impl LazyRoute for NotificationSettingsRoute {
+    fn data() -> Self {
+        Self
+    }
+
+    fn view(_: Self) -> AnyView {
+        NotificationSettingsPage().into_any()
+    }
+}
+
+/// Those the account blocked.
+pub struct BlockedRoute;
+
+#[lazy_route]
+impl LazyRoute for BlockedRoute {
+    fn data() -> Self {
+        Self
+    }
+
+    fn view(_: Self) -> AnyView {
+        BlockedPage().into_any()
     }
 }

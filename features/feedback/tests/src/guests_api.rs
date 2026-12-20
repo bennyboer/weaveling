@@ -1,11 +1,11 @@
 use access::HearsAccess;
 use axum::http::StatusCode;
-use eventsourcing::{AccountId, Agent, GuestId, Version};
+use eventsourcing::{AccountId, Agent, AggregateId, EventStore, GuestId, Version};
 use feedback_contract::{
     AboutDTO, CommentBlockDTO, CommentRunDTO, DraftFeedbackRequest, FeedbackDTO, ListedGiverDTO,
     MentionedDTO, ReadingCopyPlaceDTO, RewriteFeedbackRequest, refused,
 };
-use feedback_core::ReadingCopyLink;
+use feedback_core::{FeedbackEvent, GuestGiver, KIND, ReadingCopyLink, Submission};
 use feedback_messaging::{DropDraftsOfGuestsGoneListener, EraseCommentsOfGuestsForgottenListener};
 use guest_access::{HearsGuestAccess, Subject};
 use inbox::{InMemoryInbox, Inboxed};
@@ -904,4 +904,55 @@ async fn a_guest_forgotten_keeping_their_comments_and_an_account_forgotten_as_a_
         seen.iter()
             .all(|piece| !piece.erased && !piece.comment.is_empty())
     );
+}
+
+/// Whether a piece's events keep a guest's name in a submission.
+async fn named_in_submissions(feedback: &Fed, piece: &str) -> bool {
+    feedback
+        .events()
+        .read_from(&AggregateId::from(piece), KIND, Version::ZERO)
+        .await
+        .expect("reading the stream should succeed")
+        .into_iter()
+        .any(|recorded| {
+            matches!(
+                recorded.event,
+                FeedbackEvent::Submitted {
+                    submission: Some(Submission {
+                        by_a_guest: Some(GuestGiver { name: Some(_) }),
+                        ..
+                    })
+                }
+            )
+        })
+}
+
+#[tokio::test]
+async fn a_guest_forgotten_keeping_their_comments_leaves_no_name_in_what_they_submitted() {
+    // given: priya, a guest on the loom's copy going by Priya, who gave a comment there
+    let feedback = priya_joined().await;
+    let priya = support::as_guest(&feedback, "guest_priya");
+    let given = support::drafted(
+        &priya,
+        support::a_passage(),
+        support::saying("Which boats?"),
+    )
+    .await;
+    support::submitting_on(&priya, READING_COPY)
+        .await
+        .assert_status_ok();
+    assert!(named_in_submissions(&feedback, &given.id).await);
+
+    // when: the guests tell she was forgotten, keeping her comments
+    erasing_listener(&feedback)
+        .handle(&forgotten("guest_priya", false, None))
+        .await
+        .expect("a guest forgotten is taken in");
+    feedback.settle().await;
+
+    // then: what her comment's events keep names her no more
+    assert!(!named_in_submissions(&feedback, &given.id).await);
+    // and: it still says what it said
+    let seen = support::on_the_copy(&support::as_(&feedback, "account_ada")).await;
+    assert_eq!(seen[0].comment, support::saying("Which boats?"));
 }

@@ -306,6 +306,7 @@ heading-untitled = Seção sem título
 heading-first = A primeira seção da sua obra
 heading-next = Uma nova seção
 scene-invitation = Uma cena vazia. Comece a escrever…
+scene-text = Texto da cena
 scene-next = Uma nova cena
 scene-an-empty-one = Uma cena vazia
 status-focus = Modo foco
@@ -426,7 +427,7 @@ bring-back-no-match = Nenhuma cena corresponde.
 contents-unfold-all = Expandir tudo
 contents-fold-all = Recolher tudo
 contents-not-done = { $count ->
-        [one] 1 comentário pendente
+        [one] { $count } comentário pendente
        *[other] { $count } comentários pendentes
     }
 contents-unfold = Expandir { $section }
@@ -489,10 +490,10 @@ feedback-submit-remarks = { $count ->
        *[other] Enviar { $count } observações
     }
 feedback-submit-both = Enviar { $comments ->
-        [one] 1 comentário
+        [one] { $comments } comentário
        *[other] { $comments } comentários
     } e { $remarks ->
-        [one] 1 observação
+        [one] { $remarks } observação
        *[other] { $remarks } observações
     }
 feedback-submit-asked = Enviar seus comentários?
@@ -523,11 +524,11 @@ feedback-on-the-scene = Sobre a cena inteira
 feedback-none-on-section = Ainda não há comentários sobre esta seção.
 feedback-on-the-section = Sobre a seção inteira
 feedback-flag = { $count ->
-        [one] 1 comentário pendente sobre esta cena
+        [one] { $count } comentário pendente sobre esta cena
        *[other] { $count } comentários pendentes sobre esta cena
     }
 feedback-flag-section = { $count ->
-        [one] 1 comentário pendente sobre esta seção
+        [one] { $count } comentário pendente sobre esta seção
        *[other] { $count } comentários pendentes sobre esta seção
     }
 feedback-marks = Comentários no texto
@@ -554,7 +555,7 @@ feedback-none-yet = Ainda não há comentários. Peça comentários aos seus lei
 feedback-to-reading = Para a vista de leitura
 feedback-show-more = Mostrar mais
 feedback-pending-tab = { $count ->
-        [one] 1 comentário pendente
+        [one] { $count } comentário pendente
        *[other] { $count } comentários pendentes
     }
 feedback-given-since = { $count ->
@@ -565,7 +566,7 @@ feedback-hide-done = Ocultar feitos
 feedback-mark-done-title = Marcar como feito
 mark-card = Comentários sobre estas palavras
 mark-card-replies = { $count ->
-        [one] 1 resposta
+        [one] { $count } resposta
        *[other] { $count } respostas
     }
 mark-card-done = feito
@@ -589,7 +590,7 @@ feedback-copy-link = Copiar link
 feedback-mention-someone = Mencionar alguém
 feedback-replies-named = Respostas
 feedback-replies = { $count ->
-        [one] 1 resposta
+        [one] { $count } resposta
        *[other] { $count } respostas
     }
 feedback-hide-replies = Ocultar respostas
@@ -634,11 +635,11 @@ copy-closed-since = Fechada em { $day }
 copy-deleted-on = Excluída em { $day }
 copy-kept = Guardada para sempre
 copy-not-done = { $count ->
-        [one] 1 pendente
+        [one] { $count } pendente
        *[other] { $count } pendentes
     }
 copy-your-drafts = { $count ->
-        [one] 1 rascunho seu
+        [one] { $count } rascunho seu
        *[other] { $count } rascunhos seus
     }
 copy-line-frozen = Congelada em { $day }
@@ -732,11 +733,11 @@ share-whole-hint = Tudo o que há na obra, como está agora
 share-sections-hint = De uma seção até outra
 share-scenes-hint = De uma cena até outra
 share-summary-sections = { $count ->
-        [one] 1 seção
+        [one] { $count } seção
        *[other] { $count } seções
     }
 share-summary-scenes = { $count ->
-        [one] 1 cena
+        [one] { $count } cena
        *[other] { $count } cenas
     }
 share-summary = O que você escolheu
@@ -912,8 +913,12 @@ invitation-decline-instead = Recusar o convite
 invitation-declined-heading = Convite recusado
 invitation-declined-hint = Você o recusou. Quem convidou você verá isso, e o link não funciona mais.
 notifications = Notificações
-notifications-waiting = Notificações: { $count } novas
+notifications-waiting = { $count ->
+        [one] Notificações: { $count } nova
+       *[other] Notificações: { $count } novas
+    }
 notifications-none = Nada de novo agora.
+notifications-more = Mais { $count } aguardam. Dispense algumas para vê-las.
 ago-just-now = agora mesmo
 ago-minutes = há { $minutes } min
 ago-hours = há { $hours } h
@@ -933,11 +938,11 @@ notice-shared-read = Ler a cópia
 notice-feedback-given-by = { $by } deixou { $given } em uma cópia de leitura de { $project }.
 notice-feedback-given = Alguém deixou { $given } em uma cópia de leitura de { $project }.
 notice-feedback-given-comments = { $count ->
-        [one] 1 comentário
+        [one] { $count } comentário
        *[other] { $count } comentários
     }
 notice-feedback-given-remarks = { $count ->
-        [one] 1 observação
+        [one] { $count } observação
        *[other] { $count } observações
     }
 notice-feedback-given-both = { $comments } e { $remarks }
@@ -1643,7 +1648,7 @@ shared-reading-copy = Cópia de leitura
 shared-reading-copy-by = Cópia de leitura · compartilhada por { $by }
 shared-closed-on = fechada para opiniões em { $day }
 shared-drafts-waiting = { $drafts ->
-        [one] 1 rascunho não enviado
+        [one] { $drafts } rascunho não enviado
        *[other] { $drafts } rascunhos não enviados
     }
 shared-joined = você entrou em { $day }

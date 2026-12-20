@@ -85,15 +85,15 @@ impl CopyTools {
         }
     }
 
-    /// Closes the menu, and opens one of its dialogs.
+    /// Closes the menu, and opens one of its dialogs, which gives the focus back to the menu's button.
     fn ask(self, what: Asking) {
-        self.open.set(false);
+        self.close();
         self.asking.set(Some(what));
     }
 
     /// Marks the copy read, or not read again where it was read to the end.
     fn turn_read(self) {
-        self.open.set(false);
+        self.close();
         self.progress.turn_read();
     }
 
@@ -108,7 +108,6 @@ impl CopyTools {
                 .class("tools-button")
                 .attr("aria-label", speech::said("copy-tools"))
                 .attr("title", speech::said("copy-tools"))
-                .attr("aria-haspopup", "menu")
                 .attr("aria-controls", MENU)
                 .attr("aria-expanded", move || self.open.get().to_string())
                 .on(ev::click, move |_| {
@@ -124,7 +123,6 @@ impl CopyTools {
         html::div()
             .id(MENU)
             .class("tools-menu")
-            .role("menu")
             .on(ev::keydown, move |pressed| {
                 if pressed.key() == "Escape" {
                     self.close();
@@ -133,7 +131,6 @@ impl CopyTools {
             .child((
                 html::button()
                     .r#type("button")
-                    .role("menuitem")
                     .on(ev::click, move |_| self.turn_read())
                     .child(move || {
                         speech::say(if self.progress.read_to_the_end() {
@@ -152,17 +149,14 @@ impl CopyTools {
             html::hr(),
             html::button()
                 .r#type("button")
-                .role("menuitem")
                 .on(ev::click, move |_| self.ask(Asking::Rename))
                 .child(speech::said("copy-rename")),
             html::button()
                 .r#type("button")
-                .role("menuitem")
                 .on(ev::click, move |_| self.ask(Asking::Extend))
                 .child(speech::said("copy-extend")),
             html::button()
                 .r#type("button")
-                .role("menuitem")
                 .class("danger")
                 .on(ev::click, move |_| self.ask(Asking::Delete))
                 .child(speech::said("copy-delete")),

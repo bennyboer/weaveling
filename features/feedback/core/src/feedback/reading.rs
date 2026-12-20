@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::str::FromStr;
 
 use eventsourcing::{Agent, GuestId};
@@ -7,6 +8,7 @@ use crate::catalog::CataloguedFeedback;
 use crate::comment::Mentioned;
 use crate::error::FeedbackError;
 use crate::feedback::limit;
+use crate::feedback::remembered::Remembered;
 use crate::feedback::{
     Asked, Counted, FeedbackCore, Giver, ListedFeedback, Mentionable, Page, Pending, ReadAs, Status,
 };
@@ -52,6 +54,7 @@ impl FeedbackCore {
     }
 
     /// How much feedback each subject holds, in the order asked, at most `COUNTED_AT_ONCE` of them.
+    /// To a guest, a remark's thread counts only the replies they see in it.
     pub async fn counted_on(
         &self,
         subjects: Vec<Subject>,
@@ -60,13 +63,33 @@ impl FeedbackCore {
         limit::assert_within(subjects.len())?;
         self.assert_may_count_on(&subjects, agent).await?;
         let mut counted = self.feedback.counted_on(&subjects, agent).await?;
+        let threads: Vec<FeedbackId> = subjects
+            .iter()
+            .filter_map(|subject| match subject {
+                Subject::Feedback(root) => Some(*root),
+                Subject::ReadingCopy(_) => None,
+            })
+            .collect();
+        if threads.is_empty() {
+            return Ok(counted);
+        }
+        let mut remembered = Remembered::default();
+        let mut remarks = Vec::new();
+        for root in self.feedback.pieces(&threads).await? {
+            if root.kind == FeedbackKind::Remark
+                && self
+                    .comes_as_a_guest_as_remembered(&mut remembered, agent, &root.project)
+                    .await?
+            {
+                remarks.push(root.id);
+            }
+        }
+        let seen = self.replies_seen_by_guest(remarks.clone(), agent).await?;
         for count in &mut counted {
             if let Subject::Feedback(root) = &count.subject
-                && let Some(root) = self.feedback.piece(root).await?
-                && self.comes_as_a_guest(agent, &root.project).await?
-                && root.kind == FeedbackKind::Remark
+                && remarks.contains(root)
             {
-                let seen = self.replies_seen_by_guest(&root.id, agent).await?;
+                let seen = seen.get(root).copied().unwrap_or(0);
                 count.submitted = seen;
                 count.not_done = seen;
             }
@@ -79,7 +102,8 @@ impl FeedbackCore {
     /// a guest finds their own on the copy and the authors' remarks, everyone's replies in the threads of their own,
     /// and in a remark's thread their own replies and those that name them.
     /// Drafts are left out, as only their writers see them. At most `COUNTED_AT_ONCE` subjects and places are looked on at once,
-    /// so the writing view asks only for those in sight.
+    /// so the writing view asks only for those in sight, and at most `COUNTED_AT_ONCE` pieces are listed at once,
+    /// whether or not a page of them is asked for.
     pub async fn submitted(
         &self,
         asked: &Asked,
@@ -89,6 +113,7 @@ impl FeedbackCore {
     ) -> Result<Vec<ListedFeedback>, FeedbackError> {
         asked.assert_within_limit()?;
         page.assert_within_limit()?;
+        let page = &page.as_asked();
         let read_as = self.readable(asked, agent).await?;
         let in_threads_alone = asked
             .subjects
@@ -127,24 +152,50 @@ impl FeedbackCore {
 
     /// The pieces asked for by their ids, in the order asked, as the agent finds them:
     /// one not there for them, gone, someone else's draft or in a project they may not read, is left out.
-    /// Whoever follows the feedback live asks so for the pieces they heard changed.
-    /// At most `COUNTED_AT_ONCE` are asked for at once.
+    /// Whoever follows the feedback live asks so for the pieces they heard changed, which they hear once the list shows them,
+    /// so they are read from the list, all of them together. At most `COUNTED_AT_ONCE` are asked for at once.
     pub async fn pieces(
         &self,
         ids: &[String],
         agent: &Agent,
     ) -> Result<Vec<ListedFeedback>, FeedbackError> {
         limit::assert_within(ids.len())?;
+        let asked: Vec<FeedbackId> = ids
+            .iter()
+            .filter_map(|id| FeedbackId::from_str(id).ok())
+            .collect();
+        let mut kept: HashMap<FeedbackId, CataloguedFeedback> = self
+            .feedback
+            .pieces(&asked)
+            .await?
+            .into_iter()
+            .map(|piece| (piece.id, piece))
+            .collect();
+        let mut remembered = Remembered::default();
         let mut found = Vec::new();
         let mut as_a_guest = false;
-        for id in ids {
-            match self.found(id, agent).await {
-                Ok(piece) => {
-                    as_a_guest |= self.comes_as_a_guest(agent, &piece.project).await?;
-                    found.push(piece);
+        for id in asked {
+            let Some(piece) = kept.remove(&id) else {
+                continue;
+            };
+            if piece.is_draft() && &piece.written_by != agent {
+                continue;
+            }
+            let comes_as_a_guest = self
+                .comes_as_a_guest_as_remembered(&mut remembered, agent, &piece.project)
+                .await?;
+            let visible = match agent {
+                Agent::Guest(_) | Agent::Account(_) => {
+                    !comes_as_a_guest || self.visible_to_guest(&piece, agent).await?
                 }
-                Err(FeedbackError::FeedbackNotThere) => {}
-                Err(failure) => return Err(failure),
+                Agent::Local | Agent::System => {
+                    self.may_read_as_remembered(&mut remembered, agent, &piece.project)
+                        .await?
+                }
+            };
+            if visible {
+                as_a_guest |= comes_as_a_guest;
+                found.push(piece);
             }
         }
         let listed = self.listed(found).await?;

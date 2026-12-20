@@ -71,11 +71,10 @@ impl QuietNote {
 pub fn quiet_note() -> impl IntoView {
     let note = expect_context::<QuietNote>();
 
-    move || {
+    crate::shared::components::status::status(move || {
         note.told().map(|saying| {
             html::div()
                 .class("quiet-note")
-                .role("status")
                 .on(ev::pointerenter, move |_| note.hold())
                 .on(ev::pointerleave, move |_| note.let_go())
                 .on(ev::focusin, move |_| note.hold())
@@ -90,5 +89,5 @@ pub fn quiet_note() -> impl IntoView {
                         .child(icons::mark(Icon::Remove)),
                 ))
         })
-    }
+    })
 }

@@ -177,7 +177,7 @@ fn removing(chosen: Vec<Stop>, desk: WritingDesk) -> Question {
         match stop {
             Stop::Scene(scene) => scenes.push(scene),
             Stop::Heading(section) | Stop::Opening(section) => {
-                for within in desk.structure.sections_within(&section) {
+                for within in untrack(|| desk.structure.sections_within(&section)) {
                     if !sections.contains(&within) {
                         sections.push(within);
                     }

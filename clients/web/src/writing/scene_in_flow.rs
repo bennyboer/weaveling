@@ -247,6 +247,7 @@ impl SceneInFlow {
         html::div()
             .class("scene")
             .attr("data-scene", self.scene.get_value().to_string())
+            .attr("data-label", speech::said("scene-text"))
             .node_ref(self.host)
     }
 }

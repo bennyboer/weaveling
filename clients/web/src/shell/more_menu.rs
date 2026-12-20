@@ -5,6 +5,7 @@ use leptos_router::components::A;
 use crate::accounts::{CurrentSession, SignInState};
 use crate::shared::browser::route;
 use crate::shared::browser::theme;
+use crate::shared::components::disclosure;
 use crate::shared::components::icons;
 use crate::shared::components::icons::Icon;
 use crate::speech;
@@ -12,6 +13,7 @@ use crate::speech::picker;
 
 pub fn more_menu(project: Option<String>, sharing: RwSignal<bool>) -> impl IntoView {
     let open = RwSignal::new(false);
+    let button: NodeRef<html::Button> = NodeRef::new();
     let session = expect_context::<CurrentSession>();
     let signed_in = Memo::new(move |_| matches!(session.state(), SignInState::SignedIn(_)));
 
@@ -29,8 +31,17 @@ pub fn more_menu(project: Option<String>, sharing: RwSignal<bool>) -> impl IntoV
     html::div()
         .class("more")
         .on(ev::click, |event| event.stop_propagation())
+        .on(
+            ev::keydown,
+            disclosure::closed_on_escape(
+                move || open.get_untracked(),
+                move || open.set(false),
+                button,
+            ),
+        )
         .child((
             html::button()
+                .node_ref(button)
                 .r#type("button")
                 .class("more-button")
                 .attr("aria-label", speech::said("masthead-more"))
@@ -50,7 +61,7 @@ pub fn more_menu(project: Option<String>, sharing: RwSignal<bool>) -> impl IntoV
                                 .get()
                                 .then(|| project.clone())
                                 .flatten()
-                                .map(|project| this_project(project, open, sharing)),
+                                .map(|project| this_project(project, open, sharing, button)),
                             html::section()
                                 .child((html::h2().child(speech::said("theme")), theme::picker())),
                             html::section().child((
@@ -63,7 +74,12 @@ pub fn more_menu(project: Option<String>, sharing: RwSignal<bool>) -> impl IntoV
         ))
 }
 
-fn this_project(project: String, open: RwSignal<bool>, sharing: RwSignal<bool>) -> impl IntoView {
+fn this_project(
+    project: String,
+    open: RwSignal<bool>,
+    sharing: RwSignal<bool>,
+    button: NodeRef<html::Button>,
+) -> impl IntoView {
     html::section().class("this-project").child((
         html::h2().child(speech::said("masthead-this-project")),
         html::div().class("actions").child((
@@ -77,6 +93,7 @@ fn this_project(project: String, open: RwSignal<bool>, sharing: RwSignal<bool>) 
                 .r#type("button")
                 .on(ev::click, move |_| {
                     open.set(false);
+                    disclosure::focus_given_back(button);
                     sharing.set(true);
                 })
                 .child((

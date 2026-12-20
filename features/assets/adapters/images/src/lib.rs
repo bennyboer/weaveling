@@ -1,23 +1,32 @@
 use std::io::Cursor;
 
+mod animated;
+
 use assets_core::{Format, ImageInfo, ImageRefused, Images, Prepared, widths_for};
 use gamut_core::{Dimensions, EncodeImage, ImageRef, Rgb8, Rgba8};
 use gamut_webp::WebpEncoder;
+use image::codecs::jpeg::JpegEncoder;
 use image::imageops::FilterType;
 use image::metadata::Orientation;
 use image::{DynamicImage, ImageDecoder, ImageError, ImageFormat, ImageReader, Limits};
 
 const QUALITY: u8 = 75;
+const ORIGINAL_QUALITY: u8 = 95;
 const LONGEST_SIDE: u32 = 16_384;
+/// The most pixels an image may hold, counting those of every frame of an animated GIF.
 const MOST_PIXELS: u64 = 50_000_000;
 const MOST_MEMORY: u64 = 1024 * 1024 * 1024;
 
 /// Reads JPEG, PNG, GIF and WebP images with `image`.
-/// A GIF is read by its first frame.
 /// An image is turned upright as its camera recorded it.
 /// The variants are made as WebP with `gamut-webp`, keeping any transparency.
 ///
-/// Whatever a camera wrote next to the pixels, including where the photo was taken, stays only in the original.
+/// A GIF of more than one frame is animated, and `gamut-webp` writes no animations.
+/// So its original and its variants are written as GIFs, frame by frame, and loop without end.
+///
+/// The original is written anew from the upright pixels, in the format it was uploaded in.
+/// So whatever a camera wrote next to the pixels, EXIF and XMP, including where the photo was taken, is left out.
+/// A JPEG is written at a high quality, the other formats without loss.
 /// The original is never handed out.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct WebpImages;
@@ -25,7 +34,13 @@ pub struct WebpImages;
 impl Images for WebpImages {
     fn prepared(&self, uploaded: &[u8]) -> Result<Prepared, ImageRefused> {
         let format = format_of(uploaded)?;
+        if format == Format::Gif
+            && let Some(frames) = crate::animated::frames_of(uploaded)?
+        {
+            return crate::animated::prepared(frames);
+        }
         let upright = read_upright(uploaded, format)?;
+        let original = written_anew(&upright, format)?;
         let (width, height) = (upright.width(), upright.height());
         let widths = widths_for(width);
 
@@ -48,9 +63,11 @@ impl Images for WebpImages {
                 format,
                 width,
                 height,
-                original_size: uploaded.len() as u64,
+                original_size: original.len() as u64,
                 variants: widths,
+                animated: false,
             },
+            original,
             variants,
         })
     }
@@ -68,11 +85,7 @@ fn format_of(uploaded: &[u8]) -> Result<Format, ImageRefused> {
 
 fn read_upright(uploaded: &[u8], format: Format) -> Result<DynamicImage, ImageRefused> {
     let mut reader = ImageReader::with_format(Cursor::new(uploaded), image_format(format));
-    let mut limits = Limits::default();
-    limits.max_image_width = Some(LONGEST_SIDE);
-    limits.max_image_height = Some(LONGEST_SIDE);
-    limits.max_alloc = Some(MOST_MEMORY);
-    reader.limits(limits);
+    reader.limits(crate::limits());
 
     let mut decoder = reader.into_decoder().map_err(refused)?;
     let (width, height) = decoder.dimensions();
@@ -84,6 +97,31 @@ fn read_upright(uploaded: &[u8], format: Format) -> Result<DynamicImage, ImageRe
     image.apply_orientation(orientation);
 
     Ok(image)
+}
+
+fn written_anew(upright: &DynamicImage, format: Format) -> Result<Vec<u8>, ImageRefused> {
+    let mut written = Cursor::new(Vec::new());
+    let writing = match format {
+        Format::Jpeg => upright.write_with_encoder(JpegEncoder::new_with_quality(
+            &mut written,
+            ORIGINAL_QUALITY,
+        )),
+        Format::Png | Format::Gif | Format::Webp => {
+            upright.write_to(&mut written, image_format(format))
+        }
+    };
+    writing.map_err(|_| ImageRefused::Unreadable)?;
+
+    Ok(written.into_inner())
+}
+
+fn limits() -> Limits {
+    let mut limits = Limits::default();
+    limits.max_image_width = Some(LONGEST_SIDE);
+    limits.max_image_height = Some(LONGEST_SIDE);
+    limits.max_alloc = Some(MOST_MEMORY);
+
+    limits
 }
 
 fn image_format(format: Format) -> ImageFormat {

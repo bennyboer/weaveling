@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use email::EmailAddress;
 use eventsourcing::{AccountId, Version};
 use notifications_core::{
-    CatalogError, Channel, NoticeCatalog, NoticeId, NoticeSummary, Person, ProjectLink,
+    CatalogError, Channel, GuestLink, NoticeCatalog, NoticeId, NoticeSummary, Person, ProjectLink,
     ProjectName, SpokenLanguage, Subject,
 };
 use speech::Language;
@@ -21,9 +21,9 @@ use crate::kept::{KeptAbout, KeptChannel};
 const REMEMBER: &str = "
     INSERT INTO notices (
         notice, version, account, project, subject_kind, subject_id, about, channels, noted_at,
-        dismissed_at
+        dismissed_at, guest
     )
-    SELECT $1, $2, $3, $4, $8, $9, $5, $10, $6, $7
+    SELECT $1, $2, $3, $4, $8, $9, $5, $10, $6, $7, $11
     WHERE NOT EXISTS (SELECT 1 FROM notice_tombstones WHERE notice = $1)
     ON CONFLICT (notice) DO UPDATE
     SET version   = EXCLUDED.version,
@@ -31,6 +31,7 @@ const REMEMBER: &str = "
         project   = EXCLUDED.project,
         subject_kind = EXCLUDED.subject_kind,
         subject_id   = EXCLUDED.subject_id,
+        guest        = EXCLUDED.guest,
         about     = EXCLUDED.about,
         channels  = EXCLUDED.channels,
         noted_at  = EXCLUDED.noted_at,
@@ -46,6 +47,15 @@ const OPEN_FOR: &str = "
       AND channels @> jsonb_build_array($2::text)
       AND (project IS NULL OR project NOT IN (SELECT project FROM project_tombstones))
     ORDER BY noted_at DESC, notice DESC
+    LIMIT $3
+";
+
+const COUNT_OPEN_FOR: &str = "
+    SELECT COUNT(*)
+    FROM notices
+    WHERE account = $1 AND dismissed_at IS NULL
+      AND channels @> jsonb_build_array($2::text)
+      AND (project IS NULL OR project NOT IN (SELECT project FROM project_tombstones))
 ";
 
 const FORGET_OTHERS_AT_ADDRESS: &str = "DELETE FROM people WHERE email = $1 AND account <> $2";
@@ -86,6 +96,8 @@ const NOTICES_OF: &str = "SELECT notice FROM notices WHERE account = $1 ORDER BY
 const NOTICES_ABOUT: &str = "
     SELECT notice FROM notices WHERE subject_kind = $1 AND subject_id = $2 ORDER BY notice
 ";
+
+const NOTICES_OF_GUEST: &str = "SELECT notice FROM notices WHERE guest = $1 ORDER BY notice";
 
 const REMEMBER_PROJECT_NAME: &str = "
     INSERT INTO project_names (project, version, name)
@@ -225,6 +237,7 @@ impl NoticeCatalog for PostgresNoticeCatalog {
             .bind(subject.0)
             .bind(subject.1)
             .bind(Json(kept::kept_channels(&summary.channels)))
+            .bind(summary.about.guest().map(ToString::to_string))
             .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
@@ -236,16 +249,33 @@ impl NoticeCatalog for PostgresNoticeCatalog {
         &self,
         account: &AccountId,
         channel: Channel,
+        at_most: u64,
     ) -> Result<Vec<NoticeSummary>, CatalogError> {
         sqlx::query(OPEN_FOR)
             .bind(account.to_string())
             .bind(kept::channel_named(channel))
+            .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
             .fetch_all(&self.pool)
             .await
             .map_err(CatalogError::backend)?
             .iter()
             .map(summary_of)
             .collect()
+    }
+
+    async fn count_open_for(
+        &self,
+        account: &AccountId,
+        channel: Channel,
+    ) -> Result<u64, CatalogError> {
+        let counted: i64 = sqlx::query_scalar(COUNT_OPEN_FOR)
+            .bind(account.to_string())
+            .bind(kept::channel_named(channel))
+            .fetch_one(&self.pool)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        Ok(u64::try_from(counted).unwrap_or_default())
     }
 
     async fn remember_person(
@@ -369,6 +399,20 @@ impl NoticeCatalog for PostgresNoticeCatalog {
         sqlx::query_scalar::<_, String>(NOTICES_ABOUT)
             .bind(kind)
             .bind(id)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(CatalogError::backend)?
+            .into_iter()
+            .map(|id| {
+                id.parse::<NoticeId>()
+                    .map_err(|_| unreadable(format!("{id:?} is no notice")))
+            })
+            .collect()
+    }
+
+    async fn notices_of_guest(&self, guest: &GuestLink) -> Result<Vec<NoticeId>, CatalogError> {
+        sqlx::query_scalar::<_, String>(NOTICES_OF_GUEST)
+            .bind(guest.as_str())
             .fetch_all(&self.pool)
             .await
             .map_err(CatalogError::backend)?

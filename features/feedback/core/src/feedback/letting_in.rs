@@ -45,7 +45,7 @@ impl HearsGuestAccess for FeedbackCore {
     }
 
     /// Shuts a guest out of what they joined, as the guests tell it; a subject other than a reading copy is passed by,
-    /// as nobody is let in to one here.
+    /// as nobody is let in to one here. An account shut out watches the threads in the copy no more.
     async fn shut_guest_out(
         &self,
         within: Option<&mut Transaction>,
@@ -62,13 +62,13 @@ impl HearsGuestAccess for FeedbackCore {
             self.guest_access
                 .shut_out(transaction, guest, subject, version, told_at)
                 .await?;
-
-            Ok(())
+            self.stop_watching_as_guest(transaction, guest, subject)
+                .await
         })
     }
 
     /// Forgets a guest on the reading copy they joined, as the guests forgot them; a subject of another kind
-    /// is passed by, as nobody is let in to one here.
+    /// is passed by, as nobody is let in to one here. An account forgotten watches the threads in the copy no more.
     async fn forget_guest(
         &self,
         within: Option<&mut Transaction>,
@@ -84,8 +84,30 @@ impl HearsGuestAccess for FeedbackCore {
             self.guest_access
                 .forget_guest(transaction, guest, subject, at)
                 .await?;
-
-            Ok(())
+            self.stop_watching_as_guest(transaction, guest, subject)
+                .await
         })
+    }
+}
+
+impl FeedbackCore {
+    /// Ends the watches an account held as a guest on the threads in a reading copy it is let in to no more;
+    /// a guest without an account watches nothing.
+    async fn stop_watching_as_guest(
+        &self,
+        transaction: &mut Transaction,
+        guest: &Agent,
+        subject: &Subject,
+    ) -> Result<(), FeedbackError> {
+        let Agent::Account(account) = guest else {
+            return Ok(());
+        };
+
+        self.stop_watching_threads_in(
+            transaction,
+            account,
+            &ReadingCopyLink::from(subject.id.as_str()),
+        )
+        .await
     }
 }

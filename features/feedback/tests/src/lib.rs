@@ -1,6 +1,10 @@
 #[cfg(test)]
 mod access_api;
 #[cfg(test)]
+mod access_heard;
+#[cfg(test)]
+mod counting;
+#[cfg(test)]
 mod drafts_api;
 #[cfg(test)]
 mod erasing_api;
@@ -11,7 +15,13 @@ mod guests_api;
 #[cfg(test)]
 mod guests_heard;
 #[cfg(test)]
+mod late_heard;
+#[cfg(test)]
+mod listing_asks;
+#[cfg(test)]
 mod mentions_api;
+#[cfg(test)]
+mod pending_drafts_api;
 #[cfg(test)]
 mod remarks_api;
 #[cfg(test)]

@@ -14,6 +14,7 @@ pub fn cut(work: Contents, shared: &Shared) -> Result<(Contents, Extent), Outsid
     let Contents {
         project,
         title,
+        language,
         mut parts,
     } = work;
     let (parts, extent) = match shared {
@@ -42,6 +43,7 @@ pub fn cut(work: Contents, shared: &Shared) -> Result<(Contents, Extent), Outsid
         Contents {
             project,
             title,
+            language,
             parts,
         },
         extent,
@@ -134,6 +136,7 @@ mod tests {
         Contents {
             project: ProjectLink::from("project_loom"),
             title: "The Loom".to_owned(),
+            language: None,
             parts: vec![
                 section("part_one", 0),
                 scene("prologue"),

@@ -29,6 +29,7 @@ fn a_photo() -> ImageInfo {
         height: 1_024,
         original_size: 230_000,
         variants: vec![384, 768, 1_280],
+        animated: false,
     }
 }
 

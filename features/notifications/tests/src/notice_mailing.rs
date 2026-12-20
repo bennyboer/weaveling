@@ -12,9 +12,9 @@ use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
 use notifications_contract::NOTED;
 use notifications_core::{
     About, AddressDigest, AddressKey, Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject,
-    Channel, FeedbackLink, GuestInvitationLink, NoticeId, NoticeMailing, NotificationsCore, Person,
-    ProjectLink, ReadingCopyLink, Recipient, Role, Sharable, Shared, SpokenLanguage, Undelivered,
-    UnsubscribeToken,
+    Channel, FeedbackLink, GuestInvitationLink, GuestLink, HearsBlocks, NoticeId, NoticeMailing,
+    NotificationsCore, Person, ProjectLink, ReadingCopyLink, Recipient, Role, Sharable, Shared,
+    SpokenLanguage, Undelivered, UnsubscribeToken,
 };
 use notifications_messaging::MailNoticeListener;
 use serde_json::json;
@@ -378,10 +378,10 @@ async fn a_notice_for_a_bare_address_that_cannot_go_out_is_told_by_the_bell_to_w
         .expect("ada reads her own notice");
     assert_eq!(
         standing.state.about(),
-        &About::NotDelivered {
-            to: Undelivered::Address(tomas()),
-            about: Box::new(shared_by(Some("account_ada"))),
-        }
+        &About::not_delivered(
+            Undelivered::Address(tomas()),
+            shared_by(Some("account_ada"))
+        )
     );
     assert_eq!(standing.state.delivered_by(Channel::Bell), Some(true));
     assert_eq!(standing.state.delivered_by(Channel::Mail), None);
@@ -407,6 +407,7 @@ async fn a_guest_s_mention_that_cannot_go_out_is_told_to_nobody() {
     let notice = noted_for_tomas(
         &notifications,
         About::GuestMentioned {
+            guest: GuestLink::from("guest_lena"),
             project: ProjectLink::from("project_1"),
             feedback: FeedbackLink::from("feedback_1"),
             subject_name: "Draft".to_owned(),
@@ -501,7 +502,7 @@ async fn something_shared_is_mailed_as_an_invitation_leading_to_its_link_and_to_
     );
     assert!(sent[0].body.contains(
         "Start reading:
-https://weaveling.example/shared/token_for_bo"
+https://weaveling.example/shared#token_for_bo"
     ));
     // and: it leads to forgetting the invitation and bo's address
     assert!(sent[0].body.contains(

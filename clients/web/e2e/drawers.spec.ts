@@ -293,3 +293,27 @@ test("the drawers lie over the book and move nothing in it", async ({
   await expect(tray(page)).toBeVisible();
   expect((await flow(page).boundingBox())!).toEqual(before);
 });
+
+test("closing a drawer from inside gives the focus to its tab", async ({ page }) => {
+  // given: the contents open in the writing view
+  await aWritingView(page);
+  const tab = page.getByRole("button", { name: "Contents", exact: true });
+  await tab.click();
+  await expect(rail(page)).toBeVisible();
+
+  // when: it is closed by its ×
+  await rail(page).getByRole("button", { name: "Close the contents" }).click();
+
+  // then: the drawer is shut, and the focus is on its tab
+  await expect(rail(page)).toBeHidden();
+  await expect(tab).toBeFocused();
+
+  // when: it is opened again, and Escape pressed inside it
+  await tab.click();
+  await rail(page).getByRole("button", { name: "Close the contents" }).focus();
+  await page.keyboard.press("Escape");
+
+  // then: it is shut again, and the focus is back on its tab
+  await expect(rail(page)).toBeHidden();
+  await expect(tab).toBeFocused();
+});

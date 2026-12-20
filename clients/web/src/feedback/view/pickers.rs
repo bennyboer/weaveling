@@ -5,7 +5,7 @@ use leptos::{IntoView, ev, html};
 
 use crate::feedback::model::Giver;
 use crate::feedback::view::chosen::Narrowed;
-use crate::readings::model::Book;
+use crate::readings::model::BookOutline;
 use crate::readings::reading_copies::{ListedReadingCopy, ReadingCopyId};
 use crate::speech;
 
@@ -13,7 +13,7 @@ use crate::speech;
 pub(super) fn about_picker(
     narrowed: RwSignal<Narrowed>,
     copies: LocalResource<HashMap<ReadingCopyId, ListedReadingCopy>>,
-    book: RwSignal<Option<Book>>,
+    book: RwSignal<Option<BookOutline>>,
 ) -> impl IntoView {
     html::label().class("about-picker").child((
         html::span().child(speech::said("feedback-about")),
@@ -81,7 +81,7 @@ pub(super) fn by_name(copies: HashMap<ReadingCopyId, ListedReadingCopy>) -> Vec<
 /// The sections of the book to narrow to, each with its scenes.
 pub(super) fn book_options(
     narrowed: RwSignal<Narrowed>,
-    book: Option<&Book>,
+    book: Option<&BookOutline>,
 ) -> Vec<impl IntoView + use<>> {
     book.iter()
         .flat_map(|book| &book.sections)

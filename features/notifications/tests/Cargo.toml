@@ -22,12 +22,17 @@ throttling = { version = "0.1.0", path = "../../../libraries/throttling", packag
 messaging = { version = "0.1.0", path = "../../../libraries/messaging", package = "weaveling-messaging" }
 email = { version = "0.1.0", path = "../../../libraries/email", package = "weaveling-email" }
 eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing", features = ["testing"] }
+outbox = { version = "0.1.0", path = "../../../libraries/outbox", package = "weaveling-outbox" }
+wiring = { version = "0.1.0", path = "../../../libraries/wiring", package = "weaveling-wiring" }
 
 accounts-contract = { version = "0.1.0", path = "../../accounts/contract", package = "weaveling-accounts-contract" }
 projects-contract = { version = "0.1.0", path = "../../projects/contract", package = "weaveling-projects-contract" }
+guests-contract = { version = "0.1.0", path = "../../guests/contract", package = "weaveling-guests-contract" }
+members-contract = { version = "0.1.0", path = "../../members/contract", package = "weaveling-members-contract" }
 
 notifications-catalog = { version = "0.1.0", path = "../adapters/catalog", package = "weaveling-notifications-catalog" }
 notifications-rest = { version = "0.1.0", path = "../adapters/rest", package = "weaveling-notifications-rest" }
 notifications-messaging = { version = "0.1.0", path = "../adapters/messaging", package = "weaveling-notifications-messaging" }
 notifications-contract = { version = "0.1.0", path = "../contract", package = "weaveling-notifications-contract" }
 notifications-core = { version = "0.1.0", path = "../core", package = "weaveling-notifications-core" }
+notifications-wiring = { version = "0.1.0", path = "../wiring", package = "weaveling-notifications-wiring" }

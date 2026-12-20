@@ -5,7 +5,7 @@ use email::EmailAddress;
 use eventsourcing::{AccountId, Agent, AggregateId, ServiceError};
 use ids::Uuid;
 use speech::Language;
-use throttling::Rule;
+use throttling::{Admission, Rule};
 use time::OffsetDateTime;
 use transacting::Transaction;
 
@@ -20,10 +20,10 @@ use crate::secrets::{AccessToken, GuestSessionToken, LinkToken, PasswordDigest};
 use crate::subject::{ProjectLink, Subject};
 
 /// How many wrong passwords a link forgives before each further try waits, doubling up to an hour.
-/// Only wrong ones are counted, so a group joining through one link is never held back by those who got it right.
+/// The right one clears the count, so a group joining through one link is never held back by those who got it right.
 pub const PASSWORD_TRIES: Rule = Rule::free(5);
 
-/// What wrong passwords are counted under, for each invitation.
+/// What tries at a password are counted under, for each invitation.
 const GUESSING_PASSWORDS: &str = "guessing-invitation-passwords";
 
 /// What the ids of the guests that accounts are on subjects are drawn from, together with the account and the subject.
@@ -407,8 +407,9 @@ impl GuestsCore {
         Ok(())
     }
 
-    /// Ensures the password given is the one the invitation asks. Each wrong one is counted for the invitation,
-    /// and once too many were tried, nothing is checked until the wait is over.
+    /// Ensures the password given is the one the invitation asks. Each try is counted for the invitation before it is checked,
+    /// so tries sent at once get no more guesses than tries sent one by one; once too many were tried,
+    /// nothing is checked until the wait is over. The right one clears the count.
     async fn assert_password_fits(
         &self,
         invitation: &GuestInvitationId,
@@ -416,23 +417,19 @@ impl GuestsCore {
         given: Option<&str>,
     ) -> Result<(), GuestsError> {
         let about = invitation.to_string();
-        let now = self.clock.now();
-        if let Some(wait) = self
+        if let Admission::Wait(wait) = self
             .throttles
-            .tries(GUESSING_PASSWORDS, &about)
+            .admit(GUESSING_PASSWORDS, &about, PASSWORD_TRIES, self.clock.now())
             .await?
-            .and_then(|tries| tries.wait_before_next(PASSWORD_TRIES, now))
         {
             return Err(GuestsError::TriesHeldBack { wait });
         }
-        if digest.admits_aside(given.unwrap_or_default()).await {
-            return Ok(());
+        if !digest.admits_aside(given.unwrap_or_default()).await {
+            return Err(GuestsError::PasswordWrong);
         }
-        self.throttles
-            .count_try(GUESSING_PASSWORDS, &about, now)
-            .await?;
+        self.throttles.clear(GUESSING_PASSWORDS, &about).await?;
 
-        Err(GuestsError::PasswordWrong)
+        Ok(())
     }
 }
 

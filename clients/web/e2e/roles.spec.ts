@@ -202,7 +202,7 @@ test("a role changed while one is online is told, and what one may do follows it
   toldOfMembers(server, project, { name: "ROLE_CHANGED", account: ADA.account, to: "author" });
 
   // then: she is told of her new role
-  await expect(page.getByRole("status")).toContainText("Your role has been changed to Author.");
+  await expect(page.getByRole("status").filter({ hasText: /\S/ })).toContainText("Your role has been changed to Author.");
   // and: she may capture and write
   await expect(page.getByPlaceholder("What is the idea?")).toBeVisible();
   await expect(views(page).getByRole("link", { name: "Write" })).toBeVisible();

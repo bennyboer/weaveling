@@ -77,9 +77,12 @@ pub fn loose_scene_at_asset(project: &str, scene: &SceneId, asset: &str) -> Stri
     format!("/projects/{project}/write/loose?scene={scene}&asset={asset}")
 }
 
+/// The page a link to a reading copy leads whoever follows it to. The token comes after the `#`, so it never reaches a log.
+pub const SHARED: &str = "/shared";
+
 /// Where a link to a reading copy leads whoever follows it.
 pub fn shared_link(token: &str) -> String {
-    format!("/shared/{token}")
+    format!("{SHARED}#{token}")
 }
 
 /// Where a link a mail carried signs a guest in once, its token after the `#`, so it reaches no log;
@@ -121,9 +124,12 @@ pub fn shared_subject_at(kind: &str, id: &str, feedback: &FeedbackId) -> String 
     format!("{}?feedback={feedback}", shared_subject(kind, id))
 }
 
+/// The page a guest's own link leads them back to. The token comes after the `#`, so it never reaches a log.
+pub const GUEST: &str = "/guest";
+
 /// Where a guest's own link leads them back, as themselves.
 pub fn personal_link(token: &str) -> String {
-    format!("/guest/{token}")
+    format!("{GUEST}#{token}")
 }
 
 /// Someone's own page, as whoever knows them sees them.

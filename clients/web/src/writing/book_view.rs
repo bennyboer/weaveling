@@ -151,7 +151,7 @@ fn book(desk: WritingDesk) -> impl IntoView {
         {move || begun.get().then(|| menus::book_edge(Edge::Start, desk))}
         <For
             each=move || desk.structure.sections()
-            key=|(_, section)| section.id.clone()
+            key=|(_, section)| section.section.clone()
             let:((_, section))
         >
             {section_in_flow(section, desk)}
@@ -202,8 +202,8 @@ fn loose_side(desk: WritingDesk) -> impl IntoView {
 }
 
 fn section_in_flow(section: Section, desk: WritingDesk) -> impl IntoView {
-    let id = StoredValue::new(section.id.clone());
-    let depth = Memo::new(move |_| id.with_value(|id| desk.structure.depth_in_book(id)));
+    let id = StoredValue::new(section.section.clone());
+    let depth = Memo::new(move |_| id.with_value(|id| desk.structure.depth_of(id)));
     let empty = Memo::new(move |_| id.with_value(|id| desk.structure.scenes_of(id).is_empty()));
     let below = Memo::new(move |_| id.with_value(|id| desk.beginnings.pending_section_below(id)));
 
@@ -228,7 +228,7 @@ fn section_in_flow(section: Section, desk: WritingDesk) -> impl IntoView {
             move || {
                 below.get().map(|pending| match pending {
                     Pending::Section { after } => {
-                        let depth = desk.structure.depth_of(&after);
+                        let depth = untrack(|| desk.structure.depth_of(&after));
 
                         new_heading::pending_heading(after, depth, desk).into_any()
                     }

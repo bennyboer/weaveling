@@ -3,6 +3,7 @@ use leptos::{IntoView, ev, html};
 
 use crate::feedback::column::Commenting;
 use crate::feedback::model::{FeedbackKind, ReadingCopyPlace};
+use crate::shared::components::disclosure;
 use crate::shared::components::icons;
 use crate::shared::components::icons::Icon;
 use crate::speech;
@@ -17,6 +18,7 @@ pub(crate) struct CommentHere {
     commenting: Commenting,
     /// Whether the menu between a comment and a remark is open.
     choosing: RwSignal<bool>,
+    button: NodeRef<html::Button>,
 }
 
 impl CommentHere {
@@ -25,6 +27,7 @@ impl CommentHere {
             place: StoredValue::new(place),
             commenting,
             choosing: RwSignal::new(false),
+            button: NodeRef::new(),
         };
         comment_here.close_once_chosen_elsewhere();
 
@@ -74,23 +77,31 @@ impl CommentHere {
         self.commenting.begin(self.place.get_value(), kind);
     }
 
+    /// Closes the menu on Escape, and gives the focus back to the button.
+    fn closed_on_escape(self) -> impl FnMut(ev::KeyboardEvent) + 'static {
+        disclosure::closed_on_escape(
+            move || self.choosing.get_untracked(),
+            move || self.choosing.set(false),
+            self.button,
+        )
+    }
+
     pub(crate) fn view(self, named: String) -> impl IntoView {
         (
             html::button()
+                .node_ref(self.button)
                 .r#type("button")
                 .class("comment-here")
                 .class(("drafted", move || self.drafted()))
                 .attr("aria-label", named.clone())
                 .attr("title", named)
-                .attr("aria-haspopup", move || {
-                    self.commenting.may_remark().then(|| "menu".to_owned())
-                })
                 .attr("aria-expanded", move || {
                     self.commenting
                         .may_remark()
                         .then(|| self.choosing.get().to_string())
                 })
                 .on(ev::click, move |event| self.pressed(&event))
+                .on(ev::keydown, self.closed_on_escape())
                 .child(icons::mark(Icon::Comment)),
             move || self.choosing.get().then(|| self.menu()),
         )
@@ -104,8 +115,8 @@ impl CommentHere {
 
         html::div()
             .class("comment-here-menu")
-            .role("menu")
             .node_ref(menu)
+            .on(ev::keydown, self.closed_on_escape())
             .child((
                 self.choice(
                     FeedbackKind::Comment,
@@ -126,7 +137,6 @@ impl CommentHere {
     fn choice(self, kind: FeedbackKind, icon: Icon, named: &'static str) -> impl IntoView {
         html::button()
             .r#type("button")
-            .role("menuitem")
             .class(("remark", kind == FeedbackKind::Remark))
             .class(("drafted", self.drafted_as(kind)))
             .on(ev::click, move |event| {

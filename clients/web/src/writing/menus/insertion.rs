@@ -109,15 +109,17 @@ fn ends_the_book(landing: &Landing, desk: WritingDesk) -> bool {
 
 fn new_section_at_the_end(desk: WritingDesk) {
     desk.beginnings
-        .new_section_at(None, desk.structure.top_level().last().cloned());
+        .new_section_at(None, untrack(|| desk.structure.top_level()).last().cloned());
 }
 
 fn new_section_after_scenes_of(section: &SectionId, desk: WritingDesk) {
-    if desk.structure.has_children(section) {
+    if untrack(|| desk.structure.has_children(section)) {
         desk.beginnings.new_section_at(Some(section.clone()), None);
     } else {
-        desk.beginnings
-            .new_section_at(desk.structure.parent_of(section), Some(section.clone()));
+        desk.beginnings.new_section_at(
+            untrack(|| desk.structure.parent_of(section)),
+            Some(section.clone()),
+        );
     }
 }
 

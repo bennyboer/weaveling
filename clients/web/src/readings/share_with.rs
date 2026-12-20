@@ -221,7 +221,9 @@ impl Whom {
 }
 
 /// Invites whoever was asked for into the copy just made, and tells how it went, for a quiet note.
+/// It counts the people asked for, as the guests may invite them only once they hear of the copy.
 pub(crate) async fn invited_into(copy: &ReadingCopyId, asked: Asked) -> String {
+    let count = asked.emails.len() + asked.known.len();
     let invitations = EmailInvitations {
         reading_copy: copy.clone(),
         emails: asked.emails,
@@ -230,7 +232,7 @@ pub(crate) async fn invited_into(copy: &ReadingCopyId, asked: Asked) -> String {
         language: asked.language,
     };
     match guests::invite_by_email(invitations).await {
-        Ok(made) => speech::say_with("share-made-invited", &[("count", made.len().into())]),
+        Ok(_) => speech::say_with("share-made-invited", &[("count", count.into())]),
         Err(_) => speech::say("share-made-not-invited"),
     }
 }

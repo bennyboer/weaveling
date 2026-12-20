@@ -160,8 +160,9 @@ impl ProjectOutline {
         Effect::new(move || {
             let Some(attached) = working.confirmed().map(|held| {
                 held.sections
-                    .iter()
-                    .flat_map(|section| section.attachments.clone())
+                    .placed()
+                    .into_iter()
+                    .flat_map(|section| section.attachments)
                     .collect::<Vec<_>>()
             }) else {
                 return;
@@ -204,30 +205,32 @@ impl ProjectOutline {
 
     /// Whether the outline is read and has no section yet.
     pub fn empty(self) -> bool {
-        self.ready() && self.sections().is_empty()
+        self.outline.with(|held| {
+            held.as_ref()
+                .is_some_and(|held| held.sections.top().is_empty())
+        })
     }
 
-    pub fn sections(self) -> Vec<Section> {
-        self.outline
-            .get()
-            .map(|open| open.sections)
-            .unwrap_or_default()
-    }
-
-    /// The sections directly under `parent`, or at the top where there is none.
+    /// The sections directly under `parent`, or at the top where there is none, in their order.
     pub fn sections_under(self, parent: Option<&SectionId>) -> Vec<Section> {
-        crate::outline::project_outline::under(self.sections(), parent)
+        self.outline
+            .with(|held| {
+                held.as_ref().map(|held| {
+                    held.sections
+                        .under(parent)
+                        .iter()
+                        .filter_map(|section| held.sections.placement_of(section))
+                        .collect()
+                })
+            })
+            .unwrap_or_default()
     }
 
     pub fn attachments_in(self, section: &SectionId) -> Vec<Attachment> {
         self.outline
             .with(|held| {
-                held.as_ref().and_then(|held| {
-                    held.sections
-                        .iter()
-                        .find(|known| &known.id == section)
-                        .map(|known| known.attachments.clone())
-                })
+                held.as_ref()
+                    .map(|held| held.sections.attachments_in(section).to_vec())
             })
             .unwrap_or_default()
     }
@@ -235,12 +238,8 @@ impl ProjectOutline {
     pub fn title_of(self, section: &SectionId) -> String {
         self.outline
             .with(|held| {
-                held.as_ref().and_then(|held| {
-                    held.sections
-                        .iter()
-                        .find(|known| &known.id == section)
-                        .map(|known| known.title.clone())
-                })
+                held.as_ref()
+                    .and_then(|held| held.sections.title_of(section).cloned())
             })
             .unwrap_or_default()
     }
@@ -321,18 +320,17 @@ impl ProjectOutline {
 
     /// Adds an untitled section at the end of the top level.
     pub fn add_at_the_end(self) {
-        let last = crate::outline::project_outline::last_at_the_top(&self.sections());
+        let last = self.outline.with(|held| {
+            held.as_ref()
+                .and_then(|held| held.sections.top().last().cloned())
+        });
 
         self.add(None, last, String::new());
     }
 
     /// Adds an untitled section right after `section`, beside it under the same parent.
     pub fn add_after(self, section: &SectionId) {
-        let parent = self
-            .sections()
-            .iter()
-            .find(|held| &held.id == section)
-            .and_then(|held| held.parent.clone());
+        let parent = self.parent_of(section);
 
         self.add(parent, Some(section.clone()), String::new());
     }
@@ -350,8 +348,10 @@ impl ProjectOutline {
     }
 
     pub fn landing_into(self, section: &SectionId) -> Option<SectionId> {
-        self.outline
-            .with(|held| held.as_ref().and_then(|held| held.last_child_of(section)))
+        self.outline.with(|held| {
+            held.as_ref()
+                .and_then(|held| held.sections.children_of(section).last().cloned())
+        })
     }
 
     pub fn landing_before(self, section: &SectionId) -> Option<SectionId> {
@@ -360,15 +360,17 @@ impl ProjectOutline {
     }
 
     pub fn parent_of(self, section: &SectionId) -> Option<SectionId> {
-        self.outline
-            .with(|held| held.as_ref().and_then(|held| held.parent_of(section)))
+        self.outline.with(|held| {
+            held.as_ref()
+                .and_then(|held| held.sections.parent_of(section).cloned())
+        })
     }
 
     pub fn would_swallow(self, section: &SectionId, target: &SectionId) -> bool {
         self.outline
             .with(|held| {
                 held.as_ref()
-                    .map(|held| held.descends_from(target, section))
+                    .map(|held| held.sections.descends_from(target, section))
             })
             .unwrap_or_default()
     }
@@ -396,22 +398,6 @@ impl ProjectOutline {
     pub fn writing_in(self, section: &SectionId) -> Option<&'static str> {
         self.writing.busy_on(section)
     }
-}
-
-/// The last section at the top level, after which a new one is added at the end.
-pub(super) fn last_at_the_top(sections: &[Section]) -> Option<SectionId> {
-    sections
-        .iter()
-        .rfind(|held| held.parent.is_none())
-        .map(|held| held.id.clone())
-}
-
-/// The sections directly under `parent`, or at the top where there is none, in their order.
-pub(super) fn under(sections: Vec<Section>, parent: Option<&SectionId>) -> Vec<Section> {
-    sections
-        .into_iter()
-        .filter(|section| section.parent.as_ref() == parent)
-        .collect()
 }
 
 /// Whether a scene placed in the outline is missing from the scenes known.

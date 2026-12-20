@@ -58,6 +58,7 @@ pub fn composer(
     let host = NodeRef::<html::Div>::new();
     host.on_load(move |host| composer.load_into(host, &held, saved));
     on_cleanup(move || composer.destroy());
+    composer.tell_the_field_whom_it_offers(host);
 
     html::div()
         .class("composer")
@@ -104,6 +105,8 @@ struct Composer {
     /// Which of those offered keys would choose.
     highlighted: RwSignal<usize>,
     offered: Memo<Vec<Someone>>,
+    /// The id of the list of those offered, which the field names while it is open.
+    offering_id: StoredValue<String>,
 }
 
 impl Composer {
@@ -118,6 +121,7 @@ impl Composer {
             linking: RwSignal::new(false),
             asked,
             highlighted: RwSignal::new(0),
+            offering_id: StoredValue::new(crate::shared::components::forms::fresh_id("mentioning")),
             offered: Memo::new(move |_| match (asked.get(), mentionable) {
                 (Some(typed), Some(mentionable)) => mentionable.matching(&typed),
                 _ => Vec::new(),
@@ -255,6 +259,37 @@ impl Composer {
         self.focus();
     }
 
+    /// The id of one offered, by where it stands among them.
+    fn offered_id(self, at: usize) -> String {
+        format!("{}-{at}", self.offering_id.get_value())
+    }
+
+    /// Tells screen readers, on the field written in, whether anyone is offered to mention, in which list,
+    /// and which of them keys would choose, as the focus stays in the field while the keys move through the list.
+    fn tell_the_field_whom_it_offers(self, host: NodeRef<html::Div>) {
+        Effect::new(move |_| {
+            let offered = self.offered.with(Vec::len);
+            let at = self.highlighted.get();
+            let field = host
+                .get()
+                .and_then(|host| host.query_selector("[contenteditable]").ok().flatten());
+            let Some(field) = field else {
+                return;
+            };
+            _ = field.set_attribute("aria-expanded", &(offered > 0).to_string());
+            if offered > 0 {
+                _ = field.set_attribute("aria-controls", &self.offering_id.get_value());
+                _ = field.set_attribute(
+                    "aria-activedescendant",
+                    &self.offered_id(at.min(offered - 1)),
+                );
+            } else {
+                _ = field.remove_attribute("aria-controls");
+                _ = field.remove_attribute("aria-activedescendant");
+            }
+        });
+    }
+
     /// Moves through whom an "@" offers, chooses one, or puts the offer away, as a key asks;
     /// whether the key was taken, so the editor leaves it alone. With nobody offered, no key is taken.
     fn offered_by_key(self, key: &str) -> bool {
@@ -311,6 +346,7 @@ fn offering(composer: Composer) -> Option<impl IntoView> {
 
     (!offered.is_empty()).then(|| {
         html::ul()
+            .id(composer.offering_id.get_value())
             .class("mentioning")
             .role("listbox")
             .attr("aria-label", speech::said("feedback-mention-someone"))
@@ -322,6 +358,7 @@ fn offering(composer: Composer) -> Option<impl IntoView> {
                         let named = format!("@{}", someone.name);
 
                         html::li()
+                            .id(composer.offered_id(at))
                             .role("option")
                             .class(("highlighted", move || highlighted.get() == at))
                             .attr("aria-selected", move || {

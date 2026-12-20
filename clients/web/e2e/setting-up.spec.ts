@@ -184,7 +184,7 @@ test("signed in while nobody runs the instance, the menu does not tell so, and t
     .getByRole("banner")
     .getByRole("button", { name: "Account: Ada Lovelace" })
     .click();
-  await expect(page.getByRole("menuitem")).not.toHaveText([/set up/i]);
+  await expect(page.locator(".account .menu").locator("a, button")).not.toHaveText([/set up/i]);
   await page.keyboard.press("Escape");
 
   // when: she opens the setting up address and enters the logged code

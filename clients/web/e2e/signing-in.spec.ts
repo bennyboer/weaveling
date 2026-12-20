@@ -122,7 +122,7 @@ test("signing out ends the session and asks to sign in again", async ({
 
   // when: she signs out
   await accountButton(page).click();
-  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await page.locator(".menu").getByRole("button", { name: "Sign out" }).click();
 
   // then: she is asked to sign in again
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();

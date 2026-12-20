@@ -6,7 +6,7 @@ use outline_contract::{
 };
 
 use crate::outline::model::{
-    Attachment, Outline, OutlineChange, OutlineId, Section, SectionChange, SectionId,
+    Attachment, Outline, OutlineChange, OutlineId, Section, SectionChange, SectionId, Sections,
 };
 use crate::projects::model::ProjectId;
 use crate::shared::networking::http;
@@ -256,17 +256,17 @@ fn to_outline(dto: OutlineDTO) -> Outline {
     Outline {
         id: OutlineId::from(dto.id),
         version: dto.version,
-        sections: dto
-            .sections
-            .into_iter()
-            .map(crate::outline::service::to_section)
-            .collect(),
+        sections: Sections::of(
+            dto.sections
+                .into_iter()
+                .map(crate::outline::service::to_section),
+        ),
     }
 }
 
 fn to_section(dto: PlacedSectionDTO) -> Section {
     Section {
-        id: SectionId::from(dto.section),
+        section: SectionId::from(dto.section),
         parent: dto.parent.map(SectionId::from),
         title: dto.title,
         attachments: dto

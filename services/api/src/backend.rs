@@ -25,8 +25,13 @@ const LOCAL_POLLING: Duration = Duration::from_millis(100);
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Backend {
     InMemory,
-    Postgres { server: String },
-    Sqlite { directory: PathBuf },
+    Postgres {
+        server: String,
+        pool_per_feature: u32,
+    },
+    Sqlite {
+        directory: PathBuf,
+    },
 }
 
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -38,7 +43,11 @@ pub enum Unchosen {
 }
 
 impl Backend {
-    pub fn chosen(database_url: Option<Setting>, data: Option<Setting>) -> Result<Self, Unchosen> {
+    pub fn chosen(
+        database_url: Option<Setting>,
+        data: Option<Setting>,
+        pool_per_feature: u32,
+    ) -> Result<Self, Unchosen> {
         match (given(database_url), given(data)) {
             (Some(server), Some(directory)) => Err(Unchosen::Ambiguous {
                 one: server.source,
@@ -46,6 +55,7 @@ impl Backend {
             }),
             (Some(server), None) => Ok(Self::Postgres {
                 server: server.value,
+                pool_per_feature,
             }),
             (None, Some(directory)) => Ok(Self::Sqlite {
                 directory: directory.value.into(),
@@ -57,7 +67,10 @@ impl Backend {
     pub fn storage(&self) -> Result<Storage, Unchosen> {
         match self {
             Self::InMemory => Ok(Storage::InMemory),
-            Self::Postgres { server } => on_postgres(server),
+            Self::Postgres {
+                server,
+                pool_per_feature,
+            } => on_postgres(server, *pool_per_feature),
             Self::Sqlite { directory } => on_sqlite(directory),
         }
     }
@@ -90,12 +103,15 @@ fn given(setting: Option<Setting>) -> Option<Setting> {
 }
 
 #[cfg(feature = "postgres")]
-fn on_postgres(server: &str) -> Result<Storage, Unchosen> {
-    Ok(Storage::Postgres(Arc::new(ServerDatabases::on(server))))
+fn on_postgres(server: &str, pool_per_feature: u32) -> Result<Storage, Unchosen> {
+    Ok(Storage::Postgres(Arc::new(ServerDatabases::on(
+        server,
+        pool_per_feature,
+    ))))
 }
 
 #[cfg(not(feature = "postgres"))]
-fn on_postgres(_server: &str) -> Result<Storage, Unchosen> {
+fn on_postgres(_server: &str, _pool_per_feature: u32) -> Result<Storage, Unchosen> {
     Err(Unchosen::NotBuiltIn {
         backend: "PostgreSQL",
     })
@@ -122,16 +138,17 @@ mod tests {
     #[test]
     fn nothing_configured_keeps_the_work_in_memory() {
         // expect: nothing configured keeps the work in memory
-        assert_eq!(Backend::chosen(None, None), Ok(Backend::InMemory));
+        assert_eq!(Backend::chosen(None, None, 3), Ok(Backend::InMemory));
     }
 
     #[test]
     fn a_database_url_means_postgres() {
         // expect: a database url chooses postgres
         assert_eq!(
-            Backend::chosen(set("postgres://somewhere/weaveling"), None),
+            Backend::chosen(set("postgres://somewhere/weaveling"), None, 3),
             Ok(Backend::Postgres {
-                server: "postgres://somewhere/weaveling".to_owned()
+                server: "postgres://somewhere/weaveling".to_owned(),
+                pool_per_feature: 3,
             })
         );
     }
@@ -140,7 +157,7 @@ mod tests {
     fn a_data_directory_means_local_files() {
         // expect: a data directory chooses local files
         assert_eq!(
-            Backend::chosen(None, set("/home/author/weaveling")),
+            Backend::chosen(None, set("/home/author/weaveling"), 3),
             Ok(Backend::Sqlite {
                 directory: PathBuf::from("/home/author/weaveling")
             })
@@ -153,7 +170,8 @@ mod tests {
         assert_eq!(
             Backend::chosen(
                 set("postgres://somewhere/weaveling"),
-                set("/home/author/weaveling")
+                set("/home/author/weaveling"),
+                3
             ),
             Err(Unchosen::Ambiguous {
                 one: "a setting".to_owned(),
@@ -167,7 +185,7 @@ mod tests {
     fn a_blank_setting_counts_as_unset() {
         // expect: blank settings count as unset
         assert_eq!(
-            Backend::chosen(set(""), set("  ")),
+            Backend::chosen(set(""), set("  "), 3),
             Ok(Backend::InMemory),
             "an exported-but-empty variable is how a shell says nothing"
         );

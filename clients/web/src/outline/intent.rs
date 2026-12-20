@@ -60,14 +60,10 @@ impl working_copy::Intent<Outline> for Intent {
     fn lay_over(&self, open: &mut Outline) {
         match self {
             Self::Retitle { section, title } => {
-                if let Some(held) = open.sections.iter_mut().find(|held| &held.id == section) {
-                    held.title = title.clone();
-                }
+                _ = open.sections.retitle(section, title.clone());
             }
             Self::Detach { attachment } => {
-                for section in &mut open.sections {
-                    section.attachments.retain(|held| held != attachment);
-                }
+                _ = open.sections.detach(attachment);
             }
             Self::Add { .. }
             | Self::Urge { .. }
@@ -152,11 +148,7 @@ impl Intent {
             }
             Self::Remove { section } => service::remove(&on.id, section, version).await?,
             Self::Attach { attachment, to } => {
-                let behind = on
-                    .sections
-                    .iter()
-                    .find(|section| &section.id == to)
-                    .and_then(|section| section.attachments.last().cloned());
+                let behind = on.sections.attachments_in(to).last().cloned();
 
                 service::attach(NewAttachment {
                     outline: &on.id,
@@ -189,7 +181,7 @@ impl Intent {
                 service::place(Placement {
                     outline: &on.id,
                     section,
-                    under: on.parent_of(section),
+                    under: on.sections.parent_of(section).cloned(),
                     after: on.landing_for(section, shifted == Urge::Later),
                     on: on.version,
                 })

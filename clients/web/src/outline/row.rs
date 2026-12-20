@@ -38,7 +38,7 @@ pub(super) struct Row {
 impl Row {
     pub(super) fn of(section: Section, tree: OutlineTree) -> Self {
         let row = Self {
-            section: StoredValue::new(section.id),
+            section: StoredValue::new(section.section),
             tree,
             field: NodeRef::new(),
             began_with: StoredValue::new(None),

@@ -13,7 +13,7 @@ use crate::feedback::piece_shown;
 use crate::feedback::service;
 use crate::feedback::thread;
 use crate::feedback::view;
-use crate::readings::model::Book;
+use crate::readings::model::BookOutline;
 use crate::readings::reading_copies::{ListedReadingCopy, ReadingCopyId};
 use crate::shared::browser::route;
 use crate::shared::components::icons;
@@ -47,7 +47,7 @@ struct FeedbackPiece {
     /// The reply pointed out in the thread, where the page was opened at one.
     pointed_out: StoredValue<Option<FeedbackId>>,
     copies: LocalResource<HashMap<ReadingCopyId, ListedReadingCopy>>,
-    book: RwSignal<Option<Book>>,
+    book: RwSignal<Option<BookOutline>>,
     allowed: Allowed,
 }
 
@@ -56,7 +56,7 @@ impl FeedbackPiece {
         provide_context(thread::Threads::here());
         let id = route::project_id(&project);
         Mentionable::provided_for(&id, None);
-        let book = RwSignal::new(None::<Book>);
+        let book = RwSignal::new(None::<BookOutline>);
         let copies = view::copies_listed(&id);
         view::read_into(&id, book);
         let page = Self {

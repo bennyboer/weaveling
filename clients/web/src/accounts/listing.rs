@@ -12,6 +12,7 @@ use crate::shared::browser::moment;
 use crate::shared::components::avatar;
 use crate::shared::components::blocks;
 use crate::shared::components::blocks::{ListCard, Row};
+use crate::shared::components::disclosure;
 use crate::shared::components::icons;
 use crate::shared::components::icons::Icon;
 use crate::speech;
@@ -171,18 +172,27 @@ fn actions(roster: Roster, account: ListedAccount, yourself: bool) -> impl IntoV
     let account = StoredValue::new(account);
     let id = move || account.with_value(|account| account.id.clone());
     let open = Memo::new(move |_| roster.menu_open_on(&id()));
+    let button: NodeRef<html::Button> = NodeRef::new();
 
     html::div()
         .class("actions")
         .on(ev::click, |event| event.stop_propagation())
+        .on(
+            ev::keydown,
+            disclosure::closed_on_escape(
+                move || open.get_untracked(),
+                move || roster.close_menu(),
+                button,
+            ),
+        )
         .child(anything.then(|| {
             (
                 html::button()
+                    .node_ref(button)
                     .r#type("button")
                     .class("menu-button")
                     .attr("aria-label", labelled.clone())
                     .attr("title", labelled)
-                    .attr("aria-haspopup", "menu")
                     .attr("aria-expanded", move || open.get().to_string())
                     .on(ev::click, move |_| roster.toggle_menu(&id()))
                     .child(icons::mark(Icon::More)),
@@ -190,7 +200,7 @@ fn actions(roster: Roster, account: ListedAccount, yourself: bool) -> impl IntoV
                     open.get().then(|| {
                         html::div()
                             .class("menu")
-                            .role("menu")
+                            .on(ev::click, move |_| disclosure::focus_given_back(button))
                             .child(menu_items(roster, account, yourself))
                     })
                 },
@@ -209,7 +219,6 @@ fn menu_items(
         .map(|choice| {
             html::button()
                 .r#type("button")
-                .role("menuitem")
                 .class(("danger", choice.dangerous()))
                 .on(ev::click, move |_| {
                     roster.close_menu();

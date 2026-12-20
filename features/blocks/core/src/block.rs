@@ -92,6 +92,7 @@ pub enum BlockEvent {
 /// until then it lasts as long as the project, as the address asked to stay out of it.
 /// An address's block lifted 90 days ago is forgotten whole, its events and its claim,
 /// by `forget-old-lifted-blocks`. The events of any other block forgotten stay in the event store.
+// TODO D2: forget the stream 90 days after the block is lifted or forgotten
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Block {
     by: BlockedBy,

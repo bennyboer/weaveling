@@ -1,4 +1,5 @@
 use accounts_core::MAIL_EACH_HOUR;
+use guests_core::GUEST_LINKS_EACH_HOUR;
 use invitations_core::INVITATIONS_EACH_HOUR;
 use thiserror::Error;
 
@@ -6,6 +7,7 @@ use super::{Setting, Settings};
 
 pub const WEAVELING_MAIL_ANYONE_EACH_HOUR: &str = "WEAVELING_MAIL_ANYONE_EACH_HOUR";
 pub const WEAVELING_MAIL_INVITATIONS_EACH_HOUR: &str = "WEAVELING_MAIL_INVITATIONS_EACH_HOUR";
+pub const WEAVELING_MAIL_GUEST_LINKS_EACH_HOUR: &str = "WEAVELING_MAIL_GUEST_LINKS_EACH_HOUR";
 
 #[derive(Debug, Error, PartialEq, Eq)]
 #[error("{setting}; set it to how many mails each hour, a whole number above nought")]
@@ -21,6 +23,9 @@ pub struct MailCaps {
     pub anyone_each_hour: u32,
     /// Invitations, by the account inviting.
     pub invitations_each_hour: u32,
+    /// Guests' own links, counted across the whole instance apart from the mail above,
+    /// as whoever holds a link to a reading copy may cause them.
+    pub guest_links_each_hour: u32,
 }
 
 impl Default for MailCaps {
@@ -28,6 +33,7 @@ impl Default for MailCaps {
         Self {
             anyone_each_hour: MAIL_EACH_HOUR,
             invitations_each_hour: INVITATIONS_EACH_HOUR,
+            guest_links_each_hour: GUEST_LINKS_EACH_HOUR,
         }
     }
 }
@@ -39,6 +45,10 @@ impl Settings {
             invitations_each_hour: each_hour(
                 self.mail_invitations_each_hour.as_ref(),
                 INVITATIONS_EACH_HOUR,
+            )?,
+            guest_links_each_hour: each_hour(
+                self.mail_guest_links_each_hour.as_ref(),
+                GUEST_LINKS_EACH_HOUR,
             )?,
         })
     }

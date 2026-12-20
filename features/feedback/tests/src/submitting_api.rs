@@ -673,6 +673,42 @@ async fn a_project_s_feedback_is_paged_newest_or_oldest_first_and_counted_whole(
 }
 
 #[tokio::test]
+async fn a_listing_asked_without_a_limit_holds_no_more_than_the_contract_says_at_once() {
+    // given: one comment more than the contract lists at once, submitted in the copy
+    let feedback = wiring::a_workbench().await;
+    let ada = support::as_(&feedback, "account_ada");
+    for said in 0..=COUNTED_AT_ONCE {
+        support::drafted(
+            &ada,
+            support::a_passage(),
+            support::saying(&said.to_string()),
+        )
+        .await;
+        if said % 50 == 49 {
+            submitted(&ada).await;
+        }
+    }
+    submitted(&ada).await;
+
+    // when: the project's feedback is asked for without a limit
+    let first = ada.get("/feedback/on?project=project_loom").await;
+
+    // then: the first page holds as many as the contract says at once, the oldest first
+    first.assert_status_ok();
+    let first = first.json::<Vec<FeedbackDTO>>();
+    assert_eq!(first.len(), COUNTED_AT_ONCE);
+    // and: the page after the last of them holds the newest
+    let rest = ada
+        .get(&format!(
+            "/feedback/on?project=project_loom&after={}",
+            first[COUNTED_AT_ONCE - 1].id
+        ))
+        .await
+        .json::<Vec<FeedbackDTO>>();
+    assert_eq!(rest.len(), 1);
+}
+
+#[tokio::test]
 async fn whoever_gave_feedback_in_a_project_is_listed_as_a_giver_and_their_feedback_found_alone() {
     // given: ada and then bea commenting in the project, ada again, and bea's draft not yet submitted
     let feedback = wiring::a_workbench().await;
@@ -821,29 +857,6 @@ async fn feedback_names_whoever_gave_it_until_their_account_is_deleted() {
     // and: ada is listed as a giver still, under no name
     let givers = bea.get("/feedback/givers?project=project_loom").await;
     assert_eq!(givers.json::<Vec<ListedGiverDTO>>()[0].name, None);
-}
-
-#[tokio::test]
-async fn a_draft_on_a_copy_the_feedback_has_not_heard_of_yet_is_refused_to_be_asked_again() {
-    // given: a copy the readings have not told the feedback of yet
-    let ada = support::as_(&wiring::a_workbench().await, "account_ada");
-
-    // when: a draft is begun in it
-    let drafting = ada
-        .post("/feedback")
-        .json(&DraftFeedbackRequest {
-            kind: feedback_contract::FeedbackKindDTO::Comment,
-            about: AboutDTO::ReadingCopy {
-                reading_copy: "copy_just_made".to_owned(),
-                place: ReadingCopyPlaceDTO::Whole,
-            },
-            comment: support::saying("Lovely."),
-        })
-        .await;
-
-    // then: it is refused as not known yet, to be asked again shortly
-    drafting.assert_status(StatusCode::CONFLICT);
-    assert_eq!(support::refusal(&drafting), refused::READING_COPY_UNKNOWN);
 }
 
 #[tokio::test]

@@ -5,7 +5,8 @@ use thiserror::Error;
 
 use crate::id::AssetId;
 
-/// One piece stored for an asset: the original as it was uploaded, or a variant made from it.
+/// One piece stored for an asset: the original, turned upright and without what its camera wrote,
+/// or a variant made from it.
 /// A variant is known by its width.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Piece {
@@ -31,7 +32,9 @@ impl ContentsError {
 /// A piece is stored before the asset is recorded as uploaded.
 /// It is removed after the asset is recorded as deleted.
 /// Personal data: the uploaded images, which may show people.
-/// In the database they are kept in `asset_contents`.
+/// Kept in files under a folder, one folder for each asset, or in the database in `asset_contents`.
+/// The original is kept turned upright and written anew, without the EXIF and XMP its camera wrote,
+/// so where a photo was taken is not kept.
 /// Kept to show each image and its variants.
 /// Cleaned up: an asset's pieces are removed right after the asset is deleted.
 /// `forget-stray-asset-contents` removes pieces left behind, once a day.

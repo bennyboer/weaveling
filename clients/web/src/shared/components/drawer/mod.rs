@@ -49,6 +49,8 @@ impl Edge {
 pub struct Drawer {
     open: Switch,
     width: DrawerWidth,
+    /// The tab that opens and closes the drawer, which takes the focus as the drawer is shut from inside.
+    tab: NodeRef<html::Button>,
 }
 
 impl Drawer {
@@ -56,6 +58,7 @@ impl Drawer {
         Self {
             open: Switch::new(kept, open_at_first),
             width: DrawerWidth::as_last_left(format!("{kept}.width")),
+            tab: NodeRef::new(),
         }
     }
 
@@ -79,11 +82,19 @@ impl Drawer {
         self.open.set(false);
     }
 
+    /// Closes the drawer, and gives the focus to its tab, as what held the focus inside it is hidden.
+    fn shut(self) {
+        self.close();
+        if let Some(tab) = self.tab.get_untracked() {
+            _ = tab.focus();
+        }
+    }
+
     /// Closes the drawer on Escape, while it is open, so nothing behind it hears the key.
     fn close_on_escape(self, event: &ev::KeyboardEvent) {
         if event.key() == "Escape" && self.open.is_on_untracked() {
             event.stop_propagation();
-            self.close();
+            self.shut();
         }
     }
 }
@@ -122,6 +133,7 @@ fn tab(
     let width = drawer.width();
 
     html::button()
+        .node_ref(drawer.tab)
         .r#type("button")
         .class(format!("drawer-tab {}", edge.class()))
         .attr("aria-expanded", move || drawer.is_open().to_string())
@@ -181,7 +193,7 @@ where
                         .attr("aria-label", move || {
                             speech::say_with("drawer-close", &[("drawer", called.into())])
                         })
-                        .on(ev::click, move |_| drawer.close())
+                        .on(ev::click, move |_| drawer.shut())
                         .child("\u{00d7}"),
                 )),
                 body,

@@ -1,13 +1,13 @@
 use gloo_net::http::Request;
 use readings_contract::{
     ContentsDTO, ExtendReadingCopyRequest, ListedReadingCopyDTO, MakeReadingCopyRequest,
-    ReadingCopyDTO, RenameReadingCopyRequest, SharedDTO,
+    OutlinedSectionDTO, ReadingCopyDTO, RenameReadingCopyRequest, SharedDTO,
 };
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
 use crate::projects::model::ProjectId;
-use crate::readings::model::Book;
+use crate::readings::model::{Book, OutlinedSection};
 use crate::readings::reading_copies::{ListedReadingCopy, ReadingCopyId};
 use crate::shared::networking::http;
 use crate::shared::networking::http::ApiError;
@@ -21,6 +21,17 @@ pub async fn live_book(project: &ProjectId) -> Result<Book, ApiError> {
     let told: ContentsDTO = http::got(&format!("{LIVE}?project={project}"), SUBJECT).await?;
 
     Ok(crate::readings::model::to_book(told))
+}
+
+/// The sections of a project's work as it is written now, in reading order, without any text.
+pub async fn live_outline(project: &ProjectId) -> Result<Vec<OutlinedSection>, ApiError> {
+    let told: Vec<OutlinedSectionDTO> =
+        http::got(&format!("{LIVE}/outline?project={project}"), SUBJECT).await?;
+
+    Ok(told
+        .into_iter()
+        .map(crate::readings::model::to_outlined_section)
+        .collect())
 }
 
 /// Every reading copy of a project, newest first.

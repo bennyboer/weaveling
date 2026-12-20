@@ -9,24 +9,15 @@ pub struct Placement {
 }
 
 pub fn placements(book: &Outline) -> HashMap<SectionId, Placement> {
-    let read = book.in_reading_order();
-    let mut under: HashMap<Option<SectionId>, Vec<SectionId>> = HashMap::new();
-    for (_, section) in &read {
-        under
-            .entry(section.parent.clone())
-            .or_default()
-            .push(section.id.clone());
-    }
-
-    read.into_iter()
+    book.sections
+        .reading_order()
+        .into_iter()
         .map(|(_, section)| {
-            let siblings = under.get(&section.parent).cloned().unwrap_or_default();
-
             (
-                section.id.clone(),
+                section.clone(),
                 Placement {
-                    parent: section.parent.clone(),
-                    siblings,
+                    parent: book.sections.parent_of(section).cloned(),
+                    siblings: book.sections.siblings_of(section).to_vec(),
                 },
             )
         })
@@ -43,12 +34,13 @@ pub struct Removed {
 pub fn removed(before: &Outline, after: &Outline) -> Vec<Removed> {
     before
         .sections
-        .iter()
-        .filter(|was| after.sections.iter().all(|now| now.id != was.id))
+        .placed()
+        .into_iter()
+        .filter(|was| !after.sections.holds(&was.section))
         .map(|was| Removed {
-            section: was.id.clone(),
-            title: was.title.clone(),
-            scenes: was.scenes(),
+            scenes: crate::outline::model::scenes_in(&was.attachments),
+            section: was.section,
+            title: was.title,
         })
         .collect()
 }

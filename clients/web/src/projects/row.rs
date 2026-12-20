@@ -10,6 +10,7 @@ use crate::projects::overlays::Overlays;
 use crate::projects::workspace::Workspace;
 use crate::shared::browser::moment;
 use crate::shared::browser::route;
+use crate::shared::components::disclosure;
 use crate::speech;
 
 /// A project in the workspace's list: its name leading into it, when it last changed, and its menu;
@@ -20,6 +21,7 @@ pub struct ProjectRow {
     renaming: RwSignal<bool>,
     draft: RwSignal<String>,
     field: NodeRef<Input>,
+    menu_button: NodeRef<html::Button>,
     owning: Memo<bool>,
     workspace: Workspace,
     overlays: Overlays,
@@ -34,6 +36,7 @@ impl ProjectRow {
             project: StoredValue::new(project),
             renaming: RwSignal::new(false),
             field: NodeRef::new(),
+            menu_button: NodeRef::new(),
             owning: Memo::new(move |_| roles.owns(&owned)),
             workspace,
             overlays,
@@ -147,10 +150,19 @@ impl ProjectRow {
     }
 
     /// The menu that renames or trashes the project, which only its owner sees.
+    /// Escape closes it and gives the focus back to its button, as trashing does before it asks.
     fn menu(self) -> impl IntoView {
         html::div()
             .class("actions")
             .on(ev::click, |event| event.stop_propagation())
+            .on(
+                ev::keydown,
+                disclosure::closed_on_escape(
+                    move || self.menu_open(),
+                    move || self.overlays.close_menu(),
+                    self.menu_button,
+                ),
+            )
             .child((
                 move || self.owning.get().then(|| self.menu_button()),
                 move || self.menu_open().then(|| self.menu_items()),
@@ -159,9 +171,9 @@ impl ProjectRow {
 
     fn menu_button(self) -> impl IntoView {
         html::button()
+            .node_ref(self.menu_button)
             .class("menu-button")
             .attr("aria-label", speech::said("project-more-actions"))
-            .attr("aria-haspopup", "menu")
             .attr("aria-expanded", move || self.menu_open().to_string())
             .on(ev::click, move |_| {
                 self.overlays
@@ -171,9 +183,8 @@ impl ProjectRow {
     }
 
     fn menu_items(self) -> impl IntoView {
-        html::div().class("menu").role("menu").child((
+        html::div().class("menu").child((
             html::button()
-                .role("menuitem")
                 .on(ev::click, move |_| {
                     self.overlays.close_menu();
                     self.begin_renaming();
@@ -181,9 +192,9 @@ impl ProjectRow {
                 .child(speech::said("project-rename")),
             html::button()
                 .class("danger")
-                .role("menuitem")
                 .on(ev::click, move |_| {
                     self.overlays.close_menu();
+                    disclosure::focus_given_back(self.menu_button);
                     self.overlays.ask_to_trash(self.project.get_value());
                 })
                 .child(speech::said("project-trash")),

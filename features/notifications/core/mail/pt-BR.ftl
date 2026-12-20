@@ -1,4 +1,5 @@
 someone = Alguém
+giver-guest = { $name } (convidado)
 unnamed-project = um projeto
 role = { $role ->
         [owner] dono(a)

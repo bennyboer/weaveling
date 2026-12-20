@@ -52,15 +52,16 @@ const ASKED: &str = "
 const GIVERS_IN: &str =
     "SELECT giver FROM givers WHERE project = ?1 ORDER BY submitted_at, written_at, feedback";
 
+/// Whoever gave on the subject, and whoever replied to what was given there, each part found by its subject.
 const GIVERS_ON: &str = "
-    SELECT DISTINCT written_by FROM feedback
-    WHERE submitted_at IS NOT NULL AND comment IS NOT NULL
-      AND (
-        (subject_kind = ?1 AND subject_id = ?2)
-        OR (subject_kind = 'feedback' AND subject_id IN (
-            SELECT feedback FROM feedback WHERE subject_kind = ?1 AND subject_id = ?2
-        ))
-      )
+    SELECT written_by FROM feedback
+    WHERE subject_kind = ?1 AND subject_id = ?2
+      AND submitted_at IS NOT NULL AND comment IS NOT NULL
+    UNION
+    SELECT reply.written_by FROM feedback AS given
+    JOIN feedback AS reply ON reply.subject_kind = 'feedback' AND reply.subject_id = given.feedback
+    WHERE given.subject_kind = ?1 AND given.subject_id = ?2
+      AND reply.submitted_at IS NOT NULL AND reply.comment IS NOT NULL
 ";
 
 /// A giver's row made again from their first piece submitted in the project, or gone with the last of them.
@@ -290,6 +291,22 @@ impl FeedbackCatalog for SqliteFeedbackCatalog {
         .as_ref()
         .map(catalogued)
         .transpose()
+    }
+
+    async fn pieces(&self, pieces: &[FeedbackId]) -> Result<Vec<CataloguedFeedback>, CatalogError> {
+        let asked: Vec<String> = pieces.iter().map(ToString::to_string).collect();
+        let asked = serde_json::to_string(&asked).expect("ids are plain data");
+
+        sqlx::query(AssertSqlSafe(format!(
+            "SELECT {COLUMNS} FROM feedback WHERE feedback IN (SELECT value FROM json_each(?1))"
+        )))
+        .bind(asked)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(CatalogError::backend)?
+        .iter()
+        .map(catalogued)
+        .collect()
     }
 
     async fn drafts_of(

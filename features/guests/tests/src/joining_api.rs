@@ -1,5 +1,6 @@
 use axum::http::StatusCode;
 use axum_test::TestResponse;
+use futures_util::future;
 use guests_contract::{
     GuestInvitationDTO, InvitedToDTO, JoinAsAccountRequest, JoinAsGuestRequest, JoinedDTO,
     JoinedGuestDTO, JoinedSubjectDTO, MakeGuestInvitationsRequest, SubjectDTO, refused,
@@ -8,8 +9,8 @@ use guests_core::{ProjectLink, ReadingCopyLink, Subject};
 use serde_json::Value;
 
 use crate::support::{
-    Guests, IssuingAnswer, NOW, SERVED_AT, an_invitation, an_invitation_for, extended,
-    guest_session_set, guests, named, refusal, signed_up,
+    Guests, INVITED_TO, IssuingAnswer, NOW, SERVED_AT, an_invitation, an_invitation_for, extended,
+    following_link, guest_session_set, guests, named, refusal, signed_up,
 };
 
 /// The guests feature having heard of the loom's name, and the token of a link ada made to the loom as asked.
@@ -116,7 +117,7 @@ async fn someone_joins_through_a_link_as_a_guest_and_is_told_their_own_link_once
     assert!(joined.mailed);
     let mailed = guests.mailbox.sent_to("priya@example.org");
     assert_eq!(mailed.len(), 1);
-    assert!(mailed[0].body.contains(&format!("{SERVED_AT}/guest/{own}")));
+    assert!(mailed[0].body.contains(&format!("{SERVED_AT}/guest#{own}")));
     assert!(mailed[0].body.contains("“Chapters 1–3”"));
     // and: the link counts her
     assert_eq!(joined_on_the_loom(&guests).await, [1]);
@@ -156,7 +157,8 @@ async fn a_link_lets_no_more_join_than_it_was_made_for() {
     assert_eq!(
         guests
             .anyone()
-            .get(&format!("/guests/invitations/{token}"))
+            .post(INVITED_TO)
+            .json(&following_link(&token))
             .await
             .json::<InvitedToDTO>(),
         InvitedToDTO::Full
@@ -178,7 +180,7 @@ async fn a_link_asking_a_password_lets_in_only_whoever_gives_it_and_holds_back_t
     let wrong = joins(&guests, &token, "Jonas", Some("warp")).await;
     let right = joins(&guests, &token, "Priya", Some("weft")).await;
 
-    // then: only the right one is let in
+    // then: only the right one is let in, which forgives the wrong ones before it
     for refused_one in [&without, &wrong] {
         refused_one.assert_status(StatusCode::FORBIDDEN);
         assert_eq!(refusal(refused_one), refused::PASSWORD_WRONG);
@@ -186,7 +188,7 @@ async fn a_link_asking_a_password_lets_in_only_whoever_gives_it_and_holds_back_t
     right.assert_status(StatusCode::CREATED);
 
     // when: wrong passwords are tried until they are held back
-    for _ in 2..guests_core::PASSWORD_TRIES.free {
+    for _ in 0..guests_core::PASSWORD_TRIES.free {
         joins(&guests, &token, "Mallory", Some("guess"))
             .await
             .assert_status(StatusCode::FORBIDDEN);
@@ -206,6 +208,37 @@ async fn a_link_asking_a_password_lets_in_only_whoever_gives_it_and_holds_back_t
         .await
         .assert_status(StatusCode::CREATED);
     assert_eq!(joined_on_the_loom(&guests).await, [2]);
+}
+
+#[tokio::test]
+async fn wrong_passwords_tried_at_once_get_no_more_guesses_than_tried_one_by_one() {
+    // given: a link asking a password
+    let (guests, token) = a_link(MakeGuestInvitationsRequest {
+        password: Some("weft".to_owned()),
+        ..an_invitation("copy_loom", "Writing group")
+    })
+    .await;
+
+    // when: twice as many wrong passwords as are forgiven are tried all at once
+    let tries = 2 * guests_core::PASSWORD_TRIES.free;
+    let answers =
+        future::join_all((0..tries).map(|_| joins(&guests, &token, "Mallory", Some("guess"))))
+            .await;
+
+    // then: no more are checked than are forgiven, and the rest are held back
+    let checked = answers
+        .iter()
+        .filter(|answer| refusal(answer) == refused::PASSWORD_WRONG)
+        .count();
+    let held_back = answers
+        .iter()
+        .filter(|answer| refusal(answer) == refused::TRIES_HELD_BACK)
+        .count();
+    assert_eq!(
+        (checked, held_back),
+        (5, 5),
+        "each try is counted before its password is checked, so tries sent together cannot all pass a count none of them made yet"
+    );
 }
 
 #[tokio::test]
@@ -364,7 +397,8 @@ async fn a_member_of_the_project_following_a_link_is_sent_to_the_copy_and_joins_
     // when: bea, a reader of the project, follows it, and joins as herself
     let invited = guests
         .as_("account_bea")
-        .get(&format!("/guests/invitations/{token}"))
+        .post(INVITED_TO)
+        .json(&following_link(&token))
         .await;
     let joined = joins_as(&guests, "account_bea", &token, None).await;
 
@@ -388,7 +422,8 @@ async fn a_member_of_the_project_following_a_link_is_sent_to_the_copy_and_joins_
     // when: bea follows it again, now that it is full
     let full = guests
         .as_("account_bea")
-        .get(&format!("/guests/invitations/{token}"))
+        .post(INVITED_TO)
+        .json(&following_link(&token))
         .await;
 
     // then: she is still sent to the copy in her project, as the link was never to keep her out

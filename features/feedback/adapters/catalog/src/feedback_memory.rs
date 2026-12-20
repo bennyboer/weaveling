@@ -74,6 +74,15 @@ impl FeedbackCatalog for InMemoryFeedbackCatalog {
         Ok(self.read().iter().find(|kept| &kept.id == piece).cloned())
     }
 
+    async fn pieces(&self, pieces: &[FeedbackId]) -> Result<Vec<CataloguedFeedback>, CatalogError> {
+        Ok(self
+            .read()
+            .iter()
+            .filter(|kept| pieces.contains(&kept.id))
+            .cloned()
+            .collect())
+    }
+
     async fn drafts_of(
         &self,
         asked: &Asked,

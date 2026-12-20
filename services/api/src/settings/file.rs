@@ -33,6 +33,7 @@ struct FiledServer {
 #[serde(default, deny_unknown_fields)]
 struct FiledStorage {
     database_url: Option<toml::Value>,
+    pool_per_feature: Option<toml::Value>,
     data: Option<toml::Value>,
 }
 
@@ -52,6 +53,7 @@ struct FiledMail {
     log: Option<toml::Value>,
     anyone_each_hour: Option<toml::Value>,
     invitations_each_hour: Option<toml::Value>,
+    guest_links_each_hour: Option<toml::Value>,
     from: Option<toml::Value>,
     smtp_host: Option<toml::Value>,
     smtp_port: Option<toml::Value>,
@@ -101,6 +103,10 @@ impl Settings {
             client_dir: setting(key("server.client_dir"), filed.server.client_dir),
             reload_port: None,
             database_url: setting(key("storage.database_url"), filed.storage.database_url),
+            pool_per_feature: setting(
+                key("storage.pool_per_feature"),
+                filed.storage.pool_per_feature,
+            ),
             data: setting(key("storage.data"), filed.storage.data),
             accounts: setting(key("accounts.enabled"), filed.accounts.enabled),
             sign_up: setting(key("accounts.sign_up"), filed.accounts.sign_up),
@@ -113,6 +119,10 @@ impl Settings {
             mail_invitations_each_hour: setting(
                 key("mail.invitations_each_hour"),
                 filed.mail.invitations_each_hour,
+            ),
+            mail_guest_links_each_hour: setting(
+                key("mail.guest_links_each_hour"),
+                filed.mail.guest_links_each_hour,
             ),
             mail_from: setting(key("mail.from"), filed.mail.from),
             mail_smtp_host: setting(key("mail.smtp_host"), filed.mail.smtp_host),

@@ -1,7 +1,6 @@
 mod catalog;
 mod error;
 mod id;
-mod kept_blocks;
 mod mailing;
 mod notice;
 mod notice_mail;
@@ -14,14 +13,19 @@ pub use catalog::{
 pub use email::{AddressDigest, AddressKey, UnsubscribeToken};
 pub use error::NotificationsError;
 pub use id::NoticeId;
-pub use kept_blocks::{Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject, KeptBlocks};
+pub use kept_blocks::{
+    Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject, HearsBlocks, KeptBlocks,
+    KeptBlocksError,
+};
 pub use mailing::NoticeMailing;
 pub use notice::{
-    About, FeedbackLink, GuestInvitationLink, InvitationLink, InvitedInto, KIND, Notice,
-    NoticeCommand, NoticeError, NoticeEvent, ProjectLink, Quote, Quoted, ReadingCopyLink,
-    Recipient, Role, Sharable, Shared, Subject, SubmissionLink, Undelivered,
+    About, FeedbackLink, GuestGiver, GuestInvitationLink, GuestLink, InvitationLink, InvitedInto,
+    KIND, Notice, NoticeCommand, NoticeError, NoticeEvent, ProjectLink, Quote, Quoted,
+    ReadingCopyLink, Recipient, Role, Sharable, Shared, Subject, SubmissionLink, Undelivered,
 };
-pub use notifications::{DISMISSED_KEPT_FOR, Names, NotificationsCore, UNDISMISSED_KEPT_FOR};
+pub use notifications::{
+    DISMISSED_KEPT_FOR, Names, NotificationsCore, OPEN_LISTED_AT_MOST, UNDISMISSED_KEPT_FOR,
+};
 pub use settings::{
     Channel, Channels, NoticeKind, NotificationSettings, SETTINGS_KIND, SettingsCommand,
     SettingsError, SettingsEvent,

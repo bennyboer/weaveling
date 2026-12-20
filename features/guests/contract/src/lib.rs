@@ -774,6 +774,13 @@ pub struct JoinedSubjectDTO {
     pub joined_at: String,
 }
 
+/// A link followed, to learn what it leads to before joining.
+/// The token travels in the body, so it reaches no log of the paths asked for.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct InvitedToRequest {
+    pub token: String,
+}
+
 /// A guest's own link, followed to come back as themselves, perhaps on another device.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct ComeBackRequest {

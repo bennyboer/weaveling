@@ -15,6 +15,8 @@ pub struct News {
     pub project_name: Option<String>,
     pub by: Option<String>,
     pub by_name: Option<String>,
+    /// Whether whoever it is from gave feedback as a guest to its project, so they are named as one.
+    pub by_a_guest: bool,
     pub told: Told,
 }
 
@@ -38,11 +40,15 @@ pub enum Told {
         copy: String,
         comments: u32,
         remarks: u32,
+        by_a_guest: Option<GuestGiver>,
     },
-    /// Someone replied in a thread the account watches, leading to the comment the thread is on.
+    /// Someone replied in a thread the account watches, leading to the comment the thread is on;
+    /// for an account outside the project, in the subject shared with it that it reads the thread in.
     Replied {
         project: String,
         feedback: FeedbackId,
+        subject: Option<Subject>,
+        by_a_guest: Option<GuestGiver>,
     },
     /// Something of a project was shared with the account by a link made for its address,
     /// which opens the joining page.
@@ -56,6 +62,28 @@ pub enum Told {
         to: String,
         undelivered: Undelivered,
     },
+}
+
+/// Whoever gave feedback as a guest to its project: a guest without an account by the name they went by,
+/// where it is known, and an account outside the project by none, as the notice's names name it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuestGiver {
+    pub name: Option<String>,
+}
+
+impl Told {
+    /// Whoever gave the feedback it tells of, where they are a guest to its project.
+    pub fn by_a_guest(&self) -> Option<&GuestGiver> {
+        match self {
+            Self::FeedbackGiven { by_a_guest, .. } | Self::Replied { by_a_guest, .. } => {
+                by_a_guest.as_ref()
+            }
+            Self::RoleChanged { .. }
+            | Self::Mentioned { .. }
+            | Self::SharedWithYou { .. }
+            | Self::NotDelivered { .. } => None,
+        }
+    }
 }
 
 /// What a notice that could not be delivered was about, as far as the account that did it can act on it.

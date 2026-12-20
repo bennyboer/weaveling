@@ -114,6 +114,16 @@ impl OutlineCatalog for Outlines {
         Ok(false)
     }
 
+    async fn keep_language(
+        &self,
+        _transaction: &mut Transaction,
+        _project: &ProjectLink,
+        _language: Option<&str>,
+        _version: u64,
+    ) -> Result<bool, CatalogError> {
+        Ok(false)
+    }
+
     async fn forget_book(
         &self,
         _transaction: &mut Transaction,
@@ -196,6 +206,7 @@ fn text(words: &str) -> Vec<Block> {
 fn readings(sections: Vec<OutlinedSection>, texts: &[(&str, &str)]) -> ReadingsCore {
     let outline = BookOutline {
         title: "The Loom".to_owned(),
+        language: None,
         sections,
     };
 

@@ -94,6 +94,38 @@ impl Chore for ForgetDeletedGuestInvitations {
     }
 }
 
+/// How many invitations waiting for their subject are dropped at once.
+const PENDING_EACH_ROUND: u64 = 100;
+
+/// Every ten minutes, drops the people invited to a subject that was not heard of within an hour.
+pub struct DropPendingGuestInvitations {
+    guests: GuestsCore,
+}
+
+impl DropPendingGuestInvitations {
+    pub fn new(guests: GuestsCore) -> Self {
+        Self { guests }
+    }
+}
+
+#[async_trait]
+impl Chore for DropPendingGuestInvitations {
+    fn named(&self) -> &'static str {
+        "drop-pending-guest-invitations"
+    }
+
+    fn every(&self) -> Duration {
+        Duration::from_secs(10 * 60)
+    }
+
+    async fn carry_out(&self) -> Result<u64, Box<dyn Error + Send + Sync>> {
+        Ok(self
+            .guests
+            .drop_pending_invitations(PENDING_EACH_ROUND)
+            .await?)
+    }
+}
+
 /// Once a day, forgets whole the known guests without a guest left who were last contacted long enough ago.
 pub struct ForgetUncontactedKnownGuests {
     guests: GuestsCore,

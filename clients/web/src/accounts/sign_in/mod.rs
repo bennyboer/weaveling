@@ -187,14 +187,11 @@ impl Forms {
     }
 
     fn notice(self) -> impl IntoView {
-        move || {
-            self.notice.get().map(|message| {
-                html::p()
-                    .class("notice")
-                    .role("status")
-                    .child(speech::said(message))
-            })
-        }
+        crate::shared::components::status::status(move || {
+            self.notice
+                .get()
+                .map(|message| html::p().class("notice").child(speech::said(message)))
+        })
     }
 
     fn sent_to(self) -> impl IntoView {

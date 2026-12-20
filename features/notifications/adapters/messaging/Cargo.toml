@@ -15,6 +15,7 @@ inbox = { version = "0.1.0", path = "../../../../libraries/inbox", package = "we
 messaging = { version = "0.1.0", path = "../../../../libraries/messaging", package = "weaveling-messaging" }
 notifications-contract = { version = "0.1.0", path = "../../contract", package = "weaveling-notifications-contract" }
 notifications-core = { version = "0.1.0", path = "../../core", package = "weaveling-notifications-core" }
+notifications-wire = { version = "0.1.0", path = "../wire", package = "weaveling-notifications-wire" }
 transacting = { version = "0.1.0", path = "../../../../libraries/transacting", package = "weaveling-transacting" }
 
 # Foreign contracts: another feature's published events.

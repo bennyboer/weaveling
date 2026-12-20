@@ -8,6 +8,7 @@ use crate::accounts::{HeldKey, SecondFactorInUse, authenticator};
 use crate::shared::browser::moment;
 use crate::shared::components::blocks;
 use crate::shared::components::blocks::Row;
+use crate::shared::components::disclosure;
 use crate::shared::components::icons::{self, Icon};
 use crate::speech;
 
@@ -81,17 +82,26 @@ fn way_menu(
         this.with_value(|this| menu.with(|shown| shown.as_deref() == Some(this.as_str())))
     });
     let items = StoredValue::new(items);
+    let button: NodeRef<html::Button> = NodeRef::new();
 
     html::div()
         .class("way-actions")
         .on(ev::click, |event| event.stop_propagation())
+        .on(
+            ev::keydown,
+            disclosure::closed_on_escape(
+                move || open.get_untracked(),
+                move || menu.set(None),
+                button,
+            ),
+        )
         .child((
             html::button()
+                .node_ref(button)
                 .r#type("button")
                 .class("menu-button")
                 .attr("aria-label", labelled.clone())
                 .attr("title", labelled)
-                .attr("aria-haspopup", "menu")
                 .attr("aria-expanded", move || open.get().to_string())
                 .on(ev::click, move |_| {
                     this.with_value(|this| {
@@ -101,14 +111,18 @@ fn way_menu(
                     })
                 })
                 .child(icons::mark(Icon::More)),
-            move || open.get().then(|| menu_items(menu, items)),
+            move || open.get().then(|| menu_items(menu, items, button)),
         ))
 }
 
-fn menu_items(menu: RwSignal<Option<String>>, items: StoredValue<Vec<MenuItem>>) -> impl IntoView {
+fn menu_items(
+    menu: RwSignal<Option<String>>,
+    items: StoredValue<Vec<MenuItem>>,
+    button: NodeRef<html::Button>,
+) -> impl IntoView {
     html::div()
         .class("menu")
-        .role("menu")
+        .on(ev::click, move |_| disclosure::focus_given_back(button))
         .child(items.with_value(|listed| {
             listed
                 .iter()
@@ -116,7 +130,6 @@ fn menu_items(menu: RwSignal<Option<String>>, items: StoredValue<Vec<MenuItem>>)
                 .map(|(at, (label, danger, _))| {
                     html::button()
                         .r#type("button")
-                        .role("menuitem")
                         .class(("danger", *danger))
                         .on(ev::click, move |_| {
                             menu.set(None);

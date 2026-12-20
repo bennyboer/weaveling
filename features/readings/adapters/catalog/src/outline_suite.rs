@@ -43,6 +43,24 @@ impl<C: OutlineCatalog> Committing<'_, C> {
         .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
 
+    pub async fn keep_language(
+        &self,
+        project: &ProjectLink,
+        language: Option<&str>,
+        version: u64,
+    ) -> Result<bool, CatalogError> {
+        transacting::retrying!(self.transactions, |transaction| {
+            let kept = self
+                .catalog
+                .keep_language(transaction, project, language, version)
+                .await
+                .map_err(Tried::Refused)?;
+
+            Ok(kept)
+        })
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
+    }
+
     pub async fn forget_book(
         &self,
         project: &ProjectLink,
@@ -187,6 +205,7 @@ pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
         outline_of(catalog, "project_kept").await,
         Some(BookOutline {
             title: "The Loom".to_owned(),
+            language: None,
             sections: morning(),
         })
     );
@@ -215,6 +234,7 @@ pub async fn a_book_is_its_title_and_its_sections_in_their_order(
         book,
         Some(BookOutline {
             title: "The Loom".to_owned(),
+            language: None,
             sections: morning(),
         })
     );
@@ -232,6 +252,7 @@ pub async fn a_book_with_only_a_title_has_no_sections_and_one_with_only_an_outli
         outline_of(catalog, "project_titled").await,
         Some(BookOutline {
             title: "The Loom".to_owned(),
+            language: None,
             sections: vec![],
         })
     );
@@ -239,6 +260,7 @@ pub async fn a_book_with_only_a_title_has_no_sections_and_one_with_only_an_outli
         outline_of(catalog, "project_outlined").await,
         Some(BookOutline {
             title: String::new(),
+            language: None,
             sections: morning(),
         })
     );
@@ -299,6 +321,61 @@ pub async fn a_late_title_does_not_undo_a_newer_one(catalog: &Committing<'_, imp
     );
 }
 
+pub async fn a_book_is_in_the_language_last_named_and_counts_its_versions_apart(
+    catalog: &Committing<'_, impl OutlineCatalog>,
+) {
+    // given: a book with its title kept at a high version
+    title_kept(catalog, "project_loom", "The Loom", 9).await;
+
+    // when: its language is named German, then French, then nothing, and German comes again late
+    for (language, version, kept) in [
+        (Some("de"), 2, true),
+        (Some("fr"), 3, true),
+        (None, 4, true),
+        (Some("de"), 2, false),
+    ] {
+        assert_eq!(
+            catalog
+                .keep_language(&a_project("project_loom"), language, version)
+                .await
+                .expect("keeping should succeed"),
+            kept,
+            "language at {version}"
+        );
+    }
+
+    // then: the book names no language, and keeps its title
+    assert_eq!(
+        outline_of(catalog, "project_loom").await,
+        Some(BookOutline {
+            title: "The Loom".to_owned(),
+            language: None,
+            sections: vec![],
+        })
+    );
+}
+
+pub async fn a_book_holds_the_language_its_details_name(
+    catalog: &Committing<'_, impl OutlineCatalog>,
+) {
+    // given: a book's title
+    title_kept(catalog, "project_loom", "Der Webstuhl", 1).await;
+
+    // when: its language is named German
+    catalog
+        .keep_language(&a_project("project_loom"), Some("de"), 2)
+        .await
+        .expect("keeping should succeed");
+
+    // then: the book is in German
+    assert_eq!(
+        outline_of(catalog, "project_loom")
+            .await
+            .and_then(|book| book.language),
+        Some("de".to_owned())
+    );
+}
+
 pub async fn the_title_and_the_outline_each_count_their_own_versions(
     catalog: &Committing<'_, impl OutlineCatalog>,
 ) {
@@ -313,6 +390,7 @@ pub async fn the_title_and_the_outline_each_count_their_own_versions(
         outline_of(catalog, "project_loom").await,
         Some(BookOutline {
             title: "The Loom".to_owned(),
+            language: None,
             sections: morning(),
         })
     );
@@ -349,7 +427,7 @@ pub async fn a_forgotten_book_is_not_there_and_nothing_late_brings_it_back(
     outline_kept(catalog, "project_loom", &morning(), 1).await;
     book_forgotten(catalog, "project_loom", at(1_000)).await;
 
-    // when: a newer outline and title of it arrive late
+    // when: a newer outline, title and language of it arrive late
     let outline = catalog
         .keep_outline(&a_project("project_loom"), &evening(), 9)
         .await
@@ -358,10 +436,15 @@ pub async fn a_forgotten_book_is_not_there_and_nothing_late_brings_it_back(
         .keep_title(&a_project("project_loom"), "Too late", 9)
         .await
         .expect("keeping should succeed");
+    let language = catalog
+        .keep_language(&a_project("project_loom"), Some("de"), 9)
+        .await
+        .expect("keeping should succeed");
 
-    // then: neither is kept, and the book is not there
+    // then: none is kept, and the book is not there
     assert!(!outline);
     assert!(!title);
+    assert!(!language);
     assert_eq!(outline_of(catalog, "project_loom").await, None);
 }
 
@@ -464,6 +547,14 @@ macro_rules! outline_conformance_tests {
         $crate::outline_suite::outline_conformance_case!(
             $workbench,
             the_title_and_the_outline_each_count_their_own_versions
+        );
+        $crate::outline_suite::outline_conformance_case!(
+            $workbench,
+            a_book_holds_the_language_its_details_name
+        );
+        $crate::outline_suite::outline_conformance_case!(
+            $workbench,
+            a_book_is_in_the_language_last_named_and_counts_its_versions_apart
         );
         $crate::outline_suite::outline_conformance_case!($workbench, keeping_says_whether_it_kept);
         $crate::outline_suite::outline_conformance_case!(

@@ -12,7 +12,23 @@ mod known_postgres;
 mod known_sqlite;
 #[cfg(test)]
 mod known_suite;
+mod mail_blocks_memory;
+#[cfg(feature = "postgres")]
+mod mail_blocks_postgres;
+#[cfg(feature = "sqlite")]
+mod mail_blocks_sqlite;
+#[cfg(test)]
+mod mail_blocks_suite;
 mod memory;
+#[cfg(any(feature = "postgres", feature = "sqlite"))]
+mod pending_columns;
+mod pending_memory;
+#[cfg(feature = "postgres")]
+mod pending_postgres;
+#[cfg(feature = "sqlite")]
+mod pending_sqlite;
+#[cfg(test)]
+mod pending_suite;
 mod project_names_memory;
 #[cfg(feature = "postgres")]
 mod project_names_postgres;
@@ -47,7 +63,9 @@ mod memory_tests;
 
 pub use guests_memory::InMemoryGuestCatalog;
 pub use known_memory::InMemoryKnownProjectGuestCatalog;
+pub use mail_blocks_memory::InMemoryMailBlocks;
 pub use memory::{InMemoryGuestInvitationCatalog, InMemorySubjectCatalog};
+pub use pending_memory::InMemoryPendingGuestInvitations;
 pub use project_names_memory::InMemoryProjectNameCatalog;
 pub use sessions_memory::InMemoryGuestSessions;
 
@@ -59,6 +77,14 @@ pub use guests_sqlite::SqliteGuestCatalog;
 pub use known_postgres::PostgresKnownProjectGuestCatalog;
 #[cfg(feature = "sqlite")]
 pub use known_sqlite::SqliteKnownProjectGuestCatalog;
+#[cfg(feature = "postgres")]
+pub use mail_blocks_postgres::PostgresMailBlocks;
+#[cfg(feature = "sqlite")]
+pub use mail_blocks_sqlite::SqliteMailBlocks;
+#[cfg(feature = "postgres")]
+pub use pending_postgres::PostgresPendingGuestInvitations;
+#[cfg(feature = "sqlite")]
+pub use pending_sqlite::SqlitePendingGuestInvitations;
 #[cfg(feature = "postgres")]
 pub use postgres::{PostgresGuestInvitationCatalog, PostgresSubjectCatalog};
 #[cfg(feature = "postgres")]

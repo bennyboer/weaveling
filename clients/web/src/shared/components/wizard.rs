@@ -1,5 +1,6 @@
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
+use wasm_bindgen::JsCast;
 
 use crate::speech;
 
@@ -45,20 +46,25 @@ pub trait Step: Copy + PartialEq + Send + Sync + 'static {
 }
 
 /// Which step the wizard is on, told in words, Step 2 of 3 and its name, and drawn as a bar of them all.
+/// The words are read out as the step changes, and take the focus where the button pressed to get there is gone.
 pub fn where_it_stands<S: Step>(step: RwSignal<S>) -> impl IntoView {
     (
-        html::p().class("wizard-step").child(move || {
-            let at = step.get();
+        html::p()
+            .class("wizard-step")
+            .attr("aria-live", "polite")
+            .attr("tabindex", "-1")
+            .child(move || {
+                let at = step.get();
 
-            speech::say_with(
-                "wizard-step",
-                &[
-                    ("step", at.counted().into()),
-                    ("count", S::ALL.len().into()),
-                    ("named", speech::say(at.named()).into()),
-                ],
-            )
-        }),
+                speech::say_with(
+                    "wizard-step",
+                    &[
+                        ("step", at.counted().into()),
+                        ("count", S::ALL.len().into()),
+                        ("named", speech::say(at.named()).into()),
+                    ],
+                )
+            }),
         html::div()
             .class("wizard-bar")
             .attr("aria-hidden", "true")
@@ -83,41 +89,59 @@ pub fn where_it_stands<S: Step>(step: RwSignal<S>) -> impl IntoView {
 
 /// The way through the wizard: Cancel on the first step and Back on the others, then Next,
 /// which goes on only while `may_go_on` holds, and on the last step what `finishing` draws in its place.
+/// Back and Next stay the same buttons from step to step, so the focus stays on them;
+/// where Next gives way to `finishing`, the focus goes to the words telling the step.
 pub fn way_through<S: Step>(
     step: RwSignal<S>,
     close: impl Fn() + Copy + Send + Sync + 'static,
     may_go_on: impl Fn() -> bool + Copy + Send + Sync + 'static,
     finishing: impl Fn() -> AnyView + Send + Sync + 'static,
 ) -> impl IntoView {
-    move || {
-        let at = step.get();
+    let first = Memo::new(move |_| step.get().is_first());
+    let last = Memo::new(move |_| step.get().is_last());
 
-        html::div().class("dialog-actions").child((
-            if at.is_first() {
-                html::button()
-                    .r#type("button")
-                    .on(ev::click, move |_| close())
-                    .child(speech::said("cancel"))
-                    .into_any()
-            } else {
-                html::button()
-                    .r#type("button")
-                    .on(ev::click, move |_| step.set(at.before()))
-                    .child(speech::said("wizard-back"))
-                    .into_any()
-            },
-            if at.is_last() {
+    html::div().class("dialog-actions").child((
+        html::button()
+            .r#type("button")
+            .on(ev::click, move |_| {
+                if first.get_untracked() {
+                    close();
+                } else {
+                    step.update(|at| *at = at.before());
+                }
+            })
+            .child(move || speech::say(if first.get() { "cancel" } else { "wizard-back" })),
+        move || {
+            if last.get() {
                 finishing()
             } else {
                 html::button()
                     .r#type("button")
                     .class("primary")
                     .disabled(move || !may_go_on())
-                    .on(ev::click, move |_| step.set(at.after()))
+                    .on(ev::click, move |event| {
+                        step.update(|at| *at = at.after());
+                        if step.get_untracked().is_last() {
+                            crate::shared::components::wizard::focus_on_the_step(&event);
+                        }
+                    })
                     .child(speech::said("wizard-next"))
                     .into_any()
-            },
-        ))
+            }
+        },
+    ))
+}
+
+/// Puts the focus on the words telling the step, in the dialog the pressed button is in.
+fn focus_on_the_step(event: &ev::MouseEvent) {
+    let told = event
+        .current_target()
+        .and_then(|target| target.dyn_into::<web_sys::Element>().ok())
+        .and_then(|pressed| pressed.closest("[role=dialog]").ok().flatten())
+        .and_then(|dialog| dialog.query_selector(".wizard-step").ok().flatten())
+        .and_then(|told| told.dyn_into::<web_sys::HtmlElement>().ok());
+    if let Some(told) = told {
+        _ = told.focus();
     }
 }
 

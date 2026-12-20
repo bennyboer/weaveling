@@ -1,16 +1,8 @@
-mod kept_blocks_memory;
-pub mod kept_blocks_suite;
 mod memory;
 pub mod suite;
 
 #[cfg(any(feature = "postgres", feature = "sqlite"))]
 mod kept;
-#[cfg(any(feature = "postgres", feature = "sqlite"))]
-mod kept_blocks_columns;
-#[cfg(feature = "postgres")]
-mod kept_blocks_postgres;
-#[cfg(feature = "sqlite")]
-mod kept_blocks_sqlite;
 
 #[cfg(feature = "postgres")]
 pub mod postgres;
@@ -22,15 +14,15 @@ pub mod sqlite;
 #[cfg(all(test, feature = "sqlite"))]
 mod sqlite_tests;
 
-pub use kept_blocks_memory::InMemoryKeptBlocks;
+pub use kept_blocks::InMemoryKeptBlocks;
 pub use memory::InMemoryNoticeCatalog;
 
 #[cfg(feature = "postgres")]
-pub use kept_blocks_postgres::PostgresKeptBlocks;
+pub use kept_blocks::PostgresKeptBlocks;
 #[cfg(feature = "postgres")]
 pub use postgres::PostgresNoticeCatalog;
 
 #[cfg(feature = "sqlite")]
-pub use kept_blocks_sqlite::SqliteKeptBlocks;
+pub use kept_blocks::SqliteKeptBlocks;
 #[cfg(feature = "sqlite")]
 pub use sqlite::SqliteNoticeCatalog;

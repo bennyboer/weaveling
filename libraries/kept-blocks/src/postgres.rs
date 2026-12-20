@@ -1,12 +1,23 @@
 use async_trait::async_trait;
 use eventsourcing::Version;
-use invitations_core::{Block, BlockLink, CatalogError, KeptBlocks};
 use sqlx::PgPool;
+use sqlx::migrate::Migrator;
 use time::OffsetDateTime;
 use transacting::Transaction;
 use transacting::postgres::connection;
 
-use crate::kept_blocks_columns;
+use crate::columns;
+use crate::{Block, BlockLink, KeptBlocks, KeptBlocksError};
+
+const LEDGER: &str = "_sqlx_migrations_kept_blocks";
+
+/// The tables of the blocks kept, with a ledger of their own beside the feature's.
+pub fn migrations() -> Migrator {
+    let mut laying = sqlx::migrate!("./migrations/postgres");
+    laying.dangerous_set_table_name(LEDGER);
+
+    laying
+}
 
 const REMEMBER: &str = "
     INSERT INTO kept_blocks
@@ -49,7 +60,7 @@ const IS_BLOCKED: &str = "
     )
 ";
 
-/// The blocks invitations keeps a copy of, in PostgreSQL.
+/// The blocks a feature keeps a copy of, in PostgreSQL.
 pub struct PostgresKeptBlocks {
     pool: PgPool,
 }
@@ -67,21 +78,21 @@ impl PostgresKeptBlocks {
         block: Option<&Block>,
         active: bool,
         version: Version,
-    ) -> Result<(), CatalogError> {
-        let blocker = block.map(|block| kept_blocks_columns::blocker(&block.by));
-        let subject = block.map(|block| kept_blocks_columns::subject(&block.subject));
+    ) -> Result<(), KeptBlocksError> {
+        let blocker = block.map(|block| columns::blocker(&block.by));
+        let subject = block.map(|block| columns::subject(&block.subject));
         sqlx::query(REMEMBER)
             .bind(id.as_str())
             .bind(blocker.map(|(kind, _)| kind))
             .bind(blocker.map(|(_, id)| id))
             .bind(subject.map(|(kind, _)| kind))
             .bind(subject.map(|(_, id)| id))
-            .bind(block.map(|block| kept_blocks_columns::from(block.from)))
+            .bind(block.map(|block| columns::from(block.from)))
             .bind(active)
             .bind(i64::try_from(version.count()).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(connection(transaction).map_err(KeptBlocksError::backend)?)
             .await
-            .map_err(CatalogError::backend)?;
+            .map_err(KeptBlocksError::backend)?;
 
         Ok(())
     }
@@ -95,7 +106,7 @@ impl KeptBlocks for PostgresKeptBlocks {
         id: &BlockLink,
         block: &Block,
         version: Version,
-    ) -> Result<(), CatalogError> {
+    ) -> Result<(), KeptBlocksError> {
         self.settle(transaction, id, Some(block), true, version)
             .await
     }
@@ -105,7 +116,7 @@ impl KeptBlocks for PostgresKeptBlocks {
         transaction: &mut Transaction,
         id: &BlockLink,
         version: Version,
-    ) -> Result<(), CatalogError> {
+    ) -> Result<(), KeptBlocksError> {
         self.settle(transaction, id, None, false, version).await
     }
 
@@ -114,18 +125,18 @@ impl KeptBlocks for PostgresKeptBlocks {
         transaction: &mut Transaction,
         id: &BlockLink,
         at: OffsetDateTime,
-    ) -> Result<(), CatalogError> {
+    ) -> Result<(), KeptBlocksError> {
         sqlx::query(LAY_TOMBSTONE)
             .bind(id.as_str())
             .bind(at)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(connection(transaction).map_err(KeptBlocksError::backend)?)
             .await
-            .map_err(CatalogError::backend)?;
+            .map_err(KeptBlocksError::backend)?;
         sqlx::query(FORGET)
             .bind(id.as_str())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(connection(transaction).map_err(KeptBlocksError::backend)?)
             .await
-            .map_err(CatalogError::backend)?;
+            .map_err(KeptBlocksError::backend)?;
 
         Ok(())
     }
@@ -135,28 +146,28 @@ impl KeptBlocks for PostgresKeptBlocks {
         transaction: &mut Transaction,
         before: OffsetDateTime,
         at_most: u64,
-    ) -> Result<u64, CatalogError> {
+    ) -> Result<u64, KeptBlocksError> {
         Ok(sqlx::query(FORGET_OLD_TOMBSTONES)
             .bind(before)
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(connection(transaction).map_err(KeptBlocksError::backend)?)
             .await
-            .map_err(CatalogError::backend)?
+            .map_err(KeptBlocksError::backend)?
             .rows_affected())
     }
 
-    async fn is_blocked(&self, block: &Block) -> Result<bool, CatalogError> {
-        let (blocker_kind, blocker) = kept_blocks_columns::blocker(&block.by);
-        let (subject_kind, subject) = kept_blocks_columns::subject(&block.subject);
+    async fn is_blocked(&self, block: &Block) -> Result<bool, KeptBlocksError> {
+        let (blocker_kind, blocker) = columns::blocker(&block.by);
+        let (subject_kind, subject) = columns::subject(&block.subject);
         sqlx::query_scalar(IS_BLOCKED)
             .bind(blocker_kind)
             .bind(blocker)
             .bind(subject_kind)
             .bind(subject)
-            .bind(kept_blocks_columns::from(block.from))
+            .bind(columns::from(block.from))
             .fetch_one(&self.pool)
             .await
-            .map_err(CatalogError::backend)
+            .map_err(KeptBlocksError::backend)
     }
 }
 
@@ -165,8 +176,7 @@ mod tests {
     use test_harness::PostgresFixture;
     use transacting::{PostgresTransactions, Transactions};
 
-    use crate::kept_blocks_suite::Workbench;
-    use crate::postgres;
+    use crate::suite::Workbench;
 
     use super::*;
 
@@ -182,8 +192,8 @@ mod tests {
 
         async fn setup() -> Self {
             let fixture = PostgresFixture::setup().await;
-            let pool = fixture.create_schema("invitations").await;
-            postgres::migrations()
+            let pool = fixture.create_schema("kept_blocks").await;
+            migrations()
                 .run(&pool)
                 .await
                 .expect("the schema should lay down in an empty namespace");
@@ -208,5 +218,5 @@ mod tests {
         }
     }
 
-    crate::kept_blocks_conformance_tests!(OnPostgres);
+    crate::conformance_tests!(OnPostgres);
 }

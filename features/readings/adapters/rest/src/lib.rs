@@ -19,7 +19,7 @@ use eventsourcing::Agent;
 use live::{About, AccessWatch, Broadcaster, Gate, GatedTopic, Topic};
 use readings_contract::{
     ContentsDTO, ExtendReadingCopyRequest, ListedReadingCopyDTO, MakeReadingCopyRequest,
-    ReadingCopyDTO, RenameReadingCopyRequest, SharedDTO, refused,
+    OutlinedSectionDTO, ReadingCopyDTO, RenameReadingCopyRequest, SharedDTO, refused,
 };
 use readings_core::{
     InvalidReadingCopyName, ProjectLink, ReadingCopyError, ReadingsCore, ReadingsError, SceneLink,
@@ -76,6 +76,11 @@ pub fn router(readings: ReadingsCore) -> Routes {
     Routes::new()
         .route("/readings/live", routing::get(live_book), &[SignedIn])
         .route(
+            "/readings/live/outline",
+            routing::get(live_outline),
+            &[SignedIn],
+        )
+        .route(
             "/readings/copies",
             routing::get(copies).post(make_copy),
             &[SignedIn],
@@ -119,6 +124,24 @@ async fn live_book(
         .map_err(problem_of)?;
 
     Ok(Json(transformer::to_dto(&book)))
+}
+
+async fn live_outline(
+    State(readings): State<ReadingsCore>,
+    Extension(agent): Extension<Agent>,
+    Query(asked): Query<InProject>,
+) -> Result<Json<Vec<OutlinedSectionDTO>>, Problem> {
+    let sections = readings
+        .live_outline(&asked.project, &agent)
+        .await
+        .map_err(problem_of)?;
+
+    Ok(Json(
+        sections
+            .iter()
+            .map(transformer::to_outlined_section_dto)
+            .collect(),
+    ))
 }
 
 async fn copies(

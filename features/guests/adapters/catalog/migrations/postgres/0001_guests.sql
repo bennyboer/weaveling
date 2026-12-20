@@ -169,3 +169,35 @@ CREATE TABLE known_project_guest_tombstones (
 );
 
 CREATE INDEX known_project_guest_tombstones_by_laid_at ON known_project_guest_tombstones (laid_at);
+
+CREATE TABLE mail_blocks (
+    block             TEXT COLLATE "C" PRIMARY KEY,
+    address           TEXT COLLATE "C",
+    active            BOOLEAN NOT NULL,
+    version           BIGINT NOT NULL
+);
+
+CREATE INDEX mail_blocks_by_address ON mail_blocks (address);
+
+CREATE TABLE mail_block_tombstones (
+    block             TEXT COLLATE "C" PRIMARY KEY,
+    laid_at           TIMESTAMPTZ NOT NULL
+);
+
+CREATE INDEX mail_block_tombstones_by_laid_at ON mail_block_tombstones (laid_at);
+
+CREATE TABLE pending_guest_invitations (
+    pending           TEXT COLLATE "C" PRIMARY KEY,
+    subject_kind      TEXT COLLATE "C" NOT NULL,
+    subject           TEXT COLLATE "C" NOT NULL,
+    asked_by          TEXT COLLATE "C" NOT NULL,
+    emails            TEXT NOT NULL,
+    known             TEXT NOT NULL,
+    password          TEXT,
+    language          TEXT NOT NULL,
+    asked_at          TIMESTAMPTZ NOT NULL
+);
+
+CREATE INDEX pending_guest_invitations_by_subject
+    ON pending_guest_invitations (subject_kind, subject, asked_at);
+CREATE INDEX pending_guest_invitations_by_asked_at ON pending_guest_invitations (asked_at);

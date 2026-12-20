@@ -6,7 +6,7 @@ use async_trait::async_trait;
 use email::EmailAddress;
 use eventsourcing::AccountId;
 use notifications_core::{
-    CatalogError, Channel, NoticeCatalog, NoticeId, NoticeSummary, Person, ProjectLink,
+    CatalogError, Channel, GuestLink, NoticeCatalog, NoticeId, NoticeSummary, Person, ProjectLink,
     ProjectName, SpokenLanguage, Subject,
 };
 use speech::Language;
@@ -26,6 +26,25 @@ pub struct InMemoryNoticeCatalog {
 impl InMemoryNoticeCatalog {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// The account's notices that reach it by a channel and are not dismissed, in no order.
+    fn all_open_for(&self, account: &AccountId, channel: Channel) -> Vec<NoticeSummary> {
+        self.read()
+            .values()
+            .filter(|summary| {
+                summary.account.as_ref() == Some(account)
+                    && summary.channels.contains(&channel)
+                    && summary.dismissed_at.is_none()
+            })
+            .filter(|summary| {
+                summary
+                    .about
+                    .project()
+                    .is_none_or(|project| !self.buried(project))
+            })
+            .cloned()
+            .collect()
     }
 
     fn buried(&self, project: &ProjectLink) -> bool {
@@ -132,26 +151,21 @@ impl NoticeCatalog for InMemoryNoticeCatalog {
         &self,
         account: &AccountId,
         channel: Channel,
+        at_most: u64,
     ) -> Result<Vec<NoticeSummary>, CatalogError> {
-        let mut open: Vec<NoticeSummary> = self
-            .read()
-            .values()
-            .filter(|summary| {
-                summary.account.as_ref() == Some(account)
-                    && summary.channels.contains(&channel)
-                    && summary.dismissed_at.is_none()
-            })
-            .filter(|summary| {
-                summary
-                    .about
-                    .project()
-                    .is_none_or(|project| !self.buried(project))
-            })
-            .cloned()
-            .collect();
+        let mut open = self.all_open_for(account, channel);
         open.sort_by_key(|summary| Reverse((summary.noted_at, summary.id)));
+        open.truncate(usize::try_from(at_most).unwrap_or(usize::MAX));
 
         Ok(open)
+    }
+
+    async fn count_open_for(
+        &self,
+        account: &AccountId,
+        channel: Channel,
+    ) -> Result<u64, CatalogError> {
+        Ok(u64::try_from(self.all_open_for(account, channel).len()).unwrap_or(u64::MAX))
     }
 
     async fn remember_person(
@@ -255,6 +269,18 @@ impl NoticeCatalog for InMemoryNoticeCatalog {
         about.sort();
 
         Ok(about)
+    }
+
+    async fn notices_of_guest(&self, guest: &GuestLink) -> Result<Vec<NoticeId>, CatalogError> {
+        let mut of: Vec<NoticeId> = self
+            .read()
+            .values()
+            .filter(|summary| summary.about.guest() == Some(guest))
+            .map(|summary| summary.id)
+            .collect();
+        of.sort();
+
+        Ok(of)
     }
 
     async fn remember_project_name(

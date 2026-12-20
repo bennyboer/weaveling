@@ -99,9 +99,12 @@ pub enum AboutDTO {
         remarks: u32,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         by: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by_a_guest: Option<GuestGiverDTO>,
     },
     /// Someone replied in a thread the account watches, a comment of a project it wrote or replied to:
     /// one reply of theirs, leading to the thread.
+    /// For an account outside the project, the subject shared with it that it joined as itself, where it reads the thread.
     Replied {
         project: String,
         /// The comment the thread replies to.
@@ -109,6 +112,10 @@ pub enum AboutDTO {
         submission: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         by: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by_a_guest: Option<GuestGiverDTO>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        subject: Option<SharedDTO>,
     },
     /// The account's address was invited into the instance or into a project.
     /// It is only ever mailed, so the bell shows it only inside a notice that it could not be delivered.
@@ -118,6 +125,14 @@ pub enum AboutDTO {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         by: Option<String>,
     },
+}
+
+/// Whoever gave feedback as a guest to its project: a guest without an account by the name they went by as they gave it,
+/// where it is known; an account outside the project by none, as `by` names it.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct GuestGiverDTO {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
 }
 
 /// What an invitation is into, written as its kind: the instance, or a project as which role.
@@ -156,6 +171,13 @@ pub struct NotificationSettingDTO {
 pub enum ChannelDTO {
     Bell,
     Mail,
+}
+
+/// The newest of one's open notices, as `GET /api/notifications` answers them, and how many are open in all.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct OpenNoticesResponse {
+    pub notices: Vec<NoticeDTO>,
+    pub count: u64,
 }
 
 /// Which open notices are asked for: those that reach the account by a channel, `?channel=bell`.

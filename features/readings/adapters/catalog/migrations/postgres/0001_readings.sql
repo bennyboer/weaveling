@@ -15,6 +15,8 @@ CREATE TABLE books (
     project          TEXT COLLATE "C" PRIMARY KEY,
     title            TEXT,
     title_version    BIGINT,
+    language         TEXT,
+    language_version BIGINT,
     sections         TEXT,
     outline_version  BIGINT
 );

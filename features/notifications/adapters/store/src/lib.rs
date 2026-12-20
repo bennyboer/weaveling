@@ -3,9 +3,9 @@ mod settings;
 use email::{EmailAddress, InvalidEmailAddress};
 use eventsourcing::{AccountId, Codec};
 use notifications_core::{
-    About, Channel, FeedbackLink, GuestInvitationLink, InvitationLink, InvitedInto, NoticeEvent,
-    ProjectLink, Quote, Quoted, ReadingCopyLink, Recipient, Role, Sharable, Shared, SubmissionLink,
-    Undelivered,
+    About, Channel, FeedbackLink, GuestGiver, GuestInvitationLink, GuestLink, InvitationLink,
+    InvitedInto, NoticeEvent, ProjectLink, Quote, Quoted, ReadingCopyLink, Recipient, Role,
+    Sharable, Shared, SubmissionLink, Undelivered,
 };
 use serde::{Deserialize, Serialize};
 use speech::Language;
@@ -57,6 +57,27 @@ struct StoredDelivery {
     delivered: bool,
 }
 
+/// Whoever gave feedback as a guest to its project, as a notice keeps them.
+#[derive(Serialize, Deserialize)]
+struct StoredGuestGiver {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
+}
+
+impl From<&GuestGiver> for StoredGuestGiver {
+    fn from(guest: &GuestGiver) -> Self {
+        Self {
+            name: guest.name.clone(),
+        }
+    }
+}
+
+impl From<StoredGuestGiver> for GuestGiver {
+    fn from(stored: StoredGuestGiver) -> Self {
+        Self { name: stored.name }
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 enum StoredAbout {
     RoleChanged {
@@ -69,6 +90,10 @@ enum StoredAbout {
         thread: String,
         submission: String,
         by: Option<String>,
+        #[serde(default)]
+        by_a_guest: Option<StoredGuestGiver>,
+        #[serde(default)]
+        as_guest_in: Option<StoredSharable>,
     },
     FeedbackGiven {
         project: String,
@@ -77,6 +102,8 @@ enum StoredAbout {
         comments: u32,
         remarks: u32,
         by: Option<String>,
+        #[serde(default)]
+        by_a_guest: Option<StoredGuestGiver>,
     },
     Mentioned {
         project: String,
@@ -88,6 +115,7 @@ enum StoredAbout {
         quote: Option<StoredQuote>,
     },
     GuestMentioned {
+        guest: String,
         project: String,
         feedback: String,
         subject_name: String,
@@ -341,11 +369,17 @@ impl From<&About> for StoredAbout {
                 thread,
                 submission,
                 by,
+                by_a_guest,
+                as_guest_in,
             } => Self::Replied {
                 project: project.to_string(),
                 thread: thread.to_string(),
                 submission: submission.to_string(),
                 by: by.as_ref().map(ToString::to_string),
+                by_a_guest: by_a_guest.as_ref().map(StoredGuestGiver::from),
+                as_guest_in: as_guest_in.as_ref().map(|shared| match shared {
+                    Sharable::ReadingCopy(copy) => StoredSharable::ReadingCopy(copy.to_string()),
+                }),
             },
             About::FeedbackGiven {
                 project,
@@ -354,6 +388,7 @@ impl From<&About> for StoredAbout {
                 comments,
                 remarks,
                 by,
+                by_a_guest,
             } => Self::FeedbackGiven {
                 project: project.to_string(),
                 on: StoredSharable::ReadingCopy(copy.to_string()),
@@ -361,6 +396,7 @@ impl From<&About> for StoredAbout {
                 comments: *comments,
                 remarks: *remarks,
                 by: by.as_ref().map(ToString::to_string),
+                by_a_guest: by_a_guest.as_ref().map(StoredGuestGiver::from),
             },
             About::Mentioned {
                 project,
@@ -378,6 +414,7 @@ impl From<&About> for StoredAbout {
                 quote: quote.as_ref().map(StoredQuote::from),
             },
             About::GuestMentioned {
+                guest,
                 project,
                 feedback,
                 subject_name,
@@ -385,6 +422,7 @@ impl From<&About> for StoredAbout {
                 by,
                 quote,
             } => Self::GuestMentioned {
+                guest: guest.to_string(),
                 project: project.to_string(),
                 feedback: feedback.to_string(),
                 subject_name: subject_name.clone(),
@@ -469,11 +507,19 @@ impl TryFrom<StoredAbout> for About {
                 thread,
                 submission,
                 by,
+                by_a_guest,
+                as_guest_in,
             } => Self::Replied {
                 project: ProjectLink::from(project.as_str()),
                 thread: FeedbackLink::from(thread.as_str()),
                 submission: SubmissionLink::from(submission.as_str()),
                 by: by.map(AccountId::from),
+                by_a_guest: by_a_guest.map(GuestGiver::from),
+                as_guest_in: as_guest_in.map(|shared| match shared {
+                    StoredSharable::ReadingCopy(copy) => {
+                        Sharable::ReadingCopy(ReadingCopyLink::from(copy.as_str()))
+                    }
+                }),
             },
             StoredAbout::FeedbackGiven {
                 project,
@@ -482,6 +528,7 @@ impl TryFrom<StoredAbout> for About {
                 comments,
                 remarks,
                 by,
+                by_a_guest,
             } => Self::FeedbackGiven {
                 project: ProjectLink::from(project.as_str()),
                 on: Sharable::ReadingCopy(ReadingCopyLink::from(copy.as_str())),
@@ -489,6 +536,7 @@ impl TryFrom<StoredAbout> for About {
                 comments,
                 remarks,
                 by: by.map(AccountId::from),
+                by_a_guest: by_a_guest.map(GuestGiver::from),
             },
             StoredAbout::Mentioned {
                 project,
@@ -508,6 +556,7 @@ impl TryFrom<StoredAbout> for About {
                 quote: quote.map(Quote::from),
             },
             StoredAbout::GuestMentioned {
+                guest,
                 project,
                 feedback,
                 subject_name,
@@ -515,6 +564,7 @@ impl TryFrom<StoredAbout> for About {
                 by,
                 quote,
             } => Self::GuestMentioned {
+                guest: GuestLink::from(guest.as_str()),
                 project: ProjectLink::from(project.as_str()),
                 feedback: FeedbackLink::from(feedback.as_str()),
                 subject_name,
@@ -715,6 +765,7 @@ mod tests {
                 },
                 channels: Channels::from([Channel::Mail]),
                 about: About::GuestMentioned {
+                    guest: GuestLink::from("guest_lena"),
                     project: ProjectLink::from("project_1"),
                     feedback: FeedbackLink::from("feedback_1"),
                     subject_name: "Chapters 1–3".to_owned(),

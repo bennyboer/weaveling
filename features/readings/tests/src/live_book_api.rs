@@ -3,7 +3,7 @@ use std::sync::Arc;
 use axum_test::TestServer;
 use clock::FixedClock;
 use eventsourcing::Agent;
-use readings_contract::{BlockDTO, ContentsDTO, MarksDTO, PartDTO, RunDTO};
+use readings_contract::{BlockDTO, ContentsDTO, MarksDTO, OutlinedSectionDTO, PartDTO, RunDTO};
 
 use crate::wiring;
 
@@ -85,4 +85,36 @@ async fn asking_without_a_project_is_a_bad_request() {
 
     // then: it is a bad request
     response.assert_status_bad_request();
+}
+
+#[tokio::test]
+async fn a_project_answers_with_its_outline_alone() {
+    // given: the readings
+    let server = server();
+
+    // when: a project's live outline is asked for
+    let response = server
+        .get("/readings/live/outline?project=project_loom")
+        .await;
+
+    // then: its sections come back in reading order, each with its depth and its scenes
+    response.assert_status_ok();
+    assert_eq!(
+        response.json::<Vec<OutlinedSectionDTO>>(),
+        vec![
+            OutlinedSectionDTO {
+                section: "section_morning".to_owned(),
+                depth: 0,
+                title: "Morning".to_owned(),
+                scenes: vec!["scene_harbour".to_owned(), "scene_wall".to_owned()],
+            },
+            OutlinedSectionDTO {
+                section: "section_market".to_owned(),
+                depth: 1,
+                title: "The market".to_owned(),
+                scenes: vec!["scene_stalls".to_owned()],
+            },
+        ],
+        "naming the places in a work needs its outline, not the text of every scene"
+    );
 }

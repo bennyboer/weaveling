@@ -15,7 +15,7 @@ const accountButton = (page: Page) =>
     .getByRole("button", { name: "Account: Ada Lovelace" });
 
 const operatorInMenu = (page: Page) =>
-  page.getByRole("menu").getByRole("menuitem", { name: "Manage instance" });
+  page.locator(".account .menu").getByRole("link", { name: "Manage instance" });
 
 async function signedInWithNoOperatorYet(page: Page) {
   const server = await aServerWithAccounts(page);
@@ -40,7 +40,7 @@ test("the code from the log makes whoever is signed in the operator", async ({
   // when: their account menu is opened
   await accountButton(page).click();
   // then: it offers no managing of the instance
-  await expect(page.getByRole("menuitem", { name: "Sign out" })).toBeVisible();
+  await expect(page.locator(".account .menu").getByRole("button", { name: "Sign out" })).toBeVisible();
   await expect(operatorInMenu(page)).toHaveCount(0);
 
   // when: the instance is opened and the code from the log entered

@@ -50,7 +50,10 @@ async fn an_upload_into_a_project_is_answered_with_what_was_made_of_it() {
     assert_eq!(asset.content_type, "image/jpeg");
     assert_eq!((asset.width, asset.height), (1_280, 1_024));
     assert_eq!(asset.widths, vec![384, 768, 1_280]);
-    assert_eq!(asset.original_size, 20);
+    assert_eq!(
+        asset.original_size,
+        wiring::A_STRIPPED_ORIGINAL.len() as u64
+    );
     assert_eq!(asset.version, 1);
 }
 

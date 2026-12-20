@@ -466,11 +466,14 @@ pub struct PendingDTO {
     pub total: u32,
 }
 
-/// The most subjects `GET /feedback/counts` counts, and the most scenes `GET /feedback/on` looks on, at once.
+/// The most subjects `GET /feedback/counts` counts, and the most scenes `GET /feedback/on` looks on, at once;
+/// `GET /feedback/on` lists no more pieces at once either, whether or not it is asked for a `limit=`.
 pub const COUNTED_AT_ONCE: usize = 100;
 
 /// A draft begun, as `POST /feedback` takes it: a comment, a remark, or a reply, which is always a comment.
-/// A request naming no kind begins a comment.
+/// A request naming no kind begins a comment. A draft on a reading copy made a moment ago, which the feedback
+/// has not heard of yet, is taken at once and listed among your drafts once the copy is heard of, where it fits the copy;
+/// one that does not, or whose copy is not heard of within an hour, is dropped.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct DraftFeedbackRequest {
     pub about: AboutDTO,
@@ -484,7 +487,7 @@ pub const STOPPED_WATCHING: &str = "feedback-watches.stopped-watching";
 
 /// The submission a piece was submitted in, told on each of its pieces, so whoever watches its subject is told once:
 /// its id, the subject it was given on, as `subjects=` names it, how many comments and remarks it held there,
-/// and the watchers to tell.
+/// the watchers to tell, and whoever gave it, where they are a guest to its project.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct SubmissionDTO {
     pub id: String,
@@ -492,13 +495,28 @@ pub struct SubmissionDTO {
     pub comments: u32,
     pub remarks: u32,
     pub watchers: Vec<WatcherDTO>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by_a_guest: Option<GuestGiverDTO>,
 }
 
-/// Who watches a subject, to be told of feedback given on it: an account, by its id.
+/// Who watches a subject, to be told of feedback given on it: an account, by its id;
+/// for an account outside the project, the subject shared with it, where it reads what was given.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(untagged)]
 pub enum WatcherDTO {
-    Account { account: String },
+    Account {
+        account: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        as_guest_in: Option<SharedSubjectDTO>,
+    },
+}
+
+/// Whoever gave a submission as a guest to its project: a guest without an account by the name they went by
+/// as they gave it, where it is known; an account outside the project by none, as the message's agent names it.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct GuestGiverDTO {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
 }
 
 /// What an account started or stopped watching, as heard from its watches, named by the account's id.
@@ -543,7 +561,8 @@ pub mod refused {
     pub const PLACE_UNKNOWN: &str = "feedback-place-unknown";
     pub const GIVER_UNKNOWN: &str = "feedback-giver-unknown";
     pub const READING_COPY_CLOSED: &str = "feedback-reading-copy-closed";
-    /// The reading copy was made a moment ago, and the feedback has not heard of it yet; asking again shortly succeeds.
+    /// The reading copy is not known to the feedback, and will not be: it was deleted, or a guest asks of one
+    /// not heard of yet. An account's draft on a copy not heard of yet is taken, and waits on the copy.
     pub const READING_COPY_UNKNOWN: &str = "feedback-reading-copy-unknown";
     pub const MARKED_BY_AUTHORS: &str = "feedback-marked-by-authors";
     /// Only the authors and owners of a project leave remarks on its reading copies.

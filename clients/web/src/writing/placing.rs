@@ -83,7 +83,7 @@ impl SectionChoice {
             "" => speech::say("heading-untitled"),
             title => title.to_owned(),
         };
-        let to = section.id.clone();
+        let to = section.section.clone();
 
         html::li().style(("--depth", depth.to_string())).child(
             html::button()

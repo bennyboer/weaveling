@@ -160,6 +160,14 @@ impl ReadingCopyCatalog for InMemoryReadingCopyCatalog {
         Ok(())
     }
 
+    async fn is_deleted(
+        &self,
+        _transaction: &mut Transaction,
+        copy: &ReadingCopyLink,
+    ) -> Result<bool, CatalogError> {
+        Ok(self.read().tombstones.contains_key(copy))
+    }
+
     async fn known(
         &self,
         asked: &[ReadingCopyLink],

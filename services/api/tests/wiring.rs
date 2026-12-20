@@ -1022,7 +1022,8 @@ async fn an_invitation_past_the_cap_on_mail_is_issued_unmailed_and_its_inviter_t
             .server
             .get("/api/notifications?channel=bell")
             .await
-            .json();
+            .json::<Value>()["notices"]
+            .clone();
         if told[0]["about"]["kind"] == "not-delivered" {
             break;
         }
@@ -1747,7 +1748,11 @@ async fn on_a_server_a_member_whose_role_was_changed_finds_it_in_their_notificat
     // then: it finds the change in its notifications
     let mut notices = Value::Null;
     for _ in 0..1_000 {
-        notices = server.get("/api/notifications?channel=bell").await.json();
+        notices = server
+            .get("/api/notifications?channel=bell")
+            .await
+            .json::<Value>()["notices"]
+            .clone();
         if notices[0]["names"]
             .as_object()
             .is_some_and(|names| names.len() == 2)

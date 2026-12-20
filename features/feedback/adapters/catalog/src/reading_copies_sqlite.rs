@@ -44,6 +44,8 @@ const CLOSED_WITH_DRAFTS_LEFT: &str = "
 const DRAFTS_DROPPED: &str =
     "UPDATE reading_copies_heard SET drafts_dropped = 1 WHERE reading_copy = ?1";
 
+const IS_DELETED: &str = "SELECT 1 FROM reading_copy_tombstones WHERE reading_copy = $1";
+
 const KNOWN: &str = "SELECT reading_copy, project, open_until FROM reading_copies_heard WHERE reading_copy IN (SELECT value FROM json_each(?1))";
 
 pub struct SqliteReadingCopyCatalog {
@@ -145,6 +147,20 @@ impl ReadingCopyCatalog for SqliteReadingCopyCatalog {
             .map_err(CatalogError::backend)?;
 
         Ok(())
+    }
+
+    async fn is_deleted(
+        &self,
+        transaction: &mut Transaction,
+        copy: &ReadingCopyLink,
+    ) -> Result<bool, CatalogError> {
+        let laid = sqlx::query(IS_DELETED)
+            .bind(copy.as_str())
+            .fetch_optional(connection(transaction).map_err(CatalogError::backend)?)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        Ok(laid.is_some())
     }
 
     async fn known(

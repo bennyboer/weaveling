@@ -214,6 +214,7 @@ impl KeptHandler for DropDraftsOfGuestsGoneListener {
 
 /// Erases what a guest without an account submitted, once they were forgotten asking for their comments to go,
 /// as the guests tell it: each piece keeps its place, so the replies of others on it still read.
+/// Forgotten keeping their comments, what they submitted keeps its words, but no longer the name they went by.
 /// A guest with an account keeps what it wrote, as it wrote it as the account, which deleting the account decides:
 /// nothing was written as the guest it joined as, so nothing is found to erase.
 pub struct EraseCommentsOfGuestsForgottenListener {
@@ -241,13 +242,14 @@ impl KeptHandler for EraseCommentsOfGuestsForgottenListener {
         let GuestEventDTO::Forgotten { delete_comments } = told.event.body else {
             return Err("this tells of no guest forgotten".into());
         };
+        let guest = GuestId::from(told.aggregate.id);
         if !delete_comments {
-            return Ok(());
+            return Ok(self.feedback.forget_name_in_submissions_of(&guest).await?);
         }
 
         Ok(self
             .feedback
-            .erase_comments_of(&Agent::Guest(GuestId::from(told.aggregate.id)))
+            .erase_comments_of(&Agent::Guest(guest))
             .await?)
     }
 }

@@ -114,12 +114,7 @@ impl AssetsCore {
         self.assert_within_upload_limit(uploaded.len() as u64)?;
 
         let images = self.images.clone();
-        let (uploaded, prepared) = preparing::aside(move || {
-            images
-                .prepared(&uploaded)
-                .map(|prepared| (uploaded, prepared))
-        })
-        .await?;
+        let prepared = preparing::aside(move || images.prepared(&uploaded)).await?;
         let counted_against = CountedAgainst::of(&owner, agent);
         let total_size = prepared.total_size();
         transacting::retrying!(&*self.transactions, |transaction| {
@@ -128,7 +123,7 @@ impl AssetsCore {
         })?;
 
         let id = AssetId::generate(self.clock.now());
-        if let Err(failed) = self.store_pieces(&id, &uploaded, &prepared).await {
+        if let Err(failed) = self.store_pieces(&id, &prepared).await {
             self.contents.forget(&id).await?;
             return Err(failed);
         }
@@ -179,13 +174,10 @@ impl AssetsCore {
         }
     }
 
-    async fn store_pieces(
-        &self,
-        id: &AssetId,
-        uploaded: &[u8],
-        prepared: &Prepared,
-    ) -> Result<(), AssetsError> {
-        self.contents.keep(id, Piece::Original, uploaded).await?;
+    async fn store_pieces(&self, id: &AssetId, prepared: &Prepared) -> Result<(), AssetsError> {
+        self.contents
+            .keep(id, Piece::Original, &prepared.original)
+            .await?;
         for (width, bytes) in &prepared.variants {
             self.contents.keep(id, Piece::Width(*width), bytes).await?;
         }

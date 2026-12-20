@@ -11,7 +11,8 @@ use time::OffsetDateTime;
 use transacting::Transactions;
 
 use crate::catalog::{
-    BookOutline, OutlineCatalog, ReadingCopyCatalog, ReadingCopyContents, SceneTextCatalog,
+    BookOutline, OutlineCatalog, OutlinedSection, ReadingCopyCatalog, ReadingCopyContents,
+    SceneTextCatalog,
 };
 use crate::contents::{Block, Contents, Part};
 use crate::error::ReadingsError;
@@ -83,6 +84,22 @@ impl ReadingsCore {
         self.assert_may_read_project(project, agent).await?;
 
         self.work_as_it_is(ProjectLink::from(project)).await
+    }
+
+    /// The book's sections as it is written now, in reading order, without the text of any scene.
+    /// It is there only for whoever may read the project.
+    pub async fn live_outline(
+        &self,
+        project: &str,
+        agent: &Agent,
+    ) -> Result<Vec<OutlinedSection>, ReadingsError> {
+        self.assert_may_read_project(project, agent).await?;
+
+        self.outlines
+            .outline_of(&ProjectLink::from(project))
+            .await?
+            .map(|outline| outline.sections)
+            .ok_or(ReadingsError::ProjectNotThere)
     }
 
     /// The work as it is written now, for whoever already may read it.
@@ -194,6 +211,7 @@ fn put_together(
     Contents {
         project,
         title: outline.title,
+        language: outline.language,
         parts,
     }
 }

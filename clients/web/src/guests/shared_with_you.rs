@@ -1,10 +1,11 @@
+use std::collections::HashMap;
+
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html, task, view};
 use leptos_router::components::A;
 use time::OffsetDateTime;
 
 use crate::feedback::service as feedback;
-use crate::feedback::service::Asked;
 use crate::guests::model::JoinedSubject;
 use crate::guests::service;
 use crate::readings::left_off::Progress;
@@ -69,6 +70,7 @@ pub fn listing_tabs(joined: Signal<usize>) -> impl IntoView {
 #[component]
 pub fn SharedWithYouPage(with_accounts: bool) -> impl IntoView {
     let joined = joined_subjects(with_accounts);
+    let drafts = drafts_waiting_in(joined);
 
     let counted = how_many_joined(joined);
 
@@ -98,7 +100,7 @@ pub fn SharedWithYouPage(with_accounts: bool) -> impl IntoView {
                         .child(
                             joined
                                 .into_iter()
-                                .map(|joined| SharedRow::of(joined).view())
+                                .map(|joined| SharedRow::of(joined, drafts).view())
                                 .collect_view(),
                         )
                         .into_any()
@@ -118,30 +120,22 @@ struct SharedRow {
     /// Whether it is closed for feedback.
     closed: bool,
     /// How many drafts of the account wait there unsent, as the feedback counts them.
-    waiting: RwSignal<usize>,
+    waiting: Signal<u32>,
 }
 
 impl SharedRow {
-    fn of(joined: JoinedSubject) -> Self {
+    fn of(joined: JoinedSubject, drafts: RwSignal<HashMap<ReadingCopyId, u32>>) -> Self {
         let reading_copy = ReadingCopyId::from(joined.subject.id().to_owned());
         let progress = Progress::of(reading_copy.clone());
-        let waiting = RwSignal::new(0_usize);
-        task::spawn_local(async move {
-            let asked = Asked::in_reading_copy(&reading_copy);
-            if let Ok(drafts) = feedback::drafts(&asked).await {
-                _ = waiting.try_set(drafts.len());
-            }
-        });
-        let closed = joined
-            .open_until
-            .filter(|until| *until <= moment::now())
-            .is_some();
+        let closed = crate::guests::shared_with_you::is_closed(&joined, moment::now());
 
         Self {
             joined: StoredValue::new(joined),
             progress,
             closed,
-            waiting,
+            waiting: Signal::derive(move || {
+                drafts.with(|drafts| drafts.get(&reading_copy).copied().unwrap_or(0))
+            }),
         }
     }
 
@@ -217,8 +211,58 @@ impl SharedRow {
     }
 }
 
+/// How many drafts of the account wait unsent in each copy joined that is still open,
+/// asked once for all of them as soon as the copies are known.
+fn drafts_waiting_in(
+    joined: RwSignal<Option<Result<Vec<JoinedSubject>, ApiError>>>,
+) -> RwSignal<HashMap<ReadingCopyId, u32>> {
+    let waiting = RwSignal::new(HashMap::new());
+    Effect::new(move |asked: Option<bool>| {
+        if asked == Some(true) {
+            return true;
+        }
+        let Some(copies) = joined.with(|joined| match joined {
+            Some(Ok(joined)) => Some(crate::guests::shared_with_you::copies_to_count(
+                joined,
+                moment::now(),
+            )),
+            Some(Err(_)) | None => None,
+        }) else {
+            return false;
+        };
+        task::spawn_local(async move {
+            if let Ok(counted) = feedback::counted_on_reading_copies(&copies).await {
+                _ = waiting.try_set(
+                    counted
+                        .into_iter()
+                        .map(|(copy, count)| (copy, count.your_drafts))
+                        .collect(),
+                );
+            }
+        });
+
+        true
+    });
+
+    waiting
+}
+
+/// The copies joined that are still open at a moment, as only those take drafts.
+fn copies_to_count(joined: &[JoinedSubject], now: OffsetDateTime) -> Vec<ReadingCopyId> {
+    joined
+        .iter()
+        .filter(|joined| !crate::guests::shared_with_you::is_closed(joined, now))
+        .map(|joined| ReadingCopyId::from(joined.subject.id().to_owned()))
+        .collect()
+}
+
+/// Whether a copy joined is closed for feedback at a moment.
+fn is_closed(joined: &JoinedSubject, now: OffsetDateTime) -> bool {
+    joined.open_until.is_some_and(|until| until <= now)
+}
+
 /// How many drafts wait unsent in the copy, shown only while there are some.
-fn drafts_waiting(drafts: usize) -> Option<impl IntoView + use<>> {
+fn drafts_waiting(drafts: u32) -> Option<impl IntoView + use<>> {
     (drafts > 0).then(|| {
         html::span().class("chip drafts").child(speech::say_with(
             "shared-drafts-waiting",
@@ -247,4 +291,48 @@ fn open_for_feedback(open_until: Option<OffsetDateTime>, closed: bool) -> impl I
     };
 
     html::span().class(class).child(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::guests::model::Subject;
+
+    fn joined(copy: &str, open_until: Option<i64>) -> JoinedSubject {
+        JoinedSubject {
+            subject: Subject::ReadingCopy(copy.to_owned()),
+            subject_name: copy.to_owned(),
+            work_name: None,
+            shared_by: None,
+            open_until: open_until.map(at),
+            joined_at: at(0),
+        }
+    }
+
+    fn at(seconds: i64) -> OffsetDateTime {
+        OffsetDateTime::from_unix_timestamp(seconds).expect("a moment")
+    }
+
+    #[test]
+    fn the_drafts_are_counted_in_every_copy_still_open_and_in_none_closed() {
+        // given: copies joined, open for good, open a while longer and closed
+        let joined = vec![
+            joined("copy_open", None),
+            joined("copy_open_a_while", Some(2_000)),
+            joined("copy_closed", Some(500)),
+        ];
+
+        // when: the copies to count drafts in are chosen at a moment between
+        let counted = crate::guests::shared_with_you::copies_to_count(&joined, at(1_000));
+
+        // then: they are those still open, all asked for at once
+        assert_eq!(
+            counted,
+            vec![
+                ReadingCopyId::from("copy_open".to_owned()),
+                ReadingCopyId::from("copy_open_a_while".to_owned()),
+            ],
+            "a closed copy takes no drafts, and the feedback refuses to count on it for a guest"
+        );
+    }
 }

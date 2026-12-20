@@ -9,7 +9,7 @@ use time::OffsetDateTime;
 use transacting::Transaction;
 
 use crate::id::NoticeId;
-use crate::notice::{About, Notice, ProjectLink, Recipient, Subject};
+use crate::notice::{About, GuestLink, Notice, ProjectLink, Recipient, Subject};
 use crate::settings::{Channel, Channels};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,7 +65,8 @@ impl CatalogError {
 }
 
 /// Personal data: the names and email addresses of accounts, and whom each notice is for.
-/// `notices` lists each notice: its account, project, subject, and what it is about.
+/// `notices` lists each notice: its account, or the guest without an account it is for, its project,
+/// its subject, and what it is about.
 /// `people` keeps each account's name and email address.
 /// `account_languages` keeps the language each account speaks.
 /// `project_names` keeps each project's name.
@@ -84,12 +85,21 @@ pub trait NoticeCatalog: Send + Sync {
         summary: &NoticeSummary,
     ) -> Result<(), CatalogError>;
 
-    /// Returns the account's notices that reach it by a channel and are not dismissed, newest first.
+    /// Returns at most `at_most` of the account's notices that reach it by a channel and are not dismissed,
+    /// the newest first.
     async fn open_for(
         &self,
         account: &AccountId,
         channel: Channel,
+        at_most: u64,
     ) -> Result<Vec<NoticeSummary>, CatalogError>;
+
+    /// Counts the account's notices that reach it by a channel and are not dismissed, however many there are.
+    async fn count_open_for(
+        &self,
+        account: &AccountId,
+        channel: Channel,
+    ) -> Result<u64, CatalogError>;
 
     /// Remembers an account's name and address. An address belongs to one account at a time,
     /// so another account remembered with the same address is forgotten.
@@ -126,6 +136,9 @@ pub trait NoticeCatalog: Send + Sync {
 
     /// Returns every notice listed about a subject, for whomever, dismissed or not.
     async fn notices_about(&self, subject: &Subject) -> Result<Vec<NoticeId>, CatalogError>;
+
+    /// Returns every notice listed for a guest without an account, dismissed or not.
+    async fn notices_of_guest(&self, guest: &GuestLink) -> Result<Vec<NoticeId>, CatalogError>;
 
     async fn remember_project_name(
         &self,

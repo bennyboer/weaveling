@@ -1,11 +1,9 @@
 use clock::text;
 use notifications_contract::{
-    AboutDTO, ChannelDTO, InvitedIntoDTO, NoticeDTO, NotificationSettingDTO,
-    NotificationSettingsDTO, SharedDTO, kind, role,
+    ChannelDTO, NoticeDTO, NotificationSettingDTO, NotificationSettingsDTO, kind,
 };
 use notifications_core::{
-    About, Channel, Channels, InvitedInto, Names, NoticeKind, NoticeSummary, NotificationSettings,
-    Role, Sharable, Undelivered,
+    About, Channel, Channels, Names, NoticeKind, NoticeSummary, NotificationSettings,
 };
 use std::collections::BTreeMap;
 
@@ -15,112 +13,7 @@ pub(crate) fn to_dto(summary: &NoticeSummary, names: &Names) -> NoticeDTO {
         id: summary.id.to_string(),
         version: summary.version.count(),
         noted_at: text::serialize(summary.noted_at),
-        about: crate::transformer::about_dto(&summary.about),
-    }
-}
-
-fn about_dto(about: &About) -> AboutDTO {
-    match about {
-        About::RoleChanged { project, role, by } => AboutDTO::RoleChanged {
-            project: project.to_string(),
-            role: named(*role).to_owned(),
-            by: by.as_ref().map(ToString::to_string),
-        },
-        About::Replied {
-            project,
-            thread,
-            submission,
-            by,
-        } => AboutDTO::Replied {
-            project: project.to_string(),
-            feedback: thread.to_string(),
-            submission: submission.to_string(),
-            by: by.as_ref().map(ToString::to_string),
-        },
-        About::FeedbackGiven {
-            project,
-            on: Sharable::ReadingCopy(copy),
-            submission,
-            comments,
-            remarks,
-            by,
-        } => AboutDTO::FeedbackGiven {
-            project: project.to_string(),
-            subject: SharedDTO::ReadingCopy(copy.to_string()),
-            submission: submission.to_string(),
-            comments: *comments,
-            remarks: *remarks,
-            by: by.as_ref().map(ToString::to_string),
-        },
-        About::Mentioned {
-            project,
-            feedback,
-            by,
-            as_guest_in,
-            ..
-        } => AboutDTO::Mentioned {
-            project: project.to_string(),
-            feedback: feedback.to_string(),
-            by: by.to_string(),
-            subject: as_guest_in.as_ref().map(|shared| match shared {
-                Sharable::ReadingCopy(copy) => SharedDTO::ReadingCopy(copy.to_string()),
-            }),
-        },
-        About::GuestMentioned {
-            project,
-            feedback,
-            subject_name,
-            by,
-            ..
-        } => AboutDTO::GuestMentioned {
-            project: project.to_string(),
-            feedback: feedback.to_string(),
-            subject_name: subject_name.clone(),
-            by: by.as_ref().map(ToString::to_string),
-        },
-        About::SharedWithYou {
-            project,
-            shared,
-            invitation,
-            token,
-            by,
-            ..
-        } => AboutDTO::SharedWithYou {
-            project: project.to_string(),
-            shared: match &shared.what {
-                Sharable::ReadingCopy(copy) => SharedDTO::ReadingCopy(copy.to_string()),
-            },
-            invitation: invitation.to_string(),
-            token: token.clone(),
-            by: by.as_ref().map(ToString::to_string),
-        },
-        About::NotDelivered { to, about } => AboutDTO::NotDelivered {
-            to: match to {
-                Undelivered::Address(email) => Some(email.to_string()),
-                Undelivered::Account(_) => None,
-            },
-            to_account: match to {
-                Undelivered::Account(account) => Some(account.to_string()),
-                Undelivered::Address(_) => None,
-            },
-            about: Box::new(crate::transformer::about_dto(about)),
-        },
-        About::Invited {
-            into,
-            invitation,
-            by,
-            ..
-        } => AboutDTO::Invited {
-            into: match into {
-                InvitedInto::Instance => InvitedIntoDTO::Instance,
-                InvitedInto::Project { project, role } => InvitedIntoDTO::Project {
-                    project: project.to_string(),
-                    role: named(*role).to_owned(),
-                },
-            },
-            invitation: invitation.to_string(),
-            by: by.as_ref().map(ToString::to_string),
-        },
+        about: notifications_wire::to_about_dto(&summary.about),
     }
 }
 
@@ -139,14 +32,6 @@ fn named_in(about: &About, names: &Names) -> BTreeMap<String, String> {
     });
 
     project.into_iter().chain(people).collect()
-}
-
-fn named(given: Role) -> &'static str {
-    match given {
-        Role::Owner => role::OWNER,
-        Role::Author => role::AUTHOR,
-        Role::Reader => role::READER,
-    }
 }
 
 /// The channels each kind of notice reaches the account by, every kind told.

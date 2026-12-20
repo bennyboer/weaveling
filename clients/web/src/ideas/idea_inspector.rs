@@ -243,7 +243,7 @@ fn listing_sections(sections: RwSignal<Vec<Section>>, refused: Refused) -> Actio
 
         async move {
             match outline_service::open(&project).await {
-                Ok(found) => sections.set(found.sections),
+                Ok(found) => sections.set(found.sections.placed()),
                 Err(failure) => refused.tell(failure),
             }
         }

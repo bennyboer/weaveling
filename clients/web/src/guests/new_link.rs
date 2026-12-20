@@ -4,6 +4,7 @@ use leptos::{IntoView, ev, html};
 use crate::guests::invitations::{Invitations, Making};
 use crate::guests::service;
 use crate::shared::components::dialog;
+use crate::shared::components::forms;
 use crate::speech;
 
 /// A new link: what it is for, how many may join through it, and the password it asks, if any.
@@ -96,18 +97,22 @@ impl NewLink {
     }
 
     fn purpose_field(self) -> impl IntoView {
+        let hint = forms::hint_id();
+
         html::label().class("field").child((
             html::span()
                 .class("label")
                 .child(speech::said("links-purpose")),
             html::input()
                 .r#type("text")
+                .attr("aria-describedby", hint.clone())
                 .prop("value", move || self.purpose.get())
                 .on(ev::input, move |event| {
                     self.purpose.set(event_target_value(&event))
                 }),
             html::span()
                 .class("hint")
+                .id(hint)
                 .child(speech::said("links-purpose-hint")),
         ))
     }
@@ -115,6 +120,7 @@ impl NewLink {
     /// Whether anyone may join through it, or at most so many.
     fn how_many_field(self) -> impl IntoView {
         let limited = self.limited;
+        let counted = forms::hint_id();
 
         html::fieldset().class("field").child((
             html::legend()
@@ -142,6 +148,7 @@ impl NewLink {
                     .r#type("number")
                     .attr("min", "1")
                     .attr("aria-label", speech::said("links-at-most-count"))
+                    .attr("aria-describedby", counted.clone())
                     .class(("unused", move || !limited.get()))
                     .disabled(move || !limited.get())
                     .prop("value", move || self.at_most.get())
@@ -151,12 +158,14 @@ impl NewLink {
             )),
             html::span()
                 .class("hint")
+                .id(counted)
                 .child(speech::said("links-counted")),
         ))
     }
 
     fn password_field(self) -> impl IntoView {
         let asking_password = self.asking_password;
+        let once = StoredValue::new(forms::hint_id());
 
         html::div().class("field").child((
             html::label().class("check").child((
@@ -175,12 +184,14 @@ impl NewLink {
                             .r#type("text")
                             .attr("autocomplete", "off")
                             .attr("aria-label", speech::said("links-password-field"))
+                            .attr("aria-describedby", once.get_value())
                             .prop("value", move || self.password.get())
                             .on(ev::input, move |event| {
                                 self.password.set(event_target_value(&event))
                             }),
                         html::span()
                             .class("hint")
+                            .id(once.get_value())
                             .child(speech::said("links-password-once")),
                     )
                 })

@@ -19,7 +19,7 @@ use crate::noting::AN_ACCOUNT;
 /// Notes a notice for the account a link was made for, or the one at the address it was made for,
 /// each time it is issued or shared again, leading to the link and naming its project and who shares it;
 /// or, for an address belonging to no account, one for the bare address,
-/// which is only ever mailed and kept no longer than its notice.
+/// which is only ever mailed and forgotten once its mail went out or could not.
 pub struct NoteSharedWithYouListener {
     notifications: NotificationsCore,
 }

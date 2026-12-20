@@ -3,9 +3,10 @@ use std::sync::{Arc, RwLock};
 
 use async_trait::async_trait;
 use eventsourcing::Version;
-use invitations_core::{Block, BlockLink, CatalogError, KeptBlocks};
 use time::OffsetDateTime;
 use transacting::Transaction;
+
+use crate::{Block, BlockLink, KeptBlocks, KeptBlocksError};
 
 /// A block as kept: what it is, once heard, whether it is active, and as of which version.
 #[derive(Debug, Clone)]
@@ -21,7 +22,7 @@ struct Kept {
     tombstones: HashMap<BlockLink, OffsetDateTime>,
 }
 
-/// The blocks invitations keeps a copy of, in memory.
+/// The blocks a feature keeps a copy of, in memory.
 #[derive(Debug, Default)]
 pub struct InMemoryKeptBlocks {
     kept: Arc<RwLock<Kept>>,
@@ -32,14 +33,14 @@ impl InMemoryKeptBlocks {
         Self::default()
     }
 
-    fn undo_on_rollback(&self, transaction: &mut Transaction) -> Result<(), CatalogError> {
+    fn undo_on_rollback(&self, transaction: &mut Transaction) -> Result<(), KeptBlocksError> {
         let kept = self.kept.read().expect("kept blocks lock poisoned").clone();
         let into = self.kept.clone();
 
         transacting::memory::undo_on_rollback(transaction, move || {
             *into.write().expect("kept blocks lock poisoned") = kept;
         })
-        .map_err(|failure| CatalogError::Backend(Box::new(failure)))
+        .map_err(KeptBlocksError::backend)
     }
 
     /// Keeps the block as told at the version given, unless it was forgotten;
@@ -51,7 +52,7 @@ impl InMemoryKeptBlocks {
         block: Option<&Block>,
         active: bool,
         version: Version,
-    ) -> Result<(), CatalogError> {
+    ) -> Result<(), KeptBlocksError> {
         self.undo_on_rollback(transaction)?;
         let mut kept = self.kept.write().expect("kept blocks lock poisoned");
         if kept.tombstones.contains_key(id) {
@@ -82,7 +83,7 @@ impl KeptBlocks for InMemoryKeptBlocks {
         id: &BlockLink,
         block: &Block,
         version: Version,
-    ) -> Result<(), CatalogError> {
+    ) -> Result<(), KeptBlocksError> {
         self.settle(transaction, id, Some(block), true, version)
     }
 
@@ -91,7 +92,7 @@ impl KeptBlocks for InMemoryKeptBlocks {
         transaction: &mut Transaction,
         id: &BlockLink,
         version: Version,
-    ) -> Result<(), CatalogError> {
+    ) -> Result<(), KeptBlocksError> {
         self.settle(transaction, id, None, false, version)
     }
 
@@ -100,7 +101,7 @@ impl KeptBlocks for InMemoryKeptBlocks {
         transaction: &mut Transaction,
         id: &BlockLink,
         at: OffsetDateTime,
-    ) -> Result<(), CatalogError> {
+    ) -> Result<(), KeptBlocksError> {
         self.undo_on_rollback(transaction)?;
         let mut kept = self.kept.write().expect("kept blocks lock poisoned");
         kept.blocks.remove(id);
@@ -114,7 +115,7 @@ impl KeptBlocks for InMemoryKeptBlocks {
         transaction: &mut Transaction,
         before: OffsetDateTime,
         at_most: u64,
-    ) -> Result<u64, CatalogError> {
+    ) -> Result<u64, KeptBlocksError> {
         self.undo_on_rollback(transaction)?;
         let mut kept = self.kept.write().expect("kept blocks lock poisoned");
         let mut old: Vec<(OffsetDateTime, BlockLink)> = kept
@@ -132,7 +133,7 @@ impl KeptBlocks for InMemoryKeptBlocks {
         Ok(old.len() as u64)
     }
 
-    async fn is_blocked(&self, block: &Block) -> Result<bool, CatalogError> {
+    async fn is_blocked(&self, block: &Block) -> Result<bool, KeptBlocksError> {
         Ok(self
             .kept
             .read()
@@ -147,7 +148,7 @@ impl KeptBlocks for InMemoryKeptBlocks {
 mod tests {
     use transacting::{InMemoryTransactions, Transactions};
 
-    use crate::kept_blocks_suite::Workbench;
+    use crate::suite::Workbench;
 
     use super::*;
 
@@ -178,5 +179,5 @@ mod tests {
         async fn cleanup(self) {}
     }
 
-    crate::kept_blocks_conformance_tests!(InMemory);
+    crate::conformance_tests!(InMemory);
 }

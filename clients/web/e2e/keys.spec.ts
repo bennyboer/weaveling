@@ -180,7 +180,7 @@ test("a key is renamed, and removed for the password", async ({ page }) => {
 
   // when: they rename it
   await actions().click();
-  await page.getByRole("menuitem", { name: "Rename" }).click();
+  await page.locator(".menu").getByRole("button", { name: "Rename" }).click();
   const renaming = page.getByRole("dialog", { name: "Rename “YubiKey blue”" });
   await renaming.getByLabel("Name").fill("Keyring");
   await renaming.getByRole("button", { name: "Save" }).click();
@@ -188,7 +188,7 @@ test("a key is renamed, and removed for the password", async ({ page }) => {
   await expect(ways(page)).toContainText("Security key “Keyring”");
   // when: they remove it with a wrong password
   await actions().click();
-  await page.getByRole("menuitem", { name: "Remove" }).click();
+  await page.locator(".menu").getByRole("button", { name: "Remove" }).click();
   const removing = page.getByRole("dialog", { name: "Remove “Keyring”?" });
   await removing
     .getByLabel("Your password, to be sure it’s you")
@@ -258,7 +258,7 @@ async function withAKeyAdded(page: Page) {
   await page.getByLabel("I have kept them somewhere safe").check();
   await page.getByRole("button", { name: "Done" }).click();
   await accountButton(page).click();
-  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await page.locator(".menu").getByRole("button", { name: "Sign out" }).click();
   await signIn(page, ADA.email, HER_PASSWORD);
 
   return { server, lost };
@@ -354,7 +354,7 @@ test("a way used once is asked first next time, and one kept as first stays firs
   await expect.poll(() => server.preferredWay).toBe("totp");
   // when: they sign in again
   await accountButton(page).click();
-  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await page.locator(".menu").getByRole("button", { name: "Sign out" }).click();
   await signIn(page, ADA.email, HER_PASSWORD);
   // then: the app's code is asked first
   await expect(
@@ -432,7 +432,7 @@ test("turning the app off beside a key keeps the recovery codes", async ({
   await page
     .getByRole("button", { name: "Actions for the authenticator app" })
     .click();
-  await page.getByRole("menuitem", { name: "Turn off" }).click();
+  await page.locator(".menu").getByRole("button", { name: "Turn off" }).click();
   const asking = page.getByRole("main").locator("form");
   await asking
     .getByLabel("Your password, to be sure it’s you")
@@ -488,7 +488,7 @@ test("a passkey used as the second step comes with recovery codes, and is made a
 
   // when: they use it as the second step, with their password
   await page.getByRole("button", { name: "Actions for MacBook" }).click();
-  await page.getByRole("menuitem", { name: "Use as second step" }).click();
+  await page.locator(".menu").getByRole("button", { name: "Use as second step" }).click();
   const demoting = page.getByRole("dialog", {
     name: "Use “MacBook” as a second step",
   });
@@ -506,7 +506,7 @@ test("a passkey used as the second step comes with recovery codes, and is made a
   await expect(ways(page)).toContainText("Security key “MacBook”");
   // when: they make it a passkey again, with their password and a touch
   await page.getByRole("button", { name: "Actions for MacBook" }).click();
-  await page.getByRole("menuitem", { name: "Use as passkey" }).click();
+  await page.locator(".menu").getByRole("button", { name: "Use as passkey" }).click();
   const promoting = page.getByRole("dialog", {
     name: "Make “MacBook” a passkey",
   });
@@ -537,7 +537,7 @@ async function withAPasskeyAdded(page: Page) {
   await naming.getByRole("button", { name: "Add the key" }).click();
   await expect(page.getByText("The key is added.")).toBeVisible();
   await accountButton(page).click();
-  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await page.locator(".menu").getByRole("button", { name: "Sign out" }).click();
   await page.goto("/");
 
   return { server, lost };
@@ -692,7 +692,7 @@ for (const width of [1280, 320]) {
     }
     // and: a key's menu opens in full, inside the window
     await page.getByRole("button", { name: "Actions for YubiKey blue" }).click();
-    const removing = page.getByRole("menuitem", { name: "Remove" });
+    const removing = page.locator(".menu").getByRole("button", { name: "Remove" });
     await removing.scrollIntoViewIfNeeded();
     await expect(removing).toBeInViewport({ ratio: 1 });
   });

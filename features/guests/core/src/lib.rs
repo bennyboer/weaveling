@@ -18,10 +18,12 @@ mod known_project_guest;
 #[cfg(test)]
 mod known_project_guest_tests;
 mod known_project_guests;
+mod mail_blocks;
 mod mailing;
 mod names;
 mod one_time_tokens;
 mod own_link_again;
+mod pending;
 mod renaming;
 mod secrets;
 mod sessions;
@@ -50,14 +52,19 @@ pub use invitation::{
     GuestInvitation, GuestInvitationCommand, GuestInvitationEvent, GuestInvitationRefused,
     InvalidPurpose, InvitedKnownGuest, Issuing, KIND, Meant, Purpose, SharedAs,
 };
+pub use inviting::InvitedPeople;
 pub use joining::{InvitedTo, JoinAsked, Joined, JoinedAsAccount, PASSWORD_TRIES};
 pub use known_guests::{InSubject, KnownGuest};
 pub use known_project_guest::{
     Consent, KNOWN_PROJECT_GUEST_KIND, KnownAs, KnownProjectGuest, KnownProjectGuestCommand,
     KnownProjectGuestEvent, KnownProjectGuestRefused,
 };
-pub use mailing::GuestMailing;
+pub use mail_blocks::{BlockLink, MailBlocks};
+pub use mailing::{GUEST_LINKS_EACH_HOUR, GuestMailing};
 pub use one_time_tokens::MentionMail;
+pub use pending::{
+    PENDING_KEPT_FOR, PendingGuestInvitations, PendingInvitation, PendingInvitationId,
+};
 pub use secrets::{
     AccessToken, AccessTokenDigest, ForgetToken, GuestSessionDigest, GuestSessionToken,
     InvalidPassword, InvitationPassword, LinkToken, OneTimeToken, OneTimeTokenDigest,

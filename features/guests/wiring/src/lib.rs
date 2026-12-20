@@ -8,19 +8,20 @@ use chores::ForgetOldTombstones;
 use eventsourcing::{EventStore, InMemoryEventStore};
 use guests_catalog::{
     InMemoryGuestCatalog, InMemoryGuestInvitationCatalog, InMemoryGuestSessions,
-    InMemoryKnownProjectGuestCatalog, InMemoryProjectNameCatalog, InMemorySubjectCatalog,
+    InMemoryKnownProjectGuestCatalog, InMemoryMailBlocks, InMemoryPendingGuestInvitations,
+    InMemoryProjectNameCatalog, InMemorySubjectCatalog,
 };
 use guests_core::{
     GuestCatalog, GuestEvent, GuestInvitationCatalog, GuestInvitationEvent, GuestMailing,
-    GuestSessions, GuestsCore, KnownProjectGuestCatalog, KnownProjectGuestEvent,
-    ProjectNameCatalog, SubjectCatalog,
+    GuestSessions, GuestsCore, KnownProjectGuestCatalog, KnownProjectGuestEvent, MailBlocks,
+    PendingGuestInvitations, ProjectNameCatalog, SubjectCatalog,
 };
 use guests_messaging::{
     CatalogueGuestInvitationListener, CatalogueGuestListener, CatalogueKnownProjectGuestListener,
-    ContactKnownProjectGuestListener, RememberAccountNamesListener, RememberProjectNamesListener,
-    RememberReadingCopiesListener, RememberRolesListener, RememberStandingListener,
-    RenameKnownProjectGuestListener, TellMentionedGuestsListener,
-    WithdrawLinksOfMembersGoneListener,
+    ContactKnownProjectGuestListener, RememberAccountNamesListener, RememberMailBlocksListener,
+    RememberProjectNamesListener, RememberReadingCopiesListener, RememberRolesListener,
+    RememberStandingListener, RenameKnownProjectGuestListener, SendPendingInvitationsListener,
+    TellMentionedGuestsListener, WithdrawLinksOfMembersGoneListener,
 };
 use mailing::Mailer;
 use outbox::{InMemoryOutbox, Outbox};
@@ -33,8 +34,8 @@ pub use guests_rest::RecognisingGuests;
 use wiring::{Assembled, Context, Feature, Heard, Storage, Unprepared, Wired};
 
 use crate::forgetting::{
-    DeleteEndedGuestInvitations, ForgetDeletedGuestInvitations, ForgetRunOutGuestSessions,
-    ForgetUncontactedKnownGuests, SettleGuestsShutOuts,
+    DeleteEndedGuestInvitations, DropPendingGuestInvitations, ForgetDeletedGuestInvitations,
+    ForgetRunOutGuestSessions, ForgetUncontactedKnownGuests, SettleGuestsShutOuts,
 };
 
 pub struct Ports {
@@ -49,6 +50,8 @@ pub struct Ports {
     pub guest_events: Arc<dyn EventStore<GuestEvent>>,
     pub known_project_guest_events: Arc<dyn EventStore<KnownProjectGuestEvent>>,
     pub throttles: Arc<dyn Throttles>,
+    pub mail_blocks: Arc<dyn MailBlocks>,
+    pub pending: Arc<dyn PendingGuestInvitations>,
     /// How guests are mailed; none where the instance mails nothing to guests.
     pub mailing: Option<GuestMailing>,
     pub transactions: Arc<dyn Transactions>,
@@ -74,6 +77,8 @@ pub fn core(ports: &Ports, context: &Context) -> GuestsCore {
         ports.heard.access.clone(),
         authorizer,
         ports.throttles.clone(),
+        ports.mail_blocks.clone(),
+        ports.pending.clone(),
         context.clock.clone(),
         context.secrets.address_key.clone(),
     );
@@ -95,11 +100,17 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             Arc::new(hearing.inboxed(CatalogueKnownProjectGuestListener::new(guests.clone()))),
             Arc::new(hearing.inboxed(ContactKnownProjectGuestListener::new(guests.clone()))),
             Arc::new(hearing.inboxed(RenameKnownProjectGuestListener::new(guests.clone()))),
-            Arc::new(hearing.inboxed(RememberReadingCopiesListener::new(guests.clone()))),
+            Arc::new(hearing.inboxed(RememberReadingCopiesListener::new(
+                guests.clone(),
+                ports.outbox.clone(),
+                context.clock.clone(),
+            ))),
+            Arc::new(SendPendingInvitationsListener::new(guests.clone())),
             Arc::new(hearing.inboxed(RememberAccountNamesListener::new(guests.clone()))),
             Arc::new(hearing.inboxed(RememberProjectNamesListener::new(guests.clone()))),
             Arc::new(hearing.inboxed(RememberRolesListener::new(guests.clone()))),
             Arc::new(hearing.inboxed(RememberStandingListener::new(guests.clone()))),
+            Arc::new(hearing.inboxed(RememberMailBlocksListener::new(guests.clone()))),
             Arc::new(hearing.inboxed(WithdrawLinksOfMembersGoneListener::new(guests.clone()))),
             Arc::new(hearing.inboxed(TellMentionedGuestsListener::new(
                 guests.clone(),
@@ -110,6 +121,7 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
         .doing_chores(vec![
             Arc::new(DeleteEndedGuestInvitations::new(guests.clone())),
             Arc::new(ForgetDeletedGuestInvitations::new(guests.clone())),
+            Arc::new(DropPendingGuestInvitations::new(guests.clone())),
             Arc::new(SettleGuestsShutOuts::new(guests.clone())),
             Arc::new(ForgetUncontactedKnownGuests::new(guests.clone())),
             Arc::new(ForgetRunOutGuestSessions::new(
@@ -161,6 +173,8 @@ fn kept_in_memory(context: &Context) -> Ports {
             guests_messaging::known_project_guest_message_for,
         )),
         throttles: Arc::new(InMemoryThrottles::default()),
+        mail_blocks: Arc::new(InMemoryMailBlocks::new()),
+        pending: Arc::new(InMemoryPendingGuestInvitations::new()),
         mailing: None,
         transactions: Arc::new(InMemoryTransactions::new()),
         heard: Heard::in_memory(context),
@@ -174,19 +188,45 @@ pub struct AssembledGuests {
     pub recognising: RecognisingGuests,
 }
 
+/// What guests' own links are counted under, across the instance, each hour.
+const MAILING_GUEST_LINKS: &str = "mailing-guest-links";
+
+/// Guests mailed their own links through the mailer, leading to the address the instance is served at,
+/// at most so many each hour across the instance, counted in the throttles given.
+/// The cap is the guests' own, as whoever holds a link causes these mails, apart from the mail of accounts.
+pub fn mailing(
+    mailer: Arc<dyn Mailer>,
+    public_url: &str,
+    each_hour: u32,
+    throttles: Arc<dyn Throttles>,
+) -> GuestMailing {
+    GuestMailing::through(mailer, public_url).counted_in(HourlyCap::new(
+        MAILING_GUEST_LINKS,
+        each_hour,
+        throttles,
+    ))
+}
+
 /// The guests feature, assembled to mail guests their own links through the instance's mailer,
-/// leading to the address the instance is served at, if it knows it, and counted in its hourly cap on mail to anyone.
+/// leading to the address the instance is served at, if it knows it, at most so many each hour.
 pub async fn assembled_guests(
     storage: &Storage,
     context: &Context,
     mailer: Arc<dyn Mailer>,
     links_to: Option<String>,
-    mail_cap: HourlyCap,
+    guest_links_each_hour: u32,
 ) -> Result<AssembledGuests, Unprepared> {
+    let kept = wiring::ports::<GuestsFeature>(storage, context).await?;
     let ports = Ports {
-        mailing: links_to
-            .map(|public_url| GuestMailing::through(mailer, &public_url).counted_in(mail_cap)),
-        ..wiring::ports::<GuestsFeature>(storage, context).await?
+        mailing: links_to.map(|public_url| {
+            crate::mailing(
+                mailer,
+                &public_url,
+                guest_links_each_hour,
+                kept.throttles.clone(),
+            )
+        }),
+        ..kept
     };
     let wired = GuestsFeature::wire(&ports, context);
     let recognising = RecognisingGuests::new(core(&ports, context));
@@ -254,6 +294,10 @@ impl Feature for GuestsFeature {
                 guests_messaging::known_project_guest_message_for,
             )),
             throttles: Arc::new(throttling::PostgresThrottles::new(pool.clone())),
+            mail_blocks: Arc::new(guests_catalog::PostgresMailBlocks::new(pool.clone())),
+            pending: Arc::new(guests_catalog::PostgresPendingGuestInvitations::new(
+                pool.clone(),
+            )),
             mailing: None,
             transactions,
             heard: Heard::on_postgres(&pool, context),
@@ -312,6 +356,10 @@ impl Feature for GuestsFeature {
                 guests_messaging::known_project_guest_message_for,
             )),
             throttles: Arc::new(throttling::SqliteThrottles::new(pool.clone())),
+            mail_blocks: Arc::new(guests_catalog::SqliteMailBlocks::new(pool.clone())),
+            pending: Arc::new(guests_catalog::SqlitePendingGuestInvitations::new(
+                pool.clone(),
+            )),
             mailing: None,
             transactions,
             heard: Heard::on_sqlite(&pool, context),
@@ -365,8 +413,9 @@ mod tests {
         // when: it is wired
         let wired = GuestsFeature::wire(&GuestsFeature::in_memory(&context), &context);
 
-        // then: it hears the invitations to contact known guests, the guests renamed, the reading copies, the accounts' names, the roles, the projects' standing, the members gone
-        // and the guests mentioned
+        // then: it hears the invitations to contact known guests, the guests renamed, the reading copies and its own word to invite those waiting for one,
+        // the accounts' names, the roles, the projects' standing,
+        // the addresses that block mail, the members gone and the guests mentioned
         let named: Vec<String> = wired
             .listeners
             .iter()
@@ -381,15 +430,17 @@ mod tests {
                 "guests-contact-known-project-guests",
                 "guests-rename-known-project-guests",
                 "guests-remember-reading-copies",
+                "guests-send-pending-invitations",
                 "guests-remember-account-names",
                 "guests-remember-project-names",
                 "guests-remember-roles",
                 "guests-remember-standing",
+                "guests-remember-mail-blocks",
                 "guests-withdraw-links-of-members-gone",
                 "guests-tell-mentioned-guests",
             ]
         );
-        // and: deletes the invitations ended long ago, and forgets those deleted long ago, as chores
+        // and: deletes the invitations ended long ago, forgets those deleted long ago, and drops those waiting too long for their copy, as chores
         assert_eq!(
             wired
                 .chores
@@ -399,6 +450,7 @@ mod tests {
             [
                 "delete-ended-guest-invitations",
                 "forget-deleted-guest-invitations",
+                "drop-pending-guest-invitations",
                 "settle-guests-shut-outs",
                 "forget-uncontacted-known-guests",
                 "forget-run-out-guest-sessions",

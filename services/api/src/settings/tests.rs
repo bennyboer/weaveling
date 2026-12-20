@@ -98,7 +98,7 @@ fn a_variable_wins_over_the_file() {
         variables(&[(WEAVELING_DATA, "/elsewhere")]),
         &folder,
     )
-    .expect("both are read");
+    .expect("all are read");
 
     // then: the variable's holds
     assert_eq!(
@@ -121,7 +121,7 @@ fn a_blank_variable_leaves_the_file_s_value() {
         variables(&[(WEAVELING_ACCOUNTS, "  ")]),
         &folder,
     )
-    .expect("both are read");
+    .expect("all are read");
 
     // then: the file's holds
     assert_eq!(settings.accounts().expect("on"), Accounts::On);
@@ -253,7 +253,7 @@ listen = \"0.0.0.0:8000\"
         variables(&[(WEAVELING_LISTEN, "[::1]:9000")]),
         &folder,
     )
-    .expect("both are read");
+    .expect("all are read");
     // then: the variable's holds
     assert_eq!(
         settings.listen().expect("an address"),
@@ -476,7 +476,7 @@ fn a_totp_key_by_variable_wins_over_the_files() {
         variables(&[(WEAVELING_TOTP_KEY, "not a key")]),
         &folder,
     )
-    .expect("both are read");
+    .expect("all are read");
 
     // then: the variable's holds
     let refusal = settings
@@ -599,6 +599,7 @@ fn without_an_address_key_only_work_kept_in_memory_starts() {
         kept_on_disk(),
         Backend::Postgres {
             server: "postgres://localhost/weaveling".to_owned(),
+            pool_per_feature: POOL_PER_FEATURE,
         },
     ] {
         let refused = settings.secrets(&backend).expect_err("no key is set");
@@ -761,7 +762,7 @@ fn the_client_is_named_by_the_file_a_variable_or_else_the_site_cargo_leptos_buil
         variables(&[(WEAVELING_CLIENT_DIR, "told/site")]),
         &folder,
     )
-    .expect("both are read");
+    .expect("all are read");
     assert_eq!(
         told.client().map(|client| client.dir),
         Some(PathBuf::from("told/site"))
@@ -854,7 +855,7 @@ fn other_names_are_read_as_a_list_from_the_file_and_a_variable_wins_over_it() {
         variables(&[(WEAVELING_HOSTS, "attic.lan , ")]),
         &folder,
     )
-    .expect("both are read");
+    .expect("all are read");
     // then: the variable's are the ones named
     assert_eq!(varied.hosts(), Ok(vec!["attic.lan".to_owned()]));
 }
@@ -897,7 +898,8 @@ fn no_other_name_is_answered_unless_one_is_set() {
 }
 
 #[test]
-fn mail_is_capped_at_a_hundred_an_hour_and_twenty_invitations_by_each_unless_set() {
+fn mail_is_capped_at_a_hundred_an_hour_twenty_invitations_by_each_and_a_hundred_guest_links_unless_set()
+ {
     // given: no settings
     let folder = a_folder();
 
@@ -905,12 +907,13 @@ fn mail_is_capped_at_a_hundred_an_hour_and_twenty_invitations_by_each_unless_set
     let settings = Settings::read(no_arguments(), variables(&[]), &folder)
         .expect("nothing to read is no failure");
 
-    // then: a hundred an hour, and twenty invitations by each account
+    // then: a hundred an hour, twenty invitations by each account, and a hundred guests' own links on their own
     assert_eq!(
         settings.mail_caps(),
         Ok(MailCaps {
             anyone_each_hour: 100,
             invitations_each_hour: 20,
+            guest_links_each_hour: 100,
         })
     );
 }
@@ -922,7 +925,7 @@ fn a_cap_on_mail_is_read_from_the_file_and_a_variable_wins_over_it() {
     a_file(
         &folder,
         BESIDE,
-        "[mail]\nanyone_each_hour = 30\ninvitations_each_hour = 5\n",
+        "[mail]\nanyone_each_hour = 30\ninvitations_each_hour = 5\nguest_links_each_hour = 9\n",
     );
 
     // when: the settings are read
@@ -934,6 +937,7 @@ fn a_cap_on_mail_is_read_from_the_file_and_a_variable_wins_over_it() {
         Ok(MailCaps {
             anyone_each_hour: 30,
             invitations_each_hour: 5,
+            guest_links_each_hour: 9,
         })
     );
     // when: a variable caps it otherwise
@@ -942,16 +946,18 @@ fn a_cap_on_mail_is_read_from_the_file_and_a_variable_wins_over_it() {
         variables(&[
             (WEAVELING_MAIL_ANYONE_EACH_HOUR, "7"),
             (WEAVELING_MAIL_INVITATIONS_EACH_HOUR, "2"),
+            (WEAVELING_MAIL_GUEST_LINKS_EACH_HOUR, "4"),
         ]),
         &folder,
     )
-    .expect("both are read");
+    .expect("all are read");
     // then: the variables' are taken
     assert_eq!(
         varied.mail_caps(),
         Ok(MailCaps {
             anyone_each_hour: 7,
             invitations_each_hour: 2,
+            guest_links_each_hour: 4,
         })
     );
 }
@@ -976,6 +982,87 @@ fn a_cap_on_mail_that_is_no_whole_number_above_nought_says_where_it_was_written(
         let refusal = refused.expect_err("no cap of that").to_string();
         assert!(
             refusal.contains("mail.anyone_each_hour in") && refusal.contains(written),
+            "{refusal}"
+        );
+    }
+}
+
+#[test]
+fn each_feature_holds_three_connections_unless_the_file_or_a_variable_says_otherwise() {
+    // given: a settings file keeping the work on PostgreSQL
+    let folder = a_folder();
+    a_file(
+        &folder,
+        BESIDE,
+        "[storage]\ndatabase_url = \"postgres://localhost/weaveling\"\n",
+    );
+
+    // when: the settings are read
+    let unset = Settings::read(no_arguments(), variables(&[]), &folder).expect("the file is read");
+
+    // then: each feature holds three connections
+    assert_eq!(
+        unset.backend().expect("one place"),
+        Backend::Postgres {
+            server: "postgres://localhost/weaveling".to_owned(),
+            pool_per_feature: 3,
+        },
+        "seventeen databases of three come to 51, well below the 100 PostgreSQL allows unless told"
+    );
+    // when: the file names a pool
+    a_file(
+        &folder,
+        BESIDE,
+        "[storage]\ndatabase_url = \"postgres://localhost/weaveling\"\npool_per_feature = 8\n",
+    );
+    let filed = Settings::read(no_arguments(), variables(&[]), &folder).expect("the file is read");
+    // then: the file's is taken
+    assert_eq!(
+        filed.backend().expect("one place"),
+        Backend::Postgres {
+            server: "postgres://localhost/weaveling".to_owned(),
+            pool_per_feature: 8,
+        }
+    );
+    // when: a variable names another
+    let varied = Settings::read(
+        no_arguments(),
+        variables(&[(WEAVELING_POOL_PER_FEATURE, "2")]),
+        &folder,
+    )
+    .expect("both are read");
+    // then: the variable's is taken
+    assert_eq!(
+        varied.backend().expect("one place"),
+        Backend::Postgres {
+            server: "postgres://localhost/weaveling".to_owned(),
+            pool_per_feature: 2,
+        }
+    );
+}
+
+#[test]
+fn a_pool_that_is_no_whole_number_above_nought_says_where_it_was_written() {
+    // given: a settings file naming a pool of nought, and one of a share
+    for written in ["0", "2.5"] {
+        let folder = a_folder();
+        a_file(
+            &folder,
+            BESIDE,
+            &format!(
+                "[storage]\ndatabase_url = \"postgres://localhost/weaveling\"\npool_per_feature = {written}\n"
+            ),
+        );
+
+        // when: where the work is kept is asked for
+        let refused = Settings::read(no_arguments(), variables(&[]), &folder)
+            .expect("the file itself is read")
+            .backend();
+
+        // then: it is refused, naming the key and the value
+        let refusal = refused.expect_err("no pool of that").to_string();
+        assert!(
+            refusal.contains("storage.pool_per_feature in") && refusal.contains(written),
             "{refusal}"
         );
     }
@@ -1040,7 +1127,7 @@ fn what_assets_may_take_and_where_is_read_from_the_file_and_a_variable_wins_over
         ]),
         &folder,
     )
-    .expect("both are read");
+    .expect("all are read");
     // then: the variables' are taken
     assert_eq!(
         varied.assets(),

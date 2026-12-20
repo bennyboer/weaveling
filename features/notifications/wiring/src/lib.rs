@@ -14,10 +14,11 @@ use notifications_core::{
 use notifications_messaging::{
     CatalogueNoticeListener, ForgetNoticesOfDeletedAccountListener,
     ForgetNoticesOfDeletedFeedbackListener, ForgetNoticesOfEndedGuestInvitationListener,
-    ForgetNoticesOfEndedInvitationListener, MailNoticeListener, NoteFeedbackGivenListener,
-    NoteGuestMentionedListener, NoteInvitedListener, NoteMentionedListener,
-    NoteRoleChangedListener, NoteSharedWithYouListener, RememberBlocksListener,
-    RememberLanguagesListener, RememberProjectNamesListener, RememberWhoSignedUpListener,
+    ForgetNoticesOfEndedInvitationListener, ForgetNoticesOfForgottenGuestListener,
+    MailNoticeListener, NoteFeedbackGivenListener, NoteGuestMentionedListener, NoteInvitedListener,
+    NoteMentionedListener, NoteRoleChangedListener, NoteSharedWithYouListener,
+    RememberBlocksListener, RememberLanguagesListener, RememberProjectNamesListener,
+    RememberWhoSignedUpListener,
 };
 use notifications_rest::{NotificationsTopic, TellingNotices};
 use outbox::Outbox;
@@ -135,6 +136,9 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             Arc::new(hearing.inboxed(ForgetNoticesOfEndedInvitationListener::new(
                 notifications.clone(),
             ))),
+            Arc::new(hearing.inboxed(ForgetNoticesOfForgottenGuestListener::new(
+                notifications.clone(),
+            ))),
         ])
         .doing_chores(vec![
             Arc::new(ForgetOldNotices::new(notifications.clone())),
@@ -215,6 +219,7 @@ impl Feature for NotificationsFeature {
             eventsourcing::postgres::migrations(),
             outbox::postgres::migrations(),
             notifications_catalog::postgres::migrations(),
+            kept_blocks::postgres::migrations(),
             inbox::postgres::migrations(),
         ]
     }
@@ -256,6 +261,7 @@ impl Feature for NotificationsFeature {
             eventsourcing::sqlite::migrations(),
             outbox::sqlite::migrations(),
             notifications_catalog::sqlite::migrations(),
+            kept_blocks::sqlite::migrations(),
             inbox::sqlite::migrations(),
         ]
     }
@@ -323,7 +329,8 @@ mod tests {
                 "forget-notices-of-deleted-account",
                 "forget-notices-of-deleted-feedback",
                 "forget-notices-of-ended-guest-invitation",
-                "forget-notices-of-ended-invitation"
+                "forget-notices-of-ended-invitation",
+                "forget-notices-of-forgotten-guest"
             ]
         );
         // and: tells live through its topic
@@ -378,7 +385,7 @@ mod tests {
 
         let open = ports
             .catalog
-            .open_for(&bo, Channel::Bell)
+            .open_for(&bo, Channel::Bell, 100)
             .await
             .expect("listing should succeed");
         assert_eq!(open.len(), 1);

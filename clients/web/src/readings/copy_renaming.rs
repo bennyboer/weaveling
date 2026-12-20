@@ -4,9 +4,17 @@ use leptos::{IntoView, ev, html};
 use crate::readings::copy_tools::{Asking, Changing};
 use crate::readings::service;
 use crate::shared::components::dialog;
+use crate::shared::components::forms;
 use crate::shared::networking::act::{Act, Here};
 use crate::shared::networking::problem::Refused;
 use crate::speech;
+
+/// The refusals that name a copy's name as what is wrong.
+pub(crate) const NAME_REFUSED: &[&str] = &[
+    readings_contract::refused::NAME_BLANK,
+    readings_contract::refused::NAME_CONTROL_CHARACTER,
+    readings_contract::refused::NAME_TOO_LONG,
+];
 
 /// The dialog a copy is renamed in.
 #[derive(Clone, Copy)]
@@ -71,6 +79,13 @@ impl CopyRenaming {
                         .child(speech::said("share-name")),
                     html::input()
                         .r#type("text")
+                        .attr(
+                            "aria-invalid",
+                            forms::invalid_when(
+                                self.failed,
+                                crate::readings::copy_renaming::NAME_REFUSED,
+                            ),
+                        )
                         .prop("value", move || self.name.get())
                         .on(ev::input, move |event| {
                             self.name.set(event_target_value(&event))

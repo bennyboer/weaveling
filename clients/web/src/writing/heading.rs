@@ -20,14 +20,14 @@ pub fn level_of(depth: usize) -> usize {
 }
 
 pub fn nest(section: SectionId, desk: WritingDesk) {
-    if desk.structure.can_nest(&section) {
+    if untrack(|| desk.structure.can_nest(&section)) {
         desk.walk.arrive_when_drawn(Stop::Heading(section.clone()));
         desk.structure.nest(section);
     }
 }
 
 pub fn lift(section: SectionId, desk: WritingDesk) {
-    if desk.structure.can_lift(&section) {
+    if untrack(|| desk.structure.can_lift(&section)) {
         desk.walk.arrive_when_drawn(Stop::Heading(section.clone()));
         desk.structure.lift(section);
     }
@@ -88,7 +88,7 @@ impl SectionHeading {
     fn of(section: Section, desk: WritingDesk) -> Self {
         let host = NodeRef::new();
         let written = match section.title.as_str() {
-            "" if desk.beginnings.takes_focus(&section.id) => {
+            "" if desk.beginnings.takes_focus(&section.section) => {
                 let carried = desk.beginnings.section_words();
                 focus_when_mounted(host);
 
@@ -97,7 +97,7 @@ impl SectionHeading {
             titled => titled.to_owned(),
         };
         let heading = Self {
-            id: StoredValue::new(section.id),
+            id: StoredValue::new(section.section),
             desk,
             host,
             kept: KeptTitle {

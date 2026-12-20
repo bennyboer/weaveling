@@ -98,7 +98,7 @@ async fn blocks(bench: &Bench, by: BlockedBy, project: &str) {
             &BlockLink::from("block_1"),
             &Block {
                 by,
-                subject: BlockedSubject::Project(ProjectLink::from(project)),
+                subject: BlockedSubject::Project(project.to_owned()),
                 from: BlockedFrom::Inviting,
             },
             Version::of(1),
@@ -238,10 +238,7 @@ async fn an_invitation_into_a_project_bo_blocks_reaches_the_inviter_as_not_deliv
         read_by(&bench, noted, "account_ada").await,
         (
             Recipient::Account(AccountId::from("account_ada")),
-            About::NotDelivered {
-                to: Undelivered::Address(bos_address()),
-                about: Box::new(invited),
-            }
+            About::not_delivered(Undelivered::Address(bos_address()), invited)
         )
     );
 }
@@ -263,10 +260,7 @@ async fn what_a_project_bo_blocks_shares_with_him_reaches_its_sharer_as_not_deli
         read_by(&bench, noted, "account_ada").await,
         (
             Recipient::Account(AccountId::from("account_ada")),
-            About::NotDelivered {
-                to: Undelivered::Address(bos_address()),
-                about: Box::new(shared),
-            }
+            About::not_delivered(Undelivered::Address(bos_address()), shared)
         )
     );
 }
@@ -294,10 +288,7 @@ async fn bo_picked_by_his_name_reaches_the_inviter_as_not_delivered_to_him_never
             read_by(&bench, noted, "account_ada").await,
             (
                 Recipient::Account(AccountId::from("account_ada")),
-                About::NotDelivered {
-                    to: Undelivered::Account(AccountId::from("account_bo")),
-                    about: Box::new(picked),
-                }
+                About::not_delivered(Undelivered::Account(AccountId::from("account_bo")), picked)
             )
         );
     }
@@ -358,10 +349,7 @@ async fn an_invitation_into_a_project_an_address_blocks_reaches_the_inviter_as_n
         read_by(&bench, noted, "account_ada").await,
         (
             Recipient::Account(AccountId::from("account_ada")),
-            About::NotDelivered {
-                to: Undelivered::Address(lenas_address()),
-                about: Box::new(invited),
-            }
+            About::not_delivered(Undelivered::Address(lenas_address()), invited)
         )
     );
 }
@@ -410,10 +398,7 @@ async fn what_a_project_shares_with_an_account_whose_address_blocks_it_reaches_t
         read_by(&bench, noted, "account_ada").await,
         (
             Recipient::Account(AccountId::from("account_ada")),
-            About::NotDelivered {
-                to: Undelivered::Address(bos_address()),
-                about: Box::new(shared),
-            }
+            About::not_delivered(Undelivered::Address(bos_address()), shared)
         )
     );
 }

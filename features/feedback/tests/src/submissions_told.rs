@@ -1,14 +1,20 @@
 use std::sync::Arc;
 
 use access::HearsAccess;
-use eventsourcing::{AccountId, AggregateId, EventStore, InMemoryEventStore, Version};
+use eventsourcing::{
+    AccountId, Agent, AggregateId, EventStore, GuestId, InMemoryEventStore, Version,
+};
 use feedback_contract::{
     AboutDTO, CommentBlockDTO, CommentRunDTO, DraftFeedbackRequest, FeedbackDTO, FeedbackKindDTO,
     MentionedDTO,
 };
+use guest_access::HearsGuestAccess;
 use std::str::FromStr;
 
-use feedback_core::{FeedbackEvent, FeedbackId, KIND, Subject, Submission};
+use feedback_core::{
+    FeedbackEvent, FeedbackId, GuestGiver, KIND, ReadingCopyLink, SharedSubject, Subject,
+    Submission, Watcher,
+};
 
 use crate::support;
 use crate::support::READING_COPY;
@@ -95,8 +101,8 @@ async fn a_submission_counts_its_comments_and_remarks_and_tells_whoever_watches_
     assert_eq!(
         submission.watchers,
         [
-            AccountId::from("account_ada"),
-            AccountId::from("account_bea")
+            Watcher::Account(AccountId::from("account_ada")),
+            Watcher::Account(AccountId::from("account_bea"))
         ]
     );
 }
@@ -195,7 +201,10 @@ async fn whoever_wrote_a_comment_and_whoever_replied_is_told_of_the_replies_on_i
         Subject::Feedback(FeedbackId::from_str(&comment.id).expect("a piece's id"))
     );
     assert_eq!((submission.comments, submission.remarks), (1, 0));
-    assert_eq!(submission.watchers, [AccountId::from("account_otto")]);
+    assert_eq!(
+        submission.watchers,
+        [Watcher::Account(AccountId::from("account_otto"))]
+    );
 
     // when: otto replies in turn
     let by_otto = replied(&otto, &comment.id, "Thanks.").await;
@@ -203,7 +212,7 @@ async fn whoever_wrote_a_comment_and_whoever_replied_is_told_of_the_replies_on_i
     // then: his reply tells bea, who replied before, and not himself
     assert_eq!(
         submission_of(&events, &by_otto.id).await.watchers,
-        [AccountId::from("account_bea")]
+        [Watcher::Account(AccountId::from("account_bea"))]
     );
 }
 
@@ -245,4 +254,136 @@ async fn a_comment_deleted_takes_the_watches_on_its_thread_with_it() {
         .await
         .expect("asking should succeed");
     assert!(watching.is_empty());
+}
+
+/// The feedback, having heard that marta, an account outside the loom project, joined its copy as herself,
+/// and that priya, a guest without an account going by Priya, joined it too.
+async fn guests_joined() -> crate::wiring::Fed {
+    let feedback = wiring::a_workbench().await;
+    for guest in [
+        Agent::Account(AccountId::from("account_marta")),
+        Agent::Guest(GuestId::from("guest_priya")),
+    ] {
+        feedback
+            .let_guest_in(None, &guest, &the_copy_shared(), 1, clock::at(1_000))
+            .await
+            .expect("hearing of a guest who joined should succeed");
+    }
+    feedback
+        .remember_guest_name(None, &GuestId::from("guest_priya"), "Priya", 1)
+        .await
+        .expect("hearing a guest's name should succeed");
+
+    feedback
+}
+
+fn the_copy_shared() -> guest_access::Subject {
+    guest_access::Subject::new("reading_copy", READING_COPY)
+}
+
+/// Marta's comment submitted on the copy, her watch on its thread heard.
+async fn marta_s_comment(feedback: &crate::wiring::Fed) -> FeedbackDTO {
+    let marta = support::as_(feedback, "account_marta");
+    let comment = support::drafted(&marta, support::a_passage(), support::saying("Slow.")).await;
+    support::submitting_on(&marta, READING_COPY)
+        .await
+        .assert_status_ok();
+    feedback.settle().await;
+
+    comment
+}
+
+#[tokio::test]
+async fn an_account_let_in_to_a_copy_is_told_of_the_replies_on_its_comment_where_it_reads_them() {
+    // given: the feedback, and marta's comment on the copy she was let in to
+    let feedback = guests_joined().await;
+    let events = feedback.events();
+    let comment = marta_s_comment(&feedback).await;
+
+    // when: ada replies to it
+    let by_ada = replied(&support::as_(&feedback, "account_ada"), &comment.id, "Why?").await;
+
+    // then: marta is told, in the copy shared with her
+    assert_eq!(
+        submission_of(&events, &by_ada.id).await.watchers,
+        [Watcher::AccountAsGuest {
+            account: AccountId::from("account_marta"),
+            subject: SharedSubject::ReadingCopy(ReadingCopyLink::from(READING_COPY)),
+        }]
+    );
+}
+
+#[tokio::test]
+async fn an_account_shut_out_of_its_copy_or_forgotten_there_watches_its_threads_there_no_more() {
+    for forgotten in [false, true] {
+        // given: the feedback, and marta's comment on the copy she was let in to, its thread watched by her
+        let feedback = guests_joined().await;
+        let comment = marta_s_comment(&feedback).await;
+        let thread = Subject::Feedback(FeedbackId::from_str(&comment.id).expect("a piece's id"));
+        let marta = Agent::Account(AccountId::from("account_marta"));
+
+        // when: she is shut out of the copy, or forgotten there, as the guests tell it
+        match forgotten {
+            false => feedback
+                .shut_guest_out(None, &marta, &the_copy_shared(), 2, clock::at(2_000))
+                .await
+                .expect("hearing a guest shut out should succeed"),
+            true => feedback
+                .forget_guest(None, &marta, &the_copy_shared(), clock::at(2_000))
+                .await
+                .expect("hearing a guest forgotten should succeed"),
+        }
+        feedback.settle().await;
+
+        // then: nobody watches her thread any more
+        assert!(
+            feedback
+                .watchers()
+                .watchers_of(&thread)
+                .await
+                .expect("asking should succeed")
+                .is_empty(),
+            "forgotten: {forgotten}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_guest_s_submission_and_reply_name_them_as_a_guest() {
+    // given: the feedback, otto watching the copy, and priya and marta, guests on it
+    let feedback = guests_joined().await;
+    let events = feedback.events();
+    support::as_(&feedback, "account_otto")
+        .put(&watching_the_copy())
+        .await;
+    let priya = support::as_guest(&feedback, "guest_priya");
+
+    // when: priya submits a comment
+    let comment = support::drafted(&priya, support::a_passage(), support::saying("Slow.")).await;
+    support::submitting_on(&priya, READING_COPY)
+        .await
+        .assert_status_ok();
+
+    // then: its submission names her as a guest, by the name she goes by
+    assert_eq!(
+        submission_of(&events, &comment.id).await.by_a_guest,
+        Some(GuestGiver {
+            name: Some("Priya".to_owned())
+        })
+    );
+    // and: a reply of marta's, an account outside the project, names her as a guest by her account alone
+    let theirs = marta_s_comment(&feedback).await;
+    let by_marta = replied(
+        &support::as_(&feedback, "account_marta"),
+        &theirs.id,
+        "Also.",
+    )
+    .await;
+    assert_eq!(
+        submission_of(&events, &by_marta.id).await.by_a_guest,
+        Some(GuestGiver { name: None })
+    );
+    // and: a reply of ada's, a member, names nobody as a guest
+    let by_ada = replied(&support::as_(&feedback, "account_ada"), &theirs.id, "Why?").await;
+    assert_eq!(submission_of(&events, &by_ada.id).await.by_a_guest, None);
 }

@@ -1,7 +1,7 @@
 use gloo_net::http::Request;
 use notifications_contract::{
     AboutDTO, ChannelDTO, ChooseChannelsRequest, InvitedIntoDTO, NoticeDTO,
-    NotificationSettingsDTO, SharedDTO,
+    NotificationSettingsDTO, OpenNoticesResponse, SharedDTO,
 };
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -9,7 +9,7 @@ use time::format_description::well_known::Rfc3339;
 use crate::feedback::model::FeedbackId;
 use crate::guests::model::Subject;
 use crate::members::listed::Role;
-use crate::notifications::notice::{InvitedInto, News, Told, Undelivered};
+use crate::notifications::notice::{GuestGiver, InvitedInto, News, Told, Undelivered};
 use crate::notifications::settings::{Kind, Settings, Way};
 use crate::shared::networking::http;
 use crate::shared::networking::http::ApiError;
@@ -42,11 +42,17 @@ fn to_news(told: NoticeDTO) -> Result<News, ApiError> {
         about => crate::notifications::service::told_by(about)?,
     };
 
+    let guest = what.by_a_guest().cloned();
+
     Ok(News {
         noted_at: OffsetDateTime::parse(&told.noted_at, &Rfc3339)
             .map_err(|_| ApiError::Unexpected)?,
         project_name: project.as_deref().and_then(name_of),
-        by_name: by.as_deref().and_then(name_of),
+        by_name: by
+            .as_deref()
+            .and_then(name_of)
+            .or_else(|| guest.as_ref().and_then(|guest| guest.name.clone())),
+        by_a_guest: guest.is_some(),
         by,
         told: what,
         id: told.id,
@@ -104,6 +110,7 @@ fn told_of_feedback(about: AboutDTO) -> Result<(Option<String>, Option<String>, 
             comments,
             remarks,
             by,
+            by_a_guest,
             ..
         } => (
             Some(project.clone()),
@@ -113,12 +120,15 @@ fn told_of_feedback(about: AboutDTO) -> Result<(Option<String>, Option<String>, 
                 copy,
                 comments,
                 remarks,
+                by_a_guest: by_a_guest.map(|guest| GuestGiver { name: guest.name }),
             },
         ),
         AboutDTO::Replied {
             project,
             feedback,
             by,
+            by_a_guest,
+            subject,
             ..
         } => (
             Some(project.clone()),
@@ -126,6 +136,8 @@ fn told_of_feedback(about: AboutDTO) -> Result<(Option<String>, Option<String>, 
             Told::Replied {
                 project,
                 feedback: FeedbackId::from(feedback),
+                subject: subject.map(|SharedDTO::ReadingCopy(copy)| Subject::ReadingCopy(copy)),
+                by_a_guest: by_a_guest.map(|guest| GuestGiver { name: guest.name }),
             },
         ),
         AboutDTO::RoleChanged { .. }
@@ -167,12 +179,31 @@ fn undelivered(about: AboutDTO) -> Result<(Option<String>, Undelivered), ApiErro
     }
 }
 
-pub async fn open() -> Result<Vec<News>, ApiError> {
-    let told: Vec<NoticeDTO> = http::got(IN_THE_BELL, NOTICE).await?;
+/// The newest of the account's open notices in the bell, and how many are open in all.
+pub struct OpenNews {
+    pub newest: Vec<News>,
+    pub count: u64,
+}
 
-    told.into_iter()
-        .map(crate::notifications::service::to_news)
-        .collect()
+pub async fn open() -> Result<OpenNews, ApiError> {
+    let told: OpenNoticesResponse = http::got(IN_THE_BELL, NOTICE).await?;
+
+    Ok(OpenNews {
+        newest: told
+            .notices
+            .into_iter()
+            .map(crate::notifications::service::to_news)
+            .collect::<Result<_, _>>()?,
+        count: told.count,
+    })
+}
+
+/// One of the account's open notices in the bell; not found once it is dismissed or gone.
+pub async fn one(notice: &str) -> Result<News, ApiError> {
+    let told: NoticeDTO =
+        http::got(&format!("{NOTIFICATIONS}/{notice}?channel=bell"), NOTICE).await?;
+
+    crate::notifications::service::to_news(told)
 }
 
 pub async fn dismiss(notice: &str, on: u64) -> Result<(), ApiError> {
@@ -247,6 +278,8 @@ fn channels_of(way: Way) -> Vec<ChannelDTO> {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::{Value, json};
+
     use super::*;
 
     #[test]
@@ -255,6 +288,68 @@ mod tests {
         for way in Way::ALL {
             assert_eq!(crate::notifications::service::to_way(channels_of(way)), way);
         }
+    }
+
+    fn replied(by: Option<&str>, by_a_guest: Option<Value>, subject: Option<Value>) -> NoticeDTO {
+        serde_json::from_value(json!({
+            "id": "notice_1",
+            "noted_at": "2026-12-20T10:00:00Z",
+            "about": {
+                "kind": "replied",
+                "project": "project_1",
+                "feedback": "feedback_1",
+                "submission": "submission_1",
+                "by": by,
+                "by_a_guest": by_a_guest,
+                "subject": subject,
+            },
+            "names": { "account_ada": "Ada" },
+        }))
+        .expect("a notice as the server tells it")
+    }
+
+    #[test]
+    fn a_reply_names_whoever_gave_it_as_a_guest_where_they_are_one() {
+        // when: replies by ada, by ada as a guest, by priya, a guest going by her name, and by a guest not named are read
+        let read = |dto| crate::notifications::service::to_news(dto).expect("a reply reads");
+        let by_ada = read(replied(Some("account_ada"), None, None));
+        let by_ada_as_a_guest = read(replied(Some("account_ada"), Some(json!({})), None));
+        let by_priya = read(replied(None, Some(json!({ "name": "Priya" })), None));
+        let by_nobody_named = read(replied(None, Some(json!({})), None));
+
+        // then: each is named as it is known, and marked as a guest's where it is one
+        assert_eq!(
+            [&by_ada, &by_ada_as_a_guest, &by_priya, &by_nobody_named]
+                .map(|news| (news.by_name.as_deref(), news.by_a_guest)),
+            [
+                (Some("Ada"), false),
+                (Some("Ada"), true),
+                (Some("Priya"), true),
+                (None, true)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_reply_to_an_account_outside_the_project_tells_the_copy_shared_with_it() {
+        // when: a reply told in the copy shared with the account is read
+        let news = crate::notifications::service::to_news(replied(
+            Some("account_ada"),
+            None,
+            Some(json!({ "kind": "reading-copy", "id": "copy_1" })),
+        ))
+        .expect("a reply reads");
+
+        // then: it tells the copy, where the thread is read
+        assert_eq!(
+            news.told,
+            Told::Replied {
+                project: "project_1".to_owned(),
+                feedback: FeedbackId::from("feedback_1".to_owned()),
+                subject: Some(Subject::ReadingCopy("copy_1".to_owned())),
+                by_a_guest: None,
+            }
+        );
     }
 
     #[test]

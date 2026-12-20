@@ -195,6 +195,7 @@ async fn a_book_is_titled_by_its_project_and_laid_out_as_its_outline_tells_it() 
         Contents {
             project: ProjectLink::from(THE_LOOM),
             title: "The Loom".to_owned(),
+            language: None,
             parts: vec![
                 Part::Section {
                     section: SectionLink::from("section_morning"),

@@ -8,6 +8,7 @@ use eventsourcing::{
     AccountId, Agent, AggregateId, EventSourcingService, EventStore, ServiceError, Standing,
     Version,
 };
+use kept_blocks::{Block, BlockedBy, BlockedFrom, BlockedSubject, KeepsBlocks, KeptBlocks};
 use speech::Language;
 use time::{Duration, OffsetDateTime};
 use transacting::{Transaction, Transactions};
@@ -17,11 +18,10 @@ use email::{AddressDigest, AddressKey};
 use crate::catalog::{NoticeCatalog, NoticeSummary, Person, ProjectName, SpokenLanguage};
 use crate::error::NotificationsError;
 use crate::id::NoticeId;
-use crate::kept_blocks::{Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject, KeptBlocks};
 use crate::mailing::NoticeMailing;
 use crate::notice::{
-    About, KIND, Notice, NoticeCommand, NoticeError, NoticeEvent, ProjectLink, Recipient, Subject,
-    Undelivered,
+    About, GuestLink, KIND, Notice, NoticeCommand, NoticeError, NoticeEvent, ProjectLink,
+    Recipient, Subject, Undelivered,
 };
 use crate::settings::{
     Channel, Channels, NoticeKind, NotificationSettings, SETTINGS_KIND, SettingsCommand,
@@ -37,6 +37,9 @@ pub struct Names {
 
 pub const DISMISSED_KEPT_FOR: Duration = Duration::days(30);
 pub const UNDISMISSED_KEPT_FOR: Duration = Duration::days(90);
+
+/// How many of an account's open notices are listed at most, the newest first.
+pub const OPEN_LISTED_AT_MOST: u64 = 50;
 
 #[derive(Clone)]
 pub struct NotificationsCore {
@@ -216,16 +219,67 @@ impl NotificationsCore {
         Ok(())
     }
 
-    /// The agent's notices that reach it by a channel and are not dismissed, newest first.
+    /// The newest of the agent's notices that reach it by a channel and are not dismissed,
+    /// at most `OPEN_LISTED_AT_MOST`, the newest first.
     pub async fn open_for(
         &self,
         agent: &Agent,
         channel: Channel,
     ) -> Result<Vec<NoticeSummary>, NotificationsError> {
         match agent {
-            Agent::Account(account) => Ok(self.catalog.open_for(account, channel).await?),
+            Agent::Account(account) => Ok(self
+                .catalog
+                .open_for(account, channel, OPEN_LISTED_AT_MOST)
+                .await?),
             _ => Ok(Vec::new()),
         }
+    }
+
+    /// How many of the agent's notices reach it by a channel and are not dismissed, however many there are.
+    pub async fn count_open_for(
+        &self,
+        agent: &Agent,
+        channel: Channel,
+    ) -> Result<u64, NotificationsError> {
+        match agent {
+            Agent::Account(account) => Ok(self.catalog.count_open_for(account, channel).await?),
+            _ => Ok(0),
+        }
+    }
+
+    /// One of the agent's notices, as it is listed while it reaches the agent by a channel and is not dismissed.
+    /// A notice dismissed, not coming by that channel, about a deleted project, or meant for someone else
+    /// is not there.
+    pub async fn open_one(
+        &self,
+        notice: &str,
+        agent: &Agent,
+        channel: Channel,
+    ) -> Result<NoticeSummary, NotificationsError> {
+        let id: NoticeId = notice.parse()?;
+        let standing = self.read(notice, agent).await?;
+        self.assert_open_by(&id, &standing.state, channel).await?;
+
+        Ok(NoticeSummary::of(id, standing.version, &standing.state))
+    }
+
+    /// Refuses a notice that is not open by a channel, as if it were not there.
+    async fn assert_open_by(
+        &self,
+        id: &NoticeId,
+        notice: &Notice,
+        channel: Channel,
+    ) -> Result<(), NotificationsError> {
+        if notice.is_dismissed() || !notice.channels().contains(&channel) {
+            return Err(not_found(id));
+        }
+        if let Some(project) = notice.about().project()
+            && self.catalog.has_project_tombstone(project).await?
+        {
+            return Err(not_found(id));
+        }
+
+        Ok(())
     }
 
     pub async fn names_in(&self, notices: &[NoticeSummary]) -> Result<Names, NotificationsError> {
@@ -271,6 +325,8 @@ impl NotificationsCore {
     /// Mails a notice that awaits going out by mail, and records whether it went out.
     /// When a notice for a bare address does not go out, the account whose doing it tells of
     /// is told so by the bell, in the same transaction. The answer is that notice, if one is noted.
+    /// A notice for a bare address is forgotten in that transaction too, whether it went out or not,
+    /// as nobody ever dismisses it, and its address and the token of its link are of no use any more.
     /// A notice that does not come by mail, was tried by it already, or is gone, is left as it is.
     pub async fn deliver_by_mail(
         &self,
@@ -322,6 +378,10 @@ impl NotificationsCore {
                     &Agent::System,
                 )
                 .await?;
+            if let Recipient::Address { .. } = standing.state.recipient() {
+                self.forget_notice(transaction, notice, self.clock.now())
+                    .await?;
+            }
 
             match told_instead.clone() {
                 Some((by, not_delivered)) => {
@@ -335,6 +395,28 @@ impl NotificationsCore {
                 None => Ok(None),
             }
         })
+    }
+
+    /// Forgets a notice completely: its events, the messages it published that are out already,
+    /// and its row in the list, where a tombstone keeps a change heard late from bringing it back.
+    async fn forget_notice(
+        &self,
+        transaction: &mut Transaction,
+        notice: &NoticeId,
+        at: OffsetDateTime,
+    ) -> Result<(), NotificationsError> {
+        let key = AggregateId::from(notice);
+        self.notice_store
+            .forget(transaction, &key, KIND)
+            .await
+            .map_err(ServiceError::<NoticeError>::Store)?;
+        self.notice_store
+            .forget_published(transaction, &key, KIND)
+            .await
+            .map_err(ServiceError::<NoticeError>::Store)?;
+        self.catalog.forget(transaction, notice, at).await?;
+
+        Ok(())
     }
 
     /// Tells whoever's doing the notice tells of that it was not delivered to the account's address;
@@ -394,10 +476,7 @@ impl NotificationsCore {
         self.note(
             within,
             Recipient::Account(by),
-            About::NotDelivered {
-                to,
-                about: Box::new(about),
-            },
+            About::not_delivered(to, about),
         )
         .await
     }
@@ -497,11 +576,7 @@ impl NotificationsCore {
             .await?;
         for notice in &due {
             transacting::retrying!(&*self.transactions, |transaction| {
-                self.notice_store
-                    .forget(transaction, &AggregateId::from(notice), KIND)
-                    .await
-                    .map_err(ServiceError::<NoticeError>::Store)?;
-                self.catalog.forget(transaction, notice, now).await?;
+                self.forget_notice(transaction, notice, now).await?;
 
                 Ok::<_, NotificationsError>(())
             })?;
@@ -522,11 +597,7 @@ impl NotificationsCore {
 
         transacting::joining!(&*self.transactions, within, |transaction| {
             for notice in &notices {
-                self.notice_store
-                    .forget(transaction, &AggregateId::from(notice), KIND)
-                    .await
-                    .map_err(ServiceError::<NoticeError>::Store)?;
-                self.catalog.forget(transaction, notice, now).await?;
+                self.forget_notice(transaction, notice, now).await?;
             }
             self.catalog.forget_person(transaction, account).await?;
             self.settings_store
@@ -554,59 +625,27 @@ impl NotificationsCore {
 
         transacting::joining!(&*self.transactions, within, |transaction| {
             for notice in &notices {
-                self.notice_store
-                    .forget(transaction, &AggregateId::from(notice), KIND)
-                    .await
-                    .map_err(ServiceError::<NoticeError>::Store)?;
-                self.catalog.forget(transaction, notice, now).await?;
+                self.forget_notice(transaction, notice, now).await?;
             }
 
             Ok(())
         })
     }
 
-    /// Keeps a block as made, as of its version, unless it was forgotten.
-    pub async fn remember_blocked(
+    /// Forgets every notice for or about a guest without an account who asked to be forgotten,
+    /// the same way an old notice is forgotten, with what it published.
+    pub async fn forget_guest(
         &self,
         within: Option<&mut Transaction>,
-        id: &BlockLink,
-        block: &Block,
-        version: Version,
+        guest: &GuestLink,
     ) -> Result<(), NotificationsError> {
+        let notices = self.catalog.notices_of_guest(guest).await?;
+        let now = self.clock.now();
+
         transacting::joining!(&*self.transactions, within, |transaction| {
-            self.kept_blocks
-                .remember_blocked(transaction, id, block, version)
-                .await?;
-
-            Ok(())
-        })
-    }
-
-    /// Keeps a block as lifted, as of its version, unless it was forgotten.
-    pub async fn remember_lifted(
-        &self,
-        within: Option<&mut Transaction>,
-        id: &BlockLink,
-        version: Version,
-    ) -> Result<(), NotificationsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
-            self.kept_blocks
-                .remember_lifted(transaction, id, version)
-                .await?;
-
-            Ok(())
-        })
-    }
-
-    /// Lets go of a block forgotten, so that nothing heard of it later keeps it again.
-    pub async fn forget_block(
-        &self,
-        within: Option<&mut Transaction>,
-        id: &BlockLink,
-        at: OffsetDateTime,
-    ) -> Result<(), NotificationsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
-            self.kept_blocks.forget(transaction, id, at).await?;
+            for notice in &notices {
+                self.forget_notice(transaction, notice, now).await?;
+            }
 
             Ok(())
         })
@@ -782,10 +821,7 @@ fn told_instead(recipient: &Recipient, about: &About) -> Option<(AccountId, Abou
 
     Some((
         about.by()?.clone(),
-        About::NotDelivered {
-            to: Undelivered::Address(email.clone()),
-            about: Box::new(about.clone()),
-        },
+        About::not_delivered(Undelivered::Address(email.clone()), about.clone()),
     ))
 }
 
@@ -794,4 +830,16 @@ fn not_found(notice: &NoticeId) -> NotificationsError {
         aggregate: AggregateId::from(notice),
         kind: KIND,
     })
+}
+
+impl KeepsBlocks for NotificationsCore {
+    type Refused = NotificationsError;
+
+    fn kept_blocks(&self) -> &dyn KeptBlocks {
+        &*self.kept_blocks
+    }
+
+    fn transactions(&self) -> &dyn Transactions {
+        &*self.transactions
+    }
 }

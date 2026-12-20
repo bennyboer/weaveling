@@ -12,8 +12,17 @@ use crate::scenes::model::SceneId;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Book {
     pub title: String,
+    /// The language the work is written in, as a language tag, where the project's details name one.
+    pub language: Option<String>,
     pub sections: Vec<OutlinedSection>,
     texts: HashMap<SceneId, Text>,
+}
+
+/// A book known by its outline alone: its sections in reading order, each with its scenes, but none of its text.
+/// It is enough to name the places in a work and to tell what a section holds, without reading the whole of it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BookOutline {
+    pub sections: Vec<OutlinedSection>,
 }
 
 /// A section, how deep it lies, and the scenes it holds in their order.
@@ -139,6 +148,7 @@ pub fn to_book(dto: ContentsDTO) -> Book {
 
     Book {
         title: dto.title,
+        language: dto.language,
         sections,
         texts,
     }
@@ -161,7 +171,7 @@ pub fn to_change(dto: BookChangeDTO) -> Change {
     }
 }
 
-fn to_outlined_section(dto: OutlinedSectionDTO) -> OutlinedSection {
+pub fn to_outlined_section(dto: OutlinedSectionDTO) -> OutlinedSection {
     OutlinedSection {
         section: SectionId::from(dto.section),
         depth: dto.depth,
@@ -325,6 +335,7 @@ mod tests {
         crate::readings::model::to_book(ContentsDTO {
             project: "project_1".to_owned(),
             title: "The Loom".to_owned(),
+            language: None,
             parts: vec![
                 PartDTO::Section {
                     section: "morning".to_owned(),

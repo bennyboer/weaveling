@@ -12,7 +12,7 @@ use crate::error::FeedbackError;
 use crate::feedback::{FeedbackCore, limit};
 use crate::id::{FeedbackId, SubmissionId};
 use crate::link::{ProjectLink, ReadingCopyLink};
-use crate::piece::{FeedbackKind, Submission};
+use crate::piece::{FeedbackKind, GuestGiver, SharedSubject, Submission, Watcher};
 use crate::watches::{WATCHES_KIND, Watches, WatchesCommand};
 
 impl FeedbackCore {
@@ -97,7 +97,8 @@ impl FeedbackCore {
     }
 
     /// Starts whoever made a reading copy watching it, as the readings tell it was made;
-    /// the readings let them make it, so they may watch it. Its listener calls this, in the transaction it hears in.
+    /// the readings let them make it, so they may watch it. A copy deleted by then is watched by nobody,
+    /// as its sweep may have gone before. Its listener calls this, in the transaction it hears in.
     pub async fn watch_reading_copy_made(
         &self,
         within: Option<&mut Transaction>,
@@ -110,6 +111,10 @@ impl FeedbackCore {
         let agent = Agent::Account(maker.clone());
 
         transacting::joining!(&*self.transactions, within, |transaction| {
+            if self.copies.is_deleted(transaction, copy).await? {
+                return Ok(());
+            }
+
             self.watches_changed_within(transaction, maker, watching.clone(), &agent)
                 .await
         })
@@ -125,16 +130,7 @@ impl FeedbackCore {
         project: &ProjectLink,
     ) -> Result<(), FeedbackError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
-            let watched = match self
-                .watches
-                .latest_within(transaction, &AggregateId::from(account.to_string()))
-                .await
-            {
-                Ok(standing) => standing.state.watched().to_vec(),
-                Err(ServiceError::NotFound { .. }) => Vec::new(),
-                Err(failure) => return Err(failure.into()),
-            };
-            for subject in watched {
+            for subject in self.watched_within(transaction, account).await? {
                 if self
                     .projects_of(std::slice::from_ref(&subject))
                     .await?
@@ -148,6 +144,53 @@ impl FeedbackCore {
 
             Ok(())
         })
+    }
+
+    /// Ends the watches an account held on the threads in a reading copy it was let in to as a guest, as the system,
+    /// once it is shut out of the copy or forgotten there, so it is told nothing more of a copy it no longer reads.
+    /// A thread in a project it may read stays watched. It is called in the transaction the guests are heard in.
+    pub(crate) async fn stop_watching_threads_in(
+        &self,
+        transaction: &mut Transaction,
+        account: &AccountId,
+        copy: &ReadingCopyLink,
+    ) -> Result<(), FeedbackError> {
+        let as_agent = Agent::Account(account.clone());
+        for subject in self.watched_within(transaction, account).await? {
+            let Subject::Feedback(root) = &subject else {
+                continue;
+            };
+            let Some(root) = self.feedback.piece(root).await? else {
+                continue;
+            };
+            if crate::feedback::reading_copy_of(&root.about).as_ref() != Some(copy)
+                || self.may_read(&as_agent, &root.project).await?
+            {
+                continue;
+            }
+            let stopping = WatchesCommand::StopWatching { subject };
+            self.watches_changed_within(transaction, account, stopping, &Agent::System)
+                .await?;
+        }
+
+        Ok(())
+    }
+
+    /// What the account watches, as its watches stand within a transaction.
+    async fn watched_within(
+        &self,
+        transaction: &mut Transaction,
+        account: &AccountId,
+    ) -> Result<Vec<Subject>, FeedbackError> {
+        match self
+            .watches
+            .latest_within(transaction, &AggregateId::from(account.to_string()))
+            .await
+        {
+            Ok(standing) => Ok(standing.state.watched().to_vec()),
+            Err(ServiceError::NotFound { .. }) => Ok(Vec::new()),
+            Err(failure) => Err(failure.into()),
+        }
     }
 
     /// Forgets everything a deleted account watched, completely: its watches' events and what the list holds for it.
@@ -173,8 +216,9 @@ impl FeedbackCore {
     }
 
     /// The submission the drafts are submitted in, one for each subject they are given on, as whoever watches it is told:
-    /// how many comments and remarks it holds there, and the accounts that watch it and may still read its project,
-    /// but neither whoever gave it nor anyone it mentions, as a mention is told once, as the mention.
+    /// how many comments and remarks it holds there, the accounts that watch it and may still read it,
+    /// but neither whoever gave it nor anyone it mentions, as a mention is told once, as the mention,
+    /// and whoever gave it, where they are a guest to its project.
     pub(crate) async fn submissions_of(
         &self,
         drafts: &[CataloguedFeedback],
@@ -203,6 +247,7 @@ impl FeedbackCore {
                         comments: 0,
                         remarks: 0,
                         watchers,
+                        by_a_guest: self.as_a_guest_giver(agent, &draft.project).await?,
                     },
                 );
             }
@@ -218,8 +263,8 @@ impl FeedbackCore {
     }
 
     /// The submission a reply is sent in, alone, on its thread, as whoever watches the thread is told:
-    /// one comment, and the accounts that watch it and may still read its project, but neither whoever replies
-    /// nor anyone the reply mentions.
+    /// one comment, the accounts that watch it and may still read it, but neither whoever replies
+    /// nor anyone the reply mentions, and whoever replies, where they are a guest to its project.
     pub(crate) async fn reply_submission(
         &self,
         thread: &Subject,
@@ -243,35 +288,75 @@ impl FeedbackCore {
             watchers: self
                 .watchers_to_tell(thread, project, agent, &mentioned)
                 .await?,
+            by_a_guest: self.as_a_guest_giver(agent, project).await?,
         })
     }
 
-    /// Whoever watches the subject and is to be told of feedback given on it: those that may still read its project,
-    /// but neither whoever gave it nor anyone it mentions, as a mention is told once, as the mention.
+    /// Whoever gives feedback in a project as a guest to it, as a submission names them:
+    /// a guest without an account by the name they go by, where it is known, and an account outside the project
+    /// by its own; none for anyone who may read the project.
+    async fn as_a_guest_giver(
+        &self,
+        agent: &Agent,
+        project: &ProjectLink,
+    ) -> Result<Option<GuestGiver>, FeedbackError> {
+        if !self.comes_as_a_guest(agent, project).await? {
+            return Ok(None);
+        }
+
+        Ok(Some(GuestGiver {
+            name: match agent {
+                Agent::Guest(_) => self.name_of(agent).await?,
+                Agent::Account(_) | Agent::Local | Agent::System => None,
+            },
+        }))
+    }
+
+    /// Whoever watches the subject and is to be told of feedback given on it, neither whoever gave it
+    /// nor anyone it mentions, as a mention is told once, as the mention: those that may still read its project,
+    /// and in the thread of a piece of their own, an account outside the project while it was let in to the copy
+    /// that piece is given in, and it is still open, as it reads every reply there.
     async fn watchers_to_tell(
         &self,
         subject: &Subject,
         project: &ProjectLink,
         agent: &Agent,
         mentioned: &[AccountId],
-    ) -> Result<Vec<AccountId>, FeedbackError> {
+    ) -> Result<Vec<Watcher>, FeedbackError> {
+        let root = match subject {
+            Subject::Feedback(root) => self.feedback.piece(root).await?,
+            Subject::ReadingCopy(_) => None,
+        };
         let mut watchers = Vec::new();
         for watcher in self.watchers.watchers_of(subject).await? {
             let as_agent = Agent::Account(watcher.clone());
-            if as_agent != *agent
-                && !mentioned.contains(&watcher)
-                && self.may_read(&as_agent, project).await?
+            if as_agent == *agent || mentioned.contains(&watcher) {
+                continue;
+            }
+            if self.may_read(&as_agent, project).await? {
+                watchers.push(Watcher::Account(watcher));
+                continue;
+            }
+            let Some(root) = &root else {
+                continue;
+            };
+            if let Some(copy) = crate::feedback::reading_copy_of(&root.about)
+                && self.own_on_the_subject_joined(root, &as_agent).await?
             {
-                watchers.push(watcher);
+                watchers.push(Watcher::AccountAsGuest {
+                    account: watcher,
+                    subject: SharedSubject::ReadingCopy(copy),
+                });
             }
         }
-        watchers.sort_by_key(ToString::to_string);
+        watchers.sort_by_key(|watcher| watcher.account().to_string());
 
         Ok(watchers)
     }
 
     /// Starts whoever gave a piece watching its thread, so they are told of the replies on it:
     /// a comment's or a remark's own, or the thread a reply was sent in, as the submission it was given in names it.
+    /// A thread deleted by then is watched by nobody, as the watches on it may have been ended before.
     /// Its listener calls this, in the transaction it hears the piece submitted in.
     pub async fn watch_thread_written_in(
         &self,
@@ -285,9 +370,26 @@ impl FeedbackCore {
         let agent = Agent::Account(writer.clone());
 
         transacting::joining!(&*self.transactions, within, |transaction| {
+            if self.is_gone_within(transaction, &thread).await? {
+                return Ok(());
+            }
+
             self.watches_changed_within(transaction, writer, watching.clone(), &agent)
                 .await
         })
+    }
+
+    /// Whether a piece is deleted, or was never begun, as its events stand within a transaction.
+    async fn is_gone_within(
+        &self,
+        transaction: &mut Transaction,
+        piece: &FeedbackId,
+    ) -> Result<bool, FeedbackError> {
+        match self.service.latest_within(transaction, piece).await {
+            Ok(standing) => Ok(standing.state.is_deleted()),
+            Err(ServiceError::NotFound { .. }) => Ok(true),
+            Err(failure) => Err(failure.into()),
+        }
     }
 
     /// Ends every watch on the thread of a piece deleted, as the system, so nobody keeps watching a thread that is gone.
@@ -357,15 +459,7 @@ impl FeedbackCore {
         account: &AccountId,
     ) -> Result<(), FeedbackError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
-            let watched = match self
-                .watches
-                .latest_within(transaction, &AggregateId::from(account.to_string()))
-                .await
-            {
-                Ok(standing) => standing.state.watched().to_vec(),
-                Err(ServiceError::NotFound { .. }) => Vec::new(),
-                Err(failure) => return Err(failure.into()),
-            };
+            let watched = self.watched_within(transaction, account).await?;
             self.watchers.keep(transaction, account, &watched).await?;
 
             Ok(())

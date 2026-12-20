@@ -10,6 +10,7 @@ use crate::feedback::column::ReadingCopyShown;
 use crate::feedback::marks as feedback_marks;
 use crate::feedback::mentioning::Mentionable;
 use crate::projects::model::ProjectId;
+use crate::projects::open_project::OpenProject;
 use crate::readings::comment_on_live;
 use crate::readings::contents::Contents;
 use crate::readings::copy_tools;
@@ -297,6 +298,17 @@ impl ReadingView {
     }
 
     /// The text between the contents on the left and, in a copy, its feedback on the right.
+    /// The language the work is written in: a copy's as it was when the copy was made,
+    /// and the live work's as the project's details name it now.
+    fn language(self, open_project: Option<OpenProject>) -> Option<String> {
+        match open_project.filter(|_| self.reading_copy.is_none()) {
+            Some(open_project) => open_project.language(),
+            None => self
+                .book
+                .with(|held| held.as_ref().and_then(|book| book.language.clone())),
+        }
+    }
+
     fn read(self, bar: AnyView, feedback: Option<AnyView>) -> impl IntoView {
         let title = Memo::new(move |_| {
             self.book
@@ -304,6 +316,7 @@ impl ReadingView {
                 .unwrap_or_default()
         });
         let toggled = feedback.is_some().then_some((self.said, self.commenting));
+        let open_project = use_context::<OpenProject>();
 
         (
             Contents::of(self.book, self.rail, self.commenting).view(),
@@ -315,11 +328,14 @@ impl ReadingView {
                 .attr("data-line-spacing", move || self.set_up.line_spacing())
                 .child((
                     bar,
-                    html::article().class("book").child((
-                        html::h1().child(move || title.get()),
-                        crate::readings::book_text::parts(self.book, self.commenting),
-                        PassageOffer::in_the_text(self.commenting).view(),
-                    )),
+                    html::article()
+                        .class("book")
+                        .attr("lang", move || self.language(open_project))
+                        .child((
+                            html::h1().child(move || title.get()),
+                            crate::readings::book_text::parts(self.book, self.commenting),
+                            PassageOffer::in_the_text(self.commenting).view(),
+                        )),
                 )),
             feedback,
             crate::readings::drawer_toggles::toggles(self.rail, toggled),

@@ -1,0 +1,8 @@
+[package]
+name = "weaveling-notifications-wire"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+notifications-contract = { version = "0.1.0", path = "../../contract", package = "weaveling-notifications-contract" }
+notifications-core = { version = "0.1.0", path = "../../core", package = "weaveling-notifications-core" }

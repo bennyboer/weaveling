@@ -82,6 +82,23 @@ impl FeedbackService {
         self.as_it_stands(transaction, piece).await
     }
 
+    /// Collapses a piece's events into a snapshot of it as it stands, which keeps no submission,
+    /// and forgets the messages already sent about it.
+    pub(crate) async fn collapse(
+        &self,
+        transaction: &mut Transaction,
+        piece: FeedbackId,
+        agent: &Agent,
+    ) -> Result<(), FeedbackError> {
+        let aggregate = AggregateId::from(&piece);
+        self.events.compact(transaction, &aggregate, agent).await?;
+        self.events
+            .forget_published(transaction, &aggregate)
+            .await?;
+
+        Ok(())
+    }
+
     /// Carries out a command that takes words away from a piece, then collapses its events into a snapshot
     /// without them and forgets the messages already sent about it.
     pub(crate) async fn erase(

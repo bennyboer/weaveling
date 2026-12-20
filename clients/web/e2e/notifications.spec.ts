@@ -87,7 +87,7 @@ test("joining from the bell takes the invitation up and says so quietly", async 
   await notifications(page).getByRole("button", { name: "Join" }).click();
 
   // then: it is taken up, said so quietly
-  await expect(page.getByRole("status")).toContainText(
+  await expect(page.getByRole("status").filter({ hasText: /\S/ })).toContainText(
     "You joined Shared. It will appear in your list in a moment.",
   );
   expect(server.answered).toEqual(["accept:invitation_7"]);
@@ -125,7 +125,7 @@ test("joining an invitation a moment before it can be taken up joins it once it 
   await notifications(page).getByRole("button", { name: "Join" }).click();
 
   // then: it is joined
-  await expect(page.getByRole("status")).toContainText(
+  await expect(page.getByRole("status").filter({ hasText: /\S/ })).toContainText(
     "You joined Shared. It will appear in your list in a moment.",
   );
   expect(server.answered, "listed a moment before it could be taken up, it is taken up on trying again").toEqual([
@@ -151,7 +151,7 @@ test("declining from the bell turns the invitation down and says so quietly", as
   await notifications(page).getByRole("button", { name: "Decline" }).click();
 
   // then: it is turned down, said so quietly
-  await expect(page.getByRole("status")).toContainText(
+  await expect(page.getByRole("status").filter({ hasText: /\S/ })).toContainText(
     "You turned down the invitation to Shared.",
   );
   expect(server.answered).toEqual(["decline:invitation_7"]);
@@ -176,7 +176,7 @@ test("declining from the bell can keep the project from inviting again", async (
   await notifications(page).getByRole("button", { name: "Decline" }).click();
 
   // then: the project is blocked from inviting, and the invitation turned down
-  await expect(page.getByRole("status")).toContainText(
+  await expect(page.getByRole("status").filter({ hasText: /\S/ })).toContainText(
     "You turned down the invitation to Shared.",
   );
   expect(server.blocked).toEqual([
@@ -261,7 +261,7 @@ test("the bell is there only while signed in, and stops following on signing out
 
   // when: they sign out
   await page.getByRole("button", { name: "Account: Ada Lovelace" }).click();
-  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await page.locator(".menu").getByRole("button", { name: "Sign out" }).click();
 
   // then: the bell goes and nothing is followed
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
@@ -295,7 +295,7 @@ test("the bell speaks the reader's language", async ({ browser }) => {
   );
   await page.getByRole("button", { name: "Ablehnen" }).click();
   // then: that is told in german
-  await expect(page.getByRole("status")).toContainText(
+  await expect(page.getByRole("status").filter({ hasText: /\S/ })).toContainText(
     "Du hast die Einladung zu Shared abgelehnt.",
   );
   expect(server.answered).toEqual(["decline:invitation_7"]);

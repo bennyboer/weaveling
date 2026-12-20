@@ -6,12 +6,12 @@ use eventsourcing::{
     AccountId, Agent, Aggregate, AggregateId, AggregateType, Event, EventMetadata, EventName,
     Version,
 };
+use kept_blocks::{Block, BlockedBy, BlockedFrom, BlockedSubject};
 use speech::Language;
 use thiserror::Error;
 use time::OffsetDateTime;
 
 use crate::id::NoticeId;
-use crate::kept_blocks::{Block, BlockedBy, BlockedFrom, BlockedSubject};
 use crate::settings::{Channel, Channels, NoticeKind};
 
 pub const KIND: AggregateType = AggregateType::of("notice");
@@ -46,6 +46,10 @@ pub struct ReadingCopyLink(String);
 /// A submission of feedback, as the feedback feature names it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SubmissionLink(String);
+
+/// A guest without an account, as the guests feature names them.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct GuestLink(String);
 
 /// An invitation into the instance or into a project, as the invitations feature names it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -107,6 +111,7 @@ pub enum About {
     /// Someone mentioned a guest without an account in a piece of feedback on what they joined, named as it was then.
     /// It is only ever mailed to the address the guest left, with the one-time token that signs them in once.
     GuestMentioned {
+        guest: GuestLink,
         project: ProjectLink,
         feedback: FeedbackLink,
         subject_name: String,
@@ -141,14 +146,18 @@ pub enum About {
         comments: u32,
         remarks: u32,
         by: Option<AccountId>,
+        by_a_guest: Option<GuestGiver>,
     },
     /// Someone replied in a thread the account watches, on a comment of a project it wrote or replied to:
     /// one reply of theirs. It goes with the comment its thread replies to.
+    /// For an account that reads it as a guest, from outside the project, what is shared with it to read it in.
     Replied {
         project: ProjectLink,
         thread: FeedbackLink,
         submission: SubmissionLink,
         by: Option<AccountId>,
+        by_a_guest: Option<GuestGiver>,
+        as_guest_in: Option<Sharable>,
     },
     /// The address was invited into the instance or into a project, by a link ending with the token.
     /// It is only ever mailed: an invitation into a project waits in the account's bell anyway,
@@ -163,6 +172,14 @@ pub enum About {
     },
 }
 
+/// Whoever gave feedback as a guest to its project, as a notice of it names them:
+/// a guest without an account by the name they went by as they gave it, where it is known,
+/// and an account outside the project by none, as the notice's `by` names it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuestGiver {
+    pub name: Option<String>,
+}
+
 /// Whom a notice could not reach, as the account that acted is told: the address it was to go to,
 /// or the account it picked by its name, never that account's address.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -172,7 +189,7 @@ pub enum Undelivered {
 }
 
 /// Whom a notice is for: an account, or a bare address that belongs to none.
-/// A bare address is only ever mailed, in the language it is told, and kept no longer than the notice.
+/// A bare address is only ever mailed, in the language it is told, and kept only until its mail went out or could not.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Recipient {
     Account(AccountId),
@@ -225,15 +242,20 @@ pub enum NoticeEvent {
 }
 
 /// Personal data: whom it is for, an account or a bare email address.
-/// It may also name who acted, a guest's name, or an address mail did not reach.
+/// It may also name who acted, a guest's name, or an address mail did not reach,
+/// and hold the token of a link it leads to.
 /// Kept to tell its recipient, by the bell or by mail.
-/// Cleaned up: `forget-old-notices` forgets it 30 days after it was dismissed.
+/// Cleaned up: one for a bare address is only mailed, so `mail-notice` forgets it
+/// as soon as its mail went out or could not; what it told stays only in what is told instead,
+/// without the token of its link.
+/// `forget-old-notices` forgets one 30 days after it was dismissed.
 /// It forgets one never dismissed after 90 days, and one of a deleted project.
 /// `forget-notices-of-deleted-account` forgets every notice of a deleted account.
 /// `forget-notices-of-deleted-feedback` forgets the notices about deleted feedback.
 /// `forget-notices-of-ended-invitation` forgets those about an ended invitation.
 /// `forget-notices-of-ended-guest-invitation` does the same for an invitation of guests.
-/// Each of them forgets the notice's events too.
+/// `forget-notices-of-forgotten-guest` forgets those for a guest who asked to be forgotten.
+/// Each of them forgets the notice's events and the messages it published too.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Notice {
     recipient: Recipient,
@@ -252,6 +274,17 @@ pub enum NoticeError {
     AlreadyNoted,
     #[error("a notice goes out only by its own channels")]
     NotItsChannel,
+}
+
+impl Role {
+    /// The role as its name is told: on the wire, and to the words of the mails.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Owner => "owner",
+            Self::Author => "author",
+            Self::Reader => "reader",
+        }
+    }
 }
 
 impl ProjectLink {
@@ -321,6 +354,24 @@ impl From<&str> for ReadingCopyLink {
 }
 
 impl Display for ReadingCopyLink {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        Display::fmt(&self.0, f)
+    }
+}
+
+impl GuestLink {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl From<&str> for GuestLink {
+    fn from(given: &str) -> Self {
+        Self(given.to_owned())
+    }
+}
+
+impl Display for GuestLink {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         Display::fmt(&self.0, f)
     }
@@ -423,6 +474,86 @@ impl About {
         }
     }
 
+    /// The guest without an account it is for, if it is for one.
+    pub fn guest(&self) -> Option<&GuestLink> {
+        match self {
+            Self::GuestMentioned { guest, .. } => Some(guest),
+            Self::RoleChanged { .. }
+            | Self::Mentioned { .. }
+            | Self::SharedWithYou { .. }
+            | Self::FeedbackGiven { .. }
+            | Self::Replied { .. }
+            | Self::Invited { .. }
+            | Self::NotDelivered { .. } => None,
+        }
+    }
+
+    /// What the account whose doing a notice tells of is told when the notice did not reach whom it was for.
+    /// It keeps what the notice told, but no token of a link that went with it:
+    /// telling what did not arrive needs no way into the link.
+    pub fn not_delivered(to: Undelivered, about: About) -> Self {
+        let told = match about {
+            Self::SharedWithYou {
+                project,
+                shared,
+                invitation,
+                asks_password,
+                by,
+                for_account,
+                ..
+            } => Self::SharedWithYou {
+                project,
+                shared,
+                invitation,
+                token: String::new(),
+                forget_token: None,
+                asks_password,
+                by,
+                for_account,
+            },
+            Self::Invited {
+                into,
+                invitation,
+                by,
+                for_account,
+                ..
+            } => Self::Invited {
+                into,
+                invitation,
+                token: String::new(),
+                by,
+                for_account,
+            },
+            Self::GuestMentioned {
+                guest,
+                project,
+                feedback,
+                subject_name,
+                by,
+                quote,
+                ..
+            } => Self::GuestMentioned {
+                guest,
+                project,
+                feedback,
+                subject_name,
+                token: String::new(),
+                by,
+                quote,
+            },
+            told @ (Self::RoleChanged { .. }
+            | Self::Mentioned { .. }
+            | Self::FeedbackGiven { .. }
+            | Self::Replied { .. }
+            | Self::NotDelivered { .. }) => told,
+        };
+
+        Self::NotDelivered {
+            to,
+            about: Box::new(told),
+        }
+    }
+
     /// The account whose doing it tells of, if any.
     /// None for one that could not be delivered, as it tells of no one's doing.
     pub fn by(&self) -> Option<&AccountId> {
@@ -462,7 +593,7 @@ impl About {
 
         Some(Block {
             by,
-            subject: BlockedSubject::Project(project.clone()),
+            subject: BlockedSubject::Project(project.to_string()),
             from: BlockedFrom::Inviting,
         })
     }
@@ -785,6 +916,43 @@ mod tests {
                 &AccountId::from("account_ada"),
                 &AccountId::from("account_bo")
             ]
+        );
+    }
+
+    #[test]
+    fn what_did_not_reach_an_address_is_told_without_any_token_of_its_link() {
+        // given: an invitation into a project, with the token of its link
+        let invited = About::Invited {
+            into: InvitedInto::Project {
+                project: ProjectLink::from("project_1"),
+                role: Role::Author,
+            },
+            invitation: InvitationLink::from("invitation_1"),
+            token: "the-token".to_owned(),
+            by: Some(AccountId::from("account_ada")),
+            for_account: false,
+        };
+        let address = EmailAddress::new("lena@example.org").expect("an address is fine");
+
+        // when: whoever invited is told it did not reach the address
+        let told = About::not_delivered(Undelivered::Address(address.clone()), invited);
+
+        // then: it tells the address and the invitation, but no token
+        assert_eq!(
+            told,
+            About::NotDelivered {
+                to: Undelivered::Address(address),
+                about: Box::new(About::Invited {
+                    into: InvitedInto::Project {
+                        project: ProjectLink::from("project_1"),
+                        role: Role::Author,
+                    },
+                    invitation: InvitationLink::from("invitation_1"),
+                    token: String::new(),
+                    by: Some(AccountId::from("account_ada")),
+                    for_account: false,
+                }),
+            }
         );
     }
 

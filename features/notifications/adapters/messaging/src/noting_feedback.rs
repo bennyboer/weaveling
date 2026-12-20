@@ -1,12 +1,14 @@
 use async_trait::async_trait;
 use eventpublishing::PublishedAgent;
 use eventsourcing::AccountId;
-use feedback_contract::{FeedbackEventDTO, SUBMITTED, SubjectDTO, SubmissionDTO, WatcherDTO};
+use feedback_contract::{
+    FeedbackEventDTO, SUBMITTED, SharedSubjectDTO, SubjectDTO, SubmissionDTO, WatcherDTO,
+};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use notifications_core::{
-    About, FeedbackLink, NoticeId, NotificationsCore, ProjectLink, ReadingCopyLink, Recipient,
-    Sharable, SubmissionLink,
+    About, FeedbackLink, GuestGiver, NoticeId, NotificationsCore, ProjectLink, ReadingCopyLink,
+    Recipient, Sharable, SubmissionLink,
 };
 use projects_contract::context::PROJECT;
 use transacting::Transaction;
@@ -16,6 +18,7 @@ use crate::noting::AN_ACCOUNT;
 /// Notes, for each watcher a submission of feedback tells, the one notice of it, however many of its pieces are heard:
 /// whoever gave it, its project, the reading copy it was given on, and how many comments and remarks it held there.
 /// A reply, sent in a submission of its own on its thread, is noted as a reply, leading to the thread.
+/// Whoever gave it as a guest to the project is named so, a guest without an account by the name they went by.
 /// A piece in no submission tells nobody.
 pub struct NoteFeedbackGivenListener {
     notifications: NotificationsCore,
@@ -54,23 +57,29 @@ impl KeptHandler for NoteFeedbackGivenListener {
         ) else {
             return Err("a submission tells no subject it was given on".into());
         };
+        let by = by_of(&told.agent);
+        let by_a_guest = submission.by_a_guest.as_ref().map(|guest| GuestGiver {
+            name: guest.name.clone(),
+        });
         let copy = match subject {
             SubjectDTO::ReadingCopy(copy) => copy,
             SubjectDTO::Feedback(thread) => {
                 return crate::noting_feedback::replied(
                     &self.notifications,
                     transaction,
-                    project,
-                    &thread,
-                    &submission,
-                    &by_of(&told.agent),
+                    Replied {
+                        project,
+                        thread: &thread,
+                        submission: &submission,
+                        by: &by,
+                        by_a_guest: &by_a_guest,
+                    },
                 )
                 .await;
             }
         };
-        let by = by_of(&told.agent);
 
-        for WatcherDTO::Account { account } in &submission.watchers {
+        for WatcherDTO::Account { account, .. } in &submission.watchers {
             self.notifications
                 .note_once(
                     Some(&mut *transaction),
@@ -82,6 +91,7 @@ impl KeptHandler for NoteFeedbackGivenListener {
                         comments: submission.comments,
                         remarks: submission.remarks,
                         by: by.clone(),
+                        by_a_guest: by_a_guest.clone(),
                     },
                     NoticeId::of_submission(&submission.id, account),
                 )
@@ -100,27 +110,44 @@ fn by_of(agent: &PublishedAgent) -> Option<AccountId> {
         .map(AccountId::from)
 }
 
-/// Notes, for each watcher of a thread a reply tells, the one notice of it, leading to the thread.
+/// A reply heard, as its notice tells it: in which project and thread, in which submission, and by whom.
+struct Replied<'a> {
+    project: &'a str,
+    thread: &'a str,
+    submission: &'a SubmissionDTO,
+    by: &'a Option<AccountId>,
+    by_a_guest: &'a Option<GuestGiver>,
+}
+
+/// Notes, for each watcher of a thread a reply tells, the one notice of it, leading to the thread:
+/// for an account outside the project, in the subject shared with it, where it reads the thread.
 async fn replied(
     notifications: &NotificationsCore,
     transaction: &mut Transaction,
-    project: &str,
-    thread: &str,
-    submission: &SubmissionDTO,
-    by: &Option<AccountId>,
+    reply: Replied<'_>,
 ) -> Result<(), Failure> {
-    for WatcherDTO::Account { account } in &submission.watchers {
+    for WatcherDTO::Account {
+        account,
+        as_guest_in,
+    } in &reply.submission.watchers
+    {
         notifications
             .note_once(
                 Some(&mut *transaction),
                 Recipient::Account(AccountId::from(account.as_str())),
                 About::Replied {
-                    project: ProjectLink::from(project),
-                    thread: FeedbackLink::from(thread),
-                    submission: SubmissionLink::from(submission.id.as_str()),
-                    by: by.clone(),
+                    project: ProjectLink::from(reply.project),
+                    thread: FeedbackLink::from(reply.thread),
+                    submission: SubmissionLink::from(reply.submission.id.as_str()),
+                    by: reply.by.clone(),
+                    by_a_guest: reply.by_a_guest.clone(),
+                    as_guest_in: as_guest_in.as_ref().map(|shared| match shared {
+                        SharedSubjectDTO::ReadingCopy(copy) => {
+                            Sharable::ReadingCopy(ReadingCopyLink::from(copy.as_str()))
+                        }
+                    }),
                 },
-                NoticeId::of_submission(&submission.id, account),
+                NoticeId::of_submission(&reply.submission.id, account),
             )
             .await?;
     }
@@ -254,6 +281,7 @@ mod tests {
             comments: 1,
             remarks: 2,
             by: Some(AccountId::from("account_otto")),
+            by_a_guest: None,
         }
     }
 
@@ -331,6 +359,110 @@ mod tests {
                     thread: FeedbackLink::from("feedback_1"),
                     submission: SubmissionLink::from("submission_2"),
                     by: Some(AccountId::from("account_otto")),
+                    by_a_guest: None,
+                    as_guest_in: None,
+                }
+            )]
+        );
+    }
+
+    /// A reply of priya's, a guest without an account, on the thread of feedback 1.
+    fn priya_s_reply(submission: Value) -> Message {
+        Message::opening(
+            RoutingKey::parse(SUBMITTED).expect("a declared key"),
+            json!({
+                "event": { "version": 0, "name": "SUBMITTED", "submission": submission },
+                "aggregate": { "id": "feedback_9", "kind": "feedback", "version": 2 },
+                "agent": { "kind": "guest", "id": "guest_priya" },
+                "occurred_at": "1970-01-01T00:00:00Z",
+                "context": { "project": "project_1" },
+            }),
+            OffsetDateTime::UNIX_EPOCH,
+        )
+    }
+
+    #[tokio::test]
+    async fn a_reply_names_a_guest_who_gave_it_and_leads_an_account_outside_the_project_to_the_copy_shared_with_it()
+     {
+        // given: the workbench
+        let bench = a_workbench();
+        let reply = priya_s_reply(json!({
+            "id": "submission_3",
+            "subject": "feedback:feedback_1",
+            "comments": 1,
+            "remarks": 0,
+            "watchers": [
+                { "account": "account_ada" },
+                { "account": "account_marta", "as_guest_in": { "kind": "reading-copy", "id": "copy_1" } },
+            ],
+            "by_a_guest": { "name": "Priya" },
+        }));
+
+        // when: priya's reply on the thread of feedback 1 is heard
+        bench
+            .listener
+            .handle(&reply)
+            .await
+            .expect("a reply is taken in");
+
+        // then: ada and marta are noted it, by priya as a guest, marta in the copy shared with her
+        let by_priya = |as_guest_in: Option<Sharable>| About::Replied {
+            project: ProjectLink::from("project_1"),
+            thread: FeedbackLink::from("feedback_1"),
+            submission: SubmissionLink::from("submission_3"),
+            by: None,
+            by_a_guest: Some(GuestGiver {
+                name: Some("Priya".to_owned()),
+            }),
+            as_guest_in,
+        };
+        assert_eq!(
+            noted(&bench).await,
+            vec![
+                ("account_ada".to_owned(), by_priya(None)),
+                (
+                    "account_marta".to_owned(),
+                    by_priya(Some(Sharable::ReadingCopy(ReadingCopyLink::from("copy_1"))))
+                ),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn feedback_given_by_a_guest_names_them_as_one() {
+        // given: the workbench
+        let bench = a_workbench();
+        let given = priya_s_reply(json!({
+            "id": "submission_4",
+            "subject": "reading_copy:copy_1",
+            "comments": 2,
+            "remarks": 0,
+            "watchers": [{ "account": "account_ada" }],
+            "by_a_guest": { "name": "Priya" },
+        }));
+
+        // when: priya's submission on copy 1 is heard
+        bench
+            .listener
+            .handle(&given)
+            .await
+            .expect("a submission is taken in");
+
+        // then: ada is noted it, by priya as a guest
+        assert_eq!(
+            noted(&bench).await,
+            vec![(
+                "account_ada".to_owned(),
+                About::FeedbackGiven {
+                    project: ProjectLink::from("project_1"),
+                    on: Sharable::ReadingCopy(ReadingCopyLink::from("copy_1")),
+                    submission: SubmissionLink::from("submission_4"),
+                    comments: 2,
+                    remarks: 0,
+                    by: None,
+                    by_a_guest: Some(GuestGiver {
+                        name: Some("Priya".to_owned()),
+                    }),
                 }
             )]
         );

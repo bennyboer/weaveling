@@ -108,6 +108,11 @@ export class ProseEditor {
           editor.tellSelection();
         }
       },
+      attributes: () => ({
+        role: "textbox",
+        "aria-multiline": "true",
+        "aria-label": host.dataset.label ?? "",
+      }),
       nodeViews: {
         figure: (node) => new FigureView(node, () => editor.labels),
       },

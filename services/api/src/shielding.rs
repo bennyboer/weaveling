@@ -2,7 +2,7 @@ use axum::Router;
 use axum::extract::{Request, State};
 use axum::http::HeaderValue;
 use axum::http::header::{
-    CONTENT_SECURITY_POLICY, STRICT_TRANSPORT_SECURITY, X_CONTENT_TYPE_OPTIONS,
+    CONTENT_SECURITY_POLICY, REFERRER_POLICY, STRICT_TRANSPORT_SECURITY, X_CONTENT_TYPE_OPTIONS,
 };
 use axum::middleware::{self, Next};
 use axum::response::Response;
@@ -10,6 +10,7 @@ use axum::response::Response;
 const HTTPS: &str = "https://";
 const A_YEAR: &str = "max-age=31536000";
 const NOSNIFF: &str = "nosniff";
+const NO_REFERRER: &str = "no-referrer";
 
 /// The rules browsers are told to apply to the instance's pages.
 #[derive(Debug, Clone)]
@@ -39,6 +40,7 @@ impl Shield {
 
 /// Tells browsers to run only the instance's own scripts and to connect only to the instance.
 /// It also tells them never to show the instance inside another site's page, and never to guess a file's type.
+/// They never tell another site which page of the instance a link was followed from, as a page's address may hold a token.
 /// When served over https, it tells them never to come back over http.
 /// So a script that slipped in can do little, and no other site can disguise the instance to trick users into clicking.
 pub fn shielded(routes: Router, public_url: Option<&str>, changes_told_at: Option<u16>) -> Router {
@@ -53,6 +55,7 @@ async fn shield(State(shield): State<Shield>, request: Request, next: Next) -> R
     let headers = response.headers_mut();
     headers.insert(CONTENT_SECURITY_POLICY, shield.policy);
     headers.insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static(NOSNIFF));
+    headers.insert(REFERRER_POLICY, HeaderValue::from_static(NO_REFERRER));
     if shield.over_https {
         headers.insert(STRICT_TRANSPORT_SECURITY, HeaderValue::from_static(A_YEAR));
     }
@@ -102,6 +105,21 @@ mod tests {
         assert!(policy.contains("frame-ancestors 'none'"), "{policy}");
         // and: no file is taken for another kind than it is told
         assert_eq!(response.header(X_CONTENT_TYPE_OPTIONS), NOSNIFF);
+    }
+
+    #[tokio::test]
+    async fn a_page_tells_no_other_site_where_a_link_on_it_was_followed_from() {
+        // given: an instance on this machine
+
+        // when: a page is asked for
+        let response = answered(None, None).await;
+
+        // then: browsers send no referrer from it
+        assert_eq!(
+            response.header(REFERRER_POLICY),
+            NO_REFERRER,
+            "a page's address may hold a token, and a referrer would hand it to whatever site a link leads to"
+        );
     }
 
     #[tokio::test]

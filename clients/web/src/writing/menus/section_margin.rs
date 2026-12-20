@@ -36,8 +36,8 @@ pub fn section_margin(section: SectionId, depth: Memo<usize>, desk: WritingDesk)
 fn section_actions(section: StoredValue<SectionId>, desk: WritingDesk) -> AnyView {
     let (nests, lifts) = section.with_value(|section| {
         (
-            desk.structure.can_nest(section),
-            desk.structure.can_lift(section),
+            untrack(|| desk.structure.can_nest(section)),
+            untrack(|| desk.structure.can_lift(section)),
         )
     });
 

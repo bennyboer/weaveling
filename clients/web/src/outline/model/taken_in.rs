@@ -1,11 +1,6 @@
 use outline_contract::OutlineEventDTO;
-use outline_tree::{PlacedSection, Tree};
 
-use crate::outline::model::{Attachment, Outline, Section, SectionId};
-
-/// The sections of an outline as the tree that holds the rules for changing them,
-/// the same rules the server keeps its outline by.
-type SectionsTree = Tree<SectionId, String, Attachment>;
+use crate::outline::model::Outline;
 
 impl Outline {
     /// Takes in an event told of this outline.
@@ -14,9 +9,8 @@ impl Outline {
         let Self {
             id,
             version,
-            sections,
+            sections: mut tree,
         } = self;
-        let mut tree = SectionsTree::of(sections.into_iter().map(PlacedSection::from));
         let fitted = match event {
             OutlineEventDTO::SectionAdded {
                 section,
@@ -63,29 +57,7 @@ impl Outline {
         Some(Self {
             id,
             version: version + 1,
-            sections: tree.placed().into_iter().map(Section::from).collect(),
+            sections: tree,
         })
-    }
-}
-
-impl From<Section> for PlacedSection<SectionId, String, Attachment> {
-    fn from(section: Section) -> Self {
-        Self {
-            section: section.id,
-            parent: section.parent,
-            title: section.title,
-            attachments: section.attachments,
-        }
-    }
-}
-
-impl From<PlacedSection<SectionId, String, Attachment>> for Section {
-    fn from(placed: PlacedSection<SectionId, String, Attachment>) -> Self {
-        Self {
-            id: placed.section,
-            parent: placed.parent,
-            title: placed.title,
-            attachments: placed.attachments,
-        }
     }
 }

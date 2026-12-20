@@ -126,8 +126,16 @@ fn leads_to(told: &Told) -> Option<(String, &'static str)> {
         Told::FeedbackGiven { project, copy, .. } => {
             Some((route::reading_copy(project, copy), "notice-feedback-open"))
         }
-        Told::Replied { project, feedback } => Some((
-            route::feedback_piece(project, feedback),
+        Told::Replied {
+            project,
+            feedback,
+            subject,
+            ..
+        } => Some((
+            subject.as_ref().map_or_else(
+                || route::feedback_piece(project, feedback),
+                |subject| route::shared_subject_at(subject.kind(), subject.id(), feedback),
+            ),
             "notice-replied-open",
         )),
         Told::NotDelivered {
@@ -228,10 +236,12 @@ fn said(speech: Speech, news: &News) -> String {
             .into(),
     )];
     if let Some(by) = &news.by_name {
-        told.push((
-            "by",
-            crate::notifications::names_set_apart::named(by).into(),
-        ));
+        let by = crate::notifications::names_set_apart::named(by);
+        let by = match news.by_a_guest {
+            true => speech.say_with("feedback-giver-guest", &[("name", by.into())]),
+            false => by,
+        };
+        told.push(("by", by.into()));
     }
     let shared = match &news.told {
         Told::NotDelivered { .. } => "notice-not-delivered-shared-copy",

@@ -51,7 +51,7 @@ test("the right code confirms the address and leads back to signing in", async (
   await enterCode(page, THE_CODE);
 
   // then: her address is confirmed
-  await expect(page.getByRole("status")).toHaveText(
+  await expect(page.getByRole("status").filter({ hasText: /\S/ })).toHaveText(
     "Your address is confirmed. You can sign in now.",
   );
   // and: signing in is offered with her address filled in
@@ -94,7 +94,7 @@ test("a new code can be asked for", async ({ page }) => {
   await page.getByRole("button", { name: "Send a new code" }).click();
 
   // then: she is told it is on its way
-  await expect(page.getByRole("status")).toHaveText(
+  await expect(page.getByRole("status").filter({ hasText: /\S/ })).toHaveText(
     "A new code is on its way.",
   );
   // and: another code is sent
@@ -170,7 +170,7 @@ test("the code confirms itself once all six digits are in", async ({
   await page.getByLabel("Code").pressSequentially(THE_CODE);
 
   // then: her address is confirmed
-  await expect(page.getByRole("status")).toHaveText(
+  await expect(page.getByRole("status").filter({ hasText: /\S/ })).toHaveText(
     "Your address is confirmed. You can sign in now.",
   );
   // and: the code was tried once
@@ -187,7 +187,7 @@ test("a code pasted with a space in it still counts", async ({ page }) => {
   await enterCode(page, "123 456");
 
   // then: her address is confirmed
-  await expect(page.getByRole("status")).toHaveText(
+  await expect(page.getByRole("status").filter({ hasText: /\S/ })).toHaveText(
     "Your address is confirmed. You can sign in now.",
   );
 });
@@ -266,7 +266,7 @@ test("a new code asked for starts with empty boxes", async ({ page }) => {
   await page.getByRole("button", { name: "Send a new code" }).click();
 
   // then: she is told it is on its way
-  await expect(page.getByRole("status")).toHaveText(
+  await expect(page.getByRole("status").filter({ hasText: /\S/ })).toHaveText(
     "A new code is on its way.",
   );
   // and: the boxes are empty

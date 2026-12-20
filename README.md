@@ -207,6 +207,8 @@ docker compose up -d
 WEAVELING_DATABASE_URL=postgres://weaveling:weaveling@127.0.0.1:5432/weaveling cargo run -p weaveling-service-api
 ```
 
+**On PostgreSQL, size `max_connections` for the server.** Each feature keeps its own database, 17 of them, and each holds a pool of `pool_per_feature` connections (`[storage]` in the settings file, `WEAVELING_POOL_PER_FEATURE`, 3 unless set). Each feature also holds at most one connection more, which listens for the notifications that wake its relay. So set PostgreSQL's `max_connections` to at least 17 × (`pool_per_feature` + 1), which is 68 unless set, plus what else connects, such as `psql` or a backup. PostgreSQL allows 100 unless it is told otherwise, so a pool larger than 4 needs a larger `max_connections`. Each instance started beside it needs as many again.
+
 In both cases, the API creates every schema at startup. It also runs one outbox relay for each feature that publishes events. On PostgreSQL, each relay is woken by a notification, and it also polls every five seconds as a backstop. SQLite has no notifications, so in local mode the relays poll every 100ms instead. `ctrl-c` stops the relays before the API exits.
 
 **`WEAVELING_FLAKY=<share>`** makes every listener refuse a share of the messages it receives. The share is a number from `0` to `1`. This lets you try the alarm and its dialog by hand. A message is given up only after five refusals in a row. With the backoff, that takes about half a minute. So at `0.5`, only one in 32 deliveries ends as a refusal. At `0.8`, about a third of them do. This setting is for trying things out, never for an author. The log warns at startup when it is set.

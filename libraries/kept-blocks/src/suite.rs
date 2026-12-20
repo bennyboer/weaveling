@@ -1,10 +1,9 @@
+use email::AddressDigest;
 use eventsourcing::{AccountId, Version};
-use notifications_core::{
-    AddressDigest, Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject, KeptBlocks,
-    ProjectLink,
-};
 use time::OffsetDateTime;
 use transacting::{Transaction, Transactions};
+
+use crate::{Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject, KeptBlocks};
 
 /// Where the conformance cases on the blocks kept run: the copy on one backend, and its transactions.
 #[async_trait::async_trait]
@@ -52,7 +51,7 @@ impl<B: KeptBlocks> Committing<'_, B> {
             )
             .await
             .expect("remembering a block should succeed");
-        crate::kept_blocks_suite::committed(transaction).await;
+        crate::suite::committed(transaction).await;
     }
 
     pub async fn lifted(&self, id: &str, version: u64) {
@@ -61,7 +60,7 @@ impl<B: KeptBlocks> Committing<'_, B> {
             .remember_lifted(&mut transaction, &BlockLink::from(id), Version::of(version))
             .await
             .expect("remembering a block lifted should succeed");
-        crate::kept_blocks_suite::committed(transaction).await;
+        crate::suite::committed(transaction).await;
     }
 
     pub async fn forgotten(&self, id: &str, at: OffsetDateTime) {
@@ -70,7 +69,7 @@ impl<B: KeptBlocks> Committing<'_, B> {
             .forget(&mut transaction, &BlockLink::from(id), at)
             .await
             .expect("forgetting a block should succeed");
-        crate::kept_blocks_suite::committed(transaction).await;
+        crate::suite::committed(transaction).await;
     }
 
     pub async fn tombstones_forgotten(&self, before: OffsetDateTime, at_most: u64) -> u64 {
@@ -80,7 +79,7 @@ impl<B: KeptBlocks> Committing<'_, B> {
             .forget_tombstones_laid_before(&mut transaction, before, at_most)
             .await
             .expect("forgetting tombstones should succeed");
-        crate::kept_blocks_suite::committed(transaction).await;
+        crate::suite::committed(transaction).await;
 
         forgotten
     }
@@ -104,7 +103,7 @@ async fn committed(transaction: Transaction) {
 fn by_account(account: &str, project: &str) -> Block {
     Block {
         by: BlockedBy::Account(AccountId::from(account)),
-        subject: BlockedSubject::Project(ProjectLink::from(project)),
+        subject: BlockedSubject::Project(project.to_owned()),
         from: BlockedFrom::Inviting,
     }
 }
@@ -115,33 +114,24 @@ pub async fn a_block_is_active_for_who_blocks_what_and_nothing_else(
     // given: ada blocking the loom from inviting her
     kept.blocked(
         "block_1",
-        &crate::kept_blocks_suite::by_account("account_ada", "project_loom"),
+        &crate::suite::by_account("account_ada", "project_loom"),
         1,
     )
     .await;
 
     // expect: her block is active, and none by bo, nor one against the shed
     assert!(
-        kept.is_blocked(&crate::kept_blocks_suite::by_account(
-            "account_ada",
-            "project_loom"
-        ))
-        .await
-    );
-    assert!(
-        !kept
-            .is_blocked(&crate::kept_blocks_suite::by_account(
-                "account_bo",
-                "project_loom"
-            ))
+        kept.is_blocked(&crate::suite::by_account("account_ada", "project_loom"))
             .await
     );
     assert!(
         !kept
-            .is_blocked(&crate::kept_blocks_suite::by_account(
-                "account_ada",
-                "project_shed"
-            ))
+            .is_blocked(&crate::suite::by_account("account_bo", "project_loom"))
+            .await
+    );
+    assert!(
+        !kept
+            .is_blocked(&crate::suite::by_account("account_ada", "project_shed"))
             .await
     );
 }
@@ -152,7 +142,7 @@ pub async fn a_block_by_an_address_is_told_apart_from_one_by_an_account(
     // given: an address blocking the loom from inviting it, by its digest
     let by_the_address = Block {
         by: BlockedBy::Address(AddressDigest::kept("digest_lena".to_owned())),
-        ..crate::kept_blocks_suite::by_account("account_ada", "project_loom")
+        ..crate::suite::by_account("account_ada", "project_loom")
     };
     kept.blocked("block_1", &by_the_address, 1).await;
 
@@ -160,10 +150,7 @@ pub async fn a_block_by_an_address_is_told_apart_from_one_by_an_account(
     assert!(kept.is_blocked(&by_the_address).await);
     assert!(
         !kept
-            .is_blocked(&crate::kept_blocks_suite::by_account(
-                "digest_lena",
-                "project_loom"
-            ))
+            .is_blocked(&crate::suite::by_account("digest_lena", "project_loom"))
             .await
     );
 }
@@ -186,7 +173,7 @@ pub async fn an_address_blocking_mail_from_the_instance_is_told_apart_from_its_p
         !kept
             .is_blocked(&Block {
                 by: lena,
-                ..crate::kept_blocks_suite::by_account("account_ada", "project_loom")
+                ..crate::suite::by_account("account_ada", "project_loom")
             })
             .await
     );
@@ -196,7 +183,7 @@ pub async fn a_block_lifted_is_not_active_until_blocked_again(
     kept: &Committing<'_, impl KeptBlocks>,
 ) {
     // given: ada blocking the loom, then lifting it
-    let block = crate::kept_blocks_suite::by_account("account_ada", "project_loom");
+    let block = crate::suite::by_account("account_ada", "project_loom");
     kept.blocked("block_1", &block, 1).await;
     kept.lifted("block_1", 2).await;
 
@@ -212,7 +199,7 @@ pub async fn a_block_lifted_is_not_active_until_blocked_again(
 
 pub async fn what_is_heard_late_changes_nothing_newer(kept: &Committing<'_, impl KeptBlocks>) {
     // given: ada's block lifted, heard before the block it lifts
-    let block = crate::kept_blocks_suite::by_account("account_ada", "project_loom");
+    let block = crate::suite::by_account("account_ada", "project_loom");
     kept.lifted("block_1", 2).await;
 
     // when: the block is heard of late
@@ -233,7 +220,7 @@ pub async fn a_block_forgotten_is_not_kept_again_by_what_is_heard_late(
     kept: &Committing<'_, impl KeptBlocks>,
 ) {
     // given: ada's block forgotten
-    let block = crate::kept_blocks_suite::by_account("account_ada", "project_loom");
+    let block = crate::suite::by_account("account_ada", "project_loom");
     kept.blocked("block_1", &block, 1).await;
     kept.forgotten("block_1", clock::at(1_000)).await;
 
@@ -272,7 +259,7 @@ pub async fn tombstones_are_forgotten_oldest_first_and_no_more_than_asked(
         ("block_c", "project_c", true),
         ("block_d", "project_d", false),
     ] {
-        let block = crate::kept_blocks_suite::by_account("account_ada", project);
+        let block = crate::suite::by_account("account_ada", project);
         kept.blocked(id, &block, 1).await;
         assert_eq!(kept.is_blocked(&block).await, kept_again, "{id}");
     }
@@ -282,7 +269,7 @@ pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
     kept: &Committing<'_, impl KeptBlocks>,
 ) {
     // given: ada's block remembered in a transaction that is dropped
-    let block = crate::kept_blocks_suite::by_account("account_ada", "project_loom");
+    let block = crate::suite::by_account("account_ada", "project_loom");
     let mut transaction = kept.begun().await;
     kept.blocks
         .remember_blocked(
@@ -301,48 +288,45 @@ pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
 
 #[doc(hidden)]
 #[macro_export]
-macro_rules! kept_blocks_conformance_case {
+macro_rules! conformance_case {
     ($workbench:ty, $case:ident) => {
         #[tokio::test]
         async fn $case() {
-            use $crate::kept_blocks_suite::Workbench;
+            use $crate::suite::Workbench;
 
             let bench = <$workbench>::setup().await;
-            $crate::kept_blocks_suite::$case(&bench.committing()).await;
+            $crate::suite::$case(&bench.committing()).await;
             bench.cleanup().await;
         }
     };
 }
 
 #[macro_export]
-macro_rules! kept_blocks_conformance_tests {
+macro_rules! conformance_tests {
     ($workbench:ty) => {
-        $crate::kept_blocks_conformance_case!(
+        $crate::conformance_case!(
             $workbench,
             a_block_is_active_for_who_blocks_what_and_nothing_else
         );
-        $crate::kept_blocks_conformance_case!(
+        $crate::conformance_case!(
             $workbench,
             a_block_by_an_address_is_told_apart_from_one_by_an_account
         );
-        $crate::kept_blocks_conformance_case!(
+        $crate::conformance_case!(
             $workbench,
             an_address_blocking_mail_from_the_instance_is_told_apart_from_its_project_blocks
         );
-        $crate::kept_blocks_conformance_case!(
-            $workbench,
-            a_block_lifted_is_not_active_until_blocked_again
-        );
-        $crate::kept_blocks_conformance_case!($workbench, what_is_heard_late_changes_nothing_newer);
-        $crate::kept_blocks_conformance_case!(
+        $crate::conformance_case!($workbench, a_block_lifted_is_not_active_until_blocked_again);
+        $crate::conformance_case!($workbench, what_is_heard_late_changes_nothing_newer);
+        $crate::conformance_case!(
             $workbench,
             a_block_forgotten_is_not_kept_again_by_what_is_heard_late
         );
-        $crate::kept_blocks_conformance_case!(
+        $crate::conformance_case!(
             $workbench,
             tombstones_are_forgotten_oldest_first_and_no_more_than_asked
         );
-        $crate::kept_blocks_conformance_case!(
+        $crate::conformance_case!(
             $workbench,
             what_was_written_in_a_transaction_that_is_dropped_is_gone
         );

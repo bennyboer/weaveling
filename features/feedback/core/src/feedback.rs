@@ -12,7 +12,9 @@ mod listed_feedback;
 mod listing;
 mod page;
 mod pending;
+mod pending_drafts;
 mod reading;
+mod remembered;
 mod status;
 mod sweeping;
 mod watching;
@@ -29,7 +31,8 @@ use transacting::Transactions;
 
 use crate::about::{About, Subject};
 use crate::catalog::{
-    FeedbackCatalog, GuestNameCatalog, KnownProjectGuestCatalog, ReadingCopyCatalog, WatchCatalog,
+    FeedbackCatalog, GuestNameCatalog, KnownProjectGuestCatalog, PendingDraftCatalog,
+    ReadingCopyCatalog, WatchCatalog,
 };
 use crate::error::FeedbackError;
 use crate::following::FeedbackFollowers;
@@ -63,6 +66,7 @@ pub struct FeedbackCore {
     pub(crate) service: FeedbackService,
     pub(crate) feedback: Arc<dyn FeedbackCatalog>,
     pub(crate) copies: Arc<dyn ReadingCopyCatalog>,
+    pub(crate) pending_drafts: Arc<dyn PendingDraftCatalog>,
     pub(crate) names: Arc<dyn AccountNameCatalog>,
     pub(crate) guest_names: Arc<dyn GuestNameCatalog>,
     pub(crate) known_guests: Arc<dyn KnownProjectGuestCatalog>,
@@ -83,6 +87,7 @@ impl FeedbackCore {
         events: Arc<dyn EventStore<FeedbackEvent>>,
         feedback: Arc<dyn FeedbackCatalog>,
         copies: Arc<dyn ReadingCopyCatalog>,
+        pending_drafts: Arc<dyn PendingDraftCatalog>,
         names: Arc<dyn AccountNameCatalog>,
         guest_names: Arc<dyn GuestNameCatalog>,
         known_guests: Arc<dyn KnownProjectGuestCatalog>,
@@ -99,6 +104,7 @@ impl FeedbackCore {
             service: FeedbackService::new(events, clock.clone()),
             feedback,
             copies,
+            pending_drafts,
             names,
             guest_names,
             known_guests,

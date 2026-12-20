@@ -12,6 +12,7 @@ pub(crate) fn to_dto(contents: &Contents) -> ContentsDTO {
     ContentsDTO {
         project: contents.project.to_string(),
         title: contents.title.clone(),
+        language: contents.language.clone(),
         parts: contents.parts.iter().map(to_part_dto).collect(),
     }
 }

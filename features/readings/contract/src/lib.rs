@@ -4,6 +4,8 @@ use serde::{Deserialize, Serialize};
 pub struct ContentsDTO {
     pub project: String,
     pub title: String,
+    /// The language the work is written in, as a language tag, where the project's details name one.
+    pub language: Option<String>,
     pub parts: Vec<PartDTO>,
 }
 

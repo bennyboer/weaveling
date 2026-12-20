@@ -1,5 +1,6 @@
 use eventsourcing::ServiceError;
 use ids::InvalidId;
+use kept_blocks::KeptBlocksError;
 use thiserror::Error;
 use transacting::{Failure, LostRace};
 
@@ -17,6 +18,8 @@ pub enum NotificationsError {
     Settings(#[from] ServiceError<SettingsError>),
     #[error(transparent)]
     Catalog(#[from] CatalogError),
+    #[error(transparent)]
+    Blocks(#[from] KeptBlocksError),
     #[error("the transaction around the change failed")]
     Transaction(#[from] Failure),
 }

@@ -5,7 +5,7 @@ use blocks_contract::{
 use eventsourcing::{AccountId, Version};
 use inbox::KeptHandler;
 use invitations_core::{
-    Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject, InvitationsCore, ProjectLink,
+    Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject, HearsBlocks, InvitationsCore,
 };
 use messaging::{Failure, Message};
 use transacting::Transaction;
@@ -56,7 +56,7 @@ impl KeptHandler for RememberBlocksListener {
                         &id,
                         &Block {
                             by: BlockedBy::Account(AccountId::from(account)),
-                            subject: BlockedSubject::Project(ProjectLink::from(project.as_str())),
+                            subject: BlockedSubject::Project(project),
                             from: BlockedFrom::Inviting,
                         },
                         version,

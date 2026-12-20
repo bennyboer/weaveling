@@ -5,7 +5,7 @@ use email::EmailAddress;
 use eventsourcing::AccountId;
 use live::{Broadcaster, Teller};
 use notifications_core::{
-    CatalogError, Channel, NoticeCatalog, NoticeId, NoticeSummary, Person, ProjectLink,
+    CatalogError, Channel, GuestLink, NoticeCatalog, NoticeId, NoticeSummary, Person, ProjectLink,
     ProjectName, SpokenLanguage, Subject,
 };
 use speech::Language;
@@ -51,8 +51,17 @@ impl NoticeCatalog for TellingNotices {
         &self,
         account: &AccountId,
         channel: Channel,
+        at_most: u64,
     ) -> Result<Vec<NoticeSummary>, CatalogError> {
-        self.kept.open_for(account, channel).await
+        self.kept.open_for(account, channel, at_most).await
+    }
+
+    async fn count_open_for(
+        &self,
+        account: &AccountId,
+        channel: Channel,
+    ) -> Result<u64, CatalogError> {
+        self.kept.count_open_for(account, channel).await
     }
 
     async fn remember_person(
@@ -97,6 +106,10 @@ impl NoticeCatalog for TellingNotices {
 
     async fn notices_about(&self, subject: &Subject) -> Result<Vec<NoticeId>, CatalogError> {
         self.kept.notices_about(subject).await
+    }
+
+    async fn notices_of_guest(&self, guest: &GuestLink) -> Result<Vec<NoticeId>, CatalogError> {
+        self.kept.notices_of_guest(guest).await
     }
 
     async fn remember_project_name(

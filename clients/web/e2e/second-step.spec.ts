@@ -168,7 +168,7 @@ test("new recovery codes are drawn for the password, and shown once", async ({ p
   await owingTheSecondStep(page);
   await page.getByLabel("The code your app shows for Weaveling").fill(THE_APP_CODE);
   await accountButton(page).click();
-  await page.getByRole("menuitem", { name: "Security" }).click();
+  await page.locator(".menu").getByRole("link", { name: "Security" }).click();
 
   // when: they draw new codes with their password
   await page.getByRole("button", { name: "Create new codes" }).click();

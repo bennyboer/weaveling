@@ -306,6 +306,7 @@ heading-untitled = Sección sin título
 heading-first = La primera sección de tu obra
 heading-next = Una sección nueva
 scene-invitation = Una escena vacía. Empieza a escribir…
+scene-text = Texto de la escena
 scene-next = Una escena nueva
 scene-an-empty-one = Una escena vacía
 status-focus = Modo concentración
@@ -912,8 +913,12 @@ invitation-decline-instead = Rechazar la invitación
 invitation-declined-heading = Invitación rechazada
 invitation-declined-hint = La rechazaste. Quien te invitó lo verá, y el enlace ya no funciona.
 notifications = Notificaciones
-notifications-waiting = Notificaciones: { $count } nuevas
+notifications-waiting = { $count ->
+        [one] Notificaciones: { $count } nueva
+       *[other] Notificaciones: { $count } nuevas
+    }
 notifications-none = Ahora mismo no hay nada nuevo.
+notifications-more = Esperan { $count } más. Descarta algunas para verlas.
 ago-just-now = ahora mismo
 ago-minutes = hace { $minutes } min
 ago-hours = hace { $hours } h

@@ -2,6 +2,7 @@ use access::AccessError;
 use authorizing::AuthorizerError;
 use email::InvalidEmailAddress;
 use eventsourcing::ServiceError;
+use kept_blocks::KeptBlocksError;
 use thiserror::Error;
 use throttling::ThrottlesError;
 use time::Duration;
@@ -42,6 +43,8 @@ pub enum InvitationsError {
     Throttles(#[from] ThrottlesError),
     #[error(transparent)]
     Catalog(#[from] CatalogError),
+    #[error(transparent)]
+    Blocks(#[from] KeptBlocksError),
     #[error("the transaction around the change failed")]
     Transaction(#[from] Failure),
 }

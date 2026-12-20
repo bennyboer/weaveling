@@ -19,7 +19,14 @@ use transacting::{InMemoryTransactions, Transactions};
 
 pub const THE_LOOM: &str = "project_loom";
 pub const THE_WEFT: &str = "project_weft";
+/// What `FakeImages` hands back as the original, whatever was uploaded.
+pub const A_STRIPPED_ORIGINAL: &[u8] = b"a stripped original";
+/// What `FakeImages` prepares as an animated GIF.
+pub const AN_ANIMATION: &[u8] = b"an animation";
+
 /// Prepares any upload as a JPEG of 1,280 pixels, made into three widths, each variant naming its width.
+/// `AN_ANIMATION` it prepares the same, but as an animated GIF.
+/// Its original is always `A_STRIPPED_ORIGINAL`.
 /// Or it refuses every upload.
 /// It counts how often it was asked.
 pub struct FakeImages {
@@ -40,14 +47,18 @@ impl Images for FakeImages {
             return Err(refused.clone());
         }
 
+        let animated = uploaded == AN_ANIMATION;
+
         Ok(Prepared {
             image: ImageInfo {
-                format: Format::Jpeg,
+                format: if animated { Format::Gif } else { Format::Jpeg },
                 width: 1_280,
                 height: 1_024,
-                original_size: uploaded.len() as u64,
+                original_size: A_STRIPPED_ORIGINAL.len() as u64,
                 variants: vec![384, 768, 1_280],
+                animated,
             },
+            original: A_STRIPPED_ORIGINAL.to_vec(),
             variants: [384, 768, 1_280]
                 .into_iter()
                 .map(|width| (width, format!("the {width} wide variant").into_bytes()))

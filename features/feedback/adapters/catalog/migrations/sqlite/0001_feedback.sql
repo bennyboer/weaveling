@@ -107,3 +107,17 @@ CREATE TABLE watches (
 );
 
 CREATE INDEX watches_by_subject ON watches (subject_kind, subject_id);
+
+-- Drafts begun on a reading copy not heard of yet, found by their copy once it is heard of, and by their age once it never is.
+CREATE TABLE pending_drafts (
+    draft TEXT PRIMARY KEY,
+    reading_copy TEXT NOT NULL,
+    about TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    comment TEXT NOT NULL,
+    written_by TEXT NOT NULL,
+    written_at INTEGER NOT NULL
+);
+
+CREATE INDEX pending_drafts_by_copy ON pending_drafts (reading_copy, written_at, draft);
+CREATE INDEX pending_drafts_by_age ON pending_drafts (written_at, draft);

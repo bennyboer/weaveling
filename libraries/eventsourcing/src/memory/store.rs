@@ -253,6 +253,7 @@ where
         aggregate: &AggregateId,
         kind: AggregateType,
     ) -> Result<(), StoreError> {
+        self.forget_published(transaction, aggregate, kind).await?;
         let key = (aggregate.clone(), kind);
         let mut streams = self.write();
         let Some(whole) = streams.get(&key).cloned() else {

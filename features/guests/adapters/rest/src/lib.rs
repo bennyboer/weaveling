@@ -21,8 +21,8 @@ use guests_contract::{
 };
 use guests_core::{
     Consent, GuestInvitationSummary, GuestsCore, GuestsError, InSubject, InvalidGuestName,
-    InvalidPassword, InvalidPurpose, InvitationAsked, KnownGuest, Meant, ProjectLink,
-    ReadingCopyLink, SignedInGuest, Subject,
+    InvalidPassword, InvalidPurpose, InvitationAsked, InvitedPeople, KnownGuest, Meant,
+    ProjectLink, ReadingCopyLink, SignedInGuest, Subject,
 };
 use serving::Problem;
 use speech::Language;
@@ -80,8 +80,8 @@ pub fn router(guests: GuestsCore) -> Routes {
             &[SignedIn],
         )
         .route(
-            "/guests/invitations/{invitation}",
-            routing::get(joining::invited_to),
+            "/guests/invited-to",
+            routing::post(joining::invited_to),
             &[Anyone],
         )
         .route(
@@ -148,7 +148,7 @@ async fn issue(
     Json(asked): Json<MakeGuestInvitationsRequest>,
 ) -> Result<(StatusCode, Json<Vec<IssuedInvitationResponse>>), Problem> {
     let subject = subject_of(asked.subject);
-    let issued = match asked.for_whom {
+    let (status, issued) = match asked.for_whom {
         ForWhomDTO::Anyone { purpose, at_most } => {
             let issued = guests
                 .issue(
@@ -162,9 +162,12 @@ async fn issue(
                 )
                 .await
                 .map_err(problem_of)?;
-            vec![IssuedInvitationResponse {
-                invitation: to_dto(&issued, None),
-            }]
+            (
+                StatusCode::CREATED,
+                vec![IssuedInvitationResponse {
+                    invitation: to_dto(&issued, None),
+                }],
+            )
         }
         ForWhomDTO::People {
             emails,
@@ -184,7 +187,7 @@ async fn issue(
         }
     };
 
-    Ok((StatusCode::CREATED, Json(issued)))
+    Ok((status, Json(issued)))
 }
 
 /// The language a mail goes out in: the one the request tells, or English where it tells none Weaveling speaks.
@@ -192,7 +195,8 @@ fn language_or_english(language: Option<&str>) -> Language {
     language.and_then(Language::told).unwrap_or_default()
 }
 
-/// The links of their own made for the people invited, or kept for them, as listed.
+/// The links of their own made for the people invited, or kept for them, as listed;
+/// none yet, and accepted, for a subject not heard of yet, whose people are invited once it is.
 async fn issued_for_people(
     guests: &GuestsCore,
     subject: &Subject,
@@ -201,17 +205,23 @@ async fn issued_for_people(
     password: Option<String>,
     language: Language,
     agent: &Agent,
-) -> Result<Vec<IssuedInvitationResponse>, Problem> {
-    let invited = guests
+) -> Result<(StatusCode, Vec<IssuedInvitationResponse>), Problem> {
+    let InvitedPeople::Issued(invited) = guests
         .invite_people(subject, emails, known, password.as_deref(), language, agent)
         .await
-        .map_err(problem_of)?;
+        .map_err(problem_of)?
+    else {
+        return Ok((StatusCode::ACCEPTED, Vec::new()));
+    };
 
-    Ok(crate::listed(guests, &invited)
-        .await?
-        .into_iter()
-        .map(|invitation| IssuedInvitationResponse { invitation })
-        .collect())
+    Ok((
+        StatusCode::CREATED,
+        crate::listed(guests, &invited)
+            .await?
+            .into_iter()
+            .map(|invitation| IssuedInvitationResponse { invitation })
+            .collect(),
+    ))
 }
 
 /// The invitations as owners and authors find them listed, each made for a known guest whose address

@@ -27,10 +27,12 @@ impl CatalogError {
     }
 }
 
-/// The book as its outline holds it: its title, and its sections in reading order.
+/// The book as its outline holds it: its title, the language it is written in, and its sections in reading order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BookOutline {
     pub title: String,
+    /// The language tag the project's details name, if any.
+    pub language: Option<String>,
     pub sections: Vec<OutlinedSection>,
 }
 
@@ -43,12 +45,13 @@ pub struct OutlinedSection {
     pub scenes: Vec<SceneLink>,
 }
 
-/// The outline of each project's book and the project's name as its title, kept by the readings feature itself.
-/// The outline and the title come from different features, so each is kept at a version of its own.
+/// The outline of each project's book, the project's name as its title and the language its details name,
+/// kept by the readings feature itself.
+/// The outline, the title and the language come from different features or events, so each is kept at a version of its own.
 /// Personal data: what the author wrote in titles.
-/// `books` keeps each book's title and section titles.
+/// `books` keeps each book's title, language and section titles.
 /// `book_tombstones` keeps only which projects are gone, and since when.
-/// Kept so that readers see the book's title and sections.
+/// Kept so that readers see the book's title and sections, and their browsers read it in its language.
 /// Cleaned up: `readings-keep-book-titles` forgets a book once its project is deleted.
 /// `readings-keep-outlines` forgets it once its outline is discarded.
 /// Both lay a tombstone.
@@ -77,6 +80,17 @@ pub trait OutlineCatalog: Send + Sync {
         version: u64,
     ) -> Result<bool, CatalogError>;
 
+    /// Keeps the language a book is written in, as the project's details named it at a version, or that they name none.
+    /// A language older than the one kept, or of a deleted project, is not kept.
+    /// Returns whether it was.
+    async fn keep_language(
+        &self,
+        transaction: &mut Transaction,
+        project: &ProjectLink,
+        language: Option<&str>,
+        version: u64,
+    ) -> Result<bool, CatalogError>;
+
     /// Forgets a deleted project's book, and lays a tombstone so a late outline or title does not bring it back.
     async fn forget_book(
         &self,
@@ -92,7 +106,7 @@ pub trait OutlineCatalog: Send + Sync {
         at_most: u64,
     ) -> Result<u64, CatalogError>;
 
-    /// The book's title and sections.
+    /// The book's title, language and sections.
     /// A book with a title but no outline yet has no sections, and one with an outline but no title yet has an empty title.
     /// A book with neither is not there.
     async fn outline_of(&self, project: &ProjectLink) -> Result<Option<BookOutline>, CatalogError>;

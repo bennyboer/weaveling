@@ -6,8 +6,8 @@ use eventsourcing::{AccountId, Version};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use notifications_core::{
-    AddressDigest, Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject, NotificationsCore,
-    ProjectLink,
+    AddressDigest, Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject, HearsBlocks,
+    NotificationsCore,
 };
 use transacting::Transaction;
 
@@ -79,9 +79,7 @@ fn blocked_by(by: BlockedByDTO) -> BlockedBy {
 
 fn subject(subject: BlockedSubjectDTO) -> BlockedSubject {
     match subject {
-        BlockedSubjectDTO::Project(project) => {
-            BlockedSubject::Project(ProjectLink::from(project.as_str()))
-        }
+        BlockedSubjectDTO::Project(project) => BlockedSubject::Project(project),
         BlockedSubjectDTO::Instance => BlockedSubject::Instance,
     }
 }
@@ -172,7 +170,7 @@ mod tests {
     fn adas_block() -> Block {
         Block {
             by: BlockedBy::Account(AccountId::from("account_ada")),
-            subject: BlockedSubject::Project(ProjectLink::from("project_loom")),
+            subject: BlockedSubject::Project("project_loom".to_owned()),
             from: BlockedFrom::Inviting,
         }
     }

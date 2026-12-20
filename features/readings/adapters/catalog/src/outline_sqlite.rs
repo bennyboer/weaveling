@@ -26,6 +26,15 @@ const KEEP_TITLE: &str = "
     WHERE books.title_version IS NULL OR books.title_version < excluded.title_version
 ";
 
+const KEEP_LANGUAGE: &str = "
+    INSERT INTO books (project, language, language_version)
+    SELECT ?1, ?2, ?3
+    WHERE NOT EXISTS (SELECT 1 FROM book_tombstones WHERE project = ?1)
+    ON CONFLICT (project) DO UPDATE
+    SET language = excluded.language, language_version = excluded.language_version
+    WHERE books.language_version IS NULL OR books.language_version < excluded.language_version
+";
+
 const LAY_TOMBSTONE: &str =
     "INSERT INTO book_tombstones (project, laid_at) VALUES (?1, ?2) ON CONFLICT DO NOTHING";
 
@@ -40,7 +49,7 @@ const FORGET_OLD_TOMBSTONES: &str = "
     )
 ";
 
-const OUTLINE_OF: &str = "SELECT title, sections FROM books WHERE project = ?1";
+const OUTLINE_OF: &str = "SELECT title, language, sections FROM books WHERE project = ?1";
 
 pub struct SqliteOutlineCatalog {
     pool: SqlitePool,
@@ -82,6 +91,24 @@ impl OutlineCatalog for SqliteOutlineCatalog {
         let kept = sqlx::query(KEEP_TITLE)
             .bind(project.as_str())
             .bind(title)
+            .bind(i64::try_from(version).map_err(CatalogError::backend)?)
+            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .await
+            .map_err(CatalogError::backend)?;
+
+        Ok(kept.rows_affected() > 0)
+    }
+
+    async fn keep_language(
+        &self,
+        transaction: &mut Transaction,
+        project: &ProjectLink,
+        language: Option<&str>,
+        version: u64,
+    ) -> Result<bool, CatalogError> {
+        let kept = sqlx::query(KEEP_LANGUAGE)
+            .bind(project.as_str())
+            .bind(language)
             .bind(i64::try_from(version).map_err(CatalogError::backend)?)
             .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
@@ -136,10 +163,12 @@ impl OutlineCatalog for SqliteOutlineCatalog {
             return Ok(None);
         };
         let title: Option<String> = row.try_get("title").map_err(CatalogError::backend)?;
+        let language: Option<String> = row.try_get("language").map_err(CatalogError::backend)?;
         let sections: Option<String> = row.try_get("sections").map_err(CatalogError::backend)?;
 
         Ok(Some(BookOutline {
             title: title.unwrap_or_default(),
+            language,
             sections: sections
                 .as_deref()
                 .map(kept::books::read)

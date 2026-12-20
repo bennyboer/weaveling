@@ -153,6 +153,7 @@ async fn a_notice_forgotten_while_its_cataloguing_is_under_way_stays_forgotten()
                     .as_ref()
                     .expect("the notice is for an account"),
                 Channel::Bell,
+                100,
             )
             .await
             .expect("listing should succeed")

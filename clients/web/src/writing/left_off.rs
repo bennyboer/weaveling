@@ -116,15 +116,14 @@ impl LeftOff {
         }
 
         let recalled = recalled.filter(|(scene, _)| match self.side {
-            Side::Book => self.structure.holds(scene),
+            Side::Book => untrack(|| self.structure.holds(scene)),
             Side::Loose => self.loose.in_order_untracked().contains(scene),
         });
 
         let read = match self.side {
-            Side::Book => self
-                .structure
-                .read_untracked(walk::stops_in_reading_order)
-                .unwrap_or_default(),
+            Side::Book => {
+                untrack(|| self.structure.read(walk::stops_in_reading_order)).unwrap_or_default()
+            }
             Side::Loose => self
                 .loose
                 .in_order_untracked()

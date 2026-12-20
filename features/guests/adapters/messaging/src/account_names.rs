@@ -106,6 +106,8 @@ mod tests {
                 access.clone(),
                 Arc::new(access),
                 Arc::new(InMemoryThrottles::default()),
+                Arc::new(guests_catalog::InMemoryMailBlocks::new()),
+                Arc::new(guests_catalog::InMemoryPendingGuestInvitations::new()),
                 clock.clone(),
                 AddressKey::drawn(),
             )),

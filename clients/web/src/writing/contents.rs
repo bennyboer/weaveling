@@ -68,11 +68,11 @@ fn folding_everything(desk: WritingDesk) -> impl IntoView {
     let rail = desk.book_rail;
     let all_unfolded = move || {
         desk.structure.sections().iter().all(|(_, section)| {
-            let nests = nests(desk, &section.id);
+            let nests = nests(desk, &section.section);
 
-            match rail.fold_of(&section.id, nests) {
+            match rail.fold_of(&section.section, nests) {
                 Fold::Open => true,
-                Fold::Outlined => section.scenes().is_empty(),
+                Fold::Outlined => crate::outline::model::scenes_in(&section.attachments).is_empty(),
                 Fold::Folded => !foldable(desk, section),
             }
         })
@@ -81,7 +81,7 @@ fn folding_everything(desk: WritingDesk) -> impl IntoView {
     let all_folded = move || {
         desk.structure.sections().iter().all(|(_, section)| {
             !foldable(desk, section)
-                || rail.fold_of(&section.id, nests(desk, &section.id)) == Fold::Folded
+                || rail.fold_of(&section.section, nests(desk, &section.section)) == Fold::Folded
         })
     };
 
@@ -112,8 +112,8 @@ fn entries(desk: WritingDesk, not_done: Option<PendingHere>) -> Vec<Entry> {
     let mut folded_below: Option<(usize, usize)> = None;
 
     for (depth, section) in desk.structure.sections() {
-        let scenes = section.scenes();
-        let in_it = not_done.map_or(0, |not_done| not_done.on_section(&section.id))
+        let scenes = crate::outline::model::scenes_in(&section.attachments);
+        let in_it = not_done.map_or(0, |not_done| not_done.on_section(&section.section))
             + scenes.iter().map(on_scene).sum::<u32>();
         if let Some((_, at)) = folded_below.filter(|(folded, _)| depth > *folded) {
             if let Some(Entry::Section(entry)) = entries.get_mut(at) {
@@ -121,11 +121,11 @@ fn entries(desk: WritingDesk, not_done: Option<PendingHere>) -> Vec<Entry> {
             }
             continue;
         }
-        let fold = rail.fold_of(&section.id, nests(desk, &section.id));
+        let fold = rail.fold_of(&section.section, nests(desk, &section.section));
         folded_below = (fold == Fold::Folded).then_some((depth, entries.len()));
 
         entries.push(Entry::Section(SectionEntry {
-            id: section.id.clone(),
+            id: section.section.clone(),
             title: section.title.clone(),
             depth,
             foldable: foldable(desk, &section),
@@ -158,11 +158,12 @@ fn not_done_count(not_done: u32) -> impl IntoView {
 }
 
 fn nests(desk: WritingDesk, section: &SectionId) -> bool {
-    desk.structure.has_children(section)
+    untrack(|| desk.structure.has_children(section))
 }
 
 fn foldable(desk: WritingDesk, section: &Section) -> bool {
-    !section.scenes().is_empty() || nests(desk, &section.id)
+    !crate::outline::model::scenes_in(&section.attachments).is_empty()
+        || nests(desk, &section.section)
 }
 
 fn row(entry: Entry, desk: WritingDesk) -> impl IntoView {

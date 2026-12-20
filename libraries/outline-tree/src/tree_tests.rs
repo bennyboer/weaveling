@@ -370,3 +370,78 @@ fn a_section_placed_under_one_not_there_is_left_out_of_the_reading_order() {
     // then: only the first is read
     assert_eq!(shape(&book), lines(&["one"]));
 }
+
+#[test]
+fn a_book_is_read_with_each_section_before_what_lies_inside_it_and_as_deep_as_it_is_nested() {
+    // given: a book
+    let book = a_book();
+
+    // expect: it reads each section before those inside it, each with how deep it is nested
+    assert_eq!(
+        book.reading_order(),
+        vec![
+            (0, &"one"),
+            (1, &"one.a"),
+            (1, &"one.b"),
+            (1, &"one.c"),
+            (0, &"two"),
+            (1, &"two.a"),
+            (0, &"three"),
+        ]
+    );
+    // and: a section's depth is the same alone
+    assert_eq!(book.depth_of(&"one.b"), Some(1));
+    assert_eq!(book.depth_of(&"three"), Some(0));
+    assert_eq!(book.depth_of(&"four"), None);
+}
+
+#[test]
+fn what_lies_within_a_section_is_itself_and_everything_inside_it_in_reading_order() {
+    // given: a book with a section nested two deep
+    let mut book = a_book();
+    book.add("one.b.i", Some("one.b"), None, "one.b.i")
+        .expect("inside one.b");
+
+    // expect: within a section lie itself and everything inside it, however deep
+    assert_eq!(
+        book.within(&"one"),
+        vec![&"one", &"one.a", &"one.b", &"one.b.i", &"one.c"]
+    );
+    // and: within a section with nothing inside lies itself alone
+    assert_eq!(book.within(&"three"), vec![&"three"]);
+    // and: within a section not there lies nothing
+    assert!(book.within(&"four").is_empty());
+}
+
+#[test]
+fn a_section_s_siblings_are_those_under_the_same_parent_itself_among_them() {
+    // given: a book
+    let book = a_book();
+
+    // expect: a section's siblings are those beside it in their order, itself among them
+    assert_eq!(book.siblings_of(&"one.b"), ["one.a", "one.b", "one.c"]);
+    assert_eq!(book.siblings_of(&"two"), ["one", "two", "three"]);
+    // and: those under a section, or at the top, are the same
+    assert_eq!(book.under(Some(&"two")), ["two.a"]);
+    assert_eq!(book.under(None), ["one", "two", "three"]);
+    // and: a section not there has none
+    assert!(book.siblings_of(&"four").is_empty());
+}
+
+#[test]
+fn a_section_is_placed_alone_as_the_whole_tree_places_it() {
+    // given: a book with something attached
+    let mut book = a_book();
+    book.attach("a scene", &"one.b", None)
+        .expect("one.b is there");
+
+    // expect: a section placed alone is the same as among all the sections placed
+    assert_eq!(
+        book.placement_of(&"one.b"),
+        book.placed()
+            .into_iter()
+            .find(|placed| placed.section == "one.b")
+    );
+    // and: a section not there has no placement
+    assert_eq!(book.placement_of(&"four"), None);
+}

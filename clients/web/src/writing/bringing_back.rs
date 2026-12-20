@@ -64,7 +64,7 @@ impl BringingBack {
                 Ok(all) => {
                     let outside: Vec<SceneSummary> = all
                         .into_iter()
-                        .filter(|scene| !desk.structure.holds(&scene.id))
+                        .filter(|scene| !untrack(|| desk.structure.holds(&scene.id)))
                         .collect();
                     let _ = self.outside.try_set(Some(outside));
                 }

@@ -124,23 +124,19 @@ impl Overview {
 
     fn signed_in(self, factor: Option<SecondFactorInUse>) -> impl IntoView {
         (
-            move || {
+            crate::shared::components::status::status(move || {
                 self.turned_off.get().then(|| {
                     html::p()
                         .class("notice")
-                        .role("status")
                         .child(speech::said("two-step-turned-off"))
                 })
-            },
+            }),
             welcome(self.welcomed),
-            move || {
-                self.said.get().map(|message| {
-                    html::p()
-                        .class("notice")
-                        .role("status")
-                        .child(speech::said(message))
-                })
-            },
+            crate::shared::components::status::status(move || {
+                self.said
+                    .get()
+                    .map(|message| html::p().class("notice").child(speech::said(message)))
+            }),
             self.refused.shown(),
             blocks::cards((
                 second_step::second_step_card(self, factor),

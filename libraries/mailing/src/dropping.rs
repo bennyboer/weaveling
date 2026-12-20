@@ -53,7 +53,7 @@ impl Mailer for DroppingMailer {
         fs::write(writing.join(&named), written).map_err(|why| unsent(why.to_string()))?;
         fs::rename(writing.join(&named), self.into.join(&named))
             .map_err(|why| unsent(why.to_string()))?;
-        tracing::info!(to = %mail.to, subject = %mail.subject, "[mail] dropped as {named}");
+        tracing::info!(subject = %mail.subject, "[mail] dropped as {named}");
 
         Ok(())
     }

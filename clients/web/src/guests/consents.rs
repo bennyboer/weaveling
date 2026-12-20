@@ -5,6 +5,7 @@ use leptos::prelude::*;
 use leptos::{IntoView, ev, html, task};
 
 use crate::guests::service;
+use crate::shared::components::forms;
 use crate::shared::components::icons;
 use crate::shared::components::icons::Icon;
 use crate::shared::components::quiet_note::QuietNote;
@@ -48,10 +49,13 @@ pub(crate) fn asked_on_joining(
     consent: Consent,
     given: RwSignal<BTreeSet<&'static str>>,
 ) -> impl IntoView {
+    let hint = forms::hint_id();
+
     html::div().class("field").child((
         html::label().class("check").child((
             html::input()
                 .r#type("checkbox")
+                .attr("aria-describedby", hint.clone())
                 .prop("checked", move || {
                     given.with(|given| given.contains(consent.purpose))
                 })
@@ -69,6 +73,7 @@ pub(crate) fn asked_on_joining(
         )),
         html::p()
             .class("hint")
+            .id(hint)
             .child(speech::said(consent.asked_hint)),
     ))
 }
@@ -77,8 +82,7 @@ pub(crate) fn asked_on_joining(
 pub(crate) fn menu_item(consent: Consent, given: RwSignal<bool>, note: QuietNote) -> impl IntoView {
     html::button()
         .r#type("button")
-        .role("menuitemcheckbox")
-        .attr("aria-checked", move || given.get().to_string())
+        .attr("aria-pressed", move || given.get().to_string())
         .on(ev::click, move |_| {
             let wanted = !given.get_untracked();
             given.set(wanted);

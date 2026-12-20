@@ -18,7 +18,7 @@ pub use about::{About, ReadingCopyPlace, Subject};
 pub use block_path::BlockPath;
 pub use catalog::{
     CatalogError, CataloguedFeedback, FeedbackCatalog, GuestNameCatalog, KnownProjectGuestCatalog,
-    KnownReadingCopy, ReadingCopyCatalog, WatchCatalog,
+    KnownReadingCopy, PendingDraft, PendingDraftCatalog, ReadingCopyCatalog, WatchCatalog,
 };
 pub use comment::{Comment, CommentBlock, CommentRun, InvalidComment, Mentioned};
 pub use error::FeedbackError;
@@ -30,8 +30,8 @@ pub use following::{FeedbackFollowers, NobodyFollows};
 pub use id::{FeedbackId, SubmissionId};
 pub use link::{KnownProjectGuestLink, ProjectLink, ReadingCopyLink, SceneLink, SectionLink};
 pub use piece::{
-    Deleter, Feedback, FeedbackCommand, FeedbackEvent, FeedbackKind, FeedbackRefused, KIND,
-    MentionedAsGuests, MentionedReader, SharedSubject, Submission,
+    Deleter, Feedback, FeedbackCommand, FeedbackEvent, FeedbackKind, FeedbackRefused, GuestGiver,
+    KIND, MentionedAsGuests, MentionedReader, SharedSubject, Submission, Watcher,
 };
 pub use quote::{Quote, Quoted};
 pub use watches::{WATCHES_KIND, Watches, WatchesCommand, WatchesEvent};

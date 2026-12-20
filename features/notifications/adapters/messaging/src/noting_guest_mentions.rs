@@ -5,14 +5,14 @@ use guests_contract::{GuestMentionToldDTO, MENTION_TOLD, MentionQuoteDTO, Mentio
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use notifications_core::{
-    About, FeedbackLink, NotificationsCore, ProjectLink, Quote, Quoted, Recipient,
+    About, FeedbackLink, GuestLink, NotificationsCore, ProjectLink, Quote, Quoted, Recipient,
 };
 use speech::Language;
 use transacting::Transaction;
 
 /// Notes a notice for the address a guest without an account left, each time the guests feature tells
 /// that a piece of feedback mentions them, with the one-time token their mail signs them in with.
-/// It is only ever mailed, and kept no longer than its notice.
+/// It is only ever mailed, and forgotten once its mail went out or could not.
 pub struct NoteGuestMentionedListener {
     notifications: NotificationsCore,
 }
@@ -48,6 +48,7 @@ impl KeptHandler for NoteGuestMentionedListener {
                         .unwrap_or_default(),
                 },
                 About::GuestMentioned {
+                    guest: GuestLink::from(told.guest.as_str()),
                     project: ProjectLink::from(told.project.as_str()),
                     feedback: FeedbackLink::from(told.feedback.as_str()),
                     subject_name: told.subject_name,

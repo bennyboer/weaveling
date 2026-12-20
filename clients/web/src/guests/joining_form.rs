@@ -10,6 +10,7 @@ use crate::guests::model::Joined;
 use crate::guests::service;
 use crate::guests::service::JoiningAsGuest;
 use crate::shared::browser::route;
+use crate::shared::components::forms;
 use crate::shared::networking::http::ApiError;
 use crate::shared::networking::problem::Refused;
 use crate::speech;
@@ -227,18 +228,24 @@ pub(crate) struct Field {
 impl Field {
     pub(crate) fn view(self) -> impl IntoView {
         let value = self.value;
+        let hint = forms::hint_id();
 
         html::label().class("field").child((
             html::span().child(speech::said(self.label)),
             html::input()
                 .r#type(self.kind)
+                .attr("aria-describedby", self.hint.map(|_| hint.clone()))
                 .attr("autocomplete", self.autocomplete)
                 .prop("value", move || value.get())
                 .on(ev::input, move |event| {
                     value.set(event_target_value(&event))
                 }),
-            self.hint
-                .map(|hint| html::span().class("hint").child(speech::said(hint))),
+            self.hint.map(|told| {
+                html::span()
+                    .class("hint")
+                    .id(hint)
+                    .child(speech::said(told))
+            }),
         ))
     }
 }

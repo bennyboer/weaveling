@@ -44,7 +44,7 @@ async function offered(page: Page, name: string, action: string) {
     await opening.click();
   }
 
-  return row(page, name).getByRole("menuitem", { name: action });
+  return row(page, name).locator(".menu").getByRole("button", { name: action });
 }
 
 test("the operator sees every account with what it is", async ({ page }) => {

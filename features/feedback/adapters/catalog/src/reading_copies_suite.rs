@@ -59,6 +59,19 @@ impl<C: ReadingCopyCatalog> Committing<'_, C> {
         })
         .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
     }
+
+    pub async fn is_deleted(&self, copy: &ReadingCopyLink) -> Result<bool, CatalogError> {
+        transacting::retrying!(self.transactions, |transaction| {
+            let deleted = self
+                .catalog
+                .is_deleted(transaction, copy)
+                .await
+                .map_err(Tried::Refused)?;
+
+            Ok(deleted)
+        })
+        .map_err(|tried: Tried<_>| tried.answered(CatalogError::backend))
+    }
 }
 
 fn at(seconds: i64) -> OffsetDateTime {
@@ -198,6 +211,38 @@ pub async fn a_deleted_copy_is_forgotten_and_a_late_message_does_not_bring_it_ba
     assert_eq!(known(catalog, &["copy_loom"]).await, copies(&[]));
 }
 
+async fn is_deleted(catalog: &Committing<'_, impl ReadingCopyCatalog>, named: &str) -> bool {
+    catalog
+        .is_deleted(&a_copy(named))
+        .await
+        .expect("asking should succeed")
+}
+
+pub async fn a_copy_is_told_deleted_while_its_tombstone_lies_and_one_never_heard_of_is_not(
+    catalog: &Committing<'_, impl ReadingCopyCatalog>,
+) {
+    // given: a copy kept, and another deleted before it was ever kept
+    kept(catalog, "copy_loom", open_until(None), 1).await;
+    catalog
+        .forget(&a_copy("copy_gone"), at(50))
+        .await
+        .expect("forgetting should succeed");
+
+    // expect: the deleted one is told deleted, the kept one and one never heard of are not
+    assert!(is_deleted(catalog, "copy_gone").await);
+    assert!(!is_deleted(catalog, "copy_loom").await);
+    assert!(!is_deleted(catalog, "copy_unheard").await);
+
+    // when: its tombstone is forgotten
+    catalog
+        .forget_tombstones_laid_before(at(60), 10)
+        .await
+        .expect("forgetting tombstones should succeed");
+
+    // then: it is told deleted no more
+    assert!(!is_deleted(catalog, "copy_gone").await);
+}
+
 pub async fn old_tombstones_are_forgotten_oldest_first_and_no_more_than_asked(
     catalog: &Committing<'_, impl ReadingCopyCatalog>,
 ) {
@@ -326,6 +371,10 @@ macro_rules! reading_copies_conformance_tests {
         $crate::reading_copies_suite::reading_copies_conformance_case!(
             $workbench,
             a_deleted_copy_is_forgotten_and_a_late_message_does_not_bring_it_back
+        );
+        $crate::reading_copies_suite::reading_copies_conformance_case!(
+            $workbench,
+            a_copy_is_told_deleted_while_its_tombstone_lies_and_one_never_heard_of_is_not
         );
         $crate::reading_copies_suite::reading_copies_conformance_case!(
             $workbench,

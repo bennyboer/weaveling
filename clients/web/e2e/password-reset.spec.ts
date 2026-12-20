@@ -37,7 +37,7 @@ test("a forgotten password is set anew by the code sent for it", async ({
   await setNewPassword(page, THE_CODE, HER_NEW_PASSWORD);
 
   // then: they are told it is set, their address kept
-  await expect(page.getByRole("status")).toHaveText(
+  await expect(page.getByRole("status").filter({ hasText: /\S/ })).toHaveText(
     "Your new password is set. You can sign in with it now.",
   );
   await expect(page.getByLabel("Email address")).toHaveValue(ADA.email);
@@ -113,7 +113,7 @@ test("a new code for the reset can be asked for", async ({ page }) => {
   await page.getByRole("button", { name: "Send a new code" }).click();
 
   // then: it is on its way, the code box emptied
-  await expect(page.getByRole("status")).toHaveText(
+  await expect(page.getByRole("status").filter({ hasText: /\S/ })).toHaveText(
     "A new code is on its way.",
   );
   await expect(page.getByLabel("Code")).toHaveValue("");
@@ -128,7 +128,7 @@ test("the old password no longer signs in once a new one is set", async ({
   await page.goto("/");
   await askToReset(page);
   await setNewPassword(page, THE_CODE, HER_NEW_PASSWORD);
-  await expect(page.getByRole("status")).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: /\S/ })).toBeVisible();
 
   // when: the old one is used to sign in
   await signIn(page, ADA.email, HER_PASSWORD);

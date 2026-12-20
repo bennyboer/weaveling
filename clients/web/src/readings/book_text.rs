@@ -245,7 +245,7 @@ fn figure_block(asset: &str, size: FigureSize, caption: String, written: String)
         .child((
             html::img()
                 .src(assets::content(asset, FIGURE_WIDTH))
-                .alt(caption.clone()),
+                .alt(""),
             (!caption.is_empty()).then(|| {
                 html::figcaption()
                     .attr("data-block", written)

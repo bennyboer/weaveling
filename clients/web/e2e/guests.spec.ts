@@ -21,9 +21,9 @@ type Invited =
 async function linksAnswered(page: Page, links: Record<string, Invited>) {
   const joined: { as: string; asked: Record<string, unknown> }[] = [];
   await page.route(
-    (url) => url.pathname.startsWith("/api/guests/invitations/"),
+    (url) => url.pathname === "/api/guests/invited-to",
     (route) => {
-      const token = new URL(route.request().url()).pathname.split("/").pop()!;
+      const token = route.request().postDataJSON().token;
       const invited = links[token];
       return invited
         ? route.fulfill({ json: invited })
@@ -80,7 +80,7 @@ test("someone without an account joins through a link under a name, and is given
   // given: a link to a copy, followed by someone signed out
   await aServerWithAccounts(page);
   const joined = await linksAnswered(page, { "lena-link": OPEN });
-  await page.goto("/shared/lena-link");
+  await page.goto("/shared#lena-link");
   await asAGuest(page);
 
   // then: it tells who shares what, and asks no password
@@ -105,16 +105,16 @@ test("someone without an account joins through a link under a name, and is given
   // and: she is given her own link to keep, mailed to her as well
   await expect(page.getByRole("heading", { name: "Your own link" })).toBeVisible();
   await expect(page.getByLabel("Your own link")).toHaveValue(
-    new URL("/guest/priyas-own-token", page.url()).toString(),
+    new URL("/guest#priyas-own-token", page.url()).toString(),
   );
-  await expect(page.getByRole("status")).toHaveText("We sent it to your email as well.");
+  await expect(page.getByRole("status").filter({ hasText: /\S/ })).toHaveText("We sent it to your email as well.");
 });
 
 test("a guest who leaves an address may ask to be told by mail when mentioned", async ({ page }) => {
   // given: a link to a copy, followed by someone signed out
   await aServerWithAccounts(page);
   const joined = await linksAnswered(page, { "lena-link": OPEN });
-  await page.goto("/shared/lena-link");
+  await page.goto("/shared#lena-link");
   await asAGuest(page);
   const box = page.getByLabel("Tell me by mail when someone mentions me");
 
@@ -152,7 +152,7 @@ test("a guest who leaves an address may allow the authors to invite them again",
   // given: a link to a copy, followed by someone signed out
   await aServerWithAccounts(page);
   const joined = await linksAnswered(page, { "lena-link": OPEN });
-  await page.goto("/shared/lena-link");
+  await page.goto("/shared#lena-link");
   await asAGuest(page);
   const box = page.getByLabel("The authors may invite me again");
 
@@ -192,7 +192,7 @@ test("a link made for an address fills it in, to be changed before joining", asy
   const joined = await linksAnswered(page, {
     "lena-link": { ...OPEN, email: "lena@example.org" },
   });
-  await page.goto("/shared/lena-link");
+  await page.goto("/shared#lena-link");
   await asAGuest(page);
 
   // then: her address is filled in, and the page says where it came from
@@ -218,7 +218,7 @@ test("a link passed on by hand leaves the address empty", async ({ page }) => {
   // given: a link made for no address
   await aServerWithAccounts(page);
   await linksAnswered(page, { "group-link": OPEN });
-  await page.goto("/shared/group-link");
+  await page.goto("/shared#group-link");
   await asAGuest(page);
 
   // then: nothing is filled in, and the page says why an address helps
@@ -230,7 +230,7 @@ test("a link asking a password lets nobody in with a wrong one", async ({ page }
   // given: a link asking a password
   await aServerWithAccounts(page);
   await linksAnswered(page, { "group-link": { ...OPEN, asks_password: true } });
-  await page.goto("/shared/group-link");
+  await page.goto("/shared#group-link");
   await asAGuest(page);
 
   // when: the wrong password is given
@@ -264,7 +264,7 @@ for (const [token, heading] of [
     });
 
     // when: it is followed
-    await page.goto(`/shared/${token}`);
+    await page.goto(`/shared#${token}`);
 
     // then: it says so, naming neither who shared what nor offering to join
     await expect(page.getByRole("heading", { name: heading })).toBeVisible();
@@ -279,7 +279,7 @@ test("someone signed out chooses how to read, none chosen at first: as a guest, 
   // given: a link to a copy, followed by ada signed out
   await aServerWithAccounts(page);
   const joined = await linksAnswered(page, { "lena-link": OPEN });
-  await page.goto("/shared/lena-link");
+  await page.goto("/shared#lena-link");
 
   // then: she is asked how she wants to read, no way chosen yet, so nothing is asked of her
   const ways = page.getByRole("group", { name: "How do you want to read?" });
@@ -320,7 +320,8 @@ test("someone signed out chooses how to read, none chosen at first: as a guest, 
   // then: she stays on the link, offered to read as herself
   const asHerself = page.getByRole("button", { name: "Read as Ada Lovelace" });
   await expect(asHerself).toBeVisible();
-  expect(new URL(page.url()).pathname).toBe("/shared/lena-link");
+  expect(new URL(page.url()).pathname).toBe("/shared");
+  expect(new URL(page.url()).hash).toBe("#lena-link");
 
   // when: she reads as herself
   await asHerself.click();
@@ -336,7 +337,7 @@ test("someone signed out signs up on the link's page, and reads as themselves on
   // given: a link to a copy, followed by ada signed out, who has no account yet
   await aServerWithAccounts(page);
   const joined = await linksAnswered(page, { "lena-link": OPEN });
-  await page.goto("/shared/lena-link");
+  await page.goto("/shared#lena-link");
 
   // when: she chooses a new account and signs up
   const ways = page.getByRole("group", { name: "How do you want to read?" });
@@ -359,7 +360,8 @@ test("someone signed out signs up on the link's page, and reads as themselves on
   // then: she is signed in at once, and offered to read as herself, still on the link
   const asHerself = page.getByRole("button", { name: "Read as Ada Lovelace" });
   await expect(asHerself).toBeVisible();
-  expect(new URL(page.url()).pathname).toBe("/shared/lena-link");
+  expect(new URL(page.url()).pathname).toBe("/shared");
+  expect(new URL(page.url()).hash).toBe("#lena-link");
 
   // when: she reads as herself
   await asHerself.click();
@@ -376,7 +378,7 @@ test("where signing up is closed, a link offers no new account, only a guest or 
   const server = await aServerWithAccounts(page);
   server.signingUp = "invitation";
   await linksAnswered(page, { "lena-link": OPEN });
-  await page.goto("/shared/lena-link");
+  await page.goto("/shared#lena-link");
 
   // then: the ways in are a guest and an account there is, and nothing more
   const ways = page.getByRole("group", { name: "How do you want to read?" });
@@ -392,7 +394,7 @@ test("someone signed in joins as themselves, or as a guest instead", async ({ pa
   await page.goto("/");
   await signIn(page, ADA.email, HER_PASSWORD);
   await expect(page.getByRole("heading", { name: "Sign in" })).toHaveCount(0);
-  await page.goto("/shared/lena-link");
+  await page.goto("/shared#lena-link");
 
   // then: she is offered to read as herself
   const asHerself = page.getByRole("button", { name: "Read as Ada Lovelace" });
@@ -417,7 +419,7 @@ test("a link made for an account joins only as that account, signing in first", 
   // given: a link made for Ada's account, followed signed out, as from the mail of its notice
   await aServerWithAccounts(page);
   const joined = await linksAnswered(page, { "ada-link": { ...OPEN, for_account: true } });
-  await page.goto("/shared/ada-link");
+  await page.goto("/shared#ada-link");
 
   // then: it tells who shares what, asks no name, and asks her to sign in
   await expect(page.getByRole("heading", { name: "Chapters 1–3" })).toBeVisible();
@@ -433,7 +435,7 @@ test("a link made for an account joins only as that account, signing in first", 
   await page.goto("/");
   await signIn(page, ADA.email, HER_PASSWORD);
   await expect(page.getByRole("heading", { name: "Sign in" })).toHaveCount(0);
-  await page.goto("/shared/ada-link");
+  await page.goto("/shared#ada-link");
 
   // then: she may read as herself, and not join as a guest instead
   await expect(page.getByRole("button", { name: "Read as Ada Lovelace" })).toBeVisible();
@@ -475,21 +477,23 @@ test("what an account joined is shared with it, beside its projects, a copy clos
         ],
       }),
   );
-  // and: two drafts of hers wait unsent in the loom's copy, and none in the ferryman's
+  // and: two drafts of hers wait unsent in the loom's copy, counted as the feedback counts them
+  const counted: string[] = [];
+  const listedDrafts: string[] = [];
+  await page.route(
+    (url) => url.pathname === "/api/feedback/counts",
+    (route) => {
+      counted.push(new URL(route.request().url()).searchParams.get("subjects") ?? "");
+      return route.fulfill({
+        json: [{ id: "copy_loom", submitted: 0, not_done: 0, your_drafts: 2 }],
+      });
+    },
+  );
   await page.route(
     (url) => url.pathname === "/api/feedback/drafts",
     (route) => {
-      const loom = route.request().url().includes("copy_loom");
-      return route.fulfill({
-        json: (loom ? ["feedback_1", "feedback_2"] : []).map((id) => ({
-          id,
-          about: { kind: "reading_copy", reading_copy: "copy_loom", place: { kind: "whole" } },
-          comment: [],
-          draft: true,
-          by_you: true,
-          written_at: "2026-12-03T10:00:00Z",
-        })),
-      });
+      listedDrafts.push(route.request().url());
+      return route.fulfill({ json: [] });
     },
   );
   await page.goto("/");
@@ -518,6 +522,11 @@ test("what an account joined is shared with it, beside its projects, a copy clos
   // and: its drafts not sent are counted on it, and the ferryman's has none to count
   await expect(rows.nth(0).locator(".chip.drafts")).toHaveText("2 drafts not sent");
   await expect(rows.nth(1).locator(".chip.drafts")).toHaveCount(0);
+  // and: the drafts were counted in one question for every copy still open, not listed row by row
+  expect(counted, "a closed copy takes no drafts, so only the open one is asked of").toEqual([
+    "reading_copy:copy_loom",
+  ]);
+  expect(listedDrafts).toEqual([]);
   // and: the ferryman's, whose sharer is gone, is closed for feedback, greyed
   await expect(rows.nth(1)).toContainText("Reading copy");
   await expect(rows.nth(1)).not.toContainText("shared by");
@@ -654,7 +663,7 @@ test("a member of the project following a link is taken to the copy in the proje
   await expect(page.getByRole("heading", { name: "Sign in" })).toHaveCount(0);
 
   // when: she follows it
-  await page.goto("/shared/own-link");
+  await page.goto("/shared#own-link");
 
   // then: she is taken to the copy in her project, joining nothing
   await expect(page).toHaveURL(/\/projects\/project_loom\/read\/copy_loom$/);
@@ -749,7 +758,7 @@ test("a guest's own link brings them back as themselves, with their drafts waiti
   );
 
   // when: it is followed
-  await page.goto("/guest/priyas-own-token");
+  await page.goto("/guest#priyas-own-token");
 
   // then: she is welcomed back, told what she reads and that her drafts wait
   await expect(page.getByRole("heading", { name: "Welcome back, Priya" })).toBeVisible();
@@ -768,7 +777,7 @@ for (const [token, heading] of [
     await ownLinksAnswered(page);
 
     // when: it is followed
-    await page.goto(`/guest/${token}`);
+    await page.goto(`/guest#${token}`);
 
     // then: it says so
     await expect(page.getByRole("heading", { name: heading })).toBeVisible();
@@ -883,7 +892,7 @@ test("a guest who joined elsewhere has their own link sent again, told alike whe
   await aServerWithAccounts(page);
   await linksAnswered(page, { "lena-link": OPEN });
   const resent = await ownLinksAnswered(page);
-  await page.goto("/shared/lena-link");
+  await page.goto("/shared#lena-link");
 
   // when: she asks for her own link again, giving her address
   await page
@@ -895,7 +904,7 @@ test("a guest who joined elsewhere has their own link sent again, told alike whe
   // then: it is asked for through the link she joined by
   expect(resent).toEqual([{ token: "lena-link", email: "priya@example.org" }]);
   // and: she is told as anyone would be, whether the address is known or not
-  await expect(page.getByRole("status")).toHaveText(
+  await expect(page.getByRole("status").filter({ hasText: /\S/ })).toHaveText(
     "If you joined with that address, a new link is on its way.",
   );
 });
@@ -1260,7 +1269,7 @@ test("a guest sees the figures of the copy they read", async ({ page }) => {
   await page.goto("/guest/reading");
 
   // then: the map is shown, its picture loaded
-  const map = page.getByRole("img", { name: "The harbour map" });
+  const map = page.getByRole("figure", { name: "The harbour map" }).locator("img");
   await expect(map).toBeVisible();
   await expect
     .poll(() => map.evaluate((shown: HTMLImageElement) => shown.naturalWidth))
@@ -1275,7 +1284,7 @@ test("a guest goes on reading the one copy they joined, with nothing else of the
   await aServerWithAccounts(page);
   await ownLinksAnswered(page);
   await guestReadingAnswered(page);
-  await page.goto("/guest/priyas-own-token");
+  await page.goto("/guest#priyas-own-token");
 
   // when: she goes on reading
   await page.getByRole("link", { name: "Go on reading" }).click();
@@ -1298,7 +1307,7 @@ test("a guest who just joined starts reading in the guest's view", async ({ page
   await aServerWithAccounts(page);
   await linksAnswered(page, { "lena-link": OPEN });
   await guestReadingAnswered(page);
-  await page.goto("/shared/lena-link");
+  await page.goto("/shared#lena-link");
   await asAGuest(page);
   await page.getByLabel("Your name").fill("Priya");
   await page.getByRole("button", { name: "Start reading" }).click();
@@ -1336,7 +1345,7 @@ test("a guest changes their name and has their own link sent again from their me
 
   // when: she changes her name from her menu
   await page.getByRole("button", { name: "Menu for Priya" }).click();
-  await page.getByRole("menuitem", { name: "Change your name" }).click();
+  await page.locator(".menu").getByRole("button", { name: "Change your name" }).click();
   await page.getByRole("dialog").getByLabel("Your name").fill("Priya R.");
   await page.getByRole("button", { name: "Save" }).click();
 
@@ -1347,7 +1356,7 @@ test("a guest changes their name and has their own link sent again from their me
 
   // when: she has her own link sent again
   await page.getByRole("button", { name: "Menu for Priya R." }).click();
-  await page.getByRole("menuitem", { name: "Send my link again" }).click();
+  await page.locator(".menu").getByRole("button", { name: "Send my link again" }).click();
 
   // then: she is told it is on its way, the one before works no more, and her other devices are signed out
   await expect(
@@ -1366,16 +1375,16 @@ test("a guest who left an address turns mails of mentions on and off from their 
   const asked = await guestReadingAnswered(page);
   await page.goto("/guest/reading");
   await page.getByRole("button", { name: "Menu for Priya" }).click();
-  const mentions = page.getByRole("menuitemcheckbox", { name: "Mail me when I am mentioned" });
+  const mentions = page.locator(".menu").getByRole("button", { name: "Mail me when I am mentioned" });
 
   // then: her menu shows them off
-  await expect(mentions).toHaveAttribute("aria-checked", "false");
+  await expect(mentions).toHaveAttribute("aria-pressed", "false");
 
   // when: she turns them on
   await mentions.click();
 
   // then: they are on, and she is told so
-  await expect(mentions).toHaveAttribute("aria-checked", "true");
+  await expect(mentions).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByText("We’ll mail you when someone mentions you.")).toBeVisible();
   expect(asked.mentions).toEqual([true]);
 });
@@ -1388,16 +1397,16 @@ test("a guest who left an address allows the authors to invite them again from t
   const asked = await guestReadingAnswered(page);
   await page.goto("/guest/reading");
   await page.getByRole("button", { name: "Menu for Priya" }).click();
-  const inviteAgain = page.getByRole("menuitemcheckbox", { name: "Authors may invite me again" });
+  const inviteAgain = page.locator(".menu").getByRole("button", { name: "Authors may invite me again" });
 
   // then: her menu shows it not allowed
-  await expect(inviteAgain).toHaveAttribute("aria-checked", "false");
+  await expect(inviteAgain).toHaveAttribute("aria-pressed", "false");
 
   // when: she allows it
   await inviteAgain.click();
 
   // then: it is allowed, and she is told so
-  await expect(inviteAgain).toHaveAttribute("aria-checked", "true");
+  await expect(inviteAgain).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByText("The authors may invite you again.")).toBeVisible();
   expect(asked.invitedAgain).toEqual([true]);
 });
@@ -1410,7 +1419,7 @@ test("a guest asks to be forgotten from their menu, and confirms it", async ({ p
 
   // when: she asks to be forgotten, but cancels
   await page.getByRole("button", { name: "Menu for Priya" }).click();
-  await page.getByRole("menuitem", { name: "Forget me" }).click();
+  await page.locator(".menu").getByRole("button", { name: "Forget me" }).click();
   const asking = page.getByRole("dialog", { name: "Leave and be forgotten?" });
   await expect(asking).toContainText("Your comments stay with the authors, without your name, unless you delete them below.");
   await asking.getByRole("button", { name: "Cancel" }).click();
@@ -1421,7 +1430,7 @@ test("a guest asks to be forgotten from their menu, and confirms it", async ({ p
 
   // when: she asks again, and confirms
   await page.getByRole("button", { name: "Menu for Priya" }).click();
-  await page.getByRole("menuitem", { name: "Forget me" }).click();
+  await page.locator(".menu").getByRole("button", { name: "Forget me" }).click();
   await expect(asking.getByRole("checkbox", { name: "Delete my comments" })).not.toBeChecked();
   await asking.getByRole("button", { name: "Forget me" }).click();
 
@@ -1438,7 +1447,7 @@ test("a guest forgotten from their menu can also delete their comments", async (
 
   // when: she asks to be forgotten with her comments, and confirms
   await page.getByRole("button", { name: "Menu for Priya" }).click();
-  await page.getByRole("menuitem", { name: "Forget me" }).click();
+  await page.locator(".menu").getByRole("button", { name: "Forget me" }).click();
   const asking = page.getByRole("dialog", { name: "Leave and be forgotten?" });
   await expect(asking).toContainText("Replies from others stay.");
   await asking.getByRole("checkbox", { name: "Delete my comments" }).check();
@@ -1562,7 +1571,7 @@ test("a guest is told what they chose in their language", async ({ browser }) =>
   await page.getByRole("button", { name: "Menü für Priya" }).click();
 
   // when: she allows the authors to invite her again
-  await page.getByRole("menuitemcheckbox", { name: "Wieder einladen erlaubt" }).click();
+  await page.locator(".menu").getByRole("button", { name: "Wieder einladen erlaubt" }).click();
 
   // then: she is told so in german
   await expect(
@@ -1583,12 +1592,12 @@ test("a guest who left no address is offered no link again, and leaves on this d
   await page.getByRole("button", { name: "Menu for Priya" }).click();
 
   // then: no link can be sent to her
-  await expect(page.getByRole("menuitem", { name: "Send my link again" })).toHaveCount(0);
-  await expect(page.getByRole("menuitemcheckbox", { name: "Mail me when I am mentioned" })).toHaveCount(0);
-  await expect(page.getByRole("menuitemcheckbox", { name: "Authors may invite me again" })).toHaveCount(0);
+  await expect(page.locator(".menu").getByRole("button", { name: "Send my link again" })).toHaveCount(0);
+  await expect(page.locator(".menu").getByRole("button", { name: "Mail me when I am mentioned" })).toHaveCount(0);
+  await expect(page.locator(".menu").getByRole("button", { name: "Authors may invite me again" })).toHaveCount(0);
 
   // when: she leaves on this device
-  await page.getByRole("menuitem", { name: "Leave on this device" }).click();
+  await page.locator(".menu").getByRole("button", { name: "Leave on this device" }).click();
 
   // then: her session here ends, and she is told how to come back
   await expect(
@@ -1602,7 +1611,7 @@ test("whoever followed a guest's own link not theirs leaves on this device", asy
   await aServerWithAccounts(page);
   await ownLinksAnswered(page);
   const asked = await guestReadingAnswered(page);
-  await page.goto("/guest/priyas-own-token");
+  await page.goto("/guest#priyas-own-token");
   await expect(page.getByRole("heading", { name: "Welcome back, Priya" })).toBeVisible();
 
   // when: they say it is not them

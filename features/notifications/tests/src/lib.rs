@@ -17,7 +17,13 @@ mod notice_mailing;
 mod notices_api;
 
 #[cfg(test)]
+mod notices_forgotten_when_done;
+
+#[cfg(test)]
 mod notices_live;
 
 #[cfg(test)]
 mod notifications_core;
+
+#[cfg(test)]
+mod wiring;

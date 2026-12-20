@@ -1,4 +1,4 @@
-use eventsourcing::{AccountId, Agent};
+use eventsourcing::{AccountId, Agent, GuestId};
 
 use crate::about::Subject;
 use crate::error::FeedbackError;
@@ -88,6 +88,35 @@ impl FeedbackCore {
                     Ok(()) | Err(FeedbackError::FeedbackNotThere) => {}
                     Err(failure) => return Err(failure),
                 }
+            }
+            after = Some(last);
+        }
+    }
+
+    /// Collapses into snapshots what a guest without an account submitted, comments and replies in every project,
+    /// as they are forgotten keeping their comments, as the system, each piece in a transaction of its own:
+    /// a snapshot keeps no submission, so none keeps the name they went by. Each piece keeps its words and its place.
+    /// Asked again, it carries on where it was.
+    pub async fn forget_name_in_submissions_of(
+        &self,
+        guest: &GuestId,
+    ) -> Result<(), FeedbackError> {
+        let writer = Agent::Guest(guest.clone());
+        let mut after: Option<FeedbackId> = None;
+        loop {
+            let batch = self
+                .feedback
+                .given_by(&writer, after.as_ref(), SWEPT_AT_ONCE)
+                .await?;
+            let Some(last) = batch.last().copied() else {
+                return Ok(());
+            };
+            for piece in batch {
+                transacting::retrying!(&*self.transactions, |transaction| {
+                    self.service
+                        .collapse(transaction, piece, &Agent::System)
+                        .await
+                })?;
             }
             after = Some(last);
         }

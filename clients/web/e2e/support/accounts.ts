@@ -165,6 +165,7 @@ export type Server = {
   workedWith: WorkedWith[];
   pickedInvited: { project: string; role: string; emails: string[]; accounts: string[] }[];
   mineListed: number;
+  noticesListed: number;
   toYou: ToYou[];
   answered: string[];
   declinedByLink: string[];
@@ -222,6 +223,25 @@ export type Noticed = {
         project: string;
         feedback: string;
         by: string;
+        subject?: { kind: "reading-copy"; id: string };
+      }
+    | {
+        kind: "feedback-given";
+        project: string;
+        subject: { kind: "reading-copy"; id: string };
+        submission: string;
+        comments: number;
+        remarks: number;
+        by?: string;
+        by_a_guest?: { name?: string };
+      }
+    | {
+        kind: "replied";
+        project: string;
+        feedback: string;
+        submission: string;
+        by?: string;
+        by_a_guest?: { name?: string };
         subject?: { kind: "reading-copy"; id: string };
       }
     | {
@@ -296,6 +316,7 @@ export async function aServerWithAccounts(
     workedWith: [],
     pickedInvited: [],
     mineListed: 0,
+    noticesListed: 0,
     toYou: [],
     answered: [],
     declinedByLink: [],
@@ -1217,10 +1238,24 @@ export async function aServerWithAccounts(
     if (new URL(route.request().url()).searchParams.get("channel") !== "bell") {
       return route.fulfill({ status: 400 });
     }
+    server.noticesListed += 1;
     return server.signedIn
-      ? route.fulfill({ json: server.notices })
+      ? route.fulfill({
+          json: { notices: server.notices, count: server.notices.length },
+        })
       : refusing(route, 401, "not-signed-in");
   });
+  await page.route(
+    (url) =>
+      /^\/api\/notifications\/notice_[^/]+$/.test(url.pathname),
+    (route) => {
+      const id = new URL(route.request().url()).pathname.split("/")[3];
+      const notice = server.notices.find((held) => held.id === id);
+      return notice
+        ? route.fulfill({ json: notice })
+        : refusing(route, 404, "not-found");
+    },
+  );
   await page.route(
     (url) => /^\/api\/notifications\/[^/]+\/dismissed$/.test(url.pathname),
     (route) => {

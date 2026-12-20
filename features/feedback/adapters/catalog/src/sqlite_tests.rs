@@ -86,3 +86,8 @@ on_sqlite!(
     crate::SqliteWatchCatalog,
     crate::watches_suite::watches_conformance_tests
 );
+on_sqlite!(
+    pending_drafts,
+    crate::SqlitePendingDraftCatalog,
+    crate::pending_drafts_suite::pending_drafts_conformance_tests
+);

@@ -201,7 +201,7 @@ impl FeedbackCore {
     }
 
     /// The reading copies feedback is given on, as the readings told of them, while they are open for it.
-    /// A copy not heard of yet is not known to be open, nor which project it was made of; it is asked for again shortly.
+    /// A copy not heard of yet is not known to be open, nor which project it was made of, and is refused.
     pub(crate) async fn open_reading_copies(
         &self,
         copies: &[ReadingCopyLink],

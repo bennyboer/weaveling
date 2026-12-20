@@ -12,7 +12,7 @@ use invitations_catalog::{InMemoryInvitationCatalog, InMemoryKeptBlocks, InMemor
 use invitations_contract::{ISSUED, InvitationEventDTO};
 use invitations_core::{
     Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject, InvitationEvent, InvitationToken,
-    InvitationsCore, KeptBlocks, ProjectLink,
+    InvitationsCore, KeptBlocks,
 };
 use messaging::{FakePublisher, Listener, Message};
 use outbox::{InMemoryOutbox, Outbox};
@@ -272,7 +272,7 @@ impl Wired {
                 &BlockLink::from(format!("block_{account}_{project}").as_str()),
                 &Block {
                     by: BlockedBy::Account(AccountId::from(account)),
-                    subject: BlockedSubject::Project(ProjectLink::from(project)),
+                    subject: BlockedSubject::Project(project.to_owned()),
                     from: BlockedFrom::Inviting,
                 },
                 Version::of(1),

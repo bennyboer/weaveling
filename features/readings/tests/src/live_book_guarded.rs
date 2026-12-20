@@ -418,6 +418,52 @@ async fn a_project_in_the_trash_shows_its_book_to_nobody() {
 }
 
 #[tokio::test]
+async fn a_project_s_outline_is_shown_to_whoever_may_read_it_and_not_there_for_anyone_else() {
+    // given: a project only ada may read
+    let guarded = a_project_only_ada_may_read().await;
+
+    // when: ada and grace ask for its live outline
+    let ada = guarded
+        .ada
+        .get(&format!("/readings/live/outline?project={PROJECT}"))
+        .await;
+    let grace = guarded
+        .grace
+        .get(&format!("/readings/live/outline?project={PROJECT}"))
+        .expect_failure()
+        .await;
+
+    // then: ada is shown it
+    ada.assert_status_ok();
+    assert_eq!(ada.json::<Value>()[0]["title"], "Morning");
+    // and: to grace it is not there, as for a project that does not exist
+    grace.assert_status(StatusCode::NOT_FOUND);
+    assert_eq!(grace.json::<Value>()["type"], "not-found");
+}
+
+#[tokio::test]
+async fn a_project_in_the_trash_shows_its_outline_to_nobody() {
+    // given: a project only ada may read, put in the trash
+    let guarded = a_project_only_ada_may_read().await;
+    guarded
+        .wired
+        .readings
+        .remember_trash(None, PROJECT, Version::of(3), true)
+        .await
+        .expect("remembering should succeed");
+
+    // when: ada asks for its live outline
+    let outline = guarded
+        .ada
+        .get(&format!("/readings/live/outline?project={PROJECT}"))
+        .expect_failure()
+        .await;
+
+    // then: it is not there
+    outline.assert_status(StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
 async fn whom_to_let_in_not_being_known_is_a_failure_not_a_no() {
     // given: a project only ada may read
     let guarded = a_project_only_ada_may_read().await;

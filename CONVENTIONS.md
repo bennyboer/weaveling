@@ -210,6 +210,10 @@ Whatever neither flow reaches, such as data about an address or a guest, needs a
 
 Nothing is kept for ever by default. A store that is never cleaned up says why. Something not cleaned up yet names the slice that will do it in a `// TODO`.
 
+## The log holds no personal data
+
+*Decided with the user 2026-12-20.* A log line or a log field never holds a name, an email address, a token or a code, nor a mail's body. An id is enough to find something again: a notice's, an account's, a message's. An error that is logged says so in its `Display` and in its `Debug`, as `mailing::Unsent` leaves out the address it was for. The one exception is the `LoggingMailer`, which writes whole mails into the log and is chosen only to try out an instance on one's own.
+
 ## Mail nobody asked for goes through notifications
 
 **A feature mails someone directly only what that person asked for**, such as a code or their own link. Everything else, an invitation, a mention or any other word that someone else did something, is told to notifications, which mails it. Only there is a mail checked against the addresses that unsubscribed, and only there does it get the unsubscribe line and headers.

@@ -6,6 +6,7 @@ use authorizing::{Act, Authorizer, Verdict};
 use clock::Clock;
 use email::EmailAddress;
 use eventsourcing::{AccountId, Agent, AggregateId, EventStore, ServiceError, Version};
+use kept_blocks::{Block, BlockedBy, BlockedFrom, BlockedSubject, KeepsBlocks, KeptBlocks};
 use throttling::Throttles;
 use time::OffsetDateTime;
 use transacting::{Transaction, Transactions};
@@ -17,7 +18,6 @@ use crate::catalog::{
 use crate::error::InvitationsError;
 use crate::id::InvitationId;
 use crate::invitation::{DeclineReason, InvitationError, InvitationEvent, KIND};
-use crate::kept_blocks::{Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject, KeptBlocks};
 use crate::scope::{ProjectLink, Role, Scope};
 use crate::service::InvitationService;
 use crate::token::{InvitationToken, TokenKeys};
@@ -202,7 +202,7 @@ impl InvitationsCore {
             .kept_blocks
             .is_blocked(&Block {
                 by: BlockedBy::Account(account.clone()),
-                subject: BlockedSubject::Project(project.clone()),
+                subject: BlockedSubject::Project(project.to_string()),
                 from: BlockedFrom::Inviting,
             })
             .await?)
@@ -400,53 +400,6 @@ impl InvitationsCore {
             self.catalog
                 .remember_project_name(transaction, named)
                 .await?;
-
-            Ok(())
-        })
-    }
-
-    /// Keeps a block as made, as of its version, unless it was forgotten.
-    pub async fn remember_blocked(
-        &self,
-        within: Option<&mut Transaction>,
-        id: &BlockLink,
-        block: &Block,
-        version: Version,
-    ) -> Result<(), InvitationsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
-            self.kept_blocks
-                .remember_blocked(transaction, id, block, version)
-                .await?;
-
-            Ok(())
-        })
-    }
-
-    /// Keeps a block as lifted, as of its version, unless it was forgotten.
-    pub async fn remember_lifted(
-        &self,
-        within: Option<&mut Transaction>,
-        id: &BlockLink,
-        version: Version,
-    ) -> Result<(), InvitationsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
-            self.kept_blocks
-                .remember_lifted(transaction, id, version)
-                .await?;
-
-            Ok(())
-        })
-    }
-
-    /// Lets go of a block forgotten, so that nothing heard of it later keeps it again.
-    pub async fn forget_block(
-        &self,
-        within: Option<&mut Transaction>,
-        id: &BlockLink,
-        at: OffsetDateTime,
-    ) -> Result<(), InvitationsError> {
-        transacting::joining!(&*self.transactions, within, |transaction| {
-            self.kept_blocks.forget(transaction, id, at).await?;
 
             Ok(())
         })
@@ -666,5 +619,17 @@ fn settled(outcome: Result<(), InvitationsError>) -> Result<(), InvitationsError
             | InvitationError::Declined,
         ))) => Ok(()),
         outcome => outcome,
+    }
+}
+
+impl KeepsBlocks for InvitationsCore {
+    type Refused = InvitationsError;
+
+    fn kept_blocks(&self) -> &dyn KeptBlocks {
+        &*self.kept_blocks
+    }
+
+    fn transactions(&self) -> &dyn Transactions {
+        &*self.transactions
     }
 }

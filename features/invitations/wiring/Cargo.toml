@@ -15,6 +15,7 @@ throttling = { version = "0.1.0", path = "../../../libraries/throttling", packag
 eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 outbox = { version = "0.1.0", path = "../../../libraries/outbox", package = "weaveling-outbox" }
 wiring = { version = "0.1.0", path = "../../../libraries/wiring", package = "weaveling-wiring" }
+kept-blocks = { version = "0.1.0", path = "../../../libraries/kept-blocks", package = "weaveling-kept-blocks" }
 
 invitations-catalog = { version = "0.1.0", path = "../adapters/catalog", package = "weaveling-invitations-catalog" }
 invitations-core = { version = "0.1.0", path = "../core", package = "weaveling-invitations-core" }
@@ -25,8 +26,8 @@ invitations-store = { version = "0.1.0", path = "../adapters/store", package = "
 transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
 
 [features]
-postgres = ["dep:sqlx", "invitations-catalog/postgres", "wiring/postgres", "eventsourcing/postgres", "outbox/postgres", "throttling/postgres"]
-sqlite = ["dep:sqlx", "invitations-catalog/sqlite", "wiring/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "throttling/sqlite"]
+postgres = ["dep:sqlx", "invitations-catalog/postgres", "wiring/postgres", "eventsourcing/postgres", "outbox/postgres", "throttling/postgres", "kept-blocks/postgres"]
+sqlite = ["dep:sqlx", "invitations-catalog/sqlite", "wiring/sqlite", "eventsourcing/sqlite", "outbox/sqlite", "throttling/sqlite", "kept-blocks/sqlite"]
 
 [dev-dependencies]
 acting = { version = "0.1.0", path = "../../../libraries/acting", package = "weaveling-acting" }

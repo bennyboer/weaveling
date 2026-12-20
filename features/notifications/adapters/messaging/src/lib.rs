@@ -1,6 +1,7 @@
 mod blocking;
 mod cataloguing;
 mod forgetting;
+mod forgetting_guests;
 mod forgetting_invited;
 mod forgetting_mentions;
 mod forgetting_shared;
@@ -17,6 +18,7 @@ mod publishing;
 pub use blocking::RememberBlocksListener;
 pub use cataloguing::CatalogueNoticeListener;
 pub use forgetting::ForgetNoticesOfDeletedAccountListener;
+pub use forgetting_guests::ForgetNoticesOfForgottenGuestListener;
 pub use forgetting_invited::ForgetNoticesOfEndedInvitationListener;
 pub use forgetting_mentions::ForgetNoticesOfDeletedFeedbackListener;
 pub use forgetting_shared::ForgetNoticesOfEndedGuestInvitationListener;

@@ -1,12 +1,23 @@
 use std::sync::{Arc, LazyLock};
 
-use email::EmailAddress;
+use email::{AddressDigest, EmailAddress};
 use mailing::{Block, Foot, Letter, Link, Mail, Mailer};
 use speech::{Catalogue, Language};
-use throttling::{Admission, HourlyCap};
+use throttling::{Admission, HourlyCap, Rule};
 
 use crate::guests::GuestsCore;
 use crate::secrets::AccessToken;
+
+/// How many own links the instance mails guests each hour at most, unless it is configured otherwise.
+/// Whoever holds a link causes them, so they are capped apart from the mail of accounts.
+pub const GUEST_LINKS_EACH_HOUR: u32 = 100;
+
+/// How often one address is mailed its own link on joining before each further one waits, doubling up to an hour,
+/// as whoever holds a link may join with any address.
+const JOINED_LINKS_MAILED: Rule = Rule::free(3);
+
+/// What own links mailed on joining are counted under, for each address.
+const MAILING_JOINED_LINKS: &str = "mailing-joined-links";
 
 /// The words of the mails guests are sent, in every language.
 static MAIL_WORDS: LazyLock<Catalogue> = LazyLock::new(|| {
@@ -20,7 +31,7 @@ static MAIL_WORDS: LazyLock<Catalogue> = LazyLock::new(|| {
 });
 
 /// How the guests feature mails guests: through which mailer, with links to the address the instance is served at,
-/// each mail counted in the instance's hourly cap on mail to anyone, if it keeps one.
+/// each mail counted in an hourly cap on guests' own links, if it keeps one.
 #[derive(Clone)]
 pub struct GuestMailing {
     pub(crate) mailer: Arc<dyn Mailer>,
@@ -39,7 +50,7 @@ impl GuestMailing {
         }
     }
 
-    /// Counts each mail to a guest in the instance's hourly cap on mail to anyone.
+    /// Counts each mail to a guest in an hourly cap on guests' own links.
     pub fn counted_in(self, mail_cap: HourlyCap) -> Self {
         Self {
             mail_cap: Some(mail_cap),
@@ -65,7 +76,8 @@ impl GuestsCore {
 
     /// Mails a guest their own link to what they joined, and answers whether it went out.
     /// Not mailing it refuses nothing: the guest was shown the link once already.
-    /// So an instance that mails nothing, an hour's cap reached, or a mailer failing leaves it unmailed, logged.
+    /// So an instance that mails nothing, an address that blocks mail from the instance or was mailed too often,
+    /// an hour's cap reached, or a mailer failing leaves it unmailed, logged.
     pub(crate) async fn own_link_mailed(
         &self,
         to: &EmailAddress,
@@ -73,6 +85,9 @@ impl GuestsCore {
         subject_name: &str,
         language: Language,
     ) -> bool {
+        if self.mailing.is_none() || !self.may_mail_on_joining(to).await {
+            return false;
+        }
         match self.mailing_admitted().await {
             Some(mailing) => {
                 mailing
@@ -83,8 +98,50 @@ impl GuestsCore {
         }
     }
 
+    /// Whether the address a guest joined with may be mailed their own link: it does not block mail
+    /// from the instance, and it was not mailed too often on joining; the mail is counted for it.
+    async fn may_mail_on_joining(&self, to: &EmailAddress) -> bool {
+        match self
+            .mail_blocks
+            .blocks_mail(&AddressDigest::of(to, &self.address_key))
+            .await
+        {
+            Ok(false) => {}
+            Ok(true) => {
+                tracing::info!(
+                    "a guest was not mailed: their address blocks mail from the instance"
+                );
+                return false;
+            }
+            Err(failure) => {
+                tracing::warn!(%failure, "a guest was not mailed: the blocks could not be asked");
+                return false;
+            }
+        }
+        match self
+            .throttles
+            .admit(
+                MAILING_JOINED_LINKS,
+                to.as_str(),
+                JOINED_LINKS_MAILED,
+                self.clock.now(),
+            )
+            .await
+        {
+            Ok(Admission::Admitted) => true,
+            Ok(Admission::Wait(_)) => {
+                tracing::warn!("a guest was not mailed: their address was mailed too often");
+                false
+            }
+            Err(failure) => {
+                tracing::warn!(%failure, "a guest was not mailed: the throttle could not be asked");
+                false
+            }
+        }
+    }
+
     /// How guests are mailed, if a mail may go out now: the instance mails guests,
-    /// and the hour's cap on mail to anyone is not used up; the mail is counted in it.
+    /// and the hour's cap on guests' own links is not used up; the mail is counted in it.
     pub(crate) async fn mailing_admitted(&self) -> Option<&GuestMailing> {
         let mailing = self.mailing.as_ref()?;
         if let Some(mail_cap) = &mailing.mail_cap {
@@ -164,7 +221,7 @@ fn own_link_mail(
             Block::Text(said("told")),
             Block::Button {
                 label: say("own-open"),
-                link: Link::into_instance(origin, &format!("/guest/{}", access_token.as_str())),
+                link: Link::into_instance(origin, &format!("/guest#{}", access_token.as_str())),
             },
             Block::Note(say("own-keep")),
         ],
@@ -201,7 +258,7 @@ mod tests {
             "Your own link to \u{201c}Chapters 1\u{2013}3\u{201d}, again\n\n\
              Here is your own link to \u{201c}Chapters 1\u{2013}3\u{201d} on the Weaveling instance at weaveling.example, \
              as you asked for it again. The one before lets nobody in any more.\n\n\
-             Open \u{201c}Chapters 1\u{2013}3\u{201d}:\nhttps://weaveling.example/guest/own_link_of_priya\n\n\
+             Open \u{201c}Chapters 1\u{2013}3\u{201d}:\nhttps://weaveling.example/guest#own_link_of_priya\n\n\
              Keep it to yourself: whoever has it gets in as you.\n\n\
              --\nYou get this mail because you asked for your own link again."
         );
@@ -234,7 +291,7 @@ mod tests {
                 .starts_with("Komm zur\u{fc}ck zu \u{201e}Kapitel 1\u{2013}3\u{201c}\n\n")
         );
         assert!(mail.body.contains(
-            "\u{201e}Kapitel 1\u{2013}3\u{201c} \u{f6}ffnen:\nhttps://weaveling.example/guest/own_link_of_priya"
+            "\u{201e}Kapitel 1\u{2013}3\u{201c} \u{f6}ffnen:\nhttps://weaveling.example/guest#own_link_of_priya"
         ));
     }
 }

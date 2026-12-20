@@ -10,20 +10,64 @@ use std::str::FromStr;
 
 use feedback_core::{
     About, BlockPath, Comment, CommentBlock, CommentRun, FeedbackEvent, FeedbackId, FeedbackKind,
-    Mentioned, MentionedReader, ProjectLink, Quote, Quoted, ReadingCopyLink, ReadingCopyPlace,
-    SceneLink, SectionLink, SharedSubject, Subject, Submission, SubmissionId,
+    GuestGiver, Mentioned, MentionedReader, ProjectLink, Quote, Quoted, ReadingCopyLink,
+    ReadingCopyPlace, SceneLink, SectionLink, SharedSubject, Subject, Submission, SubmissionId,
+    Watcher,
 };
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 
 /// The submission a piece was submitted in, as the store keeps it.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Serialize, Deserialize)]
 struct StoredSubmission {
     id: String,
     subject: StoredSubject,
     comments: u32,
     remarks: u32,
-    watchers: Vec<String>,
+    watchers: Vec<StoredWatcher>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    by_a_guest: Option<StoredGuestGiver>,
+}
+
+/// An account a submission tells, as the store keeps it.
+#[derive(Serialize, Deserialize)]
+enum StoredWatcher {
+    Account(String),
+    AccountAsGuest {
+        account: String,
+        subject: StoredSharedSubject,
+    },
+}
+
+/// Whoever gave a submission as a guest to its project, as the store keeps them.
+#[derive(Serialize, Deserialize)]
+struct StoredGuestGiver {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
+}
+
+impl From<&Watcher> for StoredWatcher {
+    fn from(watcher: &Watcher) -> Self {
+        match watcher {
+            Watcher::Account(account) => Self::Account(account.to_string()),
+            Watcher::AccountAsGuest { account, subject } => Self::AccountAsGuest {
+                account: account.to_string(),
+                subject: StoredSharedSubject::from(subject),
+            },
+        }
+    }
+}
+
+impl From<StoredWatcher> for Watcher {
+    fn from(stored: StoredWatcher) -> Self {
+        match stored {
+            StoredWatcher::Account(account) => Self::Account(AccountId::from(account.as_str())),
+            StoredWatcher::AccountAsGuest { account, subject } => Self::AccountAsGuest {
+                account: AccountId::from(account.as_str()),
+                subject: SharedSubject::from(subject),
+            },
+        }
+    }
 }
 
 /// A piece of feedback's event as the event store keeps it.
@@ -208,17 +252,31 @@ enum StoredSharedSubject {
     ReadingCopy(String),
 }
 
+impl From<&SharedSubject> for StoredSharedSubject {
+    fn from(subject: &SharedSubject) -> Self {
+        match subject {
+            SharedSubject::ReadingCopy(copy) => Self::ReadingCopy(copy.to_string()),
+        }
+    }
+}
+
+impl From<StoredSharedSubject> for SharedSubject {
+    fn from(stored: StoredSharedSubject) -> Self {
+        match stored {
+            StoredSharedSubject::ReadingCopy(copy) => {
+                Self::ReadingCopy(ReadingCopyLink::from(copy.as_str()))
+            }
+        }
+    }
+}
+
 impl From<&MentionedReader> for StoredMentionedReader {
     fn from(reader: &MentionedReader) -> Self {
         match reader {
             MentionedReader::Account(account) => Self::Account(account.to_string()),
             MentionedReader::AccountAsGuest { account, subject } => Self::AccountAsGuest {
                 account: account.to_string(),
-                subject: match subject {
-                    SharedSubject::ReadingCopy(copy) => {
-                        StoredSharedSubject::ReadingCopy(copy.to_string())
-                    }
-                },
+                subject: StoredSharedSubject::from(subject),
             },
             MentionedReader::Guest(guest) => Self::Guest(guest.to_string()),
         }
@@ -233,11 +291,7 @@ impl From<StoredMentionedReader> for MentionedReader {
             }
             StoredMentionedReader::AccountAsGuest { account, subject } => Self::AccountAsGuest {
                 account: AccountId::from(account.as_str()),
-                subject: match subject {
-                    StoredSharedSubject::ReadingCopy(copy) => {
-                        SharedSubject::ReadingCopy(ReadingCopyLink::from(copy.as_str()))
-                    }
-                },
+                subject: SharedSubject::from(subject),
             },
             StoredMentionedReader::Guest(guest) => Self::Guest(GuestId::from(guest.as_str())),
         }
@@ -523,8 +577,14 @@ impl From<&FeedbackEvent> for StoredFeedbackEvent {
                     watchers: submission
                         .watchers
                         .iter()
-                        .map(ToString::to_string)
+                        .map(StoredWatcher::from)
                         .collect(),
+                    by_a_guest: submission
+                        .by_a_guest
+                        .as_ref()
+                        .map(|giver| StoredGuestGiver {
+                            name: giver.name.clone(),
+                        }),
                 }),
             },
             FeedbackEvent::MarkedDone => Self::MarkedDone,
@@ -590,11 +650,10 @@ impl TryFrom<StoredFeedbackEvent> for FeedbackEvent {
                                 .map_err(|_| Unreadable)?,
                             comments: submission.comments,
                             remarks: submission.remarks,
-                            watchers: submission
-                                .watchers
-                                .into_iter()
-                                .map(AccountId::from)
-                                .collect(),
+                            watchers: submission.watchers.into_iter().map(Watcher::from).collect(),
+                            by_a_guest: submission
+                                .by_a_guest
+                                .map(|giver| GuestGiver { name: giver.name }),
                         })
                     })
                     .transpose()?,
@@ -710,7 +769,16 @@ mod tests {
                     subject: Subject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
                     comments: 1,
                     remarks: 2,
-                    watchers: vec![AccountId::from("account_otto")],
+                    watchers: vec![
+                        Watcher::Account(AccountId::from("account_otto")),
+                        Watcher::AccountAsGuest {
+                            account: AccountId::from("account_marta"),
+                            subject: SharedSubject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
+                        },
+                    ],
+                    by_a_guest: Some(GuestGiver {
+                        name: Some("Priya".to_owned()),
+                    }),
                 }),
             },
             FeedbackEvent::MarkedDone,

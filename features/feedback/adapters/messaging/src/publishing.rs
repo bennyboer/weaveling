@@ -1,11 +1,11 @@
 use eventsourcing::Recorded;
 use feedback_contract::{
-    AboutDTO, AccountAsGuestDTO, FeedbackEventDTO, QuoteDTO, QuotedDTO, ReadingCopyPlaceDTO,
-    SharedSubjectDTO, SubjectDTO, SubmissionDTO, WatcherDTO, WatchesEventDTO,
+    AboutDTO, AccountAsGuestDTO, FeedbackEventDTO, GuestGiverDTO, QuoteDTO, QuotedDTO,
+    ReadingCopyPlaceDTO, SharedSubjectDTO, SubjectDTO, SubmissionDTO, WatcherDTO, WatchesEventDTO,
 };
 use feedback_core::{
     About, FeedbackEvent, Mentioned, MentionedReader, Quote, Quoted, ReadingCopyPlace,
-    SharedSubject, Subject, WatchesEvent,
+    SharedSubject, Subject, Watcher, WatchesEvent,
 };
 use messaging::Message;
 
@@ -72,10 +72,19 @@ fn body(event: &FeedbackEvent) -> Option<FeedbackEventDTO> {
                 watchers: submission
                     .watchers
                     .iter()
-                    .map(|account| WatcherDTO::Account {
-                        account: account.to_string(),
+                    .map(|watcher| WatcherDTO::Account {
+                        account: watcher.account().to_string(),
+                        as_guest_in: match watcher {
+                            Watcher::Account(_) => None,
+                            Watcher::AccountAsGuest { subject, .. } => {
+                                Some(to_shared_subject_dto(subject))
+                            }
+                        },
                     })
                     .collect(),
+                by_a_guest: submission.by_a_guest.as_ref().map(|giver| GuestGiverDTO {
+                    name: giver.name.clone(),
+                }),
             }),
         },
         FeedbackEvent::MarkedDone => FeedbackEventDTO::MarkedDone,
@@ -168,8 +177,8 @@ mod tests {
         REWORDED, SUBMITTED,
     };
     use feedback_core::{
-        Comment, CommentBlock, CommentRun, FeedbackKind, KIND, ProjectLink, ReadingCopyLink,
-        SceneLink, Submission, SubmissionId,
+        Comment, CommentBlock, CommentRun, FeedbackKind, GuestGiver, KIND, ProjectLink,
+        ReadingCopyLink, SceneLink, Submission, SubmissionId,
     };
     use time::OffsetDateTime;
 
@@ -290,8 +299,9 @@ mod tests {
     }
 
     #[test]
-    fn a_submission_tells_its_watchers_each_by_what_they_are() {
-        // given: a piece submitted in a submission of one comment and two remarks, telling ada and bea
+    fn a_submission_tells_its_watchers_each_by_what_they_are_and_a_guest_who_gave_it() {
+        // given: a piece submitted by a guest going by Priya, in a submission of one comment and two remarks,
+        // telling ada, and marta in the copy shared with her
         let submitting = FeedbackEvent::Submitted {
             submission: Some(Submission {
                 id: SubmissionId::generate(OffsetDateTime::UNIX_EPOCH),
@@ -299,21 +309,30 @@ mod tests {
                 comments: 1,
                 remarks: 2,
                 watchers: vec![
-                    AccountId::from("account_ada"),
-                    AccountId::from("account_bea"),
+                    Watcher::Account(AccountId::from("account_ada")),
+                    Watcher::AccountAsGuest {
+                        account: AccountId::from("account_marta"),
+                        subject: SharedSubject::ReadingCopy(ReadingCopyLink::from("copy_loom")),
+                    },
                 ],
+                by_a_guest: Some(GuestGiver {
+                    name: Some("Priya".to_owned()),
+                }),
             }),
         };
 
         // when: it is published
         let message = published(submitting);
 
-        // then: each watcher goes out as an account, by its id
+        // then: each watcher goes out as an account, by its id, marta with the copy shared with her
         assert_eq!(
             message.payload["event"]["submission"]["watchers"],
-            serde_json::json!([{ "account": "account_ada" }, { "account": "account_bea" }])
+            serde_json::json!([
+                { "account": "account_ada" },
+                { "account": "account_marta", "as_guest_in": { "kind": "reading-copy", "id": "copy_loom" } },
+            ])
         );
-        // and: it reads back as the same watchers
+        // and: it reads back as the same watchers, and the guest who gave it by her name
         let told = eventpublishing::published_in::<FeedbackEventDTO>(&message)
             .expect("what we wrote must be readable");
         let FeedbackEventDTO::Submitted {
@@ -326,12 +345,20 @@ mod tests {
             submission.watchers,
             [
                 WatcherDTO::Account {
-                    account: "account_ada".to_owned()
+                    account: "account_ada".to_owned(),
+                    as_guest_in: None,
                 },
                 WatcherDTO::Account {
-                    account: "account_bea".to_owned()
+                    account: "account_marta".to_owned(),
+                    as_guest_in: Some(SharedSubjectDTO::ReadingCopy("copy_loom".to_owned())),
                 },
             ]
+        );
+        assert_eq!(
+            submission.by_a_guest,
+            Some(GuestGiverDTO {
+                name: Some("Priya".to_owned())
+            })
         );
     }
 

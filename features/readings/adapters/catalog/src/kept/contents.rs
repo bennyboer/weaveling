@@ -8,6 +8,7 @@ use crate::kept::blocks::{self, KeptBlock};
 #[derive(Debug, Serialize, Deserialize)]
 struct KeptContents {
     title: String,
+    language: Option<String>,
     parts: Vec<KeptPart>,
 }
 
@@ -29,6 +30,7 @@ enum KeptPart {
 pub(crate) fn written(contents: &Contents) -> String {
     let kept = KeptContents {
         title: contents.title.clone(),
+        language: contents.language.clone(),
         parts: contents
             .parts
             .iter()
@@ -60,6 +62,7 @@ pub(crate) fn read(project: &str, kept: &str) -> Result<Contents, CatalogError> 
     Ok(Contents {
         project: ProjectLink::from(project),
         title: kept.title,
+        language: kept.language,
         parts: kept
             .parts
             .into_iter()

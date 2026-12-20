@@ -220,6 +220,13 @@ impl ShareDialog {
                     .child(speech::said("share-name")),
                 html::input()
                     .r#type("text")
+                    .attr(
+                        "aria-invalid",
+                        crate::shared::components::forms::invalid_when(
+                            self.failed,
+                            crate::readings::copy_renaming::NAME_REFUSED,
+                        ),
+                    )
                     .prop("value", move || name.get())
                     .on(ev::input, move |event| name.set(event_target_value(&event))),
             )),
@@ -283,12 +290,7 @@ fn sections_in(project: StoredValue<ProjectId>) -> LocalResource<Vec<OutlinedSec
     LocalResource::new(move || {
         let project = project.get_value();
 
-        async move {
-            service::live_book(&project)
-                .await
-                .map(|book| book.sections)
-                .unwrap_or_default()
-        }
+        async move { service::live_outline(&project).await.unwrap_or_default() }
     })
 }
 

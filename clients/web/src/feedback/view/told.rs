@@ -6,7 +6,7 @@ use leptos::{IntoView, html};
 use crate::feedback::model::{About, Feedback, ReadingCopyPlace};
 use crate::feedback::piece_shown;
 use crate::projects::model::ProjectId;
-use crate::readings::model::Book;
+use crate::readings::model::BookOutline;
 use crate::readings::reading_copies::{ListedReadingCopy, ReadingCopyId};
 use crate::readings::service as readings;
 use crate::shared::browser::route;
@@ -34,12 +34,13 @@ pub(crate) fn copies_listed(
     })
 }
 
-/// Reads the project's live book into what is held, to name the sections and scenes feedback is on.
-pub(crate) fn read_into(project: &ProjectId, book: RwSignal<Option<Book>>) {
+/// Reads the outline of the project's live work into what is held, to name the sections and scenes
+/// feedback is on; the text of the work is not needed for that.
+pub(crate) fn read_into(project: &ProjectId, book: RwSignal<Option<BookOutline>>) {
     let project = project.clone();
     leptos::task::spawn_local(async move {
-        if let Ok(read) = readings::live_book(&project).await {
-            _ = book.try_set(Some(read));
+        if let Ok(sections) = readings::live_outline(&project).await {
+            _ = book.try_set(Some(BookOutline { sections }));
         }
     });
 }
@@ -50,7 +51,7 @@ pub(crate) fn told_of(
     piece: &Feedback,
     project: &str,
     copies: LocalResource<HashMap<ReadingCopyId, ListedReadingCopy>>,
-    book: RwSignal<Option<Book>>,
+    book: RwSignal<Option<BookOutline>>,
 ) -> (AnyView, AnyView, AnyView) {
     match &piece.about {
         About::ReadingCopy {
@@ -77,7 +78,7 @@ fn about_line(
     reading_copy: ReadingCopyId,
     place: ReadingCopyPlace,
     copies: LocalResource<HashMap<ReadingCopyId, ListedReadingCopy>>,
-    book: RwSignal<Option<Book>>,
+    book: RwSignal<Option<BookOutline>>,
 ) -> impl IntoView {
     html::div().class("about-line").child((
         html::span()
@@ -124,7 +125,7 @@ fn said_on(place: &ReadingCopyPlace) -> AnyView {
 }
 
 /// The name of a place in the book, as it reads now: a section's title, the section a scene lies in, or the whole work.
-fn named_in_the_book(place: &ReadingCopyPlace, book: RwSignal<Option<Book>>) -> String {
+fn named_in_the_book(place: &ReadingCopyPlace, book: RwSignal<Option<BookOutline>>) -> String {
     let titled = |found: Option<String>| match found.filter(|title| !title.trim().is_empty()) {
         Some(title) => title,
         None => speech::say("heading-untitled"),

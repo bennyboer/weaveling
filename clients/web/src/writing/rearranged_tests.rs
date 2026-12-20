@@ -1,12 +1,12 @@
 use std::collections::HashMap;
 
-use crate::outline::model::{Outline, OutlineId, Section, SectionId};
+use crate::outline::model::{Outline, OutlineId, Section, SectionId, Sections};
 use crate::scenes::model::SceneId;
 use crate::writing::rearranged::*;
 
 fn a_section(id: &str, parent: Option<&str>) -> Section {
     Section {
-        id: SectionId::from(id.to_owned()),
+        section: SectionId::from(id.to_owned()),
         parent: parent.map(|parent| SectionId::from(parent.to_owned())),
         title: id.to_owned(),
         attachments: Vec::new(),
@@ -17,7 +17,7 @@ fn book(sections: Vec<Section>) -> HashMap<SectionId, Placement> {
     placements(&Outline {
         id: OutlineId::from("outline_1".to_owned()),
         version: 1,
-        sections,
+        sections: Sections::of(sections),
     })
 }
 
@@ -39,10 +39,10 @@ fn a_section_gone_from_the_book_is_removed_with_its_title_and_scenes() {
     let before = Outline {
         id: OutlineId::from("outline_1".to_owned()),
         version: 1,
-        sections: vec![a_section("one", None), part],
+        sections: Sections::of([a_section("one", None), part]),
     };
     let after = Outline {
-        sections: vec![a_section("one", None)],
+        sections: Sections::of([a_section("one", None)]),
         ..before.clone()
     };
 

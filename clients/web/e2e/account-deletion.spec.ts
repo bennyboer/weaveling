@@ -15,7 +15,7 @@ async function onHerAccountPage(page: Page) {
     .getByRole("banner")
     .getByRole("button", { name: "Account: Ada Lovelace" })
     .click();
-  await page.getByRole("menuitem", { name: "Your account" }).click();
+  await page.locator(".menu").getByRole("link", { name: "Your account" }).click();
   await expect(page.getByRole("heading", { name: "Your account", level: 1 })).toBeVisible();
 }
 
@@ -206,7 +206,7 @@ async function offered(page: Page, name: string, action: string) {
     await opening.click();
   }
 
-  return row(page, name).getByRole("menuitem", { name: action });
+  return row(page, name).locator(".menu").getByRole("button", { name: action });
 }
 
 test("the operator deletes another account, which shows when it goes until they keep it", async ({

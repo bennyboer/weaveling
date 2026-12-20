@@ -466,3 +466,39 @@ async fn an_invitation_to_a_copy_extended_in_time_stays_and_one_deleted_before_s
     // then: its invitation stays deleted
     assert_eq!(listed("copy_late").await, 0);
 }
+
+#[tokio::test]
+async fn a_link_s_password_may_be_as_long_as_the_limit_and_no_longer() {
+    // given: ada, an owner of the loom project
+    let guests = guests().await;
+    let most = guests_core::InvitationPassword::MAX_CHARS;
+
+    // when: she issues one link with a password exactly at the limit, and one a character past it
+    let at_the_limit = guests
+        .as_("account_ada")
+        .post("/guests/invitations")
+        .json(&MakeGuestInvitationsRequest {
+            password: Some("ä".repeat(most)),
+            ..an_invitation("copy_loom", "Writing group")
+        })
+        .await;
+    let past_it = guests
+        .as_("account_ada")
+        .post("/guests/invitations")
+        .json(&MakeGuestInvitationsRequest {
+            password: Some("ä".repeat(most + 1)),
+            ..an_invitation("copy_loom", "Writing group")
+        })
+        .await;
+
+    // then: the one at the limit is issued
+    at_the_limit.assert_status(StatusCode::CREATED);
+    // and: the one past it is refused, told the limit and its length, counted in characters
+    past_it.assert_status(StatusCode::BAD_REQUEST);
+    assert_eq!(refusal(&past_it), refused::PASSWORD_TOO_LONG);
+    let told = past_it.json::<serde_json::Value>();
+    assert_eq!(
+        (told["max"].as_u64(), told["actual"].as_u64()),
+        (Some(256), Some(257))
+    );
+}

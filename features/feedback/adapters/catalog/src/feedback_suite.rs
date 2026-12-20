@@ -232,6 +232,30 @@ pub async fn a_piece_kept_again_stands_as_kept_last_and_a_forgotten_one_is_gone(
     );
 }
 
+pub async fn the_pieces_asked_for_are_found_together_each_once_and_one_not_kept_left_out(
+    catalog: &Committing<'_, impl FeedbackCatalog>,
+) {
+    // given: a draft, a piece submitted, and a third kept
+    let draft = a_draft(in_copy("copy_loom", ReadingCopyPlace::Whole), 10);
+    let given = submitted_at(
+        a_draft(in_copy("copy_loom", on_scene("scene_harbour")), 20),
+        30,
+    );
+    let third = a_draft(in_copy("copy_weft", ReadingCopyPlace::Whole), 40);
+    kept(catalog, &[&draft, &given, &third]).await;
+
+    // when: the first two are asked for, one of them twice, with one never kept
+    let mut found = catalog
+        .uncommitted()
+        .pieces(&[given.id, draft.id, FeedbackId::generate(at(50)), given.id])
+        .await
+        .expect("asking should succeed");
+
+    // then: both are found, each once, as kept
+    found.sort_by_key(|piece| piece.written_at);
+    assert_eq!(found, [draft, given]);
+}
+
 pub async fn drafts_are_their_writer_s_alone_where_asked_oldest_first(
     catalog: &Committing<'_, impl FeedbackCatalog>,
 ) {
@@ -1180,6 +1204,10 @@ macro_rules! feedback_conformance_tests {
         $crate::feedback_suite::feedback_conformance_case!(
             $workbench,
             what_is_pending_is_counted_by_scene_by_section_and_in_all
+        );
+        $crate::feedback_suite::feedback_conformance_case!(
+            $workbench,
+            the_pieces_asked_for_are_found_together_each_once_and_one_not_kept_left_out
         );
         $crate::feedback_suite::feedback_conformance_case!(
             $workbench,

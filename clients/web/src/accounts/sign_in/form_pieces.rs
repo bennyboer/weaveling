@@ -9,14 +9,10 @@ use crate::shared::networking::problem::Refused;
 use crate::speech;
 
 pub(super) fn said_hint(said: RwSignal<Option<&'static str>>) -> impl IntoView {
-    move || {
-        said.get().map(|message| {
-            html::p()
-                .class("hint")
-                .role("status")
-                .child(speech::said(message))
-        })
-    }
+    crate::shared::components::status::status(move || {
+        said.get()
+            .map(|message| html::p().class("hint").child(speech::said(message)))
+    })
 }
 
 /// Offers to ask this way first from now on.

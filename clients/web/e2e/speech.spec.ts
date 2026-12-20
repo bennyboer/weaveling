@@ -101,7 +101,7 @@ test.describe("a browser asking for German", () => {
       .filter({ hasText: title })
       .getByRole("button", { name: "Weitere Aktionen" })
       .click();
-    await page.getByRole("menuitem", { name: "In den Papierkorb" }).click();
+    await page.locator(".menu").getByRole("button", { name: "In den Papierkorb" }).click();
 
     // then: the question is asked in german, the name in german quotation marks
     const asked = page.getByRole("dialog", {
@@ -249,7 +249,7 @@ test.describe("a browser asking for German, about a project's details", () => {
     await page.goto("/");
     const row = page.getByRole("listitem").filter({ hasText: title });
     await row.getByRole("button", { name: "Weitere Aktionen" }).click();
-    await page.getByRole("menuitem", { name: "Umbenennen" }).click();
+    await page.locator(".menu").getByRole("button", { name: "Umbenennen" }).click();
     const renaming = page.getByRole("listitem").getByRole("textbox");
     await renaming.fill(`${title} neu`);
 
@@ -307,7 +307,7 @@ test.describe("a browser asking for German, about a project's details", () => {
 
     // when: it is renamed
     await row.getByRole("button", { name: "Weitere Aktionen" }).click();
-    await page.getByRole("menuitem", { name: "Umbenennen" }).click();
+    await page.locator(".menu").getByRole("button", { name: "Umbenennen" }).click();
     const renaming = page.getByRole("listitem").getByRole("textbox");
     await renaming.fill(`${title} neu`);
     await renaming.press("Enter");
@@ -900,7 +900,7 @@ test.describe("a browser asking for German, about what went wrong", () => {
 
     // then: the alarm speaks german
     const status = page.getByRole("contentinfo", { name: "Status" });
-    await expect(status.getByRole("status")).toContainText(
+    await expect(status.getByRole("status").filter({ hasText: /\S/ })).toContainText(
       "Einige Änderungen konnten nicht übernommen werden.",
     );
     await expect(status.getByRole("button", { name: "Schließen", exact: true })).toHaveCount(

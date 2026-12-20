@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use access::{HearsAccess, InMemoryAccess, KeptAccess, Role};
+use access::{InMemoryAccess, KeptAccess};
 use account_names::{HearsAccountNames, InMemoryAccountNames};
 use admitting::Routes;
 use async_trait::async_trait;
@@ -16,21 +16,22 @@ use guests_catalog::{
 };
 use guests_contract::{
     FORGOTTEN, ForWhomDTO, GUEST_SESSION_COOKIE, GuestEventDTO, GuestInvitationDTO,
-    GuestInvitationEventDTO, INVITING_AGAIN_PREVENTED, IssuedInvitationResponse,
+    GuestInvitationEventDTO, INVITING_AGAIN_PREVENTED, InvitedToRequest, IssuedInvitationResponse,
     MakeGuestInvitationsRequest, SubjectDTO,
 };
 use guests_core::{
-    GuestInvitationEvent, GuestMailing, GuestsCore, KIND, KnownSubject, ProjectLink,
-    ReadingCopyLink, SharedAs, Subject,
+    GuestInvitationEvent, GuestsCore, KIND, KnownSubject, ProjectLink, ReadingCopyLink, SharedAs,
+    Subject,
 };
 use inbox::InMemoryInbox;
 use mailing::FakeMailbox;
+use members_contract::{FOUNDED, JOINED, role};
 use messaging::{
-    DeliveryConsumer, Failure, Handler, InMemoryDeliveries, InProcessDispatcher, Message,
+    DeliveryConsumer, Failure, Handler, InMemoryDeliveries, InProcessDispatcher, Listener, Message,
     WithoutInbox,
 };
 use outbox::{InMemoryOutbox, Outbox};
-use serde_json::Value;
+use serde_json::{Value, json};
 use speech::Language;
 use throttling::InMemoryThrottles;
 use time::{Duration, OffsetDateTime};
@@ -56,6 +57,7 @@ pub struct Guests {
     secrets: Secrets,
     prevented: Arc<HeardInvitingAgainPrevented>,
     forgotten: Arc<HeardGuestsForgotten>,
+    listeners: Vec<Arc<dyn Listener>>,
 }
 
 /// Hears each guest forgotten, as it went out, by whether their comments are to be deleted too.
@@ -212,6 +214,27 @@ impl Guests {
             .written()
     }
 
+    /// The listener the feature is wired with under the name.
+    pub fn listener(&self, named: &str) -> &Arc<dyn Listener> {
+        self.listeners
+            .iter()
+            .find(|listener| listener.named().as_str() == named)
+            .expect("the feature should wire a listener of that name")
+    }
+
+    /// Hands a message from another feature to every listener that hears it, and settles what follows.
+    pub async fn told(&self, message: Message) {
+        for listener in &self.listeners {
+            if listener.hears(&message.routing) {
+                listener
+                    .handle(&message)
+                    .await
+                    .expect("the listener should take this message");
+            }
+        }
+        self.settle().await;
+    }
+
     /// Delivers what was published, and what that leads to, until nothing is left, as the list is kept by a listener.
     pub async fn settle(&self) {
         loop {
@@ -230,24 +253,30 @@ impl Guests {
     }
 }
 
-/// The guests feature at `NOW`, having heard that ada owns the loom project, otto writes it and bea reads it,
+/// The guests feature at `NOW`, having heard from the members that ada owns the loom project, otto writes it and bea reads it,
 /// and that ada owns the shuttle project too; and of three copies: the loom, open, the closed one of the loom project,
 /// closed an hour before `NOW`, and the shuttle, of the shuttle project.
 pub async fn guests() -> Guests {
-    assembled(true).await
+    assembled(Some(guests_core::GUEST_LINKS_EACH_HOUR)).await
 }
 
 /// The guests feature as `guests` has it, on an instance that mails nobody.
 pub async fn guests_mailing_nobody() -> Guests {
-    assembled(false).await
+    assembled(None).await
 }
 
-async fn assembled(mails: bool) -> Guests {
+/// The guests feature as `guests` has it, on an instance that mails guests at most so many own links each hour.
+pub async fn guests_mailing_at_most(each_hour: u32) -> Guests {
+    assembled(Some(each_hour)).await
+}
+
+async fn assembled(mails_each_hour: Option<u32>) -> Guests {
     let clock = Arc::new(FixedClock::new(clock::at(NOW)));
     let deliveries = Arc::new(InMemoryDeliveries::new());
     let dispatcher = Arc::new(InProcessDispatcher::queueing_to(deliveries.clone()));
     let outbox = Arc::new(InMemoryOutbox::new(dispatcher.clone(), clock.clone()));
     let mailbox = Arc::new(FakeMailbox::default());
+    let throttles = Arc::new(InMemoryThrottles::default());
     let invitation_events = Arc::new(InMemoryEventStore::enqueuing_to(
         outbox.clone(),
         guests_messaging::message_for,
@@ -269,8 +298,12 @@ async fn assembled(mails: bool) -> Guests {
             outbox.clone(),
             guests_messaging::known_project_guest_message_for,
         )),
-        throttles: Arc::new(InMemoryThrottles::default()),
-        mailing: mails.then(|| GuestMailing::through(mailbox.clone(), SERVED_AT)),
+        throttles: throttles.clone(),
+        mail_blocks: Arc::new(guests_catalog::InMemoryMailBlocks::new()),
+        pending: Arc::new(guests_catalog::InMemoryPendingGuestInvitations::new()),
+        mailing: mails_each_hour.map(|each_hour| {
+            guests_wiring::mailing(mailbox.clone(), SERVED_AT, each_hour, throttles.clone())
+        }),
         transactions: Arc::new(InMemoryTransactions::new()),
         heard: Heard {
             access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
@@ -303,24 +336,15 @@ async fn assembled(mails: bool) -> Guests {
         secrets: context.secrets.clone(),
         prevented,
         forgotten,
+        listeners: wired.listeners.clone(),
     };
-    for (version, project, account, role) in [
-        (1, "project_loom", "account_ada", Role::Owner),
-        (2, "project_loom", "account_otto", Role::Author),
-        (3, "project_loom", "account_bea", Role::Reader),
-        (1, "project_shuttle", "account_ada", Role::Owner),
+    for message in [
+        founded("project_loom", "account_ada"),
+        joined("project_loom", 2, "account_otto", role::AUTHOR),
+        joined("project_loom", 3, "account_bea", role::READER),
+        founded("project_shuttle", "account_ada"),
     ] {
-        guests
-            .core
-            .remember_role(
-                None,
-                project,
-                &AccountId::from(account),
-                Version::of(version),
-                Some(role),
-            )
-            .await
-            .expect("hearing a role should succeed");
+        guests.told(message).await;
     }
     for (copy, project, open_until) in [
         ("copy_loom", "project_loom", None),
@@ -335,6 +359,41 @@ async fn assembled(mails: bool) -> Guests {
     }
 
     guests
+}
+
+/// A message another feature told about a project, as it goes out.
+pub fn told_of(routing: &str, kind: &str, project: &str, version: u64, event: Value) -> Message {
+    eventpublishing::published(
+        routing,
+        kind,
+        project,
+        version,
+        event,
+        &Agent::System,
+        clock::at(NOW),
+    )
+}
+
+/// The members telling that the project was founded by the account, its owner.
+pub fn founded(project: &str, owner: &str) -> Message {
+    told_of(
+        FOUNDED,
+        "members",
+        project,
+        1,
+        json!({ "version": 1, "name": "FOUNDED", "owner": owner }),
+    )
+}
+
+/// The members telling that the account joined the project in the role.
+pub fn joined(project: &str, version: u64, account: &str, role: &str) -> Message {
+    told_of(
+        JOINED,
+        "members",
+        project,
+        version,
+        json!({ "version": version, "name": "JOINED", "account": account, "role": role }),
+    )
 }
 
 pub async fn heard_of(
@@ -397,6 +456,16 @@ impl IssuingAnswer for TestResponse {
         assert_eq!(issued.len(), 1, "one invitation should be issued");
 
         issued.remove(0).invitation
+    }
+}
+
+/// Where whoever follows a link asks what it leads to.
+pub const INVITED_TO: &str = "/guests/invited-to";
+
+/// A link followed by its token, as whoever follows it asks what it leads to.
+pub fn following_link(token: &str) -> InvitedToRequest {
+    InvitedToRequest {
+        token: token.to_owned(),
     }
 }
 

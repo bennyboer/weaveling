@@ -8,8 +8,12 @@ pub mod button_group;
 pub mod copy_button;
 /// A dialog over the page, and the answers at its foot.
 pub mod dialog;
+/// A button that shows a list of plain buttons below it, and takes the focus back as the list closes.
+pub mod disclosure;
 /// A drawer at the edge of a view, opened and shut and as wide as last left.
 pub mod drawer;
+/// What ties a field to its hint, and marks it invalid while a refusal names it.
+pub mod forms;
 /// The icons the page draws.
 pub mod icons;
 /// Cards of which one is chosen, each telling what it offers.
@@ -20,6 +24,8 @@ pub mod people_field;
 pub mod quiet_note;
 /// The mark drawn where one scene ends and the next begins.
 pub mod scene_break;
+/// A region whose message screen readers tell as it appears.
+pub mod status;
 /// How a text reads, set by whoever reads or writes it and kept per device.
 pub mod text_set_up;
 /// The work laid out beside a tray of what is kept apart from it, opened and shut at the side.

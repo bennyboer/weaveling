@@ -335,6 +335,79 @@ test("a reply in a thread one watches is in the bell after the feedback, leading
   await expect.poll(() => server.dismissed).toEqual(["notice_20"]);
 });
 
+test("a reply in a copy read from outside its project leads to the thread in that copy", async ({
+  page,
+}) => {
+  // given: a reply by ada in a thread of the account's, in a copy it joined as itself, outside its project
+  const server = await signedInNoticed(page, [
+    {
+      id: "notice_22",
+      noted_at: "2026-12-18T10:00:00Z",
+      about: {
+        kind: "replied",
+        project: "project_3",
+        feedback: "feedback_3",
+        submission: "submission_22",
+        by: "account_ada",
+        subject: { kind: "reading-copy", id: "reading_copy_3" },
+      },
+      names: { account_ada: "Ada Lovelace", project_3: "The Loom" },
+    },
+  ]);
+
+  // when: the bell is opened, and the reply followed
+  await bell(page).click();
+  await notifications(page).getByRole("link", { name: "Show the thread" }).click();
+
+  // then: it leads to the thread in the copy, read as the account itself
+  await expect(page).toHaveURL(
+    /\/shared-with-you\/reading-copy\/reading_copy_3\?feedback=feedback_3$/,
+  );
+  await expect.poll(() => server.dismissed).toEqual(["notice_22"]);
+});
+
+test("feedback and replies by a guest name the guest as one", async ({ page }) => {
+  // given: a reply by priya, a guest without an account, and feedback by ada as a guest to the project
+  await signedInNoticed(page, [
+    {
+      id: "notice_23",
+      noted_at: "2026-12-18T10:00:00Z",
+      about: {
+        kind: "replied",
+        project: "project_1",
+        feedback: "feedback_1",
+        submission: "submission_23",
+        by_a_guest: { name: "Priya" },
+      },
+      names: { project_1: "Shared" },
+    },
+    {
+      id: "notice_24",
+      noted_at: "2026-12-18T09:00:00Z",
+      about: {
+        kind: "feedback-given",
+        project: "project_1",
+        subject: { kind: "reading-copy", id: "reading_copy_1" },
+        submission: "submission_24",
+        comments: 1,
+        remarks: 0,
+        by: "account_ada",
+        by_a_guest: {},
+      },
+      names: { account_ada: "Ada Lovelace", project_1: "Shared" },
+    },
+  ]);
+
+  // when: the bell is opened
+  await bell(page).click();
+
+  // then: each names who gave it, marked as a guest
+  await expect(notifications(page).getByRole("listitem")).toHaveText([
+    /Ada Lovelace \(guest\) left 1 comment on a reading copy of Shared\./,
+    /Priya \(guest\) replied to a comment in Shared\./,
+  ]);
+});
+
 test("a copy shared with one's address is in the bell, saying who shares it, leading to joining it", async ({
   page,
 }) => {
@@ -361,7 +434,7 @@ test("a copy shared with one's address is in the bell, saying who shares it, lea
   await reading.first().click();
 
   // then: it leads to joining the copy, the bell closed and the notice put away
-  await expect(page).toHaveURL(/\/shared\/token_for_you$/);
+  await expect(page).toHaveURL(/\/shared#token_for_you$/);
   await expect(notifications(page)).toHaveCount(0);
   await expect.poll(() => server.dismissed).toEqual(["notice_5"]);
 });
@@ -592,6 +665,41 @@ test("a role changed while the bell is open shows at once", async ({ page }) => 
   // then: it shows at once
   await expect(notifications(page).getByRole("listitem")).toHaveText([
     /Ada Lovelace made you an author of Shared\./,
+  ]);
+});
+
+test("a notice told of reads that notice alone, not the whole list", async ({ page }) => {
+  // given: the bell open on one notice
+  const server = await signedInNoticed(page, [MADE_A_READER]);
+  await bell(page).click();
+  await expect(notifications(page).getByRole("listitem")).toHaveCount(1);
+  await expect.poll(() => subscribedTo(server, "notifications").length).toBe(1);
+  const listedBefore = server.noticesListed;
+
+  // when: a role is changed
+  server.notices = [MADE_AN_AUTHOR, MADE_A_READER];
+  toldOfNotices(server, MADE_AN_AUTHOR.id);
+
+  // then: it shows at once beside the other
+  await expect(notifications(page).getByRole("listitem")).toHaveCount(2);
+  // and: the list was not read again
+  expect(server.noticesListed).toBe(listedBefore);
+});
+
+test("a notice put away elsewhere goes once it is told of", async ({ page }) => {
+  // given: the bell open on two notices
+  const server = await signedInNoticed(page, [MADE_AN_AUTHOR, MADE_A_READER]);
+  await bell(page).click();
+  await expect(notifications(page).getByRole("listitem")).toHaveCount(2);
+  await expect.poll(() => subscribedTo(server, "notifications").length).toBe(1);
+
+  // when: one is put away in another tab
+  server.notices = [MADE_A_READER];
+  toldOfNotices(server, MADE_AN_AUTHOR.id);
+
+  // then: the other one alone is left
+  await expect(notifications(page).getByRole("listitem")).toHaveText([
+    /You are now a reader of a project\./,
   ]);
 });
 

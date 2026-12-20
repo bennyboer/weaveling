@@ -1,6 +1,6 @@
 use blocks_contract::{BLOCKED, FORGOTTEN, LIFTED};
 use eventsourcing::{AccountId, Agent};
-use invitations_core::{Block, BlockedBy, BlockedFrom, BlockedSubject, KeptBlocks, ProjectLink};
+use invitations_core::{Block, BlockedBy, BlockedFrom, BlockedSubject, KeptBlocks};
 use invitations_messaging::RememberBlocksListener;
 use messaging::{Listener, Message};
 use serde_json::{Value, json};
@@ -41,7 +41,7 @@ fn by_ada() -> Value {
 fn adas_block() -> Block {
     Block {
         by: BlockedBy::Account(AccountId::from("account_ada")),
-        subject: BlockedSubject::Project(ProjectLink::from("project_loom")),
+        subject: BlockedSubject::Project("project_loom".to_owned()),
         from: BlockedFrom::Inviting,
     }
 }

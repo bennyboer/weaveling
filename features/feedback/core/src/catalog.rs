@@ -109,11 +109,74 @@ pub trait ReadingCopyCatalog: Send + Sync {
         copy: &ReadingCopyLink,
     ) -> Result<(), CatalogError>;
 
+    /// Whether a copy was deleted, as its tombstone tells within a transaction, however long ago its tombstone was laid.
+    async fn is_deleted(
+        &self,
+        transaction: &mut Transaction,
+        copy: &ReadingCopyLink,
+    ) -> Result<bool, CatalogError>;
+
     /// The copies asked for that are kept; one never heard of or deleted is left out.
     async fn known(
         &self,
         copies: &[ReadingCopyLink],
     ) -> Result<HashMap<ReadingCopyLink, KnownReadingCopy>, CatalogError>;
+}
+
+/// A draft begun on a reading copy the feedback has not heard of yet, as whoever wrote it began it:
+/// what it is about, what it is, what it says, and who wrote it when. Once the copy is heard of,
+/// it becomes an ordinary draft where it fits the copy, or is dropped.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingDraft {
+    pub id: FeedbackId,
+    pub about: About,
+    pub kind: FeedbackKind,
+    pub comment: Comment,
+    pub written_by: Agent,
+    pub written_at: OffsetDateTime,
+}
+
+impl PendingDraft {
+    /// The reading copy it waits on; none for a draft about anything else, which never waits.
+    pub fn reading_copy(&self) -> Option<ReadingCopyLink> {
+        match self.about.subject() {
+            Subject::ReadingCopy(copy) => Some(copy),
+            Subject::Feedback(_) => None,
+        }
+    }
+}
+
+/// The drafts begun on a reading copy the feedback has not heard of yet, as a copy just made is heard of a moment later.
+/// Each is kept in the transaction it is begun in, so the copy, once heard of, finds it.
+/// Personal data: `pending_drafts` keeps what someone wrote, and the account that wrote it.
+/// Kept so that whoever begins feedback on a copy just made keeps it while the copy is not heard of yet.
+/// Cleaned up: a draft is forgotten once its copy is heard of, as it becomes an ordinary draft or is dropped,
+/// and once its copy is deleted. `settle-pending-drafts` forgets one whose copy was not heard of within an hour.
+#[async_trait]
+pub trait PendingDraftCatalog: Send + Sync {
+    /// Keeps a draft until its copy is heard of.
+    async fn keep(
+        &self,
+        transaction: &mut Transaction,
+        draft: &PendingDraft,
+    ) -> Result<(), CatalogError>;
+
+    /// Forgets a draft, answering whether it was kept, so only one of those settling it at once goes on.
+    async fn forget(
+        &self,
+        transaction: &mut Transaction,
+        draft: &FeedbackId,
+    ) -> Result<bool, CatalogError>;
+
+    /// The drafts waiting on a copy, oldest first.
+    async fn waiting_on(&self, copy: &ReadingCopyLink) -> Result<Vec<PendingDraft>, CatalogError>;
+
+    /// The drafts begun before a time, oldest first, no more than asked.
+    async fn begun_before(
+        &self,
+        before: OffsetDateTime,
+        at_most: usize,
+    ) -> Result<Vec<PendingDraft>, CatalogError>;
 }
 
 /// The names guests without an account go by, as the guests told them, so feedback names them.
@@ -270,7 +333,7 @@ impl CataloguedFeedback {
 }
 
 /// The feedback as it now stands, kept for finding and counting it.
-/// Each piece is kept in the transaction its events are stored in, so what was just written is found at once.
+/// Each piece is kept by the listener of its events, a moment after it changed, apart from the transaction it changed in.
 /// Pieces submitted at the same time are listed in the order they were written, and those written at the same time by their ids.
 /// A reply is given on another piece, its subject: it is found by naming that piece among the subjects,
 /// and never where no subjects are named, nor among whoever gave feedback in a project.
@@ -304,6 +367,9 @@ pub trait FeedbackCatalog: Send + Sync {
 
     /// One piece, drafted or submitted, if it is kept.
     async fn piece(&self, piece: &FeedbackId) -> Result<Option<CataloguedFeedback>, CatalogError>;
+
+    /// The pieces asked for that are kept, drafted or submitted, each once, in no order; one not kept is left out.
+    async fn pieces(&self, pieces: &[FeedbackId]) -> Result<Vec<CataloguedFeedback>, CatalogError>;
 
     /// A writer's own drafts where asked, oldest first.
     async fn drafts_of(

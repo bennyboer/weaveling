@@ -107,7 +107,7 @@ impl WayThrough {
     }
 
     pub fn view(self) -> impl IntoView {
-        move || {
+        crate::shared::components::status::status(move || {
             self.told.get().map(|section| {
                 let back = match section {
                     Some(section) => {
@@ -116,7 +116,7 @@ impl WayThrough {
                     None => speech::say("reading-back"),
                 };
 
-                html::div().class("left-off").role("status").child((
+                html::div().class("left-off").child((
                     html::span().child(back),
                     html::button()
                         .r#type("button")
@@ -125,7 +125,7 @@ impl WayThrough {
                         .child(speech::said("reading-from-the-beginning")),
                 ))
             })
-        }
+        })
     }
 }
 

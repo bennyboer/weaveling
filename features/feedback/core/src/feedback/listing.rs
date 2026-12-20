@@ -7,6 +7,7 @@ use crate::catalog::CataloguedFeedback;
 use crate::comment::Mentioned;
 use crate::error::FeedbackError;
 use crate::feedback;
+use crate::feedback::remembered::Remembered;
 use crate::feedback::{FeedbackCore, ListedFeedback};
 use crate::id::FeedbackId;
 use crate::link::{ProjectLink, ReadingCopyLink};
@@ -146,18 +147,29 @@ impl FeedbackCore {
 
     /// The pieces a guest wrote: anyone without an account,
     /// and an account outside the project that was let in to the copy the piece is given in.
+    /// Whoever may read a project, and who was let in to a copy, is asked once for every writer.
     pub(crate) async fn written_by_guests(
         &self,
         pieces: &[CataloguedFeedback],
     ) -> Result<HashSet<FeedbackId>, FeedbackError> {
+        let mut remembered = Remembered::default();
+        let roots = self.roots_of(pieces).await?;
         let mut by_guests = HashSet::new();
         for piece in pieces {
             let a_guest = match &piece.written_by {
                 Agent::Guest(_) => true,
                 Agent::Account(_) => {
-                    self.may_not_read(&piece.written_by, &piece.project).await?
-                        && match self.copy_given_in(piece).await? {
-                            Some(copy) => self.let_in_to(&piece.written_by, &copy).await?,
+                    self.comes_as_a_guest_as_remembered(
+                        &mut remembered,
+                        &piece.written_by,
+                        &piece.project,
+                    )
+                    .await?
+                        && match crate::feedback::listing::copy_given_in(piece, &roots) {
+                            Some(copy) => {
+                                self.let_in_as_remembered(&mut remembered, &piece.written_by, &copy)
+                                    .await?
+                            }
                             None => false,
                         }
                 }
@@ -171,19 +183,28 @@ impl FeedbackCore {
         Ok(by_guests)
     }
 
-    /// The reading copy a piece is given in: its own, or, for a reply, that of the piece it answers.
-    pub(crate) async fn copy_given_in(
+    /// The pieces the replies among these reply to, read together, by their ids; one gone is left out.
+    pub(crate) async fn roots_of(
         &self,
-        piece: &CataloguedFeedback,
-    ) -> Result<Option<ReadingCopyLink>, FeedbackError> {
-        match piece.about.replying_to() {
-            Some(root) => Ok(self
-                .feedback
-                .piece(root)
-                .await?
-                .and_then(|root| feedback::reading_copy_of(&root.about))),
-            None => Ok(feedback::reading_copy_of(&piece.about)),
+        pieces: &[CataloguedFeedback],
+    ) -> Result<HashMap<FeedbackId, CataloguedFeedback>, FeedbackError> {
+        let mut roots: Vec<FeedbackId> = pieces
+            .iter()
+            .filter_map(|piece| piece.about.replying_to().copied())
+            .collect();
+        if roots.is_empty() {
+            return Ok(HashMap::new());
         }
+        roots.sort();
+        roots.dedup();
+
+        Ok(self
+            .feedback
+            .pieces(&roots)
+            .await?
+            .into_iter()
+            .map(|root| (root.id, root))
+            .collect())
     }
 
     /// Whom the pieces mention who are still in the project each is given in, by project and account,
@@ -222,5 +243,18 @@ impl FeedbackCore {
         let mut listed = self.listed(vec![piece]).await?;
 
         Ok(listed.remove(0))
+    }
+}
+
+/// The reading copy a piece is given in: its own, or, for a reply, that of the piece it answers, among the roots read.
+fn copy_given_in(
+    piece: &CataloguedFeedback,
+    roots: &HashMap<FeedbackId, CataloguedFeedback>,
+) -> Option<ReadingCopyLink> {
+    match piece.about.replying_to() {
+        Some(root) => roots
+            .get(root)
+            .and_then(|root| feedback::reading_copy_of(&root.about)),
+        None => feedback::reading_copy_of(&piece.about),
     }
 }

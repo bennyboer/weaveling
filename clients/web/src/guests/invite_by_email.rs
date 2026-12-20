@@ -188,6 +188,10 @@ pub(crate) fn language_field(language: RwSignal<Language>, people: PeopleField) 
             .child(speech::said("invite-language")),
         html::select()
             .id("invite-language")
+            .attr(
+                "aria-describedby",
+                "invite-language-hint invite-language-known",
+            )
             .on(ev::change, move |event| {
                 if let Some(chosen) = Language::told(&event_target_value(&event)) {
                     language.set(chosen);
@@ -206,11 +210,13 @@ pub(crate) fn language_field(language: RwSignal<Language>, people: PeopleField) 
             ),
         html::span()
             .class("hint")
+            .id("invite-language-hint")
             .child(speech::said("invite-language-hint")),
         move || {
             people.has_picked().then(|| {
                 html::span()
                     .class("hint")
+                    .id("invite-language-known")
                     .child(speech::said("invite-known-told"))
             })
         },

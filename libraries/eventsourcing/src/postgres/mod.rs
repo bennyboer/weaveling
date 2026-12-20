@@ -132,7 +132,8 @@ where
         aggregate: &AggregateId,
         kind: AggregateType,
     ) -> Result<(), StoreError> {
-        self.forget_stream(transaction, aggregate, kind).await
+        self.forget_stream(transaction, aggregate, kind).await?;
+        self.forget_published(transaction, aggregate, kind).await
     }
 
     async fn forget_published(

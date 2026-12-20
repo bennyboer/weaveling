@@ -713,6 +713,29 @@ pub async fn what_a_stream_published_is_forgotten_and_what_waits_and_others_told
     );
 }
 
+pub async fn a_forgotten_stream_takes_what_it_published_along(bench: &impl Workbench) {
+    // given: two streams that told their creation, both published
+    let forgotten = AggregateId::from("sample_forgotten");
+    let other = AggregateId::from("sample_other");
+    a_stream(&bench.committing(), &forgotten, vec![a_creation()]).await;
+    a_stream(&bench.committing(), &other, vec![a_creation()]).await;
+    bench.publish_waiting().await;
+
+    // when: the first stream is forgotten
+    bench
+        .committing()
+        .forget(&forgotten, SAMPLE)
+        .await
+        .expect("forgetting should succeed");
+
+    // then: only the other's creation is kept as published
+    assert_eq!(
+        bench.kept_published().await,
+        ["sample.created"],
+        "a message holds what its event said, so it goes with the stream it came from"
+    );
+}
+
 pub async fn a_refused_append_leaves_no_message_waiting(bench: &impl Workbench) {
     // when: an append at a version never reached is made
     let aggregate = AggregateId::from("sample_refused");
@@ -1245,6 +1268,7 @@ macro_rules! conformance_tests {
             $workbench,
             what_a_stream_published_is_forgotten_and_what_waits_and_others_told_are_kept
         );
+        $crate::bench_case!($workbench, a_forgotten_stream_takes_what_it_published_along);
     };
 }
 

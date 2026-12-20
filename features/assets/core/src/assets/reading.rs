@@ -10,14 +10,12 @@ use crate::id::AssetId;
 use crate::storage::Listed;
 use crate::uses::AssetUse;
 
-/// The part of an asset that is handed out: a variant, as WebP.
+/// The part of an asset that is handed out: a variant, as WebP or, for an animated image, as GIF.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Content {
     pub bytes: Vec<u8>,
     pub content_type: &'static str,
 }
-
-const VARIANTS_ARE: &str = "image/webp";
 
 impl AssetsCore {
     /// Lists the assets a project holds, the newest first, one page at a time.
@@ -68,7 +66,8 @@ impl AssetsCore {
         let id: AssetId = id.parse()?;
         let asset = self.seen_by(&id, agent).await?.state;
 
-        let variants = &asset.image().variants;
+        let image = asset.image();
+        let variants = &image.variants;
         let chosen = width
             .and_then(|asked| variants.iter().copied().filter(|each| *each >= asked).min())
             .or_else(|| variants.iter().copied().max())
@@ -82,7 +81,7 @@ impl AssetsCore {
 
         Ok(Content {
             bytes,
-            content_type: VARIANTS_ARE,
+            content_type: image.variants_content_type(),
         })
     }
 

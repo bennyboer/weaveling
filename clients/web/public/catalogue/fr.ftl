@@ -306,6 +306,7 @@ heading-untitled = Section sans titre
 heading-first = La première section de votre œuvre
 heading-next = Une nouvelle section
 scene-invitation = Une scène vide. Commencez à écrire…
+scene-text = Texte de la scène
 scene-next = Une nouvelle scène
 scene-an-empty-one = Une scène vide
 status-focus = Mode concentration
@@ -426,7 +427,7 @@ bring-back-no-match = Aucune scène ne correspond.
 contents-unfold-all = Tout déplier
 contents-fold-all = Tout replier
 contents-not-done = { $count ->
-        [one] 1 commentaire à traiter
+        [one] { $count } commentaire à traiter
        *[other] { $count } commentaires à traiter
     }
 contents-unfold = Déplier { $section }
@@ -489,10 +490,10 @@ feedback-submit-remarks = { $count ->
        *[other] Envoyer { $count } remarques
     }
 feedback-submit-both = Envoyer { $comments ->
-        [one] 1 commentaire
+        [one] { $comments } commentaire
        *[other] { $comments } commentaires
     } et { $remarks ->
-        [one] 1 remarque
+        [one] { $remarks } remarque
        *[other] { $remarks } remarques
     }
 feedback-submit-asked = Envoyer vos retours ?
@@ -523,11 +524,11 @@ feedback-on-the-scene = Sur toute la scène
 feedback-none-on-section = Pas encore de retours sur cette section.
 feedback-on-the-section = Sur toute la section
 feedback-flag = { $count ->
-        [one] 1 commentaire à traiter sur cette scène
+        [one] { $count } commentaire à traiter sur cette scène
        *[other] { $count } commentaires à traiter sur cette scène
     }
 feedback-flag-section = { $count ->
-        [one] 1 commentaire à traiter sur cette section
+        [one] { $count } commentaire à traiter sur cette section
        *[other] { $count } commentaires à traiter sur cette section
     }
 feedback-marks = Retours dans le texte
@@ -554,7 +555,7 @@ feedback-none-yet = Pas encore de retours. Demandez à vos lecteurs test des ret
 feedback-to-reading = Vers la vue de lecture
 feedback-show-more = Afficher plus
 feedback-pending-tab = { $count ->
-        [one] 1 commentaire à traiter
+        [one] { $count } commentaire à traiter
        *[other] { $count } commentaires à traiter
     }
 feedback-given-since = { $count ->
@@ -565,12 +566,12 @@ feedback-hide-done = Masquer les traités
 feedback-mark-done-title = Marquer comme traité
 mark-card = Retours sur ces mots
 mark-card-replies = { $count ->
-        [one] 1 réponse
+        [one] { $count } réponse
        *[other] { $count } réponses
     }
 mark-card-done = traité
 mark-card-more = { $count ->
-        [one] 1 de plus sur ces mots
+        [one] { $count } de plus sur ces mots
        *[other] { $count } de plus sur ces mots
     }
 mark-card-open = Ouvrir dans la colonne
@@ -589,7 +590,7 @@ feedback-copy-link = Copier le lien
 feedback-mention-someone = Mentionner quelqu’un
 feedback-replies-named = Réponses
 feedback-replies = { $count ->
-        [one] 1 réponse
+        [one] { $count } réponse
        *[other] { $count } réponses
     }
 feedback-hide-replies = Masquer les réponses
@@ -635,7 +636,7 @@ copy-deleted-on = Supprimée le { $day }
 copy-kept = Gardée pour de bon
 copy-not-done = { $count } à traiter
 copy-your-drafts = { $count ->
-        [one] 1 brouillon de vous
+        [one] { $count } brouillon de vous
        *[other] { $count } brouillons de vous
     }
 copy-line-frozen = Figée le { $day }
@@ -729,11 +730,11 @@ share-whole-hint = Tout ce qu’il y a dans l’œuvre, tel quel
 share-sections-hint = D’une section à une autre
 share-scenes-hint = D’une scène à une autre
 share-summary-sections = { $count ->
-        [one] 1 section
+        [one] { $count } section
        *[other] { $count } sections
     }
 share-summary-scenes = { $count ->
-        [one] 1 scène
+        [one] { $count } scène
        *[other] { $count } scènes
     }
 share-summary = Ce que vous avez choisi
@@ -909,8 +910,12 @@ invitation-decline-instead = Refuser l’invitation
 invitation-declined-heading = Invitation refusée
 invitation-declined-hint = Vous l’avez refusée. La personne qui vous a invité le verra, et le lien ne fonctionne plus.
 notifications = Notifications
-notifications-waiting = Notifications : { $count } nouvelles
+notifications-waiting = { $count ->
+        [one] Notifications : { $count } nouvelle
+       *[other] Notifications : { $count } nouvelles
+    }
 notifications-none = Rien de nouveau pour l’instant.
+notifications-more = { $count } autres attendent. Ignorez-en pour les voir.
 ago-just-now = à l’instant
 ago-minutes = il y a { $minutes } min
 ago-hours = il y a { $hours } h
@@ -930,11 +935,11 @@ notice-shared-read = Lire la copie
 notice-feedback-given-by = { $by } a laissé { $given } sur une copie de lecture de { $project }.
 notice-feedback-given = Quelqu’un a laissé { $given } sur une copie de lecture de { $project }.
 notice-feedback-given-comments = { $count ->
-        [one] 1 commentaire
+        [one] { $count } commentaire
        *[other] { $count } commentaires
     }
 notice-feedback-given-remarks = { $count ->
-        [one] 1 remarque
+        [one] { $count } remarque
        *[other] { $count } remarques
     }
 notice-feedback-given-both = { $comments } et { $remarks }
@@ -1640,7 +1645,7 @@ shared-reading-copy = Copie de lecture
 shared-reading-copy-by = Copie de lecture · partagée par { $by }
 shared-closed-on = fermée aux retours le { $day }
 shared-drafts-waiting = { $drafts ->
-        [one] 1 brouillon non envoyé
+        [one] { $drafts } brouillon non envoyé
        *[other] { $drafts } brouillons non envoyés
     }
 shared-joined = rejointe le { $day }

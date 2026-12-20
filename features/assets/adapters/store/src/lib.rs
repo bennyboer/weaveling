@@ -37,6 +37,7 @@ struct StoredImageInfo {
     height: u32,
     original_size: u64,
     variants: Vec<u32>,
+    animated: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -147,6 +148,7 @@ impl From<&ImageInfo> for StoredImageInfo {
             height: image.height,
             original_size: image.original_size,
             variants: image.variants.clone(),
+            animated: image.animated,
         }
     }
 }
@@ -159,6 +161,7 @@ impl From<StoredImageInfo> for ImageInfo {
             height: stored.height,
             original_size: stored.original_size,
             variants: stored.variants,
+            animated: stored.animated,
         }
     }
 }
@@ -202,6 +205,7 @@ mod tests {
             height: 1_024,
             original_size: 230_000,
             variants: vec![384, 768, 1_280],
+            animated: format == Format::Gif,
         }
     }
 

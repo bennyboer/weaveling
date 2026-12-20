@@ -10,8 +10,8 @@ use guests_core::SharedAs;
 use speech::Language;
 
 use crate::support::{
-    Guests, IssuingAnswer, NOW, an_invitation, extended, guests, guests_mailing_nobody, named, on,
-    refusal,
+    Guests, INVITED_TO, IssuingAnswer, NOW, an_invitation, extended, following_link, guests,
+    guests_mailing_nobody, named, on, refusal,
 };
 
 #[tokio::test]
@@ -486,7 +486,8 @@ async fn a_link_made_for_an_address_tells_that_address_to_whoever_follows_it() {
     // when: someone signed out follows her link
     let invited = guests
         .anyone()
-        .get(&format!("/guests/invitations/{token}"))
+        .post(INVITED_TO)
+        .json(&following_link(&token))
         .await;
 
     // then: they are told the address it was made for, to join with

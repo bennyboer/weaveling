@@ -18,10 +18,10 @@ use readings_core::{
     SceneTextCatalog,
 };
 use readings_messaging::{
-    CatalogueReadingCopiesListener, DeleteCopiesOfDeletedProjectListener, KeepBookTitlesListener,
-    KeepOutlinesListener, KeepSceneTextsListener, LetGuestsReadListener,
-    RememberAccountNamesListener, RememberRolesListener, RememberStandingListener,
-    SweepCopiesOfDeletedProjectListener,
+    CatalogueReadingCopiesListener, DeleteCopiesOfDeletedProjectListener,
+    KeepBookLanguagesListener, KeepBookTitlesListener, KeepOutlinesListener,
+    KeepSceneTextsListener, LetGuestsReadListener, RememberAccountNamesListener,
+    RememberRolesListener, RememberStandingListener, SweepCopiesOfDeletedProjectListener,
 };
 use readings_rest::BookChanges;
 use transacting::Transactions;
@@ -121,6 +121,7 @@ pub fn wire_telling(
             Arc::new(hearing.inboxed(RememberStandingListener::new(readings.clone()))),
             Arc::new(hearing.inboxed(KeepOutlinesListener::new(readings.clone()))),
             Arc::new(hearing.inboxed(KeepBookTitlesListener::new(readings.clone()))),
+            Arc::new(hearing.inboxed(KeepBookLanguagesListener::new(readings.clone()))),
             Arc::new(hearing.inboxed(KeepSceneTextsListener::new(readings.clone()))),
             Arc::new(hearing.inboxed(CatalogueReadingCopiesListener::new(readings.clone()))),
             Arc::new(hearing.inboxed(RememberAccountNamesListener::new(readings.clone()))),

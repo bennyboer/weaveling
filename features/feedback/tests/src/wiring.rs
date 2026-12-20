@@ -1,7 +1,7 @@
 use std::ops::Deref;
 use std::sync::Arc;
 
-use access::{HearsAccess, InMemoryAccess, KeptAccess, Role};
+use access::{HearsAccess, KeptAccess, Role};
 use account_names::{HearsAccountNames, InMemoryAccountNames};
 use admitting::Routes;
 use axum::Router;
@@ -12,7 +12,7 @@ use clock::{Clock, TickingClock};
 use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
 use feedback_catalog::{
     InMemoryFeedbackCatalog, InMemoryGuestNameCatalog, InMemoryKnownProjectGuestCatalog,
-    InMemoryReadingCopyCatalog, InMemoryWatchCatalog,
+    InMemoryPendingDraftCatalog, InMemoryWatchCatalog,
 };
 use feedback_core::{
     FeedbackCore, FeedbackEvent, KnownReadingCopy, ProjectLink, ReadingCopyLink, WatchCatalog,
@@ -26,6 +26,8 @@ use time::OffsetDateTime;
 use transacting::InMemoryTransactions;
 use wiring::{Context, Heard, Secrets};
 
+use crate::counting::CountedAccess;
+use crate::late_heard::LateHeardCopies;
 use crate::support::{CLOSING_COPY, NOW, READING_COPY};
 
 /// The feedback feature as it runs: wired as the service wires it, its events published,
@@ -42,6 +44,8 @@ pub struct Fed {
     guest_names: Arc<InMemoryGuestNameCatalog>,
     known_guests: Arc<InMemoryKnownProjectGuestCatalog>,
     guest_access: Arc<InMemoryGuestAccess>,
+    access: Arc<CountedAccess>,
+    copies: Arc<LateHeardCopies>,
 }
 
 impl Deref for Fed {
@@ -93,9 +97,12 @@ fn wired(clock: Arc<dyn Clock>) -> Fed {
     let guest_names = Arc::new(InMemoryGuestNameCatalog::new());
     let known_guests = Arc::new(InMemoryKnownProjectGuestCatalog::new());
     let guest_access = Arc::new(InMemoryGuestAccess::new());
+    let access = Arc::new(CountedAccess::default());
+    let copies = Arc::new(LateHeardCopies::default());
     let ports = feedback_wiring::Ports {
         feedback: Arc::new(InMemoryFeedbackCatalog::new()),
-        copies: Arc::new(InMemoryReadingCopyCatalog::new()),
+        copies: copies.clone(),
+        pending_drafts: Arc::new(InMemoryPendingDraftCatalog::new()),
         names: Arc::new(InMemoryAccountNames::new()),
         guest_names: guest_names.clone(),
         known_guests: known_guests.clone(),
@@ -108,7 +115,7 @@ fn wired(clock: Arc<dyn Clock>) -> Fed {
         watchers: watchers.clone(),
         transactions: Arc::new(InMemoryTransactions::new()),
         heard: Heard {
-            access: KeptAccess::new(Arc::new(InMemoryAccess::new())),
+            access: KeptAccess::new(access.clone()),
             inbox: Arc::new(InMemoryInbox::new(clock.clone())),
         },
         outbox: outbox.clone(),
@@ -141,6 +148,8 @@ fn wired(clock: Arc<dyn Clock>) -> Fed {
         guest_names,
         known_guests,
         guest_access,
+        access,
+        copies,
     }
 }
 
@@ -160,6 +169,16 @@ impl Fed {
         self.watchers.clone()
     }
 
+    /// The reading copies heard of, for a test to let a copy be heard of just after a request looked for it.
+    pub fn copies(&self) -> Arc<LateHeardCopies> {
+        self.copies.clone()
+    }
+
+    /// How often whoever may read a project was asked for their role so far.
+    pub fn roles_asked(&self) -> usize {
+        self.access.roles_asked()
+    }
+
     /// The names guests go by, as the feature keeps them.
     pub fn guest_names(&self) -> Arc<InMemoryGuestNameCatalog> {
         self.guest_names.clone()
@@ -173,6 +192,14 @@ impl Fed {
     /// What each guest was let in to, as the feature keeps it.
     pub fn guest_access(&self) -> Arc<InMemoryGuestAccess> {
         self.guest_access.clone()
+    }
+
+    /// The wired listener of that name.
+    pub fn listener(&self, named: &str) -> &Arc<dyn Listener> {
+        self.listeners
+            .iter()
+            .find(|listener| listener.named().as_str() == named)
+            .expect("the feature should wire a listener of that name")
     }
 
     /// Hands a message another feature sent to every wired listener that hears it.

@@ -1,9 +1,9 @@
 use email::EmailAddress;
 use eventsourcing::AccountId;
 use notifications_core::{
-    About, CatalogError, Channel, Channels, FeedbackLink, GuestInvitationLink, InvitationLink,
-    InvitedInto, ProjectLink, ReadingCopyLink, Role, Sharable, Shared, Subject, SubmissionLink,
-    Undelivered,
+    About, CatalogError, Channel, Channels, FeedbackLink, GuestGiver, GuestInvitationLink,
+    GuestLink, InvitationLink, InvitedInto, ProjectLink, ReadingCopyLink, Role, Sharable, Shared,
+    Subject, SubmissionLink, Undelivered,
 };
 use serde::{Deserialize, Serialize};
 
@@ -21,6 +21,10 @@ pub enum KeptAbout {
         submission: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         by: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by_a_guest: Option<KeptGuestGiver>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        as_guest_in: Option<KeptSharable>,
     },
     FeedbackGiven {
         on: KeptSharable,
@@ -29,6 +33,8 @@ pub enum KeptAbout {
         remarks: u32,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         by: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by_a_guest: Option<KeptGuestGiver>,
     },
     Mentioned {
         by: String,
@@ -36,6 +42,7 @@ pub enum KeptAbout {
         as_guest_in: Option<KeptSharable>,
     },
     GuestMentioned {
+        guest: String,
         subject_name: String,
         token: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -90,6 +97,27 @@ pub struct KeptShared {
 #[serde(rename_all = "kebab-case")]
 pub enum KeptSharable {
     ReadingCopy(String),
+}
+
+/// Whoever gave feedback as a guest to its project, as the list keeps them for the bell.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct KeptGuestGiver {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
+}
+
+impl From<&GuestGiver> for KeptGuestGiver {
+    fn from(guest: &GuestGiver) -> Self {
+        Self {
+            name: guest.name.clone(),
+        }
+    }
+}
+
+impl From<KeptGuestGiver> for GuestGiver {
+    fn from(kept: KeptGuestGiver) -> Self {
+        Self { name: kept.name }
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -189,9 +217,19 @@ pub fn kept_as(about: &About) -> KeptAbout {
             role: KeptRole::from(*role),
             by: by.as_ref().map(ToString::to_string),
         },
-        About::Replied { submission, by, .. } => KeptAbout::Replied {
+        About::Replied {
+            submission,
+            by,
+            by_a_guest,
+            as_guest_in,
+            ..
+        } => KeptAbout::Replied {
             submission: submission.to_string(),
             by: by.as_ref().map(ToString::to_string),
+            by_a_guest: by_a_guest.as_ref().map(KeptGuestGiver::from),
+            as_guest_in: as_guest_in.as_ref().map(|shared| match shared {
+                Sharable::ReadingCopy(copy) => KeptSharable::ReadingCopy(copy.to_string()),
+            }),
         },
         About::FeedbackGiven {
             on: Sharable::ReadingCopy(copy),
@@ -199,6 +237,7 @@ pub fn kept_as(about: &About) -> KeptAbout {
             comments,
             remarks,
             by,
+            by_a_guest,
             ..
         } => KeptAbout::FeedbackGiven {
             on: KeptSharable::ReadingCopy(copy.to_string()),
@@ -206,6 +245,7 @@ pub fn kept_as(about: &About) -> KeptAbout {
             comments: *comments,
             remarks: *remarks,
             by: by.as_ref().map(ToString::to_string),
+            by_a_guest: by_a_guest.as_ref().map(KeptGuestGiver::from),
         },
         About::Mentioned {
             by, as_guest_in, ..
@@ -216,11 +256,13 @@ pub fn kept_as(about: &About) -> KeptAbout {
             }),
         },
         About::GuestMentioned {
+            guest,
             subject_name,
             token,
             by,
             ..
         } => KeptAbout::GuestMentioned {
+            guest: guest.to_string(),
             subject_name: subject_name.clone(),
             token: token.clone(),
             by: by.as_ref().map(ToString::to_string),
@@ -307,7 +349,12 @@ fn read_in(
             role: Role::from(role),
             by: by.map(AccountId::from),
         }),
-        KeptAbout::Replied { submission, by } => Ok(About::Replied {
+        KeptAbout::Replied {
+            submission,
+            by,
+            by_a_guest,
+            as_guest_in,
+        } => Ok(About::Replied {
             project: crate::kept::named(project)?,
             thread: match subject {
                 Some(Subject::Feedback(thread)) => thread,
@@ -315,6 +362,12 @@ fn read_in(
             },
             submission: SubmissionLink::from(submission.as_str()),
             by: by.map(AccountId::from),
+            by_a_guest: by_a_guest.map(GuestGiver::from),
+            as_guest_in: as_guest_in.map(|shared| match shared {
+                KeptSharable::ReadingCopy(copy) => {
+                    Sharable::ReadingCopy(ReadingCopyLink::from(copy.as_str()))
+                }
+            }),
         }),
         KeptAbout::FeedbackGiven {
             on: KeptSharable::ReadingCopy(copy),
@@ -322,6 +375,7 @@ fn read_in(
             comments,
             remarks,
             by,
+            by_a_guest,
         } => Ok(About::FeedbackGiven {
             project: crate::kept::named(project)?,
             on: Sharable::ReadingCopy(ReadingCopyLink::from(copy.as_str())),
@@ -329,6 +383,7 @@ fn read_in(
             comments,
             remarks,
             by: by.map(AccountId::from),
+            by_a_guest: by_a_guest.map(GuestGiver::from),
         }),
         KeptAbout::Mentioned { by, as_guest_in } => Ok(About::Mentioned {
             project: crate::kept::named(project)?,
@@ -345,10 +400,12 @@ fn read_in(
             quote: None,
         }),
         KeptAbout::GuestMentioned {
+            guest,
             subject_name,
             token,
             by,
         } => Ok(About::GuestMentioned {
+            guest: GuestLink::from(guest.as_str()),
             project: crate::kept::named(project)?,
             feedback: match subject {
                 Some(Subject::Feedback(feedback)) => feedback,

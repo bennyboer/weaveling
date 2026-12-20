@@ -51,6 +51,8 @@ pub enum AssetType {
 }
 
 /// What is known of an image as it was uploaded: its format, its size, and the widths its variants were made in.
+/// The size is that of the original as it is kept, turned upright and without what its camera wrote.
+/// An animated image is a GIF of more than one frame. It keeps moving in its original and in its variants.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImageInfo {
     pub format: Format,
@@ -58,6 +60,20 @@ pub struct ImageInfo {
     pub height: u32,
     pub original_size: u64,
     pub variants: Vec<u32>,
+    pub animated: bool,
+}
+
+impl ImageInfo {
+    /// Returns the media type the variants are handed out in.
+    /// The variants of an animated image are GIFs, so they keep moving.
+    /// Those of any other image are WebP.
+    pub fn variants_content_type(&self) -> &'static str {
+        if self.animated {
+            Format::Gif.content_type()
+        } else {
+            Format::Webp.content_type()
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

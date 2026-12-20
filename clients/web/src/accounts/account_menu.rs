@@ -6,6 +6,7 @@ use crate::accounts::{CurrentSession, SignInState, SignedInAccount};
 use crate::assets::service as assets;
 use crate::shared::browser::route;
 use crate::shared::components::avatar;
+use crate::shared::components::disclosure;
 use crate::shared::components::icons;
 use crate::shared::components::icons::Icon;
 use crate::speech;
@@ -18,11 +19,12 @@ pub fn account_in_masthead() -> impl IntoView {
 }
 
 /// The signed-in account's button in the masthead, and the menu it opens.
-/// A click elsewhere or Escape closes the menu.
+/// A click elsewhere or Escape closes the menu; Escape inside it gives the focus back to the button.
 #[derive(Clone, Copy)]
 struct AccountMenu {
     session: CurrentSession,
     open: RwSignal<bool>,
+    button: NodeRef<html::Button>,
 }
 
 impl AccountMenu {
@@ -30,6 +32,7 @@ impl AccountMenu {
         let menu = Self {
             session: expect_context::<CurrentSession>(),
             open: RwSignal::new(false),
+            button: NodeRef::new(),
         };
         menu.close_when_away();
 
@@ -83,12 +86,20 @@ impl AccountMenu {
         html::div()
             .class("account")
             .on(ev::click, |event| event.stop_propagation())
+            .on(
+                ev::keydown,
+                disclosure::closed_on_escape(
+                    move || self.open.get_untracked(),
+                    move || self.open.set(false),
+                    self.button,
+                ),
+            )
             .child((
                 html::button()
+                    .node_ref(self.button)
                     .r#type("button")
                     .class(format!("account-button {tint}"))
                     .attr("aria-label", labelled)
-                    .attr("aria-haspopup", "menu")
                     .attr("aria-expanded", move || self.open.get().to_string())
                     .on(ev::click, move |_| self.toggle())
                     .child(pictured),
@@ -107,19 +118,19 @@ impl AccountMenu {
             )
         });
 
-        html::div().class("menu").role("menu").child((
+        html::div().class("menu").child((
             html::p().class("account-name").child(name),
             html::p().class("account-email").child(email),
             html::hr(),
             view! {
-                <A href=route::ACCOUNT attr:role="menuitem">
+                <A href=route::ACCOUNT>
                     {icons::mark(Icon::Person)}
                     {speech::said("your-account-heading")}
                 </A>
             },
             (session.totp_offered() || session.keys_offered() || second_factor).then(|| {
                 view! {
-                    <A href=route::SECURITY attr:role="menuitem">
+                    <A href=route::SECURITY>
                         {icons::mark(Icon::Shield)}
                         {speech::said("security-heading")}
                     </A>
@@ -128,7 +139,7 @@ impl AccountMenu {
             crate::accounts::account_menu::pages_of_your_own(),
             operator.then(|| {
                 view! {
-                    <A href=route::INSTANCE_ACCOUNTS attr:role="menuitem">
+                    <A href=route::INSTANCE_ACCOUNTS>
                         {icons::mark(Icon::Cogwheel)}
                         {speech::said("account-menu-operator")}
                     </A>
@@ -136,7 +147,6 @@ impl AccountMenu {
             }),
             html::button()
                 .r#type("button")
-                .role("menuitem")
                 .on(ev::click, move |_| session.sign_out())
                 .child((icons::mark(Icon::SignOut), speech::said("sign-out"))),
         ))
@@ -146,15 +156,15 @@ impl AccountMenu {
 /// The menu items every signed-in account has: its notifications, those it blocked, and its storage.
 fn pages_of_your_own() -> impl IntoView {
     view! {
-        <A href=route::NOTIFICATION_SETTINGS attr:role="menuitem">
+        <A href=route::NOTIFICATION_SETTINGS>
             {icons::mark(Icon::Bell)}
             {speech::said("notifications")}
         </A>
-        <A href=route::BLOCKED attr:role="menuitem">
+        <A href=route::BLOCKED>
             {icons::mark(Icon::Blocked)}
             {speech::said("blocked-heading")}
         </A>
-        <A href=route::STORAGE attr:role="menuitem">
+        <A href=route::STORAGE>
             {icons::mark(Icon::Archive)}
             {speech::said("storage-heading")}
         </A>

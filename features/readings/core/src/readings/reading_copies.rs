@@ -119,6 +119,7 @@ impl ReadingsCore {
             .unwrap_or_else(|| Contents {
                 project: listed.project.clone(),
                 title: String::new(),
+                language: None,
                 parts: vec![],
             });
 

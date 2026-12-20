@@ -9,6 +9,7 @@ use crate::notifications::notice::{Group, Notice};
 use crate::notifications::notice_row;
 use crate::notifications::noticed::Noticed;
 use crate::shared::browser::route;
+use crate::shared::components::disclosure;
 use crate::shared::components::icons;
 use crate::shared::components::icons::Icon;
 use crate::speech;
@@ -22,10 +23,11 @@ pub fn bell_in_masthead() -> impl IntoView {
 }
 
 /// The bell in the masthead: how many notices wait, and, opened, the invitations and the notices
-/// in one list. A click elsewhere or Escape closes it.
+/// in one list. A click elsewhere or Escape closes it; Escape inside it gives the focus back to the bell.
 #[derive(Clone, Copy)]
 struct Bell {
     open: RwSignal<bool>,
+    button: NodeRef<html::Button>,
     invited: Invited,
     noticed: Noticed,
     notices: Memo<Vec<Notice>>,
@@ -37,6 +39,7 @@ impl Bell {
         let noticed = Noticed::following();
         let bell = Self {
             open: RwSignal::new(false),
+            button: NodeRef::new(),
             invited,
             noticed,
             notices: Memo::new(move |_| {
@@ -71,14 +74,23 @@ impl Bell {
         self.open.update(|open| *open = !*open);
     }
 
-    fn waiting(self) -> usize {
-        self.notices.with(Vec::len)
+    /// How many notices wait: those held, and those the bell does not hold yet.
+    fn waiting(self) -> u64 {
+        u64::try_from(self.notices.with(Vec::len)).unwrap_or(u64::MAX) + self.noticed.more()
     }
 
     fn view(self) -> impl IntoView {
         html::div()
             .class("bell")
             .on(ev::click, |event| event.stop_propagation())
+            .on(
+                ev::keydown,
+                disclosure::closed_on_escape(
+                    move || self.open.get_untracked(),
+                    move || self.close(),
+                    self.button,
+                ),
+            )
             .child((self.button(), move || self.open.get().then(|| self.menu())))
     }
 
@@ -91,6 +103,7 @@ impl Bell {
         };
 
         html::button()
+            .node_ref(self.button)
             .r#type("button")
             .class("bell-button")
             .attr("aria-label", labelled)
@@ -128,9 +141,22 @@ impl Bell {
                                 .child(speech::said("notifications-none"))
                         }),
                         (!held.is_empty()).then(|| self.listed(held)),
+                        self.more_waiting(),
                     )
                 },
             ))
+    }
+
+    /// How many more notices wait than the bell holds, where any do.
+    fn more_waiting(self) -> impl IntoView {
+        let more = self.noticed.more();
+
+        (more > 0).then(|| {
+            html::p().class("more").child(speech::say_with(
+                "notifications-more",
+                &[("count", more.into())],
+            ))
+        })
     }
 
     fn head(self) -> impl IntoView {

@@ -233,7 +233,9 @@ fn listed(
         html::p()
             .class("links-intro")
             .child(speech::said("links-intro")),
-        move || invitations.invited.get().map(on_their_way),
+        crate::shared::components::status::status(move || {
+            invitations.invited.get().map(on_their_way)
+        }),
         move || {
             let shown = invitations.shown();
             match invitations.listed.with(Option::is_some) && shown.is_empty() {
@@ -273,11 +275,8 @@ fn listed(
 
 /// That the last invitations by email are on their way.
 fn on_their_way(invited: Invited) -> impl IntoView {
-    html::p()
-        .class("links-invited")
-        .role("status")
-        .child(speech::say_with(
-            "invited",
-            &[("count", invited.count.into())],
-        ))
+    html::p().class("links-invited").child(speech::say_with(
+        "invited",
+        &[("count", invited.count.into())],
+    ))
 }

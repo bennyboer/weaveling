@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use eventsourcing::Agent;
 
 use crate::about::Subject;
@@ -60,25 +62,35 @@ impl FeedbackCore {
         }
     }
 
-    /// The replies in a remark's thread a guest sees: their own, and those that name them.
-    /// Those of the other readers stay theirs and the authors', so guests never see each other.
+    /// The replies in remarks' threads a guest sees, by each remark, all of them read together:
+    /// their own, and those that name them. Those of the other readers stay theirs and the authors',
+    /// so guests never see each other. A remark nobody replied to them on is left out.
     pub(crate) async fn replies_seen_by_guest(
         &self,
-        root: &FeedbackId,
+        roots: Vec<FeedbackId>,
         guest: &Agent,
-    ) -> Result<usize, FeedbackError> {
-        let thread = Asked {
-            subjects: Some(vec![Subject::Feedback(*root)]),
+    ) -> Result<HashMap<FeedbackId, usize>, FeedbackError> {
+        if roots.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let threads = Asked {
+            subjects: Some(roots.into_iter().map(Subject::Feedback).collect()),
             ..Asked::default()
         };
-
-        Ok(self
+        let mut seen: HashMap<FeedbackId, usize> = HashMap::new();
+        for reply in self
             .feedback
-            .submitted(&thread, None, &Page::default())
+            .submitted(&threads, None, &Page::default())
             .await?
-            .iter()
-            .filter(|reply| for_guest_in_a_remark_thread(reply, guest))
-            .count())
+        {
+            if let Some(root) = reply.about.replying_to()
+                && for_guest_in_a_remark_thread(&reply, guest)
+            {
+                *seen.entry(*root).or_default() += 1;
+            }
+        }
+
+        Ok(seen)
     }
 
     /// The pieces listed for a guest, each remark counting only the replies they see in its thread.
@@ -87,9 +99,15 @@ impl FeedbackCore {
         mut listed: Vec<ListedFeedback>,
         guest: &Agent,
     ) -> Result<Vec<ListedFeedback>, FeedbackError> {
+        let remarks: Vec<FeedbackId> = listed
+            .iter()
+            .filter(|piece| piece.kind == FeedbackKind::Remark && !piece.is_draft())
+            .map(|piece| piece.id)
+            .collect();
+        let seen = self.replies_seen_by_guest(remarks, guest).await?;
         for piece in &mut listed {
             if piece.kind == FeedbackKind::Remark && !piece.is_draft() {
-                piece.replies = self.replies_seen_by_guest(&piece.id, guest).await?;
+                piece.replies = seen.get(&piece.id).copied().unwrap_or(0);
             }
         }
 

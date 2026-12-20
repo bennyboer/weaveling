@@ -525,7 +525,11 @@ type Link = {
 /// Answers the guests' links in the test, as the suite's server has no accounts and so no guests;
 /// a link is made as asked, the newest first, and withdrawn ones listed last without their token.
 /// Links may be made for addresses only where `mails`.
-async function linksAnswered(page: Page, links: Link[], { mails = true } = {}) {
+async function linksAnswered(
+  page: Page,
+  links: Link[],
+  { mails = true, copyHeardOf = true } = {},
+) {
   const made: object[] = [];
   await page.route(
     (url) => url.pathname === "/api/guests/status",
@@ -548,6 +552,9 @@ async function linksAnswered(page: Page, links: Link[], { mails = true } = {}) {
           issued_at: new Date().toISOString(),
           email,
         });
+        if (asked.for === "people" && !copyHeardOf) {
+          return route.fulfill({ status: 202, json: [] });
+        }
         if (asked.for === "people") {
           const issued = (asked.emails as string[]).map((email) => {
             const link = issuing(undefined, undefined, email);
@@ -670,7 +677,7 @@ test("an owner makes a link to a copy, for some and with a password, copies it, 
   // then: the clipboard holds the address it leads to
   await expect
     .poll(() => page.evaluate(() => navigator.clipboard.readText()))
-    .toBe(new URL("/shared/token-6", page.url()).toString());
+    .toBe(new URL("/shared#token-6", page.url()).toString());
 
   // when: another is withdrawn, once asked
   const second = listed.filter({ hasText: "Reader 2" });
@@ -735,7 +742,7 @@ test("an owner invites guests by email, each to a link of their own, and is told
   await expect(listed.first()).toContainText("for one person");
   await expect(listed.first()).not.toContainText("mailed");
   // and: the owner is told they are on their way
-  await expect(linksDialog(page).getByRole("status")).toContainText(
+  await expect(linksDialog(page).getByRole("status").filter({ hasText: /\S/ })).toContainText(
     "2 invitations are on their way.",
   );
 });
@@ -942,15 +949,15 @@ test("on a phone a link offers its copying and keeps the rest in a menu", async 
   await lena.getByRole("button", { name: "More for lena@example.org" }).click();
 
   // then: it offers mailing again and withdrawing
-  const menu = lena.getByRole("menu");
-  await expect(menu.getByRole("menuitem")).toHaveText(["Mail again", "Withdraw"]);
+  const menu = lena.locator(".menu");
+  await expect(menu.getByRole("button")).toHaveText(["Mail again", "Withdraw"]);
 
   // when: withdrawing is chosen
-  await menu.getByRole("menuitem", { name: "Withdraw" }).click();
+  await menu.getByRole("button", { name: "Withdraw" }).click();
 
   // then: it is asked first, and the menu is closed
   await expect(lena).toContainText("Nobody joins through it any more");
-  await expect(lena.getByRole("menu")).toHaveCount(0);
+  await expect(lena.locator(".menu")).toHaveCount(0);
 });
 
 test("guests are not offered to be invited by email where the instance mails nobody", async ({
@@ -1204,7 +1211,7 @@ test("on a phone, a known guest is removed from the menu beside them", async ({ 
 
   // when: she is removed through the menu, once asked
   await lena.getByRole("button", { name: "More for Lena" }).click();
-  await lena.getByRole("menuitem", { name: "Remove" }).click();
+  await lena.locator(".menu").getByRole("button", { name: "Remove" }).click();
   await page
     .getByRole("dialog", { name: "Remove Lena?" })
     .getByRole("button", { name: "Only from this list" })
@@ -1363,8 +1370,8 @@ test("only an owner or an author shares a copy by links", async ({ page }) => {
   await bar.getByRole("button", { name: "More about this copy" }).click();
 
   // then: it holds no sharing either
-  await expect(page.getByRole("menuitem", { name: "Rename…" })).toBeVisible();
-  await expect(page.getByRole("menuitem", { name: "Share…" })).toHaveCount(0);
+  await expect(page.locator(".tools-menu").getByRole("button", { name: "Rename…" })).toBeVisible();
+  await expect(page.locator(".tools-menu").getByRole("button", { name: "Share…" })).toHaveCount(0);
 });
 
 /// Answers whether you watch the copy, as asked, and keeps every change asked for; a change fails where asked to.
@@ -1613,7 +1620,7 @@ test("a copy is marked read from its menu, and not read again, and the switcher 
 
   // when: it is marked read from its menu
   await copyTools(page).click();
-  await page.getByRole("menuitem", { name: "Mark as read" }).click();
+  await page.locator(".tools-menu").getByRole("button", { name: "Mark as read" }).click();
 
   // then: it counts as read to the end, in the switcher and its list alike
   await expect(switcher(page)).toContainText("Read to the end");
@@ -1625,7 +1632,7 @@ test("a copy is marked read from its menu, and not read again, and the switcher 
 
   // when: it is marked not read again
   await copyTools(page).click();
-  await page.getByRole("menuitem", { name: "Mark as not read" }).click();
+  await page.locator(".tools-menu").getByRole("button", { name: "Mark as not read" }).click();
 
   // then: the switcher says nothing of how far it was read
   await expect(switcher(page)).not.toContainText(/% read|Read to the end/);
@@ -1781,6 +1788,30 @@ function copyAskedFor(page: Page) {
   );
 }
 
+test("the share dialog asks for the work's outline alone, not its whole text, to offer its sections", async ({
+  page,
+}) => {
+  // given: a project's reading view, with what it asks of the readings heard
+  await aReadingView(page, "ReadingShareOutline");
+  const outlineAsked = page.waitForRequest((asked) =>
+    asked.url().includes("/api/readings/live/outline?"),
+  );
+  let bookAsked = 0;
+  page.on("request", (asked) => {
+    if (asked.url().includes("/api/readings/live?")) {
+      bookAsked += 1;
+    }
+  });
+
+  // when: the share dialog is opened
+  await openTheShareDialog(page);
+
+  // then: it asked for the outline
+  await outlineAsked;
+  // and: it read no book of its own, as naming the sections needs no text
+  expect(bookAsked, "the reading view was read before the dialog opened").toBe(0);
+});
+
 test("an author shares the whole work as a reading copy, and is taken to it", async ({
   page,
 }) => {
@@ -1809,6 +1840,94 @@ test("an author shares the whole work as a reading copy, and is taken to it", as
   await expect(sharing(page)).toBeHidden();
   await expect(page).toHaveURL(/\/read\/copy_\w+$/);
   await expect(switcher(page)).toContainText("For Lena");
+});
+
+/// Names the language the project's work is written in, and waits until the readings know it.
+async function writtenIn(page: Page, language: string) {
+  const changed = await page.request.put(`${API}/projects/${projectOf(page)}/details`, {
+    data: { language, description: "" },
+  });
+  expect(changed.ok()).toBe(true);
+  await expect
+    .poll(
+      async () => {
+        const live = await page.request.get(`${API}/readings/live?project=${projectOf(page)}`);
+
+        return live.ok() ? (await live.json()).language : null;
+      },
+      { message: "the readings learn of the work's language from the project's details" },
+    )
+    .toBe(language);
+}
+
+test("the reading view marks the work's language: the live work's as it is, a copy's as it was made", async ({
+  page,
+}) => {
+  // given: a work written in French, a copy of it made, and then the work written in German
+  await aNewProject(page, "ReadingLanguage");
+  await aBookShaped(page, [{ title: "Matin" }]);
+  await readable(page);
+  await writtenIn(page, "fr");
+  await aCopyMade(page, {
+    name: "Pour Léna",
+    shared: { kind: "book" },
+    open_until: daysFromNow(28),
+    deleted_on: daysFromNow(88),
+  });
+  await copiesListed(page, ["Pour Léna"]);
+  await writtenIn(page, "de");
+
+  // when: the live work is read
+  await openTheReadingView(page);
+
+  // then: it is marked German
+  await expect(book(page)).toHaveAttribute("lang", "de");
+
+  // when: the copy is read
+  await switcher(page).click();
+  await whatToRead(page).getByRole("link", { name: /Pour Léna/ }).click();
+  await expect(switcher(page)).toContainText("Pour Léna");
+
+  // then: it is marked French, as the work was when the copy was made
+  await expect(book(page)).toHaveAttribute("lang", "fr");
+});
+
+test("the share dialog's steps keep the focus on Next and Back, and tell each step as it comes", async ({
+  page,
+}) => {
+  // given: a project's reading view, the share dialog open on its first step
+  await aReadingView(page, "ReadingShareFocus");
+  await openTheShareDialog(page);
+  const told = sharing(page).locator(".wizard-step");
+  await expect(told).toHaveAttribute("aria-live", "polite");
+  await expect(told).toContainText("Step 1 of 3");
+
+  // when: Next is pressed from the keyboard
+  const next = sharing(page).getByRole("button", { name: "Next" });
+  await next.focus();
+  await page.keyboard.press("Enter");
+
+  // then: the second step is told, and the focus stays on Next
+  await expect(told).toContainText("Step 2 of 3");
+  await expect(next).toBeFocused();
+
+  // when: Back is pressed from the keyboard
+  const back = sharing(page).getByRole("button", { name: "Back" });
+  await back.focus();
+  await page.keyboard.press("Enter");
+
+  // then: the first step is told, and the focus stays on the same button, now Cancel
+  await expect(told).toContainText("Step 1 of 3");
+  await expect(sharing(page).getByRole("button", { name: "Cancel" })).toBeFocused();
+
+  // when: Next is pressed until the last step, where it gives way
+  await next.focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+
+  // then: the last step is told, and the focus is on its words rather than lost
+  await expect(told).toContainText("Step 3 of 3");
+  await expect(told).toBeFocused();
 });
 
 test("sections in a row are shared from the first ticked to the last", async ({
@@ -1951,8 +2070,9 @@ test("a copy is made in three steps, the last summing up the others and leading 
 test("people named on the last step are invited into the copy once it is made, and told so quietly", async ({
   page,
 }) => {
-  // given: an instance that mails guests, and a project's share dialog on its last step
-  const invited = await linksAnswered(page, [], { mails: true });
+  // given: an instance that mails guests, which hears of a copy only a moment after it is made,
+  // and a project's share dialog on its last step
+  const invited = await linksAnswered(page, [], { mails: true, copyHeardOf: false });
   await aReadingView(page, "ReadingShareInvite");
   await openTheShareDialog(page);
   await toTheLastStep(page);
@@ -1992,7 +2112,7 @@ test("people named on the last step are invited into the copy once it is made, a
   });
   expect(JSON.stringify(invited[0])).toContain(copy);
   // and: a quiet note tells so
-  await expect(page.getByRole("status")).toContainText(
+  await expect(page.getByRole("status").filter({ hasText: /\S/ })).toContainText(
     "The copy is made and 2 people are invited.",
   );
 });
@@ -2022,7 +2142,7 @@ test("a copy only made, for remarks first, invites nobody, though people were na
 
   // then: it is opened, and nobody is invited
   await expect(page).toHaveURL(/\/read\/copy_\w+$/);
-  await expect(page.getByRole("status")).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: /\S/ })).toHaveCount(0);
   expect(invited).toHaveLength(0);
 });
 
@@ -2301,7 +2421,7 @@ test("whoever may change a copy renames it from its menu", async ({ page }) => {
 
   // when: it is renamed from its menu
   await copyTools(page).click();
-  await page.getByRole("menuitem", { name: "Rename…" }).click();
+  await page.locator(".tools-menu").getByRole("button", { name: "Rename…" }).click();
   const renaming = page.getByRole("dialog", { name: "Rename the copy" });
   const name = renaming.getByLabel("Name of the copy");
   await expect(name).toHaveValue("Draft for Lena");
@@ -2328,7 +2448,7 @@ test("a copy deleted from its menu is gone, and the live work is read", async ({
 
   // when: it is deleted from its menu, as the dialog warns
   await copyTools(page).click();
-  await page.getByRole("menuitem", { name: "Delete…" }).click();
+  await page.locator(".tools-menu").getByRole("button", { name: "Delete…" }).click();
   const deleting = page.getByRole("dialog", { name: "Delete the copy?" });
   await expect(deleting).toContainText(
     "“Draft for Lena” is deleted for good, with all its comments.",
@@ -2356,13 +2476,13 @@ test("the copy's menu and the switcher's list close at a click beside them", asy
   // given: a copy being read, its menu open
   await aCopyRead(page, "ReadingClickAway");
   await copyTools(page).click();
-  await expect(page.getByRole("menu")).toBeVisible();
+  await expect(page.locator(".tools-menu")).toBeVisible();
 
   // when: the page beside it is clicked
   await page.mouse.click(1200, 450);
 
   // then: the menu is gone
-  await expect(page.getByRole("menu")).toBeHidden();
+  await expect(page.locator(".tools-menu")).toBeHidden();
   await expect(copyTools(page)).toHaveAttribute("aria-expanded", "false");
 
   // when: the switcher's list is opened, and the page beside it clicked
@@ -2437,7 +2557,7 @@ test("whoever may change a copy extends its dates, which only move later", async
 
   // when: its dates are to be extended
   await copyTools(page).click();
-  await page.getByRole("menuitem", { name: "Extend dates…" }).click();
+  await page.locator(".tools-menu").getByRole("button", { name: "Extend dates…" }).click();
   const extending = page.getByRole("dialog", { name: "Extend the dates" });
   const extend = extending.getByRole("button", { name: "Extend", exact: true });
 
@@ -2479,7 +2599,7 @@ test("a copy kept for good offers no deletion to extend", async ({ page }) => {
 
   // when: its dates are to be extended
   await copyTools(page).click();
-  await page.getByRole("menuitem", { name: "Extend dates…" }).click();
+  await page.locator(".tools-menu").getByRole("button", { name: "Extend dates…" }).click();
   const extending = page.getByRole("dialog", { name: "Extend the dates" });
 
   // then: it may be opened again, but its deletion has nothing later to go to
@@ -3148,7 +3268,7 @@ test("a section or a scene of a copy is commented on from the text, the feedback
   });
   await morning.hover();
   await morning.getByRole("button", { name: "Comment on “Morning”" }).click();
-  await morning.getByRole("menuitem", { name: "Comment" }).click();
+  await morning.locator(".comment-here-menu").getByRole("button", { name: "Comment" }).click();
 
   // then: the feedback opens on a new draft about that section
   const drafting = feedback(page).getByRole("region", { name: "A new draft" });
@@ -3162,7 +3282,7 @@ test("a section or a scene of a copy is commented on from the text, the feedback
   await firstScene
     .getByRole("button", { name: "Comment on this scene" })
     .click();
-  await firstScene.getByRole("menuitem", { name: "Comment" }).click();
+  await firstScene.locator(".comment-here-menu").getByRole("button", { name: "Comment" }).click();
   await expect(drafting).toContainText("On a scene in “Morning”");
   await page.keyboard.type("Lovely boats.");
   await page.keyboard.press("ControlOrMeta+Enter");
@@ -3201,7 +3321,7 @@ test("on the live work a scene offers a comment, which first asks to make a copy
     .getByRole("button", { name: "Comment on this scene" })
     .first()
     .click();
-  await book(page).getByRole("menuitem", { name: "Comment" }).click();
+  await book(page).locator(".comment-here-menu").getByRole("button", { name: "Comment" }).click();
 
   // then: it asks first to make a copy of the whole work, open 30 days and deleted after 90
   const asked = madeForTheComment(page);
@@ -3571,9 +3691,9 @@ test("an author chooses a comment or a remark from a section's comment button, t
   await button.click();
 
   // then: a menu offers a comment or a remark
-  const menu = morning.getByRole("menu");
+  const menu = morning.locator(".comment-here-menu");
   await expect(button).toHaveAttribute("aria-expanded", "true");
-  await expect(menu.getByRole("menuitem")).toHaveText(["Comment", "Remark"]);
+  await expect(menu.getByRole("button")).toHaveText(["Comment", "Remark"]);
 
   // when: a click lands beside it
   await page.mouse.click(5, 300);
@@ -3584,7 +3704,7 @@ test("an author chooses a comment or a remark from a section's comment button, t
   // when: the remark is chosen, written and saved
   await morning.hover();
   await button.click();
-  await menu.getByRole("menuitem", { name: "Remark" }).click();
+  await menu.getByRole("button", { name: "Remark" }).click();
   const drafting = feedback(page).getByRole("region", { name: "A new remark" });
   await expect(drafting).toContainText("On “Morning”");
   await expect(
@@ -3611,8 +3731,8 @@ test("an author chooses a comment or a remark from a section's comment button, t
   await expect(button).toHaveClass(/drafted/);
   await morning.hover();
   await button.click();
-  await expect(menu.getByRole("menuitem", { name: "Remark" })).toHaveClass(/drafted/);
-  await expect(menu.getByRole("menuitem", { name: "Comment" })).not.toHaveClass(/drafted/);
+  await expect(menu.getByRole("button", { name: "Remark" })).toHaveClass(/drafted/);
+  await expect(menu.getByRole("button", { name: "Comment" })).not.toHaveClass(/drafted/);
 });
 
 test("opening a second comment menu closes the first, so only one stands open", async ({
@@ -3625,7 +3745,7 @@ test("opening a second comment menu closes the first, so only one stands open", 
   });
   await morning.hover();
   await morning.getByRole("button", { name: "Comment on “Morning”" }).click();
-  await expect(morning.getByRole("menu")).toBeVisible();
+  await expect(morning.locator(".comment-here-menu")).toBeVisible();
 
   // when: the next section's comment button is clicked
   const market = book(page).locator(".section-head", {
@@ -3635,8 +3755,8 @@ test("opening a second comment menu closes the first, so only one stands open", 
   await market.getByRole("button", { name: "Comment on “The market”" }).click();
 
   // then: only that section's menu stands open
-  await expect(market.getByRole("menu")).toBeVisible();
-  await expect(book(page).getByRole("menu")).toHaveCount(1);
+  await expect(market.locator(".comment-here-menu")).toBeVisible();
+  await expect(book(page).locator(".comment-here-menu")).toHaveCount(1);
 });
 
 test("on a phone a scene's comment button offers a comment or a remark in a menu too", async ({
@@ -3650,7 +3770,7 @@ test("on a phone a scene's comment button offers a comment or a remark in a menu
 
   // when: its comment button is tapped, and the remark chosen
   await firstScene.getByRole("button", { name: "Comment on this scene" }).click();
-  await firstScene.getByRole("menuitem", { name: "Remark" }).click();
+  await firstScene.locator(".comment-here-menu").getByRole("button", { name: "Remark" }).click();
 
   // then: a new remark on the scene is begun
   await expect(
@@ -4141,9 +4261,9 @@ test("a section or scene you have a draft about keeps its comment button marked,
   await book(page)
     .locator(`.scene[data-scene="${scenes[0]}"] > .comment-here`)
     .click();
-  const chosen = book(page).getByRole("menuitem", { name: "Comment" });
+  const chosen = book(page).locator(".comment-here-menu").getByRole("button", { name: "Comment" });
   await expect(chosen).toHaveClass(/drafted/);
-  await expect(book(page).getByRole("menuitem", { name: "Remark" })).not.toHaveClass(
+  await expect(book(page).locator(".comment-here-menu").getByRole("button", { name: "Remark" })).not.toHaveClass(
     /drafted/,
   );
   await chosen.click();
@@ -5105,6 +5225,32 @@ test("the feedback view of a project nobody gave feedback on says how to get som
   ).toHaveAttribute("href", /\/read$/);
   // and: the tab counts nothing
   await expect(views(page).locator(".count")).toHaveCount(0);
+});
+
+test("the feedback view asks for the work's outline alone, not its whole text, to name places", async ({
+  page,
+}) => {
+  // given: a written book, with what is asked of the readings heard
+  await aBookWritten(page, "FeedbackViewOutline");
+  let bookAsked = 0;
+  page.on("request", (asked) => {
+    if (asked.url().includes("/api/readings/live?")) {
+      bookAsked += 1;
+    }
+  });
+  const outlineAsked = page.waitForRequest((asked) =>
+    asked.url().includes("/api/readings/live/outline?"),
+  );
+
+  // when: its feedback view is opened
+  await views(page)
+    .getByRole("link", { name: /^Feedback/ })
+    .click();
+
+  // then: it asked for the outline, and read no book
+  await outlineAsked;
+  await expect(feedbackView(page)).toContainText("No feedback yet.");
+  expect(bookAsked, "naming a section or a scene needs the outline, not the text").toBe(0);
 });
 
 test("the feedback view lists what is pending newest first, each told by its kind, and works it through", async ({

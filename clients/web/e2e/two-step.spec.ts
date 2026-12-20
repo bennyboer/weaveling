@@ -16,7 +16,7 @@ const accountButton = (page: Page) =>
   page.getByRole("banner").getByRole("button", { name: "Account: Ada Lovelace" });
 
 const securityInMenu = (page: Page) =>
-  page.getByRole("menu").getByRole("menuitem", { name: "Security" });
+  page.locator(".account .menu").getByRole("link", { name: "Security" });
 
 async function signedIn(page: Page, { totpOffered = true } = {}): Promise<Server> {
   const server = await aServerWithAccounts(page);
@@ -69,7 +69,7 @@ test("an instance without a key does not offer two-step sign-in", async ({ page 
   await accountButton(page).click();
 
   // then: no security page is offered
-  await expect(page.getByRole("menuitem", { name: "Sign out" })).toBeVisible();
+  await expect(page.locator(".account .menu").getByRole("button", { name: "Sign out" })).toBeVisible();
   await expect(securityInMenu(page)).toHaveCount(0);
 });
 
@@ -134,7 +134,7 @@ test("a code of the app turns it on and shows the recovery codes once, to be kep
   await expect(ways).toContainText("Authenticator app");
   await expect(page.getByRole("main")).toContainText("10 of 10 left");
   await page.getByRole("button", { name: "Actions for the authenticator app" }).click();
-  await expect(page.getByRole("menuitem", { name: "Set up again" })).toBeVisible();
+  await expect(page.locator(".way-actions .menu").getByRole("button", { name: "Set up again" })).toBeVisible();
   // and: the codes are not shown again
   await expect(page.getByText(THE_RECOVERY_CODES[0])).toHaveCount(0);
 });
@@ -152,7 +152,7 @@ test("the password turns it off, and it says so", async ({ page }) => {
 
   // when: they turn it off with a password that is not theirs
   await page.getByRole("button", { name: "Actions for the authenticator app" }).click();
-  await page.getByRole("menuitem", { name: "Turn off" }).click();
+  await page.locator(".way-actions .menu").getByRole("button", { name: "Turn off" }).click();
   const asking = page.getByRole("main").locator("form");
   await asking.getByLabel("Your password, to be sure it’s you").fill("not her password");
   await asking.getByRole("button", { name: "Turn off" }).click();

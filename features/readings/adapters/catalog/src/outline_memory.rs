@@ -9,6 +9,7 @@ use transacting::Transaction;
 #[derive(Debug, Clone, Default)]
 struct Book {
     title: Option<(String, u64)>,
+    language: Option<(Option<String>, u64)>,
     outline: Option<(Vec<OutlinedSection>, u64)>,
 }
 
@@ -95,6 +96,27 @@ impl OutlineCatalog for InMemoryOutlineCatalog {
         Ok(true)
     }
 
+    async fn keep_language(
+        &self,
+        transaction: &mut Transaction,
+        project: &ProjectLink,
+        language: Option<&str>,
+        version: u64,
+    ) -> Result<bool, CatalogError> {
+        self.undo_on_rollback(transaction)?;
+        let mut books = self.write();
+        if books.tombstones.contains_key(project) {
+            return Ok(false);
+        }
+        let book = books.kept.entry(project.clone()).or_default();
+        if !is_newer(&book.language, version) {
+            return Ok(false);
+        }
+        book.language = Some((language.map(str::to_owned), version));
+
+        Ok(true)
+    }
+
     async fn forget_book(
         &self,
         transaction: &mut Transaction,
@@ -141,6 +163,10 @@ impl OutlineCatalog for InMemoryOutlineCatalog {
                 .as_ref()
                 .map(|(title, _)| title.clone())
                 .unwrap_or_default(),
+            language: book
+                .language
+                .as_ref()
+                .and_then(|(language, _)| language.clone()),
             sections: book
                 .outline
                 .as_ref()

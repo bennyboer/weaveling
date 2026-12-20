@@ -21,6 +21,7 @@ use crate::projects::project_details;
 use crate::refusals::alarm::Alarm;
 use crate::shared::browser::route;
 use crate::shared::browser::theme;
+use crate::shared::components::disclosure;
 use crate::shared::components::icons;
 use crate::shared::components::icons::Icon;
 use crate::speech;
@@ -255,12 +256,22 @@ pub(crate) fn views_switch(views: Views, here: bool) -> impl IntoView {
     });
     let named = views.here.map_or("masthead-views", |view| view.message());
     let pending = views.pending;
+    let button: NodeRef<html::Button> = NodeRef::new();
 
     html::div()
         .class("views-switch")
         .on(ev::click, |event| event.stop_propagation())
+        .on(
+            ev::keydown,
+            disclosure::closed_on_escape(
+                move || open.get_untracked(),
+                move || open.set(false),
+                button,
+            ),
+        )
         .child((
             html::button()
+                .node_ref(button)
                 .r#type("button")
                 .class("views-button")
                 .attr("aria-current", here.then_some("page"))

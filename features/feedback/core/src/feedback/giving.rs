@@ -146,6 +146,8 @@ impl FeedbackCore {
 
     /// Starts a draft of a comment or a remark about something, which only whoever writes it sees until they submit it,
     /// on a reading copy while it is open. A remark is left only by the authors and owners of the copy's project.
+    /// On a copy not heard of yet, as one just made is heard of a moment later, the draft is kept pending,
+    /// and becomes an ordinary draft once the copy is heard of, where it fits it.
     pub async fn draft(
         &self,
         about: About,
@@ -156,6 +158,14 @@ impl FeedbackCore {
         let comment = Comment::new(comment)?;
         self.assert_about_something(&about)?;
         let copy = feedback::reading_copy_of(&about).ok_or(FeedbackError::RepliesSentAtOnce)?;
+        if self
+            .copies
+            .known(std::slice::from_ref(&copy))
+            .await?
+            .is_empty()
+        {
+            return self.draft_pending(about, kind, comment, agent).await;
+        }
         let known = self
             .open_reading_copies(std::slice::from_ref(&copy))
             .await?;

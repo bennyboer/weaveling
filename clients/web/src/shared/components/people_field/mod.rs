@@ -5,6 +5,7 @@ pub(crate) use addresses::Addresses;
 
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
+use wasm_bindgen::JsCast;
 use web_sys::{ClipboardEvent, KeyboardEvent};
 
 use crate::speech;
@@ -125,6 +126,15 @@ impl PeopleField {
         });
     }
 
+    /// Whether what is in the field keeps it from being invited: an address that is none, or too many.
+    fn is_refused(self) -> bool {
+        let picked = self.picked.with(Vec::len);
+        let most = self.most.get_value();
+
+        self.addresses
+            .with(|held| held.first_broken().is_some() || held.too_many(picked, most))
+    }
+
     fn key_pressed(self, event: &KeyboardEvent) {
         match event.key().as_str() {
             "Enter" => {
@@ -162,26 +172,130 @@ pub(crate) fn people_field(
         suggestions,
     } = on_form;
 
+    let offering = Offering {
+        id,
+        shown: RwSignal::new(false),
+        list: NodeRef::new(),
+        typed: NodeRef::new(),
+    };
+
     html::div().class("field people-field").child((
         html::label()
             .class("label")
             .r#for(id)
             .child(speech::said(label)),
         html::div().class("typing").child((
-            crate::shared::components::people_field::chips(field, id),
-            suggestions,
+            crate::shared::components::people_field::chips(field, offering),
+            html::div()
+                .id(offering.list_id())
+                .node_ref(offering.list)
+                .on(ev::keydown, move |event| offering.key_pressed(&event))
+                .child(move || {
+                    let suggested = suggestions();
+                    _ = offering.shown.try_set(suggested.is_some());
+                    suggested
+                }),
         )),
-        move || crate::shared::components::people_field::not_an_address(field),
-        move || crate::shared::components::people_field::too_many(field),
-        hint.map(|hint| html::span().class("hint").child(speech::said(hint))),
+        move || crate::shared::components::people_field::not_an_address(field, id),
+        move || crate::shared::components::people_field::too_many(field, id),
+        hint.map(|hint| {
+            html::span()
+                .class("hint")
+                .id(format!("{id}-hint"))
+                .child(speech::said(hint))
+        }),
     ))
+}
+
+/// The people suggested under the field, as the field and the keys reach them:
+/// down from the field goes to the first, the arrows move between them, and Escape goes back to the field.
+#[derive(Clone, Copy)]
+struct Offering {
+    id: &'static str,
+    /// Whether anyone is suggested now.
+    shown: RwSignal<bool>,
+    list: NodeRef<html::Div>,
+    typed: NodeRef<html::Input>,
+}
+
+impl Offering {
+    fn list_id(self) -> String {
+        format!("{}-suggestions", self.id)
+    }
+
+    /// What tells of the field: its hint, and what keeps those in it from being invited.
+    fn described_by(self) -> String {
+        format!("{0}-hint {0}-not-an-address {0}-too-many", self.id)
+    }
+
+    fn suggested(self) -> Vec<web_sys::HtmlElement> {
+        let Some(found) = self
+            .list
+            .get_untracked()
+            .and_then(|list| list.query_selector_all(".suggestion").ok())
+        else {
+            return Vec::new();
+        };
+
+        (0..found.length())
+            .filter_map(|nth| found.get(nth))
+            .filter_map(|node| node.dyn_into::<web_sys::HtmlElement>().ok())
+            .collect()
+    }
+
+    /// Goes down from the field to the first one suggested, while anyone is.
+    fn down_from_the_field(self, event: &KeyboardEvent) {
+        if let Some(first) = self.suggested().first() {
+            event.prevent_default();
+            _ = first.focus();
+        }
+    }
+
+    fn key_pressed(self, event: &KeyboardEvent) {
+        let suggested = self.suggested();
+        let active = document().active_element();
+        let at = suggested.iter().position(|each| {
+            active
+                .as_ref()
+                .is_some_and(|active| active == each.unchecked_ref::<web_sys::Element>())
+        });
+        let Some(at) = at else {
+            return;
+        };
+        let going = match event.key().as_str() {
+            "ArrowDown" => suggested.get(at + 1),
+            "ArrowUp" if at == 0 => {
+                self.back_to_the_field(event);
+                return;
+            }
+            "ArrowUp" => suggested.get(at - 1),
+            "Escape" => {
+                self.back_to_the_field(event);
+                return;
+            }
+            _ => return,
+        };
+        event.prevent_default();
+        if let Some(going) = going {
+            _ = going.focus();
+        }
+    }
+
+    fn back_to_the_field(self, event: &KeyboardEvent) {
+        event.prevent_default();
+        event.stop_propagation();
+        if let Some(typed) = self.typed.get_untracked() {
+            _ = typed.focus();
+        }
+    }
 }
 
 /// The addresses finished and the people picked, as chips, and after them the address being typed;
 /// a click anywhere among them goes on typing.
-fn chips(field: PeopleField, id: &'static str) -> impl IntoView {
+fn chips(field: PeopleField, offering: Offering) -> impl IntoView {
     let addresses = field.addresses;
-    let typed: NodeRef<html::Input> = NodeRef::new();
+    let typed = offering.typed;
+    let id = offering.id;
 
     html::div()
         .class("addresses")
@@ -219,31 +333,44 @@ fn chips(field: PeopleField, id: &'static str) -> impl IntoView {
                 .r#type("text")
                 .attr("inputmode", "email")
                 .attr("autocomplete", "off")
+                .attr("aria-describedby", offering.described_by())
+                .attr("aria-controls", offering.list_id())
+                .attr("aria-expanded", move || offering.shown.get().to_string())
+                .attr("aria-invalid", move || field.is_refused().then_some("true"))
                 .prop("value", move || addresses.with(|held| held.typing.clone()))
                 .on(ev::input, move |event| {
                     let written = event_target_value(&event);
                     addresses.update(|held| held.typed(&written));
                 })
-                .on(ev::keydown, move |event| field.key_pressed(&event))
+                .on(ev::keydown, move |event| {
+                    if event.key() == "ArrowDown" {
+                        offering.down_from_the_field(&event);
+                    } else {
+                        field.key_pressed(&event);
+                    }
+                })
                 .on(ev::paste, move |event| field.pasted(&event)),
         ))
 }
 
 /// What says the first address finished is none, while one is.
-fn not_an_address(field: PeopleField) -> Option<impl IntoView + use<>> {
+fn not_an_address(field: PeopleField, id: &'static str) -> Option<impl IntoView + use<>> {
     field
         .addresses
         .with(Addresses::first_broken)
         .map(|address| {
-            html::p().class("hint problem").child(speech::say_with(
-                "invite-not-an-address",
-                &[("address", address.into())],
-            ))
+            html::p()
+                .class("hint problem")
+                .id(format!("{id}-not-an-address"))
+                .child(speech::say_with(
+                    "invite-not-an-address",
+                    &[("address", address.into())],
+                ))
         })
 }
 
 /// What says more are in the field than may be invited at once, while they are.
-fn too_many(field: PeopleField) -> Option<impl IntoView + use<>> {
+fn too_many(field: PeopleField, id: &'static str) -> Option<impl IntoView + use<>> {
     let picked = field.picked.with(Vec::len);
     let most = field.most.get_value();
 
@@ -253,6 +380,7 @@ fn too_many(field: PeopleField) -> Option<impl IntoView + use<>> {
         .then(|| {
             html::p()
                 .class("hint problem")
+                .id(format!("{id}-too-many"))
                 .child(speech::say_with("invite-too-many", &[("max", most.into())]))
         })
 }

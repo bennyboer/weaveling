@@ -4,7 +4,6 @@ mod id;
 mod invitation;
 mod invitations;
 mod inviting_people;
-mod kept_blocks;
 mod scope;
 mod service;
 mod token;
@@ -23,7 +22,10 @@ pub use invitation::{
 };
 pub use invitations::InvitationsCore;
 pub use inviting_people::{MOST_INVITED_AT_ONCE, WorkedWith};
-pub use kept_blocks::{Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject, KeptBlocks};
+pub use kept_blocks::{
+    Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject, HearsBlocks, KeptBlocks,
+    KeptBlocksError,
+};
 pub use scope::{ProjectLink, Role, Scope};
 pub use service::INVITATIONS_EACH_HOUR;
 pub use token::{InvitationToken, InvitationTokenDigest, TokenKey, TokenKeys};

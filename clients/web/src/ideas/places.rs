@@ -5,7 +5,7 @@ use crate::scenes::model::{SceneId, SceneSummary};
 /// Whether any of the places is a section or a scene not known yet.
 pub fn any_unknown(places: &[Place], sections: &[Section], scenes: &[SceneSummary]) -> bool {
     places.iter().any(|place| match place {
-        Place::Section(id) => sections.iter().all(|section| &section.id != id),
+        Place::Section(id) => sections.iter().all(|section| &section.section != id),
         Place::Scene(id) => scenes.iter().all(|scene| &scene.id != id),
     })
 }
@@ -25,7 +25,7 @@ pub fn sections_named(
         .map(|id| {
             let named = sections
                 .iter()
-                .find(|section| section.id == id)
+                .find(|section| section.section == id)
                 .map(|section| section.title.clone())
                 .filter(|title| !title.is_empty())
                 .unwrap_or_else(&untitled);
@@ -65,7 +65,7 @@ mod tests {
 
     fn a_section(id: &str, title: &str) -> Section {
         Section {
-            id: SectionId::from(id.to_owned()),
+            section: SectionId::from(id.to_owned()),
             parent: None,
             title: title.to_owned(),
             attachments: Vec::new(),

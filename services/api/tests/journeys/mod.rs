@@ -732,9 +732,15 @@ pub async fn deleting_a_scene_takes_it_out_of_the_book<B: Backend>() {
 }
 
 pub async fn a_book_is_read_as_its_project_and_its_outline_tell_it<B: Backend>() {
-    // given: a project with an outline
+    // given: a project written in German, with an outline
     let journey = Journey::<B>::relayed().await;
     let project = journey.project("The Loom").await;
+    journey
+        .server
+        .put(&format!("/api/projects/{project}/details"))
+        .json(&json!({ "language": "de", "description": "" }))
+        .await
+        .assert_status_success();
     let outline = journey.outline(&project).await;
 
     // when: a chapter is added, and a part under it
@@ -750,11 +756,12 @@ pub async fn a_book_is_read_as_its_project_and_its_outline_tell_it<B: Backend>()
         "section",
     );
 
-    // then: the book is titled by the project and laid out as the outline is
+    // then: the book is titled by the project, in the language its details name, and laid out as the outline is
     let book = format!("/api/readings/live?project={project}");
     let expected = json!({
         "project": project,
         "title": "The Loom",
+        "language": "de",
         "parts": [
             { "kind": "section", "section": chapter, "depth": 0, "title": "Morning" },
             { "kind": "section", "section": part, "depth": 1, "title": "The market" },
@@ -762,7 +769,7 @@ pub async fn a_book_is_read_as_its_project_and_its_outline_tell_it<B: Backend>()
     });
     assert!(
         until(|| async { journey.read(&book).await == expected }).await,
-        "the readings keep their own book, from the project's name and the outline's state, on {:?}",
+        "the readings keep their own book, from the project's name and details and the outline's state, on {:?}",
         journey.read(&book).await
     );
     journey.end().await;
@@ -1780,7 +1787,8 @@ pub async fn a_guest_joins_through_an_invitation_kept_in_the_guests_database<B: 
     for _ in 0..1_000 {
         invited = journey
             .server
-            .get(&format!("/api/guests/invitations/{token}"))
+            .post("/api/guests/invited-to")
+            .json(&json!({ "token": token }))
             .clear_cookies()
             .await
             .json::<Value>();
@@ -2034,7 +2042,11 @@ pub async fn a_project_an_account_blocks_invites_it_unseen_until_it_is_allowed_a
     // then: ada is told it was not delivered to grace's address, as for any address not reached
     assert!(
         until(|| async {
-            let noticed: Value = server.get("/api/notifications?channel=bell").await.json();
+            let noticed: Value = server
+                .get("/api/notifications?channel=bell")
+                .await
+                .json::<Value>()["notices"]
+                .clone();
             noticed.as_array().is_some_and(|notices| {
                 notices.iter().any(|notice| {
                     notice["about"]["kind"] == "not-delivered"
@@ -2065,7 +2077,11 @@ pub async fn a_project_an_account_blocks_invites_it_unseen_until_it_is_allowed_a
         .assert_status_ok();
 
     // then: she is neither told of it nor sees it among her invitations
-    let noticed: Value = server.get("/api/notifications?channel=bell").await.json();
+    let noticed: Value = server
+        .get("/api/notifications?channel=bell")
+        .await
+        .json::<Value>()["notices"]
+        .clone();
     assert!(
         noticed.as_array().is_some_and(|notices| notices
             .iter()
@@ -2172,7 +2188,11 @@ pub async fn a_known_account_picked_is_told_by_a_notice_and_joins_through_it_as_
         .assert_status_ok();
     let mut shared = Value::Null;
     for _ in 0..1_000 {
-        let noticed: Value = server.get("/api/notifications?channel=bell").await.json();
+        let noticed: Value = server
+            .get("/api/notifications?channel=bell")
+            .await
+            .json::<Value>()["notices"]
+            .clone();
         if let Some(found) = noticed.as_array().and_then(|notices| {
             notices
                 .iter()
@@ -2193,9 +2213,16 @@ pub async fn a_known_account_picked_is_told_by_a_notice_and_joins_through_it_as_
         .to_owned();
 
     // then: its link is told her as made for her account, once the guests list it
-    let told = format!("/api/guests/invitations/{link}");
     assert!(
-        until(|| async { server.get(&told).await.json::<Value>()["for_account"] == true }).await,
+        until(|| async {
+            server
+                .post("/api/guests/invited-to")
+                .json(&json!({ "token": link }))
+                .await
+                .json::<Value>()["for_account"]
+                == true
+        })
+        .await,
         "the guests list the link, which the notice may outrun"
     );
     // and: through it she joins the second copy as herself
@@ -2229,17 +2256,7 @@ async fn a_project_blocked_by_the_forget_link<B: Backend>(
     let project = journey.project(named).await;
     let copy = journey.reading_copy(&project).await;
     let server = &journey.server;
-    journey
-        .posted(
-            "/api/guests/invitations",
-            json!({
-                "subject": format!("reading_copy:{copy}"),
-                "for": "people",
-                "emails": ["lena@example.com"],
-            }),
-            StatusCode::CREATED,
-        )
-        .await;
+    crate::journeys::invited_into(journey, &copy, "lena@example.com").await;
     let drop = journey
         .drop
         .as_ref()
@@ -2312,7 +2329,11 @@ pub async fn an_address_blocking_a_project_is_not_invited_and_finds_the_block_on
     // then: ada is told it was not delivered to lena's address
     assert!(
         until(|| async {
-            let noticed: Value = server.get("/api/notifications?channel=bell").await.json();
+            let noticed: Value = server
+                .get("/api/notifications?channel=bell")
+                .await
+                .json::<Value>()["notices"]
+                .clone();
             noticed.as_array().is_some_and(|notices| {
                 notices.iter().any(|notice| {
                     notice["about"]["kind"] == "not-delivered"
@@ -2492,17 +2513,7 @@ pub async fn an_account_blocking_by_the_forget_link_finds_the_block_with_its_acc
         .assert_status_ok();
     let project = journey.project("Kept Out By Grace").await;
     let copy = journey.reading_copy(&project).await;
-    journey
-        .posted(
-            "/api/guests/invitations",
-            json!({
-                "subject": format!("reading_copy:{copy}"),
-                "for": "people",
-                "emails": ["grace@example.com"],
-            }),
-            StatusCode::CREATED,
-        )
-        .await;
+    crate::journeys::invited_into(&journey, &copy, "grace@example.com").await;
     let drop = journey
         .drop
         .as_ref()
@@ -2568,20 +2579,30 @@ fn mails_dropped_for(drop: &Path, address: &str) -> usize {
         .count()
 }
 
+/// The address invited into a copy just made: at once, where the guests heard of the copy already,
+/// or once they hear of it.
+async fn invited_into<B: Backend>(journey: &Journey<B>, copy: &str, email: &str) {
+    let answered = journey
+        .server
+        .post("/api/guests/invitations")
+        .json(&json!({
+            "subject": format!("reading_copy:{copy}"),
+            "for": "people",
+            "emails": [email],
+        }))
+        .await
+        .status_code();
+
+    assert!(
+        [StatusCode::CREATED, StatusCode::ACCEPTED].contains(&answered),
+        "a copy made a moment ago is invited into at once or once heard of, not refused: {answered}"
+    );
+}
+
 /// Ada sharing a new reading copy of the project with lena's address.
 async fn a_copy_shared_with_lena<B: Backend>(journey: &Journey<B>, project: &str) {
     let copy = journey.reading_copy(project).await;
-    journey
-        .posted(
-            "/api/guests/invitations",
-            json!({
-                "subject": format!("reading_copy:{copy}"),
-                "for": "people",
-                "emails": ["lena@example.com"],
-            }),
-            StatusCode::CREATED,
-        )
-        .await;
+    crate::journeys::invited_into(journey, &copy, "lena@example.com").await;
 }
 
 pub async fn an_address_unsubscribed_by_the_line_in_a_mail_is_mailed_nothing_until_it_resubscribes<
@@ -2618,11 +2639,22 @@ pub async fn an_address_unsubscribed_by_the_line_in_a_mail_is_mailed_nothing_unt
     // when: ada shares another copy with her
     crate::journeys::a_copy_shared_with_lena(&journey, &project).await;
 
-    // then: the share is noted as not delivered by mail, and no second mail goes out
-    let not_mailed = "SELECT count(*) FROM events \
-         WHERE CAST(body AS TEXT) LIKE '%NotDelivered%' AND CAST(body AS TEXT) NOT LIKE '%Noted%'";
+    // then: ada is told the share did not reach lena's address, and no second mail goes out
     assert!(
-        until(|| async { journey.backend.count("notifications", not_mailed).await == 1 }).await,
+        until(|| async {
+            let noticed: Value = server
+                .get("/api/notifications?channel=bell")
+                .await
+                .json::<Value>()["notices"]
+                .clone();
+            noticed.as_array().is_some_and(|notices| {
+                notices.iter().any(|notice| {
+                    notice["about"]["kind"] == "not-delivered"
+                        && notice["about"]["to"] == "lena@example.com"
+                })
+            })
+        })
+        .await,
         "the share's mail is held back"
     );
     assert_eq!(

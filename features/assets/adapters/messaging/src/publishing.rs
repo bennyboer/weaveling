@@ -55,6 +55,7 @@ mod tests {
             height: 800,
             original_size: 300_000,
             variants: vec![384, 768],
+            animated: false,
         }
     }
 

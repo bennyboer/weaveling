@@ -66,6 +66,25 @@ impl ReadingsCore {
         })
     }
 
+    /// Keeps the language a book is written in, as the project's details named it at a version.
+    pub async fn remember_book_language(
+        &self,
+        within: Option<&mut Transaction>,
+        project: &str,
+        language: Option<&str>,
+        version: u64,
+    ) -> Result<(), ReadingsError> {
+        let project = ProjectLink::from(project);
+
+        transacting::joining!(&*self.transactions, within, |transaction| {
+            self.outlines
+                .keep_language(transaction, &project, language, version)
+                .await?;
+
+            Ok(())
+        })
+    }
+
     /// Forgets the book of a project that was deleted, or whose outline was discarded.
     pub async fn forget_book(
         &self,

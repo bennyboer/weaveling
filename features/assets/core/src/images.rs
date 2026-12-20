@@ -20,10 +20,12 @@ pub enum ImageRefused {
 
 /// An upload prepared for storing.
 /// It holds the image as it was uploaded, read and checked, and the variants made from it.
+/// The original is the upload turned upright, without what its camera wrote next to the pixels.
 /// The variants are listed by width, narrowest first.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Prepared {
     pub image: ImageInfo,
+    pub original: Vec<u8>,
     pub variants: Vec<(u32, Vec<u8>)>,
 }
 
@@ -94,7 +96,9 @@ mod tests {
                 height: 400,
                 original_size: 10,
                 variants: vec![384, 500],
+                animated: false,
             },
+            original: vec![0; 10],
             variants: vec![(384, vec![0; 3]), (500, vec![0; 4])],
         };
 

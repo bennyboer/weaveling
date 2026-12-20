@@ -4,6 +4,7 @@ mod letter;
 mod resend;
 mod smtp;
 
+use std::fmt;
 use std::sync::Mutex;
 
 use async_trait::async_trait;
@@ -46,11 +47,21 @@ pub struct Mail {
 /// so a mail server that does not answer holds nothing up for long.
 pub const SENDING_TAKES_AT_MOST: std::time::Duration = std::time::Duration::from_secs(20);
 
-#[derive(Debug, Error)]
-#[error("a mail to {to} could not be sent: {because}")]
+/// A mail that could not be sent, and why.
+/// What is logged of it never names the address it was for.
+#[derive(Error)]
+#[error("a mail could not be sent: {because}")]
 pub struct Unsent {
     pub to: String,
     pub because: String,
+}
+
+impl fmt::Debug for Unsent {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Unsent")
+            .field("because", &self.because)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Why a mailer cannot be made as it is set.
@@ -67,6 +78,12 @@ pub trait Mailer: Send + Sync {
     async fn send(&self, mail: Mail) -> Result<(), Unsent>;
 }
 
+/// Personal data: it writes each mail it is given into the log whole, with its address, subject and body.
+/// A body can hold a name, a code, or a link that signs someone in.
+/// So whoever reads the log can sign in as anyone a mail went to.
+/// It is the one exception to keeping names, addresses, tokens and codes out of the log,
+/// chosen only to try out an instance on one's own.
+/// Kept: as long as whoever runs the instance keeps its log; Weaveling never cleans the log up.
 pub struct LoggingMailer;
 
 #[async_trait]
@@ -157,6 +174,21 @@ mod tests {
                 .get("unsubscribe_link")
                 .is_none()
         );
+    }
+
+    #[test]
+    fn a_mail_not_sent_never_tells_to_whom_it_was() {
+        // given: a mail to ada that could not be sent
+        let unsent = Unsent {
+            to: "ada@example.com".to_owned(),
+            because: "the server is down".to_owned(),
+        };
+
+        // expect: neither what is logged of it nor its debug form names her address
+        assert!(!unsent.to_string().contains("ada@example.com"));
+        assert!(!format!("{unsent:?}").contains("ada@example.com"));
+        // and: it still says why
+        assert!(unsent.to_string().contains("the server is down"));
     }
 
     #[tokio::test]

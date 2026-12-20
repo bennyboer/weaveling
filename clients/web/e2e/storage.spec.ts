@@ -125,7 +125,7 @@ test("the account menu leads to the storage, which lists every upload with what 
 
   // when: she opens her storage from the account menu
   await page.getByRole("banner").getByRole("button", { name: "Account: Ada Lovelace" }).click();
-  await page.getByRole("menu").getByRole("menuitem", { name: "Storage" }).click();
+  await page.locator(".account .menu").getByRole("link", { name: "Storage" }).click();
 
   // then: she sees how much she uses of her limit
   await expect(page.getByRole("heading", { name: "Storage" })).toBeVisible();

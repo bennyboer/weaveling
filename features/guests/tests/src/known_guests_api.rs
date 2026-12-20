@@ -12,8 +12,8 @@ use speech::Language;
 use time::Duration;
 
 use crate::support::{
-    Guests, IssuingAnswer, an_invitation, forgotten, guest_session_set, guests, heard_of, named,
-    on, refusal, signed_up,
+    Guests, INVITED_TO, IssuingAnswer, an_invitation, following_link, forgotten, guest_session_set,
+    guests, heard_of, named, on, refusal, signed_up,
 };
 
 /// A link ada made to the copy, for anyone.
@@ -1180,12 +1180,15 @@ async fn a_link_made_for_a_known_account_lets_in_that_account_alone_as_itself() 
         .token
         .clone()
         .expect("a link made has a token");
-    let link = format!("/guests/invitations/{token}");
 
     // expect: marta, and someone signed out who would be asked to sign in, are told it is made for an account
     for following in [guests.as_("account_marta"), guests.anyone()] {
         assert!(matches!(
-            following.get(&link).await.json::<InvitedToDTO>(),
+            following
+                .post(INVITED_TO)
+                .json(&following_link(&token))
+                .await
+                .json::<InvitedToDTO>(),
             InvitedToDTO::Open {
                 for_account: true,
                 ..
@@ -1195,7 +1198,8 @@ async fn a_link_made_for_a_known_account_lets_in_that_account_alone_as_itself() 
     // and: to tomas it is not there
     guests
         .as_("account_tomas")
-        .get(&link)
+        .post(INVITED_TO)
+        .json(&following_link(&token))
         .await
         .assert_status(StatusCode::NOT_FOUND);
 

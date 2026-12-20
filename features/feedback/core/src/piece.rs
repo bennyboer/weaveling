@@ -135,7 +135,7 @@ pub enum Deleter {
 
 /// The submission a piece was submitted in, as whoever watches its subject is told of it, once for all its pieces:
 /// which submission it was, the subject it was given on, how many comments and remarks it held there,
-/// and the accounts to tell.
+/// the accounts to tell, and whoever gave it, where they are a guest to its project.
 /// Each piece of the submission carries it, so it is heard whichever piece is heard first.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Submission {
@@ -143,7 +143,35 @@ pub struct Submission {
     pub subject: Subject,
     pub comments: u32,
     pub remarks: u32,
-    pub watchers: Vec<AccountId>,
+    pub watchers: Vec<Watcher>,
+    pub by_a_guest: Option<GuestGiver>,
+}
+
+/// An account a submission tells, as it reads what was given: an account that may read the project,
+/// or an account outside the project that reads it as a guest, in the subject shared with it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Watcher {
+    Account(AccountId),
+    AccountAsGuest {
+        account: AccountId,
+        subject: SharedSubject,
+    },
+}
+
+impl Watcher {
+    /// The account it is.
+    pub fn account(&self) -> &AccountId {
+        match self {
+            Self::Account(account) | Self::AccountAsGuest { account, .. } => account,
+        }
+    }
+}
+
+/// Whoever gave a submission as a guest to its project: the name a guest without an account went by as they gave it,
+/// none for an account outside the project, which goes by its own, or where the name is not known.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuestGiver {
+    pub name: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -193,9 +221,12 @@ pub enum FeedbackEvent {
 /// A piece of feedback: what someone says about something in a project, a draft only they see until they submit it.
 /// Once submitted, everyone who may see its subject's feedback sees it, and the authors work it through, marking it done.
 /// Once deleted, its words are erased: it holds neither what it was about nor what it said.
-/// Personal data: what someone wrote, who wrote it, and whom it mentions.
-/// Kept so that the authors can work the feedback through.
+/// Personal data: what someone wrote, who wrote it, and whom it mentions;
+/// for a guest without an account, the name they went by as they submitted it, in its submission.
+/// Kept so that the authors can work the feedback through, and whoever watches it is told who gave it.
 /// Cleaned up: deleting a piece erases its words and the messages sent about it.
+/// `feedback-erase-comments-of-guests-forgotten` collapses what a guest without an account submitted
+/// into a snapshot once they are forgotten, which keeps no submission, so their name goes with it.
 /// What stays is who wrote it, in which project, and when.
 /// Its writer or an owner of its project may delete it.
 /// `feedback-sweep-deleted-reading-copy` deletes every piece of a deleted reading copy.

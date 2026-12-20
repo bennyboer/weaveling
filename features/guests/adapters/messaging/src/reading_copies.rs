@@ -1,19 +1,33 @@
+use std::sync::Arc;
+
+use clock::Clock;
 use guests_core::{GuestsCore, KnownSubject, ProjectLink, ReadingCopyLink, Subject};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
+use outbox::{Origin, Outbox};
 use projects_contract::context::PROJECT;
 use readings_contract::{DELETED, EXTENDED, MADE, RENAMED, ReadingCopyEventDTO};
 use transacting::Transaction;
 
+use crate::pending::{SEND_PENDING, SendPendingDTO};
+
 /// Hears each reading copy made, renamed, extended and deleted, so the guests feature knows the project a copy is of,
 /// its name and until when it is open; once a copy is deleted, its invitations are deleted with it.
+/// Once a copy is made, `follow-up.guest-invitation.send-pending` is put in the outbox in the same transaction,
+/// so whoever was invited to it before it was heard of is invited.
 pub struct RememberReadingCopiesListener {
     guests: GuestsCore,
+    outbox: Arc<dyn Outbox>,
+    clock: Arc<dyn Clock>,
 }
 
 impl RememberReadingCopiesListener {
-    pub fn new(guests: GuestsCore) -> Self {
-        Self { guests }
+    pub fn new(guests: GuestsCore, outbox: Arc<dyn Outbox>, clock: Arc<dyn Clock>) -> Self {
+        Self {
+            guests,
+            outbox,
+            clock,
+        }
     }
 }
 
@@ -31,12 +45,13 @@ impl KeptHandler for RememberReadingCopiesListener {
         let told = eventpublishing::published_in::<ReadingCopyEventDTO>(message)?;
         let subject = Subject::ReadingCopy(ReadingCopyLink::from(told.aggregate.id.as_str()));
         let version = told.aggregate.version;
+        let made = matches!(told.event.body, ReadingCopyEventDTO::Made { .. });
         let open_until = match told.event.body {
             ReadingCopyEventDTO::Made {
                 name, open_until, ..
             } => {
                 self.guests
-                    .remember_subject_name(Some(transaction), &subject, &name, version)
+                    .remember_subject_name(Some(&mut *transaction), &subject, &name, version)
                     .await?;
                 open_until
             }
@@ -65,10 +80,9 @@ impl KeptHandler for RememberReadingCopiesListener {
             None => None,
         };
 
-        Ok(self
-            .guests
+        self.guests
             .remember_subject(
-                Some(transaction),
+                Some(&mut *transaction),
                 &subject,
                 &KnownSubject {
                     project: ProjectLink::from(project.as_str()),
@@ -76,14 +90,28 @@ impl KeptHandler for RememberReadingCopiesListener {
                 },
                 version,
             )
-            .await?)
+            .await?;
+        if made {
+            self.outbox
+                .enqueue_follow_up_within(
+                    transaction,
+                    Origin::unversioned(&told.aggregate.id, "reading-copy"),
+                    message,
+                    SEND_PENDING,
+                    &SendPendingDTO {
+                        reading_copy: told.aggregate.id.clone(),
+                    },
+                    self.clock.now(),
+                )
+                .await?;
+        }
+
+        Ok(())
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
-
     use access::{InMemoryAccess, KeptAccess};
     use account_names::InMemoryAccountNames;
     use clock::FixedClock;
@@ -95,7 +123,8 @@ mod tests {
     };
     use guests_core::SubjectCatalog;
     use inbox::{InMemoryInbox, Inboxed};
-    use messaging::{Listener, RoutingKey};
+    use messaging::{FakePublisher, Listener, RoutingKey};
+    use outbox::InMemoryOutbox;
     use serde_json::{Value, json};
     use throttling::InMemoryThrottles;
     use time::OffsetDateTime;
@@ -128,6 +157,8 @@ mod tests {
             access.clone(),
             Arc::new(access),
             Arc::new(InMemoryThrottles::default()),
+            Arc::new(guests_catalog::InMemoryMailBlocks::new()),
+            Arc::new(guests_catalog::InMemoryPendingGuestInvitations::new()),
             clock.clone(),
             AddressKey::drawn(),
         );
@@ -135,7 +166,14 @@ mod tests {
         Bench {
             subjects,
             listener: Inboxed::new(
-                RememberReadingCopiesListener::new(guests),
+                RememberReadingCopiesListener::new(
+                    guests,
+                    Arc::new(InMemoryOutbox::new(
+                        Arc::new(FakePublisher::default()),
+                        clock.clone(),
+                    )),
+                    clock.clone(),
+                ),
                 transactions,
                 Arc::new(InMemoryInbox::new(clock)),
             ),

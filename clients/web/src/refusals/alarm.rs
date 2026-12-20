@@ -148,13 +148,15 @@ impl Alarm {
                         .child(icons::mark(Icon::Flash))
                 })
             },
-            move || self.is_noting().then(|| self.note()),
+            crate::shared::components::status::status(move || {
+                self.is_noting().then(|| self.note())
+            }),
             move || self.is_looking().then(|| dialog::refusals_dialog(self)),
         )
     }
 
     fn note(self) -> impl IntoView {
-        html::div().class("refused-note").role("status").child((
+        html::div().class("refused-note").child((
             html::span().child(speech::said("alarm-note")),
             html::button()
                 .r#type("button")

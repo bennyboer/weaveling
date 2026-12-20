@@ -20,7 +20,7 @@ pub fn told_quietly(desk: WritingDesk) {
                 ));
                 return;
             }
-            around = desk.structure.parent_of(&section);
+            around = untrack(|| desk.structure.parent_of(&section));
         }
     });
 

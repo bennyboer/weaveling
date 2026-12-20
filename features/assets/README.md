@@ -13,15 +13,16 @@ Its `ImageInfo` stores:
 
 `total_size` is every byte stored for the asset: the original plus all its variants. This is the number that counts against how much the installation may store. The messages about a project's asset name its project. The messages about an account's asset name no project.
 
-**The original is never handed out.** It is only kept so that variants can be made from it. The original can hold private data: a photo from a phone, for example, records where it was taken. The variants are WebP images made at upload, and only they are shown.
+**The original is never handed out.** It is only kept so that variants can be made from it. The original can hold private data: a photo from a phone, for example, records where it was taken. The variants are made at upload, and only they are shown. They are WebP images, or GIFs for an animated image.
 
 **An upload is read as an image behind the `Images` port.** `WebpImages` in `adapters/images` implements this port. It is the only place where the image encoder is chosen. It works like this:
 
-- The kind of image is recognised by its bytes: JPEG, PNG, GIF or WebP. For a GIF, only its first frame is used. Anything else, an SVG for example, is refused as not an image.
-- An image is refused as too large if one side is longer than 16,384 pixels, or if it has more than fifty million pixels. This check happens after reading only the header. So a small file that claims to be a huge picture uses no memory.
+- The kind of image is recognised by its bytes: JPEG, PNG, GIF or WebP. Anything else, an SVG for example, is refused as not an image.
+- An image is refused as too large if one side is longer than 16,384 pixels, or if it has more than fifty million pixels. For an animated GIF, the pixels of all its frames count together. This check happens after reading only the header. So a small file that claims to be a huge picture uses no memory.
 - The image is turned upright, as its camera recorded.
 - Variants are made in every width of 96, 192, 384, 768, 1,536 and 3,072 that is narrower than the image. The two narrow widths are for small pictures, such as an account's picture in the masthead (*added in slice 11c, 2026-11-14*); images uploaded before keep the variants they had. If the image is narrower than the widest of these, a variant in its own width is made too. A variant is never wider than the image. Each variant is made from the next wider one.
 - The variants are encoded as WebP by `gamut-webp` at quality 75. They keep transparency only if the image has any.
+- A GIF of more than one frame is animated, and `gamut-webp` writes no animations. So its original and its variants are written as GIFs, frame by frame. Each frame is shown as long as before, and the animation loops without end. `ImageInfo::animated` records this, and its variants are handed out as `image/gif`.
 
 The widths are stored in the `ImageInfo`. `Prepared::total_size` counts the original and every variant. This work is slow. So the upload runs it on blocking threads beside the async runtime, and only for a few uploads at a time.
 
@@ -108,7 +109,7 @@ It does not say which widths were made. Only the feature itself hands out the va
 - `GET /assets/projects/{project}` lists the assets a project holds, the newest first, whoever uploaded them, for anyone who may read the project (`AssetsCore::assets_in`). The writing view asks it with `?type=image` when an image is put into a scene. It pages like `GET /assets`, fifty at a time with `?after=`, and answers `ProjectAssetsDTO` with each asset's id, content type, picture and moment of upload.
   The type is filtered by the catalog, not by the client, so every page is full whatever else the project holds. The catalog matches the formats of that type. Every format is an image today. It is read by `uploads_of` with `UploadsOf::Project`, on the index `(owner_kind, owner, uploaded_at DESC, id)`. Someone who may not read the project is told `404`, as if there were none.
 - `POST /assets/{id}/copies?project=` copies an image into a project, so the project holds it as its own (`AssetsCore::copy_into`). The copy is made from the stored original, the way an upload is, so it is checked against the same limits and counts against the copying account. Whoever copies must be able to see the image, or it is `404`, and must be able to write in the project, or it is `403 not-an-author`. It answers `201` with the copy's `AssetDTO`. The writing view uses it when an image of one's own, or one from another project, is chosen for a scene.
-- `GET /assets/{id}/content?width=` returns the narrowest variant that is at least as wide as asked, or else the widest. It is sent as `image/webp` with `Cache-Control: private, max-age=31536000, immutable`, because an asset's pieces never change.
+- `GET /assets/{id}/content?width=` returns the narrowest variant that is at least as wide as asked, or else the widest. It is sent as `image/webp`, or as `image/gif` for an animated image, with `Cache-Control: private, max-age=31536000, immutable`, because an asset's pieces never change.
 - `DELETE /assets/{id}` answers `204`.
 - `PUT /assets/accounts/{account}/limit` with `{ "most": bytes }` gives an account a limit of its own. `DELETE` on the same route takes it back. Both answer `204`. Only an operator may use them, everyone else gets `403 not-an-operator`. The assets feature knows who is an operator from the accounts' messages, through `RememberOperatorsListener`. A limit larger than every backend can count, `MOST_COUNTED`, is refused with `422 asset-limit-uncountable`.
 - `GET /assets/storage` tells an operator how much the instance holds and the most it may hold (`InstanceStorageDTO`).

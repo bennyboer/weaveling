@@ -4,12 +4,14 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+serde = { workspace = true }
 async-trait = { workspace = true }
 
 account-names = { version = "0.1.0", path = "../../../../libraries/account-names", package = "weaveling-account-names" }
 access = { version = "0.1.0", path = "../../../../libraries/access", package = "weaveling-access" }
 clock = { version = "0.1.0", path = "../../../../libraries/clock", package = "weaveling-clock" }
 eventpublishing = { version = "0.1.0", path = "../../../../libraries/eventpublishing", package = "weaveling-eventpublishing" }
+email = { version = "0.1.0", path = "../../../../libraries/email", package = "weaveling-email", features = ["digest"] }
 eventsourcing = { version = "0.1.0", path = "../../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 inbox = { version = "0.1.0", path = "../../../../libraries/inbox", package = "weaveling-inbox" }
 messaging = { version = "0.1.0", path = "../../../../libraries/messaging", package = "weaveling-messaging" }
@@ -20,6 +22,7 @@ guests-contract = { version = "0.1.0", path = "../../contract", package = "weave
 guests-core = { version = "0.1.0", path = "../../core", package = "weaveling-guests-core" }
 
 # Foreign contracts: another feature's published events.
+blocks-contract = { version = "0.1.0", path = "../../../blocks/contract", package = "weaveling-blocks-contract" }
 accounts-contract = { version = "0.1.0", path = "../../../accounts/contract", package = "weaveling-accounts-contract" }
 feedback-contract = { version = "0.1.0", path = "../../../feedback/contract", package = "weaveling-feedback-contract" }
 members-contract = { version = "0.1.0", path = "../../../members/contract", package = "weaveling-members-contract" }
@@ -28,7 +31,6 @@ readings-contract = { version = "0.1.0", path = "../../../readings/contract", pa
 
 [dev-dependencies]
 speech = { version = "0.1.0", path = "../../../../libraries/speech", package = "weaveling-speech" }
-email = { version = "0.1.0", path = "../../../../libraries/email", package = "weaveling-email", features = ["digest"] }
 throttling = { version = "0.1.0", path = "../../../../libraries/throttling", package = "weaveling-throttling" }
 guests-catalog = { version = "0.1.0", path = "../catalog", package = "weaveling-guests-catalog" }
 serde_json = { workspace = true }

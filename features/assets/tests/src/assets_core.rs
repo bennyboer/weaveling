@@ -1,11 +1,12 @@
 use assets_core::{
-    AssetsError, Bound, Format, ImageRefused, Limit, Limits, Owner, ProjectLink, Usage,
+    AssetsError, Bound, Contents, Format, ImageRefused, Limit, Limits, Owner, Piece, ProjectLink,
+    Usage,
 };
 use eventsourcing::{AccountId, Agent, ServiceError};
 
 use crate::wiring::{
-    THE_LOOM, a_workbench, a_workbench_limited, a_workbench_refusing, a_workbench_without_accounts,
-    ada, bo, grace,
+    A_STRIPPED_ORIGINAL, AN_ANIMATION, THE_LOOM, a_workbench, a_workbench_limited,
+    a_workbench_refusing, a_workbench_without_accounts, ada, bo, grace,
 };
 
 const A_PHOTO: &[u8] = b"the bytes of a photo, as uploaded";
@@ -33,14 +34,20 @@ async fn an_author_uploads_a_photo_into_a_project_kept_with_its_variants_and_wha
     let asset = standing.state;
     assert_eq!(asset.owner(), &Owner::Project(ProjectLink::from(THE_LOOM)));
     assert_eq!(asset.image().format, Format::Jpeg);
-    assert_eq!(asset.image().original_size, A_PHOTO.len() as u64);
+    assert_eq!(
+        asset.image().original_size,
+        A_STRIPPED_ORIGINAL.len() as u64
+    );
     assert_eq!(asset.image().variants, [384, 768, 1_280]);
     // and: what it takes is the original and every variant
     let variants: u64 = [384, 768, 1_280]
         .map(|width| format!("the {width} wide variant").len() as u64)
         .iter()
         .sum();
-    assert_eq!(asset.total_size(), A_PHOTO.len() as u64 + variants);
+    assert_eq!(
+        asset.total_size(),
+        A_STRIPPED_ORIGINAL.len() as u64 + variants
+    );
     // and: the original and three variants are kept
     assert_eq!(wired.contents.pieces(), 4);
     // and: the installation, Ada and the loom hold it
@@ -56,6 +63,31 @@ async fn an_author_uploads_a_photo_into_a_project_kept_with_its_variants_and_wha
     // and: it was asked of the images once
     assert_eq!(wired.images.asked(), 1);
     assert!(!id.to_string().is_empty());
+}
+
+#[tokio::test]
+async fn the_original_kept_is_the_prepared_one_without_what_its_camera_wrote() {
+    // given: Ada, an owner of the loom
+    let wired = a_workbench().await;
+
+    // when: she uploads a photo into it
+    let (id, _) = wired
+        .assets
+        .upload_into(THE_LOOM, A_PHOTO.to_vec(), &ada())
+        .await
+        .expect("an author uploads");
+
+    // then: the original kept is the one the images prepared, not the upload
+    assert_eq!(
+        wired
+            .contents
+            .read(&id, Piece::Original)
+            .await
+            .expect("the contents should be reached")
+            .as_deref(),
+        Some(A_STRIPPED_ORIGINAL),
+        "an upload may carry where it was taken, which is kept nowhere"
+    );
 }
 
 #[tokio::test]
@@ -91,6 +123,27 @@ async fn whoever_reads_the_project_sees_the_narrowest_variant_as_wide_as_asked_a
         );
         assert_eq!(content.content_type, "image/webp");
     }
+}
+
+#[tokio::test]
+async fn the_variants_of_an_animation_are_handed_out_as_gifs_so_they_keep_moving() {
+    // given: an animated GIF in the loom
+    let wired = a_workbench().await;
+    let (id, _) = wired
+        .assets
+        .upload_into(THE_LOOM, AN_ANIMATION.to_vec(), &ada())
+        .await
+        .expect("an author uploads");
+
+    // when: Bo, a reader, looks at it
+    let content = wired
+        .assets
+        .content(&id.to_string(), Some(384), &bo())
+        .await
+        .expect("a reader sees it");
+
+    // then: the variant is handed out as a GIF
+    assert_eq!(content.content_type, "image/gif");
 }
 
 #[tokio::test]

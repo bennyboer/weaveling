@@ -61,9 +61,9 @@ fn last_own_link_mailed(guests: &Guests) -> String {
     let last = mailed.last().expect("priya was mailed");
     let at = last
         .body
-        .find(&format!("{SERVED_AT}/guest/"))
+        .find(&format!("{SERVED_AT}/guest#"))
         .expect("the mail holds her own link")
-        + format!("{SERVED_AT}/guest/").len();
+        + format!("{SERVED_AT}/guest#").len();
 
     last.body[at..at + 48].to_owned()
 }

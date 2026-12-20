@@ -19,6 +19,9 @@ use crate::writing::scene_copies::SceneCopies;
 use crate::writing::shaping::{Intent, Naming, Spot};
 use outline_contract::OutlineEventDTO;
 
+/// The book's outline as the writing view holds it, and the changes made to it.
+/// Every question it answers is tracked, so a view that asks one is drawn again when the outline
+/// changes. An act that only decides on the outline as it stands asks inside `untrack`.
 #[derive(Clone, Copy)]
 pub struct Structure {
     project: StoredValue<ProjectId>,
@@ -134,158 +137,101 @@ impl Structure {
     }
 
     pub fn is_unshaped(self) -> bool {
-        self.outline.with(|outline| {
-            outline
-                .as_ref()
-                .is_some_and(|book| book.sections.is_empty())
-        })
+        self.read(|book| book.sections.top().is_empty())
+            .unwrap_or(false)
     }
 
+    /// Each section with how deep it is nested, in reading order.
     pub fn sections(self) -> Vec<(usize, Section)> {
-        self.outline.with(|outline| {
-            outline
-                .as_ref()
-                .map(|book| {
-                    book.in_reading_order()
-                        .into_iter()
-                        .map(|(depth, section)| (depth, section.clone()))
-                        .collect()
+        self.read(|book| {
+            book.sections
+                .reading_order()
+                .into_iter()
+                .filter_map(|(depth, section)| {
+                    book.sections
+                        .placement_of(section)
+                        .map(|placed| (depth, placed))
                 })
-                .unwrap_or_default()
+                .collect()
         })
+        .unwrap_or_default()
     }
 
     pub fn scenes_of(self, section: &SectionId) -> Vec<SceneId> {
-        self.outline.with(|outline| {
-            outline
-                .as_ref()
-                .and_then(|book| book.sections.iter().find(|held| &held.id == section))
-                .map(Section::scenes)
-                .unwrap_or_default()
-        })
+        self.read(|book| book.scenes_of(section))
+            .unwrap_or_default()
     }
 
     pub fn ideas_of(self, section: &SectionId) -> Vec<IdeaId> {
-        self.outline.with(|outline| {
-            outline
-                .as_ref()
-                .and_then(|book| book.sections.iter().find(|held| &held.id == section))
-                .map(Section::ideas)
-                .unwrap_or_default()
-        })
+        self.read(|book| book.ideas_of(section)).unwrap_or_default()
     }
 
     pub fn section_holding(self, scene: &SceneId) -> Option<SectionId> {
-        self.read_untracked(|book| {
+        self.read(|book| {
             book.sections
-                .iter()
-                .find(|section| section.scenes().contains(scene))
-                .map(|section| section.id.clone())
+                .section_holding(&Attachment::Scene(scene.clone()))
+                .cloned()
         })
         .flatten()
     }
 
     pub fn has_children(self, section: &SectionId) -> bool {
-        self.read_untracked(|book| {
-            book.sections
-                .iter()
-                .any(|held| held.parent.as_ref() == Some(section))
-        })
-        .unwrap_or(false)
+        self.read(|book| !book.sections.children_of(section).is_empty())
+            .unwrap_or(false)
     }
 
     pub fn top_level(self) -> Vec<SectionId> {
-        self.read_untracked(|book| {
-            book.in_reading_order()
-                .into_iter()
-                .filter(|(depth, _)| *depth == 0)
-                .map(|(_, section)| section.id.clone())
-                .collect()
-        })
-        .unwrap_or_default()
+        self.read(|book| book.sections.top().to_vec())
+            .unwrap_or_default()
     }
 
     pub fn first_section(self) -> Option<SectionId> {
-        self.outline.with(|outline| {
-            outline
-                .as_ref()?
-                .in_reading_order()
-                .first()
-                .map(|(_, section)| section.id.clone())
-        })
+        self.read(|book| book.sections.top().first().cloned())
+            .flatten()
     }
 
     pub fn title_of(self, section: &SectionId) -> Option<String> {
-        self.outline.with(|outline| {
-            outline
-                .as_ref()?
-                .sections
-                .iter()
-                .find(|held| &held.id == section)
-                .map(|held| held.title.clone())
-        })
+        self.read(|book| book.sections.title_of(section).cloned())
+            .flatten()
     }
 
+    /// The section and every section inside it, in reading order.
     pub fn sections_within(self, section: &SectionId) -> Vec<SectionId> {
-        self.read_untracked(|book| {
-            let read = book.in_reading_order();
-            let Some(start) = read.iter().position(|(_, held)| &held.id == section) else {
-                return Vec::new();
-            };
-            let (depth, _) = read[start];
+        self.read(|book| book.sections.within(section).into_iter().cloned().collect())
+            .unwrap_or_default()
+    }
 
-            read[start..]
-                .iter()
-                .enumerate()
-                .take_while(|(nth, (nested, _))| *nth == 0 || *nested > depth)
-                .map(|(_, (_, held))| held.id.clone())
+    /// The scenes of the section and of every section inside it, in reading order.
+    pub fn scenes_within(self, section: &SectionId) -> Vec<SceneId> {
+        self.read(|book| {
+            book.sections
+                .within(section)
+                .into_iter()
+                .flat_map(|within| book.scenes_of(within))
                 .collect()
         })
         .unwrap_or_default()
     }
 
-    pub fn scenes_within(self, section: &SectionId) -> Vec<SceneId> {
-        self.outline.with(|outline| {
-            let Some(book) = outline.as_ref() else {
-                return Vec::new();
-            };
-            let read = book.in_reading_order();
-            let Some(start) = read.iter().position(|(_, held)| &held.id == section) else {
-                return Vec::new();
-            };
-            let (depth, _) = read[start];
-
-            read[start..]
-                .iter()
-                .enumerate()
-                .take_while(|(nth, (nested, _))| *nth == 0 || *nested > depth)
-                .flat_map(|(_, (_, held))| held.scenes())
+    pub fn every_scene(self) -> Vec<SceneId> {
+        self.read(|book| {
+            book.sections
+                .reading_order()
+                .into_iter()
+                .flat_map(|(_, section)| book.scenes_of(section))
                 .collect()
         })
-    }
-
-    pub fn every_scene(self) -> Vec<SceneId> {
-        self.outline.with(|outline| {
-            outline
-                .as_ref()
-                .map(|book| {
-                    book.in_reading_order()
-                        .into_iter()
-                        .flat_map(|(_, section)| section.scenes())
-                        .collect()
-                })
-                .unwrap_or_default()
-        })
+        .unwrap_or_default()
     }
 
     pub fn last_section(self) -> Option<SectionId> {
-        self.outline.with(|outline| {
-            outline
-                .as_ref()?
-                .in_reading_order()
+        self.read(|book| {
+            book.sections
+                .reading_order()
                 .last()
-                .map(|(_, section)| section.id.clone())
+                .map(|(_, section)| (*section).clone())
         })
+        .flatten()
     }
 
     pub fn ends_in_a_scene(self) -> bool {
@@ -294,88 +240,52 @@ impl Structure {
     }
 
     pub fn parent_of(self, section: &SectionId) -> Option<SectionId> {
-        self.read_untracked(|book| book.parent_of(section))
+        self.read(|book| book.sections.parent_of(section).cloned())
             .flatten()
     }
 
-    pub fn depth_in_book(self, section: &SectionId) -> usize {
-        self.outline.with(|outline| {
-            outline
-                .as_ref()
-                .and_then(|book| {
-                    book.in_reading_order()
-                        .into_iter()
-                        .find(|(_, held)| &held.id == section)
-                        .map(|(depth, _)| depth)
-                })
-                .unwrap_or(0)
-        })
+    /// How many sections a section lies inside; nought for one not in the book.
+    pub fn depth_of(self, section: &SectionId) -> usize {
+        self.read(|book| book.sections.depth_of(section))
+            .flatten()
+            .unwrap_or(0)
     }
 
-    pub fn depth_of(self, section: &SectionId) -> usize {
-        self.read_untracked(|book| {
-            book.in_reading_order()
-                .into_iter()
-                .find(|(_, held)| &held.id == section)
-                .map(|(depth, _)| depth)
+    /// The last section within a section, read in order: the section itself when nothing lies inside it.
+    pub fn end_of_block(self, section: &SectionId) -> Option<SectionId> {
+        self.read(|book| {
+            book.sections
+                .within(section)
+                .last()
+                .map(|end| (*end).clone())
         })
         .flatten()
-        .unwrap_or(0)
     }
 
-    pub fn end_of_block(self, section: &SectionId) -> Option<SectionId> {
-        self.outline.with(|outline| {
-            let book = outline.as_ref()?;
-            let read = book.in_reading_order();
-            let start = read.iter().position(|(_, held)| &held.id == section)?;
-            let (depth, _) = read[start];
+    pub fn id(self) -> Option<OutlineId> {
+        self.read(|book| book.id.clone())
+    }
 
-            read[start..]
-                .iter()
-                .take_while(|(nested, held)| &held.id == section || *nested > depth)
-                .last()
-                .map(|(_, held)| held.id.clone())
-        })
+    pub fn holds(self, scene: &SceneId) -> bool {
+        self.read(|book| book.holds(&Attachment::Scene(scene.clone())))
+            .unwrap_or(false)
+    }
+
+    pub fn can_nest(self, section: &SectionId) -> bool {
+        self.read(|book| book.can_demote(section)).unwrap_or(false)
+    }
+
+    pub fn can_lift(self, section: &SectionId) -> bool {
+        self.read(|book| book.can_promote(section)).unwrap_or(false)
+    }
+
+    pub fn is_pinned(self, idea: &IdeaId) -> bool {
+        self.read(|book| book.holds(&Attachment::Idea(idea.clone())))
+            .unwrap_or(false)
     }
 
     pub fn read<T>(self, reading: impl FnOnce(&Outline) -> T) -> Option<T> {
         self.outline.with(|outline| outline.as_ref().map(reading))
-    }
-
-    pub fn read_untracked<T>(self, reading: impl FnOnce(&Outline) -> T) -> Option<T> {
-        self.outline
-            .with_untracked(|outline| outline.as_ref().map(reading))
-    }
-
-    pub fn id(self) -> Option<OutlineId> {
-        self.read_untracked(|book| book.id.clone())
-    }
-
-    pub fn holds(self, scene: &SceneId) -> bool {
-        self.read_untracked(|book| {
-            book.sections
-                .iter()
-                .any(|section| section.scenes().contains(scene))
-        })
-        .unwrap_or(false)
-    }
-
-    pub fn can_nest(self, section: &SectionId) -> bool {
-        self.read_untracked(|book| book.can_demote(section))
-            .unwrap_or(false)
-    }
-
-    pub fn can_lift(self, section: &SectionId) -> bool {
-        self.read_untracked(|book| book.can_promote(section))
-            .unwrap_or(false)
-    }
-
-    pub fn is_pinned(self, idea: &IdeaId) -> bool {
-        self.outline.with(|outline| {
-            outline
-                .as_ref()
-                .is_some_and(|book| book.holds(&Attachment::Idea(idea.clone())))
-        })
     }
 
     pub fn retitle(self, section: SectionId, title: String) {

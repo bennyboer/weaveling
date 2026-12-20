@@ -1,9 +1,10 @@
 use axum::http::StatusCode;
+use std::str::FromStr;
 use std::sync::Arc;
 
 use eventsourcing::{AccountId, Agent};
 use feedback_contract::{WatchingDTO, refused};
-use feedback_core::{ReadingCopyLink, Subject};
+use feedback_core::{FeedbackId, ReadingCopyLink, Subject};
 use feedback_messaging::{StopWatchingOfMembersGoneListener, WatchReadingCopiesMadeListener};
 use inbox::{InMemoryInbox, Inboxed};
 use members_contract::REMOVED;
@@ -244,6 +245,61 @@ async fn whoever_made_a_copy_watches_it_from_the_start() {
     // then: he watches it, and nobody else does
     assert!(watches(&otto).await);
     assert!(!watches(&support::as_(&feedback, "account_bea")).await);
+}
+
+#[tokio::test]
+async fn a_copy_made_and_deleted_before_its_making_is_heard_is_watched_by_nobody() {
+    // given: the feedback, and the copy swept as deleted before its making is heard
+    let feedback = wiring::a_workbench().await;
+    feedback
+        .forget_reading_copy(
+            None,
+            &ReadingCopyLink::from(READING_COPY),
+            clock::at(1_700_000_000),
+        )
+        .await
+        .expect("forgetting should succeed");
+    feedback
+        .sweep_reading_copy(&ReadingCopyLink::from(READING_COPY))
+        .await
+        .expect("sweeping should succeed");
+
+    // when: the readings tell that otto made it
+    heard(
+        &feedback,
+        &the_copy_made_by(&Agent::Account(AccountId::from("account_otto"))),
+    )
+    .await;
+
+    // then: nobody watches it, as nothing would end the watch
+    assert!(watchers_of_the_copy(&feedback).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_thread_deleted_before_a_piece_in_it_is_heard_is_watched_by_nobody() {
+    // given: the feedback, and bea's comment, deleted
+    let feedback = wiring::a_workbench().await;
+    let bea = support::as_(&feedback, "account_bea");
+    let comment =
+        support::drafted(&bea, support::a_passage(), support::saying("Which boats?")).await;
+    support::submitting_on(&bea, READING_COPY).await;
+    bea.delete(&format!("/feedback/{}", comment.id)).await;
+    let thread = FeedbackId::from_str(&comment.id).expect("an id the feedback gave");
+
+    // when: her watching its thread is asked for only now, as a late submission would
+    feedback
+        .watch_thread_written_in(None, thread, &AccountId::from("account_bea"))
+        .await
+        .expect("a thread gone is passed by");
+    feedback.settle().await;
+
+    // then: nobody watches the thread, as nothing would end the watch
+    let watchers = feedback
+        .watchers()
+        .watchers_of(&Subject::Feedback(thread))
+        .await
+        .expect("asking should succeed");
+    assert!(watchers.is_empty());
 }
 
 #[tokio::test]

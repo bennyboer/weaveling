@@ -9,7 +9,7 @@ use eventsourcing::{AccountId, Agent, InMemoryEventStore, Version};
 use notifications_catalog::{InMemoryKeptBlocks, InMemoryNoticeCatalog};
 use notifications_contract::{
     AboutDTO, ChannelDTO, ChooseChannelsRequest, InvitedIntoDTO, NoticeDTO, NotificationSettingDTO,
-    NotificationSettingsDTO, SharedDTO, refused,
+    NotificationSettingsDTO, OpenNoticesResponse, SharedDTO, refused, role,
 };
 use notifications_core::{
     About, AddressKey, Channels, FeedbackLink, GuestInvitationLink, InvitationLink, InvitedInto,
@@ -91,10 +91,89 @@ fn a_workbench() -> Served {
 }
 
 async fn listed(server: &TestServer) -> Vec<NoticeDTO> {
+    open_in_the_bell(server).await.notices
+}
+
+async fn open_in_the_bell(server: &TestServer) -> OpenNoticesResponse {
     let answered = server.get("/notifications?channel=bell").await;
     answered.assert_status_ok();
 
     answered.json()
+}
+
+#[test]
+fn a_role_is_named_alike_in_the_mails_and_on_the_wire() {
+    // expect: each role's name in the core is the one the wire tells
+    for (named, told) in [
+        (Role::Owner, role::OWNER),
+        (Role::Author, role::AUTHOR),
+        (Role::Reader, role::READER),
+    ] {
+        assert_eq!(
+            named.name(),
+            told,
+            "the client reads a role by the name the wire tells, and the mails select their words by it"
+        );
+    }
+}
+
+#[tokio::test]
+async fn the_newest_fifty_open_notices_are_listed_and_all_of_them_are_counted() {
+    // given: fifty-one listed notices for bo
+    let served = a_workbench();
+    for _ in 0..51 {
+        served.a_listed_notice_for_bo(Role::Reader, None).await;
+    }
+
+    // when: bo lists its open notices
+    let open = open_in_the_bell(&served.as_account("account_bo")).await;
+
+    // then: fifty are listed, and fifty-one counted
+    assert_eq!(open.notices.len(), 50);
+    assert_eq!(open.count, 51);
+}
+
+#[tokio::test]
+async fn one_s_own_open_notice_is_read_alone_as_it_is_listed() {
+    // given: a listed notice for bo
+    let served = a_workbench();
+    let notice = served.a_listed_notice_for_bo(Role::Author, None).await;
+    let bo_s = served.as_account("account_bo");
+
+    // when: bo reads it alone
+    let answered = bo_s
+        .get(&format!("/notifications/{notice}?channel=bell"))
+        .await;
+
+    // then: it is as listed
+    answered.assert_status_ok();
+    assert_eq!(answered.json::<NoticeDTO>(), listed(&bo_s).await[0]);
+    // and: cy is not told of it
+    served
+        .as_account("account_cy")
+        .get(&format!("/notifications/{notice}?channel=bell"))
+        .await
+        .assert_status(StatusCode::NOT_FOUND);
+    // and: it is not there by mail, which it does not come by
+    bo_s.get(&format!("/notifications/{notice}?channel=mail"))
+        .await
+        .assert_status(StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn a_dismissed_notice_is_not_there_to_read_alone() {
+    // given: a notice of bo's that bo dismissed
+    let served = a_workbench();
+    let notice = served.a_listed_notice_for_bo(Role::Reader, None).await;
+    let bo_s = served.as_account("account_bo");
+    bo_s.post(&format!("/notifications/{notice}/dismissed"))
+        .await
+        .assert_status(StatusCode::NO_CONTENT);
+
+    // expect: reading it alone finds nothing
+    bo_s.get(&format!("/notifications/{notice}?channel=bell"))
+        .await
+        .assert_status(StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]
@@ -686,8 +765,8 @@ async fn open_notices_are_asked_for_by_a_channel_and_only_so() {
     let by_mail = bo_s.get("/notifications?channel=mail").await;
 
     // then: the bell holds it, mail nothing
-    assert_eq!(by_bell.json::<Vec<NoticeDTO>>().len(), 1);
-    assert!(by_mail.json::<Vec<NoticeDTO>>().is_empty());
+    assert_eq!(by_bell.json::<OpenNoticesResponse>().notices.len(), 1);
+    assert!(by_mail.json::<OpenNoticesResponse>().notices.is_empty());
 
     // when: he asks by no channel, and by one there is not
     let by_none = bo_s.get("/notifications").await;

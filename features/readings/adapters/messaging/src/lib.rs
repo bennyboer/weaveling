@@ -1,6 +1,7 @@
 mod access;
 mod copies;
 mod guests;
+mod languages;
 mod names;
 mod outlines;
 mod publishing;
@@ -12,6 +13,7 @@ mod transformer;
 pub use access::{RememberRolesListener, RememberStandingListener};
 pub use copies::CatalogueReadingCopiesListener;
 pub use guests::LetGuestsReadListener;
+pub use languages::KeepBookLanguagesListener;
 pub use names::RememberAccountNamesListener;
 pub use outlines::KeepOutlinesListener;
 pub use publishing::message_for;

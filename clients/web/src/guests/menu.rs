@@ -6,6 +6,7 @@ use crate::guests::forgetting;
 use crate::guests::service;
 use crate::shared::browser::route;
 use crate::shared::components::dialog;
+use crate::shared::components::disclosure;
 use crate::shared::components::icons;
 use crate::shared::components::icons::Icon;
 use crate::shared::components::quiet_note::QuietNote;
@@ -30,6 +31,7 @@ struct GuestMenu {
     mentions_by_mail: RwSignal<bool>,
     invite_again: RwSignal<bool>,
     open: RwSignal<bool>,
+    button: NodeRef<html::Button>,
     renaming: RwSignal<bool>,
     forgetting: RwSignal<bool>,
     note: QuietNote,
@@ -46,6 +48,7 @@ impl GuestMenu {
             mentions_by_mail: given(consents::MENTIONS_BY_MAIL),
             invite_again: given(consents::INVITE_AGAIN),
             open: RwSignal::new(false),
+            button: NodeRef::new(),
             renaming: RwSignal::new(false),
             forgetting: RwSignal::new(false),
             note: expect_context::<QuietNote>(),
@@ -55,7 +58,7 @@ impl GuestMenu {
         menu
     }
 
-    /// Closes the menu once a click lands elsewhere, or Escape is pressed.
+    /// Closes the menu once a click lands elsewhere, or Escape is pressed outside it.
     fn close_when_left(self) {
         let clicking_away = window_event_listener(ev::click, move |_| self.open.set(false));
         let escaping = window_event_listener(ev::keydown, move |event| {
@@ -69,18 +72,24 @@ impl GuestMenu {
         });
     }
 
-    fn rename(self) {
+    /// Closes the menu, and gives the focus back to the guest's name.
+    fn close(self) {
         self.open.set(false);
+        disclosure::focus_given_back(self.button);
+    }
+
+    fn rename(self) {
+        self.close();
         self.renaming.set(true);
     }
 
     fn send_own_link(self) {
-        self.open.set(false);
+        self.close();
         crate::guests::menu::send_own_link(self.note);
     }
 
     fn forget(self) {
-        self.open.set(false);
+        self.close();
         self.forgetting.set(true);
     }
 
@@ -90,14 +99,22 @@ impl GuestMenu {
         html::div()
             .class("account guest-menu")
             .on(ev::click, |event| event.stop_propagation())
+            .on(
+                ev::keydown,
+                disclosure::closed_on_escape(
+                    move || self.open.get_untracked(),
+                    move || self.open.set(false),
+                    self.button,
+                ),
+            )
             .child((
                 html::button()
+                    .node_ref(self.button)
                     .r#type("button")
                     .class("guest-name")
                     .attr("aria-label", move || {
                         speech::say_with("guest-menu", &[("name", name.get().into())])
                     })
-                    .attr("aria-haspopup", "menu")
                     .attr("aria-expanded", move || self.open.get().to_string())
                     .on(ev::click, move |_| self.open.update(|open| *open = !*open))
                     .child(move || name.get()),
@@ -116,7 +133,7 @@ impl GuestMenu {
     }
 
     fn menu(self) -> impl IntoView {
-        html::div().class("menu").role("menu").child((
+        html::div().class("menu").child((
             html::p()
                 .class("account-name")
                 .child(move || self.name.get()),
@@ -139,7 +156,6 @@ impl GuestMenu {
             html::hr(),
             html::button()
                 .r#type("button")
-                .role("menuitem")
                 .class("danger")
                 .on(ev::click, move |_| self.forget())
                 .child((icons::mark(Icon::Trash), speech::said("guest-forget"))),
@@ -150,7 +166,6 @@ impl GuestMenu {
 fn item(icon: Icon, named: &'static str, chosen: impl Fn() + 'static) -> impl IntoView {
     html::button()
         .r#type("button")
-        .role("menuitem")
         .on(ev::click, move |_| chosen())
         .child((icons::mark(icon), speech::said(named)))
 }

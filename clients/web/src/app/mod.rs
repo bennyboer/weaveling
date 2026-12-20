@@ -27,26 +27,20 @@ use crate::accounts::deletion_pending::DeletionPendingPage;
 use crate::accounts::invitation::InvitationPage;
 use crate::accounts::sign_in::SignInPage;
 use crate::accounts::unreachable::UnreachablePage;
-use crate::accounts::your_account::YourAccountPage;
 use crate::accounts::{CurrentSession, Screen, SignInState};
 use crate::app::lazy::{
-    BoardRoute, FeedbackPieceRoute, FeedbackRoute, IdeaRoute, IdeasRoute, InstanceAccountsRoute,
-    InstanceInvitationsRoute, InstanceRoute, InstanceStorageRoute, LooseScenesRoute,
-    MembersInvitedRoute, MembersRoute, OutlineRoute, ProjectRoute, ReadRoute, SecurityRoute,
-    StorageRoute, WriteRoute,
+    BlockedRoute, BoardRoute, FeedbackPieceRoute, FeedbackRoute, IdeaRoute, IdeasRoute,
+    InstanceAccountsRoute, InstanceInvitationsRoute, InstanceRoute, InstanceStorageRoute,
+    LooseScenesRoute, MembersInvitedRoute, MembersRoute, NotificationSettingsRoute, OutlineRoute,
+    PersonRoute, ProjectRoute, ReadRoute, SecurityRoute, SharedSubjectRoute, SharedWithYouRoute,
+    StorageRoute, TrashRoute, WorkspaceOpened, WriteRoute, YourAccountRoute,
 };
 use crate::app::missing::MissingPage;
-use crate::app::trash::{TrashPage, TrashPageProps};
 use crate::app::workspace::{WorkspacePage, WorkspacePageProps};
-use crate::blocking::blocked::BlockedPage;
 use crate::feedback::followed::FollowedFeedback;
 use crate::guests;
-use crate::guests::reading::SharedSubjectPage;
-use crate::guests::shared_with_you::{SharedWithYouPage, SharedWithYouPageProps};
 use crate::instance::setup::SetUpPage;
-use crate::members::person::PersonPage;
 use crate::members::roles::Roles;
-use crate::notifications::settings::NotificationSettingsPage;
 use crate::projects::open_project::OpenProject;
 use crate::projects::overlays::Overlays;
 use crate::projects::workspace::Workspace;
@@ -106,9 +100,10 @@ enum Following {
 fn screens(overlays: Overlays, session: CurrentSession, screen: Memo<Screen>) -> impl IntoView {
     let location = hooks::use_location();
     let following = Memo::new(move |_| {
+        let hash = location.hash.get();
         location
             .pathname
-            .with(|path| crate::app::following_at(path))
+            .with(|path| crate::app::following_at(path, hash.trim_start_matches('#')))
     });
 
     move || match (screen.get(), following.get()) {
@@ -121,24 +116,19 @@ fn screens(overlays: Overlays, session: CurrentSession, screen: Memo<Screen>) ->
     }
 }
 
-/// The page shown the same whether someone is signed in or not, that a path leads to, if it leads to one.
-fn following_at(path: &str) -> Option<Following> {
+/// The page shown the same whether someone is signed in or not, that a path leads to, if it leads to one;
+/// a link to a reading copy and a guest's own link carry their token after the `#`.
+fn following_at(path: &str, hash: &str) -> Option<Following> {
     let page = match path {
+        route::SHARED => Following::Shared(hash.to_owned()),
+        route::GUEST => Following::OwnLink(hash.to_owned()),
         route::GUEST_READING => Following::GuestReading,
         route::GUEST_SIGN_IN => Following::SignInOnce,
         route::GUEST_FORGET => Following::GuestForget,
         route::GUEST_FORGOTTEN => Following::GuestForgotten,
         route::UNSUBSCRIBE => Following::Unsubscribe,
         route::BLOCKED_ADDRESS => Following::BlockedAddress,
-        _ => {
-            return path
-                .strip_prefix("/shared/")
-                .map(|token| Following::Shared(token.to_owned()))
-                .or_else(|| {
-                    path.strip_prefix("/guest/")
-                        .map(|token| Following::OwnLink(token.to_owned()))
-                });
-        }
+        _ => return None,
     };
 
     Some(page)
@@ -177,6 +167,10 @@ fn followed_page(following: Following, location: &Location) -> AnyView {
 fn work(overlays: Overlays, session: CurrentSession) -> impl IntoView {
     let with_accounts = untrack(|| matches!(session.state(), SignInState::SignedIn(_)));
     let workspace = Workspace::listing(with_accounts);
+    provide_context(WorkspaceOpened {
+        workspace,
+        with_accounts,
+    });
 
     view! {
         <Routes fallback=MissingPage>
@@ -188,20 +182,17 @@ fn work(overlays: Overlays, session: CurrentSession) -> impl IntoView {
                     with_accounts,
                 })
             />
-            <Route path=path!("/trash") view=move || TrashPage(TrashPageProps { workspace }) />
-            <Route
-                path=path!("/shared-with-you")
-                view=move || SharedWithYouPage(SharedWithYouPageProps { with_accounts })
-            />
-            <Route path=path!("/shared-with-you/:kind/:id") view=SharedSubjectPage />
+            <Route path=path!("/trash") view={Lazy::<TrashRoute>::new()} />
+            <Route path=path!("/shared-with-you") view={Lazy::<SharedWithYouRoute>::new()} />
+            <Route path=path!("/shared-with-you/:kind/:id") view={Lazy::<SharedSubjectRoute>::new()} />
             <Route path=path!("/invitation") view=InvitationPage />
             <Route path=path!("/setup") view=SetUpPage />
-            <Route path=path!("/account") view=YourAccountPage />
-            <Route path=path!("/people/:account") view=PersonPage />
+            <Route path=path!("/account") view={Lazy::<YourAccountRoute>::new()} />
+            <Route path=path!("/people/:account") view={Lazy::<PersonRoute>::new()} />
             <Route path=path!("/account/security") view={Lazy::<SecurityRoute>::new()} />
             <Route path=path!("/account/storage") view={Lazy::<StorageRoute>::new()} />
-            <Route path=path!("/account/notifications") view=NotificationSettingsPage />
-            <Route path=path!("/account/blocked") view=BlockedPage />
+            <Route path=path!("/account/notifications") view={Lazy::<NotificationSettingsRoute>::new()} />
+            <Route path=path!("/account/blocked") view={Lazy::<BlockedRoute>::new()} />
             <Route path=path!("/instance") view={Lazy::<InstanceRoute>::new()} />
             <Route path=path!("/instance/accounts") view={Lazy::<InstanceAccountsRoute>::new()} />
             <Route path=path!("/instance/invitations") view={Lazy::<InstanceInvitationsRoute>::new()} />
@@ -238,18 +229,21 @@ mod tests {
             (route::UNSUBSCRIBE, Following::Unsubscribe),
             (route::BLOCKED_ADDRESS, Following::BlockedAddress),
         ] {
-            assert_eq!(crate::app::following_at(path), Some(page), "{path}");
+            assert_eq!(crate::app::following_at(path, ""), Some(page), "{path}");
         }
-        // and: a shared link and a guest's own link carry their token
+        // and: a shared link and a guest's own link carry their token after the `#`
         assert_eq!(
-            crate::app::following_at("/shared/token_1"),
+            crate::app::following_at(route::SHARED, "token_1"),
             Some(Following::Shared("token_1".to_owned()))
         );
         assert_eq!(
-            crate::app::following_at("/guest/token_2"),
+            crate::app::following_at(route::GUEST, "token_2"),
             Some(Following::OwnLink("token_2".to_owned()))
         );
+        // and: a token in the path leads to none of them, as it would reach the logs
+        assert_eq!(crate::app::following_at("/shared/token_1", ""), None);
+        assert_eq!(crate::app::following_at("/guest/token_2", ""), None);
         // and: any other path leads to none of them
-        assert_eq!(crate::app::following_at("/projects/project_1"), None);
+        assert_eq!(crate::app::following_at("/projects/project_1", ""), None);
     }
 }

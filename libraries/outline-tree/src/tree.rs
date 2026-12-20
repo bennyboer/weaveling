@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::hash::Hash;
+use std::iter;
 
 use crate::{PlacedSection, Unfit};
 
@@ -74,12 +75,50 @@ where
 
     /// The sections in reading order, each parent before its children.
     pub fn placed(&self) -> Vec<PlacedSection<S, T, A>> {
-        let mut walked = Vec::with_capacity(self.nodes.len());
+        self.reading_order()
+            .into_iter()
+            .filter_map(|(_, section)| self.placement_of(section))
+            .collect()
+    }
+
+    /// Each section with how deep it is nested, in reading order, each parent before its children.
+    pub fn reading_order(&self) -> Vec<(usize, &S)> {
+        let mut read = Vec::with_capacity(self.nodes.len());
         for section in &self.top {
-            self.walk(section, &mut walked);
+            self.read(section, 0, &mut read);
         }
 
-        walked
+        read
+    }
+
+    /// The section and every section inside it, however deep, in reading order.
+    /// Nothing lies within a section that is not there.
+    pub fn within(&self, section: &S) -> Vec<&S> {
+        let mut read = Vec::new();
+        if let Some((held, _)) = self.nodes.get_key_value(section) {
+            self.read(held, 0, &mut read);
+        }
+
+        read.into_iter().map(|(_, section)| section).collect()
+    }
+
+    /// How many sections a section lies inside; none for a section that is not there.
+    pub fn depth_of(&self, section: &S) -> Option<usize> {
+        self.assert_holds(section).ok()?;
+
+        Some(iter::successors(self.parent_of(section), |here| self.parent_of(here)).count())
+    }
+
+    /// A section as it stands, the same as among all the sections placed.
+    pub fn placement_of(&self, section: &S) -> Option<PlacedSection<S, T, A>> {
+        let node = self.nodes.get(section)?;
+
+        Some(PlacedSection {
+            section: section.clone(),
+            parent: node.parent.clone(),
+            title: node.title.clone(),
+            attachments: node.attachments.clone(),
+        })
     }
 
     pub fn holds(&self, section: &S) -> bool {
@@ -94,6 +133,23 @@ where
         self.nodes
             .get(section)
             .and_then(|node| node.parent.as_ref())
+    }
+
+    /// The sections directly under a section, or at the top where none is named, in their order.
+    pub fn under(&self, parent: Option<&S>) -> &[S] {
+        match parent {
+            None => &self.top,
+            Some(parent) => self.children_of(parent),
+        }
+    }
+
+    /// The sections under the same parent as a section, itself among them, in their order.
+    /// A section that is not there has none.
+    pub fn siblings_of(&self, section: &S) -> &[S] {
+        match self.holds(section) {
+            true => self.under(self.parent_of(section)),
+            false => &[],
+        }
     }
 
     /// The sections at the top, in their order.
@@ -125,7 +181,7 @@ where
 
     /// Where a section stands among its siblings, counted from nought.
     pub fn rank_of(&self, section: &S) -> Option<usize> {
-        self.siblings_of(self.parent_of(section))
+        self.under(self.parent_of(section))
             .iter()
             .position(|sibling| sibling == section)
     }
@@ -270,7 +326,7 @@ where
         let Some(rank) = self.rank_of(section).filter(|rank| *rank > 0) else {
             return Ok(());
         };
-        let elder = self.siblings_of(self.parent_of(section))[rank - 1].clone();
+        let elder = self.under(self.parent_of(section))[rank - 1].clone();
         let last = self.children_of(&elder).last().cloned();
         self.put(section, Some(elder), last.as_ref());
 
@@ -327,25 +383,10 @@ where
         Ok(())
     }
 
-    fn walk(&self, section: &S, into: &mut Vec<PlacedSection<S, T, A>>) {
-        let Some(node) = self.nodes.get(section) else {
-            return;
-        };
-        into.push(PlacedSection {
-            section: section.clone(),
-            parent: node.parent.clone(),
-            title: node.title.clone(),
-            attachments: node.attachments.clone(),
-        });
-        for child in &node.children {
-            self.walk(child, into);
-        }
-    }
-
-    fn siblings_of(&self, parent: Option<&S>) -> &[S] {
-        match parent {
-            None => &self.top,
-            Some(parent) => self.children_of(parent),
+    fn read<'a>(&'a self, section: &'a S, depth: usize, into: &mut Vec<(usize, &'a S)>) {
+        into.push((depth, section));
+        for child in self.children_of(section) {
+            self.read(child, depth + 1, into);
         }
     }
 
@@ -361,7 +402,7 @@ where
             return Err(Unfit::NoSuchSection);
         }
         match after {
-            Some(after) if !self.siblings_of(under).contains(after) => Err(Unfit::NoSuchNeighbour),
+            Some(after) if !self.under(under).contains(after) => Err(Unfit::NoSuchNeighbour),
             _ => Ok(()),
         }
     }

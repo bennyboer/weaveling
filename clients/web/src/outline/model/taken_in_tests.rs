@@ -1,11 +1,11 @@
 use outline_contract::{AttachmentDTO, OutlineEventDTO};
 
-use crate::outline::model::{Attachment, Outline, OutlineId, Section, SectionId};
+use crate::outline::model::{Attachment, Outline, OutlineId, Section, SectionId, Sections};
 use crate::scenes::model::SceneId;
 
 fn a_section(id: &str, parent: Option<&str>) -> Section {
     Section {
-        id: SectionId::from(id.to_owned()),
+        section: SectionId::from(id.to_owned()),
         parent: parent.map(|parent| SectionId::from(parent.to_owned())),
         title: id.to_owned(),
         attachments: Vec::new(),
@@ -16,17 +16,18 @@ fn an_outline(sections: Vec<Section>) -> Outline {
     Outline {
         id: OutlineId::from("outline_1".to_owned()),
         version: 7,
-        sections,
+        sections: Sections::of(sections),
     }
 }
 
 fn shape(outline: &Outline) -> Vec<String> {
     outline
         .sections
-        .iter()
-        .map(|section| match &section.parent {
-            None => section.id.to_string(),
-            Some(parent) => format!("{} in {parent}", section.id),
+        .placed()
+        .into_iter()
+        .map(|placed| match &placed.parent {
+            None => placed.section.to_string(),
+            Some(parent) => format!("{} in {parent}", placed.section),
         })
         .collect()
 }
@@ -39,6 +40,37 @@ fn a_book() -> Outline {
         a_section("one_c", Some("one")),
         a_section("two", None),
     ])
+}
+
+fn titled(outline: &Outline, section: &str) -> String {
+    outline
+        .sections
+        .title_of(&SectionId::from(section.to_owned()))
+        .cloned()
+        .unwrap_or_default()
+}
+
+fn attached(outline: &Outline, section: &str) -> Vec<Attachment> {
+    outline
+        .sections
+        .attachments_in(&SectionId::from(section.to_owned()))
+        .to_vec()
+}
+
+fn a_scene(id: &str) -> Attachment {
+    Attachment::Scene(SceneId::from(id.to_owned()))
+}
+
+fn with_scenes(mut outline: Outline, section: &str, scenes: &[&str]) -> Outline {
+    let to = SectionId::from(section.to_owned());
+    for scene in scenes.iter().rev() {
+        outline
+            .sections
+            .attach(a_scene(scene), &to, None)
+            .expect("the section is there");
+    }
+
+    outline
 }
 
 fn scene(id: &str) -> AttachmentDTO {
@@ -69,7 +101,7 @@ fn a_section_added_after_another_lands_beside_it_and_the_version_moves_on() {
             "two"
         ]
     );
-    assert_eq!(outline.sections[2].title, "Between");
+    assert_eq!(titled(&outline, "one_ab"), "Between");
     // and: the outline is a version further
     assert_eq!(outline.version, 8);
 }
@@ -85,7 +117,7 @@ fn a_section_retitled_keeps_its_place() {
         .expect("the section is there");
 
     // then: it carries the new title where it was
-    assert_eq!(outline.sections[2].title, "The middle");
+    assert_eq!(titled(&outline, "one_b"), "The middle");
     assert_eq!(shape(&outline), shape(&a_book()));
 }
 
@@ -161,12 +193,11 @@ fn a_section_removed_leaves_what_was_inside_it_in_its_place() {
 #[test]
 fn something_attached_leaves_where_it_was_and_lands_after_its_neighbour() {
     // given: a book with two scenes in one section and one in another
-    let mut book = a_book();
-    book.sections[1].attachments = vec![
-        Attachment::Scene(SceneId::from("scene_1".to_owned())),
-        Attachment::Scene(SceneId::from("scene_2".to_owned())),
-    ];
-    book.sections[4].attachments = vec![Attachment::Scene(SceneId::from("scene_3".to_owned()))];
+    let book = with_scenes(
+        with_scenes(a_book(), "one_a", &["scene_1", "scene_2"]),
+        "two",
+        &["scene_3"],
+    );
 
     // when: a scene of the first is attached after the one in the other
     let outline = book
@@ -178,25 +209,18 @@ fn something_attached_leaves_where_it_was_and_lands_after_its_neighbour() {
         .expect("the section is there");
 
     // then: it has left the first
-    assert_eq!(
-        outline.sections[1].attachments,
-        vec![Attachment::Scene(SceneId::from("scene_2".to_owned()))]
-    );
+    assert_eq!(attached(&outline, "one_a"), vec![a_scene("scene_2")]);
     // and: lies after its neighbour in the other
     assert_eq!(
-        outline.sections[4].attachments,
-        vec![
-            Attachment::Scene(SceneId::from("scene_3".to_owned())),
-            Attachment::Scene(SceneId::from("scene_1".to_owned())),
-        ]
+        attached(&outline, "two"),
+        vec![a_scene("scene_3"), a_scene("scene_1")]
     );
 }
 
 #[test]
 fn something_detached_leaves_and_what_is_not_there_does_not_fit() {
     // given: a book with a scene attached
-    let mut book = a_book();
-    book.sections[0].attachments = vec![Attachment::Scene(SceneId::from("scene_1".to_owned()))];
+    let book = with_scenes(a_book(), "one", &["scene_1"]);
 
     // when: it is detached
     let outline = book
@@ -208,7 +232,7 @@ fn something_detached_leaves_and_what_is_not_there_does_not_fit() {
         .expect("it is there");
 
     // then: it has left
-    assert!(outline.sections[0].attachments.is_empty());
+    assert!(attached(&outline, "one").is_empty());
     // and: detaching a scene not there does not fit
     assert_eq!(
         book.taken_in(OutlineEventDTO::Detached {

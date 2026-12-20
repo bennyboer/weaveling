@@ -57,17 +57,18 @@ pub use its_own::answering_only_its_own;
 pub use mail::{Mailing, Unmailable, WEAVELING_MAIL_DROP, WEAVELING_MAIL_LOG};
 pub use relays::Relays;
 pub use settings::{
-    AssetSettings, MailCaps, Sending, Setting, Settings, Through, UnfitSize, Unlistenable,
-    UnreadableAssets, UnreadableHosts, UnreadableMailCap, UnreadablePublicUrl, UnreadableSending,
-    UnreadableTotpKey, UnsetSecrets, Unsettled, WEAVELING_ADDRESS_KEY, WEAVELING_ADDRESS_KEY_FILE,
-    WEAVELING_ASSETS_FOLDER, WEAVELING_ASSETS_MOST_EACH_ACCOUNT,
-    WEAVELING_ASSETS_MOST_EACH_PROJECT, WEAVELING_ASSETS_MOST_EACH_UPLOAD,
-    WEAVELING_ASSETS_MOST_KEPT, WEAVELING_CLIENT_DIR, WEAVELING_CONFIG, WEAVELING_HOSTS,
-    WEAVELING_LISTEN, WEAVELING_MAIL_ANYONE_EACH_HOUR, WEAVELING_MAIL_FROM,
-    WEAVELING_MAIL_INVITATIONS_EACH_HOUR, WEAVELING_MAIL_RESEND_KEY,
+    AssetSettings, MailCaps, POOL_PER_FEATURE, Sending, Setting, Settings, Through, UnfitSize,
+    Unlistenable, UnreadableAssets, UnreadableHosts, UnreadableMailCap, UnreadablePool,
+    UnreadablePublicUrl, UnreadableSending, UnreadableTotpKey, UnsetSecrets, Unsettled,
+    WEAVELING_ADDRESS_KEY, WEAVELING_ADDRESS_KEY_FILE, WEAVELING_ASSETS_FOLDER,
+    WEAVELING_ASSETS_MOST_EACH_ACCOUNT, WEAVELING_ASSETS_MOST_EACH_PROJECT,
+    WEAVELING_ASSETS_MOST_EACH_UPLOAD, WEAVELING_ASSETS_MOST_KEPT, WEAVELING_CLIENT_DIR,
+    WEAVELING_CONFIG, WEAVELING_HOSTS, WEAVELING_LISTEN, WEAVELING_MAIL_ANYONE_EACH_HOUR,
+    WEAVELING_MAIL_FROM, WEAVELING_MAIL_INVITATIONS_EACH_HOUR, WEAVELING_MAIL_RESEND_KEY,
     WEAVELING_MAIL_RESEND_KEY_FILE, WEAVELING_MAIL_SMTP_HOST, WEAVELING_MAIL_SMTP_PASSWORD,
     WEAVELING_MAIL_SMTP_PASSWORD_FILE, WEAVELING_MAIL_SMTP_PORT, WEAVELING_MAIL_SMTP_SECURITY,
-    WEAVELING_MAIL_SMTP_USER, WEAVELING_PUBLIC_URL, WEAVELING_TOTP_KEY, WEAVELING_TOTP_KEY_FILE,
+    WEAVELING_MAIL_SMTP_USER, WEAVELING_POOL_PER_FEATURE, WEAVELING_PUBLIC_URL, WEAVELING_TOTP_KEY,
+    WEAVELING_TOTP_KEY_FILE,
 };
 pub use shielding::shielded;
 pub use sign_up::{SignUp, UnreadableSignUp, WEAVELING_SIGN_UP};
@@ -194,7 +195,7 @@ impl Adapters {
                     &context,
                     mailer.clone(),
                     links_to.clone(),
-                    accounts.core.mail_cap(),
+                    caps.guest_links_each_hour,
                 )
                 .await?;
                 features.push(guests.assembled);

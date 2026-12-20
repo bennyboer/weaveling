@@ -1,4 +1,5 @@
 use outline_contract::AttachmentDTO;
+use outline_tree::{PlacedSection, Tree};
 
 use crate::ideas::model::IdeaId;
 use crate::scenes::model::SceneId;
@@ -26,19 +27,19 @@ pub fn to_attachment(dto: AttachmentDTO) -> Attachment {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Section {
-    pub id: SectionId,
-    pub parent: Option<SectionId>,
-    pub title: String,
-    pub attachments: Vec<Attachment>,
-}
+/// A section as it stands in the outline: where it hangs, its title and what is attached to it.
+pub type Section = PlacedSection<SectionId, String, Attachment>;
+
+/// The sections of an outline as the tree that holds the rules for changing them,
+/// the same rules the server keeps its outline by. Every question about where a section stands
+/// is asked of it.
+pub type Sections = Tree<SectionId, String, Attachment>;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Outline {
     pub id: OutlineId,
     pub version: u64,
-    pub sections: Vec<Section>,
+    pub sections: Sections,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -57,28 +58,6 @@ pub struct OutlineChange {
     pub sections: Vec<SectionChange>,
 }
 
-impl Section {
-    pub fn ideas(&self) -> Vec<IdeaId> {
-        self.attachments
-            .iter()
-            .filter_map(|attachment| match attachment {
-                Attachment::Idea(idea) => Some(idea.clone()),
-                Attachment::Scene(_) => None,
-            })
-            .collect()
-    }
-
-    pub fn scenes(&self) -> Vec<SceneId> {
-        self.attachments
-            .iter()
-            .filter_map(|attachment| match attachment {
-                Attachment::Scene(scene) => Some(scene.clone()),
-                Attachment::Idea(_) => None,
-            })
-            .collect()
-    }
-}
-
 impl Outline {
     pub fn fits(&self, change: &OutlineChange) -> bool {
         change.since == self.version
@@ -89,108 +68,48 @@ impl Outline {
     }
 
     pub fn changed_by(&self, change: OutlineChange) -> Self {
+        let placed = change.sections.into_iter().map(|changed| Section {
+            attachments: changed
+                .attachments
+                .unwrap_or_else(|| self.sections.attachments_in(&changed.id).to_vec()),
+            section: changed.id,
+            parent: changed.parent,
+            title: changed.title,
+        });
+
         Self {
             id: change.id,
             version: change.version,
-            sections: change
-                .sections
-                .into_iter()
-                .map(|changed| Section {
-                    attachments: changed.attachments.unwrap_or_else(|| {
-                        self.sections
-                            .iter()
-                            .find(|section| section.id == changed.id)
-                            .map(|section| section.attachments.clone())
-                            .unwrap_or_default()
-                    }),
-                    id: changed.id,
-                    parent: changed.parent,
-                    title: changed.title,
-                })
-                .collect(),
+            sections: Sections::of(placed),
         }
     }
 
     pub fn holds(&self, attachment: &Attachment) -> bool {
-        self.sections
-            .iter()
-            .any(|section| section.attachments.contains(attachment))
+        self.sections.section_holding(attachment).is_some()
     }
 
-    pub fn in_reading_order(&self) -> Vec<(usize, &Section)> {
-        let mut read = Vec::with_capacity(self.sections.len());
-        self.read_under(None, 0, &mut read);
-
-        read
+    pub fn scenes_of(&self, section: &SectionId) -> Vec<SceneId> {
+        crate::outline::model::scenes_in(self.sections.attachments_in(section))
     }
 
-    fn read_under<'a>(
-        &'a self,
-        parent: Option<&SectionId>,
-        depth: usize,
-        read: &mut Vec<(usize, &'a Section)>,
-    ) {
-        for section in self
-            .sections
-            .iter()
-            .filter(|held| held.parent.as_ref() == parent)
-        {
-            read.push((depth, section));
-            self.read_under(Some(&section.id), depth + 1, read);
-        }
+    pub fn ideas_of(&self, section: &SectionId) -> Vec<IdeaId> {
+        crate::outline::model::ideas_in(self.sections.attachments_in(section))
     }
 
-    pub fn siblings_of(&self, section: &SectionId) -> Vec<SectionId> {
-        let parent = self.parent_of(section);
-
-        self.sections
-            .iter()
-            .filter(|held| held.parent == parent)
-            .map(|held| held.id.clone())
-            .collect()
-    }
-
-    pub fn rank_of(&self, section: &SectionId) -> Option<usize> {
-        self.siblings_of(section)
-            .iter()
-            .position(|held| held == section)
-    }
-
-    pub fn descends_from(&self, section: &SectionId, ancestor: &SectionId) -> bool {
-        let mut walking = Some(section.clone());
-
-        while let Some(here) = walking {
-            if &here == ancestor {
-                return true;
-            }
-
-            walking = self.parent_of(&here);
-        }
-
-        false
-    }
-
-    pub fn last_child_of(&self, section: &SectionId) -> Option<SectionId> {
-        self.sections
-            .iter()
-            .rfind(|held| held.parent.as_ref() == Some(section))
-            .map(|held| held.id.clone())
-    }
-
+    /// The sibling right before a section.
     pub fn before(&self, section: &SectionId) -> Option<SectionId> {
-        let siblings = self.siblings_of(section);
-        let rank = siblings.iter().position(|held| held == section)?;
+        let rank = self.sections.rank_of(section)?;
 
         rank.checked_sub(1)
-            .and_then(|back| siblings.get(back).cloned())
+            .and_then(|back| self.sections.siblings_of(section).get(back).cloned())
     }
 
     pub fn can_promote(&self, section: &SectionId) -> bool {
-        self.parent_of(section).is_some()
+        self.sections.parent_of(section).is_some()
     }
 
     pub fn can_demote(&self, section: &SectionId) -> bool {
-        self.rank_of(section).is_some_and(|rank| rank > 0)
+        self.sections.rank_of(section).is_some_and(|rank| rank > 0)
     }
 
     pub fn can_move_earlier(&self, section: &SectionId) -> bool {
@@ -198,17 +117,15 @@ impl Outline {
     }
 
     pub fn can_move_later(&self, section: &SectionId) -> bool {
-        let siblings = self.siblings_of(section);
-
-        siblings
-            .iter()
-            .position(|held| held == section)
-            .is_some_and(|rank| rank + 1 < siblings.len())
+        self.sections
+            .rank_of(section)
+            .is_some_and(|rank| rank + 1 < self.sections.siblings_of(section).len())
     }
 
+    /// The sibling a section lands after when moved one step, later or earlier.
     pub fn landing_for(&self, section: &SectionId, later: bool) -> Option<SectionId> {
-        let siblings = self.siblings_of(section);
-        let rank = siblings.iter().position(|held| held == section)?;
+        let siblings = self.sections.siblings_of(section);
+        let rank = self.sections.rank_of(section)?;
 
         match later {
             true => siblings.get(rank + 1).cloned(),
@@ -217,13 +134,28 @@ impl Outline {
                 .and_then(|before| siblings.get(before).cloned()),
         }
     }
+}
 
-    pub fn parent_of(&self, section: &SectionId) -> Option<SectionId> {
-        self.sections
-            .iter()
-            .find(|held| &held.id == section)
-            .and_then(|held| held.parent.clone())
-    }
+/// The scenes among what is attached to a section, in their order.
+pub fn scenes_in(attachments: &[Attachment]) -> Vec<SceneId> {
+    attachments
+        .iter()
+        .filter_map(|attachment| match attachment {
+            Attachment::Scene(scene) => Some(scene.clone()),
+            Attachment::Idea(_) => None,
+        })
+        .collect()
+}
+
+/// The ideas among what is attached to a section, in their order.
+pub fn ideas_in(attachments: &[Attachment]) -> Vec<IdeaId> {
+    attachments
+        .iter()
+        .filter_map(|attachment| match attachment {
+            Attachment::Idea(idea) => Some(idea.clone()),
+            Attachment::Scene(_) => None,
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -232,7 +164,7 @@ mod tests {
 
     fn a_section(id: &str, parent: Option<&str>) -> Section {
         Section {
-            id: SectionId::from(id.to_owned()),
+            section: SectionId::from(id.to_owned()),
             parent: parent.map(|parent| SectionId::from(parent.to_owned())),
             title: id.to_owned(),
             attachments: Vec::new(),
@@ -243,15 +175,21 @@ mod tests {
         Outline {
             id: OutlineId::from("outline_1".to_owned()),
             version: 1,
-            sections,
+            sections: Sections::of(sections),
         }
     }
 
     fn read(outline: &Outline) -> Vec<(usize, &str)> {
         outline
-            .in_reading_order()
+            .sections
+            .reading_order()
             .into_iter()
-            .map(|(depth, section)| (depth, section.title.as_str()))
+            .filter_map(|(depth, section)| {
+                outline
+                    .sections
+                    .title_of(section)
+                    .map(|title| (depth, title.as_str()))
+            })
             .collect()
     }
 
@@ -322,13 +260,17 @@ mod tests {
         // and: it holds the change's sections with the scenes sent or kept
         assert_eq!(
             now.sections
-                .iter()
-                .map(|section| (section.title.as_str(), section.attachments.clone()))
+                .placed()
+                .into_iter()
+                .map(|section| (section.title, section.attachments))
                 .collect::<Vec<_>>(),
             vec![
-                ("new", Vec::new()),
-                ("moved", vec![a_scene("scene_2"), a_scene("scene_3")]),
-                ("kept", vec![a_scene("scene_1")]),
+                ("new".to_owned(), Vec::new()),
+                (
+                    "moved".to_owned(),
+                    vec![a_scene("scene_2"), a_scene("scene_3")]
+                ),
+                ("kept".to_owned(), vec![a_scene("scene_1")]),
             ],
             "the order and the sections are the server's, the scenes of a section it did not send are ours"
         );
@@ -364,6 +306,6 @@ mod tests {
     #[test]
     fn an_empty_book_has_nothing_to_read() {
         // expect: an empty outline reads as nothing
-        assert!(an_outline(Vec::new()).in_reading_order().is_empty());
+        assert!(an_outline(Vec::new()).sections.reading_order().is_empty());
     }
 }

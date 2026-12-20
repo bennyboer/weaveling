@@ -8,9 +8,12 @@ use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing;
 use axum::{Extension, Json};
+use std::slice;
+
 use eventsourcing::{AccountId, Agent, ServiceError, StoreError};
 use notifications_contract::{
-    ChooseChannelsRequest, NoticeDTO, NotificationSettingsDTO, OpenNoticesQuery, refused,
+    ChooseChannelsRequest, NoticeDTO, NotificationSettingsDTO, OpenNoticesQuery,
+    OpenNoticesResponse, refused,
 };
 use notifications_core::{NotificationsCore, NotificationsError, SettingsError};
 use serving::Problem;
@@ -24,6 +27,11 @@ pub struct NoticeChanges(pub AccountId);
 pub fn router(notifications: NotificationsCore) -> Routes {
     Routes::new()
         .route("/notifications", routing::get(open), &[SignedIn])
+        .route(
+            "/notifications/{notice}",
+            routing::get(open_one),
+            &[SignedIn],
+        )
         .route(
             "/notifications/{notice}/dismissed",
             routing::post(dismiss),
@@ -46,18 +54,43 @@ async fn open(
     State(notifications): State<NotificationsCore>,
     Extension(agent): Extension<Agent>,
     Query(asked): Query<OpenNoticesQuery>,
-) -> Result<Json<Vec<NoticeDTO>>, Problem> {
+) -> Result<Json<OpenNoticesResponse>, Problem> {
+    let channel = transformer::channel_of(asked.channel);
     let open = notifications
-        .open_for(&agent, transformer::channel_of(asked.channel))
+        .open_for(&agent, channel)
+        .await
+        .map_err(problem_of)?;
+    let count = notifications
+        .count_open_for(&agent, channel)
         .await
         .map_err(problem_of)?;
     let names = notifications.names_in(&open).await.map_err(problem_of)?;
 
-    Ok(Json(
-        open.iter()
+    Ok(Json(OpenNoticesResponse {
+        notices: open
+            .iter()
             .map(|notice| transformer::to_dto(notice, &names))
             .collect(),
-    ))
+        count,
+    }))
+}
+
+async fn open_one(
+    State(notifications): State<NotificationsCore>,
+    Extension(agent): Extension<Agent>,
+    Path(notice): Path<String>,
+    Query(asked): Query<OpenNoticesQuery>,
+) -> Result<Json<NoticeDTO>, Problem> {
+    let open = notifications
+        .open_one(&notice, &agent, transformer::channel_of(asked.channel))
+        .await
+        .map_err(problem_of)?;
+    let names = notifications
+        .names_in(slice::from_ref(&open))
+        .await
+        .map_err(problem_of)?;
+
+    Ok(Json(transformer::to_dto(&open, &names)))
 }
 
 async fn dismiss(

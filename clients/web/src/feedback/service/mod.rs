@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use feedback_contract::{
     AboutDTO, AskedDTO, COUNTED_AT_ONCE, CommentBlockDTO, DraftFeedbackRequest, FeedbackCountDTO,
     FeedbackDTO, FeedbackKindDTO, ListedGiverDTO, MentionableDTO, PendingDTO,
-    RewriteFeedbackRequest, SubjectDTO, SubmitDraftsRequest, refused,
+    RewriteFeedbackRequest, SubjectDTO, SubmitDraftsRequest,
 };
 use gloo_net::http::Request;
 
@@ -220,35 +220,13 @@ pub async fn mentionable_in(
         .collect())
 }
 
-/// How often a draft in a copy just made is asked again while the feedback has not heard of the copy yet, and how long between.
+/// How often your drafts in a copy just made are asked for again until they list a draft, and how long between.
 const ASKED_AGAIN_AT_MOST: u32 = 20;
 const ASKED_AGAIN_AFTER_MILLISECONDS: i32 = 150;
 
-/// Starts a draft in a reading copy just made, asking again for a few seconds while the feedback has not heard of the copy yet,
-/// as it hears of each copy a moment after it is made.
-pub async fn draft_in_new_copy(
-    about: &About,
-    kind: FeedbackKind,
-    comment: &[CommentBlock],
-) -> Result<Feedback, ApiError> {
-    let mut asked = 1;
-    loop {
-        let drafted = draft(about, kind, comment).await;
-        if let Err(failed) = &drafted
-            && asked < ASKED_AGAIN_AT_MOST
-            && http::refused_as(failed, refused::READING_COPY_UNKNOWN)
-        {
-            asked += 1;
-            http::a_moment(ASKED_AGAIN_AFTER_MILLISECONDS).await;
-            continue;
-        }
-
-        return drafted;
-    }
-}
-
 /// Waits a few seconds at most until your drafts in a reading copy list the draft,
-/// as the list hears of each draft a moment after it is begun; a page read before then would miss it.
+/// as the list hears of each draft a moment after it is begun, and a draft on a copy just made only once
+/// the feedback heard of the copy; a page read before then would miss it.
 pub async fn until_listed_among_your_drafts(copy: &ReadingCopyId, draft: &FeedbackId) {
     let asked = Asked::in_reading_copy(copy);
     for _ in 0..ASKED_AGAIN_AT_MOST {
