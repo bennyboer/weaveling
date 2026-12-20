@@ -175,6 +175,21 @@ pub trait Notifications: Send {
     async fn wait(&mut self);
 }
 
+/// Whom a wake-up from the deliveries is for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Woken {
+    /// A delivery waits for this listener.
+    For(ListenerName),
+    /// A delivery may wait for any listener, as when a dead letter is tried again or wake-ups were missed.
+    Everyone,
+}
+
+/// Tells, one after another, for whom deliveries came to wait.
+#[async_trait::async_trait]
+pub trait Wakes: Send {
+    async fn woken(&mut self) -> Woken;
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;

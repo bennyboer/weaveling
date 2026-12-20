@@ -18,8 +18,8 @@ use clock::text;
 use eventsourcing::Agent;
 use live::{About, Broadcaster, Refused, Subscribed, Teller, Topic};
 use messaging::{
-    DeadLetter, Deliveries, DeliveryError, InProcessDispatcher, ListenerName, Message,
-    Notifications, Queued,
+    DeadLetter, Deliveries, DeliveryError, InProcessDispatcher, ListenerName, Message, Queued,
+    Wakes,
 };
 use messaging_contract::{RefusalDTO, refused};
 use serde_json::json;
@@ -208,8 +208,8 @@ impl Deliveries for TellingDeliveries {
         self.kept.waiting().await
     }
 
-    async fn notifications(&self) -> Result<Box<dyn Notifications>, DeliveryError> {
-        self.kept.notifications().await
+    async fn wakes(&self) -> Result<Box<dyn Wakes>, DeliveryError> {
+        self.kept.wakes().await
     }
 }
 

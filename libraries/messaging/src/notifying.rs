@@ -26,6 +26,20 @@ pub async fn listening_to(pool: &PgPool, prefix: &str) -> Result<Listening, sqlx
     Ok(Listening(listening))
 }
 
+impl Listening {
+    /// What the next notification carries, or nothing when the channel dropped and polling carries on.
+    pub async fn told(&mut self) -> Option<String> {
+        match self.0.recv().await {
+            Ok(notification) => Some(notification.payload().to_owned()),
+            Err(why) => {
+                tracing::warn!(error = %why, "a notification channel dropped, so polling carries on");
+
+                None
+            }
+        }
+    }
+}
+
 #[async_trait]
 impl Notifications for Listening {
     async fn wait(&mut self) {

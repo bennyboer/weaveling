@@ -3,7 +3,7 @@ use thiserror::Error;
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
-use crate::listening::{ListenerName, Notifications};
+use crate::listening::{ListenerName, Wakes};
 use crate::message::Message;
 
 pub const ATTEMPTS: i32 = 5;
@@ -132,7 +132,8 @@ pub trait Deliveries: Send + Sync {
 
     async fn waiting(&self) -> Result<usize, DeliveryError>;
 
-    async fn notifications(&self) -> Result<Box<dyn Notifications>, DeliveryError>;
+    /// Wake-ups for whoever consumes, one for each delivery enqueued, saying for which listener.
+    async fn wakes(&self) -> Result<Box<dyn Wakes>, DeliveryError>;
 }
 
 pub fn again_after(attempts: i32) -> Duration {

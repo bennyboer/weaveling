@@ -1,13 +1,13 @@
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Mutex, MutexGuard};
 
 use async_trait::async_trait;
 use serde_json::Value;
 use time::OffsetDateTime;
 
 use crate::delivering::{CLAIM_FOR, Claim, DeadLetter, Deliveries, DeliveryError, Queued};
-use crate::listening::{ListenerName, Notifications};
+use crate::listening::{ListenerName, Wakes, Woken};
 use crate::message::Message;
-use tokio::sync::Notify;
+use tokio::sync::broadcast;
 
 struct QueuedDelivery {
     id: i64,
@@ -27,18 +27,33 @@ struct Queues {
     last_dead_letter: i64,
 }
 
-#[derive(Default)]
 pub struct InMemoryDeliveries {
     queues: Mutex<Queues>,
-    waiting: Arc<Notify>,
+    waking: broadcast::Sender<Woken>,
 }
 
-struct Waiting(Arc<Notify>);
+/// How many wake-ups are held for a consumer behind; past it, it is told to look for everyone.
+const WAKES_HELD: usize = 1024;
+
+struct Waking(broadcast::Receiver<Woken>);
 
 #[async_trait]
-impl Notifications for Waiting {
-    async fn wait(&mut self) {
-        self.0.notified().await;
+impl Wakes for Waking {
+    async fn woken(&mut self) -> Woken {
+        match self.0.recv().await {
+            Ok(woken) => woken,
+            Err(broadcast::error::RecvError::Lagged(_)) => Woken::Everyone,
+            Err(broadcast::error::RecvError::Closed) => std::future::pending().await,
+        }
+    }
+}
+
+impl Default for InMemoryDeliveries {
+    fn default() -> Self {
+        Self {
+            queues: Mutex::default(),
+            waking: broadcast::channel(WAKES_HELD).0,
+        }
     }
 }
 
@@ -91,7 +106,7 @@ impl Deliveries for InMemoryDeliveries {
         self.queues()
             .queue(listener.clone(), message.clone(), message.occurred_at);
 
-        self.waiting.notify_one();
+        let _ = self.waking.send(Woken::For(listener.clone()));
 
         Ok(())
     }
@@ -200,7 +215,7 @@ impl Deliveries for InMemoryDeliveries {
         queues.queue(revived.listener, revived.message, at);
         drop(queues);
 
-        self.waiting.notify_one();
+        let _ = self.waking.send(Woken::Everyone);
 
         Ok(())
     }
@@ -256,8 +271,8 @@ impl Deliveries for InMemoryDeliveries {
         Ok(self.queues().deliveries.len())
     }
 
-    async fn notifications(&self) -> Result<Box<dyn Notifications>, DeliveryError> {
-        Ok(Box::new(Waiting(self.waiting.clone())))
+    async fn wakes(&self) -> Result<Box<dyn Wakes>, DeliveryError> {
+        Ok(Box::new(Waking(self.waking.subscribe())))
     }
 }
 

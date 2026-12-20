@@ -1,16 +1,14 @@
-use std::sync::Arc;
-
 use async_trait::async_trait;
 use clock::text;
 use sqlx::migrate::Migrator;
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
-use tokio::sync::Notify;
+use tokio::sync::{Mutex, broadcast};
 use uuid::Uuid;
 
 use crate::delivering::{CLAIM_FOR, Claim, DeadLetter, Deliveries, DeliveryError, Queued};
-use crate::listening::{ListenerName, Notifications};
+use crate::listening::{ListenerName, Wakes, Woken};
 use crate::message::{Conversation, Message, MessageId};
 use crate::routing::RoutingKey;
 
@@ -114,15 +112,25 @@ pub fn migrations() -> Migrator {
 
 pub struct SqliteDeliveries {
     pool: SqlitePool,
-    waiting: Arc<Notify>,
+    waking: broadcast::Sender<Woken>,
+    /// SQLite lets one write at a time, so the deliveries' writes wait their turn here
+    /// rather than for the file's lock, which a busy instance can hold past its timeout.
+    writing: Mutex<()>,
 }
 
-struct Waiting(Arc<Notify>);
+/// How many wake-ups are held for a consumer behind; past it, it is told to look for everyone.
+const WAKES_HELD: usize = 1024;
+
+struct Waking(broadcast::Receiver<Woken>);
 
 #[async_trait]
-impl Notifications for Waiting {
-    async fn wait(&mut self) {
-        self.0.notified().await;
+impl Wakes for Waking {
+    async fn woken(&mut self) -> Woken {
+        match self.0.recv().await {
+            Ok(woken) => woken,
+            Err(broadcast::error::RecvError::Lagged(_)) => Woken::Everyone,
+            Err(broadcast::error::RecvError::Closed) => std::future::pending().await,
+        }
     }
 }
 
@@ -130,7 +138,8 @@ impl SqliteDeliveries {
     pub fn new(pool: SqlitePool) -> Self {
         Self {
             pool,
-            waiting: Arc::new(Notify::new()),
+            waking: broadcast::channel(WAKES_HELD).0,
+            writing: Mutex::new(()),
         }
     }
 }
@@ -200,6 +209,7 @@ impl Deliveries for SqliteDeliveries {
         listener: &ListenerName,
         message: &Message,
     ) -> Result<(), DeliveryError> {
+        let _writing = self.writing.lock().await;
         sqlx::query(ENQUEUE)
             .bind(listener.as_str())
             .bind(written_uuid(&message.id))
@@ -212,7 +222,7 @@ impl Deliveries for SqliteDeliveries {
             .await
             .map_err(unreachable)?;
 
-        self.waiting.notify_one();
+        let _ = self.waking.send(Woken::For(listener.clone()));
 
         Ok(())
     }
@@ -223,6 +233,7 @@ impl Deliveries for SqliteDeliveries {
         now: OffsetDateTime,
         at_most: i64,
     ) -> Result<Vec<Queued>, DeliveryError> {
+        let _writing = self.writing.lock().await;
         let claim = Claim::drawn();
         let claimed = sqlx::query(CLAIM_DUE)
             .bind(text::to_text(now))
@@ -255,6 +266,7 @@ impl Deliveries for SqliteDeliveries {
     }
 
     async fn mark_as_handled(&self, queued: &Queued) -> Result<(), DeliveryError> {
+        let _writing = self.writing.lock().await;
         sqlx::query(HANDLED)
             .bind(queued.id)
             .bind(written_claim(&queued.claim))
@@ -271,6 +283,7 @@ impl Deliveries for SqliteDeliveries {
         why: &str,
         again_at: OffsetDateTime,
     ) -> Result<(), DeliveryError> {
+        let _writing = self.writing.lock().await;
         sqlx::query(REFUSED)
             .bind(queued.id)
             .bind(text::to_text(again_at))
@@ -289,6 +302,7 @@ impl Deliveries for SqliteDeliveries {
         why: &str,
         at: OffsetDateTime,
     ) -> Result<(), DeliveryError> {
+        let _writing = self.writing.lock().await;
         let mut transaction = self.pool.begin().await.map_err(unreachable)?;
 
         sqlx::query(BURY)
@@ -346,6 +360,7 @@ impl Deliveries for SqliteDeliveries {
     }
 
     async fn retry(&self, dead_letter: i64, at: OffsetDateTime) -> Result<(), DeliveryError> {
+        let _writing = self.writing.lock().await;
         let mut transaction = self
             .pool
             .begin_with(BEGIN_WRITING)
@@ -366,12 +381,13 @@ impl Deliveries for SqliteDeliveries {
 
         transaction.commit().await.map_err(unreachable)?;
 
-        self.waiting.notify_one();
+        let _ = self.waking.send(Woken::Everyone);
 
         Ok(())
     }
 
     async fn acknowledge(&self, dead_letter: i64, at: OffsetDateTime) -> Result<(), DeliveryError> {
+        let _writing = self.writing.lock().await;
         sqlx::query(ACKNOWLEDGE)
             .bind(dead_letter)
             .bind(text::to_text(at))
@@ -387,6 +403,7 @@ impl Deliveries for SqliteDeliveries {
         before: OffsetDateTime,
         at_most: i64,
     ) -> Result<u64, DeliveryError> {
+        let _writing = self.writing.lock().await;
         let mut forgotten = 0;
         for forgetting in [FORGET_OLD_ACKNOWLEDGED, FORGET_WHAT_OLD_UNACKNOWLEDGED_TOLD] {
             forgotten += sqlx::query(forgetting)
@@ -410,7 +427,7 @@ impl Deliveries for SqliteDeliveries {
         Ok(held as usize)
     }
 
-    async fn notifications(&self) -> Result<Box<dyn Notifications>, DeliveryError> {
-        Ok(Box::new(Waiting(self.waiting.clone())))
+    async fn wakes(&self) -> Result<Box<dyn Wakes>, DeliveryError> {
+        Ok(Box::new(Waking(self.waking.subscribe())))
     }
 }

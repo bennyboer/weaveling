@@ -1104,7 +1104,17 @@ pub async fn an_account_invited_into_a_project_joins_it_by_taking_the_invitation
         .await,
         "invitations accept what accounts took up, and members let her join as she was invited"
     );
-    // and: the members are listed by name, without addresses
+    // and: the members are listed by name, once the members heard both sign-ups, without addresses
+    assert!(
+        until(|| async {
+            let listed: Value = server.get(&at).await.json();
+            listed
+                .as_array()
+                .is_some_and(|members| members.iter().all(|member| member["name"].is_string()))
+        })
+        .await,
+        "members hear each sign-up by a listener of their own, which may trail the one letting her join"
+    );
     let listed: Value = server.get(&at).await.json();
     assert_eq!(
         listed,

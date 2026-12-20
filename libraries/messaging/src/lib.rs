@@ -25,7 +25,7 @@ pub use fake::FakePublisher;
 pub use in_process::InProcessDispatcher;
 pub use listening::{
     Delivery, Failure, Handler, InvalidListenerName, Listener, ListenerName, NotHandled,
-    Notifications, Publisher, Undelivered, WithoutInbox,
+    Notifications, Publisher, Undelivered, Wakes, WithoutInbox, Woken,
 };
 pub use message::{Conversation, Message, MessageId, Misshapen, Unshaped};
 pub use routing::{InvalidRoutingKey, RoutingKey, Subscription};

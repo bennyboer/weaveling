@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::error::Error;
 use std::sync::{Arc, Mutex};
 
@@ -9,9 +10,12 @@ use tokio::task::JoinSet;
 use crate::delivering;
 use crate::delivering::{ATTEMPTS, Deliveries};
 use crate::in_process::InProcessDispatcher;
-use crate::listening::{Delivery, Listener, NotHandled};
+use crate::listening::{Delivery, Listener, ListenerName, NotHandled, Woken};
+use time::OffsetDateTime;
 
-pub const LOOK_EVERY: std::time::Duration = std::time::Duration::from_millis(200);
+/// How often each consumer looks without being woken: for a claim that ran out, or a wake-up missed.
+/// New deliveries wake their listener's consumers, and a refused one is looked for again when it is due.
+pub const LOOK_EVERY: std::time::Duration = std::time::Duration::from_secs(5);
 
 pub const AT_MOST: i64 = 128;
 
@@ -28,6 +32,13 @@ fn down_to_the_cause(refused: &NotHandled) -> String {
     }
 
     saying
+}
+
+/// What one look for a listener's deliveries took, and when the earliest it refused is due again.
+#[derive(Default)]
+struct Drained {
+    taken: usize,
+    next_retry: Option<OffsetDateTime>,
 }
 
 pub struct DeliveryConsumer {
@@ -78,7 +89,7 @@ impl DeliveryConsumer {
     /// A listener registered once this runs gets its consumers as it is registered.
     pub async fn run(self, mut stopped: watch::Receiver<bool>) {
         let consumer = Arc::new(self);
-        let wakes = Arc::new(Mutex::new(Vec::new()));
+        let wakes = Arc::new(Mutex::new(HashMap::new()));
         let mut registered = consumer.dispatcher.when_registered();
         let mut running = JoinSet::new();
         running.spawn(consumer.clone().waking(wakes.clone(), stopped.clone()));
@@ -91,6 +102,8 @@ impl DeliveryConsumer {
                     wakes
                         .lock()
                         .expect("wakes lock poisoned")
+                        .entry(listener.named())
+                        .or_insert_with(Vec::new)
                         .push(wake.clone());
                     running.spawn(consumer.clone().consuming(
                         listener.clone(),
@@ -121,31 +134,41 @@ impl DeliveryConsumer {
         wake: Arc<Notify>,
         mut stopped: watch::Receiver<bool>,
     ) {
+        let mut next_retry: Option<OffsetDateTime> = None;
         loop {
             if *stopped.borrow() {
                 return;
             }
-            let taken = self.drain_for(&listener, self.at_most).await;
-            if taken as i64 >= self.at_most {
+            let drained = self.drain_for(&listener, self.at_most).await;
+            if drained.taken as i64 >= self.at_most {
                 continue;
             }
+            let now = self.clock.now();
+            next_retry = [next_retry.filter(|at| *at > now), drained.next_retry]
+                .into_iter()
+                .flatten()
+                .min();
+            let look = next_retry.map_or(self.look_every, |at| {
+                self.look_every
+                    .min(std::time::Duration::try_from(at - now).unwrap_or_default())
+            });
 
             tokio::select! {
                 _ = stopped.changed() => return,
-                _ = tokio::time::sleep(self.look_every) => {}
+                _ = tokio::time::sleep(look) => {}
                 () = wake.notified() => {}
             }
         }
     }
 
-    /// Wakes every consumer when the deliveries tell that one waits.
+    /// Wakes the consumers of the listener a delivery waits for, or every consumer when that is not known.
     async fn waking(
         self: Arc<Self>,
-        wakes: Arc<Mutex<Vec<Arc<Notify>>>>,
+        wakes: Arc<Mutex<HashMap<ListenerName, Vec<Arc<Notify>>>>>,
         mut stopped: watch::Receiver<bool>,
     ) {
-        let mut notifications = match self.deliveries.notifications().await {
-            Ok(notifications) => notifications,
+        let mut told = match self.deliveries.wakes().await {
+            Ok(told) => told,
             Err(why) => {
                 tracing::warn!(error = %why, "the deliveries cannot be listened to, so the consumers poll alone");
 
@@ -156,9 +179,18 @@ impl DeliveryConsumer {
         loop {
             tokio::select! {
                 _ = stopped.changed() => return,
-                () = notifications.wait() => {
-                    for wake in wakes.lock().expect("wakes lock poisoned").iter() {
-                        wake.notify_one();
+                woken = told.woken() => {
+                    let wakes = wakes.lock().expect("wakes lock poisoned");
+                    match woken {
+                        Woken::For(listener) => wakes
+                            .get(&listener)
+                            .into_iter()
+                            .flatten()
+                            .for_each(|wake| wake.notify_one()),
+                        Woken::Everyone => wakes
+                            .values()
+                            .flatten()
+                            .for_each(|wake| wake.notify_one()),
                     }
                 }
             }
@@ -170,13 +202,13 @@ impl DeliveryConsumer {
     pub async fn drain(&self, at_most: i64) -> usize {
         let mut taken = 0;
         for listener in self.dispatcher.listeners() {
-            taken += self.drain_for(&listener, at_most).await;
+            taken += self.drain_for(&listener, at_most).await.taken;
         }
 
         taken
     }
 
-    async fn drain_for(&self, listener: &Arc<dyn Listener>, at_most: i64) -> usize {
+    async fn drain_for(&self, listener: &Arc<dyn Listener>, at_most: i64) -> Drained {
         let now = self.clock.now();
 
         let claimed = match self
@@ -190,12 +222,17 @@ impl DeliveryConsumer {
                     listener = %listener.named(),
                     error = %why,
                     "the deliveries could not be claimed"
+
                 );
 
-                return 0;
+                return Drained {
+                    taken: 0,
+                    next_retry: Some(now + delivering::BACKOFF),
+                };
             }
         };
         let taken = claimed.len();
+        let mut next_retry: Option<OffsetDateTime> = None;
 
         for queued in claimed {
             let refused = match listener.handle(&queued.message).await {
@@ -242,8 +279,10 @@ impl DeliveryConsumer {
                     attempts = queued.attempts + 1,
                     error = %why,
                     "a listener refused a message, so it will be offered again"
+
                 );
                 let again_at = self.clock.now() + delivering::again_after(queued.attempts + 1);
+                next_retry = Some(next_retry.map_or(again_at, |earlier| earlier.min(again_at)));
                 self.settled(
                     self.deliveries
                         .mark_as_refused(&queued, &why, again_at)
@@ -252,7 +291,7 @@ impl DeliveryConsumer {
             }
         }
 
-        taken
+        Drained { taken, next_retry }
     }
 
     fn settled<E: std::fmt::Display>(&self, written: Result<(), E>) {
@@ -520,6 +559,44 @@ mod tests {
         assert_eq!(
             heard, 1,
             "the features register their listeners as the routes are built, after the relays started"
+        );
+        stopping.send(true).expect("the consumer still runs");
+        running.await.expect("the consumer stops");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_refused_delivery_is_offered_again_when_due_rather_than_at_the_next_look() {
+        // given: a listener that refuses once
+        let wired = a_workbench();
+        let fussy = Fussy::refusing("catalogue-idea", 1);
+        wired.dispatcher.listen(fussy.clone());
+        // and: a consumer on the real clock, looking only once an hour
+        let (stopping, stopped) = watch::channel(false);
+        let running = tokio::spawn(
+            DeliveryConsumer::new(
+                wired.dispatcher.clone(),
+                wired.deliveries.clone(),
+                Arc::new(clock::SystemClock),
+            )
+            .looking_every(std::time::Duration::from_secs(60 * 60))
+            .run(stopped),
+        );
+
+        // when: a message for it is published
+        wired.publish("idea.captured").await;
+
+        // then: it hears it once its retry is due, long before the next look
+        let mut heard = 0;
+        for _ in 0..200 {
+            heard = fussy.how_many();
+            if heard == 1 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        assert_eq!(
+            heard, 1,
+            "nothing wakes a consumer for its own retry, so it has to look when the retry is due"
         );
         stopping.send(true).expect("the consumer still runs");
         running.await.expect("the consumer stops");

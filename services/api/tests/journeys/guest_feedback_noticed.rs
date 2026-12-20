@@ -59,8 +59,10 @@ pub async fn feedback_a_guest_gives_is_told_a_member_watching_by_the_bell_and_by
             .json::<Value>()["notices"]
             .clone();
         if let Some(found) = notices.as_array().and_then(|all| {
-            all.iter()
-                .find(|notice| notice["about"]["kind"] == "feedback-given")
+            all.iter().find(|notice| {
+                notice["about"]["kind"] == "feedback-given"
+                    && notice["about"]["by_a_guest"]["name"].is_string()
+            })
         }) {
             noticed = found.clone();
             break;

@@ -7,7 +7,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::delivering::{CLAIM_FOR, Claim, DeadLetter, Deliveries, DeliveryError, Queued};
-use crate::listening::{ListenerName, Notifications};
+use crate::listening::{ListenerName, Wakes, Woken};
 use crate::message::{Conversation, Message, MessageId};
 use crate::routing::RoutingKey;
 
@@ -112,7 +112,22 @@ const WAITING: &str = "SELECT count(*) FROM deliveries";
 
 const CHANNEL: &str = "deliveries_waiting_";
 
-const NOTIFY: &str = "SELECT pg_notify(left('deliveries_waiting_' || current_schema(), 63), '')";
+const NOTIFY: &str = "SELECT pg_notify(left('deliveries_waiting_' || current_schema(), 63), $1)";
+
+const FOR_EVERYONE: &str = "";
+
+struct Waking(crate::notifying::Listening);
+
+#[async_trait]
+impl Wakes for Waking {
+    async fn woken(&mut self) -> Woken {
+        self.0
+            .told()
+            .await
+            .and_then(|told| ListenerName::parse(&told).ok())
+            .map_or(Woken::Everyone, Woken::For)
+    }
+}
 
 pub fn migrations() -> Migrator {
     let mut laying = sqlx::migrate!("./migrations/postgres");
@@ -187,9 +202,13 @@ impl Deliveries for PostgresDeliveries {
         .await
         .map_err(unreachable)?;
 
-        transacting::postgres::retried(|| sqlx::query(NOTIFY).execute(&self.pool))
-            .await
-            .map_err(unreachable)?;
+        transacting::postgres::retried(|| {
+            sqlx::query(NOTIFY)
+                .bind(listener.as_str())
+                .execute(&self.pool)
+        })
+        .await
+        .map_err(unreachable)?;
 
         Ok(())
     }
@@ -326,9 +345,11 @@ impl Deliveries for PostgresDeliveries {
         .await
         .map_err(unreachable)?;
 
-        transacting::postgres::retried(|| sqlx::query(NOTIFY).execute(&self.pool))
-            .await
-            .map_err(unreachable)?;
+        transacting::postgres::retried(|| {
+            sqlx::query(NOTIFY).bind(FOR_EVERYONE).execute(&self.pool)
+        })
+        .await
+        .map_err(unreachable)?;
 
         Ok(())
     }
@@ -376,11 +397,11 @@ impl Deliveries for PostgresDeliveries {
         Ok(held as usize)
     }
 
-    async fn notifications(&self) -> Result<Box<dyn Notifications>, DeliveryError> {
+    async fn wakes(&self) -> Result<Box<dyn Wakes>, DeliveryError> {
         let listening = crate::notifying::listening_to(&self.pool, CHANNEL)
             .await
             .map_err(unreachable)?;
 
-        Ok(Box::new(listening))
+        Ok(Box::new(Waking(listening)))
     }
 }

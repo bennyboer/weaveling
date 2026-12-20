@@ -50,11 +50,11 @@ crate::conformance_tests!(OnSqlite);
 async fn an_enqueued_delivery_wakes_whoever_is_waiting_for_one() {
     // given: someone waiting for deliveries on sqlite
     let bench = OnSqlite::setup().await;
-    let mut notifications = bench
+    let mut wakes = bench
         .store()
-        .notifications()
+        .wakes()
         .await
-        .expect("asking for notifications is not a failure");
+        .expect("asking for wake-ups is not a failure");
 
     // when: a delivery is enqueued
     bench
@@ -66,7 +66,7 @@ async fn an_enqueued_delivery_wakes_whoever_is_waiting_for_one() {
         .await
         .expect("enqueuing should succeed");
     // then: they are woken
-    let woken = tokio::time::timeout(Duration::from_secs(1), notifications.wait()).await;
+    let woken = tokio::time::timeout(Duration::from_secs(1), wakes.woken()).await;
 
     assert!(
         woken.is_ok(),

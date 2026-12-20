@@ -3,7 +3,7 @@ use time::Duration;
 
 use crate::delivering;
 use crate::delivering::{ATTEMPTS, CLAIM_FOR, Claim, DeadLetter, Deliveries, Queued};
-use crate::listening::ListenerName;
+use crate::listening::{ListenerName, Woken};
 use crate::message::Message;
 use crate::routing::RoutingKey;
 
@@ -298,12 +298,10 @@ pub async fn a_retried_dead_letter_wakes_whoever_is_waiting(deliveries: &impl De
     // given: a dead letter
     let dead = a_dead_letter(deliveries, "idea.captured").await;
     // and: someone waiting to be woken
-    let mut notifications = deliveries
-        .notifications()
+    let mut wakes = deliveries
+        .wakes()
         .await
-        .expect("asking for notifications is not a failure");
-    let _enqueued =
-        tokio::time::timeout(std::time::Duration::from_millis(100), notifications.wait()).await;
+        .expect("asking for wake-ups is not a failure");
 
     // when: it is retried
     deliveries
@@ -311,11 +309,35 @@ pub async fn a_retried_dead_letter_wakes_whoever_is_waiting(deliveries: &impl De
         .await
         .expect("retrying should succeed");
     // then: whoever waits is woken
-    let woken = tokio::time::timeout(std::time::Duration::from_secs(1), notifications.wait()).await;
+    let woken = tokio::time::timeout(std::time::Duration::from_secs(1), wakes.woken()).await;
 
     assert!(
         woken.is_ok(),
         "the author pressed Try again and is watching, so it has to go now rather than at the next poll"
+    );
+}
+
+pub async fn an_enqueued_delivery_wakes_its_listener(deliveries: &impl Deliveries) {
+    // given: someone waiting to be woken
+    let mut wakes = deliveries
+        .wakes()
+        .await
+        .expect("asking for wake-ups is not a failure");
+
+    // when: a delivery is enqueued for a listener
+    deliveries
+        .enqueue(&a_listener("catalogue-idea"), &a_message("idea.captured"))
+        .await
+        .expect("enqueuing should succeed");
+
+    // then: whoever waits is woken for that listener
+    let woken = tokio::time::timeout(std::time::Duration::from_secs(1), wakes.woken())
+        .await
+        .expect("an enqueued delivery wakes whoever waits");
+    assert_eq!(
+        woken,
+        Woken::For(a_listener("catalogue-idea")),
+        "a wake-up for everyone would have each listener look for nothing"
     );
 }
 
@@ -761,6 +783,7 @@ macro_rules! conformance_tests {
             $workbench,
             a_listener_claims_none_of_another_listeners_deliveries
         );
+        $crate::delivery_conformance_case!($workbench, an_enqueued_delivery_wakes_its_listener);
         $crate::delivery_conformance_case!($workbench, a_handled_delivery_is_gone);
         $crate::delivery_conformance_case!($workbench, a_claimed_delivery_is_not_handed_out_twice);
         $crate::delivery_conformance_case!(
