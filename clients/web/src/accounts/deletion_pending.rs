@@ -14,7 +14,7 @@ const KEPT_BEFORE_DELETION: Duration = Duration::days(30);
 #[component]
 pub fn DeletionPendingPage() -> impl IntoView {
     let session = expect_context::<CurrentSession>();
-    let deletion = match session.state() {
+    let deletion = match untrack(|| session.state()) {
         SignInState::DeletionPending(account) => account.deletion,
         _ => None,
     };

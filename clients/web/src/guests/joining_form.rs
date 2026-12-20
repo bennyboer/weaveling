@@ -85,7 +85,7 @@ impl JoiningForm {
                 crate::guests::joining_form::once_answered(answered, link, refused);
             }
         });
-        let signed_in = matches!(session.state(), SignInState::SignedIn(_));
+        let signed_in = matches!(untrack(|| session.state()), SignInState::SignedIn(_));
 
         Self {
             asks_password,

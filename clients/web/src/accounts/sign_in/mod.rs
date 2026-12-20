@@ -129,7 +129,7 @@ impl Forms {
     /// The forms opened at `opened`, or at the second step where one is owed.
     fn opened_at(opened: Form, on_a_link: bool) -> Self {
         let session = expect_context::<CurrentSession>();
-        let owing = match session.state() {
+        let owing = match untrack(|| session.state()) {
             SignInState::OwingSecondFactor(account) => Some(account),
             _ => None,
         };

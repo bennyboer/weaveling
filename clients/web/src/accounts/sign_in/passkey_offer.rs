@@ -34,7 +34,7 @@ impl PasskeyOffer {
 
             async move {
                 attempt.await;
-                if !matches!(session.state(), SignInState::SignedIn(_)) {
+                if !matches!(untrack(|| session.state()), SignInState::SignedIn(_)) {
                     crate::accounts::sign_in::passkey_offer::offering_in_the_address(
                         session, refused,
                     );
