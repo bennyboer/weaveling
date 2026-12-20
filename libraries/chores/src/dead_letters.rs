@@ -76,7 +76,11 @@ mod tests {
             .await
             .expect("enqueuing should succeed");
         let claimed = deliveries
-            .claim_due(NOW, 16)
+            .claim_due(
+                &ListenerName::parse("catalogue-idea").expect("a plain name"),
+                NOW,
+                16,
+            )
             .await
             .expect("claiming should succeed");
         deliveries

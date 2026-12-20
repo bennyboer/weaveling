@@ -39,7 +39,7 @@ pub async fn an_enqueued_delivery_is_claimed_when_it_is_due(deliveries: &impl De
 
     // when: what is due is claimed
     let claimed = deliveries
-        .claim_due(clock::at(1_000), 16)
+        .claim_due(&a_listener("catalogue-idea"), clock::at(1_000), 16)
         .await
         .expect("claiming should succeed");
 
@@ -59,18 +59,49 @@ pub async fn one_message_becomes_one_delivery_per_listener(deliveries: &impl Del
             .expect("enqueuing should succeed");
     }
 
-    // when: what is due is claimed
+    // when: what is due is claimed for each of them
+    let mut claimed = Vec::new();
+    for listener in ["unpin-discarded-idea", "detach-discarded-idea"] {
+        claimed.push(
+            deliveries
+                .claim_due(&a_listener(listener), clock::at(1_000), 16)
+                .await
+                .expect("claiming should succeed"),
+        );
+    }
+
+    // then: each claims a delivery of its own
+    assert!(
+        claimed.iter().all(|own| own.len() == 1),
+        "each listener has its own queue, so one failing must not redeliver to the other"
+    );
+    assert_eq!(claimed[0][0].listener, a_listener("unpin-discarded-idea"));
+    assert_eq!(claimed[1][0].listener, a_listener("detach-discarded-idea"));
+}
+
+pub async fn a_listener_claims_none_of_another_listeners_deliveries(deliveries: &impl Deliveries) {
+    // given: a delivery due for one listener
+    deliveries
+        .enqueue(
+            &a_listener("unpin-discarded-idea"),
+            &a_message("idea.discarded"),
+        )
+        .await
+        .expect("enqueuing should succeed");
+
+    // when: another listener claims what is due for it
     let claimed = deliveries
-        .claim_due(clock::at(1_000), 16)
+        .claim_due(&a_listener("catalogue-idea"), clock::at(1_000), 16)
         .await
         .expect("claiming should succeed");
 
-    // then: there is a delivery for each
-    assert_eq!(
-        claimed.len(),
-        2,
-        "each listener has its own queue, so one failing must not redeliver to the other"
+    // then: it claims nothing
+    assert!(
+        claimed.is_empty(),
+        "a listener handling another's delivery is what one consumer for each listener ends"
     );
+    // and: the delivery still waits for its own listener
+    assert_eq!(deliveries.waiting().await.expect("counting"), 1);
 }
 
 pub async fn a_handled_delivery_is_gone(deliveries: &impl Deliveries) {
@@ -80,7 +111,7 @@ pub async fn a_handled_delivery_is_gone(deliveries: &impl Deliveries) {
         .await
         .expect("enqueuing should succeed");
     let claimed = deliveries
-        .claim_due(clock::at(1_000), 16)
+        .claim_due(&a_listener("catalogue-idea"), clock::at(1_000), 16)
         .await
         .expect("claiming should succeed");
 
@@ -101,13 +132,13 @@ pub async fn a_claimed_delivery_is_not_handed_out_twice(deliveries: &impl Delive
         .await
         .expect("enqueuing should succeed");
     deliveries
-        .claim_due(clock::at(1_000), 16)
+        .claim_due(&a_listener("catalogue-idea"), clock::at(1_000), 16)
         .await
         .expect("claiming should succeed");
 
     // when: what is due is claimed again
     let again = deliveries
-        .claim_due(clock::at(1_000), 16)
+        .claim_due(&a_listener("catalogue-idea"), clock::at(1_000), 16)
         .await
         .expect("claiming should succeed");
 
@@ -125,7 +156,7 @@ pub async fn a_refused_delivery_waits_and_counts_the_attempt(deliveries: &impl D
         .await
         .expect("enqueuing should succeed");
     let claimed = deliveries
-        .claim_due(clock::at(1_000), 16)
+        .claim_due(&a_listener("catalogue-idea"), clock::at(1_000), 16)
         .await
         .expect("claiming should succeed");
 
@@ -142,7 +173,7 @@ pub async fn a_refused_delivery_waits_and_counts_the_attempt(deliveries: &impl D
     // then: it is not due before then
     assert!(
         deliveries
-            .claim_due(clock::at(1_005), 16)
+            .claim_due(&a_listener("catalogue-idea"), clock::at(1_005), 16)
             .await
             .expect("claiming should succeed")
             .is_empty(),
@@ -152,7 +183,7 @@ pub async fn a_refused_delivery_waits_and_counts_the_attempt(deliveries: &impl D
 
     // and: is claimed again then, its attempt counted
     let again = deliveries
-        .claim_due(clock::at(1_010), 16)
+        .claim_due(&a_listener("catalogue-idea"), clock::at(1_010), 16)
         .await
         .expect("claiming should succeed");
 
@@ -170,7 +201,7 @@ pub async fn a_delivery_given_up_on_becomes_a_dead_letter(deliveries: &impl Deli
         .await
         .expect("enqueuing should succeed");
     let claimed = deliveries
-        .claim_due(clock::at(1_000), 16)
+        .claim_due(&a_listener("catalogue-idea"), clock::at(1_000), 16)
         .await
         .expect("claiming should succeed");
 
@@ -204,7 +235,7 @@ async fn a_dead_letter(deliveries: &impl Deliveries, routing: &str) -> DeadLette
         .await
         .expect("enqueuing should succeed");
     let claimed = deliveries
-        .claim_due(clock::at(1_000), 16)
+        .claim_due(&a_listener("catalogue-idea"), clock::at(1_000), 16)
         .await
         .expect("claiming should succeed");
     deliveries
@@ -243,14 +274,14 @@ pub async fn a_retried_dead_letter_is_delivered_afresh(deliveries: &impl Deliver
     // and: it is not due before that moment
     assert!(
         deliveries
-            .claim_due(clock::at(1_999), 16)
+            .claim_due(&a_listener("catalogue-idea"), clock::at(1_999), 16)
             .await
             .expect("claiming should succeed")
             .is_empty()
     );
     // and: then it is delivered afresh to its listener
     let again = deliveries
-        .claim_due(clock::at(2_000), 16)
+        .claim_due(&a_listener("catalogue-idea"), clock::at(2_000), 16)
         .await
         .expect("claiming should succeed");
     assert_eq!(again.len(), 1);
@@ -342,7 +373,7 @@ pub async fn a_dead_letter_too_old_to_try_again_is_forgotten_whole_once_acknowle
             .expect("enqueuing should succeed");
     }
     let claimed = deliveries
-        .claim_due(clock::at(6_000), 16)
+        .claim_due(&a_listener("catalogue-idea"), clock::at(6_000), 16)
         .await
         .expect("claiming should succeed");
     for queued in &claimed {
@@ -464,7 +495,7 @@ pub async fn an_acknowledged_dead_letter_can_still_be_retried(deliveries: &impl 
     // and: it is delivered again
     assert_eq!(
         deliveries
-            .claim_due(clock::at(4_000), 16)
+            .claim_due(&a_listener("catalogue-idea"), clock::at(4_000), 16)
             .await
             .expect("claiming should succeed")
             .len(),
@@ -563,7 +594,11 @@ pub async fn deliveries_are_claimed_in_the_order_they_were_enqueued(deliveries: 
 
     // when: what is due is claimed
     let claimed: Vec<_> = deliveries
-        .claim_due(clock::at(1_000), 16)
+        .claim_due(
+            &a_listener("index-outline-appearances"),
+            clock::at(1_000),
+            16,
+        )
         .await
         .expect("claiming should succeed")
         .into_iter()
@@ -584,12 +619,16 @@ pub async fn a_holder_whose_claim_ran_out_settles_nothing(deliveries: &impl Deli
         .await
         .expect("enqueuing should succeed");
     let stale = deliveries
-        .claim_due(clock::at(1_000), 16)
+        .claim_due(&a_listener("catalogue-idea"), clock::at(1_000), 16)
         .await
         .expect("claiming should succeed");
     // and: a second claim holding it
     let holding = deliveries
-        .claim_due(clock::at(1_001) + CLAIM_FOR, 16)
+        .claim_due(
+            &a_listener("catalogue-idea"),
+            clock::at(1_001) + CLAIM_FOR,
+            16,
+        )
         .await
         .expect("claiming again once the first claim ran out should succeed");
 
@@ -617,7 +656,11 @@ pub async fn a_holder_whose_claim_ran_out_settles_nothing(deliveries: &impl Deli
                 .expect("reading the dead letters should succeed")
                 .len(),
             deliveries
-                .claim_due(clock::at(1_002) + CLAIM_FOR, 16)
+                .claim_due(
+                    &a_listener("catalogue-idea"),
+                    clock::at(1_002) + CLAIM_FOR,
+                    16
+                )
                 .await
                 .expect("claiming should succeed")
                 .len(),
@@ -651,7 +694,7 @@ pub async fn a_message_queued_twice_for_a_listener_is_one_delivery(deliveries: &
     // then: one delivery is due
     assert_eq!(
         deliveries
-            .claim_due(clock::at(1_000), 16)
+            .claim_due(&a_listener("catalogue-idea"), clock::at(1_000), 16)
             .await
             .expect("claiming should succeed")
             .len(),
@@ -713,6 +756,10 @@ macro_rules! conformance_tests {
         $crate::delivery_conformance_case!(
             $workbench,
             one_message_becomes_one_delivery_per_listener
+        );
+        $crate::delivery_conformance_case!(
+            $workbench,
+            a_listener_claims_none_of_another_listeners_deliveries
         );
         $crate::delivery_conformance_case!($workbench, a_handled_delivery_is_gone);
         $crate::delivery_conformance_case!($workbench, a_claimed_delivery_is_not_handed_out_twice);

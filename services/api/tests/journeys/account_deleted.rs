@@ -60,6 +60,13 @@ pub async fn a_deleted_account_leaves_what_it_gave_naming_nobody_and_nothing_els
             .await,
         "she may watch the copy she made"
     );
+    let watched = crate::journeys::a_query_of(format!(
+        "SELECT count(*) FROM watches WHERE subject_kind = 'reading_copy' AND subject_id = '{copy}'"
+    ));
+    assert!(
+        until(|| async { journey.backend.count("feedback", watched).await == 1 }).await,
+        "the feedback lists her among the copy's watchers"
+    );
     // and: a notice told her of ada's feedback in it
     journey.signed_in_again(ADA.0, ADA.1).await;
     let given = journey.drafted_in(&copy, "Ada's word.").await;

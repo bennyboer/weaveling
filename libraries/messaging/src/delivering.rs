@@ -86,8 +86,10 @@ pub trait Deliveries: Send + Sync {
         message: &Message,
     ) -> Result<(), DeliveryError>;
 
+    /// Claims the deliveries due for one listener, the oldest first, at most `at_most` of them.
     async fn claim_due(
         &self,
+        listener: &ListenerName,
         now: OffsetDateTime,
         at_most: i64,
     ) -> Result<Vec<Queued>, DeliveryError>;

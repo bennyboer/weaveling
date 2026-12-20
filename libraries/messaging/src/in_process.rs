@@ -38,6 +38,13 @@ impl InProcessDispatcher {
         self.named(listener).map(|found| found.when_refused())
     }
 
+    pub(crate) fn listeners(&self) -> Vec<Arc<dyn Listener>> {
+        self.listeners
+            .read()
+            .expect("messaging lock poisoned")
+            .clone()
+    }
+
     pub(crate) fn named(&self, wanted: &ListenerName) -> Option<Arc<dyn Listener>> {
         self.listeners
             .read()

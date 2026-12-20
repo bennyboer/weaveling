@@ -125,7 +125,11 @@ impl Refused {
             .expect("enqueuing should succeed");
         let claimed = self
             .deliveries
-            .claim_due(OCCURRED, 16)
+            .claim_due(
+                &ListenerName::parse(listener).expect("a plain name is fine"),
+                OCCURRED,
+                16,
+            )
             .await
             .expect("claiming should succeed");
         self.deliveries
@@ -224,7 +228,7 @@ async fn trying_again_offers_the_message_afresh_from_now() {
     assert!(
         refused
             .deliveries
-            .claim_due(ASKED - Duration::seconds(1), 16)
+            .claim_due(&Cataloguing.named(), ASKED - Duration::seconds(1), 16)
             .await
             .expect("claiming should succeed")
             .is_empty(),
@@ -232,7 +236,7 @@ async fn trying_again_offers_the_message_afresh_from_now() {
     );
     let again = refused
         .deliveries
-        .claim_due(ASKED, 16)
+        .claim_due(&Cataloguing.named(), ASKED, 16)
         .await
         .expect("claiming should succeed");
     assert_eq!(again.len(), 1);
@@ -367,7 +371,7 @@ async fn a_delivery_refused_but_offered_again_tells_nothing() {
         .expect("enqueuing should succeed");
     let claimed = refused
         .deliveries
-        .claim_due(OCCURRED, 16)
+        .claim_due(&Cataloguing.named(), OCCURRED, 16)
         .await
         .expect("claiming should succeed");
 

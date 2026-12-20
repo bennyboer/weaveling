@@ -15,7 +15,7 @@ CREATE TABLE deliveries (
     UNIQUE (listener, message_id)
 );
 
-CREATE INDEX deliveries_due ON deliveries (due_at, delivery);
+CREATE INDEX deliveries_due ON deliveries (listener, due_at, delivery);
 
 CREATE TABLE dead_letters (
     dead_letter     INTEGER PRIMARY KEY AUTOINCREMENT,

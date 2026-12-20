@@ -98,6 +98,7 @@ impl Deliveries for InMemoryDeliveries {
 
     async fn claim_due(
         &self,
+        listener: &ListenerName,
         now: OffsetDateTime,
         at_most: i64,
     ) -> Result<Vec<Queued>, DeliveryError> {
@@ -107,6 +108,7 @@ impl Deliveries for InMemoryDeliveries {
             .queues()
             .deliveries
             .iter_mut()
+            .filter(|queued| &queued.listener == listener)
             .filter(|queued| queued.due_at <= now)
             .filter(|queued| queued.claimed_until.is_none_or(|until| until < now))
             .take(at_most.max(0) as usize)

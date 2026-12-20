@@ -90,7 +90,7 @@ async fn giving_up_moves_a_delivery_rather_than_copying_it() {
         .expect("enqueuing should succeed");
     let claimed = bench
         .store()
-        .claim_due(clock::at(1_000), 16)
+        .claim_due(&suite::a_listener("catalogue-idea"), clock::at(1_000), 16)
         .await
         .expect("claiming should succeed");
 

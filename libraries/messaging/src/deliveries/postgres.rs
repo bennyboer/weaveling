@@ -24,7 +24,7 @@ const CLAIM_DUE: &str = "
     WITH due AS (
         SELECT delivery
         FROM deliveries
-        WHERE due_at <= $1 AND (claimed_until IS NULL OR claimed_until < $1)
+        WHERE listener = $5 AND due_at <= $1 AND (claimed_until IS NULL OR claimed_until < $1)
         ORDER BY delivery
         LIMIT $3
         FOR UPDATE SKIP LOCKED
@@ -196,6 +196,7 @@ impl Deliveries for PostgresDeliveries {
 
     async fn claim_due(
         &self,
+        listener: &ListenerName,
         now: OffsetDateTime,
         at_most: i64,
     ) -> Result<Vec<Queued>, DeliveryError> {
@@ -206,6 +207,7 @@ impl Deliveries for PostgresDeliveries {
                 .bind(now + CLAIM_FOR)
                 .bind(at_most)
                 .bind(claim.as_uuid())
+                .bind(listener.as_str())
                 .fetch_all(&self.pool)
         })
         .await

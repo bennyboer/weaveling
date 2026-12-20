@@ -29,7 +29,7 @@ const CLAIM_DUE: &str = "
     WHERE delivery IN (
         SELECT delivery
         FROM deliveries
-        WHERE due_at <= ?1 AND (claimed_until IS NULL OR claimed_until < ?1)
+        WHERE listener = ?5 AND due_at <= ?1 AND (claimed_until IS NULL OR claimed_until < ?1)
         ORDER BY delivery
         LIMIT ?3
     )
@@ -219,6 +219,7 @@ impl Deliveries for SqliteDeliveries {
 
     async fn claim_due(
         &self,
+        listener: &ListenerName,
         now: OffsetDateTime,
         at_most: i64,
     ) -> Result<Vec<Queued>, DeliveryError> {
@@ -228,6 +229,7 @@ impl Deliveries for SqliteDeliveries {
             .bind(text::to_text(now + CLAIM_FOR))
             .bind(at_most)
             .bind(written_claim(&claim))
+            .bind(listener.as_str())
             .fetch_all(&self.pool)
             .await
             .map_err(unreachable)?;

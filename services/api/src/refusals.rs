@@ -155,10 +155,11 @@ impl Deliveries for TellingDeliveries {
 
     async fn claim_due(
         &self,
+        listener: &ListenerName,
         now: OffsetDateTime,
         at_most: i64,
     ) -> Result<Vec<Queued>, DeliveryError> {
-        self.kept.claim_due(now, at_most).await
+        self.kept.claim_due(listener, now, at_most).await
     }
 
     async fn mark_as_handled(&self, queued: &Queued) -> Result<(), DeliveryError> {

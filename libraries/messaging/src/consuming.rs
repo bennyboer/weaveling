@@ -8,7 +8,7 @@ use tokio::sync::watch;
 use crate::delivering;
 use crate::delivering::{ATTEMPTS, Deliveries};
 use crate::in_process::InProcessDispatcher;
-use crate::listening::{Delivery, NotHandled, Notifications};
+use crate::listening::{Delivery, Listener, NotHandled, Notifications};
 
 pub const LOOK_EVERY: std::time::Duration = std::time::Duration::from_millis(200);
 
@@ -104,13 +104,32 @@ impl DeliveryConsumer {
         }
     }
 
+    /// Takes what is due for each listener in turn, at most `at_most` for each.
+    /// A delivery for a listener nobody registered is not taken, so it waits for one that is.
     pub async fn drain(&self, at_most: i64) -> usize {
+        let mut taken = 0;
+        for listener in self.dispatcher.listeners() {
+            taken += self.drain_for(&listener, at_most).await;
+        }
+
+        taken
+    }
+
+    async fn drain_for(&self, listener: &Arc<dyn Listener>, at_most: i64) -> usize {
         let now = self.clock.now();
 
-        let claimed = match self.deliveries.claim_due(now, at_most).await {
+        let claimed = match self
+            .deliveries
+            .claim_due(&listener.named(), now, at_most)
+            .await
+        {
             Ok(claimed) => claimed,
             Err(why) => {
-                tracing::error!(error = %why, "the deliveries could not be claimed");
+                tracing::error!(
+                    listener = %listener.named(),
+                    error = %why,
+                    "the deliveries could not be claimed"
+                );
 
                 return 0;
             }
@@ -118,15 +137,6 @@ impl DeliveryConsumer {
         let taken = claimed.len();
 
         for queued in claimed {
-            let Some(listener) = self.dispatcher.named(&queued.listener) else {
-                tracing::warn!(
-                    listener = %queued.listener,
-                    "a delivery names a listener nobody registered, so it waits for one that does"
-                );
-
-                continue;
-            };
-
             let refused = match listener.handle(&queued.message).await {
                 Ok(()) => {
                     self.settled(self.deliveries.mark_as_handled(&queued).await);
