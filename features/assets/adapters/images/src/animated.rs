@@ -1,6 +1,6 @@
 use std::io::Cursor;
 
-use assets_core::{Format, ImageInfo, ImageRefused, Prepared, widths_for};
+use assets_core::{Format, ImageInfo, ImageRefused, Prepared};
 use image::codecs::gif::{GifDecoder, GifEncoder, Repeat};
 use image::imageops::FilterType;
 use image::{AnimationDecoder, Frame, ImageDecoder};
@@ -38,7 +38,7 @@ pub(crate) fn frames_of(uploaded: &[u8]) -> Result<Option<Vec<Frame>>, ImageRefu
 pub(crate) fn prepared(frames: Vec<Frame>) -> Result<Prepared, ImageRefused> {
     let (width, height) = frames[0].buffer().dimensions();
     let original = written(frames.iter().cloned())?;
-    let widths = widths_for(width);
+    let widths = assets_core::widths_for(width);
 
     let mut variants = Vec::with_capacity(widths.len());
     let mut narrowed = frames;

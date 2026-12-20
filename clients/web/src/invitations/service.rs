@@ -99,7 +99,7 @@ pub async fn invite(
             .iter()
             .map(|account| account.as_str().to_owned())
             .collect(),
-        scope: scope.told(),
+        scope: crate::invitations::model::to_scope_dto(scope),
     };
     let invited: Vec<InvitationSummaryDTO> = http::parsed(
         http::sent_with(Request::post(INVITATIONS), &payload).await?,

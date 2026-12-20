@@ -2,8 +2,9 @@ use async_trait::async_trait;
 use test_harness::PostgresFixture;
 use transacting::{PostgresTransactions, Transactions};
 
+use crate::invitations_postgres::PostgresGuestInvitationCatalog;
 use crate::postgres;
-use crate::postgres::{PostgresGuestInvitationCatalog, PostgresSubjectCatalog};
+use crate::subjects_postgres::PostgresSubjectCatalog;
 use crate::suite::Workbench;
 
 struct OnPostgres {

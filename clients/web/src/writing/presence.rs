@@ -68,7 +68,7 @@ impl Presence {
 
     /// Takes in who has their cursor in a scene now, as its editor tells it.
     /// An account not known among the members makes them be asked again, as it may have joined just now.
-    pub fn told(self, scene: &SceneId, accounts: Vec<String>) {
+    pub fn take_in_cursors(self, scene: &SceneId, accounts: Vec<String>) {
         let own = self.own();
         let mut others: Vec<String> = accounts
             .into_iter()

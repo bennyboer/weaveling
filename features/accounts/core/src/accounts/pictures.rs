@@ -17,7 +17,7 @@ impl AccountsCore {
         let picture = PictureId::new(picture)?;
 
         transacting::retrying!(&*self.transactions, |transaction| {
-            self.commanded_in(
+            self.carry_out_in(
                 transaction,
                 account,
                 None,
@@ -41,7 +41,7 @@ impl AccountsCore {
         drop: bool,
     ) -> Result<(), AccountsError> {
         transacting::retrying!(&*self.transactions, |transaction| {
-            self.commanded_in(
+            self.carry_out_in(
                 transaction,
                 account,
                 None,

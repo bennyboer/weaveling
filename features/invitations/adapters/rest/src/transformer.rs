@@ -6,7 +6,7 @@ use invitations_core::{
     DeclineReason, InvitationToYou, ListedInvitation, Role, Scope, Status, WorkedWith,
 };
 
-pub(crate) fn worked_with_dto(offered: &WorkedWith) -> WorkedWithDTO {
+pub(crate) fn to_worked_with_dto(offered: &WorkedWith) -> WorkedWithDTO {
     WorkedWithDTO {
         account: offered.account.to_string(),
         name: offered.name.clone(),
@@ -19,7 +19,7 @@ pub(crate) fn to_you_dto(yours: &InvitationToYou) -> InvitationToYouDTO {
         id: yours.id.to_string(),
         project: yours.project.to_string(),
         project_name: yours.project_name.clone(),
-        role: named(yours.role).to_owned(),
+        role: to_role_name(yours.role).to_owned(),
         invited_by: yours.invited_by.clone(),
         until: text::serialize(yours.until),
     }
@@ -57,13 +57,13 @@ pub(crate) fn to_summary_dto(listed: &ListedInvitation) -> InvitationSummaryDTO 
             Scope::Instance => ScopeDTO::Instance,
             Scope::Project { project, role } => ScopeDTO::Project {
                 project: project.to_string(),
-                role: named(*role).to_owned(),
+                role: to_role_name(*role).to_owned(),
             },
         },
     }
 }
 
-fn named(given: Role) -> &'static str {
+fn to_role_name(given: Role) -> &'static str {
     match given {
         Role::Owner => role::OWNER,
         Role::Author => role::AUTHOR,

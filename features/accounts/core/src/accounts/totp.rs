@@ -7,8 +7,8 @@ use crate::id::AccountId;
 use crate::recovery_code::RecoveryCode;
 use crate::session::{SessionToken, Stage};
 use crate::throttle::Guarded;
-use crate::totp::TotpSecret;
-use crate::totp_key::TotpKey;
+use crate::totp::{TotpSecret, TotpStep};
+use crate::totp_key::{SealedTotpSecret, TotpKey};
 
 const ISSUER: &str = "Weaveling";
 
@@ -68,18 +68,11 @@ impl AccountsCore {
         session: &SessionToken,
     ) -> Result<(SessionToken, Vec<RecoveryCode>), AccountsError> {
         let key = self.totp_key()?;
-        let Some(sealed) = self.second_factors.totp_being_set_up(account).await? else {
-            return Err(AccountsError::NothingBeingSetUp);
-        };
-        let Some(secret) = key.unseal(&sealed, account) else {
-            return Err(AccountsError::NothingBeingSetUp);
-        };
+        let (sealed, secret) = self.totp_secret_being_set_up(key, account).await?;
         let who = account.to_string();
         self.assert_admitted(Guarded::CheckingSecondFactor, &who)
             .await?;
-        let Some(step) = secret.accepts(code, self.clock.now(), None) else {
-            return Err(AccountsError::TotpCodeWrong);
-        };
+        let step = self.accepted_step(&secret, code, None)?;
         let (codes, hashes) = RecoveryCode::drawn_and_hashed().await;
         let holder = self.get(account).await?.state;
 
@@ -94,7 +87,7 @@ impl AccountsCore {
             self.second_factors
                 .keep_recovery_codes(transaction, account, &hashes)
                 .await?;
-            self.commanded_in(
+            self.carry_out_in(
                 transaction,
                 account,
                 None,
@@ -104,7 +97,7 @@ impl AccountsCore {
             .await?;
             self.sessions.end(transaction, &session.digest()).await?;
 
-            self.session_opened_within(
+            self.open_session_within(
                 transaction,
                 *account,
                 holder.clone(),
@@ -121,6 +114,37 @@ impl AccountsCore {
         Ok((token, codes))
     }
 
+    /// The authenticator app secret being set up for the account, sealed as it is kept and unsealed.
+    async fn totp_secret_being_set_up(
+        &self,
+        key: &TotpKey,
+        account: &AccountId,
+    ) -> Result<(SealedTotpSecret, TotpSecret), AccountsError> {
+        let sealed = self
+            .second_factors
+            .totp_being_set_up(account)
+            .await?
+            .ok_or(AccountsError::NothingBeingSetUp)?;
+        let secret = key
+            .unseal(&sealed, account)
+            .ok_or(AccountsError::NothingBeingSetUp)?;
+
+        Ok((sealed, secret))
+    }
+
+    /// The time step a code from the authenticator app answers.
+    /// A code for a step at or before the one accepted last is refused, so no code is accepted twice.
+    pub(super) fn accepted_step(
+        &self,
+        secret: &TotpSecret,
+        code: &str,
+        last_accepted: Option<TotpStep>,
+    ) -> Result<TotpStep, AccountsError> {
+        secret
+            .accepts(code, self.clock.now(), last_accepted)
+            .ok_or(AccountsError::TotpCodeWrong)
+    }
+
     /// Creates new recovery codes in place of the old ones.
     /// It needs the account's password.
     /// It works no matter what answers the second step.
@@ -133,7 +157,7 @@ impl AccountsCore {
         let (codes, hashes) = RecoveryCode::drawn_and_hashed().await;
 
         transacting::retrying!(&*self.transactions, |transaction| {
-            self.commanded_in(
+            self.carry_out_in(
                 transaction,
                 account,
                 None,
@@ -165,9 +189,9 @@ impl AccountsCore {
         let (token, _) = transacting::retrying!(&*self.transactions, |transaction| {
             let standing = self.get(account).await?;
             self.assert_totp_set_up(&standing.state)?;
-            self.forgetting_totp(transaction, account, &standing.state)
+            self.forget_totp(transaction, account, &standing.state)
                 .await?;
-            self.commanded_in(
+            self.carry_out_in(
                 transaction,
                 account,
                 Some(standing.version),
@@ -177,7 +201,7 @@ impl AccountsCore {
             .await?;
             self.sessions.end(transaction, &session.digest()).await?;
 
-            self.session_opened_within(
+            self.open_session_within(
                 transaction,
                 *account,
                 standing.state,
@@ -193,7 +217,7 @@ impl AccountsCore {
 
     /// Forgets the account's TOTP.
     /// It also forgets the recovery codes, if no key answers the second step without TOTP.
-    pub(super) async fn forgetting_totp(
+    pub(super) async fn forget_totp(
         &self,
         transaction: &mut Transaction,
         account: &AccountId,

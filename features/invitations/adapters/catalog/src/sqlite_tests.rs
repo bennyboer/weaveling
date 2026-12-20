@@ -6,10 +6,11 @@ use sqlx::SqlitePool;
 use test_harness::SqliteFixture;
 use transacting::{SqliteTransactions, Transactions};
 
+use crate::invitations_sqlite::SqliteInvitationCatalog;
+use crate::invitations_suite;
+use crate::invitations_suite::Workbench;
+use crate::keys_sqlite::SqliteTokenKeys;
 use crate::sqlite;
-use crate::sqlite::SqliteInvitationCatalog;
-use crate::suite;
-use crate::suite::Workbench;
 
 struct OnSqlite {
     fixture: SqliteFixture,
@@ -62,7 +63,7 @@ async fn remembering_and_forgetting_at_once_never_leaves_a_forgotten_invitation_
 
     // when: invitations are remembered and forgotten at once, again and again
     for nth in 0..40 {
-        let summary = suite::a_summary(
+        let summary = invitations_suite::a_summary(
             InvitationId::generate(clock::at(1_000 + nth)),
             "ada@example.com",
         );
@@ -121,7 +122,7 @@ async fn remembering_and_forgetting_at_once_never_leaves_a_forgotten_invitation_
 async fn the_token_key_is_drawn_once_and_kept_however_many_ask_at_once() {
     // given: the token keys on sqlite
     let bench = OnSqlite::setup().await;
-    let keys = Arc::new(sqlite::SqliteTokenKeys::new(bench.pool.clone()));
+    let keys = Arc::new(SqliteTokenKeys::new(bench.pool.clone()));
 
     // when: many ask for the key at once
     let asked: Vec<_> = futures_util::future::join_all((0..8).map(|_| {
@@ -137,7 +138,7 @@ async fn the_token_key_is_drawn_once_and_kept_however_many_ask_at_once() {
     );
     // and: a restart finds it
     assert_eq!(
-        sqlite::SqliteTokenKeys::new(bench.pool.clone())
+        SqliteTokenKeys::new(bench.pool.clone())
             .key()
             .await
             .expect("a key is at hand"),
@@ -152,7 +153,7 @@ async fn the_token_key_is_drawn_once_and_kept_however_many_ask_at_once() {
 async fn a_key_once_drawn_is_read_while_another_writer_holds_the_file() {
     // given: a key drawn
     let bench = OnSqlite::setup().await;
-    let keys = sqlite::SqliteTokenKeys::new(bench.pool.clone());
+    let keys = SqliteTokenKeys::new(bench.pool.clone());
     let drawn = keys.key().await.expect("a key is at hand");
     // and: another writer holding the file
     let writing = SqliteTransactions::new(bench.pool.clone())

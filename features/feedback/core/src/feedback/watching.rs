@@ -52,7 +52,7 @@ impl FeedbackCore {
             subject: subject.clone(),
         };
 
-        self.watches_changed(&account, watching, agent).await
+        self.change_watches(&account, watching, agent).await
     }
 
     /// Stops watching the subject. Not watching it changes nothing.
@@ -66,7 +66,7 @@ impl FeedbackCore {
             subject: subject.clone(),
         };
 
-        self.watches_changed(&account, stopping, agent).await
+        self.change_watches(&account, stopping, agent).await
     }
 
     /// The account that watches, or would: the agent, where it is an account that may read the subject's project.
@@ -85,15 +85,12 @@ impl FeedbackCore {
     }
 
     async fn watches_of(&self, account: &AccountId) -> Result<Watches, FeedbackError> {
-        match self
+        Ok(self
             .watches
-            .latest(&AggregateId::from(account.to_string()))
-            .await
-        {
-            Ok(standing) => Ok(standing.state),
-            Err(ServiceError::NotFound { .. }) => Ok(Watches::default()),
-            Err(failure) => Err(failure.into()),
-        }
+            .latest_if_any(&AggregateId::from(account.to_string()))
+            .await?
+            .map(|standing| standing.state)
+            .unwrap_or_default())
     }
 
     /// Starts whoever made a reading copy watching it, as the readings tell it was made;
@@ -111,11 +108,11 @@ impl FeedbackCore {
         let agent = Agent::Account(maker.clone());
 
         transacting::joining!(&*self.transactions, within, |transaction| {
-            if self.copies.is_deleted(transaction, copy).await? {
+            if self.reading_copies.is_deleted(transaction, copy).await? {
                 return Ok(());
             }
 
-            self.watches_changed_within(transaction, maker, watching.clone(), &agent)
+            self.change_watches_within(transaction, maker, watching.clone(), &agent)
                 .await
         })
     }
@@ -137,7 +134,7 @@ impl FeedbackCore {
                     .contains(project)
                 {
                     let stopping = WatchesCommand::StopWatching { subject };
-                    self.watches_changed_within(transaction, account, stopping, &Agent::System)
+                    self.change_watches_within(transaction, account, stopping, &Agent::System)
                         .await?;
                 }
             }
@@ -169,7 +166,7 @@ impl FeedbackCore {
                 continue;
             }
             let stopping = WatchesCommand::StopWatching { subject };
-            self.watches_changed_within(transaction, account, stopping, &Agent::System)
+            self.change_watches_within(transaction, account, stopping, &Agent::System)
                 .await?;
         }
 
@@ -182,15 +179,12 @@ impl FeedbackCore {
         transaction: &mut Transaction,
         account: &AccountId,
     ) -> Result<Vec<Subject>, FeedbackError> {
-        match self
+        Ok(self
             .watches
-            .latest_within(transaction, &AggregateId::from(account.to_string()))
-            .await
-        {
-            Ok(standing) => Ok(standing.state.watched().to_vec()),
-            Err(ServiceError::NotFound { .. }) => Ok(Vec::new()),
-            Err(failure) => Err(failure.into()),
-        }
+            .latest_within_if_any(transaction, &AggregateId::from(account.to_string()))
+            .await?
+            .map(|standing| standing.state.watched().to_vec())
+            .unwrap_or_default())
     }
 
     /// Forgets everything a deleted account watched, completely: its watches' events and what the list holds for it.
@@ -374,7 +368,7 @@ impl FeedbackCore {
                 return Ok(());
             }
 
-            self.watches_changed_within(transaction, writer, watching.clone(), &agent)
+            self.change_watches_within(transaction, writer, watching.clone(), &agent)
                 .await
         })
     }
@@ -385,11 +379,11 @@ impl FeedbackCore {
         transaction: &mut Transaction,
         piece: &FeedbackId,
     ) -> Result<bool, FeedbackError> {
-        match self.service.latest_within(transaction, piece).await {
-            Ok(standing) => Ok(standing.state.is_deleted()),
-            Err(ServiceError::NotFound { .. }) => Ok(true),
-            Err(failure) => Err(failure.into()),
-        }
+        Ok(self
+            .service
+            .latest_within_if_any(transaction, piece)
+            .await?
+            .is_none_or(|standing| standing.state.is_deleted()))
     }
 
     /// Ends every watch on the thread of a piece deleted, as the system, so nobody keeps watching a thread that is gone.
@@ -405,7 +399,7 @@ impl FeedbackCore {
             subject: subject.clone(),
         };
         for account in self.watchers.watchers_of(subject).await? {
-            self.watches_changed(&account, stopping.clone(), &Agent::System)
+            self.change_watches(&account, stopping.clone(), &Agent::System)
                 .await?;
         }
 
@@ -413,19 +407,19 @@ impl FeedbackCore {
     }
 
     /// Changes what the account watches. The list of who watches what follows from its events, apart from this.
-    async fn watches_changed(
+    async fn change_watches(
         &self,
         account: &AccountId,
         command: WatchesCommand,
         agent: &Agent,
     ) -> Result<(), FeedbackError> {
         transacting::retrying!(&*self.transactions, |transaction| {
-            self.watches_changed_within(transaction, account, command.clone(), agent)
+            self.change_watches_within(transaction, account, command.clone(), agent)
                 .await
         })
     }
 
-    async fn watches_changed_within(
+    async fn change_watches_within(
         &self,
         transaction: &mut Transaction,
         account: &AccountId,
@@ -433,20 +427,20 @@ impl FeedbackCore {
         agent: &Agent,
     ) -> Result<(), FeedbackError> {
         let key = AggregateId::from(account.to_string());
-        match self
+        if self
             .watches
-            .execute(transaction, &key, command.clone(), agent)
-            .await
+            .latest_within_if_any(transaction, &key)
+            .await?
+            .is_none()
         {
-            Err(ServiceError::NotFound { .. }) => {
-                self.watches
-                    .begin(transaction, &key, command, agent)
-                    .await?;
-            }
-            changed => {
-                changed?;
-            }
+            self.watches
+                .begin(transaction, &key, command, agent)
+                .await?;
+            return Ok(());
         }
+        self.watches
+            .execute(transaction, &key, command, agent)
+            .await?;
 
         Ok(())
     }

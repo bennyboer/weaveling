@@ -47,7 +47,7 @@ impl PostgresGuestSessions {
     }
 }
 
-fn session_of(row: &PgRow) -> Result<GuestSession, CatalogError> {
+fn to_session(row: &PgRow) -> Result<GuestSession, CatalogError> {
     let guest: String = row.try_get("guest").map_err(CatalogError::backend)?;
     let begun_at: OffsetDateTime = row.try_get("begun_at").map_err(CatalogError::backend)?;
     let runs_until: OffsetDateTime = row.try_get("runs_until").map_err(CatalogError::backend)?;
@@ -91,7 +91,7 @@ impl GuestSessions for PostgresGuestSessions {
             .await
             .map_err(CatalogError::backend)?
             .as_ref()
-            .map(session_of)
+            .map(to_session)
             .transpose()
     }
 

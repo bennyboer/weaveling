@@ -82,7 +82,7 @@ async fn told<W: Workbench>(
     let mut transaction = begun(bench).await;
     bench
         .store()
-        .used_for(
+        .keep_uses(
             &mut transaction,
             purpose,
             by,
@@ -255,7 +255,7 @@ pub async fn a_use_told_in_a_transaction_that_is_dropped_is_not_kept<W: Workbenc
         let mut transaction = begun(bench).await;
         bench
             .store()
-            .used_for(
+            .keep_uses(
                 &mut transaction,
                 Purpose::AccountPicture,
                 &account("account_ada"),

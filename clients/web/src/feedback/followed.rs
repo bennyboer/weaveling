@@ -53,7 +53,7 @@ impl Heard {
             || self.gone.values().any(|on| on_the_work(on))
     }
 
-    fn told(&mut self, frame: FrameDTO) {
+    fn hear(&mut self, frame: FrameDTO) {
         let Some(piece) = frame.of.map(FeedbackId::from) else {
             return;
         };
@@ -127,7 +127,7 @@ impl FollowedFeedback {
         self.following.set_value(Some(Subscription::start(
             "feedback",
             &[("project", project)],
-            move |frame| self.gathering(|heard| heard.told(frame)),
+            move |frame| self.gathering(|heard| heard.hear(frame)),
             move || {
                 if opened_before.get_value() {
                     self.gathering(|heard| heard.missed = true);

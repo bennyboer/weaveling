@@ -129,7 +129,7 @@ impl Walk {
     fn land(self, scene: SceneId, spot: Spot) {
         if self
             .editors
-            .told(&scene, |editor| spot.landed(editor))
+            .with_editor(&scene, |editor| spot.landed(editor))
             .is_none()
         {
             self.landing.set_value(Some((scene, spot)));
@@ -182,7 +182,7 @@ impl Walk {
             Stop::Scene(scene) => {
                 let mounted = self
                     .editors
-                    .told(scene, |editor| match towards {
+                    .with_editor(scene, |editor| match towards {
                         Towards::Before => editor.focus_end(),
                         Towards::After => editor.focus_start(),
                     })

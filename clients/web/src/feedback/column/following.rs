@@ -164,10 +164,14 @@ pub(super) fn pointed_at_once_drawn(piece: FeedbackId, frames_left: u32) {
             .flatten();
         match drawn {
             Some(found) => readings::pointing::pulse(found),
-            None if frames_left > 0 => {
-                crate::feedback::column::following::pointed_at_once_drawn(piece, frames_left - 1)
+            None => {
+                if frames_left > 0 {
+                    crate::feedback::column::following::pointed_at_once_drawn(
+                        piece,
+                        frames_left - 1,
+                    );
+                }
             }
-            None => {}
         }
     });
 }

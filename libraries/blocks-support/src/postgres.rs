@@ -79,15 +79,15 @@ impl PostgresKeptBlocks {
         active: bool,
         version: Version,
     ) -> Result<(), KeptBlocksError> {
-        let blocker = block.map(|block| columns::blocker(&block.by));
-        let subject = block.map(|block| columns::subject(&block.subject));
+        let blocker = block.map(|block| columns::to_blocker_columns(&block.by));
+        let subject = block.map(|block| columns::to_subject_columns(&block.subject));
         sqlx::query(REMEMBER)
             .bind(id.as_str())
             .bind(blocker.map(|(kind, _)| kind))
             .bind(blocker.map(|(_, id)| id))
             .bind(subject.map(|(kind, _)| kind))
             .bind(subject.map(|(_, id)| id))
-            .bind(block.map(|block| columns::from(block.from)))
+            .bind(block.map(|block| columns::to_from_column(block.from)))
             .bind(active)
             .bind(i64::try_from(version.count()).unwrap_or(i64::MAX))
             .execute(connection(transaction).map_err(KeptBlocksError::backend)?)
@@ -157,14 +157,14 @@ impl KeptBlocks for PostgresKeptBlocks {
     }
 
     async fn is_blocked(&self, block: &Block) -> Result<bool, KeptBlocksError> {
-        let (blocker_kind, blocker) = columns::blocker(&block.by);
-        let (subject_kind, subject) = columns::subject(&block.subject);
+        let (blocker_kind, blocker) = columns::to_blocker_columns(&block.by);
+        let (subject_kind, subject) = columns::to_subject_columns(&block.subject);
         sqlx::query_scalar(IS_BLOCKED)
             .bind(blocker_kind)
             .bind(blocker)
             .bind(subject_kind)
             .bind(subject)
-            .bind(columns::from(block.from))
+            .bind(columns::to_from_column(block.from))
             .fetch_one(&self.pool)
             .await
             .map_err(KeptBlocksError::backend)

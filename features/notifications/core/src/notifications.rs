@@ -116,16 +116,20 @@ impl NotificationsCore {
         let noted = match within.as_deref_mut() {
             Some(transaction) => {
                 self.notice_events
-                    .latest_within(transaction, &AggregateId::from(&id))
-                    .await
+                    .latest_within_if_any(transaction, &AggregateId::from(&id))
+                    .await?
             }
-            None => self.notice_events.latest(&AggregateId::from(&id)).await,
+            None => {
+                self.notice_events
+                    .latest_if_any(&AggregateId::from(&id))
+                    .await?
+            }
         };
-        match noted {
-            Ok(_) => Ok(None),
-            Err(ServiceError::NotFound { .. }) => self.noted_as(within, recipient, about, id).await,
-            Err(failure) => Err(failure.into()),
+        if noted.is_some() {
+            return Ok(None);
         }
+
+        self.noted_as(within, recipient, about, id).await
     }
 
     async fn noted_as(
@@ -334,10 +338,8 @@ impl NotificationsCore {
         notice: &NoticeId,
     ) -> Result<Option<NoticeId>, NotificationsError> {
         let key = AggregateId::from(notice);
-        let standing = match self.notice_events.latest(&key).await {
-            Ok(standing) => standing,
-            Err(ServiceError::NotFound { .. }) => return Ok(None),
-            Err(failure) => return Err(failure.into()),
+        let Some(standing) = self.notice_events.latest_if_any(&key).await? else {
+            return Ok(None);
         };
         if !standing.state.awaits_delivery(Channel::Mail) {
             return Ok(None);
@@ -410,10 +412,6 @@ impl NotificationsCore {
             .forget(transaction, &key, KIND)
             .await
             .map_err(ServiceError::<NoticeError>::Store)?;
-        self.notice_store
-            .forget_published(transaction, &key, KIND)
-            .await
-            .map_err(ServiceError::<NoticeError>::Store)?;
         self.catalog.forget(transaction, notice, at).await?;
 
         Ok(())
@@ -461,11 +459,12 @@ impl NotificationsCore {
             return Ok(None);
         };
         let to = match recipient {
-            Recipient::Account(account) if about.is_for_an_account_picked() => {
-                Some(Undelivered::Account(account.clone()))
-            }
             Recipient::Account(account) => {
-                self.address_of(account).await?.map(Undelivered::Address)
+                if about.is_for_an_account_picked() {
+                    Some(Undelivered::Account(account.clone()))
+                } else {
+                    self.address_of(account).await?.map(Undelivered::Address)
+                }
             }
             Recipient::Address { email, .. } => Some(Undelivered::Address(email.clone())),
         };
@@ -679,10 +678,12 @@ impl NotificationsCore {
         within: Option<&mut Transaction>,
         notice: &NoticeId,
     ) -> Result<(), NotificationsError> {
-        let standing = match self.notice_events.latest(&AggregateId::from(notice)).await {
-            Ok(standing) => standing,
-            Err(ServiceError::NotFound { .. }) => return Ok(()),
-            Err(failure) => return Err(failure.into()),
+        let Some(standing) = self
+            .notice_events
+            .latest_if_any(&AggregateId::from(notice))
+            .await?
+        else {
+            return Ok(());
         };
 
         transacting::joining!(&*self.transactions, within, |transaction| {
@@ -714,11 +715,11 @@ impl NotificationsCore {
     ) -> Result<NotificationSettings, NotificationsError> {
         let key = AggregateId::from(account.to_string());
 
-        match self.settings_events.latest(&key).await {
-            Ok(standing) => Ok(standing.state),
-            Err(ServiceError::NotFound { .. }) => Ok(NotificationSettings::starting()),
-            Err(failure) => Err(failure.into()),
-        }
+        Ok(self
+            .settings_events
+            .latest_if_any(&key)
+            .await?
+            .map_or_else(NotificationSettings::starting, |standing| standing.state))
     }
 
     /// Keeps the channels a kind of notice reaches the agent by from now on; none tells it no more.
@@ -738,20 +739,20 @@ impl NotificationsCore {
                     kind,
                     channels: channels.clone(),
                 };
-                match self
+                if self
                     .settings_events
-                    .execute(transaction, &key, choosing.clone(), agent)
-                    .await
+                    .latest_within_if_any(transaction, &key)
+                    .await?
+                    .is_none()
                 {
-                    Err(ServiceError::NotFound { .. }) => {
-                        self.settings_events
-                            .begin(transaction, &key, choosing, agent)
-                            .await?;
-                    }
-                    chosen => {
-                        chosen?;
-                    }
-                }
+                    self.settings_events
+                        .begin(transaction, &key, choosing, agent)
+                        .await?;
+                    return Ok(());
+                };
+                self.settings_events
+                    .execute(transaction, &key, choosing, agent)
+                    .await?;
 
                 Ok(())
             }

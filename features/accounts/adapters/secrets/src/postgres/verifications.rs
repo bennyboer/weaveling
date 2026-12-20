@@ -131,7 +131,7 @@ impl Verifications for PostgresSecrets {
         transaction: &mut Transaction,
         account: &AccountId,
     ) -> Result<(), SecretsError> {
-        super::forgotten(transaction, account, &[FORGET_CODES]).await
+        super::forget_rows_of(transaction, account, &[FORGET_CODES]).await
     }
 
     async fn forget_codes_run_out_before(

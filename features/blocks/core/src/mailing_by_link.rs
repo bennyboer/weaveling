@@ -34,7 +34,7 @@ impl BlocksCore {
             return Ok(());
         };
 
-        self.lifted(&block.id.to_string(), &by, &Agent::System)
+        self.lift_block_of(&block.id.to_string(), &by, &Agent::System)
             .await
     }
 

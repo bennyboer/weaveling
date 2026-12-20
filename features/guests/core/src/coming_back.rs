@@ -21,9 +21,7 @@ impl GuestsCore {
             .with_access_token(&AccessToken::given(token).digest())
             .await?
             .ok_or(GuestsError::GuestNotThere)?;
-        if self.existing_guest(&guest.id).await?.is_shut_out() {
-            return Err(GuestsError::ShutOut);
-        }
+        crate::guests::assert_not_shut_out(&self.existing_guest(&guest.id).await?)?;
         let subject_name = self
             .subjects
             .name_of(&guest.subject)

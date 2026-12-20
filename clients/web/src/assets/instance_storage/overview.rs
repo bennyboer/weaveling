@@ -230,13 +230,13 @@ fn gauge(usage: Usage, speech: Speech) -> impl IntoView {
 /// How much is used of a limit, for example "2 MB of 1 GB used", or only "2 MB used" without a limit.
 fn usage_told(usage: Usage, speech: Speech) -> impl Fn() -> String + Send + Sync + 'static {
     move || {
-        let used = size::told(usage.used, speech.language());
+        let used = size::worded(usage.used, speech.language());
         match usage.most {
             Some(most) => speech.say_with(
                 "storage-used",
                 &[
                     ("used", used.into()),
-                    ("most", size::told(most, speech.language()).into()),
+                    ("most", size::worded(most, speech.language()).into()),
                 ],
             ),
             None => speech.say_with("storage-used-unbounded", &[("used", used.into())]),

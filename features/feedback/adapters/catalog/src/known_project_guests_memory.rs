@@ -58,7 +58,7 @@ impl InMemoryKnownProjectGuestCatalog {
 
 #[async_trait]
 impl KnownProjectGuestCatalog for InMemoryKnownProjectGuestCatalog {
-    async fn joined(
+    async fn keep_joined_guest(
         &self,
         transaction: &mut Transaction,
         known: &KnownProjectGuestLink,
@@ -76,7 +76,7 @@ impl KnownProjectGuestCatalog for InMemoryKnownProjectGuestCatalog {
         Ok(())
     }
 
-    async fn consents_to_mentions(
+    async fn keep_consent_to_mentions(
         &self,
         transaction: &mut Transaction,
         known: &KnownProjectGuestLink,
@@ -100,7 +100,7 @@ impl KnownProjectGuestCatalog for InMemoryKnownProjectGuestCatalog {
         Ok(())
     }
 
-    async fn left(
+    async fn let_go_of_guest(
         &self,
         transaction: &mut Transaction,
         known: &KnownProjectGuestLink,

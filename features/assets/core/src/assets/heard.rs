@@ -43,7 +43,7 @@ impl AssetsCore {
                 .forget_person(transaction, account, version, self.clock.now())
                 .await?;
             self.uses
-                .used_for(
+                .keep_uses(
                     transaction,
                     Purpose::AccountPicture,
                     &Holder::Account(account.clone()),

@@ -6,7 +6,6 @@ use feedback_core::{CatalogError, GuestNameCatalog};
 use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
 use transacting::Transaction;
-use transacting::postgres::connection;
 
 use crate::kept;
 
@@ -51,7 +50,7 @@ impl PostgresGuestNameCatalog {
 
 #[async_trait]
 impl GuestNameCatalog for PostgresGuestNameCatalog {
-    async fn named(
+    async fn keep_name(
         &self,
         transaction: &mut Transaction,
         guest: &GuestId,
@@ -62,7 +61,7 @@ impl GuestNameCatalog for PostgresGuestNameCatalog {
             .bind(guest.as_str())
             .bind(name)
             .bind(i64::try_from(version).map_err(CatalogError::backend)?)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -96,12 +95,12 @@ impl GuestNameCatalog for PostgresGuestNameCatalog {
         sqlx::query(LAY_TOMBSTONE)
             .bind(guest.as_str())
             .bind(kept::moments::written(at))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET)
             .bind(guest.as_str())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -117,7 +116,7 @@ impl GuestNameCatalog for PostgresGuestNameCatalog {
         Ok(sqlx::query(FORGET_OLD_TOMBSTONES)
             .bind(kept::moments::written(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected())

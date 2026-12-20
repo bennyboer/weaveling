@@ -135,11 +135,7 @@ impl InspectedPiece {
                     piece.by_you,
                     piece.done,
                     piece_shown::deleting_asked_of(piece),
-                    format!(
-                        "{}?feedback={}",
-                        route::reading_copy(project, &reading_copy.to_string()),
-                        piece.id
-                    ),
+                    route::feedback_in_reading_copy(project, reading_copy, &piece.id),
                     route::feedback_piece(project, &piece.id),
                 )
             })

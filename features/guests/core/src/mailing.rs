@@ -1,5 +1,6 @@
 use std::sync::{Arc, LazyLock};
 
+use blocks_support::{BlockedBy, BlockedFrom, BlockedSubject};
 use email::{AddressDigest, EmailAddress};
 use mailing::{Block, Foot, Letter, Link, Mail, Mailer};
 use speech::{Catalogue, Language};
@@ -101,11 +102,12 @@ impl GuestsCore {
     /// Whether the address a guest joined with may be mailed their own link: it does not block mail
     /// from the instance, and it was not mailed too often on joining; the mail is counted for it.
     async fn may_mail_on_joining(&self, to: &EmailAddress) -> bool {
-        match self
-            .mail_blocks
-            .blocks_mail(&AddressDigest::of(to, &self.address_key))
-            .await
-        {
+        let blocking_mail = blocks_support::Block {
+            by: BlockedBy::Address(AddressDigest::of(to, &self.address_key)),
+            subject: BlockedSubject::Instance,
+            from: BlockedFrom::Mailing,
+        };
+        match self.kept_blocks.is_blocked(&blocking_mail).await {
             Ok(false) => {}
             Ok(true) => {
                 tracing::info!(

@@ -46,7 +46,7 @@ impl InMemoryGuestNameCatalog {
 
 #[async_trait]
 impl GuestNameCatalog for InMemoryGuestNameCatalog {
-    async fn named(
+    async fn keep_name(
         &self,
         transaction: &mut Transaction,
         guest: &GuestId,

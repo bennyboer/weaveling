@@ -2,10 +2,11 @@ use leptos::prelude::*;
 use leptos::{IntoView, html, task};
 
 use crate::guests::joined_row::JoinedRow;
-use crate::guests::model::JoinedGuest;
+use crate::guests::model::{GuestId, JoinedGuest};
 use crate::guests::service;
 use crate::readings::reading_copies::ReadingCopyId;
 use crate::shared::browser::moment;
+use crate::shared::components::open_menu::OpenMenu;
 use crate::shared::networking::act::{Act, Here};
 use crate::shared::networking::problem::Refused;
 use crate::speech;
@@ -20,7 +21,7 @@ pub(crate) enum Question {
 /// The guest whose row asks something, and what.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Asked {
-    guest: String,
+    guest: GuestId,
     question: Question,
 }
 
@@ -31,8 +32,8 @@ pub(crate) struct WhoJoined {
     listed: RwSignal<Option<Vec<JoinedGuest>>>,
     asking: RwSignal<Option<Asked>>,
     /// The guest whose row menu is open, if any.
-    menu: RwSignal<Option<String>>,
-    pub(crate) sending_again: Act<String>,
+    pub(crate) menu: OpenMenu<GuestId>,
+    pub(crate) sending_again: Act<GuestId>,
     pub(crate) failed: Refused,
 }
 
@@ -43,8 +44,8 @@ impl WhoJoined {
         let joined = Self {
             listed,
             asking: RwSignal::new(None),
-            menu: RwSignal::new(None),
-            sending_again: Act::new(move |guest: String, _: Here| async move {
+            menu: OpenMenu::new(),
+            sending_again: Act::new(move |guest: GuestId, _: Here| async move {
                 match service::send_link_again(&guest).await {
                     Ok(sent) => _ = listed.try_update(|listed| sent_again(listed, &guest, sent)),
                     Err(failure) => failed.tell(failure),
@@ -67,25 +68,9 @@ impl WhoJoined {
         self.listed.with(|listed| listed.as_ref().map(Vec::len))
     }
 
-    /// Closes any row menu.
-    pub(crate) fn close_menu(self) {
-        self.menu.set(None);
-    }
-
-    /// Opens a guest's row menu, or closes it where it is open.
-    pub(crate) fn turn_menu(self, guest: &str) {
-        self.menu.update(|menu| {
-            *menu = (menu.as_deref() != Some(guest)).then(|| guest.to_owned());
-        });
-    }
-
-    pub(crate) fn menu_open_for(self, guest: &str) -> bool {
-        self.menu.with(|menu| menu.as_deref() == Some(guest))
-    }
-
     /// Shuts someone out, or lets them back in, and marks it so in the list held here,
     /// as the server's list catches up only a moment later.
-    pub(crate) fn shut_out(self, guest: String, shut: bool) {
+    pub(crate) fn shut_out(self, guest: GuestId, shut: bool) {
         self.failed.clear();
         task::spawn_local(async move {
             let done = match shut {
@@ -108,9 +93,9 @@ impl WhoJoined {
         });
     }
 
-    pub(crate) fn ask(self, guest: &str, question: Question) {
+    pub(crate) fn ask(self, guest: &GuestId, question: Question) {
         self.asking.set(Some(Asked {
-            guest: guest.to_owned(),
+            guest: guest.clone(),
             question,
         }));
     }
@@ -121,25 +106,29 @@ impl WhoJoined {
     }
 
     /// What a guest's row asks, if anything.
-    pub(crate) fn asked_of(self, guest: &str) -> Option<Question> {
+    pub(crate) fn asked_of(self, guest: &GuestId) -> Option<Question> {
         self.asking.with(|asking| {
             asking
                 .as_ref()
-                .filter(|asked| asked.guest == guest)
+                .filter(|asked| &asked.guest == guest)
                 .map(|asked| asked.question)
         })
     }
 
     /// Sends a guest a new link, once that was asked.
-    pub(crate) fn send_again(self, guest: String) {
+    pub(crate) fn send_again(self, guest: GuestId) {
         self.asking.set(None);
         self.sending_again.start(guest);
     }
 }
 
 /// Marks a guest in the list held here as sent a new link, or not, as the server's list does not tell it.
-fn sent_again(listed: &mut Option<Vec<JoinedGuest>>, guest: &str, sent: bool) {
-    if let Some(held) = listed.iter_mut().flatten().find(|held| held.guest == guest) {
+fn sent_again(listed: &mut Option<Vec<JoinedGuest>>, guest: &GuestId, sent: bool) {
+    if let Some(held) = listed
+        .iter_mut()
+        .flatten()
+        .find(|held| &held.guest == guest)
+    {
         held.sent_again = Some(sent);
     }
 }
@@ -180,7 +169,7 @@ mod tests {
 
     fn a_guest(guest: &str) -> JoinedGuest {
         JoinedGuest {
-            guest: guest.to_owned(),
+            guest: GuestId::from(guest.to_owned()),
             name: Some(guest.to_uppercase()),
             through: Through::Account,
             joined_at: OffsetDateTime::UNIX_EPOCH,
@@ -196,7 +185,7 @@ mod tests {
         let mut listed = Some(vec![a_guest("lena"), a_guest("priya")]);
 
         // when: priya was sent a new link that did not go out
-        sent_again(&mut listed, "priya", false);
+        sent_again(&mut listed, &GuestId::from("priya".to_owned()), false);
 
         // then: priya is marked as not sent again, and lena as before
         let sent: Vec<Option<bool>> = listed

@@ -137,14 +137,14 @@ pub enum KeptChannel {
 }
 
 /// A channel as the list names it in its JSON list.
-pub fn channel_named(channel: Channel) -> &'static str {
+pub fn to_channel_name(channel: Channel) -> &'static str {
     match channel {
         Channel::Bell => "bell",
         Channel::Mail => "mail",
     }
 }
 
-pub fn kept_channels(channels: &Channels) -> Vec<KeptChannel> {
+pub fn to_kept_channels(channels: &Channels) -> Vec<KeptChannel> {
     channels
         .iter()
         .map(|channel| match channel {
@@ -154,7 +154,7 @@ pub fn kept_channels(channels: &Channels) -> Vec<KeptChannel> {
         .collect()
 }
 
-pub fn read_channels(kept: Vec<KeptChannel>) -> Channels {
+pub fn to_channels(kept: Vec<KeptChannel>) -> Channels {
     kept.into_iter()
         .map(|channel| match channel {
             KeptChannel::Bell => Channel::Bell,
@@ -211,7 +211,7 @@ fn read_subject(kind: Option<String>, id: Option<String>) -> Result<Option<Subje
     }
 }
 
-pub fn kept_as(about: &About) -> KeptAbout {
+pub fn to_kept_about(about: &About) -> KeptAbout {
     match about {
         About::RoleChanged { role, by, .. } => KeptAbout::RoleChanged {
             role: KeptRole::from(*role),
@@ -298,7 +298,7 @@ pub fn kept_as(about: &About) -> KeptAbout {
                 Undelivered::Account(account) => Some(account.to_string()),
                 Undelivered::Address(_) => None,
             },
-            about: Box::new(crate::kept::kept_as(about)),
+            about: Box::new(crate::kept::to_kept_about(about)),
         },
         About::Invited {
             into,
@@ -332,7 +332,7 @@ pub fn read(
 }
 
 /// The project a notice is in, which all but an invitation into the instance name.
-fn named(project: Option<ProjectLink>) -> Result<ProjectLink, CatalogError> {
+fn named_project(project: Option<ProjectLink>) -> Result<ProjectLink, CatalogError> {
     project.ok_or_else(|| unreadable("a notice names no project".to_owned()))
 }
 
@@ -345,7 +345,7 @@ fn read_in(
 ) -> Result<About, CatalogError> {
     match kept {
         KeptAbout::RoleChanged { role, by } => Ok(About::RoleChanged {
-            project: crate::kept::named(project)?,
+            project: crate::kept::named_project(project)?,
             role: Role::from(role),
             by: by.map(AccountId::from),
         }),
@@ -355,7 +355,7 @@ fn read_in(
             by_a_guest,
             as_guest_in,
         } => Ok(About::Replied {
-            project: crate::kept::named(project)?,
+            project: crate::kept::named_project(project)?,
             thread: match subject {
                 Some(Subject::Feedback(thread)) => thread,
                 _ => return Err(unreadable("a reply names no thread".to_owned())),
@@ -377,7 +377,7 @@ fn read_in(
             by,
             by_a_guest,
         } => Ok(About::FeedbackGiven {
-            project: crate::kept::named(project)?,
+            project: crate::kept::named_project(project)?,
             on: Sharable::ReadingCopy(ReadingCopyLink::from(copy.as_str())),
             submission: SubmissionLink::from(submission.as_str()),
             comments,
@@ -386,7 +386,7 @@ fn read_in(
             by_a_guest: by_a_guest.map(GuestGiver::from),
         }),
         KeptAbout::Mentioned { by, as_guest_in } => Ok(About::Mentioned {
-            project: crate::kept::named(project)?,
+            project: crate::kept::named_project(project)?,
             feedback: match subject {
                 Some(Subject::Feedback(feedback)) => feedback,
                 _ => return Err(unreadable("a mention names no feedback".to_owned())),
@@ -406,7 +406,7 @@ fn read_in(
             by,
         } => Ok(About::GuestMentioned {
             guest: GuestLink::from(guest.as_str()),
-            project: crate::kept::named(project)?,
+            project: crate::kept::named_project(project)?,
             feedback: match subject {
                 Some(Subject::Feedback(feedback)) => feedback,
                 _ => return Err(unreadable("a guest's mention names no feedback".to_owned())),
@@ -424,7 +424,7 @@ fn read_in(
             by,
             for_account,
         } => Ok(About::SharedWithYou {
-            project: crate::kept::named(project)?,
+            project: crate::kept::named_project(project)?,
             shared: Shared {
                 what: match shared.what {
                     KeptSharable::ReadingCopy(copy) => {
@@ -477,7 +477,7 @@ fn read_in(
             into: match into {
                 KeptInvitedInto::Instance => InvitedInto::Instance,
                 KeptInvitedInto::Project { role } => InvitedInto::Project {
-                    project: crate::kept::named(project)?,
+                    project: crate::kept::named_project(project)?,
                     role: Role::from(role),
                 },
             },

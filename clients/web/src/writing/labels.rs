@@ -51,7 +51,7 @@ impl Labels {
         });
     }
 
-    pub fn told(self, scene: &SceneSummary) {
+    pub fn take_in_title(self, scene: &SceneSummary) {
         if !self
             .renaming
             .with_value(|renaming| renaming.contains(&scene.id))

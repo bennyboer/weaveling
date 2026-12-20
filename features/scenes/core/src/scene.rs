@@ -75,7 +75,7 @@ impl Scene {
         self.id
     }
 
-    pub fn readable(update: &[u8]) -> Result<(), SceneError> {
+    pub fn assert_readable(update: &[u8]) -> Result<(), SceneError> {
         Doc::new()
             .transact_mut()
             .apply_update(Update::decode_v1(update)?)?;

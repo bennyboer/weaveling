@@ -14,7 +14,7 @@ pub(super) fn toolbar(composer: Composer) -> impl IntoView {
             .attr("aria-label", speech::said(label))
             .attr("title", speech::said(label))
             .on(ev::pointerdown, |event| event.prevent_default())
-            .on(ev::click, move |_| composer.told(act))
+            .on(ev::click, move |_| composer.apply(act))
             .child(icons::mark(icon))
     };
 

@@ -103,27 +103,27 @@ pub fn codec() -> Codec<OutlineEvent> {
     }
 }
 
-fn named(section: &SectionId) -> String {
+fn to_text(section: &SectionId) -> String {
     section.to_string()
 }
 
-fn section(text: &str) -> Result<SectionId, Unreadable> {
+fn to_section(text: &str) -> Result<SectionId, Unreadable> {
     text.parse().map_err(Unreadable::Section)
 }
 
 fn maybe_section(text: Option<String>) -> Result<Option<SectionId>, Unreadable> {
-    text.as_deref().map(section).transpose()
+    text.as_deref().map(to_section).transpose()
 }
 
-fn titled(text: &str) -> Result<SectionTitle, Unreadable> {
+fn to_title(text: &str) -> Result<SectionTitle, Unreadable> {
     SectionTitle::new(text).map_err(Unreadable::Title)
 }
 
 impl From<&PlacedSection> for StoredPlacedSection {
     fn from(placed: &PlacedSection) -> Self {
         Self {
-            section: named(&placed.section),
-            parent: placed.parent.as_ref().map(named),
+            section: to_text(&placed.section),
+            parent: placed.parent.as_ref().map(to_text),
             title: placed.title.as_str().to_owned(),
             attachments: placed
                 .attachments
@@ -139,9 +139,9 @@ impl TryFrom<StoredPlacedSection> for PlacedSection {
 
     fn try_from(stored: StoredPlacedSection) -> Result<Self, Self::Error> {
         Ok(Self {
-            section: section(&stored.section)?,
+            section: to_section(&stored.section)?,
             parent: maybe_section(stored.parent)?,
-            title: titled(&stored.title)?,
+            title: to_title(&stored.title)?,
             attachments: stored
                 .attachments
                 .into_iter()
@@ -163,13 +163,13 @@ impl From<&OutlineEvent> for StoredOutlineEvent {
                 after,
                 title,
             } => Self::SectionAdded {
-                section: named(section),
-                under: under.as_ref().map(named),
-                after: after.as_ref().map(named),
+                section: to_text(section),
+                under: under.as_ref().map(to_text),
+                after: after.as_ref().map(to_text),
                 title: title.as_str().to_owned(),
             },
             OutlineEvent::SectionRetitled { section, title } => Self::SectionRetitled {
-                section: named(section),
+                section: to_text(section),
                 title: title.as_str().to_owned(),
             },
             OutlineEvent::SectionMoved {
@@ -177,18 +177,18 @@ impl From<&OutlineEvent> for StoredOutlineEvent {
                 under,
                 after,
             } => Self::SectionMoved {
-                section: named(section),
-                under: under.as_ref().map(named),
-                after: after.as_ref().map(named),
+                section: to_text(section),
+                under: under.as_ref().map(to_text),
+                after: after.as_ref().map(to_text),
             },
             OutlineEvent::SectionPromoted { section } => Self::SectionPromoted {
-                section: named(section),
+                section: to_text(section),
             },
             OutlineEvent::SectionDemoted { section } => Self::SectionDemoted {
-                section: named(section),
+                section: to_text(section),
             },
             OutlineEvent::SectionRemoved { section } => Self::SectionRemoved {
-                section: named(section),
+                section: to_text(section),
             },
             OutlineEvent::Attached {
                 attachment,
@@ -196,12 +196,12 @@ impl From<&OutlineEvent> for StoredOutlineEvent {
                 after,
             } => Self::Attached {
                 attachment: StoredAttachment::from(attachment),
-                to: named(to),
+                to: to_text(to),
                 after: after.as_ref().map(StoredAttachment::from),
             },
             OutlineEvent::Detached { attachment, from } => Self::Detached {
                 attachment: StoredAttachment::from(attachment),
-                from: named(from),
+                from: to_text(from),
             },
             OutlineEvent::Discarded => Self::Discarded,
             OutlineEvent::Snapshotted {
@@ -231,35 +231,35 @@ impl TryFrom<StoredOutlineEvent> for OutlineEvent {
                 after,
                 title,
             } => Self::SectionAdded {
-                section: section(&which)?,
+                section: to_section(&which)?,
                 under: maybe_section(under)?,
                 after: maybe_section(after)?,
-                title: titled(&title)?,
+                title: to_title(&title)?,
             },
             StoredOutlineEvent::SectionRetitled {
                 section: which,
                 title,
             } => Self::SectionRetitled {
-                section: section(&which)?,
-                title: titled(&title)?,
+                section: to_section(&which)?,
+                title: to_title(&title)?,
             },
             StoredOutlineEvent::SectionMoved {
                 section: which,
                 under,
                 after,
             } => Self::SectionMoved {
-                section: section(&which)?,
+                section: to_section(&which)?,
                 under: maybe_section(under)?,
                 after: maybe_section(after)?,
             },
             StoredOutlineEvent::SectionPromoted { section: which } => Self::SectionPromoted {
-                section: section(&which)?,
+                section: to_section(&which)?,
             },
             StoredOutlineEvent::SectionDemoted { section: which } => Self::SectionDemoted {
-                section: section(&which)?,
+                section: to_section(&which)?,
             },
             StoredOutlineEvent::SectionRemoved { section: which } => Self::SectionRemoved {
-                section: section(&which)?,
+                section: to_section(&which)?,
             },
             StoredOutlineEvent::Attached {
                 attachment,
@@ -267,12 +267,12 @@ impl TryFrom<StoredOutlineEvent> for OutlineEvent {
                 after,
             } => Self::Attached {
                 attachment: Attachment::from(attachment),
-                to: section(&to)?,
+                to: to_section(&to)?,
                 after: after.map(Attachment::from),
             },
             StoredOutlineEvent::Detached { attachment, from } => Self::Detached {
                 attachment: Attachment::from(attachment),
-                from: section(&from)?,
+                from: to_section(&from)?,
             },
             StoredOutlineEvent::Discarded => Self::Discarded,
             StoredOutlineEvent::Snapshotted {

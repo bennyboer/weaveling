@@ -11,7 +11,6 @@ use sqlx::postgres::{PgArguments, PgRow};
 use sqlx::query::Query;
 use sqlx::{AssertSqlSafe, PgPool, Postgres, Row};
 use transacting::Transaction;
-use transacting::postgres::connection;
 
 use crate::kept;
 
@@ -103,7 +102,7 @@ async fn giver_found_again(
         sqlx::query(refreshing)
             .bind(project)
             .bind(giver)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
     }
@@ -165,7 +164,7 @@ fn asking(sql: String, asked: &Asked) -> Query<'static, Postgres, PgArguments> {
         )
 }
 
-fn catalogued(row: &PgRow) -> Result<CataloguedFeedback, CatalogError> {
+fn to_catalogued_feedback(row: &PgRow) -> Result<CataloguedFeedback, CatalogError> {
     let id: String = row.try_get("feedback").map_err(CatalogError::backend)?;
     let project: String = row.try_get("project").map_err(CatalogError::backend)?;
     let about: String = row.try_get("about").map_err(CatalogError::backend)?;
@@ -192,8 +191,8 @@ fn catalogued(row: &PgRow) -> Result<CataloguedFeedback, CatalogError> {
     })
 }
 
-fn all_catalogued(rows: &[PgRow]) -> Result<Vec<CataloguedFeedback>, CatalogError> {
-    rows.iter().map(catalogued).collect()
+fn to_all_catalogued_feedback(rows: &[PgRow]) -> Result<Vec<CataloguedFeedback>, CatalogError> {
+    rows.iter().map(to_catalogued_feedback).collect()
 }
 
 #[async_trait]
@@ -208,7 +207,9 @@ impl FeedbackCatalog for PostgresFeedbackCatalog {
         let written_by = kept::writers::written(&piece.written_by);
         let written_before: Option<String> = sqlx::query_scalar(WRITTEN_BY)
             .bind(piece.id.to_string())
-            .fetch_optional(connection(transaction).map_err(CatalogError::backend)?)
+            .fetch_optional(
+                transacting::postgres::connection(transaction).map_err(CatalogError::backend)?,
+            )
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(KEEP)
@@ -226,17 +227,18 @@ impl FeedbackCatalog for PostgresFeedbackCatalog {
             .bind(piece.edited)
             .bind(piece.done)
             .bind(kept::feedback::kind_written(piece.kind))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
         giver_found_again(transaction, piece.project.as_str(), &written_by).await?;
-        match written_before {
-            Some(before) if before != written_by => {
-                giver_found_again(transaction, piece.project.as_str(), &before).await
-            }
-            _ => Ok(()),
+        if let Some(before) = written_before
+            && before != written_by
+        {
+            giver_found_again(transaction, piece.project.as_str(), &before).await?;
         }
+
+        Ok(())
     }
 
     async fn forget(
@@ -246,7 +248,9 @@ impl FeedbackCatalog for PostgresFeedbackCatalog {
     ) -> Result<Option<Subject>, CatalogError> {
         let forgotten = sqlx::query(FORGET)
             .bind(piece.to_string())
-            .fetch_optional(connection(transaction).map_err(CatalogError::backend)?)
+            .fetch_optional(
+                transacting::postgres::connection(transaction).map_err(CatalogError::backend)?,
+            )
             .await
             .map_err(CatalogError::backend)?;
         let Some(forgotten) = forgotten else {
@@ -280,7 +284,7 @@ impl FeedbackCatalog for PostgresFeedbackCatalog {
         .await
         .map_err(CatalogError::backend)?
         .as_ref()
-        .map(catalogued)
+        .map(to_catalogued_feedback)
         .transpose()
     }
 
@@ -295,7 +299,7 @@ impl FeedbackCatalog for PostgresFeedbackCatalog {
         .await
         .map_err(CatalogError::backend)?
         .iter()
-        .map(catalogued)
+        .map(to_catalogued_feedback)
         .collect()
     }
 
@@ -315,7 +319,7 @@ impl FeedbackCatalog for PostgresFeedbackCatalog {
             .await
             .map_err(CatalogError::backend)?;
 
-        all_catalogued(&rows)
+        to_all_catalogued_feedback(&rows)
     }
 
     async fn submitted(
@@ -351,7 +355,7 @@ impl FeedbackCatalog for PostgresFeedbackCatalog {
             .await
             .map_err(CatalogError::backend)?;
 
-        all_catalogued(&rows)
+        to_all_catalogued_feedback(&rows)
     }
 
     async fn pending(&self, asked: &Asked) -> Result<Pending, CatalogError> {

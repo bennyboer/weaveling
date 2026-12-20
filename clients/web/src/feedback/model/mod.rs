@@ -1,7 +1,10 @@
 /// What a comment says, in blocks and runs, and who is mentioned in it.
 mod comment;
 
-pub use comment::{CommentBlock, CommentRun, Who, to_comment_block, to_comment_run, to_who};
+pub use comment::{
+    CommentBlock, CommentRun, Who, to_comment_block, to_comment_block_dto, to_comment_run,
+    to_comment_run_dto, to_who,
+};
 
 use std::collections::HashMap;
 
@@ -284,37 +287,36 @@ pub fn to_reading_copy_place(dto: ReadingCopyPlaceDTO) -> ReadingCopyPlace {
     }
 }
 
-impl From<&About> for AboutDTO {
-    fn from(about: &About) -> Self {
-        match about {
-            About::ReadingCopy {
-                reading_copy,
-                place,
-            } => Self::ReadingCopy {
-                reading_copy: reading_copy.to_string(),
-                place: match place {
-                    ReadingCopyPlace::Passage {
-                        scene,
-                        block_path,
-                        from,
-                        to,
-                        quote,
-                    } => ReadingCopyPlaceDTO::Passage {
-                        scene: scene.to_string(),
-                        block_path: block_path.clone(),
-                        from: *from,
-                        to: *to,
-                        quote: quote.clone(),
-                    },
-                    ReadingCopyPlace::Scene(scene) => ReadingCopyPlaceDTO::Scene {
-                        scene: scene.to_string(),
-                    },
-                    ReadingCopyPlace::Section(section) => ReadingCopyPlaceDTO::Section {
-                        section: section.to_string(),
-                    },
-                    ReadingCopyPlace::Whole => ReadingCopyPlaceDTO::Whole,
+/// What feedback is about, as it is sent.
+pub fn to_about_dto(about: &About) -> AboutDTO {
+    match about {
+        About::ReadingCopy {
+            reading_copy,
+            place,
+        } => AboutDTO::ReadingCopy {
+            reading_copy: reading_copy.to_string(),
+            place: match place {
+                ReadingCopyPlace::Passage {
+                    scene,
+                    block_path,
+                    from,
+                    to,
+                    quote,
+                } => ReadingCopyPlaceDTO::Passage {
+                    scene: scene.to_string(),
+                    block_path: block_path.clone(),
+                    from: *from,
+                    to: *to,
+                    quote: quote.clone(),
                 },
+                ReadingCopyPlace::Scene(scene) => ReadingCopyPlaceDTO::Scene {
+                    scene: scene.to_string(),
+                },
+                ReadingCopyPlace::Section(section) => ReadingCopyPlaceDTO::Section {
+                    section: section.to_string(),
+                },
+                ReadingCopyPlace::Whole => ReadingCopyPlaceDTO::Whole,
             },
-        }
+        },
     }
 }

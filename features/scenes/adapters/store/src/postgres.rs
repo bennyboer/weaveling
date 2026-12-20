@@ -343,7 +343,7 @@ impl SceneStore for PostgresSceneStore {
         id: SceneId,
         update: &[u8],
     ) -> Result<(), StoreError> {
-        Scene::readable(update).map_err(|_| StoreError::Unusable(id))?;
+        Scene::assert_readable(update).map_err(|_| StoreError::Unusable(id))?;
 
         let held: Option<String> = sqlx::query_scalar(HOLD)
             .bind(id.to_string())

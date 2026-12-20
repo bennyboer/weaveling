@@ -31,8 +31,12 @@ pub(super) fn described(image: &Offered, speech: Speech) -> String {
 fn kept_of(kept: Option<&ProjectId>, kept_name: Option<String>, here: &ProjectId) -> Kept {
     match kept {
         None => Kept::Own,
-        Some(kept) if kept == here => Kept::Here,
-        Some(_) => Kept::Elsewhere(kept_name),
+        Some(kept) => {
+            if kept == here {
+                return Kept::Here;
+            }
+            Kept::Elsewhere(kept_name)
+        }
     }
 }
 

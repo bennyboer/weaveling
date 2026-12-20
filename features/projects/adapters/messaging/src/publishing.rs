@@ -5,10 +5,10 @@ use projects_contract::ProjectEventDTO;
 use projects_core::ProjectEvent;
 
 pub fn message_for(happened: &Recorded<ProjectEvent>) -> Option<Message> {
-    eventpublishing::message_for(happened, body)
+    eventpublishing::message_for(happened, to_event_dto)
 }
 
-fn body(event: &ProjectEvent) -> Option<ProjectEventDTO> {
+fn to_event_dto(event: &ProjectEvent) -> Option<ProjectEventDTO> {
     Some(match event {
         ProjectEvent::Started(name) => ProjectEventDTO::Started {
             name: name.to_string(),

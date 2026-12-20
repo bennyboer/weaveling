@@ -8,13 +8,13 @@ use chores::ForgetOldTombstones;
 use eventsourcing::{EventStore, InMemoryEventStore};
 use guests_catalog::{
     InMemoryGuestCatalog, InMemoryGuestInvitationCatalog, InMemoryGuestSessions,
-    InMemoryKnownProjectGuestCatalog, InMemoryMailBlocks, InMemoryPendingGuestInvitations,
+    InMemoryKeptBlocks, InMemoryKnownProjectGuestCatalog, InMemoryPendingGuestInvitations,
     InMemoryProjectNameCatalog, InMemorySubjectCatalog,
 };
 use guests_core::{
     GuestCatalog, GuestEvent, GuestInvitationCatalog, GuestInvitationEvent, GuestMailing,
-    GuestSessions, GuestsCore, KnownProjectGuestCatalog, KnownProjectGuestEvent, MailBlocks,
-    PendingGuestInvitations, ProjectNameCatalog, SubjectCatalog,
+    GuestSessions, GuestsCore, GuestsCorePorts, KeptBlocks, KnownProjectGuestCatalog,
+    KnownProjectGuestEvent, PendingGuestInvitations, ProjectNameCatalog, SubjectCatalog,
 };
 use guests_messaging::{
     CatalogueGuestInvitationListener, CatalogueGuestListener, CatalogueKnownProjectGuestListener,
@@ -50,7 +50,8 @@ pub struct Ports {
     pub guest_events: Arc<dyn EventStore<GuestEvent>>,
     pub known_project_guest_events: Arc<dyn EventStore<KnownProjectGuestEvent>>,
     pub throttles: Arc<dyn Throttles>,
-    pub mail_blocks: Arc<dyn MailBlocks>,
+    /// The blocks the guests keep: only those of an address that blocks every mail from the instance.
+    pub kept_blocks: Arc<dyn KeptBlocks>,
     pub pending: Arc<dyn PendingGuestInvitations>,
     /// How guests are mailed; none where the instance mails nothing to guests.
     pub mailing: Option<GuestMailing>,
@@ -62,26 +63,26 @@ pub struct Ports {
 pub fn core(ports: &Ports, context: &Context) -> GuestsCore {
     let authorizer: Arc<dyn Authorizer> = Arc::new(ports.heard.access.clone());
 
-    let guests = GuestsCore::new(
-        ports.invitation_events.clone(),
-        ports.guest_events.clone(),
-        ports.known_project_guest_events.clone(),
-        ports.invitations.clone(),
-        ports.subjects.clone(),
-        ports.names.clone(),
-        ports.project_names.clone(),
-        ports.guests.clone(),
-        ports.known_project_guests.clone(),
-        ports.sessions.clone(),
-        ports.transactions.clone(),
-        ports.heard.access.clone(),
+    let guests = GuestsCore::new(GuestsCorePorts {
+        invitation_store: ports.invitation_events.clone(),
+        guest_store: ports.guest_events.clone(),
+        known_project_guest_store: ports.known_project_guest_events.clone(),
+        invitations: ports.invitations.clone(),
+        subjects: ports.subjects.clone(),
+        names: ports.names.clone(),
+        project_names: ports.project_names.clone(),
+        guests: ports.guests.clone(),
+        known_project_guests: ports.known_project_guests.clone(),
+        sessions: ports.sessions.clone(),
+        transactions: ports.transactions.clone(),
+        access: ports.heard.access.clone(),
         authorizer,
-        ports.throttles.clone(),
-        ports.mail_blocks.clone(),
-        ports.pending.clone(),
-        context.clock.clone(),
-        context.secrets.address_key.clone(),
-    );
+        throttles: ports.throttles.clone(),
+        kept_blocks: ports.kept_blocks.clone(),
+        pending: ports.pending.clone(),
+        clock: context.clock.clone(),
+        address_key: context.secrets.address_key.clone(),
+    });
 
     match &ports.mailing {
         Some(mailing) => guests.mailing_guests(mailing.clone()),
@@ -111,7 +112,9 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             Arc::new(hearing.inboxed(RememberRolesListener::new(guests.clone()))),
             Arc::new(hearing.inboxed(RememberStandingListener::new(guests.clone()))),
             Arc::new(hearing.inboxed(RememberMailBlocksListener::new(guests.clone()))),
-            Arc::new(hearing.inboxed(WithdrawLinksOfMembersGoneListener::new(guests.clone()))),
+            Arc::new(
+                hearing.inboxed_effect(WithdrawLinksOfMembersGoneListener::new(guests.clone())),
+            ),
             Arc::new(hearing.inboxed(TellMentionedGuestsListener::new(
                 guests.clone(),
                 ports.outbox.clone(),
@@ -173,7 +176,7 @@ fn kept_in_memory(context: &Context) -> Ports {
             guests_messaging::known_project_guest_message_for,
         )),
         throttles: Arc::new(InMemoryThrottles::default()),
-        mail_blocks: Arc::new(InMemoryMailBlocks::new()),
+        kept_blocks: Arc::new(InMemoryKeptBlocks::new()),
         pending: Arc::new(InMemoryPendingGuestInvitations::new()),
         mailing: None,
         transactions: Arc::new(InMemoryTransactions::new()),
@@ -294,7 +297,7 @@ impl Feature for GuestsFeature {
                 guests_messaging::known_project_guest_message_for,
             )),
             throttles: Arc::new(throttling::PostgresThrottles::new(pool.clone())),
-            mail_blocks: Arc::new(guests_catalog::PostgresMailBlocks::new(pool.clone())),
+            kept_blocks: Arc::new(guests_catalog::PostgresKeptBlocks::new(pool.clone())),
             pending: Arc::new(guests_catalog::PostgresPendingGuestInvitations::new(
                 pool.clone(),
             )),
@@ -313,6 +316,7 @@ impl Feature for GuestsFeature {
             guests_catalog::postgres::migrations(),
             throttling::postgres::migrations(),
             accounts_support::postgres::migrations(),
+            blocks_support::postgres::migrations(),
         ]
         .into_iter()
         .chain(Heard::postgres_migrations())
@@ -356,7 +360,7 @@ impl Feature for GuestsFeature {
                 guests_messaging::known_project_guest_message_for,
             )),
             throttles: Arc::new(throttling::SqliteThrottles::new(pool.clone())),
-            mail_blocks: Arc::new(guests_catalog::SqliteMailBlocks::new(pool.clone())),
+            kept_blocks: Arc::new(guests_catalog::SqliteKeptBlocks::new(pool.clone())),
             pending: Arc::new(guests_catalog::SqlitePendingGuestInvitations::new(
                 pool.clone(),
             )),
@@ -375,6 +379,7 @@ impl Feature for GuestsFeature {
             guests_catalog::sqlite::migrations(),
             throttling::sqlite::migrations(),
             accounts_support::sqlite::migrations(),
+            blocks_support::sqlite::migrations(),
         ]
         .into_iter()
         .chain(Heard::sqlite_migrations())

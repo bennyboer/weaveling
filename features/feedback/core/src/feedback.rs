@@ -60,12 +60,18 @@ pub(crate) fn reading_copy_of(about: &About) -> Option<ReadingCopyLink> {
     }
 }
 
+/// The reading copy a draft is begun on. A piece about another piece is a reply,
+/// which is sent at once and never drafted, so it is refused.
+pub(crate) fn drafted_on(about: &About) -> Result<ReadingCopyLink, FeedbackError> {
+    crate::feedback::reading_copy_of(about).ok_or(FeedbackError::RepliesSentAtOnce)
+}
+
 /// The feedback feature's only way in.
 #[derive(Clone)]
 pub struct FeedbackCore {
     pub(crate) service: FeedbackService,
     pub(crate) feedback: Arc<dyn FeedbackCatalog>,
-    pub(crate) copies: Arc<dyn ReadingCopyCatalog>,
+    pub(crate) reading_copies: Arc<dyn ReadingCopyCatalog>,
     pub(crate) pending_drafts: Arc<dyn PendingDraftCatalog>,
     pub(crate) names: Arc<dyn AccountNameCatalog>,
     pub(crate) guest_names: Arc<dyn GuestNameCatalog>,
@@ -86,7 +92,7 @@ impl FeedbackCore {
     pub fn new(
         events: Arc<dyn EventStore<FeedbackEvent>>,
         feedback: Arc<dyn FeedbackCatalog>,
-        copies: Arc<dyn ReadingCopyCatalog>,
+        reading_copies: Arc<dyn ReadingCopyCatalog>,
         pending_drafts: Arc<dyn PendingDraftCatalog>,
         names: Arc<dyn AccountNameCatalog>,
         guest_names: Arc<dyn GuestNameCatalog>,
@@ -103,7 +109,7 @@ impl FeedbackCore {
         Self {
             service: FeedbackService::new(events, clock.clone()),
             feedback,
-            copies,
+            reading_copies,
             pending_drafts,
             names,
             guest_names,

@@ -204,7 +204,7 @@ fn to_summary(row: &PgRow) -> Result<AccountSummary, CatalogError> {
     })
 }
 
-fn asked_by_named(asked_by: DeletionAskedBy) -> &'static str {
+fn to_asked_by_name(asked_by: DeletionAskedBy) -> &'static str {
     match asked_by {
         DeletionAskedBy::Holder => HOLDER,
         DeletionAskedBy::Operator => OPERATOR,
@@ -242,7 +242,7 @@ impl AccountCatalog for PostgresAccountCatalog {
             .bind(
                 summary
                     .deletion
-                    .map(|pending| asked_by_named(pending.asked_by)),
+                    .map(|pending| to_asked_by_name(pending.asked_by)),
             )
             .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
@@ -295,7 +295,7 @@ impl AccountCatalog for PostgresAccountCatalog {
             .bind(project)
             .bind(account.to_string())
             .bind(i64::try_from(version.count()).map_err(CatalogError::backend)?)
-            .bind(held_named(held))
+            .bind(to_held_name(held))
             .bind(held.is_none().then_some(at))
             .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
@@ -422,7 +422,7 @@ impl AccountCatalog for PostgresAccountCatalog {
     }
 }
 
-fn held_named(held: Option<InProject>) -> Option<&'static str> {
+fn to_held_name(held: Option<InProject>) -> Option<&'static str> {
     held.map(|held| match held {
         InProject::Owner => OWNER,
         InProject::Member => MEMBER,

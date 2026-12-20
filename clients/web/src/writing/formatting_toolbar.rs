@@ -69,7 +69,7 @@ fn figure_buttons(
                 scene.with_value(|scene| {
                     _ = desk
                         .editors
-                        .told(scene, |editor| editor.set_figure_size(named))
+                        .with_editor(scene, |editor| editor.set_figure_size(named))
                 })
             })
             .child(speech::said(label))
@@ -91,7 +91,7 @@ fn figure_buttons(
                 .on(ev::pointerdown, |event| event.prevent_default())
                 .on(ev::click, move |_| {
                     scene.with_value(|scene| {
-                        _ = desk.editors.told(scene, ProseEditor::remove_figure)
+                        _ = desk.editors.with_editor(scene, ProseEditor::remove_figure)
                     })
                 })
                 .child(icons::mark(Icon::Trash)),
@@ -147,7 +147,10 @@ fn adding_menu(
             .on(ev::click, move |_| {
                 open.set(false);
                 let scene = scene.get_value();
-                if let Some(ticket) = desk.editors.told(&scene, ProseEditor::asked_for_image) {
+                if let Some(ticket) = desk
+                    .editors
+                    .with_editor(&scene, ProseEditor::asked_for_image)
+                {
                     desk.image_choice.ask(scene, ticket);
                 }
             })
@@ -156,7 +159,7 @@ fn adding_menu(
 }
 
 fn back_to_the_text(scene: StoredValue<SceneId>, desk: WritingDesk) {
-    scene.with_value(|scene| desk.editors.told(scene, ProseEditor::focus));
+    scene.with_value(|scene| desk.editors.with_editor(scene, ProseEditor::focus));
 }
 
 fn buttons(
@@ -256,7 +259,7 @@ impl FormatButton {
             .attr("aria-pressed", pressed.map(|pressed| pressed.to_string()))
             .on(ev::pointerdown, |event| event.prevent_default())
             .on(ev::click, move |_| {
-                scene.with_value(|scene| _ = desk.editors.told(scene, act))
+                scene.with_value(|scene| _ = desk.editors.with_editor(scene, act))
             })
             .child(icons::mark(icon))
     }
@@ -281,8 +284,10 @@ fn link_field(
         .on(ev::submit, move |event| {
             event.prevent_default();
             let typed = address.get_untracked();
-            let set = scene
-                .with_value(|scene| desk.editors.told(scene, |editor| editor.set_link(&typed)));
+            let set = scene.with_value(|scene| {
+                desk.editors
+                    .with_editor(scene, |editor| editor.set_link(&typed))
+            });
             match set == Some(true) {
                 true => going_back(),
                 false => desk.formatting.refuse_the_link(),
@@ -304,8 +309,9 @@ fn link_field(
                 html::button()
                     .r#type("button")
                     .on(ev::click, move |_| {
-                        scene
-                            .with_value(|scene| desk.editors.told(scene, ProseEditor::remove_link));
+                        scene.with_value(|scene| {
+                            desk.editors.with_editor(scene, ProseEditor::remove_link)
+                        });
                         going_back();
                     })
                     .child(speech::said("formatting-link-remove"))

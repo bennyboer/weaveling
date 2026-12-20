@@ -51,12 +51,22 @@ impl ProjectService {
     pub async fn latest(&self, id: &ProjectId) -> Result<Standing<Project>, ProjectsError> {
         let key = AggregateId::from(id);
         let standing = self.events.latest(&key).await?;
+        self.assert_neither_deleted_nor_trashed(id, &standing.state)?;
 
-        if standing.state.is_deleted() || standing.state.is_trashed() {
+        Ok(standing)
+    }
+
+    /// Refuses, as not found, a project that is deleted or lies in the trash.
+    fn assert_neither_deleted_nor_trashed(
+        &self,
+        id: &ProjectId,
+        project: &Project,
+    ) -> Result<(), ProjectsError> {
+        if project.is_deleted() || project.is_trashed() {
             return Err(not_found(id));
         }
 
-        Ok(standing)
+        Ok(())
     }
 
     pub async fn latest_even_deleted(

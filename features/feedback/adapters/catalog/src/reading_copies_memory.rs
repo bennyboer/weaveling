@@ -147,7 +147,7 @@ impl ReadingCopyCatalog for InMemoryReadingCopyCatalog {
             .collect())
     }
 
-    async fn drafts_dropped(
+    async fn mark_drafts_dropped(
         &self,
         transaction: &mut Transaction,
         copy: &ReadingCopyLink,

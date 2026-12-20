@@ -78,12 +78,12 @@ impl AccountsCore {
         };
 
         transacting::retrying!(&*self.transactions, |transaction| {
-            self.session_opened_within(transaction, id, account.clone(), stage, began)
+            self.open_session_within(transaction, id, account.clone(), stage, began)
                 .await
         })
     }
 
-    pub(super) async fn session_opened_within(
+    pub(super) async fn open_session_within(
         &self,
         transaction: &mut Transaction,
         id: AccountId,

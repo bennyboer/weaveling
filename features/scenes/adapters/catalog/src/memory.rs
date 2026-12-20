@@ -77,7 +77,7 @@ impl InMemorySceneCatalog {
     }
 }
 
-fn summarised(id: SceneId, kept: &Kept) -> SceneSummary {
+fn to_summary(id: SceneId, kept: &Kept) -> SceneSummary {
     SceneSummary {
         id,
         project: kept.project.clone(),
@@ -190,7 +190,7 @@ impl SceneCatalog for InMemorySceneCatalog {
     }
 
     async fn summary_of(&self, id: SceneId) -> Result<Option<SceneSummary>, CatalogError> {
-        Ok(self.read().kept.get(&id).map(|kept| summarised(id, kept)))
+        Ok(self.read().kept.get(&id).map(|kept| to_summary(id, kept)))
     }
 
     async fn in_project_after(
@@ -205,7 +205,7 @@ impl SceneCatalog for InMemorySceneCatalog {
             .iter()
             .filter(|(id, kept)| &kept.project == project && after.is_none_or(|last| **id > last))
             .take(at_most)
-            .map(|(id, kept)| summarised(*id, kept))
+            .map(|(id, kept)| to_summary(*id, kept))
             .collect())
     }
 

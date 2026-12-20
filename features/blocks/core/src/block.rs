@@ -241,18 +241,25 @@ impl Aggregate for Block {
             return Err(BlockError::NotTheirs);
         }
 
-        match (command, self.state) {
-            (BlockCommand::Block { by, subject, from }, _)
-                if by != self.by || subject != self.subject || from != self.from =>
-            {
-                Err(BlockError::AnotherBlock)
+        match command {
+            BlockCommand::Block { by, subject, from } => {
+                if by != self.by || subject != self.subject || from != self.from {
+                    return Err(BlockError::AnotherBlock);
+                }
+                if self.state == BlockState::Lifted {
+                    return Ok(vec![BlockEvent::Blocked { by, subject, from }]);
+                }
+
+                Ok(Vec::new())
             }
-            (BlockCommand::Block { by, subject, from }, BlockState::Lifted) => {
-                Ok(vec![BlockEvent::Blocked { by, subject, from }])
+            BlockCommand::Lift => {
+                if self.state == BlockState::Active {
+                    return Ok(vec![BlockEvent::Lifted]);
+                }
+
+                Ok(Vec::new())
             }
-            (BlockCommand::Lift, BlockState::Active) => Ok(vec![BlockEvent::Lifted]),
-            (BlockCommand::Forget, _) => Ok(vec![BlockEvent::Forgotten]),
-            (BlockCommand::Block { .. } | BlockCommand::Lift, _) => Ok(Vec::new()),
+            BlockCommand::Forget => Ok(vec![BlockEvent::Forgotten]),
         }
     }
 

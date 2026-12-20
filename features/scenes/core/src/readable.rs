@@ -199,7 +199,16 @@ fn merged(runs: Vec<Run>) -> Vec<Run> {
                     text: more,
                     marks: same,
                 },
-            ) if *marks == same => text.push_str(&more),
+            ) => {
+                if *marks == same {
+                    text.push_str(&more);
+                } else {
+                    joined.push(Run::Text {
+                        text: more,
+                        marks: same,
+                    });
+                }
+            }
             (_, run) => joined.push(run),
         }
     }

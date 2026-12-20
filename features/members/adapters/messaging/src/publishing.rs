@@ -4,21 +4,21 @@ use members_core::{MembersEvent, Role};
 use messaging::Message;
 
 pub fn message_for(happened: &Recorded<MembersEvent>) -> Option<Message> {
-    eventpublishing::message_for(happened, body)
+    eventpublishing::message_for(happened, to_event_dto)
 }
 
-fn body(event: &MembersEvent) -> Option<MembersEventDTO> {
+fn to_event_dto(event: &MembersEvent) -> Option<MembersEventDTO> {
     Some(match event {
         MembersEvent::Founded { owner } => MembersEventDTO::Founded {
             owner: owner.to_string(),
         },
         MembersEvent::Joined { account, role } => MembersEventDTO::Joined {
             account: account.to_string(),
-            role: named(*role).to_owned(),
+            role: to_role_name(*role).to_owned(),
         },
         MembersEvent::RoleChanged { account, to } => MembersEventDTO::RoleChanged {
             account: account.to_string(),
-            to: named(*to).to_owned(),
+            to: to_role_name(*to).to_owned(),
         },
         MembersEvent::Left { account } => MembersEventDTO::Left {
             account: account.to_string(),
@@ -32,7 +32,7 @@ fn body(event: &MembersEvent) -> Option<MembersEventDTO> {
     })
 }
 
-fn named(given: Role) -> &'static str {
+fn to_role_name(given: Role) -> &'static str {
     match given {
         Role::Owner => role::OWNER,
         Role::Author => role::AUTHOR,

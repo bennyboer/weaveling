@@ -16,6 +16,7 @@ use crate::instance::setup;
 use crate::shared::browser::route;
 use crate::shared::components::blocks;
 use crate::shared::components::blocks::ListCard;
+use crate::shared::components::open_menu::OpenMenu;
 use crate::shared::networking::act::{Act, Here};
 use crate::shared::networking::problem::Refused;
 use crate::speech;
@@ -43,7 +44,7 @@ pub(super) struct Overview {
     pub(super) refused: Refused,
     pub(super) asking: RwSignal<Option<Asked>>,
     /// The way whose menu is open; only one is open at a time.
-    pub(super) menu: RwSignal<Option<String>>,
+    pub(super) menu: OpenMenu<String>,
     keys: HeldKeys,
     pub(super) change: KeyChange,
     said: RwSignal<Option<&'static str>>,
@@ -71,7 +72,7 @@ impl Overview {
             turned_off,
             refused,
             asking: RwSignal::new(None),
-            menu: RwSignal::new(None),
+            menu: OpenMenu::new(),
             keys,
             change,
             said,
@@ -92,10 +93,10 @@ impl Overview {
 
     fn close_the_menu_when_away(self) {
         let menu = self.menu;
-        let clicking_away = window_event_listener(ev::click, move |_| menu.set(None));
+        let clicking_away = window_event_listener(ev::click, move |_| menu.close());
         let escaping = window_event_listener(ev::keydown, move |event| {
             if event.key() == "Escape" {
-                menu.set(None);
+                menu.close();
             }
         });
         on_cleanup(move || {

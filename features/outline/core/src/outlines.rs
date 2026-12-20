@@ -113,7 +113,7 @@ impl OutlinesCore {
     ) -> Result<Added, OutlinesError> {
         let section = self.service.new_section();
         let changed = self
-            .written(
+            .write(
                 outline,
                 OutlineCommand::Add {
                     section,
@@ -142,7 +142,7 @@ impl OutlinesCore {
         expected: Option<Version>,
         agent: &Agent,
     ) -> Result<Changed, OutlinesError> {
-        self.written(
+        self.write(
             outline,
             OutlineCommand::Retitle { section, title },
             expected,
@@ -160,7 +160,7 @@ impl OutlinesCore {
         expected: Option<Version>,
         agent: &Agent,
     ) -> Result<Changed, OutlinesError> {
-        self.written(
+        self.write(
             outline,
             OutlineCommand::Move {
                 section,
@@ -180,7 +180,7 @@ impl OutlinesCore {
         expected: Option<Version>,
         agent: &Agent,
     ) -> Result<Changed, OutlinesError> {
-        self.written(
+        self.write(
             outline,
             OutlineCommand::Promote { section },
             expected,
@@ -196,7 +196,7 @@ impl OutlinesCore {
         expected: Option<Version>,
         agent: &Agent,
     ) -> Result<Changed, OutlinesError> {
-        self.written(outline, OutlineCommand::Demote { section }, expected, agent)
+        self.write(outline, OutlineCommand::Demote { section }, expected, agent)
             .await
     }
 
@@ -207,7 +207,7 @@ impl OutlinesCore {
         expected: Option<Version>,
         agent: &Agent,
     ) -> Result<Changed, OutlinesError> {
-        self.written(outline, OutlineCommand::Remove { section }, expected, agent)
+        self.write(outline, OutlineCommand::Remove { section }, expected, agent)
             .await
     }
 
@@ -227,7 +227,7 @@ impl OutlinesCore {
         self.assert_not_of_another_project(&attachment, &project)
             .await?;
 
-        self.carried_out(
+        self.carry_out(
             &outline,
             OutlineCommand::Attach {
                 attachment,
@@ -247,7 +247,7 @@ impl OutlinesCore {
         expected: Option<Version>,
         agent: &Agent,
     ) -> Result<Changed, OutlinesError> {
-        self.written(
+        self.write(
             outline,
             OutlineCommand::Detach { attachment },
             expected,
@@ -379,11 +379,14 @@ impl OutlinesCore {
             return Ok(());
         };
 
-        self.discarded(&outline).await
+        self.discard_as_the_system(&outline).await
     }
 
-    async fn discarded(&self, outline: &OutlineId) -> Result<(), OutlinesError> {
-        match self.as_the_system(outline, OutlineCommand::Discard).await {
+    async fn discard_as_the_system(&self, outline: &OutlineId) -> Result<(), OutlinesError> {
+        match self
+            .carry_out_as_the_system(outline, OutlineCommand::Discard)
+            .await
+        {
             Ok(())
             | Err(OutlinesError::Events(ServiceError::Refused(OutlineError::Discarded)))
             | Err(OutlinesError::Events(ServiceError::NotFound { .. })) => Ok(()),
@@ -457,7 +460,7 @@ impl OutlinesCore {
         }
     }
 
-    async fn as_the_system(
+    async fn carry_out_as_the_system(
         &self,
         outline: &OutlineId,
         command: OutlineCommand,
@@ -472,7 +475,7 @@ impl OutlinesCore {
         Ok(())
     }
 
-    async fn written(
+    async fn write(
         &self,
         outline: &str,
         command: OutlineCommand,
@@ -482,10 +485,10 @@ impl OutlinesCore {
         let outline: OutlineId = outline.parse()?;
         self.assert_may_write(&outline, agent).await?;
 
-        self.carried_out(&outline, command, expected, agent).await
+        self.carry_out(&outline, command, expected, agent).await
     }
 
-    async fn carried_out(
+    async fn carry_out(
         &self,
         outline: &OutlineId,
         command: OutlineCommand,

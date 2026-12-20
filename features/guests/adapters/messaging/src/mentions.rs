@@ -101,7 +101,7 @@ impl KeptHandler for TellMentionedGuestsListener {
                         token: mail.token.written(),
                         feedback: told.aggregate.id.clone(),
                         project: mail.project.to_string(),
-                        subject: crate::publishing::subject_dto(&mail.subject),
+                        subject: crate::publishing::to_subject_dto(&mail.subject),
                         subject_name: mail.subject_name.clone(),
                         mentioned_by: mentioned_by.clone(),
                         language: Some(mail.language.tag().to_owned()),

@@ -39,9 +39,11 @@ impl AccountsCore {
             email.as_str(),
         )
         .await?;
-        let Some(id) = self.email_addresses.holder(&email).await? else {
-            return Err(AccountsError::CodeWrong);
-        };
+        let id = self
+            .email_addresses
+            .holder(&email)
+            .await?
+            .ok_or(AccountsError::CodeWrong)?;
         let code = self
             .checked_code(&id, &email, CodePurpose::ConfirmAddress, code)
             .await?;
@@ -54,7 +56,7 @@ impl AccountsCore {
             {
                 return Err(AccountsError::CodeWrong);
             }
-            self.commanded_in(transaction, &id, None, AccountCommand::Verify, &id.acting())
+            self.carry_out_in(transaction, &id, None, AccountCommand::Verify, &id.acting())
                 .await?;
 
             Ok(())
@@ -90,9 +92,7 @@ impl AccountsCore {
             email.as_str(),
         )
         .await?;
-        let Some((id, _account)) = self.whose(&email).await? else {
-            return Err(AccountsError::CodeWrong);
-        };
+        let (id, _account) = self.whose(&email).await?.ok_or(AccountsError::CodeWrong)?;
         let code = self
             .checked_code(&id, &email, CodePurpose::ResetPassword, code)
             .await?;
@@ -107,7 +107,7 @@ impl AccountsCore {
                 {
                     return Err(AccountsError::CodeWrong);
                 }
-                self.commanded_in(
+                self.carry_out_in(
                     transaction,
                     &id,
                     None,

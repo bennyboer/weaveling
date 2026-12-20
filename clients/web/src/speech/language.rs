@@ -50,7 +50,7 @@ impl Language {
         matches!(self, Self::Spanish | Self::French | Self::Portuguese)
     }
 
-    pub fn told(tag: &str) -> Option<Self> {
+    pub fn from_tag(tag: &str) -> Option<Self> {
         let primary = tag.split('-').next()?.to_ascii_lowercase();
 
         Self::EVERY
@@ -65,7 +65,7 @@ pub fn the_reader_s() -> Language {
         .languages()
         .iter()
         .filter_map(|tag| tag.as_string())
-        .find_map(|tag| Language::told(&tag))
+        .find_map(|tag| Language::from_tag(&tag))
         .unwrap_or(Language::English)
 }
 
@@ -76,18 +76,18 @@ mod tests {
     #[test]
     fn a_tag_is_told_by_its_language_whatever_its_region() {
         // expect: each tag the app speaks is its language, with or without a region, in any case
-        assert_eq!(Language::told("de-AT"), Some(Language::German));
-        assert_eq!(Language::told("pt-PT"), Some(Language::Portuguese));
-        assert_eq!(Language::told("pt-BR"), Some(Language::Portuguese));
-        assert_eq!(Language::told("EN"), Some(Language::English));
-        assert_eq!(Language::told("fr"), Some(Language::French));
-        assert_eq!(Language::told("es-MX"), Some(Language::Spanish));
+        assert_eq!(Language::from_tag("de-AT"), Some(Language::German));
+        assert_eq!(Language::from_tag("pt-PT"), Some(Language::Portuguese));
+        assert_eq!(Language::from_tag("pt-BR"), Some(Language::Portuguese));
+        assert_eq!(Language::from_tag("EN"), Some(Language::English));
+        assert_eq!(Language::from_tag("fr"), Some(Language::French));
+        assert_eq!(Language::from_tag("es-MX"), Some(Language::Spanish));
     }
 
     #[test]
     fn a_language_the_app_does_not_speak_is_told_by_none() {
         // expect: no language for a tag the app does not speak or for none
-        assert_eq!(Language::told("it"), None);
-        assert_eq!(Language::told(""), None);
+        assert_eq!(Language::from_tag("it"), None);
+        assert_eq!(Language::from_tag(""), None);
     }
 }

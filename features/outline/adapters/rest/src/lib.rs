@@ -185,9 +185,9 @@ async fn add(
     let added = outlines
         .add(
             &outline,
-            named_section(request.under)?,
-            named_section(request.after)?,
-            titled(&request.title)?,
+            to_section(request.under)?,
+            to_section(request.after)?,
+            to_title(&request.title)?,
             serving::demanded(&headers)?,
             &acting,
         )
@@ -222,7 +222,7 @@ async fn retitle(
         .retitle(
             &outline,
             section.parse().map_err(invalid_id)?,
-            titled(&request.title)?,
+            to_title(&request.title)?,
             serving::demanded(&headers)?,
             &acting,
         )
@@ -243,8 +243,8 @@ async fn place(
         .place(
             &outline,
             section.parse().map_err(invalid_id)?,
-            named_section(request.under)?,
-            named_section(request.after)?,
+            to_section(request.under)?,
+            to_section(request.after)?,
             serving::demanded(&headers)?,
             &acting,
         )
@@ -358,14 +358,14 @@ async fn detach(
     Ok(StatusCode::NO_CONTENT)
 }
 
-fn named_section(given: Option<String>) -> Result<Option<SectionId>, Problem> {
+fn to_section(given: Option<String>) -> Result<Option<SectionId>, Problem> {
     given
         .map(|given| given.parse().map_err(invalid_id))
         .transpose()
 }
 
-fn titled(given: &str) -> Result<SectionTitle, Problem> {
-    SectionTitle::new(given).map_err(untitled)
+fn to_title(given: &str) -> Result<SectionTitle, Problem> {
+    SectionTitle::new(given).map_err(to_problem)
 }
 
 fn to_response(status: StatusCode, outline: &str, standing: &Standing<Outline>) -> Response {
@@ -397,7 +397,7 @@ fn to_attachment(dto: &AttachmentDTO) -> Attachment {
     }
 }
 
-fn untitled(reason: InvalidSectionTitle) -> Problem {
+fn to_problem(reason: InvalidSectionTitle) -> Problem {
     match reason {
         InvalidSectionTitle::Blank => Problem::unexpected(reason),
         InvalidSectionTitle::ControlCharacter => {

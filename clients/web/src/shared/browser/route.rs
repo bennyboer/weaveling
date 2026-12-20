@@ -1,6 +1,7 @@
 use crate::feedback::model::FeedbackId;
 use crate::ideas::model::IdeaId;
 use crate::projects::model::ProjectId;
+use crate::readings::reading_copies::ReadingCopyId;
 use crate::scenes::model::SceneId;
 use crate::speech;
 
@@ -53,6 +54,18 @@ pub fn reading(project: &str) -> String {
 
 pub fn reading_copy(project: &str, copy: &str) -> String {
     format!("/projects/{project}/read/{copy}")
+}
+
+/// A reading copy opened at a piece of its feedback.
+pub fn feedback_in_reading_copy(
+    project: &str,
+    copy: &ReadingCopyId,
+    feedback: &FeedbackId,
+) -> String {
+    format!(
+        "{}?feedback={feedback}",
+        reading_copy(project, copy.as_str())
+    )
 }
 
 pub fn loose_scenes(project: &str) -> String {
@@ -276,5 +289,18 @@ mod tests {
         // and: the title and id read back from it
         assert_eq!(named(segment), "The Silent Loom");
         assert_eq!(project_id(segment), id);
+    }
+
+    #[test]
+    fn feedback_in_a_reading_copy_opens_the_copy_at_it() {
+        // given: a reading copy and a piece of feedback on it
+        let copy = ReadingCopyId::from("copy_1".to_owned());
+        let feedback = FeedbackId::from("feedback_1".to_owned());
+
+        // expect: the copy's address, asking for the piece
+        assert_eq!(
+            feedback_in_reading_copy("the-weft-project_1", &copy, &feedback),
+            "/projects/the-weft-project_1/read/copy_1?feedback=feedback_1"
+        );
     }
 }

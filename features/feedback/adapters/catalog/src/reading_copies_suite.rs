@@ -273,10 +273,10 @@ pub async fn old_tombstones_are_forgotten_oldest_first_and_no_more_than_asked(
 }
 
 impl<C: ReadingCopyCatalog> Committing<'_, C> {
-    pub async fn drafts_dropped(&self, copy: &ReadingCopyLink) -> Result<(), CatalogError> {
+    pub async fn mark_drafts_dropped(&self, copy: &ReadingCopyLink) -> Result<(), CatalogError> {
         transacting::retrying!(self.transactions, |transaction| {
             self.catalog
-                .drafts_dropped(transaction, copy)
+                .mark_drafts_dropped(transaction, copy)
                 .await
                 .map_err(Tried::Refused)?;
 
@@ -319,7 +319,7 @@ pub async fn the_copies_closed_by_a_time_are_found_until_their_drafts_are_droppe
 
     // when: the earliest copy's drafts are dropped
     catalog
-        .drafts_dropped(&a_copy("copy_early"))
+        .mark_drafts_dropped(&a_copy("copy_early"))
         .await
         .expect("keeping that drafts were dropped should succeed");
     // then: it is found no more

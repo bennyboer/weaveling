@@ -57,7 +57,7 @@ impl MembersCore {
         self.assert_may(agent, Act::Read, &project).await?;
         let standing = self.service.latest(&project).await?;
 
-        self.listed(
+        self.to_listed_members(
             &project,
             Standing {
                 state: standing.state.members(),
@@ -81,7 +81,7 @@ impl MembersCore {
         let account = AccountId::from(account);
         self.assert_not_leaving(&account).await?;
         let members = self
-            .written(
+            .carry_out(
                 &project,
                 MembersCommand::ChangeRole { account, to },
                 expected,
@@ -89,7 +89,7 @@ impl MembersCore {
             )
             .await?;
 
-        self.listed(&project, members, agent).await
+        self.to_listed_members(&project, members, agent).await
     }
 
     pub async fn remove(
@@ -102,7 +102,7 @@ impl MembersCore {
         let project = ProjectLink::from(project);
         self.assert_may(agent, Act::Manage, &project).await?;
 
-        self.written(
+        self.carry_out(
             &project,
             MembersCommand::Remove {
                 account: AccountId::from(account),
@@ -119,15 +119,11 @@ impl MembersCore {
         expected: Option<Version>,
         agent: &Agent,
     ) -> Result<(), MembersCoreError> {
-        let Agent::Account(account) = agent else {
-            return Err(MembersCoreError::Events(ServiceError::Refused(
-                MembersError::NotMember,
-            )));
-        };
+        let account = self.leaving_account(agent)?;
         let project = ProjectLink::from(project);
         self.assert_member_of(&project, account).await?;
 
-        self.written(
+        self.carry_out(
             &project,
             MembersCommand::Leave {
                 account: account.clone(),
@@ -404,7 +400,7 @@ impl MembersCore {
         matches!(agent, Agent::Account(follower) if follower.as_str() == about)
     }
 
-    async fn written(
+    async fn carry_out(
         &self,
         project: &ProjectLink,
         command: MembersCommand,
@@ -428,7 +424,7 @@ impl MembersCore {
         })
     }
 
-    async fn listed(
+    async fn to_listed_members(
         &self,
         project: &ProjectLink,
         members: Standing<Vec<Member>>,
@@ -510,19 +506,29 @@ impl MembersCore {
         Ok(())
     }
 
+    /// The account that leaves; only an account is ever a member, so anyone else is refused as none.
+    fn leaving_account<'a>(&self, agent: &'a Agent) -> Result<&'a AccountId, MembersCoreError> {
+        let Agent::Account(account) = agent else {
+            return Err(MembersCoreError::Events(ServiceError::Refused(
+                MembersError::NotMember,
+            )));
+        };
+
+        Ok(account)
+    }
+
     /// Refuses unless the account is a member of the project; to anyone else it is not there.
     async fn assert_member_of(
         &self,
         project: &ProjectLink,
         account: &AccountId,
     ) -> Result<(), MembersCoreError> {
-        let members = match self.service.latest(project).await {
-            Ok(standing) => standing.state,
-            Err(MembersCoreError::Events(ServiceError::NotFound { .. })) => {
-                return Err(MembersCoreError::ProjectNotThere);
-            }
-            Err(failed) => return Err(failed),
-        };
+        let members = self
+            .service
+            .latest_if_any(project)
+            .await?
+            .ok_or(MembersCoreError::ProjectNotThere)?
+            .state;
         if members.role_of(account).is_none() {
             return Err(MembersCoreError::ProjectNotThere);
         }

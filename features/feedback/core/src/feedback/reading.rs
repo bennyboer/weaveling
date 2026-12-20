@@ -27,7 +27,11 @@ impl FeedbackCore {
         agent: &Agent,
     ) -> Result<CataloguedFeedback, FeedbackError> {
         let id = FeedbackId::from_str(piece).map_err(|_| FeedbackError::FeedbackNotThere)?;
-        let standing = self.service.latest(&id).await?;
+        let standing = self
+            .service
+            .latest_if_any(&id)
+            .await?
+            .ok_or(FeedbackError::FeedbackNotThere)?;
         let found = CataloguedFeedback::of(id, &standing.state)
             .filter(|_| !standing.state.is_deleted())
             .ok_or(FeedbackError::FeedbackNotThere)?;
@@ -315,7 +319,7 @@ impl FeedbackCore {
             return Ok(Vec::new());
         };
         let open = self
-            .copies
+            .reading_copies
             .known(std::slice::from_ref(&copy))
             .await?
             .remove(&copy)

@@ -51,7 +51,7 @@ impl InMemoryAssetUses {
 
 #[async_trait]
 impl AssetUses for InMemoryAssetUses {
-    async fn used_for(
+    async fn keep_uses(
         &self,
         transaction: &mut Transaction,
         purpose: Purpose,

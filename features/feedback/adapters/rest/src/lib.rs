@@ -299,7 +299,12 @@ async fn watched_among(
         .await
         .map_err(problem_of)?;
 
-    Ok(Json(watched.iter().map(crate::telling::named).collect()))
+    Ok(Json(
+        watched
+            .iter()
+            .map(crate::telling::to_subject_name)
+            .collect(),
+    ))
 }
 
 async fn watch(
@@ -557,7 +562,7 @@ async fn marked_done(
     Extension(agent): Extension<Agent>,
     Path(id): Path<String>,
 ) -> Result<Json<FeedbackDTO>, Problem> {
-    marked(&feedback, &id, true, &agent).await
+    mark(&feedback, &id, true, &agent).await
 }
 
 async fn marked_not_done(
@@ -565,10 +570,10 @@ async fn marked_not_done(
     Extension(agent): Extension<Agent>,
     Path(id): Path<String>,
 ) -> Result<Json<FeedbackDTO>, Problem> {
-    marked(&feedback, &id, false, &agent).await
+    mark(&feedback, &id, false, &agent).await
 }
 
-async fn marked(
+async fn mark(
     feedback: &FeedbackCore,
     id: &str,
     done: bool,

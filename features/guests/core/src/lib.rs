@@ -18,7 +18,6 @@ mod known_project_guest;
 #[cfg(test)]
 mod known_project_guest_tests;
 mod known_project_guests;
-mod mail_blocks;
 mod mailing;
 mod names;
 mod one_time_tokens;
@@ -31,6 +30,10 @@ mod shared;
 mod subject;
 mod who_joined;
 
+pub use blocks_support::{
+    Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject, HearsBlocks, KeptBlocks,
+    KeptBlocksError,
+};
 pub use catalog::{
     CatalogError, GuestCatalog, GuestInvitationCatalog, GuestInvitationSummary, GuestSummary,
     KnownProjectGuestCatalog, KnownProjectGuestSummary, ProjectNameCatalog, SubjectCatalog,
@@ -44,8 +47,8 @@ pub use guest::{
 pub use guest_name::{GuestName, InvalidGuestName};
 pub use guest_session::{GuestSession, GuestSessions};
 pub use guests::{
-    DELETED_KEPT_FOR, ENDED_KEPT_FOR, GuestsCore, InvitationAsked, SHUT_OUT_SETTLES_AFTER,
-    UNCONTACTED_KEPT_FOR,
+    DELETED_KEPT_FOR, ENDED_KEPT_FOR, GuestsCore, GuestsCorePorts, InvitationAsked,
+    SHUT_OUT_SETTLES_AFTER, UNCONTACTED_KEPT_FOR,
 };
 pub use id::{GuestId, GuestInvitationId, KnownProjectGuestId};
 pub use invitation::{
@@ -59,7 +62,6 @@ pub use known_project_guest::{
     Consent, KNOWN_PROJECT_GUEST_KIND, KnownAs, KnownProjectGuest, KnownProjectGuestCommand,
     KnownProjectGuestEvent, KnownProjectGuestRefused,
 };
-pub use mail_blocks::{BlockLink, MailBlocks};
 pub use mailing::{GUEST_LINKS_EACH_HOUR, GuestMailing};
 pub use one_time_tokens::MentionMail;
 pub use pending::{

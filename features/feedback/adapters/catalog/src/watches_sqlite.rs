@@ -3,7 +3,6 @@ use eventsourcing::AccountId;
 use feedback_core::{CatalogError, Subject, WatchCatalog};
 use sqlx::{Row, SqlitePool};
 use transacting::Transaction;
-use transacting::sqlite::connection;
 
 use crate::kept;
 
@@ -34,7 +33,7 @@ impl WatchCatalog for SqliteWatchCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(FORGET_WATCHED)
             .bind(account.as_str())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         for subject in watched {
@@ -43,7 +42,9 @@ impl WatchCatalog for SqliteWatchCatalog {
                 .bind(account.as_str())
                 .bind(kind)
                 .bind(id)
-                .execute(connection(transaction).map_err(CatalogError::backend)?)
+                .execute(
+                    transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?,
+                )
                 .await
                 .map_err(CatalogError::backend)?;
         }

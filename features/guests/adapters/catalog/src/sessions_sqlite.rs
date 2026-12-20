@@ -47,14 +47,12 @@ impl SqliteGuestSessions {
     }
 }
 
-fn moment(written: String) -> Result<OffsetDateTime, CatalogError> {
-    text::read(&written).ok_or_else(|| kept::unreadable(format!("{written:?} is no moment")))
-}
-
-fn session_of(row: &SqliteRow) -> Result<GuestSession, CatalogError> {
+fn to_session(row: &SqliteRow) -> Result<GuestSession, CatalogError> {
     let guest: String = row.try_get("guest").map_err(CatalogError::backend)?;
-    let begun_at = moment(row.try_get("begun_at").map_err(CatalogError::backend)?)?;
-    let runs_until = moment(row.try_get("runs_until").map_err(CatalogError::backend)?)?;
+    let begun_at =
+        crate::sqlite::to_moment(row.try_get("begun_at").map_err(CatalogError::backend)?)?;
+    let runs_until =
+        crate::sqlite::to_moment(row.try_get("runs_until").map_err(CatalogError::backend)?)?;
 
     Ok(GuestSession {
         guest: guest
@@ -95,7 +93,7 @@ impl GuestSessions for SqliteGuestSessions {
             .await
             .map_err(CatalogError::backend)?
             .as_ref()
-            .map(session_of)
+            .map(to_session)
             .transpose()
     }
 

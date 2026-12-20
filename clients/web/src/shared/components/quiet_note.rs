@@ -38,7 +38,7 @@ impl QuietNote {
         self.told.set(None);
     }
 
-    pub fn told(self) -> Option<String> {
+    pub fn shown(self) -> Option<String> {
         self.told.get()
     }
 
@@ -72,7 +72,7 @@ pub fn quiet_note() -> impl IntoView {
     let note = expect_context::<QuietNote>();
 
     crate::shared::components::status::status(move || {
-        note.told().map(|saying| {
+        note.shown().map(|saying| {
             html::div()
                 .class("quiet-note")
                 .on(ev::pointerenter, move |_| note.hold())

@@ -109,6 +109,6 @@ impl KeyCredentials for SqliteSecrets {
         transaction: &mut Transaction,
         account: &AccountId,
     ) -> Result<(), SecretsError> {
-        super::forgotten(transaction, account, &[FORGET_CREDENTIALS]).await
+        super::forget_rows_of(transaction, account, &[FORGET_CREDENTIALS]).await
     }
 }

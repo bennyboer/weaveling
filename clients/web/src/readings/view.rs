@@ -58,8 +58,8 @@ pub fn reading_view(
 
 /// The guest's view of the one reading copy they joined: its name above the text, the contents,
 /// and their own feedback on it, with nothing of the project around it.
-pub fn guest_reading_view(copy: String, copy_gone: RwSignal<bool>) -> impl IntoView {
-    ReadingView::as_a_guest(ReadingCopyId::from(copy), copy_gone).view()
+pub fn guest_reading_view(copy: ReadingCopyId, copy_gone: RwSignal<bool>) -> impl IntoView {
+    ReadingView::as_a_guest(copy, copy_gone).view()
 }
 
 /// The project a work is read in, and its reading copies to switch between.

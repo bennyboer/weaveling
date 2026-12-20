@@ -336,13 +336,13 @@ pub fn StoragePage() -> impl IntoView {
 
 pub(crate) fn used(usage: Usage, speech: Speech) -> impl IntoView {
     let told = move || {
-        let used = size::told(usage.used, speech.language());
+        let used = size::worded(usage.used, speech.language());
         match usage.most {
             Some(most) => speech.say_with(
                 "storage-used",
                 &[
                     ("used", used.into()),
-                    ("most", size::told(most, speech.language()).into()),
+                    ("most", size::worded(most, speech.language()).into()),
                 ],
             ),
             None => speech.say_with("storage-used-unbounded", &[("used", used.into())]),
@@ -372,7 +372,7 @@ fn detail(upload: &Upload, speech: Speech) -> String {
         &[
             (
                 "size",
-                size::told(upload.total_size, speech.language()).into(),
+                size::worded(upload.total_size, speech.language()).into(),
             ),
             ("when", moment::human_day(upload.uploaded_at).into()),
         ],

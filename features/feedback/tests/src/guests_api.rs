@@ -8,7 +8,7 @@ use feedback_contract::{
 use feedback_core::{FeedbackEvent, GuestGiver, KIND, ReadingCopyLink, Submission};
 use feedback_messaging::{DropDraftsOfGuestsGoneListener, EraseCommentsOfGuestsForgottenListener};
 use guests_support::{HearsGuestAccess, Subject};
-use inbox::{InMemoryInbox, Inboxed};
+use inbox::{InMemoryInbox, InboxedEffect};
 use messaging::{Listener, Message, RoutingKey};
 use serde_json::json;
 use std::sync::Arc;
@@ -676,7 +676,7 @@ async fn the_feedback_drops_the_drafts_of_a_guest_forgotten_as_the_guests_tell_i
     )
     .await;
     feedback.settle().await;
-    let listener = Inboxed::new(
+    let listener = InboxedEffect::new(
         DropDraftsOfGuestsGoneListener::new((*feedback).clone()),
         Arc::new(InMemoryTransactions::new()),
         Arc::new(InMemoryInbox::new(Arc::new(clock::FixedClock::new(
@@ -733,7 +733,7 @@ async fn the_feedback_drops_the_drafts_of_an_account_whose_shut_out_settled_as_t
     )
     .await;
     feedback.settle().await;
-    let listener = Inboxed::new(
+    let listener = InboxedEffect::new(
         DropDraftsOfGuestsGoneListener::new((*feedback).clone()),
         Arc::new(InMemoryTransactions::new()),
         Arc::new(InMemoryInbox::new(Arc::new(clock::FixedClock::new(
@@ -793,8 +793,8 @@ fn forgotten(guest: &str, delete_comments: bool, account: Option<&str>) -> Messa
 }
 
 /// The listener erasing the comments of guests forgotten, on an inbox of its own.
-fn erasing_listener(feedback: &Fed) -> Inboxed<EraseCommentsOfGuestsForgottenListener> {
-    Inboxed::new(
+fn erasing_listener(feedback: &Fed) -> InboxedEffect<EraseCommentsOfGuestsForgottenListener> {
+    InboxedEffect::new(
         EraseCommentsOfGuestsForgottenListener::new((**feedback).clone()),
         Arc::new(InMemoryTransactions::new()),
         Arc::new(InMemoryInbox::new(Arc::new(clock::FixedClock::new(

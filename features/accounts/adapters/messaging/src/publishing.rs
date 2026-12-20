@@ -9,17 +9,17 @@ use eventsourcing::Recorded;
 use messaging::Message;
 
 pub fn message_for(happened: &Recorded<AccountEvent>) -> Option<Message> {
-    eventpublishing::message_for(happened, body)
+    eventpublishing::message_for(happened, to_event_dto)
 }
 
-fn body(event: &AccountEvent) -> Option<AccountEventDTO> {
+fn to_event_dto(event: &AccountEvent) -> Option<AccountEventDTO> {
     Some(match event {
         AccountEvent::SignedUp { email, name } => AccountEventDTO::SignedUp {
-            personal: personal(email, name),
+            personal: to_personal_dto(email, name),
         },
         AccountEvent::SignedUpByInvitation { email, name } => {
             AccountEventDTO::SignedUpByInvitation {
-                personal: personal(email, name),
+                personal: to_personal_dto(email, name),
             }
         }
         AccountEvent::EmailVerified => AccountEventDTO::EmailVerified,
@@ -27,10 +27,10 @@ fn body(event: &AccountEvent) -> Option<AccountEventDTO> {
         AccountEvent::BecameOperator => AccountEventDTO::BecameOperator,
         AccountEvent::StoppedBeingOperator => AccountEventDTO::StoppedBeingOperator,
         AccountEvent::Locked { kind, .. } => AccountEventDTO::Locked {
-            kind: named(*kind).to_owned(),
+            kind: to_lock_kind_name(*kind).to_owned(),
         },
         AccountEvent::Unlocked { kind } => AccountEventDTO::Unlocked {
-            kind: named(*kind).to_owned(),
+            kind: to_lock_kind_name(*kind).to_owned(),
         },
         AccountEvent::InvitationDeclined { invitation, reason } => {
             AccountEventDTO::InvitationDeclined {
@@ -45,7 +45,7 @@ fn body(event: &AccountEvent) -> Option<AccountEventDTO> {
         AccountEvent::TotpRemoved => AccountEventDTO::TotpRemoved,
         AccountEvent::KeyAdded { key, role, .. } => AccountEventDTO::KeyAdded {
             key: key.to_string(),
-            role: role_named(*role).to_owned(),
+            role: to_key_role_name(*role).to_owned(),
         },
         AccountEvent::KeyRenamed { key, .. } => AccountEventDTO::KeyRenamed {
             key: key.to_string(),
@@ -91,7 +91,7 @@ fn body(event: &AccountEvent) -> Option<AccountEventDTO> {
     })
 }
 
-fn personal(email: &EmailAddress, name: &AccountName) -> PersonalDTO {
+fn to_personal_dto(email: &EmailAddress, name: &AccountName) -> PersonalDTO {
     PersonalDTO {
         name: name.as_str().to_owned(),
         email: email.as_str().to_owned(),
@@ -105,14 +105,14 @@ fn declined_for(reason: DeclineReason) -> &'static str {
     }
 }
 
-fn role_named(role: KeyRole) -> &'static str {
+fn to_key_role_name(role: KeyRole) -> &'static str {
     match role {
         KeyRole::Primary => key_role::PRIMARY,
         KeyRole::SecondFactor => key_role::SECOND_FACTOR,
     }
 }
 
-fn named(kind: LockKind) -> &'static str {
+fn to_lock_kind_name(kind: LockKind) -> &'static str {
     match kind {
         LockKind::Operator => lock_kind::OPERATOR,
     }

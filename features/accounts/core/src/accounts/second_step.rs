@@ -13,6 +13,8 @@ use crate::second_factor::{PreferredWay, SecondStepWay};
 use crate::secrets::KeyCredential;
 use crate::session::{SessionToken, Stage};
 use crate::throttle::Guarded;
+use crate::totp::{TotpSecret, TotpStep};
+use crate::totp_key::TotpKey;
 
 impl AccountsCore {
     /// Answers the second step a session owes with a code from the authenticator app.
@@ -27,15 +29,8 @@ impl AccountsCore {
         let who = account.to_string();
         self.assert_admitted(Guarded::CheckingSecondFactor, &who)
             .await?;
-        let Some(kept) = self.second_factors.totp_of(&account).await? else {
-            return Err(AccountsError::TotpCodeWrong);
-        };
-        let Some(secret) = key.unseal(&kept.secret, &account) else {
-            return Err(AccountsError::TotpCodeWrong);
-        };
-        let Some(step) = secret.accepts(code, self.clock.now(), Some(kept.last_accepted)) else {
-            return Err(AccountsError::TotpCodeWrong);
-        };
+        let (secret, last_accepted) = self.totp_secret_of(key, &account).await?;
+        let step = self.accepted_step(&secret, code, Some(last_accepted))?;
 
         let answered = transacting::retrying!(&*self.transactions, |transaction| {
             if !self
@@ -49,13 +44,32 @@ impl AccountsCore {
                 .note_answered_by(transaction, &account, SecondStepWay::Totp)
                 .await?;
 
-            self.signed_in_after(transaction, token, &account).await
+            self.sign_in_after(transaction, token, &account).await
         })?;
         self.throttles
             .clear(Guarded::CheckingSecondFactor.as_str(), &who)
             .await?;
 
         Ok(answered)
+    }
+
+    /// The account's authenticator app secret, unsealed, and the last time step it accepted.
+    /// It refuses as a wrong code where there is none, so the answer tells nothing more.
+    async fn totp_secret_of(
+        &self,
+        key: &TotpKey,
+        account: &AccountId,
+    ) -> Result<(TotpSecret, TotpStep), AccountsError> {
+        let kept = self
+            .second_factors
+            .totp_of(account)
+            .await?
+            .ok_or(AccountsError::TotpCodeWrong)?;
+        let secret = key
+            .unseal(&kept.secret, account)
+            .ok_or(AccountsError::TotpCodeWrong)?;
+
+        Ok((secret, kept.last_accepted))
     }
 
     /// Answers the second step a session owes with one of the account's recovery codes.
@@ -85,7 +99,7 @@ impl AccountsCore {
             {
                 return Err(AccountsError::RecoveryCodeWrong);
             }
-            self.commanded_in(
+            self.carry_out_in(
                 transaction,
                 &account,
                 None,
@@ -94,7 +108,7 @@ impl AccountsCore {
             )
             .await?;
 
-            self.signed_in_after(transaction, token, &account).await
+            self.sign_in_after(transaction, token, &account).await
         })?;
         self.throttles
             .clear(Guarded::CheckingSecondFactor.as_str(), &who)
@@ -151,7 +165,7 @@ impl AccountsCore {
                 .note_answered_by(transaction, &account, SecondStepWay::Key)
                 .await?;
 
-            self.signed_in_after(transaction, token, &account).await
+            self.sign_in_after(transaction, token, &account).await
         })?;
         self.throttles
             .clear(Guarded::CheckingSecondFactor.as_str(), &who)
@@ -213,7 +227,7 @@ impl AccountsCore {
         way: PreferredWay,
     ) -> Result<(), AccountsError> {
         transacting::retrying!(&*self.transactions, |transaction| {
-            self.commanded_in(
+            self.carry_out_in(
                 transaction,
                 account,
                 None,
@@ -235,7 +249,7 @@ impl AccountsCore {
         }
     }
 
-    async fn signed_in_after(
+    async fn sign_in_after(
         &self,
         transaction: &mut Transaction,
         owing: &SessionToken,
@@ -250,7 +264,7 @@ impl AccountsCore {
 
         let stage = holder.signs_in_to();
 
-        self.session_opened_within(transaction, *account, holder, stage, self.clock.now())
+        self.open_session_within(transaction, *account, holder, stage, self.clock.now())
             .await
     }
 }

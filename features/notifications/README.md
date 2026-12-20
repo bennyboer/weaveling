@@ -61,7 +61,7 @@ The listeners' names say which feature they belong to. Invitations receive the s
 - was never dismissed, ninety days after it was noted (`UNDISMISSED_KEPT_FOR`),
 - or is about a project with a tombstone.
 
-Its events are deleted completely (`EventStore::forget`, nothing is kept, because a deleted notice serves no history), and so are the messages it published that are out already (`EventStore::forget_published`). Its row in the list is deleted in the same transaction, so neither outlives the other. Every other way a notice is forgotten does the same.
+Its events are deleted completely (`EventStore::forget`, nothing is kept, because a deleted notice serves no history), and so are the messages it published that are out already, which `EventStore::forget` deletes together with them. Its row in the list is deleted in the same transaction, so neither outlives the other. Every other way a notice is forgotten does the same.
 
 **A notice for a bare address is forgotten once its mail went out or could not.** Nobody ever dismisses it, and its address and the token of its link are of no use after that, so `deliver_by_mail` forgets it in the transaction that records whether it went out. Whoever's doing it told of learns only what `About::not_delivered` keeps: the address it did not reach and what it told, without any token of its link.
 

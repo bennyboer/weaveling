@@ -10,10 +10,11 @@ use test_harness::PostgresFixture;
 use time::OffsetDateTime;
 use transacting::{PostgresTransactions, Transaction, Transactions, Tried};
 
+use crate::invitations_postgres::PostgresInvitationCatalog;
+use crate::invitations_suite;
+use crate::invitations_suite::Workbench;
+use crate::keys_postgres::PostgresTokenKeys;
 use crate::postgres;
-use crate::postgres::PostgresInvitationCatalog;
-use crate::suite;
-use crate::suite::Workbench;
 
 struct OnPostgres {
     fixture: PostgresFixture,
@@ -92,7 +93,7 @@ async fn remembering_and_forgetting_at_once_never_leaves_a_forgotten_invitation_
 
     // when: invitations are remembered and forgotten at once, again and again
     for nth in 0..40 {
-        let summary = suite::a_summary(
+        let summary = invitations_suite::a_summary(
             InvitationId::generate(clock::at(1_000 + nth)),
             "ada@example.com",
         );
@@ -143,7 +144,7 @@ async fn remembering_and_forgetting_at_once_never_leaves_a_forgotten_invitation_
 async fn the_token_key_is_drawn_once_and_kept_however_many_ask_at_once() {
     // given: the token keys on postgres
     let bench = OnPostgres::setup().await;
-    let keys = Arc::new(postgres::PostgresTokenKeys::new(bench.pool.clone()));
+    let keys = Arc::new(PostgresTokenKeys::new(bench.pool.clone()));
 
     // when: many ask for the key at once
     let asked: Vec<_> = futures_util::future::join_all((0..8).map(|_| {
@@ -159,7 +160,7 @@ async fn the_token_key_is_drawn_once_and_kept_however_many_ask_at_once() {
     );
     // and: a restart finds it
     assert_eq!(
-        postgres::PostgresTokenKeys::new(bench.pool.clone())
+        PostgresTokenKeys::new(bench.pool.clone())
             .key()
             .await
             .expect("a key is at hand"),

@@ -135,7 +135,10 @@ impl FeedbackCore {
         guest: &Agent,
         copy: &ReadingCopyLink,
     ) -> Result<bool, FeedbackError> {
-        let known = self.copies.known(std::slice::from_ref(copy)).await?;
+        let known = self
+            .reading_copies
+            .known(std::slice::from_ref(copy))
+            .await?;
         let Some(known) = known.get(copy) else {
             return Ok(false);
         };
@@ -187,13 +190,17 @@ impl FeedbackCore {
         guest: &Agent,
     ) -> Result<bool, FeedbackError> {
         match piece.about.replying_to() {
-            Some(root) => match self.feedback.piece(root).await? {
-                Some(root) if self.own_on_the_subject_joined(&root, guest).await? => Ok(true),
-                Some(root) if self.remark_on_the_subject_joined(&root, guest).await? => {
-                    Ok(for_guest_in_a_remark_thread(piece, guest))
+            Some(root) => {
+                let Some(root) = self.feedback.piece(root).await? else {
+                    return Ok(false);
+                };
+                if self.own_on_the_subject_joined(&root, guest).await? {
+                    return Ok(true);
                 }
-                _ => Ok(false),
-            },
+
+                Ok(self.remark_on_the_subject_joined(&root, guest).await?
+                    && for_guest_in_a_remark_thread(piece, guest))
+            }
             None => Ok(self.own_on_the_subject_joined(piece, guest).await?
                 || self.remark_on_the_subject_joined(piece, guest).await?),
         }

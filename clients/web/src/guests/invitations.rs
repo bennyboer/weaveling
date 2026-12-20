@@ -1,10 +1,11 @@
 use leptos::prelude::*;
 use leptos::task;
 
-use crate::guests::model::GuestInvitation;
+use crate::guests::model::{GuestInvitation, GuestInvitationId};
 use crate::guests::service;
 use crate::readings::reading_copies::ReadingCopyId;
 use crate::shared::browser::moment;
+use crate::shared::components::open_menu::OpenMenu;
 use crate::shared::networking::act::{Act, Here};
 use crate::shared::networking::problem::Refused;
 
@@ -21,7 +22,7 @@ pub(crate) enum Question {
 /// The link whose row asks something, and what.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Asked {
-    invitation: String,
+    invitation: GuestInvitationId,
     question: Question,
 }
 
@@ -52,8 +53,8 @@ pub(crate) struct Invitations {
     pub(crate) invited: RwSignal<Option<Invited>>,
     asking: RwSignal<Option<Asked>>,
     /// The link whose row menu is open, if any.
-    menu: RwSignal<Option<String>>,
-    pub(crate) mailing_again: Act<String>,
+    pub(crate) menu: OpenMenu<GuestInvitationId>,
+    pub(crate) mailing_again: Act<GuestInvitationId>,
     pub(crate) failed: Refused,
 }
 
@@ -69,8 +70,8 @@ impl Invitations {
             mails: RwSignal::new(false),
             invited: RwSignal::new(None),
             asking: RwSignal::new(None),
-            menu: RwSignal::new(None),
-            mailing_again: Act::new(move |invitation: String, _: Here| async move {
+            menu: OpenMenu::new(),
+            mailing_again: Act::new(move |invitation: GuestInvitationId, _: Here| async move {
                 if let Err(failure) = service::mail_again(&invitation).await {
                     failed.tell(failure);
                 }
@@ -145,23 +146,7 @@ impl Invitations {
         });
     }
 
-    /// Closes any row menu.
-    pub(crate) fn close_menu(self) {
-        self.menu.set(None);
-    }
-
-    /// Opens a link's row menu, or closes it where it is open.
-    pub(crate) fn turn_menu(self, invitation: &str) {
-        self.menu.update(|menu| {
-            *menu = (menu.as_deref() != Some(invitation)).then(|| invitation.to_owned());
-        });
-    }
-
-    pub(crate) fn menu_open_for(self, invitation: &str) -> bool {
-        self.menu.with(|menu| menu.as_deref() == Some(invitation))
-    }
-
-    pub(crate) fn ask(self, invitation: String, question: Question) {
+    pub(crate) fn ask(self, invitation: GuestInvitationId, question: Question) {
         self.asking.set(Some(Asked {
             invitation,
             question,
@@ -174,23 +159,23 @@ impl Invitations {
     }
 
     /// What a link's row asks, if anything.
-    pub(crate) fn asked_of(self, invitation: &str) -> Option<Question> {
+    pub(crate) fn asked_of(self, invitation: &GuestInvitationId) -> Option<Question> {
         self.asking.with(|asking| {
             asking
                 .as_ref()
-                .filter(|asked| asked.invitation == invitation)
+                .filter(|asked| &asked.invitation == invitation)
                 .map(|asked| asked.question)
         })
     }
 
     /// Mails a link again, once that was asked.
-    pub(crate) fn mail_again(self, invitation: String) {
+    pub(crate) fn mail_again(self, invitation: GuestInvitationId) {
         self.asking.set(None);
         self.mailing_again.start(invitation);
     }
 
     /// Withdraws a link, and marks it so in the list held here, as the server's list catches up only a moment later.
-    pub(crate) fn withdraw(self, invitation: String) {
+    pub(crate) fn withdraw(self, invitation: GuestInvitationId) {
         self.failed.clear();
         task::spawn_local(async move {
             match service::withdraw(&invitation).await {

@@ -13,10 +13,8 @@ use sqlx::types::Json;
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
 use transacting::Transaction;
-use transacting::sqlite::connection;
 
 use crate::kept;
-use crate::kept::unreadable;
 use crate::kept::{KeptAbout, KeptChannel};
 
 const REMEMBER: &str = "
@@ -184,7 +182,7 @@ impl SqliteNoticeCatalog {
     }
 }
 
-fn summary_of(row: &SqliteRow) -> Result<NoticeSummary, CatalogError> {
+fn to_summary(row: &SqliteRow) -> Result<NoticeSummary, CatalogError> {
     let id: String = row.try_get("notice").map_err(CatalogError::backend)?;
     let version: i64 = row.try_get("version").map_err(CatalogError::backend)?;
     let noted_at: String = row.try_get("noted_at").map_err(CatalogError::backend)?;
@@ -192,7 +190,7 @@ fn summary_of(row: &SqliteRow) -> Result<NoticeSummary, CatalogError> {
     Ok(NoticeSummary {
         id: id
             .parse::<NoticeId>()
-            .map_err(|_| unreadable(format!("{id:?} is no notice")))?,
+            .map_err(|_| kept::unreadable(format!("{id:?} is no notice")))?,
         version: Version::of(u64::try_from(version).map_err(CatalogError::backend)?),
         account: row
             .try_get::<Option<String>, _>("account")
@@ -208,18 +206,19 @@ fn summary_of(row: &SqliteRow) -> Result<NoticeSummary, CatalogError> {
                 .map_err(CatalogError::backend)?
                 .0,
         )?,
-        channels: kept::read_channels(
+        channels: kept::to_channels(
             row.try_get::<Json<Vec<KeptChannel>>, _>("channels")
                 .map_err(CatalogError::backend)?
                 .0,
         ),
         noted_at: text::read(&noted_at)
-            .ok_or_else(|| unreadable(format!("{noted_at:?} is no moment")))?,
+            .ok_or_else(|| kept::unreadable(format!("{noted_at:?} is no moment")))?,
         dismissed_at: row
             .try_get::<Option<String>, _>("dismissed_at")
             .map_err(CatalogError::backend)?
             .map(|written| {
-                text::read(&written).ok_or_else(|| unreadable(format!("{written:?} is no moment")))
+                text::read(&written)
+                    .ok_or_else(|| kept::unreadable(format!("{written:?} is no moment")))
             })
             .transpose()?,
     })
@@ -238,14 +237,14 @@ impl NoticeCatalog for SqliteNoticeCatalog {
             .bind(i64::try_from(summary.version.count()).map_err(CatalogError::backend)?)
             .bind(summary.account.as_ref().map(ToString::to_string))
             .bind(kept::project_of(&summary.about))
-            .bind(Json(kept::kept_as(&summary.about)))
+            .bind(Json(kept::to_kept_about(&summary.about)))
             .bind(text::written(summary.noted_at))
             .bind(summary.dismissed_at.map(text::written))
             .bind(subject.0)
             .bind(subject.1)
-            .bind(Json(kept::kept_channels(&summary.channels)))
+            .bind(Json(kept::to_kept_channels(&summary.channels)))
             .bind(summary.about.guest().map(ToString::to_string))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -260,13 +259,13 @@ impl NoticeCatalog for SqliteNoticeCatalog {
     ) -> Result<Vec<NoticeSummary>, CatalogError> {
         sqlx::query(OPEN_FOR)
             .bind(account.to_string())
-            .bind(kept::channel_named(channel))
+            .bind(kept::to_channel_name(channel))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
             .fetch_all(&self.pool)
             .await
             .map_err(CatalogError::backend)?
             .iter()
-            .map(summary_of)
+            .map(to_summary)
             .collect()
     }
 
@@ -277,7 +276,7 @@ impl NoticeCatalog for SqliteNoticeCatalog {
     ) -> Result<u64, CatalogError> {
         let counted: i64 = sqlx::query_scalar(COUNT_OPEN_FOR)
             .bind(account.to_string())
-            .bind(kept::channel_named(channel))
+            .bind(kept::to_channel_name(channel))
             .fetch_one(&self.pool)
             .await
             .map_err(CatalogError::backend)?;
@@ -293,14 +292,14 @@ impl NoticeCatalog for SqliteNoticeCatalog {
         sqlx::query(FORGET_OTHERS_AT_ADDRESS)
             .bind(person.email.as_str())
             .bind(person.account.to_string())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(REMEMBER_PERSON)
             .bind(person.account.to_string())
             .bind(&person.name)
             .bind(person.email.as_str())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -349,12 +348,12 @@ impl NoticeCatalog for SqliteNoticeCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(FORGET_PERSON)
             .bind(account.to_string())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET_LANGUAGE)
             .bind(account.to_string())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -370,7 +369,7 @@ impl NoticeCatalog for SqliteNoticeCatalog {
             .bind(spoken.account.to_string())
             .bind(i64::try_from(spoken.version.count()).map_err(CatalogError::backend)?)
             .bind(spoken.language.tag())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -384,7 +383,8 @@ impl NoticeCatalog for SqliteNoticeCatalog {
             .await
             .map_err(CatalogError::backend)?
             .map(|tag| {
-                Language::told(&tag).ok_or_else(|| unreadable(format!("{tag:?} is no language")))
+                Language::told(&tag)
+                    .ok_or_else(|| kept::unreadable(format!("{tag:?} is no language")))
             })
             .transpose()
     }
@@ -398,7 +398,7 @@ impl NoticeCatalog for SqliteNoticeCatalog {
             .into_iter()
             .map(|id| {
                 id.parse::<NoticeId>()
-                    .map_err(|_| unreadable(format!("{id:?} is no notice")))
+                    .map_err(|_| kept::unreadable(format!("{id:?} is no notice")))
             })
             .collect()
     }
@@ -414,7 +414,7 @@ impl NoticeCatalog for SqliteNoticeCatalog {
             .into_iter()
             .map(|id| {
                 id.parse::<NoticeId>()
-                    .map_err(|_| unreadable(format!("{id:?} is no notice")))
+                    .map_err(|_| kept::unreadable(format!("{id:?} is no notice")))
             })
             .collect()
     }
@@ -428,7 +428,7 @@ impl NoticeCatalog for SqliteNoticeCatalog {
             .into_iter()
             .map(|id| {
                 id.parse::<NoticeId>()
-                    .map_err(|_| unreadable(format!("{id:?} is no notice")))
+                    .map_err(|_| kept::unreadable(format!("{id:?} is no notice")))
             })
             .collect()
     }
@@ -442,7 +442,7 @@ impl NoticeCatalog for SqliteNoticeCatalog {
             .bind(named.project.to_string())
             .bind(i64::try_from(named.version.count()).map_err(CatalogError::backend)?)
             .bind(&named.name)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -486,12 +486,12 @@ impl NoticeCatalog for SqliteNoticeCatalog {
         sqlx::query(LAY_PROJECT_TOMBSTONE)
             .bind(project.to_string())
             .bind(text::written(at))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET_PROJECT_NAME)
             .bind(project.to_string())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -536,7 +536,7 @@ impl NoticeCatalog for SqliteNoticeCatalog {
             .into_iter()
             .map(|id| {
                 id.parse::<NoticeId>()
-                    .map_err(|_| unreadable(format!("{id:?} is no notice")))
+                    .map_err(|_| kept::unreadable(format!("{id:?} is no notice")))
             })
             .collect()
     }
@@ -550,12 +550,12 @@ impl NoticeCatalog for SqliteNoticeCatalog {
         sqlx::query(LAY_NOTICE_TOMBSTONE)
             .bind(notice.to_string())
             .bind(text::written(at))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET)
             .bind(notice.to_string())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -571,7 +571,7 @@ impl NoticeCatalog for SqliteNoticeCatalog {
         Ok(sqlx::query(FORGET_OLD_NOTICE_TOMBSTONES)
             .bind(text::written(before))
             .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected())
@@ -586,7 +586,7 @@ impl NoticeCatalog for SqliteNoticeCatalog {
         Ok(sqlx::query(FORGET_OLD_PROJECT_TOMBSTONES)
             .bind(text::written(before))
             .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected())

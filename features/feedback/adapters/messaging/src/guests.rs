@@ -5,7 +5,7 @@ use guests_contract::{
     FORGOTTEN, GuestEventDTO, JOINED, JoinerDTO, KnownProjectGuestEventDTO, RENAMED,
     SHUT_OUT_SETTLED, SubjectDTO, context, known_project_guest, purpose,
 };
-use inbox::KeptHandler;
+use inbox::{EffectHandler, KeptHandler};
 use messaging::{Failure, Message};
 use transacting::Transaction;
 
@@ -119,11 +119,11 @@ impl KeptHandler for RememberKnownProjectGuestsListener {
                     .await?;
             }
             KnownProjectGuestEventDTO::ConsentGiven { purpose } => {
-                self.consented(within, &known, &purpose, true, message, version)
+                self.remember_consent(within, &known, &purpose, true, message, version)
                     .await?;
             }
             KnownProjectGuestEventDTO::ConsentWithdrawn { purpose } => {
-                self.consented(within, &known, &purpose, false, message, version)
+                self.remember_consent(within, &known, &purpose, false, message, version)
                     .await?;
             }
             KnownProjectGuestEventDTO::Left { guest } => {
@@ -146,7 +146,7 @@ impl KeptHandler for RememberKnownProjectGuestsListener {
 impl RememberKnownProjectGuestsListener {
     /// Keeps whether whom a project knows consents to be told of mentions by mail, as the message tells it;
     /// a consent to any other purpose is not the feedback's, and changes nothing.
-    async fn consented(
+    async fn remember_consent(
         &self,
         within: Option<&mut Transaction>,
         known: &KnownProjectGuestLink,
@@ -168,6 +168,8 @@ impl RememberKnownProjectGuestsListener {
 
 /// Drops the drafts a guest left on the copy they joined, once their shut-out settled or they were forgotten,
 /// as the guests tell it.
+/// The drafts are dropped in transactions of their own, outside the one the inbox notes the message in,
+/// as SQLite lets only one write at a time; dropping them again changes nothing.
 pub struct DropDraftsOfGuestsGoneListener {
     feedback: FeedbackCore,
 }
@@ -179,16 +181,12 @@ impl DropDraftsOfGuestsGoneListener {
 }
 
 #[async_trait]
-impl KeptHandler for DropDraftsOfGuestsGoneListener {
+impl EffectHandler for DropDraftsOfGuestsGoneListener {
     const NAME: &'static str = "feedback-drop-drafts-of-guests-gone";
     const LISTENS_TO: &'static [&'static str] = &[SHUT_OUT_SETTLED, FORGOTTEN];
     const WHEN_REFUSED: &'static str = "A guest's shut-out settled, or they were forgotten, but the feedback was not told. The drafts they left on the copy they joined are kept, though nobody will ever see them.";
 
-    async fn take_in(
-        &self,
-        _transaction: &mut Transaction,
-        message: &Message,
-    ) -> Result<(), Failure> {
+    async fn take_in(&self, message: &Message) -> Result<(), Failure> {
         let told = eventpublishing::published_in::<GuestEventDTO>(message)?;
         let (GuestEventDTO::ShutOutSettled | GuestEventDTO::Forgotten { .. }) = told.event.body
         else {
@@ -217,6 +215,8 @@ impl KeptHandler for DropDraftsOfGuestsGoneListener {
 /// Forgotten keeping their comments, what they submitted keeps its words, but no longer the name they went by.
 /// A guest with an account keeps what it wrote, as it wrote it as the account, which deleting the account decides:
 /// nothing was written as the guest it joined as, so nothing is found to erase.
+/// The pieces are erased in transactions of their own, outside the one the inbox notes the message in,
+/// as SQLite lets only one write at a time; erasing them again changes nothing.
 pub struct EraseCommentsOfGuestsForgottenListener {
     feedback: FeedbackCore,
 }
@@ -228,16 +228,12 @@ impl EraseCommentsOfGuestsForgottenListener {
 }
 
 #[async_trait]
-impl KeptHandler for EraseCommentsOfGuestsForgottenListener {
+impl EffectHandler for EraseCommentsOfGuestsForgottenListener {
     const NAME: &'static str = "feedback-erase-comments-of-guests-forgotten";
     const LISTENS_TO: &'static [&'static str] = &[FORGOTTEN];
     const WHEN_REFUSED: &'static str = "A guest was forgotten asking for their comments to be deleted, but the feedback was not told. What they gave still says what they wrote, without their name.";
 
-    async fn take_in(
-        &self,
-        _transaction: &mut Transaction,
-        message: &Message,
-    ) -> Result<(), Failure> {
+    async fn take_in(&self, message: &Message) -> Result<(), Failure> {
         let told = eventpublishing::published_in::<GuestEventDTO>(message)?;
         let GuestEventDTO::Forgotten { delete_comments } = told.event.body else {
             return Err("this tells of no guest forgotten".into());

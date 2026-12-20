@@ -145,18 +145,18 @@ impl FeedbackCore {
     pub(crate) async fn assert_may_give_on(
         &self,
         agent: &Agent,
-        copy: &ReadingCopyLink,
+        reading_copy: &ReadingCopyLink,
         project: &ProjectLink,
     ) -> Result<(), FeedbackError> {
         match agent {
-            Agent::Guest(_) => match self.let_in_while_open(agent, copy).await? {
+            Agent::Guest(_) => match self.let_in_while_open(agent, reading_copy).await? {
                 true => Ok(()),
                 false => Err(FeedbackError::ProjectNotThere),
             },
             _ => match self.assert_may_read(agent, project).await {
                 Err(FeedbackError::ProjectNotThere) => {
                     if matches!(agent, Agent::Account(_))
-                        && self.let_in_while_open(agent, copy).await?
+                        && self.let_in_while_open(agent, reading_copy).await?
                     {
                         Ok(())
                     } else {
@@ -173,19 +173,19 @@ impl FeedbackCore {
         &self,
         subjects: &[Subject],
     ) -> Result<Vec<ProjectLink>, FeedbackError> {
-        let copies: Vec<ReadingCopyLink> = subjects
+        let reading_copies: Vec<ReadingCopyLink> = subjects
             .iter()
             .filter_map(|subject| match subject {
-                Subject::ReadingCopy(copy) => Some(copy.clone()),
+                Subject::ReadingCopy(reading_copy) => Some(reading_copy.clone()),
                 Subject::Feedback(_) => None,
             })
             .collect();
         let mut projects: Vec<ProjectLink> = self
-            .copies
-            .known(&copies)
+            .reading_copies
+            .known(&reading_copies)
             .await?
             .into_values()
-            .map(|copy| copy.project)
+            .map(|reading_copy| reading_copy.project)
             .collect();
         for subject in subjects {
             if let Subject::Feedback(piece) = subject
@@ -204,18 +204,58 @@ impl FeedbackCore {
     /// A copy not heard of yet is not known to be open, nor which project it was made of, and is refused.
     pub(crate) async fn open_reading_copies(
         &self,
-        copies: &[ReadingCopyLink],
+        reading_copies: &[ReadingCopyLink],
     ) -> Result<HashMap<ReadingCopyLink, KnownReadingCopy>, FeedbackError> {
         let now = self.clock.now();
-        let known = self.copies.known(copies).await?;
-        if copies.iter().any(|copy| !known.contains_key(copy)) {
+        let known = self.reading_copies.known(reading_copies).await?;
+        if reading_copies
+            .iter()
+            .any(|reading_copy| !known.contains_key(reading_copy))
+        {
             return Err(FeedbackError::ReadingCopyUnknown);
         }
-        if known.values().any(|copy| !copy.is_open_at(now)) {
+        if known
+            .values()
+            .any(|reading_copy| !reading_copy.is_open_at(now))
+        {
             return Err(FeedbackError::ReadingCopyClosed);
         }
 
         Ok(known)
+    }
+
+    /// The project an open reading copy was made of; a copy not heard of yet, or closed, is refused.
+    pub(crate) async fn project_of_open(
+        &self,
+        reading_copy: &ReadingCopyLink,
+    ) -> Result<ProjectLink, FeedbackError> {
+        self.open_reading_copies(std::slice::from_ref(reading_copy))
+            .await?
+            .remove(reading_copy)
+            .map(|known| known.project)
+            .ok_or(FeedbackError::ReadingCopyUnknown)
+    }
+
+    /// Whether the feedback has not heard of a reading copy yet, as one just made is heard of a moment later.
+    pub(crate) async fn is_not_heard_of_yet(
+        &self,
+        reading_copy: &ReadingCopyLink,
+    ) -> Result<bool, FeedbackError> {
+        Ok(self
+            .reading_copies
+            .known(std::slice::from_ref(reading_copy))
+            .await?
+            .is_empty())
+    }
+
+    /// Refuses unless the agent may begin a draft on a reading copy not heard of yet: only an account,
+    /// or anyone where the instance keeps no accounts, makes a copy to draft on.
+    pub(crate) fn assert_may_draft_pending(&self, agent: &Agent) -> Result<(), FeedbackError> {
+        if let Agent::Guest(_) | Agent::System = agent {
+            return Err(FeedbackError::ReadingCopyUnknown);
+        }
+
+        Ok(())
     }
 
     /// Refuses unless the agent may see a piece: a guest without an account as far as they were let in,
@@ -284,8 +324,8 @@ impl FeedbackCore {
         about: &About,
     ) -> Result<(), FeedbackError> {
         match feedback::reading_copy_of(about) {
-            Some(copy) => self
-                .open_reading_copies(std::slice::from_ref(&copy))
+            Some(reading_copy) => self
+                .open_reading_copies(std::slice::from_ref(&reading_copy))
                 .await
                 .map(|_| ()),
             None => Ok(()),

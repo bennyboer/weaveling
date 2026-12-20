@@ -84,7 +84,7 @@ impl InvitationsCore {
         self.links_to.as_deref()
     }
 
-    pub(crate) async fn issued(
+    pub(crate) async fn issue(
         &self,
         to: &EmailAddress,
         scope: Scope,
@@ -235,7 +235,7 @@ impl InvitationsCore {
     ) -> Result<Vec<ListedInvitation>, InvitationsError> {
         assert_operator(by)?;
 
-        self.listed(self.catalog.listed_after(after, at_most).await?)
+        self.to_listed_invitations(self.catalog.listed_after(after, at_most).await?)
             .await
     }
 
@@ -249,7 +249,7 @@ impl InvitationsCore {
         let project = ProjectLink::from(project);
         self.assert_owner_of(by, &project).await?;
 
-        self.listed(
+        self.to_listed_invitations(
             self.catalog
                 .in_project_after(&project, after, at_most)
                 .await?,
@@ -258,7 +258,7 @@ impl InvitationsCore {
     }
 
     /// The invitations as they stand now, each made for an account picked by its name named so.
-    pub(crate) async fn listed(
+    pub(crate) async fn to_listed_invitations(
         &self,
         summaries: Vec<InvitationSummary>,
     ) -> Result<Vec<ListedInvitation>, InvitationsError> {
@@ -356,13 +356,11 @@ impl InvitationsCore {
     }
 
     pub async fn decline_by_token(&self, token: &str) -> Result<(), InvitationsError> {
-        let Some(summary) = self
+        let summary = self
             .catalog
             .with_digest(&InvitationToken::presented(token).digest())
             .await?
-        else {
-            return Err(InvitationsError::InvitationInvalid);
-        };
+            .ok_or(InvitationsError::InvitationInvalid)?;
         self.assert_not_expired(&summary)?;
 
         match transacting::retrying!(&*self.transactions, |transaction| {
@@ -537,7 +535,7 @@ impl InvitationsCore {
                 .in_project_after(&project, after.as_ref(), SWEPT_EACH_PAGE)
                 .await?;
             for summary in &page {
-                settled(self.withdrawn_by_the_system(&summary.id).await)?;
+                settled(self.withdraw_as_the_system(&summary.id).await)?;
             }
             let Some(last) = page.last().filter(|_| page.len() == SWEPT_EACH_PAGE) else {
                 return Ok(());
@@ -562,7 +560,7 @@ impl InvitationsCore {
         Ok(due.len())
     }
 
-    async fn withdrawn_by_the_system(
+    async fn withdraw_as_the_system(
         &self,
         invitation: &InvitationId,
     ) -> Result<(), InvitationsError> {

@@ -2,7 +2,7 @@ use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
 use crate::guests::invitations::{Invitations, Question};
-use crate::guests::model::GuestInvitation;
+use crate::guests::model::{GuestInvitation, GuestInvitationId};
 use crate::guests::row_menu;
 use crate::shared::browser::moment;
 use crate::shared::browser::route;
@@ -37,7 +37,7 @@ impl LinkRow {
         }
     }
 
-    fn id(self) -> String {
+    fn id(self) -> GuestInvitationId {
         self.invitation
             .with_value(|invitation| invitation.id.clone())
     }
@@ -132,7 +132,7 @@ impl LinkRow {
     /// may follow it, mailed again where it was made for an address nobody joined from yet, and withdrawn, asked first.
     /// On a narrow screen, all but the copying go into a menu of their own.
     fn acts(self, address: Option<String>) -> impl IntoView {
-        let open = Memo::new(move |_| self.invitations.menu_open_for(&self.id()));
+        let open = Memo::new(move |_| self.invitations.menu.is_open(&self.id()));
         let labelled = speech::say_with("links-more", &[("link", self.named.get_value().into())]);
 
         html::div()
@@ -160,7 +160,7 @@ impl LinkRow {
                 row_menu::row_menu(
                     labelled,
                     open,
-                    move || self.invitations.turn_menu(&self.id()),
+                    move || self.invitations.menu.toggle(&self.id()),
                     move || self.menu_items(),
                 ),
             ))
@@ -169,7 +169,7 @@ impl LinkRow {
     fn menu_items(self) -> impl IntoView {
         let item = move |label: &'static str, danger: bool, question: Question| {
             row_menu::row_menu_item(label, danger, move || {
-                self.invitations.close_menu();
+                self.invitations.menu.close();
                 self.ask(question);
             })
         };

@@ -123,8 +123,8 @@ impl ShareDialog {
 
         Act::new(move |(), here_still: Here| {
             let navigate = navigate.clone();
-            let shared =
-                sections.with_untracked(|held| chosen.shared(held.as_deref().unwrap_or_default()));
+            let shared = sections
+                .with_untracked(|held| chosen.to_shared_dto(held.as_deref().unwrap_or_default()));
             let named = chosen.name.get_untracked();
             let (open_until, deleted_on) = chosen.times.get_untracked();
             let asked = whom.asked();

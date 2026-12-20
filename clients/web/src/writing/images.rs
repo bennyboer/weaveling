@@ -76,10 +76,11 @@ pub fn figures_pasted(scene: SceneId, desk: WritingDesk, pasted: Array) {
             match copied {
                 Ok(copy) => {
                     desk.editors
-                        .told(&scene, |editor| editor.replace_asset(&asset, &copy));
+                        .with_editor(&scene, |editor| editor.replace_asset(&asset, &copy));
                 }
                 Err(failure) => {
-                    desk.editors.told(&scene, |editor| editor.leave_out(&asset));
+                    desk.editors
+                        .with_editor(&scene, |editor| editor.leave_out(&asset));
                     desk.problems.tell(failure);
                 }
             }
@@ -162,7 +163,7 @@ impl ImagesInto {
         let project = desk.structure.project().to_string();
         for (nth, file) in (0u32..).zip(&files) {
             let label = speech.say_with("image-uploading", &[("name", file.name().into())]);
-            desk.editors.told(&scene, |editor| {
+            desk.editors.with_editor(&scene, |editor| {
                 editor.upload_started(ticket, nth, &file.name(), &label)
             });
         }
@@ -173,20 +174,20 @@ impl ImagesInto {
                 files,
                 halted: None,
                 progressed: move |nth, fraction| {
-                    desk.editors.told(&progressing, |editor| {
+                    desk.editors.with_editor(&progressing, |editor| {
                         editor.upload_progress(ticket, nth as u32, fraction)
                     });
                 },
                 finished: |nth, told| match told {
                     Ok(asset) => {
-                        desk.editors.told(&scene, |editor| {
+                        desk.editors.with_editor(&scene, |editor| {
                             editor.insert_figure(&asset, ticket);
                             editor.upload_done(ticket, nth as u32);
                         });
                     }
                     Err(failure) => {
                         let told = problem::worded(&failure, speech);
-                        desk.editors.told(&scene, |editor| {
+                        desk.editors.with_editor(&scene, |editor| {
                             editor.upload_refused(ticket, nth as u32, &told)
                         });
                     }
@@ -194,7 +195,7 @@ impl ImagesInto {
             })
             .await;
             desk.editors
-                .told(&scene, |editor| editor.forget_waiting(ticket));
+                .with_editor(&scene, |editor| editor.forget_waiting(ticket));
         });
     }
 }

@@ -88,13 +88,20 @@ impl Aggregate for Watches {
         _agent: &Agent,
     ) -> Result<Vec<WatchesEvent>, Infallible> {
         match command {
-            WatchesCommand::Watch { subject } if !self.watches(&subject) => {
+            WatchesCommand::Watch { subject } => {
+                if self.watches(&subject) {
+                    return Ok(Vec::new());
+                }
+
                 Ok(vec![WatchesEvent::Watched { subject }])
             }
-            WatchesCommand::StopWatching { subject } if self.watches(&subject) => {
+            WatchesCommand::StopWatching { subject } => {
+                if !self.watches(&subject) {
+                    return Ok(Vec::new());
+                }
+
                 Ok(vec![WatchesEvent::StoppedWatching { subject }])
             }
-            WatchesCommand::Watch { .. } | WatchesCommand::StopWatching { .. } => Ok(Vec::new()),
         }
     }
 

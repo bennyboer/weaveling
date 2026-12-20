@@ -20,7 +20,7 @@ impl<C: KnownProjectGuestCatalog> Committing<'_, C> {
             match told {
                 Told::Joined(known, guest, at) => {
                     self.catalog
-                        .joined(
+                        .keep_joined_guest(
                             transaction,
                             &KnownProjectGuestLink::from(*known),
                             &GuestId::from(*guest),
@@ -30,7 +30,7 @@ impl<C: KnownProjectGuestCatalog> Committing<'_, C> {
                 }
                 Told::Consents(known, consents, at, version) => {
                     self.catalog
-                        .consents_to_mentions(
+                        .keep_consent_to_mentions(
                             transaction,
                             &KnownProjectGuestLink::from(*known),
                             *consents,
@@ -41,7 +41,7 @@ impl<C: KnownProjectGuestCatalog> Committing<'_, C> {
                 }
                 Told::Left(known, guest) => {
                     self.catalog
-                        .left(
+                        .let_go_of_guest(
                             transaction,
                             &KnownProjectGuestLink::from(*known),
                             &GuestId::from(*guest),
@@ -253,7 +253,7 @@ pub async fn what_is_told_in_a_transaction_that_is_dropped_is_gone(
     let mut transaction = catalog.begun().await;
     catalog
         .uncommitted()
-        .joined(
+        .keep_joined_guest(
             &mut transaction,
             &known,
             &GuestId::from("guest_priya"),
@@ -263,7 +263,7 @@ pub async fn what_is_told_in_a_transaction_that_is_dropped_is_gone(
         .expect("keeping a guest joined should succeed");
     catalog
         .uncommitted()
-        .consents_to_mentions(&mut transaction, &known, true, clock::at(1_000), 2)
+        .keep_consent_to_mentions(&mut transaction, &known, true, clock::at(1_000), 2)
         .await
         .expect("keeping a consent should succeed");
 

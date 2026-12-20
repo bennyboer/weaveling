@@ -147,16 +147,18 @@ impl BlockedList {
 
         match self.held.get().map(|blocked| blocked.projects) {
             None => ().into_any(),
-            Some(projects) if projects.is_empty() => {
-                html::p().class("hint").child(speech::said(none)).into_any()
+            Some(projects) => {
+                if projects.is_empty() {
+                    return html::p().class("hint").child(speech::said(none)).into_any();
+                }
+                blocks::rows(
+                    projects
+                        .into_iter()
+                        .map(|project| self.project(project))
+                        .collect_view(),
+                )
+                .into_any()
             }
-            Some(projects) => blocks::rows(
-                projects
-                    .into_iter()
-                    .map(|project| self.project(project))
-                    .collect_view(),
-            )
-            .into_any(),
         }
     }
 

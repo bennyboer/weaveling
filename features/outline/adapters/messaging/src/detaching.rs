@@ -147,12 +147,12 @@ impl KeptHandler for DetachEverywhereListener {
 
         Ok(self
             .outlines
-            .let_go_everywhere(Some(transaction), &of_dto(&asked.attachment))
+            .let_go_everywhere(Some(transaction), &to_attachment(&asked.attachment))
             .await?)
     }
 }
 
-fn of_dto(attachment: &AttachmentDTO) -> Attachment {
+fn to_attachment(attachment: &AttachmentDTO) -> Attachment {
     match attachment {
         AttachmentDTO::Scene { id } => Attachment::scene(id),
         AttachmentDTO::Idea { id } => Attachment::idea(id),

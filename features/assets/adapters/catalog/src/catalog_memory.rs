@@ -425,7 +425,7 @@ mod tests {
     use transacting::{InMemoryTransactions, Transactions};
 
     use super::*;
-    use crate::suite::Workbench;
+    use crate::catalog_suite::Workbench;
 
     struct InMemory(InMemoryAssetCatalog, InMemoryTransactions);
 
@@ -448,5 +448,5 @@ mod tests {
         async fn cleanup(self) {}
     }
 
-    crate::conformance_tests!(InMemory);
+    crate::catalog_conformance_tests!(InMemory);
 }

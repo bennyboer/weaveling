@@ -6,7 +6,6 @@ use sqlx::postgres::PgRow;
 use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
 use transacting::Transaction;
-use transacting::postgres::connection;
 
 use crate::kept;
 
@@ -80,7 +79,7 @@ impl PendingDraftCatalog for PostgresPendingDraftCatalog {
             .bind(kept::feedback::comment_written(&draft.comment))
             .bind(kept::writers::written(&draft.written_by))
             .bind(kept::moments::written(draft.written_at))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -94,7 +93,7 @@ impl PendingDraftCatalog for PostgresPendingDraftCatalog {
     ) -> Result<bool, CatalogError> {
         let forgotten = sqlx::query(FORGET)
             .bind(draft.to_string())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 

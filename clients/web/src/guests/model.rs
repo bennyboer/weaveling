@@ -5,12 +5,29 @@ use guests_contract::{
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
+use crate::projects::model::ProjectId;
+use crate::readings::reading_copies::ReadingCopyId;
 use crate::shared::networking::http::ApiError;
+
+crate::shared::ids::id! {
+    /// Names an invitation to a reading copy, a link.
+    GuestInvitationId
+}
+
+crate::shared::ids::id! {
+    /// Names someone who joined a reading copy as a guest.
+    GuestId
+}
+
+crate::shared::ids::id! {
+    /// Names a known guest, whom owners and authors may invite again.
+    KnownGuestId
+}
 
 /// An invitation to a reading copy, as owners and authors find it listed; the UI calls it a link.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GuestInvitation {
-    pub id: String,
+    pub id: GuestInvitationId,
     pub meant: Meant,
     /// What the link's address ends with; none once it is withdrawn, as it leads nowhere any more.
     pub token: Option<String>,
@@ -97,7 +114,7 @@ impl GuestInvitation {
 /// A link as the server lists it; a moment it cannot read is unexpected.
 pub fn to_guest_invitation(dto: GuestInvitationDTO) -> Result<GuestInvitation, ApiError> {
     Ok(GuestInvitation {
-        id: dto.id,
+        id: GuestInvitationId::from(dto.id),
         meant: match dto.meant {
             MeantDTO::Anyone { purpose, at_most } => Meant::Anyone { purpose, at_most },
             MeantDTO::Address { email, known } => Meant::Address { email, known },
@@ -121,7 +138,7 @@ fn moment(written: &str) -> Result<OffsetDateTime, ApiError> {
 pub enum InvitedTo {
     /// Whoever follows it is a member of the project, and reads the subject there.
     AlreadyMember {
-        project: String,
+        project: ProjectId,
         subject: Subject,
     },
     Open {
@@ -141,7 +158,7 @@ pub enum InvitedTo {
 /// What a link lets whoever joins read and comment on: for now a reading copy, by its id.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Subject {
-    ReadingCopy(String),
+    ReadingCopy(ReadingCopyId),
 }
 
 impl Subject {
@@ -154,14 +171,14 @@ impl Subject {
 
     pub fn id(&self) -> &str {
         match self {
-            Self::ReadingCopy(id) => id,
+            Self::ReadingCopy(id) => id.as_str(),
         }
     }
 
     /// The subject an address names by its kind and its id; none for a kind not known.
     pub fn addressed(kind: &str, id: String) -> Option<Self> {
         match kind {
-            "reading-copy" => Some(Self::ReadingCopy(id)),
+            "reading-copy" => Some(Self::ReadingCopy(ReadingCopyId::from(id))),
             _ => None,
         }
     }
@@ -169,7 +186,7 @@ impl Subject {
 
 fn to_subject(dto: SubjectDTO) -> Subject {
     match dto {
-        SubjectDTO::ReadingCopy(id) => Subject::ReadingCopy(id),
+        SubjectDTO::ReadingCopy(id) => Subject::ReadingCopy(ReadingCopyId::from(id)),
     }
 }
 
@@ -186,7 +203,7 @@ pub struct Joined {
 pub fn to_invited_to(dto: InvitedToDTO) -> Result<InvitedTo, ApiError> {
     Ok(match dto {
         InvitedToDTO::AlreadyMember { project, subject } => InvitedTo::AlreadyMember {
-            project,
+            project: ProjectId::from(project),
             subject: crate::guests::model::to_subject(subject),
         },
         InvitedToDTO::Open {
@@ -213,7 +230,7 @@ pub fn to_invited_to(dto: InvitedToDTO) -> Result<InvitedTo, ApiError> {
 /// the link they came through, when they joined, and since when they are shut out, if they are.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct JoinedGuest {
-    pub guest: String,
+    pub guest: GuestId,
     /// The name they go by, or an account's; none once that account is deleted.
     pub name: Option<String>,
     pub reached: Reached,
@@ -255,7 +272,7 @@ impl JoinedGuest {
 /// Someone who joined, as the server lists them.
 pub fn to_joined_guest(dto: JoinedGuestDTO) -> Result<JoinedGuest, ApiError> {
     Ok(JoinedGuest {
-        guest: dto.guest,
+        guest: GuestId::from(dto.guest),
         name: dto.name,
         reached: match (dto.with_account, dto.left_email) {
             (true, _) => Reached::WithAccount,
@@ -277,11 +294,11 @@ pub fn to_joined_guest(dto: JoinedGuestDTO) -> Result<JoinedGuest, ApiError> {
 /// when they were last contacted, and the address only where owners or authors invited it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KnownGuest {
-    pub id: String,
+    pub id: KnownGuestId,
     /// The name they joined with, or an account's; none once that account is deleted.
     pub name: Option<String>,
     pub with_account: bool,
-    pub copies: Vec<String>,
+    pub copies: Vec<ReadingCopyId>,
     pub last_contacted_at: OffsetDateTime,
     pub invited_address: Option<String>,
     /// Where they stand in the copy the dialog is about; none if they are neither invited to it nor in it.
@@ -305,10 +322,10 @@ fn to_in_reading_copy(dto: InSubjectDTO) -> InReadingCopy {
 /// A known guest as the server lists them.
 pub fn to_known_guest(dto: KnownGuestDTO) -> Result<KnownGuest, ApiError> {
     Ok(KnownGuest {
-        id: dto.id,
+        id: KnownGuestId::from(dto.id),
         name: dto.name,
         with_account: dto.with_account,
-        copies: dto.copies,
+        copies: dto.copies.into_iter().map(ReadingCopyId::from).collect(),
         last_contacted_at: moment(&dto.last_contacted_at)?,
         invited_address: dto.invited_address,
         in_reading_copy: dto.in_subject.map(crate::guests::model::to_in_reading_copy),
@@ -355,7 +372,7 @@ mod tests {
 
     fn an_invitation(joined: u32, at_most: Option<u32>) -> GuestInvitation {
         GuestInvitation {
-            id: "invitation_1".to_owned(),
+            id: GuestInvitationId::from("invitation_1".to_owned()),
             meant: Meant::Anyone {
                 purpose: "For Lena".to_owned(),
                 at_most,

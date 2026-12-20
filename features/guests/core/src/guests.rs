@@ -3,6 +3,7 @@ use std::sync::Arc;
 use access::KeptAccess;
 use accounts_support::AccountNameCatalog;
 use authorizing::{Act, Authorizer, Verdict};
+use blocks_support::{KeepsBlocks, KeptBlocks};
 use clock::Clock;
 use email::{AddressDigest, AddressKey};
 use eventsourcing::{
@@ -25,7 +26,6 @@ use crate::invitation::{
     KIND, Meant, Purpose, SharedAs,
 };
 use crate::known_project_guest::{KnownProjectGuest, KnownProjectGuestEvent};
-use crate::mail_blocks::MailBlocks;
 use crate::mailing::GuestMailing;
 use crate::pending::PendingGuestInvitations;
 use crate::secrets::{InvitationPassword, LinkToken};
@@ -51,6 +51,31 @@ pub struct InvitationAsked {
     pub password: Option<String>,
 }
 
+/// What the guests' core is built from: the stores of its events, its lists and its sessions,
+/// what it hears from other features, how it asks who may do what, its clock and the key it digests addresses with.
+pub struct GuestsCorePorts {
+    pub invitation_store: Arc<dyn EventStore<GuestInvitationEvent>>,
+    pub guest_store: Arc<dyn EventStore<GuestEvent>>,
+    pub known_project_guest_store: Arc<dyn EventStore<KnownProjectGuestEvent>>,
+    pub invitations: Arc<dyn GuestInvitationCatalog>,
+    pub subjects: Arc<dyn SubjectCatalog>,
+    pub names: Arc<dyn AccountNameCatalog>,
+    pub project_names: Arc<dyn ProjectNameCatalog>,
+    pub guests: Arc<dyn GuestCatalog>,
+    pub known_project_guests: Arc<dyn KnownProjectGuestCatalog>,
+    pub sessions: Arc<dyn GuestSessions>,
+    pub transactions: Arc<dyn Transactions>,
+    pub access: KeptAccess,
+    pub authorizer: Arc<dyn Authorizer>,
+    pub throttles: Arc<dyn Throttles>,
+    /// The blocks the guests keep: only those of an address that blocks every mail from the instance,
+    /// so that it is not mailed a guest's own link.
+    pub kept_blocks: Arc<dyn KeptBlocks>,
+    pub pending: Arc<dyn PendingGuestInvitations>,
+    pub clock: Arc<dyn Clock>,
+    pub address_key: AddressKey,
+}
+
 #[derive(Clone)]
 pub struct GuestsCore {
     pub(crate) invitation_store: Arc<dyn EventStore<GuestInvitationEvent>>,
@@ -70,7 +95,7 @@ pub struct GuestsCore {
     pub(crate) access: KeptAccess,
     pub(crate) authorizer: Arc<dyn Authorizer>,
     pub(crate) throttles: Arc<dyn Throttles>,
-    pub(crate) mail_blocks: Arc<dyn MailBlocks>,
+    pub(crate) kept_blocks: Arc<dyn KeptBlocks>,
     pub(crate) pending: Arc<dyn PendingGuestInvitations>,
     pub(crate) mailing: Option<GuestMailing>,
     pub(crate) clock: Arc<dyn Clock>,
@@ -78,27 +103,28 @@ pub struct GuestsCore {
 }
 
 impl GuestsCore {
-    #[allow(clippy::too_many_arguments)]
-    pub fn new(
-        invitation_store: Arc<dyn EventStore<GuestInvitationEvent>>,
-        guest_store: Arc<dyn EventStore<GuestEvent>>,
-        known_project_guest_store: Arc<dyn EventStore<KnownProjectGuestEvent>>,
-        invitations: Arc<dyn GuestInvitationCatalog>,
-        subjects: Arc<dyn SubjectCatalog>,
-        names: Arc<dyn AccountNameCatalog>,
-        project_names: Arc<dyn ProjectNameCatalog>,
-        guests: Arc<dyn GuestCatalog>,
-        known_project_guests: Arc<dyn KnownProjectGuestCatalog>,
-        sessions: Arc<dyn GuestSessions>,
-        transactions: Arc<dyn Transactions>,
-        access: KeptAccess,
-        authorizer: Arc<dyn Authorizer>,
-        throttles: Arc<dyn Throttles>,
-        mail_blocks: Arc<dyn MailBlocks>,
-        pending: Arc<dyn PendingGuestInvitations>,
-        clock: Arc<dyn Clock>,
-        address_key: AddressKey,
-    ) -> Self {
+    pub fn new(ports: GuestsCorePorts) -> Self {
+        let GuestsCorePorts {
+            invitation_store,
+            guest_store,
+            known_project_guest_store,
+            invitations,
+            subjects,
+            names,
+            project_names,
+            guests,
+            known_project_guests,
+            sessions,
+            transactions,
+            access,
+            authorizer,
+            throttles,
+            kept_blocks,
+            pending,
+            clock,
+            address_key,
+        } = ports;
+
         Self {
             invitation_events: Arc::new(EventSourcingService::new(
                 invitation_store.clone(),
@@ -126,7 +152,7 @@ impl GuestsCore {
             access,
             authorizer,
             throttles,
-            mail_blocks,
+            kept_blocks,
             pending,
             mailing: None,
             clock,
@@ -451,36 +477,31 @@ impl GuestsCore {
         let key = AggregateId::from(invitation);
 
         transacting::retrying!(&*self.transactions, |transaction| {
+            let Some(_) = self
+                .invitation_events
+                .latest_within_if_any(transaction, &key)
+                .await?
+            else {
+                return Ok(());
+            };
             if let Some(digest) = prevented_by {
-                match self
-                    .invitation_events
+                self.invitation_events
                     .execute(
                         transaction,
                         &key,
                         GuestInvitationCommand::PreventInvitingAgain(digest.clone()),
                         &Agent::System,
                     )
-                    .await
-                {
-                    Ok(_) => {}
-                    Err(ServiceError::NotFound { .. }) => return Ok(()),
-                    Err(failure) => return Err(GuestsError::from(failure)),
-                }
+                    .await?;
             }
-            match self
-                .invitation_events
+            self.invitation_events
                 .execute(
                     transaction,
                     &key,
                     GuestInvitationCommand::Delete,
                     &Agent::System,
                 )
-                .await
-            {
-                Ok(_) => {}
-                Err(ServiceError::NotFound { .. }) => return Ok(()),
-                Err(failure) => return Err(GuestsError::from(failure)),
-            }
+                .await?;
             self.forget_invitation_whole(transaction, invitation).await
         })
     }
@@ -537,10 +558,6 @@ impl GuestsCore {
                 .forget(transaction, &key, GUEST_KIND)
                 .await
                 .map_err(ServiceError::<GuestRefused>::Store)?;
-            self.guest_store
-                .forget_published(transaction, &key, GUEST_KIND)
-                .await
-                .map_err(ServiceError::<GuestRefused>::Store)?;
             self.sessions.end_those_of(transaction, guest, None).await?;
             self.guests
                 .forget(transaction, guest, self.clock.now())
@@ -589,8 +606,8 @@ impl GuestsCore {
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
 
-            let mail_blocks = self
-                .mail_blocks
+            let blocks = self
+                .kept_blocks
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
 
@@ -601,7 +618,7 @@ impl GuestsCore {
                     + project_names
                     + guests
                     + known_project_guests
-                    + mail_blocks,
+                    + blocks,
             )
         })
     }
@@ -679,10 +696,12 @@ impl GuestsCore {
         within: Option<&mut Transaction>,
         id: &GuestInvitationId,
     ) -> Result<(), GuestsError> {
-        let standing = match self.invitation_events.latest(&AggregateId::from(id)).await {
-            Ok(standing) => standing,
-            Err(ServiceError::NotFound { .. }) => return Ok(()),
-            Err(failure) => return Err(failure.into()),
+        let Some(standing) = self
+            .invitation_events
+            .latest_if_any(&AggregateId::from(id))
+            .await?
+        else {
+            return Ok(());
         };
 
         transacting::joining!(&*self.transactions, within, |transaction| {
@@ -704,10 +723,12 @@ impl GuestsCore {
         within: Option<&mut Transaction>,
         id: &GuestId,
     ) -> Result<(), GuestsError> {
-        let standing = match self.guest_events.latest(&AggregateId::from(id)).await {
-            Ok(standing) => standing,
-            Err(ServiceError::NotFound { .. }) => return Ok(()),
-            Err(failure) => return Err(failure.into()),
+        let Some(standing) = self
+            .guest_events
+            .latest_if_any(&AggregateId::from(id))
+            .await?
+        else {
+            return Ok(());
         };
 
         transacting::joining!(&*self.transactions, within, |transaction| {
@@ -723,7 +744,18 @@ impl GuestsCore {
     }
 }
 
-/// Ensures a limit lets someone join: at least one, or none for anyone.
+impl KeepsBlocks for GuestsCore {
+    type Refused = GuestsError;
+
+    fn kept_blocks(&self) -> &dyn KeptBlocks {
+        &*self.kept_blocks
+    }
+
+    fn transactions(&self) -> &dyn Transactions {
+        &*self.transactions
+    }
+}
+
 /// The account an invitation is issued by, so whoever follows its link is told who shares it; none for anyone else.
 pub(crate) fn issued_by(agent: &Agent) -> Option<AccountId> {
     match agent {
@@ -732,6 +764,16 @@ pub(crate) fn issued_by(agent: &Agent) -> Option<AccountId> {
     }
 }
 
+/// Ensures the guest is let in; one shut out is told so, until they are let back in.
+pub(crate) fn assert_not_shut_out(guest: &Guest) -> Result<(), GuestsError> {
+    if guest.is_shut_out() {
+        return Err(GuestsError::ShutOut);
+    }
+
+    Ok(())
+}
+
+/// Ensures a limit lets someone join: at least one, or none for anyone.
 fn assert_someone_may_join(at_most: Option<u32>) -> Result<(), GuestsError> {
     if at_most == Some(0) {
         return Err(GuestsError::NobodyMayJoin);

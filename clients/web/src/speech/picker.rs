@@ -27,7 +27,7 @@ fn choices(speech: Speech) -> impl IntoView {
     html::select()
         .attr("aria-label", speech::said("language"))
         .on(ev::change, move |event| {
-            if let Some(chosen) = Language::told(&event_target_value(&event)) {
+            if let Some(chosen) = Language::from_tag(&event_target_value(&event)) {
                 speech.speak(chosen);
                 if let Some(session) = session {
                     session.speaks(chosen);

@@ -6,15 +6,15 @@ use messaging::Message;
 /// The message a block's event goes out as, its id and version in the envelope;
 /// a snapshot goes out as none.
 pub fn message_for(happened: &Recorded<BlockEvent>) -> Option<Message> {
-    eventpublishing::message_for(happened, body)
+    eventpublishing::message_for(happened, to_event_dto)
 }
 
-fn body(event: &BlockEvent) -> Option<BlockEventDTO> {
+fn to_event_dto(event: &BlockEvent) -> Option<BlockEventDTO> {
     Some(match event {
         BlockEvent::Blocked { by, subject, from } => BlockEventDTO::Blocked {
-            by: crate::publishing::blocker_dto(by),
-            subject: crate::publishing::subject_dto(subject),
-            from: crate::publishing::from_dto(*from),
+            by: crate::publishing::to_blocked_by_dto(by),
+            subject: crate::publishing::to_blocked_subject_dto(subject),
+            from: crate::publishing::to_blocked_from_dto(*from),
         },
         BlockEvent::Lifted => BlockEventDTO::Lifted,
         BlockEvent::Forgotten => BlockEventDTO::Forgotten,
@@ -22,21 +22,21 @@ fn body(event: &BlockEvent) -> Option<BlockEventDTO> {
     })
 }
 
-fn blocker_dto(by: &BlockedBy) -> BlockedByDTO {
+fn to_blocked_by_dto(by: &BlockedBy) -> BlockedByDTO {
     match by {
         BlockedBy::Account(account) => BlockedByDTO::Account(account.as_str().to_owned()),
         BlockedBy::Address(digest) => BlockedByDTO::Address(digest.as_str().to_owned()),
     }
 }
 
-fn subject_dto(subject: &BlockedSubject) -> BlockedSubjectDTO {
+fn to_blocked_subject_dto(subject: &BlockedSubject) -> BlockedSubjectDTO {
     match subject {
         BlockedSubject::Project(project) => BlockedSubjectDTO::Project(project.as_str().to_owned()),
         BlockedSubject::Instance => BlockedSubjectDTO::Instance,
     }
 }
 
-fn from_dto(from: BlockedFrom) -> BlockedFromDTO {
+fn to_blocked_from_dto(from: BlockedFrom) -> BlockedFromDTO {
     match from {
         BlockedFrom::Inviting => BlockedFromDTO::Inviting,
         BlockedFrom::Mailing => BlockedFromDTO::Mailing,

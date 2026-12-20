@@ -34,7 +34,7 @@ pub async fn readied() {
 
 fn first_spoken() -> Language {
     kept::recall(SPOKEN)
-        .and_then(|tag| Language::told(&tag))
+        .and_then(|tag| Language::from_tag(&tag))
         .unwrap_or_else(crate::speech::language::the_reader_s)
 }
 

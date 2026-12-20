@@ -1,16 +1,16 @@
 use email::EmailAddress;
-use eventsourcing::{Agent, AggregateId, ServiceError};
+use eventsourcing::{Agent, AggregateId, Standing};
 use speech::Language;
 use transacting::Transaction;
 
 use crate::catalog::GuestSummary;
 use crate::coming_back::CameBack;
 use crate::error::GuestsError;
-use crate::guest::{GuestCommand, Joiner};
+use crate::guest::{Guest, GuestCommand, Joiner};
 use crate::guests::GuestsCore;
 use crate::id::GuestId;
 use crate::known_project_guest::Consent;
-use crate::secrets::OneTimeToken;
+use crate::secrets::{OneTimeToken, OneTimeTokenDigest};
 use crate::subject::{ProjectLink, Subject};
 
 /// The mail a mention of a guest calls for: where to send it, the one-time token it signs them in with,
@@ -36,10 +36,13 @@ impl GuestsCore {
         within: Option<&mut Transaction>,
         guest: &GuestId,
     ) -> Result<Option<MentionMail>, GuestsError> {
-        let standing = match self.guest_events.latest(&AggregateId::from(guest)).await {
-            Ok(standing) => standing.state,
-            Err(ServiceError::NotFound { .. }) => return Ok(None),
-            Err(failure) => return Err(failure.into()),
+        let Some(standing) = self
+            .guest_events
+            .latest_if_any(&AggregateId::from(guest))
+            .await?
+            .map(|standing| standing.state)
+        else {
+            return Ok(None);
         };
         let joined = standing.joined();
         let Joiner::Named {
@@ -64,20 +67,13 @@ impl GuestsCore {
         let issuing = GuestCommand::IssueOneTimeToken(token.digest());
 
         transacting::joining!(&*self.transactions, within, |transaction| {
-            match self
-                .guest_events
-                .execute(
-                    transaction,
-                    &AggregateId::from(guest),
-                    issuing.clone(),
-                    &Agent::System,
-                )
-                .await
-            {
-                Ok(_) => Ok(()),
-                Err(ServiceError::NotFound { .. }) => Err(GuestsError::GuestNotThere),
-                Err(failure) => Err(GuestsError::from(failure)),
-            }
+            let key = AggregateId::from(guest);
+            self.guest_within(transaction, &key).await?;
+            self.guest_events
+                .execute(transaction, &key, issuing.clone(), &Agent::System)
+                .await?;
+
+            Ok::<_, GuestsError>(())
         })?;
 
         Ok(Some(MentionMail {
@@ -100,20 +96,9 @@ impl GuestsCore {
         let key = AggregateId::from(&guest);
 
         let (summary, session) = transacting::retrying!(&*self.transactions, |transaction| {
-            let standing = match self.guest_events.latest_within(transaction, &key).await {
-                Ok(standing) => standing,
-                Err(ServiceError::NotFound { .. }) => return Err(GuestsError::GuestNotThere),
-                Err(failure) => return Err(GuestsError::from(failure)),
-            };
-            if !standing
-                .state
-                .one_time_token_valid_at(&digest, self.clock.now())
-            {
-                return Err(GuestsError::GuestNotThere);
-            }
-            if standing.state.is_shut_out() {
-                return Err(GuestsError::ShutOut);
-            }
+            let standing = self.guest_within(transaction, &key).await?;
+            self.assert_one_time_token_valid(&standing.state, &digest)?;
+            crate::guests::assert_not_shut_out(&standing.state)?;
             self.guest_events
                 .execute(
                     transaction,
@@ -124,7 +109,7 @@ impl GuestsCore {
                 .await?;
             let session = self.begin_session(transaction, guest).await?;
 
-            Ok((
+            Ok::<_, GuestsError>((
                 GuestSummary::of(guest, standing.version, &standing.state),
                 session,
             ))
@@ -140,5 +125,31 @@ impl GuestsCore {
             subject_name,
             session,
         })
+    }
+
+    /// The guest as they stand within the transaction; one who never joined, or was forgotten, is not there.
+    async fn guest_within(
+        &self,
+        transaction: &mut Transaction,
+        key: &AggregateId,
+    ) -> Result<Standing<Guest>, GuestsError> {
+        self.guest_events
+            .latest_within_if_any(transaction, key)
+            .await?
+            .ok_or(GuestsError::GuestNotThere)
+    }
+
+    /// Ensures the one-time token was issued to the guest, is not used, and still signs them in now;
+    /// any other token leads nowhere.
+    fn assert_one_time_token_valid(
+        &self,
+        guest: &Guest,
+        digest: &OneTimeTokenDigest,
+    ) -> Result<(), GuestsError> {
+        if !guest.one_time_token_valid_at(digest, self.clock.now()) {
+            return Err(GuestsError::GuestNotThere);
+        }
+
+        Ok(())
     }
 }

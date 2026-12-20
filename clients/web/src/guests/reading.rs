@@ -6,6 +6,7 @@ use leptos_router::hooks;
 use crate::guests::menu;
 use crate::guests::model::Subject;
 use crate::guests::service;
+use crate::readings::reading_copies::ReadingCopyId;
 use crate::readings::view;
 use crate::shared::browser::route;
 use crate::shared::networking::http::ApiError;
@@ -83,7 +84,7 @@ fn as_guest(guest: SignedInGuestDTO) -> impl IntoView {
 
     (
         guest_masthead(guest.name, guest.left_email, guest.consents),
-        reading_from_outside(copy),
+        reading_from_outside(ReadingCopyId::from(copy)),
     )
 }
 
@@ -118,7 +119,7 @@ fn leading_nowhere() -> impl IntoView {
 }
 
 /// The guest's view of a copy read from outside its project, or, once the copy is gone, a page saying so.
-fn reading_from_outside(copy: String) -> impl IntoView {
+fn reading_from_outside(copy: ReadingCopyId) -> impl IntoView {
     let copy_gone = RwSignal::new(false);
     let reading_copy = StoredValue::new(copy);
 

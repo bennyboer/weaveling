@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use authorizing::Act;
 use email::EmailAddress;
-use eventsourcing::{AccountId, Agent, AggregateId, ServiceError};
+use eventsourcing::{AccountId, Agent, AggregateId};
 use ids::Uuid;
 use speech::Language;
 use throttling::{Admission, Rule};
@@ -17,7 +17,7 @@ use crate::id::{GuestId, GuestInvitationId};
 use crate::invitation::{GuestInvitation, GuestInvitationCommand, Meant};
 use crate::known_project_guest::Consent;
 use crate::secrets::{AccessToken, GuestSessionToken, LinkToken, PasswordDigest};
-use crate::subject::{ProjectLink, Subject};
+use crate::subject::{KnownSubject, ProjectLink, Subject};
 
 /// How many wrong passwords a link forgives before each further try waits, doubling up to an hour.
 /// The right one clears the count, so a group joining through one link is never held back by those who got it right.
@@ -161,9 +161,7 @@ impl GuestsCore {
         let (name, email) = guest_as_asked(&asked)?;
         let (id, invitation) = self.joinable_invitation(token).await?;
         let issued = invitation.issued();
-        if let Meant::ForAccount(_) = issued.meant {
-            return Err(GuestsError::InvitationNotThere);
-        }
+        assert_not_meant_for_an_account(&issued.meant)?;
         if let Some(digest) = &issued.password {
             self.assert_password_fits(&id, digest, asked.password.as_deref())
                 .await?;
@@ -240,12 +238,11 @@ impl GuestsCore {
                 Meant::ForAnyone { .. } | Meant::ForAddress(_) => true,
             })
             .ok_or(GuestsError::InvitationNotThere)?;
-        if self.is_member(account, &listed_invitation.project).await? {
-            return Err(GuestsError::AlreadyMember);
-        }
+        self.assert_not_member(account, &listed_invitation.project)
+            .await?;
         let guest = guest_of_account(account, &listed_invitation.subject);
-        if self.has_joined(&guest).await? && self.existing_guest(&guest).await?.is_shut_out() {
-            return Err(GuestsError::ShutOut);
+        if self.has_joined(&guest).await? {
+            crate::guests::assert_not_shut_out(&self.existing_guest(&guest).await?)?;
         }
         if !self.has_joined(&guest).await? {
             let (id, invitation) = self.joinable_invitation(token).await?;
@@ -290,6 +287,19 @@ impl GuestsCore {
         })
     }
 
+    /// Ensures the account is no member of the project, in whatever role, as the subject is theirs to read anyway.
+    async fn assert_not_member(
+        &self,
+        account: &AccountId,
+        project: &ProjectLink,
+    ) -> Result<(), GuestsError> {
+        if self.is_member(account, project).await? {
+            return Err(GuestsError::AlreadyMember);
+        }
+
+        Ok(())
+    }
+
     /// Whether the account is a member of the project, in whatever role.
     async fn is_member(
         &self,
@@ -308,11 +318,11 @@ impl GuestsCore {
 
     /// Whether the guest began, having joined.
     async fn has_joined(&self, guest: &GuestId) -> Result<bool, GuestsError> {
-        match self.guest_events.latest(&AggregateId::from(guest)).await {
-            Ok(_) => Ok(true),
-            Err(ServiceError::NotFound { .. }) => Ok(false),
-            Err(failure) => Err(failure.into()),
-        }
+        Ok(self
+            .guest_events
+            .latest_if_any(&AggregateId::from(guest))
+            .await?
+            .is_some())
     }
 
     /// The invitation whose link ends with the token, as it stands, while someone may still join through it:
@@ -330,22 +340,25 @@ impl GuestsCore {
             .existing_invitation(&AggregateId::from(&listed_invitation.id))
             .await?
             .state;
-        if !invitation.stands() {
-            return Err(GuestsError::InvitationNotThere);
-        }
+        assert_still_standing(&invitation)?;
         let known_subject = self
             .subjects
             .known(&invitation.issued().subject)
             .await?
             .ok_or(GuestsError::InvitationNotThere)?;
-        if !known_subject.is_open_at(self.clock.now()) {
-            return Err(GuestsError::SubjectClosed);
-        }
-        if invitation.is_full() {
-            return Err(GuestsError::InvitationFull);
-        }
+        self.assert_subject_open(&known_subject)?;
+        assert_not_full(&invitation)?;
 
         Ok((listed_invitation.id, invitation))
+    }
+
+    /// Ensures the subject is still open, as nobody joins it once it closed.
+    fn assert_subject_open(&self, known: &KnownSubject) -> Result<(), GuestsError> {
+        if !known.is_open_at(self.clock.now()) {
+            return Err(GuestsError::SubjectClosed);
+        }
+
+        Ok(())
     }
 
     /// Counts the guest on the invitation, begins them, and begins a session for them,
@@ -431,6 +444,33 @@ impl GuestsCore {
 
         Ok(())
     }
+}
+
+/// Ensures an invitation's link is not made for an account, which lets in that account alone.
+fn assert_not_meant_for_an_account(meant: &Meant) -> Result<(), GuestsError> {
+    if let Meant::ForAccount(_) = meant {
+        return Err(GuestsError::InvitationNotThere);
+    }
+
+    Ok(())
+}
+
+/// Ensures an invitation still stands, as one withdrawn or deleted lets nobody in.
+fn assert_still_standing(invitation: &GuestInvitation) -> Result<(), GuestsError> {
+    if !invitation.stands() {
+        return Err(GuestsError::InvitationNotThere);
+    }
+
+    Ok(())
+}
+
+/// Ensures an invitation still lets someone in, as one full lets in nobody more.
+fn assert_not_full(invitation: &GuestInvitation) -> Result<(), GuestsError> {
+    if invitation.is_full() {
+        return Err(GuestsError::InvitationFull);
+    }
+
+    Ok(())
 }
 
 /// The name and the address a guest asked to join with, checked; an address left blank is none.

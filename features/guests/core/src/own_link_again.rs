@@ -1,5 +1,5 @@
 use email::EmailAddress;
-use eventsourcing::{Agent, AggregateId, ServiceError};
+use eventsourcing::{Agent, AggregateId};
 use throttling::{Admission, Rule};
 
 use crate::error::GuestsError;
@@ -45,11 +45,7 @@ impl GuestsCore {
     /// their other sessions end, the one they asked through goes on. A guest who left no address is mailed nothing.
     pub async fn send_own_link_to(&self, here: &SignedInGuest) -> Result<(), GuestsError> {
         let guest = &here.guest;
-        let standing = match self.guest_events.latest(&AggregateId::from(guest)).await {
-            Ok(standing) => standing.state,
-            Err(ServiceError::NotFound { .. }) => return Err(GuestsError::GuestNotThere),
-            Err(failure) => return Err(failure.into()),
-        };
+        let standing = self.existing_guest(guest).await?;
         let joined = standing.joined();
         let Some(email) = joined.who.email() else {
             return Ok(());

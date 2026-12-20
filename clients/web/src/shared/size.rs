@@ -68,7 +68,7 @@ fn scaled(bytes: u64) -> Scaled {
 }
 
 /// Tells a size in bytes in the given language, for example "1.4 MB" or "1,4 Mo".
-pub fn told(bytes: u64, language: Language) -> String {
+pub fn worded(bytes: u64, language: Language) -> String {
     let Scaled {
         whole,
         decimal,
@@ -132,9 +132,9 @@ mod tests {
     #[test]
     fn a_size_is_told_with_the_language_s_decimal_point_and_unit() {
         // expect: english words a size with a point
-        assert_eq!(told(1536 * KB, Language::English), "1.5\u{a0}MB");
-        assert_eq!(told(20 * MB, Language::English), "20\u{a0}MB");
-        assert_eq!(told(512, Language::English), "512\u{a0}B");
+        assert_eq!(worded(1536 * KB, Language::English), "1.5\u{a0}MB");
+        assert_eq!(worded(20 * MB, Language::English), "20\u{a0}MB");
+        assert_eq!(worded(512, Language::English), "512\u{a0}B");
     }
 
     #[test]
@@ -142,8 +142,8 @@ mod tests {
         // given: an account's limit reached, its sizes told
         let args = [
             ("bound", "account".into()),
-            ("used", told(1536 * KB, Language::English).into()),
-            ("most", told(2 * MB, Language::English).into()),
+            ("used", worded(1536 * KB, Language::English).into()),
+            ("most", worded(2 * MB, Language::English).into()),
         ];
 
         // expect: the refusal names both sizes

@@ -104,7 +104,7 @@ impl Chore for SettlePendingDrafts {
 
 pub struct Ports {
     pub feedback: Arc<dyn FeedbackCatalog>,
-    pub copies: Arc<dyn ReadingCopyCatalog>,
+    pub reading_copies: Arc<dyn ReadingCopyCatalog>,
     pub pending_drafts: Arc<dyn PendingDraftCatalog>,
     pub names: Arc<dyn AccountNameCatalog>,
     pub guest_names: Arc<dyn GuestNameCatalog>,
@@ -127,7 +127,7 @@ pub fn core(
     FeedbackCore::new(
         ports.events.clone(),
         ports.feedback.clone(),
-        ports.copies.clone(),
+        ports.reading_copies.clone(),
         ports.pending_drafts.clone(),
         ports.names.clone(),
         ports.guest_names.clone(),
@@ -177,10 +177,12 @@ pub fn wire(ports: &Ports, context: &Context) -> Wired {
             ))),
             Arc::new(hearing.inboxed(RememberGuestNamesListener::new(feedback.clone()))),
             Arc::new(hearing.inboxed(RememberKnownProjectGuestsListener::new(feedback.clone()))),
-            Arc::new(hearing.inboxed(DropDraftsOfGuestsGoneListener::new(feedback.clone()))),
-            Arc::new(hearing.inboxed(EraseCommentsOfGuestsForgottenListener::new(
-                feedback.clone(),
-            ))),
+            Arc::new(hearing.inboxed_effect(DropDraftsOfGuestsGoneListener::new(feedback.clone()))),
+            Arc::new(
+                hearing.inboxed_effect(EraseCommentsOfGuestsForgottenListener::new(
+                    feedback.clone(),
+                )),
+            ),
             Arc::new(hearing.inboxed(LetGuestsGiveFeedbackListener::new(feedback.clone()))),
             Arc::new(DropDraftsOfDeletedAccountListener::new(feedback.clone())),
             Arc::new(EraseCommentsOfDeletedAccountListener::new(feedback.clone())),
@@ -217,7 +219,7 @@ fn kept_in_memory(context: &Context) -> Ports {
 
     Ports {
         feedback: Arc::new(InMemoryFeedbackCatalog::new()),
-        copies: Arc::new(InMemoryReadingCopyCatalog::new()),
+        reading_copies: Arc::new(InMemoryReadingCopyCatalog::new()),
         pending_drafts: Arc::new(InMemoryPendingDraftCatalog::new()),
         names: Arc::new(InMemoryAccountNames::new()),
         guest_names: Arc::new(InMemoryGuestNameCatalog::new()),
@@ -264,7 +266,7 @@ impl Feature for FeedbackFeature {
 
         Ok(Ports {
             feedback: Arc::new(feedback_catalog::PostgresFeedbackCatalog::new(pool.clone())),
-            copies: Arc::new(feedback_catalog::PostgresReadingCopyCatalog::new(
+            reading_copies: Arc::new(feedback_catalog::PostgresReadingCopyCatalog::new(
                 pool.clone(),
             )),
             pending_drafts: Arc::new(feedback_catalog::PostgresPendingDraftCatalog::new(
@@ -320,7 +322,7 @@ impl Feature for FeedbackFeature {
 
         Ok(Ports {
             feedback: Arc::new(feedback_catalog::SqliteFeedbackCatalog::new(pool.clone())),
-            copies: Arc::new(feedback_catalog::SqliteReadingCopyCatalog::new(
+            reading_copies: Arc::new(feedback_catalog::SqliteReadingCopyCatalog::new(
                 pool.clone(),
             )),
             pending_drafts: Arc::new(feedback_catalog::SqlitePendingDraftCatalog::new(

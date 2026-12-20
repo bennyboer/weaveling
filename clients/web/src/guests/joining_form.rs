@@ -254,10 +254,13 @@ impl Field {
 /// and a refusal is told in the form.
 fn once_answered(answered: Result<Joined, ApiError>, link: FollowedLink, refused: Refused) {
     match answered {
-        Ok(answer) if answer.personal_link.is_none() => {
-            crate::guests::joining_form::into_reading_as_yourself(&answer);
+        Ok(answer) => {
+            if answer.personal_link.is_none() {
+                crate::guests::joining_form::into_reading_as_yourself(&answer);
+                return;
+            }
+            _ = link.joined.try_set(Some(answer));
         }
-        Ok(answer) => _ = link.joined.try_set(Some(answer)),
         Err(failure) => refused.tell(failure),
     }
 }

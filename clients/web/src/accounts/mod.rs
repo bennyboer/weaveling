@@ -187,8 +187,11 @@ pub fn follow_the_accounts_language(session: CurrentSession, speech: Speech) {
         };
         let spoken = untrack(|| speech.language());
         match account.language {
-            Some(language) if language != spoken => speech.speak(language),
-            Some(_) => {}
+            Some(language) => {
+                if language != spoken {
+                    speech.speak(language);
+                }
+            }
             None => session.speaks(spoken),
         }
     });

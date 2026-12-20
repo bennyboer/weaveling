@@ -52,7 +52,7 @@ impl WordCount {
             .try_update_value(|here| _ = here.remove(scene));
     }
 
-    pub fn told(self, counted: Vec<SceneWordCount>) {
+    pub fn take_in_counts(self, counted: Vec<SceneWordCount>) {
         let elsewhere = self.counting_here.with_value(|here| {
             counted
                 .into_iter()

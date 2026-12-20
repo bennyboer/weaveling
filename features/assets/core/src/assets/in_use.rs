@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use eventsourcing::{AccountId, AggregateId, ServiceError, Version};
+use eventsourcing::{AccountId, AggregateId, Version};
 use time::OffsetDateTime;
 use transacting::Transaction;
 
@@ -47,7 +47,7 @@ impl AssetsCore {
 
         transacting::joining!(&*self.transactions, within, |transaction| {
             self.uses
-                .used_for(
+                .keep_uses(
                     transaction,
                     Purpose::AccountPicture,
                     &holder,
@@ -57,7 +57,7 @@ impl AssetsCore {
                 )
                 .await?;
             if let Some(previous) = dropped {
-                self.dropped_if_unused(transaction, &previous).await?;
+                self.delete_if_unused(transaction, &previous).await?;
             }
 
             Ok::<_, AssetsError>(())
@@ -85,7 +85,7 @@ impl AssetsCore {
 
         transacting::joining!(&*self.transactions, within, |transaction| {
             self.uses
-                .used_for(
+                .keep_uses(
                     transaction,
                     Purpose::AccountPicture,
                     &holder,
@@ -95,7 +95,7 @@ impl AssetsCore {
                 )
                 .await?;
             if let Some(picture) = dropped {
-                self.dropped_if_unused(transaction, &picture).await?;
+                self.delete_if_unused(transaction, &picture).await?;
             }
 
             Ok::<_, AssetsError>(())
@@ -124,7 +124,7 @@ impl AssetsCore {
 
         transacting::joining!(&*self.transactions, within, |transaction| {
             self.uses
-                .used_for(
+                .keep_uses(
                     transaction,
                     Purpose::SceneImage,
                     &Holder::Scene(scene.clone()),
@@ -148,7 +148,7 @@ impl AssetsCore {
     ) -> Result<(), AssetsError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
             self.uses
-                .used_for(
+                .keep_uses(
                     transaction,
                     Purpose::SceneImage,
                     &Holder::Scene(scene.clone()),
@@ -179,7 +179,7 @@ impl AssetsCore {
 
         transacting::joining!(&*self.transactions, within, |transaction| {
             self.uses
-                .used_for(
+                .keep_uses(
                     transaction,
                     Purpose::ReadingCopyImage,
                     &Holder::ReadingCopy(made.copy.clone()),
@@ -223,7 +223,7 @@ impl AssetsCore {
     ) -> Result<(), AssetsError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
             self.uses
-                .used_for(
+                .keep_uses(
                     transaction,
                     Purpose::ReadingCopyImage,
                     &Holder::ReadingCopy(copy.clone()),
@@ -246,12 +246,10 @@ impl AssetsCore {
         let Ok(id) = id.parse::<AssetId>() else {
             return Ok(None);
         };
-        match self.events.latest(&AggregateId::from(&id)).await {
-            Ok(standing) => {
-                Ok((!standing.state.is_deleted() && standing.state.owner() == owner).then_some(id))
-            }
-            Err(ServiceError::NotFound { .. }) => Ok(None),
-            Err(failed) => Err(failed.into()),
-        }
+        let Some(standing) = self.events.latest_if_any(&AggregateId::from(&id)).await? else {
+            return Ok(None);
+        };
+
+        Ok((!standing.state.is_deleted() && standing.state.owner() == owner).then_some(id))
     }
 }

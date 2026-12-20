@@ -171,7 +171,7 @@ fn actions(roster: Roster, account: ListedAccount, yourself: bool) -> impl IntoV
     );
     let account = StoredValue::new(account);
     let id = move || account.with_value(|account| account.id.clone());
-    let open = Memo::new(move |_| roster.menu_open_on(&id()));
+    let open = Memo::new(move |_| roster.menu.is_open(&id()));
     let button: NodeRef<html::Button> = NodeRef::new();
 
     html::div()
@@ -181,7 +181,7 @@ fn actions(roster: Roster, account: ListedAccount, yourself: bool) -> impl IntoV
             ev::keydown,
             disclosure::closed_on_escape(
                 move || open.get_untracked(),
-                move || roster.close_menu(),
+                move || roster.menu.close(),
                 button,
             ),
         )
@@ -194,7 +194,7 @@ fn actions(roster: Roster, account: ListedAccount, yourself: bool) -> impl IntoV
                     .attr("aria-label", labelled.clone())
                     .attr("title", labelled)
                     .attr("aria-expanded", move || open.get().to_string())
-                    .on(ev::click, move |_| roster.toggle_menu(&id()))
+                    .on(ev::click, move |_| roster.menu.toggle(&id()))
                     .child(icons::mark(Icon::More)),
                 move || {
                     open.get().then(|| {
@@ -221,7 +221,7 @@ fn menu_items(
                 .r#type("button")
                 .class(("danger", choice.dangerous()))
                 .on(ev::click, move |_| {
-                    roster.close_menu();
+                    roster.menu.close();
                     choice.chosen(roster, account.get_value());
                 })
                 .child(speech::said(choice.label()))

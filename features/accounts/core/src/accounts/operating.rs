@@ -51,7 +51,7 @@ impl AccountsCore {
                 return Err(AccountsError::OperatorCodeWrong);
             }
             self.operators.appoint(transaction, id).await?;
-            self.commanded_in(
+            self.carry_out_in(
                 transaction,
                 id,
                 None,
@@ -75,7 +75,7 @@ impl AccountsCore {
             |transaction| {
                 self.assert_still_operating(transaction, by).await?;
                 let reason = LockReason::new(reason).map_err(AccountsError::InvalidLockReason)?;
-                self.commanded_in(
+                self.carry_out_in(
                     transaction,
                     account,
                     expected,
@@ -104,9 +104,9 @@ impl AccountsCore {
             |transaction| {
                 self.assert_still_operating(transaction, by).await?;
                 let standing = self.get(account).await?;
-                self.forgetting_totp(transaction, account, &standing.state)
+                self.forget_totp(transaction, account, &standing.state)
                     .await?;
-                self.commanded_in(
+                self.carry_out_in(
                     transaction,
                     account,
                     Some(expected.unwrap_or(standing.version)),
@@ -165,7 +165,7 @@ impl AccountsCore {
                         .forget_recovery_codes(transaction, account)
                         .await?;
                 }
-                self.commanded_in(
+                self.carry_out_in(
                     transaction,
                     account,
                     Some(expected.unwrap_or(standing.version)),
@@ -191,7 +191,7 @@ impl AccountsCore {
             eventsourcing::tries_for(expected),
             |transaction| {
                 self.assert_still_operating(transaction, by).await?;
-                self.commanded_in(
+                self.carry_out_in(
                     transaction,
                     account,
                     expected,
@@ -226,7 +226,7 @@ impl AccountsCore {
             |transaction| {
                 self.assert_still_operating(transaction, by).await?;
                 self.operators.appoint(transaction, account).await?;
-                self.commanded_in(
+                self.carry_out_in(
                     transaction,
                     account,
                     expected,
@@ -252,7 +252,7 @@ impl AccountsCore {
                 if self.operators.dismiss(transaction, account).await? == Dismissal::LastOne {
                     return Err(AccountsError::LastOperator);
                 }
-                self.commanded_in(
+                self.carry_out_in(
                     transaction,
                     account,
                     expected,

@@ -61,15 +61,15 @@ fn to_pending(row: &PgRow) -> Result<PendingInvitation, CatalogError> {
         id: id
             .parse::<PendingInvitationId>()
             .map_err(|_| crate::kept::unreadable(format!("{id:?} is no pending invitation")))?,
-        subject: crate::kept::subject_read(&subject_kind, &subject)?,
+        subject: crate::kept::subjects::to_subject(&subject_kind, &subject)?,
         asked_by: AccountId::from(asked_by),
-        emails: crate::pending_columns::lines_of(&emails)
+        emails: crate::kept::pending_guest_invitations::to_values(&emails)
             .map(|email| {
                 EmailAddress::new(email)
                     .map_err(|_| crate::kept::unreadable(format!("{email:?} is no address")))
             })
             .collect::<Result<_, _>>()?,
-        known: crate::pending_columns::lines_of(&known)
+        known: crate::kept::pending_guest_invitations::to_values(&known)
             .map(str::to_owned)
             .collect(),
         password: password.map(PasswordDigest::kept),
@@ -86,16 +86,16 @@ impl PendingGuestInvitations for PostgresPendingGuestInvitations {
         transaction: &mut Transaction,
         pending: &PendingInvitation,
     ) -> Result<(), CatalogError> {
-        let (kind, id) = crate::kept::subject_columns(&pending.subject);
+        let (kind, id) = crate::kept::subjects::to_subject_columns(&pending.subject);
         sqlx::query(KEEP)
             .bind(pending.id.to_string())
             .bind(kind)
             .bind(id)
             .bind(pending.asked_by.as_str())
-            .bind(crate::pending_columns::lines(
+            .bind(crate::kept::pending_guest_invitations::to_lines(
                 pending.emails.iter().map(EmailAddress::as_str),
             ))
-            .bind(crate::pending_columns::lines(
+            .bind(crate::kept::pending_guest_invitations::to_lines(
                 pending.known.iter().map(String::as_str),
             ))
             .bind(pending.password.as_ref().map(PasswordDigest::as_str))
@@ -109,7 +109,7 @@ impl PendingGuestInvitations for PostgresPendingGuestInvitations {
     }
 
     async fn pending_on(&self, subject: &Subject) -> Result<Vec<PendingInvitation>, CatalogError> {
-        let (kind, id) = crate::kept::subject_columns(subject);
+        let (kind, id) = crate::kept::subjects::to_subject_columns(subject);
         sqlx::query(PENDING_ON)
             .bind(kind)
             .bind(id)

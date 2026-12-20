@@ -7,7 +7,6 @@ use feedback_core::{
 use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
 use transacting::Transaction;
-use transacting::postgres::connection;
 
 use crate::kept;
 
@@ -72,7 +71,7 @@ impl ReadingCopyCatalog for PostgresReadingCopyCatalog {
             .bind(known.project.as_str())
             .bind(known.open_until.map(kept::moments::written))
             .bind(i64::try_from(version).map_err(CatalogError::backend)?)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -88,12 +87,12 @@ impl ReadingCopyCatalog for PostgresReadingCopyCatalog {
         sqlx::query(LAY_TOMBSTONE)
             .bind(copy.as_str())
             .bind(kept::moments::written(at))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET)
             .bind(copy.as_str())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -109,7 +108,7 @@ impl ReadingCopyCatalog for PostgresReadingCopyCatalog {
         Ok(sqlx::query(FORGET_OLD_TOMBSTONES)
             .bind(kept::moments::written(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected())
@@ -135,14 +134,14 @@ impl ReadingCopyCatalog for PostgresReadingCopyCatalog {
             .collect()
     }
 
-    async fn drafts_dropped(
+    async fn mark_drafts_dropped(
         &self,
         transaction: &mut Transaction,
         copy: &ReadingCopyLink,
     ) -> Result<(), CatalogError> {
         sqlx::query(DRAFTS_DROPPED)
             .bind(copy.as_str())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -156,7 +155,9 @@ impl ReadingCopyCatalog for PostgresReadingCopyCatalog {
     ) -> Result<bool, CatalogError> {
         let laid = sqlx::query(IS_DELETED)
             .bind(copy.as_str())
-            .fetch_optional(connection(transaction).map_err(CatalogError::backend)?)
+            .fetch_optional(
+                transacting::postgres::connection(transaction).map_err(CatalogError::backend)?,
+            )
             .await
             .map_err(CatalogError::backend)?;
 

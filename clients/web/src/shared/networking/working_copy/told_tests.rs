@@ -22,7 +22,7 @@ fn a_count_at(version: u64) -> Count {
     }
 }
 
-fn told(version: u64, event: Value) -> FrameDTO {
+fn a_frame(version: u64, event: Value) -> FrameDTO {
     FrameDTO {
         of: None,
         version,
@@ -43,7 +43,7 @@ fn the_next_version_told_is_taken_in_on_what_is_held() {
     // when: the version after the one held is told
     let next = crate::shared::networking::working_copy::told::told_next(
         a_count_at(3),
-        told(4, json!(5)),
+        a_frame(4, json!(5)),
         added,
     );
 
@@ -63,7 +63,7 @@ fn a_version_skipped_or_a_change_not_understood_is_not_taken_in() {
     assert_eq!(
         crate::shared::networking::working_copy::told::told_next(
             a_count_at(3),
-            told(5, json!(5)),
+            a_frame(5, json!(5)),
             added
         ),
         None
@@ -72,17 +72,17 @@ fn a_version_skipped_or_a_change_not_understood_is_not_taken_in() {
     assert_eq!(
         crate::shared::networking::working_copy::told::told_next(
             a_count_at(3),
-            told(4, json!("five")),
+            a_frame(4, json!("five")),
             added
         ),
         None
     );
 }
 
-fn told_of(of: Option<&str>, version: u64, event: Value) -> FrameDTO {
+fn a_frame_of(of: Option<&str>, version: u64, event: Value) -> FrameDTO {
     FrameDTO {
         of: of.map(str::to_owned),
-        ..told(version, event)
+        ..a_frame(version, event)
     }
 }
 
@@ -98,12 +98,12 @@ fn a_change_to_the_next_version_is_what_the_feature_says_it_does() {
     // when: the version after the one held is told, and a change to an item not held
     let next = crate::shared::networking::working_copy::told::told_about(
         Some(&a_count_at(3)),
-        told_of(Some("count_1"), 4, json!(5)),
+        a_frame_of(Some("count_1"), 4, json!(5)),
         counted_by,
     );
     let begun = crate::shared::networking::working_copy::told::told_about(
         None,
-        told_of(Some("count_2"), 7, json!(5)),
+        a_frame_of(Some("count_2"), 7, json!(5)),
         counted_by,
     );
 
@@ -131,7 +131,7 @@ fn a_change_already_held_leaves_the_item_unchanged() {
         assert_eq!(
             crate::shared::networking::working_copy::told::told_about(
                 Some(&a_count_at(3)),
-                told_of(Some("count_1"), version, json!(5)),
+                a_frame_of(Some("count_1"), version, json!(5)),
                 counted_by,
             ),
             Some(Told::Unchanged)
@@ -143,12 +143,15 @@ fn a_change_already_held_leaves_the_item_unchanged() {
 fn what_cannot_be_told_about_asks_for_the_list_again() {
     // given: a version skipped, an event not understood, and a change about no item
     let cases = [
-        ("a version skipped", told_of(Some("count_1"), 5, json!(5))),
+        (
+            "a version skipped",
+            a_frame_of(Some("count_1"), 5, json!(5)),
+        ),
         (
             "an event not understood",
-            told_of(Some("count_1"), 4, json!("five")),
+            a_frame_of(Some("count_1"), 4, json!("five")),
         ),
-        ("a change about no item", told_of(None, 4, json!(5))),
+        ("a change about no item", a_frame_of(None, 4, json!(5))),
     ];
 
     // then: none of them can be told about

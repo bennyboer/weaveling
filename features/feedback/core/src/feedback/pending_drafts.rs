@@ -28,12 +28,8 @@ impl FeedbackCore {
         comment: Comment,
         agent: &Agent,
     ) -> Result<ListedFeedback, FeedbackError> {
-        if let Agent::Guest(_) | Agent::System = agent {
-            return Err(FeedbackError::ReadingCopyUnknown);
-        }
-        let Some(copy) = crate::feedback::reading_copy_of(&about) else {
-            return Err(FeedbackError::RepliesSentAtOnce);
-        };
+        self.assert_may_draft_pending(agent)?;
+        let copy = crate::feedback::drafted_on(&about)?;
         let draft = PendingDraft {
             id: FeedbackId::generate(self.clock.now()),
             about,
@@ -43,7 +39,7 @@ impl FeedbackCore {
             written_at: self.clock.now(),
         };
         transacting::retrying!(&*self.transactions, |transaction| {
-            if self.copies.is_deleted(transaction, &copy).await? {
+            if self.reading_copies.is_deleted(transaction, &copy).await? {
                 return Err(FeedbackError::ReadingCopyUnknown);
             }
             self.pending_drafts.keep(transaction, &draft).await?;
@@ -51,7 +47,7 @@ impl FeedbackCore {
             Ok(())
         })?;
         if let Some(known) = self
-            .copies
+            .reading_copies
             .known(std::slice::from_ref(&copy))
             .await?
             .remove(&copy)
@@ -110,7 +106,7 @@ impl FeedbackCore {
         for draft in &waited {
             let known = match draft.reading_copy() {
                 Some(copy) => self
-                    .copies
+                    .reading_copies
                     .known(std::slice::from_ref(&copy))
                     .await?
                     .remove(&copy),

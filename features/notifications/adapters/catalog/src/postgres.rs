@@ -12,10 +12,8 @@ use sqlx::types::Json;
 use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
 use transacting::Transaction;
-use transacting::postgres::connection;
 
 use crate::kept;
-use crate::kept::unreadable;
 use crate::kept::{KeptAbout, KeptChannel};
 
 const REMEMBER: &str = "
@@ -183,14 +181,14 @@ impl PostgresNoticeCatalog {
     }
 }
 
-fn summary_of(row: &PgRow) -> Result<NoticeSummary, CatalogError> {
+fn to_summary(row: &PgRow) -> Result<NoticeSummary, CatalogError> {
     let id: String = row.try_get("notice").map_err(CatalogError::backend)?;
     let version: i64 = row.try_get("version").map_err(CatalogError::backend)?;
 
     Ok(NoticeSummary {
         id: id
             .parse::<NoticeId>()
-            .map_err(|_| unreadable(format!("{id:?} is no notice")))?,
+            .map_err(|_| kept::unreadable(format!("{id:?} is no notice")))?,
         version: Version::of(u64::try_from(version).map_err(CatalogError::backend)?),
         account: row
             .try_get::<Option<String>, _>("account")
@@ -206,7 +204,7 @@ fn summary_of(row: &PgRow) -> Result<NoticeSummary, CatalogError> {
                 .map_err(CatalogError::backend)?
                 .0,
         )?,
-        channels: kept::read_channels(
+        channels: kept::to_channels(
             row.try_get::<Json<Vec<KeptChannel>>, _>("channels")
                 .map_err(CatalogError::backend)?
                 .0,
@@ -231,14 +229,14 @@ impl NoticeCatalog for PostgresNoticeCatalog {
             .bind(i64::try_from(summary.version.count()).map_err(CatalogError::backend)?)
             .bind(summary.account.as_ref().map(ToString::to_string))
             .bind(kept::project_of(&summary.about))
-            .bind(Json(kept::kept_as(&summary.about)))
+            .bind(Json(kept::to_kept_about(&summary.about)))
             .bind(summary.noted_at)
             .bind(summary.dismissed_at)
             .bind(subject.0)
             .bind(subject.1)
-            .bind(Json(kept::kept_channels(&summary.channels)))
+            .bind(Json(kept::to_kept_channels(&summary.channels)))
             .bind(summary.about.guest().map(ToString::to_string))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -253,13 +251,13 @@ impl NoticeCatalog for PostgresNoticeCatalog {
     ) -> Result<Vec<NoticeSummary>, CatalogError> {
         sqlx::query(OPEN_FOR)
             .bind(account.to_string())
-            .bind(kept::channel_named(channel))
+            .bind(kept::to_channel_name(channel))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
             .fetch_all(&self.pool)
             .await
             .map_err(CatalogError::backend)?
             .iter()
-            .map(summary_of)
+            .map(to_summary)
             .collect()
     }
 
@@ -270,7 +268,7 @@ impl NoticeCatalog for PostgresNoticeCatalog {
     ) -> Result<u64, CatalogError> {
         let counted: i64 = sqlx::query_scalar(COUNT_OPEN_FOR)
             .bind(account.to_string())
-            .bind(kept::channel_named(channel))
+            .bind(kept::to_channel_name(channel))
             .fetch_one(&self.pool)
             .await
             .map_err(CatalogError::backend)?;
@@ -286,14 +284,14 @@ impl NoticeCatalog for PostgresNoticeCatalog {
         sqlx::query(FORGET_OTHERS_AT_ADDRESS)
             .bind(person.email.as_str())
             .bind(person.account.to_string())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(REMEMBER_PERSON)
             .bind(person.account.to_string())
             .bind(&person.name)
             .bind(person.email.as_str())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -340,12 +338,12 @@ impl NoticeCatalog for PostgresNoticeCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(FORGET_PERSON)
             .bind(account.to_string())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET_LANGUAGE)
             .bind(account.to_string())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -361,7 +359,7 @@ impl NoticeCatalog for PostgresNoticeCatalog {
             .bind(spoken.account.to_string())
             .bind(i64::try_from(spoken.version.count()).map_err(CatalogError::backend)?)
             .bind(spoken.language.tag())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -375,7 +373,8 @@ impl NoticeCatalog for PostgresNoticeCatalog {
             .await
             .map_err(CatalogError::backend)?
             .map(|tag| {
-                Language::told(&tag).ok_or_else(|| unreadable(format!("{tag:?} is no language")))
+                Language::told(&tag)
+                    .ok_or_else(|| kept::unreadable(format!("{tag:?} is no language")))
             })
             .transpose()
     }
@@ -389,7 +388,7 @@ impl NoticeCatalog for PostgresNoticeCatalog {
             .into_iter()
             .map(|id| {
                 id.parse::<NoticeId>()
-                    .map_err(|_| unreadable(format!("{id:?} is no notice")))
+                    .map_err(|_| kept::unreadable(format!("{id:?} is no notice")))
             })
             .collect()
     }
@@ -405,7 +404,7 @@ impl NoticeCatalog for PostgresNoticeCatalog {
             .into_iter()
             .map(|id| {
                 id.parse::<NoticeId>()
-                    .map_err(|_| unreadable(format!("{id:?} is no notice")))
+                    .map_err(|_| kept::unreadable(format!("{id:?} is no notice")))
             })
             .collect()
     }
@@ -419,7 +418,7 @@ impl NoticeCatalog for PostgresNoticeCatalog {
             .into_iter()
             .map(|id| {
                 id.parse::<NoticeId>()
-                    .map_err(|_| unreadable(format!("{id:?} is no notice")))
+                    .map_err(|_| kept::unreadable(format!("{id:?} is no notice")))
             })
             .collect()
     }
@@ -433,7 +432,7 @@ impl NoticeCatalog for PostgresNoticeCatalog {
             .bind(named.project.to_string())
             .bind(i64::try_from(named.version.count()).map_err(CatalogError::backend)?)
             .bind(&named.name)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -475,12 +474,12 @@ impl NoticeCatalog for PostgresNoticeCatalog {
         sqlx::query(LAY_PROJECT_TOMBSTONE)
             .bind(project.to_string())
             .bind(at)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET_PROJECT_NAME)
             .bind(project.to_string())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -525,7 +524,7 @@ impl NoticeCatalog for PostgresNoticeCatalog {
             .into_iter()
             .map(|id| {
                 id.parse::<NoticeId>()
-                    .map_err(|_| unreadable(format!("{id:?} is no notice")))
+                    .map_err(|_| kept::unreadable(format!("{id:?} is no notice")))
             })
             .collect()
     }
@@ -539,12 +538,12 @@ impl NoticeCatalog for PostgresNoticeCatalog {
         sqlx::query(LAY_NOTICE_TOMBSTONE)
             .bind(notice.to_string())
             .bind(at)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         sqlx::query(FORGET)
             .bind(notice.to_string())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -560,7 +559,7 @@ impl NoticeCatalog for PostgresNoticeCatalog {
         Ok(sqlx::query(FORGET_OLD_NOTICE_TOMBSTONES)
             .bind(before)
             .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected())
@@ -575,7 +574,7 @@ impl NoticeCatalog for PostgresNoticeCatalog {
         Ok(sqlx::query(FORGET_OLD_PROJECT_TOMBSTONES)
             .bind(before)
             .bind(i64::try_from(at_most).map_err(CatalogError::backend)?)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected())

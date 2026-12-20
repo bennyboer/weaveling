@@ -2,9 +2,10 @@ use leptos::prelude::*;
 use leptos::{IntoView, ev, html, task};
 
 use crate::guests::known_row::KnownRow;
-use crate::guests::model::{GuestInvitation, InReadingCopy, KnownGuest};
+use crate::guests::model::{GuestInvitation, InReadingCopy, KnownGuest, KnownGuestId};
 use crate::guests::service;
 use crate::readings::reading_copies::ReadingCopyId;
+use crate::shared::components::open_menu::OpenMenu;
 use crate::shared::networking::http::ApiError;
 use crate::shared::networking::problem::Refused;
 use crate::speech;
@@ -12,7 +13,7 @@ use crate::speech;
 /// Someone whose removal is asked about, by their id and the name they are shown with.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Removing {
-    id: String,
+    id: KnownGuestId,
     name: String,
 }
 
@@ -26,7 +27,7 @@ pub(crate) struct KnownGuests {
     listed: RwSignal<Option<Vec<KnownGuest>>>,
     asking: RwSignal<Option<Removing>>,
     /// The known guest whose row menu is open, if any.
-    menu: RwSignal<Option<String>>,
+    pub(crate) menu: OpenMenu<KnownGuestId>,
     pub(crate) failed: Refused,
 }
 
@@ -38,7 +39,7 @@ impl KnownGuests {
             copy_name: StoredValue::new(copy_name),
             listed: RwSignal::new(None),
             asking: RwSignal::new(None),
-            menu: RwSignal::new(None),
+            menu: OpenMenu::new(),
             failed: Refused::new(),
         };
         task::spawn_local(async move {
@@ -79,27 +80,10 @@ impl KnownGuests {
         })
     }
 
-    /// Closes any row menu.
-    pub(crate) fn close_menu(self) {
-        self.menu.set(None);
-    }
-
-    /// Opens a known guest's row menu, or closes it where it is open.
-    pub(crate) fn turn_menu(self, known: &str) {
-        self.menu.update(|menu| {
-            *menu = (menu.as_deref() != Some(known)).then(|| known.to_owned());
-        });
-    }
-
-    pub(crate) fn menu_open_for(self, known: &str) -> bool {
-        self.menu.with(|menu| menu.as_deref() == Some(known))
-    }
-
     /// The id of whoever's removal is asked about.
-    fn asked_about(self) -> String {
+    fn asked_about(self) -> Option<KnownGuestId> {
         self.asking
             .with_untracked(|asking| asking.as_ref().map(|removing| removing.id.clone()))
-            .unwrap_or_default()
     }
 
     /// Keeps whoever's removal was asked about.
@@ -107,14 +91,14 @@ impl KnownGuests {
         self.asking.set(None);
     }
 
-    pub(crate) fn ask_about(self, id: String, name: String) {
-        self.menu.set(None);
+    pub(crate) fn ask_about(self, id: KnownGuestId, name: String) {
+        self.menu.close();
         self.asking.set(Some(Removing { id, name }));
     }
 
     /// Invites someone to the copy, marks them invited in the list held here,
     /// and hands on the links made for them, as the server's lists catch up only a moment later.
-    pub(crate) fn invite(self, known: String, made: impl Fn(Vec<GuestInvitation>) + 'static) {
+    pub(crate) fn invite(self, known: KnownGuestId, made: impl Fn(Vec<GuestInvitation>) + 'static) {
         self.failed.clear();
         let copy = self.copy.get_value();
         task::spawn_local(async move {
@@ -135,21 +119,25 @@ impl KnownGuests {
     }
 
     /// Forgets someone, who keeps reading where they joined.
-    fn forget(self, known: String) {
+    fn forget(self, known: KnownGuestId) {
         self.gone(known.clone(), async move {
             service::forget_known_guest(&known).await
         });
     }
 
     /// Forgets someone as if they had asked to be forgotten.
-    fn forget_entirely(self, known: String) {
+    fn forget_entirely(self, known: KnownGuestId) {
         self.gone(known.clone(), async move {
             service::forget_known_guest_entirely(&known).await
         });
     }
 
     /// Takes someone out of the list held here once the guests forgot them.
-    fn gone(self, known: String, forgotten: impl Future<Output = Result<(), ApiError>> + 'static) {
+    fn gone(
+        self,
+        known: KnownGuestId,
+        forgotten: impl Future<Output = Result<(), ApiError>> + 'static,
+    ) {
         self.failed.clear();
         task::spawn_local(async move {
             match forgotten.await {
@@ -204,7 +192,11 @@ pub(crate) fn removing(known: KnownGuests) -> impl IntoView {
         html::div().class("choice").child((
             html::button()
                 .r#type("button")
-                .on(ev::click, move |_| known.forget(known.asked_about()))
+                .on(ev::click, move |_| {
+                    if let Some(asked) = known.asked_about() {
+                        known.forget(asked);
+                    }
+                })
                 .child(speech::said("known-remove-only")),
             html::p().child(speech::said("known-remove-only-hint")),
         )),
@@ -213,7 +205,9 @@ pub(crate) fn removing(known: KnownGuests) -> impl IntoView {
                 .r#type("button")
                 .class("danger")
                 .on(ev::click, move |_| {
-                    known.forget_entirely(known.asked_about())
+                    if let Some(asked) = known.asked_about() {
+                        known.forget_entirely(asked);
+                    }
                 })
                 .child(speech::said("known-remove-entirely")),
             html::p().child(speech::said("known-remove-entirely-hint")),
@@ -242,7 +236,9 @@ pub(crate) fn suggested_among(
 
     listed
         .iter()
-        .filter(|guest| guest.in_reading_copy.is_none() && !picked.contains(&guest.id))
+        .filter(|guest| {
+            guest.in_reading_copy.is_none() && !picked.iter().any(|id| id == guest.id.as_str())
+        })
         .filter(|guest| {
             guest.name.as_deref().is_some_and(|name| {
                 crate::shared::components::people_field::name_fits(name, &typed)
@@ -261,7 +257,7 @@ mod tests {
 
     fn known(id: &str, name: Option<&str>, in_reading_copy: Option<InReadingCopy>) -> KnownGuest {
         KnownGuest {
-            id: id.to_owned(),
+            id: KnownGuestId::from(id.to_owned()),
             name: name.map(str::to_owned),
             with_account: false,
             copies: Vec::new(),

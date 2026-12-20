@@ -10,6 +10,7 @@ use crate::shared::components::blocks;
 use crate::shared::components::blocks::Row;
 use crate::shared::components::disclosure;
 use crate::shared::components::icons::{self, Icon};
+use crate::shared::components::open_menu::OpenMenu;
 use crate::speech;
 
 const THE_APP: &str = "app";
@@ -78,9 +79,7 @@ fn way_menu(
 ) -> impl IntoView {
     let menu = overview.menu;
     let this = StoredValue::new(named);
-    let open = Memo::new(move |_| {
-        this.with_value(|this| menu.with(|shown| shown.as_deref() == Some(this.as_str())))
-    });
+    let open = Memo::new(move |_| this.with_value(|this| menu.is_open(this)));
     let items = StoredValue::new(items);
     let button: NodeRef<html::Button> = NodeRef::new();
 
@@ -91,7 +90,7 @@ fn way_menu(
             ev::keydown,
             disclosure::closed_on_escape(
                 move || open.get_untracked(),
-                move || menu.set(None),
+                move || menu.close(),
                 button,
             ),
         )
@@ -104,11 +103,7 @@ fn way_menu(
                 .attr("title", labelled)
                 .attr("aria-expanded", move || open.get().to_string())
                 .on(ev::click, move |_| {
-                    this.with_value(|this| {
-                        menu.update(|shown| {
-                            *shown = (shown.as_deref() != Some(this.as_str())).then(|| this.clone())
-                        })
-                    })
+                    this.with_value(|this| menu.toggle(this))
                 })
                 .child(icons::mark(Icon::More)),
             move || open.get().then(|| menu_items(menu, items, button)),
@@ -116,7 +111,7 @@ fn way_menu(
 }
 
 fn menu_items(
-    menu: RwSignal<Option<String>>,
+    menu: OpenMenu<String>,
     items: StoredValue<Vec<MenuItem>>,
     button: NodeRef<html::Button>,
 ) -> impl IntoView {
@@ -132,7 +127,7 @@ fn menu_items(
                         .r#type("button")
                         .class(("danger", *danger))
                         .on(ev::click, move |_| {
-                            menu.set(None);
+                            menu.close();
                             items.with_value(|listed| (listed[at].2)());
                         })
                         .child(speech::said(label))

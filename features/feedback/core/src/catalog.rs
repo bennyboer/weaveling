@@ -73,7 +73,7 @@ pub trait ReadingCopyCatalog: Send + Sync {
     async fn keep(
         &self,
         transaction: &mut Transaction,
-        copy: &ReadingCopyLink,
+        reading_copy: &ReadingCopyLink,
         known: &KnownReadingCopy,
         version: u64,
     ) -> Result<bool, CatalogError>;
@@ -82,7 +82,7 @@ pub trait ReadingCopyCatalog: Send + Sync {
     async fn forget(
         &self,
         transaction: &mut Transaction,
-        copy: &ReadingCopyLink,
+        reading_copy: &ReadingCopyLink,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError>;
 
@@ -103,23 +103,23 @@ pub trait ReadingCopyCatalog: Send + Sync {
     ) -> Result<Vec<ReadingCopyLink>, CatalogError>;
 
     /// Keeps that a closed copy's drafts were dropped.
-    async fn drafts_dropped(
+    async fn mark_drafts_dropped(
         &self,
         transaction: &mut Transaction,
-        copy: &ReadingCopyLink,
+        reading_copy: &ReadingCopyLink,
     ) -> Result<(), CatalogError>;
 
     /// Whether a copy was deleted, as its tombstone tells within a transaction, however long ago its tombstone was laid.
     async fn is_deleted(
         &self,
         transaction: &mut Transaction,
-        copy: &ReadingCopyLink,
+        reading_copy: &ReadingCopyLink,
     ) -> Result<bool, CatalogError>;
 
     /// The copies asked for that are kept; one never heard of or deleted is left out.
     async fn known(
         &self,
-        copies: &[ReadingCopyLink],
+        reading_copies: &[ReadingCopyLink],
     ) -> Result<HashMap<ReadingCopyLink, KnownReadingCopy>, CatalogError>;
 }
 
@@ -140,7 +140,7 @@ impl PendingDraft {
     /// The reading copy it waits on; none for a draft about anything else, which never waits.
     pub fn reading_copy(&self) -> Option<ReadingCopyLink> {
         match self.about.subject() {
-            Subject::ReadingCopy(copy) => Some(copy),
+            Subject::ReadingCopy(reading_copy) => Some(reading_copy),
             Subject::Feedback(_) => None,
         }
     }
@@ -169,7 +169,10 @@ pub trait PendingDraftCatalog: Send + Sync {
     ) -> Result<bool, CatalogError>;
 
     /// The drafts waiting on a copy, oldest first.
-    async fn waiting_on(&self, copy: &ReadingCopyLink) -> Result<Vec<PendingDraft>, CatalogError>;
+    async fn waiting_on(
+        &self,
+        reading_copy: &ReadingCopyLink,
+    ) -> Result<Vec<PendingDraft>, CatalogError>;
 
     /// The drafts begun before a time, oldest first, no more than asked.
     async fn begun_before(
@@ -192,7 +195,7 @@ pub trait PendingDraftCatalog: Send + Sync {
 #[async_trait]
 pub trait GuestNameCatalog: Send + Sync {
     /// Keeps the name a guest goes by from a version of the guest on.
-    async fn named(
+    async fn keep_name(
         &self,
         transaction: &mut Transaction,
         guest: &GuestId,
@@ -237,7 +240,7 @@ pub trait GuestNameCatalog: Send + Sync {
 #[async_trait]
 pub trait KnownProjectGuestCatalog: Send + Sync {
     /// Keeps that a guest joined as whom their project knows, as told at a time.
-    async fn joined(
+    async fn keep_joined_guest(
         &self,
         transaction: &mut Transaction,
         known: &KnownProjectGuestLink,
@@ -246,7 +249,7 @@ pub trait KnownProjectGuestCatalog: Send + Sync {
     ) -> Result<(), CatalogError>;
 
     /// Keeps whether whom a project knows consents to be told of mentions by mail, as told at a time and a version.
-    async fn consents_to_mentions(
+    async fn keep_consent_to_mentions(
         &self,
         transaction: &mut Transaction,
         known: &KnownProjectGuestLink,
@@ -256,7 +259,7 @@ pub trait KnownProjectGuestCatalog: Send + Sync {
     ) -> Result<(), CatalogError>;
 
     /// Lets go of a guest who left whom their project knows, as they were forgotten.
-    async fn left(
+    async fn let_go_of_guest(
         &self,
         transaction: &mut Transaction,
         known: &KnownProjectGuestLink,

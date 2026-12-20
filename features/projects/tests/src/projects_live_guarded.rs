@@ -256,7 +256,9 @@ async fn whoever_may_restore_the_project_they_follow_hears_it_trashed_though_rea
             ToldDTO::Frame { frame, .. } => {
                 break serde_json::to_value(frame).expect("a frame is plain data");
             }
-            ToldDTO::Notice { notice, .. } if notice == ACCESS_CHANGED => {}
+            ToldDTO::Notice { notice, .. } => {
+                assert_eq!(notice, ACCESS_CHANGED, "a frame, not another notice");
+            }
             other => panic!("a frame, not {other:?}"),
         }
     };

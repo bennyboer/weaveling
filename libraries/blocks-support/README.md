@@ -2,7 +2,7 @@
 
 A copy of the blocks, as a feature heard them from the blocks feature.
 
-Some features keep from someone what they blocked: invitations lists no invitation into a project an account blocks, and notifications neither notes nor mails what a project invites someone to or shares with them once they block it, nor mails an address that stopped mail from the instance. Each such feature keeps its own copy of the blocks in its own database, built from the events of the blocks feature, so at runtime it asks no other feature.
+Some features keep from someone what they blocked: invitations lists no invitation into a project an account blocks, and notifications neither notes nor mails what a project invites someone to or shares with them once they block it, nor mails an address that stopped mail from the instance; guests mails no guest's own link on joining to an address that stopped mail from the instance. Each such feature keeps its own copy of the blocks in its own database, built from the events of the blocks feature, so at runtime it asks no other feature.
 
 **`KeptBlocks` is the port.** It is written in the caller's [transaction](../transacting/README.md), when a feature's listener receives a message. It is read on its own, outside any transaction.
 
@@ -17,6 +17,6 @@ A `Block` says who blocks (`BlockedBy`: an account, or an address by its digest,
 
 **The listeners pass what they hear to the core through `HearsBlocks`** (`remember_blocked`, `remember_lifted`, `forget_block`). A core does not write these itself. It implements `KeepsBlocks` instead, which hands over where it keeps the blocks (`kept_blocks()`) and its transactions (`transactions()`). The blanket implementation then hears every block in the same way, as `account_names`'s `KeepsAccountNames` does for names.
 
-**The library knows no feature's contract.** Each feature's listener reads the blocks' events itself and keeps only the blocks it needs: invitations leaves out every block by an address.
+**The library knows no feature's contract.** Each feature's listener reads the blocks' events itself and keeps only the blocks it needs: invitations leaves out every block by an address, and guests keeps only an address blocking every mail from the instance.
 
 **Each feature creates the tables in its own database.** The tables are `kept_blocks` and `kept_block_tombstones`. They have their own migration ledger, `_sqlx_migrations_kept_blocks`, set up by `postgres::migrations()` and `sqlite::migrations()` beside the feature's own. There are implementations in memory, on PostgreSQL and on SQLite, and all three pass one conformance suite.

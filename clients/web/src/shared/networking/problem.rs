@@ -79,7 +79,7 @@ pub fn problem(failure: ApiError) -> impl IntoView {
     html::p()
         .class("problem")
         .role("alert")
-        .child(told(failure))
+        .child(wording_of(failure))
 }
 
 pub fn problem_to_dismiss(
@@ -87,7 +87,7 @@ pub fn problem_to_dismiss(
     dismiss: impl Fn() + Send + Sync + 'static,
 ) -> impl IntoView {
     html::p().class("problem").role("alert").child((
-        told(failure),
+        wording_of(failure),
         html::button()
             .r#type("button")
             .class("dismiss")
@@ -97,7 +97,7 @@ pub fn problem_to_dismiss(
     ))
 }
 
-fn told(failure: ApiError) -> impl Fn() -> String + Send + Sync + 'static {
+fn wording_of(failure: ApiError) -> impl Fn() -> String + Send + Sync + 'static {
     let speech = expect_context::<Speech>();
 
     move || worded(&failure, speech)
@@ -142,10 +142,13 @@ fn refused(refusal: &Refusal, speech: Speech) -> String {
         .iter()
         .map(|(name, particular)| {
             let value: FluentValue = match particular {
-                Particular::Count(count) if is_a_size(refusal.kind.as_deref(), name) => {
-                    size::told(u64::try_from(*count).unwrap_or(0), speech.language()).into()
+                Particular::Count(count) => {
+                    if is_a_size(refusal.kind.as_deref(), name) {
+                        size::worded(u64::try_from(*count).unwrap_or(0), speech.language()).into()
+                    } else {
+                        (*count).into()
+                    }
                 }
-                Particular::Count(count) => (*count).into(),
                 Particular::Text(text) => text.as_str().into(),
                 Particular::Texts(texts) => texts.join(", ").into(),
             };

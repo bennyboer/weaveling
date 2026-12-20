@@ -82,7 +82,7 @@ impl ProjectRow {
 
     fn menu_open(self) -> bool {
         self.project
-            .with_value(|project| self.overlays.is_menu_open(&project.id))
+            .with_value(|project| self.overlays.menu.is_open(&project.id))
     }
 
     pub fn view(self) -> impl IntoView {
@@ -159,7 +159,7 @@ impl ProjectRow {
                 ev::keydown,
                 disclosure::closed_on_escape(
                     move || self.menu_open(),
-                    move || self.overlays.close_menu(),
+                    move || self.overlays.menu.close(),
                     self.menu_button,
                 ),
             )
@@ -176,8 +176,8 @@ impl ProjectRow {
             .attr("aria-label", speech::said("project-more-actions"))
             .attr("aria-expanded", move || self.menu_open().to_string())
             .on(ev::click, move |_| {
-                self.overlays
-                    .toggle_menu(self.project.with_value(|project| project.id.clone()))
+                self.project
+                    .with_value(|project| self.overlays.menu.toggle(&project.id))
             })
             .child(crate::projects::row::kebab())
     }
@@ -186,14 +186,14 @@ impl ProjectRow {
         html::div().class("menu").child((
             html::button()
                 .on(ev::click, move |_| {
-                    self.overlays.close_menu();
+                    self.overlays.menu.close();
                     self.begin_renaming();
                 })
                 .child(speech::said("project-rename")),
             html::button()
                 .class("danger")
                 .on(ev::click, move |_| {
-                    self.overlays.close_menu();
+                    self.overlays.menu.close();
                     disclosure::focus_given_back(self.menu_button);
                     self.overlays.ask_to_trash(self.project.get_value());
                 })

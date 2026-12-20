@@ -1,5 +1,3 @@
-use eventsourcing::ServiceError;
-
 use crate::accounts::AccountsCore;
 use crate::error::AccountsError;
 use crate::id::AccountId;
@@ -22,13 +20,10 @@ impl AccountsCore {
         asking: &AccountId,
     ) -> Result<Profile, AccountsError> {
         self.assert_known_to(asking, account).await?;
-        let standing = match self.get(account).await {
-            Ok(standing) => standing,
-            Err(AccountsError::Events(ServiceError::NotFound { .. })) => {
-                return Err(AccountsError::ProfileNotThere);
-            }
-            Err(failed) => return Err(failed),
-        };
+        let standing = self
+            .get_if_any(account)
+            .await?
+            .ok_or(AccountsError::ProfileNotThere)?;
 
         Ok(Profile {
             account: *account,

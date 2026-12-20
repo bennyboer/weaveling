@@ -3,7 +3,7 @@ use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
 use crate::guests::known_guests::KnownGuests;
-use crate::guests::model::{GuestInvitation, KnownGuest};
+use crate::guests::model::{GuestInvitation, KnownGuest, KnownGuestId};
 use crate::guests::service;
 use crate::guests::service::EmailInvitations;
 use crate::readings::reading_copies::ReadingCopyId;
@@ -42,7 +42,11 @@ impl Inviting {
         let copy = StoredValue::new(copy);
         let sending = Act::new(move |(), _: Here| {
             let emails = people.emails();
-            let known = people.picked_ids();
+            let known = people
+                .picked_ids()
+                .into_iter()
+                .map(KnownGuestId::from)
+                .collect();
             let password = asking_password
                 .get_untracked()
                 .then(|| password.get_untracked());
@@ -171,7 +175,7 @@ pub(crate) fn a_suggestion(guest: KnownGuest, people: PeopleField) -> AnyView {
         (false, Some(address)) => facts.push(address.clone()),
         (false, None) => {}
     }
-    let id = StoredValue::new(guest.id.clone());
+    let id = StoredValue::new(guest.id.as_str().to_owned());
     let picked = StoredValue::new(name.clone());
 
     crate::shared::components::people_field::a_suggestion(name, facts.join(" · "), move || {
@@ -193,7 +197,7 @@ pub(crate) fn language_field(language: RwSignal<Language>, people: PeopleField) 
                 "invite-language-hint invite-language-known",
             )
             .on(ev::change, move |event| {
-                if let Some(chosen) = Language::told(&event_target_value(&event)) {
+                if let Some(chosen) = Language::from_tag(&event_target_value(&event)) {
                     language.set(chosen);
                 }
             })

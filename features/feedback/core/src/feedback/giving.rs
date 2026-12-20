@@ -100,13 +100,13 @@ impl FeedbackCore {
     ) -> Result<Vec<ListedFeedback>, FeedbackError> {
         limit::assert_within(named.len())?;
         let drafts = self.own_drafts(named, agent).await?;
-        let mut copies: Vec<ReadingCopyLink> = drafts
+        let mut reading_copies: Vec<ReadingCopyLink> = drafts
             .iter()
             .filter_map(|draft| feedback::reading_copy_of(&draft.about))
             .collect();
-        copies.sort();
-        copies.dedup();
-        self.open_reading_copies(&copies).await?;
+        reading_copies.sort();
+        reading_copies.dedup();
+        self.open_reading_copies(&reading_copies).await?;
         let mut mentioned_as_guests = Vec::new();
         for draft in &drafts {
             mentioned_as_guests.push(
@@ -157,23 +157,13 @@ impl FeedbackCore {
     ) -> Result<ListedFeedback, FeedbackError> {
         let comment = Comment::new(comment)?;
         self.assert_about_something(&about)?;
-        let copy = feedback::reading_copy_of(&about).ok_or(FeedbackError::RepliesSentAtOnce)?;
-        if self
-            .copies
-            .known(std::slice::from_ref(&copy))
-            .await?
-            .is_empty()
-        {
+        let reading_copy = feedback::drafted_on(&about)?;
+        if self.is_not_heard_of_yet(&reading_copy).await? {
             return self.draft_pending(about, kind, comment, agent).await;
         }
-        let known = self
-            .open_reading_copies(std::slice::from_ref(&copy))
+        let project = self.project_of_open(&reading_copy).await?;
+        self.assert_may_give_on(agent, &reading_copy, &project)
             .await?;
-        let project = known
-            .get(&copy)
-            .map(|copy| copy.project.clone())
-            .ok_or(FeedbackError::ReadingCopyUnknown)?;
-        self.assert_may_give_on(agent, &copy, &project).await?;
         if kind == FeedbackKind::Remark {
             self.assert_may_remark_in(agent, &project).await?;
         }
@@ -181,7 +171,7 @@ impl FeedbackCore {
             agent,
             comment.mentioned(),
             &project,
-            &Subject::ReadingCopy(copy.clone()),
+            &Subject::ReadingCopy(reading_copy),
         )
         .await?;
 

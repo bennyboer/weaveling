@@ -31,7 +31,7 @@ impl working_copy::Intent<Members> for Intent {
                 Self::ChangeRole {
                     account: before, ..
                 },
-            ) if account == before => Some(self.clone()),
+            ) => (account == before).then(|| self.clone()),
             _ => None,
         }
     }

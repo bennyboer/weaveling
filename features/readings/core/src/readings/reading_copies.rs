@@ -1,5 +1,5 @@
 use authorizing::Act;
-use eventsourcing::{AccountId, Agent, AggregateId, ServiceError};
+use eventsourcing::{AccountId, Agent, AggregateId};
 use time::OffsetDateTime;
 use transacting::Transaction;
 
@@ -226,11 +226,12 @@ impl ReadingsCore {
         let id = copy
             .parse::<ReadingCopyId>()
             .map_err(|_| ReadingsError::ReadingCopyNotThere)?;
-        let standing = match self.events.latest(&AggregateId::from(&id)).await {
-            Ok(standing) => standing.state,
-            Err(ServiceError::NotFound { .. }) => return Err(ReadingsError::ReadingCopyNotThere),
-            Err(failed) => return Err(failed.into()),
-        };
+        let standing = self
+            .events
+            .latest_if_any(&AggregateId::from(&id))
+            .await?
+            .ok_or(ReadingsError::ReadingCopyNotThere)?
+            .state;
         if standing.is_deleted() || !self.may_read(agent, &id, &standing).await? {
             return Err(ReadingsError::ReadingCopyNotThere);
         }

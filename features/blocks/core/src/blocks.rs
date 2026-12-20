@@ -152,7 +152,7 @@ impl BlocksCore {
     pub async fn lift(&self, block: &str, agent: &Agent) -> Result<(), BlocksError> {
         let by = crate::blocks::blocker_of(agent)?;
 
-        self.lifted(block, &by, agent).await
+        self.lift_block_of(block, &by, agent).await
     }
 
     /// The token of a link to what an address blocks, lasting a day from now.
@@ -177,7 +177,7 @@ impl BlocksCore {
     pub async fn lift_for_address(&self, token: &str, block: &str) -> Result<(), BlocksError> {
         let by = self.blocker_at(&self.address_behind(token)?).await?;
 
-        self.lifted(block, &by, &Agent::System).await
+        self.lift_block_of(block, &by, &Agent::System).await
     }
 
     /// Who blocks for an address: the account it is the address of, or else the address itself, by its digest.
@@ -199,7 +199,7 @@ impl BlocksCore {
     }
 
     /// Lifts a block of whoever blocks, acting as the agent given; anyone else's is not there.
-    pub(crate) async fn lifted(
+    pub(crate) async fn lift_block_of(
         &self,
         block: &str,
         by: &BlockedBy,
@@ -209,10 +209,11 @@ impl BlocksCore {
 
         transacting::retrying!(&*self.transactions, |transaction| {
             let aggregate = AggregateId::from(&id);
-            let standing = match self.events.latest_within(transaction, &aggregate).await {
-                Err(ServiceError::NotFound { .. }) => return Err(BlocksError::BlockNotThere),
-                found => found?,
-            };
+            let standing = self
+                .events
+                .latest_within_if_any(transaction, &aggregate)
+                .await?
+                .ok_or(BlocksError::BlockNotThere)?;
             self.assert_blocked_by(&standing.state, by)?;
             self.events
                 .execute_at(transaction, &aggregate, None, BlockCommand::Lift, agent)
@@ -248,11 +249,11 @@ impl BlocksCore {
         for block in &due {
             transacting::retrying!(&*self.transactions, |transaction| {
                 let aggregate = AggregateId::from(block);
-                let still_lifted = match self.events.latest_within(transaction, &aggregate).await {
-                    Ok(standing) => standing.state.state() == BlockState::Lifted,
-                    Err(ServiceError::NotFound { .. }) => false,
-                    Err(failure) => return Err(BlocksError::from(failure)),
-                };
+                let still_lifted = self
+                    .events
+                    .latest_within_if_any(transaction, &aggregate)
+                    .await?
+                    .is_some_and(|standing| standing.state.state() == BlockState::Lifted);
                 if still_lifted {
                     self.forget_within(transaction, block).await?;
                     self.store
@@ -434,16 +435,16 @@ impl BlocksCore {
     /// Forgets every block keeping out a subject that is gone, such as a project heard deleted, page by page.
     /// A block forgotten already counts as done, so sweeping again is harmless.
     pub async fn sweep_subject(&self, subject: &BlockedSubject) -> Result<(), BlocksError> {
-        self.swept(Swept::Against(subject.clone())).await
+        self.sweep(Swept::Against(subject.clone())).await
     }
 
     /// Forgets every block of a blocker that is gone, such as an account heard deleted, page by page.
     /// A block forgotten already counts as done, so sweeping again is harmless.
     pub async fn sweep_blocker(&self, by: &BlockedBy) -> Result<(), BlocksError> {
-        self.swept(Swept::Of(by.clone())).await
+        self.sweep(Swept::Of(by.clone())).await
     }
 
-    async fn swept(&self, swept: Swept) -> Result<(), BlocksError> {
+    async fn sweep(&self, swept: Swept) -> Result<(), BlocksError> {
         let mut after = None;
         loop {
             let page = match &swept {
@@ -459,7 +460,7 @@ impl BlocksCore {
                 }
             };
             for summary in &page {
-                self.forgotten_by_the_system(&summary.id).await?;
+                self.forget_as_the_system(&summary.id).await?;
             }
             let Some(last) = page.last().filter(|_| page.len() == SWEPT_EACH_PAGE) else {
                 return Ok(());
@@ -469,7 +470,7 @@ impl BlocksCore {
     }
 
     /// Forgets a block for good, as the system does once its blocker or its subject is gone.
-    async fn forgotten_by_the_system(&self, block: &BlockId) -> Result<(), BlocksError> {
+    async fn forget_as_the_system(&self, block: &BlockId) -> Result<(), BlocksError> {
         transacting::retrying!(&*self.transactions, |transaction| {
             self.forget_within(transaction, block).await
         })

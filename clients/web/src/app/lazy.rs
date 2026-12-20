@@ -340,6 +340,21 @@ impl LazyRoute for SharedWithYouRoute {
     }
 }
 
+/// The guest's view, of the one reading copy a guest signed in on this device joined.
+/// It lies outside the router's routes, as it is shown the same whether an account is signed in or not.
+pub struct GuestReadingRoute;
+
+#[lazy_route]
+impl LazyRoute for GuestReadingRoute {
+    fn data() -> Self {
+        Self
+    }
+
+    fn view(_: Self) -> AnyView {
+        crate::guests::reading::guest_reading_page().into_any()
+    }
+}
+
 /// One thing shared with the account, read as a guest reads it.
 pub struct SharedSubjectRoute;
 

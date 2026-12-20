@@ -269,7 +269,7 @@ impl SecondFactors for SqliteSecrets {
         transaction: &mut Transaction,
         account: &AccountId,
     ) -> Result<(), SecretsError> {
-        super::forgotten(
+        super::forget_rows_of(
             transaction,
             account,
             &[FORGET_TOTP, FORGET_RECOVERY_CODES, FORGET_ANSWERED_BY],

@@ -4,7 +4,9 @@ use blocks_contract::{
 };
 use email::AddressDigest;
 use eventsourcing::Version;
-use guests_core::{BlockLink, GuestsCore};
+use guests_core::{
+    Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject, GuestsCore, HearsBlocks,
+};
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use transacting::Transaction;
@@ -48,22 +50,26 @@ impl KeptHandler for RememberMailBlocksListener {
                     return Ok(());
                 };
                 self.guests
-                    .remember_mail_blocked(
+                    .remember_blocked(
                         Some(transaction),
                         &id,
-                        &AddressDigest::kept(digest),
+                        &Block {
+                            by: BlockedBy::Address(AddressDigest::kept(digest)),
+                            subject: BlockedSubject::Instance,
+                            from: BlockedFrom::Mailing,
+                        },
                         version,
                     )
                     .await?;
             }
             BlockEventDTO::Lifted => {
                 self.guests
-                    .remember_mail_block_lifted(Some(transaction), &id, version)
+                    .remember_lifted(Some(transaction), &id, version)
                     .await?;
             }
             BlockEventDTO::Forgotten => {
                 self.guests
-                    .forget_mail_block(Some(transaction), &id, message.occurred_at)
+                    .forget_block(Some(transaction), &id, message.occurred_at)
                     .await?;
             }
         }

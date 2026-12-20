@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use eventsourcing::{Agent, AggregateId, ServiceError};
+use eventsourcing::{Agent, AggregateId};
 use guests_support::{HearsGuestAccess, Subject};
 use time::OffsetDateTime;
 use transacting::Transaction;
@@ -37,14 +37,11 @@ impl HearsGuestAccess for ReadingsCore {
         let Ok(copy) = subject.id.parse::<ReadingCopyId>() else {
             return Ok(());
         };
-        match self.events.latest(&AggregateId::from(&copy)).await {
-            Ok(standing) => {
-                if standing.state.is_deleted() {
-                    return Ok(());
-                }
-            }
-            Err(ServiceError::NotFound { .. }) => return Ok(()),
-            Err(failed) => return Err(failed.into()),
+        let Some(standing) = self.events.latest_if_any(&AggregateId::from(&copy)).await? else {
+            return Ok(());
+        };
+        if standing.state.is_deleted() {
+            return Ok(());
         }
 
         transacting::joining!(&*self.transactions, within, |transaction| {

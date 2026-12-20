@@ -5,10 +5,10 @@ use invitations_core::{DeclineReason, InvitationEvent, Role, Scope};
 use messaging::Message;
 
 pub fn message_for(happened: &Recorded<InvitationEvent>) -> Option<Message> {
-    eventpublishing::message_for(happened, body)
+    eventpublishing::message_for(happened, to_event_dto)
 }
 
-fn body(event: &InvitationEvent) -> Option<InvitationEventDTO> {
+fn to_event_dto(event: &InvitationEvent) -> Option<InvitationEventDTO> {
     Some(match event {
         InvitationEvent::Issued {
             to,
@@ -44,12 +44,12 @@ fn to_scope_dto(scope: &Scope) -> ScopeDTO {
         Scope::Instance => ScopeDTO::Instance,
         Scope::Project { project, role } => ScopeDTO::Project {
             project: project.to_string(),
-            role: named(*role).to_owned(),
+            role: to_role_name(*role).to_owned(),
         },
     }
 }
 
-fn named(given: Role) -> &'static str {
+fn to_role_name(given: Role) -> &'static str {
     match given {
         Role::Owner => role::OWNER,
         Role::Author => role::AUTHOR,

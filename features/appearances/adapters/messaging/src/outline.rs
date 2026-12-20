@@ -1,6 +1,5 @@
 use appearances_core::{AppearancesCore, Place, SectionLink};
 
-use crate::projects::project_of;
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use outline_contract::{ATTACHED, AttachmentDTO, DETACHED, OutlineEventDTO, SECTION_REMOVED};
@@ -46,7 +45,7 @@ impl KeptHandler for ProjectOutlineAppearancesListener {
                         &id,
                         &a_section(to),
                         version,
-                        project_of(message).as_deref(),
+                        crate::projects::project_of(message).as_deref(),
                     )
                     .await?
             }

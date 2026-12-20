@@ -6,8 +6,6 @@ use guests_contract::{InvitationsOnQuery, JoinedGuestDTO, MailedResponse, Throug
 use guests_core::{GuestsCore, Through};
 use serving::Problem;
 
-use crate::problem_of;
-
 /// Who joined a subject, for an owner or an author of its project, the first to join first.
 pub(crate) async fn guests_on(
     State(guests): State<GuestsCore>,
@@ -15,9 +13,9 @@ pub(crate) async fn guests_on(
     Query(asked): Query<InvitationsOnQuery>,
 ) -> Result<Json<Vec<JoinedGuestDTO>>, Problem> {
     let joined = guests
-        .guests_on(&crate::subject_of(asked.subject), &agent)
+        .guests_on(&crate::to_subject(asked.subject), &agent)
         .await
-        .map_err(problem_of)?;
+        .map_err(crate::to_problem)?;
 
     Ok(Json(
         joined
@@ -45,7 +43,10 @@ pub(crate) async fn shut_out(
     Extension(agent): Extension<Agent>,
     Path(guest): Path<String>,
 ) -> Result<StatusCode, Problem> {
-    guests.shut_out(&guest, &agent).await.map_err(problem_of)?;
+    guests
+        .shut_out(&guest, &agent)
+        .await
+        .map_err(crate::to_problem)?;
 
     Ok(StatusCode::NO_CONTENT)
 }
@@ -60,7 +61,7 @@ pub(crate) async fn send_link_again(
     let mailed = guests
         .send_link_again(&guest, &agent)
         .await
-        .map_err(problem_of)?;
+        .map_err(crate::to_problem)?;
 
     Ok(Json(MailedResponse { mailed }))
 }
@@ -74,7 +75,7 @@ pub(crate) async fn let_back_in(
     guests
         .let_back_in(&guest, &agent)
         .await
-        .map_err(problem_of)?;
+        .map_err(crate::to_problem)?;
 
     Ok(StatusCode::NO_CONTENT)
 }

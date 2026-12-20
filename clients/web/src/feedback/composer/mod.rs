@@ -137,9 +137,13 @@ impl Composer {
         held: &[CommentBlock],
         saved: impl Fn() + 'static,
     ) {
-        let held =
-            serde_json::to_string(&held.iter().map(CommentBlockDTO::from).collect::<Vec<_>>())
-                .unwrap_or_else(|_| "[]".to_owned());
+        let held = serde_json::to_string(
+            &held
+                .iter()
+                .map(crate::feedback::model::to_comment_block_dto)
+                .collect::<Vec<_>>(),
+        )
+        .unwrap_or_else(|_| "[]".to_owned());
         leptos::task::spawn_local(async move {
             if let Err(failed) = editor::comment_editor_fetched().await {
                 warn!("the comment editor could not be fetched: {failed:?}");
@@ -203,7 +207,7 @@ impl Composer {
     }
 
     /// Does something to what is written, as making it bold, and goes back to writing.
-    fn told(self, act: fn(&CommentEditor)) {
+    fn apply(self, act: fn(&CommentEditor)) {
         self.editor.with_value(|held| {
             if let Some(held) = held {
                 act(&held.editor);

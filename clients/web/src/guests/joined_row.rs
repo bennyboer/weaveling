@@ -1,7 +1,7 @@
 use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
-use crate::guests::model::{JoinedGuest, Reached, Through};
+use crate::guests::model::{GuestId, JoinedGuest, Reached, Through};
 use crate::guests::row_menu;
 use crate::guests::who_joined::{Question, WhoJoined};
 use crate::shared::browser::moment;
@@ -35,7 +35,7 @@ impl JoinedRow {
         }
     }
 
-    fn id(self) -> String {
+    fn id(self) -> GuestId {
         self.guest.with_value(|guest| guest.guest.clone())
     }
 
@@ -109,7 +109,7 @@ impl JoinedRow {
 
     /// Sending them a new link and shutting them out, each asked first; on a narrow screen in a menu of their own.
     fn acts(self) -> impl IntoView {
-        let open = Memo::new(move |_| self.joined.menu_open_for(&self.id()));
+        let open = Memo::new(move |_| self.joined.menu.is_open(&self.id()));
         let labelled = self
             .name
             .with_value(|name| speech::say_with("links-more", &[("link", name.as_str().into())]));
@@ -140,7 +140,7 @@ impl JoinedRow {
                 row_menu::row_menu(
                     labelled,
                     open,
-                    move || self.joined.turn_menu(&self.id()),
+                    move || self.joined.menu.toggle(&self.id()),
                     move || self.menu_items(),
                 ),
             ))
@@ -149,7 +149,7 @@ impl JoinedRow {
     fn menu_items(self) -> impl IntoView {
         let item = move |label, danger, question| {
             row_menu::row_menu_item(label, danger, move || {
-                self.joined.close_menu();
+                self.joined.menu.close();
                 self.joined.ask(&self.id(), question);
             })
         };

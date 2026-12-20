@@ -103,7 +103,7 @@ impl AssetsCore {
 
     /// Deletes an asset as the system, in the given transaction, unless something still uses it.
     /// Its stored bytes are left to the chore that removes stray contents.
-    pub(super) async fn dropped_if_unused(
+    pub(super) async fn delete_if_unused(
         &self,
         transaction: &mut Transaction,
         id: &AssetId,

@@ -11,6 +11,7 @@ use crate::guests::model::Subject;
 use crate::members::listed::Role;
 use crate::notifications::notice::{GuestGiver, InvitedInto, News, Told, Undelivered};
 use crate::notifications::settings::{Kind, Settings, Way};
+use crate::readings::reading_copies::ReadingCopyId;
 use crate::shared::networking::http;
 use crate::shared::networking::http::ApiError;
 
@@ -28,7 +29,7 @@ fn to_news(told: NoticeDTO) -> Result<News, ApiError> {
             to_account,
             about,
         } => {
-            let (project, undelivered) = crate::notifications::service::undelivered(*about)?;
+            let (project, undelivered) = crate::notifications::service::to_undelivered(*about)?;
             let to = match (to, to_account) {
                 (Some(address), None) => address,
                 (None, Some(account)) => {
@@ -39,7 +40,7 @@ fn to_news(told: NoticeDTO) -> Result<News, ApiError> {
 
             (project, None, Told::NotDelivered { to, undelivered })
         }
-        about => crate::notifications::service::told_by(about)?,
+        about => crate::notifications::service::to_told(about)?,
     };
 
     let guest = what.by_a_guest().cloned();
@@ -61,7 +62,7 @@ fn to_news(told: NoticeDTO) -> Result<News, ApiError> {
 }
 
 /// What a notice tells, the project it is in, and who it is from, for all but what was not delivered.
-fn told_by(about: AboutDTO) -> Result<(Option<String>, Option<String>, Told), ApiError> {
+fn to_told(about: AboutDTO) -> Result<(Option<String>, Option<String>, Told), ApiError> {
     Ok(match about {
         AboutDTO::RoleChanged { project, role, by } => (
             Some(project),
@@ -72,7 +73,7 @@ fn told_by(about: AboutDTO) -> Result<(Option<String>, Option<String>, Told), Ap
         ),
         about @ (AboutDTO::Mentioned { .. }
         | AboutDTO::FeedbackGiven { .. }
-        | AboutDTO::Replied { .. }) => crate::notifications::service::told_of_feedback(about)?,
+        | AboutDTO::Replied { .. }) => crate::notifications::service::to_feedback_told(about)?,
         AboutDTO::SharedWithYou {
             project, token, by, ..
         } => (
@@ -86,9 +87,16 @@ fn told_by(about: AboutDTO) -> Result<(Option<String>, Option<String>, Told), Ap
     })
 }
 
+/// What a notice of feedback is on, as the notice names it.
+fn to_subject(shared: SharedDTO) -> Subject {
+    let SharedDTO::ReadingCopy(copy) = shared;
+
+    Subject::ReadingCopy(ReadingCopyId::from(copy))
+}
+
 /// What a notice of feedback tells, the project it is in, and who it is from:
 /// a mention, feedback given or a reply.
-fn told_of_feedback(about: AboutDTO) -> Result<(Option<String>, Option<String>, Told), ApiError> {
+fn to_feedback_told(about: AboutDTO) -> Result<(Option<String>, Option<String>, Told), ApiError> {
     Ok(match about {
         AboutDTO::Mentioned {
             project,
@@ -101,7 +109,7 @@ fn told_of_feedback(about: AboutDTO) -> Result<(Option<String>, Option<String>, 
             Told::Mentioned {
                 project,
                 feedback: FeedbackId::from(feedback),
-                subject: subject.map(|SharedDTO::ReadingCopy(copy)| Subject::ReadingCopy(copy)),
+                subject: subject.map(crate::notifications::service::to_subject),
             },
         ),
         AboutDTO::FeedbackGiven {
@@ -136,7 +144,7 @@ fn told_of_feedback(about: AboutDTO) -> Result<(Option<String>, Option<String>, 
             Told::Replied {
                 project,
                 feedback: FeedbackId::from(feedback),
-                subject: subject.map(|SharedDTO::ReadingCopy(copy)| Subject::ReadingCopy(copy)),
+                subject: subject.map(crate::notifications::service::to_subject),
                 by_a_guest: by_a_guest.map(|guest| GuestGiver { name: guest.name }),
             },
         ),
@@ -149,7 +157,7 @@ fn told_of_feedback(about: AboutDTO) -> Result<(Option<String>, Option<String>, 
 }
 
 /// What a notice that could not be delivered was about, and the project it was in, if any.
-fn undelivered(about: AboutDTO) -> Result<(Option<String>, Undelivered), ApiError> {
+fn to_undelivered(about: AboutDTO) -> Result<(Option<String>, Undelivered), ApiError> {
     match about {
         AboutDTO::SharedWithYou {
             project,
@@ -346,7 +354,9 @@ mod tests {
             Told::Replied {
                 project: "project_1".to_owned(),
                 feedback: FeedbackId::from("feedback_1".to_owned()),
-                subject: Some(Subject::ReadingCopy("copy_1".to_owned())),
+                subject: Some(Subject::ReadingCopy(ReadingCopyId::from(
+                    "copy_1".to_owned()
+                ))),
                 by_a_guest: None,
             }
         );

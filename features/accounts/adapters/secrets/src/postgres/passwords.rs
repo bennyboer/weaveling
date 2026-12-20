@@ -47,6 +47,6 @@ impl Passwords for PostgresSecrets {
         transaction: &mut Transaction,
         account: &AccountId,
     ) -> Result<(), SecretsError> {
-        super::forgotten(transaction, account, &[FORGET_PASSWORD]).await
+        super::forget_rows_of(transaction, account, &[FORGET_PASSWORD]).await
     }
 }

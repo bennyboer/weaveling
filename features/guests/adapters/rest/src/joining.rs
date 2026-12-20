@@ -12,9 +12,6 @@ use guests_core::{CameBack, GuestsCore, InvitedTo, JoinAsked, JoinedAsAccount};
 use serving::Problem;
 use speech::Language;
 
-use crate::guest_sessions::holding;
-use crate::problem_of;
-
 pub(crate) async fn invited_to(
     State(guests): State<GuestsCore>,
     following: Option<Extension<Agent>>,
@@ -26,11 +23,11 @@ pub(crate) async fn invited_to(
         match guests
             .invited_to(&link.token, following.as_ref())
             .await
-            .map_err(problem_of)?
+            .map_err(crate::to_problem)?
         {
             InvitedTo::AlreadyMember { project, subject } => InvitedToDTO::AlreadyMember {
                 project: project.to_string(),
-                subject: crate::subject_dto(&subject),
+                subject: crate::to_subject_dto(&subject),
             },
             InvitedTo::Open {
                 shared_by,
@@ -67,19 +64,22 @@ pub(crate) async fn join_as_guest(
                 consents: asked
                     .consents
                     .iter()
-                    .filter_map(|named| crate::consent_named(named))
+                    .filter_map(|named| crate::to_consent(named))
                     .collect(),
                 language: asked.language.as_deref().and_then(Language::told),
             },
         )
         .await
-        .map_err(problem_of)?;
+        .map_err(crate::to_problem)?;
 
     Ok((
         StatusCode::CREATED,
-        [(SET_COOKIE, holding(&joined.session))],
+        [(
+            SET_COOKIE,
+            crate::guest_sessions::to_session_cookie(&joined.session),
+        )],
         Json(JoinedDTO {
-            subject: crate::subject_dto(&joined.subject),
+            subject: crate::to_subject_dto(&joined.subject),
             subject_name: joined.subject_name,
             personal_link: Some(joined.access_token.as_str().to_owned()),
             mailed: joined.mailed,
@@ -104,12 +104,12 @@ pub(crate) async fn join_as_account(
     } = guests
         .join_as_account(&asked.token, &account, asked.password.as_deref())
         .await
-        .map_err(problem_of)?;
+        .map_err(crate::to_problem)?;
 
     Ok((
         StatusCode::CREATED,
         Json(JoinedDTO {
-            subject: crate::subject_dto(&subject),
+            subject: crate::to_subject_dto(&subject),
             subject_name,
             personal_link: None,
             mailed: false,
@@ -128,13 +128,16 @@ pub(crate) async fn joined_by_account(
             "only an account joins as itself",
         ));
     };
-    let joined = guests.joined_by(&account).await.map_err(problem_of)?;
+    let joined = guests
+        .joined_by(&account)
+        .await
+        .map_err(crate::to_problem)?;
 
     Ok(Json(
         joined
             .into_iter()
             .map(|joined| JoinedSubjectDTO {
-                subject: crate::subject_dto(&joined.subject),
+                subject: crate::to_subject_dto(&joined.subject),
                 subject_name: joined.subject_name,
                 work_name: joined.work_name,
                 shared_by: joined.shared_by,
@@ -151,9 +154,12 @@ pub(crate) async fn come_back(
     State(guests): State<GuestsCore>,
     Json(asked): Json<ComeBackRequest>,
 ) -> Result<([(HeaderName, String); 1], Json<CameBackDTO>), Problem> {
-    let came_back = guests.come_back(&asked.token).await.map_err(problem_of)?;
+    let came_back = guests
+        .come_back(&asked.token)
+        .await
+        .map_err(crate::to_problem)?;
 
-    Ok(crate::joining::welcomed(came_back))
+    Ok(crate::joining::to_response(came_back))
 }
 
 /// Signs a guest in once through a one-time token a mail carried, as that guest: who they are, and what they read.
@@ -164,13 +170,13 @@ pub(crate) async fn sign_in_once(
     let came_back = guests
         .sign_in_once(&asked.token)
         .await
-        .map_err(problem_of)?;
+        .map_err(crate::to_problem)?;
 
-    Ok(crate::joining::welcomed(came_back))
+    Ok(crate::joining::to_response(came_back))
 }
 
 /// A guest come back, as answered: the cookie of their session, who they are, and what they read.
-fn welcomed(came_back: CameBack) -> ([(HeaderName, String); 1], Json<CameBackDTO>) {
+fn to_response(came_back: CameBack) -> ([(HeaderName, String); 1], Json<CameBackDTO>) {
     let CameBack {
         guest,
         subject_name,
@@ -178,14 +184,17 @@ fn welcomed(came_back: CameBack) -> ([(HeaderName, String); 1], Json<CameBackDTO
     } = came_back;
 
     (
-        [(SET_COOKIE, holding(&session))],
+        [(
+            SET_COOKIE,
+            crate::guest_sessions::to_session_cookie(&session),
+        )],
         Json(CameBackDTO {
             name: guest
                 .who
                 .name()
                 .map(|name| name.as_str().to_owned())
                 .unwrap_or_default(),
-            subject: crate::subject_dto(&guest.subject),
+            subject: crate::to_subject_dto(&guest.subject),
             subject_name,
         }),
     )
@@ -199,7 +208,7 @@ pub(crate) async fn send_own_link_again(
     guests
         .send_own_link_again(&asked.token, &asked.email)
         .await
-        .map_err(problem_of)?;
+        .map_err(crate::to_problem)?;
 
     Ok(StatusCode::ACCEPTED)
 }

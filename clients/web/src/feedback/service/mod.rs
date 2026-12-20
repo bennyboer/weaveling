@@ -12,9 +12,9 @@ pub use watched::{watch, watched_among, watching};
 use std::collections::HashMap;
 
 use feedback_contract::{
-    AboutDTO, AskedDTO, COUNTED_AT_ONCE, CommentBlockDTO, DraftFeedbackRequest, FeedbackCountDTO,
-    FeedbackDTO, FeedbackKindDTO, ListedGiverDTO, MentionableDTO, PendingDTO,
-    RewriteFeedbackRequest, SubjectDTO, SubmitDraftsRequest,
+    AboutDTO, AskedDTO, COUNTED_AT_ONCE, DraftFeedbackRequest, FeedbackCountDTO, FeedbackDTO,
+    FeedbackKindDTO, ListedGiverDTO, MentionableDTO, PendingDTO, RewriteFeedbackRequest,
+    SubjectDTO, SubmitDraftsRequest,
 };
 use gloo_net::http::Request;
 
@@ -246,12 +246,15 @@ pub async fn draft(
     comment: &[CommentBlock],
 ) -> Result<Feedback, ApiError> {
     let payload = DraftFeedbackRequest {
-        about: AboutDTO::from(about),
+        about: crate::feedback::model::to_about_dto(about),
         kind: match kind {
             FeedbackKind::Comment => FeedbackKindDTO::Comment,
             FeedbackKind::Remark => FeedbackKindDTO::Remark,
         },
-        comment: comment.iter().map(CommentBlockDTO::from).collect(),
+        comment: comment
+            .iter()
+            .map(crate::feedback::model::to_comment_block_dto)
+            .collect(),
     };
     let response = http::sent_with(Request::post(FEEDBACK), &payload).await?;
     let drafted: FeedbackDTO = http::parsed(response, SUBJECT).await?;
@@ -265,7 +268,10 @@ pub async fn rewrite(
     comment: &[CommentBlock],
 ) -> Result<Feedback, ApiError> {
     let payload = RewriteFeedbackRequest {
-        comment: comment.iter().map(CommentBlockDTO::from).collect(),
+        comment: comment
+            .iter()
+            .map(crate::feedback::model::to_comment_block_dto)
+            .collect(),
     };
     let response = http::sent_with(
         Request::put(&format!("{FEEDBACK}/{feedback}/comment")),

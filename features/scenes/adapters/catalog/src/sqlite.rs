@@ -125,7 +125,7 @@ fn in_microseconds(at: OffsetDateTime) -> i64 {
     i64::try_from(at.unix_timestamp_nanos() / 1_000).expect("a moment fits a signed 64-bit column")
 }
 
-fn summary_from(row: &sqlx::sqlite::SqliteRow) -> Result<SceneSummary, CatalogError> {
+fn to_summary(row: &sqlx::sqlite::SqliteRow) -> Result<SceneSummary, CatalogError> {
     let scene: String = row.try_get("scene").map_err(CatalogError::backend)?;
     let project: String = row.try_get("project").map_err(CatalogError::backend)?;
     let title: String = row.try_get("title").map_err(CatalogError::backend)?;
@@ -249,7 +249,7 @@ impl SceneCatalog for SqliteSceneCatalog {
             .await
             .map_err(CatalogError::backend)?
             .as_ref()
-            .map(summary_from)
+            .map(to_summary)
             .transpose()
     }
 
@@ -267,7 +267,7 @@ impl SceneCatalog for SqliteSceneCatalog {
             .await
             .map_err(CatalogError::backend)?
             .iter()
-            .map(summary_from)
+            .map(to_summary)
             .collect()
     }
 

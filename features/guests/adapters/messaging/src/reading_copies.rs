@@ -121,6 +121,7 @@ mod tests {
         InMemoryGuestCatalog, InMemoryGuestInvitationCatalog, InMemoryGuestSessions,
         InMemoryProjectNameCatalog, InMemorySubjectCatalog,
     };
+    use guests_core::GuestsCorePorts;
     use guests_core::SubjectCatalog;
     use inbox::{InMemoryInbox, Inboxed};
     use messaging::{FakePublisher, Listener, RoutingKey};
@@ -142,26 +143,26 @@ mod tests {
         let transactions = Arc::new(InMemoryTransactions::new());
         let subjects = Arc::new(InMemorySubjectCatalog::new());
         let access = KeptAccess::new(Arc::new(InMemoryAccess::new()));
-        let guests = GuestsCore::new(
-            Arc::new(InMemoryEventStore::new()),
-            Arc::new(InMemoryEventStore::new()),
-            Arc::new(InMemoryEventStore::new()),
-            Arc::new(InMemoryGuestInvitationCatalog::new()),
-            subjects.clone(),
-            Arc::new(InMemoryAccountNames::new()),
-            Arc::new(InMemoryProjectNameCatalog::new()),
-            Arc::new(InMemoryGuestCatalog::new()),
-            Arc::new(guests_catalog::InMemoryKnownProjectGuestCatalog::new()),
-            Arc::new(InMemoryGuestSessions::new()),
-            transactions.clone(),
-            access.clone(),
-            Arc::new(access),
-            Arc::new(InMemoryThrottles::default()),
-            Arc::new(guests_catalog::InMemoryMailBlocks::new()),
-            Arc::new(guests_catalog::InMemoryPendingGuestInvitations::new()),
-            clock.clone(),
-            AddressKey::drawn(),
-        );
+        let guests = GuestsCore::new(GuestsCorePorts {
+            invitation_store: Arc::new(InMemoryEventStore::new()),
+            guest_store: Arc::new(InMemoryEventStore::new()),
+            known_project_guest_store: Arc::new(InMemoryEventStore::new()),
+            invitations: Arc::new(InMemoryGuestInvitationCatalog::new()),
+            subjects: subjects.clone(),
+            names: Arc::new(InMemoryAccountNames::new()),
+            project_names: Arc::new(InMemoryProjectNameCatalog::new()),
+            guests: Arc::new(InMemoryGuestCatalog::new()),
+            known_project_guests: Arc::new(guests_catalog::InMemoryKnownProjectGuestCatalog::new()),
+            sessions: Arc::new(InMemoryGuestSessions::new()),
+            transactions: transactions.clone(),
+            access: access.clone(),
+            authorizer: Arc::new(access),
+            throttles: Arc::new(InMemoryThrottles::default()),
+            kept_blocks: Arc::new(guests_catalog::InMemoryKeptBlocks::new()),
+            pending: Arc::new(guests_catalog::InMemoryPendingGuestInvitations::new()),
+            clock: clock.clone(),
+            address_key: AddressKey::drawn(),
+        });
 
         Bench {
             subjects,

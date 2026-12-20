@@ -2,8 +2,9 @@ use async_trait::async_trait;
 use test_harness::SqliteFixture;
 use transacting::{SqliteTransactions, Transactions};
 
+use crate::invitations_sqlite::SqliteGuestInvitationCatalog;
 use crate::sqlite;
-use crate::sqlite::{SqliteGuestInvitationCatalog, SqliteSubjectCatalog};
+use crate::subjects_sqlite::SqliteSubjectCatalog;
 use crate::suite::Workbench;
 
 struct OnSqlite {

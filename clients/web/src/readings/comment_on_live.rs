@@ -145,7 +145,10 @@ impl CopyForFeedback {
 
             async move {
                 match crate::readings::comment_on_live::drafted_in_a_new_copy(asked).await {
-                    Ok((made, moved)) if here_still.still() => {
+                    Ok((made, moved)) => {
+                        if !here_still.still() {
+                            return;
+                        }
                         begun.set(None);
                         Drawer::as_last_left(view::FEEDBACK_KEPT, true).open();
                         if moved {
@@ -156,7 +159,6 @@ impl CopyForFeedback {
                             NavigateOptions::default(),
                         );
                     }
-                    Ok(_) => {}
                     Err(failure) => failed.tell(failure),
                 }
             }

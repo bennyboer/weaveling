@@ -109,57 +109,65 @@ pub fn to_who(dto: MentionedDTO) -> Who {
     }
 }
 
-impl From<&CommentBlock> for CommentBlockDTO {
-    fn from(block: &CommentBlock) -> Self {
-        match block {
-            CommentBlock::Paragraph(runs) => Self::Paragraph {
-                runs: runs.iter().map(CommentRunDTO::from).collect(),
-            },
-            CommentBlock::List { ordered, items } => Self::List {
-                ordered: *ordered,
-                items: items
-                    .iter()
-                    .map(|item| item.iter().map(CommentRunDTO::from).collect())
-                    .collect(),
-            },
-            CommentBlock::Quote(runs) => Self::Quote {
-                runs: runs.iter().map(CommentRunDTO::from).collect(),
-            },
-        }
+/// A block of a comment as it is sent.
+pub fn to_comment_block_dto(block: &CommentBlock) -> CommentBlockDTO {
+    match block {
+        CommentBlock::Paragraph(runs) => CommentBlockDTO::Paragraph {
+            runs: runs
+                .iter()
+                .map(crate::feedback::model::to_comment_run_dto)
+                .collect(),
+        },
+        CommentBlock::List { ordered, items } => CommentBlockDTO::List {
+            ordered: *ordered,
+            items: items
+                .iter()
+                .map(|item| {
+                    item.iter()
+                        .map(crate::feedback::model::to_comment_run_dto)
+                        .collect()
+                })
+                .collect(),
+        },
+        CommentBlock::Quote(runs) => CommentBlockDTO::Quote {
+            runs: runs
+                .iter()
+                .map(crate::feedback::model::to_comment_run_dto)
+                .collect(),
+        },
     }
 }
 
-impl From<&CommentRun> for CommentRunDTO {
-    fn from(run: &CommentRun) -> Self {
-        match run {
-            CommentRun::Mention {
-                who,
-                name,
-                in_project,
-            } => Self::Mention {
-                who: match who {
-                    Who::Account(account) => MentionedDTO::Account {
-                        account: account.clone(),
-                    },
-                    Who::Guest(guest) => MentionedDTO::Guest {
-                        guest: guest.clone(),
-                    },
+/// A run of a comment as it is sent.
+pub fn to_comment_run_dto(run: &CommentRun) -> CommentRunDTO {
+    match run {
+        CommentRun::Mention {
+            who,
+            name,
+            in_project,
+        } => CommentRunDTO::Mention {
+            who: match who {
+                Who::Account(account) => MentionedDTO::Account {
+                    account: account.clone(),
                 },
-                name: name.clone(),
-                in_project: *in_project,
+                Who::Guest(guest) => MentionedDTO::Guest {
+                    guest: guest.clone(),
+                },
             },
-            CommentRun::Text {
-                text,
-                emphasis,
-                strong,
-                link,
-            } => Self::Text {
-                text: text.clone(),
-                emphasis: *emphasis,
-                strong: *strong,
-                link: link.clone(),
-            },
-            CommentRun::Break => Self::Break,
-        }
+            name: name.clone(),
+            in_project: *in_project,
+        },
+        CommentRun::Text {
+            text,
+            emphasis,
+            strong,
+            link,
+        } => CommentRunDTO::Text {
+            text: text.clone(),
+            emphasis: *emphasis,
+            strong: *strong,
+            link: link.clone(),
+        },
+        CommentRun::Break => CommentRunDTO::Break,
     }
 }

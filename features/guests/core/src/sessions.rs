@@ -1,9 +1,9 @@
-use eventsourcing::{Agent, AggregateId, ServiceError};
+use eventsourcing::{Agent, AggregateId};
 use time::OffsetDateTime;
 use transacting::Transaction;
 
 use crate::error::GuestsError;
-use crate::guest::Joining;
+use crate::guest::{Guest, Joining};
 use crate::guest_session::GuestSession;
 use crate::guests::GuestsCore;
 use crate::id::GuestId;
@@ -53,25 +53,9 @@ impl GuestsCore {
         token: &GuestSessionToken,
     ) -> Result<SignedInGuest, GuestsError> {
         let digest = token.digest();
-        let session = self
-            .sessions
-            .find(&digest)
-            .await?
-            .filter(|session| !session.is_over(self.clock.now()))
-            .ok_or(GuestsError::NoSession)?;
-        let guest = match self
-            .guest_events
-            .latest(&AggregateId::from(&session.guest))
-            .await
-        {
-            Ok(standing) => standing.state,
-            Err(ServiceError::NotFound { .. }) => return Err(GuestsError::NoSession),
-            Err(failure) => return Err(failure.into()),
-        };
-
-        if guest.is_shut_out() {
-            return Err(GuestsError::ShutOut);
-        }
+        let session = self.running_session(&digest).await?;
+        let guest = self.guest_of_session(&session).await?;
+        crate::guests::assert_not_shut_out(&guest)?;
         if let Some(until) = session.extended_by_use(self.clock.now()) {
             transacting::retrying!(&*self.transactions, |transaction| {
                 self.sessions.extend(transaction, &digest, until).await?;
@@ -85,6 +69,27 @@ impl GuestsCore {
             joined: guest.joined().clone(),
             session: digest,
         })
+    }
+
+    /// The session the digest names while it runs; one that ran out, ended, or was never begun is no session.
+    async fn running_session(
+        &self,
+        digest: &GuestSessionDigest,
+    ) -> Result<GuestSession, GuestsError> {
+        self.sessions
+            .find(digest)
+            .await?
+            .filter(|session| !session.is_over(self.clock.now()))
+            .ok_or(GuestsError::NoSession)
+    }
+
+    /// The guest a session was begun for; one forgotten since leaves no session.
+    async fn guest_of_session(&self, session: &GuestSession) -> Result<Guest, GuestsError> {
+        self.guest_events
+            .latest_if_any(&AggregateId::from(&session.guest))
+            .await?
+            .map(|standing| standing.state)
+            .ok_or(GuestsError::NoSession)
     }
 
     /// The name of what a guest reads, as last heard; empty while it was never named.

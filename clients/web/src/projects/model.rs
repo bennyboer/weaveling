@@ -143,7 +143,10 @@ pub fn changed_by(
         .and_then(|at| OffsetDateTime::parse(at, &Rfc3339).ok());
     let Some(held) = held else {
         return match heard.event {
-            ProjectEventDTO::Started { name } if heard.version == 1 => {
+            ProjectEventDTO::Started { name } => {
+                if heard.version != 1 {
+                    return None;
+                }
                 Some(Told::Changed(Project {
                     id: heard.of,
                     version,

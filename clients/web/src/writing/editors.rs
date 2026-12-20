@@ -28,17 +28,17 @@ impl Editors {
             .flatten()
     }
 
-    pub fn told<T>(self, scene: &SceneId, told: impl FnOnce(&ProseEditor) -> T) -> Option<T> {
+    pub fn with_editor<T>(self, scene: &SceneId, act: impl FnOnce(&ProseEditor) -> T) -> Option<T> {
         self.held
-            .try_with_value(|held| held.get(scene).map(told))
+            .try_with_value(|held| held.get(scene).map(act))
             .flatten()
     }
 
     pub fn text_in(self, scene: &SceneId) -> Option<String> {
-        self.told(scene, ProseEditor::written_text)
+        self.with_editor(scene, ProseEditor::written_text)
     }
 
     pub fn back_into(self, scene: &SceneId) -> bool {
-        self.told(scene, ProseEditor::focus).is_some()
+        self.with_editor(scene, ProseEditor::focus).is_some()
     }
 }

@@ -106,7 +106,7 @@ impl AccountsCore {
             let first = role == KeyRole::SecondFactor && standing.state.second_factor().is_none();
             self.keep_new_credential(transaction, account, &key, &credential)
                 .await?;
-            self.commanded_in(
+            self.carry_out_in(
                 transaction,
                 account,
                 Some(standing.version),
@@ -124,7 +124,7 @@ impl AccountsCore {
                     .await?;
             }
             let token = self
-                .session_renewed_within(transaction, account, standing.state, session)
+                .renew_session_within(transaction, account, standing.state, session)
                 .await?;
 
             Ok::<_, AccountsError>((first, token))
@@ -147,7 +147,7 @@ impl AccountsCore {
         let name = KeyName::new(name).map_err(AccountsError::InvalidKeyName)?;
 
         transacting::retrying!(&*self.transactions, |transaction| {
-            self.commanded_in(
+            self.carry_out_in(
                 transaction,
                 account,
                 None,
@@ -180,7 +180,7 @@ impl AccountsCore {
                 .await?;
             self.forget_recovery_codes_with_last_factor(transaction, account, &standing.state, key)
                 .await?;
-            self.commanded_in(
+            self.carry_out_in(
                 transaction,
                 account,
                 Some(standing.version),
@@ -189,7 +189,7 @@ impl AccountsCore {
             )
             .await?;
 
-            self.session_renewed_within(transaction, account, standing.state, session)
+            self.renew_session_within(transaction, account, standing.state, session)
                 .await
         })?;
         self.check_sessions();
@@ -230,7 +230,7 @@ impl AccountsCore {
             self.replace_key_within(transaction, account, standing.version, &replacement)
                 .await?;
 
-            self.session_renewed_within(transaction, account, standing.state, session)
+            self.renew_session_within(transaction, account, standing.state, session)
                 .await
         })?;
         self.check_sessions();
@@ -263,7 +263,7 @@ impl AccountsCore {
                 return Err(AccountsError::NoSuchKey);
             };
             let first = held.role == KeyRole::Primary && standing.state.second_factor().is_none();
-            self.commanded_in(
+            self.carry_out_in(
                 transaction,
                 account,
                 Some(standing.version),
@@ -277,7 +277,7 @@ impl AccountsCore {
                     .await?;
             }
             let token = self
-                .session_renewed_within(transaction, account, standing.state, session)
+                .renew_session_within(transaction, account, standing.state, session)
                 .await?;
 
             Ok::<_, AccountsError>((first, token))
@@ -406,7 +406,7 @@ impl AccountsCore {
         version: Version,
         replacement: &Replacement,
     ) -> Result<(), AccountsError> {
-        self.commanded_in(
+        self.carry_out_in(
             transaction,
             account,
             Some(version),
@@ -417,7 +417,7 @@ impl AccountsCore {
         )
         .await?;
 
-        self.commanded_in(
+        self.carry_out_in(
             transaction,
             account,
             None,
@@ -432,7 +432,7 @@ impl AccountsCore {
     }
 
     /// Ends the given session and opens a new, signed-in one in its place.
-    async fn session_renewed_within(
+    async fn renew_session_within(
         &self,
         transaction: &mut Transaction,
         account: &AccountId,
@@ -441,7 +441,7 @@ impl AccountsCore {
     ) -> Result<SessionToken, AccountsError> {
         self.sessions.end(transaction, &session.digest()).await?;
         let (token, _) = self
-            .session_opened_within(
+            .open_session_within(
                 transaction,
                 *account,
                 holder,

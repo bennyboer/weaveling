@@ -62,10 +62,10 @@ pub(crate) fn told_of(
             said_on(place),
             html::a()
                 .class("open-in-copy")
-                .href(format!(
-                    "{}?feedback={}",
-                    route::reading_copy(project, &reading_copy.to_string()),
-                    piece.id
+                .href(route::feedback_in_reading_copy(
+                    project,
+                    reading_copy,
+                    &piece.id,
                 ))
                 .child(speech::said("feedback-open-in-copy"))
                 .into_any(),

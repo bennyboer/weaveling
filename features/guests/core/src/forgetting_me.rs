@@ -1,13 +1,13 @@
 use std::collections::BTreeSet;
 
-use email::AddressDigest;
-use eventsourcing::{Agent, AggregateId, ServiceError};
+use email::{AddressDigest, EmailAddress};
+use eventsourcing::{Agent, AggregateId};
 
 use crate::error::GuestsError;
 use crate::guest::{Joining, Through};
 use crate::guests::GuestsCore;
-use crate::id::{GuestId, KnownProjectGuestId};
-use crate::invitation::Meant;
+use crate::id::{GuestId, GuestInvitationId, KnownProjectGuestId};
+use crate::invitation::{Issuing, Meant};
 use crate::known_project_guest::KnownAs;
 use crate::secrets::ForgetToken;
 
@@ -32,7 +32,7 @@ impl GuestsCore {
             guests.extend(standing.guests().iter().copied());
         }
 
-        self.forgotten_entirely(known.as_slice(), &guests, &guest.acting(), delete_comments)
+        self.forget_entirely(known.as_slice(), &guests, &guest.acting(), delete_comments)
             .await
     }
 
@@ -50,21 +50,8 @@ impl GuestsCore {
     ) -> Result<(), GuestsError> {
         let given = ForgetToken::given(token).ok_or(GuestsError::InvitationNotThere)?;
         let invitation = *given.invitation();
-        let issued = match self
-            .invitation_events
-            .latest(&AggregateId::from(&invitation))
-            .await
-        {
-            Ok(standing) => standing.state.issued().clone(),
-            Err(ServiceError::NotFound { .. }) => return Err(GuestsError::InvitationNotThere),
-            Err(failure) => return Err(failure.into()),
-        };
-        let (Some(kept), Meant::ForAddress(email)) = (&issued.forget_token, &issued.meant) else {
-            return Err(GuestsError::InvitationNotThere);
-        };
-        if kept != &given {
-            return Err(GuestsError::InvitationNotThere);
-        }
+        let issued = self.issued_invitation(&invitation).await?;
+        let email = address_forgotten_by(&issued, &given)?;
 
         let mut known = vec![KnownProjectGuestId::of(
             &issued.project,
@@ -88,7 +75,7 @@ impl GuestsCore {
             }
         }
 
-        self.forgotten_entirely(&known, &guests, &Agent::System, delete_comments)
+        self.forget_entirely(&known, &guests, &Agent::System, delete_comments)
             .await?;
         let prevented_by =
             prevent_from_being_invited_again.then(|| AddressDigest::of(email, &self.address_key));
@@ -107,9 +94,10 @@ impl GuestsCore {
         let id = known
             .parse::<KnownProjectGuestId>()
             .map_err(|_| GuestsError::NotKnownToProject)?;
-        let Some(standing) = self.known_project_guest(&id).await? else {
-            return Err(GuestsError::NotKnownToProject);
-        };
+        let standing = self
+            .known_project_guest(&id)
+            .await?
+            .ok_or(GuestsError::NotKnownToProject)?;
         self.assert_owner_or_author_of_project(
             agent,
             standing.project(),
@@ -117,14 +105,14 @@ impl GuestsCore {
         )
         .await?;
 
-        self.forgotten_entirely(&[id], standing.guests(), agent, false)
+        self.forget_entirely(&[id], standing.guests(), agent, false)
             .await
     }
 
     /// Forgets the guests, then the invitations made for an address that they came through,
     /// then the known guests, each in a transaction of its own; each guest forgotten tells whether their comments
     /// are to be deleted too.
-    async fn forgotten_entirely(
+    async fn forget_entirely(
         &self,
         known: &[KnownProjectGuestId],
         guests: &BTreeSet<GuestId>,
@@ -133,15 +121,16 @@ impl GuestsCore {
     ) -> Result<(), GuestsError> {
         let mut invitations = Vec::new();
         for guest in guests {
-            match self.guest_events.latest(&AggregateId::from(guest)).await {
-                Ok(standing) => {
-                    let joined = standing.state.joined();
-                    if let Through::Address(_) = joined.through {
-                        invitations.push(joined.invitation);
-                    }
-                }
-                Err(ServiceError::NotFound { .. }) => {}
-                Err(failure) => return Err(failure.into()),
+            let Some(standing) = self
+                .guest_events
+                .latest_if_any(&AggregateId::from(guest))
+                .await?
+            else {
+                continue;
+            };
+            let joined = standing.state.joined();
+            if let Through::Address(_) = joined.through {
+                invitations.push(joined.invitation);
             }
         }
 
@@ -157,4 +146,32 @@ impl GuestsCore {
 
         Ok(())
     }
+
+    /// What an invitation was issued as; one never issued, or forgotten, is not there.
+    async fn issued_invitation(
+        &self,
+        invitation: &GuestInvitationId,
+    ) -> Result<Issuing, GuestsError> {
+        self.invitation_events
+            .latest_if_any(&AggregateId::from(invitation))
+            .await?
+            .map(|standing| standing.state.issued().clone())
+            .ok_or(GuestsError::InvitationNotThere)
+    }
+}
+
+/// The address an invitation was meant for, where the token given is the one it keeps for forgetting it;
+/// an invitation for anyone else, or another token, is not there.
+fn address_forgotten_by<'a>(
+    issued: &'a Issuing,
+    given: &ForgetToken,
+) -> Result<&'a EmailAddress, GuestsError> {
+    let (Some(kept), Meant::ForAddress(email)) = (&issued.forget_token, &issued.meant) else {
+        return Err(GuestsError::InvitationNotThere);
+    };
+    if kept != given {
+        return Err(GuestsError::InvitationNotThere);
+    }
+
+    Ok(email)
 }

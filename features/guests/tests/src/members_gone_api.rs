@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use guests_contract::{GuestInvitationDTO, MakeGuestInvitationsRequest};
 use guests_messaging::WithdrawLinksOfMembersGoneListener;
-use inbox::{InMemoryInbox, Inboxed};
+use inbox::{InMemoryInbox, InboxedEffect};
 use messaging::{Listener, Message, RoutingKey};
 use serde_json::json;
 use transacting::InMemoryTransactions;
@@ -50,7 +50,7 @@ fn told(key: &str, name: &str, project: &str, account: &str) -> Message {
 
 /// Hears what the members tell, as the guests' listener does.
 async fn heard(guests: &Guests, message: &Message) {
-    let listener = Inboxed::new(
+    let listener = InboxedEffect::new(
         WithdrawLinksOfMembersGoneListener::new(guests.core.clone()),
         Arc::new(InMemoryTransactions::new()),
         Arc::new(InMemoryInbox::new(guests.clock.clone())),

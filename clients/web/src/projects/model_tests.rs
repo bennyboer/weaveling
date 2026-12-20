@@ -11,7 +11,7 @@ mod membership_tests {
 
     use super::*;
 
-    fn told(of: Option<&str>, event: serde_json::Value) -> FrameDTO {
+    fn a_frame(of: Option<&str>, event: serde_json::Value) -> FrameDTO {
         FrameDTO {
             of: of.map(str::to_owned),
             version: 2,
@@ -32,7 +32,7 @@ mod membership_tests {
             json!({ "name": "JOINED", "account": "account_1", "role": "reader" }),
         ] {
             assert_eq!(
-                membership_in(told(Some("project_1"), event)),
+                membership_in(a_frame(Some("project_1"), event)),
                 Some(Membership::Begun(project_1()))
             );
         }
@@ -46,7 +46,7 @@ mod membership_tests {
             json!({ "name": "REMOVED", "account": "account_1" }),
         ] {
             assert_eq!(
-                membership_in(told(Some("project_1"), event)),
+                membership_in(a_frame(Some("project_1"), event)),
                 Some(Membership::Ended(project_1()))
             );
         }
@@ -56,16 +56,16 @@ mod membership_tests {
     fn a_new_role_a_disbanding_or_a_frame_about_nothing_known_changes_no_list() {
         // expect: no membership begins or ends by any of them
         for frame in [
-            told(
+            a_frame(
                 Some("project_1"),
                 json!({ "name": "ROLE_CHANGED", "account": "account_1", "to": "author" }),
             ),
-            told(
+            a_frame(
                 Some("project_1"),
                 json!({ "name": "RENAMED", "project_name": "Weft" }),
             ),
-            told(Some("project_1"), json!({ "name": "DISBANDED" })),
-            told(
+            a_frame(Some("project_1"), json!({ "name": "DISBANDED" })),
+            a_frame(
                 None,
                 json!({ "name": "JOINED", "account": "account_1", "role": "reader" }),
             ),
@@ -115,7 +115,7 @@ mod told_about_tests {
         }
     }
 
-    fn told(of: &str, version: u64, event: serde_json::Value) -> FrameDTO {
+    fn a_frame(of: &str, version: u64, event: serde_json::Value) -> FrameDTO {
         FrameDTO {
             of: Some(of.to_owned()),
             version,
@@ -144,7 +144,7 @@ mod told_about_tests {
         // when: the start of a project not held is told
         let next = told_about(
             None,
-            told(
+            a_frame(
                 "project_2",
                 1,
                 json!({ "name": "STARTED", "project_name": "Heddle" }),
@@ -160,7 +160,7 @@ mod told_about_tests {
         // when: a rename of the next version is told
         let next = told_about(
             Some(&a_project("project_1", 1, "Loom")),
-            told(
+            a_frame(
                 "project_1",
                 2,
                 json!({ "name": "RENAMED", "project_name": "Weft" }),
@@ -180,7 +180,7 @@ mod told_about_tests {
         ] {
             let next = told_about(
                 Some(&a_project("project_1", 1, "Loom")),
-                told("project_1", 2, event),
+                a_frame("project_1", 2, event),
             );
 
             // then: the project keeps its name at the new version, updated when it changed
@@ -197,9 +197,9 @@ mod told_about_tests {
         ] {
             let gone = told_about(
                 Some(&a_project("project_1", 2, "Loom")),
-                told("project_1", 3, event.clone()),
+                a_frame("project_1", 3, event.clone()),
             );
-            let never = told_about(None, told("project_9", 4, event.clone()));
+            let never = told_about(None, a_frame("project_9", 4, event.clone()));
 
             // then: both are gone from the list
             assert_eq!(gone, Some(Told::Gone), "{event}");
@@ -212,7 +212,7 @@ mod told_about_tests {
         // when: a rename at the version held is told
         let next = told_about(
             Some(&a_project("project_1", 3, "Weft")),
-            told(
+            a_frame(
                 "project_1",
                 3,
                 json!({ "name": "RENAMED", "project_name": "Loom" }),
@@ -221,7 +221,7 @@ mod told_about_tests {
         // and: the start of a project held
         let again = told_about(
             Some(&a_project("project_1", 1, "Loom")),
-            told(
+            a_frame(
                 "project_1",
                 1,
                 json!({ "name": "STARTED", "project_name": "Loom" }),
@@ -241,40 +241,40 @@ mod told_about_tests {
         let started = json!({ "name": "STARTED", "project_name": "Weft" });
         let undated = FrameDTO {
             at: None,
-            ..told("project_1", 2, renamed.clone())
+            ..a_frame("project_1", 2, renamed.clone())
         };
         let cases = [
             (
                 "a change further on than the next",
                 held.clone(),
-                told("project_1", 3, renamed.clone()),
+                a_frame("project_1", 3, renamed.clone()),
             ),
             (
                 "a rename of a project not held",
                 None,
-                told("project_9", 2, renamed),
+                a_frame("project_9", 2, renamed),
             ),
             (
                 "a start whose later changes were missed",
                 None,
-                told("project_9", 2, started.clone()),
+                a_frame("project_9", 2, started.clone()),
             ),
             (
                 "a start of a held project further on",
                 held.clone(),
-                told("project_1", 2, started),
+                a_frame("project_1", 2, started),
             ),
             (
                 "an event not known",
                 held.clone(),
-                told("project_1", 2, json!({ "name": "ARCHIVED" })),
+                a_frame("project_1", 2, json!({ "name": "ARCHIVED" })),
             ),
             (
                 "a frame about no project",
                 held.clone(),
                 FrameDTO {
                     of: None,
-                    ..told("project_1", 2, json!({ "name": "DELETED" }))
+                    ..a_frame("project_1", 2, json!({ "name": "DELETED" }))
                 },
             ),
             ("a change that does not say when", held, undated),
@@ -304,7 +304,7 @@ mod described_taken_in_tests {
         }
     }
 
-    fn told(version: u64, event: serde_json::Value) -> FrameDTO {
+    fn a_frame(version: u64, event: serde_json::Value) -> FrameDTO {
         FrameDTO {
             of: Some("project_1".to_owned()),
             version,
@@ -317,7 +317,7 @@ mod described_taken_in_tests {
     fn a_rename_that_follows_on_renames_the_open_project() {
         // when: a rename of the next version is taken in
         let next = described(1)
-            .taken_in(told(
+            .taken_in(a_frame(
                 2,
                 json!({ "name": "RENAMED", "project_name": "The Weft" }),
             ))
@@ -333,7 +333,7 @@ mod described_taken_in_tests {
     fn changed_details_replace_the_details_and_keep_the_name() {
         // when: a change of details is taken in
         let next = described(1)
-            .taken_in(told(
+            .taken_in(a_frame(
                 2,
                 json!({ "name": "DETAILS_CHANGED", "language": "de", "quotation": "pointing-in", "description": "Ein Buch" }),
             ))
@@ -357,7 +357,7 @@ mod described_taken_in_tests {
     fn changed_marks_change_only_the_marks() {
         // when: a change of marks is taken in
         let next = described(1)
-            .taken_in(told(
+            .taken_in(a_frame(
                 2,
                 json!({ "name": "QUOTATION_CHANGED", "quotation": "pointing-in" }),
             ))
@@ -372,7 +372,7 @@ mod described_taken_in_tests {
     #[test]
     fn a_change_already_held_changes_nothing() {
         // when: a rename at the version held is taken in
-        let next = described(3).taken_in(told(
+        let next = described(3).taken_in(a_frame(
             3,
             json!({ "name": "RENAMED", "project_name": "The Weft" }),
         ));
@@ -387,14 +387,20 @@ mod described_taken_in_tests {
         let cases = [
             (
                 "a change further on than the next",
-                told(3, json!({ "name": "RENAMED", "project_name": "The Weft" })),
+                a_frame(3, json!({ "name": "RENAMED", "project_name": "The Weft" })),
             ),
-            ("the project deleted", told(2, json!({ "name": "DELETED" }))),
+            (
+                "the project deleted",
+                a_frame(2, json!({ "name": "DELETED" })),
+            ),
             (
                 "a start of a project already open",
-                told(2, json!({ "name": "STARTED", "project_name": "The Weft" })),
+                a_frame(2, json!({ "name": "STARTED", "project_name": "The Weft" })),
             ),
-            ("an event not known", told(2, json!({ "name": "ARCHIVED" }))),
+            (
+                "an event not known",
+                a_frame(2, json!({ "name": "ARCHIVED" })),
+            ),
         ];
 
         // then: none of them can be taken in
@@ -407,7 +413,7 @@ mod described_taken_in_tests {
     fn a_trashing_told_after_what_is_held_says_the_open_project_went_to_the_trash() {
         // given: a trashing at any version
         let trashing = |version| {
-            told(
+            a_frame(
                 version,
                 json!({ "name": "TRASHED", "until": "2026-12-02T10:00:00Z" }),
             )
@@ -425,8 +431,8 @@ mod described_taken_in_tests {
             "a trashing already held is old news"
         );
         // and: neither does a deletion or a restoring
-        assert!(!described(1).trashed_by(&told(2, json!({ "name": "DELETED" }))));
-        assert!(!described(1).trashed_by(&told(2, json!({ "name": "RESTORED" }))));
+        assert!(!described(1).trashed_by(&a_frame(2, json!({ "name": "DELETED" }))));
+        assert!(!described(1).trashed_by(&a_frame(2, json!({ "name": "RESTORED" }))));
     }
 }
 
@@ -436,7 +442,7 @@ mod awaited_tests {
 
     use super::*;
 
-    fn told(version: u64, event: serde_json::Value) -> FrameDTO {
+    fn a_frame(version: u64, event: serde_json::Value) -> FrameDTO {
         FrameDTO {
             of: Some("project_1".to_owned()),
             version,
@@ -486,7 +492,7 @@ mod awaited_tests {
     #[test]
     fn a_change_told_awaits_the_project_listed_at_least_at_its_version() {
         // when: a change is told
-        let awaited = awaited_in_the_list(&told(
+        let awaited = awaited_in_the_list(&a_frame(
             3,
             json!({ "name": "RENAMED", "project_name": "The Weft" }),
         ))
@@ -513,7 +519,7 @@ mod awaited_tests {
             json!({ "name": "TRASHED", "until": "2026-12-03T10:00:00Z" }),
             json!({ "name": "DELETED" }),
         ] {
-            let awaited = awaited_in_the_list(&told(3, event.clone())).expect("awaited");
+            let awaited = awaited_in_the_list(&a_frame(3, event.clone())).expect("awaited");
 
             // then: only a list without the project holds it
             assert!(!awaited.holds(&listed(2)), "{event}");
@@ -534,7 +540,7 @@ mod awaited_tests {
         // then: neither it nor an unknown event awaits anything
         assert_eq!(awaited_in_the_list(&nameless), None);
         assert_eq!(
-            awaited_in_the_list(&told(3, json!({ "name": "ARCHIVED" }))),
+            awaited_in_the_list(&a_frame(3, json!({ "name": "ARCHIVED" }))),
             None
         );
     }
@@ -542,12 +548,12 @@ mod awaited_tests {
     #[test]
     fn a_project_trashed_is_awaited_in_the_trash_and_one_restored_out_of_it() {
         // when: a trashing and a restoring are told
-        let trashed = awaited_in_the_trash(&told(
+        let trashed = awaited_in_the_trash(&a_frame(
             2,
             json!({ "name": "TRASHED", "until": "2026-12-03T10:00:00Z" }),
         ))
         .expect("a trashing is awaited in the trash");
-        let restored = awaited_in_the_trash(&told(3, json!({ "name": "RESTORED" })))
+        let restored = awaited_in_the_trash(&a_frame(3, json!({ "name": "RESTORED" })))
             .expect("a restoring is awaited out of it");
 
         // then: only a trash with the project holds the trashing
@@ -561,7 +567,7 @@ mod awaited_tests {
     #[test]
     fn a_project_purged_is_awaited_out_of_the_trash() {
         // when: a deletion is told
-        let purged = awaited_in_the_trash(&told(4, json!({ "name": "DELETED" })))
+        let purged = awaited_in_the_trash(&a_frame(4, json!({ "name": "DELETED" })))
             .expect("a project purged leaves the trash, so the trash is asked again");
 
         // then: only a trash without the project holds it
@@ -577,7 +583,7 @@ mod awaited_tests {
             json!({ "name": "ARCHIVED" }),
         ] {
             assert_eq!(
-                awaited_in_the_trash(&told(2, event.clone())),
+                awaited_in_the_trash(&a_frame(2, event.clone())),
                 None,
                 "{event}"
             );

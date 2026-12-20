@@ -202,7 +202,7 @@ fn place_type_and_id(place: &Place) -> (&'static str, &str) {
     }
 }
 
-fn appeared_from(row: &SqliteRow) -> Result<Option<Subject>, CatalogError> {
+fn to_subject(row: &SqliteRow) -> Result<Option<Subject>, CatalogError> {
     let subject_type: String = row.try_get("subject_type").map_err(CatalogError::backend)?;
     let subject_id: String = row.try_get("subject_id").map_err(CatalogError::backend)?;
     let present: bool = row.try_get("present").map_err(CatalogError::backend)?;
@@ -360,7 +360,7 @@ impl AppearanceCatalog for SqliteAppearanceCatalog {
 
         let mut appeared = Vec::new();
         for row in &forgotten {
-            appeared.extend(appeared_from(row)?);
+            appeared.extend(to_subject(row)?);
         }
         appeared.sort();
 
@@ -472,7 +472,7 @@ impl AppearanceCatalog for SqliteAppearanceCatalog {
 
         let mut appeared = Vec::new();
         for row in &forgotten {
-            appeared.extend(appeared_from(row)?);
+            appeared.extend(to_subject(row)?);
         }
         appeared.sort();
         appeared.dedup();

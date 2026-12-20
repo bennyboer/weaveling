@@ -49,16 +49,16 @@ pub fn awaited(told: &FrameDTO) -> Option<Awaited<IdeaId>> {
 pub fn changed_by(held: Option<&Idea>, heard: Heard<IdeaId, IdeaEventDTO>) -> Option<Told<Idea>> {
     let Some(held) = held else {
         return match heard.event {
-            IdeaEventDTO::Captured { project, title } if heard.version == 1 => {
-                Some(Told::Changed(Idea {
+            IdeaEventDTO::Captured { project, title } => (heard.version == 1).then(|| {
+                Told::Changed(Idea {
                     id: heard.of,
                     version: heard.version,
                     project: ProjectId::from(project),
                     title,
-                }))
-            }
+                })
+            }),
             IdeaEventDTO::Discarded => Some(Told::Gone),
-            _ => None,
+            IdeaEventDTO::Retitled { .. } => None,
         };
     };
     match heard.event {

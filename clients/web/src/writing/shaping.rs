@@ -70,7 +70,7 @@ impl working_copy::Intent<Outline> for Intent {
                 Self::Retitle {
                     section: before, ..
                 },
-            ) if section == before => Some(self.clone()),
+            ) => (section == before).then(|| self.clone()),
             _ => None,
         }
     }

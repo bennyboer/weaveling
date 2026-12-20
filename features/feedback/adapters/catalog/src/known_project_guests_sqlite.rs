@@ -6,7 +6,6 @@ use feedback_core::{CatalogError, KnownProjectGuestCatalog, KnownProjectGuestLin
 use sqlx::{Row, SqlitePool};
 use time::OffsetDateTime;
 use transacting::Transaction;
-use transacting::sqlite::connection;
 
 use crate::kept;
 
@@ -74,7 +73,7 @@ impl SqliteKnownProjectGuestCatalog {
 
 #[async_trait]
 impl KnownProjectGuestCatalog for SqliteKnownProjectGuestCatalog {
-    async fn joined(
+    async fn keep_joined_guest(
         &self,
         transaction: &mut Transaction,
         known: &KnownProjectGuestLink,
@@ -85,14 +84,14 @@ impl KnownProjectGuestCatalog for SqliteKnownProjectGuestCatalog {
             .bind(guest.as_str())
             .bind(known.as_str())
             .bind(kept::moments::written(at))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
         Ok(())
     }
 
-    async fn consents_to_mentions(
+    async fn keep_consent_to_mentions(
         &self,
         transaction: &mut Transaction,
         known: &KnownProjectGuestLink,
@@ -105,14 +104,14 @@ impl KnownProjectGuestCatalog for SqliteKnownProjectGuestCatalog {
             .bind(consents)
             .bind(kept::moments::written(at))
             .bind(i64::try_from(version).map_err(CatalogError::backend)?)
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
         Ok(())
     }
 
-    async fn left(
+    async fn let_go_of_guest(
         &self,
         transaction: &mut Transaction,
         known: &KnownProjectGuestLink,
@@ -121,7 +120,7 @@ impl KnownProjectGuestCatalog for SqliteKnownProjectGuestCatalog {
         sqlx::query(LEFT)
             .bind(guest.as_str())
             .bind(known.as_str())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
 
@@ -137,13 +136,15 @@ impl KnownProjectGuestCatalog for SqliteKnownProjectGuestCatalog {
         sqlx::query(LAY_TOMBSTONE)
             .bind(known.as_str())
             .bind(kept::moments::written(at))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         for forgetting in [FORGET_GUESTS, FORGET_CONSENTS] {
             sqlx::query(forgetting)
                 .bind(known.as_str())
-                .execute(connection(transaction).map_err(CatalogError::backend)?)
+                .execute(
+                    transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?,
+                )
                 .await
                 .map_err(CatalogError::backend)?;
         }
@@ -160,7 +161,7 @@ impl KnownProjectGuestCatalog for SqliteKnownProjectGuestCatalog {
         Ok(sqlx::query(FORGET_OLD_TOMBSTONES)
             .bind(kept::moments::written(before))
             .bind(i64::try_from(at_most).unwrap_or(i64::MAX))
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::sqlite::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?
             .rows_affected())

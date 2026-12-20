@@ -1229,17 +1229,17 @@ macro_rules! catalog_conformance_case {
     ($workbench:ty, $case:ident) => {
         #[tokio::test]
         async fn $case() {
-            use $crate::suite::Workbench;
+            use $crate::catalog_suite::Workbench;
 
             let bench = <$workbench>::setup().await;
-            $crate::suite::$case(&bench).await;
+            $crate::catalog_suite::$case(&bench).await;
             bench.cleanup().await;
         }
     };
 }
 
 #[macro_export]
-macro_rules! conformance_tests {
+macro_rules! catalog_conformance_tests {
     ($workbench:ty) => {
         $crate::catalog_conformance_case!($workbench, nothing_is_used_where_nothing_is_kept);
         $crate::catalog_conformance_case!($workbench, nothing_is_held_where_nothing_is_kept);

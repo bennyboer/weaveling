@@ -422,7 +422,7 @@ mod tests {
     use crate::InMemoryInvitationCatalog;
     use transacting::{InMemoryTransactions, Transactions};
 
-    use crate::suite::Workbench;
+    use crate::invitations_suite::Workbench;
 
     struct InMemory(InMemoryInvitationCatalog, InMemoryTransactions);
 

@@ -105,7 +105,10 @@ async fn worked_with(
         .map_err(problem_of)?;
 
     Ok(Json(
-        offered.iter().map(transformer::worked_with_dto).collect(),
+        offered
+            .iter()
+            .map(transformer::to_worked_with_dto)
+            .collect(),
     ))
 }
 
@@ -134,7 +137,7 @@ async fn list(
     Extension(acting): Extension<Acting>,
     Query(paging): Query<Paging>,
 ) -> Result<Json<InvitationPageDTO>, Problem> {
-    let after = paging.after.as_deref().map(invitation_named).transpose()?;
+    let after = paging.after.as_deref().map(to_invitation_id).transpose()?;
     let mut found = match paging.project.as_deref() {
         None => {
             invitations
@@ -159,7 +162,7 @@ async fn list(
     }))
 }
 
-fn invitation_named(raw: &str) -> Result<InvitationId, Problem> {
+fn to_invitation_id(raw: &str) -> Result<InvitationId, Problem> {
     raw.parse().map_err(|_| {
         Problem::rejected(refused::INVITATION_ID_INVALID, "this is no invitation's id")
     })
@@ -183,7 +186,7 @@ async fn withdraw(
     Path(invitation): Path<String>,
     headers: HeaderMap,
 ) -> Result<StatusCode, Problem> {
-    let invitation = invitation_named(&invitation)?;
+    let invitation = to_invitation_id(&invitation)?;
 
     invitations
         .withdraw(&acting, &invitation, serving::demanded(&headers)?)

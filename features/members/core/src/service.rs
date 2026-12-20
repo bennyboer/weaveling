@@ -93,6 +93,16 @@ impl MembersService {
     ) -> Result<Standing<Members>, MembersCoreError> {
         Ok(self.events.latest(&AggregateId::from(project)).await?)
     }
+
+    pub async fn latest_if_any(
+        &self,
+        project: &ProjectLink,
+    ) -> Result<Option<Standing<Members>>, MembersCoreError> {
+        Ok(self
+            .events
+            .latest_if_any(&AggregateId::from(project))
+            .await?)
+    }
 }
 
 #[cfg(test)]

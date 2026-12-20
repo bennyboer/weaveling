@@ -16,7 +16,7 @@ impl ReadingsCore {
             .due_for_deletion(self.clock.now(), at_most)
             .await?
         {
-            if self.deleted_by_the_system(&copy).await? {
+            if self.delete_by_the_system(&copy).await? {
                 deleted += 1;
             }
         }
@@ -32,14 +32,14 @@ impl ReadingsCore {
             .copies_of(&ProjectLink::from(project))
             .await?
         {
-            self.deleted_by_the_system(&copy).await?;
+            self.delete_by_the_system(&copy).await?;
         }
 
         Ok(())
     }
 
     /// Deletes a copy as the system, with what it holds; whether it was there to delete.
-    async fn deleted_by_the_system(&self, copy: &ReadingCopyId) -> Result<bool, ReadingsError> {
+    async fn delete_by_the_system(&self, copy: &ReadingCopyId) -> Result<bool, ReadingsError> {
         let deleted = transacting::retrying!(&*self.transactions, |transaction| {
             self.events
                 .execute(

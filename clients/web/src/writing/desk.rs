@@ -168,7 +168,7 @@ impl WritingDesk {
                 self.loose.remember(listed);
             },
             move |summary| {
-                self.labels.told(summary);
+                self.labels.take_in_title(summary);
                 self.loose.include(vec![summary.id.clone()]);
             },
             move |failure| self.problems.tell(failure),
@@ -188,9 +188,10 @@ impl WritingDesk {
             task::spawn_local(async move {
                 match statistics::word_counts(&project).await {
                     Ok(counted) => {
-                        self.word_count.told(counted);
-                        self.word_count
-                            .told(counts_told_meanwhile.try_get_value().unwrap_or_default());
+                        self.word_count.take_in_counts(counted);
+                        self.word_count.take_in_counts(
+                            counts_told_meanwhile.try_get_value().unwrap_or_default(),
+                        );
                     }
                     Err(failure) => self.problems.tell(failure),
                 }
@@ -203,7 +204,7 @@ impl WritingDesk {
                 if let Ok(found) = serde_json::from_value::<WordCountDTO>(told.event) {
                     let count = crate::statistics::model::to_scene_word_count(found);
                     _ = counts_told_meanwhile.try_update_value(|told| told.push(count.clone()));
-                    self.word_count.told(vec![count]);
+                    self.word_count.take_in_counts(vec![count]);
                 }
             },
             asking,

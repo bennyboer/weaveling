@@ -7,6 +7,7 @@ use crate::guests::model::{InvitedTo, Joined, Subject};
 use crate::guests::reading;
 use crate::guests::service;
 use crate::guests::ways_in::{Shared, WaysIn};
+use crate::projects::model::ProjectId;
 use crate::shared::browser::route;
 use crate::shared::networking::http::ApiError;
 use crate::shared::networking::problem;
@@ -200,11 +201,11 @@ fn joined_card(joined: Joined) -> impl IntoView {
 
 /// A member of the project reads the subject in it, so the link leads them there instead of to joining.
 /// The page is loaded anew, as the link's page lies outside the router's routes.
-fn into_own_project(project: &str, subject: &Subject) {
+fn into_own_project(project: &ProjectId, subject: &Subject) {
     let Subject::ReadingCopy(copy) = subject;
     _ = window()
         .location()
-        .replace(&route::reading_copy(project, copy));
+        .replace(&route::reading_copy(project.as_str(), copy.as_str()));
 }
 
 /// A link that lets nobody in, telling neither who shares it nor what, as a link may have been passed on.

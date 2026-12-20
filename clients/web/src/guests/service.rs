@@ -8,7 +8,8 @@ use guests_contract::{
 };
 
 use crate::guests::model::{
-    GuestInvitation, InvitedTo, Joined, JoinedGuest, JoinedSubject, KnownGuest,
+    GuestId, GuestInvitation, GuestInvitationId, InvitedTo, Joined, JoinedGuest, JoinedSubject,
+    KnownGuest, KnownGuestId,
 };
 use crate::readings::reading_copies::ReadingCopyId;
 use crate::shared::networking::http;
@@ -53,7 +54,7 @@ pub async fn issue_invitation(
 pub struct EmailInvitations {
     pub reading_copy: ReadingCopyId,
     pub emails: Vec<String>,
-    pub known: Vec<String>,
+    pub known: Vec<KnownGuestId>,
     pub password: Option<String>,
     pub language: Language,
 }
@@ -71,7 +72,11 @@ pub async fn invite_by_email(
         ForWhomDTO::People {
             emails: invitations.emails,
             language,
-            known: invitations.known,
+            known: invitations
+                .known
+                .iter()
+                .map(|known| known.as_str().to_owned())
+                .collect(),
         },
     )
     .await
@@ -80,7 +85,7 @@ pub async fn invite_by_email(
 /// Invites a known guest to a copy by a link of their own, told in the language they joined with.
 pub async fn invite_known_guest(
     copy: &ReadingCopyId,
-    known: &str,
+    known: &KnownGuestId,
 ) -> Result<Vec<GuestInvitation>, ApiError> {
     issued(
         copy,
@@ -88,7 +93,7 @@ pub async fn invite_known_guest(
         ForWhomDTO::People {
             emails: Vec::new(),
             language: None,
-            known: vec![known.to_owned()],
+            known: vec![known.as_str().to_owned()],
         },
     )
     .await
@@ -114,7 +119,7 @@ async fn issued(
 }
 
 /// Shares a link made for an address with it again; whoever shared it is told if it cannot be mailed.
-pub async fn mail_again(invitation: &str) -> Result<(), ApiError> {
+pub async fn mail_again(invitation: &GuestInvitationId) -> Result<(), ApiError> {
     let response = http::sent(Request::post(&format!("{INVITATIONS}/{invitation}/mail"))).await?;
 
     http::checked(response, INVITATION).await.map(|_| ())
@@ -128,7 +133,7 @@ pub async fn mails_guests() -> Result<bool, ApiError> {
 }
 
 /// Withdraws an invitation for good: its link leads nowhere any more, and nobody joins through it.
-pub async fn withdraw(invitation: &str) -> Result<(), ApiError> {
+pub async fn withdraw(invitation: &GuestInvitationId) -> Result<(), ApiError> {
     let response = http::sent(Request::post(&format!(
         "{INVITATIONS}/{invitation}/withdrawn"
     )))
@@ -180,20 +185,20 @@ pub async fn known_guests_around(copy: &ReadingCopyId) -> Result<Vec<KnownGuest>
 
 /// Forgets a known guest, so they are no longer offered to be invited again.
 /// They keep reading where they joined.
-pub async fn forget_known_guest(known: &str) -> Result<(), ApiError> {
+pub async fn forget_known_guest(known: &KnownGuestId) -> Result<(), ApiError> {
     let response = http::sent(Request::delete(&format!("{KNOWN}/{known}"))).await?;
 
     http::checked(response, KNOWN_GUEST).await.map(|_| ())
 }
 
 /// Forgets a known guest as if they had asked to be forgotten: their access ends and their drafts go.
-pub async fn forget_known_guest_entirely(known: &str) -> Result<(), ApiError> {
+pub async fn forget_known_guest_entirely(known: &KnownGuestId) -> Result<(), ApiError> {
     let response = http::sent(Request::delete(&format!("{KNOWN}/{known}/entirely"))).await?;
 
     http::checked(response, KNOWN_GUEST).await.map(|_| ())
 }
 
-pub async fn shut_out(guest: &str) -> Result<(), ApiError> {
+pub async fn shut_out(guest: &GuestId) -> Result<(), ApiError> {
     let response = http::sent(Request::put(&format!("{GUESTS}/{guest}/shut-out"))).await?;
 
     http::checked(response, GUEST).await.map(|_| ())
@@ -201,7 +206,7 @@ pub async fn shut_out(guest: &str) -> Result<(), ApiError> {
 
 /// Sends someone who left an address a new link of their own by mail; the one before stops working,
 /// and their sessions end. Answers whether the mail went out.
-pub async fn send_link_again(guest: &str) -> Result<bool, ApiError> {
+pub async fn send_link_again(guest: &GuestId) -> Result<bool, ApiError> {
     let response = http::sent(Request::post(&format!("{GUESTS}/{guest}/link"))).await?;
     let told: MailedResponse = http::parsed(response, GUEST).await?;
 
@@ -209,7 +214,7 @@ pub async fn send_link_again(guest: &str) -> Result<bool, ApiError> {
 }
 
 /// Lets someone shut out back in.
-pub async fn let_back_in(guest: &str) -> Result<(), ApiError> {
+pub async fn let_back_in(guest: &GuestId) -> Result<(), ApiError> {
     let response = http::sent(Request::delete(&format!("{GUESTS}/{guest}/shut-out"))).await?;
 
     http::checked(response, GUEST).await.map(|_| ())

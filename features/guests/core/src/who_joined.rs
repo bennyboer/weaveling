@@ -1,4 +1,4 @@
-use eventsourcing::{Agent, AggregateId, ServiceError};
+use eventsourcing::{Agent, AggregateId};
 use time::OffsetDateTime;
 
 use crate::error::GuestsError;
@@ -58,20 +58,20 @@ impl GuestsCore {
     /// Shuts a guest out of what they joined, for an owner or an author of its project; one shut out already
     /// changes nothing. Their sessions let nobody act while they are shut out, and they do not come back.
     pub async fn shut_out(&self, guest: &str, agent: &Agent) -> Result<(), GuestsError> {
-        self.changed_by_the_authors(guest, GuestCommand::ShutOut, agent)
+        self.carry_out_as_owner_or_author(guest, GuestCommand::ShutOut, agent)
             .await
     }
 
     /// Lets a guest shut out back in, for an owner or an author of what they joined; one let in already
     /// changes nothing.
     pub async fn let_back_in(&self, guest: &str, agent: &Agent) -> Result<(), GuestsError> {
-        self.changed_by_the_authors(guest, GuestCommand::LetBackIn, agent)
+        self.carry_out_as_owner_or_author(guest, GuestCommand::LetBackIn, agent)
             .await
     }
 
     /// Carries out a command on a guest as an owner or an author of the project of what they joined;
     /// a guest never heard of, or someone who may not read that project, finds no guest there.
-    async fn changed_by_the_authors(
+    async fn carry_out_as_owner_or_author(
         &self,
         guest: &str,
         command: GuestCommand,
@@ -99,23 +99,26 @@ impl GuestsCore {
 
     /// The name a guest without an account goes by; none for an account, or a guest never heard of.
     pub async fn name_of_guest(&self, guest: &GuestId) -> Result<Option<String>, GuestsError> {
-        match self.existing_guest(guest).await {
-            Ok(standing) => Ok(standing
-                .joined()
-                .who
-                .name()
-                .map(|name| name.as_str().to_owned())),
-            Err(GuestsError::GuestNotThere) => Ok(None),
-            Err(failure) => Err(failure),
-        }
+        Ok(self
+            .guest_events
+            .latest_if_any(&AggregateId::from(guest))
+            .await?
+            .and_then(|standing| {
+                standing
+                    .state
+                    .joined()
+                    .who
+                    .name()
+                    .map(|name| name.as_str().to_owned())
+            }))
     }
 
     /// A guest as they stand; one never heard of is not there.
     pub(crate) async fn existing_guest(&self, guest: &GuestId) -> Result<Guest, GuestsError> {
-        match self.guest_events.latest(&AggregateId::from(guest)).await {
-            Ok(standing) => Ok(standing.state),
-            Err(ServiceError::NotFound { .. }) => Err(GuestsError::GuestNotThere),
-            Err(failure) => Err(failure.into()),
-        }
+        self.guest_events
+            .latest_if_any(&AggregateId::from(guest))
+            .await?
+            .map(|standing| standing.state)
+            .ok_or(GuestsError::GuestNotThere)
     }
 }

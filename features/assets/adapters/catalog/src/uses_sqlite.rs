@@ -60,7 +60,7 @@ impl SqliteAssetUses {
 
 #[async_trait]
 impl AssetUses for SqliteAssetUses {
-    async fn used_for(
+    async fn keep_uses(
         &self,
         transaction: &mut Transaction,
         purpose: Purpose,
@@ -69,13 +69,13 @@ impl AssetUses for SqliteAssetUses {
         version: Version,
         at: OffsetDateTime,
     ) -> Result<(), CatalogError> {
-        let purpose = crate::written::purpose_written(purpose);
-        let (holder_kind, holder) = crate::written::holder_written(by);
+        let purpose = crate::kept::uses::to_purpose_column(purpose);
+        let (holder_kind, holder) = crate::kept::uses::to_holder_columns(by);
         let stored: Option<i64> = sqlx::query_scalar(HOLD)
             .bind(purpose)
             .bind(holder_kind)
             .bind(&holder)
-            .bind(crate::written::size_written(version.count())?)
+            .bind(crate::kept::to_size_column(version.count())?)
             .bind(assets.is_empty().then(|| clock::text::written(at)))
             .fetch_optional(connection(transaction).map_err(CatalogError::backend)?)
             .await
@@ -139,8 +139,8 @@ impl AssetUses for SqliteAssetUses {
                 Ok((
                     asset.parse().map_err(CatalogError::backend)?,
                     AssetUse {
-                        purpose: crate::written::purpose_read(&purpose)?,
-                        by: crate::written::holder_read(&holder_kind, &holder)?,
+                        purpose: crate::kept::uses::to_purpose(&purpose)?,
+                        by: crate::kept::uses::to_holder(&holder_kind, &holder)?,
                     },
                 ))
             })
@@ -156,11 +156,13 @@ impl AssetUses for SqliteAssetUses {
     ) -> Result<(), CatalogError> {
         sqlx::query(KEEP_READING_COPY)
             .bind(copy.to_string())
-            .bind(crate::written::size_written(version.count())?)
+            .bind(crate::kept::to_size_column(version.count())?)
             .bind(open_until.map(clock::text::written))
-            .bind(crate::written::purpose_written(Purpose::ReadingCopyImage))
-            .bind(crate::written::holder_written(&Holder::ReadingCopy(copy.clone())).0)
-            .bind(crate::written::size_written(LAST_VERSION.count())?)
+            .bind(crate::kept::uses::to_purpose_column(
+                Purpose::ReadingCopyImage,
+            ))
+            .bind(crate::kept::uses::to_holder_columns(&Holder::ReadingCopy(copy.clone())).0)
+            .bind(crate::kept::to_size_column(LAST_VERSION.count())?)
             .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;

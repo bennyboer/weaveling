@@ -14,7 +14,7 @@ fn body(event: &AssetEvent) -> Option<AssetEventDTO> {
             image,
             total_size,
         } => AssetEventDTO::Uploaded {
-            owner: owner_told(owner),
+            owner: to_owner_dto(owner),
             content_type: image.format.content_type().to_owned(),
             width: image.width,
             height: image.height,
@@ -26,7 +26,7 @@ fn body(event: &AssetEvent) -> Option<AssetEventDTO> {
     })
 }
 
-fn owner_told(owner: &Owner) -> OwnerDTO {
+fn to_owner_dto(owner: &Owner) -> OwnerDTO {
     match owner {
         Owner::Project(project) => OwnerDTO::Project(project.to_string()),
         Owner::Account(account) => OwnerDTO::Account(account.to_string()),

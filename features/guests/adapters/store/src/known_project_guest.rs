@@ -138,10 +138,10 @@ impl TryFrom<StoredKnownProjectGuestEvent> for KnownProjectGuestEvent {
             } => Self::Joined {
                 project: ProjectLink::from(project.as_str()),
                 who: KnownAs::try_from(who)?,
-                guest: guest_of(&guest)?,
+                guest: to_guest(&guest)?,
                 name: name.map(GuestName::kept),
                 subject: Subject::from(subject),
-                invited_address: invited_address.as_deref().map(address_of).transpose()?,
+                invited_address: invited_address.as_deref().map(to_address).transpose()?,
             },
             StoredKnownProjectGuestEvent::ConsentGiven(consent) => {
                 Self::ConsentGiven(Consent::from(consent))
@@ -151,7 +151,7 @@ impl TryFrom<StoredKnownProjectGuestEvent> for KnownProjectGuestEvent {
             }
             StoredKnownProjectGuestEvent::Contacted => Self::Contacted,
             StoredKnownProjectGuestEvent::Renamed(name) => Self::Renamed(GuestName::kept(name)),
-            StoredKnownProjectGuestEvent::Left(guest) => Self::Left(guest_of(&guest)?),
+            StoredKnownProjectGuestEvent::Left(guest) => Self::Left(to_guest(&guest)?),
             StoredKnownProjectGuestEvent::Forgotten => Self::Forgotten,
             StoredKnownProjectGuestEvent::Snapshotted {
                 project,
@@ -167,11 +167,11 @@ impl TryFrom<StoredKnownProjectGuestEvent> for KnownProjectGuestEvent {
                 who: KnownAs::try_from(who)?,
                 guests: guests
                     .iter()
-                    .map(|guest| guest_of(guest))
+                    .map(|guest| to_guest(guest))
                     .collect::<Result<BTreeSet<_>, ()>>()?,
                 name: name.map(GuestName::kept),
                 subjects: subjects.into_iter().map(Subject::from).collect(),
-                invited_address: invited_address.as_deref().map(address_of).transpose()?,
+                invited_address: invited_address.as_deref().map(to_address).transpose()?,
                 consents: consents.into_iter().map(Consent::from).collect(),
                 last_contacted_at,
             },
@@ -179,11 +179,11 @@ impl TryFrom<StoredKnownProjectGuestEvent> for KnownProjectGuestEvent {
     }
 }
 
-fn guest_of(stored: &str) -> Result<GuestId, ()> {
+fn to_guest(stored: &str) -> Result<GuestId, ()> {
     stored.parse::<GuestId>().map_err(|_| ())
 }
 
-fn address_of(stored: &str) -> Result<EmailAddress, ()> {
+fn to_address(stored: &str) -> Result<EmailAddress, ()> {
     EmailAddress::new(stored).map_err(|_| ())
 }
 
@@ -202,7 +202,7 @@ impl TryFrom<StoredKnownAs> for KnownAs {
 
     fn try_from(stored: StoredKnownAs) -> Result<Self, ()> {
         Ok(match stored {
-            StoredKnownAs::Address(email) => Self::Address(address_of(&email)?),
+            StoredKnownAs::Address(email) => Self::Address(to_address(&email)?),
             StoredKnownAs::Account(account) => Self::Account(AccountId::from(account.as_str())),
         })
     }

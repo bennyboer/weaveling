@@ -41,15 +41,13 @@ pub enum Scope {
     Project { project: String, role: Role },
 }
 
-impl Scope {
-    pub fn told(&self) -> ScopeDTO {
-        match self {
-            Self::Instance => ScopeDTO::Instance,
-            Self::Project { project, role } => ScopeDTO::Project {
-                project: project.clone(),
-                role: role.named().to_owned(),
-            },
-        }
+pub fn to_scope_dto(scope: &Scope) -> ScopeDTO {
+    match scope {
+        Scope::Instance => ScopeDTO::Instance,
+        Scope::Project { project, role } => ScopeDTO::Project {
+            project: project.clone(),
+            role: role.named().to_owned(),
+        },
     }
 }
 
@@ -254,15 +252,14 @@ mod tests {
                 role: Role::Reader,
             },
         ] {
-            assert_eq!(to_scope(scope.told()), Ok(scope));
+            assert_eq!(to_scope(to_scope_dto(&scope)), Ok(scope));
         }
         // and: a project's scope is told with its role by name
         assert_eq!(
-            Scope::Project {
+            to_scope_dto(&Scope::Project {
                 project: "project_1".to_owned(),
                 role: Role::Author,
-            }
-            .told(),
+            }),
             ScopeDTO::Project {
                 project: "project_1".to_owned(),
                 role: "author".to_owned(),

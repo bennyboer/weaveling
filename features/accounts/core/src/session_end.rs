@@ -35,9 +35,14 @@ impl Ending for EndingSession {
             let deadline =
                 tokio::time::sleep(std::time::Duration::try_from(left).unwrap_or_default());
             tokio::select! {
-                () = deadline => match self.accounts.running_until(&self.token).await {
-                    Some(later) if later > until => until = later,
-                    _ => return,
+                () = deadline => {
+                    let Some(later) = self.accounts.running_until(&self.token).await else {
+                        return;
+                    };
+                    if later <= until {
+                        return;
+                    }
+                    until = later;
                 },
                 _ = checks.changed() => {}
             }

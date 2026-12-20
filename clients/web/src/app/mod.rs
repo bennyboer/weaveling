@@ -21,7 +21,7 @@ use leptos::prelude::*;
 use leptos::{IntoView, ev, view};
 use leptos_router::components::{Route, Router, Routes};
 use leptos_router::location::Location;
-use leptos_router::{Lazy, hooks, path};
+use leptos_router::{Lazy, LazyRoute, hooks, path};
 
 use crate::accounts::deletion_pending::DeletionPendingPage;
 use crate::accounts::invitation::InvitationPage;
@@ -29,11 +29,12 @@ use crate::accounts::sign_in::SignInPage;
 use crate::accounts::unreachable::UnreachablePage;
 use crate::accounts::{CurrentSession, Screen, SignInState};
 use crate::app::lazy::{
-    BlockedRoute, BoardRoute, FeedbackPieceRoute, FeedbackRoute, IdeaRoute, IdeasRoute,
-    InstanceAccountsRoute, InstanceInvitationsRoute, InstanceRoute, InstanceStorageRoute,
-    LooseScenesRoute, MembersInvitedRoute, MembersRoute, NotificationSettingsRoute, OutlineRoute,
-    PersonRoute, ProjectRoute, ReadRoute, SecurityRoute, SharedSubjectRoute, SharedWithYouRoute,
-    StorageRoute, TrashRoute, WorkspaceOpened, WriteRoute, YourAccountRoute,
+    BlockedRoute, BoardRoute, FeedbackPieceRoute, FeedbackRoute, GuestReadingRoute, IdeaRoute,
+    IdeasRoute, InstanceAccountsRoute, InstanceInvitationsRoute, InstanceRoute,
+    InstanceStorageRoute, LooseScenesRoute, MembersInvitedRoute, MembersRoute,
+    NotificationSettingsRoute, OutlineRoute, PersonRoute, ProjectRoute, ReadRoute, SecurityRoute,
+    SharedSubjectRoute, SharedWithYouRoute, StorageRoute, TrashRoute, WorkspaceOpened, WriteRoute,
+    YourAccountRoute,
 };
 use crate::app::missing::MissingPage;
 use crate::app::workspace::{WorkspacePage, WorkspacePageProps};
@@ -64,7 +65,7 @@ pub fn App() -> impl IntoView {
     provide_context(FollowedFeedback::none());
     crate::accounts::follow_the_accounts_language(session, speech);
 
-    window_event_listener(ev::click, move |_| overlays.close_menu());
+    window_event_listener(ev::click, move |_| overlays.menu.close());
     window_event_listener(ev::keydown, move |event| {
         if event.key() == "Escape" {
             overlays.close_all();
@@ -152,7 +153,9 @@ fn followed_page(following: Following, location: &Location) -> AnyView {
             let leads_to = location.query.with_untracked(|query| query.get("feedback"));
             guests::coming_back::signed_in_once_page(token(), leads_to).into_any()
         }
-        Following::GuestReading => guests::reading::guest_reading_page().into_any(),
+        Following::GuestReading => {
+            Suspend::new(GuestReadingRoute::view(GuestReadingRoute::data())).into_any()
+        }
         Following::GuestForget => guests::forgetting::forget_page(token()).into_any(),
         Following::GuestForgotten => guests::forgetting::forgotten_page().into_any(),
         Following::Unsubscribe => {

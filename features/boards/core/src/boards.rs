@@ -104,7 +104,7 @@ impl BoardsCore {
         self.assert_idea_of_no_other_project(&idea, &project)
             .await?;
 
-        self.carried_out(
+        self.carry_out(
             &board,
             BoardCommand::Pin { idea, at, size },
             expected,
@@ -122,7 +122,7 @@ impl BoardsCore {
         expected: Option<Version>,
         agent: &Agent,
     ) -> Result<Standing<Board>, BoardsError> {
-        self.written(
+        self.write(
             board,
             BoardCommand::Reshape { idea, to, size },
             expected,
@@ -138,7 +138,7 @@ impl BoardsCore {
         expected: Option<Version>,
         agent: &Agent,
     ) -> Result<Standing<Board>, BoardsError> {
-        self.written(board, BoardCommand::Unpin { idea }, expected, agent)
+        self.write(board, BoardCommand::Unpin { idea }, expected, agent)
             .await
     }
 
@@ -259,11 +259,14 @@ impl BoardsCore {
             return Ok(());
         };
 
-        self.discarded(&board).await
+        self.discard_as_the_system(&board).await
     }
 
-    async fn discarded(&self, board: &BoardId) -> Result<(), BoardsError> {
-        match self.as_the_system(board, BoardCommand::Discard).await {
+    async fn discard_as_the_system(&self, board: &BoardId) -> Result<(), BoardsError> {
+        match self
+            .carry_out_as_the_system(board, BoardCommand::Discard)
+            .await
+        {
             Ok(())
             | Err(BoardsError::Events(ServiceError::Refused(BoardError::Discarded)))
             | Err(BoardsError::Events(ServiceError::NotFound { .. })) => Ok(()),
@@ -335,7 +338,7 @@ impl BoardsCore {
         }
     }
 
-    async fn as_the_system(
+    async fn carry_out_as_the_system(
         &self,
         board: &BoardId,
         command: BoardCommand,
@@ -350,7 +353,7 @@ impl BoardsCore {
         Ok(())
     }
 
-    async fn written(
+    async fn write(
         &self,
         board: &str,
         command: BoardCommand,
@@ -360,10 +363,10 @@ impl BoardsCore {
         let board: BoardId = board.parse()?;
         self.assert_may_write(&board, agent).await?;
 
-        self.carried_out(&board, command, expected, agent).await
+        self.carry_out(&board, command, expected, agent).await
     }
 
-    async fn carried_out(
+    async fn carry_out(
         &self,
         board: &BoardId,
         command: BoardCommand,

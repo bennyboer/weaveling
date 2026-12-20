@@ -167,10 +167,10 @@ impl SceneInFlow {
             }),
             present: Closure::new(move |told: String| {
                 let accounts: Vec<String> = serde_json::from_str(&told).unwrap_or_default();
-                scene.with_value(|scene| desk.presence.told(scene, accounts));
+                scene.with_value(|scene| desk.presence.take_in_cursors(scene, accounts));
             }),
             selection_shown: Closure::new(move |told: String| {
-                scene.with_value(|scene| desk.formatting.told(scene, &told));
+                scene.with_value(|scene| desk.formatting.take_in_selection(scene, &told));
             }),
             to_toolbar: Closure::new(move || scene.with_value(formatting::reached)),
             link_asked: Closure::new(move || {
@@ -199,7 +199,7 @@ impl SceneInFlow {
             let marks = marks.get();
             if self.editors_made.get() > 0 {
                 self.scene.with_value(|scene| {
-                    self.desk.editors.told(scene, |editor| {
+                    self.desk.editors.with_editor(scene, |editor| {
                         editor.set_quotation_marks(marks.opening(), marks.closing())
                     });
                 });
@@ -219,7 +219,7 @@ impl SceneInFlow {
                 self.scene.with_value(|scene| {
                     self.desk
                         .editors
-                        .told(scene, |editor| editor.set_labels(&labels));
+                        .with_editor(scene, |editor| editor.set_labels(&labels));
                 });
             }
         });

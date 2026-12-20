@@ -21,8 +21,8 @@ use guests_contract::{
 };
 use guests_core::{
     Consent, GuestInvitationSummary, GuestsCore, GuestsError, InSubject, InvalidGuestName,
-    InvalidPassword, InvalidPurpose, InvitationAsked, InvitedPeople, KnownGuest, Meant,
-    ProjectLink, ReadingCopyLink, SignedInGuest, Subject,
+    InvalidPassword, InvalidPurpose, InvitationAsked, InvitedKnownGuest, InvitedPeople, KnownGuest,
+    Meant, ProjectLink, ReadingCopyLink, SignedInGuest, Subject,
 };
 use serving::Problem;
 use speech::Language;
@@ -135,11 +135,11 @@ async fn invitations_on(
     Query(asked): Query<InvitationsOnQuery>,
 ) -> Result<Json<Vec<GuestInvitationDTO>>, Problem> {
     let listed = guests
-        .invitations_on(&subject_of(asked.subject), &agent)
+        .invitations_on(&to_subject(asked.subject), &agent)
         .await
-        .map_err(problem_of)?;
+        .map_err(to_problem)?;
 
-    Ok(Json(crate::listed(&guests, &listed).await?))
+    Ok(Json(crate::to_dtos(&guests, &listed).await?))
 }
 
 async fn issue(
@@ -147,7 +147,7 @@ async fn issue(
     Extension(agent): Extension<Agent>,
     Json(asked): Json<MakeGuestInvitationsRequest>,
 ) -> Result<(StatusCode, Json<Vec<IssuedInvitationResponse>>), Problem> {
-    let subject = subject_of(asked.subject);
+    let subject = to_subject(asked.subject);
     let (status, issued) = match asked.for_whom {
         ForWhomDTO::Anyone { purpose, at_most } => {
             let issued = guests
@@ -161,7 +161,7 @@ async fn issue(
                     &agent,
                 )
                 .await
-                .map_err(problem_of)?;
+                .map_err(to_problem)?;
             (
                 StatusCode::CREATED,
                 vec![IssuedInvitationResponse {
@@ -209,14 +209,14 @@ async fn issued_for_people(
     let InvitedPeople::Issued(invited) = guests
         .invite_people(subject, emails, known, password.as_deref(), language, agent)
         .await
-        .map_err(problem_of)?
+        .map_err(to_problem)?
     else {
         return Ok((StatusCode::ACCEPTED, Vec::new()));
     };
 
     Ok((
         StatusCode::CREATED,
-        crate::listed(guests, &invited)
+        crate::to_dtos(guests, &invited)
             .await?
             .into_iter()
             .map(|invitation| IssuedInvitationResponse { invitation })
@@ -226,21 +226,21 @@ async fn issued_for_people(
 
 /// The invitations as owners and authors find them listed, each made for a known guest whose address
 /// may not be told shown by the name that known guest last gave.
-async fn listed(
+async fn to_dtos(
     guests: &GuestsCore,
     invitations: &[GuestInvitationSummary],
 ) -> Result<Vec<GuestInvitationDTO>, Problem> {
     let mut listed = Vec::with_capacity(invitations.len());
     for invitation in invitations {
-        let name = match (&invitation.meant, &invitation.known) {
-            (Meant::ForAccount(account), _) => {
-                guests.name_of_account(account).await.map_err(problem_of)?
-            }
-            (_, Some(known)) if !known.address_told => guests
+        let name = if let Meant::ForAccount(account) = &invitation.meant {
+            guests.name_of_account(account).await.map_err(to_problem)?
+        } else if let Some(known) = crate::known_without_address(invitation) {
+            guests
                 .name_of_known_guest(&known.known)
                 .await
-                .map_err(problem_of)?,
-            _ => None,
+                .map_err(to_problem)?
+        } else {
+            None
         };
         listed.push(crate::to_dto(invitation, name));
     }
@@ -256,7 +256,7 @@ async fn mail_again(
     guests
         .mail_again(&invitation, &agent)
         .await
-        .map_err(problem_of)?;
+        .map_err(to_problem)?;
 
     Ok(StatusCode::NO_CONTENT)
 }
@@ -275,18 +275,18 @@ async fn withdraw(
     guests
         .withdraw(&invitation, &agent)
         .await
-        .map_err(problem_of)?;
+        .map_err(to_problem)?;
 
     Ok(StatusCode::NO_CONTENT)
 }
 
-fn subject_of(subject: SubjectDTO) -> Subject {
+fn to_subject(subject: SubjectDTO) -> Subject {
     match subject {
         SubjectDTO::ReadingCopy(copy) => Subject::ReadingCopy(ReadingCopyLink::from(copy.as_str())),
     }
 }
 
-fn subject_dto(subject: &Subject) -> SubjectDTO {
+fn to_subject_dto(subject: &Subject) -> SubjectDTO {
     match subject {
         Subject::ReadingCopy(copy) => SubjectDTO::ReadingCopy(copy.to_string()),
     }
@@ -302,11 +302,11 @@ fn to_dto(invitation: &GuestInvitationSummary, name: Option<String>) -> GuestInv
                 purpose: purpose.as_str().to_owned(),
                 at_most: *at_most,
             },
-            Meant::ForAddress(email) => match &invitation.known {
-                Some(known) if !known.address_told => MeantDTO::KnownGuest { name },
-                known => MeantDTO::Address {
+            Meant::ForAddress(email) => match crate::known_without_address(invitation) {
+                Some(_) => MeantDTO::KnownGuest { name },
+                None => MeantDTO::Address {
                     email: email.as_str().to_owned(),
-                    known: known.is_some(),
+                    known: invitation.known.is_some(),
                 },
             },
             Meant::ForAccount(_) => MeantDTO::Account { name },
@@ -321,7 +321,15 @@ fn to_dto(invitation: &GuestInvitationSummary, name: Option<String>) -> GuestInv
     }
 }
 
-fn problem_of(refusal: GuestsError) -> Problem {
+/// The known guest an invitation was made for, where their address may not be told.
+fn known_without_address(invitation: &GuestInvitationSummary) -> Option<&InvitedKnownGuest> {
+    invitation
+        .known
+        .as_ref()
+        .filter(|known| !known.address_told)
+}
+
+fn to_problem(refusal: GuestsError) -> Problem {
     match refusal {
         GuestsError::InvalidPurpose(reason) => match reason {
             InvalidPurpose::Blank => Problem::rejected(refused::PURPOSE_BLANK, reason),
@@ -383,6 +391,7 @@ fn problem_of(refusal: GuestsError) -> Problem {
         | GuestsError::Catalog(_)
         | GuestsError::Transaction(_)
         | GuestsError::Throttles(_)
+        | GuestsError::Blocks(_)
         | GuestsError::Events(_)
         | GuestsError::GuestEvents(_)
         | GuestsError::KnownProjectGuestEvents(_) => Problem::unexpected(refusal),
@@ -399,7 +408,7 @@ async fn known_guests(
     let known = match asked {
         KnownGuestsQuery::Around(around) => {
             guests
-                .known_guests_around(&crate::subject_of(around.subject), &agent)
+                .known_guests_around(&crate::to_subject(around.subject), &agent)
                 .await
         }
         KnownGuestsQuery::OfProject(of) => {
@@ -408,20 +417,20 @@ async fn known_guests(
                 .await
         }
     }
-    .map_err(problem_of)?;
+    .map_err(to_problem)?;
 
-    Ok(Json(crate::listed_known_guests(&guests, known).await?))
+    Ok(Json(crate::to_known_guest_dtos(&guests, known).await?))
 }
 
 /// Known guests as owners and authors find them listed, each with the names of the copies they joined.
-async fn listed_known_guests(
+async fn to_known_guest_dtos(
     guests: &GuestsCore,
     known: Vec<KnownGuest>,
 ) -> Result<Vec<KnownGuestDTO>, Problem> {
     let mut names = BTreeMap::new();
     for subject in known.iter().flat_map(|known| &known.subjects) {
         if !names.contains_key(subject) {
-            let name = guests.subject_name(subject).await.map_err(problem_of)?;
+            let name = guests.subject_name(subject).await.map_err(to_problem)?;
             names.insert(subject.clone(), name);
         }
     }
@@ -459,7 +468,7 @@ async fn forget_known_guest(
     guests
         .forget_known_guest(&known, &agent)
         .await
-        .map_err(problem_of)?;
+        .map_err(to_problem)?;
 
     Ok(StatusCode::NO_CONTENT)
 }
@@ -474,7 +483,7 @@ async fn forget_known_guest_entirely(
     guests
         .forget_known_guest_entirely(&known, &agent)
         .await
-        .map_err(problem_of)?;
+        .map_err(to_problem)?;
 
     Ok(StatusCode::NO_CONTENT)
 }
@@ -489,7 +498,7 @@ async fn forget_me(
     guests
         .forget_me(&here.guest, &here.joined, asked.delete_comments)
         .await
-        .map_err(problem_of)?;
+        .map_err(to_problem)?;
 
     Ok(StatusCode::NO_CONTENT)
 }
@@ -504,13 +513,13 @@ async fn forget_by_link(
     guests
         .forget_by_invitation_token(&link.token, link.block, link.delete_comments)
         .await
-        .map_err(problem_of)?;
+        .map_err(to_problem)?;
 
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// The consent a purpose names, as [`purpose`] names them; none for a purpose there is not.
-fn consent_named(named: &str) -> Option<Consent> {
+fn to_consent(named: &str) -> Option<Consent> {
     match named {
         purpose::MENTIONS_BY_MAIL => Some(Consent::MentionsByMail),
         purpose::INVITE_AGAIN => Some(Consent::InviteAgain),
@@ -519,7 +528,7 @@ fn consent_named(named: &str) -> Option<Consent> {
 }
 
 /// The purpose a consent is named by, as [`purpose`] names them.
-fn purpose_of(consent: Consent) -> &'static str {
+fn to_purpose(consent: Consent) -> &'static str {
     match consent {
         Consent::MentionsByMail => purpose::MENTIONS_BY_MAIL,
         Consent::InviteAgain => purpose::INVITE_AGAIN,

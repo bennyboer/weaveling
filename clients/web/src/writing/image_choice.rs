@@ -68,14 +68,14 @@ fn chooser(scene: SceneId, ticket: u32, desk: WritingDesk) -> impl IntoView {
 
     let closed = move || {
         desk.image_choice.closed();
-        desk.editors.told(&scene.get_value(), |editor| {
+        desk.editors.with_editor(&scene.get_value(), |editor| {
             editor.forget_waiting(ticket);
             editor.focus();
         });
     };
     let chosen = move |asset: String| {
         desk.image_choice.closed();
-        desk.editors.told(&scene.get_value(), |editor| {
+        desk.editors.with_editor(&scene.get_value(), |editor| {
             editor.insert_chosen(&asset, ticket);
             editor.focus();
         });
@@ -84,7 +84,7 @@ fn chooser(scene: SceneId, ticket: u32, desk: WritingDesk) -> impl IntoView {
     let navigate = StoredValue::new_local(hooks::use_navigate());
     let followed = move |used_in: SceneId, asset: String| {
         desk.editors
-            .told(&scene.get_value(), |editor| editor.forget_waiting(ticket));
+            .with_editor(&scene.get_value(), |editor| editor.forget_waiting(ticket));
         follow(desk, navigate, used_in, asset);
     };
 

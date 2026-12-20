@@ -28,11 +28,12 @@ impl GuestsCore {
         };
         let key = AggregateId::from(&KnownProjectGuestId::of(project, &who));
 
-        match self.known_project_guest_events.latest(&key).await {
-            Ok(standing) => Ok(standing.state.consents().clone()),
-            Err(ServiceError::NotFound { .. }) => Ok(BTreeSet::new()),
-            Err(failure) => Err(failure.into()),
-        }
+        Ok(self
+            .known_project_guest_events
+            .latest_if_any(&key)
+            .await?
+            .map(|standing| standing.state.consents().clone())
+            .unwrap_or_default())
     }
 
     /// The guest consents to the purpose from now on, or no more, on every copy of the project they joined;
@@ -60,15 +61,15 @@ impl GuestsCore {
         };
 
         transacting::retrying!(&*self.transactions, |transaction| {
-            match self
-                .known_project_guest_events
+            self.known_project_guest_events
+                .latest_within_if_any(transaction, &key)
+                .await?
+                .ok_or(GuestsError::NotKnownToProject)?;
+            self.known_project_guest_events
                 .execute(transaction, &key, consenting.clone(), &guest.acting())
-                .await
-            {
-                Ok(_) => Ok(()),
-                Err(ServiceError::NotFound { .. }) => Err(GuestsError::NotKnownToProject),
-                Err(failure) => Err(GuestsError::from(failure)),
-            }
+                .await?;
+
+            Ok(())
         })
     }
 
@@ -113,19 +114,19 @@ impl GuestsCore {
             consents: consents.clone(),
         };
 
-        match self
+        let Some(_) = self
             .known_project_guest_events
-            .execute(transaction, &key, joined.clone(), acting)
-            .await
-        {
-            Ok(_) => {}
-            Err(ServiceError::NotFound { .. }) => {
-                self.known_project_guest_events
-                    .begin(transaction, &key, joined, acting)
-                    .await?;
-            }
-            Err(failure) => return Err(failure.into()),
-        }
+            .latest_within_if_any(transaction, &key)
+            .await?
+        else {
+            self.known_project_guest_events
+                .begin(transaction, &key, joined, acting)
+                .await?;
+            return Ok(());
+        };
+        self.known_project_guest_events
+            .execute(transaction, &key, joined, acting)
+            .await?;
 
         Ok(())
     }
@@ -138,15 +139,14 @@ impl GuestsCore {
         within: Option<&mut Transaction>,
         invitation: &GuestInvitationId,
     ) -> Result<(), GuestsError> {
-        let issued = match self
+        let Some(standing) = self
             .invitation_events
-            .latest(&AggregateId::from(invitation))
-            .await
-        {
-            Ok(standing) => standing.state.issued().clone(),
-            Err(ServiceError::NotFound { .. }) => return Ok(()),
-            Err(failure) => return Err(failure.into()),
+            .latest_if_any(&AggregateId::from(invitation))
+            .await?
+        else {
+            return Ok(());
         };
+        let issued = standing.state.issued().clone();
         let who = match issued.meant {
             Meant::ForAddress(email) => KnownAs::Address(email),
             Meant::ForAccount(account) => KnownAs::Account(account),
@@ -155,19 +155,23 @@ impl GuestsCore {
         let key = AggregateId::from(&KnownProjectGuestId::of(&issued.project, &who));
 
         transacting::joining!(&*self.transactions, within, |transaction| {
-            match self
+            let Some(_) = self
                 .known_project_guest_events
+                .latest_within_if_any(transaction, &key)
+                .await?
+            else {
+                return Ok(());
+            };
+            self.known_project_guest_events
                 .execute(
                     transaction,
                     &key,
                     KnownProjectGuestCommand::Contact,
                     &Agent::System,
                 )
-                .await
-            {
-                Ok(_) | Err(ServiceError::NotFound { .. }) => Ok(()),
-                Err(failure) => Err(GuestsError::from(failure)),
-            }
+                .await?;
+
+            Ok(())
         })
     }
 
@@ -179,10 +183,13 @@ impl GuestsCore {
         within: Option<&mut Transaction>,
         guest: &GuestId,
     ) -> Result<(), GuestsError> {
-        let standing = match self.guest_events.latest(&AggregateId::from(guest)).await {
-            Ok(standing) => standing.state,
-            Err(ServiceError::NotFound { .. }) => return Ok(()),
-            Err(failure) => return Err(failure.into()),
+        let Some(standing) = self
+            .guest_events
+            .latest_if_any(&AggregateId::from(guest))
+            .await?
+            .map(|standing| standing.state)
+        else {
+            return Ok(());
         };
         let joined = standing.joined();
         let (Some(name), Some(who)) = (
@@ -195,14 +202,18 @@ impl GuestsCore {
         let renaming = KnownProjectGuestCommand::Rename(name.clone());
 
         transacting::joining!(&*self.transactions, within, |transaction| {
-            match self
+            let Some(_) = self
                 .known_project_guest_events
+                .latest_within_if_any(transaction, &key)
+                .await?
+            else {
+                return Ok(());
+            };
+            self.known_project_guest_events
                 .execute(transaction, &key, renaming.clone(), &guest.acting())
-                .await
-            {
-                Ok(_) | Err(ServiceError::NotFound { .. }) => Ok(()),
-                Err(failure) => Err(GuestsError::from(failure)),
-            }
+                .await?;
+
+            Ok(())
         })
     }
 
@@ -220,7 +231,14 @@ impl GuestsCore {
             return Ok(());
         };
         let key = AggregateId::from(&KnownProjectGuestId::of(project, &who));
-        let left = match self
+        let Some(_) = self
+            .known_project_guest_events
+            .latest_within_if_any(transaction, &key)
+            .await?
+        else {
+            return Ok(());
+        };
+        let left = self
             .known_project_guest_events
             .execute(
                 transaction,
@@ -228,12 +246,7 @@ impl GuestsCore {
                 KnownProjectGuestCommand::Leave(guest),
                 &Agent::System,
             )
-            .await
-        {
-            Ok(left) => left,
-            Err(ServiceError::NotFound { .. }) => return Ok(()),
-            Err(failure) => return Err(failure.into()),
-        };
+            .await?;
         if left
             .events
             .iter()
@@ -258,7 +271,14 @@ impl GuestsCore {
         for known in &due {
             let key = AggregateId::from(known);
             let let_go = transacting::retrying!(&*self.transactions, |transaction| {
-                let decided = match self
+                let Some(_) = self
+                    .known_project_guest_events
+                    .latest_within_if_any(transaction, &key)
+                    .await?
+                else {
+                    return Ok(false);
+                };
+                let decided = self
                     .known_project_guest_events
                     .execute(
                         transaction,
@@ -266,12 +286,7 @@ impl GuestsCore {
                         KnownProjectGuestCommand::ForgetIfUncontactedSince(before),
                         &Agent::System,
                     )
-                    .await
-                {
-                    Ok(decided) => decided,
-                    Err(ServiceError::NotFound { .. }) => return Ok(false),
-                    Err(failure) => return Err(GuestsError::from(failure)),
-                };
+                    .await?;
                 if !decided
                     .events
                     .iter()
@@ -281,7 +296,7 @@ impl GuestsCore {
                 }
                 self.forget_known_whole(transaction, &key).await?;
 
-                Ok(true)
+                Ok::<_, GuestsError>(true)
             })?;
             if let_go {
                 forgotten += 1;
@@ -298,15 +313,10 @@ impl GuestsCore {
         within: Option<&mut Transaction>,
         id: &KnownProjectGuestId,
     ) -> Result<(), GuestsError> {
-        let standing = match self
+        let standing = self
             .known_project_guest_events
-            .latest(&AggregateId::from(id))
-            .await
-        {
-            Ok(standing) => Some(standing),
-            Err(ServiceError::NotFound { .. }) => None,
-            Err(failure) => return Err(failure.into()),
-        };
+            .latest_if_any(&AggregateId::from(id))
+            .await?;
         let now = self.clock.now();
 
         transacting::joining!(&*self.transactions, within, |transaction| {
@@ -339,10 +349,6 @@ impl GuestsCore {
     ) -> Result<(), GuestsError> {
         self.known_project_guest_store
             .forget(transaction, key, KNOWN_PROJECT_GUEST_KIND)
-            .await
-            .map_err(ServiceError::<KnownProjectGuestRefused>::Store)?;
-        self.known_project_guest_store
-            .forget_published(transaction, key, KNOWN_PROJECT_GUEST_KIND)
             .await
             .map_err(ServiceError::<KnownProjectGuestRefused>::Store)?;
 

@@ -1,33 +1,19 @@
 use crate::projects::model::{Project, ProjectId};
+use crate::shared::components::open_menu::OpenMenu;
 use leptos::prelude::*;
 
 #[derive(Clone, Copy)]
 pub struct Overlays {
-    open_menu: RwSignal<Option<ProjectId>>,
+    pub menu: OpenMenu<ProjectId>,
     confirming: RwSignal<Option<Project>>,
 }
 
 impl Overlays {
     pub fn none() -> Self {
         Self {
-            open_menu: RwSignal::new(None),
+            menu: OpenMenu::new(),
             confirming: RwSignal::new(None),
         }
-    }
-
-    pub fn is_menu_open(self, id: &ProjectId) -> bool {
-        self.open_menu.with(|open| open.as_ref() == Some(id))
-    }
-
-    pub fn toggle_menu(self, id: ProjectId) {
-        let already_open = self.is_menu_open(&id);
-
-        self.open_menu
-            .set(if already_open { None } else { Some(id) });
-    }
-
-    pub fn close_menu(self) {
-        self.open_menu.set(None);
     }
 
     pub fn confirming(self) -> ReadSignal<Option<Project>> {
@@ -43,7 +29,7 @@ impl Overlays {
     }
 
     pub fn close_all(self) {
-        self.close_menu();
+        self.menu.close();
         self.dismiss();
     }
 }

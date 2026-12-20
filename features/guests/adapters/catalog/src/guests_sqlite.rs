@@ -100,7 +100,7 @@ impl SqliteGuestCatalog {
     }
 }
 
-fn summary_of(row: &SqliteRow) -> Result<GuestSummary, CatalogError> {
+fn to_summary(row: &SqliteRow) -> Result<GuestSummary, CatalogError> {
     let id: String = row.try_get("guest").map_err(CatalogError::backend)?;
     let version: i64 = row.try_get("version").map_err(CatalogError::backend)?;
     let invitation: String = row.try_get("invitation").map_err(CatalogError::backend)?;
@@ -118,9 +118,9 @@ fn summary_of(row: &SqliteRow) -> Result<GuestSummary, CatalogError> {
         invitation: invitation
             .parse::<GuestInvitationId>()
             .map_err(|_| kept::unreadable(format!("{invitation:?} is no invitation")))?,
-        subject: kept::subject_read(&kind, &subject)?,
+        subject: kept::subjects::to_subject(&kind, &subject)?,
         project: ProjectLink::from(project.as_str()),
-        through: kept::through_read(
+        through: kept::guests::to_through(
             row.try_get::<String, _>("through_meant")
                 .map_err(CatalogError::backend)?
                 .as_str(),
@@ -129,7 +129,7 @@ fn summary_of(row: &SqliteRow) -> Result<GuestSummary, CatalogError> {
             row.try_get("through_email")
                 .map_err(CatalogError::backend)?,
         )?,
-        who: joiner_of(row)?,
+        who: to_joiner(row)?,
         joined_at: text::read(&joined_at)
             .ok_or_else(|| kept::unreadable(format!("{joined_at:?} is no moment")))?,
         shut_out_at: shut_out_at
@@ -145,7 +145,7 @@ fn summary_of(row: &SqliteRow) -> Result<GuestSummary, CatalogError> {
 }
 
 /// Who joined, as a row keeps it: an account, or a name with the digest of an access token and perhaps an address.
-fn joiner_of(row: &SqliteRow) -> Result<Joiner, CatalogError> {
+fn to_joiner(row: &SqliteRow) -> Result<Joiner, CatalogError> {
     let account: Option<String> = row.try_get("account").map_err(CatalogError::backend)?;
     if let Some(account) = account {
         return Ok(Joiner::Account(AccountId::from(account.as_str())));
@@ -177,8 +177,8 @@ impl GuestCatalog for SqliteGuestCatalog {
         transaction: &mut Transaction,
         summary: &GuestSummary,
     ) -> Result<(), CatalogError> {
-        let (kind, subject) = kept::subject_columns(&summary.subject);
-        let through = kept::through_columns(&summary.through);
+        let (kind, subject) = kept::subjects::to_subject_columns(&summary.subject);
+        let through = kept::guests::to_through_columns(&summary.through);
         sqlx::query(REMEMBER)
             .bind(summary.id.to_string())
             .bind(i64::try_from(summary.version.count()).map_err(CatalogError::backend)?)
@@ -213,7 +213,7 @@ impl GuestCatalog for SqliteGuestCatalog {
             .await
             .map_err(CatalogError::backend)?
             .as_ref()
-            .map(summary_of)
+            .map(to_summary)
             .transpose()
     }
 
@@ -229,7 +229,7 @@ impl GuestCatalog for SqliteGuestCatalog {
             .await
             .map_err(CatalogError::backend)?
             .as_ref()
-            .map(summary_of)
+            .map(to_summary)
             .transpose()
     }
 
@@ -309,7 +309,7 @@ impl GuestCatalog for SqliteGuestCatalog {
     }
 
     async fn guests_on(&self, subject: &Subject) -> Result<Vec<GuestSummary>, CatalogError> {
-        let (kind, id) = kept::subject_columns(subject);
+        let (kind, id) = kept::subjects::to_subject_columns(subject);
         sqlx::query(GUESTS_ON)
             .bind(kind)
             .bind(id)
@@ -317,7 +317,7 @@ impl GuestCatalog for SqliteGuestCatalog {
             .await
             .map_err(CatalogError::backend)?
             .iter()
-            .map(summary_of)
+            .map(to_summary)
             .collect()
     }
 
@@ -328,7 +328,7 @@ impl GuestCatalog for SqliteGuestCatalog {
             .await
             .map_err(CatalogError::backend)?
             .iter()
-            .map(summary_of)
+            .map(to_summary)
             .collect()
     }
 }

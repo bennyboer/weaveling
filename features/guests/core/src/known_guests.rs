@@ -1,5 +1,5 @@
 use email::EmailAddress;
-use eventsourcing::{AccountId, Agent, AggregateId, ServiceError};
+use eventsourcing::{AccountId, Agent, AggregateId};
 use time::OffsetDateTime;
 
 use crate::catalog::{GuestInvitationSummary, KnownProjectGuestSummary};
@@ -83,9 +83,10 @@ impl GuestsCore {
         let id = known
             .parse::<KnownProjectGuestId>()
             .map_err(|_| GuestsError::NotKnownToProject)?;
-        let Some(standing) = self.known_project_guest(&id).await? else {
-            return Err(GuestsError::NotKnownToProject);
-        };
+        let standing = self
+            .known_project_guest(&id)
+            .await?
+            .ok_or(GuestsError::NotKnownToProject)?;
         self.assert_owner_or_author_of_project(
             agent,
             standing.project(),
@@ -106,15 +107,16 @@ impl GuestsCore {
         let key = AggregateId::from(known);
 
         transacting::retrying!(&*self.transactions, |transaction| {
-            match self
+            let Some(_) = self
                 .known_project_guest_events
+                .latest_within_if_any(transaction, &key)
+                .await?
+            else {
+                return Ok(());
+            };
+            self.known_project_guest_events
                 .execute(transaction, &key, KnownProjectGuestCommand::Forget, agent)
-                .await
-            {
-                Ok(_) => {}
-                Err(ServiceError::NotFound { .. }) => return Ok(()),
-                Err(failure) => return Err(GuestsError::from(failure)),
-            }
+                .await?;
             self.forget_known_whole(transaction, &key).await
         })
     }
@@ -142,15 +144,11 @@ impl GuestsCore {
         &self,
         id: &KnownProjectGuestId,
     ) -> Result<Option<KnownProjectGuest>, GuestsError> {
-        match self
+        Ok(self
             .known_project_guest_events
-            .latest(&AggregateId::from(id))
-            .await
-        {
-            Ok(standing) => Ok(Some(standing.state)),
-            Err(ServiceError::NotFound { .. }) => Ok(None),
-            Err(failure) => Err(failure.into()),
-        }
+            .latest_if_any(&AggregateId::from(id))
+            .await?
+            .map(|standing| standing.state))
     }
 
     /// A known guest as the share dialog shows them: an account by the name it signed up with,

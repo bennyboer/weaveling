@@ -87,7 +87,7 @@ pub fn to_member(member: MemberDTO) -> Result<Member, ApiError> {
 mod tests {
     use super::*;
 
-    fn told(role: &str) -> MemberDTO {
+    fn a_member_as(role: &str) -> MemberDTO {
         MemberDTO {
             account: "account_1".to_owned(),
             role: role.to_owned(),
@@ -107,7 +107,7 @@ mod tests {
             (role::READER, Role::Reader),
         ] {
             assert_eq!(
-                to_member(told(named)),
+                to_member(a_member_as(named)),
                 Ok(Member {
                     account: AccountId::from("account_1".to_owned()),
                     role: read,
@@ -137,6 +137,6 @@ mod tests {
     #[test]
     fn a_role_nobody_declared_is_not_guessed_at() {
         // expect: a member told as an undeclared role is unexpected
-        assert_eq!(to_member(told("editor")), Err(ApiError::Unexpected));
+        assert_eq!(to_member(a_member_as("editor")), Err(ApiError::Unexpected));
     }
 }

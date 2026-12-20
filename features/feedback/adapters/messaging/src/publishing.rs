@@ -17,17 +17,17 @@ pub fn watches_message_for(happened: &Recorded<WatchesEvent>) -> Option<Message>
 fn watches_body(event: &WatchesEvent) -> Option<WatchesEventDTO> {
     Some(match event {
         WatchesEvent::Watched { subject } => WatchesEventDTO::Watched {
-            subject: crate::publishing::subject_named(subject),
+            subject: crate::publishing::to_subject_name(subject),
         },
         WatchesEvent::StoppedWatching { subject } => WatchesEventDTO::StoppedWatching {
-            subject: crate::publishing::subject_named(subject),
+            subject: crate::publishing::to_subject_name(subject),
         },
         WatchesEvent::Snapshotted { .. } => return None,
     })
 }
 
 /// A subject as `subjects=` names it: `reading_copy:<id>` or `feedback:<id>`.
-fn subject_named(subject: &Subject) -> String {
+fn to_subject_name(subject: &Subject) -> String {
     match subject {
         Subject::ReadingCopy(copy) => SubjectDTO::ReadingCopy(copy.to_string()),
         Subject::Feedback(piece) => SubjectDTO::Feedback(piece.to_string()),
@@ -40,7 +40,7 @@ pub fn message_for(happened: &Recorded<FeedbackEvent>) -> Option<Message> {
     eventpublishing::message_for(happened, body)
 }
 
-fn quote_dto(quote: &Quote) -> QuoteDTO {
+fn to_quote_dto(quote: &Quote) -> QuoteDTO {
     QuoteDTO {
         passage: quote.passage.clone(),
         said: quote
@@ -66,7 +66,7 @@ fn body(event: &FeedbackEvent) -> Option<FeedbackEventDTO> {
         FeedbackEvent::Submitted { submission } => FeedbackEventDTO::Submitted {
             submission: submission.as_ref().map(|submission| SubmissionDTO {
                 id: submission.id.to_string(),
-                subject: crate::publishing::subject_named(&submission.subject),
+                subject: crate::publishing::to_subject_name(&submission.subject),
                 comments: submission.comments,
                 remarks: submission.remarks,
                 watchers: submission
@@ -92,7 +92,7 @@ fn body(event: &FeedbackEvent) -> Option<FeedbackEventDTO> {
         FeedbackEvent::Deleted => FeedbackEventDTO::Deleted,
         FeedbackEvent::Erased => FeedbackEventDTO::Erased,
         FeedbackEvent::Mentioned { readers, quote } => FeedbackEventDTO::Mentioned {
-            quote: Some(crate::publishing::quote_dto(quote)),
+            quote: Some(crate::publishing::to_quote_dto(quote)),
             accounts: readers
                 .iter()
                 .filter_map(|who| match who {

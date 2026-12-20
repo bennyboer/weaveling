@@ -8,6 +8,7 @@ use time::OffsetDateTime;
 
 use crate::accounts::model::{AccountId, KeyId, ListedAccount, OperatorLock, PendingDeletion};
 use crate::accounts::service;
+use crate::shared::components::open_menu::OpenMenu;
 use crate::shared::networking::http::ApiError;
 use crate::shared::networking::paged::Paged;
 use crate::shared::networking::problem::Refused;
@@ -43,7 +44,7 @@ pub(super) struct Roster {
     pub(super) changing_role: RwSignal<Option<ListedAccount>>,
     pub(super) seeing_ways_in: RwSignal<Option<ListedAccount>>,
     pub(super) deleting: RwSignal<Option<ListedAccount>>,
-    menu: RwSignal<Option<AccountId>>,
+    pub(super) menu: OpenMenu<AccountId>,
 }
 
 impl Roster {
@@ -83,7 +84,7 @@ impl Roster {
             changing_role: RwSignal::new(None),
             seeing_ways_in: RwSignal::new(None),
             deleting: RwSignal::new(None),
-            menu: RwSignal::new(None),
+            menu: OpenMenu::new(),
         };
         roster.take_in_each_page();
         roster.close_the_menu_when_away();
@@ -110,10 +111,10 @@ impl Roster {
     }
 
     fn close_the_menu_when_away(self) {
-        let clicking_away = window_event_listener(ev::click, move |_| self.close_menu());
+        let clicking_away = window_event_listener(ev::click, move |_| self.menu.close());
         let escaping = window_event_listener(ev::keydown, move |event| {
             if event.key() == "Escape" {
-                self.close_menu();
+                self.menu.close();
             }
         });
         on_cleanup(move || {
@@ -175,20 +176,6 @@ impl Roster {
         self.locking.with(Option::is_some)
             || self.changing_role.with(Option::is_some)
             || self.deleting.with(Option::is_some)
-    }
-
-    pub(super) fn menu_open_on(self, id: &AccountId) -> bool {
-        self.menu.with(|menu| menu.as_ref() == Some(id))
-    }
-
-    /// Opens the menu of the account, or closes it where it was open.
-    pub(super) fn toggle_menu(self, id: &AccountId) {
-        self.menu
-            .update(|menu| *menu = (menu.as_ref() != Some(id)).then(|| id.clone()));
-    }
-
-    pub(super) fn close_menu(self) {
-        self.menu.set(None);
     }
 
     pub(super) fn intended(

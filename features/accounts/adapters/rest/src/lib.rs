@@ -542,7 +542,7 @@ async fn remove_totp(
     headers: HeaderMap,
 ) -> Result<StatusCode, Problem> {
     accounts
-        .remove_totp(&by, &account_named(&account)?, serving::demanded(&headers)?)
+        .remove_totp(&by, &to_account_id(&account)?, serving::demanded(&headers)?)
         .await
         .map_err(problem_of)?;
 
@@ -568,7 +568,7 @@ async fn ways_in(
     Path(account): Path<String>,
 ) -> Result<Json<WaysInDTO>, Problem> {
     let ways = accounts
-        .ways_in(&by, &account_named(&account)?)
+        .ways_in(&by, &to_account_id(&account)?)
         .await
         .map_err(problem_of)?;
 
@@ -593,8 +593,8 @@ async fn remove_key_of(
     accounts
         .remove_key_of(
             &by,
-            &account_named(&account)?,
-            &key_named(&key)?,
+            &to_account_id(&account)?,
+            &to_key_id(&key)?,
             serving::demanded(&headers)?,
         )
         .await
@@ -618,7 +618,7 @@ async fn begin_adding_key(
             ));
         }
     };
-    let replacing = asked.replacing.as_deref().map(key_named).transpose()?;
+    let replacing = asked.replacing.as_deref().map(to_key_id).transpose()?;
     let options = accounts
         .begin_adding_key(&account, role, replacing.as_ref(), &asked.password)
         .await
@@ -667,7 +667,7 @@ async fn promote_key(
     let promoted = accounts
         .replace_key_by_passkey(
             &account,
-            &key_named(&key)?,
+            &to_key_id(&key)?,
             &request.answer,
             &request.password,
             &session,
@@ -675,7 +675,7 @@ async fn promote_key(
         .await
         .map_err(problem_of)?;
 
-    Ok(changed_key(&promoted))
+    Ok(to_added_key_response(&promoted))
 }
 
 async fn demote_key(
@@ -689,14 +689,14 @@ async fn demote_key(
         return Err(not_signed_in());
     };
     let demoted = accounts
-        .demote_key(&account, &key_named(&key)?, &request.password, &session)
+        .demote_key(&account, &to_key_id(&key)?, &request.password, &session)
         .await
         .map_err(problem_of)?;
 
-    Ok(changed_key(&demoted))
+    Ok(to_added_key_response(&demoted))
 }
 
-fn changed_key(changed: &AddedKey) -> Response {
+fn to_added_key_response(changed: &AddedKey) -> Response {
     (
         [(SET_COOKIE, holding(&changed.session))],
         Json(AddedKeyDTO {
@@ -717,7 +717,7 @@ async fn rename_key(
     Json(request): Json<RenameKeyRequest>,
 ) -> Result<StatusCode, Problem> {
     accounts
-        .rename_key(&account, &key_named(&key)?, &request.name)
+        .rename_key(&account, &to_key_id(&key)?, &request.name)
         .await
         .map_err(problem_of)?;
 
@@ -735,7 +735,7 @@ async fn remove_key(
         return Err(not_signed_in());
     };
     let token = accounts
-        .remove_key(&account, &key_named(&key)?, &request.password, &session)
+        .remove_key(&account, &to_key_id(&key)?, &request.password, &session)
         .await
         .map_err(problem_of)?;
 
@@ -873,7 +873,7 @@ async fn list_accounts(
     Extension(by): Extension<AccountId>,
     Query(paging): Query<Paging>,
 ) -> Result<Json<AccountPageDTO>, Problem> {
-    let after = paging.after.as_deref().map(account_named).transpose()?;
+    let after = paging.after.as_deref().map(to_account_id).transpose()?;
     let mut found = accounts
         .list(&by, after.as_ref(), PAGE + 1)
         .await
@@ -899,7 +899,7 @@ async fn lock(
     accounts
         .lock(
             &by,
-            &account_named(&account)?,
+            &to_account_id(&account)?,
             &request.reason,
             serving::demanded(&headers)?,
         )
@@ -916,7 +916,7 @@ async fn unlock(
     headers: HeaderMap,
 ) -> Result<StatusCode, Problem> {
     accounts
-        .unlock(&by, &account_named(&account)?, serving::demanded(&headers)?)
+        .unlock(&by, &to_account_id(&account)?, serving::demanded(&headers)?)
         .await
         .map_err(problem_of)?;
 
@@ -930,7 +930,7 @@ async fn appoint_operator(
     headers: HeaderMap,
 ) -> Result<StatusCode, Problem> {
     accounts
-        .appoint_operator(&by, &account_named(&account)?, serving::demanded(&headers)?)
+        .appoint_operator(&by, &to_account_id(&account)?, serving::demanded(&headers)?)
         .await
         .map_err(problem_of)?;
 
@@ -944,7 +944,7 @@ async fn dismiss_operator(
     headers: HeaderMap,
 ) -> Result<StatusCode, Problem> {
     accounts
-        .dismiss_operator(&by, &account_named(&account)?, serving::demanded(&headers)?)
+        .dismiss_operator(&by, &to_account_id(&account)?, serving::demanded(&headers)?)
         .await
         .map_err(problem_of)?;
 
@@ -958,7 +958,7 @@ async fn mark_for_deletion(
     headers: HeaderMap,
 ) -> Result<Json<DeletionDTO>, Problem> {
     let pending = accounts
-        .mark_for_deletion(&by, &account_named(&account)?, serving::demanded(&headers)?)
+        .mark_for_deletion(&by, &to_account_id(&account)?, serving::demanded(&headers)?)
         .await
         .map_err(problem_of)?;
 
@@ -972,20 +972,20 @@ async fn keep_account_of(
     headers: HeaderMap,
 ) -> Result<StatusCode, Problem> {
     accounts
-        .keep_account_of(&by, &account_named(&account)?, serving::demanded(&headers)?)
+        .keep_account_of(&by, &to_account_id(&account)?, serving::demanded(&headers)?)
         .await
         .map_err(problem_of)?;
 
     Ok(StatusCode::NO_CONTENT)
 }
 
-fn account_named(given: &str) -> Result<AccountId, Problem> {
+fn to_account_id(given: &str) -> Result<AccountId, Problem> {
     given
         .parse()
         .map_err(|_| Problem::rejected(refused::ACCOUNT_ID_INVALID, "this is no account's id"))
 }
 
-fn key_named(given: &str) -> Result<KeyId, Problem> {
+fn to_key_id(given: &str) -> Result<KeyId, Problem> {
     given
         .parse()
         .map_err(|_| Problem::rejected(refused::KEY_ID_INVALID, "this is no key's id"))
@@ -1052,11 +1052,11 @@ async fn told(accounts: &AccountsCore, signed_in: &SignedIn) -> Result<SignedInD
                 answered_by_totp: factor.answered_by_totp,
                 answered_by_key: factor.answered_by_key,
                 preferred_way: match signed_in.account.preferred_way() {
-                    PreferredWay::Chosen(way) => way_named(way),
+                    PreferredWay::Chosen(way) => to_way_name(way),
                     PreferredWay::LastUsed => second_step_way::LAST_USED,
                 }
                 .to_owned(),
-                asked_way: way_named(asked_way).to_owned(),
+                asked_way: to_way_name(asked_way).to_owned(),
             },
         ),
     })
@@ -1114,7 +1114,7 @@ async fn keep_account(
         .into_response())
 }
 
-fn way_named(way: SecondStepWay) -> &'static str {
+fn to_way_name(way: SecondStepWay) -> &'static str {
     match way {
         SecondStepWay::Totp => second_step_way::TOTP,
         SecondStepWay::Key => second_step_way::KEY,

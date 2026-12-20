@@ -147,7 +147,7 @@ pub(super) fn to_signed_in_account(signed_in: SignedInDTO) -> Result<SignedInAcc
         second_factor,
         owes_second_factor: signed_in.stage == stage::SECOND_FACTOR_OWED,
         picture: signed_in.picture,
-        language: signed_in.language.as_deref().and_then(Language::told),
+        language: signed_in.language.as_deref().and_then(Language::from_tag),
         deletion: match (signed_in.stage.as_str(), signed_in.deletion) {
             (stage::DELETION_PENDING, Some(deletion)) => Some(PendingDeletion {
                 until: crate::accounts::model::moment(&deletion.until)?,

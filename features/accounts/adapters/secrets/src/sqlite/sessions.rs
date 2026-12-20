@@ -140,7 +140,7 @@ impl Sessions for SqliteSecrets {
         transaction: &mut Transaction,
         account: &AccountId,
     ) -> Result<(), SecretsError> {
-        super::forgotten(transaction, account, &[END_EVERY_SESSION]).await
+        super::forget_rows_of(transaction, account, &[END_EVERY_SESSION]).await
     }
 
     async fn forget_sessions_run_out_before(

@@ -1,4 +1,4 @@
-use eventsourcing::{Agent, ServiceError};
+use eventsourcing::Agent;
 use transacting::Transaction;
 
 use crate::about::About;
@@ -28,10 +28,12 @@ impl FeedbackCore {
         piece: &FeedbackId,
     ) -> Result<Catalogued, FeedbackError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
-            let standing = match self.service.latest_within(transaction, piece).await {
-                Ok(standing) => standing,
-                Err(ServiceError::NotFound { .. }) => return Ok(Catalogued::Kept),
-                Err(failure) => return Err(failure.into()),
+            let Some(standing) = self
+                .service
+                .latest_within_if_any(transaction, piece)
+                .await?
+            else {
+                return Ok(Catalogued::Kept);
             };
             let orphaned = !standing.state.is_deleted()
                 && match standing.state.about() {
@@ -84,17 +86,17 @@ impl FeedbackCore {
     ) -> Result<bool, FeedbackError> {
         if let Some(copy) = feedback::reading_copy_of(about) {
             return Ok(!self
-                .copies
+                .reading_copies
                 .known(std::slice::from_ref(&copy))
                 .await?
                 .contains_key(&copy));
         }
         match about.replying_to() {
-            Some(root) => match self.service.latest(root).await {
-                Ok(standing) => Ok(standing.state.is_deleted()),
-                Err(ServiceError::NotFound { .. }) => Ok(true),
-                Err(failure) => Err(failure.into()),
-            },
+            Some(root) => Ok(self
+                .service
+                .latest_if_any(root)
+                .await?
+                .is_none_or(|standing| standing.state.is_deleted())),
             None => Ok(false),
         }
     }

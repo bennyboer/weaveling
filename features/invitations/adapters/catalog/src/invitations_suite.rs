@@ -1232,10 +1232,10 @@ macro_rules! catalog_conformance_case {
     ($workbench:ty, $case:ident) => {
         #[tokio::test]
         async fn $case() {
-            use $crate::suite::Workbench;
+            use $crate::invitations_suite::Workbench;
 
             let bench = <$workbench>::setup().await;
-            $crate::suite::$case(&bench.committing()).await;
+            $crate::invitations_suite::$case(&bench.committing()).await;
             bench.cleanup().await;
         }
     };

@@ -16,7 +16,7 @@ impl<C: GuestNameCatalog> Committing<'_, C> {
     ) -> Result<(), CatalogError> {
         transacting::retrying!(self.transactions, |transaction| {
             self.catalog
-                .named(transaction, &GuestId::from(guest), name, version)
+                .keep_name(transaction, &GuestId::from(guest), name, version)
                 .await
                 .map_err(Tried::Refused)?;
 
@@ -118,7 +118,7 @@ pub async fn what_was_written_in_a_transaction_that_is_dropped_is_gone(
     let mut transaction = catalog.begun().await;
     catalog
         .uncommitted()
-        .named(&mut transaction, &GuestId::from("guest_priya"), "Priya", 1)
+        .keep_name(&mut transaction, &GuestId::from("guest_priya"), "Priya", 1)
         .await
         .expect("keeping a guest's name should succeed");
 

@@ -15,9 +15,7 @@ mod totp;
 use std::sync::Arc;
 
 use clock::Clock;
-use eventsourcing::{
-    Agent, AggregateId, EventSourcingService, EventStore, ServiceError, Standing, Version,
-};
+use eventsourcing::{Agent, AggregateId, EventSourcingService, EventStore, Standing, Version};
 use mailing::Mailer;
 use throttling::{Admission, HourlyCap, Throttles};
 use time::Duration;
@@ -167,7 +165,7 @@ impl AccountsCore {
         })
     }
 
-    pub(super) async fn commanded_in(
+    pub(super) async fn carry_out_in(
         &self,
         transaction: &mut Transaction,
         account: &AccountId,
@@ -214,7 +212,7 @@ impl AccountsCore {
         }
     }
 
-    pub(super) async fn claimed(
+    pub(super) async fn claim_address(
         &self,
         transaction: &mut Transaction,
         email: &EmailAddress,
@@ -236,21 +234,21 @@ impl AccountsCore {
             return Ok(false);
         };
 
-        match self.get(&holder).await {
-            Err(AccountsError::Events(ServiceError::NotFound { .. })) => Ok(self
-                .email_addresses
-                .take_over(
-                    transaction,
-                    email,
-                    &holder,
-                    id,
-                    now - CLAIM_ABANDONED_AFTER,
-                    now,
-                )
-                .await?),
-            Ok(_) => Ok(false),
-            Err(failed) => Err(failed),
+        if self.get_if_any(&holder).await?.is_some() {
+            return Ok(false);
         }
+
+        Ok(self
+            .email_addresses
+            .take_over(
+                transaction,
+                email,
+                &holder,
+                id,
+                now - CLAIM_ABANDONED_AFTER,
+                now,
+            )
+            .await?)
     }
 
     pub(super) async fn whose(
@@ -260,16 +258,22 @@ impl AccountsCore {
         let Some(id) = self.email_addresses.holder(email).await? else {
             return Ok(None);
         };
-        let account = match self.get(&id).await {
-            Ok(standing) => standing.state,
-            Err(AccountsError::Events(ServiceError::NotFound { .. })) => return Ok(None),
-            Err(failed) => return Err(failed),
+        let Some(standing) = self.get_if_any(&id).await? else {
+            return Ok(None);
         };
+        let account = standing.state;
 
         Ok((account.email() == email).then_some((id, account)))
     }
 
     pub(super) async fn get(&self, id: &AccountId) -> Result<Standing<Account>, AccountsError> {
         Ok(self.events.latest(&AggregateId::from(id)).await?)
+    }
+
+    pub(super) async fn get_if_any(
+        &self,
+        id: &AccountId,
+    ) -> Result<Option<Standing<Account>>, AccountsError> {
+        Ok(self.events.latest_if_any(&AggregateId::from(id)).await?)
     }
 }

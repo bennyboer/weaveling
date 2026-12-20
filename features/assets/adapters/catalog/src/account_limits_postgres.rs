@@ -48,7 +48,7 @@ impl AccountLimits for PostgresAccountLimits {
     ) -> Result<(), CatalogError> {
         sqlx::query(GIVE)
             .bind(account.to_string())
-            .bind(crate::written::size_written(most)?)
+            .bind(crate::kept::to_size_column(most)?)
             .execute(connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;

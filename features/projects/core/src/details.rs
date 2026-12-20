@@ -39,14 +39,15 @@ impl BookLanguage {
         }
 
         let normalised = iter::once(primary.to_ascii_lowercase())
-            .chain(parts.map(|part| match part.len() {
-                2 if part.chars().all(|sign| sign.is_ascii_alphabetic()) => {
-                    part.to_ascii_uppercase()
+            .chain(parts.map(|part| {
+                if !part.chars().all(|sign| sign.is_ascii_alphabetic()) {
+                    return part.to_ascii_lowercase();
                 }
-                4 if part.chars().all(|sign| sign.is_ascii_alphabetic()) => {
-                    part[..1].to_ascii_uppercase() + &part[1..].to_ascii_lowercase()
+                match part.len() {
+                    2 => part.to_ascii_uppercase(),
+                    4 => part[..1].to_ascii_uppercase() + &part[1..].to_ascii_lowercase(),
+                    _ => part.to_ascii_lowercase(),
                 }
-                _ => part.to_ascii_lowercase(),
             }))
             .collect::<Vec<_>>()
             .join("-");

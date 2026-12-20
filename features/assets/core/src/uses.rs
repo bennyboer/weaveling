@@ -104,7 +104,7 @@ pub trait AssetUses: Send + Sync {
     /// Stores that the holder uses exactly these assets for this purpose, replacing what it used for it before.
     /// It is ignored unless the version is newer than the one stored for the holder and purpose.
     /// An empty set lays a tombstone at `at`.
-    async fn used_for(
+    async fn keep_uses(
         &self,
         transaction: &mut Transaction,
         purpose: Purpose,

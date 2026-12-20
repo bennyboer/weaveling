@@ -29,7 +29,8 @@ impl AccountsCore {
     ) -> Result<(), AccountsError> {
         self.assert_anyone_may_sign_up()?;
 
-        self.signed_up(email, name, password, None, language).await
+        self.sign_up_with(email, name, password, None, language)
+            .await
     }
 
     /// Signs up with the operator code, where signing up is by invitation.
@@ -48,14 +49,15 @@ impl AccountsCore {
             self.assert_operator_code_right(&code).await?;
 
             return self
-                .signed_up(email, name, password, Some(&code), language)
+                .sign_up_with(email, name, password, Some(&code), language)
                 .await;
         }
 
-        self.signed_up(email, name, password, None, language).await
+        self.sign_up_with(email, name, password, None, language)
+            .await
     }
 
-    pub(super) async fn signed_up(
+    pub(super) async fn sign_up_with(
         &self,
         email: &str,
         name: &str,
@@ -71,7 +73,7 @@ impl AccountsCore {
         let hashed = password.hashed_aside().await;
         let id = AccountId::generate(self.clock.now());
         let claimed = transacting::retrying!(&*self.transactions, |transaction| {
-            if !self.claimed(transaction, &email, &id).await? {
+            if !self.claim_address(transaction, &email, &id).await? {
                 return Ok(false);
             }
             if let Some(code) = holding
@@ -108,26 +110,18 @@ impl AccountsCore {
         let name = AccountName::new(name)?;
         let password = Password::new(password)?;
         let digest = InvitationToken::presented(token).digest();
-        let Some(found) = self.invitation_tickets.find_ticket(&digest).await? else {
-            return Err(AccountsError::InvitationInvalid);
-        };
+        let found = self.invitation_ticket(&digest).await?;
         self.assert_not_expired(&found)?;
         self.assert_invitation_lets_sign_up(&found)?;
         self.assert_no_account_for(&found.to).await?;
         let hashed = password.hashed_aside().await;
         transacting::retrying!(&*self.transactions, |transaction| {
             self.assert_not_paused(&found.scope).await?;
-            let Some(ticket) = self
-                .invitation_tickets
-                .take_ticket(transaction, &digest)
-                .await?
-            else {
-                return Err(AccountsError::InvitationInvalid);
-            };
+            let ticket = self.take_invitation_ticket(transaction, &digest).await?;
             self.assert_not_expired(&ticket)?;
 
             let id = AccountId::generate(self.clock.now());
-            if !self.claimed(transaction, &ticket.to, &id).await? {
+            if !self.claim_address(transaction, &ticket.to, &id).await? {
                 return Err(AccountsError::EmailAddressHasAccount);
             }
             self.events
@@ -149,9 +143,20 @@ impl AccountsCore {
                 .await?
                 .state;
 
-            self.session_opened_within(transaction, id, account, Stage::SignedIn, self.clock.now())
+            self.open_session_within(transaction, id, account, Stage::SignedIn, self.clock.now())
                 .await
         })
+    }
+
+    /// The invitation ticket a token stands for, as it is kept.
+    async fn invitation_ticket(
+        &self,
+        digest: &TokenDigest,
+    ) -> Result<InvitationTicket, AccountsError> {
+        self.invitation_tickets
+            .find_ticket(digest)
+            .await?
+            .ok_or(AccountsError::InvitationInvalid)
     }
 
     /// Refuses where signing up is by invitation alone.

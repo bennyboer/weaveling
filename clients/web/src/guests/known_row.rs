@@ -2,7 +2,7 @@ use leptos::prelude::*;
 use leptos::{IntoView, ev, html};
 
 use crate::guests::known_guests::KnownGuests;
-use crate::guests::model::{GuestInvitation, InReadingCopy, KnownGuest};
+use crate::guests::model::{GuestInvitation, InReadingCopy, KnownGuest, KnownGuestId};
 use crate::guests::row_menu;
 use crate::shared::browser::moment;
 use crate::speech;
@@ -31,7 +31,7 @@ impl KnownRow {
         }
     }
 
-    fn id(self) -> String {
+    fn id(self) -> KnownGuestId {
         self.guest.with_value(|guest| guest.id.clone())
     }
 
@@ -44,7 +44,7 @@ impl KnownRow {
         self,
         made: impl Fn(Vec<GuestInvitation>) + Copy + Send + Sync + 'static,
     ) -> impl IntoView {
-        let open = Memo::new(move |_| self.known.menu_open_for(&self.id()));
+        let open = Memo::new(move |_| self.known.menu.is_open(&self.id()));
         let labelled = self
             .name
             .with_value(|name| speech::say_with("links-more", &[("link", name.as_str().into())]));
@@ -64,7 +64,7 @@ impl KnownRow {
                     row_menu::row_menu(
                         labelled,
                         open,
-                        move || self.known.turn_menu(&self.id()),
+                        move || self.known.menu.toggle(&self.id()),
                         move || row_menu::row_menu_item("known-remove", true, move || self.ask()),
                     ),
                 )),

@@ -1,6 +1,6 @@
 use feedback_contract::{
-    AboutDTO, CommentBlockDTO, DraftFeedbackRequest, FeedbackCountDTO, FeedbackDTO,
-    FeedbackKindDTO, RewriteFeedbackRequest, SubjectDTO,
+    AboutDTO, DraftFeedbackRequest, FeedbackCountDTO, FeedbackDTO, FeedbackKindDTO,
+    RewriteFeedbackRequest, SubjectDTO,
 };
 use gloo_net::http::Request;
 
@@ -51,7 +51,10 @@ pub async fn reply(root: &FeedbackId, comment: &[CommentBlock]) -> Result<Reply,
             feedback: root.to_string(),
         },
         kind: FeedbackKindDTO::Comment,
-        comment: comment.iter().map(CommentBlockDTO::from).collect(),
+        comment: comment
+            .iter()
+            .map(crate::feedback::model::to_comment_block_dto)
+            .collect(),
     };
     let response = http::sent_with(Request::post(FEEDBACK), &payload).await?;
     let replied: FeedbackDTO = http::parsed(response, SUBJECT).await?;
@@ -65,7 +68,10 @@ pub async fn rewrite_reply(
     comment: &[CommentBlock],
 ) -> Result<Reply, ApiError> {
     let payload = RewriteFeedbackRequest {
-        comment: comment.iter().map(CommentBlockDTO::from).collect(),
+        comment: comment
+            .iter()
+            .map(crate::feedback::model::to_comment_block_dto)
+            .collect(),
     };
     let response = http::sent_with(
         Request::put(&format!("{FEEDBACK}/{reply}/comment")),

@@ -375,11 +375,12 @@ impl KnownProjects for InMemoryKnownProjects {
         let mut known = self.known.write().expect("known projects lock poisoned");
         let mut old: Vec<(ProjectLink, OffsetDateTime)> = known
             .iter()
-            .filter_map(|(project, kept)| match kept {
-                KnownProject::Deleted { laid_at } if *laid_at < before => {
-                    Some((project.clone(), *laid_at))
-                }
-                _ => None,
+            .filter_map(|(project, kept)| {
+                let KnownProject::Deleted { laid_at } = kept else {
+                    return None;
+                };
+
+                (*laid_at < before).then(|| (project.clone(), *laid_at))
             })
             .collect();
         old.sort_by_key(|(_, laid_at)| *laid_at);

@@ -168,13 +168,16 @@ fn settle(field: NodeRef<html::Textarea>, held: &Naming, handles: Handles) {
     };
 
     match held {
-        Naming::Renaming { idea, was, .. } if &written != was => {
-            handles.board.retitle(idea.clone(), written);
+        Naming::Renaming { idea, was, .. } => {
+            if &written != was {
+                handles.board.retitle(idea.clone(), written);
+            }
         }
-        Naming::Capturing { at } if !written.trim().is_empty() => {
-            handles.board.capture(written, *at);
+        Naming::Capturing { at } => {
+            if !written.trim().is_empty() {
+                handles.board.capture(written, *at);
+            }
         }
-        _ => {}
     }
 }
 

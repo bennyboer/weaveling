@@ -281,7 +281,7 @@ mod tests {
 
     use super::*;
 
-    fn told(document: Value) -> Option<Refusal> {
+    fn refusal_in(document: Value) -> Option<Refusal> {
         match document {
             Value::Object(told) => refusal_from(told),
             _ => None,
@@ -291,7 +291,7 @@ mod tests {
     #[test]
     fn a_problem_tells_its_kind_its_detail_and_its_particulars() {
         // when: a problem with a kind, a detail and particulars is told
-        let refusal = told(json!({
+        let refusal = refusal_in(json!({
             "type": "project-name-too-long",
             "status": 400,
             "detail": "project name must be at most 200 characters, got 240",
@@ -318,7 +318,7 @@ mod tests {
     #[test]
     fn a_problem_without_a_kind_still_tells_its_detail() {
         // when: a problem with a detail and no kind is told
-        let refusal = told(json!({ "detail": "refused" })).expect("a refusal");
+        let refusal = refusal_in(json!({ "detail": "refused" })).expect("a refusal");
 
         // then: it is a refusal of no kind with that detail
         assert_eq!(refusal.kind, None);
@@ -328,13 +328,13 @@ mod tests {
     #[test]
     fn a_problem_without_a_detail_is_no_refusal() {
         // expect: a problem with a kind and no detail tells no refusal
-        assert_eq!(told(json!({ "type": "project-deleted" })), None);
+        assert_eq!(refusal_in(json!({ "type": "project-deleted" })), None);
     }
 
     #[test]
     fn what_is_neither_a_count_nor_a_text_is_left_out() {
         // when: a problem with a fraction, a flag and a list is told
-        let refusal = told(json!({
+        let refusal = refusal_in(json!({
             "type": "kind",
             "detail": "refused",
             "fraction": 0.5,

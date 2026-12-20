@@ -95,7 +95,9 @@ impl KnownProjectGuestCatalog for SqliteKnownProjectGuestCatalog {
             .bind(account)
             .bind(email)
             .bind(summary.name.as_ref().map(GuestName::as_str))
-            .bind(kept::subjects_column(&summary.subjects))
+            .bind(kept::known_project_guests::to_subjects_column(
+                &summary.subjects,
+            ))
             .bind(summary.invited_address.as_ref().map(EmailAddress::as_str))
             .bind(summary.with_guests)
             .bind(summary.reachable)
@@ -208,7 +210,7 @@ impl KnownProjectGuestCatalog for SqliteKnownProjectGuestCatalog {
                         }
                     },
                     name: name.map(GuestName::kept),
-                    subjects: kept::subjects_read(&subjects)?,
+                    subjects: kept::known_project_guests::to_subjects(&subjects)?,
                     invited_address: invited_address
                         .map(|email| {
                             EmailAddress::new(&email)

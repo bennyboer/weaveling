@@ -284,7 +284,7 @@ impl working_copy::Intent<Board> for Intent {
                     to: earlier_to,
                     size: earlier_size,
                 },
-            ) if idea == before => Some(Self::Reshape {
+            ) => (idea == before).then(|| Self::Reshape {
                 idea: idea.clone(),
                 to: to.or(*earlier_to),
                 size: size.or(*earlier_size),

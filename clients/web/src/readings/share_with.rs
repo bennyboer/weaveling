@@ -2,7 +2,7 @@ use guests_contract::MOST_PEOPLE_AT_ONCE;
 use leptos::prelude::*;
 use leptos::{IntoView, html, task};
 
-use crate::guests::model::KnownGuest;
+use crate::guests::model::{KnownGuest, KnownGuestId};
 use crate::guests::service as guests;
 use crate::guests::service::EmailInvitations;
 use crate::readings::reading_copies::ReadingCopyId;
@@ -29,7 +29,7 @@ pub(crate) struct Whom {
 /// Whom to invite, as it stood when the copy was asked to be made.
 pub(crate) struct Asked {
     emails: Vec<String>,
-    known: Vec<String>,
+    known: Vec<KnownGuestId>,
     language: Language,
 }
 
@@ -106,7 +106,12 @@ impl Whom {
             } else {
                 Vec::new()
             },
-            known: self.people.picked_ids(),
+            known: self
+                .people
+                .picked_ids()
+                .into_iter()
+                .map(KnownGuestId::from)
+                .collect(),
             language: self.language.get_untracked(),
         };
 

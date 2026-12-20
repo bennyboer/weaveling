@@ -22,7 +22,7 @@ impl FeedbackCore {
     /// each erased in a transaction of its own; once none is left, it is done. Asked again, it carries on where it was.
     pub async fn sweep_reading_copy(&self, copy: &ReadingCopyLink) -> Result<(), FeedbackError> {
         let subject = Subject::ReadingCopy(copy.clone());
-        self.erased_in_batches(&subject, Swept::Everything).await?;
+        self.erase_in_batches(&subject, Swept::Everything).await?;
 
         self.stop_watches_on(&subject).await
     }
@@ -31,14 +31,16 @@ impl FeedbackCore {
     /// each copy is kept as done once its drafts are gone. It answers how many copies it did.
     pub async fn drop_drafts_of_closed_copies(&self, at_most: usize) -> Result<u64, FeedbackError> {
         let closed = self
-            .copies
+            .reading_copies
             .closed_with_drafts_left(self.clock.now(), at_most)
             .await?;
         for copy in &closed {
-            self.erased_in_batches(&Subject::ReadingCopy(copy.clone()), Swept::Drafts)
+            self.erase_in_batches(&Subject::ReadingCopy(copy.clone()), Swept::Drafts)
                 .await?;
             transacting::retrying!(&*self.transactions, |transaction| {
-                self.copies.drafts_dropped(transaction, copy).await?;
+                self.reading_copies
+                    .mark_drafts_dropped(transaction, copy)
+                    .await?;
 
                 Ok::<_, FeedbackError>(())
             })?;
@@ -147,7 +149,7 @@ impl FeedbackCore {
 
     /// Erases a subject's pieces as the system, a batch at a time, walking them once in the order of their ids,
     /// so it ends however soon the catalog shows them erased.
-    pub(crate) async fn erased_in_batches(
+    pub(crate) async fn erase_in_batches(
         &self,
         subject: &Subject,
         swept: Swept,
@@ -188,7 +190,7 @@ impl FeedbackCore {
         deleter: Deleter,
         agent: &Agent,
     ) -> Result<(), FeedbackError> {
-        Box::pin(self.erased_in_batches(&Subject::Feedback(piece), Swept::Everything)).await?;
+        Box::pin(self.erase_in_batches(&Subject::Feedback(piece), Swept::Everything)).await?;
 
         transacting::retrying!(&*self.transactions, |transaction| {
             self.service

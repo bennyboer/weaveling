@@ -1,4 +1,4 @@
-use eventsourcing::{AccountId, AggregateId, ServiceError};
+use eventsourcing::{AccountId, AggregateId};
 use time::OffsetDateTime;
 
 use crate::catalog::GuestSummary;
@@ -56,14 +56,10 @@ impl GuestsCore {
         &self,
         joined: &GuestSummary,
     ) -> Result<Option<AccountId>, GuestsError> {
-        match self
+        Ok(self
             .invitation_events
-            .latest(&AggregateId::from(&joined.invitation))
-            .await
-        {
-            Ok(standing) => Ok(standing.state.issued().issued_by.clone()),
-            Err(ServiceError::NotFound { .. }) => Ok(None),
-            Err(failure) => Err(failure.into()),
-        }
+            .latest_if_any(&AggregateId::from(&joined.invitation))
+            .await?
+            .and_then(|standing| standing.state.issued().issued_by.clone()))
     }
 }

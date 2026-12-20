@@ -11,13 +11,13 @@ use messaging::Message;
 
 /// The message an invitation's event goes out as; a snapshot goes out as none.
 pub fn message_for(happened: &Recorded<GuestInvitationEvent>) -> Option<Message> {
-    eventpublishing::message_for(happened, body)
+    eventpublishing::message_for(happened, to_dto)
 }
 
 /// The message a guest's event goes out as; a snapshot, or a one-time token issued or used, goes out as none:
 /// a token's mail goes out on `guest-mention.told`, carrying it.
 pub fn guest_message_for(happened: &Recorded<GuestEvent>) -> Option<Message> {
-    eventpublishing::message_for(happened, guest_body)
+    eventpublishing::message_for(happened, to_guest_dto)
 }
 
 /// The message a known project guest's event goes out as, never with their address;
@@ -25,20 +25,20 @@ pub fn guest_message_for(happened: &Recorded<GuestEvent>) -> Option<Message> {
 pub fn known_project_guest_message_for(
     happened: &Recorded<KnownProjectGuestEvent>,
 ) -> Option<Message> {
-    eventpublishing::message_for(happened, known_project_guest_body)
+    eventpublishing::message_for(happened, to_known_project_guest_dto)
 }
 
-fn known_project_guest_body(event: &KnownProjectGuestEvent) -> Option<KnownProjectGuestEventDTO> {
+fn to_known_project_guest_dto(event: &KnownProjectGuestEvent) -> Option<KnownProjectGuestEventDTO> {
     Some(match event {
         KnownProjectGuestEvent::Joined { guest, .. } => KnownProjectGuestEventDTO::Joined {
             guest: guest.to_string(),
         },
         KnownProjectGuestEvent::ConsentGiven(consent) => KnownProjectGuestEventDTO::ConsentGiven {
-            purpose: purpose_of(*consent).to_owned(),
+            purpose: to_purpose(*consent).to_owned(),
         },
         KnownProjectGuestEvent::ConsentWithdrawn(consent) => {
             KnownProjectGuestEventDTO::ConsentWithdrawn {
-                purpose: purpose_of(*consent).to_owned(),
+                purpose: to_purpose(*consent).to_owned(),
             }
         }
         KnownProjectGuestEvent::Contacted => KnownProjectGuestEventDTO::Contacted,
@@ -51,18 +51,18 @@ fn known_project_guest_body(event: &KnownProjectGuestEvent) -> Option<KnownProje
     })
 }
 
-fn purpose_of(consent: Consent) -> &'static str {
+fn to_purpose(consent: Consent) -> &'static str {
     match consent {
         Consent::MentionsByMail => purpose::MENTIONS_BY_MAIL,
         Consent::InviteAgain => purpose::INVITE_AGAIN,
     }
 }
 
-fn guest_body(event: &GuestEvent) -> Option<GuestEventDTO> {
+fn to_guest_dto(event: &GuestEvent) -> Option<GuestEventDTO> {
     match event {
         GuestEvent::Joined(joined) => Some(GuestEventDTO::Joined {
             invitation: joined.invitation.to_string(),
-            subject: subject_dto(&joined.subject),
+            subject: to_subject_dto(&joined.subject),
             who: match &joined.who {
                 Joiner::Account(account) => JoinerDTO::Account {
                     account: account.to_string(),
@@ -88,23 +88,23 @@ fn guest_body(event: &GuestEvent) -> Option<GuestEventDTO> {
     }
 }
 
-fn body(event: &GuestInvitationEvent) -> Option<GuestInvitationEventDTO> {
+fn to_dto(event: &GuestInvitationEvent) -> Option<GuestInvitationEventDTO> {
     Some(match event {
         GuestInvitationEvent::Issued(issued) => GuestInvitationEventDTO::Issued {
-            subject: subject_dto(&issued.subject),
-            meant: meant_dto(&issued.meant),
+            subject: to_subject_dto(&issued.subject),
+            meant: to_meant_dto(&issued.meant),
             asks_password: issued.password.is_some(),
-            token: token_told(issued),
+            token: token_to_tell(issued),
             forget_token: issued.forget_token.as_ref().map(ForgetToken::written),
             subject_name: issued.shared_as.name.clone(),
             open_until: issued.shared_as.open_until.map(clock::text::serialize),
             language: issued.language.map(|language| language.tag().to_owned()),
         },
         GuestInvitationEvent::SharedAgain(issued) => GuestInvitationEventDTO::SharedAgain {
-            subject: subject_dto(&issued.subject),
-            meant: meant_dto(&issued.meant),
+            subject: to_subject_dto(&issued.subject),
+            meant: to_meant_dto(&issued.meant),
             asks_password: issued.password.is_some(),
-            token: token_told(issued),
+            token: token_to_tell(issued),
             forget_token: issued.forget_token.as_ref().map(ForgetToken::written),
             subject_name: issued.shared_as.name.clone(),
             open_until: issued.shared_as.open_until.map(clock::text::serialize),
@@ -125,7 +125,7 @@ fn body(event: &GuestInvitationEvent) -> Option<GuestInvitationEventDTO> {
     })
 }
 
-fn meant_dto(meant: &Meant) -> PublishedMeantDTO {
+fn to_meant_dto(meant: &Meant) -> PublishedMeantDTO {
     match meant {
         Meant::ForAnyone { purpose, at_most } => PublishedMeantDTO::Anyone {
             purpose: purpose.as_str().to_owned(),
@@ -141,14 +141,14 @@ fn meant_dto(meant: &Meant) -> PublishedMeantDTO {
 }
 
 /// The token an invitation's link ends with, told only for a link made for an address or an account.
-fn token_told(issued: &Issuing) -> Option<String> {
+fn token_to_tell(issued: &Issuing) -> Option<String> {
     match &issued.meant {
         Meant::ForAnyone { .. } => None,
         Meant::ForAddress(_) | Meant::ForAccount(_) => Some(issued.token.as_str().to_owned()),
     }
 }
 
-pub(crate) fn subject_dto(subject: &Subject) -> SubjectDTO {
+pub(crate) fn to_subject_dto(subject: &Subject) -> SubjectDTO {
     match subject {
         Subject::ReadingCopy(copy) => SubjectDTO::ReadingCopy(copy.to_string()),
     }

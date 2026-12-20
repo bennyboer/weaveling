@@ -340,7 +340,7 @@ impl SceneStore for SqliteSceneStore {
         id: SceneId,
         update: &[u8],
     ) -> Result<(), StoreError> {
-        Scene::readable(update).map_err(|_| StoreError::Unusable(id))?;
+        Scene::assert_readable(update).map_err(|_| StoreError::Unusable(id))?;
 
         sqlx::query(WRITE_UPDATE)
             .bind(id.to_string())

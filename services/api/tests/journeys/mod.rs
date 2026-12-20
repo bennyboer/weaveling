@@ -16,6 +16,15 @@ use serde_json::{Value, json};
 use time::OffsetDateTime;
 use weaveling_service_api::{Accounts, Adapters, MailCaps, Mailing, Relays, Secrets, Storage};
 
+mod account_deleted;
+mod as_guest;
+mod guest_feedback_noticed;
+mod guest_forgotten;
+
+pub use account_deleted::a_deleted_account_leaves_what_it_gave_naming_nobody_and_nothing_else_of_its_own;
+pub use guest_feedback_noticed::feedback_a_guest_gives_is_told_a_member_watching_by_the_bell_and_by_mail_naming_the_guest;
+pub use guest_forgotten::a_guest_forgotten_by_their_own_ask_or_by_the_link_in_a_mail_keeps_the_place_of_their_comments_and_not_their_words;
+
 pub const DATABASES: [&str; 17] = [
     "messaging",
     "accounts",
@@ -224,13 +233,18 @@ impl<B: Backend> Journey<B> {
     }
 
     pub async fn purge_the_trash(&self) {
+        self.carry_out(PURGING_PROJECTS).await;
+    }
+
+    /// Carries out the chore of that name once, as its schedule would.
+    pub async fn carry_out(&self, named: &str) {
         self.chores
             .iter()
-            .find(|chore| chore.named() == PURGING_PROJECTS)
-            .expect("the projects purge their trash")
+            .find(|chore| chore.named() == named)
+            .unwrap_or_else(|| panic!("there should be a chore named {named}"))
             .carry_out()
             .await
-            .expect("purging the trash should succeed");
+            .unwrap_or_else(|why| panic!("{named} should succeed: {why}"));
     }
 
     pub async fn end(self) {
@@ -417,6 +431,17 @@ impl<B: Backend> Journey<B> {
         )
     }
 
+    /// Waits until the feedback heard of the copy, as a draft begun before is kept pending and passed over when submitted.
+    pub async fn heard_by_the_feedback(&self, copy: &str) {
+        let heard = crate::journeys::a_query_of(format!(
+            "SELECT count(*) FROM reading_copies_heard WHERE reading_copy = '{copy}'"
+        ));
+        assert!(
+            until(|| async { self.backend.count("feedback", heard).await == 1 }).await,
+            "the feedback should hear of the copy"
+        );
+    }
+
     /// Submits the drafts named together, as the client does: by their ids.
     pub async fn submitted(&self, drafts: &[&str]) {
         self.server
@@ -446,6 +471,11 @@ pub fn id_in(answer: &Value, key: &str) -> String {
         .as_str()
         .unwrap_or_else(|| panic!("the answer should carry its {key}"))
         .to_owned()
+}
+
+/// A query written for one journey's values, kept for the rest of the run as the backends take only static queries.
+pub fn a_query_of(text: String) -> &'static str {
+    Box::leak(text.into_boxed_str())
 }
 
 pub async fn until<F, Fut>(settled: F) -> bool
@@ -2723,6 +2753,9 @@ macro_rules! journeys {
             an_address_unsubscribed_by_the_line_in_a_mail_is_mailed_nothing_until_it_resubscribes,
             a_known_account_picked_is_told_by_a_notice_and_joins_through_it_as_itself,
             an_owner_picks_someone_she_works_with_into_another_project_who_joins_there,
+            a_deleted_account_leaves_what_it_gave_naming_nobody_and_nothing_else_of_its_own,
+            a_guest_forgotten_by_their_own_ask_or_by_the_link_in_a_mail_keeps_the_place_of_their_comments_and_not_their_words,
+            feedback_a_guest_gives_is_told_a_member_watching_by_the_bell_and_by_mail_naming_the_guest,
         );
     };
     ($backend:ty: $($journey:ident),+ $(,)?) => {

@@ -1,6 +1,5 @@
 use appearances_core::{AppearancesCore, Place, SceneLink};
 
-use crate::projects::project_of;
 use inbox::KeptHandler;
 use messaging::{Failure, Message};
 use scenes_contract::{
@@ -28,7 +27,7 @@ impl ProjectSceneAppearancesListener {
                         &link.idea,
                         &a_scene(link.scene),
                         link.version,
-                        project_of(message).as_deref(),
+                        crate::projects::project_of(message).as_deref(),
                     )
                     .await?;
             }
@@ -51,7 +50,7 @@ impl ProjectSceneAppearancesListener {
                         &a_scene(changed.scene),
                         &changed.assets,
                         changed.version,
-                        project_of(message).as_deref(),
+                        crate::projects::project_of(message).as_deref(),
                     )
                     .await?;
             }

@@ -8,7 +8,7 @@ const INVITING: &str = "inviting";
 const MAILING: &str = "mailing";
 
 /// Who blocks, as the kind and id the columns keep.
-pub(crate) fn blocker(by: &BlockedBy) -> (&'static str, &str) {
+pub(crate) fn to_blocker_columns(by: &BlockedBy) -> (&'static str, &str) {
     match by {
         BlockedBy::Account(account) => (ACCOUNT, account.as_str()),
         BlockedBy::Address(digest) => (ADDRESS, digest.as_str()),
@@ -16,7 +16,7 @@ pub(crate) fn blocker(by: &BlockedBy) -> (&'static str, &str) {
 }
 
 /// What is blocked, as the kind and id the columns keep.
-pub(crate) fn subject(subject: &BlockedSubject) -> (&'static str, &str) {
+pub(crate) fn to_subject_columns(subject: &BlockedSubject) -> (&'static str, &str) {
     match subject {
         BlockedSubject::Project(project) => (PROJECT, project.as_str()),
         BlockedSubject::Instance => (INSTANCE, ""),
@@ -24,7 +24,7 @@ pub(crate) fn subject(subject: &BlockedSubject) -> (&'static str, &str) {
 }
 
 /// What it is blocked from, as the column keeps it.
-pub(crate) fn from(from: BlockedFrom) -> &'static str {
+pub(crate) fn to_from_column(from: BlockedFrom) -> &'static str {
     match from {
         BlockedFrom::Inviting => INVITING,
         BlockedFrom::Mailing => MAILING,

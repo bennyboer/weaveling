@@ -101,7 +101,7 @@ fn wired(clock: Arc<dyn Clock>) -> Fed {
     let copies = Arc::new(LateHeardCopies::default());
     let ports = feedback_wiring::Ports {
         feedback: Arc::new(InMemoryFeedbackCatalog::new()),
-        copies: copies.clone(),
+        reading_copies: copies.clone(),
         pending_drafts: Arc::new(InMemoryPendingDraftCatalog::new()),
         names: Arc::new(InMemoryAccountNames::new()),
         guest_names: guest_names.clone(),

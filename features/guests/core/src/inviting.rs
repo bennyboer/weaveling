@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use email::EmailAddress;
-use eventsourcing::{Agent, AggregateId, ServiceError};
+use eventsourcing::{Agent, AggregateId};
 use speech::Language;
 
 use crate::catalog::GuestInvitationSummary;
@@ -62,7 +62,7 @@ impl GuestsCore {
         language: Language,
         agent: &Agent,
     ) -> Result<InvitedPeople, GuestsError> {
-        let typed = crate::inviting::addresses_of(emails)?;
+        let typed = crate::inviting::to_addresses(emails)?;
         let password = password.map(InvitationPassword::new).transpose()?;
         if self.subjects.known(subject).await?.is_none() {
             crate::inviting::assert_may_be_invited_at_once(typed.len() + known.len())?;
@@ -115,7 +115,7 @@ impl GuestsCore {
             name: self.subject_name(subject).await?,
             open_until: open.open_until,
         };
-        let plan = crate::inviting::planned(meant, &listed, |meant| {
+        let plan = crate::inviting::to_plan(meant, &listed, |meant| {
             let id = GuestInvitationId::generate(self.clock.now());
             let picked = picked.iter().find(|each| each.meant == meant);
             let typed_too = match &meant {
@@ -204,14 +204,13 @@ impl GuestsCore {
         guests: &BTreeSet<GuestId>,
     ) -> Result<Option<Language>, GuestsError> {
         for guest in guests.iter().rev() {
-            match self.guest_events.latest(&AggregateId::from(guest)).await {
-                Ok(standing) => {
-                    if let Some(language) = standing.state.joined().language {
-                        return Ok(Some(language));
-                    }
-                }
-                Err(ServiceError::NotFound { .. }) => {}
-                Err(failure) => return Err(failure.into()),
+            if let Some(standing) = self
+                .guest_events
+                .latest_if_any(&AggregateId::from(guest))
+                .await?
+                && let Some(language) = standing.state.joined().language
+            {
+                return Ok(Some(language));
             }
         }
 
@@ -355,7 +354,7 @@ impl Plan {
 
 /// Where each address or account finds its link: the one listed for it that still works, or a new one,
 /// made as `issuing` makes an invitation meant for it.
-fn planned(
+fn to_plan(
     meant: Vec<Meant>,
     listed: &[GuestInvitationSummary],
     issuing: impl Fn(Meant) -> (GuestInvitationId, Issuing),
@@ -379,7 +378,7 @@ fn planned(
 }
 
 /// The addresses typed to invite, each one an email address, an address given twice kept once in the order first given.
-fn addresses_of(emails: &[String]) -> Result<Vec<EmailAddress>, GuestsError> {
+fn to_addresses(emails: &[String]) -> Result<Vec<EmailAddress>, GuestsError> {
     let mut addresses: Vec<EmailAddress> = Vec::with_capacity(emails.len());
     for email in emails {
         let address = EmailAddress::new(email)?;
@@ -498,7 +497,7 @@ mod tests {
         ];
 
         // when: tomas, lena and priya are invited
-        let plan = planned(
+        let plan = to_plan(
             vec![
                 Meant::ForAddress(address("tomas@example.net")),
                 Meant::ForAddress(address("lena@example.org")),
@@ -545,7 +544,7 @@ mod tests {
     #[test]
     fn addresses_are_kept_once_each_in_the_order_given() {
         // given: lena's address given twice, once in capitals, between two others
-        let addresses = addresses_of(&given(&[
+        let addresses = to_addresses(&given(&[
             "lena@example.org",
             "tomas@example.net",
             "LENA@Example.org",
@@ -567,7 +566,7 @@ mod tests {
     fn something_that_is_no_address_is_refused() {
         // expect: an address among them that is none refuses them all
         assert!(matches!(
-            addresses_of(&given(&["lena@example.org", "jonas@example"])),
+            to_addresses(&given(&["lena@example.org", "jonas@example"])),
             Err(GuestsError::InvalidEmail(_))
         ));
     }

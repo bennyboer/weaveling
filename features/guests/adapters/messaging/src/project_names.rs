@@ -52,6 +52,7 @@ impl KeptHandler for RememberProjectNamesListener {
 
 #[cfg(test)]
 mod tests {
+    use guests_core::GuestsCorePorts;
     use std::sync::Arc;
 
     use access::{InMemoryAccess, KeptAccess};
@@ -96,26 +97,28 @@ mod tests {
         let names = Arc::new(InMemoryProjectNameCatalog::new());
         let access = KeptAccess::new(Arc::new(InMemoryAccess::new()));
         let listener = Inboxed::new(
-            RememberProjectNamesListener::new(GuestsCore::new(
-                Arc::new(InMemoryEventStore::new()),
-                Arc::new(InMemoryEventStore::new()),
-                Arc::new(InMemoryEventStore::new()),
-                Arc::new(InMemoryGuestInvitationCatalog::new()),
-                Arc::new(InMemorySubjectCatalog::new()),
-                Arc::new(InMemoryAccountNames::new()),
-                names.clone(),
-                Arc::new(InMemoryGuestCatalog::new()),
-                Arc::new(guests_catalog::InMemoryKnownProjectGuestCatalog::new()),
-                Arc::new(InMemoryGuestSessions::new()),
-                transactions.clone(),
-                access.clone(),
-                Arc::new(access),
-                Arc::new(InMemoryThrottles::default()),
-                Arc::new(guests_catalog::InMemoryMailBlocks::new()),
-                Arc::new(guests_catalog::InMemoryPendingGuestInvitations::new()),
-                clock.clone(),
-                AddressKey::drawn(),
-            )),
+            RememberProjectNamesListener::new(GuestsCore::new(GuestsCorePorts {
+                invitation_store: Arc::new(InMemoryEventStore::new()),
+                guest_store: Arc::new(InMemoryEventStore::new()),
+                known_project_guest_store: Arc::new(InMemoryEventStore::new()),
+                invitations: Arc::new(InMemoryGuestInvitationCatalog::new()),
+                subjects: Arc::new(InMemorySubjectCatalog::new()),
+                names: Arc::new(InMemoryAccountNames::new()),
+                project_names: names.clone(),
+                guests: Arc::new(InMemoryGuestCatalog::new()),
+                known_project_guests: Arc::new(
+                    guests_catalog::InMemoryKnownProjectGuestCatalog::new(),
+                ),
+                sessions: Arc::new(InMemoryGuestSessions::new()),
+                transactions: transactions.clone(),
+                access: access.clone(),
+                authorizer: Arc::new(access),
+                throttles: Arc::new(InMemoryThrottles::default()),
+                kept_blocks: Arc::new(guests_catalog::InMemoryKeptBlocks::new()),
+                pending: Arc::new(guests_catalog::InMemoryPendingGuestInvitations::new()),
+                clock: clock.clone(),
+                address_key: AddressKey::drawn(),
+            })),
             transactions,
             Arc::new(InMemoryInbox::new(clock)),
         );

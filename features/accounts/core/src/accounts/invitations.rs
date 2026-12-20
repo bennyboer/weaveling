@@ -18,7 +18,7 @@ impl AccountsCore {
         let digest = InvitationToken::presented(token).digest();
         let found = self.found_ticket(id, &digest).await?;
 
-        self.taken_up(id, &digest, &found).await
+        self.take_up(id, &digest, &found).await
     }
 
     pub async fn take_up_invitation_by_id(
@@ -28,7 +28,7 @@ impl AccountsCore {
     ) -> Result<InvitationTicket, AccountsError> {
         let (digest, found) = self.found_ticket_by_id(id, invitation).await?;
 
-        self.taken_up(id, &digest, &found).await
+        self.take_up(id, &digest, &found).await
     }
 
     /// Turns down the invitation the token is for, and tells what it was into,
@@ -40,7 +40,7 @@ impl AccountsCore {
     ) -> Result<InvitationScope, AccountsError> {
         let digest = InvitationToken::presented(token).digest();
         let found = self.found_ticket(id, &digest).await?;
-        self.turned_down(id, &digest).await?;
+        self.turn_down(id, &digest).await?;
 
         Ok(found.scope)
     }
@@ -52,7 +52,7 @@ impl AccountsCore {
     ) -> Result<(), AccountsError> {
         let (digest, _found) = self.found_ticket_by_id(id, invitation).await?;
 
-        self.turned_down(id, &digest).await
+        self.turn_down(id, &digest).await
     }
 
     async fn found_ticket_by_id(
@@ -89,7 +89,8 @@ impl AccountsCore {
         Ok(found)
     }
 
-    async fn claimed_ticket(
+    /// Takes the invitation ticket a token stands for, so that it is used only once.
+    pub(super) async fn take_invitation_ticket(
         &self,
         transaction: &mut Transaction,
         digest: &TokenDigest,
@@ -100,7 +101,7 @@ impl AccountsCore {
             .ok_or(AccountsError::InvitationInvalid)
     }
 
-    async fn taken_up(
+    async fn take_up(
         &self,
         id: &AccountId,
         digest: &TokenDigest,
@@ -109,7 +110,7 @@ impl AccountsCore {
         self.assert_into_a_project(&found.scope)?;
         transacting::retrying!(&*self.transactions, |transaction| {
             self.assert_not_paused(&found.scope).await?;
-            let ticket = self.claimed_ticket(transaction, digest).await?;
+            let ticket = self.take_invitation_ticket(transaction, digest).await?;
             self.events
                 .execute(
                     transaction,
@@ -124,9 +125,9 @@ impl AccountsCore {
         })
     }
 
-    async fn turned_down(&self, id: &AccountId, digest: &TokenDigest) -> Result<(), AccountsError> {
+    async fn turn_down(&self, id: &AccountId, digest: &TokenDigest) -> Result<(), AccountsError> {
         transacting::retrying!(&*self.transactions, |transaction| {
-            let ticket = self.claimed_ticket(transaction, digest).await?;
+            let ticket = self.take_invitation_ticket(transaction, digest).await?;
             self.events
                 .execute(
                     transaction,
@@ -154,14 +155,14 @@ impl AccountsCore {
                 .keep_ticket(transaction, digest, ticket)
                 .await?;
             if fresh && ticket.scope == InvitationScope::Instance {
-                self.declined_for_an_account(transaction, ticket).await?;
+                self.decline_for_an_account(transaction, ticket).await?;
             }
 
             Ok(())
         })
     }
 
-    async fn declined_for_an_account(
+    async fn decline_for_an_account(
         &self,
         transaction: &mut Transaction,
         ticket: &InvitationTicket,

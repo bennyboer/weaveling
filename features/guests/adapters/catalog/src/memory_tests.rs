@@ -1,7 +1,8 @@
 use async_trait::async_trait;
 use transacting::{InMemoryTransactions, Transactions};
 
-use crate::memory::{InMemoryGuestInvitationCatalog, InMemorySubjectCatalog};
+use crate::invitations_memory::InMemoryGuestInvitationCatalog;
+use crate::subjects_memory::InMemorySubjectCatalog;
 use crate::suite::Workbench;
 
 struct InMemory {

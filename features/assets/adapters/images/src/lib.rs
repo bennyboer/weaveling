@@ -2,7 +2,7 @@ use std::io::Cursor;
 
 mod animated;
 
-use assets_core::{Format, ImageInfo, ImageRefused, Images, Prepared, widths_for};
+use assets_core::{Format, ImageInfo, ImageRefused, Images, Prepared};
 use gamut_core::{Dimensions, EncodeImage, ImageRef, Rgb8, Rgba8};
 use gamut_webp::WebpEncoder;
 use image::codecs::jpeg::JpegEncoder;
@@ -42,7 +42,7 @@ impl Images for WebpImages {
         let upright = read_upright(uploaded, format)?;
         let original = written_anew(&upright, format)?;
         let (width, height) = (upright.width(), upright.height());
-        let widths = widths_for(width);
+        let widths = assets_core::widths_for(width);
 
         let mut variants = Vec::with_capacity(widths.len());
         let mut narrowed = upright;

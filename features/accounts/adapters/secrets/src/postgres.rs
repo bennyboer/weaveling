@@ -26,7 +26,7 @@ impl PostgresSecrets {
     }
 }
 
-async fn forgotten(
+async fn forget_rows_of(
     transaction: &mut Transaction,
     account: &AccountId,
     forgetting: &[&'static str],

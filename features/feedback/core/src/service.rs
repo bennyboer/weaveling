@@ -22,22 +22,22 @@ impl FeedbackService {
         }
     }
 
-    /// A piece as its events now leave it.
-    pub(crate) async fn latest(
+    /// A piece as its events now leave it, or none if it was never begun.
+    pub(crate) async fn latest_if_any(
         &self,
         piece: &FeedbackId,
-    ) -> Result<Standing<Feedback>, ServiceError<FeedbackRefused>> {
-        self.events.latest(&AggregateId::from(piece)).await
+    ) -> Result<Option<Standing<Feedback>>, ServiceError<FeedbackRefused>> {
+        self.events.latest_if_any(&AggregateId::from(piece)).await
     }
 
-    /// A piece as its events leave it within a transaction.
-    pub(crate) async fn latest_within(
+    /// A piece as its events leave it within a transaction, or none if it was never begun.
+    pub(crate) async fn latest_within_if_any(
         &self,
         transaction: &mut Transaction,
         piece: &FeedbackId,
-    ) -> Result<Standing<Feedback>, ServiceError<FeedbackRefused>> {
+    ) -> Result<Option<Standing<Feedback>>, ServiceError<FeedbackRefused>> {
         self.events
-            .latest_within(transaction, &AggregateId::from(piece))
+            .latest_within_if_any(transaction, &AggregateId::from(piece))
             .await
     }
 
@@ -47,7 +47,10 @@ impl FeedbackService {
         transaction: &mut Transaction,
         piece: FeedbackId,
     ) -> Result<Option<CataloguedFeedback>, FeedbackError> {
-        let standing = self.latest_within(transaction, &piece).await?;
+        let standing = self
+            .latest_within_if_any(transaction, &piece)
+            .await?
+            .ok_or(FeedbackError::FeedbackNotThere)?;
 
         Ok(CataloguedFeedback::of(piece, &standing.state).filter(|_| !standing.state.is_deleted()))
     }

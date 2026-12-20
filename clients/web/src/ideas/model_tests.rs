@@ -29,7 +29,7 @@ mod told_about_tests {
 
     use super::*;
 
-    fn told(version: u64, event: serde_json::Value) -> FrameDTO {
+    fn a_frame(version: u64, event: serde_json::Value) -> FrameDTO {
         FrameDTO {
             of: Some("idea_1".to_owned()),
             version,
@@ -58,7 +58,7 @@ mod told_about_tests {
         // when: a retitle of the next version is told of a held idea
         let next = told_about(
             Some(&held(1)),
-            told(2, json!({ "name": "RETITLED", "title": "The weft" })),
+            a_frame(2, json!({ "name": "RETITLED", "title": "The weft" })),
         );
 
         // then: the idea is changed to the new title at that version
@@ -76,7 +76,7 @@ mod told_about_tests {
         // when: the capture of an idea not held is told
         let next = told_about(
             None,
-            told(
+            a_frame(
                 1,
                 json!({ "name": "CAPTURED", "project": "project_1", "title": "The loom" }),
             ),
@@ -89,8 +89,8 @@ mod told_about_tests {
     #[test]
     fn a_discard_of_an_idea_held_or_not_lets_it_go() {
         // when: a discard is told of a held idea and of one not held
-        let of_held = told_about(Some(&held(1)), told(2, json!({ "name": "DISCARDED" })));
-        let of_none = told_about(None, told(2, json!({ "name": "DISCARDED" })));
+        let of_held = told_about(Some(&held(1)), a_frame(2, json!({ "name": "DISCARDED" })));
+        let of_none = told_about(None, a_frame(2, json!({ "name": "DISCARDED" })));
 
         // then: both are discarded
         assert_eq!(of_held, Some(Told::Gone));
@@ -102,7 +102,7 @@ mod told_about_tests {
         // when: a change at the version held is told
         let next = told_about(
             Some(&held(3)),
-            told(3, json!({ "name": "RETITLED", "title": "The weft" })),
+            a_frame(3, json!({ "name": "RETITLED", "title": "The weft" })),
         );
 
         // then: the idea is unchanged
@@ -114,7 +114,7 @@ mod told_about_tests {
         // when: the capture of an idea held is told
         let next = told_about(
             Some(&held(1)),
-            told(
+            a_frame(
                 1,
                 json!({ "name": "CAPTURED", "project": "project_1", "title": "The loom" }),
             ),
@@ -133,23 +133,23 @@ mod told_about_tests {
             (
                 "a change further on than the next",
                 Some(held(1)),
-                told(3, further.clone()),
+                a_frame(3, further.clone()),
             ),
-            ("a retitle of an idea not held", None, told(2, further)),
+            ("a retitle of an idea not held", None, a_frame(2, further)),
             (
                 "a capture whose earlier changes were missed",
                 None,
-                told(2, captured.clone()),
+                a_frame(2, captured.clone()),
             ),
             (
                 "a capture of a held idea further on",
                 Some(held(1)),
-                told(2, captured),
+                a_frame(2, captured),
             ),
             (
                 "an event not known",
                 Some(held(1)),
-                told(2, json!({ "name": "BRAIDED" })),
+                a_frame(2, json!({ "name": "BRAIDED" })),
             ),
             (
                 "a frame about no idea",
@@ -175,7 +175,7 @@ mod awaited_tests {
 
     use super::*;
 
-    fn told(version: u64, event: serde_json::Value) -> FrameDTO {
+    fn a_frame(version: u64, event: serde_json::Value) -> FrameDTO {
         FrameDTO {
             of: Some("idea_1".to_owned()),
             version,
@@ -200,8 +200,11 @@ mod awaited_tests {
     #[test]
     fn a_change_told_awaits_the_idea_held_at_least_at_its_version() {
         // when: a change is told
-        let awaited = awaited(&told(2, json!({ "name": "RETITLED", "title": "The weft" })))
-            .expect("a retitle is awaited");
+        let awaited = awaited(&a_frame(
+            2,
+            json!({ "name": "RETITLED", "title": "The weft" }),
+        ))
+        .expect("a retitle is awaited");
 
         // then: neither no idea nor the idea before it holds it
         assert!(!awaited.holds(&none_held()));
@@ -217,7 +220,7 @@ mod awaited_tests {
     fn a_discard_told_awaits_the_idea_gone() {
         // when: a discard is told
         let awaited =
-            awaited(&told(2, json!({ "name": "DISCARDED" }))).expect("a discard is awaited");
+            awaited(&a_frame(2, json!({ "name": "DISCARDED" }))).expect("a discard is awaited");
 
         // then: the idea still held does not hold it
         assert!(!awaited.holds(&held(1)));
@@ -237,6 +240,6 @@ mod awaited_tests {
 
         // then: neither it nor an unknown event awaits anything
         assert_eq!(awaited(&nameless), None);
-        assert_eq!(awaited(&told(2, json!({ "name": "ARCHIVED" }))), None);
+        assert_eq!(awaited(&a_frame(2, json!({ "name": "ARCHIVED" }))), None);
     }
 }

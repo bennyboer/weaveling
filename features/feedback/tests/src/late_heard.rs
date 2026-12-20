@@ -62,12 +62,12 @@ impl ReadingCopyCatalog for LateHeardCopies {
         self.kept.closed_with_drafts_left(by, at_most).await
     }
 
-    async fn drafts_dropped(
+    async fn mark_drafts_dropped(
         &self,
         transaction: &mut Transaction,
         copy: &ReadingCopyLink,
     ) -> Result<(), CatalogError> {
-        self.kept.drafts_dropped(transaction, copy).await
+        self.kept.mark_drafts_dropped(transaction, copy).await
     }
 
     async fn is_deleted(

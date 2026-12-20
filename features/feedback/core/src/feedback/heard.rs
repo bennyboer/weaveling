@@ -34,7 +34,7 @@ impl FeedbackCore {
     ) -> Result<(), FeedbackError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
             self.guest_names
-                .named(transaction, guest, name, version)
+                .keep_name(transaction, guest, name, version)
                 .await?;
 
             Ok(())
@@ -66,7 +66,7 @@ impl FeedbackCore {
     ) -> Result<(), FeedbackError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
             self.known_guests
-                .joined(transaction, known, guest, at)
+                .keep_joined_guest(transaction, known, guest, at)
                 .await?;
 
             Ok(())
@@ -85,7 +85,7 @@ impl FeedbackCore {
     ) -> Result<(), FeedbackError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
             self.known_guests
-                .consents_to_mentions(transaction, known, consents, at, version)
+                .keep_consent_to_mentions(transaction, known, consents, at, version)
                 .await?;
 
             Ok(())
@@ -100,7 +100,9 @@ impl FeedbackCore {
         guest: &GuestId,
     ) -> Result<(), FeedbackError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
-            self.known_guests.left(transaction, known, guest).await?;
+            self.known_guests
+                .let_go_of_guest(transaction, known, guest)
+                .await?;
 
             Ok(())
         })
@@ -131,7 +133,11 @@ impl FeedbackCore {
         version: u64,
     ) -> Result<(), FeedbackError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
-            if self.copies.keep(transaction, copy, known, version).await? {
+            if self
+                .reading_copies
+                .keep(transaction, copy, known, version)
+                .await?
+            {
                 self.settle_drafts_pending_on(transaction, copy, known)
                     .await?;
             }
@@ -149,7 +155,7 @@ impl FeedbackCore {
         at: OffsetDateTime,
     ) -> Result<(), FeedbackError> {
         transacting::joining!(&*self.transactions, within, |transaction| {
-            self.copies.forget(transaction, copy, at).await?;
+            self.reading_copies.forget(transaction, copy, at).await?;
             self.drop_drafts_pending_on(transaction, copy).await?;
             self.guest_access
                 .subject_gone(transaction, &feedback::letting_in::as_subject(copy), at)
@@ -169,7 +175,7 @@ impl FeedbackCore {
     ) -> Result<u64, FeedbackError> {
         transacting::retrying!(&*self.transactions, |transaction| {
             let reading_copies = self
-                .copies
+                .reading_copies
                 .forget_tombstones_laid_before(transaction, before, at_most)
                 .await?;
             let names = self

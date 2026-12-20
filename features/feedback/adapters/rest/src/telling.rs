@@ -47,7 +47,7 @@ impl FeedbackFollowers for TellingFollowers {
             project,
             piece,
             GivenFeedbackChangeDTO::Changed {
-                subject: named(subject),
+                subject: to_subject_name(subject),
             },
         );
     }
@@ -64,14 +64,14 @@ impl FeedbackFollowers for TellingFollowers {
             project,
             piece,
             GivenFeedbackChangeDTO::Gone {
-                subject: named(subject),
+                subject: to_subject_name(subject),
             },
         );
     }
 }
 
 /// A subject as `subjects=` names it.
-pub(crate) fn named(subject: &Subject) -> String {
+pub(crate) fn to_subject_name(subject: &Subject) -> String {
     match subject {
         Subject::ReadingCopy(copy) => SubjectDTO::ReadingCopy(copy.to_string()),
         Subject::Feedback(piece) => SubjectDTO::Feedback(piece.to_string()),

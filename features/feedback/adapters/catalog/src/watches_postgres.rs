@@ -3,7 +3,6 @@ use eventsourcing::AccountId;
 use feedback_core::{CatalogError, Subject, WatchCatalog};
 use sqlx::{PgPool, Row};
 use transacting::Transaction;
-use transacting::postgres::connection;
 
 use crate::kept;
 
@@ -34,7 +33,7 @@ impl WatchCatalog for PostgresWatchCatalog {
     ) -> Result<(), CatalogError> {
         sqlx::query(FORGET_WATCHED)
             .bind(account.as_str())
-            .execute(connection(transaction).map_err(CatalogError::backend)?)
+            .execute(transacting::postgres::connection(transaction).map_err(CatalogError::backend)?)
             .await
             .map_err(CatalogError::backend)?;
         for subject in watched {
@@ -43,7 +42,10 @@ impl WatchCatalog for PostgresWatchCatalog {
                 .bind(account.as_str())
                 .bind(kind)
                 .bind(id)
-                .execute(connection(transaction).map_err(CatalogError::backend)?)
+                .execute(
+                    transacting::postgres::connection(transaction)
+                        .map_err(CatalogError::backend)?,
+                )
                 .await
                 .map_err(CatalogError::backend)?;
         }

@@ -66,7 +66,7 @@ impl InvitationsCore {
         let mut issued = Vec::with_capacity(invited.len());
         for (to, for_account) in invited {
             issued.push(
-                self.issued(&to, scope.clone(), by_an_operator, for_account, &by.agent)
+                self.issue(&to, scope.clone(), by_an_operator, for_account, &by.agent)
                     .await?,
             );
         }
@@ -211,7 +211,7 @@ impl InvitationsCore {
         &self,
         issued: Vec<InvitationSummary>,
     ) -> Result<Vec<ListedInvitation>, InvitationsError> {
-        self.listed(issued).await
+        self.to_listed_invitations(issued).await
     }
 
     /// The accounts the agent shares a project with now, each with the projects they share.

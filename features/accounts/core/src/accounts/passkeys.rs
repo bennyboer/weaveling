@@ -1,9 +1,12 @@
 use serde_json::Value;
 
 use super::{AccountsCore, SignedIn};
+use crate::account::Account;
 use crate::error::AccountsError;
-use crate::key::KeyRole;
+use crate::id::AccountId;
+use crate::key::{KeyId, KeyRole};
 use crate::key_ceremonies::{CeremonyFailed, SigningIn};
+use crate::secrets::KeyCredential;
 use crate::session::SessionToken;
 
 impl AccountsCore {
@@ -29,21 +32,7 @@ impl AccountsCore {
             .await
             .map_err(|_| AccountsError::KeyRefused)?
             .state;
-        let Some((key, credential)) = self
-            .key_credentials
-            .credentials_of(&account)
-            .await?
-            .into_iter()
-            .find(|(key, credential)| {
-                credential.id == named
-                    && holder
-                        .keys()
-                        .get(key)
-                        .is_some_and(|held| held.role == KeyRole::Primary)
-            })
-        else {
-            return Err(AccountsError::KeyRefused);
-        };
+        let (key, credential) = self.passkey_named(&account, &holder, &named).await?;
         let renewed = ceremonies
             .finish_signing_in(signing_in, answer, &credential, self.clock.now())
             .map_err(|failed| match failed {
@@ -62,7 +51,7 @@ impl AccountsCore {
                 return Err(AccountsError::KeyRefused);
             }
 
-            self.session_opened_within(
+            self.open_session_within(
                 transaction,
                 account,
                 holder.clone(),
@@ -71,5 +60,26 @@ impl AccountsCore {
             )
             .await
         })
+    }
+
+    /// The account's passkey that signs in alone and whose credential the browser named.
+    async fn passkey_named(
+        &self,
+        account: &AccountId,
+        holder: &Account,
+        named: &[u8],
+    ) -> Result<(KeyId, KeyCredential), AccountsError> {
+        self.key_credentials
+            .credentials_of(account)
+            .await?
+            .into_iter()
+            .find(|(key, credential)| {
+                credential.id == named
+                    && holder
+                        .keys()
+                        .get(key)
+                        .is_some_and(|held| held.role == KeyRole::Primary)
+            })
+            .ok_or(AccountsError::KeyRefused)
     }
 }

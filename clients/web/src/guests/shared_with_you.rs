@@ -300,7 +300,7 @@ mod tests {
 
     fn joined(copy: &str, open_until: Option<i64>) -> JoinedSubject {
         JoinedSubject {
-            subject: Subject::ReadingCopy(copy.to_owned()),
+            subject: Subject::ReadingCopy(ReadingCopyId::from(copy.to_owned())),
             subject_name: copy.to_owned(),
             work_name: None,
             shared_by: None,

@@ -26,8 +26,8 @@ impl Theme {
         }
     }
 
-    fn told(said: &str) -> Self {
-        match said {
+    fn from_name(name: &str) -> Self {
+        match name {
             "light" => Self::Light,
             "dark" => Self::Dark,
             _ => Self::System,
@@ -81,7 +81,7 @@ fn choose(theme: Theme) {
 }
 
 fn remembered() -> Theme {
-    kept::recall(REMEMBERED).map_or(Theme::System, |said| Theme::told(&said))
+    kept::recall(REMEMBERED).map_or(Theme::System, |name| Theme::from_name(&name))
 }
 
 fn mark(theme: Theme) -> impl IntoView {

@@ -84,8 +84,8 @@ impl Chosen {
     }
 
     /// What to send for what is chosen now, among the work's sections.
-    pub(crate) fn shared(self, sections: &[OutlinedSection]) -> Option<SharedDTO> {
-        crate::readings::chosen_to_share::shared(
+    pub(crate) fn to_shared_dto(self, sections: &[OutlinedSection]) -> Option<SharedDTO> {
+        crate::readings::chosen_to_share::to_shared_dto(
             self.what.get_untracked(),
             self.run.get_untracked(),
             self.scene_run.get_untracked(),
@@ -135,7 +135,7 @@ pub(crate) fn chosen_once_known(
 }
 
 /// What to send for the choice: the whole work, or the run of sections or of scenes from its first to its last.
-fn shared(
+fn to_shared_dto(
     what: What,
     run: Option<(usize, usize)>,
     scene_run: Option<(usize, usize)>,
@@ -197,7 +197,7 @@ mod tests {
         let sections = [];
 
         // when: what to send is asked
-        let sent = shared(What::Book, None, None, &sections);
+        let sent = to_shared_dto(What::Book, None, None, &sections);
 
         // then: it is the whole work
         assert_eq!(sent, Some(SharedDTO::Book));
@@ -209,7 +209,7 @@ mod tests {
         let sections = a_work();
 
         // when: what to send is asked
-        let sent = shared(What::Sections, Some((1, 2)), None, &sections);
+        let sent = to_shared_dto(What::Sections, Some((1, 2)), None, &sections);
 
         // then: it runs from the first chapter to the second
         assert_eq!(
@@ -220,8 +220,11 @@ mod tests {
             })
         );
         // and: a run outside the work, or none at all, sends nothing
-        assert_eq!(shared(What::Sections, Some((1, 5)), None, &sections), None);
-        assert_eq!(shared(What::Sections, None, None, &sections), None);
+        assert_eq!(
+            to_shared_dto(What::Sections, Some((1, 5)), None, &sections),
+            None
+        );
+        assert_eq!(to_shared_dto(What::Sections, None, None, &sections), None);
     }
 
     #[test]
@@ -230,7 +233,7 @@ mod tests {
         let sections = a_work();
 
         // when: what to send is asked
-        let sent = shared(What::Scenes, None, Some((1, 2)), &sections);
+        let sent = to_shared_dto(What::Scenes, None, Some((1, 2)), &sections);
 
         // then: it runs from noon to dusk
         assert_eq!(

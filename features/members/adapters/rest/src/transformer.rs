@@ -5,7 +5,7 @@ use members_core::{ListedMember, Membership, Role};
 pub(crate) fn to_dto(member: &ListedMember) -> MemberDTO {
     MemberDTO {
         account: member.account.to_string(),
-        role: named(member.role).to_owned(),
+        role: to_role_name(member.role).to_owned(),
         name: member.name.clone(),
         email: member.email.clone(),
         leaving_until: member.leaving_until.map(text::serialize),
@@ -16,11 +16,11 @@ pub(crate) fn to_dto(member: &ListedMember) -> MemberDTO {
 pub(crate) fn to_membership_dto(membership: &Membership) -> MembershipDTO {
     MembershipDTO {
         project: membership.project.to_string(),
-        role: named(membership.role).to_owned(),
+        role: to_role_name(membership.role).to_owned(),
     }
 }
 
-fn named(given: Role) -> &'static str {
+fn to_role_name(given: Role) -> &'static str {
     match given {
         Role::Owner => role::OWNER,
         Role::Author => role::AUTHOR,

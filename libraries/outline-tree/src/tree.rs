@@ -247,12 +247,14 @@ where
         after: Option<&A>,
     ) -> Result<(), Unfit> {
         self.assert_holds(to)?;
-        match after {
-            Some(after) if after == attachment || !self.attachments_in(to).contains(after) => {
-                Err(Unfit::NoSuchNeighbour)
-            }
-            _ => Ok(()),
+        let Some(after) = after else {
+            return Ok(());
+        };
+        if after == attachment || !self.attachments_in(to).contains(after) {
+            return Err(Unfit::NoSuchNeighbour);
         }
+
+        Ok(())
     }
 
     /// Adds a section under a section and after a sibling, each if named; first among its
@@ -401,10 +403,14 @@ where
         if under.is_some_and(|under| !self.holds(under)) {
             return Err(Unfit::NoSuchSection);
         }
-        match after {
-            Some(after) if !self.under(under).contains(after) => Err(Unfit::NoSuchNeighbour),
-            _ => Ok(()),
+        let Some(after) = after else {
+            return Ok(());
+        };
+        if !self.under(under).contains(after) {
+            return Err(Unfit::NoSuchNeighbour);
         }
+
+        Ok(())
     }
 
     fn lift(&mut self, section: &S) {

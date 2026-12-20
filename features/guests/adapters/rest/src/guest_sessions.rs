@@ -11,8 +11,6 @@ use guests_contract::{GUEST_SESSION_COOKIE, SignedInGuestDTO};
 use guests_core::{GuestSession, GuestSessionToken, GuestsCore, GuestsError, SignedInGuest};
 use serving::Problem;
 
-use crate::problem_of;
-
 /// Recognises a guest signed in, for the service to know who calls.
 #[derive(Clone)]
 pub struct RecognisingGuests(GuestsCore);
@@ -55,7 +53,7 @@ async fn recognised(guests: &GuestsCore, request: &mut Request) -> Result<bool, 
             Ok(true)
         }
         Err(GuestsError::NoSession | GuestsError::ShutOut) => Ok(false),
-        Err(refusal) => Err(problem_of(refusal)),
+        Err(refusal) => Err(crate::to_problem(refusal)),
     }
 }
 
@@ -70,18 +68,18 @@ pub(crate) async fn signed_in_guest(
             .name()
             .map(|name| name.as_str().to_owned())
             .unwrap_or_default(),
-        subject: crate::subject_dto(&guest.joined.subject),
+        subject: crate::to_subject_dto(&guest.joined.subject),
         subject_name: guests
             .subject_name(&guest.joined.subject)
             .await
-            .map_err(problem_of)?,
+            .map_err(crate::to_problem)?,
         left_email: guest.joined.who.email().is_some(),
         consents: guests
             .consents_of(&guest.joined.project, &guest.joined.who)
             .await
-            .map_err(problem_of)?
+            .map_err(crate::to_problem)?
             .into_iter()
-            .map(|consent| crate::purpose_of(consent).to_owned())
+            .map(|consent| crate::to_purpose(consent).to_owned())
             .collect(),
     }))
 }
@@ -92,14 +90,20 @@ pub(crate) async fn end_session(
     headers: HeaderMap,
 ) -> Result<([(HeaderName, String); 1], StatusCode), Problem> {
     if let Some(token) = session_token_in_cookie(&headers) {
-        guests.end_session(&token).await.map_err(problem_of)?;
+        guests
+            .end_session(&token)
+            .await
+            .map_err(crate::to_problem)?;
     }
 
-    Ok(([(SET_COOKIE, letting_go())], StatusCode::NO_CONTENT))
+    Ok((
+        [(SET_COOKIE, ended_session_cookie())],
+        StatusCode::NO_CONTENT,
+    ))
 }
 
 /// The cookie that holds a guest's session, for as long as the session lasts.
-pub(crate) fn holding(session: &GuestSessionToken) -> String {
+pub(crate) fn to_session_cookie(session: &GuestSessionToken) -> String {
     format!(
         "{GUEST_SESSION_COOKIE}={}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age={}",
         session.as_str(),
@@ -107,7 +111,7 @@ pub(crate) fn holding(session: &GuestSessionToken) -> String {
     )
 }
 
-fn letting_go() -> String {
+fn ended_session_cookie() -> String {
     format!("{GUEST_SESSION_COOKIE}=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0")
 }
 

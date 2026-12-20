@@ -42,8 +42,8 @@ impl Formatting {
 
     /// Takes in what a scene's editor tells about its selection.
     /// Nothing told, or nothing readable, means no text is selected any more.
-    pub fn told(self, scene: &SceneId, told: &str) {
-        match serde_json::from_str::<Selected>(told) {
+    pub fn take_in_selection(self, scene: &SceneId, json: &str) {
+        match serde_json::from_str::<Selected>(json) {
             Ok(selected) => self.shown.set(Some((scene.clone(), selected))),
             Err(_) => self.let_go_of(scene),
         }

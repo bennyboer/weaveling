@@ -299,7 +299,7 @@ async fn assembled(mails_each_hour: Option<u32>) -> Guests {
             guests_messaging::known_project_guest_message_for,
         )),
         throttles: throttles.clone(),
-        mail_blocks: Arc::new(guests_catalog::InMemoryMailBlocks::new()),
+        kept_blocks: Arc::new(guests_catalog::InMemoryKeptBlocks::new()),
         pending: Arc::new(guests_catalog::InMemoryPendingGuestInvitations::new()),
         mailing: mails_each_hour.map(|each_hour| {
             guests_wiring::mailing(mailbox.clone(), SERVED_AT, each_hour, throttles.clone())
