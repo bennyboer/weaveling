@@ -418,16 +418,13 @@ impl<B: Backend> Journey<B> {
             "about": { "kind": "reading_copy", "reading_copy": copy, "place": { "kind": "whole" } },
             "comment": [{ "kind": "paragraph", "runs": [{ "kind": "text", "text": saying }] }],
         });
-        for _ in 0..1_000 {
-            let response = self.server.post("/api/feedback").json(&draft).await;
-            if response.status_code() == StatusCode::CREATED {
-                return id_in(&response.json(), "id");
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
+        self.heard_by_the_feedback(copy).await;
 
-        panic!(
-            "the feedback should hear of the copy and of the project it was made of, and take the draft"
+        id_in(
+            &self
+                .posted("/api/feedback", draft, StatusCode::CREATED)
+                .await,
+            "id",
         )
     }
 

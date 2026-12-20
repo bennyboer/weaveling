@@ -51,7 +51,6 @@ pub async fn a_deleted_account_leaves_what_it_gave_naming_nobody_and_nothing_els
     crate::journeys::accepted_in_the_application(server, "Shared").await;
     // and: a reading copy she made, watched, with feedback she gave in it and a draft
     let copy = journey.reading_copy(&project).await;
-    journey.heard_by_the_feedback(&copy).await;
     let lovely = journey.drafted_in(&copy, "Lovely.").await;
     journey.submitted(&[&lovely]).await;
     journey.drafted_in(&copy, "Still thinking.").await;
