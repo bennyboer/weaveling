@@ -1,6 +1,6 @@
 use eventsourcing::{AccountId, Agent};
 use feedback_contract::FeedbackDTO;
-use guest_access::{HearsGuestAccess, Subject};
+use guests_support::{HearsGuestAccess, Subject};
 
 use crate::support;
 use crate::support::READING_COPY;

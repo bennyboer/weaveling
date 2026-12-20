@@ -502,3 +502,12 @@ async fn a_link_s_password_may_be_as_long_as_the_limit_and_no_longer() {
         (Some(256), Some(257))
     );
 }
+
+#[test]
+fn the_client_is_told_the_same_most_people_at_once_the_core_holds_to() {
+    // expect: the contract hands out the core's limit
+    assert_eq!(
+        guests_contract::MOST_PEOPLE_AT_ONCE,
+        guests_core::MOST_PEOPLE_AT_ONCE
+    );
+}

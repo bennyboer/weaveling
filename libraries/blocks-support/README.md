@@ -1,4 +1,4 @@
-# kept-blocks
+# blocks-support
 
 A copy of the blocks, as a feature heard them from the blocks feature.
 

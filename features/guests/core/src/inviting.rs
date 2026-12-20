@@ -2,7 +2,6 @@ use std::collections::BTreeSet;
 
 use email::EmailAddress;
 use eventsourcing::{Agent, AggregateId, ServiceError};
-use guests_contract::MOST_PEOPLE_AT_ONCE;
 use speech::Language;
 
 use crate::catalog::GuestInvitationSummary;
@@ -391,6 +390,9 @@ fn addresses_of(emails: &[String]) -> Result<Vec<EmailAddress>, GuestsError> {
 
     Ok(addresses)
 }
+
+/// How many people may be invited at once, addresses typed and known guests picked together.
+pub const MOST_PEOPLE_AT_ONCE: usize = 20;
 
 /// Refuses inviting nobody, or more at once than may be invited.
 fn assert_may_be_invited_at_once(count: usize) -> Result<(), GuestsError> {

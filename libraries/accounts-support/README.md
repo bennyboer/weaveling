@@ -1,4 +1,4 @@
-# account-names
+# accounts-support
 
 The names accounts signed up with, as a feature heard them from the accounts.
 

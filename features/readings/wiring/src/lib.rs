@@ -2,11 +2,11 @@ use std::error::Error;
 use std::sync::Arc;
 use std::time::Duration;
 
-use account_names::{AccountNameCatalog, InMemoryAccountNames};
+use accounts_support::{AccountNameCatalog, InMemoryAccountNames};
 use async_trait::async_trait;
 use chores::{Chore, ForgetOldTombstones};
 use eventsourcing::EventStore;
-use guest_access::{GuestAccessCatalog, InMemoryGuestAccess};
+use guests_support::{GuestAccessCatalog, InMemoryGuestAccess};
 use live::Broadcaster;
 use outbox::Outbox;
 use readings_catalog::{
@@ -199,8 +199,8 @@ impl Feature for ReadingsFeature {
             copies: Arc::new(readings_catalog::PostgresReadingCopyCatalog::new(
                 pool.clone(),
             )),
-            names: Arc::new(account_names::PostgresAccountNames::new(pool.clone())),
-            guest_access: Arc::new(guest_access::PostgresGuestAccess::new(pool.clone())),
+            names: Arc::new(accounts_support::PostgresAccountNames::new(pool.clone())),
+            guest_access: Arc::new(guests_support::PostgresGuestAccess::new(pool.clone())),
             reading_copy_contents: Arc::new(readings_catalog::PostgresReadingCopyContents::new(
                 pool.clone(),
             )),
@@ -217,8 +217,8 @@ impl Feature for ReadingsFeature {
             eventsourcing::postgres::migrations(),
             outbox::postgres::migrations(),
             readings_catalog::postgres::migrations(),
-            account_names::postgres::migrations(),
-            guest_access::postgres::migrations(),
+            accounts_support::postgres::migrations(),
+            guests_support::postgres::migrations(),
         ]
         .into_iter()
         .chain(Heard::postgres_migrations())
@@ -244,8 +244,8 @@ impl Feature for ReadingsFeature {
             copies: Arc::new(readings_catalog::SqliteReadingCopyCatalog::new(
                 pool.clone(),
             )),
-            names: Arc::new(account_names::SqliteAccountNames::new(pool.clone())),
-            guest_access: Arc::new(guest_access::SqliteGuestAccess::new(pool.clone())),
+            names: Arc::new(accounts_support::SqliteAccountNames::new(pool.clone())),
+            guest_access: Arc::new(guests_support::SqliteGuestAccess::new(pool.clone())),
             reading_copy_contents: Arc::new(readings_catalog::SqliteReadingCopyContents::new(
                 pool.clone(),
             )),
@@ -262,8 +262,8 @@ impl Feature for ReadingsFeature {
             eventsourcing::sqlite::migrations(),
             outbox::sqlite::migrations(),
             readings_catalog::sqlite::migrations(),
-            account_names::sqlite::migrations(),
-            guest_access::sqlite::migrations(),
+            accounts_support::sqlite::migrations(),
+            guests_support::sqlite::migrations(),
         ]
         .into_iter()
         .chain(Heard::sqlite_migrations())

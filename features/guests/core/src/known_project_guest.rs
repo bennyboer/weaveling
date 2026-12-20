@@ -5,9 +5,7 @@ use eventsourcing::{
     AccountId, Agent, Aggregate, AggregateContext, AggregateId, AggregateType, Event,
     EventMetadata, EventName, Version,
 };
-use guests_contract::context as guest_context;
 use ids::Uuid;
-use projects_contract::context;
 use thiserror::Error;
 use time::OffsetDateTime;
 
@@ -494,7 +492,7 @@ impl Aggregate for KnownProjectGuest {
         let told = AggregateContext::default().with(context::PROJECT, self.project.to_string());
 
         match &self.who {
-            KnownAs::Account(account) => told.with(guest_context::ACCOUNT, account.to_string()),
+            KnownAs::Account(account) => told.with(context::ACCOUNT, account.to_string()),
             KnownAs::Address(_) => told,
         }
     }

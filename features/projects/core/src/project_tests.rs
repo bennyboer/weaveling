@@ -1,5 +1,5 @@
+use context::PROJECT;
 use eventsourcing::{Aggregate, AggregateContext, AggregateId, Event, EventMetadata, Version};
-use projects_contract::context::PROJECT;
 use time::OffsetDateTime;
 
 use crate::details::{BookLanguage, ProjectDescription, ProjectDetails, QuotationMarks};

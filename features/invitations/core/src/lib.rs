@@ -11,6 +11,10 @@ mod token;
 #[cfg(test)]
 mod invitation_tests;
 
+pub use blocks_support::{
+    Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject, HearsBlocks, KeptBlocks,
+    KeptBlocksError,
+};
 pub use catalog::{
     CatalogError, InvitationCatalog, InvitationSummary, InvitationToYou, ListedInvitation, Person,
     ProjectName, Status,
@@ -22,10 +26,6 @@ pub use invitation::{
 };
 pub use invitations::InvitationsCore;
 pub use inviting_people::{MOST_INVITED_AT_ONCE, WorkedWith};
-pub use kept_blocks::{
-    Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject, HearsBlocks, KeptBlocks,
-    KeptBlocksError,
-};
 pub use scope::{ProjectLink, Role, Scope};
 pub use service::INVITATIONS_EACH_HOUR;
 pub use token::{InvitationToken, InvitationTokenDigest, TokenKey, TokenKeys};

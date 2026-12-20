@@ -1,6 +1,6 @@
+use blocks_support::KeptBlocksError;
 use eventsourcing::ServiceError;
 use ids::InvalidId;
-use kept_blocks::KeptBlocksError;
 use thiserror::Error;
 use transacting::{Failure, LostRace};
 

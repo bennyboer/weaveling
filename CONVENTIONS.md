@@ -267,7 +267,7 @@ Nothing is kept for ever by default. A store that is never cleaned up says why. 
 - Use `thiserror` for every error type. Use `#[error(transparent)]` when wrapping another error whole.
 - Every `expect` states the reason why it cannot fail: `.expect("a plain title is fine")`.
 - **What every feature needs is written once and borrowed, not copied.**
-  - A core that keeps access implements `access::KeepsAccess`, and one that keeps account names `account_names::KeepsAccountNames`: three or two getters, and the hearing comes from the blanket impl.
+  - A core that keeps access implements `access::KeepsAccess`, and one that keeps account names `accounts_support::KeepsAccountNames`: three or two getters, and the hearing comes from the blanket impl.
   - A backend failure becomes the feature's error through its constructor, `.map_err(CatalogError::backend)`; no feature writes an `unreachable` of its own.
   - Who may do what is asked once, with `Authorizer::verdict(agent, act, project)`, and the feature turns `Allowed`, `ReadOnly` and `NotThere` into its own refusals.
   - A wiring keeps what the feature hears from the others in `wiring::Heard` (access and inbox, their migrations, the authorizer with or without accounts), and its tombstone chore is `ForgetOldTombstones::of`.

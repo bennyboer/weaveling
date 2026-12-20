@@ -1,4 +1,4 @@
-use account_names::{AccountNameCatalog, KeepsAccountNames};
+use accounts_support::{AccountNameCatalog, KeepsAccountNames};
 use transacting::Transactions;
 
 use crate::error::ReadingsError;

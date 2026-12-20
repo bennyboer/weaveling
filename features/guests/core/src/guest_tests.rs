@@ -2,8 +2,6 @@ use email::EmailAddress;
 use eventsourcing::{
     AccountId, Agent, Aggregate, AggregateContext, AggregateId, EventMetadata, Version,
 };
-use guests_contract::context as guest_context;
-use projects_contract::context;
 
 use crate::guest::*;
 use crate::guest_name::GuestName;
@@ -229,11 +227,8 @@ fn a_guest_s_events_tell_the_subject_and_the_account_they_joined_as_in_their_con
     for (guest, account) in [(&priya, None), (&marta, Some("account_marta"))] {
         let told = guest.context();
         assert_eq!(told.get(context::PROJECT), Some("project_loom"));
-        assert_eq!(
-            told.get(guest_context::SUBJECT),
-            Some("reading_copy:copy_loom")
-        );
-        assert_eq!(told.get(guest_context::ACCOUNT), account);
+        assert_eq!(told.get(context::SUBJECT), Some("reading_copy:copy_loom"));
+        assert_eq!(told.get(context::ACCOUNT), account);
     }
 }
 

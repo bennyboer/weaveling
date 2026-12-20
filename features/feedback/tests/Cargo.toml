@@ -13,9 +13,9 @@ axum-test = { workspace = true, features = ["ws"] }
 serde_json = { workspace = true }
 time = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt"] }
-account-names = { version = "0.1.0", path = "../../../libraries/account-names", package = "weaveling-account-names" }
+accounts-support = { version = "0.1.0", path = "../../../libraries/accounts-support", package = "weaveling-accounts-support" }
 access = { version = "0.1.0", path = "../../../libraries/access", package = "weaveling-access" }
-guest-access = { version = "0.1.0", path = "../../../libraries/guest-access", package = "weaveling-guest-access" }
+guests-support = { version = "0.1.0", path = "../../../libraries/guests-support", package = "weaveling-guests-support" }
 clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weaveling-clock" }
 eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 live = { version = "0.1.0", path = "../../../libraries/live", package = "weaveling-live", features = ["testing"] }

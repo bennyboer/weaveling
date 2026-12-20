@@ -5,7 +5,7 @@ use feedback_contract::{
     FeedbackKindDTO, MentionedDTO, refused,
 };
 use feedback_core::KnownProjectGuestLink;
-use guest_access::{HearsGuestAccess, Subject};
+use guests_support::{HearsGuestAccess, Subject};
 
 use crate::support;
 use crate::support::READING_COPY;

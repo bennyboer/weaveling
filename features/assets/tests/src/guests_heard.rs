@@ -1,7 +1,7 @@
 use assets_messaging::{LetGuestsSeeListener, RememberReadingCopyImagesListener};
 use eventsourcing::{Agent, GuestId};
-use guest_access::{GuestAccessCatalog, Subject};
 use guests_contract::JOINED;
+use guests_support::{GuestAccessCatalog, Subject};
 use messaging::{Listener, Message, RoutingKey};
 use readings_contract::DELETED;
 use serde_json::json;

@@ -2,7 +2,7 @@ use std::error::Error;
 use std::sync::Arc;
 use std::time::Duration;
 
-use account_names::{AccountNameCatalog, InMemoryAccountNames};
+use accounts_support::{AccountNameCatalog, InMemoryAccountNames};
 use async_trait::async_trait;
 use chores::{Chore, ForgetOldTombstones};
 use eventsourcing::{EventStore, InMemoryEventStore};
@@ -25,7 +25,7 @@ use feedback_messaging::{
     WatchReadingCopiesMadeListener, WatchThreadsWrittenInListener,
 };
 use feedback_rest::{GivenFeedbackChanges, TellingFollowers};
-use guest_access::{GuestAccessCatalog, InMemoryGuestAccess};
+use guests_support::{GuestAccessCatalog, InMemoryGuestAccess};
 use live::Broadcaster;
 use outbox::{InMemoryOutbox, Outbox};
 use transacting::{InMemoryTransactions, Transactions};
@@ -270,14 +270,14 @@ impl Feature for FeedbackFeature {
             pending_drafts: Arc::new(feedback_catalog::PostgresPendingDraftCatalog::new(
                 pool.clone(),
             )),
-            names: Arc::new(account_names::PostgresAccountNames::new(pool.clone())),
+            names: Arc::new(accounts_support::PostgresAccountNames::new(pool.clone())),
             guest_names: Arc::new(feedback_catalog::PostgresGuestNameCatalog::new(
                 pool.clone(),
             )),
             known_guests: Arc::new(feedback_catalog::PostgresKnownProjectGuestCatalog::new(
                 pool.clone(),
             )),
-            guest_access: Arc::new(guest_access::PostgresGuestAccess::new(pool.clone())),
+            guest_access: Arc::new(guests_support::PostgresGuestAccess::new(pool.clone())),
             events,
             watches: Arc::new(eventsourcing::PostgresEventStore::new(
                 pool.clone(),
@@ -297,8 +297,8 @@ impl Feature for FeedbackFeature {
             eventsourcing::postgres::migrations(),
             outbox::postgres::migrations(),
             feedback_catalog::postgres::migrations(),
-            account_names::postgres::migrations(),
-            guest_access::postgres::migrations(),
+            accounts_support::postgres::migrations(),
+            guests_support::postgres::migrations(),
         ]
         .into_iter()
         .chain(Heard::postgres_migrations())
@@ -326,12 +326,12 @@ impl Feature for FeedbackFeature {
             pending_drafts: Arc::new(feedback_catalog::SqlitePendingDraftCatalog::new(
                 pool.clone(),
             )),
-            names: Arc::new(account_names::SqliteAccountNames::new(pool.clone())),
+            names: Arc::new(accounts_support::SqliteAccountNames::new(pool.clone())),
             guest_names: Arc::new(feedback_catalog::SqliteGuestNameCatalog::new(pool.clone())),
             known_guests: Arc::new(feedback_catalog::SqliteKnownProjectGuestCatalog::new(
                 pool.clone(),
             )),
-            guest_access: Arc::new(guest_access::SqliteGuestAccess::new(pool.clone())),
+            guest_access: Arc::new(guests_support::SqliteGuestAccess::new(pool.clone())),
             events,
             watches: Arc::new(eventsourcing::SqliteEventStore::new(
                 pool.clone(),
@@ -351,8 +351,8 @@ impl Feature for FeedbackFeature {
             eventsourcing::sqlite::migrations(),
             outbox::sqlite::migrations(),
             feedback_catalog::sqlite::migrations(),
-            account_names::sqlite::migrations(),
-            guest_access::sqlite::migrations(),
+            accounts_support::sqlite::migrations(),
+            guests_support::sqlite::migrations(),
         ]
         .into_iter()
         .chain(Heard::sqlite_migrations())

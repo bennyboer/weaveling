@@ -1,8 +1,8 @@
 use access::AccessError;
 use authorizing::AuthorizerError;
+use blocks_support::KeptBlocksError;
 use email::InvalidEmailAddress;
 use eventsourcing::ServiceError;
-use kept_blocks::KeptBlocksError;
 use thiserror::Error;
 use throttling::ThrottlesError;
 use time::Duration;

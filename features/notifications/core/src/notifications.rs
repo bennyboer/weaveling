@@ -2,13 +2,13 @@ use std::collections::{HashMap, HashSet};
 use std::slice;
 use std::sync::Arc;
 
+use blocks_support::{Block, BlockedBy, BlockedFrom, BlockedSubject, KeepsBlocks, KeptBlocks};
 use clock::Clock;
 use email::EmailAddress;
 use eventsourcing::{
     AccountId, Agent, AggregateId, EventSourcingService, EventStore, ServiceError, Standing,
     Version,
 };
-use kept_blocks::{Block, BlockedBy, BlockedFrom, BlockedSubject, KeepsBlocks, KeptBlocks};
 use speech::Language;
 use time::{Duration, OffsetDateTime};
 use transacting::{Transaction, Transactions};

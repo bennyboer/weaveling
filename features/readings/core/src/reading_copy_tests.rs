@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
+use context::PROJECT;
 use eventsourcing::{Agent, Aggregate, AggregateContext, AggregateId, EventMetadata, Version};
-use projects_contract::context::PROJECT;
 use time::{Duration, OffsetDateTime};
 
 use crate::link::{AssetLink, ProjectLink};

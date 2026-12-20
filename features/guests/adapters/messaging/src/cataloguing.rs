@@ -140,7 +140,7 @@ mod tests {
     use std::sync::Arc;
 
     use access::{InMemoryAccess, KeptAccess};
-    use account_names::InMemoryAccountNames;
+    use accounts_support::InMemoryAccountNames;
     use clock::FixedClock;
     use email::{AddressKey, EmailAddress};
     use eventsourcing::{Agent, AggregateId, EventSourcingService, InMemoryEventStore};

@@ -1,6 +1,6 @@
 use gloo_net::http::Request;
 use guests_contract::{
-    CameBackDTO, ComeBackRequest, ConsentRequest, ForWhomDTO, GuestInvitationDTO,
+    CameBackDTO, ComeBackRequest, ConsentRequest, ForWhomDTO, ForgetMeRequest, GuestInvitationDTO,
     GuestsStatusResponse, InvitedToDTO, InvitedToRequest, IssuedInvitationResponse,
     JoinAsAccountRequest, JoinAsGuestRequest, JoinedDTO, JoinedGuestDTO, JoinedSubjectDTO,
     KnownGuestDTO, MailedResponse, MakeGuestInvitationsRequest, RenameGuestRequest,
@@ -368,12 +368,12 @@ pub async fn forget_by_link(
     block: bool,
     delete_comments: bool,
 ) -> Result<(), ApiError> {
-    let response = http::sent(Request::post("/api/guests/forget").query([
-        ("token", token),
-        ("block", flag(block)),
-        ("delete_comments", flag(delete_comments)),
-    ]))
-    .await?;
+    let asked = ForgetMeRequest {
+        token: token.to_string(),
+        block,
+        delete_comments,
+    };
+    let response = http::sent_with(Request::post("/api/guests/forget"), &asked).await?;
 
     http::checked(response, LINK).await.map(|_| ())
 }

@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use access::{InMemoryAccess, KeptAccess};
-use account_names::{HearsAccountNames, InMemoryAccountNames};
+use accounts_support::{HearsAccountNames, InMemoryAccountNames};
 use admitting::Routes;
 use async_trait::async_trait;
 use axum::http::StatusCode;

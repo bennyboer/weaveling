@@ -3,7 +3,6 @@ use std::fmt::{self, Display, Formatter};
 use std::str::FromStr;
 
 use indexmap::IndexMap;
-use projects_contract::context;
 
 use eventsourcing::{
     AccountId, Agent, Aggregate, AggregateContext, AggregateId, AggregateType, Event,

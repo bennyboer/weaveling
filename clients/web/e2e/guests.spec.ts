@@ -1468,12 +1468,16 @@ async function forgettingAnswered(
   await page.route(
     (url) => url.pathname === "/api/guests/forget",
     (route) => {
-      const asked = new URL(route.request().url()).searchParams;
-      const token = asked.get("token") ?? "";
+      const asked = route.request().postDataJSON() as {
+        token: string;
+        block: boolean;
+        delete_comments: boolean;
+      };
+      const token = asked.token;
       sent.push({
         token,
-        block: asked.get("block") === "true",
-        deleteComments: asked.get("delete_comments") === "true",
+        block: asked.block,
+        deleteComments: asked.delete_comments,
       });
       return token === known
         ? route.fulfill({ status: 204 })

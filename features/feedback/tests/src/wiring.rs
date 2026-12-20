@@ -2,7 +2,7 @@ use std::ops::Deref;
 use std::sync::Arc;
 
 use access::{HearsAccess, KeptAccess, Role};
-use account_names::{HearsAccountNames, InMemoryAccountNames};
+use accounts_support::{HearsAccountNames, InMemoryAccountNames};
 use admitting::Routes;
 use axum::Router;
 use axum::extract::{Request, State};
@@ -17,7 +17,7 @@ use feedback_catalog::{
 use feedback_core::{
     FeedbackCore, FeedbackEvent, KnownReadingCopy, ProjectLink, ReadingCopyLink, WatchCatalog,
 };
-use guest_access::InMemoryGuestAccess;
+use guests_support::InMemoryGuestAccess;
 use inbox::InMemoryInbox;
 use live::{Broadcaster, Topics};
 use messaging::{DeliveryConsumer, InMemoryDeliveries, InProcessDispatcher, Listener, Message};

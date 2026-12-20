@@ -499,7 +499,7 @@ async fn forget_me(
 /// and what they submitted keeps its place but loses its words.
 async fn forget_by_link(
     State(guests): State<GuestsCore>,
-    Query(link): Query<ForgetMeRequest>,
+    Json(link): Json<ForgetMeRequest>,
 ) -> Result<StatusCode, Problem> {
     guests
         .forget_by_invitation_token(&link.token, link.block, link.delete_comments)

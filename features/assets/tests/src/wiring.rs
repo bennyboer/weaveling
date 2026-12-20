@@ -1,4 +1,4 @@
-use guest_access::InMemoryGuestAccess;
+use guests_support::InMemoryGuestAccess;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 

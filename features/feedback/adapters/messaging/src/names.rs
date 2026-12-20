@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use account_names::HearsAccountNames;
 use accounts_contract::{AccountEventDTO, DELETED, SIGNED_UP, SIGNED_UP_BY_INVITATION};
+use accounts_support::HearsAccountNames;
 use clock::Clock;
 use eventsourcing::{AccountId, Agent};
 use feedback_core::FeedbackCore;

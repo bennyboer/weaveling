@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+context = { version = "0.1.0", path = "../../../libraries/context", package = "weaveling-context" }
 argon2 = { workspace = true }
 async-trait = { workspace = true }
 getrandom = { workspace = true }
@@ -13,7 +14,7 @@ tracing = { workspace = true }
 time = { workspace = true }
 tokio = { workspace = true, features = ["rt", "sync"] }
 
-account-names = { version = "0.1.0", path = "../../../libraries/account-names", package = "weaveling-account-names" }
+accounts-support = { version = "0.1.0", path = "../../../libraries/accounts-support", package = "weaveling-accounts-support" }
 access = { version = "0.1.0", path = "../../../libraries/access", package = "weaveling-access" }
 authorizing = { version = "0.1.0", path = "../../../libraries/authorizing", package = "weaveling-authorizing" }
 email = { version = "0.1.0", path = "../../../libraries/email", package = "weaveling-email", features = ["digest"] }
@@ -26,8 +27,6 @@ ids = { version = "0.1.0", path = "../../../libraries/ids", package = "weaveling
 uuid = { workspace = true, features = ["v5"] }
 transacting = { version = "0.1.0", path = "../../../libraries/transacting", package = "weaveling-transacting" }
 
-projects-contract = { version = "0.1.0", path = "../../projects/contract", package = "weaveling-projects-contract" }
-guests-contract = { version = "0.1.0", path = "../contract", package = "weaveling-guests-contract" }
 
 [dev-dependencies]
 speech = { version = "0.1.0", path = "../../../libraries/speech", package = "weaveling-speech", features = ["testing"] }

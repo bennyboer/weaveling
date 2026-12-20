@@ -52,7 +52,7 @@ pub use invitation::{
     GuestInvitation, GuestInvitationCommand, GuestInvitationEvent, GuestInvitationRefused,
     InvalidPurpose, InvitedKnownGuest, Issuing, KIND, Meant, Purpose, SharedAs,
 };
-pub use inviting::InvitedPeople;
+pub use inviting::{InvitedPeople, MOST_PEOPLE_AT_ONCE};
 pub use joining::{InvitedTo, JoinAsked, Joined, JoinedAsAccount, PASSWORD_TRIES};
 pub use known_guests::{InSubject, KnownGuest};
 pub use known_project_guest::{

@@ -1,12 +1,12 @@
 use std::sync::Arc;
 
 use access::{AccessCatalog, InMemoryAccess, KeptAccess};
-use account_names::InMemoryAccountNames;
+use accounts_support::InMemoryAccountNames;
 use admitting::Routes;
 use axum_test::TestServer;
 use clock::Clock;
 use eventsourcing::{Agent, InMemoryEventStore};
-use guest_access::InMemoryGuestAccess;
+use guests_support::InMemoryGuestAccess;
 use inbox::InMemoryInbox;
 use live::{Broadcaster, Topics};
 use messaging::{DeliveryConsumer, InMemoryDeliveries, InProcessDispatcher, Listener, Message};

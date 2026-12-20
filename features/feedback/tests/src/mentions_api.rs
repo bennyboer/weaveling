@@ -1,5 +1,5 @@
 use access::HearsAccess;
-use account_names::HearsAccountNames;
+use accounts_support::HearsAccountNames;
 use axum::http::StatusCode;
 use axum_test::{TestResponse, TestServer};
 use std::sync::Arc;
@@ -13,7 +13,7 @@ use feedback_contract::{
 use feedback_core::{
     FeedbackEvent, KIND, KnownProjectGuestLink, MentionedReader, ReadingCopyLink, SharedSubject,
 };
-use guest_access::{HearsGuestAccess, Subject};
+use guests_support::{HearsGuestAccess, Subject};
 
 use crate::support;
 use crate::support::{CLOSING_COPY, NOW, READING_COPY};

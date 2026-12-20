@@ -1,4 +1,4 @@
-# guest-access
+# guests-support
 
 Who was let in to which subject from outside its project, based on the events a feature has received so far.
 

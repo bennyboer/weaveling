@@ -14,13 +14,13 @@ clock = { version = "0.1.0", path = "../../../../libraries/clock", package = "we
 email = { version = "0.1.0", path = "../../../../libraries/email", package = "weaveling-email" }
 eventsourcing = { version = "0.1.0", path = "../../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 transacting = { version = "0.1.0", path = "../../../../libraries/transacting", package = "weaveling-transacting" }
-kept-blocks = { version = "0.1.0", path = "../../../../libraries/kept-blocks", package = "weaveling-kept-blocks" }
+blocks-support = { version = "0.1.0", path = "../../../../libraries/blocks-support", package = "weaveling-blocks-support" }
 
 notifications-core = { version = "0.1.0", path = "../../core", package = "weaveling-notifications-core" }
 
 [features]
-postgres = ["dep:sqlx", "dep:serde", "transacting/postgres", "kept-blocks/postgres"]
-sqlite = ["dep:sqlx", "dep:serde", "sqlx/sqlite", "transacting/sqlite", "kept-blocks/sqlite"]
+postgres = ["dep:sqlx", "dep:serde", "transacting/postgres", "blocks-support/postgres"]
+sqlite = ["dep:sqlx", "dep:serde", "sqlx/sqlite", "transacting/sqlite", "blocks-support/sqlite"]
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "time"] }

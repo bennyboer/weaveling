@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use eventsourcing::Agent;
-use guest_access::{HearsGuestAccess, Subject};
+use guests_support::{HearsGuestAccess, Subject};
 use time::OffsetDateTime;
 use transacting::Transaction;
 

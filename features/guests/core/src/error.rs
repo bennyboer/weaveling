@@ -1,5 +1,5 @@
 use access::AccessError;
-use account_names::AccountNameError;
+use accounts_support::AccountNameError;
 use authorizing::AuthorizerError;
 use email::InvalidEmailAddress;
 use eventsourcing::ServiceError;

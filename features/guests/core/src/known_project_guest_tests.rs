@@ -4,8 +4,6 @@ use email::EmailAddress;
 use eventsourcing::{
     AccountId, Agent, Aggregate, AggregateContext, AggregateId, EventMetadata, Version,
 };
-use guests_contract::context as guest_context;
-use projects_contract::context;
 
 use crate::guest_name::GuestName;
 use crate::id::{GuestId, KnownProjectGuestId};
@@ -110,7 +108,7 @@ fn a_guest_joining_first_makes_them_known_with_what_they_consent_to() {
     );
     // and: whoever hears of her learns the project, never her address
     assert_eq!(known.context().get(context::PROJECT), Some("project_loom"));
-    assert_eq!(known.context().get(guest_context::ACCOUNT), None);
+    assert_eq!(known.context().get(context::ACCOUNT), None);
 }
 
 #[test]
@@ -463,7 +461,7 @@ fn someone_is_one_known_guest_in_each_project_however_their_address_is_written()
         invited_address: None,
     }]);
     assert_eq!(
-        known_ada.context().get(guest_context::ACCOUNT),
+        known_ada.context().get(context::ACCOUNT),
         Some("account_ada")
     );
 }

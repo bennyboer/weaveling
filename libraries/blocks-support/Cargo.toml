@@ -1,5 +1,5 @@
 [package]
-name = "weaveling-kept-blocks"
+name = "weaveling-blocks-support"
 version.workspace = true
 edition.workspace = true
 

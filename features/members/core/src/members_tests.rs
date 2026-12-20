@@ -1,7 +1,7 @@
+use context::PROJECT;
 use eventsourcing::{
     AccountId, Agent, Aggregate, AggregateContext, AggregateId, Event, EventMetadata, Version,
 };
-use projects_contract::context::PROJECT;
 use time::{Duration, OffsetDateTime};
 
 use crate::members::*;

@@ -1,4 +1,4 @@
-use guest_access::{GuestAccessCatalog, InMemoryGuestAccess};
+use guests_support::{GuestAccessCatalog, InMemoryGuestAccess};
 use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -217,7 +217,7 @@ impl Feature for AssetFeature {
             catalog: Arc::new(assets_catalog::PostgresAssetCatalog::new()),
             account_limits: Arc::new(assets_catalog::PostgresAccountLimits::new()),
             uses: Arc::new(assets_catalog::PostgresAssetUses::new()),
-            guest_access: Arc::new(guest_access::PostgresGuestAccess::new(pool.clone())),
+            guest_access: Arc::new(guests_support::PostgresGuestAccess::new(pool.clone())),
             contents: Arc::new(assets_contents::PostgresContents::new(pool.clone())),
             heard: Heard::on_postgres(&pool, context),
             outbox,
@@ -232,7 +232,7 @@ impl Feature for AssetFeature {
             outbox::postgres::migrations(),
             assets_catalog::postgres::migrations(),
             assets_contents::postgres::migrations(),
-            guest_access::postgres::migrations(),
+            guests_support::postgres::migrations(),
         ]
         .into_iter()
         .chain(Heard::postgres_migrations())
@@ -259,7 +259,7 @@ impl Feature for AssetFeature {
             catalog: Arc::new(assets_catalog::SqliteAssetCatalog::new()),
             account_limits: Arc::new(assets_catalog::SqliteAccountLimits::new()),
             uses: Arc::new(assets_catalog::SqliteAssetUses::new()),
-            guest_access: Arc::new(guest_access::SqliteGuestAccess::new(pool.clone())),
+            guest_access: Arc::new(guests_support::SqliteGuestAccess::new(pool.clone())),
             contents: Arc::new(FolderContents::new(folder)),
             heard: Heard::on_sqlite(&pool, context),
             outbox,
@@ -273,7 +273,7 @@ impl Feature for AssetFeature {
             eventsourcing::sqlite::migrations(),
             outbox::sqlite::migrations(),
             assets_catalog::sqlite::migrations(),
-            guest_access::sqlite::migrations(),
+            guests_support::sqlite::migrations(),
         ]
         .into_iter()
         .chain(Heard::sqlite_migrations())

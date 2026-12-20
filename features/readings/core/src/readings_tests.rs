@@ -2,12 +2,12 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use access::{InMemoryAccess, KeptAccess};
-use account_names::InMemoryAccountNames;
+use accounts_support::InMemoryAccountNames;
 use async_trait::async_trait;
 use authorizing::AllowingEverything;
 use clock::FixedClock;
 use eventsourcing::{Agent, InMemoryEventStore};
-use guest_access::InMemoryGuestAccess;
+use guests_support::InMemoryGuestAccess;
 use time::OffsetDateTime;
 use transacting::{InMemoryTransactions, Transaction};
 

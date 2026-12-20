@@ -7,7 +7,7 @@ use feedback_contract::{
 };
 use feedback_core::{FeedbackEvent, GuestGiver, KIND, ReadingCopyLink, Submission};
 use feedback_messaging::{DropDraftsOfGuestsGoneListener, EraseCommentsOfGuestsForgottenListener};
-use guest_access::{HearsGuestAccess, Subject};
+use guests_support::{HearsGuestAccess, Subject};
 use inbox::{InMemoryInbox, Inboxed};
 use messaging::{Listener, Message, RoutingKey};
 use serde_json::json;

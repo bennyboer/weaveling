@@ -2,7 +2,6 @@ use eventsourcing::{
     AccountId, Agent, Aggregate, AggregateContext, AggregateId, AggregateType, Event,
     EventMetadata, EventName, GuestId, Version,
 };
-use projects_contract::context;
 use thiserror::Error;
 use time::OffsetDateTime;
 

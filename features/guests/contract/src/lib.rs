@@ -815,9 +815,10 @@ pub struct ConsentRequest {
     pub given: bool,
 }
 
-/// The token from the link in a guest invitation mail that forgets whoever it was meant for, as `?token=`.
-/// With `?block=true`, the project is also kept from inviting their address again.
-/// With `?delete_comments=true`, what they submitted keeps its place but loses its words.
+/// The token from the link in a guest invitation mail that forgets whoever it was meant for,
+/// as the body of `POST /api/guests/forget`, so that no log of the address keeps it.
+/// With `block`, the project is also kept from inviting their address again.
+/// With `delete_comments`, what they submitted keeps its place but loses its words.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct ForgetMeRequest {
     pub token: String,
@@ -859,8 +860,7 @@ pub struct SendOwnLinkAgainRequest {
 /// What a guest's events tell of the guest beside the project, in their context, whatever happened:
 /// the subject they joined, written as `kind:id`, and the account they joined as, where they did.
 pub mod context {
-    pub const SUBJECT: &str = "subject";
-    pub const ACCOUNT: &str = "account";
+    pub use ::context::{ACCOUNT, SUBJECT};
 }
 
 /// The kinds of problem the guests feature answers with, each worded by the client.

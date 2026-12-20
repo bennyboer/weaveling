@@ -219,7 +219,7 @@ impl Feature for NotificationsFeature {
             eventsourcing::postgres::migrations(),
             outbox::postgres::migrations(),
             notifications_catalog::postgres::migrations(),
-            kept_blocks::postgres::migrations(),
+            blocks_support::postgres::migrations(),
             inbox::postgres::migrations(),
         ]
     }
@@ -261,7 +261,7 @@ impl Feature for NotificationsFeature {
             eventsourcing::sqlite::migrations(),
             outbox::sqlite::migrations(),
             notifications_catalog::sqlite::migrations(),
-            kept_blocks::sqlite::migrations(),
+            blocks_support::sqlite::migrations(),
             inbox::sqlite::migrations(),
         ]
     }

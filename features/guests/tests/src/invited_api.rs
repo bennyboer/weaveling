@@ -1,4 +1,4 @@
-use account_names::HearsAccountNames;
+use accounts_support::HearsAccountNames;
 use axum::http::StatusCode;
 use eventsourcing::AccountId;
 use guests_contract::{GuestInvitationDTO, InvitedToDTO, MakeGuestInvitationsRequest};

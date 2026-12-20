@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use access::KeptAccess;
-use account_names::AccountNameCatalog;
+use accounts_support::AccountNameCatalog;
 use authorizing::{Act, Authorizer, Verdict};
 use clock::Clock;
 use email::{AddressDigest, AddressKey};

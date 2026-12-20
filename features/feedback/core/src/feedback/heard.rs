@@ -1,4 +1,4 @@
-use account_names::{AccountNameCatalog, KeepsAccountNames};
+use accounts_support::{AccountNameCatalog, KeepsAccountNames};
 use eventsourcing::GuestId;
 use time::OffsetDateTime;
 use transacting::{Transaction, Transactions};

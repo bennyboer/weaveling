@@ -1,10 +1,10 @@
 use access::AccessError;
-use account_names::AccountNameError;
+use accounts_support::AccountNameError;
 use authorizing::AuthorizerError;
 use std::convert::Infallible;
 
 use eventsourcing::ServiceError;
-use guest_access::GuestAccessError;
+use guests_support::GuestAccessError;
 use thiserror::Error;
 use transacting::{Failure, LostRace};
 

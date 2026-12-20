@@ -5714,22 +5714,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "weaveling-account-names"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "serde_json",
- "sqlx",
- "thiserror 2.0.21",
- "time",
- "tokio",
- "weaveling-clock",
- "weaveling-eventsourcing",
- "weaveling-test-harness",
- "weaveling-transacting",
-]
-
-[[package]]
 name = "weaveling-accounts-catalog"
 version = "0.1.0"
 dependencies = [
@@ -5847,6 +5831,22 @@ dependencies = [
  "weaveling-accounts-core",
  "weaveling-eventsourcing",
  "weaveling-speech",
+]
+
+[[package]]
+name = "weaveling-accounts-support"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "serde_json",
+ "sqlx",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+ "weaveling-clock",
+ "weaveling-eventsourcing",
+ "weaveling-test-harness",
+ "weaveling-transacting",
 ]
 
 [[package]]
@@ -6111,10 +6111,10 @@ dependencies = [
  "weaveling-access",
  "weaveling-authorizing",
  "weaveling-clock",
+ "weaveling-context",
  "weaveling-eventsourcing",
- "weaveling-guest-access",
+ "weaveling-guests-support",
  "weaveling-ids",
- "weaveling-projects-contract",
  "weaveling-transacting",
 ]
 
@@ -6142,8 +6142,8 @@ dependencies = [
  "weaveling-clock",
  "weaveling-eventpublishing",
  "weaveling-eventsourcing",
- "weaveling-guest-access",
  "weaveling-guests-contract",
+ "weaveling-guests-support",
  "weaveling-inbox",
  "weaveling-members-contract",
  "weaveling-messaging",
@@ -6202,8 +6202,8 @@ dependencies = [
  "weaveling-clock",
  "weaveling-eventpublishing",
  "weaveling-eventsourcing",
- "weaveling-guest-access",
  "weaveling-guests-contract",
+ "weaveling-guests-support",
  "weaveling-inbox",
  "weaveling-members-contract",
  "weaveling-messaging",
@@ -6233,7 +6233,7 @@ dependencies = [
  "weaveling-chores",
  "weaveling-clock",
  "weaveling-eventsourcing",
- "weaveling-guest-access",
+ "weaveling-guests-support",
  "weaveling-outbox",
  "weaveling-transacting",
  "weaveling-wiring",
@@ -6356,6 +6356,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "weaveling-blocks-support"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "sqlx",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+ "weaveling-clock",
+ "weaveling-email",
+ "weaveling-eventsourcing",
+ "weaveling-test-harness",
+ "weaveling-transacting",
+]
+
+[[package]]
 name = "weaveling-blocks-tests"
 version = "0.1.0"
 dependencies = [
@@ -6445,9 +6461,9 @@ dependencies = [
  "weaveling-authorizing",
  "weaveling-belonging",
  "weaveling-clock",
+ "weaveling-context",
  "weaveling-eventsourcing",
  "weaveling-ids",
- "weaveling-projects-contract",
  "weaveling-registry",
  "weaveling-transacting",
 ]
@@ -6623,6 +6639,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "weaveling-context"
+version = "0.1.0"
+
+[[package]]
 name = "weaveling-email"
 version = "0.1.0"
 dependencies = [
@@ -6708,13 +6728,13 @@ dependencies = [
  "time",
  "tokio",
  "weaveling-access",
- "weaveling-account-names",
+ "weaveling-accounts-support",
  "weaveling-authorizing",
  "weaveling-clock",
+ "weaveling-context",
  "weaveling-eventsourcing",
- "weaveling-guest-access",
+ "weaveling-guests-support",
  "weaveling-ids",
- "weaveling-projects-contract",
  "weaveling-transacting",
  "weaveling-words",
 ]
@@ -6728,15 +6748,15 @@ dependencies = [
  "serde_json",
  "time",
  "weaveling-access",
- "weaveling-account-names",
  "weaveling-accounts-contract",
+ "weaveling-accounts-support",
  "weaveling-clock",
  "weaveling-eventpublishing",
  "weaveling-eventsourcing",
  "weaveling-feedback-contract",
  "weaveling-feedback-core",
- "weaveling-guest-access",
  "weaveling-guests-contract",
+ "weaveling-guests-support",
  "weaveling-inbox",
  "weaveling-members-contract",
  "weaveling-messaging",
@@ -6786,8 +6806,8 @@ dependencies = [
  "time",
  "tokio",
  "weaveling-access",
- "weaveling-account-names",
  "weaveling-accounts-contract",
+ "weaveling-accounts-support",
  "weaveling-admitting",
  "weaveling-clock",
  "weaveling-eventpublishing",
@@ -6798,8 +6818,8 @@ dependencies = [
  "weaveling-feedback-messaging",
  "weaveling-feedback-rest",
  "weaveling-feedback-wiring",
- "weaveling-guest-access",
  "weaveling-guests-contract",
+ "weaveling-guests-support",
  "weaveling-inbox",
  "weaveling-live",
  "weaveling-members-contract",
@@ -6817,7 +6837,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "sqlx",
- "weaveling-account-names",
+ "weaveling-accounts-support",
  "weaveling-chores",
  "weaveling-eventsourcing",
  "weaveling-feedback-catalog",
@@ -6825,25 +6845,11 @@ dependencies = [
  "weaveling-feedback-messaging",
  "weaveling-feedback-rest",
  "weaveling-feedback-store",
- "weaveling-guest-access",
+ "weaveling-guests-support",
  "weaveling-live",
  "weaveling-outbox",
  "weaveling-transacting",
  "weaveling-wiring",
-]
-
-[[package]]
-name = "weaveling-guest-access"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "sqlx",
- "thiserror 2.0.21",
- "time",
- "tokio",
- "weaveling-eventsourcing",
- "weaveling-test-harness",
- "weaveling-transacting",
 ]
 
 [[package]]
@@ -6869,6 +6875,7 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "weaveling-context",
 ]
 
 [[package]]
@@ -6885,15 +6892,14 @@ dependencies = [
  "tracing",
  "uuid",
  "weaveling-access",
- "weaveling-account-names",
+ "weaveling-accounts-support",
  "weaveling-authorizing",
  "weaveling-clock",
+ "weaveling-context",
  "weaveling-email",
  "weaveling-eventsourcing",
- "weaveling-guests-contract",
  "weaveling-ids",
  "weaveling-mailing",
- "weaveling-projects-contract",
  "weaveling-speech",
  "weaveling-throttling",
  "weaveling-transacting",
@@ -6909,8 +6915,8 @@ dependencies = [
  "time",
  "tokio",
  "weaveling-access",
- "weaveling-account-names",
  "weaveling-accounts-contract",
+ "weaveling-accounts-support",
  "weaveling-blocks-contract",
  "weaveling-clock",
  "weaveling-email",
@@ -6960,6 +6966,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "weaveling-guests-support"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "sqlx",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+ "weaveling-eventsourcing",
+ "weaveling-test-harness",
+ "weaveling-transacting",
+]
+
+[[package]]
 name = "weaveling-guests-tests"
 version = "0.1.0"
 dependencies = [
@@ -6971,7 +6991,7 @@ dependencies = [
  "time",
  "tokio",
  "weaveling-access",
- "weaveling-account-names",
+ "weaveling-accounts-support",
  "weaveling-admitting",
  "weaveling-blocks-contract",
  "weaveling-clock",
@@ -7006,7 +7026,7 @@ dependencies = [
  "sqlx",
  "time",
  "tokio",
- "weaveling-account-names",
+ "weaveling-accounts-support",
  "weaveling-authorizing",
  "weaveling-chores",
  "weaveling-clock",
@@ -7056,9 +7076,9 @@ dependencies = [
  "weaveling-access",
  "weaveling-authorizing",
  "weaveling-clock",
+ "weaveling-context",
  "weaveling-eventsourcing",
  "weaveling-ids",
- "weaveling-projects-contract",
  "weaveling-transacting",
  "weaveling-words",
 ]
@@ -7197,11 +7217,11 @@ dependencies = [
  "sqlx",
  "time",
  "tokio",
+ "weaveling-blocks-support",
  "weaveling-clock",
  "weaveling-email",
  "weaveling-eventsourcing",
  "weaveling-invitations-core",
- "weaveling-kept-blocks",
  "weaveling-test-harness",
  "weaveling-transacting",
 ]
@@ -7226,11 +7246,11 @@ dependencies = [
  "weaveling-access",
  "weaveling-acting",
  "weaveling-authorizing",
+ "weaveling-blocks-support",
  "weaveling-clock",
  "weaveling-email",
  "weaveling-eventsourcing",
  "weaveling-ids",
- "weaveling-kept-blocks",
  "weaveling-throttling",
  "weaveling-transacting",
 ]
@@ -7337,6 +7357,7 @@ dependencies = [
  "tokio",
  "weaveling-acting",
  "weaveling-authorizing",
+ "weaveling-blocks-support",
  "weaveling-chores",
  "weaveling-clock",
  "weaveling-email",
@@ -7346,7 +7367,6 @@ dependencies = [
  "weaveling-invitations-messaging",
  "weaveling-invitations-rest",
  "weaveling-invitations-store",
- "weaveling-kept-blocks",
  "weaveling-live",
  "weaveling-messaging",
  "weaveling-outbox",
@@ -7354,22 +7374,6 @@ dependencies = [
  "weaveling-throttling",
  "weaveling-transacting",
  "weaveling-wiring",
-]
-
-[[package]]
-name = "weaveling-kept-blocks"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "sqlx",
- "thiserror 2.0.21",
- "time",
- "tokio",
- "weaveling-clock",
- "weaveling-email",
- "weaveling-eventsourcing",
- "weaveling-test-harness",
- "weaveling-transacting",
 ]
 
 [[package]]
@@ -7451,8 +7455,8 @@ dependencies = [
  "tokio",
  "weaveling-authorizing",
  "weaveling-clock",
+ "weaveling-context",
  "weaveling-eventsourcing",
- "weaveling-projects-contract",
  "weaveling-transacting",
 ]
 
@@ -7600,10 +7604,10 @@ dependencies = [
  "sqlx",
  "time",
  "tokio",
+ "weaveling-blocks-support",
  "weaveling-clock",
  "weaveling-email",
  "weaveling-eventsourcing",
- "weaveling-kept-blocks",
  "weaveling-notifications-core",
  "weaveling-speech",
  "weaveling-test-harness",
@@ -7626,11 +7630,11 @@ dependencies = [
  "time",
  "tracing",
  "uuid",
+ "weaveling-blocks-support",
  "weaveling-clock",
  "weaveling-email",
  "weaveling-eventsourcing",
  "weaveling-ids",
- "weaveling-kept-blocks",
  "weaveling-mailing",
  "weaveling-speech",
  "weaveling-throttling",
@@ -7751,11 +7755,11 @@ dependencies = [
  "sqlx",
  "time",
  "tokio",
+ "weaveling-blocks-support",
  "weaveling-chores",
  "weaveling-clock",
  "weaveling-eventsourcing",
  "weaveling-inbox",
- "weaveling-kept-blocks",
  "weaveling-live",
  "weaveling-mailing",
  "weaveling-messaging",
@@ -7824,10 +7828,10 @@ dependencies = [
  "weaveling-authorizing",
  "weaveling-belonging",
  "weaveling-clock",
+ "weaveling-context",
  "weaveling-eventsourcing",
  "weaveling-ids",
  "weaveling-outline-tree",
- "weaveling-projects-contract",
  "weaveling-registry",
  "weaveling-transacting",
  "weaveling-words",
@@ -7970,6 +7974,7 @@ name = "weaveling-projects-contract"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "weaveling-context",
 ]
 
 [[package]]
@@ -7982,9 +7987,9 @@ dependencies = [
  "weaveling-access",
  "weaveling-authorizing",
  "weaveling-clock",
+ "weaveling-context",
  "weaveling-eventsourcing",
  "weaveling-ids",
- "weaveling-projects-contract",
  "weaveling-quotation",
  "weaveling-transacting",
  "weaveling-trash",
@@ -8134,13 +8139,13 @@ dependencies = [
  "time",
  "tokio",
  "weaveling-access",
- "weaveling-account-names",
+ "weaveling-accounts-support",
  "weaveling-authorizing",
  "weaveling-clock",
+ "weaveling-context",
  "weaveling-eventsourcing",
- "weaveling-guest-access",
+ "weaveling-guests-support",
  "weaveling-ids",
- "weaveling-projects-contract",
  "weaveling-transacting",
  "weaveling-words",
 ]
@@ -8153,13 +8158,13 @@ dependencies = [
  "serde",
  "time",
  "weaveling-access",
- "weaveling-account-names",
  "weaveling-accounts-contract",
+ "weaveling-accounts-support",
  "weaveling-clock",
  "weaveling-eventpublishing",
  "weaveling-eventsourcing",
- "weaveling-guest-access",
  "weaveling-guests-contract",
+ "weaveling-guests-support",
  "weaveling-inbox",
  "weaveling-members-contract",
  "weaveling-messaging",
@@ -8213,14 +8218,14 @@ dependencies = [
  "time",
  "tokio",
  "weaveling-access",
- "weaveling-account-names",
  "weaveling-accounts-contract",
+ "weaveling-accounts-support",
  "weaveling-admitting",
  "weaveling-clock",
  "weaveling-eventpublishing",
  "weaveling-eventsourcing",
- "weaveling-guest-access",
  "weaveling-guests-contract",
+ "weaveling-guests-support",
  "weaveling-inbox",
  "weaveling-live",
  "weaveling-members-contract",
@@ -8246,11 +8251,11 @@ dependencies = [
  "sqlx",
  "time",
  "tokio",
- "weaveling-account-names",
+ "weaveling-accounts-support",
  "weaveling-chores",
  "weaveling-clock",
  "weaveling-eventsourcing",
- "weaveling-guest-access",
+ "weaveling-guests-support",
  "weaveling-live",
  "weaveling-messaging",
  "weaveling-outbox",

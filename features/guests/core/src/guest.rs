@@ -5,8 +5,6 @@ use eventsourcing::{
     AccountId, Agent, Aggregate, AggregateContext, AggregateId, AggregateType, Event,
     EventMetadata, EventName, Version,
 };
-use guests_contract::context as guest_context;
-use projects_contract::context;
 use speech::Language;
 use thiserror::Error;
 use time::{Duration, OffsetDateTime};
@@ -454,10 +452,10 @@ impl Aggregate for Guest {
     fn context(&self) -> AggregateContext {
         let told = AggregateContext::default()
             .with(context::PROJECT, self.joined.project.to_string())
-            .with(guest_context::SUBJECT, self.joined.subject.written());
+            .with(context::SUBJECT, self.joined.subject.written());
 
         match self.joined.who.account() {
-            Some(account) => told.with(guest_context::ACCOUNT, account.to_string()),
+            Some(account) => told.with(context::ACCOUNT, account.to_string()),
             None => told,
         }
     }

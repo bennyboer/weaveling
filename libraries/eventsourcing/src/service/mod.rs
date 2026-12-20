@@ -113,6 +113,24 @@ where
             .ok_or_else(|| self.nothing_there(aggregate))
     }
 
+    /// Gives the aggregate as it stands now, or none if nothing was ever recorded for it.
+    pub async fn latest_if_any(
+        &self,
+        aggregate: &AggregateId,
+    ) -> Result<Option<Standing<A>>, ServiceError<A::Error>> {
+        self.standing(aggregate, None).await
+    }
+
+    /// Gives the aggregate as it stands within the transaction, or none if nothing was ever
+    /// recorded for it.
+    pub async fn latest_within_if_any(
+        &self,
+        transaction: &mut Transaction,
+        aggregate: &AggregateId,
+    ) -> Result<Option<Standing<A>>, ServiceError<A::Error>> {
+        self.standing_within(transaction, aggregate).await
+    }
+
     pub async fn as_of(
         &self,
         aggregate: &AggregateId,

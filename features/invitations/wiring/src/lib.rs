@@ -157,7 +157,7 @@ impl Feature for InvitationFeature {
             outbox::postgres::migrations(),
             throttling::postgres::migrations(),
             invitations_catalog::postgres::migrations(),
-            kept_blocks::postgres::migrations(),
+            blocks_support::postgres::migrations(),
         ]
         .into_iter()
         .chain(Heard::postgres_migrations())
@@ -200,7 +200,7 @@ impl Feature for InvitationFeature {
             outbox::sqlite::migrations(),
             throttling::sqlite::migrations(),
             invitations_catalog::sqlite::migrations(),
-            kept_blocks::sqlite::migrations(),
+            blocks_support::sqlite::migrations(),
         ]
         .into_iter()
         .chain(Heard::sqlite_migrations())

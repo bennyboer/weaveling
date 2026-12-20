@@ -1,7 +1,6 @@
 use std::fmt::{self, Display, Formatter};
 
 use indexmap::IndexMap;
-use projects_contract::context;
 
 use eventsourcing::{
     Agent, Aggregate, AggregateContext, AggregateId, AggregateType, Event, EventMetadata,

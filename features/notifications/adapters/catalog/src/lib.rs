@@ -14,15 +14,15 @@ pub mod sqlite;
 #[cfg(all(test, feature = "sqlite"))]
 mod sqlite_tests;
 
-pub use kept_blocks::InMemoryKeptBlocks;
+pub use blocks_support::InMemoryKeptBlocks;
 pub use memory::InMemoryNoticeCatalog;
 
 #[cfg(feature = "postgres")]
-pub use kept_blocks::PostgresKeptBlocks;
+pub use blocks_support::PostgresKeptBlocks;
 #[cfg(feature = "postgres")]
 pub use postgres::PostgresNoticeCatalog;
 
 #[cfg(feature = "sqlite")]
-pub use kept_blocks::SqliteKeptBlocks;
+pub use blocks_support::SqliteKeptBlocks;
 #[cfg(feature = "sqlite")]
 pub use sqlite::SqliteNoticeCatalog;

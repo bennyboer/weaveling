@@ -17,7 +17,7 @@ use clock::Clock;
 use eventsourcing::{
     AccountId, Agent, AggregateId, EventSourcingService, EventStore, ServiceError, Standing,
 };
-use guest_access::GuestAccessCatalog;
+use guests_support::GuestAccessCatalog;
 use transacting::{Transaction, Transactions};
 
 use crate::account_limits::AccountLimits;

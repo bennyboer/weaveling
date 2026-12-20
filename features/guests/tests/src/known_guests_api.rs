@@ -533,7 +533,8 @@ async fn an_owner_removing_a_known_guest_entirely_forgets_them_as_if_they_had_as
 async fn forgetting_and_blocking_by(guests: &Guests, token: &str) -> StatusCode {
     let forgetting = guests
         .anyone()
-        .post(&format!("/guests/forget?token={token}&block=true"))
+        .post("/guests/forget")
+        .json(&serde_json::json!({ "token": token, "block": true }))
         .await
         .status_code();
     guests.settle().await;
@@ -545,7 +546,8 @@ async fn forgetting_and_blocking_by(guests: &Guests, token: &str) -> StatusCode 
 async fn forgetting_by(guests: &Guests, token: &str) -> StatusCode {
     let forgetting = guests
         .anyone()
-        .post(&format!("/guests/forget?token={token}"))
+        .post("/guests/forget")
+        .json(&serde_json::json!({ "token": token }))
         .await
         .status_code();
     guests.settle().await;
@@ -564,9 +566,8 @@ async fn the_link_in_an_invitation_mail_tells_the_comments_to_be_deleted_where_a
     // when: the link in the mail is followed, asking for her comments to be deleted
     guests
         .anyone()
-        .post(&format!(
-            "/guests/forget?token={token}&delete_comments=true"
-        ))
+        .post("/guests/forget")
+        .json(&serde_json::json!({ "token": token, "delete_comments": true }))
         .await
         .assert_status(StatusCode::NO_CONTENT);
     guests.settle().await;

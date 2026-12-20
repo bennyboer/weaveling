@@ -1,5 +1,5 @@
 [package]
-name = "weaveling-account-names"
+name = "weaveling-accounts-support"
 version.workspace = true
 edition.workspace = true
 

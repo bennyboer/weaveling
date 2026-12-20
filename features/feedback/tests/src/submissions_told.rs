@@ -8,7 +8,7 @@ use feedback_contract::{
     AboutDTO, CommentBlockDTO, CommentRunDTO, DraftFeedbackRequest, FeedbackDTO, FeedbackKindDTO,
     MentionedDTO,
 };
-use guest_access::HearsGuestAccess;
+use guests_support::HearsGuestAccess;
 use std::str::FromStr;
 
 use feedback_core::{
@@ -277,8 +277,8 @@ async fn guests_joined() -> crate::wiring::Fed {
     feedback
 }
 
-fn the_copy_shared() -> guest_access::Subject {
-    guest_access::Subject::new("reading_copy", READING_COPY)
+fn the_copy_shared() -> guests_support::Subject {
+    guests_support::Subject::new("reading_copy", READING_COPY)
 }
 
 /// Marta's comment submitted on the copy, her watch on its thread heard.

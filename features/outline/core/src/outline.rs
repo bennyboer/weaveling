@@ -1,7 +1,5 @@
 use std::fmt::{self, Display, Formatter};
 
-use projects_contract::context;
-
 use outline_tree::{Tree, Unfit};
 
 use eventsourcing::{

@@ -2,11 +2,11 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use ::access::KeptAccess;
-use account_names::AccountNameCatalog;
+use accounts_support::AccountNameCatalog;
 use authorizing::{AccessWatch, Act, Authorizer, Verdict};
 use clock::Clock;
 use eventsourcing::{Agent, EventSourcingService, EventStore};
-use guest_access::GuestAccessCatalog;
+use guests_support::GuestAccessCatalog;
 use time::OffsetDateTime;
 use transacting::Transactions;
 

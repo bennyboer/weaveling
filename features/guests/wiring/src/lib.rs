@@ -2,7 +2,7 @@ mod forgetting;
 
 use std::sync::Arc;
 
-use account_names::{AccountNameCatalog, InMemoryAccountNames};
+use accounts_support::{AccountNameCatalog, InMemoryAccountNames};
 use authorizing::Authorizer;
 use chores::ForgetOldTombstones;
 use eventsourcing::{EventStore, InMemoryEventStore};
@@ -273,7 +273,7 @@ impl Feature for GuestsFeature {
                 pool.clone(),
             )),
             subjects: Arc::new(guests_catalog::PostgresSubjectCatalog::new(pool.clone())),
-            names: Arc::new(account_names::PostgresAccountNames::new(pool.clone())),
+            names: Arc::new(accounts_support::PostgresAccountNames::new(pool.clone())),
             project_names: Arc::new(guests_catalog::PostgresProjectNameCatalog::new(
                 pool.clone(),
             )),
@@ -312,7 +312,7 @@ impl Feature for GuestsFeature {
             outbox::postgres::migrations(),
             guests_catalog::postgres::migrations(),
             throttling::postgres::migrations(),
-            account_names::postgres::migrations(),
+            accounts_support::postgres::migrations(),
         ]
         .into_iter()
         .chain(Heard::postgres_migrations())
@@ -337,7 +337,7 @@ impl Feature for GuestsFeature {
                 pool.clone(),
             )),
             subjects: Arc::new(guests_catalog::SqliteSubjectCatalog::new(pool.clone())),
-            names: Arc::new(account_names::SqliteAccountNames::new(pool.clone())),
+            names: Arc::new(accounts_support::SqliteAccountNames::new(pool.clone())),
             project_names: Arc::new(guests_catalog::SqliteProjectNameCatalog::new(pool.clone())),
             guests: Arc::new(guests_catalog::SqliteGuestCatalog::new(pool.clone())),
             known_project_guests: Arc::new(guests_catalog::SqliteKnownProjectGuestCatalog::new(
@@ -374,7 +374,7 @@ impl Feature for GuestsFeature {
             outbox::sqlite::migrations(),
             guests_catalog::sqlite::migrations(),
             throttling::sqlite::migrations(),
-            account_names::sqlite::migrations(),
+            accounts_support::sqlite::migrations(),
         ]
         .into_iter()
         .chain(Heard::sqlite_migrations())

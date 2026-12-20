@@ -1,10 +1,10 @@
 /// Defines a feature's listener that hears who was let in to which subject from outside its project, as a guest,
 /// shut out again, and forgotten: joined and let back in, or shut out, each at the version of the guest that told it
 /// and the time it was told, or forgotten whole at a time.
-/// The listener passes this to the feature's core through `guest_access::HearsGuestAccess`.
+/// The listener passes this to the feature's core through `guests_support::HearsGuestAccess`.
 /// A guest without an account is let in as themselves (`Agent::Guest`), an account that joined as itself as the account.
 ///
-/// The feature's messaging crate must depend on `guest-access`, `async-trait`, `eventpublishing`, `eventsourcing`,
+/// The feature's messaging crate must depend on `guests-support`, `async-trait`, `eventpublishing`, `eventsourcing`,
 /// `inbox`, `messaging` and `transacting`, because the listener's code uses them.
 #[macro_export]
 macro_rules! guest_access_listener {
@@ -84,11 +84,11 @@ macro_rules! guest_access_listener {
                     }
                     _ => return Err("this tells of no guest let in, shut out or forgotten".into()),
                 };
-                let subject = guest_access::Subject::new(subject.kind(), subject.id());
+                let subject = guests_support::Subject::new(subject.kind(), subject.id());
 
                 Ok(match word {
                     Word::LetIn => {
-                        guest_access::HearsGuestAccess::let_guest_in(
+                        guests_support::HearsGuestAccess::let_guest_in(
                             &self.hearing,
                             Some(transaction),
                             &guest,
@@ -99,7 +99,7 @@ macro_rules! guest_access_listener {
                         .await?
                     }
                     Word::ShutOut => {
-                        guest_access::HearsGuestAccess::shut_guest_out(
+                        guests_support::HearsGuestAccess::shut_guest_out(
                             &self.hearing,
                             Some(transaction),
                             &guest,
@@ -110,7 +110,7 @@ macro_rules! guest_access_listener {
                         .await?
                     }
                     Word::Forgotten => {
-                        guest_access::HearsGuestAccess::forget_guest(
+                        guests_support::HearsGuestAccess::forget_guest(
                             &self.hearing,
                             Some(transaction),
                             &guest,

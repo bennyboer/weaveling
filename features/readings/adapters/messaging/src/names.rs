@@ -1,5 +1,5 @@
-use account_names::HearsAccountNames;
 use accounts_contract::{AccountEventDTO, DELETED, SIGNED_UP, SIGNED_UP_BY_INVITATION};
+use accounts_support::HearsAccountNames;
 use eventsourcing::AccountId;
 use inbox::KeptHandler;
 use messaging::{Failure, Message};

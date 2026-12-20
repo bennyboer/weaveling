@@ -1,7 +1,7 @@
+use context::PROJECT;
 use eventsourcing::{
     AccountId, Agent, Aggregate, AggregateContext, AggregateId, EventMetadata, Version,
 };
-use projects_contract::context::PROJECT;
 use time::{Duration, OffsetDateTime};
 
 use std::sync::LazyLock;

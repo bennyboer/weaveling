@@ -3,7 +3,6 @@ use eventsourcing::{
     AccountId, Agent, Aggregate, AggregateContext, AggregateId, AggregateType, Event,
     EventMetadata, EventName, Version,
 };
-use projects_contract::context;
 use speech::Language;
 use thiserror::Error;
 use time::OffsetDateTime;

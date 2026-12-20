@@ -1,5 +1,5 @@
-use account_names::HearsAccountNames;
 use accounts_contract::{AccountEventDTO, DELETED, SIGNED_UP, SIGNED_UP_BY_INVITATION};
+use accounts_support::HearsAccountNames;
 use eventsourcing::AccountId;
 use guests_core::GuestsCore;
 use inbox::KeptHandler;
@@ -52,7 +52,7 @@ mod tests {
     use std::sync::Arc;
 
     use access::{InMemoryAccess, KeptAccess};
-    use account_names::{AccountNameCatalog, InMemoryAccountNames};
+    use accounts_support::{AccountNameCatalog, InMemoryAccountNames};
     use clock::FixedClock;
     use email::AddressKey;
     use eventsourcing::InMemoryEventStore;

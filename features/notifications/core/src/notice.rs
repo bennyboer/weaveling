@@ -1,12 +1,12 @@
 use std::collections::BTreeMap;
 use std::fmt::{self, Display, Formatter};
 
+use blocks_support::{Block, BlockedBy, BlockedFrom, BlockedSubject};
 use email::EmailAddress;
 use eventsourcing::{
     AccountId, Agent, Aggregate, AggregateId, AggregateType, Event, EventMetadata, EventName,
     Version,
 };
-use kept_blocks::{Block, BlockedBy, BlockedFrom, BlockedSubject};
 use speech::Language;
 use thiserror::Error;
 use time::OffsetDateTime;

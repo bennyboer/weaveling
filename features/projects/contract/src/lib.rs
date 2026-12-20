@@ -94,7 +94,7 @@ pub struct TrashedProjectDTO {
 }
 
 pub mod context {
-    pub const PROJECT: &str = "project";
+    pub use ::context::PROJECT;
 }
 
 pub mod refused {

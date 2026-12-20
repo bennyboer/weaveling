@@ -200,6 +200,38 @@ async fn asking_for_what_was_never_created_is_not_found() {
 }
 
 #[tokio::test]
+async fn asking_if_any_for_what_was_never_created_gives_none() {
+    // given: an aggregate never created
+    let service = a_workbench();
+    let missing = AggregateId::from("sample_nobody");
+
+    // when: it is asked for if there is any
+    let absent = service
+        .latest_if_any(&missing)
+        .await
+        .expect("asking should succeed");
+
+    // then: there is none
+    assert!(absent.is_none());
+}
+
+#[tokio::test]
+async fn asking_if_any_for_what_was_created_gives_it() {
+    // given: a created sample
+    let service = a_workbench();
+    let id = a_created_sample(&service).await;
+
+    // when: it is asked for if there is any
+    let found = service
+        .latest_if_any(&id)
+        .await
+        .expect("asking should succeed");
+
+    // then: it is there as it stands
+    assert_eq!(found.expect("it exists").version, Version::of(1));
+}
+
+#[tokio::test]
 async fn a_command_on_something_that_does_not_exist_is_not_found() {
     // given: an aggregate never created
     let service = a_workbench();

@@ -7,16 +7,16 @@ mod notice_mail;
 mod notifications;
 mod settings;
 
+pub use blocks_support::{
+    Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject, HearsBlocks, KeptBlocks,
+    KeptBlocksError,
+};
 pub use catalog::{
     CatalogError, NoticeCatalog, NoticeSummary, Person, ProjectName, SpokenLanguage,
 };
 pub use email::{AddressDigest, AddressKey, UnsubscribeToken};
 pub use error::NotificationsError;
 pub use id::NoticeId;
-pub use kept_blocks::{
-    Block, BlockLink, BlockedBy, BlockedFrom, BlockedSubject, HearsBlocks, KeptBlocks,
-    KeptBlocksError,
-};
 pub use mailing::NoticeMailing;
 pub use notice::{
     About, FeedbackLink, GuestGiver, GuestInvitationLink, GuestLink, InvitationLink, InvitedInto,

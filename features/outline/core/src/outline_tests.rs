@@ -1,4 +1,4 @@
-use projects_contract::context::PROJECT;
+use context::PROJECT;
 use std::cell::RefCell;
 use std::collections::HashMap;
 

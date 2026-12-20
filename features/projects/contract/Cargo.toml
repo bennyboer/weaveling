@@ -4,4 +4,5 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+context = { version = "0.1.0", path = "../../../libraries/context", package = "weaveling-context" }
 serde = { workspace = true }

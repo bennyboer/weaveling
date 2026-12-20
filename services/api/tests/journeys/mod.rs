@@ -2266,7 +2266,8 @@ async fn a_project_blocked_by_the_forget_link<B: Backend>(
         .expect("the share should have been mailed with a link to forget");
 
     server
-        .post(&format!("/api/guests/forget?token={token}&block=true"))
+        .post("/api/guests/forget")
+        .json(&serde_json::json!({ "token": token, "block": true }))
         .clear_cookies()
         .await
         .assert_status(StatusCode::NO_CONTENT);
@@ -2524,7 +2525,8 @@ pub async fn an_account_blocking_by_the_forget_link_finds_the_block_with_its_acc
 
     // when: she follows it signed out, asking the project not to invite her again
     server
-        .post(&format!("/api/guests/forget?token={token}&block=true"))
+        .post("/api/guests/forget")
+        .json(&serde_json::json!({ "token": token, "block": true }))
         .clear_cookies()
         .await
         .assert_status(StatusCode::NO_CONTENT);

@@ -1,5 +1,5 @@
 [package]
-name = "weaveling-guest-access"
+name = "weaveling-guests-support"
 version.workspace = true
 edition.workspace = true
 

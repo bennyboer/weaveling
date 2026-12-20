@@ -5,8 +5,8 @@ use axum::http::StatusCode;
 use axum_test::{TestResponse, TestServer};
 use clock::FixedClock;
 use eventsourcing::{AccountId, Agent, GuestId, Version};
-use guest_access::{GuestAccessCatalog, Subject};
 use guests_contract::{JOINED, LET_BACK_IN, SHUT_OUT};
+use guests_support::{GuestAccessCatalog, Subject};
 use messaging::Message;
 use readings_catalog::InMemoryOutlineCatalog;
 use readings_contract::{

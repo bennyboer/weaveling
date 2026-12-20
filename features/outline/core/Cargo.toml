@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+context = { version = "0.1.0", path = "../../../libraries/context", package = "weaveling-context" }
 access = { version = "0.1.0", path = "../../../libraries/access", package = "weaveling-access" }
 authorizing = { version = "0.1.0", path = "../../../libraries/authorizing", package = "weaveling-authorizing" }
 time = { workspace = true }
@@ -14,7 +15,6 @@ ids = { version = "0.1.0", path = "../../../libraries/ids", package = "weaveling
 belonging = { version = "0.1.0", path = "../../../libraries/belonging", package = "weaveling-belonging" }
 registry = { version = "0.1.0", path = "../../../libraries/registry", package = "weaveling-registry" }
 clock = { version = "0.1.0", path = "../../../libraries/clock", package = "weaveling-clock" }
-projects-contract = { version = "0.1.0", path = "../../projects/contract", package = "weaveling-projects-contract" }
 eventsourcing = { version = "0.1.0", path = "../../../libraries/eventsourcing", package = "weaveling-eventsourcing" }
 outline-tree = { version = "0.1.0", path = "../../../libraries/outline-tree", package = "weaveling-outline-tree" }
 words = { version = "0.1.0", path = "../../../libraries/words", package = "weaveling-words" }
