@@ -287,6 +287,53 @@ listen = \"3000\"
 }
 
 #[test]
+fn each_listener_has_one_consumer_unless_told_otherwise() {
+    // given: no settings
+    let folder = a_folder();
+
+    // when: the settings are read
+    let settings = Settings::read(no_arguments(), variables(&[]), &folder)
+        .expect("nothing to read is no failure");
+
+    // then: each listener has one consumer
+    assert_eq!(settings.consumers_for_each_listener(), Ok(1));
+    // when: a file asks for three
+    a_file(
+        &folder,
+        BESIDE,
+        "[messaging]\nconsumers_for_each_listener = 3\n",
+    );
+    let settings =
+        Settings::read(no_arguments(), variables(&[]), &folder).expect("the file is read");
+    // then: each has three
+    assert_eq!(settings.consumers_for_each_listener(), Ok(3));
+}
+
+#[test]
+fn consumers_for_each_listener_fewer_than_one_say_where_they_were_written() {
+    // given: a variable asking for none
+    let folder = a_folder();
+    let settings = Settings::read(
+        no_arguments(),
+        variables(&[(WEAVELING_CONSUMERS_FOR_EACH_LISTENER, "0")]),
+        &folder,
+    )
+    .expect("the variable itself is read");
+
+    // when: how many consumers each listener has is asked
+    let refused = settings.consumers_for_each_listener();
+
+    // then: it is refused, naming the variable and what would do
+    let refusal = refused
+        .expect_err("a listener without a consumer hears nothing")
+        .to_string();
+    assert!(
+        refusal.contains(WEAVELING_CONSUMERS_FOR_EACH_LISTENER) && refusal.contains("at least 1"),
+        "{refusal}"
+    );
+}
+
+#[test]
 fn sign_in_over_plain_http_is_off_unless_turned_on() {
     // given: no settings
     let folder = a_folder();

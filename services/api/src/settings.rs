@@ -1,5 +1,6 @@
 mod assets;
 mod client_dir;
+mod consumers;
 mod file;
 mod hosts;
 mod listen;
@@ -33,6 +34,7 @@ pub use assets::{
     WEAVELING_ASSETS_MOST_EACH_UPLOAD, WEAVELING_ASSETS_MOST_KEPT,
 };
 pub use client_dir::WEAVELING_CLIENT_DIR;
+pub use consumers::{UnreadableConsumers, WEAVELING_CONSUMERS_FOR_EACH_LISTENER};
 pub use hosts::{UnreadableHosts, WEAVELING_HOSTS};
 pub use listen::{Unlistenable, WEAVELING_LISTEN};
 pub use mail_caps::{
@@ -104,6 +106,7 @@ pub struct Settings {
     database_url: Option<Setting>,
     pool_per_feature: Option<Setting>,
     data: Option<Setting>,
+    consumers_for_each_listener: Option<Setting>,
     accounts: Option<Setting>,
     sign_up: Option<Setting>,
     mail_drop: Option<Setting>,
@@ -216,6 +219,10 @@ impl Settings {
             (WEAVELING_DATABASE_URL, &mut self.database_url),
             (WEAVELING_POOL_PER_FEATURE, &mut self.pool_per_feature),
             (WEAVELING_DATA, &mut self.data),
+            (
+                WEAVELING_CONSUMERS_FOR_EACH_LISTENER,
+                &mut self.consumers_for_each_listener,
+            ),
             (WEAVELING_ACCOUNTS, &mut self.accounts),
             (WEAVELING_SIGN_UP, &mut self.sign_up),
             (WEAVELING_MAIL_DROP, &mut self.mail_drop),

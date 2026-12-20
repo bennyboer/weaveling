@@ -79,7 +79,9 @@ async fn serving(settings: &Settings) -> (axum::Router, Relays, Vec<Arc<dyn Sett
         );
     }
     let outboxes = adapters.outboxes();
-    let consuming = adapters.consuming();
+    let consuming = adapters
+        .consuming()
+        .with_consumers_for_each_listener(or_stop(settings.consumers_for_each_listener()));
     let settling = adapters.settling();
     let chores = adapters.chores();
     let mut routes = weaveling_service_api::app(adapters);

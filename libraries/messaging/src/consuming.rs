@@ -1,18 +1,21 @@
 use std::error::Error;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use clock::Clock;
 
-use tokio::sync::watch;
+use tokio::sync::{Notify, watch};
+use tokio::task::JoinSet;
 
 use crate::delivering;
 use crate::delivering::{ATTEMPTS, Deliveries};
 use crate::in_process::InProcessDispatcher;
-use crate::listening::{Delivery, Listener, NotHandled, Notifications};
+use crate::listening::{Delivery, Listener, NotHandled};
 
 pub const LOOK_EVERY: std::time::Duration = std::time::Duration::from_millis(200);
 
 pub const AT_MOST: i64 = 128;
+
+pub const CONSUMERS_FOR_EACH_LISTENER: usize = 1;
 
 fn down_to_the_cause(refused: &NotHandled) -> String {
     let mut saying = refused.to_string();
@@ -34,6 +37,7 @@ pub struct DeliveryConsumer {
     attempts: i32,
     look_every: std::time::Duration,
     at_most: i64,
+    for_each_listener: usize,
 }
 
 impl DeliveryConsumer {
@@ -49,7 +53,15 @@ impl DeliveryConsumer {
             attempts: ATTEMPTS,
             look_every: LOOK_EVERY,
             at_most: AT_MOST,
+            for_each_listener: CONSUMERS_FOR_EACH_LISTENER,
         }
+    }
+
+    /// How many consumers take each listener's deliveries at once, at least one.
+    /// With more than one, a listener may handle its messages out of the order they came in.
+    pub fn with_consumers_for_each_listener(mut self, consumers: usize) -> Self {
+        self.for_each_listener = consumers.max(1);
+        self
     }
 
     pub fn giving_up_after(mut self, attempts: i32) -> Self {
@@ -62,45 +74,94 @@ impl DeliveryConsumer {
         self
     }
 
+    /// Consumes until stopped: each listener has consumers of its own, so one listener held up holds up no other.
+    /// A listener registered once this runs gets its consumers as it is registered.
     pub async fn run(self, mut stopped: watch::Receiver<bool>) {
-        let mut notifications = match self.deliveries.notifications().await {
-            Ok(notifications) => Some(notifications),
-            Err(why) => {
-                tracing::warn!(error = %why, "the deliveries cannot be listened to, so the consumer polls alone");
-
-                None
-            }
-        };
-
+        let consumer = Arc::new(self);
+        let wakes = Arc::new(Mutex::new(Vec::new()));
+        let mut registered = consumer.dispatcher.when_registered();
+        let mut running = JoinSet::new();
+        running.spawn(consumer.clone().waking(wakes.clone(), stopped.clone()));
+        let mut consumed = 0;
         loop {
-            let taken = self.drain(self.at_most).await;
+            let listeners = consumer.dispatcher.listeners();
+            for listener in &listeners[consumed..] {
+                for _ in 0..consumer.for_each_listener {
+                    let wake = Arc::new(Notify::new());
+                    wakes
+                        .lock()
+                        .expect("wakes lock poisoned")
+                        .push(wake.clone());
+                    running.spawn(consumer.clone().consuming(
+                        listener.clone(),
+                        wake,
+                        stopped.clone(),
+                    ));
+                }
+            }
+            consumed = listeners.len();
 
-            if taken as i64 >= self.at_most && !*stopped.borrow() {
+            tokio::select! {
+                _ = stopped.changed() => break,
+                joined = registered.changed() => {
+                    if joined.is_err() {
+                        let _ = stopped.changed().await;
+                        break;
+                    }
+                }
+            }
+        }
+
+        while running.join_next().await.is_some() {}
+    }
+
+    async fn consuming(
+        self: Arc<Self>,
+        listener: Arc<dyn Listener>,
+        wake: Arc<Notify>,
+        mut stopped: watch::Receiver<bool>,
+    ) {
+        loop {
+            if *stopped.borrow() {
+                return;
+            }
+            let taken = self.drain_for(&listener, self.at_most).await;
+            if taken as i64 >= self.at_most {
                 continue;
             }
 
-            if !self.waited(notifications.as_mut(), &mut stopped).await {
-                break;
+            tokio::select! {
+                _ = stopped.changed() => return,
+                _ = tokio::time::sleep(self.look_every) => {}
+                () = wake.notified() => {}
             }
         }
     }
 
-    async fn waited(
-        &self,
-        notifications: Option<&mut Box<dyn Notifications>>,
-        stopped: &mut watch::Receiver<bool>,
-    ) -> bool {
-        let Some(notifications) = notifications else {
-            return tokio::select! {
-                _ = stopped.changed() => false,
-                _ = tokio::time::sleep(self.look_every) => true,
-            };
+    /// Wakes every consumer when the deliveries tell that one waits.
+    async fn waking(
+        self: Arc<Self>,
+        wakes: Arc<Mutex<Vec<Arc<Notify>>>>,
+        mut stopped: watch::Receiver<bool>,
+    ) {
+        let mut notifications = match self.deliveries.notifications().await {
+            Ok(notifications) => notifications,
+            Err(why) => {
+                tracing::warn!(error = %why, "the deliveries cannot be listened to, so the consumers poll alone");
+
+                return;
+            }
         };
 
-        tokio::select! {
-            _ = stopped.changed() => false,
-            _ = tokio::time::sleep(self.look_every) => true,
-            () = notifications.wait() => true,
+        loop {
+            tokio::select! {
+                _ = stopped.changed() => return,
+                () = notifications.wait() => {
+                    for wake in wakes.lock().expect("wakes lock poisoned").iter() {
+                        wake.notify_one();
+                    }
+                }
+            }
         }
     }
 
@@ -291,6 +352,29 @@ mod tests {
         }
     }
 
+    struct HeldUp;
+
+    #[async_trait::async_trait]
+    impl Listener for HeldUp {
+        fn named(&self) -> ListenerName {
+            ListenerName::parse("index-outline-appearances").expect("a plain name is fine")
+        }
+
+        fn listens_to(&self) -> Vec<Subscription> {
+            vec![Subscription::parse("#").expect("a plain pattern is fine")]
+        }
+
+        fn when_refused(&self) -> &'static str {
+            "Nothing an author would miss."
+        }
+
+        async fn handle(&self, _message: &Message) -> Result<(), NotHandled> {
+            tokio::time::sleep(std::time::Duration::from_secs(60 * 60)).await;
+
+            Ok(())
+        }
+    }
+
     fn a_message(routing: &str) -> Message {
         Message::opening(
             RoutingKey::parse(routing).expect("a plain key is fine"),
@@ -374,6 +458,68 @@ mod tests {
         assert_eq!(
             heard, backlog,
             "the messages woke the consumer once, so what one batch left would wait for the next look"
+        );
+        stopping.send(true).expect("the consumer still runs");
+        running.await.expect("the consumer stops");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_listener_held_up_holds_up_no_other() {
+        // given: a listener held up by whatever it is given, and one that copes
+        let wired = a_workbench();
+        wired.dispatcher.listen(Arc::new(HeldUp));
+        let coping = Fussy::refusing("catalogue-idea", 0);
+        wired.dispatcher.listen(coping.clone());
+        // and: a consumer running
+        let (stopping, stopped) = watch::channel(false);
+        let running = tokio::spawn(wired.consumer().run(stopped));
+
+        // when: a message for both is published, and then another
+        wired.publish("idea.captured").await;
+        wired.publish("idea.renamed").await;
+
+        // then: the one that copes hears both while the other is still held up by the first
+        let mut heard = 0;
+        for _ in 0..200 {
+            heard = coping.how_many();
+            if heard == 2 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        assert_eq!(
+            heard, 2,
+            "each listener has consumers of its own, as each has a queue of its own over a broker"
+        );
+        stopping.send(true).expect("the consumer still runs");
+        running.abort();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_listener_registered_once_the_consumer_runs_is_consumed_for_too() {
+        // given: a consumer running before any listener is registered, as the server starts its relays
+        let wired = a_workbench();
+        let (stopping, stopped) = watch::channel(false);
+        let running = tokio::spawn(wired.consumer().run(stopped));
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+
+        // when: a listener is registered and a message for it published
+        let coping = Fussy::refusing("catalogue-idea", 0);
+        wired.dispatcher.listen(coping.clone());
+        wired.publish("idea.captured").await;
+
+        // then: it hears it
+        let mut heard = 0;
+        for _ in 0..200 {
+            heard = coping.how_many();
+            if heard == 1 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        assert_eq!(
+            heard, 1,
+            "the features register their listeners as the routes are built, after the relays started"
         );
         stopping.send(true).expect("the consumer still runs");
         running.await.expect("the consumer stops");

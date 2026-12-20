@@ -1,6 +1,7 @@
 use std::sync::{Arc, RwLock};
 
 use async_trait::async_trait;
+use tokio::sync::watch;
 
 use crate::delivering::Deliveries;
 use crate::listening::{Listener, ListenerName, Publisher, Undelivered};
@@ -8,6 +9,7 @@ use crate::message::Message;
 
 pub struct InProcessDispatcher {
     listeners: RwLock<Vec<Arc<dyn Listener>>>,
+    registered: watch::Sender<usize>,
     deliveries: Arc<dyn Deliveries>,
 }
 
@@ -15,6 +17,7 @@ impl InProcessDispatcher {
     pub fn queueing_to(deliveries: Arc<dyn Deliveries>) -> Self {
         Self {
             listeners: RwLock::new(Vec::new()),
+            registered: watch::channel(0).0,
             deliveries,
         }
     }
@@ -32,10 +35,16 @@ impl InProcessDispatcher {
         );
 
         listeners.push(listener);
+        self.registered.send_modify(|count| *count += 1);
     }
 
     pub fn when_refused(&self, listener: &ListenerName) -> Option<&'static str> {
         self.named(listener).map(|found| found.when_refused())
+    }
+
+    /// Changes each time a listener is registered, as listeners are registered in turn, the earlier ones first.
+    pub(crate) fn when_registered(&self) -> watch::Receiver<usize> {
+        self.registered.subscribe()
     }
 
     pub(crate) fn listeners(&self) -> Vec<Arc<dyn Listener>> {

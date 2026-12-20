@@ -196,6 +196,14 @@
 # path of a file that holds it, such as /etc/weaveling/address.key. Set one of
 # the two, never both.
 
+[messaging]
+# How many consumers take each listener's messages at once, at least 1. Each
+# listener has consumers of its own, so one held up holds up no other. With
+# more than one, a listener may handle its messages out of the order they came
+# in.
+# WEAVELING_CONSUMERS_FOR_EACH_LISTENER
+# consumers_for_each_listener = 1
+
 [testing]
 # The share of messages every listener refuses on purpose, from 0 to 1, so the
 # alarm and its dialog can be tried by hand. Never for an author.

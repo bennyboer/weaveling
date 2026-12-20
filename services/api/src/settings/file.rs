@@ -17,6 +17,7 @@ struct Filed {
     mail: FiledMail,
     assets: FiledAssets,
     secrets: FiledSecrets,
+    messaging: FiledMessaging,
     testing: FiledTesting,
 }
 
@@ -85,6 +86,12 @@ struct FiledSecrets {
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+struct FiledMessaging {
+    consumers_for_each_listener: Option<toml::Value>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 struct FiledTesting {
     flaky: Option<toml::Value>,
 }
@@ -113,6 +120,10 @@ impl Settings {
                 filed.storage.pool_per_feature,
             ),
             data: setting(key("storage.data"), filed.storage.data),
+            consumers_for_each_listener: setting(
+                key("messaging.consumers_for_each_listener"),
+                filed.messaging.consumers_for_each_listener,
+            ),
             accounts: setting(key("accounts.enabled"), filed.accounts.enabled),
             sign_up: setting(key("accounts.sign_up"), filed.accounts.sign_up),
             mail_drop: setting(key("mail.drop"), filed.mail.drop),
